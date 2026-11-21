@@ -349,6 +349,25 @@ warehouse and a cluster to try first.
 
 It's tested against fakes of those APIs, not yet against a live workspace.
 
+### Databricks compute (Preview)
+
+The engine can list a workspace's clusters and SQL warehouses for the compute views to come
+(`engines/databricks_compute.py`). There is no screen or command for it yet.
+
+- **Read only.** It reads the Clusters API list and the SQL Warehouses API list, a page at a time, up
+  to 1,000 of each. A longer list says it was cut. Nothing is started, stopped or changed, so it bills
+  no DBUs. Starting compute will always need your confirm first.
+- **What each shows.** Its ID, name, state and what the state means for billing, its size (node type
+  and workers, or the warehouse size), its auto-termination or auto-stop, and its runtime. Job
+  clusters are left out, as discovery leaves them out.
+- **Databricks Connect, by runtime.** Each cluster gets one verdict from the same rule Databricks
+  Connect uses here (runtime lines 16.4 and 17.3 in this version): compatible, needs a newer runtime
+  (with the lowest line that works), or unknown when the runtime can't be read (a custom image, a
+  missing version) or is newer than this version knows. It never guesses. An access mode without
+  Unity Catalog is a separate note. A SQL warehouse runs SQL, not Databricks Connect.
+- **Refusals say what to do.** A refused sign-in or a missing permission gives Databricks' own reason
+  and the next step, and never the token. A list you can't read doesn't hide the other one.
+
 ## Connection profiles in Settings (Preview)
 
 **Settings > Connections** lists the connection profiles on this PC and adds a connection to one.

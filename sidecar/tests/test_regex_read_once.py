@@ -8,8 +8,8 @@ and that the guard that keeps it linear is in place. Timing is checked only wher
 
 from __future__ import annotations
 
-
 from fabric_desktop import code_format
+from fabric_desktop.git import ops as git_ops
 
 
 # ---- ruff's "line:column: message" (code_format._PARSE)
@@ -20,3 +20,15 @@ def test_ruff_s_position_is_read_from_a_numbers_first_digit():
     assert code_format._PARSE.search("1" * 5000) is None
     # From each digit of a long number every try read the rest again: 25,000 digits took 2.8 s.
     assert code_format._PARSE.pattern.startswith(r"(?<!\d)(\d+)")
+
+
+# ---- git's progress lines (git.ops._PROGRESS)
+
+def test_a_progress_line_is_read_from_where_its_words_start():
+    m = git_ops._PROGRESS.search("remote: Receiving objects:  45% (9/20)")
+    assert m.group("phase", "pct") == ("Receiving objects", "45")
+    assert git_ops._PROGRESS.search("Receiving objects:  45% (9/20)").group("phase", "pct") == ("Receiving objects", "45")
+    assert git_ops._PROGRESS.search(" -x  Counting   objects: 3%").group("phase") == "x  Counting   objects"
+    assert git_ops._PROGRESS.search("a b " * 2000) is None
+    # From each letter of a long run of words every try read the rest again: 8,000 took 1.5 s.
+    assert git_ops._PROGRESS.pattern.startswith("(?<![A-Za-z ]) *+(?P<phase>")

@@ -266,6 +266,45 @@ def skew_safe_days(table: DeltaTable, days: int, now: float | None = None) -> in
         days = need
 
 
+def skew_refusal(safe: int) -> str:
+    """Why no Fabric VACUUM starts when a clock out of step would make it keep ``safe`` days (past MAX_SKEW_DAYS)."""
+    return ("A commit in this table's history is dated much earlier than the one before it, "
+            "because a writer's clock was out of step. To keep the files its versions read, "
+            f"Fabric's VACUUM would have to keep {safe:,} days of history, so it would remove "
+            "nothing. Nothing was started. Run VACUUM from a notebook on this PC instead, which "
+            "keeps exactly the files those versions read.")
+
+
+def history_unreadable(exc: BaseException) -> str:
+    """Why no Fabric VACUUM starts when the table's log can't be read: which files a version still reads isn't known."""
+    return (f"Couldn't read the table's history ({type(exc).__name__}: {exc}), so whether its "
+            "commits' dates can be trusted isn't known. Nothing was started. Try again when the "
+            "table can be read.")
+
+
+def check_skew(days: int, safe: int) -> None:
+    """Refuse (RuntimeError, skew_refusal) when a clock out of step raised ``days`` to ``safe`` past MAX_SKEW_DAYS.
+    A table's own long retention (or a layer's Keep history) past the bound, with its dates in order, is kept."""
+    if safe > days and safe > MAX_SKEW_DAYS:
+        raise RuntimeError(skew_refusal(safe))
+
+
+def fabric_keep_days(uri: str, days: int, options: dict[str, str] | None = None,
+                     now: float | None = None) -> tuple[int, int]:
+    """For Fabric's table maintenance job, which keeps history by days only: (the longer of ``days`` and the
+    table's own delta.deletedFileRetentionDuration, the days its VACUUM must keep). The second is more when a
+    commit dated out of step would let it delete files a version inside them still reads. RuntimeError, with
+    the plain reason, when the table's log can't be read or that skew is past MAX_SKEW_DAYS: start nothing."""
+    try:
+        table = DeltaTable(uri, storage_options=options)
+        kept = _with_own(table, days)
+        safe = skew_safe_days(table, kept, now)
+    except Exception as exc:  # its own retention or its dates may need more than ``days``: don't guess
+        raise RuntimeError(history_unreadable(exc)) from exc
+    check_skew(kept, safe)
+    return kept, safe
+
+
 def fabric_retention(days: int) -> str:
     """Retention as Fabric's table maintenance job takes it: d.hh:mm:ss, an hour of margin. Fewer than
     MIN_RETENTION_DAYS is refused, as on this PC: that job's VACUUM can delete files other readers use."""

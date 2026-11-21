@@ -294,11 +294,14 @@ def fabric_keep_days(uri: str, days: int, options: dict[str, str] | None = None,
     """For Fabric's table maintenance job, which keeps history by days only: (the longer of ``days`` and the
     table's own delta.deletedFileRetentionDuration, the days its VACUUM must keep). The second is more when a
     commit dated out of step would let it delete files a version inside them still reads. RuntimeError, with
-    the plain reason, when the table's log can't be read or that skew is past MAX_SKEW_DAYS: start nothing."""
+    the plain reason, when the table's log can't be read or that skew is past MAX_SKEW_DAYS: start nothing.
+    TableNotFoundError, as it is, when there's no table there yet: there's nothing to maintain."""
     try:
         table = DeltaTable(uri, storage_options=options)
         kept = _with_own(table, days)
         safe = skew_safe_days(table, kept, now)
+    except TableNotFoundError:
+        raise
     except Exception as exc:  # its own retention or its dates may need more than ``days``: don't guess
         raise RuntimeError(history_unreadable(exc)) from exc
     check_skew(kept, safe)

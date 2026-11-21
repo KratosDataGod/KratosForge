@@ -176,3 +176,14 @@ def test_a_fabric_run_sends_an_ordinary_table_the_same_job_as_before(store, monk
     by, jobs = _optimize(store, {"orders": days}, monkeypatch)
     assert by["orders"]["maintenance"] == "queued"
     assert jobs == [(("ws", "lh", "orders", "dbo"), {"vacuum_retention": f"{days}.01:00:00"})]
+
+
+def test_maintain_says_a_table_not_written_yet_has_nothing_to_optimize_and_the_others_go_on(store):
+    _table(store, "lines", RISING)
+    out, jobs = _maintain(store, {"orders": 7, "lines": 7})
+    by = {r["table"]: r for r in out}
+    assert by["dbo.orders"] == {"table": "dbo.orders", "status": "Failed",
+                                "message": "dbo.orders isn't in OneLake yet, so there's nothing to optimize. "
+                                           "Nothing was started."}
+    assert [a[2] for a, _k in jobs] == ["lines"]
+    assert not Path(store.uri("LH_Silver", "dbo", "orders")).exists()  # nothing was made for it

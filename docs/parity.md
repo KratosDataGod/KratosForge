@@ -73,7 +73,7 @@ Notes:
 | Sign-in and workspace discovery | Partial | Missing | Built | · | · |
 | SQL warehouses and the SQL editor | Partial | Missing | Built | Partial | · |
 | Notebooks, Spark and dbutils | Partial | Missing | Built | Partial | · |
-| Unity Catalog | Partial | Missing | · | Partial | · |
+| Unity Catalog | Partial | Missing | Partial | Partial | · |
 | Jobs and Lakeflow pipelines | Partial | Partial | Partial | · | · |
 | Compute | Partial | Missing | · | · | · |
 | Asset bundles and deployment | Partial | Missing | Partial | · | · |
@@ -87,6 +87,7 @@ Notes:
 - **SQL warehouses and the SQL editor, Local execution:** Databricks SQL is translated to DuckDB; docs/databricks-functions.md says for every built-in whether it runs, differs, is refused or fails, checked in CI.
 - **Notebooks, Spark and dbutils, Cloud API integration:** Databricks Connect (runtime 16 and later), behind an authorization, and a notebook folder synced with a workspace folder (Preview); against fakes, no live run yet.
 - **Notebooks, Spark and dbutils, Local execution:** dbutils and PySpark are simulated on this PC; Databricks Runtime equivalence isn't claimed. Each dbutils call and % magic: docs/databricks-notebook-helpers.md.
+- **Unity Catalog, Cloud API integration:** Catalogs, schemas, tables and views (told apart by table_type), volumes and a table's columns are listed read-only from the Unity Catalog API (Preview, engine only, no screen yet), a page at a time up to a cap, and a cut list says so. A workspace name is never taken for this PC's. Against fakes, no live run yet.
 - **Unity Catalog, Local execution:** No Unity Catalog on this PC: a notebook's tables are the attached lakehouse's. catalog.schema.table, USE CATALOG, USE SCHEMA and backticked names read or write the table they name there, or are refused by name (another catalog or schema); none resolves to another table. spark.catalog's calls answer about the lakehouse and temp views, or are refused by name.
 - **Jobs and Lakeflow pipelines, Workflow compatibility:** The skin names Monitor "Jobs and pipelines" and puts it where Databricks does; inside it, runs are read, not created or started.
 - **Jobs and Lakeflow pipelines, Cloud API integration:** Monitor > Databricks (Preview) reads job runs and Lakeflow updates with their tasks and errors; jobs aren't created or started here. Against fakes, no live run yet.
@@ -141,7 +142,7 @@ and it never raises a status. This table is generated from `PLANS` in the same m
 | Azure Databricks | Sign-in and workspace discovery | A Authentication and connectivity | P0 | Cloud only | DBX-001, PAR-003 | Databricks and Snowflake parity |
 | Azure Databricks | SQL warehouses and the SQL editor | B SQL development | P0 | Local and cloud | DBX-001, PAR-002 | Databricks and Snowflake parity |
 | Azure Databricks | Notebooks, Spark and dbutils | C Notebooks and distributed compute | P1 | Local and cloud | DBX-001 | Databricks and Snowflake parity |
-| Azure Databricks | Unity Catalog | D Data storage and catalog | P1 | Simulated or validated on this PC | DBX-002 | Platform parity |
+| Azure Databricks | Unity Catalog | D Data storage and catalog | P1 | Local and cloud | DBX-002 | Platform parity |
 | Azure Databricks | Jobs and Lakeflow pipelines | E Orchestration and transformation | P1 | Cloud only | DBX-003, DBX-004 | Platform parity |
 | Azure Databricks | Compute | C Notebooks and distributed compute | P2 | Not built yet | DBX-005 | Platform parity |
 | Azure Databricks | Asset bundles and deployment | F Source control and deployment | P1 | Cloud only | DBX-001 | Databricks and Snowflake parity |

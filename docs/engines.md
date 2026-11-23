@@ -450,12 +450,14 @@ fakes of the Jobs API 2.2, not a live workspace.
 - **Validate and plan send nothing.** A job spec is checked on this PC against the fields this
   version supports: `name`, `tasks` (each a `notebook_task`, `sql_task` or `python_wheel_task`, on a
   job cluster from `job_clusters`, an `existing_cluster_id`, a serverless `environments` entry, or a
-  SQL warehouse), `schedule`, `max_concurrent_runs` and `tags`. Any other field is refused by name,
-  with what to do next. Plan shows the exact request create would send.
+  SQL warehouse), one of `schedule`, `trigger` or `continuous`, `max_concurrent_runs` and `tags`. Any
+  other field is refused by name, with what to do next. Plan shows the exact request create would send.
+- **Jobs are created paused.** A job is never created to start runs on its own. A `schedule`,
+  `trigger` or `continuous` block set to `UNPAUSED` is refused, and one with no `pause_status` is sent
+  as `PAUSED` (Databricks' own default is unpaused). Unpause the job in Databricks when it's ready.
 - **Each create and each start needs its own confirm.** You confirm in the app for that action and
   that workspace, within the last two minutes, and a confirm is used once. A profile's execution
-  policy can't stand in for it. Creating a job doesn't run it, but a schedule that isn't paused
-  starts runs, and every run bills DBUs.
+  policy can't stand in for it. Creating a job doesn't run it, and every run bills DBUs.
 - **Never sent twice.** If Databricks doesn't answer, or answers with a server error, the job may
   have been created or the run may have started, so the request isn't sent again. Check the Jobs
   list, or the job's runs in Monitor, before you try again. Every start carries an idempotency

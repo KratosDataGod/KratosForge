@@ -11,6 +11,10 @@ not a live workspace, and no screen yet: the screen waits for an approved mockup
 environment and schedule fields below, and refuses any other key by name. A job runs real code on
 billed compute, so a field this module doesn't know is refused rather than passed through unread.
 
+**Created paused.** A job is never created to start runs on its own. A ``schedule``, ``trigger`` or
+``continuous`` block with ``pause_status`` UNPAUSED is refused, and one without it is sent with
+PAUSED (Databricks' default is UNPAUSED). The person unpauses the job in Databricks when it's ready.
+
 **Each write behind its own confirm.** create_job and run_now need a ``RemoteAuthorization`` the
 person gave in the app (reason ``confirmed``, never a profile's policy), for that action
 (``CREATE_ENGINE`` or ``RUN_ENGINE``) and this workspace host, given in the last
@@ -50,6 +54,9 @@ from .. import redact
 from ..retrying import send_remote
 from .authorization import CONFIRM_MINUTES, RemoteAuthorization, RemoteNotAuthorized
 from .databricks_auth import DatabricksAuthError, TokenProvider
+# _never_sent is kept as an import, not copied: it walks an error's cause, context, reason and args
+# for requests' and urllib3's connect failures (19 lines), and Client decides "nothing was sent" with it,
+# so a copy could drift from the Client's own answer for the same failure.
 from .databricks_sql import Client, _never_sent
 
 CREATE_PATH = "/api/2.2/jobs/create"
@@ -72,7 +79,7 @@ _IDEMPOTENCY = re.compile(r"^[A-Za-z0-9_-]{1,64}$")  # Jobs API: at most 64 char
 _PARAM_NAME = re.compile(r"^[A-Za-z0-9_.-]{1,255}$")
 _ID = re.compile(r"^[A-Za-z0-9-]{1,64}$")
 
-TOP = ("name", "tasks", "job_clusters", "environments", "schedule", "max_concurrent_runs", "tags")
+TOP = ("name", "tasks", "job_clusters", "environments", "schedule", "trigger", "continuous", "max_concurrent_runs", "tags")
 TASK = ("task_key", "description", "depends_on", "notebook_task", "sql_task", "python_wheel_task",
         "job_cluster_key", "existing_cluster_id", "environment_key", "libraries", "timeout_seconds")
 TASK_TYPES = ("notebook_task", "sql_task", "python_wheel_task")
@@ -85,6 +92,15 @@ NEW_CLUSTER = ("spark_version", "node_type_id", "driver_node_type_id", "num_work
 ENVIRONMENT = ("environment_key", "spec")
 ENV_SPEC = ("client", "environment_version", "dependencies")
 SCHEDULE = ("quartz_cron_expression", "timezone_id", "pause_status")
+TRIGGER = ("pause_status", "periodic", "file_arrival")
+PERIODIC = ("interval", "unit")
+PERIODIC_UNITS = ("HOURS", "DAYS", "WEEKS")
+FILE_ARRIVAL = ("url", "min_time_between_triggers_seconds", "wait_after_last_change_seconds")
+CONTINUOUS = ("pause_status",)
+# Blocks that would start runs on their own once unpaused. A job is always created with them PAUSED.
+STARTERS = ("schedule", "trigger", "continuous")
+PAUSED_NOTE = ("The job is created paused, so nothing runs on its own. Unpause it in Databricks when it's ready, "
+               "and each run then bills DBUs.")
 
 
 class JobSpecError(ValueError):
@@ -355,6 +371,15 @@ def _environments(value: Any, out: list[str]) -> set[str]:
     return keys
 
 
+def _paused(block: dict[str, Any], where: str, out: list[str]) -> None:
+    status = block.get("pause_status", "PAUSED")
+    if status == "UNPAUSED":
+        out.append(f"{where} pause_status is UNPAUSED, which would start runs on their own. KratosForge creates every "
+                   "job paused, so set it to PAUSED or leave it out, and unpause the job in Databricks when it's ready.")
+    elif status != "PAUSED":
+        out.append(f"{where} pause_status must be PAUSED, or left out. Jobs are created paused here.")
+
+
 def _schedule(value: Any, out: list[str]) -> None:
     if (s := _obj(value, "schedule", out)) is None:
         return
@@ -363,8 +388,45 @@ def _schedule(value: Any, out: list[str]) -> None:
     if cron and len(cron.split()) not in (6, 7):
         out.append("schedule quartz_cron_expression needs 6 or 7 fields, like 0 0 2 * * ? for 2 a.m. daily. Fix it.")
     _text(s.get("timezone_id"), "schedule timezone_id", out, 100)
-    if s.get("pause_status", "UNPAUSED") not in ("PAUSED", "UNPAUSED"):
-        out.append("schedule pause_status must be PAUSED or UNPAUSED. Pick one.")
+    _paused(s, "schedule", out)
+
+
+def _trigger(value: Any, out: list[str]) -> None:
+    if (t := _obj(value, "trigger", out)) is None:
+        return
+    _unknown("trigger", t, TRIGGER, out)
+    _paused(t, "trigger", out)
+    kinds = [k for k in ("periodic", "file_arrival") if k in t]
+    if len(kinds) != 1:
+        out.append("trigger needs exactly one of periodic or file_arrival. Pick one.")
+    if "periodic" in t and (p := _obj(t["periodic"], "trigger periodic", out)) is not None:
+        _unknown("trigger periodic", p, PERIODIC, out)
+        _int(p.get("interval"), "trigger periodic interval", 1, 10000, out)
+        if p.get("unit") not in PERIODIC_UNITS:
+            out.append(f"trigger periodic unit must be one of {', '.join(PERIODIC_UNITS)}. Pick one.")
+    if "file_arrival" in t and (f := _obj(t["file_arrival"], "trigger file_arrival", out)) is not None:
+        _unknown("trigger file_arrival", f, FILE_ARRIVAL, out)
+        _text(f.get("url"), "trigger file_arrival url", out)
+        for k in FILE_ARRIVAL[1:]:
+            if k in f:
+                _int(f[k], f"trigger file_arrival {k}", 0, 86400, out)
+
+
+def _continuous(value: Any, out: list[str]) -> None:
+    if (c := _obj(value, "continuous", out)) is None:
+        return
+    _unknown("continuous", c, CONTINUOUS, out)
+    _paused(c, "continuous", out)
+
+
+def paused_body(spec: dict[str, Any]) -> dict[str, Any]:
+    """The body create sends for a valid ``spec``: a copy with every schedule, trigger and continuous
+    block set to PAUSED (Databricks' default when pause_status is left out is UNPAUSED)."""
+    body = copy.deepcopy(spec)
+    for key in STARTERS:
+        if isinstance(body.get(key), dict):
+            body[key]["pause_status"] = "PAUSED"
+    return body
 
 
 def problems(spec: Any) -> list[str]:
@@ -389,8 +451,15 @@ def problems(spec: Any) -> list[str]:
             out.append(f"More than one task is called {', '.join(twice)}. Give each task its own task_key.")
         else:
             _depends(good, keys, out)
+    starters = [k for k in STARTERS if k in spec]
+    if len(starters) > 1:
+        out.append(f"The job has {' and '.join(starters)}. A job takes only one of schedule, trigger or continuous. Keep one.")
     if "schedule" in spec:
         _schedule(spec["schedule"], out)
+    if "trigger" in spec:
+        _trigger(spec["trigger"], out)
+    if "continuous" in spec:
+        _continuous(spec["continuous"], out)
     if "max_concurrent_runs" in spec:
         _int(spec["max_concurrent_runs"], "max_concurrent_runs", 1, MAX_CONCURRENT, out)
     if "tags" in spec:
@@ -405,7 +474,9 @@ def validate_job(spec: Any) -> dict[str, Any]:
     found = problems(spec)
     if found:
         return {"ok": False, "problems": found, "error": str(JobSpecError(found))}
-    return {"ok": True, "problems": [], "tasks": len(spec["tasks"]), "scheduled": "schedule" in spec}
+    starts = [k for k in STARTERS if k in spec]
+    return {"ok": True, "problems": [], "tasks": len(spec["tasks"]), "scheduled": bool(starts),
+            "note": PAUSED_NOTE if starts else "Creating the job doesn't run it."}
 
 
 def plan_create(spec: Any) -> dict[str, Any]:
@@ -413,8 +484,8 @@ def plan_create(spec: Any) -> dict[str, Any]:
     checked = validate_job(spec)
     if not checked["ok"]:
         return checked | {"sent": False}
-    return {"ok": True, "sent": False, "method": "POST", "path": CREATE_PATH, "body": copy.deepcopy(spec),
-            "note": "Creating the job doesn't run it. A schedule that isn't paused starts runs, which bill DBUs."}
+    return {"ok": True, "sent": False, "method": "POST", "path": CREATE_PATH, "body": paused_body(spec),
+            "note": checked["note"]}
 
 
 # ---------------------------------------------------------------- send
@@ -542,11 +613,13 @@ class JobAuthoring:
         name = str(spec["name"])
         unsure = (f"The job may have been created, so it wasn't sent again. Check the Jobs list for {name!r} "
                   "before you try again.")
-        reply = self._post(CREATE_PATH, copy.deepcopy(spec), unsure)
+        reply = self._post(CREATE_PATH, paused_body(spec), unsure)
         job_id = str(reply.get("job_id", ""))
         if not _JOB_ID.fullmatch(job_id):
             raise JobsError(f"Databricks answered without a job ID. {unsure}", 200, True)
-        return {"ok": True, "host": self.host, "job_id": job_id, "name": name}
+        starts = any(k in spec for k in STARTERS)
+        return {"ok": True, "host": self.host, "job_id": job_id, "name": name, "paused": starts,
+                "note": PAUSED_NOTE if starts else "The job was created. It runs only when started."}
 
     def run_now(self, job_id: Any, authorization: Any, idempotency_token: str = "",
                 job_parameters: dict[str, str] | None = None) -> dict[str, Any]:

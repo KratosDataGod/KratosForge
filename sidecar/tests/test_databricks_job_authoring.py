@@ -101,7 +101,7 @@ def _forget_refused():
 
 def test_validate_accepts_a_good_spec_with_every_supported_compute():
     out = ja.validate_job(GOOD)
-    assert out == {"ok": True, "problems": [], "tasks": 5, "scheduled": True}
+    assert out == {"ok": True, "problems": [], "tasks": 5, "scheduled": True, "note": ja.PAUSED_NOTE}
     assert ja.validate_job({"name": "one", "tasks": [{"task_key": "t", "notebook_task": {"notebook_path": "/Shared/a"}}]})["ok"]
 
 
@@ -225,7 +225,8 @@ def test_create_sends_one_post_with_repeatable_false(monkeypatch):
     monkeypatch.setattr(ja, "send_remote", spy)
     ws = FakeJobs()
     out = _authoring(ws).create_job(GOOD, _ok(ja.CREATE_ENGINE))
-    assert out == {"ok": True, "host": HOST, "job_id": "4711", "name": "nightly sales"}
+    assert out == {"ok": True, "host": HOST, "job_id": "4711", "name": "nightly sales", "paused": True,
+                   "note": ja.PAUSED_NOTE}
     assert seen == [False]
     [call] = ws.calls
     assert (call["method"], call["path"], call["json"]) == ("POST", "/api/2.2/jobs/create", GOOD)
@@ -366,3 +367,62 @@ def test_reader_and_sender_must_be_for_one_workspace():
     b = dba.TokenProvider("https://adb-1.1.azuredatabricks.net", lambda: (TOKEN, None), "test")
     with pytest.raises(ValueError, match="different workspaces"):
         ja.JobAuthoring(Client(a, FakeJobs()), ja.Sender(b, FakeJobs()))
+
+
+# ---------------------------------------------------------------- created paused
+
+
+_CRON = {"quartz_cron_expression": "0 0 2 * * ?", "timezone_id": "UTC"}
+_PERIODIC = {"periodic": {"interval": 1, "unit": "DAYS"}}
+_FILES = {"file_arrival": {"url": "abfss://landing@acct.dfs.core.windows.net/in/"}}
+
+
+@pytest.mark.parametrize("key, block", [("schedule", _CRON | {"pause_status": "UNPAUSED"}),
+                                        ("trigger", _PERIODIC | {"pause_status": "UNPAUSED"}),
+                                        ("trigger", _FILES | {"pause_status": "UNPAUSED"}),
+                                        ("continuous", {"pause_status": "UNPAUSED"})])
+def test_a_block_that_would_start_runs_on_its_own_is_refused_and_nothing_is_sent(key, block):
+    spec = _bad(schedule=None) | {key: block}
+    out = ja.validate_job(spec)
+    assert out["ok"] is False
+    assert any(p.startswith(f"{key} pause_status is UNPAUSED, which would start runs on their own.")
+               and "unpause the job in Databricks when it's ready" in p for p in out["problems"]), out["problems"]
+    ws = FakeJobs()
+    with pytest.raises(ja.JobSpecError, match="UNPAUSED"):
+        _authoring(ws).create_job(spec, _ok(ja.CREATE_ENGINE))
+    assert ws.calls == []
+
+
+@pytest.mark.parametrize("key, block", [("schedule", _CRON), ("trigger", _PERIODIC), ("trigger", _FILES),
+                                        ("continuous", {})])
+def test_a_block_without_pause_status_is_sent_paused_and_the_note_says_so(key, block):
+    spec = _bad(schedule=None) | {key: block}
+    plan = ja.plan_create(spec)
+    assert plan["body"][key]["pause_status"] == "PAUSED" and plan["note"] == ja.PAUSED_NOTE
+    assert "pause_status" not in spec[key]          # the person's spec isn't changed
+    ws = FakeJobs()
+    out = _authoring(ws).create_job(spec, _ok(ja.CREATE_ENGINE))
+    assert ws.posts()[0]["json"][key] == block | {"pause_status": "PAUSED"}
+    assert out["paused"] is True
+    assert out["note"] == ("The job is created paused, so nothing runs on its own. Unpause it in Databricks when "
+                           "it's ready, and each run then bills DBUs.")
+
+
+def test_a_job_with_no_schedule_says_it_runs_only_when_started():
+    spec = _bad(schedule=None)
+    assert ja.validate_job(spec)["scheduled"] is False
+    out = _authoring(FakeJobs()).create_job(spec, _ok(ja.CREATE_ENGINE))
+    assert out["paused"] is False and "only when started" in out["note"]
+
+
+@pytest.mark.parametrize("change, words", [
+    ({"trigger": _PERIODIC | {"pause_status": "PAUSED"}}, "only one of schedule, trigger or continuous"),
+    ({"schedule": None, "trigger": {"pause_status": "PAUSED"}}, "exactly one of periodic or file_arrival"),
+    ({"schedule": None, "trigger": {"periodic": {"interval": 1, "unit": "MINUTES"}}}, "HOURS, DAYS, WEEKS"),
+    ({"schedule": None, "trigger": {"table_update": {"table_names": ["a.b.c"]}}}, "'table_update'"),
+    ({"schedule": None, "continuous": {"pause_status": "PAUSED", "task_retry_mode": "NEVER"}}, "'task_retry_mode'"),
+    ({"schedule": None, "continuous": {"pause_status": "STOPPED"}}, "must be PAUSED, or left out"),
+])
+def test_trigger_and_continuous_are_checked_strictly(change, words):
+    out = ja.validate_job(_bad(**change))
+    assert out["ok"] is False and any(words in p for p in out["problems"]), out["problems"]

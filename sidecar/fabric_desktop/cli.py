@@ -160,8 +160,8 @@ def main(argv: list[str] | None = None) -> None:
                    help="with --on: the connection, as Settings > Connections names it (profile:<id>:<connection>, "
                         "or cli:<name> for a Databricks CLI profile)")
     p.add_argument("--approve", action="store_true",
-                   help="with --on: approve this run on the connection's warehouse for 60 minutes. Only after "
-                        "Chris has said \"yes, run it\"")
+                   help="with --on: approve this run on the connection's warehouse for 60 minutes. It may resume "
+                        "or start a warehouse that bills")
     p.add_argument("--out", help="a folder to write the run records to as JSON (default: write nothing)")
     p.add_argument("--json", action="store_true", help="print the records as JSON")
     integ = sub.add_parser("integrations", help="external AI tools: the local HTTP API")
@@ -645,9 +645,9 @@ def _parity_check_remote(args: argparse.Namespace) -> int:
     if approval is None and args.approve:
         approval = auth.confirmed(engine, target, getpass.getuser())
     if approval is None:
-        print(f"A live run on {label} needs Chris's \"yes, run it\" and an approval, because it may resume or start "
-              f"a warehouse that bills. Nothing was sent. Once Chris has said yes, run this again with --approve, or "
-              f"allow {engine} in the profile's execution policy.", file=sys.stderr)
+        print(f"A live run on {label} needs an approval, because it may resume or start a warehouse that bills. "
+              f"Nothing was sent. Run this again with --approve, or allow {engine} in the profile's execution "
+              f"policy.", file=sys.stderr)
         return 2
     adapter = _parity_adapter(platform)
     try:

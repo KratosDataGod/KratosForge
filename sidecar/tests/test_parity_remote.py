@@ -294,7 +294,7 @@ def test_the_cli_refuses_a_platform_run_without_an_approval(monkeypatch, capsys)
     monkeypatch.setattr(cli, "_parity_adapter", _no_adapter)
     code, out, err = _cli(["--on", "snowflake", "--connection", "profile:work:sf"], capsys)
     assert code == 2 and out == ""
-    assert "needs Chris's \"yes, run it\" and an approval" in err and "Nothing was sent." in err
+    assert "needs an approval, because it may resume or start a warehouse that bills" in err and "Nothing was sent." in err
     assert "--approve" in err
     monkeypatch.setattr(cli, "_parity_connection", lambda key: (DBX_CONN, {"remote_compute": "never"}, "Work"))
     code, _out, err = _cli(["--on", "databricks", "--connection", "profile:work:dbx"], capsys)

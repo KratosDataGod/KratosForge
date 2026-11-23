@@ -103,10 +103,12 @@ class DatabricksError(RuntimeError):
     """The workspace refused or failed a request; the message says what to check. ``status`` is the
     HTTP status of a refusal, None when no answer came back or the answer couldn't be read."""
 
-    def __init__(self, message: str, status: int | None = None, unsent: bool = False):
+    def __init__(self, message: str, status: int | None = None, unsent: bool = False,
+                 statement_failed: bool = False):
         super().__init__(message)
         self.status = status
         self.unsent = unsent   # the connection never opened, so the workspace got nothing
+        self.statement_failed = statement_failed   # the warehouse ran the statement and it FAILED
 
 
 def _never_sent(exc: BaseException) -> bool:
@@ -451,6 +453,10 @@ class DatabricksSqlSession:
         info = client.warehouse(warehouse_id)
         self.warehouse_name = str(info.get("name") or warehouse_id)
         self.warehouse_state = str(info.get("state") or "")
+        channel = info.get("channel")
+        channel = channel if isinstance(channel, dict) else {}
+        # The Databricks SQL version the warehouse reports (its channel), or "" when it reports none.
+        self.warehouse_version = str(channel.get("dbsql_version") or channel.get("name") or "")
 
     @property
     def closed(self) -> bool:
@@ -499,7 +505,8 @@ class DatabricksSqlSession:
         state = reply["status"]["state"]
         if state == "FAILED":
             err = reply["status"].get("error") or {}
-            raise DatabricksError(redact.one_line(err.get("message") or "The statement failed on the warehouse.", 1000))
+            raise DatabricksError(redact.one_line(err.get("message") or "The statement failed on the warehouse.", 1000),
+                                  statement_failed=True)
         if state != "SUCCEEDED":
             if self._cancelled:
                 raise DatabricksError("Cancelled.")
@@ -551,6 +558,8 @@ class DatabricksSqlSession:
             return CellResult("error", [out], time.perf_counter() - started, None, self.engine)
         except (DatabricksError, DatabricksAuthError) as exc:
             out = {"type": "error", "ename": type(exc).__name__, "evalue": str(exc)}
+            if getattr(exc, "statement_failed", False):
+                out["statement_failed"] = True   # the SQL failed on the warehouse, not the request
             if on_output:
                 on_output(out)
             return CellResult("cancelled" if self._cancelled else "error", [out], time.perf_counter() - started,

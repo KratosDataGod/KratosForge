@@ -191,3 +191,24 @@ With `--out`, the run records are written to that folder as JSON. Each one carri
 ran (`this_pc`), the expected and actual answers, the outcome and its evidence level. A run on this
 PC is local evidence. It can't mark an area Verified. Only a matching run on the platform itself can,
 once live runs are part of the harness.
+
+`--on snowflake` or `--on databricks` runs the same cases on that platform's SQL warehouse, through
+the Snowflake SQL or Databricks SQL engine, with a connection from Settings > Connections. Like those
+engines, this is tested against fakes of their APIs, not yet against a live account.
+
+```
+fabric-desktop parity-check --on snowflake --connection profile:work:snowflake --approve --out runs
+```
+
+The run is read-only and creates nothing on the platform. Each case's table goes into its statement as
+a `WITH` of its typed rows, each value a `CAST` in that platform's SQL. A case that can't be written that
+way (more than one statement, a write, `WITH RECURSIVE`) is refused by name and nothing of it is sent.
+The Snowflake engine's read-only check still reads every statement.
+
+A run may resume or start a warehouse that bills, so it needs an approval the way the engines do. That
+is `--approve` for 60 minutes on the connection's warehouse, or a profile whose execution policy allows
+the engine. Without one nothing is sent. Use `--approve` only once the account owner has said to run it.
+
+Each record names the platform and the warehouse it ran on, and the warehouse's Databricks SQL version
+when the warehouse reports one. A run against a fake (the tests) is fake evidence, and a run on the
+platform with its approval is live evidence. Only a matching live run can mark an area Verified.

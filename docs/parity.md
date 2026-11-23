@@ -101,7 +101,7 @@ Notes:
 | SQL worksheets | Partial | Missing | Partial | Partial | · |
 | Databases, schemas and object browser | Partial | Missing | · | · | · |
 | Snowpark | Partial | Missing | · | Missing | · |
-| Stages and data loading | Partial | Missing | · | · | · |
+| Stages and data loading | Partial | Missing | · | Partial | · |
 | Streams, tasks and dynamic tables | Partial | Missing | · | Partial | · |
 | Query history, profiling and credits | Partial | Missing | · | · | · |
 
@@ -111,6 +111,7 @@ Notes:
 - **Sign-in, roles and warehouses, Cloud API integration:** Key-pair and programmatic access token sign-in, and a connection check of role, database, schema and warehouse through the SQL API (Preview), without resuming a warehouse. Browser sign-in and Snowflake CLI connections aren't supported yet. Against fakes, no live run yet.
 - **SQL worksheets, Cloud API integration:** The Snowflake SQL warehouse engine (Preview) runs read-only statements (SELECT, WITH, SHOW, DESCRIBE, EXPLAIN) through the SQL API after a confirm, and refuses anything else before it is sent. Not in the notebook's engine picker yet. Against fakes, no live run yet.
 - **SQL worksheets, Local execution:** Validation and translation only: Snowflake SQL runs on DuckDB with a label per statement. Not a Snowflake runtime. docs/snowflake-functions.md says for every function whether it runs, differs, is refused or fails.
+- **Stages and data loading, Local execution:** Validation only: CREATE STAGE, CREATE FILE FORMAT and COPY INTO statements are checked on this PC against Snowflake's documented syntax and rules, with stages and file formats resolved across statements and inline keys flagged and hidden (Preview, no screen yet). PUT and GET are named as client commands the SQL API doesn't run. Nothing loads, unloads or is sent to Snowflake.
 - **Streams, tasks and dynamic tables, Local execution:** Validation only: CREATE TASK, CREATE STREAM and CREATE DYNAMIC TABLE statements are checked on this PC against Snowflake's documented syntax and rules, with task graphs across statements (Preview, no screen yet). Nothing runs or refreshes here, and nothing is deployed to Snowflake.
 <!-- END GENERATED: parity -->
 
@@ -152,7 +153,7 @@ and it never raises a status. This table is generated from `PLANS` in the same m
 | Snowflake | SQL worksheets | B SQL development | P0 | Local and cloud | SF-003, PAR-002 | Platform parity |
 | Snowflake | Databases, schemas and object browser | D Data storage and catalog | P1 | Not built yet | SF-004 | Platform parity |
 | Snowflake | Snowpark | C Notebooks and distributed compute | P2 | Not built yet | SF-007 | unassigned |
-| Snowflake | Stages and data loading | D Data storage and catalog | P2 | Not built yet | SF-009 | unassigned |
+| Snowflake | Stages and data loading | D Data storage and catalog | P2 | Simulated or validated on this PC | SF-009 | unassigned |
 | Snowflake | Streams, tasks and dynamic tables | E Orchestration and transformation | P2 | Simulated or validated on this PC | SF-008 | unassigned |
 | Snowflake | Query history, profiling and credits | G Monitoring, cost and optimization | P1 | Not built yet | SF-005, SF-006 | Platform parity |
 <!-- END GENERATED: parity-plan -->

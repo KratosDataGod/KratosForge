@@ -273,6 +273,15 @@ function sfConfirm(title, lead, items, okLabel, remember = false) {
 function sfNoAsk() {
   try { return JSON.parse(localStorage.getItem(SF_NO_ASK) || "[]"); } catch { return []; }
 }
+// Whether "Don't ask again" was ticked for this account and warehouse. Snowflake's unquoted names ignore case.
+const sfSameWh = (a, b) => String(a).toUpperCase() === String(b).toUpperCase();
+const sfNoAskHas = (id) => sfNoAsk().some((x) => sfSameWh(x, id));
+function sfNoAskClear(id) {
+  try { localStorage.setItem(SF_NO_ASK, JSON.stringify(sfNoAsk().filter((x) => !sfSameWh(x, id)))); } catch { /* nothing kept to clear */ }
+}
+// A read can skip the confirm only on a warehouse SHOW WAREHOUSES says is running: one that is suspended
+// (or suspending, or whose state couldn't be read) would resume, so it always asks.
+const SF_RUNNING = ["started", "resizing"];
 
 // ---------- Monitor > Snowflake (SF-005) ----------
 
@@ -306,7 +315,12 @@ function sfHistoryDraw(box) {
       [[24, "24 hours", null], [167, "7 days", "Snowflake keeps 7 days, less one hour, of your query history"]].map(([v, t, tip]) =>
         h("option", { value: v, selected: v === hs.hours, title: tip }, t)))),
     btn(hs.reading ? "Reading…" : read ? "Read again..." : "Read history...", null, () => sfHistoryRead(live), read ? "tool outline" : "tool primary",
-      { disabled: hs.reading || null }));
+      { disabled: hs.reading || null }),
+    conn.warehouse && sfNoAskHas(`${conn.account}/${conn.warehouse}`) ? btn("Ask again before reading", null, () => {
+      sfNoAskClear(`${conn.account}/${conn.warehouse}`);
+      toast("KratosForge will ask before reading this warehouse's history again.");
+      sfHistoryDraw(live);
+    }, "tool link small") : null);
   const wh = conn.warehouse || "the connection's warehouse";
   live.replaceChildren(h("section", { class: "card pad sf-history-card", "aria-label": "Your queries" }, head,
     hs.error ? sfStatus("wrn", "Not read", hs.error)
@@ -368,12 +382,13 @@ async function sfHistoryRead(box) {
   if (!ask) return;
   if (ask.needs_confirm) {
     const id = `${ask.account}/${ask.warehouse?.name}`;
-    if (!sfNoAsk().includes(id)) {
+    // A remembered choice skips the confirm only while the warehouse runs; a suspended one still asks.
+    if (!sfNoAskHas(id) || !SF_RUNNING.includes(ask.warehouse?.state)) {
       const answer = await sfConfirm("Read your query history from Snowflake?", sfRunsOn(ask),
         [`Reads INFORMATION_SCHEMA.QUERY_HISTORY_BY_USER in ${ask.database || "the connection's database"}: your own queries only.`, "Changes nothing in Snowflake."],
         "Read history", true);
       if (!answer.ok) return;
-      if (answer.remember) { try { localStorage.setItem(SF_NO_ASK, JSON.stringify([...sfNoAsk(), id])); } catch { /* asks again next time */ } }
+      if (answer.remember && !sfNoAskHas(id)) { try { localStorage.setItem(SF_NO_ASK, JSON.stringify([...sfNoAsk(), id])); } catch { /* asks again next time */ } }
     }
     hs.reading = true;
     sfHistoryDraw(box);

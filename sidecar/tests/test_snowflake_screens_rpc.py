@@ -115,6 +115,21 @@ def test_history_without_a_confirm_sends_only_show_warehouses_and_names_what_wou
     assert [b["statement"] for b in sent] == ["SHOW WAREHOUSES LIKE 'DEV_WH'"] and not sent[0].get("warehouse")
 
 
+@pytest.mark.parametrize(("rows", "state"), [([["DEV_WH", "STARTED", "X-Small", "600"]], "started"),
+                                             ([["DEV_WH", "SUSPENDED", "X-Small", "600"]], "suspended"),
+                                             ([], None)])
+def test_the_unconfirmed_answer_carries_the_warehouses_state_for_dont_ask_again(rows, state) -> None:
+    # Monitor > Snowflake skips the confirm for a remembered warehouse only when this state is "started"
+    # (or "resizing"); suspended, or no state because SHOW WAREHOUSES didn't find it, always asks.
+    fake = objects_fake()
+    fake.replies["SHOW WAREHOUSES"] = answer(["name", "state", "size", "auto_suspend"], rows)
+    out = Svc(fake).snowflake_history("profile:team:analytics")
+    assert out["needs_confirm"] and out["warehouse"].get("state") == state
+    if state is None:
+        assert out["warehouse"]["error"].startswith("Warehouse DEV_WH doesn't exist")
+    assert [b["statement"] for b in submitted(fake)] == ["SHOW WAREHOUSES LIKE 'DEV_WH'"]
+
+
 def test_history_after_the_confirm_runs_on_the_connections_warehouse() -> None:
     fake = objects_fake()
     out = Svc(fake).snowflake_history("profile:team:analytics", hours=24, confirmed=True)

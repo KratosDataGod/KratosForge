@@ -579,8 +579,10 @@ says so and points to Settings > Connections.
 - **Monitor > Snowflake.** Your own queries from the last 24 hours or 7 days, newest first. Reading
   runs one query on the connection's warehouse, so Read history... first asks, naming the warehouse,
   the account, the role and the warehouse's own auto-suspend. Nothing but `SHOW WAREHOUSES` is sent
-  before you confirm. The confirm can remember your answer for that account and warehouse on this PC.
-  Pick a query to see its warehouse, role, database, full text and, for a failed query, Snowflake's own
+  before you confirm. The confirm can remember your answer for that account and warehouse on this PC
+  (Don't ask again). Even then it asks again whenever `SHOW WAREHOUSES` says the warehouse is suspended,
+  or its state can't be read, because reading would resume it. Ask again before reading, beside Read
+  history..., undoes it. Credits always ask. Pick a query to see its warehouse, role, database, full text and, for a failed query, Snowflake's own
   error.
 - **Optimize > Cost and savings > Snowflake credits.** Credits each warehouse used per day for the last
   30 days, Measured, from Snowflake's metering. Read credits... asks first in the same way. Credits stay

@@ -38,6 +38,7 @@ function object(p) {
 }
 const ABOUT = { account: "contoso-xy12345", role: "ANALYST", database: "SALES_DB" };
 const WH = { name: "ANALYTICS_WH", state: "suspended", size: "X-Small", auto_suspend: 600 };
+let wh = WH;   // what SHOW WAREHOUSES says, in the needs_confirm answer
 const at = (mins) => new Date(Date.now() - mins * 60000).toISOString();
 const QUERIES = [
   { query_id: "01b2c3d4-0000-aaaa-0000-000000000001", status: "success", text: "SELECT ORDER_DATE, SUM(AMOUNT) FROM ORDERS GROUP BY 1", duration_ms: 2400,
@@ -70,10 +71,10 @@ before(async () => {
       snowflake_objects: objects,
       snowflake_object: object,
       snowflake_history: (p) => (p.confirmed ? { ...ABOUT, schema: "snowflake-history@1", ok: true, warehouse: "ANALYTICS_WH", hours: p.hours, queries: QUERIES,
-        read_at: new Date().toISOString() } : { ...ABOUT, needs_confirm: true, warehouse: WH }),
+        read_at: new Date().toISOString() } : { ...ABOUT, needs_confirm: true, warehouse: wh }),
       snowflake_credits: (p) => (p.confirmed ? { ...ABOUT, ok: true, warehouse: "ANALYTICS_WH", days: 30, unit: "snowflake_credits",
         source: "SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_METERING_HISTORY", latency_hours: 3, cloud_services_latency_hours: 6, rows: CREDIT_ROWS, more: false, dropped: 0,
-        read_at: new Date().toISOString() } : { ...ABOUT, needs_confirm: true, warehouse: WH }),
+        read_at: new Date().toISOString() } : { ...ABOUT, needs_confirm: true, warehouse: wh }),
     },
   });
   await shown().waitForFunction(() => typeof go === "function" && typeof renderSnowflakeObjects === "function" && !!document.querySelector(".rail-item"));
@@ -260,20 +261,77 @@ test("4d: a failed query shows Snowflake's own error and the query", { skip }, a
   await shown().locator(".sf-queries").waitFor();
 });
 
-test("Don't ask again skips the confirm for that warehouse on this PC", { skip }, async () => {
+const NOASK = "kf.snowflake.history.noask";
+const noAsk = () => shown().evaluate((k) => JSON.parse(localStorage.getItem(k) || "[]"), NOASK);
+const UNCONFIRMED = { connection: "profile:team:analytics", hours: 24 };
+const CONFIRMED = { ...UNCONFIRMED, confirmed: true };
+async function readAgain() {
+  app.calls.length = 0;
+  await shown().locator(".sf-history-card").getByRole("button", { name: /^Read (again|history)\.\.\.$/ }).click();
+  await shown().waitForFunction(() => !!document.querySelector("#dialog-root .dialog")
+    || (!document.querySelector(".sf-history-card button[disabled]") && !!document.querySelector(".sf-queries")));
+  await shown().waitForTimeout(200);
+}
+
+test("Don't ask again skips the confirm for that warehouse on this PC, only while it runs", { skip }, async () => {
+  wh = WH;
   await openHistory();
+  assert.strictEqual(await shown().locator(".sf-history-card").getByRole("button", { name: "Ask again before reading" }).count(), 0);
   await shown().locator(".sf-history-card").getByRole("button", { name: "Read history..." }).click();
   await dialog().locator('input[type="checkbox"]').check();
   await dialog().getByRole("button", { name: "Read history" }).click();
   await shown().locator(".sf-queries").waitFor();
-  app.calls.length = 0;
-  await shown().locator(".sf-history-card").getByRole("button", { name: "Read again..." }).click();
-  await shown().waitForFunction(() => !document.querySelector(".sf-history-card button[disabled]") && !!document.querySelector(".sf-queries"));
-  await shown().waitForTimeout(200);
-  assert.strictEqual(await dialog().count(), 0, "no confirm the second time");
-  assert.deepStrictEqual(calls("snowflake_history"), [{ connection: "profile:team:analytics", hours: 24 }, { connection: "profile:team:analytics", hours: 24, confirmed: true }]);
-  assert.deepStrictEqual(await shown().evaluate(() => JSON.parse(localStorage.getItem("kf.snowflake.history.noask"))), ["contoso-xy12345/ANALYTICS_WH"]);  // pragma: allowlist secret
-  await shown().evaluate(() => localStorage.removeItem("kf.snowflake.history.noask"));
+  assert.deepStrictEqual(await noAsk(), ["contoso-xy12345/ANALYTICS_WH"]);  // pragma: allowlist secret
+
+  // Running: the remembered choice reads at once, after the unconfirmed call that reads its state.
+  wh = { ...WH, state: "started" };
+  await readAgain();
+  assert.strictEqual(await dialog().count(), 0, "no confirm while the warehouse runs");
+  assert.deepStrictEqual(calls("snowflake_history"), [UNCONFIRMED, CONFIRMED]);
+
+  // Suspended, suspending, or a state SHOW WAREHOUSES couldn't give: reading would resume it, so it asks.
+  for (const w of [WH, { ...WH, state: "suspending" }, { name: "ANALYTICS_WH", error: "Warehouse ANALYTICS_WH doesn't exist, or the role can't use it." }]) {
+    wh = w;
+    await readAgain();
+    assert.strictEqual(await dialog().count(), 1, `asks when the state is ${w.state || "unknown"}`);
+    await dialog().getByRole("button", { name: "Cancel" }).click();
+    assert.deepStrictEqual(calls("snowflake_history"), [UNCONFIRMED], "nothing confirmed without the dialog");
+  }
+  wh = WH;
+  await readAgain();
+  await dialog().getByRole("button", { name: "Read history" }).click();
+  await shown().waitForFunction(() => !document.querySelector(".sf-history-card button[disabled]"));
+  assert.deepStrictEqual(calls("snowflake_history"), [UNCONFIRMED, CONFIRMED]);
+  assert.deepStrictEqual(await noAsk(), ["contoso-xy12345/ANALYTICS_WH"], "kept once");  // pragma: allowlist secret
+});
+
+test("4e: Ask again before reading undoes Don't ask again for that warehouse", { skip }, async () => {
+  const card = shown().locator(".sf-history-card");
+  const undo = card.getByRole("button", { name: "Ask again before reading" });
+  assert.deepStrictEqual(await card.locator(".row button").allTextContents(), ["Read again...", "Ask again before reading"]);
+  await shot("4e-history-ask-again.png");
+  if (axeSource) assert.deepStrictEqual(await axeFindings(shown(), "#view .sf-history-card"), []);
+  await undo.click();
+  await shown().locator("#toast:not([hidden])").waitFor();
+  assert.strictEqual(await shown().locator("#toast").textContent(), "KratosForge will ask before reading this warehouse's history again.");
+  assert.deepStrictEqual(await noAsk(), []);
+  assert.strictEqual(await undo.count(), 0);
+  wh = { ...WH, state: "started" };
+  await readAgain();
+  assert.strictEqual(await dialog().count(), 1, "asks again, even while it runs");
+  await dialog().getByRole("button", { name: "Cancel" }).click();
+  wh = WH;
+});
+
+test("Ask again before reading shows only for the warehouse that was ticked", { skip }, async () => {
+  await shown().evaluate((k) => localStorage.setItem(k, JSON.stringify(["contoso-xy12345/OTHER_WH"])), NOASK);  // pragma: allowlist secret
+  await openHistory();
+  assert.strictEqual(await shown().locator(".sf-history-card").getByRole("button", { name: "Ask again before reading" }).count(), 0);
+  await shown().evaluate((k) => localStorage.setItem(k, JSON.stringify(["CONTOSO-XY12345/analytics_wh"])), NOASK);  // pragma: allowlist secret
+  await openHistory();
+  await shown().locator(".sf-history-card").getByRole("button", { name: "Ask again before reading" }).click();
+  assert.deepStrictEqual(await noAsk(), [], "names match as Snowflake's do, without case");
+  await shown().evaluate((k) => localStorage.removeItem(k), NOASK);
 });
 
 // ---------- Optimize > Cost and savings > Snowflake credits (5a to 5c) ----------
@@ -328,6 +386,19 @@ test("5c: after the confirm, credits per warehouse per day, Measured, and never 
   await card.scrollIntoViewIfNeeded();
   await shot("5c-credits-read.png");
   if (axeSource) assert.deepStrictEqual(await axeFindings(shown(), "#view .sf-credits"), []);
+});
+
+test("credits always ask, even with Don't ask again ticked and the warehouse running", { skip }, async () => {
+  await shown().evaluate((k) => localStorage.setItem(k, JSON.stringify(["contoso-xy12345/ANALYTICS_WH"])), NOASK);  // pragma: allowlist secret
+  wh = { ...WH, state: "started" };
+  app.calls.length = 0;
+  await shown().locator(".sf-credits").getByRole("button", { name: /^Read (again|credits)\.\.\.$/ }).click();
+  await dialog().waitFor();
+  assert.doesNotMatch(await dialog().textContent(), /Don't ask again/);
+  await dialog().getByRole("button", { name: "Cancel" }).click();
+  assert.deepStrictEqual(calls("snowflake_credits"), [{ connection: "profile:team:analytics", days: 30 }]);
+  wh = WH;
+  await shown().evaluate((k) => localStorage.removeItem(k), NOASK);
 });
 
 test("no page errors", { skip }, () => {

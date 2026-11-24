@@ -1229,9 +1229,18 @@ check above. Each one also answers in the same shape, so every platform says the
 
 Everything else stays as the platform has it: the Snowflake account, role and warehouse, the
 Databricks workspace address, the Fabric tenant. An expired or refused sign-in on any platform names
-that platform's reason and what to do, and a result never holds a token or a secret. There's no
-screen for this yet, so for now it's part of the engine (`fabric_desktop/connection_check.py`).
-It's tested against fakes of each platform, not against a live account.
+that platform's reason and what to do, and a result never holds a token or a secret. The engine part
+is `fabric_desktop/connection_check.py`. It's tested against fakes of each platform, not against a
+live account.
+
+**Settings > Connections** lists every connection you can check: **Your sign-in** (Fabric), then each
+Databricks and Snowflake connection in your profiles. **Check** on a row reads who you are and what you
+may do. It starts no job, resumes no warehouse and uses no compute. **Last check** shows **Ready**, the
+number of problems, or **Couldn't check** when the sign-in was refused, and when it ran. The result
+underneath shows **Signed in as**, **Scope** and **You may**, then each problem in the platform's own
+words with its fix, such as asking for `USAGE` in Snowflake or `CAN USE` in Databricks. **Check again**
+runs it once more. Results stay until KratosForge closes. **Add connection...** goes to
+[Add a connection](#connection-profiles-in-settings-preview).
 
 Profiles that use only Fabric and Databricks are still saved in the format older versions of
 KratosForge read, so a profile shared with someone who hasn't updated still opens for them. A

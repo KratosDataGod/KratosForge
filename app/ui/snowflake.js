@@ -1,0 +1,462 @@
+// Snowflake in the app (Preview), from approved mockup ux/platform-parity/mockup.html, screens 3a to 5c:
+//   Workspaces > Snowflake (SF-004): a connection's databases, schemas, tables and views, and a table's or
+//     view's columns, read with SHOW as the connection's role (snowflake_objects, snowflake_object). SHOW
+//     needs no warehouse, so nothing resumes, no credits are used and nothing asks first.
+//   Monitor > Snowflake (SF-005): your own recent queries (snowflake_history). Reading runs one query on the
+//     connection's warehouse, which resumes and uses credits, so it waits for a confirm that names the
+//     warehouse, the account and its auto-suspend; the engine runs it only under a RemoteAuthorization.
+//   Optimize > Cost and savings > Snowflake credits (SF-006): credits each warehouse used per day
+//     (snowflake_credits), after the same kind of confirm. Credits stay credits: no price is applied.
+// Connections come from Settings > Connections (engine_profiles). Results stay for this session.
+
+const sfState = {
+  conns: null, connection: "", filter: "",
+  // Workspaces > Snowflake: the tree, keyed by "db" and "db/schema", and the object on the right.
+  open: {}, lists: {}, pick: null, detail: null, notice: null,
+  history: { hours: 24, read: null, error: "", reading: false, query: null },
+  credits: { read: null, error: "", reading: false },
+};
+const SF_NO_ASK = "kf.snowflake.history.noask";   // per account and warehouse, on this PC (the confirm's checkbox)
+
+async function sfConnections(force = false) {
+  if (sfState.conns && !force) return sfState.conns;
+  const data = await rpc("engine_profiles").catch(() => ({ profiles: [] }));
+  const conns = [];
+  for (const p of data.profiles || []) {
+    for (const c of p.connections || []) {
+      if (c.platform !== "snowflake") continue;
+      conns.push({ key: `profile:${p.id}:${c.id}`, name: c.label || c.id, account: c.account || "", role: c.role || "",
+        warehouse: c.warehouse_id || "", database: c.catalog || "" });
+    }
+  }
+  sfState.conns = conns;
+  if (!conns.some((c) => c.key === sfState.connection)) sfState.connection = conns[0]?.key || "";
+  return conns;
+}
+const sfConn = () => (sfState.conns || []).find((c) => c.key === sfState.connection);
+
+function sfStatus(tone, pill, text) {
+  return h("div", { class: `sf-status ${tone}`, role: "status" }, h("span", { class: `pill-s ${tone}` }, pill), h("span", {}, text));
+}
+
+function sfNoConnection() {
+  return h("section", { class: "card pad sf-none" },
+    sfStatus("neu", "Not set up", "There's no Snowflake connection on this PC yet. Add one in Settings > Connections."),
+    h("div", { class: "sf-btns" }, btn("Open Connections", null, () => { state.settingsTab = "connections"; go("settings"); }, "tool primary")));
+}
+
+function sfWhen(iso) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toDateString() === new Date().toDateString() ? `Today ${timeText(d)}` : dateTimeText(d);
+}
+
+// ---------- Workspaces > Snowflake (SF-004) ----------
+
+async function renderSnowflakeObjects() {
+  const body = h("div", { class: "sf-objects" }, loading("Reading Snowflake connections…"));
+  setView(h("div", { class: "page" }, h("h1", {}, "Workspaces"), workspacesTabs("snowflake_objects"),
+    pageIntro("Databases, schemas, tables and views in a Snowflake account, as your connection's role sees them. ", learnMore("workspaces")),
+    body));
+  const conns = await sfConnections();
+  if (state.view !== "snowflake_objects") return;
+  if (!conns.length) { body.replaceChildren(sfNoConnection()); return; }
+  sfObjectsDraw(body);
+  if (!sfState.lists[""]) sfLoad(body, "", { kind: "databases" });
+}
+
+function sfRole() {
+  const role = sfConn()?.role;
+  return role ? `role ${role}` : "your default role";
+}
+
+function sfObjectsDraw(body) {
+  if (!body.isConnected) return;
+  const conn = sfConn();
+  const filter = h("input", { "aria-label": "Filter", placeholder: "Starts with (case sensitive)", value: sfState.filter, spellcheck: "false",
+    onkeydown: (e) => { if (e.key === "Enter") { sfState.filter = e.target.value; sfReload(body); } } });
+  const head = h("div", { class: "row wrap sf-head" },
+    h("label", { class: "sf-inline" }, h("b", {}, "Connection"), h("select", { "aria-label": "Connection", onchange: (e) => { sfState.connection = e.target.value; sfReload(body); } },
+      sfState.conns.map((c) => h("option", { value: c.key, selected: c.key === sfState.connection }, `${c.name}${c.account ? ` (${c.account})` : ""}`)))),
+    conn.role ? h("span", { class: "muted-text small" }, `Role ${conn.role}`) : null,
+    h("span", { class: "grow" }),
+    h("label", { class: "sf-inline" }, h("b", {}, "Filter"), filter),
+    btn("Refresh", null, () => { sfState.filter = filter.value; sfReload(body); }, "tool outline small"));
+  body.replaceChildren(head,
+    h("p", { class: "muted-text small sf-note" }, `Read with SHOW as ${sfRole()}. No warehouse is used, so nothing resumes and no credits are used.`),
+    h("div", { class: "sf-split" }, h("section", { class: "card pad sf-tree-card", "aria-label": "Snowflake objects" }, sfTree(body)), sfDetail(body)));
+}
+
+function sfReload(body) {
+  Object.assign(sfState, { open: {}, lists: {}, pick: null, detail: null, notice: null });
+  sfObjectsDraw(body);
+  sfLoad(body, "", { kind: "databases" });
+}
+
+// One list of the tree (databases, a database's schemas, or a schema's tables or views), page by page.
+async function sfLoad(body, key, params, more = false) {
+  const was = sfState.lists[key];
+  sfState.lists[key] = { ...(was || { items: [] }), loading: true };
+  sfObjectsDraw(body);
+  const conn = sfState.connection;
+  const prefix = params.kind === "tables" || params.kind === "views" ? sfState.filter : "";
+  const out = await rpc("snowflake_objects", { connection: conn, ...params, prefix, after: more ? was?.next || "" : "" })
+    .catch((err) => ({ ok: false, error: friendlyError(err).text, items: [] }));
+  if (conn !== sfState.connection) return;
+  sfState.lists[key] = out.ok ? { items: [...(more ? was?.items || [] : []), ...out.items], next: out.next } : { items: [], error: out.error };
+  if (!out.ok && params.kind === "schemas") sfState.notice = { key, text: out.error };
+  sfObjectsDraw(body);
+}
+
+function sfTree(body) {
+  const dbs = sfState.lists[""];
+  if (!dbs || (dbs.loading && !dbs.items.length)) return loading("Reading databases…");
+  if (dbs.error) return h("p", { class: "small sf-error" }, dbs.error);
+  if (!dbs.items.length) return h("p", { class: "muted-text small" }, `${sfRole()[0].toUpperCase()}${sfRole().slice(1)} sees no database.`);
+  const row = (depth, label, attrs = {}, count = null) => h("li", { class: `sf-node i${depth}${attrs.on ? " on" : ""}${attrs.muted ? " muted" : ""}` },
+    attrs.onclick ? h("button", { type: "button", class: "sf-node-btn", onclick: attrs.onclick, "aria-expanded": attrs.expanded ?? null,
+      "aria-current": attrs.on ? "true" : null }, label) : h("span", {}, label),
+    count !== null ? h("span", { class: "sf-count" }, count) : null);
+  const more = (depth, key, params) => {
+    const list = sfState.lists[key];
+    if (!list?.next) return null;
+    return row(depth, list.loading ? "Reading…" : "More…", { muted: true, onclick: () => sfLoad(body, key, params, true) });
+  };
+  const items = [];
+  for (const db of dbs.items) {
+    const open = !!sfState.open[db.name];
+    items.push(row(0, `${open ? "▾" : "▸"} ${db.name}`, { expanded: String(open), on: sfState.notice?.key === db.name,
+      onclick: () => {
+        sfState.open[db.name] = !open;
+        sfState.notice = null;
+        if (!open && !sfState.lists[db.name]) sfLoad(body, db.name, { kind: "schemas", database: db.name });
+        else sfObjectsDraw(body);
+      } }));
+    if (!open) continue;
+    const schemas = sfState.lists[db.name];
+    if (!schemas || schemas.loading && !schemas.items.length) { items.push(row(1, "Reading…", { muted: true })); continue; }
+    if (schemas.error) continue;
+    for (const sc of schemas.items) {
+      const key = `${db.name}/${sc.name}`;
+      const scOpen = !!sfState.open[key];
+      items.push(row(1, `${scOpen ? "▾" : "▸"} ${sc.name}`, { expanded: String(scOpen), onclick: () => {
+        sfState.open[key] = !scOpen;
+        if (!scOpen && !sfState.lists[`${key}/tables`]) {
+          sfLoad(body, `${key}/tables`, { kind: "tables", database: db.name, schema: sc.name });
+          sfLoad(body, `${key}/views`, { kind: "views", database: db.name, schema: sc.name });
+        } else sfObjectsDraw(body);
+      } }));
+      if (!scOpen) continue;
+      for (const [kind, label, isView] of [["tables", "Tables", false], ["views", "Views", true]]) {
+        const list = sfState.lists[`${key}/${kind}`];
+        const groupKey = `${key}/${kind}`;
+        const shut = sfState.open[groupKey] === false;
+        const count = list && !list.loading && !list.error ? (list.next ? `${list.items.length}+` : String(list.items.length)) : null;
+        items.push(row(2, `${shut ? "▸" : "▾"} ${label}`, { expanded: String(!shut), onclick: () => { sfState.open[groupKey] = shut; sfObjectsDraw(body); } }, count));
+        if (shut) continue;
+        if (!list || list.loading && !list.items.length) { items.push(row(3, "Reading…", { muted: true })); continue; }
+        if (list.error) { items.push(h("li", { class: "sf-node i3 small sf-error" }, list.error)); continue; }
+        for (const t of list.items) {
+          const on = sfState.pick?.database === db.name && sfState.pick?.schema === sc.name && sfState.pick?.name === t.name && sfState.pick?.view === isView;
+          items.push(row(3, t.name, { on, onclick: () => sfOpenObject(body, { database: db.name, schema: sc.name, name: t.name, view: isView }) }));
+        }
+        items.push(more(3, groupKey, { kind, database: db.name, schema: sc.name }));
+      }
+    }
+    items.push(more(1, db.name, { kind: "schemas", database: db.name }));
+  }
+  items.push(more(0, "", { kind: "databases" }));
+  return h("ul", { class: "sf-tree", "aria-label": "Snowflake objects" }, items.filter(Boolean));
+}
+
+async function sfOpenObject(body, pick) {
+  Object.assign(sfState, { pick, detail: null, notice: null });
+  sfObjectsDraw(body);
+  const conn = sfState.connection;
+  const out = await rpc("snowflake_object", { connection: conn, ...pick })
+    .catch((err) => ({ ok: false, error: friendlyError(err).text }));
+  if (conn !== sfState.connection || sfState.pick !== pick) return;
+  sfState.detail = out;
+  sfObjectsDraw(body);
+}
+
+const SF_KIND = { TABLE: "Table", TRANSIENT: "Transient table", TEMPORARY: "Temporary table", EXTERNAL: "External table", DYNAMIC: "Dynamic table" };
+
+// A column's type the way Snowflake writes it: FIXED is NUMBER(p,s), TEXT is VARCHAR(n), REAL is FLOAT.
+function sfType(c) {
+  if (c.type === "FIXED") return `NUMBER(${c.precision ?? 38},${c.scale ?? 0})`;
+  if (c.type === "TEXT") return c.length ? `VARCHAR(${c.length})` : "VARCHAR";
+  if (c.type === "REAL") return "FLOAT";
+  if (c.type === "BINARY" && c.length) return `BINARY(${c.length})`;
+  return c.type;
+}
+
+function sfQuoted(name) {
+  return /^[A-Z_][A-Z0-9_$]*$/.test(name) ? name : `"${name.replace(/"/g, '""')}"`;
+}
+
+function sfDetail(body) {
+  const notice = sfState.notice;
+  if (notice) return h("section", { class: "card pad sf-detail" }, sfStatus("wrn", "Not visible", notice.text));
+  const pick = sfState.pick;
+  if (!pick) return null;
+  const d = sfState.detail;
+  const full = `${pick.database}.${pick.schema}.${pick.name}`;
+  if (!d) return h("section", { class: "card pad sf-detail" }, h("h2", { class: "mono" }, full), loading("Reading columns…"));
+  if (!d.ok) return h("section", { class: "card pad sf-detail" }, sfStatus("wrn", "Not visible", d.error));
+  const o = d.object || {};
+  const cols = d.columns || { items: [], total: 0 };
+  const kv = (pairs) => h("dl", { class: "sf-kv" }, pairs.filter(([, v]) => v !== "" && v !== null && v !== undefined)
+    .map(([k, v, cls]) => [h("dt", {}, k), h("dd", { class: cls || null }, v)]));
+  const left = cols.total - cols.items.length;
+  const moreRow = (span) => left > 0 ? h("tr", {}, h("td", { colspan: span, class: "muted-text small" }, `… ${left.toLocaleString()} more`,
+    " ", btn("Show more", null, async () => {
+      const next = await attempt(() => rpc("snowflake_object", { connection: sfState.connection, ...pick, offset: cols.next }), "Couldn't read more columns");
+      if (next?.ok && sfState.pick === pick) { d.columns = { ...next.columns, items: [...cols.items, ...next.columns.items] }; sfObjectsDraw(body); }
+    }, "tool link small"))) : null;
+  const copy = btn("Copy name", null, () => copyText(`${sfQuoted(pick.database)}.${sfQuoted(pick.schema)}.${sfQuoted(pick.name)}`, "Name"), "tool outline");
+  if (d.kind === "view") {
+    const pill = o.materialized ? "Materialized view" : o.secure ? "Secure view" : "View";
+    return h("section", { class: "card pad sf-detail" },
+      h("div", { class: "row" }, h("h2", { class: "grow mono" }, full), h("span", { class: "pill-s neu" }, pill)),
+      kv([["Owner", o.owner], ["Secure", o.secure ? "Yes" : "No"]]),
+      h("h3", {}, "Definition"),
+      h("div", { class: "sf-ev" }, h("pre", {}, o.text || (o.secure ? "Hidden: only the view's owner can see a secure view's definition." : "Snowflake gave no definition."))),
+      h("h3", {}, `Columns (${cols.total.toLocaleString()})`),
+      h("div", { class: "table-wrap" }, h("table", { class: "list sf-cols" },
+        h("thead", {}, h("tr", {}, h("th", {}, "Name"), h("th", {}, "Type"))),
+        h("tbody", {}, cols.items.map((c) => h("tr", {}, h("td", { class: "mono" }, c.name), h("td", { class: "mono" }, sfType(c)))), moreRow(2)))),
+      h("div", { class: "sf-btns" }, copy));
+  }
+  return h("section", { class: "card pad sf-detail" },
+    h("div", { class: "row" }, h("h2", { class: "grow mono" }, full), h("span", { class: "pill-s neu" }, SF_KIND[o.kind] || "Table")),
+    kv([["Rows", o.rows === null || o.rows === undefined ? "" : o.rows.toLocaleString()], ["Size", sizeText(o.bytes)], ["Owner", o.owner],
+      ["Created", (o.created_on || "").slice(0, 10)], ["Clustered by", o.cluster_by, "mono"]]),
+    h("h3", {}, `Columns (${cols.total.toLocaleString()})`),
+    h("div", { class: "table-wrap" }, h("table", { class: "list sf-cols" },
+      h("thead", {}, h("tr", {}, h("th", {}, "Name"), h("th", {}, "Type"), h("th", {}, "Null"), h("th", {}, "Comment"))),
+      h("tbody", {}, cols.items.map((c) => h("tr", {}, h("td", { class: "mono" }, c.name), h("td", { class: "mono" }, sfType(c)),
+        h("td", {}, c.nullable ? "Yes" : "No"), h("td", {}, c.comment))), moreRow(4)))),
+    h("div", { class: "sf-btns" }, copy,
+      btn("New SQL query on it", null, () => copyText(`SELECT * FROM ${sfQuoted(pick.database)}.${sfQuoted(pick.schema)}.${sfQuoted(pick.name)} LIMIT 100;`,
+        "A query on it, for a Snowflake worksheet,"), "tool outline")));
+}
+
+// ---------- the confirm before a read that runs on a warehouse ----------
+
+// What a read runs on, in the confirm's words: the warehouse, the account, the role and its auto-suspend.
+function sfRunsOn(ask) {
+  const w = ask.warehouse || {};
+  const mins = w.auto_suspend ? Math.round(w.auto_suspend / 60) : 0;
+  const until = w.auto_suspend ? `until its own auto-suspend (${mins} minute${mins === 1 ? "" : "s"})`
+    : w.auto_suspend === 0 ? "until someone suspends it, because it has no auto-suspend" : "until its own auto-suspend";
+  return h("p", { class: "text" }, "This runs one query on warehouse ", h("b", {}, w.name || ask.warehouse_name || ""), " in ", h("b", {}, ask.account),
+    ask.role ? `, as role ${ask.role}` : ", as your default role",
+    `. If the warehouse is suspended, it resumes, and it uses credits ${until}.`,
+    w.error ? ` Its state couldn't be read: ${w.error}` : "");
+}
+
+// Resolves { ok, remember }. Cancel, Escape and a click outside are Cancel. Reading changes nothing, so the
+// read is the primary button (UX-018 keeps the red one for deleting or overwriting).
+function sfConfirm(title, lead, items, okLabel, remember = false) {
+  return new Promise((resolve) => {
+    let settled = false;
+    const box = remember ? h("input", { type: "checkbox" }) : null;
+    const done = (ok) => { if (settled) return; settled = true; const r = { ok, remember: !!box?.checked }; closeDialog(); resolve(r); };
+    showDialog(title, h("div", { class: "sf-confirm" }, lead, h("ul", { class: "gate-list" }, items.map((t) => h("li", {}, t))),
+      box ? h("label", { class: "check" }, box, "Don't ask again for this warehouse on this PC") : null),
+    [btn("Cancel", null, () => done(false), "tool outline"), btn(okLabel, null, () => done(true), "tool primary")],
+    () => { if (!settled) { settled = true; resolve({ ok: false, remember: false }); } });
+  });
+}
+
+function sfNoAsk() {
+  try { return JSON.parse(localStorage.getItem(SF_NO_ASK) || "[]"); } catch { return []; }
+}
+
+// ---------- Monitor > Snowflake (SF-005) ----------
+
+function snowflakeHistoryPanel() {
+  const box = h("div", { class: "sf-history" }, loading("Reading Snowflake connections…"));
+  sfHistoryLoad(box);
+  return box;
+}
+
+async function sfHistoryLoad(box) {
+  const conns = await sfConnections();
+  if (state.view !== "monitor" || monitorPage.panel !== "snowflake") return;
+  if (!conns.length) { box.replaceChildren(sfNoConnection()); return; }
+  if (conns.length > 1) {
+    monitorSlots.views?.replaceChildren(h("select", { class: "group-select", "aria-label": "Snowflake connection",
+      onchange: (e) => { sfState.connection = e.target.value; Object.assign(sfState.history, { read: null, error: "", query: null }); render(); } },
+    conns.map((c) => h("option", { value: c.key, selected: c.key === sfState.connection }, c.name))));
+  }
+  sfHistoryDraw(box);
+}
+
+function sfHistoryDraw(box) {
+  const live = box.isConnected ? box : document.querySelector(".sf-history");
+  if (!live) return;
+  const hs = sfState.history;
+  const conn = sfConn();
+  if (hs.query) { live.replaceChildren(sfQueryDetail(live, hs.query)); return; }
+  const read = hs.read;
+  const head = h("div", { class: "row wrap" }, h("h2", { class: "grow" }, "Your queries"),
+    h("label", { class: "sf-inline" }, h("b", {}, "Last"), h("select", { "aria-label": "Last", onchange: (e) => { hs.hours = Number(e.target.value); } },
+      [[24, "24 hours"], [167, "7 days"]].map(([v, t]) => h("option", { value: v, selected: v === hs.hours }, t)))),
+    btn(hs.reading ? "Reading…" : read ? "Read again..." : "Read history...", null, () => sfHistoryRead(live), read ? "tool outline" : "tool primary",
+      { disabled: hs.reading || null }));
+  const wh = conn.warehouse || "the connection's warehouse";
+  live.replaceChildren(h("section", { class: "card pad sf-history-card", "aria-label": "Your queries" }, head,
+    hs.error ? sfStatus("wrn", "Not read", hs.error)
+      : !read ? sfStatus("neu", "Not read", `Reading your history runs one query on ${wh}, which uses credits. Choose Read history to see your queries.`)
+        : [h("p", { class: "muted-text small sf-read-note" }, `Read ${sfWhen(read.read_at)} on ${read.warehouse}, which uses Snowflake credits while it runs.`),
+          sfHistoryTable(live, read)]));
+}
+
+const SF_STATUS = { success: ["pass", "Succeeded"], failed_with_error: ["fail", "Failed"], failed_with_incident: ["fail", "Failed"],
+  running: ["info", "Running"], queued: ["neu", "Queued"], resuming_warehouse: ["info", "Resuming warehouse"], blocked: ["wrn", "Blocked"] };
+const sfStatusPill = (s) => { const [tone, text] = SF_STATUS[s] || ["neu", s || "Unknown"]; return h("span", { class: `pill-s ${tone}` }, text); };
+
+function sfDuration(q) {
+  const ms = q.duration_ms;
+  if (q.status === "running" && q.started) {
+    const mins = Math.max(0, Math.round((Date.now() - new Date(q.started).getTime()) / 60000));
+    return `${mins} min so far`;
+  }
+  if (ms === null || ms === undefined) return "·";
+  return ms < 60000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.round(ms / 60000)} min`;
+}
+
+function sfHistoryTable(box, read) {
+  const qs = read.queries || [];
+  if (!qs.length) return h("p", { class: "muted-text small" }, "You ran no queries in that time.");
+  return h("div", { class: "table-wrap" }, h("table", { class: "list sf-queries" },
+    h("thead", {}, h("tr", {}, ["Started", "Status", "Query", "Duration", "Warehouse", "Rows"].map((t) => h("th", {}, t)))),
+    h("tbody", {}, qs.map((q) => h("tr", { class: `click${q.status.startsWith("failed") ? " flag" : ""}`, "aria-label": `Query ${q.query_id}`, tabindex: "0",
+      onclick: () => { sfState.history.query = q; sfHistoryDraw(box); },
+      onkeydown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); sfState.history.query = q; sfHistoryDraw(box); } } },
+    h("td", {}, q.started ? timeText(new Date(q.started)) : "·"), h("td", {}, sfStatusPill(q.status)),
+    h("td", { class: "mono sf-qtext" }, (q.text || "").replace(/\s+/g, " ")), h("td", {}, sfDuration(q)),
+    h("td", {}, q.warehouse ? `${q.warehouse}${q.warehouse_size ? ` (${q.warehouse_size})` : ""}` : "·"),
+    h("td", {}, q.rows === null || q.rows === undefined || q.status !== "success" ? "·" : q.rows.toLocaleString()))),
+    h("tr", {}, h("td", { colspan: 6, class: "muted-text small" },
+      `Query text is cut at ${read.text_chars || 500} characters, after anything that looks like a password or token is removed.`)))));
+}
+
+function sfQueryDetail(box, q) {
+  const failed = q.status.startsWith("failed");
+  const back = btn("Back to your queries", null, () => { sfState.history.query = null; sfHistoryDraw(box); }, "tool link small");
+  return h("section", { class: "card pad sf-query", "aria-label": `Query ${q.query_id}` }, back,
+    h("div", { class: "row" }, h("h2", { class: "grow" }, `Query ${q.query_id.slice(0, 14)}…`), sfStatusPill(q.status),
+      btn("Copy query id", null, () => copyText(q.query_id, "Query id"), "tool outline small")),
+    h("dl", { class: "sf-kv" },
+      h("dt", {}, "Started"), h("dd", {}, `${sfWhen(q.started)}, ${sfDuration(q)}`),
+      h("dt", {}, "Warehouse"), h("dd", {}, q.warehouse ? `${q.warehouse}${q.warehouse_size ? ` (${q.warehouse_size})` : ""}` : "·"),
+      h("dt", {}, "Role"), h("dd", {}, q.role || "·"),
+      h("dt", {}, "Database"), h("dd", {}, [q.database, q.schema].filter(Boolean).join(".") || "·")),
+    failed ? [h("h3", {}, "Snowflake's error"), h("div", { class: "sf-ev" }, h("pre", {}, [q.error_code, q.error].filter(Boolean).join(": ")))] : null,
+    h("h3", {}, "Query"), h("div", { class: "sf-ev" }, h("pre", {}, q.text)));
+}
+
+async function sfHistoryRead(box) {
+  const hs = sfState.history;
+  const conn = sfConn();
+  const params = { connection: conn.key, hours: hs.hours };
+  const ask = await attempt(() => rpc("snowflake_history", params), "Couldn't read your query history");
+  if (!ask) return;
+  if (ask.needs_confirm) {
+    const id = `${ask.account}/${ask.warehouse?.name}`;
+    if (!sfNoAsk().includes(id)) {
+      const answer = await sfConfirm("Read your query history from Snowflake?", sfRunsOn(ask),
+        [`Reads INFORMATION_SCHEMA.QUERY_HISTORY_BY_USER in ${ask.database || "the connection's database"}: your own queries only.`, "Changes nothing in Snowflake."],
+        "Read history", true);
+      if (!answer.ok) return;
+      if (answer.remember) { try { localStorage.setItem(SF_NO_ASK, JSON.stringify([...sfNoAsk(), id])); } catch { /* asks again next time */ } }
+    }
+    hs.reading = true;
+    sfHistoryDraw(box);
+    const out = await attempt(() => rpc("snowflake_history", { ...params, confirmed: true }), "Couldn't read your query history");
+    hs.reading = false;
+    if (out) sfHistoryDone(out);
+  } else sfHistoryDone(ask);
+  sfHistoryDraw(box);
+}
+
+function sfHistoryDone(out) {
+  const hs = sfState.history;
+  if (out.ok) Object.assign(hs, { read: out, error: "" });
+  else hs.error = out.error || "Your query history wasn't read.";
+}
+
+// ---------- Optimize > Cost and savings > Snowflake credits (SF-006) ----------
+
+function snowflakeCreditsSection() {
+  const box = h("section", { class: "card pad sf-credits", "aria-label": "Snowflake credits" },
+    h("h2", {}, "Snowflake credits ", previewTag()), loading("Reading Snowflake connections…"));
+  sfCreditsLoad(box);
+  return box;
+}
+
+async function sfCreditsLoad(box) {
+  const conns = await sfConnections();
+  if (!box.isConnected) return;
+  sfCreditsDraw(box, conns);
+}
+
+function sfCreditsDraw(box, conns = sfState.conns || []) {
+  const live = box.isConnected ? box : document.querySelector(".sf-credits");
+  if (!live) return;
+  const cs = sfState.credits;
+  if (!conns.length) {
+    live.replaceChildren(h("h2", {}, "Snowflake credits ", previewTag()),
+      h("p", { class: "muted-text small" }, "There's no Snowflake connection on this PC yet. Add one in Settings > Connections."));
+    return;
+  }
+  const read = cs.read;
+  live.replaceChildren(
+    h("div", { class: "row wrap" }, h("h2", { class: "grow" }, "Snowflake credits"), previewTag(),
+      h("label", { class: "sf-inline" }, h("b", {}, "Connection"), h("select", { "aria-label": "Connection",
+        onchange: (e) => { sfState.connection = e.target.value; Object.assign(cs, { read: null, error: "" }); sfCreditsDraw(live); } },
+      conns.map((c) => h("option", { value: c.key, selected: c.key === sfState.connection }, c.name)))),
+      btn(cs.reading ? "Reading…" : read ? "Read again..." : "Read credits...", null, () => sfCreditsRead(live), read ? "tool outline" : "tool primary",
+        { disabled: cs.reading || null })),
+    h("p", { class: "muted-text small sf-read-note" }, "Credits each warehouse used per day, from Snowflake's own metering. Reading them is a query, so it runs on a warehouse and uses credits itself."),
+    cs.error ? sfStatus("wrn", "Not read", cs.error)
+      : !read ? sfStatus("neu", "Not read", "Read the last 30 days to see credits per warehouse per day. This needs a role that can read SNOWFLAKE.ACCOUNT_USAGE.")
+        : h("div", { class: "sf-credit-read" }, sfCreditsTable(read)));
+}
+
+const sfCredit = (n) => Number(n || 0).toFixed(2);
+function sfCreditsTable(read) {
+  const extra = [read.more ? `Only the newest ${read.rows.length.toLocaleString()} rows are shown.` : "",
+    read.dropped ? `${read.dropped.toLocaleString()} rows had a figure that isn't a credit amount and were left out.` : ""].filter(Boolean).join(" ");
+  return [read.rows.length ? h("div", { class: "table-wrap" }, h("table", { class: "list sf-credit-rows" },
+    h("thead", {}, h("tr", {}, ["Day", "Warehouse", "Compute", "Cloud services", "Credits used"].map((t) => h("th", {}, t)))),
+    h("tbody", {}, read.rows.map((r) => h("tr", {}, h("td", {}, dateText(`${r.date}T00:00:00Z`, { utc: true, empty: r.date })), h("td", {}, r.warehouse),
+      h("td", {}, sfCredit(r.credits_compute)), h("td", {}, sfCredit(r.credits_cloud_services)), h("td", {}, h("b", {}, sfCredit(r.credits))))))))
+    : h("p", { class: "muted-text small" }, "No warehouse used credits in that time."),
+  h("div", { class: "row small sf-measured" }, h("span", { class: "pill-s pass" }, "Measured"),
+    h("span", { class: "muted-text" }, `From ${read.source}, read ${sfWhen(read.read_at)} on ${read.warehouse}. Days are UTC. `
+      + `Snowflake's figures can lag by up to ${read.latency_hours} hours, or ${read.cloud_services_latency_hours} for cloud services. `
+      + "Credits used are before Snowflake's daily cloud services adjustment, so they can be more than the credits billed. "
+      + `No price is applied, so credits stay credits.${extra ? ` ${extra}` : ""}`))];
+}
+
+async function sfCreditsRead(box) {
+  const cs = sfState.credits;
+  const params = { connection: sfState.connection, days: 30 };
+  const ask = await attempt(() => rpc("snowflake_credits", params), "Couldn't read Snowflake credits");
+  if (!ask) return;
+  if (ask.needs_confirm) {
+    const answer = await sfConfirm("Read 30 days of credits from Snowflake?", sfRunsOn(ask),
+      ["Reads SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_METERING_HISTORY.", "Changes nothing in Snowflake."], "Read credits");
+    if (!answer.ok) return;
+    cs.reading = true;
+    sfCreditsDraw(box);
+    const out = await attempt(() => rpc("snowflake_credits", { ...params, confirmed: true }), "Couldn't read Snowflake credits");
+    cs.reading = false;
+    if (out) Object.assign(cs, out.ok ? { read: out, error: "" } : { error: out.error || "Credits weren't read." });
+  } else Object.assign(cs, ask.ok ? { read: ask, error: "" } : { error: ask.error || "Credits weren't read." });
+  sfCreditsDraw(box);
+}

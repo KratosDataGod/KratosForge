@@ -133,6 +133,7 @@ const PREVIEW_FEATURES = {
   appStudio: "App Studio",
   embedStudio: "Embed Studio (Power BI)",
   kfEnvironment: "KratosForge Environment",
+  platformParity: "Platform parity",
 };
 
 function previewShown() {

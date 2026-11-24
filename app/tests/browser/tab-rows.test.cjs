@@ -54,7 +54,7 @@ test("Settings' tab row moves with Right, Home and End", { skip }, async () => {
   await page().keyboard.press("Home");
   await on("General");
   await page().keyboard.press("End");
-  await on("Integrations");
+  await on("Platform parity");
   assert.deepStrictEqual(app.errors, []);
 });
 

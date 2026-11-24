@@ -949,14 +949,16 @@ async function renderSettings() {
   // Integrations (external AI tools, integrations.js) is a tab: the left rail is full.
   // Connections (connections.js) is a tab too: Databricks and Snowflake connection profiles.
   // Environment (kf-environment.js) is the KratosForge Environment this PC uses (CP-010).
-  const tab = previewShown() && ["integrations", "connections", "environment"].includes(state.settingsTab) ? state.settingsTab : "general";
+  // Platform parity (platform-parity.js, PAR-004) is a tab as well: the rail stays at 8.
+  const tab = previewShown() && ["integrations", "connections", "environment", "parity"].includes(state.settingsTab) ? state.settingsTab : "general";
   const tabs = previewShown() ? h("div", { class: "subtabs", role: "tablist", "aria-label": "Settings" },
-    [["general", "General"], ["connections", "Connections"], ["environment", "Environment"], ["integrations", "Integrations"]].map(([id, label]) =>
+    [["general", "General"], ["connections", "Connections"], ["environment", "Environment"], ["integrations", "Integrations"], ["parity", "Platform parity"]].map(([id, label]) =>
       h("button", { class: `tab${tab === id ? " active" : ""}`, role: "tab", "aria-selected": String(tab === id), onclick: () => { state.settingsTab = id; render(); } },
         label, id === "general" ? null : previewTag()))) : null;
   const integrations = h("div", { class: "integrations" });
   const connections = h("div", { class: "connections" });
   const environment = h("div", { class: "kf-environment" });
+  const parity = h("div", { class: "parity-tab" });
   // The platform is set up in one place, Platform > Settings (UX-009); Settings only points there.
   const platform = previewShown() ? h("section", { class: "card pad platform-link" },
     h("div", { class: "row" }, h("div", { class: "grow" }, h("h2", {}, "Platform ", previewTag()),
@@ -965,7 +967,7 @@ async function renderSettings() {
   // Usage and Notifications are read above: whoever moved on to another page meanwhile stays there.
   if (state.view !== "settings") return;
   setView(settingsPageView(pageIntro("How KratosForge signs in, updates and talks to you. ", learnMore("settings")),
-    tabs, tab === "integrations" ? integrations : tab === "connections" ? connections : tab === "environment" ? environment : [account, updates, display, editor, previews, usage, platform, notify, about, advanced].filter(Boolean)));
+    tabs, tab === "integrations" ? integrations : tab === "connections" ? connections : tab === "environment" ? environment : tab === "parity" ? parity : [account, updates, display, editor, previews, usage, platform, notify, about, advanced].filter(Boolean)));
   if (tab === "integrations") {
     renderIntegrationsTab(integrations);
     return;
@@ -976,6 +978,10 @@ async function renderSettings() {
   }
   if (tab === "environment") {
     renderEnvironmentTab(environment);
+    return;
+  }
+  if (tab === "parity") {
+    renderParityTab(parity);
     return;
   }
   const optimize = previewShown() ? await optimizeSettingsSection() : null;

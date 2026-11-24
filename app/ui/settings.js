@@ -59,6 +59,16 @@ async function copyText(text, what) {
   }
 }
 
+// "Copy a SELECT" until an editor can run SQL on these platforms; the label then goes back to "New SQL query".
+async function copySelect(text, where) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast(`Copied SELECT … LIMIT 100. Paste it into ${where} to run it.`);
+  } catch {
+    toast("Couldn't copy to the clipboard.");
+  }
+}
+
 function openLink(url) {
   return attempt(() => invoke("open_link", { url }), "Could not open the link");
 }

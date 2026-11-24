@@ -573,8 +573,8 @@ says so and points to Settings > Connections.
   `STARTS WITH`, so it is case sensitive, and it applies to tables and views when you press Enter or
   Refresh. A table shows its rows, size, owner, created date, clustering key and columns. A view shows
   its owner, whether it is secure, its definition (up to 4,000 characters, with anything that looks like
-  a password or token removed) and its columns. Copy name copies the quoted name. New SQL query on it
-  copies `SELECT * FROM <name> LIMIT 100;` for a Snowflake worksheet. A database your role can't see
+  a password or token removed) and its columns. Copy name copies the quoted name. Copy a SELECT
+  copies `SELECT * FROM <name> LIMIT 100;` to paste into a Snowflake worksheet. A database your role can't see
   says so, and what to ask for.
 - **Monitor > Snowflake.** Your own queries from the last 24 hours or 7 days, newest first. Reading
   runs one query on the connection's warehouse, so Read history... first asks, naming the warehouse,

@@ -238,8 +238,8 @@ function sfDetail(body) {
       h("tbody", {}, cols.items.map((c) => h("tr", {}, h("td", { class: "mono" }, c.name), h("td", { class: "mono" }, sfType(c)),
         h("td", {}, c.nullable ? "Yes" : "No"), h("td", {}, c.comment))), moreRow(4)))),
     h("div", { class: "sf-btns" }, copy,
-      btn("New SQL query on it", null, () => copyText(`SELECT * FROM ${sfQuoted(pick.database)}.${sfQuoted(pick.schema)}.${sfQuoted(pick.name)} LIMIT 100;`,
-        "A query on it, for a Snowflake worksheet,"), "tool outline")));
+      btn("Copy a SELECT", null, () => copySelect(`SELECT * FROM ${sfQuoted(pick.database)}.${sfQuoted(pick.schema)}.${sfQuoted(pick.name)} LIMIT 100;`,
+        "a Snowflake worksheet"), "tool outline")));
 }
 
 // ---------- the confirm before a read that runs on a warehouse ----------
@@ -303,7 +303,8 @@ function sfHistoryDraw(box) {
   const read = hs.read;
   const head = h("div", { class: "row wrap" }, h("h2", { class: "grow" }, "Your queries"),
     h("label", { class: "sf-inline" }, h("b", {}, "Last"), h("select", { "aria-label": "Last", onchange: (e) => { hs.hours = Number(e.target.value); } },
-      [[24, "24 hours"], [167, "7 days"]].map(([v, t]) => h("option", { value: v, selected: v === hs.hours }, t)))),
+      [[24, "24 hours", null], [167, "7 days", "Snowflake keeps 7 days, less one hour, of your query history"]].map(([v, t, tip]) =>
+        h("option", { value: v, selected: v === hs.hours, title: tip }, t)))),
     btn(hs.reading ? "Reading…" : read ? "Read again..." : "Read history...", null, () => sfHistoryRead(live), read ? "tool outline" : "tool primary",
       { disabled: hs.reading || null }));
   const wh = conn.warehouse || "the connection's warehouse";

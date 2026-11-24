@@ -121,7 +121,7 @@ test("3a: a table's rows, size, owner, clustering and columns, read with SHOW an
   assert.deepStrictEqual(rows.slice(0, 4), [["ORDER_ID", "NUMBER(38,0)", "No", ""], ["CUSTOMER_ID", "NUMBER(38,0)", "No", ""],
     ["ORDER_DATE", "DATE", "No", ""], ["AMOUNT", "NUMBER(12,2)", "Yes", "Gross, in USD"]]);
   assert.match(rows[4][0], /^… 5 more/);
-  assert.deepStrictEqual(await d.locator(".sf-btns button").allTextContents(), ["Copy name", "New SQL query on it"]);
+  assert.deepStrictEqual(await d.locator(".sf-btns button").allTextContents(), ["Copy name", "Copy a SELECT"]);
   assert.match(await shown().locator(".sf-tree").textContent(), /Tables2\+.*ORDERS.*CUSTOMERS.*More….*Views1.*V_ORDERS_DAILY/);
   assert.ok(!app.calls.some((c) => /snowflake_(history|credits)/.test(c.method)), "nothing ran on a warehouse");
   await shot("3a-sf-table.png");

@@ -384,7 +384,11 @@ async function sfHistoryRead(box) {
     const id = `${ask.account}/${ask.warehouse?.name}`;
     // A remembered choice skips the confirm only while the warehouse runs; a suspended one still asks.
     if (!sfNoAskHas(id) || !SF_RUNNING.includes(ask.warehouse?.state)) {
-      const answer = await sfConfirm("Read your query history from Snowflake?", sfRunsOn(ask),
+      // Why it asks despite "Don't ask again": only when the box was ticked and the warehouse is suspended.
+      const why = sfNoAskHas(id) && ask.warehouse?.state === "suspended"
+        ? h("p", { class: "sf-why" }, `${ask.warehouse.name} is suspended, so reading resumes it and uses credits. That's why you're asked even though you ticked Don't ask again.`)
+        : null;
+      const answer = await sfConfirm("Read your query history from Snowflake?", [why, sfRunsOn(ask)],
         [`Reads INFORMATION_SCHEMA.QUERY_HISTORY_BY_USER in ${ask.database || "the connection's database"}: your own queries only.`, "Changes nothing in Snowflake."],
         "Read history", true);
       if (!answer.ok) return;

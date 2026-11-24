@@ -278,6 +278,7 @@ test("Don't ask again skips the confirm for that warehouse on this PC, only whil
   await openHistory();
   assert.strictEqual(await shown().locator(".sf-history-card").getByRole("button", { name: "Ask again before reading" }).count(), 0);
   await shown().locator(".sf-history-card").getByRole("button", { name: "Read history..." }).click();
+  assert.strictEqual(await dialog().locator(".sf-why").count(), 0, "no reason line before the box is ticked");
   await dialog().locator('input[type="checkbox"]').check();
   await dialog().getByRole("button", { name: "Read history" }).click();
   await shown().locator(".sf-queries").waitFor();
@@ -294,6 +295,9 @@ test("Don't ask again skips the confirm for that warehouse on this PC, only whil
     wh = w;
     await readAgain();
     assert.strictEqual(await dialog().count(), 1, `asks when the state is ${w.state || "unknown"}`);
+    const why = await dialog().locator(".sf-why").allTextContents();
+    assert.deepStrictEqual(why, w.state === "suspended" ? ["ANALYTICS_WH is suspended, so reading resumes it and uses credits. That's why you're asked even though you ticked Don't ask again."] : [],
+      "the reason shows only for a suspended warehouse with the box ticked");
     await dialog().getByRole("button", { name: "Cancel" }).click();
     assert.deepStrictEqual(calls("snowflake_history"), [UNCONFIRMED], "nothing confirmed without the dialog");
   }

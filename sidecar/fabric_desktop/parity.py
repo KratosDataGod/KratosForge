@@ -222,10 +222,10 @@ AREAS: tuple[Area, ...] = (
                        "USE CATALOG, USE SCHEMA and backticked names read or write the table they name there, or are "
                        "refused by name (another catalog or schema); none resolves to another table. spark.catalog's calls answer "
                        "about the lakehouse and temp views, or are refused by name."),
-       cloud_api=Cell("partial", ("test_databricks_catalog.py",),
-                      note="Catalogs, schemas, tables and views (told apart by table_type), volumes and a table's "
-                           "columns are listed read-only from the Unity Catalog API (Preview, engine only, no screen "
-                           "yet), a page at a time up to a cap, and a cut list says so. A workspace name is never "
+       cloud_api=Cell("partial", ("test_databricks_catalog.py", "test_databricks_catalog_rpc.py"),
+                      note="Catalogs, schemas, tables and views (told apart by table_type), volumes with their top-level "
+                           "files and a table's columns are listed read-only from the Unity Catalog and Files APIs "
+                           "(Preview), in Workspaces > Databricks > Catalog, a page at a time up to a cap, and a cut list says so. A workspace name is never "
                            "taken for this PC's. Against fakes, no live run yet.")),
     _skinned("databricks", "jobs", "Jobs and Lakeflow pipelines",
        workflow=Cell("partial", ("test_skins.py", "test_databricks_runs_service.py"),

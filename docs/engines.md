@@ -496,8 +496,8 @@ A table a Databricks SQL cell makes on this PC is a DuckDB table in the session.
 
 ### Unity Catalog browser (Preview)
 
-The engine can list what you may see in a workspace's Unity Catalog, for the Catalog browser to come
-(`engines/databricks_catalog.py`). There is no screen or command for it yet.
+The engine can list what you may see in a workspace's Unity Catalog (`engines/databricks_catalog.py`),
+and **Workspaces > Databricks > Catalog** shows it (below). There is no command for it yet.
 
 - **Read only.** It reads the Unity Catalog API the warehouse's **Catalog** already reads: catalogs,
   the schemas in a catalog, the tables and views in a schema (each marked table or view from its
@@ -792,6 +792,26 @@ Databricks, and nothing here reaches cloud storage. They are made and used from 
   stream), a name Windows changes (a final dot or space, a device name such as `NUL`) is refused before
   anything is read, and so is a path whose real location, links and junctions followed, is outside the
   volume. A folder that holds a link isn't copied, moved, removed or read whole.
+
+### Unity Catalog in Workspaces (Preview)
+
+**Workspaces > Databricks** has three views: **Catalog**, **Synced folders** and
+[Volumes on this PC](#unity-catalog-volumes-on-this-pc-preview). The tab opens the one you last used.
+
+- **The workspace's catalog, not this PC's.** Pick a workspace connection from Settings > Connections.
+  A banner says it's the catalog of the Databricks workspace, read with your sign-in, and that a notebook
+  on this PC reads the attached lakehouse, never these tables. This PC's `main.default` never appears here.
+- **A tree.** Catalogs, then schemas, then each schema's Tables, Views and Volumes. Every request is a
+  GET, so nothing starts and no DBUs are billed. Refresh reads the tree again.
+- **A table or view** shows its type and format (for example Managed table and Delta), owner, storage
+  location, when it was last updated, and its columns with their types and comments (the first 100 on
+  screen). Copy name copies the name with each part in backticks. New SQL query on a warehouse copies
+  `SELECT * FROM <name> LIMIT 100;` to run on a SQL warehouse.
+- **A volume** shows its type, its `/Volumes/...` path and owner, and the files and folders at its top
+  (up to 200), read with the Files API's directory listing.
+- **No access.** A catalog you can see but not read says so and what to ask for: USE CATALOG on it,
+  from the catalog's owner.
+- **Not confirmed yet.** Tested against fakes of the Unity Catalog and Files APIs, not a live workspace.
 
 ## Databricks workspace discovery (Preview)
 

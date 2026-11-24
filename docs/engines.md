@@ -805,8 +805,8 @@ Databricks, and nothing here reaches cloud storage. They are made and used from 
   GET, so nothing starts and no DBUs are billed. Refresh reads the tree again.
 - **A table or view** shows its type and format (for example Managed table and Delta), owner, storage
   location, when it was last updated, and its columns with their types and comments (the first 100 on
-  screen). Copy name copies the name with each part in backticks. New SQL query on a warehouse copies
-  `SELECT * FROM <name> LIMIT 100;` to run on a SQL warehouse.
+  screen). Copy name copies the name with each part in backticks. Copy a SELECT copies
+  `SELECT * FROM <name> LIMIT 100;` to paste into a Databricks SQL editor.
 - **A volume** shows its type, its `/Volumes/...` path and owner, and the files and folders at its top
   (up to 200), read with the Files API's directory listing.
 - **No access.** A catalog you can see but not read says so and what to ask for: USE CATALOG on it,

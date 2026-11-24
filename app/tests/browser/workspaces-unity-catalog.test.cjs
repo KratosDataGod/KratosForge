@@ -100,7 +100,7 @@ test("6a: Catalog sits beside Synced folders, says it's the workspace's, and sho
   assert.match(kv[5], /^Today 0?6:02/);
   assert.strictEqual(await d.locator("h3").textContent(), "Columns (3)");
   assert.deepStrictEqual(await d.locator("tbody tr").allTextContents(), ["order_idbigint", "order_datedatePartition", "amountdecimal(12,2)"]);
-  assert.deepStrictEqual(await d.locator(".uc-btns button").allTextContents(), ["Copy name", "New SQL query on a warehouse"]);
+  assert.deepStrictEqual(await d.locator(".uc-btns button").allTextContents(), ["Copy name", "Copy a SELECT"]);
   assert.match(await page().locator(".uc-tree").textContent(), /Tables2.*customers.*orders.*Views1.*v_daily.*Volumes1.*landing/);
   assert.ok(!(await page().locator(".uc-tree").textContent()).includes("main.default"), "this PC's main.default never appears");
   assert.deepStrictEqual(app.calls.filter((c) => c.method === "databricks_catalog_item").map((c) => c.params),
@@ -114,11 +114,12 @@ test("6b: a volume shows its path, owner and top-level files", { skip }, async (
   await d.locator("table").waitFor();
   assert.strictEqual(await d.locator("h2").textContent(), "main.sales.landing");
   assert.strictEqual(await d.locator(".row .pill-s").textContent(), "Managed volume");
-  assert.deepStrictEqual(await d.locator("dl dt, dl dd").allTextContents(), ["Path", "/Volumes/main/sales/landing", "Owner", "data-eng"]);
+  assert.deepStrictEqual(await d.locator("dl dt, dl dd").allTextContents(), ["Path", "/Volumes/main/sales/landing Copy path", "Owner", "data-eng"]);
   const rows = await d.locator("tbody tr").evaluateAll((trs) => trs.map((tr) => [...tr.cells].map((c) => c.textContent)));
   assert.deepStrictEqual(rows.map((r) => r.slice(0, 2)), [["2026-11-22/", "·"], ["orders_2026-11-23.parquet", "212 MB"]]);
   assert.match(rows[0][2], /^Yesterday/);
   assert.match(rows[1][2], /^Today 0?5:40/);
+  assert.strictEqual(await d.locator("dd", { hasText: "/Volumes/main/sales/landing" }).locator("button").textContent(), "Copy path");
   await shot("6b-uc-volume.png");
 });
 

@@ -183,15 +183,15 @@ function ucDetail(body) {
     const files = v.files || [];
     return h("section", { class: "card pad uc-detail" },
       h("div", { class: "row" }, h("h2", { class: "grow mono" }, full), h("span", { class: "pill-s neu" }, UC_VOLUME_TYPE[v.volume_type] || "Volume")),
-      kv([["Path", v.path, "mono"], ["Owner", v.owner]]),
+      kv([["Path", v.path ? [h("span", { class: "mono" }, v.path), " ",
+        btn("Copy path", null, () => copyText(v.path, "Path"), "tool outline")] : null], ["Owner", v.owner]]),
       h("h3", {}, "Files"),
       files.length ? h("div", { class: "table-wrap" }, h("table", { class: "list uc-files" },
         h("thead", {}, h("tr", {}, h("th", {}, "Name"), h("th", {}, "Size"), h("th", {}, "Modified"))),
         h("tbody", {}, files.map((f) => h("tr", {}, h("td", { class: "mono" }, f.folder ? `${f.name}/` : f.name),
           h("td", {}, f.folder || f.size === null ? "·" : sizeText(f.size)), h("td", {}, ucWhen(f.modified) || "·"))),
         d.truncated ? h("tr", {}, h("td", { colspan: 3, class: "muted-text small" }, d.note)) : null)))
-        : h("p", { class: "muted-text small" }, "The volume is empty."),
-      h("div", { class: "uc-btns" }, btn("Copy path", null, () => copyText(v.path, "Path"), "tool outline")));
+        : h("p", { class: "muted-text small" }, "The volume is empty."));
   }
   const cols = v.columns || [];
   const shown = cols.slice(0, 100);
@@ -206,5 +206,5 @@ function ucDetail(body) {
         cols.length > shown.length ? h("tr", {}, h("td", { colspan: 3, class: "muted-text small" }, `… ${(cols.length - shown.length).toLocaleString()} more`)) : null))),
     h("div", { class: "uc-btns" },
       btn("Copy name", null, () => copyText(sql, "Name"), "tool outline"),
-      btn("New SQL query on a warehouse", null, () => copyText(`SELECT * FROM ${sql} LIMIT 100;`, "A query on it, for a SQL warehouse,"), "tool outline")));
+      btn("Copy a SELECT", null, () => copySelect(`SELECT * FROM ${sql} LIMIT 100;`, "a Databricks SQL editor"), "tool outline")));
 }

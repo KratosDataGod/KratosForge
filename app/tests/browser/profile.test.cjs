@@ -35,6 +35,16 @@ progress.add(learn, progress.from_lab({"exercise": "store-revenue-2026", "versio
 progress.add(learn, progress.module_complete(learn, lab))
 progress.add(learn, progress.from_fix("SQ002", "Performance", {"result": "match", "level": "complete", "rows": {"after": 4},
     "seconds": {"before": 1.84, "after": 0.21}, "target": "warehouse"}, {"before": "run-a", "after": "run-b"}, "WH_Gold"))
+from fabric_desktop.academy import exercises, registry
+cert = registry.certification("dp-700")
+progress.add(learn, progress.from_academy({"passed": True, "results": [{"kind": "result_matches", "passed": True}]},
+    exercises.get("dp-700", "E37"), cert))
+progress.add(learn, progress.from_assessment({"id": "x1", "kind": "drill", "status": "finished", "pack": "dp-700",
+    "cert_version": cert["version"], "finished_at": "2026-11-20T10:00:00+00:00", "minutes": None,
+    "result": {"elapsed": 300.0, "time_up": False, "items": [
+        {"q": "Q1", "version": 1, "objective": "1.1.1", "answered": True, "points": 1},
+        {"q": "Q2", "version": 1, "objective": "1.1.1", "answered": True, "points": 0.5},
+        {"q": "Q3", "version": 1, "objective": "1.1.1", "answered": False, "points": 0}]}}, cert, "DP-700 drill: 1.1.1"))
 json.dump({"profile": s.profile_get(), "report": s.profile_report(), "earned": earned, "proved": proved,
            "learn": learn["evidence"]}, sys.stdout)
 `;
@@ -189,6 +199,16 @@ test("a Learn exercise and a finished lab read as what was done, with the measur
   assert.match(text[0], /Learn LAB-02\/store-revenue-2026 · lab version 1/);
   assert.match(text[1], /Finished lab LAB-02 · Optimize a slow query/);
   assert.match(text[1], /Its exercise passed on this PC\./);
+});
+
+test("an Academy exercise and a finished drill read as what was done, and the drill as Knowledge", { skip }, async () => {
+  const text = await app.page.evaluate((rows) => rows.map((r) => profileRow({ ...r, xp: 0, excluded: false }).textContent), data.learn.slice(3));
+  assert.match(text[0], /Passed Academy exercise dp-700\/E37 · /);
+  assert.match(text[0], /Every check passed on this PC\. Evidence for DP-700 objective/);
+  assert.match(text[0], /Academy dp-700\/E37 · exercise version \d/);
+  assert.match(text[1], /Finished DP-700 drill: 1\.1\.1/);
+  assert.match(text[1], /1\.5 of 2 answered questions right\. Counts as Knowledge in Readiness for DP-700 objective 1\.1\.1\./);
+  for (const t of text) assert.doesNotMatch(t, /notebook|Clean run|sandboxed/);
 });
 
 test("a fix checked with Compare reads as what was checked and measured, one run each (GD-06)", { skip }, async () => {

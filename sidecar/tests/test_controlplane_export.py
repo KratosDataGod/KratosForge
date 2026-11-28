@@ -56,6 +56,11 @@ def test_a_file_name_never_carries_a_path(svc):  # noqa: F811
     assert name.endswith(".kfenv.json") and "/" not in name and "\\" not in name and ".." not in name[:-11]
 
 
+def test_a_long_name_gives_a_short_file_name(svc):  # noqa: F811
+    svc.cp_create(svc.cp_plan({"name": "x" * 120, "workspace_id": WS})["token"], confirmed=True)
+    assert svc.cp_export()["file_name"] == "x" * 60 + ".kfenv.json"
+
+
 def test_another_pc_connects_with_the_file(svc):  # noqa: F811
     _environment(svc)
     file = svc.cp_export()["connection"]
@@ -132,6 +137,8 @@ def test_fabric_ids_are_compared_in_lower_case(svc):  # noqa: F811
     file = svc.cp_export()["connection"]
     svc.cp_disconnect(file["environment_id"])
     upper = dict(file, workspace_id=file["workspace_id"].upper(), lakehouse_id=file["lakehouse_id"].upper())
+    checked = mf.check_connection(upper)
+    assert (checked["workspace_id"], checked["lakehouse_id"]) == (file["workspace_id"], file["lakehouse_id"])
     assert svc.cp_connect_file(upper)["environment"]["environment_id"] == file["environment_id"]
 
 

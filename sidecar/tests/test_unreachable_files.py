@@ -116,7 +116,11 @@ def test_a_share_dropping_mid_save_says_so_and_leaves_the_file_as_it_was(tmp_pat
     def dropped(src, dst):
         raise _winerror(64, "The specified network name is no longer available", os.fspath(src))
 
+    def gone(self, missing_ok=False):  # the temporary file can't be removed either: the share is gone
+        raise _winerror(64, "The specified network name is no longer available", os.fspath(self))
+
     monkeypatch.setattr(jsonfile.os, "replace", dropped)
+    monkeypatch.setattr(jsonfile.Path, "unlink", gone)
     with pytest.raises(OSError) as raised:
         jsonfile.write_json(path, {"new": 2})
     assert str(raised.value).startswith("settings.json couldn't be saved because the network folder it is in (")
@@ -163,3 +167,18 @@ def test_an_rpc_call_whose_error_already_says_it_isnt_told_twice(monkeypatch, tm
     reply = server.handle(Said(), json.dumps({"id": 1, "method": "environment", "params": {}}))  # type: ignore[arg-type]
     assert reply["error"] == f"OSError: {CLOUD_SALES}"
 
+
+def test_a_temporary_file_that_cant_be_removed_doesnt_hide_why_the_write_failed(tmp_path, monkeypatch):
+    path = tmp_path / "settings.json"
+
+    def full(fd):
+        raise _winerror(112, "There is not enough space on the disk")
+
+    def gone(self, missing_ok=False):
+        raise _winerror(59, "An unexpected network error occurred", os.fspath(self))
+
+    monkeypatch.setattr(jsonfile.os, "fsync", full)
+    monkeypatch.setattr(jsonfile.Path, "unlink", gone)
+    with pytest.raises(OSError) as raised:
+        jsonfile.write_text(path, "{}")
+    assert raised.value.winerror == 112  # type: ignore[attr-defined]  # the write's own error, not the cleanup's

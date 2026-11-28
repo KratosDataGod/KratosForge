@@ -61,7 +61,7 @@ def write_text(path: Path, text: str, newline: str | None = None) -> None:
                 os.fsync(f.fileno())
             replace(tmp, path)
         except BaseException:
-            Path(tmp).unlink(missing_ok=True)
+            _drop_temp(tmp)
             raise
 
 
@@ -77,8 +77,17 @@ def write_bytes(path: Path, data: bytes) -> None:
                 os.fsync(f.fileno())
             replace(tmp, path)
         except BaseException:
-            Path(tmp).unlink(missing_ok=True)
+            _drop_temp(tmp)
             raise
+
+
+def _drop_temp(tmp: str) -> None:
+    """Remove a temporary file a failed write leaves; the file it was for is unchanged. A network folder or
+    drive that went away can't remove it either: that is logged, and the write's own error is the one raised."""
+    try:
+        Path(tmp).unlink(missing_ok=True)
+    except OSError as exc:
+        _log.info("Couldn't remove the temporary file %s after a failed write: %s", tmp, exc)
 
 
 def path_too_long(exc: BaseException, path: str | os.PathLike[str], doing: str = "saved") -> OSError | None:

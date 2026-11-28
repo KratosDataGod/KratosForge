@@ -27,7 +27,7 @@ MIN_HISTORY = 20  # every table gets at least this many, however many tables the
 LOG_FILE_BYTES = 16 * 1024 * 1024  # a commit file bigger than this (a huge OPTIMIZE or overwrite) ends the history
 # A table whose Delta log or Parquet footers can't be read: the card shows this, with the next step, not the raw
 # error (deltalake's can carry a backtrace); the error goes to the log.
-UNREADABLE = "Its Delta log or Parquet footers couldn't be read. Check again; if it still fails, Table health shows why."
+UNREADABLE = "Its Delta log or Parquet footers couldn't be read. Check again, and if it still fails, Table health shows why."
 
 _log = logging.getLogger(__name__)
 

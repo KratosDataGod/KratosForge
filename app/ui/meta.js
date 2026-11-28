@@ -1816,6 +1816,7 @@ function directLakeCard(plan, updateModel) {
     } catch (err) {  // on the card, not a toast: no verdict from an earlier check stays, and the picks stay to try again
       checkBtn.disabled = false;
       last = null;
+      fill(behavior, h("option", {}, "Read from the model when you check"));
       fill(result, errorPanel(err, { label: "Couldn't check the model", retry: run }) || "");
       return;
     }
@@ -1893,10 +1894,12 @@ function directLakeVerdict(p, picked) {
   const v = picked.model;
   const w = p.skus;
   const fits = (s) => (s ? s : "none");
+  const unread = picked.tables.some((t) => !t.read);  // "none" would say no capacity fits
   return h("div", { class: "dl-verdict" },
     h("div", {}, h("span", { class: `pill-s ${DL_RISK[v.verdict]}` }, v.label), " ", h("span", {}, v.message)),
     h("p", { class: "muted-text small" },
-      `Smallest capacity within limits: ${fits(w.smallest_today)} today, ${fits(w.smallest_horizon)} in ${w.horizon_days} days at the current rate.`,
+      unread ? "Smallest capacity within limits: not known until every table is read."
+        : `Smallest capacity within limits: ${fits(w.smallest_today)} today, ${fits(w.smallest_horizon)} in ${w.horizon_days} days at the current rate.`,
       w.every_sku.length ? ` ${dlList(w.every_sku)} ${picked.will_label.toLowerCase()} on every capacity, because a view or the endpoint's security doesn't depend on the limits.` : ""),
     p.caveat ? h("p", { class: "muted-text small dl-caveat" }, p.caveat) : null);
 }

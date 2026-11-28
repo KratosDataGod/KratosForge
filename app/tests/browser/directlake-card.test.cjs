@@ -176,6 +176,7 @@ test("Not checked: without a OneLake sign-in the tables say Not read, with the n
   const r = await rows(card);
   assert.deepStrictEqual(r[0], ["fact_sales", "Not checked", "Not read", "Not read", "Not read"]);
   assert.ok(r.every((x) => x[1] === "Not checked"), "a table that wasn't read is never called within limits");
+  assert.match(await card.locator(".dl-verdict").innerText(), /Smallest capacity within limits: not known until every table is read\./);
   assert.strictEqual(await card.locator(".dl-toggle[aria-expanded='true']").count(), 0, "nothing starts open");
   assert.doesNotMatch(await card.innerText(), /Select a table to see each check/);
   await card.locator(".dl-toggle:has-text('dim_date')").click();
@@ -220,6 +221,15 @@ test("The other checks keep their own list, with fixes that open where the chang
   assert.deepStrictEqual(errors, []);
 });
 
+test("Every table read and no capacity fits: the capacity line says none", { skip }, async () => {
+  const reply = structuredClone(STATES.f32);
+  Object.assign(reply.prediction.skus, { smallest_today: "", smallest_horizon: "" });  // as the engine says it (test_model_directlake_unreadable.py)
+  const { card, errors } = await open(reply, []);
+  await check(card);
+  assert.match(await card.locator(".dl-verdict").innerText(), /Smallest capacity within limits: none today, none in 90 days at the current rate\./);
+  assert.deepStrictEqual(errors, []);
+});
+
 test("One table's Delta log can't be read: that table is Not checked with the next step, the others keep their verdicts", { skip }, async () => {
   const calls = [];
   const { page, card, errors } = await open(STATES.partial, calls);
@@ -227,6 +237,8 @@ test("One table's Delta log can't be read: that table is Not checked with the ne
   assert.strictEqual(await card.locator(".dl-banner").count(), 0, "it isn't a sign-in problem");
   assert.strictEqual(await card.locator(".dl-verdict > div").innerText(),
     "Not checked 1 table wasn't read, so the model can't be judged against F32's limits.");
+  assert.match(await card.locator(".dl-verdict").innerText(), /Smallest capacity within limits: not known until every table is read\./);
+  assert.doesNotMatch(await card.locator(".dl-verdict").innerText(), /none today/, "an unread table isn't a capacity that doesn't fit");
   const tiles = (await card.locator(".dl-tile").allInnerTexts()).map((x) => x.replace(/\s+/g, " ").trim());
   assert.deepStrictEqual(tiles.slice(0, 3), ["Will fall back 0 tables", "Might fall back 0 tables, near a limit", "Within limits 3 tables"]);
   assert.deepStrictEqual(await rows(card), [
@@ -237,7 +249,7 @@ test("One table's Delta log can't be read: that table is Not checked with the ne
   assert.strictEqual(await card.locator(".dl-toggle[aria-expanded='true']").count(), 0, "nothing starts open");
   await card.locator(".dl-toggle:has-text('fact_sales')").click();
   assert.strictEqual((await card.locator("#dl-detail-0").innerText()).replace(/\s+/g, " ").trim(),
-    "Not read Its Delta log or Parquet footers couldn't be read. Check again; if it still fails, Table health shows why.");
+    "Not read Its Delta log or Parquet footers couldn't be read. Check again, and if it still fails, Table health shows why.");
   await card.locator(".dl-unseen summary").click();
   assert.match(await card.locator(".dl-unseen").innerText(), /1 table that couldn't be read: fact_sales\./);
   await card.locator("select[aria-label='Capacity limits']").selectOption("F64");
@@ -271,6 +283,10 @@ test("The check fails outright: a plain error on the card with Retry, the picks 
   assert.strictEqual(await card.locator("select[aria-label='Model to check']").inputValue(), "Sales");
   assert.strictEqual(await card.locator("select[aria-label='Capacity limits']").inputValue(), "F64");
   assert.ok(await card.locator("label:has-text('relationship keys') input").isChecked());
+  const setting = card.locator("select[aria-label='Fallback setting']");
+  assert.deepStrictEqual(await setting.locator("option").allTextContents(), ["Read from the model when you check"],
+    "the setting from the earlier check isn't shown");
+  assert.ok(await setting.isDisabled());
   await card.locator("select[aria-label='Capacity limits']").selectOption("F32");
   assert.strictEqual(await card.locator(".dl-verdict").count(), 0, "picking another capacity doesn't bring the old verdict back");
   assert.ok(await panel.isVisible(), "the error stays until the next check");

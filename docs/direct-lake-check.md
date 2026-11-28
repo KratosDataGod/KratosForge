@@ -73,7 +73,8 @@ then says, for example, "Crosses F32's Parquet file limit in about 11 days at th
 ### Which capacity fits
 
 Under the verdict, the card names the smallest capacity whose limits every table fits today,
-and at the current rate in 90 days. Pick another capacity in **Limits for capacity** to judge
+and at the current rate in 90 days. When a table wasn't read, it says that's not known until
+every table is read; **none** means every table was read and no capacity fits. Pick another capacity in **Limits for capacity** to judge
 the same numbers against it; nothing is read again. A view or the endpoint's security doesn't
 depend on the capacity, so the card names those tables instead. The card shows no cost or
 capacity unit figure.

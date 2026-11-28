@@ -4042,7 +4042,7 @@
   ],
   "unread": [
    {
-    "reason": "Its Delta log or Parquet footers couldn't be read. Check again; if it still fails, Table health shows why.",
+    "reason": "Its Delta log or Parquet footers couldn't be read. Check again, and if it still fails, Table health shows why.",
     "table": "fact_sales"
    }
   ],

@@ -27,7 +27,7 @@ def test_one_unreadable_table_is_not_checked_and_the_others_keep_their_verdicts(
     broken(tmp_path / "lake" / "lh-gold" / "gold" / "dim_customer")
     out = svc.meta_model_directlake_check("test", "SM_Gold")
     assert out["unread"] == [{"table": "DimCustomer", "reason": mds.UNREADABLE}]
-    assert mds.UNREADABLE == ("Its Delta log or Parquet footers couldn't be read. Check again; if it still fails, "
+    assert mds.UNREADABLE == ("Its Delta log or Parquet footers couldn't be read. Check again, and if it still fails, "
                               "Table health shows why.")
     p = out["prediction"]
     rows = {t["table"]: t for t in p["tables"]}
@@ -41,3 +41,17 @@ def test_one_unreadable_table_is_not_checked_and_the_others_keep_their_verdicts(
     assert p["read_problem"] == "", "a OneLake sign-in isn't the problem, so the card shows no sign-in banner"
     text = json.dumps(out)
     assert "DeltaError" not in text and "ArrowInvalid" not in text and "<unknown>" not in text, "no raw error"
+
+
+def test_no_smallest_capacity_when_a_table_is_unread_or_when_nothing_fits():
+    """Both leave smallest_today empty; the card tells them apart by whether every table was read."""
+    from fabric_desktop import model_directlake as dl
+    from tests.test_model_directlake_predict import _bim, _s
+
+    unread = dl.predict(_bim(), {"FactSales": _s()}, None, "F32", endpoint_security={})
+    assert [t["read"] for t in unread["tables"]] == [True, False]
+    assert (unread["skus"]["smallest_today"], unread["skus"]["smallest_horizon"]) == ("", "")
+    too_big = dl.predict(_bim(), {"FactSales": _s(rows=30_000_000_000), "DimCustomer": _s()}, None, "F32",
+                         endpoint_security={})
+    assert all(t["read"] for t in too_big["tables"])
+    assert (too_big["skus"]["smallest_today"], too_big["skus"]["smallest_horizon"]) == ("", "")

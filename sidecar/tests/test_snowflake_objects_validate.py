@@ -473,11 +473,15 @@ def test_a_long_chain_written_child_first_is_checked_without_overflowing():
     assert not any("cycle" in m for r in results for m in errors(r))
     looped = validate(sql.replace(f"t{count - 1} WAREHOUSE = wh SCHEDULE = '5 MINUTES'", f"t{count - 1} WAREHOUSE = wh AFTER t0"))
     assert all(any("form a cycle through AFTER" in m for m in errors(r)) for r in looped)
+    message = next(m for m in errors(looped[0]) if "cycle" in m)
+    assert len(message) < 400 and f"and {count - 10:,} more" in message
 
 
 @pytest.mark.parametrize("sql", [
     "CREATE TASK begin WAREHOUSE = wh SCHEDULE = '5 MINUTES' AS SELECT 1; CREATE STREAM s ON TABLE x",
     "CREATE TASK t WAREHOUSE = wh SCHEDULE = '5 MINUTES' AS SELECT declare FROM x; CREATE STREAM s ON TABLE x",
+    "CREATE TASK t WAREHOUSE = wh SCHEDULE = '5 MINUTES' AS SELECT 1 AS declare FROM x; CREATE STREAM s ON TABLE x",
+    "CREATE TASK t WAREHOUSE = wh SCHEDULE = '5 MINUTES' AS SELECT 1 AS begin FROM x; CREATE STREAM s ON TABLE x",
 ])
 def test_begin_or_declare_as_a_name_doesnt_swallow_the_next_statement(sql):
     task, stream = validate(sql)
@@ -502,6 +506,7 @@ def test_an_unknown_dynamic_table_property_is_refused_on_both_paths():
     ("*/ * * * *", "step that isn't a positive whole number"),
     ("*/00 * * * *", "step that isn't a positive whole number"),
     ("0 0 * * FRI-MON", "runs from high to low"),
+    ("2-1 * * * *", "runs from high to low"),
 ])
 def test_cron_steps_and_ranges_that_snowflake_may_not_read(cron, finding):
     result = one(f"CREATE TASK t WAREHOUSE = wh SCHEDULE = 'USING CRON {cron} UTC' AS SELECT 1")

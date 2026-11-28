@@ -323,13 +323,18 @@ def _split(sql: str) -> list[str]:
     tokens = Snowflake().tokenize(sql)
     parts: list[str] = []
     start, depth, declare, has = 0, 0, False, False
+    words: list[str] = []   # the statement's first words, to know a CREATE TASK and its first AS
     for k, tok in enumerate(tokens):
         nxt = tokens[k + 1] if k + 1 < len(tokens) else None
         word = tok.text.upper() if tok.token_type not in _STRINGS and tok.token_type != TokenType.IDENTIFIER else ""
         prev = tokens[k - 1].text.upper() if k else ""
         # A block starts a statement or a task's body (after AS), or sits inside a block or after DECLARE.
         # Anywhere else BEGIN or DECLARE is a name (CREATE TASK begin), so it can't swallow what follows.
-        opens = not has or prev == "AS"
+        if depth == 0 and len(words) < 64:
+            words.append(word)
+        # Only the AS that starts a task's body counts: the first one in a CREATE ... TASK statement.
+        body_as = prev == "AS" and "TASK" in words[:5] and words[:5][0] == "CREATE" and words.count("AS") == 1
+        opens = not has or body_as
         if word == "DECLARE" and depth == 0 and opens:
             declare = True
         elif word == "BEGIN" and (opens or depth or declare) \
@@ -342,7 +347,7 @@ def _split(sql: str) -> list[str]:
         if tok.token_type == TokenType.SEMICOLON and depth == 0 and not declare:
             if has:
                 parts.append(sql[start:tok.start])
-            start, has = tok.end + 1, False
+            start, has, words = tok.end + 1, False, []
         elif tok.token_type != TokenType.SEMICOLON:
             has = True
     if has:
@@ -1020,7 +1025,10 @@ def _cycles(tasks: list[Result], parents: dict[int, list[Result]]) -> None:
 
     def report(loop: list[Result]) -> None:
         names = [t.name for t in reversed(loop)]
-        listed = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+        if len(names) > 10:   # a long loop is named by its first tasks, so the message stays readable
+            listed = ", ".join(names[:10]) + f" and {len(names) - 10:,} more"
+        else:
+            listed = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
         for member in loop:
             if id(member) not in reported:
                 reported.add(id(member))

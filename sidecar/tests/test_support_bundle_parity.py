@@ -137,3 +137,16 @@ def test_a_pc_without_the_optional_logs_gives_the_same_bundle_both_ways(tmp_path
     assert settings_zip["CONTENTS.txt"] == cli_zip["CONTENTS.txt"]
     assert settings_preview["missing"] == ["sidecar.log"]
     assert "sidecar.log (not found on this PC)" in cli_preview["contents"]
+
+
+def test_the_save_dialog_describes_every_file_a_bundle_can_hold(tmp_path, pc):
+    """Settings shows a "What it is" for each file (BUNDLE_FILES in settings.js). The names come from a real
+    bundle with every log present, so a file added to the bundle without a description fails here."""
+    src = (Path(__file__).resolve().parents[2] / "app" / "ui" / "settings.js").read_text(encoding="utf-8")
+    block = re.search(r"const BUNDLE_FILES = \{(.*?)\n\};", src, re.S)
+    assert block, "settings.js has no BUNDLE_FILES"
+    described = dict(re.findall(r'^\s*"([^"]+)": "([^"]+)",?$', block.group(1), re.M))
+    names = [f["name"] for f in Service(root=pc).support_bundle_preview()["files"]]
+    assert len(names) == 7, names  # every file a bundle can carry
+    assert [n for n in names if not described.get(n, "").strip()] == [], "files the save dialog doesn't describe"
+    assert set(described) == set(names), "BUNDLE_FILES describes a file no bundle holds"

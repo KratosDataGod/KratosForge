@@ -349,7 +349,9 @@ const BUNDLE_FILES = {
   "about.json": "App and engine build, Python, Windows version, and where each setting comes from",
   "sidecar.log": "The last 2,000 lines of the engine's log",
   "sidecar.prev.log": "The last 2,000 lines of the engine's log from the run before",
+  "app-crash.log": "The app's own crashes: when, which build and where in the code",
   "agent.log": "The last 2,000 lines of the agent's log, on this server",
+  "agent-crash.log": "Where the agent crashed, by file and function, on this server",
   "CONTENTS.txt": "What is in the zip and what was taken out",
 };
 const BUNDLE_MISSING = {

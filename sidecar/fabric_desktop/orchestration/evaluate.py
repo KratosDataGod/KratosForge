@@ -14,6 +14,7 @@ import base64
 import calendar
 import json
 import math
+import reprlib
 import urllib.parse
 import uuid
 from collections import ChainMap
@@ -348,7 +349,7 @@ def _array(v: Any, fn: str) -> list:
 def _sequence(v: Any, fn: str) -> str | list:
     if isinstance(v, (str, list)):
         return v
-    raise ExpressionError(f"{fn}() needs a string or an array, not {v!r}. Check the value given to {fn}().")
+    raise ExpressionError(f"{fn}() needs a string or an array, not {reprlib.repr(v)}. Check the value given to {fn}().")
 
 
 def _first(v: Any) -> Any:

@@ -136,3 +136,10 @@ def test_a_number_with_thousands_of_digits_stops_with_an_expression_error():
 def test_json_nested_too_deeply_stops_with_an_expression_error():
     with pytest.raises(ev.ExpressionError, match="nested too deeply"):
         ev.evaluate("@json('" + "[" * 100_000 + "')", _scope())
+
+
+def test_a_wrong_value_given_to_take_is_named_briefly():
+    big = {"a": "x" * 5000, "b": json.loads("[" * 50 + "1" + "]" * 50)}
+    with pytest.raises(ev.ExpressionError, match=r"take\(\) needs a string or an array") as caught:
+        ev._sequence(big, "take")
+    assert len(str(caught.value)) < 200

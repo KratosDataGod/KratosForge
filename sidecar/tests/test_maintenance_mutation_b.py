@@ -309,7 +309,7 @@ def test_vorder_files_reads_the_newest_files_footers_first(tmp_path):
             if "add" in action:
                 action["add"]["modificationTime"] = 2_000_000_000_000 if action["add"]["path"] == low else 1_000_000_000_000
             lines.append(json.dumps(action))
-        commit.write_text("\n".join(lines) + "\n")
+        commit.write_bytes(("\n".join(lines) + "\n").encode())
     data = pq.read_table(Path(uri) / low)
     pq.write_table(data.replace_schema_metadata({maintenance.VORDER_KEY: b"true"}), Path(uri) / low)
     assert maintenance.vorder_files(uri, limit=1) == {"files": 2, "checked": 1, "v_ordered": 1}

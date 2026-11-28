@@ -3,6 +3,7 @@ it (WR-143): each later statement is read as a write to that Delta table, in Duc
 
 from __future__ import annotations
 
+import duckdb
 import pytest
 
 
@@ -49,3 +50,11 @@ def test_create_or_replace_then_overwrite_runs_as_one_script(engine):
     engine.execute("CREATE OR REPLACE TABLE r USING DELTA AS SELECT 1 AS id;\n"
                    "INSERT OVERWRITE r SELECT 7;")
     assert _rows(engine, "SELECT id FROM r") == [(7,)]
+
+
+def test_a_create_that_fails_stops_the_script_before_its_later_writes(engine):
+    with pytest.raises(Exception, match="boom"):
+        engine.execute("CREATE TABLE f USING DELTA AS SELECT error('boom') AS id;\n"
+                       "INSERT OVERWRITE f SELECT 7;")
+    with pytest.raises(duckdb.CatalogException, match="f does not exist"):
+        engine.execute("SELECT * FROM f")

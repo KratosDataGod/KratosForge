@@ -24,11 +24,12 @@ import os
 import re
 import uuid
 import zipfile
+import zlib
 from pathlib import Path, PurePosixPath
 from typing import Any
 
 from .. import redact
-from ..jsonfile import read_json, read_text, write_json, write_text
+from ..jsonfile import read_bytes, read_json, read_text, write_json, write_text
 from . import patch as patches
 from . import spec as specs
 from .spec import SpecError
@@ -94,7 +95,7 @@ def text_problems(text: str, where: str) -> list[str]:
     for n, line in enumerate(text.splitlines(), 1):
         try:
             out += secret_problems(json.loads(line), f"{where} line {n}")
-        except ValueError:
+        except (ValueError, RecursionError):
             pass
     if not out and (redact.secrets(text) != text or _MODEL_KEY.search(text)):
         out.append(f"{where} holds something that looks like a key, token or password.")
@@ -134,10 +135,9 @@ def _file(folder: Path, name: str) -> Path:
 
 def _meta(folder: Path) -> dict[str, Any]:
     meta = read_json(_file(folder, META), None)
-    if not isinstance(meta, dict) or meta.get("format") != FORMAT or not isinstance(meta.get("app_id"), str):
+    if not isinstance(meta, dict) or meta.get("format") != FORMAT or not isinstance(meta.get("app_id"), str) \
+            or not all(isinstance(meta.setdefault(k, []), list) for k in ("undo", "redo")):
         raise ProjectError("kfapp.json isn't an App Studio project file this version can read.")
-    meta.setdefault("undo", [])
-    meta.setdefault("redo", [])
     return meta
 
 
@@ -155,10 +155,10 @@ def _history(folder: Path) -> list[dict[str, Any]]:
     if path.stat().st_size > MAX_HISTORY_BYTES:
         raise ProjectError("The change history is too large to read; save a version and start a clone.")
     out = []
-    for line in read_text(path).splitlines():
+    for line in read_bytes(path).splitlines():
         try:
-            entry = json.loads(line)
-        except ValueError:
+            entry = json.loads(line.decode("utf-8"))
+        except (ValueError, RecursionError):
             continue  # a torn last line from a crash: the entries before it stand
         if isinstance(entry, dict):
             out.append(entry)
@@ -345,19 +345,27 @@ def save_as(path: str | os.PathLike[str], parent: str | os.PathLike[str], name: 
     dest = create(parent, name, spec)
     if not clone:
         if _file(folder, HISTORY).exists():
-            history = read_text(_file(folder, HISTORY))
+            history = _copyable(_file(folder, HISTORY))
             leaks = text_problems(history, HISTORY)
             if leaks:
                 raise SpecError(leaks)
             write_text(dest / HISTORY, history, newline="\n")
         for f in sorted(_file(folder, VERSIONS).glob("*.json")):
             if _VERSION_FILE.fullmatch(f.name) and not f.is_symlink():
-                write_text(dest / VERSIONS / f.name, read_text(f), newline="\n")
+                write_text(dest / VERSIONS / f.name, _copyable(f), newline="\n")
         new_meta = _meta(dest)
         old = _meta(folder)
         new_meta.update(undo=old["undo"], redo=old["redo"])
         write_json(dest / META, new_meta)
     return dest
+
+
+def _copyable(f: Path) -> str:
+    try:
+        return read_text(f)
+    except UnicodeDecodeError:
+        raise ProjectError(f"{f.name} can't be copied because it isn't UTF-8 text. Use Clone to copy the "
+                           "project without its history and versions.") from None
 
 
 def export(path: str | os.PathLike[str]) -> bytes:
@@ -367,7 +375,7 @@ def export(path: str | os.PathLike[str]) -> bytes:
     leaks: list[str] = []
     for f in [_file(folder, HISTORY), *sorted(_file(folder, VERSIONS).glob("*.json"))]:
         if f.is_file() and not f.is_symlink():
-            leaks += text_problems(read_text(f), f.name)
+            leaks += text_problems(f.read_bytes().decode("utf-8", "replace"), f.name)  # the zip takes the bytes
     if leaks:
         raise SpecError(leaks)
     buf = io.BytesIO()
@@ -395,7 +403,7 @@ def import_(data: bytes, parent: str | os.PathLike[str], name: str = "") -> Path
     files are taken; anything else in the zip, a path that leaves the folder, or an oversized file is refused."""
     try:
         z = zipfile.ZipFile(io.BytesIO(data))
-    except zipfile.BadZipFile:
+    except (zipfile.BadZipFile, ValueError, EOFError, NotImplementedError):  # a directory pointing before the file, a newer zip version
         raise ProjectError("That file isn't an exported App Studio project (.zip).") from None
     with z:
         infos = z.infolist()
@@ -406,12 +414,16 @@ def import_(data: bytes, parent: str | os.PathLike[str], name: str = "") -> Path
             raise ProjectError(f"The zip has files that aren't part of a project: {', '.join(b[:60] for b in bad[:5])}.")
         if sum(i.file_size for i in infos) > MAX_EXPORT_BYTES:
             raise ProjectError("The zip is larger than an App Studio project can be.")
-        files = {i.filename: z.read(i) for i in infos if not i.is_dir()}
+        try:
+            files = {i.filename: z.read(i) for i in infos if not i.is_dir()}
+        except (zipfile.BadZipFile, zlib.error, EOFError, ValueError, NotImplementedError, RuntimeError):
+            raise ProjectError("The zip can't be imported because it is damaged or uses a format App Studio "
+                               "doesn't read. Export the project again and import the new file.") from None
     if SPEC not in files or META not in files:
         raise ProjectError("The zip has no app.json or kfapp.json.")
     try:
         spec = json.loads(files[SPEC].decode("utf-8"))
-    except ValueError:
+    except (ValueError, RecursionError):
         raise ProjectError("app.json in the zip isn't valid JSON.") from None
     _guard(spec)
     history = files[HISTORY].decode("utf-8", "replace") if HISTORY in files else ""
@@ -429,7 +441,7 @@ def import_(data: bytes, parent: str | os.PathLike[str], name: str = "") -> Path
                 _guard(doc["spec"])
                 if secret_problems({k: v for k, v in doc.items() if k != "spec"}):
                     continue
-            except (ValueError, KeyError, TypeError):
+            except (ValueError, KeyError, TypeError, RecursionError):
                 continue  # a damaged or unsafe version is left behind; the current specification is what matters
             write_json(dest / VERSIONS / PurePosixPath(fname).name, doc)
             taken += 1

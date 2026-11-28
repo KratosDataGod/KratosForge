@@ -29,6 +29,12 @@ test("the signatures the PC verifies are still what this code makes", () => {
                G.phone.command_sig);
 });
 
+test("reconnect prologue and first message match the PC", () => {
+  assert.equal(toHex(p.reconnectPrologue("cp_0123456789")), G.reconnect_prologue);
+  assert.equal(toHex(p.firstMessage("K", "cp_0123456789", Uint8Array.of(0, 1, 2))), G.first_message);
+  assert.throws(() => p.firstMessage("P", "x".repeat(256), new Uint8Array(0)));
+});
+
 test("the QR the PC makes reads back", () => {
   const q = p.parseQr(G.qr);
   assert.equal(q.id, G.request_id);

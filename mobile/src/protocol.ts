@@ -118,3 +118,16 @@ export function command(n: number, call: string, args: Record<string, unknown>, 
   const sig = b64(sign(operational, statement(handshakeHash, requestId, call, target)));
   return { n, call, args, request_id: requestId, sig };
 }
+
+/** The prologue of the KK handshake a paired phone reconnects with (service.py). */
+export function reconnectPrologue(deviceId: string): Uint8Array {
+  return enc.encode("kfcompanion:1|" + deviceId);
+}
+
+/** A connection's first message: "P" to pair (with the request id) or "K" to reconnect (with the
+ * device id), then the first Noise handshake message (service.py _framed). */
+export function firstMessage(kind: "P" | "K", id: string, noiseMessage: Uint8Array): Uint8Array {
+  const name = enc.encode(id);
+  if (name.length > 255 || !/^[\x20-\x7e]*$/.test(id)) throw new Error("An id is at most 255 ASCII characters");
+  return concat(enc.encode(kind), Uint8Array.of(name.length), name, noiseMessage);
+}

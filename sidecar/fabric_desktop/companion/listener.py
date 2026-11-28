@@ -199,6 +199,12 @@ class Listener:
             if wanted != self._bound:
                 await self._rebind(wanted)
         await self._unbind()
+        # Handlers still waiting (on the person's answer, on a command) end with the listener.
+        rest = [t for t in asyncio.all_tasks() if t is not asyncio.current_task()]
+        for task in rest:
+            task.cancel()
+        if rest:
+            await asyncio.wait(rest, timeout=2)
 
     def _wanted(self) -> list[Address]:
         try:

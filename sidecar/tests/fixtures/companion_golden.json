@@ -20,5 +20,7 @@
     "noise_secret": "0303030303030303030303030303030303030303030303030303030303030303",
     "hello": "{\"name\":\"Golden phone\",\"platform\":\"ios\",\"monitor_key\":\"BG_wO5SSQc4drdQ1GeaWDgqFtBppoFwygQOqK84VlMoWPE91OlW_AdxT9sCwx-7ni0DG_30lqW4igrmJzvccFEo\",\"operational_key\":\"BFUPRxAD89-Xw99QaseX9nIfsaH7e49vg9IkSYplyI4kE2CT1wEuUJpzcVy9CwCjzA_0tcAbP_oZarH7MnA2uOY\",\"signature\":\"MEUCIQDkMw-mirk3cVNz2iu7JpZhONQj5Tg1a3jBPlRG5sochgIgV-G3ijzh6vX1bAVFQWbpmeIT8zyNWALQri-l7vXy_Aw\"}",
     "command_sig": "MEUCIQCzsaL9zzsQ8g4-uRm0jKXLYY2yxgF7ndmJUtUw6jjxhwIgUmWa5M6tVP3QNj9CwQCnymDoayyj3_-k-bnovTLOh7c"
-  }
+  },
+  "reconnect_prologue": "6b66636f6d70616e696f6e3a317c63705f30313233343536373839",
+  "first_message": "4b0d63705f30313233343536373839000102"
 }

@@ -25,6 +25,9 @@ def test_the_pcs_bytes_are_still_the_golden_ones() -> None:
     assert pairing.device_statement(PC, G["request_id"]).hex() == G["device_statement"]
     c = G["command"]
     assert channel.statement(HH, c["request_id"], c["call"], c["target"], c["preset"]).hex() == c["statement"]
+    from fabric_desktop.companion.service import _framed
+    assert _framed(bytes.fromhex(G["first_message"])) == (b"K", "cp_0123456789", bytes(range(3)))
+    assert G["reconnect_prologue"] == (b"kfcompanion:1|" + b"cp_0123456789").hex()  # as service._reconnect builds it
     assert pairing.parse_qr(G["qr"])["a"] == ["192.168.1.20:51515", "[fd12::20]:51515"]
 
 

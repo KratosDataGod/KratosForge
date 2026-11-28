@@ -239,12 +239,29 @@ def _parse(text: str, what: str, duplicates: list[str]) -> Any:
     if len(text.encode("utf-8", "surrogatepass")) > MAX_BYTES:
         raise DefinitionError(f"{what} is larger than {MAX_BYTES // (1024 * 1024)} MB.", "too_large")
     try:
-        return json.loads(text, object_pairs_hook=_object_pairs(duplicates))
+        text.encode("utf-8")
+    except UnicodeEncodeError:  # bytes that weren't UTF-8 (read with surrogateescape), or a lone surrogate
+        raise DefinitionError(f"{what} can't be read because it isn't UTF-8 text.", "not_utf8",
+                              hint="Save the file as UTF-8 and try again.") from None
+    try:
+        return json.loads(text.removeprefix("\ufeff"), object_pairs_hook=_object_pairs(duplicates))
     except json.JSONDecodeError as exc:
         raise DefinitionError(f"{what} isn't valid JSON: {exc.msg} at line {exc.lineno}, column {exc.colno}.",
                               "invalid_json", hint="Check for a missing comma, quote or bracket near that place.") from None
     except RecursionError:
         raise DefinitionError(f"{what} is nested too deeply to be a pipeline definition.", "invalid_json") from None
+    except ValueError:  # a number with thousands of digits
+        raise DefinitionError(f"{what} can't be read because it has a number too long to be a pipeline value.",
+                              "invalid_json", hint="Check the numbers in the definition.") from None
+
+
+def _platform(text: str) -> Any:
+    """The .platform part's JSON, or None when it can't be read (it is kept as the raw part regardless;
+    only the schema record misses it)."""
+    try:
+        return json.loads(text.removeprefix("\ufeff"))
+    except (ValueError, RecursionError):
+        return None
 
 
 def _parts(wrapper: dict[str, Any]) -> list[Any]:
@@ -254,7 +271,7 @@ def _parts(wrapper: dict[str, Any]) -> list[Any]:
     return parts if isinstance(parts, list) else []
 
 
-def _decode(part: dict[str, Any], index: int, prefix: str) -> str:
+def _decode(part: dict[str, Any], index: int, prefix: str, errors: str = "strict") -> str:
     kind = part.get("payloadType", "InlineBase64")
     where = f"{prefix}.parts[{index}]"
     if kind != "InlineBase64":
@@ -264,7 +281,7 @@ def _decode(part: dict[str, Any], index: int, prefix: str) -> str:
     if not isinstance(payload, str):
         raise DefinitionError(f"The {part.get('path')} part has no payload.", "missing_payload", f"{where}.payload")
     try:
-        return b64.decode_exact(payload).decode("utf-8-sig")
+        return b64.decode_exact(payload).decode("utf-8-sig", errors)
     except ValueError as exc:
         raise DefinitionError(f"The {part.get('path')} part's payload isn't base64 UTF-8 text ({exc}).",
                               "invalid_payload", f"{where}.payload") from None
@@ -293,10 +310,7 @@ def _from_parts(wrapper: dict[str, Any], text: str, duplicates: list[str], name_
         if path == CONTENT_PART:
             content_text = _decode(part, i, prefix)
         elif path == PLATFORM_PART:
-            try:
-                platform = json.loads(_decode(part, i, prefix))
-            except json.JSONDecodeError:
-                platform = None  # kept as the raw part regardless; only the schema record misses it
+            platform = _platform(_decode(part, i, prefix, "surrogateescape"))
     if content_text is None:
         raise DefinitionError(f"The definition has no {CONTENT_PART} part.", "missing_content_part", f"{prefix}.parts",
                               hint="Fabric keeps a pipeline in a part whose path is pipeline-content.json.")
@@ -328,10 +342,7 @@ def load(path: str | Path) -> ImportedPipeline:
             raise DefinitionError(f"{CONTENT_PART} must be a JSON object.", "not_an_object")
         platform = None
         if PLATFORM_PART in files:
-            try:
-                platform = json.loads(files[PLATFORM_PART])
-            except json.JSONDecodeError:
-                platform = None
+            platform = _platform(files[PLATFORM_PART])
         name = p.name[:-len(".DataPipeline")] if p.name.endswith(".DataPipeline") else p.name
         if isinstance(platform, dict) and isinstance(platform.get("metadata"), dict):
             name = str(platform["metadata"].get("displayName") or name)
@@ -339,7 +350,7 @@ def load(path: str | Path) -> ImportedPipeline:
                        original=files, duplicates=duplicates)
     if p.stat().st_size > MAX_BYTES:
         raise DefinitionError(f"{p.name} is larger than {MAX_BYTES // (1024 * 1024)} MB.", "too_large")
-    return loads(p.read_bytes().decode("utf-8-sig"), name_hint=p.stem if p.name != CONTENT_PART else "")
+    return loads(p.read_bytes().decode("utf-8-sig", "surrogateescape"), name_hint=p.stem if p.name != CONTENT_PART else "")
 
 
 def _finish(fmt: str, content: dict[str, Any], name_hint: str, wrapper: dict[str, Any] | None = None,
@@ -441,17 +452,18 @@ def export(imp: ImportedPipeline, fmt: str | None = None, indent: int = 2) -> st
     # item_definition: keep every other part (and the wrapper's other keys) as it was
     payload = base64.b64encode(content_text.encode("utf-8")).decode("ascii")
     if imp.source_format == "item_definition" and imp.wrapper is not None:
-        wrapper = copy.deepcopy(imp.wrapper)
+        wrapper = json.loads(_dump(imp.wrapper))  # a copy; deepcopy runs out of stack long before json does
         for part in _parts(wrapper):
             if isinstance(part, dict) and part.get("path") == CONTENT_PART:
                 part["payload"] = payload
                 part.setdefault("payloadType", "InlineBase64")
-        return json.dumps(wrapper, ensure_ascii=False, indent=indent)
+        return _json_text(wrapper, indent)
     parts = [{"path": CONTENT_PART, "payload": payload, "payloadType": "InlineBase64"}]
     if platform_text is not None:
-        parts.append({"path": PLATFORM_PART, "payload": base64.b64encode(platform_text.encode("utf-8")).decode("ascii"),
+        # surrogateescape gives back the bytes of a .platform file that wasn't UTF-8 as they were
+        parts.append({"path": PLATFORM_PART, "payload": base64.b64encode(platform_text.encode("utf-8", "surrogateescape")).decode("ascii"),
                       "payloadType": "InlineBase64"})
-    return json.dumps({"definition": {"parts": parts}}, ensure_ascii=False, indent=indent)
+    return _json_text({"definition": {"parts": parts}}, indent)
 
 
 def _content_text(imp: ImportedPipeline, unchanged: bool, indent: int) -> str:
@@ -466,7 +478,17 @@ def _content_text(imp: ImportedPipeline, unchanged: bool, indent: int) -> str:
             for i, part in enumerate(_parts(imp.wrapper)):
                 if isinstance(part, dict) and part.get("path") == CONTENT_PART:
                     return _decode(part, i, prefix)
-    return json.dumps(imp.pipeline.content, ensure_ascii=False, indent=indent)
+    return _json_text(imp.pipeline.content, indent)
+
+
+def _json_text(value: Any, indent: int) -> str:
+    """``value`` as JSON text that can be written as UTF-8."""
+    text = json.dumps(value, ensure_ascii=False, indent=indent)
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError:  # a lone surrogate read from a \ud800 escape: keep it an escape
+        text = json.dumps(value, indent=indent)
+    return text
 
 
 def _platform_text(imp: ImportedPipeline) -> str | None:
@@ -476,5 +498,5 @@ def _platform_text(imp: ImportedPipeline) -> str | None:
         prefix = "$.definition" if isinstance(imp.wrapper.get("definition"), dict) else "$"
         for i, part in enumerate(_parts(imp.wrapper)):
             if isinstance(part, dict) and part.get("path") == PLATFORM_PART:
-                return _decode(part, i, prefix)
+                return _decode(part, i, prefix, "surrogateescape")  # its bytes as they were, UTF-8 or not
     return None

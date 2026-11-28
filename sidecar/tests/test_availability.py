@@ -43,11 +43,18 @@ def test_databricks_picks_the_warehouse_for_sql_and_the_cluster_for_cells(cap, e
     assert "asks before it starts" in a["next_step"]
 
 
-@pytest.mark.parametrize("cap", ["sql.snowflake", "python"])
+def test_snowflake_runs_its_sql_on_the_snowflake_sql_warehouse():
+    a = availability("sql.snowflake", SNOWFLAKE, "snowflake")
+    assert a["ok"] and a["code"] == "ok" and a["engine"]["engine"] == registry.SNOWFLAKE_SQL.id
+    assert a["engine"]["billing"] == "snowflake_credits" and a["engine"]["asks_before_running"]
+    assert "asks before it starts" in a["next_step"]
+
+
+@pytest.mark.parametrize("cap", ["python"])
 def test_snowflake_says_no_engine_is_built_and_names_the_planned_ones(cap):
     a = availability(cap, SNOWFLAKE, "snowflake")
     assert not a["ok"] and a["code"] == "not_built" and a["engine"] is None
-    assert set(a["planned"]) == {registry.SNOWFLAKE_SQL.id, registry.SNOWPARK_CONNECT.id}
+    assert set(a["planned"]) == {registry.SNOWPARK_CONNECT.id}
     assert a["reason"].startswith("No engine in this version can run ") and a["reason"].endswith(" on Snowflake.")
     assert a["simulation"]["label"] == SIMULATED_LABEL
 
@@ -136,8 +143,8 @@ def test_databricks_without_a_cluster_for_a_cell():
 
 def test_snowflake_without_a_warehouse_for_sql():
     a = availability("sql.snowflake", {**SNOWFLAKE, "warehouse": ""}, "snowflake")
-    assert not a["ok"] and a["code"] == "not_built" and a["missing"] == ["warehouse"]
-    assert "Add the warehouse to the connection too" in a["next_step"]
+    assert not a["ok"] and a["code"] == "missing" and a["missing"] == ["warehouse"] and a["engine"] is None
+    assert a["next_step"] == "Add the warehouse to the connection, then try again."
     assert availability("sql.snowflake", SNOWFLAKE, "snowflake")["missing"] == []
 
 
@@ -184,8 +191,8 @@ def test_the_simulation_is_a_separate_labelled_option():
 
 
 def test_when_the_cloud_cant_run_it_the_answer_is_not_ok_even_with_a_simulation():
-    a = availability("sql.snowflake", SNOWFLAKE, "snowflake")
-    assert a["simulation"]["engine"] == "local-duckdb" and a["simulation"]["classification"] == "compatible_local"
+    a = availability("python", SNOWFLAKE, "snowflake")
+    assert a["simulation"]["engine"] == "local-python" and a["simulation"]["classification"] == "native_local"
     assert not a["ok"] and a["engine"] is None
     conn = copy.deepcopy(DATABRICKS)
     conn["compute"]["warehouse_id"] = ""

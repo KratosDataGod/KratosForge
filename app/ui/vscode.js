@@ -182,7 +182,7 @@ function nbSyncMerge(nb, out, again = false) {
       `${cellConflicts ? `${cellConflicts} cell${cellConflicts === 1 ? "" : "s"} differ${cellConflicts === 1 ? "s" : ""}` : "The cell order differs"}. Pick a version for each, then save.`,
       h("span", { class: "sync-all" }, btn("Use all mine", null, () => setAll("mine"), "tool outline small"),
         btn("Use all VS Code's", null, () => setAll("theirs"), "tool outline small"))),
-    again ? h("p", { class: "sync-again" }, "VS Code saved this notebook again, so it's shown as it is now. Pick a version for each difference again.") : null,
+    again ? h("p", { class: "sync-again" }, "VS Code saved this notebook again, so the differences now show its latest version. Pick a version for each one again.") : null,
     others.length ? h("details", { class: "sync-same" },
       h("summary", {}, `${others.length} other cell${others.length === 1 ? " needs" : "s need"} no pick: the same on both sides, or changed on one side only. Show them`),
       h("ol", {}, others.map((c) => h("li", { value: position.get(c.cell_id) }, labels.get(c.cell_id))))) : null,

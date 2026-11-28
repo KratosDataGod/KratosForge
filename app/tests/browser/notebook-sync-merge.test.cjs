@@ -157,7 +157,7 @@ test("VS Code saving the notebook again while the person picks shows it again, a
   await dialog.getByRole("button", { name: "Use all VS Code's" }).click();
   await dialog.getByRole("button", { name: "Save" }).click();
   dialog = page().getByRole("dialog", { name: CHOOSER });
-  await dialog.getByText("VS Code saved this notebook again, so it's shown as it is now. Pick a version for each difference again.").waitFor();
+  await dialog.getByText("VS Code saved this notebook again, so the differences now show its latest version. Pick a version for each one again.").waitFor();
   await dialog.getByText('df = df.dropna(how="all")').waitFor();
   assert.strictEqual(await dialog.getByText("drop_duplicates").count(), 0, "the older VS Code version isn't shown");
   assert.strictEqual(onDisk()[2], '# Clean\ndf = df.dropna(how="all")', "nothing saved over the newer file");

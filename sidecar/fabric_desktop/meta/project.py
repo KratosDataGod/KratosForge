@@ -606,6 +606,144 @@ def check_expr(expr: str, available: set[str]) -> list[str]:
     return [f"uses unknown column {c}" for c in roots if c not in available]
 
 
+# Polars refuses an expression whose column types don't go together (a number compared with text, text in
+# arithmetic) with one of these, on an empty frame as on rows: the run fails the same way.
+_TYPE_ERRORS = (pl.exceptions.ComputeError, pl.exceptions.InvalidOperationError, pl.exceptions.SchemaError)
+
+
+def _kind(dtype: pl.DataType) -> str:
+    """A type in the words the save gate's messages use."""
+    if dtype == pl.Boolean:
+        return "true or false"
+    if dtype.is_numeric():
+        return "a number"
+    if dtype == pl.String:
+        return "text"
+    if dtype == pl.Date:
+        return "a date"
+    if isinstance(dtype, pl.Datetime):
+        return "a date and time"
+    if dtype == pl.Time:
+        return "a time of day"
+    if isinstance(dtype, pl.Duration):
+        return "a length of time"
+    if dtype == pl.Null:
+        return "only nulls"
+    if isinstance(dtype, (pl.List, pl.Array)):
+        return "a list"
+    return "a value of another kind"
+
+
+def _compared(subject: str, dtype: pl.DataType) -> str:
+    """An example comparison of ``subject`` that gives true or false."""
+    if dtype.is_numeric():
+        return f"{subject} > 0"
+    if dtype == pl.String:
+        return f"{subject} = 'some value'"
+    if dtype == pl.Date:
+        return f"{subject} > date '2026-01-01'"
+    if dtype == pl.Boolean:
+        return f"{subject} = true"
+    return f"{subject} is not null"
+
+
+def _known_types(columns: dict[str, str]) -> dict[str, pl.DataType]:
+    """Contract columns as the Polars types a run casts them to; a type that isn't known is left out
+    (and refused on its own)."""
+    from .engine import polars_type  # the engine imports this module
+    out: dict[str, pl.DataType] = {}
+    for c, t in columns.items():
+        try:
+            out[c] = polars_type(t)
+        except (ValueError, AttributeError):
+            continue
+    return out
+
+
+def expr_type(expr: str, types: dict[str, pl.DataType]) -> pl.DataType | str | None:
+    """What an expression gives on rows of these column types, worked out on an empty frame (quick:
+    ``sql_expr`` caps its size, and there are no rows): its type; ``"types"`` when Polars refuses its
+    column types, as a run would; ``"pattern"`` for a regular expression that doesn't compile; None when a
+    column's type isn't known or the empty frame can't tell, so the gate keeps to what it checked before."""
+    try:
+        parsed = sql_expr(expr)
+        roots = parsed.meta.root_names()
+    except Exception:  # noqa: BLE001  # silent-ok: check_expr reports an expression that doesn't parse
+        return None
+    if any(c not in types for c in roots):
+        return None
+    try:
+        out = pl.DataFrame(schema={c: types[c] for c in dict.fromkeys(roots)}).select(parsed)
+    except _TYPE_ERRORS as ex:  # its text is never shown: it can quote the expression's values
+        return "pattern" if "regex" in str(ex).lower() else "types"
+    except (Exception, pl.exceptions.PanicException):  # noqa: BLE001  # silent-ok: unsure, so the run decides, as before
+        return None
+    return out.dtypes[0] if out.width == 1 else None
+
+
+def _mixed_types(expr: str, types: dict[str, pl.DataType]) -> str:
+    roots = list(dict.fromkeys(sql_expr(expr).meta.root_names()))
+    said = f" ({', '.join(f'{c} is {_kind(types[c])}' for c in roots[:4])})" if roots else ""
+    like = f", like {_compared(roots[0], types[roots[0]])}" if roots else ""
+    return f"compares or combines values of different types{said}; compare a column with a value of its own type{like}"
+
+
+def check_expr_type(expr: str, types: dict[str, pl.DataType]) -> str | None:
+    """Why a ``[[check]]`` expression that parses can't run as a check, or None. A run keeps the rows
+    whose check is true and fills nulls with false, so true or false, or only nulls, is a check."""
+    got = expr_type(expr, types)
+    if got is None or got in (pl.Boolean, pl.Null):
+        return None
+    if got == "types":
+        return _mixed_types(expr, types)
+    if got == "pattern":
+        return "has a pattern that isn't a valid regular expression; fix the pattern"
+    assert isinstance(got, pl.DataType)
+    roots = sql_expr(expr).meta.root_names()
+    text = expr.strip()
+    like = _compared(text, got) if len(text) <= 40 or not roots else _compared(roots[0], types[roots[0]])
+    return f"gives {_kind(got)}, not true or false; compare it, like {like}"
+
+
+def _stores_as(got: pl.DataType, target: pl.DataType) -> bool:
+    """Whether the output contract's cast takes values of type ``got`` to ``target``. That cast keeps
+    going on a value it can't read (the row goes to quarantine), but raises on a pair of types it doesn't
+    cast at all, and only once there is a row, so it is tried on one value."""
+    from .engine import _cast  # the engine imports this module
+    try:
+        one = pl.Series("v", [0]).cast(got, strict=False).to_frame()
+        if one["v"].null_count():
+            return True  # no value of this type to try: let the run decide, as before
+        one.select(_cast(one, "v", target))
+    except _TYPE_ERRORS:
+        return False
+    except (Exception, pl.exceptions.PanicException):  # noqa: BLE001  # silent-ok: unsure, so the run decides
+        return True
+    return True
+
+
+def _derive_types(project: Project, e: Entity) -> dict[str, pl.DataType]:
+    """The columns' types where ``[[derive]]`` runs, as far as they are known before a run: an entity
+    source's table has its contract's types (by the names [source] rename gives). A file, table or link
+    source's types are only known once read, a [[clean]] rule other than trim and case can change a
+    column's type, and the entity's own surrogate keys come from the key store, so those are left out."""
+    src = e.spec.get("source", {})
+    ups = e.sources()
+    if not isinstance(src.get("entity"), str) or not ups or ups[0] not in project.entities:
+        return {}
+    rename = src.get("rename")
+    mapping = {k: v for k, v in rename.items() if isinstance(v, str)} if isinstance(rename, dict) else {}
+    named = [mapping.get(c, c) for c in project.entities[ups[0]].columns]
+    types = {mapping.get(c, c): t for c, t in _known_types(project.entities[ups[0]].columns).items()
+             if named.count(mapping.get(c, c)) == 1}
+    for r in e.spec.get("clean", []):
+        if isinstance(r, dict) and set(r) - {"column", "trim", "case"}:
+            types.pop(r.get("column"), None)
+    for c in set(e.key_columns) | e.mode_columns():
+        types.pop(c, None)
+    return types
+
+
 def load_python(ref: str) -> Any:
     module, fn = ref.split(":")
     return getattr(importlib.import_module(module), fn)
@@ -951,10 +1089,32 @@ def validate(project: Project, today: dt.date | None = None) -> list[str]:
         # Columns used must exist upstream: catches renames, deletes and typos.
         available = source_columns(project, e)
         produced: set[str] = set()
+        # Types too, where they are known: an expression that parses can still fail on its columns' types.
+        typed, contract_types = _derive_types(project, e), _known_types(e.columns)
+        hooks = s.get("hooks", {})
+        rewritten = bool(s.get("step")) or (isinstance(hooks, dict) and bool({"after_clean", "before_write"} & set(hooks)))
+        looked_up = {lk.get("as") for lk in s.get("lookup", []) if isinstance(lk, dict)}
         for d in s.get("derive", []):
-            errors += [f"{e.name}: derive {d.get('column')}: {m}"
-                       for m in check_expr(d.get("expr", ""), available | produced)]
-            produced.add(d.get("column"))
+            col = d.get("column")
+            expr = d.get("expr", "")
+            problems = check_expr(expr, available | produced)
+            errors += [f"{e.name}: derive {col}: {m}" for m in problems]
+            got = None if problems else expr_type(expr, typed)
+            if got == "types":
+                errors.append(f"{e.name}: [[derive]] {col} {_mixed_types(expr, typed)}")
+            elif got == "pattern":
+                errors.append(f"{e.name}: [[derive]] {col} has a pattern that isn't a valid regular expression; "
+                              "fix the pattern")
+            elif (isinstance(got, pl.DataType) and col in contract_types and not rewritten and col not in looked_up
+                  and not _stores_as(got, contract_types[col])):
+                errors.append(f"{e.name}: [[derive]] {col} gives {_kind(got)}, which can't be stored as "
+                              f"{e.columns[col]} (its contract type); change the expression, or the contract "
+                              f"type of {col}")
+            if isinstance(got, pl.DataType):
+                typed[col] = got
+            else:
+                typed.pop(col, None)
+            produced.add(col)
         for c in s.get("clean", []):
             col = c.get("column")
             if col and col not in available:
@@ -969,7 +1129,12 @@ def validate(project: Project, today: dt.date | None = None) -> list[str]:
         errors += _scd_list_problems(e, output)
         for c in s.get("check", []):
             if "expr" in c:
-                errors += [f"{e.name}: check {c.get('name', '')}: {m}" for m in check_expr(c["expr"], output)]
+                problems = check_expr(c["expr"], output)
+                errors += [f"{e.name}: check {c.get('name', '')}: {m}" for m in problems]
+                # A check runs on the output contract's rows, so its columns have the contract's types.
+                why = None if problems else check_expr_type(c["expr"], contract_types)
+                if why:
+                    errors.append(f"{e.name}: [[check]] {c.get('name') or repr(c['expr'])} {why}")
             if c.get("column") and c["column"] not in output:
                 errors.append(f"{e.name}: check on unknown column {c['column']}")
             if c.get("on_fail", "stop") not in ("stop", "quarantine", "warn"):

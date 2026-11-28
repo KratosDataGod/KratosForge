@@ -94,11 +94,13 @@ def path_too_long(exc: BaseException, path: str | os.PathLike[str], doing: str =
 
 @contextmanager
 def long_path_named(path: str | os.PathLike[str], doing: str = "saved") -> Iterator[None]:
-    """Raise ``path_too_long``'s error in place of an OSError from the block that it explains."""
+    """Raise ``path_too_long``'s error in place of an OSError from the block that it explains, or
+    file_locks.unavailable's for a file out of reach (OneDrive couldn't download it, a network folder
+    stopped answering, a drive was unplugged)."""
     try:
         yield
     except OSError as exc:
-        refused = path_too_long(exc, path, doing)
+        refused = path_too_long(exc, path, doing) or file_locks.unavailable_error(exc, path, doing)
         if refused is None:
             raise
         raise refused from exc
@@ -212,12 +214,19 @@ def _prune_set_aside(path: Path, dest: Path) -> None:
 def read_text(path: Path) -> str:
     """The whole file. On Windows, opening it just as a writer swaps in a new copy (write_text) fails with
     PermissionError for a moment, so that is waited out the same way the writer waits out a reader."""
-    for attempt in range(REPLACE_ATTEMPTS - 1):
+    for attempt in range(REPLACE_ATTEMPTS):
         try:
             return path.read_text(encoding="utf-8")
-        except PermissionError:
-            time.sleep(REPLACE_BACKOFF * (2 ** attempt))
-    return path.read_text(encoding="utf-8")
+        except OSError as exc:
+            if isinstance(exc, PermissionError) and attempt < REPLACE_ATTEMPTS - 1:
+                time.sleep(REPLACE_BACKOFF * (2 ** attempt))
+                continue
+            # A OneDrive cloud-only file offline, a network folder or drive gone: said plainly.
+            away = file_locks.unavailable_error(exc, path)
+            if away is None:
+                raise
+            raise away from exc
+    raise AssertionError("unreachable")
 
 
 def read_bytes(path: str | os.PathLike[str], limit: int | None = None) -> bytes:
@@ -229,8 +238,9 @@ def read_bytes(path: str | os.PathLike[str], limit: int | None = None) -> bytes:
         try:
             with open(path, "rb") as f:
                 return f.read() if limit is None else f.read(limit)
-        except PermissionError as exc:
-            if attempt == REPLACE_ATTEMPTS - 1:
+        except OSError as exc:
+            if not isinstance(exc, PermissionError) or attempt == REPLACE_ATTEMPTS - 1:
+                # Still held, or out of reach (OneDrive couldn't download it, a share or drive went away).
                 held = file_locks.locked_error(exc, path, "read")
                 if held is None:
                     raise

@@ -300,7 +300,7 @@ def test_forgotten_removals_mean_reset(svc: FakeService, monkeypatch: pytest.Mon
 def test_messages_hide_the_windows_user_name(svc: FakeService) -> None:
     svc.sql.runs = [{"id": "e1", "state": "failed", "created": NOW, "error": "Can't read C:\\Users\\chris\\data.csv"}]
     message = make(svc).list()["runs"][0]["message"]
-    assert "chris" not in message and "[user]" in message
+    assert "chris" not in message and message.endswith("data.csv")
 
 
 def test_a_damaged_batch_file_is_skipped(svc: FakeService) -> None:
@@ -312,3 +312,25 @@ def test_a_damaged_batch_file_is_skipped(svc: FakeService) -> None:
     b.add_batch({"id": "d" * 12, "state": "running", "items": []})
     out = feed.RunFeed(b, clock=lambda: NOW).list()
     assert out["runs"] == [] and out["sources"]["notebooks"] == "ok"
+
+
+@pytest.mark.parametrize(("text", "shown"), [
+    ("SQL query on D:\\Clients\\Acme Payroll\\local.db", "SQL query on local.db"),
+    ("Could not open D:\\Clients\\Acme Payroll\\salaries.parquet", "Could not open salaries.parquet"),
+    ("read \\\\srv\\share\\Payroll Q1\\a.csv failed", "read a.csv failed"),
+    ("file:///C:/Users/chris/Docs/x.csv missing", "x.csv missing"),
+    ("see /home/chris/data/x.csv now", "see x.csv now"),
+    ("C:/x/y.txt", "y.txt"),
+    ("ratio 3/4 and a/b", "ratio 3/4 and a/b"),
+    ("SQL query on Sales", "SQL query on Sales"),
+])
+def test_paths_are_cut_to_their_file_name(text: str, shown: str) -> None:
+    """Security design section 6: no file paths reach the phone, folder names with spaces included."""
+    assert feed._text(text, 300) == shown
+
+
+def test_rows_carry_no_paths(svc: FakeService) -> None:
+    svc.sql.runs = [{"id": "e1", "state": "failed", "created": NOW, "project": "D:\\Clients\\Acme Payroll\\local.db",
+                     "error": "Could not open D:\\Clients\\Acme Payroll\\salaries.parquet"}]
+    row = make(svc).list()["runs"][0]
+    assert "Acme" not in row["name"] and "Acme" not in row["message"] and "Clients" not in json.dumps(row)

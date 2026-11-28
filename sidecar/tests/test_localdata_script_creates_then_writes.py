@@ -43,3 +43,9 @@ def test_create_then_update_and_delete_run_as_one_script(engine):
 def test_a_plain_table_made_earlier_in_the_script_is_still_duckdb_s(engine):
     engine.execute("CREATE TABLE plain AS SELECT 1 AS id;\nINSERT INTO plain SELECT 2;")
     assert _rows(engine, "SELECT id FROM plain") == [(1,), (2,)]
+
+
+def test_create_or_replace_then_overwrite_runs_as_one_script(engine):
+    engine.execute("CREATE OR REPLACE TABLE r USING DELTA AS SELECT 1 AS id;\n"
+                   "INSERT OVERWRITE r SELECT 7;")
+    assert _rows(engine, "SELECT id FROM r") == [(7,)]

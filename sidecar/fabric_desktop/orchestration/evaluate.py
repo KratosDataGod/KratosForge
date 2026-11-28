@@ -348,7 +348,7 @@ def _array(v: Any, fn: str) -> list:
 def _sequence(v: Any, fn: str) -> str | list:
     if isinstance(v, (str, list)):
         return v
-    raise ExpressionError(f"{fn}() needs a string or an array, not {v!r}")
+    raise ExpressionError(f"{fn}() needs a string or an array, not {v!r}. Check the value given to {fn}().")
 
 
 def _first(v: Any) -> Any:

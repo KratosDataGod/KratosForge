@@ -416,6 +416,8 @@ class Outbox:
             gone += db.execute("DELETE FROM outbox WHERE created < ?", (self.clock() - KEEP_TRYING,)).rowcount
             gone += db.execute("DELETE FROM outbox WHERE id NOT IN (SELECT id FROM outbox ORDER BY id DESC LIMIT ?)",
                                (MAX_WAITING,)).rowcount
+        if damaged:
+            _log.warning("Dropped %d kept message(s) from %s that this build can't read", len(damaged), self.path.name)
         return int(gone)
 
     def resting(self, addresses: dict[str, str]) -> dict[str, str]:

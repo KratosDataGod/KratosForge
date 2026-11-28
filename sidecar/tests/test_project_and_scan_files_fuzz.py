@@ -14,6 +14,7 @@ from __future__ import annotations
 import copy
 import datetime as dt
 import json
+import logging
 import math
 import random
 import sqlite3
@@ -232,9 +233,16 @@ def test_saving_an_entity_file_of_the_wrong_shape_is_refused_with_why(tmp_path):
     assert "silver.orders" in s._project().entities
 
 
-@pytest.mark.parametrize("name", ["bronze.con", "bronze.NUL", "bronze.com1.orders", "bronze.lpt9", "aux.orders"])
+@pytest.mark.parametrize("name", ["bronze.con", "bronze.NUL", "bronze.com1.orders", "bronze.lpt9", "aux.orders",
+                                  "silver.con ", "silver.nul  .orders", "bronze.COM0", "bronze.lpt0", "bronze.com\u00b9",
+                                  "bronze.LPT\u00b3", "bronze.clock$", "bronze.conin$"])
 def test_an_entity_name_windows_keeps_for_a_device_is_refused(name):
     assert "Windows keeps for devices" in (P.entity_name_problem(name) or "")
+
+
+@pytest.mark.parametrize("name", ["bronze.console", "bronze.com10", "bronze.nulls", "silver.lpt", "bronze.com"])
+def test_an_entity_name_that_only_starts_like_a_device_is_fine(name):
+    assert P.entity_name_problem(name) is None
 
 
 def test_an_entity_name_too_long_for_a_file_name_is_refused():
@@ -396,6 +404,19 @@ def test_a_damaged_outbox_row_never_stops_the_others_and_is_dropped_counted(tmp_
         assert sent >= 2 and all(isinstance(t, str) and all(isinstance(x, str) for x in lines) for t, lines in posted)
         left = box.count()
         assert box.trim() == left and box.count() == 0  # what couldn't go is dropped, and counted as dropped
+
+
+def test_trimming_unreadable_outbox_rows_logs_how_many_went(tmp_path, caplog):
+    path = tmp_path / "outbox.sqlite"
+    box = N.Outbox(path, clock=lambda: 1_800_000_000.0)
+    for k in range(3):
+        box.add(f"t{k}", ["one"], "")
+    with sqlite3.connect(path) as db:
+        db.execute("UPDATE outbox SET lines = 'not json' WHERE id IN (1, 2)")
+    db.close()
+    with caplog.at_level(logging.WARNING):
+        assert N.Outbox(path, clock=lambda: 1_800_000_000.0).trim() == 2
+    assert "Dropped 2 kept message(s) from outbox.sqlite that this build can't read" in caplog.text
 
 
 def test_an_outbox_row_with_lines_that_arent_json_doesnt_stop_the_rest(tmp_path):

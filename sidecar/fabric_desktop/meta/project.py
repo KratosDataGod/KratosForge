@@ -31,6 +31,7 @@ from typing import Any
 import polars as pl
 
 from .. import delta_profile
+from ..tmdl import _RESERVED as _TMDL_DEVICE_NAMES  # Windows device names (NUL, CON, COM1 and the rest)
 from . import freshness as freshness_mod
 from . import objectives as objectives_mod
 from . import keys as keys_mod
@@ -73,7 +74,8 @@ _LAYER_NAME = re.compile(r"^[a-z][a-z0-9_]{0,30}$")
 _PATH_CHARS = re.compile(r"[/\\:]")
 # Each part is also a folder of the table on this PC (<lakehouse>/Tables/<schema>/<table>), so not a name
 # Windows keeps for a device, and the whole name with .toml fits in a file name.
-_DEVICE_NAME = re.compile(r"(?:con|prn|aux|nul|com\d|lpt\d)", re.IGNORECASE)
+# Windows device names. Windows drops spaces and dots at the end of a folder name, so "con " is CON too.
+_DEVICE_NAMES = frozenset({*_TMDL_DEVICE_NAMES, "COM0", "LPT0"})
 MAX_ENTITY_NAME = 200
 _IGNORED = {".git", ".local", "__pycache__", ".pytest_cache"}
 # Where each environment writes and runs is deployment settings, not logic: changing it
@@ -845,8 +847,9 @@ def entity_name_problem(name: str) -> str | None:
         return "each part of the name needs at least one character, and none can hold / \\ or :"
     if len(name) > MAX_ENTITY_NAME:
         return f"name can be at most {MAX_ENTITY_NAME} characters, so its file name fits on every PC"
-    if any(_DEVICE_NAME.fullmatch(p) for p in parts):
-        return "no part of the name can be con, prn, aux, nul, com1 to com9 or lpt1 to lpt9, which Windows keeps for devices"
+    if any(p.rstrip(" .").upper() in _DEVICE_NAMES for p in parts):
+        return ("no part of the name can be con, prn, aux, nul, com0 to com9, lpt0 to lpt9 or another name "
+                "Windows keeps for devices, even with spaces after it")
     return None
 
 _DELTA_LINE = re.compile(r"^(" + "|".join(delta_profile.TABLE_KEYS) + r")\s*=")

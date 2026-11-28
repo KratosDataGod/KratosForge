@@ -412,9 +412,12 @@ class Registry:
         workspaces = lambda: scope.targets(cap, service, args, ctx)  # noqa: E731 - read only for a limited tool
         self.authorizer.check(cap, args, ctx, bind, workspaces=workspaces)  # may wait for the person's approval
         ctx.decision = ctx.decision or "allowed"
-        if ctx.decision == "approved":
+        if ctx.decision == "approved" or cap.permission in COMPANION_PERMISSIONS:
             # A line before the work starts: the outcome line is written when the call returns, and a
-            # process that is killed first (the tool closed, TerminateProcess) never writes it.
+            # process that is killed first (the tool closed, TerminateProcess) never writes it. A
+            # phone's command never runs without it either (it is approved ahead, at the PC).
+            if self.audit is None and cap.permission in COMPANION_PERMISSIONS:
+                raise IntegrationError("internal", "KratosForge can't record a phone's command here, so it didn't run.")
             self._audit(ctx, cap_id, cap.permission, arguments, time.time(), 0.0, None, "", stage="started")
         ctx.started = time.monotonic()  # the time limit is for the work, not for the approval wait
         ctx.timeout = min(ctx.timeout, cap.timeout) if ctx.timeout else cap.timeout

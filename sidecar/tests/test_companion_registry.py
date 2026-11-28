@@ -60,6 +60,7 @@ def registry(store: IntegrationStore, switch: Switch) -> Registry:
                             read_only=False, needs_service=False, companion=True, workspaces=scope.NONE))
     reg.register(Capability("ext_run", "Run Python", "Runs code.", schema({"code": {"type": "string"}}), schema(extra=True),
                             "EXECUTE_LOCAL_CODE", ran, read_only=False, approval="always", needs_service=False))
+    reg.audit = lambda *a, **kw: None
     return reg
 
 
@@ -87,6 +88,13 @@ def test_a_phone_calls_what_it_was_given(store: IntegrationStore, switch: Switch
     reg, p = registry(store, switch), phone(store)
     assert call(reg, p["id"], "companion_list_runs") == {"ran": {}}
     assert call(reg, p["id"], "companion_start_saved", channel="companion-relay", item_id="nb1") == {"ran": {"item_id": "nb1"}}
+
+
+def test_a_phone_command_with_no_audit_trail_is_refused(store: IntegrationStore, switch: Switch) -> None:
+    reg, p = registry(store, switch), phone(store)
+    reg.audit = None
+    assert refused(reg, p["id"], "companion_start_saved", item_id="nb1").code == "internal"
+    assert call(reg, p["id"], "companion_list_runs") == {"ran": {}}
 
 
 def test_ai_tools_switch_doesnt_matter_for_phones_but_the_phone_switch_does(store: IntegrationStore, switch: Switch) -> None:

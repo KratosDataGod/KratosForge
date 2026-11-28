@@ -3185,5 +3185,867 @@
    }
   ],
   "workspace_name": "Sales Test"
+ },
+ "partial": {
+  "behavior": "automatic",
+  "checked_at": "2026-11-24T08:00:00+00:00",
+  "counts": {
+   "fail": 0,
+   "info": 0,
+   "warn": 0
+  },
+  "direct_lake": true,
+  "env": "test",
+  "findings": [],
+  "keys_checked": false,
+  "limits": {
+   "files": 1000,
+   "model_bytes": 42949672960,
+   "row_groups": 1000,
+   "rows": 300000000,
+   "sku": "F32"
+  },
+  "model_bytes": 1073741824,
+  "name": "Sales",
+  "prediction": {
+   "behavior": "automatic",
+   "behavior_label": "Automatic",
+   "behavior_meaning": "Past a limit, every query on the model goes to DirectQuery, which is slower. A table whose source is a view sends only the queries that read it.",
+   "by_sku": {
+    "F32": {
+     "counts": {
+      "might": 0,
+      "not_checked": 1,
+      "will": 0,
+      "within": 3
+     },
+     "limits": {
+      "files": 1000,
+      "model_bytes": 42949672960,
+      "row_groups": 1000,
+      "rows": 300000000,
+      "sku": "F32"
+     },
+     "model": {
+      "label": "Not checked",
+      "message": "1 table wasn't read, so the model can't be judged against F32's limits.",
+      "table": "fact_sales",
+      "verdict": "not_checked"
+     },
+     "size": {
+      "bytes": 1073741824,
+      "level": "within",
+      "limit": 42949672960
+     },
+     "sku": "F32",
+     "tables": [
+      {
+       "at_horizon": null,
+       "bytes": null,
+       "causes": [],
+       "checks": [],
+       "delta_table": "gold.fact_sales",
+       "files": null,
+       "forecast": null,
+       "read": false,
+       "reason": "Its Delta table wasn't read.",
+       "row_groups": null,
+       "row_groups_estimated": false,
+       "rows": null,
+       "status": "not_checked",
+       "table": "fact_sales",
+       "view": false
+      },
+      {
+       "at_horizon": {
+        "files": 12,
+        "row_groups": 14,
+        "rows": 8200000
+       },
+       "bytes": 536870912,
+       "causes": [],
+       "checks": [
+        {
+         "about": false,
+         "check": "Parquet files",
+         "fix": null,
+         "fix_text": null,
+         "have": 12,
+         "level": "within",
+         "limit": 1000,
+         "message": "Within the limit.",
+         "noun": "Parquet file"
+        },
+        {
+         "about": false,
+         "check": "Row groups",
+         "fix": null,
+         "fix_text": null,
+         "have": 14,
+         "level": "within",
+         "limit": 1000,
+         "message": "Within the limit.",
+         "noun": "row group"
+        },
+        {
+         "about": false,
+         "check": "Rows",
+         "fix": null,
+         "fix_text": null,
+         "have": 8200000,
+         "level": "within",
+         "limit": 300000000,
+         "message": "Within the limit.",
+         "noun": "row"
+        }
+       ],
+       "delta_table": "gold.dim_customer",
+       "files": 12,
+       "forecast": {
+        "commits": 0,
+        "message": "No history read.",
+        "metric": "files",
+        "status": "no_history"
+       },
+       "read": true,
+       "reason": "",
+       "row_groups": 14,
+       "row_groups_estimated": false,
+       "rows": 8200000,
+       "status": "within",
+       "table": "dim_customer",
+       "view": false
+      },
+      {
+       "at_horizon": {
+        "files": 3,
+        "row_groups": 3,
+        "rows": 48000
+       },
+       "bytes": 268435456,
+       "causes": [],
+       "checks": [
+        {
+         "about": false,
+         "check": "Parquet files",
+         "fix": null,
+         "fix_text": null,
+         "have": 3,
+         "level": "within",
+         "limit": 1000,
+         "message": "Within the limit.",
+         "noun": "Parquet file"
+        },
+        {
+         "about": false,
+         "check": "Row groups",
+         "fix": null,
+         "fix_text": null,
+         "have": 3,
+         "level": "within",
+         "limit": 1000,
+         "message": "Within the limit.",
+         "noun": "row group"
+        },
+        {
+         "about": false,
+         "check": "Rows",
+         "fix": null,
+         "fix_text": null,
+         "have": 48000,
+         "level": "within",
+         "limit": 300000000,
+         "message": "Within the limit.",
+         "noun": "row"
+        }
+       ],
+       "delta_table": "gold.dim_product",
+       "files": 3,
+       "forecast": {
+        "commits": 0,
+        "message": "No history read.",
+        "metric": "files",
+        "status": "no_history"
+       },
+       "read": true,
+       "reason": "",
+       "row_groups": 3,
+       "row_groups_estimated": false,
+       "rows": 48000,
+       "status": "within",
+       "table": "dim_product",
+       "view": false
+      },
+      {
+       "at_horizon": {
+        "files": 1,
+        "row_groups": 1,
+        "rows": 7305
+       },
+       "bytes": 268435456,
+       "causes": [],
+       "checks": [
+        {
+         "about": false,
+         "check": "Parquet files",
+         "fix": null,
+         "fix_text": null,
+         "have": 1,
+         "level": "within",
+         "limit": 1000,
+         "message": "Within the limit.",
+         "noun": "Parquet file"
+        },
+        {
+         "about": false,
+         "check": "Row groups",
+         "fix": null,
+         "fix_text": null,
+         "have": 1,
+         "level": "within",
+         "limit": 1000,
+         "message": "Within the limit.",
+         "noun": "row group"
+        },
+        {
+         "about": false,
+         "check": "Rows",
+         "fix": null,
+         "fix_text": null,
+         "have": 7305,
+         "level": "within",
+         "limit": 300000000,
+         "message": "Within the limit.",
+         "noun": "row"
+        }
+       ],
+       "delta_table": "gold.dim_date",
+       "files": 1,
+       "forecast": {
+        "commits": 1,
+        "message": "Not enough history (1 commit over 0 days). A forecast needs at least 3 commits over 7 days.",
+        "metric": "files",
+        "status": "not_enough"
+       },
+       "read": true,
+       "reason": "",
+       "row_groups": 1,
+       "row_groups_estimated": false,
+       "rows": 7305,
+       "status": "within",
+       "table": "dim_date",
+       "view": false
+      }
+     ],
+     "will_label": "Will fall back"
+    },
+    "F64": {
+     "counts": {
+      "might": 0,
+      "not_checked": 1,
+      "will": 0,
+      "within": 3
+     },
+     "limits": {
+      "files": 5000,
+      "model_bytes": null,
+      "row_groups": 5000,
+      "rows": 1500000000,
+      "sku": "F64"
+     },
+     "model": {
+      "label": "Not checked",
+      "message": "1 table wasn't read, so the model can't be judged against F64's limits.",
+      "table": "fact_sales",
+      "verdict": "not_checked"
+     },
+     "size": {
+      "bytes": 1073741824,
+      "level": "",
+      "limit": null
+     },
+     "sku": "F64",
+     "tables": [
+      {
+       "at_horizon": null,
+       "bytes": null,
+       "causes": [],
+       "checks": [],
+       "delta_table": "gold.fact_sales",
+       "files": null,
+       "forecast": null,
+       "read": false,
+       "reason": "Its Delta table wasn't read.",
+       "row_groups": null,
+       "row_groups_estimated": false,
+       "rows": null,
+       "status": "not_checked",
+       "table": "fact_sales",
+       "view": false
+      },
+      {
+       "at_horizon": {
+        "files": 12,
+        "row_groups": 14,
+        "rows": 8200000
+       },
+       "bytes": 536870912,
+       "causes": [],
+       "checks": [
+        {
+         "about": false,
+         "check": "Parquet files",
+         "fix": null,
+         "fix_text": null,
+         "have": 12,
+         "level": "within",
+         "limit": 5000,
+         "message": "Within the limit.",
+         "noun": "Parquet file"
+        },
+        {
+         "about": false,
+         "check": "Row groups",
+         "fix": null,
+         "fix_text": null,
+         "have": 14,
+         "level": "within",
+         "limit": 5000,
+         "message": "Within the limit.",
+         "noun": "row group"
+        },
+        {
+         "about": false,
+         "check": "Rows",
+         "fix": null,
+         "fix_text": null,
+         "have": 8200000,
+         "level": "within",
+         "limit": 1500000000,
+         "message": "Within the limit.",
+         "noun": "row"
+        }
+       ],
+       "delta_table": "gold.dim_customer",
+       "files": 12,
+       "forecast": {
+        "commits": 0,
+        "message": "No history read.",
+        "metric": "files",
+        "status": "no_history"
+       },
+       "read": true,
+       "reason": "",
+       "row_groups": 14,
+       "row_groups_estimated": false,
+       "rows": 8200000,
+       "status": "within",
+       "table": "dim_customer",
+       "view": false
+      },
+      {
+       "at_horizon": {
+        "files": 3,
+        "row_groups": 3,
+        "rows": 48000
+       },
+       "bytes": 268435456,
+       "causes": [],
+       "checks": [
+        {
+         "about": false,
+         "check": "Parquet files",
+         "fix": null,
+         "fix_text": null,
+         "have": 3,
+         "level": "within",
+         "limit": 5000,
+         "message": "Within the limit.",
+         "noun": "Parquet file"
+        },
+        {
+         "about": false,
+         "check": "Row groups",
+         "fix": null,
+         "fix_text": null,
+         "have": 3,
+         "level": "within",
+         "limit": 5000,
+         "message": "Within the limit.",
+         "noun": "row group"
+        },
+        {
+         "about": false,
+         "check": "Rows",
+         "fix": null,
+         "fix_text": null,
+         "have": 48000,
+         "level": "within",
+         "limit": 1500000000,
+         "message": "Within the limit.",
+         "noun": "row"
+        }
+       ],
+       "delta_table": "gold.dim_product",
+       "files": 3,
+       "forecast": {
+        "commits": 0,
+        "message": "No history read.",
+        "metric": "files",
+        "status": "no_history"
+       },
+       "read": true,
+       "reason": "",
+       "row_groups": 3,
+       "row_groups_estimated": false,
+       "rows": 48000,
+       "status": "within",
+       "table": "dim_product",
+       "view": false
+      },
+      {
+       "at_horizon": {
+        "files": 1,
+        "row_groups": 1,
+        "rows": 7305
+       },
+       "bytes": 268435456,
+       "causes": [],
+       "checks": [
+        {
+         "about": false,
+         "check": "Parquet files",
+         "fix": null,
+         "fix_text": null,
+         "have": 1,
+         "level": "within",
+         "limit": 5000,
+         "message": "Within the limit.",
+         "noun": "Parquet file"
+        },
+        {
+         "about": false,
+         "check": "Row groups",
+         "fix": null,
+         "fix_text": null,
+         "have": 1,
+         "level": "within",
+         "limit": 5000,
+         "message": "Within the limit.",
+         "noun": "row group"
+        },
+        {
+         "about": false,
+         "check": "Rows",
+         "fix": null,
+         "fix_text": null,
+         "have": 7305,
+         "level": "within",
+         "limit": 1500000000,
+         "message": "Within the limit.",
+         "noun": "row"
+        }
+       ],
+       "delta_table": "gold.dim_date",
+       "files": 1,
+       "forecast": {
+        "commits": 1,
+        "message": "Not enough history (1 commit over 0 days). A forecast needs at least 3 commits over 7 days.",
+        "metric": "files",
+        "status": "not_enough"
+       },
+       "read": true,
+       "reason": "",
+       "row_groups": 1,
+       "row_groups_estimated": false,
+       "rows": 7305,
+       "status": "within",
+       "table": "dim_date",
+       "view": false
+      }
+     ],
+     "will_label": "Will fall back"
+    }
+   },
+   "caveat": "SQL endpoint security (row-level or object-level) can't be read from this PC, and it alone can make queries fall back.",
+   "counts": {
+    "might": 0,
+    "not_checked": 1,
+    "will": 0,
+    "within": 3
+   },
+   "horizon_days": 90,
+   "kind": "sql",
+   "label": "Predicted from metadata on this PC. Fabric hasn't run a query.",
+   "limits": {
+    "files": 1000,
+    "model_bytes": 42949672960,
+    "row_groups": 1000,
+    "rows": 300000000,
+    "sku": "F32"
+   },
+   "model": {
+    "label": "Not checked",
+    "message": "1 table wasn't read, so the model can't be judged against F32's limits.",
+    "table": "fact_sales",
+    "verdict": "not_checked"
+   },
+   "not_checked": [
+    "1 table that couldn't be read: fact_sales.",
+    "SQL endpoint security (row-level or object-level) can't be read from this PC, and it alone can make queries fall back.",
+    "How busy the capacity's memory is when people query. Fabric can page tables out under pressure, which metadata doesn't show.",
+    "Changes Microsoft makes to the guardrails after this app's table of them was last reviewed."
+   ],
+   "notes": [
+    "Past a limit, every query on the model goes to DirectQuery, which is slower. A table whose source is a view sends only the queries that read it.",
+    "3 tables had no forecast, because too little history was read. At the horizon, they're counted at today's numbers.",
+    "Model size at the horizon is counted at today's size, because the forecast covers only files, row groups and rows."
+   ],
+   "read_problem": "",
+   "size": {
+    "bytes": 1073741824,
+    "level": "within",
+    "limit": 42949672960
+   },
+   "sku": "F32",
+   "skus": {
+    "every_sku": [],
+    "horizon_days": 90,
+    "rows": [
+     {
+      "aliases": [],
+      "horizon": "not_checked",
+      "sku": "F2",
+      "today": "not_checked"
+     },
+     {
+      "aliases": [],
+      "horizon": "not_checked",
+      "sku": "F4",
+      "today": "not_checked"
+     },
+     {
+      "aliases": [],
+      "horizon": "not_checked",
+      "sku": "F8",
+      "today": "not_checked"
+     },
+     {
+      "aliases": [],
+      "horizon": "not_checked",
+      "sku": "F16",
+      "today": "not_checked"
+     },
+     {
+      "aliases": [],
+      "horizon": "not_checked",
+      "sku": "F32",
+      "today": "not_checked"
+     },
+     {
+      "aliases": [
+       "FT1",
+       "P1"
+      ],
+      "horizon": "not_checked",
+      "sku": "F64",
+      "today": "not_checked"
+     },
+     {
+      "aliases": [
+       "P2"
+      ],
+      "horizon": "not_checked",
+      "sku": "F128",
+      "today": "not_checked"
+     },
+     {
+      "aliases": [
+       "P3"
+      ],
+      "horizon": "not_checked",
+      "sku": "F256",
+      "today": "not_checked"
+     },
+     {
+      "aliases": [
+       "P4"
+      ],
+      "horizon": "not_checked",
+      "sku": "F512",
+      "today": "not_checked"
+     },
+     {
+      "aliases": [
+       "P5"
+      ],
+      "horizon": "not_checked",
+      "sku": "F1024",
+      "today": "not_checked"
+     },
+     {
+      "aliases": [],
+      "horizon": "not_checked",
+      "sku": "F2048",
+      "today": "not_checked"
+     },
+     {
+      "aliases": [],
+      "horizon": "not_checked",
+      "sku": "F4096",
+      "today": "not_checked"
+     },
+     {
+      "aliases": [],
+      "horizon": "not_checked",
+      "sku": "F8192",
+      "today": "not_checked"
+     }
+    ],
+    "smallest_horizon": "",
+    "smallest_today": ""
+   },
+   "tables": [
+    {
+     "at_horizon": null,
+     "bytes": null,
+     "causes": [],
+     "checks": [],
+     "delta_table": "gold.fact_sales",
+     "files": null,
+     "forecast": null,
+     "read": false,
+     "reason": "Its Delta table wasn't read.",
+     "row_groups": null,
+     "row_groups_estimated": false,
+     "rows": null,
+     "status": "not_checked",
+     "table": "fact_sales",
+     "view": false
+    },
+    {
+     "at_horizon": {
+      "files": 12,
+      "row_groups": 14,
+      "rows": 8200000
+     },
+     "bytes": 536870912,
+     "causes": [],
+     "checks": [
+      {
+       "about": false,
+       "check": "Parquet files",
+       "fix": null,
+       "fix_text": null,
+       "have": 12,
+       "level": "within",
+       "limit": 1000,
+       "message": "Within the limit.",
+       "noun": "Parquet file"
+      },
+      {
+       "about": false,
+       "check": "Row groups",
+       "fix": null,
+       "fix_text": null,
+       "have": 14,
+       "level": "within",
+       "limit": 1000,
+       "message": "Within the limit.",
+       "noun": "row group"
+      },
+      {
+       "about": false,
+       "check": "Rows",
+       "fix": null,
+       "fix_text": null,
+       "have": 8200000,
+       "level": "within",
+       "limit": 300000000,
+       "message": "Within the limit.",
+       "noun": "row"
+      }
+     ],
+     "delta_table": "gold.dim_customer",
+     "files": 12,
+     "forecast": {
+      "commits": 0,
+      "message": "No history read.",
+      "metric": "files",
+      "status": "no_history"
+     },
+     "read": true,
+     "reason": "",
+     "row_groups": 14,
+     "row_groups_estimated": false,
+     "rows": 8200000,
+     "status": "within",
+     "table": "dim_customer",
+     "view": false
+    },
+    {
+     "at_horizon": {
+      "files": 3,
+      "row_groups": 3,
+      "rows": 48000
+     },
+     "bytes": 268435456,
+     "causes": [],
+     "checks": [
+      {
+       "about": false,
+       "check": "Parquet files",
+       "fix": null,
+       "fix_text": null,
+       "have": 3,
+       "level": "within",
+       "limit": 1000,
+       "message": "Within the limit.",
+       "noun": "Parquet file"
+      },
+      {
+       "about": false,
+       "check": "Row groups",
+       "fix": null,
+       "fix_text": null,
+       "have": 3,
+       "level": "within",
+       "limit": 1000,
+       "message": "Within the limit.",
+       "noun": "row group"
+      },
+      {
+       "about": false,
+       "check": "Rows",
+       "fix": null,
+       "fix_text": null,
+       "have": 48000,
+       "level": "within",
+       "limit": 300000000,
+       "message": "Within the limit.",
+       "noun": "row"
+      }
+     ],
+     "delta_table": "gold.dim_product",
+     "files": 3,
+     "forecast": {
+      "commits": 0,
+      "message": "No history read.",
+      "metric": "files",
+      "status": "no_history"
+     },
+     "read": true,
+     "reason": "",
+     "row_groups": 3,
+     "row_groups_estimated": false,
+     "rows": 48000,
+     "status": "within",
+     "table": "dim_product",
+     "view": false
+    },
+    {
+     "at_horizon": {
+      "files": 1,
+      "row_groups": 1,
+      "rows": 7305
+     },
+     "bytes": 268435456,
+     "causes": [],
+     "checks": [
+      {
+       "about": false,
+       "check": "Parquet files",
+       "fix": null,
+       "fix_text": null,
+       "have": 1,
+       "level": "within",
+       "limit": 1000,
+       "message": "Within the limit.",
+       "noun": "Parquet file"
+      },
+      {
+       "about": false,
+       "check": "Row groups",
+       "fix": null,
+       "fix_text": null,
+       "have": 1,
+       "level": "within",
+       "limit": 1000,
+       "message": "Within the limit.",
+       "noun": "row group"
+      },
+      {
+       "about": false,
+       "check": "Rows",
+       "fix": null,
+       "fix_text": null,
+       "have": 7305,
+       "level": "within",
+       "limit": 300000000,
+       "message": "Within the limit.",
+       "noun": "row"
+      }
+     ],
+     "delta_table": "gold.dim_date",
+     "files": 1,
+     "forecast": {
+      "commits": 1,
+      "message": "Not enough history (1 commit over 0 days). A forecast needs at least 3 commits over 7 days.",
+      "metric": "files",
+      "status": "not_enough"
+     },
+     "read": true,
+     "reason": "",
+     "row_groups": 1,
+     "row_groups_estimated": false,
+     "rows": 7305,
+     "status": "within",
+     "table": "dim_date",
+     "view": false
+    }
+   ],
+   "will_label": "Will fall back"
+  },
+  "sku": "F32",
+  "storage": "sql",
+  "tables": [
+   {
+    "bytes": 536870912,
+    "delta_table": "gold.dim_customer",
+    "exists": true,
+    "files": 12,
+    "row_groups": 14,
+    "row_groups_estimated": false,
+    "rows": 8200000,
+    "table": "dim_customer"
+   },
+   {
+    "bytes": 268435456,
+    "delta_table": "gold.dim_product",
+    "exists": true,
+    "files": 3,
+    "row_groups": 3,
+    "row_groups_estimated": false,
+    "rows": 48000,
+    "table": "dim_product"
+   },
+   {
+    "bytes": 268435456,
+    "delta_table": "gold.dim_date",
+    "exists": true,
+    "files": 1,
+    "row_groups": 1,
+    "row_groups_estimated": false,
+    "rows": 7305,
+    "table": "dim_date"
+   }
+  ],
+  "unread": [
+   {
+    "reason": "Its Delta log or Parquet footers couldn't be read. Check again; if it still fails, Table health shows why.",
+    "table": "fact_sales"
+   }
+  ],
+  "workspace_name": "Sales Test"
  }
 }

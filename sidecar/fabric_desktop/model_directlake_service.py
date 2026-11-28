@@ -25,6 +25,9 @@ HISTORY_COMMITS = 200  # the forecast reads at most this many of a table's lates
 HISTORY_BUDGET = 2_000  # ... and at most this many commit files for the whole model
 MIN_HISTORY = 20  # every table gets at least this many, however many tables the model has
 LOG_FILE_BYTES = 16 * 1024 * 1024  # a commit file bigger than this (a huge OPTIMIZE or overwrite) ends the history
+# A table whose Delta log or Parquet footers can't be read: the card shows this, with the next step, not the raw
+# error (deltalake's can carry a backtrace); the error goes to the log.
+UNREADABLE = "Its Delta log or Parquet footers couldn't be read. Check again; if it still fails, Table health shows why."
 
 _log = logging.getLogger(__name__)
 
@@ -272,7 +275,8 @@ class ModelDirectLakeMixin:
                 signed_out = True
                 unread.append({"table": t.name, "reason": "There's no OneLake sign-in on this PC."})
             except Exception as exc:  # noqa: BLE001 - one table that can't be read doesn't stop the others
-                unread.append({"table": t.name, "reason": describe(exc)})
+                _log.info("Delta table not read for the Direct Lake check: %s", describe(exc))
+                unread.append({"table": t.name, "reason": UNREADABLE})
         commits: dict[str, list[model_directlake.Commit]] = {}
         per_table = min(HISTORY_COMMITS, max(MIN_HISTORY, HISTORY_BUDGET // max(1, len(where))))
         for table, (uri, options) in where.items():

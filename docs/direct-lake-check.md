@@ -84,7 +84,11 @@ capacity unit figure.
 security on a model on the SQL analytics endpoint, how busy the capacity's memory is when people
 query (Fabric can page tables out under pressure), and changes Microsoft makes to the limits
 after this app's table of them was last reviewed. Without a OneLake sign-in on this PC, no table
-is read and each says **Not checked**, with the next step.
+is read and each says **Not checked**, with the next step. When one table's Delta log or Parquet
+footers can't be read, that table says **Not checked** (check again, or see why in Table health),
+the others keep their verdicts, and the model is **Not checked** unless another table already
+decides it. If a check fails outright, the card says so with **Retry**, keeps your picks, and
+shows no verdict from an earlier check.
 
 ### From the command line
 

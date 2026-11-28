@@ -1810,7 +1810,15 @@ function directLakeCard(plan, updateModel) {
     if (!model.value) { toast("Pick a model to check"); return; }
     checkBtn.disabled = true;
     fill(result, h("p", { class: "muted-text" }, `Reading ${model.value}'s definition and its Delta tables...`));
-    const out = await metaCall("meta_model_directlake_check", { env: m.env, name: model.value, sku: sku.value, keys: keys.checked }, "Not checked");
+    let out;
+    try {
+      out = await rpc("meta_model_directlake_check", { env: m.env, name: model.value, sku: sku.value, keys: keys.checked });
+    } catch (err) {  // on the card, not a toast: no verdict from an earlier check stays, and the picks stay to try again
+      checkBtn.disabled = false;
+      last = null;
+      fill(result, errorPanel(err, { label: "Couldn't check the model", retry: run }) || "");
+      return;
+    }
     checkBtn.disabled = false;
     last = out;
     if (!out) { fill(result); return; }

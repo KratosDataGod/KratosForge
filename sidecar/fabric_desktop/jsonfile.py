@@ -283,6 +283,20 @@ def read_json(path: Path, default: Any) -> Any:
         return default
 
 
+def read_store(path: Path, default: Any, for_save: bool = False) -> Any:
+    """``read_json`` for a small store that is read to show and read to change. To show, a file that
+    can't be read (held open, a network folder or drive gone, OneDrive offline) reads as ``default``,
+    logged. ``for_save`` (a save follows) raises it instead, so the save can't replace what is in a file
+    it never read; a missing file, or one set aside as unreadable, is ``default`` either way."""
+    try:
+        return read_json(path, default)
+    except (OSError, ValueError) as exc:  # ValueError: as the stores' own reads allowed for, kept
+        if for_save:
+            raise
+        _log.info("%s couldn't be read, so it is shown as empty: %s", path, exc)
+        return default
+
+
 def read_object(path: Path) -> dict[str, Any]:
     """``read_json`` for a file that holds one JSON object (a settings file): {} when it is missing or
     unreadable, and also when it parsed as something else (a list, a number), which is set aside first

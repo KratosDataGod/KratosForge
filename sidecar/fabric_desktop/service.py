@@ -255,9 +255,8 @@ class Service(NotebookBatchMixin, TrustMixin, AccessCacheMixin, LocalWritesMixin
     # to a folder the user picks and they decide who gets it. Every file is redacted (support_bundle).
     def _bundle_agent_home(self) -> Path | None:
         """The agent's folder when this PC runs the agent and it has written a log; else None."""
-        from .agent_config import default_home
-        home = default_home()
-        return home if (home / "logs" / "agent.log").is_file() else None
+        from . import support_bundle
+        return support_bundle.default_agent_home()
 
     def support_bundle_preview(self) -> dict[str, Any]:
         from . import support_bundle

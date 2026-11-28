@@ -3,10 +3,14 @@
 The state of development at the end of the last product management cycle. It's replaced each
 cycle, and the history is in Git. The counts come from `python docs/product/tools/product_data.py summary`.
 
-**Product check of 2026-11-28 11:42 UTC, main be5ef815.** Covers the PRs merged from #135 to #3399.
+**Product check of 2026-11-28 23:42 UTC, main 42631cfc.** Covers the PRs merged from #135 to #3425.
 
 ## Summary
 
+- Evening check, 2026-11-28: 11 PRs merged after be5ef815. 1 was a docs check of editor parity, and the other 10 were
+  linked. The debugger change reverted on 11-27 is back with its fix (#3412, PB-103). A person's own settings can never
+  loosen an organization's policy (WR-421, PB-124). Excellence findings show change templates as proposals, and trends
+  across snapshots are in the engine (PB-138). Skill trees zoom, pan and fit (PB-134). No item changed state.
 - Morning check, 2026-11-28: 3 PRs merged after f679a9ca, all linked. The KratosForge Environment's Adopt step links
   the Prod Platform database, and the CP-012 live-run runbook and the CP-015 inventory engine landed (PB-139). A model's
   last best-practice check now appears in Optimize > Opportunities (PB-115). No item changed state.

@@ -31,9 +31,9 @@ class WsError(Exception):
     """The peer broke the protocol; close the connection."""
 
 
-def parse_upgrade(head: bytes) -> str:
+def parse_upgrade(head: bytes, path: str = PATH) -> str:
     """Check an upgrade request's header block (up to and including the blank line) and return the
-    ``Sec-WebSocket-Accept`` to answer with."""
+    ``Sec-WebSocket-Accept`` to answer with. ``path`` is the one path accepted (the relay has its own)."""
     if len(head) > MAX_HEADER or not head.endswith(b"\r\n\r\n"):
         raise WsError("header too long or not ended")
     try:
@@ -42,7 +42,7 @@ def parse_upgrade(head: bytes) -> str:
         raise WsError("header isn't ASCII") from None
     lines = text[:-4].split("\r\n")
     request = lines[0].split(" ")
-    if len(request) != 3 or request[0] != "GET" or request[1] != PATH or request[2] != "HTTP/1.1":
+    if len(request) != 3 or request[0] != "GET" or request[1] != path or request[2] != "HTTP/1.1":
         raise WsError("not a GET upgrade of the companion path")
     headers: dict[str, str] = {}
     for line in lines[1:]:

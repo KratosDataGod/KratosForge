@@ -32,6 +32,7 @@ import datetime as dt
 import hashlib
 import json
 import logging
+import math
 import re
 import sqlite3
 import threading
@@ -314,10 +315,15 @@ class Outbox:
             rows = db.execute("SELECT id, created, title, lines, attempts, error, route, not_before, sending, idempotent "
                               "FROM outbox ORDER BY id").fetchall()
         self._created.update((r[0], r[1]) for r in rows)
-        return [{"id": r[0], "created": r[1], "title": r[2], "lines": json.loads(r[3]), "attempts": r[4],
-                 "error": r[5], "route": r[6] or DEFAULT_ROUTE, "not_before": r[7] or 0.0, "sending": bool(r[8]),
-                 "idempotent": bool(r[9])}
-                for r in rows if not self._is_gone(r[0], r[1])]
+        out = []
+        for r in rows:
+            lines = _row_lines(r)
+            if lines is None or self._is_gone(r[0], r[1]):
+                continue  # one this build can't read never stops the others; trim drops it, counted
+            out.append({"id": r[0], "created": r[1], "title": r[2], "lines": lines, "attempts": r[4],
+                        "error": r[5] if isinstance(r[5], str) else "", "route": r[6] or DEFAULT_ROUTE,
+                        "not_before": r[7] or 0.0, "sending": bool(r[8]), "idempotent": bool(r[9])})
+        return out
 
     def idempotent(self, item_id: int) -> bool:
         """Whether a kept message may be sent again after a post with no answer. False when the outbox
@@ -403,7 +409,11 @@ class Outbox:
         """Remove messages older than KEEP_TRYING, then the oldest beyond MAX_WAITING. How many went."""
         self._settle_gone()
         with self._db() as db:
-            gone = db.execute("DELETE FROM outbox WHERE created < ?", (self.clock() - KEEP_TRYING,)).rowcount
+            rows = db.execute("SELECT id, created, title, lines, attempts, error, route, not_before FROM outbox").fetchall()
+            damaged = [(r[0],) for r in rows if _row_lines(r) is None]
+            db.executemany("DELETE FROM outbox WHERE id = ?", damaged)
+            gone = len(damaged)
+            gone += db.execute("DELETE FROM outbox WHERE created < ?", (self.clock() - KEEP_TRYING,)).rowcount
             gone += db.execute("DELETE FROM outbox WHERE id NOT IN (SELECT id FROM outbox ORDER BY id DESC LIMIT ?)",
                                (MAX_WAITING,)).rowcount
         return int(gone)
@@ -446,6 +456,21 @@ class Outbox:
                 db.execute("DELETE FROM route_state WHERE route = ?", (route,))
         except (sqlite3.Error, OSError) as exc:
             _log.warning("Couldn't note a route that works again in %s: %s", self.path.name, failure(exc))
+
+
+def _row_lines(r: tuple[Any, ...]) -> list[str] | None:
+    """A kept message's lines, or None when its row can't be sent as it is: a damaged file, or one an
+    older or newer build wrote another way (a created time that isn't one, lines that aren't text)."""
+    created, title, raw, attempts, _error, route, not_before = r[1:8]
+    if not all(isinstance(v, (int, float)) and math.isfinite(v) for v in (created, not_before or 0, attempts)) \
+            or not 0 <= created < 32503680000 or not isinstance(title, str) or not isinstance(raw, str) \
+            or not isinstance(route, (str, type(None))):  # 32503680000: the year 3000, as far as time.gmtime goes on Windows
+        return None
+    try:
+        lines = json.loads(raw)
+    except (ValueError, RecursionError):
+        return None
+    return lines if isinstance(lines, list) and all(isinstance(x, str) for x in lines) else None
 
 
 def _fingerprint(address: str) -> str:

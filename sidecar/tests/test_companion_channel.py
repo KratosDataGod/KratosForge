@@ -269,3 +269,122 @@ def test_remembered_answers_are_forgotten_after_a_while() -> None:
     assert commands.once(("p", "r"), go) == commands.once(("p", "r"), go)
     now[0] = ch.REMEMBER_SECONDS + 1
     assert commands.once(("p", "r"), go)["result"] == 2
+
+
+# ---- items allowed from the phone (allowlist.py)
+
+class ScheduleService(FakeService):
+    def __init__(self, root: Any) -> None:
+        super().__init__()
+        self.root = root
+        self.started: list[str] = []
+        self.schedules: dict[str, dict[str, Any]] = {}
+        self.pc_schedules = self
+        self.notebooks = Notebooks(root / "notebooks")
+
+    def get(self, schedule_id: str) -> dict[str, Any]:
+        if schedule_id not in self.schedules:
+            raise LookupError(schedule_id)
+        return self.schedules[schedule_id]
+
+    def run_pc_schedule_now(self, schedule_id: str) -> dict[str, Any]:
+        self.started.append(schedule_id)
+        return {"started": schedule_id}
+
+
+class Notebooks:
+    def __init__(self, folder: Any) -> None:
+        self.folder = folder
+        folder.mkdir(parents=True)
+
+    def path(self, name: str) -> Any:
+        return self.folder / f"{name}.ipynb"
+
+    def save(self, name: str, sources: list[str], lakehouse: Any = None) -> None:
+        nb = {"nbformat": 4, "nbformat_minor": 5, "metadata": {"fabric_desktop": {"lakehouse": lakehouse}} if lakehouse else {},
+              "cells": [{"cell_type": "code", "source": s, "metadata": {}, "outputs": [], "execution_count": None}
+                        for s in sources]}
+        self.path(name).write_text(json.dumps(nb), encoding="utf-8")
+
+    def load(self, name: str) -> dict[str, Any]:
+        from fabric_desktop.notebook import _loaded_notebook
+        return _loaded_notebook(json.loads(self.path(name).read_text(encoding="utf-8")))
+
+
+@pytest.fixture
+def ssvc(tmp_path: Any) -> ScheduleService:
+    s = ScheduleService(tmp_path / "data")
+    s.notebooks.save("daily", ["print(1)"])
+    s.schedules["s1"] = {"id": "s1", "target": {"kind": "notebook", "name": "daily"}, "config": {}}
+    pipe = tmp_path / "pipe"
+    pipe.mkdir()
+    (pipe / "pipeline-content.json").write_text("{}")
+    s.schedules["s2"] = {"id": "s2", "target": {"kind": "pipeline", "path": str(pipe), "name": "p"}, "config": {}}
+    s.schedules["s3"] = {"id": "s3", "target": {"kind": "meta", "env": "dev", "entities": []}, "config": {}}
+    return s
+
+
+def start(c: ch.CompanionChannel, phone: Phone, item: str, rid: str = "req-start-0001") -> dict[str, Any]:
+    return send(c, call="companion_start_saved", args={"item_id": item}, request_id=rid,
+                sig=phone.sign(rid, "companion_start_saved", item))
+
+
+def test_start_only_what_was_allowed_and_unchanged(store: IntegrationStore, ssvc: ScheduleService,
+                                                   audit: IntegrationAudit, tmp_path: Any) -> None:
+    from fabric_desktop.companion.allowlist import AllowList, NotAllowed
+    phone = Phone(store)
+    c = channel(store, ssvc, audit, phone)  # type: ignore[arg-type]
+    assert start(c, phone, "s1")["error"]["code"] == "not_found"  # not allowed yet
+    allow = AllowList(ssvc)
+    allow.allow("s1")
+    allow.allow("s2")
+    with pytest.raises(NotAllowed):
+        allow.allow("s3")  # metadata environments: not in the PoC
+    assert {i["id"]: i["state"] for i in send(c, call="companion_list_runnable")["result"]["items"]} == {
+        "s1": "ready", "s2": "ready"}
+    assert start(c, phone, "s1")["ok"] and ssvc.started == ["s1"]
+    assert start(c, phone, "s1")["ok"] and ssvc.started == ["s1"]  # the same request id: once
+
+    ssvc.notebooks.save("daily", ["print('changed')"])  # the code changed after it was allowed
+    out = start(c, phone, "s1", "req-start-0002")
+    assert out["error"]["code"] == "conflict" and "Allow it again" in out["error"]["message"]
+    (tmp_path / "pipe" / "extra.json").write_text("{}")  # so did the pipeline
+    assert start(c, phone, "s2", "req-start-0003")["error"]["code"] == "conflict"
+    assert ssvc.started == ["s1"]
+
+    allow.allow("s1")  # marked again on the PC
+    assert start(c, phone, "s1", "req-start-0004")["ok"] and ssvc.started == ["s1", "s1"]
+    del ssvc.schedules["s1"]
+    assert start(c, phone, "s1", "req-start-0005")["error"]["code"] == "not_found"
+    allow.disallow("s2")
+    assert [i["id"] for i in send(c, call="companion_list_runnable")["result"]["items"]] == ["s1"]
+
+
+def test_a_changed_lakehouse_counts_as_a_change(store: IntegrationStore, ssvc: ScheduleService,
+                                                audit: IntegrationAudit) -> None:
+    from fabric_desktop.companion.allowlist import AllowList
+    AllowList(ssvc).allow("s1")
+    ssvc.notebooks.save("daily", ["print(1)"], lakehouse={"name": "other", "id": "x"})
+    assert AllowList(ssvc).runnable()[0]["state"] == "changed"
+
+
+def test_start_needs_the_signature_and_the_grant(store: IntegrationStore, ssvc: ScheduleService,
+                                                 audit: IntegrationAudit) -> None:
+    from fabric_desktop.companion.allowlist import AllowList
+    AllowList(ssvc).allow("s1")
+    phone = Phone(store)
+    c = channel(store, ssvc, audit, phone)  # type: ignore[arg-type]
+    out = send(c, call="companion_start_saved", args={"item_id": "s1"}, request_id="req-start-0009",
+               sig=phone.sign("req-start-0009", "companion_start_saved", "s2"))
+    assert out["error"]["code"] == "permission_denied"
+    monitor = Phone(store, grants=("READ_METADATA",))
+    assert start(channel(store, ssvc, audit, monitor), monitor, "s1")["error"]["code"] == "permission_denied"  # type: ignore[arg-type]
+    assert ssvc.started == []
+
+
+def test_a_damaged_list_is_an_empty_list(ssvc: ScheduleService) -> None:
+    from fabric_desktop.companion.allowlist import AllowList
+    allow = AllowList(ssvc)
+    allow.file.parent.mkdir(parents=True)
+    allow.file.write_text("[1, 2")
+    assert allow.runnable() == []

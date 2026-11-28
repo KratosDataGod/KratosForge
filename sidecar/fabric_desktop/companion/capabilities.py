@@ -1,10 +1,10 @@
-"""What a paired phone can call (MC-005, first part): PC status, the run feed, one run, changes
-since a version, and cancel.
+"""What a paired phone can call (MC-005): PC status, the run feed, one run, changes since a
+version, cancel, the items allowed from the phone (allowlist.py), and starting one of them.
 
 These live in a registry of their own (``companion_registry``), never in the one AI tools use, so
-no AI tool sees them. Each is marked ``companion=True``. Reading is READ_METADATA; cancel is
-RUN_SAVED_ITEMS, and the channel (channel.py) proves the phone's operational key signed it before
-it gets here.
+no AI tool sees them. Each is marked ``companion=True``. Reading is READ_METADATA; cancel and
+start are RUN_SAVED_ITEMS, and the channel (channel.py) proves the phone's operational key signed
+each one before it gets here.
 
 Cancel goes only to the run type's own cancel on this PC (SQL runs, notebook batches, pipelines).
 A Fabric job is never cancelled from the phone in this release: that would reach Fabric, which
@@ -22,6 +22,7 @@ from ..integrations.core import CallContext, IntegrationError
 from ..integrations.permissions import PermissionAuthorizer
 from ..integrations.registry import Capability, Registry, schema
 from ..integrations.store import IntegrationStore
+from .allowlist import AllowList, NotAllowed
 from .feed import RunFeed
 
 RUN_ID = {"type": "string", "maxLength": 200}
@@ -94,6 +95,20 @@ def cancel_run(svc: Any, ctx: CallContext, id: str) -> dict[str, Any]:  # noqa: 
     return for_phone(after) if after else row | {"state": "cancelling"}
 
 
+def list_runnable(svc: Any, ctx: CallContext) -> dict[str, Any]:
+    return {"items": AllowList(svc).runnable()}
+
+
+def start_saved(svc: Any, ctx: CallContext, item_id: str) -> dict[str, Any]:
+    try:
+        entry = AllowList(svc).check(item_id)
+    except NotAllowed as exc:
+        code = "not_found" if exc.code in ("missing", "not_allowed") else "conflict"
+        raise IntegrationError(code, exc.message, details={"reason": exc.code}) from None
+    svc.run_pc_schedule_now(entry["id"])
+    return {"started": entry["id"], "name": entry.get("name", "")}
+
+
 def capabilities() -> list[Capability]:
     runs = schema(extra=True)
     return [
@@ -111,6 +126,12 @@ def capabilities() -> list[Capability]:
         Capability("companion_cancel_run", "Cancel a run", "Cancel a run on this PC that its run type can cancel.",
                    schema({"id": RUN_ID}, ["id"]), runs, "RUN_SAVED_ITEMS", cancel_run, read_only=False,
                    companion=True, workspaces=scope.UNKNOWN, timeout=30),
+        Capability("companion_list_runnable", "Allowed items", "What the person allowed from the phone on this PC, "
+                   "and whether each can start now.", schema(), runs, "READ_METADATA", list_runnable,
+                   companion=True, workspaces=scope.UNKNOWN),
+        Capability("companion_start_saved", "Start an allowed item", "Start an item allowed from the phone, if it "
+                   "hasn't changed since.", schema({"item_id": {"type": "string", "maxLength": 64}}, ["item_id"]), runs,
+                   "RUN_SAVED_ITEMS", start_saved, read_only=False, companion=True, workspaces=scope.UNKNOWN, timeout=30),
     ]
 
 

@@ -1,0 +1,65 @@
+"""OE-NEAR-NB: notebooks that are mostly, but not exactly, the same code (opportunities/analyzers.py)."""
+
+from __future__ import annotations
+
+from fabric_desktop.opportunities import analyzers, share
+from test_opportunities import _daily, _nb, _rules, _run
+
+BASE = [f"df{i} = spark.read.table('t{i}')\ndf{i}.write.mode('append').saveAsTable('s{i}')" for i in range(10)]
+
+
+def _near(r: dict) -> list[dict]:
+    return [o for o in r["opportunities"] if o["rule"] == "OE-NEAR-NB"]
+
+
+def test_nine_of_ten_cells_the_same_is_a_near_copy_with_no_capacity_claimed():
+    other = BASE[:9] + ["df9 = spark.read.table('t9').where('region = \"EU\"')\ndf9.write.saveAsTable('s9')"]
+    r = _run([("a", "Notebook", "nb_a", _nb(BASE), _daily(30, 60)), ("b", "Notebook", "nb_b", _nb(other), _daily(30, 60))])
+    (o,) = _near(r)
+    assert o["action"] == "consolidate" and o["confidence"] == "medium" and o["counted"] is False
+    assert o["affects"] == [] and o["impact"]["basis"] == "maintenance" and "No capacity is claimed" in o["impact"]["note"]
+    ev = o["evidence"][0]
+    assert ev["kind"] == "near_identical_code" and ev["detail"]["shared"] == 9 and ev["detail"]["only"] == [[10], [10]]
+    assert "9 of 10 code cells are the same" in ev["text"] and "own cell(s) 10" in ev["text"]
+    assert {a["role"] for a in o["artifacts"]} == {"change"} and "OE-DUP-NB" not in _rules(r)
+    assert share.rule_id(o["rule"]) == "oe.near-nb"
+
+
+def test_identical_notebooks_are_left_to_the_duplicate_rule():
+    r = _run([("a", "Notebook", "a", _nb(BASE), _daily(3, 10)), ("b", "Notebook", "b", _nb(BASE), _daily(3, 10))])
+    assert "OE-DUP-NB" in _rules(r) and _near(r) == []
+
+
+def test_below_the_share_or_with_too_little_code_isnt_a_near_copy():
+    seven = BASE[:7] + ["x = 1", "y = 2", "z = 3"]
+    assert _near(_run([("a", "Notebook", "a", _nb(BASE), None), ("b", "Notebook", "b", _nb(seven), None)])) == []
+    tiny = ["a = 1", "b = 2"]
+    assert _near(_run([("a", "Notebook", "a", _nb(tiny), None), ("b", "Notebook", "b", _nb(tiny + ["c = 3"]), None)])) == []
+
+
+def test_comments_and_spacing_dont_make_cells_differ_and_order_doesnt_hide_a_match():
+    noisy = [c.replace("\n", "  # note\n") for c in BASE[:9]] + ["print('different')"]
+    (o,) = _near(_run([("a", "Notebook", "a", _nb(BASE), None), ("b", "Notebook", "b", _nb(list(reversed(noisy))), None)]))
+    assert o["evidence"][0]["detail"]["shared"] == 9
+
+
+def test_the_same_pair_has_the_same_id_whatever_order_it_is_read_in():
+    other = BASE[:9] + ["print('x')"]
+    one = _near(_run([("a", "Notebook", "a", _nb(BASE), None), ("b", "Notebook", "b", _nb(other), None)]))
+    two = _near(_run([("b", "Notebook", "b", _nb(other), None), ("a", "Notebook", "a", _nb(BASE), None)]))
+    assert one[0]["id"] == two[0]["id"] and one[0]["title"] == two[0]["title"]
+
+
+def test_common_setup_cells_alone_dont_make_candidates(monkeypatch):
+    monkeypatch.setattr(analyzers, "NEAR_COMMON", 2)
+    setup = ["import os", "import sys", "import json"]
+    items = [(f"n{i}", "Notebook", f"n{i}", _nb(setup + [f"print({i})"]), None) for i in range(4)]
+    assert _near(_run(items)) == []
+
+
+def test_only_the_most_alike_pairs_are_listed_and_the_rest_are_counted(monkeypatch):
+    monkeypatch.setattr(analyzers, "NEAR_MAX", 2)
+    items = [(f"n{i}", "Notebook", f"n{i}", _nb(BASE[:9] + [f"print({i})"]), None) for i in range(3)]
+    near = _near(_run(items))
+    assert len(near) == 2  # 3 pairs found
+    assert near[-1]["evidence"][-1]["kind"] == "more_pairs" and near[-1]["evidence"][-1]["detail"]["left"] == 1

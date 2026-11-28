@@ -163,6 +163,14 @@ def unavailable(exc: BaseException, path: str | os.PathLike[str] | None = None, 
     return None
 
 
+def is_unavailable(exc: BaseException) -> bool:
+    """Whether ``exc``, or an error it was raised from, is a file out of reach (a OneDrive cloud-only file,
+    a network folder or a drive gone) by its Windows code: Python reports a share that stopped answering
+    (53, 67) as FileNotFoundError, which is not a file that isn't there."""
+    codes = _CLOUD_WINERRORS | _NETWORK_WINERRORS | _REMOVED_WINERRORS
+    return any(isinstance(e, OSError) and getattr(e, "winerror", None) in codes for e in _chain(exc))
+
+
 def unavailable_error(exc: OSError, path: str | os.PathLike[str], doing: str = "read") -> OSError | None:
     """``unavailable``'s message as the error to raise in place of ``exc`` (see plain_error); None for
     any other failure."""

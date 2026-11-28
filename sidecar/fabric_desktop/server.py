@@ -628,11 +628,9 @@ def main() -> None:
         serve(_Refused(exc), stdin=rpc_in, stdout=rpc_out)  # type: ignore[arg-type]
         return
     except OSError as exc:
-        # A full or read-only profile disk (a new profile on a shared or virtual desktop): the
-        # engine can't save anything, so every call says why rather than the engine ending unexplained.
-        reason = OSError(disk_full.data_folder_message(data_dir(), exc, "so KratosForge can't open its data",
-                                                    "restart KratosForge")
-                         or f"KratosForge can't write to its data folder ({data_dir()}): {exc}. Restart KratosForge once that's fixed.")
+        # A full or read-only profile disk (a new profile on a shared or virtual desktop), or a data folder
+        # on a share that stopped answering: every call says why rather than the engine ending unexplained.
+        reason = _data_folder_refused(exc)
         print(f"engine: {reason}", file=sys.stderr)
         serve(_Refused(reason), stdin=rpc_in, stdout=rpc_out)  # type: ignore[arg-type]
         return
@@ -654,6 +652,15 @@ def main() -> None:
         companion_shutdown = getattr(service, "companion_shutdown", None)
         if companion_shutdown is not None:
             companion_shutdown()  # phones lose their connection with the engine
+
+
+def _data_folder_refused(exc: OSError) -> OSError:
+    """Why the engine can't open its data folder at start, as the error every call then raises."""
+    if file_locks.is_unavailable(exc):  # on a share or drive that stopped answering: data_format named the file
+        return OSError(f"KratosForge can't open its data folder ({data_dir()}). {exc} Then restart KratosForge.")
+    return OSError(disk_full.data_folder_message(data_dir(), exc, "so KratosForge can't open its data",
+                                                 "restart KratosForge")
+                   or f"KratosForge can't write to its data folder ({data_dir()}): {exc}. Restart KratosForge once that's fixed.")
 
 
 class _Refused:

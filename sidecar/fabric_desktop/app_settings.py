@@ -392,9 +392,12 @@ def user_path() -> Path:
     return Path(base) / "FabricDesktop" / "app-settings.json"
 
 
-def _read(path: Path) -> dict[str, Any]:
+def _read(path: Path, for_save: bool = False) -> dict[str, Any]:
     """The person's own settings. A file that can't be parsed (a write cut short, a bad hand edit) is
-    moved aside as ``<name>.corrupt-<timestamp>`` rather than left for the next save to overwrite (QA-011)."""
+    moved aside as ``<name>.corrupt-<timestamp>`` rather than left for the next save to overwrite (QA-011).
+    One that can't be read (a network folder or drive gone, OneDrive offline, held open) reads as no
+    settings, except ``for_save``: then the error is raised, so the save doesn't replace every setting
+    in it with the one being changed."""
     try:
         data = json.loads(jsonfile.read_text(path).lstrip("\ufeff"))
         if not isinstance(data, dict):
@@ -406,7 +409,9 @@ def _read(path: Path) -> dict[str, Any]:
         except OSError:
             pass
         return {}
-    except OSError:
+    except OSError as exc:
+        if for_save and not jsonfile.missing(exc):
+            raise
         return {}
     return {k: v for k, v in data.items() if k in DEFAULTS}
 
@@ -496,7 +501,9 @@ def _file_policy(digest: dict[str, str | None] | None = None) -> tuple[dict[str,
             digest["sha256"] = hashlib.sha256(raw).hexdigest()
         text = raw.decode("utf-8-sig")
         data = json.loads(text)
-    except FileNotFoundError:
+    except FileNotFoundError as exc:
+        if not jsonfile.missing(exc):  # out of reach (a network folder gone), not removed: the saved copy stays
+            return _unusable_policy(path, saved, "can't be reached (the network folder or drive it is on isn't answering)")
         try:  # IT removed the policy: an old copy mustn't come back later
             jsonfile.unlink(saved)
             _REMOVED_COPY_KEPT.discard(saved)
@@ -513,6 +520,12 @@ def _file_policy(digest: dict[str, str | None] | None = None) -> tuple[dict[str,
             _save_copy(saved, text)
             return data, None, False
         reason = "must hold one JSON object"
+    return _unusable_policy(path, saved, reason)
+
+
+def _unusable_policy(path: Path, saved: Path, reason: str) -> tuple[dict[str, Any], str | None, bool]:
+    """The policy when its file exists but can't be used (``reason``): the last copy that could be read,
+    or none of it and every restrictable setting at its most restrictive value."""
     try:
         copy = None if saved in _REMOVED_COPY_KEPT else json.loads(saved.read_text(encoding="utf-8"))
     except (OSError, ValueError, RecursionError):
@@ -969,7 +982,7 @@ def value(key: str) -> Any:
 def save(changes: dict[str, Any]) -> dict[str, Any]:
     """Saves this person's choices. A setting the organization fixed can't be changed here."""
     current = load()
-    user = _read(user_path())
+    user = _read(user_path(), for_save=True)
     unknown = group_policy_unknown()
     for key, new in changes.items():
         if key not in USER_KEYS:

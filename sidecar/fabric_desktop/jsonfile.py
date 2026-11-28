@@ -258,11 +258,22 @@ def read_bytes(path: str | os.PathLike[str], limit: int | None = None) -> bytes:
     raise AssertionError("unreachable")
 
 
+def missing(exc: BaseException) -> bool:
+    """Whether ``exc`` says the file isn't there, not that it couldn't be reached: a network folder that
+    stopped answering is FileNotFoundError too (file_locks.is_unavailable), and a save made as if the file
+    were missing would replace what is in it."""
+    return isinstance(exc, FileNotFoundError) and not file_locks.is_unavailable(exc)
+
+
 def read_json(path: Path, default: Any) -> Any:
-    """The parsed file; ``default`` when it is missing or unreadable (an unreadable one is set aside first)."""
+    """The parsed file; ``default`` when it is missing or unreadable (an unreadable one is set aside first).
+    One out of reach (a network folder or drive gone, OneDrive offline) raises file_locks.unavailable's
+    error instead, so a save that follows can't replace a file it never read."""
     try:
         return json.loads(read_text(path))
-    except FileNotFoundError:
+    except FileNotFoundError as exc:
+        if not missing(exc):
+            raise
         return default
     except (ValueError, RecursionError):  # torn or not JSON (UnicodeDecodeError is a ValueError too), or nested too deep
         try:

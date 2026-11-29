@@ -66,6 +66,7 @@ RESULT_CAP = 100_000   # the result limit in these tests (the capability list fi
 BIG = RESULT_CAP - 20_000  # a large result that is still allowed: big enough to be cut off mid-send
 BODY_SECONDS = 0.2     # a slow body is a 408 this quickly here
 SESSION_IDLE = 1.5     # an abandoned MCP session is reaped this quickly here
+IN_USE_IDLE = 120.0    # a session in use: never reaped between its calls on a slow runner (see RecordingManager)
 
 
 # ---------------------------------------------------------------------------- measuring
@@ -159,13 +160,17 @@ def slow(svc, ctx):
 
 
 class RecordingManager(streamable_http_manager.StreamableHTTPSessionManager):
-    """The MCP session manager build_app makes, kept so a test can see its sessions; abandoned
-    sessions are reaped after SESSION_IDLE seconds instead of the production setting (recorded)."""
+    """The MCP session manager build_app makes, kept so a test can see its sessions, with the
+    production idle timeout recorded. Sessions get IN_USE_IDLE, so one in use is never reaped between
+    its calls: a session whose GET stream is down (reset, and its reconnects refused, as a loaded Windows
+    runner does) has nothing in flight between calls, and a pause of SESSION_IDLE there answered its next
+    call "Session not found". The abandoned-session check sets ``session_idle_timeout`` to SESSION_IDLE
+    for the sessions it opens (the SDK reads it as each session starts)."""
     made: list = []
 
     def __init__(self, *args, **kwargs):
         self.production_idle = kwargs.get("session_idle_timeout", streamable_http_manager.DEFAULT_SESSION_IDLE_TIMEOUT)
-        kwargs["session_idle_timeout"] = SESSION_IDLE
+        kwargs["session_idle_timeout"] = IN_USE_IDLE
         super().__init__(*args, **kwargs)
         RecordingManager.made.append(self)
 
@@ -543,11 +548,13 @@ def test_mcp_over_http_sessions_come_and_go_without_leaking(api):
     # Abandoned sessions: kept while they might come back, then reaped, and their slots free again.
     # Each one is checked as soon as it is dropped: on a slow machine, opening all twelve takes longer
     # than SESSION_IDLE, so the first ones are rightly reaped before the last is open.
+    manager.session_idle_timeout = SESSION_IDLE  # for the sessions opened from here, until they are reaped
     for n in range(12):
         sid = abandon_session(port, tools[n % len(tools)]["token"], with_stream=n % 2 == 0)
         assert sid in manager._server_instances, f"abandoned session {n} reaped at once, not kept while idle"
     assert settle(lambda: not manager._server_instances, SESSION_IDLE + 10), \
         f"{len(manager._server_instances)} abandoned sessions never reaped"
+    manager.session_idle_timeout = IN_USE_IDLE
     sessions("legacy", 4, 4)
     usage.check("after abandoned sessions")
     print("mcp soak (phase, threads, anyio workers, fds):", usage.log)

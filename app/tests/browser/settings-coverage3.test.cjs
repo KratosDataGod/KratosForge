@@ -182,7 +182,11 @@ test("Delete left-overs asks first, then says what it deleted and what was still
 test("Hide takes Ready to work off Home and keeps it off", { skip }, async () => {
   await page().evaluate(() => { localStorage.removeItem("fd.ready.hidden"); localStorage.removeItem("fd.ready.write"); go("workspaces"); go("home"); });
   const card = page().locator("section.ready");
-  await card.getByRole("button", { name: "Hide" }).click();
+  // Since the Home status strip (#3420), Hide sits with the full list of checks: open it first if it's shut.
+  await card.getByRole("button", { name: /^(Show|Hide) checks$/ }).waitFor();
+  const show = card.getByRole("button", { name: "Show checks", exact: true });
+  if (await show.count()) await show.click();
+  await card.getByRole("button", { name: "Hide", exact: true }).click();
   await card.waitFor({ state: "detached" });
   assert.strictEqual(await page().evaluate(() => localStorage.getItem("fd.ready.hidden")), "1");
   await page().evaluate(() => { go("workspaces"); go("home"); });

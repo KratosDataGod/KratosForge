@@ -219,19 +219,33 @@ def _hide(text: str) -> tuple[str, list[str], set[str]]:
     while i < len(tokens):
         tok = tokens[i]
         i += 1
-        if tok.token_type not in (TokenType.VAR, TokenType.IDENTIFIER) or tok.text.upper() not in SECRET_KEYS:
+        if tok.token_type not in (TokenType.VAR, TokenType.IDENTIFIER):
             continue
-        names.add(tok.text.upper())
+        word = tok.text.upper()
+        if word not in SECRET_KEYS:
+            # A name run into its value ("AWS_KEY_ID""key", or a dollar-quoted value right after it, is one name):
+            # hide it and the rest.
+            run_in = next((k for k in SECRET_KEYS if word.startswith(k)), None)
+            if run_in is not None:
+                names.add(run_in)
+                values.append(text[tok.start:])
+                values.append(tok.text[len(run_in):])
+                spans.append((tok.start, len(text)))
+                break
+            continue
+        names.add(word)
         separated = False
         while i < len(tokens) and tokens[i].text in _SEPARATORS:
             separated, i = True, i + 1
         if i >= len(tokens) or tokens[i].token_type in _NO_VALUE:
             continue
-        value, after = tokens[i], tokens[i + 1] if i + 1 < len(tokens) else None
-        # One value: a string, or after a separator a bare word or number, then the option's end or the next name.
-        # The next name must be apart from the value: 1AKIA... tokenizes as a number touching a word.
+        value = tokens[i]
+        after = tokens[i + 1] if i + 1 < len(tokens) else None
+        then = tokens[i + 2] if i + 2 < len(tokens) else None
+        # One value: a string, or after a separator a bare word or number, then the option's end, or the next
+        # option's NAME followed by its separator. Anything else (1AKIA..., a stray word) fails closed.
         ends = after is None or after.token_type in _NO_VALUE or (
-            after.token_type in (TokenType.VAR, TokenType.IDENTIFIER) and after.start > value.end + 1)
+            after.token_type in (TokenType.VAR, TokenType.IDENTIFIER) and then is not None and then.text in _SEPARATORS)
         if ends and (value.token_type in _STRINGS or (separated and value.token_type in (
                 TokenType.VAR, TokenType.IDENTIFIER, TokenType.NUMBER))):
             values.append(value.text)

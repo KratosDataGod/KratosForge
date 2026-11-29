@@ -477,6 +477,9 @@ HIDDEN_ANYWAY = [
     f"CREATE STAGE s URL = 's3://b/' CREDENTIALS = (AWS_KEY_ID = 'plain' || '{KEY}' AWS_SECRET_KEY = '{SECRET}')",
     f"CREATE STAGE s URL = 's3://b/' CREDENTIALS = (AWS_KEY_ID = 1{KEY} AWS_SECRET_KEY = '{SECRET}')",
     f"CREATE STAGE s URL = 's3://b/' CREDENTIALS = (AWS_KEY_ID = 1x.{KEY} AWS_SECRET_KEY = 9{SECRET})",
+    f"CREATE STAGE s URL = 's3://b/' CREDENTIALS = (AWS_KEY_ID = 1/* c */{KEY} AWS_SECRET_KEY = '{SECRET}')",
+    f"CREATE STAGE s URL = 's3://b/' CREDENTIALS = (AWS_KEY_ID = 12 {KEY} AWS_SECRET_KEY = '{SECRET}')",
+    f"CREATE STAGE s URL = 's3://b/' CREDENTIALS = (AWS_KEY_ID = '{KEY[:4]}' {KEY} AWS_SECRET_KEY = '{SECRET}')",
     # SQL the tokenizer can't read: everything after the first secret's name is hidden.
     f"CREATE STAGE s URL = 's3://b/' CREDENTIALS = (AWS_KEY_ID /* = '{KEY}' AWS_SECRET_KEY = '{SECRET}')",
     f"CREATE STAGE s URL = 's3://b/' CREDENTIALS = (\"AWS_KEY_ID\" = '{KEY}' AWS_SECRET_KEY = '{SECRET}') COMMENT = 'x",
@@ -491,7 +494,7 @@ def test_a_secret_is_hidden_whatever_sits_between_its_name_and_its_value(n):
     assert any("holds AWS_KEY_ID" in m for r in results for m in errors(r)), [errors(r) for r in results]
     if n < 6:  # one value each: only the two values are hidden, and the second name is still there
         assert results[0].text.count(REMOVED) == 2 and "aws_secret_key" in results[0].text.lower(), results[0].text
-    elif n < 11:  # not one value: the rest of the statement after the name is hidden
+    elif n < 14:  # not one value: the rest of the statement after the name is hidden
         assert results[0].text.endswith(f"CREDENTIALS = (AWS_KEY_ID '{REMOVED}'"), results[0].text
     else:  # unreadable SQL: the rest after the first secret's name is hidden
         assert results[0].text.endswith(f"AWS_KEY_ID '{REMOVED}'") or results[0].text.endswith(f'"AWS_KEY_ID" \'{REMOVED}\''), results[0].text
@@ -501,6 +504,22 @@ def test_a_value_after_a_hidden_rest_is_hidden_from_the_findings_too():
     # ON_ERROR's finding quotes its value; after a secret's name with no single value, that value is hidden too.
     result = one(f"COPY INTO t FROM 's3://b/' CREDENTIALS = (AWS_KEY_ID = ('{KEY}')) ON_ERROR = '{SECRET}'")
     assert SECRET not in json.dumps(result.to_dict()) and any(m.startswith(f"ON_ERROR is {REMOVED}") for m in errors(result))
+
+
+def test_unquoted_values_one_after_another_are_each_hidden_on_their_own():
+    result = one(f"CREATE STAGE s URL = 's3://b/' CREDENTIALS = (AWS_KEY_ID = {KEY} AWS_SECRET_KEY = {SECRET})")
+    assert result.text == f"CREATE STAGE s URL = 's3://b/' CREDENTIALS = (AWS_KEY_ID = '{REMOVED}' AWS_SECRET_KEY = '{REMOVED}')"
+
+
+DOLLARS = "$" * 2
+
+
+@pytest.mark.parametrize("run_in", ['"AWS_KEY_ID""{key}"', "AWS_KEY_ID{d}{key}{d}", "aws_key_id{key}"])
+def test_a_name_run_into_its_value_hides_it_and_the_rest(run_in):
+    sql = "CREATE STAGE s URL = 's3://b/' CREDENTIALS = (" + run_in.format(key=KEY, d=DOLLARS) + f" AWS_SECRET_KEY = '{SECRET}')"
+    result = one(sql)
+    assert KEY not in json.dumps(result.to_dict()) and SECRET not in json.dumps(result.to_dict())
+    assert result.text == f"CREATE STAGE s URL = 's3://b/' CREDENTIALS = ( '{REMOVED}'"
 
 
 def test_a_secret_name_with_nothing_after_it_hides_nothing_else():

@@ -1759,6 +1759,12 @@ def _unsupported_regex(pattern: str) -> tuple[str, str] | None:
         if in_class:
             if c == "[" and pattern[i + 1:i + 2] in (":", ".", "=") and pattern[i + 1] not in unclosed:
                 end = pattern.find(pattern[i + 1] + "]", i + 2)  # [:alpha:] inside a class
+                if end > 0 and pattern[i + 1] != ":":
+                    # WR-282: POSIX reads [.x.] and [=x=] as one item; RE2 has neither, so [[.x.]] would be the
+                    # class [.x followed by a literal ], a different answer with no note.
+                    return (("a collating element or equivalence class ('[.x.]', '[=x=]') inside a bracket, which "
+                             "RE2, the engine that runs it here, can't read"),
+                            "Write the character itself in the bracket, such as [x].")
                 if end > 0:
                     i = end + 2
                     continue
@@ -3717,7 +3723,8 @@ CATALOG = (
                 "the open transaction first, and DuckDB doesn't.")),
     ("SFN-031", "Runs only in Snowflake", ("A regular expression written with a non-greedy quantifier ('*?', '+?', "
                 "'??') or a backreference ('\\1') in the pattern, which Snowflake doesn't support, or with a "
-                "lookahead or lookbehind, which RE2 can't read.")),
+                "lookahead or lookbehind, or a collating element or equivalence class ('[.x.]', '[=x=]') in a "
+                "bracket, which RE2 can't read.")),
     ("SFN-032", "Runs only in Snowflake", ("A UNION, INTERSECT or MINUS with text written in one SELECT and a number "
                 "in another in the same column: Snowflake converts the text to a number (and stops on text that isn't "
                 "one), and DuckDB makes the column text.")),

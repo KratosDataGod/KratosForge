@@ -22,6 +22,13 @@ from fabric_desktop.spark_strings import java_pattern
     ("a(?=b)", ("uses a lookahead or lookbehind ('(?=', '(?!', '(?<=', '(?<!'), which RE2, the engine that runs it "
                "here, can't read, so nothing ran. Rewrite the pattern without it.")),
     ("(?<!a)b", "lookahead or lookbehind"),
+    # WR-282: POSIX reads [[.x.]] and [[=x=]] as a bracket matching x; RE2 read the class [.x and a literal ]
+    ("[[.x.]]", ("uses a collating element or equivalence class ('[.x.]', '[=x=]') inside a bracket, which RE2, the "
+                "engine that runs it here, can't read, so nothing ran. Write the character itself in the bracket, "
+                "such as [x].")),
+    ("[[=x=]]", "collating element or equivalence class"),
+    ("[^a[.-.]]", "collating element or equivalence class"),
+    ("[[.x.](?=c)]", "collating element or equivalence class"),  # was RE2's own "invalid perl operator"
 ])
 def test_an_unsupported_pattern_is_refused_by_name(pattern, said):
     report = sf.translate(f"SELECT REGEXP_LIKE(x, '{pattern}') FROM t").statements[0]
@@ -30,7 +37,7 @@ def test_an_unsupported_pattern_is_refused_by_name(pattern, said):
     assert said in report.notes[0].reason
 
 
-@pytest.mark.parametrize("pattern", ["a*b?", "[?*]+", "a\\\\?", "[[:alpha:]]+", "a{2,3}"])
+@pytest.mark.parametrize("pattern", ["a*b?", "[?*]+", "a\\\\?", "[[:alpha:]]+", "a{2,3}", "[[.]", "[x[=]", "[.x.]"])
 def test_a_supported_pattern_is_not_refused(pattern):
     report = sf.translate(f"SELECT REGEXP_LIKE(x, '{pattern}') FROM t").statements[0]
     assert "SFN-031" not in [n.id for n in report.notes]

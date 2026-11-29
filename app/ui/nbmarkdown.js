@@ -20,7 +20,11 @@ function mdViewKey(nb) {
 
 function mdViewOf(nb) {
   let v = null;
-  try { v = localStorage.getItem(mdViewKey(nb)); } catch { /* storage off: this session's choice */ }
+  try {
+    v = localStorage.getItem(mdViewKey(nb));
+    // A repository's notebook saved before its key held the root: read the name-only key it had.
+    if (v == null && nb.place?.root) v = localStorage.getItem(`fd.mdview.${nb.name}`);
+  } catch { /* storage off: this session's choice */ }
   return MD_VIEWS.some(([id]) => id === v) ? v : nb.mdView || "split";
 }
 

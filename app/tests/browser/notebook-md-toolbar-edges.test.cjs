@@ -181,6 +181,11 @@ test("two notebooks of one name in different repositories keep their own View ch
   await p.evaluate(() => localStorage.setItem("fd.mdview.Plan", "preview"));
   await open(p, "Plan", "x");
   assert.strictEqual(await pressed(p), "Preview");
+  // A repository's notebook whose choice was saved under the name-only key, before the root was in it, keeps it.
+  const c = { root: "C:\\repos\\ops", label: "ops" };
+  await p.evaluate(() => localStorage.setItem("fd.mdview.Runbook", "edit"));
+  await open(p, "Runbook", "x", c);
+  assert.strictEqual(await pressed(p), "Edit", "the choice saved before the repository key carries over");
   await p.evaluate(() => { for (let i = localStorage.length - 1; i >= 0; i -= 1) if (localStorage.key(i).startsWith("fd.mdview.")) localStorage.removeItem(localStorage.key(i)); });
 });
 

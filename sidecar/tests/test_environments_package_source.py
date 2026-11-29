@@ -308,4 +308,8 @@ def test_a_package_folder_named_outside_the_ansi_code_page_is_in_the_log_not_a_l
     env.create("A")
     job = wait(env, env.start("A", ["approved-pkg==1.0"], folder=str(folder), pypi=False), timeout=120)
     assert job["state"] == "done", job["log"]
-    assert f"Looking in links: {folder}" in job["log"] and "Logging error" not in job["log"], job["log"]
+    # pip writes a Windows drive letter in lower case (d:\\...), so the folder is compared as Windows would
+    links = [line.removeprefix("Looking in links: ") for line in job["log"].splitlines()
+             if line.startswith("Looking in links: ")]
+    assert [os.path.normcase(f) for f in links] == [os.path.normcase(str(folder))], job["log"]
+    assert "Logging error" not in job["log"], job["log"]

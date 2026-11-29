@@ -66,7 +66,8 @@ RESULT_CAP = 100_000   # the result limit in these tests (the capability list fi
 BIG = RESULT_CAP - 20_000  # a large result that is still allowed: big enough to be cut off mid-send
 BODY_SECONDS = 0.2     # a slow body is a 408 this quickly here
 SESSION_IDLE = 1.5     # an abandoned MCP session is reaped this quickly here
-STUCK_SECONDS = 30     # a REST client that answers no call for this long is stuck, however long the phase takes
+STUCK_SECONDS = 30     # a REST client that finishes no call for this long is stuck
+PHASE_SECONDS = 240    # a REST phase that keeps going but takes longer than this is too slow (under conftest's 300 s)
 IN_USE_IDLE = 120.0    # a session in use: never reaped between its calls on a slow runner (see RecordingManager)
 
 
@@ -370,15 +371,20 @@ def rest_phase(api, calls_per_tool, offset):
         t.start()
     # Stuck means no call finishing, not a slow machine: on a Windows runner each audited call's durable
     # writes take long enough that the phase alone can pass a minute while every client keeps going.
-    seen, moved = -1, time.monotonic()
+    started = time.monotonic()
+    seen, moved = [-1] * len(threads), [started] * len(threads)
     while any(t.is_alive() for t in threads):
         for t in threads:
             t.join(0.2)
-        now_done = sum(d[0] for d in done)
-        if now_done != seen:
-            seen, moved = now_done, time.monotonic()
-        assert time.monotonic() - moved < STUCK_SECONDS, \
-            f"a client is stuck: no call finished in {STUCK_SECONDS} s; calls done per client {[d[0] for d in done]} of {calls_per_tool}"
+        now = time.monotonic()
+        counts = [d[0] for d in done]
+        for n, t in enumerate(threads):
+            if counts[n] != seen[n]:
+                seen[n], moved[n] = counts[n], now
+            assert not t.is_alive() or now - moved[n] < STUCK_SECONDS, \
+                f"client {n} is stuck: no call finished in {STUCK_SECONDS} s; calls done per client {counts} of {calls_per_tool}"
+        assert now - started < PHASE_SECONDS, \
+            f"the REST phase is too slow: {PHASE_SECONDS} s and calls done per client {counts} of {calls_per_tool}"
     assert not failures, failures[:10]
     return calls_per_tool * len(threads)
 
@@ -588,6 +594,7 @@ def stdio_batch(proc, start, count, window=50):
     """Send ``count`` requests, at most ``window`` unanswered at a time, and check each answer."""
     pending, sent, answered = {}, start, 0
     deadline = time.monotonic() + STUCK_SECONDS  # moved on by every answer: stopped answering, not slow
+    cap = time.monotonic() + PHASE_SECONDS  # and in all, still answering but too slow
     while answered < count:
         while sent < start + count and len(pending) < window:
             method, params = STDIO_MIX[sent % len(STDIO_MIX)]
@@ -601,6 +608,7 @@ def stdio_batch(proc, start, count, window=50):
             raise AssertionError(f"stdio stopped answering; alive={proc.alive()}; stderr={proc.err_text()[-2000:]}") from None
         got = json.loads(line)
         deadline = time.monotonic() + STUCK_SECONDS
+        assert time.monotonic() < cap, f"stdio is too slow: {answered} of {count} answered in {PHASE_SECONDS} s"
         if got.get("id") not in pending:
             continue  # a notification (list changed)
         method, params = pending.pop(got["id"])

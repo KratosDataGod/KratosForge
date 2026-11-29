@@ -337,8 +337,8 @@ def column_impact(project: Project, name: str, column: str, change: str, new_nam
         later.setdefault(ent, []).append(col)
     for other in names:
         oe = project.entities[other]
-        own = other == name
-        reads_table = own or name in oe.reads() or any(n == other for n, _ in direct)
+        is_own = other == name
+        reads_table = is_own or name in oe.reads() or any(n == other for n, _ in direct)
         if not reads_table and other not in later:
             continue
         for kind, ref, _ in oe.python_refs():
@@ -366,7 +366,7 @@ def column_impact(project: Project, name: str, column: str, change: str, new_nam
             elif hit is None:
                 items.add("python", ref, "check", f"{where}: the code couldn't be read from transforms/, "
                           "so whether it uses the column isn't known", entity=other, detail=detail)
-            elif not own:
+            elif not is_own:
                 items.add("python", ref, "check",
                           f"reads {name} without naming {column}; it may still use every column",
                           entity=other, detail=detail)

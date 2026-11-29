@@ -84,7 +84,7 @@ def _safe_name(text: Any) -> str:
 def _workspace(workspace_id: str) -> str:
     """A workspace id as OneLake addresses carry it: a GUID in lower case, so one pasted in upper case names
     the same namespace as the address Fabric reports."""
-    return workspace_id.lower() if _GUID.match(workspace_id) else workspace_id
+    return workspace_id.lower() if _GUID.fullmatch(workspace_id) else workspace_id
 
 
 def _store_dataset(name: str) -> tuple[str, str] | None:
@@ -309,7 +309,7 @@ def entity_event(project: Project, names: Names, entity: str, run: dict[str, Any
         if rec["how"] == "lookup":  # the dimension's key comes first, when there is one; the rest are what it matches on
             dim = project.entities.get(lookups.get(col, {}).get("dim") or "")
             keyed = 1 if dim is not None and dim.surrogate_key else 0
-        in_fields = []
+        in_fields: list[dict[str, Any]] = []
         for n, inp in enumerate(rec["inputs"]):
             # A column it makes from its own columns (a derive over a cleaned or renamed one) traces back
             # through them to where they start.

@@ -8,7 +8,8 @@ cycle, and the history is in Git. The counts come from `python docs/product/tool
 ## Summary
 
 - Morning check, 2026-11-29: 31 PRs merged after 42631cfc. 2 were product data (#3403) and the first mobile companion
-  story (MC-001, which has no backlog item yet), and the other 29 were linked. Home has one status strip and Getting
+  story (MC-001), and the other 29 were linked. New PB-141 (In progress, P3) and FEAT-EXT-07 record the mobile companion PoC,
+  which Chris approved by card on 2026-11-28 at $0, with MC-001 (#3408) as its first story. Home has one status strip and Getting
   started folds away once you have a notebook (PB-102). Notebook cells gained multiple cursors and Scroll output
   (PB-103). Windows hardening rounds 7 and 8 and a wider fuzz landed (PB-124). The KratosForge Environment gained its
   export configuration engine (PB-139), and Academy gained the Readiness dashboard (PB-128). No item changed state.
@@ -369,9 +370,9 @@ cycle, and the history is in Git. The counts come from `python docs/product/tool
     Databricks calls (#1191).
 - PB-027 and PB-096 moved to In review. PB-061 is In progress: the keys FD-105 lists are still to
   decide. PB-015 stays In progress for its live Prove run.
-- Inventory: 143 features. 121 are Implemented, 13 Partially Implemented, 3 Implemented but Not Exposed, 2 Missing and 4 Planned.
-  3 are Verified, 129 Partially Verified and 11 Unverified. Fabric sign-in, listing and Spark SQL now have one recorded live run.
-- Backlog: 128 items (7 P0, 33 P1, 60 P2, 28 P3). 13 are Proposed, 34 In progress, 2 In review and 79 Accepted.
+- Inventory: 144 features. 122 are Implemented, 12 Partially Implemented, 4 Implemented but Not Exposed, 2 Missing and 4 Planned.
+  3 are Verified, 129 Partially Verified and 12 Unverified. Fabric sign-in, listing and Spark SQL now have one recorded live run.
+- Backlog: 129 items (7 P0, 33 P1, 60 P2, 29 P3). 13 are Proposed, 35 In progress, 2 In review and 79 Accepted.
 - PB-125 (Learn ranks and profile pictures) and PB-126 (Learn curriculum content batches) are new and Proposed, from the
   product owner's ask of 2026-11-02; they build once the rank ladder is approved.
 - PB-124 (new, In progress, P0 like PB-101): the enterprise audit's EA remediation backlog (docs/audits/), tracked as its own item.

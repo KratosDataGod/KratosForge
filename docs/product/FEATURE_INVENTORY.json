@@ -9399,6 +9399,49 @@
           "note": "Passed at 02118fa4 in the 2026-10-29 23:42 product check"
         }
       ]
+    },
+    {
+      "id": "FEAT-EXT-07",
+      "name": "Mobile companion",
+      "description": "A phone companion that shows what is running and what ran on this PC, paired over an encrypted channel; the PoC is read and run only, with no cloud relay.",
+      "pillar": "Local development",
+      "category": "Extensibility, APIs, CLI, and MCP",
+      "status": "Implemented but Not Exposed",
+      "verification": "Unverified",
+      "evidence": [
+        {
+          "kind": "test",
+          "ref": "sidecar/tests/test_companion_feed.py",
+          "note": "MC-001 read-only run feed (#3408) on main at 26c78c04; CI on main runs it"
+        }
+      ],
+      "source": [
+        "sidecar/fabric_desktop/companion/feed.py"
+      ],
+      "tests": [
+        "sidecar/tests/test_companion_feed.py"
+      ],
+      "docs": [
+        "docs/product/mobile-companion-plan.md",
+        "docs/product/mobile-companion-backlog.md"
+      ],
+      "ui": {
+        "surface": "None yet (engine only; the phone app and pairing come in MC-002 onwards)",
+        "preview": false
+      },
+      "limitations": [
+        "Engine only: no phone app, pairing or listener yet",
+        "No cloud relay; any cloud cost needs the product owner's go"
+      ],
+      "workstream": "Mobile companion",
+      "next_action": "MC-002 pairing protocol and MC-003 listener for the $0 PoC (PB-141).",
+      "backlog": [
+        "PB-141"
+      ],
+      "prs": [
+        3194,
+        3408
+      ]
     }
   ]
 }

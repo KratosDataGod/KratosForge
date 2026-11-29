@@ -8754,6 +8754,52 @@
         "score": 1.14,
         "priority": "P3"
       }
+    },
+    {
+      "id": "PB-141",
+      "title": "Mobile companion PoC: see and run local work from a phone",
+      "category": "Extensibility, APIs, CLI, and MCP",
+      "problem": "When away from the PC there is no way to see what is running, what failed, or to start a known job.",
+      "capability": "Owned and specified by the mobile companion program (docs/product/mobile-companion-plan.md, -decisions.md, -security.md, -ux.md and -backlog.md: MC-001 onwards); not restated here. The product owner approved the $0 PoC build by card on 2026-11-28; any cloud relay or other cost still needs his go.",
+      "evidence": [
+        "Architecture evaluation, ADRs, UX spec, security design and stories (#3194, docs only); MC-001 read-only run feed over the existing run types (#3408, engine only) on main at 26c78c04"
+      ],
+      "features": [
+        "FEAT-EXT-07"
+      ],
+      "acceptance": [
+        "As defined in docs/product/mobile-companion-backlog.md for the PoC stories",
+        "No cloud resources or spend without the product owner's go",
+        "New phone screens follow the approved UX spec"
+      ],
+      "scores": {
+        "developer_value": 3,
+        "cu_reduction": 1,
+        "enterprise_value": 3,
+        "differentiation": 4,
+        "strategic_alignment": 3,
+        "complexity": 4,
+        "risk": 4
+      },
+      "mandatory": "none",
+      "owner": "Mobile companion",
+      "source_refs": [
+        "MC-001.."
+      ],
+      "duplicates": [],
+      "effort": "L",
+      "confidence": "Low",
+      "state": "In progress",
+      "prs": [
+        3194,
+        3408
+      ],
+      "computed": {
+        "benefit": 2.75,
+        "cost": 4.0,
+        "score": 1.1,
+        "priority": "P3"
+      }
     }
   ]
 }

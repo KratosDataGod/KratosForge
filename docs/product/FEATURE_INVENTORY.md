@@ -68,10 +68,10 @@ on quality.
 | --- | ---: | ---: | ---: | ---: |
 | Implemented | 3 | 116 | 3 | 122 |
 | Partially Implemented | 0 | 10 | 2 | 12 |
-| Implemented but Not Exposed | 0 | 3 | 0 | 3 |
+| Implemented but Not Exposed | 0 | 3 | 1 | 4 |
 | Missing | 0 | 0 | 2 | 2 |
 | Planned | 0 | 0 | 4 | 4 |
-| **Total** | **3** | **129** | **11** | **143** |
+| **Total** | **3** | **129** | **12** | **144** |
 <!-- END GENERATED: summary -->
 
 ## What the inventory shows
@@ -265,6 +265,7 @@ on quality.
 | [FEAT-EXT-03](#feat-ext-03) | Extensions | Planned | Unverified | None | Owned by the Git-native program (FD-132..135). |
 | [FEAT-EXT-05](#feat-ext-05) | Engines and connection profiles | Implemented | Partially Verified | Notebook > engine picker (Preview); Settings > Connection profiles (Preview) | Screens after a mockup; never install databricks-connect into the engine (ADR-004). |
 | [FEAT-EXT-06](#feat-ext-06) | VS Code integration | Implemented | Partially Verified | Notebook Home > Open in VS Code; Settings > Integrations (Preview) | Phase 2b (KratosForge · This PC in VS Code's kernel picker) merged; Windows check by a person, then Marketplace. |
+| [FEAT-EXT-07](#feat-ext-07) | Mobile companion | Implemented but Not Exposed | Unverified | None yet (engine only; the phone app and pairing come in MC-002 onwards) | MC-002 pairing protocol and MC-003 listener for the $0 PoC (PB-141). |
 
 ### Security and Enterprise Readiness
 
@@ -2556,6 +2557,23 @@ on quality.
 - **Owning workstream:** Learning experience (LX)
 - **Backlog:** [PB-119](PRODUCT_BACKLOG.md#pb-119), [PB-122](PRODUCT_BACKLOG.md#pb-122), [PB-123](PRODUCT_BACKLOG.md#pb-123), [PB-125](PRODUCT_BACKLOG.md#pb-125), [PB-126](PRODUCT_BACKLOG.md#pb-126)
 - **Recommended next action:** Quality reads PB-119 (Learn v1) for the next acceptance card; GD-07 and GD-09 are not built (PB-122).
+
+### FEAT-EXT-07
+
+**Mobile companion.** A phone companion that shows what is running and what ran on this PC, paired over an encrypted channel; the PoC is read and run only, with no cloud relay.
+
+- **Pillar and category:** Local development; Extensibility, APIs, CLI, and MCP
+- **Status:** Implemented but Not Exposed. **Verification:** Unverified.
+- **Where people reach it:** None yet (engine only; the phone app and pairing come in MC-002 onwards)
+- **Evidence:** test: sidecar/tests/test_companion_feed.py (MC-001 read-only run feed (#3408) on main at 26c78c04; CI on main runs it)
+- **Source:** `sidecar/fabric_desktop/companion/feed.py`
+- **Tests:** `sidecar/tests/test_companion_feed.py`
+- **Docs:** [docs/product/mobile-companion-plan.md](../product/mobile-companion-plan.md), [docs/product/mobile-companion-backlog.md](../product/mobile-companion-backlog.md)
+- **Known limitations:** Engine only: no phone app, pairing or listener yet. No cloud relay; any cloud cost needs the product owner's go.
+- **Pull requests and issues:** [#3194](https://github.com/KratosDataGod/KratosForge/pull/3194), [#3408](https://github.com/KratosDataGod/KratosForge/pull/3408)
+- **Owning workstream:** Mobile companion
+- **Backlog:** [PB-141](PRODUCT_BACKLOG.md#pb-141)
+- **Recommended next action:** MC-002 pairing protocol and MC-003 listener for the $0 PoC (PB-141).
 <!-- END GENERATED: details -->
 
 ## Keeping this inventory current

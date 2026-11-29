@@ -73,10 +73,10 @@ from, and keep the stricter acceptance criteria. In this first pass:
 | [Data Governance and Quality](#data-governance-and-quality) | 0 | 3 | 9 | 0 | 12 |
 | [Developer Experience and Productivity](#developer-experience-and-productivity) | 0 | 3 | 11 | 4 | 18 |
 | [Enterprise Administration and FinOps](#enterprise-administration-and-finops) | 0 | 4 | 5 | 5 | 14 |
-| [Extensibility, APIs, CLI, and MCP](#extensibility-apis-cli-and-mcp) | 0 | 3 | 2 | 2 | 7 |
+| [Extensibility, APIs, CLI, and MCP](#extensibility-apis-cli-and-mcp) | 0 | 3 | 2 | 3 | 8 |
 | [Security and Enterprise Readiness](#security-and-enterprise-readiness) | 3 | 8 | 2 | 0 | 13 |
 | [Reliability, Testing, and Performance](#reliability-testing-and-performance) | 2 | 5 | 6 | 0 | 13 |
-| **Total** | **7** | **33** | **60** | **28** | **128** |
+| **Total** | **7** | **33** | **60** | **29** | **129** |
 <!-- END GENERATED: summary -->
 
 States: Proposed (not yet approved), Approved (the product owner said go), In progress, In review
@@ -1700,6 +1700,7 @@ review moves it to Accepted; a merge alone does neither.
 | [PB-109](#pb-109) | VS Code developer integration | P2 | Bring VS Code developers to KratosForge | XL | In progress |
 | [PB-120](#pb-120) | Platform support levels and one engine contract | P1 | Fabric and Databricks unified development | L | Accepted |
 | [PB-140](#pb-140) | Three-platform parity: Fabric, Databricks and Snowflake | P3 | Three-platform parity | XL | In progress |
+| [PB-141](#pb-141) | Mobile companion PoC: see and run local work from a phone | P3 | Mobile companion | L | In progress |
 
 ### PB-095
 
@@ -1803,6 +1804,22 @@ review moves it to Accepted; a merge alone does neither.
 - **Acceptance criteria:**
     - As defined in docs/product/platform-parity-backlog.md
     - Live checks only with a typed 'yes, run it' (DBX-001 and the SF live checks); the parity view only after an approved mockup (PAR-004)
+
+### PB-141
+
+**Mobile companion PoC: see and run local work from a phone** · P3 (score 1.1) · L · confidence Low · In progress
+
+- **Problem:** When away from the PC there is no way to see what is running, what failed, or to start a known job.
+- **Proposed capability:** Owned and specified by the mobile companion program (docs/product/mobile-companion-plan.md, -decisions.md, -security.md, -ux.md and -backlog.md: MC-001 onwards); not restated here. The product owner approved the $0 PoC build by card on 2026-11-28; any cloud relay or other cost still needs his go.
+- **Current-state evidence:** Architecture evaluation, ADRs, UX spec, security design and stories (#3194, docs only); MC-001 read-only run feed over the existing run types (#3408, engine only) on main at 26c78c04
+- **Inventory features:** [FEAT-EXT-07](FEATURE_INVENTORY.md#feat-ext-07)
+- **Dependencies:** none
+- **Owner:** Mobile companion (MC-001..)
+- **Pull requests:** [#3194](https://github.com/KratosDataGod/KratosForge/pull/3194), [#3408](https://github.com/KratosDataGod/KratosForge/pull/3408)
+- **Acceptance criteria:**
+    - As defined in docs/product/mobile-companion-backlog.md for the PoC stories
+    - No cloud resources or spend without the product owner's go
+    - New phone screens follow the approved UX spec
 
 ## Security and Enterprise Readiness
 

@@ -44,7 +44,7 @@ from typing import TYPE_CHECKING, Any, Callable, Iterator, NoReturn, cast
 
 import pyarrow as pa
 
-from . import app_control, chart_output, disk_full, file_locks, jsonfile, notebook_cells
+from . import app_control, b64, chart_output, disk_full, file_locks, jsonfile, notebook_cells
 from . import notebook_resources
 from .awake_timer import AwakeTimer
 from . import magics
@@ -3002,8 +3002,8 @@ def _app_attachments(attachments: Any, source: str) -> dict[str, dict[str, str]]
         if len(data) % 4 or not _BASE64.fullmatch(data):
             continue
         try:
-            head = base64.b64decode(data[:32], validate=True)
-            base64.b64decode(data, validate=True)
+            head = b64.decode_exact(data[:32])
+            b64.decode_exact(data)
         except ValueError:
             continue
         if not _image_signature_ok(mime, head):

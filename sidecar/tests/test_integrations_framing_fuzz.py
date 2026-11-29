@@ -438,3 +438,26 @@ def test_the_uvicorn_internals_the_local_api_overrides_still_exist():
         assert callable(getattr(H11Protocol, name, None)), name
     assert issubclass(http_server._protocol(), H11Protocol)
     assert "send_400_response" in vars(http_server._protocol())
+
+
+def test_a_client_that_reads_late_still_gets_the_400_for_a_head_too_big(api):
+    # The server answers once the head is too big, while the client is still sending. Closing at once with
+    # the rest of the head unread resets the connection, and a reset throws away the answer before a client
+    # that hasn't read yet sees it (a busy Windows runner). The server half-closes and drops what still comes.
+    s = socket.create_connection(("127.0.0.1", api["port"]), timeout=10)
+    data = head(api, "GET", "/api/v1/capabilities", extra="".join(f"X-{i}: {'v' * 20}\r\n" for i in range(20_000)))
+    try:
+        s.sendall(data)
+    except OSError:
+        pass
+    time.sleep(0.5)
+    got, reset = bytearray(), None
+    try:
+        while chunk := s.recv(65536):
+            got.extend(chunk)
+    except OSError as exc:
+        reset = exc
+    s.close()
+    assert got.startswith(b"HTTP/1.1 400 "), bytes(got[:200])
+    assert reset is None, f"the connection was reset ({reset!r}): on Windows a reset loses the answer"
+    still_serves(api)

@@ -193,7 +193,7 @@ Checked row by row against `main` at `be5ef81` on 2026-11-28: each PR below is o
 | EA-013 | Merged | #1626 |
 | EA-014 | Merged | #1609 |
 | EA-015 | Merged | #1607 |
-| EA-016 | Merged for DuckDB connections a notebook opens; Polars and other native code still finish first, and [engines](../engines.md) lists the Python engine's Cancel as Partial | #1624 |
+| EA-016 | Closed as a documented limitation (the product owner, 2026-11-29). Cancel stops DuckDB connections a notebook opens (#1624); Polars and other native code still finish first, and [engines](../engines.md) lists the Python engine's Cancel as Partial | #1624 |
 | EA-017 | Merged | #1625 |
 | EA-018 | Done | #1571 |
 | EA-020 | Merged | #1573, #1636, #1637. Related: CI test, lint and nightly tools also install from hashed locks (#2517, #2525) |
@@ -208,7 +208,7 @@ Checked row by row against `main` at `be5ef81` on 2026-11-28: each PR below is o
 | EA-029 | Merged | #1608 |
 | EA-030 | Parked: needs a Windows PC. A keyboard-only browser pass is merged (#1690), and the [Narrator checklist](../ux/narrator-checklist.md) for the pass is written (#1930); the Narrator pass itself is still to do | |
 
-The enterprise-hardening stories merged since the last check (#3319, #3321, #3325, #3363, #3383) close no row here: they cover governance messages, audit lines for command-line runs and restores, and policy and trust edge tests.
+The enterprise-hardening stories merged since the last check (#3319, #3321, #3325, #3363, #3383, #3405, #3406) close no row here: they cover governance messages, audit lines for command-line runs and restores, policy and trust edge tests, mutation tests, and a person's own settings never loosening an organization's policy.
 
 The scorecard is now 64; see the trend table in [Enterprise readiness](ENTERPRISE_READINESS.md).
 

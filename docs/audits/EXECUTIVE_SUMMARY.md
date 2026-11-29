@@ -31,7 +31,7 @@ Two things hold the score down:
 ## Completed so far
 
 - Baseline checks run and recorded. There are seven audit documents and a backlog of 30 findings, one of them withdrawn. Each finding has evidence, an owner and a priority.
-- 26 findings are fixed and merged, EA-016 in part (see the Progress table in the [remediation backlog](REMEDIATION_BACKLOG.md)). EA-028 is under way. EA-009 waits on the maintainer, EA-024 waits on a Windows check, and EA-030 needs a Windows PC.
+- 26 findings are fixed and merged, and EA-016 is closed with a documented limitation: Polars and other native code finish before Cancel takes effect (see the Progress table in the [remediation backlog](REMEDIATION_BACKLOG.md)). EA-028 is under way. EA-009 waits on the maintainer, EA-024 waits on a Windows check, and EA-030 needs a Windows PC.
 
 ## Next actions
 

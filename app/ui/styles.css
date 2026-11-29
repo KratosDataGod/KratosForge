@@ -198,6 +198,10 @@ html[data-color-mode="dark"] {
   --wl-eng: #3fbfa8; --wl-wh: #6fa8e8; --wl-fac: #6cc070; --wl-rti: #b48cff; --wl-ds: #a58ce8;
   --code-ref: #9be0b6; --code-comment: #8a9a8a; --code-number: #9fd99f; --code-keyword: #8cc4ff; --code-string: #f0a07a;
   --code-function: #c9a6f0; --code-builtin: #7fd3e8;
+  /* Ranks: the drawn shields keep their colors in both modes; the hero's sky darkens so the title stays readable. */
+  --rk-steel-face: #26344b; --rk-steel-edge: #8a97ab; --rk-locked-face: #3b4351; --rk-locked-edge: #5d6675;
+  --rk-gold-face: #9a5a12; --rk-gold-edge: #f5b52e; --rk-glow: rgba(248, 153, 28, .6); --rk-shield-ink: #ffffff;
+  --rk-sky-top: #1f2d44; --rk-sky-low: #252526;
 }
 /* Dark mode shows the name as text: the brand lettering image is never recolored. */
 .brand .brand-text { display: none; font-size: 17px; font-weight: 700; letter-spacing: 0.01em; }

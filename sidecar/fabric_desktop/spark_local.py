@@ -655,19 +655,47 @@ CHECKED_REFUSALS = {
 }
 
 _IN_FABRIC_TEXT = "{}, which runs in Fabric (this PC's Spark refuses it)"
+
+
+class _OnOneLine:
+    """``first``, then ``last`` later on the same line, found in time linear in the text, where the regex
+    ``first[^\\n]*?last`` takes time quadratic in a long line holding ``first`` many times. ``search`` gives
+    that regex's match, from the first ``first`` before a ``last`` on its line."""
+
+    def __init__(self, first: str, last: str) -> None:
+        self._first, self._last = re.compile(first), re.compile(last)
+        self.pattern = f"(?:{first})[^\\n]*?(?:{last})"
+        self._whole = re.compile(self.pattern)
+
+    def search(self, text: str) -> "re.Match[str] | None":
+        checked, seen = 0, 0  # how far ``first`` was looked for on this line, and how far the text was read
+        for end in self._last.finditer(text):
+            newline = text.rfind("\n", seen, end.start())  # only the text since the last ``last``: linear
+            seen = end.end()
+            if newline >= 0:
+                checked = newline + 1
+            found = self._first.search(text, checked, end.start())
+            if found is not None:
+                return self._whole.match(text, found.start())
+            checked = max(checked, end.start() - 64)  # ``first`` is short: one that ends in this ``last`` is rechecked
+        return None
+
+
 # Code this PC's Spark refuses, as (pattern on a Python cell's text, reason).
-REFUSED_CODE: list[tuple[re.Pattern[str], str]] = [
+REFUSED_CODE: list[tuple["re.Pattern[str] | _OnOneLine", str]] = [
     (re.compile(r"""\bDeltaTable\.forPath\(\s*[^,()]+,\s*[rRuU]?["'](?![^"']*Tables/)"""),
      "opens DeltaTable.forPath outside the lakehouse's Tables/, which this PC's Spark refuses (use DeltaTable.forName)"),
-    (re.compile(r"""\.write\b[^\n]*?\.(?:orc\(|format\(\s*["']orc["']\s*\))"""),
+    (_OnOneLine(r"\.write\b", r"""\.(?:orc\(|format\(\s*["']orc["']\s*\))"""),
      "writes an ORC file, which this PC's Spark refuses (write Parquet, or run the cell in Fabric)"),
     (re.compile(r"\binput_file_name\s*\("),
      "calls input_file_name(), which this PC's Spark refuses: it doesn't track the file each row came from"),
-    (re.compile(r"\.(?:read|write)\b[^\n]*?\.jdbc\("),
+    (_OnOneLine(r"\.(?:read|write)\b", r"\.jdbc\("),
      "reads or writes a database over JDBC, which this PC's Spark refuses because it has no Java database drivers"),
     # Refused by name in spark_stream.py and spark_df_more.py.
     # withWatermark on a batch DataFrame runs (Spark drops it); a stream's is refused when it runs.
-    (re.compile(r"\.dropDuplicatesWithinWatermark\s*\(|\breadStream\b[^\n]*?\.withWatermark\s*\("),
+    (re.compile(r"\.dropDuplicatesWithinWatermark\s*\("),
+     "sets an event-time watermark, which this PC's Spark refuses because its streams keep no state between batches"),
+    (_OnOneLine(r"\breadStream\b", r"\.withWatermark\s*\("),
      "sets an event-time watermark, which this PC's Spark refuses because its streams keep no state between batches"),
     (re.compile(r"\.(?:pandas_api|to_pandas_on_spark|to_koalas)\s*\("),
      "makes a pandas-on-Spark DataFrame, which this PC's Spark refuses (use toPandas())"),

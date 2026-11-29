@@ -196,9 +196,10 @@ class ProjectStore:
 
     def list(self) -> list[Project]:
         projects = []
-        for pid in sorted(self._index()):
+        index = self._index()  # read once: a list rebuilt but not saved (disk full) still lists its projects
+        for pid in sorted(index):
             try:
-                projects.append(self.load(pid))
+                projects.append(self._load(index[pid]))
             except (OSError, ValueError, KeyError) as exc:
                 # A project folder that was deleted or moved (listed again once it's back), or a project.json
                 # that can't be read (load names the file and why).
@@ -210,6 +211,9 @@ class ProjectStore:
         folder = self._index().get(pid)
         if folder is None:
             raise KeyError(f"No local data project {pid!r}.")
+        return self._load(folder)
+
+    def _load(self, folder: str) -> Project:
         path = Path(folder) / "project.json"
         try:  # OSError (a folder that's gone or can't be opened) is raised as it is
             # jsonfile.read_text: on Windows a read just as save() swaps in the new file is refused for a
@@ -220,7 +224,7 @@ class ProjectStore:
             # and the file is left as it is for the person to fix (nothing here writes it back).
             what = f"{exc.args[0]!r} is missing" if isinstance(exc, KeyError) and exc.args else (
                 "it is nested too deeply" if isinstance(exc, RecursionError) else str(exc))
-            raise ValueError(f"{path} isn't a local data project file that can be read: {what}") from None
+            raise jsonfile.damaged(f"{path} isn't a local data project file that can be read: {what}") from None
 
     def save(self, project: Project) -> None:
         data = asdict(project)

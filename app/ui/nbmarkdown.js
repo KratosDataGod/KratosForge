@@ -197,7 +197,7 @@ async function mdAddImages(cell, view, files, at) {
   const refs = [];
   for (const f of ok) {
     let b64;
-    try { b64 = mdBase64(await f.arrayBuffer()); } catch { toast("The image couldn't be read."); return; }
+    try { b64 = mdBase64(await f.arrayBuffer()); } catch { toast("The image couldn't be read. Copy it again, then paste."); return; }
     if (!b64 || b64.length > MD_IMAGE_MAX) { toast(MD_PASTE_TOO_BIG); return; }
     const name = mdPasteName(cell, MD_PASTE_TYPES[f.type], taken);
     taken.add(name);

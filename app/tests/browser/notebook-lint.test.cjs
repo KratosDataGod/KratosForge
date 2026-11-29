@@ -50,7 +50,7 @@ test("a name no cell defines and a best-practice finding are amber underlines at
   await page().mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   const tip = page().locator(".cm-tooltip-lint");
   await tip.waitFor({ timeout: 5000 });
-  assert.match(await tip.innerText(), /totl isn't defined: no cell of this notebook sets it/);
+  assert.match(await tip.innerText(), /No cell of this notebook defines totl, and it isn't a Python built-in/);
   if (SHOTS) await page().screenshot({ path: path.join(SHOTS, "notebook-lint.png") });
   await page().mouse.move(0, 0);
   // The engine was given every code cell and which one this is.

@@ -75,7 +75,7 @@ def _undefined(source: str, cells: list[str]) -> list[dict[str, Any]]:
         bound |= _read(c)[0]
     uses = _read(source)[1]
     return [{"line": line, "col": col, "end_line": line, "end_col": end, "severity": "warning", "rule_id": "undefined-name",
-             "source": "Python", "message": f"{name} isn't defined: no cell of this notebook sets it, and it isn't a "
+             "source": "Python", "message": f"No cell of this notebook defines {name}, and it isn't a "
                                             "Python built-in. Check the spelling, or define or import it in a cell."}
             for name, line, col, end in uses if name not in bound and name not in _KNOWN]
 

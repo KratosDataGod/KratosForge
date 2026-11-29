@@ -5,7 +5,7 @@ from fabric_desktop.service import Service
 
 
 def _undefined(cells, cell):
-    return [(p["message"].split(" ", 1)[0], p["line"], p["col"], p["end_col"])
+    return [(p["message"].removeprefix("No cell of this notebook defines ").split(",", 1)[0], p["line"], p["col"], p["end_col"])
             for p in nblint.lint(cells[cell], cells, cell) if p["rule_id"] == "undefined-name"]
 
 
@@ -14,7 +14,7 @@ def test_a_name_no_cell_defines_is_a_warning_at_its_exact_place():
     problems = nblint.lint(cells[1], cells, 1)
     assert [(p["line"], p["col"], p["end_col"]) for p in problems] == [(1, 29, 33), (3, 8, 12)]
     assert {p["severity"] for p in problems} == {"warning"}
-    assert problems[0]["message"].startswith("totl isn't defined: no cell of this notebook sets it")
+    assert problems[0]["message"].startswith("No cell of this notebook defines totl, and it isn't a Python built-in")
 
 
 def test_names_from_any_cell_builtins_and_the_kernel_are_defined():

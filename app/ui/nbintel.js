@@ -169,7 +169,7 @@ function intelCompletionInfo(base, label) {
 // which of them this editor is, so the engine reads names from every cell (they share one namespace).
 function intelLintCells(view, source) {
   const nb = state.notebook;
-  const cell = nb?.cells.find((c) => editors.get(c.id) === view);
+  const cell = nb?.cells.find((c) => editors.peek(c.id) === view);  // peek: get would put each cell's editor in the page
   if (!cell || cell.type !== "code") return null;
   const { sources, at } = practiceSources(nb.cells);
   const index = at.indexOf(nb.cells.indexOf(cell));

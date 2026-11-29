@@ -26,3 +26,5 @@ No bugs were found.
 | Module | Line | Mutant | Why it is left |
 | --- | --- | --- | --- |
 | `parity.py` | 339, 340, 341 | `areas[0]` → `areas[1]` (3 mutants) | Equivalent, as batch 43 said: these are reached only when a platform has more than one area, and a level is shared only when every area's cell equals the first one's, so the first and second areas give the same cell. |
+
+**Main changed after this run (2026-11-29):** #3423 (one connection check result for Fabric, Databricks and Snowflake) changed `parity.py` after the run. The score above is for the module at the run's `main`, as named on this page, and it was not run again on the new module. The new tests pass unchanged on today's main.

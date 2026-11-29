@@ -55,3 +55,5 @@ No bug was found. The "after" figures come from re-running the 56 survivors with
 | `maintenance.py` | 621 | `entry.is_dir(follow_symlinks=False)` to `True` | Equivalent: a link is skipped just before (`_is_link`), so no entry here is a link. |
 | `maintenance.py` | 783, 784 | `getattr(..., "st_file_attributes", 0)` and `getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)` defaults to `1` | Equivalent, as batch 2 said for the same `getattr`: the `stat` module defines the flag on every platform, and a default of 1 for the attributes has no bit in common with it (0x400). |
 | `maintenance.py` | 509 | `wait > 0` to `wait >= 0` | Equivalent: at 0, `acquire(timeout=0)` tries once without waiting, as `acquire(blocking=False)` does. |
+
+**Main changed after this run (2026-11-29):** #3450 (fuzzing that refuses damaged input by name) changed `maintenance.py` after the run. The score above is for the module at the run's `main`, as named on this page, and it was not run again on the new module. The new tests pass unchanged on today's main.

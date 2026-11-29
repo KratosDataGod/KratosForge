@@ -183,13 +183,14 @@ def test_the_dry_run_gives_local_answers_and_connects_nowhere(tmp_path):
                for i, c in enumerate(by.values()))
     # where the docs say local matches the warehouse, it gives the documented answer
     for id in ("DEC-01", "DEC-02", "DEC-03", "DT-01", "DT-02", "DT-03", "DT-04", "DT-05", "ORD-01", "ORD-03",
-               "TXT-02", "TXT-03", "TXT-04", "TXT-05", "AR-01", "AR-02", "AR-03", "AR-04", "DEC-04", "SET-02",
+               "TXT-01", "TXT-02", "TXT-03", "TXT-04", "TXT-05", "AR-01", "AR-02", "AR-03", "AR-04", "DEC-04", "SET-02",
                "FMT-01", "FMT-02", "FMT-03"):
         assert w.same(by[id]["local"], by[id]["documented"]), (id, by[id]["local"])
     # where the docs say local differs, it gives the documented local answer or stops by name
     assert {id: by[id]["local"] for id in ("TXT-06", "TBL-01", "TBL-02", "TBL-03", "VW-01")} == {
         "TXT-06": "2", "TBL-01": "YES", "TBL-02": "2", "TBL-03": "5", "VW-01": "2"}
-    for id in ("ORD-02", "TXT-01", "CHG-01", "CHG-02", "SCR-01", "SET-01"):
+    # TXT-01 runs since WR-276 carries NCHAR: a no-break space isn't a trailing blank, as the docs say
+    for id in ("ORD-02", "CHG-01", "CHG-02", "SCR-01", "SET-01"):
         assert by[id]["local"].startswith("error: "), id
     # live run 11 settled every case the reference doesn't; WR-229's .NET splits wait for the next live run
     assert [c.id for c in w.CASES if c.documented is None] == ["FMT-04", "FMT-05", "FMT-06", "FMT-07", "FMT-08"]

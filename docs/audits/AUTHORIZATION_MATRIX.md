@@ -128,7 +128,7 @@ Every call passes PermissionAuthorizer.check (integrations/permissions.py) befor
 | `fabric_desktop_start_pipeline_run` | `sidecar/fabric_desktop/integrations/services.py:388` | EXECUTE_LOCAL_CODE | yes | always |  |
 | `fabric_desktop_start_proof` | `sidecar/fabric_desktop/integrations/services.py:568` | MODIFY_FABRIC_ARTIFACTS | no (refused) | always |  |
 
-## 3. Engine methods that change something (450)
+## 3. Engine methods that change something (452)
 
 Reached only by the app window, over the engine's own pipe. "What it changes" and "Check" are found by reading the method and the methods it calls; "platform's check per operation" points at section 1.
 
@@ -141,11 +141,12 @@ Reached only by the app window, over the engine's own pipe. "What it changes" an
 | `academy_exam_open` | `sidecar/fabric_desktop/academy_exam_service.py:154` | this PC | the signed-in Windows user's own files |
 | `academy_exam_pause` | `sidecar/fabric_desktop/academy_exam_service.py:195` | this PC | the signed-in Windows user's own files |
 | `academy_exam_start` | `sidecar/fabric_desktop/academy_exam_service.py:121` | this PC | the signed-in Windows user's own files |
-| `academy_explanation` | `sidecar/fabric_desktop/academy_service.py:99` | this PC | the signed-in Windows user's own files |
-| `academy_reset` | `sidecar/fabric_desktop/academy_service.py:102` | this PC | the signed-in Windows user's own files |
-| `academy_sandbox_remove_grants` | `sidecar/fabric_desktop/academy_service.py:117` | this PC | the signed-in Windows user's own files |
-| `academy_save` | `sidecar/fabric_desktop/academy_service.py:70` | this PC | the signed-in Windows user's own files |
-| `academy_start` | `sidecar/fabric_desktop/academy_service.py:66` | this PC | the signed-in Windows user's own files |
+| `academy_explanation` | `sidecar/fabric_desktop/academy_service.py:101` | this PC | the signed-in Windows user's own files |
+| `academy_readiness_export` | `sidecar/fabric_desktop/academy_service.py:113` | this PC | the signed-in Windows user's own files |
+| `academy_reset` | `sidecar/fabric_desktop/academy_service.py:104` | this PC | the signed-in Windows user's own files |
+| `academy_sandbox_remove_grants` | `sidecar/fabric_desktop/academy_service.py:141` | this PC | the signed-in Windows user's own files |
+| `academy_save` | `sidecar/fabric_desktop/academy_service.py:72` | this PC | the signed-in Windows user's own files |
+| `academy_start` | `sidecar/fabric_desktop/academy_service.py:68` | this PC | the signed-in Windows user's own files |
 | `access_cache_protect` | `sidecar/fabric_desktop/access_cache_service.py:99` | Fabric or OneLake | Fabric's own rights; PermissionError; confirm or approve argument |
 | `access_cache_refresh` | `sidecar/fabric_desktop/access_cache_service.py:54` | Fabric or OneLake | Fabric's own rights; PermissionError; confirm or approve argument; organization policy |
 | `access_delete_role` | `sidecar/fabric_desktop/estate_service.py:528` | Fabric or OneLake | Fabric's own rights |
@@ -175,12 +176,13 @@ Reached only by the app window, over the engine's own pipe. "What it changes" an
 | `compare_link` | `sidecar/fabric_desktop/compare_service.py:136` | Databricks, Snowflake or a Git remote | that service's own rights |
 | `compare_pricing_save` | `sidecar/fabric_desktop/compare_service.py:145` | this PC | the signed-in Windows user's own files |
 | `compare_unlink` | `sidecar/fabric_desktop/compare_service.py:141` | this PC | the signed-in Windows user's own files |
-| `cp_adopt` | `sidecar/fabric_desktop/controlplane_service.py:354` | Fabric or OneLake | Fabric's own rights; PermissionError; confirm or approve argument; organization policy |
-| `cp_connect` | `sidecar/fabric_desktop/controlplane_service.py:402` | Fabric or OneLake | Fabric's own rights; PermissionError; organization policy |
-| `cp_create` | `sidecar/fabric_desktop/controlplane_service.py:334` | Fabric or OneLake | Fabric's own rights; PermissionError; confirm or approve argument; organization policy |
-| `cp_disconnect` | `sidecar/fabric_desktop/controlplane_service.py:423` | this PC | the signed-in Windows user's own files |
-| `cp_switch` | `sidecar/fabric_desktop/controlplane_service.py:416` | this PC | PermissionError; organization policy |
-| `cp_upgrade` | `sidecar/fabric_desktop/controlplane_service.py:376` | Fabric or OneLake | Fabric's own rights; PermissionError; confirm or approve argument; organization policy |
+| `cp_adopt` | `sidecar/fabric_desktop/controlplane_service.py:356` | Fabric or OneLake | Fabric's own rights; PermissionError; confirm or approve argument; organization policy |
+| `cp_connect` | `sidecar/fabric_desktop/controlplane_service.py:416` | Fabric or OneLake | Fabric's own rights; PermissionError; organization policy |
+| `cp_connect_file` | `sidecar/fabric_desktop/controlplane_service.py:437` | Fabric or OneLake | Fabric's own rights; PermissionError; organization policy |
+| `cp_create` | `sidecar/fabric_desktop/controlplane_service.py:336` | Fabric or OneLake | Fabric's own rights; PermissionError; confirm or approve argument; organization policy |
+| `cp_disconnect` | `sidecar/fabric_desktop/controlplane_service.py:460` | this PC | the signed-in Windows user's own files |
+| `cp_switch` | `sidecar/fabric_desktop/controlplane_service.py:453` | this PC | PermissionError; organization policy |
+| `cp_upgrade` | `sidecar/fabric_desktop/controlplane_service.py:378` | Fabric or OneLake | Fabric's own rights; PermissionError; confirm or approve argument; organization policy |
 | `create_lakehouse` | `sidecar/fabric_desktop/service.py:770` | Fabric or OneLake | Fabric's own rights |
 | `create_shortcut` | `sidecar/fabric_desktop/estate_service.py:289` | platform: log_shortcut_change; Fabric or OneLake | platform's check per operation; Fabric's own rights; PermissionError |
 | `databricks_billing` | `sidecar/fabric_desktop/engines_service.py:342` | Databricks, Snowflake or a Git remote | that service's own rights |

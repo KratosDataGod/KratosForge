@@ -270,11 +270,11 @@ def test_windows_job_stops_a_child_process_even_without_the_hook(lab: tuple[Path
     assert proc.returncode == 7 and b"refused" in out
 
 
-
 def _loader(path: Path) -> str:
     """The same short loader the sandbox uses: Windows caps a command line at 32,767 characters, so the
     source is read from its file, not passed whole."""
     return f"P = {str(path)!r}; exec(compile(open(P, 'rb').read(), P, 'exec'))"
+
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Job Objects are Windows only")
 def test_windows_bootstrap_wont_run_outside_a_job(lab: tuple[Path, Path]) -> None:

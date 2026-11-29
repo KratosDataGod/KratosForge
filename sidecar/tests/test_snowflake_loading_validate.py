@@ -475,6 +475,8 @@ HIDDEN_ANYWAY = [
     f"CREATE STAGE s URL = 's3://b/' CREDENTIALS = (AWS_KEY_ID = ('{KEY}') AWS_SECRET_KEY = '{SECRET}')",
     f"CREATE STAGE s URL = 's3://b/' CREDENTIALS = (AWS_KEY_ID = CONCAT('{KEY}') AWS_SECRET_KEY = '{SECRET}')",
     f"CREATE STAGE s URL = 's3://b/' CREDENTIALS = (AWS_KEY_ID = 'plain' || '{KEY}' AWS_SECRET_KEY = '{SECRET}')",
+    f"CREATE STAGE s URL = 's3://b/' CREDENTIALS = (AWS_KEY_ID = 1{KEY} AWS_SECRET_KEY = '{SECRET}')",
+    f"CREATE STAGE s URL = 's3://b/' CREDENTIALS = (AWS_KEY_ID = 1x.{KEY} AWS_SECRET_KEY = 9{SECRET})",
     # SQL the tokenizer can't read: everything after the first secret's name is hidden.
     f"CREATE STAGE s URL = 's3://b/' CREDENTIALS = (AWS_KEY_ID /* = '{KEY}' AWS_SECRET_KEY = '{SECRET}')",
     f"CREATE STAGE s URL = 's3://b/' CREDENTIALS = (\"AWS_KEY_ID\" = '{KEY}' AWS_SECRET_KEY = '{SECRET}') COMMENT = 'x",
@@ -489,7 +491,7 @@ def test_a_secret_is_hidden_whatever_sits_between_its_name_and_its_value(n):
     assert any("holds AWS_KEY_ID" in m for r in results for m in errors(r)), [errors(r) for r in results]
     if n < 6:  # one value each: only the two values are hidden, and the second name is still there
         assert results[0].text.count(REMOVED) == 2 and "aws_secret_key" in results[0].text.lower(), results[0].text
-    elif n < 9:  # not one value: the rest of the statement after the name is hidden
+    elif n < 11:  # not one value: the rest of the statement after the name is hidden
         assert results[0].text.endswith(f"CREDENTIALS = (AWS_KEY_ID '{REMOVED}'"), results[0].text
     else:  # unreadable SQL: the rest after the first secret's name is hidden
         assert results[0].text.endswith(f"AWS_KEY_ID '{REMOVED}'") or results[0].text.endswith(f'"AWS_KEY_ID" \'{REMOVED}\''), results[0].text
@@ -527,6 +529,8 @@ def test_a_statement_with_too_many_credentials_isnt_read_and_hides_them_all():
     assert any(f"more than {slv.MAX_SECRETS} credentials" in m for m in errors(result)) and any("holds AWS_KEY_ID" in m for m in errors(result))
     at_cap = "CREATE STAGE s URL = 's3://b/' CREDENTIALS = (" + " ".join(f"AWS_KEY_ID = 'k{i:06d}'" for i in range(slv.MAX_SECRETS)) + ")"
     assert one(at_cap).kind == "stage" and "k000001" not in json.dumps(one(at_cap).to_dict())
+    over_cap = at_cap[:-1] + " AWS_KEY_ID = 'k999999')"
+    assert any(f"more than {slv.MAX_SECRETS} credentials" in m for m in errors(one(over_cap)))
 
 
 def test_sql_over_the_size_cap_isnt_read_or_echoed():

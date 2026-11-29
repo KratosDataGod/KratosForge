@@ -229,15 +229,20 @@ def _hide(text: str) -> tuple[str, list[str], set[str]]:
             continue
         value, after = tokens[i], tokens[i + 1] if i + 1 < len(tokens) else None
         # One value: a string, or after a separator a bare word or number, then the option's end or the next name.
-        ends = after is None or after.token_type in _NO_VALUE or after.token_type in (TokenType.VAR, TokenType.IDENTIFIER)
+        # The next name must be apart from the value: 1AKIA... tokenizes as a number touching a word.
+        ends = after is None or after.token_type in _NO_VALUE or (
+            after.token_type in (TokenType.VAR, TokenType.IDENTIFIER) and after.start > value.end + 1)
         if ends and (value.token_type in _STRINGS or (separated and value.token_type in (
                 TokenType.VAR, TokenType.IDENTIFIER, TokenType.NUMBER))):
             values.append(value.text)
             spans.append((value.start, value.end + 1))
             i += 1
-        else:  # not one value: hide everything after the name, and each quoted value in it from the findings
+        else:  # not one value: hide everything after the name, and each value-like token in it from the findings
             values.append(text[tok.end + 1:])
-            values.extend(t.text for t in tokens[i:] if t.token_type in _STRINGS or t.token_type == TokenType.IDENTIFIER)
+            rest = tokens[i:]
+            values.extend(t.text for k, t in enumerate(rest) if (t.token_type in _STRINGS or t.token_type in (
+                TokenType.IDENTIFIER, TokenType.VAR, TokenType.NUMBER)) and t.text.upper() not in SECRET_KEYS
+                and not (k + 1 < len(rest) and rest[k + 1].text in _SEPARATORS))  # an option's name stays
             spans.append((tok.end + 1, len(text)))
             break
     parts, at = [], 0

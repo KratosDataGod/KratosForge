@@ -154,12 +154,17 @@ GET_OPTIONS: dict[str, Any] = {"PARALLEL": "int", "PATTERN": "str"}
 _KIND_LABEL = {"stage": "stage", "file_format": "file format"}
 _SAFE = re.compile(r"[A-Za-z0-9_$%.+-]{1,64}")
 _ON_ERROR = re.compile(r"(?i)(CONTINUE|SKIP_FILE|ABORT_STATEMENT)|SKIP_FILE_(\d+)|SKIP_FILE_(\d+(?:\.\d+)?)%")
-# NAME = value for a secret, in raw SQL text, whatever the quoting (or none, or an unclosed quote).
-_SECRET_VALUE = re.compile(
-    r"(?is)(?<![A-Za-z0-9_$])(" + "|".join(SECRET_KEYS) + r")(\s*=>?\s*)"
-    r"('(?:[^'\\]|\\.|'')*'?|\$\$.*?(?:\$\$|\Z)|\"(?:[^\"]|\"\")*\"?|[^\s(),]+)")
-# A storage address's query string, where an Azure SAS token travels.
-_URL_QUERY = re.compile(r"(?i)((?:s3|s3gov|s3china|gcs|azure|s3compat)://[^'\s?]*\?)([^'\s]*)")
+# A secret's name in raw SQL text, bare or quoted, for SQL the tokenizer can't read.
+_SECRET_NAME = re.compile(r'(?i)(?<![A-Za-z0-9_$])"?(' + "|".join(SECRET_KEYS) + r')"?(?![A-Za-z0-9_$])')
+# A storage address: its scheme, then the rest up to a quote or a space. Greedy and non-overlapping, so linear;
+# the query string (where an Azure SAS token travels) is split off after the first "?".
+_URL = re.compile(r"(?i)((?:s3|s3gov|s3china|gcs|azure|s3compat)://)([^'\s]*)")
+# Between a secret's name and its value: "=", "=>", and a stray ">" (comments are skipped by the tokenizer).
+_SEPARATORS = frozenset({"=", ">", "=>", ":="})
+# After the separator, what ends the option with no value to hide.
+_NO_VALUE = frozenset({TokenType.R_PAREN, TokenType.COMMA, TokenType.SEMICOLON})
+MAX_SQL = 1_000_000  # characters of SQL one check reads
+MAX_SECRETS = 50  # secret names in one statement this check reads; past it, the statement isn't read
 
 
 @dataclass
@@ -193,26 +198,65 @@ class _NotOurs(Exception):
 
 
 def _hide(text: str) -> tuple[str, list[str], set[str]]:
-    """``text`` with secret values replaced, the values it took out, and the secret names it found."""
+    """``text`` with secret values replaced, the values it took out, and the secret names it found.
+
+    Values are found from the tokenizer's tokens, so a comment between a name and its value, a quoted name or
+    a stray ">" doesn't hide them. It fails closed: a secret's name followed by something that isn't one value
+    hides the rest of the statement, and so does any secret's name in SQL the tokenizer can't read."""
     values: list[str] = []
     names: set[str] = set()
+    spans: list[tuple[int, int]] = []
+    try:
+        tokens = Snowflake().tokenize(text)
+    except TokenError:
+        found = _SECRET_NAME.search(text)
+        if found:
+            names.update(m.group(1).upper() for m in _SECRET_NAME.finditer(text))
+            values.append(text[found.end():])
+            spans.append((found.end(), len(text)))
+        tokens = []
+    i = 0
+    while i < len(tokens):
+        tok = tokens[i]
+        i += 1
+        if tok.token_type not in (TokenType.VAR, TokenType.IDENTIFIER) or tok.text.upper() not in SECRET_KEYS:
+            continue
+        names.add(tok.text.upper())
+        separated = False
+        while i < len(tokens) and tokens[i].text in _SEPARATORS:
+            separated, i = True, i + 1
+        if i >= len(tokens) or tokens[i].token_type in _NO_VALUE:
+            continue
+        value, after = tokens[i], tokens[i + 1] if i + 1 < len(tokens) else None
+        # One value: a string, or after a separator a bare word or number, then the option's end or the next name.
+        ends = after is None or after.token_type in _NO_VALUE or after.token_type in (TokenType.VAR, TokenType.IDENTIFIER)
+        if ends and (value.token_type in _STRINGS or (separated and value.token_type in (
+                TokenType.VAR, TokenType.IDENTIFIER, TokenType.NUMBER))):
+            values.append(value.text)
+            spans.append((value.start, value.end + 1))
+            i += 1
+        else:  # not one value: hide everything after the name, and each quoted value in it from the findings
+            values.append(text[tok.end + 1:])
+            values.extend(t.text for t in tokens[i:] if t.token_type in _STRINGS or t.token_type == TokenType.IDENTIFIER)
+            spans.append((tok.end + 1, len(text)))
+            break
+    parts, at = [], 0
+    for a, b in spans:  # in order and apart, so the text is rebuilt once
+        gap = " " if b == len(text) and a and not text[a - 1].isspace() else ""
+        parts += [text[at:a], f"{gap}'{REMOVED}'"]
+        at = b
+    text = "".join(parts) + text[at:]
+    values = list(dict.fromkeys(values))
 
-    def secret(m: re.Match[str]) -> str:
-        raw = m.group(3)
-        names.add(m.group(1).upper())
-        inner = raw.strip("'\"$") if raw[:1] in "'\"$" else raw
-        values.append(inner)
-        return f"{m.group(1)}{m.group(2)}'{REMOVED}'"
+    def address(m: re.Match[str]) -> str:
+        where, query = m.group(2).partition("?")[0], m.group(2).partition("?")[2]
+        if not query:
+            return m.group(0)
+        values.append(query)
+        names.add("URL query")
+        return f"{m.group(1)}{where}?{REMOVED}"
 
-    def query(m: re.Match[str]) -> str:
-        if m.group(2):
-            values.append(m.group(2))
-            names.add("URL query")
-        return m.group(1) + (REMOVED if m.group(2) else "")
-
-    text = _SECRET_VALUE.sub(secret, text)
-    text = _URL_QUERY.sub(query, text)
-    return text, values, names
+    return _URL.sub(address, text), values, names
 
 
 def _scrub(value: Any, secrets: list[str]) -> Any:
@@ -388,7 +432,11 @@ def _group_or_rest(cur: _Cursor) -> str:
 
 def validate(sql: str) -> list[Result]:
     """Each statement in ``sql`` checked on its own, then the stages and file formats they name resolved
-    across the set. Secret values never appear in what comes back."""
+    across the set. Secret values never appear in what comes back. SQL longer than MAX_SQL characters isn't
+    read, and comes back as one error without its text."""
+    if len(sql) > MAX_SQL:
+        return [Result("other", "", "", [Finding(ERROR, f"This SQL is longer than {MAX_SQL:,} characters, more than "
+                                                        "this check reads. Check it in smaller parts.")])]
     try:
         texts = _split(sql)
     except TokenError:
@@ -447,6 +495,13 @@ def _secret_findings(result: Result, names: set[str], s3compat: bool) -> None:
 
 
 def _statement(text: str) -> tuple[Result, _Info, list[str]]:
+    named = list(_SECRET_NAME.finditer(text))
+    if len(named) > MAX_SECRETS:  # not read: everything after the first secret's name is hidden
+        result = Result("other", "", f"{text[:named[0].end()]} '{REMOVED}'", [Finding(
+            ERROR, f"This statement names more than {MAX_SECRETS} credentials, more than this check reads. "
+                   "Check it in smaller parts.")])
+        _secret_findings(result, {m.group(1).upper() for m in named}, "s3compat://" in text.lower())
+        return result, _Info(), []
     hidden, secrets, names = _hide(text)
     result = Result("other", "", hidden)
     info = _Info()

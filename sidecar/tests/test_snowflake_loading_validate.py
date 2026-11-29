@@ -442,6 +442,101 @@ def test_unreadable_sql_with_a_key_still_hides_it():
     assert any("can't be read" in m for m in errors(result))
 
 
+def test_a_secret_a_finding_echoes_is_removed_from_the_finding_too():
+    # ON_ERROR's finding quotes its value; when that value is also an inline key, the finding mustn't carry it.
+    key = "AKIAIOSFODNN7EXAMPLE"  # pragma: allowlist secret
+    result = one(f"COPY INTO t FROM @s ON_ERROR = '{key}' CREDENTIALS = (AWS_KEY_ID = '{key}' AWS_SECRET_KEY = '{AWS_SECRET}')")
+    echoed = [m for m in errors(result) if m.startswith("ON_ERROR is ")]
+    assert echoed == [echoed[0]] and f"ON_ERROR is {REMOVED}," in echoed[0]
+    assert key not in json.dumps(result.to_dict()) and AWS_SECRET not in json.dumps(result.to_dict())
+
+
+def test_a_credential_shaped_value_outside_the_known_keys_goes_through_the_apps_redactor():
+    result = one("CREATE STAGE s COMMENT = 'password=Hunter2notreal'")  # pragma: allowlist secret
+    assert "Hunter2notreal" not in json.dumps(result.to_dict())
+
+
+def test_a_value_shorter_than_four_characters_is_not_scrubbed_from_everything_else():
+    # A one- to three-character secret would blank out common words; only longer values are replaced.
+    assert slv._scrub("a tab and a stage", ["ab", "a", "abc"]) == "a tab and a stage"
+    assert slv._scrub("a tab and a stage", ["stag"]) == f"a tab and a {REMOVED}e"
+
+
+# Plain values the app-wide redactor wouldn't catch, so only this module's hiding is tested.
+KEY, SECRET = "plainkeyvalue1234", "plainsecretvalue5678"  # pragma: allowlist secret
+HIDDEN_ANYWAY = [
+    f"CREATE STAGE s URL = 's3://b/' CREDENTIALS = (AWS_KEY_ID /* the key */ = '{KEY}' AWS_SECRET_KEY = '{SECRET}')",
+    f"CREATE STAGE s URL = 's3://b/' CREDENTIALS = (AWS_KEY_ID = -- the key\n '{KEY}' AWS_SECRET_KEY = '{SECRET}')",
+    f"CREATE STAGE s URL = 's3://b/' CREDENTIALS = (AWS_KEY_ID // the key\n = '{KEY}' AWS_SECRET_KEY = '{SECRET}')",
+    f'CREATE STAGE s URL = \'s3://b/\' CREDENTIALS = ("AWS_KEY_ID" = \'{KEY}\' "aws_secret_key" = \'{SECRET}\')',
+    f"CREATE STAGE s URL = 's3://b/' CREDENTIALS = (AWS_KEY_ID = > '{KEY}' AWS_SECRET_KEY => '{SECRET}')",
+    f"CREATE STAGE s URL = 's3://b/' CREDENTIALS = (AWS_KEY_ID '{KEY}' AWS_SECRET_KEY = {SECRET[:12]})",
+    # Not one value after the name: everything after it is hidden.
+    f"CREATE STAGE s URL = 's3://b/' CREDENTIALS = (AWS_KEY_ID = ('{KEY}') AWS_SECRET_KEY = '{SECRET}')",
+    f"CREATE STAGE s URL = 's3://b/' CREDENTIALS = (AWS_KEY_ID = CONCAT('{KEY}') AWS_SECRET_KEY = '{SECRET}')",
+    f"CREATE STAGE s URL = 's3://b/' CREDENTIALS = (AWS_KEY_ID = 'plain' || '{KEY}' AWS_SECRET_KEY = '{SECRET}')",
+    # SQL the tokenizer can't read: everything after the first secret's name is hidden.
+    f"CREATE STAGE s URL = 's3://b/' CREDENTIALS = (AWS_KEY_ID /* = '{KEY}' AWS_SECRET_KEY = '{SECRET}')",
+    f"CREATE STAGE s URL = 's3://b/' CREDENTIALS = (\"AWS_KEY_ID\" = '{KEY}' AWS_SECRET_KEY = '{SECRET}') COMMENT = 'x",
+]
+
+
+@pytest.mark.parametrize("n", range(len(HIDDEN_ANYWAY)))
+def test_a_secret_is_hidden_whatever_sits_between_its_name_and_its_value(n):
+    results = validate(HIDDEN_ANYWAY[n])
+    out = json.dumps([r.to_dict() for r in results])
+    assert KEY not in out and SECRET not in out and SECRET[:12] not in out
+    assert any("holds AWS_KEY_ID" in m for r in results for m in errors(r)), [errors(r) for r in results]
+    if n < 6:  # one value each: only the two values are hidden, and the second name is still there
+        assert results[0].text.count(REMOVED) == 2 and "aws_secret_key" in results[0].text.lower(), results[0].text
+    elif n < 9:  # not one value: the rest of the statement after the name is hidden
+        assert results[0].text.endswith(f"CREDENTIALS = (AWS_KEY_ID '{REMOVED}'"), results[0].text
+    else:  # unreadable SQL: the rest after the first secret's name is hidden
+        assert results[0].text.endswith(f"AWS_KEY_ID '{REMOVED}'") or results[0].text.endswith(f'"AWS_KEY_ID" \'{REMOVED}\''), results[0].text
+
+
+def test_a_value_after_a_hidden_rest_is_hidden_from_the_findings_too():
+    # ON_ERROR's finding quotes its value; after a secret's name with no single value, that value is hidden too.
+    result = one(f"COPY INTO t FROM 's3://b/' CREDENTIALS = (AWS_KEY_ID = ('{KEY}')) ON_ERROR = '{SECRET}'")
+    assert SECRET not in json.dumps(result.to_dict()) and any(m.startswith(f"ON_ERROR is {REMOVED}") for m in errors(result))
+
+
+def test_a_secret_name_with_nothing_after_it_hides_nothing_else():
+    result = one("CREATE STAGE s URL = 's3://b/' CREDENTIALS = (AWS_KEY_ID = ) COMMENT = 'landing zone'")
+    assert "'landing zone'" in result.text and REMOVED not in result.text
+
+
+def test_an_address_query_string_is_hidden_and_repeated_schemes_stay_fast():
+    import time
+    result = one(f"CREATE STAGE s URL = 'azure://acct.blob.core.windows.net/c/?sv=2022&sig={KEY}'")
+    assert KEY not in json.dumps(result.to_dict()) and f"/c/?{REMOVED}" in result.text
+    assert "'s3://b/path/'" in one("CREATE STAGE s URL = 's3://b/path/'").text
+    for sql in ("s3://" * 20000, "CREATE STAGE s URL = '" + "azure://" * 20000 + "'"):
+        start = time.perf_counter()
+        validate(sql)
+        assert time.perf_counter() - start < 2, "linear in the number of schemes"
+
+
+def test_a_statement_with_too_many_credentials_isnt_read_and_hides_them_all():
+    import time
+    many = "CREATE STAGE s URL = 's3://b/' CREDENTIALS = (" + " ".join(f"AWS_KEY_ID = 'k{i:06d}'" for i in range(40000)) + ")"
+    start = time.perf_counter()
+    result = one(many)
+    assert time.perf_counter() - start < 5
+    assert result.text == f"CREATE STAGE s URL = 's3://b/' CREDENTIALS = (AWS_KEY_ID '{REMOVED}'" and "k000001" not in json.dumps(result.to_dict())
+    assert any(f"more than {slv.MAX_SECRETS} credentials" in m for m in errors(result)) and any("holds AWS_KEY_ID" in m for m in errors(result))
+    at_cap = "CREATE STAGE s URL = 's3://b/' CREDENTIALS = (" + " ".join(f"AWS_KEY_ID = 'k{i:06d}'" for i in range(slv.MAX_SECRETS)) + ")"
+    assert one(at_cap).kind == "stage" and "k000001" not in json.dumps(one(at_cap).to_dict())
+
+
+def test_sql_over_the_size_cap_isnt_read_or_echoed():
+    over = "CREATE STAGE s COMMENT = '" + "x" * slv.MAX_SQL + "'"
+    (result,) = validate(over)
+    assert result.text == "" and errors(result) == [(f"This SQL is longer than {slv.MAX_SQL:,} characters, more than "
+                                                     "this check reads. Check it in smaller parts.")]
+    assert validate("CREATE STAGE s COMMENT = '" + "x" * (slv.MAX_SQL - 40) + "'")[0].kind == "stage"
+
+
 @pytest.mark.parametrize("depth", [1000, 5000])
 def test_a_pattern_too_nested_to_compile_is_an_error_not_a_crash(depth):
     result = one("COPY INTO t FROM @s PATTERN = '" + "(" * depth + "a" + ")" * depth + "'")

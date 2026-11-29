@@ -635,7 +635,10 @@ Keys in a statement, such as AWS_KEY_ID, AWS_SECRET_KEY, AWS_TOKEN, AZURE_SAS_TO
 are an error that asks for a storage integration (a warning for a MASTER_KEY, and for keys on
 S3-compatible storage, which has none). Their values never come back from the check. The statement
 text, the properties and the messages show `[removed]` in their place, and a query string on a storage
-address, where a SAS token travels, is removed too.
+address, where a SAS token travels, is removed too. When a key's name isn't followed by one value, or the
+SQL can't be read, everything after the name is removed.
+
+The check reads up to 1,000,000 characters of SQL, and up to 50 credentials in one statement.
 
 A statement that passes may still be refused by Snowflake. The check doesn't know your stages, file
 formats, integrations or privileges unless the same set creates them, and it reads PATTERN with

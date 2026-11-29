@@ -41,3 +41,5 @@ No bugs were found. The score stays below 95% because each mutant left is equiva
 | `sql_exec.py` | 1135 | `r.ended or 0` to `or 1` in the clean-up's order | Equivalent: every finished run has its end time set, so the fallback is never used. |
 | `sql_exec.py` | 1158 | `age > hours * 3600` to `>=` | Equivalent: the age is read from the clock in fractions of a second, so it is never exactly the retention time. |
 | `sql_exec.py` | 1234 | `j < 0` to `j < 1` after looking for a comment's `*/` | Equivalent, as batch 263 said: the search starts two characters past the `/*`, so it never finds `*/` at 0. |
+
+**Main changed after this run (2026-11-29):** #3443 (Windows hardening rounds 7 and 8) changed `sql_exec.py` after the run. The score above is for the module at the run's `main`, as named on this page, and it was not run again on the new module. The new tests pass unchanged on today's main.

@@ -30,3 +30,5 @@ No bugs were found.
 | `git/ops.py` | 239 | the reader's join timeout 5 to 6 seconds | Equivalent, as batch 272 said: git has ended, so its output is already closed. |
 | `git/ops.py` | 254 | `ok = True` to `False` on success | Equivalent, as batch 272 said: `ok` isn't read again on that path. |
 | `git/ops.py` | 297 (×2) | `taskkill`'s `capture_output` and timeout | Windows only, as batch 272 said: this branch runs only where `CREATE_NEW_PROCESS_GROUP` exists. |
+
+**Main changed after this run (2026-11-29):** #3443 (Windows hardening rounds 7 and 8) changed `git/ops.py` after the run. The score above is for the module at the run's `main`, as named on this page, and it was not run again on the new module. The new tests pass unchanged on today's main.

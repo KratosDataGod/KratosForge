@@ -2193,7 +2193,7 @@ on quality.
 
 ### FEAT-NB-20
 
-**Format code in notebooks.** Format a cell or the whole notebook: Python in Black's style with ruff, %%sql cells as Format SQL lays them out; %%tsql cells are laid out as Format SQL does.
+**Format code in notebooks.** Format a cell or the whole notebook: Python in Black's style with ruff, and %%sql and %%tsql cells as Format SQL lays them out.
 
 - **Pillar and category:** Local development; Developer Experience and Productivity
 - **Status:** Implemented. **Verification:** Partially Verified.

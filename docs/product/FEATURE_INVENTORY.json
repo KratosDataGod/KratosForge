@@ -7605,7 +7605,7 @@
     {
       "id": "FEAT-NB-20",
       "name": "Format code in notebooks",
-      "description": "Format a cell or the whole notebook: Python in Black's style with ruff, %%sql cells as Format SQL lays them out; %%tsql cells are laid out as Format SQL does.",
+      "description": "Format a cell or the whole notebook: Python in Black's style with ruff, and %%sql and %%tsql cells as Format SQL lays them out.",
       "pillar": "Local development",
       "category": "Developer Experience and Productivity",
       "status": "Implemented",

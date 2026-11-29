@@ -270,6 +270,12 @@ def test_windows_job_stops_a_child_process_even_without_the_hook(lab: tuple[Path
     assert proc.returncode == 7 and b"refused" in out
 
 
+def _loader(path: Path) -> str:
+    """The same short loader the sandbox uses: Windows caps a command line at 32,767 characters, so the
+    source is read from its file, not passed whole."""
+    return f"P = {str(path)!r}; exec(compile(open(P, 'rb').read(), P, 'exec'))"
+
+
 @pytest.mark.skipif(sys.platform != "win32", reason="Job Objects are Windows only")
 def test_windows_bootstrap_wont_run_outside_a_job(lab: tuple[Path, Path]) -> None:
     import json
@@ -279,7 +285,7 @@ def test_windows_bootstrap_wont_run_outside_a_job(lab: tuple[Path, Path]) -> Non
     cfg = {"workspace": str(work), "script": "answer.py", "read_roots": sandbox.read_roots(),
            "denied_roots": [], "blocked_modules": list(sandbox.BLOCKED_MODULES),
            "job_name": "Local\\KratosForgeAcademy-not-a-job"}   # the CI runner's own job mustn't count
-    res = subprocess.run([sys.executable, "-I", "-c", sandbox.BOOTSTRAP.read_text(encoding="utf-8"), json.dumps(cfg)],
+    res = subprocess.run([sys.executable, "-I", "-c", _loader(sandbox.BOOTSTRAP), json.dumps(cfg)],
                          capture_output=True, text=True, timeout=60)
     assert res.returncode == 3 and "ran" not in res.stdout
 
@@ -590,7 +596,7 @@ def test_a_script_that_ends_now_keeps_its_output_and_exit_code(lab: tuple[Path, 
     assert res["stdout"].strip() == "done" and "note" in res["stderr"]
 
 
-def test_the_hook_lets_through_only_the_end_call_on_this_process() -> None:
+def test_the_hook_lets_through_only_the_end_call_on_this_process(tmp_path: Path) -> None:
     """The audit hook allows one native call, kf_end_now's TerminateProcess on this process (-1); any
     other ctypes call, the same function on another handle included, is refused as before. Only plain
     ints pass: ctypes passes a handle object's _as_parameter_, whatever its __eq__ says."""
@@ -617,7 +623,9 @@ for args in ((4242, (-1, 0)), (4242, (-1, 5)), (4242, (7, 0)), (4242, (-1,)), (9
         seen.append("refused")
 print(seen)
 """
-    out = subprocess.run([sys.executable, "-I", "-c", probe], capture_output=True, text=True, timeout=60)
+    (tmp_path / "probe.py").write_text(probe, encoding="utf-8")
+    out = subprocess.run([sys.executable, "-I", "-c", _loader(tmp_path / "probe.py")], capture_output=True, text=True,
+                         timeout=60)
     assert out.returncode == 0, out.stderr
     # an object that only claims to equal -1 (or an int subclass, or a float) names some other handle
     assert out.stdout.strip() == str(["allowed"] * 2 + ["refused"] * 7)

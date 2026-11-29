@@ -5539,7 +5539,9 @@ test("Format code (nbformat.js): the engine call, its hooks in notebook.js and t
   assert.match(src, /rpc\("notebook_format", \{ sources: sent \}\)/);
   assert.match(src, /c\.source === sent\[i\]/, "a cell typed in while formatting keeps what was typed");
   assert.match(nb, /\{ id: "format", key: "Shift-Alt-f", run: \(\) => \{ formatCells\(\[cell\]\); return true; \} \}/);
-  assert.match(nb, /btn\("Format notebook", "code", formatNotebook/);
+  // Format notebook on the Home tab and the Edit tab; a Format button on every code cell.
+  assert.strictEqual(nb.match(/btn\("Format notebook", "code", formatNotebook, "tool", \{ title: FORMAT_NOTEBOOK_TITLE \}\)/g).length, 2);
+  assert.match(nb, /cell\.type === "code" \? h\("button", \{ class: "tool small", title: "Format this cell \(Shift\+Alt\+F\)", "data-format-cell": true,\s*onclick: \(\) => formatCells\(\[cell\]\) \}, icon\("braces", 14\), "Format"\)/);
   assert.match(nb, /label: "Format cell"/);
   assert.match(src, /registerShortcuts\("Notebook", \[\s*\{ keys: \["Shift\+Alt\+F"\]/);
 });
@@ -6417,7 +6419,7 @@ test("every feature the docs call Preview has a Preview id, or the docs say why 
       "Databricks jobs and Lakeflow in Monitor", "Databricks DBUs in Optimize > Cost", "Compare platforms for one workload",
       "Databricks workspace sync", "Databricks Asset Bundles in Source control", "Checking a Snowflake connection",
       "Snowflake objects and query history", "Snowflake warehouse credits", "Snowpark API compatibility check",
-      "Snowpark on this PC", "One answer from every connection check",
+      "Snowpark on this PC", "One answer from every connection check", "Snowflake tasks, streams and dynamic tables",
       "Snowflake in Workspaces, Monitor and Optimize > Cost"],
     embedStudio: ["Embed Studio"], sqlStatements: ["Several statements in one run"], sqlParams: ["Query parameters"], sqlCompare: ["Compare data"],
     sqlHistory: ["Result history and pinned results"], sqlFiles: [".sql files on this PC"],
@@ -6901,6 +6903,7 @@ const FABRIC_READS = {
   meta_model_tmdl_save: "reads the model from Fabric, writes files in the project folder",
   notebook_from_fabric: "reads a Fabric notebook into a file on this PC", shortcut_export: "a CSV in Downloads",
   xray_pause: "pauses this PC's scan",
+  organization_switch: "signs the same account in to another organization (a token there); nothing in Fabric changes",
 };
 // Untested writes still to tag or run live. Taking one out of this list is the goal; adding one needs a reason.
 const NOT_YET = [

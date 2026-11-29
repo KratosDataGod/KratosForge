@@ -142,8 +142,10 @@ tree never zooms. Switching specialization goes back to Fit, and the zoom isn't 
 
 Each class has five class achievements, shown above its trees. An earned one shows the day your
 evidence first met it, or just "Earned" when that evidence has no date. One you're working toward
-shows how many of the talents it counts are at the level it needs. One that no lesson, exercise or
-check can verify yet says so. Like levels, they're worked out from your evidence each time, so one
+shows how many of the talents it counts are at the level it needs. An achievement no one can earn yet says why.
+A skill it needs may have no lesson, exercise or check that verifies it yet, only draft exercises, only
+simulated exercises or reading (those count only up to Apprentice) or only one lesson or exercise
+(Adept needs two). The achievement becomes earnable by itself as that content is published. Like levels, they're worked out from your evidence each time, so one
 is never earned twice and is still there after a restart.
 
 Each talent has a mastery level: Not started, Initiate, Apprentice, Journeyman, Adept, Expert, Master

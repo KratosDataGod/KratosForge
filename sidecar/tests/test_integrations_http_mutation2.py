@@ -565,6 +565,8 @@ def test_a_malformed_request_line_is_a_400_in_the_apis_shape():
     assert [delay for delay, _ in later] == [http_server.LINGER_SECONDS]
     p.data_received(b"X-More: of the head\r\n")  # what still comes is dropped, never parsed
     assert p.transport.data.count(b"HTTP/1.1") == 1 and not p.transport.closed
+    p._arm()  # nothing later swaps the linger back for the header deadline
+    assert len(later) == 1
     later[0][1]()
     assert p.transport.closed
 

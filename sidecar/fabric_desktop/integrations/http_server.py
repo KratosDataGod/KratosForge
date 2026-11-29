@@ -486,6 +486,8 @@ def _protocol() -> type:
             super().eof_received()
 
         def _arm(self) -> None:
+            if self._lingering:
+                return  # closing after a 400: only the LINGER_SECONDS timer may end it
             if self._deadline is not None:
                 self._deadline.cancel()
             self._deadline = self.loop.call_later(HEADER_SECONDS, self._headers_late)

@@ -202,20 +202,22 @@ test("the keyboard pass catches a page that traps focus", { skip }, async () => 
   assert.match(fwd.end, /looped back to page: button#kp-a/);
 });
 
-// The dialogs the rail pages open from a button of their own. Each: the page, the button, the dialog's name.
+// The dialogs the rail pages open from a button of their own. Each: the page, the button, the dialog's name,
+// and, where the button's text alone would match others, a pattern for it.
 const DIALOGS = [
-  ["home", "Import from Fabric or Databricks", "Import Fabric or Databricks notebooks"],
+  // Home's Import is in Getting started's "Bring your notebooks" tile (Home simplicity mockup).
+  ["home", "Import", "Import Fabric or Databricks notebooks", /^Import$/],
   ["home", "New lakehouse", "Choose a workspace"],
   ["create", "Pipeline", "Open a pipeline"],
   ["metadata", "Ask for data", "New request"],
   ["source", "Clone a repository", "Clone a repository"],
 ];
 
-for (const [view, button, title] of DIALOGS) {
+for (const [view, button, title, match = button] of DIALOGS) {
   test(`${view}: ${button} opens "${title}" from Enter; Escape closes it and focus goes back to the button`, { skip }, async () => {
     await page().evaluate((v) => { closeDialog(); homeCache.done = false; go(v); }, view);
     await settle();
-    const opener = page().locator("#view button").filter({ hasText: button }).first();
+    const opener = page().locator("#view button").filter({ hasText: match }).first();
     await opener.focus();
     await page().evaluate(() => { document.activeElement.dataset.kpOpener = "1"; });
     const before = app.calls.length;

@@ -87,6 +87,38 @@ def test_a_views_definition_comes_back_without_a_credential() -> None:
     assert "Hunter2" not in json.dumps(out)
 
 
+def test_a_views_definition_is_cleaned_on_its_own_not_only_by_the_answer_walk() -> None:
+    # The screen shows a view's SQL, so the browser cleans it before the answer's own redact pass.
+    from fabric_desktop.engines import snowflake_objects as so
+    text = so._definition("CREATE VIEW V AS SELECT 1 -- PASSWORD = 'Hunter2-not-real'\x1b[2J\x00\nFROM T\tWHERE 1")  # pragma: allowlist secret
+    assert "Hunter2" not in text and "\x1b" not in text and "\x00" not in text
+    assert text.startswith("CREATE VIEW V AS SELECT 1") and text.endswith("\nFROM T\tWHERE 1")
+    fake = objects_fake()
+    views = so.Browser(CONN, Svc(fake)._snowflake_client(CONN)).views("SALES", "RAW", "", "", so.MAX_PAGE)
+    assert [v["name"] for v in views["items"]] == ["V_DAILY"] and "Hunter2" not in views["items"][0]["text"]
+    assert so._definition(None) == "" and so._definition(7) == "7"
+
+
+def test_a_views_definition_is_cut_at_4000_characters() -> None:
+    from fabric_desktop.engines import snowflake_objects as so
+    assert so.DEFINITION_MAX == 4000
+    exact = "x" * so.DEFINITION_MAX
+    assert so._definition(exact) == exact
+    cut = so._definition("SELECT " + "y" * 5000)
+    assert len(cut) == so.DEFINITION_MAX and cut.endswith("y…") and cut.startswith("SELECT ")
+    assert so._definition("a" * (so.DEFINITION_MAX - 2) + "  b") == "a" * (so.DEFINITION_MAX - 2) + "…"
+
+
+def test_the_object_row_is_the_one_named_not_the_first_on_the_page() -> None:
+    fake = objects_fake()
+    near = ["2025-03-15 09:00:00", "ORDERS2", "SALES", "RAW", "TABLE", "near name", "", "1", "2", "SYSADMIN"]
+    orders = ["2025-03-14 10:00:00", "ORDERS", "SALES", "RAW", "TABLE", "", "LINEAR(ORDER_DATE)", "48213904", "3328599654", "SYSADMIN"]
+    for key in ("SHOW TABLES LIKE", "SHOW TABLES IN"):
+        fake.replies[key] = answer(TABLE_COLUMNS, [near, orders])
+    out = Svc(fake).snowflake_object("profile:team:analytics", "SALES", "RAW", "ORDERS")
+    assert out["ok"] and out["object"]["name"] == "ORDERS" and out["object"]["created_on"].startswith("2025-03-14")
+
+
 def test_a_database_the_role_cant_see_says_what_to_ask_for() -> None:
     out = Svc(objects_fake()).snowflake_objects("profile:team:analytics", "schemas", "NOPE")
     assert not out["ok"] and "ask for USAGE on the database" in out["error"] and out["items"] == []

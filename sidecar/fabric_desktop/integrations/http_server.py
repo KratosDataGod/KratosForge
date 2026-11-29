@@ -58,6 +58,7 @@ MAX_CONNECTIONS = 32       # open connections; past this a request gets 503 (uvi
 HEADER_SECONDS = 10.0      # a connection's request line and headers must all arrive within this
 BODY_SECONDS = 10.0        # and then its whole body, within this in total (not per chunk)
 IDLE_SECONDS = 5           # between requests on a kept-alive connection
+LINGER_SECONDS = 2.0       # after a 400 for a bad head, how long what the client still sends is read and dropped
 OPEN_PATHS = {"/api/v1/health", "/api/v1/openapi.json"}
 
 STATUS = {"invalid_input": 400, "not_found": 404, "permission_denied": 403, "approval_denied": 403,
@@ -458,6 +459,7 @@ def _protocol() -> type:
 
     class Protocol(H11Protocol):
         _deadline: asyncio.TimerHandle | None = None
+        _lingering = False
 
         def connection_made(self, transport: asyncio.Transport) -> None:  # type: ignore[override]
             super().connection_made(transport)
@@ -471,6 +473,17 @@ def _protocol() -> type:
             if self._deadline is not None:
                 self._deadline.cancel()
             super().connection_lost(exc)
+
+        def data_received(self, data: bytes) -> None:
+            if self._lingering:
+                return  # the rest of a head already answered with a 400: read and dropped
+            super().data_received(data)
+
+        def eof_received(self) -> None:
+            if self._lingering:
+                self.transport.close()
+                return
+            super().eof_received()
 
         def _arm(self) -> None:
             if self._deadline is not None:
@@ -487,7 +500,16 @@ def _protocol() -> type:
             self.transport.write(self.conn.send(h11.Response(status_code=400, headers=headers, reason=b"Bad Request")))
             self.transport.write(self.conn.send(h11.Data(data=body)))
             self.transport.write(self.conn.send(h11.EndOfMessage()))
-            self.transport.close()
+            # Not close() at once: closing with the rest of the head still unread resets the connection, and
+            # on Windows a reset throws the 400 away before the client reads it. Half-close instead, so the
+            # client reads the answer and then the end, drop what it still sends, and close when it does,
+            # or after LINGER_SECONDS at most.
+            self._lingering = True
+            if self._deadline is not None:
+                self._deadline.cancel()
+            if self.transport.can_write_eof():
+                self.transport.write_eof()
+            self._deadline = self.loop.call_later(LINGER_SECONDS, self.transport.close)
 
         def _headers_late(self) -> None:
             if (self.cycle is None or self.cycle.response_complete) and not self.transport.is_closing():

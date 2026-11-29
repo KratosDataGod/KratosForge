@@ -61,9 +61,16 @@ def test_an_arrow_table_is_its_own_table():
     assert N.as_table(t) is t
 
 
-def test_a_plotly_figure_shows_as_plotly():
-    go = pytest.importorskip("plotly.graph_objects")
-    assert N.display(go.Figure())["type"] == "plotly"
+def test_a_plotly_figure_shows_as_plotly(monkeypatch):
+    # A stand-in figure, so plotly isn't imported into the test process: the kernel tests in
+    # test_chart_libraries run in this process too and need plotly to be first imported by a cell.
+    class Figure:
+        def to_plotly_json(self):
+            return {}
+    Figure.__module__ = "plotly.graph_objs._figure"
+    monkeypatch.setattr(N.chart_output, "plotly_output", lambda fig: {"type": "plotly", "figure": fig})
+    fig = Figure()
+    assert N.display(fig) == {"type": "plotly", "figure": fig}
 
 
 def test_a_spark_frame_shown_says_it_has_a_query_to_profile(k):

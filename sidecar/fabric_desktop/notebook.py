@@ -1203,6 +1203,7 @@ class Kernel:
                 raise KeyboardInterrupt
             writes = self._write_queue()
             try:
+                tracer = sys.gettrace()  # put back after the cell: a coverage or profiling tool's, say
                 if run.debugger is not None:
                     sys.settrace(run.debugger.trace)
                 try:
@@ -1211,7 +1212,7 @@ class Kernel:
                         run.add({"type": "text", "text": _DEBUG_LOST})
                 finally:
                     if run.debugger is not None:
-                        sys.settrace(None)
+                        sys.settrace(tracer)
                 self._flush_figures(run)
             except NotebookExit as done:
                 status = "ok"
@@ -1456,10 +1457,8 @@ class Kernel:
         SQL database. That engine is in Fabric, so here the cell is checked against its rules
         (sqlcompat, nothing sent anywhere) and stops, as a Scala cell does."""
         from . import sqlcompat
-        typed = re.search(r"-type\s+(\w+)", cell.args)
-        kind = (typed[1] if typed else "Warehouse").lower()
-        target = {"warehouse": "warehouse", "lakehouse": "endpoint", "sqlanalyticsendpoint": "endpoint",
-                  "sqldatabase": "sqldb", "sqldb": "sqldb"}.get(kind, "warehouse")
+        from .code_format import tsql_dialect
+        target = tsql_dialect(cell.args)
         report = sqlcompat.analyze(cell.body, target)
         found = [f"- line {d['line']}: {d['title']}. {d.get('action') or ''}".rstrip()
                  for d in report["diagnostics"] if d["severity"] in ("error", "warning")]

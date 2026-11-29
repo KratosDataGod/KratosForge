@@ -397,9 +397,25 @@ def validate(sql: str) -> list[Result]:
                                                              "quote or comment. Close it and check again.")])
         _secret_findings(result, names, "s3compat://" in sql.lower())
         return [_scrubbed(result, secrets)]
-    parsed = [_statement(text) for text in texts]
+    parsed = [_checked(text) for text in texts]
     _resolve(parsed)
     return [_scrubbed(result, secrets) for result, _info, secrets in parsed]
+
+
+_TOO_NESTED = ("This statement is nested too deeply for this check to read, with brackets inside one another. "
+               "Simplify it, or check it in a Snowflake worksheet.")
+
+
+def _checked(text: str) -> tuple[Result, _Info, list[str]]:
+    """``_statement``, with a statement too deeply nested to read reported on it rather than raised. Its
+    secret values are hidden the same way."""
+    try:
+        return _statement(text)
+    except RecursionError:
+        hidden, secrets, names = _hide(text)
+        result = Result("other", "", hidden, [Finding(ERROR, _TOO_NESTED)])
+        _secret_findings(result, names, "s3compat://" in text.lower())
+        return result, _Info(), secrets
 
 
 def _scrubbed(result: Result, secrets: list[str]) -> Result:
@@ -1032,6 +1048,9 @@ def _pattern(result: Result, val: _Val) -> None:
         return
     try:
         re.compile(val.text)
+    except (RecursionError, OverflowError):
+        result.error("PATTERN is nested too deeply, or repeats too many times, for this check to compile. Simplify "
+                     "it, or try it in a Snowflake worksheet.")
     except re.error as err:
         where = f" at position {err.pos}" if err.pos is not None else ""
         result.error(f"PATTERN isn't a regular expression that compiles{where}. Check its brackets, parentheses and "

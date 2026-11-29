@@ -442,6 +442,29 @@ def test_unreadable_sql_with_a_key_still_hides_it():
     assert any("can't be read" in m for m in errors(result))
 
 
+@pytest.mark.parametrize("depth", [1000, 5000])
+def test_a_pattern_too_nested_to_compile_is_an_error_not_a_crash(depth):
+    result = one("COPY INTO t FROM @s PATTERN = '" + "(" * depth + "a" + ")" * depth + "'")
+    assert any("PATTERN is nested too deeply" in m for m in errors(result)), errors(result)
+
+
+def test_a_statement_too_nested_to_read_is_reported_with_its_secrets_hidden(monkeypatch):
+    # The backstop for any reader that recurses: the statement gets an error, the others still check.
+    real = slv._statement
+
+    def deep(text):
+        if "CREDENTIALS" in text:
+            raise RecursionError
+        return real(text)
+
+    monkeypatch.setattr(slv, "_statement", deep)
+    bad, good = validate(f"CREATE STAGE s URL = 's3://b/' CREDENTIALS = (AWS_SECRET_KEY = '{AWS_SECRET}');"
+                         "CREATE FILE FORMAT f TYPE = CSV")
+    assert errors(bad) and errors(bad)[0] == slv._TOO_NESTED and bad.kind == "other"
+    assert AWS_SECRET not in json.dumps(bad.to_dict()) and REMOVED in bad.text
+    assert good.kind == "file_format" and not errors(good)
+
+
 # ---------------------------------------------------------------------------- PUT and GET
 
 

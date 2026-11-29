@@ -58,6 +58,7 @@ except ImportError:  # not a dependency: /proc stands in on Linux, and the rest 
     psutil = None
 
 THREAD_SLACK = 2       # threads more than after warm-up, once settled
+STDIO_POOL = 40        # anyio's default thread limit, which the stdio server's to_thread calls share
 FD_SLACK = 5           # open descriptors (handles) more than after warm-up
 RSS_SLACK_MB = 30      # the stdio process's memory growth after warm-up
 SETTLE_SECONDS = 8.0   # how long finished calls get to let their threads and sockets go
@@ -597,8 +598,13 @@ def test_stdio_long_lived_process_stays_flat(env):  # noqa: F811 - the conforman
     proc = Stdio(env["tmp"], env["client"]["id"])
     try:
         proc.initialize()
-        sent = stdio_batch(proc, 0, 600)  # warm-up: imports, the engine's Service, sqlite caches
         pid = proc.proc.pid
+        time.sleep(0.5)
+        # The worker pool grows on demand up to STDIO_POOL and how soon it gets there depends on how
+        # busy the machine is, so the threads are held to the process's own threads before any call
+        # plus a full pool, phase after phase, rather than to a count taken while the pool may still be filling.
+        base = proc_threads(pid)
+        sent = stdio_batch(proc, 0, 600)  # warm-up: imports, the engine's Service, sqlite caches
         time.sleep(0.5)
         rss0, threads0 = proc_rss_mb(pid), proc_threads(pid)
         samples = [(sent, rss0, threads0)]
@@ -607,9 +613,11 @@ def test_stdio_long_lived_process_stays_flat(env):  # noqa: F811 - the conforman
             samples.append((sent, proc_rss_mb(pid), proc_threads(pid)))
         print("stdio soak (requests, RSS MB, threads):", samples)
         assert sent >= 2700
-        if threads0 is None:
+        if base is None:
             pytest.skip("this platform can't count another process's threads without psutil (pip install psutil)")
-        assert settle(lambda: proc_threads(pid) <= threads0 + THREAD_SLACK), samples + [proc_threads(pid)]
+        ceiling = base + STDIO_POOL + THREAD_SLACK
+        assert all(threads <= ceiling for _, _, threads in samples), (base, ceiling, samples)
+        assert settle(lambda: proc_threads(pid) <= ceiling), (base, ceiling, samples + [proc_threads(pid)])
         if rss0 is None:
             pytest.skip("this platform can't read another process's memory without psutil (pip install psutil)")
         assert max(rss for _, rss, _ in samples) - rss0 < RSS_SLACK_MB, samples

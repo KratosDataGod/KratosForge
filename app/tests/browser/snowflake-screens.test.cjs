@@ -227,7 +227,7 @@ test("4c: after the confirm, your queries newest first, a failed one flagged", {
   await shown().locator(".sf-history-card").getByRole("button", { name: "Read history..." }).click();
   await dialog().getByRole("button", { name: "Read history" }).click();
   await shown().locator(".sf-queries").waitFor();
-  assert.deepStrictEqual(calls("snowflake_history"), [{ connection: "profile:team:analytics", hours: 24 }, { connection: "profile:team:analytics", hours: 24, confirmed: true }]);
+  assert.deepStrictEqual(calls("snowflake_history"), [{ connection: "profile:team:analytics", hours: 24 }, { connection: "profile:team:analytics", hours: 24, confirmed: true, remembered: false }]);
   assert.match(await shown().locator(".sf-read-note").textContent(), /^Read Today \d\d:\d\d( [AP]M)? on ANALYTICS_WH, which uses Snowflake credits while it runs\.$/);
   assert.deepStrictEqual(await shown().locator(".sf-queries thead th").allTextContents(), ["Started", "Status", "Query", "Duration", "Warehouse", "Rows"]);
   const rows = await shown().locator(".sf-queries tbody tr").evaluateAll((trs) => trs.map((tr) => [...tr.cells].slice(1).map((c) => c.textContent)));
@@ -264,7 +264,8 @@ test("4d: a failed query shows Snowflake's own error and the query", { skip }, a
 const NOASK = "kf.snowflake.history.noask";
 const noAsk = () => shown().evaluate((k) => JSON.parse(localStorage.getItem(k) || "[]"), NOASK);
 const UNCONFIRMED = { connection: "profile:team:analytics", hours: 24 };
-const CONFIRMED = { ...UNCONFIRMED, confirmed: true };
+const CONFIRMED = { ...UNCONFIRMED, confirmed: true, remembered: false };
+const REMEMBERED = { ...UNCONFIRMED, confirmed: true, remembered: true };  // the audit line says "remembered choice"
 async function readAgain() {
   app.calls.length = 0;
   await shown().locator(".sf-history-card").getByRole("button", { name: /^Read (again|history)\.\.\.$/ }).click();
@@ -288,7 +289,7 @@ test("Don't ask again skips the confirm for that warehouse on this PC, only whil
   wh = { ...WH, state: "started" };
   await readAgain();
   assert.strictEqual(await dialog().count(), 0, "no confirm while the warehouse runs");
-  assert.deepStrictEqual(calls("snowflake_history"), [UNCONFIRMED, CONFIRMED]);
+  assert.deepStrictEqual(calls("snowflake_history"), [UNCONFIRMED, REMEMBERED]);
 
   // Suspended, suspending, or a state SHOW WAREHOUSES couldn't give: reading would resume it, so it asks.
   for (const w of [WH, { ...WH, state: "suspending" }, { name: "ANALYTICS_WH", error: "Warehouse ANALYTICS_WH doesn't exist, or the role can't use it." }]) {

@@ -384,10 +384,12 @@ class EnginesMixin:
                       "size": str(row.get("size") or ""),
                       "auto_suspend": int(suspend) if suspend.isdigit() else None}
 
-    def _snowflake_read(self, connection: str, confirmed: bool, run: Any) -> dict[str, Any]:
+    def _snowflake_read(self, connection: str, confirmed: bool, run: Any, remembered: bool = False) -> dict[str, Any]:
         """A Snowflake read that runs on the connection's warehouse: the profile's execution policy first
         ("never" refuses, "policy" with the Snowflake SQL engine allowed runs), then the person's confirm.
-        Without either, nothing is sent but SHOW WAREHOUSES, and the answer is ``needs_confirm``."""
+        Without either, nothing is sent but SHOW WAREHOUSES, and the answer is ``needs_confirm``.
+        ``remembered`` says the confirm came from a ticked "Don't ask again", not a fresh click, and the
+        audit line says so."""
         from .engines import snowflake_auth, snowflake_remote
         from .engines.contract import Unsupported
         from .engines.snowflake_warehouse import SNOWFLAKE_SQL, target_for
@@ -406,21 +408,25 @@ class EnginesMixin:
             return about | {"needs_confirm": True, "warehouse": self._snowflake_warehouse(conn, warehouse)}
         signer = getattr(self, "_auth", None)
         who = signer.signed_in_user() or "" if signer is not None and hasattr(signer, "signed_in_user") else ""
-        authorization = standing or auth.confirmed(SNOWFLAKE_SQL.id, target, who or "this PC's user")
+        by = (who or "this PC's user") + (" (remembered choice)" if remembered else "")
+        authorization = standing or auth.confirmed(SNOWFLAKE_SQL.id, target, by)
         try:
             result = run(conn, authorization, self._snowflake_client(conn))
         except (snowflake_auth.SnowflakeAuthError, snowflake_remote.SnowflakeError, Unsupported) as exc:
             return about | {"ok": False, "error": redact.secrets(str(exc))}
         return redact.walk(about | result | {"ok": True, "read_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
 
-    def snowflake_history(self, connection: str, hours: int = 24, confirmed: bool = False) -> dict[str, Any]:
+    def snowflake_history(self, connection: str, hours: int = 24, confirmed: bool = False,
+                          remembered: bool = False) -> dict[str, Any]:
         """Your own queries of the last ``hours`` (QUERY_HISTORY_BY_USER), newest first. It runs on the
-        connection's warehouse, so without ``confirmed`` (or a policy that allows it) nothing runs."""
+        connection's warehouse, so without ``confirmed`` (or a policy that allows it) nothing runs.
+        ``remembered`` marks a confirm from "Don't ask again" in the audit line."""
         from .engines import snowflake_history
         hours = int(hours)
         snowflake_history._bounded(hours, 1, snowflake_history.MAX_HOURS, "The time window in hours")
         return self._snowflake_read(connection, bool(confirmed), lambda conn, authorization, client:
-                                    snowflake_history.query_history(conn, authorization, hours=hours, client=client))
+                                    snowflake_history.query_history(conn, authorization, hours=hours, client=client),
+                                    remembered=bool(remembered))
 
     def snowflake_credits(self, connection: str, days: int = 30, confirmed: bool = False) -> dict[str, Any]:
         """Credits used per warehouse per UTC day (ACCOUNT_USAGE.WAREHOUSE_METERING_HISTORY), as credits,

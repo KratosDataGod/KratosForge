@@ -383,7 +383,8 @@ async function sfHistoryRead(box) {
   if (ask.needs_confirm) {
     const id = `${ask.account}/${ask.warehouse?.name}`;
     // A remembered choice skips the confirm only while the warehouse runs; a suspended one still asks.
-    if (!sfNoAskHas(id) || !SF_RUNNING.includes(ask.warehouse?.state)) {
+    const remembered = sfNoAskHas(id) && SF_RUNNING.includes(ask.warehouse?.state);
+    if (!remembered) {
       // Why it asks despite "Don't ask again": only when the box was ticked and the warehouse is suspended.
       const why = sfNoAskHas(id) && ask.warehouse?.state === "suspended"
         ? h("p", { class: "sf-why" }, `${ask.warehouse.name} is suspended, so reading resumes it and uses credits. That's why you're asked even though you ticked Don't ask again.`)
@@ -396,7 +397,7 @@ async function sfHistoryRead(box) {
     }
     hs.reading = true;
     sfHistoryDraw(box);
-    const out = await attempt(() => rpc("snowflake_history", { ...params, confirmed: true }), "Couldn't read your query history");
+    const out = await attempt(() => rpc("snowflake_history", { ...params, confirmed: true, remembered }), "Couldn't read your query history");
     hs.reading = false;
     if (out) sfHistoryDone(out);
   } else sfHistoryDone(ask);

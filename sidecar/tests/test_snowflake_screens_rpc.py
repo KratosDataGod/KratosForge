@@ -138,6 +138,16 @@ def test_history_after_the_confirm_runs_on_the_connections_warehouse() -> None:
     assert run["warehouse"] == "DEV_WH" and "QUERY_HISTORY_BY_USER" in run["statement"]
 
 
+@pytest.mark.parametrize(("remembered", "by"), [(False, "this PC's user"), (True, "this PC's user (remembered choice)")])
+def test_the_audit_line_says_when_the_confirm_was_a_remembered_choice(monkeypatch: pytest.MonkeyPatch, remembered: bool, by: str) -> None:
+    # A ticked "Don't ask again" skips the dialog, so the authorization mustn't read like a fresh click.
+    from fabric_desktop.engines import snowflake_history
+    seen: list[Any] = []
+    monkeypatch.setattr(snowflake_history, "query_history", lambda conn, authorization, **kw: seen.append(authorization) or {"queries": []})
+    out = Svc(objects_fake()).snowflake_history("profile:team:analytics", confirmed=True, remembered=remembered)
+    assert out["ok"] and [(a.reason, a.by) for a in seen] == [("confirmed", by)]
+
+
 def test_a_never_policy_refuses_before_anything_is_sent() -> None:
     fake = objects_fake()
     out = Svc(fake, policy={"remote_compute": "never"}).snowflake_history("profile:team:analytics", confirmed=True)

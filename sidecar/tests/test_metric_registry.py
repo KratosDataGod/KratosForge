@@ -246,3 +246,96 @@ def test_evidence_names_the_side_with_no_expression(missing):
                                     "b": _avg_model([missing])})
     (conflict,) = metric_registry.conflicts(rows)["conflicts"]
     assert conflict["evidence"][0]["changes"] == ["b (orders) has no expression; a (orders) has one"]
+
+
+# ---- mutation review (OSSIE-008a): each test below fails on one surviving mutant
+
+def test_long_free_text_is_cut_to_the_bound() -> None:
+    label = "source-" + "x" * 200
+    other = _set(_bim(), "total amount", "SUM('orders'[order_id])")
+    report = mr.conflicts(mr.metrics({label: _bim(), "b": other}))
+    (c,) = report["conflicts"]
+    shown = c["sources"][0]
+    assert shown.startswith("source-xxx") and shown.endswith(" characters)")
+    assert len(shown) <= mr.MAX_TEXT + 30 and label not in json.dumps(report)
+
+
+def test_metrics_with_no_expression_are_never_possible_duplicates() -> None:
+    model = _avg_model([{"name": "first"}, {"name": "second", "expression": ""}])
+    rows = mr.metrics({"a": model})
+    assert [r["basis"] for r in rows] == [mr.NO_EXPRESSION, mr.NO_EXPRESSION]
+    assert rows[0]["key"] == rows[1]["key"]
+    assert mr.conflicts(rows)["possible_duplicates"] == []
+
+
+def test_a_tmdl_folder_named_by_kind_is_read_as_files() -> None:
+    files = oc.load(oc.entry("tmdl/rich.SemanticModel"))
+    rows = mr.metrics({"t": files}, kinds={"t": "tmdl"})
+    assert {r["kind"] for r in rows} == {"tmdl"} and "total amount" in {r["name"] for r in rows}
+    # TMDL text isn't one file: the reader says so, never a YAML error from parsing it first
+    with pytest.raises(ValueError, match="TMDL is a folder of files"):
+        mr.metrics({"t": "table orders\n\tmeasure 'x' = SUM('orders'[amount])\n"}, kinds={"t": "tmdl"})
+
+
+def test_a_semantic_view_named_by_kind_is_read_as_a_view() -> None:
+    text = (oc.CORPUS / "view" / "sales_view.yaml").read_text(encoding="utf-8")
+    rows = mr.metrics({"v": text}, kinds={"v": "semantic_view"})
+    assert {r["kind"] for r in rows} == {"semantic_view"}
+    assert {r["name"] for r in rows} == {"total amount", "order rows"}
+    files = mr.metrics({"v": {"definition.yaml": text}}, kinds={"v": "semantic_view"})
+    assert [r["key"] for r in files] == [r["key"] for r in rows]
+
+
+def test_a_native_ossie_text_keeps_its_metric_description() -> None:
+    v03 = (oc.CORPUS / "versions" / "v03_star.yaml").read_text(encoding="utf-8")
+    v03 = v03.replace("- name: total amount\n", "- name: total amount\n  description: All order amounts\n", 1)
+    (row,) = [r for r in mr.metrics({"v": v03}, kinds={"v": "ossie"}) if r["name"] == "total amount"]
+    assert row["has_description"] is True
+
+
+def test_a_dynamic_format_string_is_named_not_quoted() -> None:
+    model = _avg_model([{"name": "m", "expression": "SUM('orders'[amount])", "formatString": "0.00",
+                         "formatStringDefinition": {"expression": "\"#,0.\" & REPT(\"0\", 2)"}},
+                        {"name": "n", "expression": "SUM('orders'[amount])", "formatString": "0.0"}])
+    rows = {r["name"]: r for r in mr.metrics({"a": model})}
+    assert rows["m"]["format_string"] == "dynamic" and rows["n"]["format_string"] == "0.0"
+
+
+def test_has_description_is_true_only_with_one() -> None:
+    model = _avg_model([{"name": "with", "expression": "SUM('orders'[amount])", "description": "Revenue"},
+                        {"name": "blank", "expression": "COUNTROWS('orders')", "description": "   "},
+                        {"name": "without", "expression": "MAX('orders'[amount])"}])
+    rows = {r["name"]: r["has_description"] for r in mr.metrics({"a": model})}
+    assert rows == {"with": True, "blank": False, "without": False}
+
+
+def test_a_definition_the_reader_marks_unsupported_is_refused_by_source() -> None:
+    import yaml
+
+    doc = yaml.safe_load((oc.CORPUS / "versions" / "snowflake_011.yaml").read_text(encoding="utf-8"))
+    doc["semantic_model"].append(copy.deepcopy(doc["semantic_model"][0]))
+    with pytest.raises(ValueError, match=r"^Source 'two models': .*holds 2 models"):
+        mr.metrics({"two models": doc})
+
+
+def test_a_group_speaks_through_the_row_l2_read_even_when_it_isnt_first() -> None:
+    # In each group the first source can't resolve [helper] (text only); the row after it reads it (L2), so the
+    # evidence is L2's change line between those, never "text only"
+    helper = "SUM('orders'[amount])"
+    first, second = "DIVIDE([helper], SUM('orders'[amount]))", "DIVIDE([helper], SUM('orders'[order_id]))"
+    rows = mr.metrics({"b": _set(_bim(), "m", first), "a": _set(_set(_bim(), "helper", helper), "m", first),
+                       "d": _set(_bim(), "m", second), "c": _set(_set(_bim(), "helper", helper), "m", second)})
+    (c,) = [x for x in mr.conflicts(rows)["conflicts"] if x["name"] == "m"]
+    assert c["agree"] == [["b (orders)", "a (orders)"], ["d (orders)", "c (orders)"]]
+    (ev,) = c["evidence"]
+    assert ev["between"] == ["a (orders)", "c (orders)"]
+    assert ev["changes"] == ["divisor: column orders[amount] in a (orders), orders[order_id] in c (orders)"]
+
+
+def test_a_leading_equals_sign_folds_away() -> None:
+    assert mr._folded("=CALCULATE(SUM('orders'[amount]))") == mr._folded("CALCULATE(SUM('orders'[amount]))")
+    rows = mr.metrics({"a": _set(_bim(), "m", "=CALCULATE(SUM('orders'[amount]))"),
+                       "b": _set(_bim(), "m", "CALCULATE(SUM('orders'[amount]))")})
+    m = [r for r in rows if r["name"] == "m"]
+    assert {r["basis"] for r in m} == {mr.TEXT_ONLY} and m[0]["key"] == m[1]["key"]
+    assert [x for x in mr.conflicts(rows)["conflicts"] if x["name"] == "m"] == []

@@ -117,13 +117,14 @@ def _row(label: str, side: sp._Side, entry: dict[str, Any], raw: dict[str, Any],
     name = entry["key"][1]
     dialects = list(((entry.get("expr") or {}).get("dialects") or {}))
     p = sp._side_form(side, entry, names)
-    text = p["text"]
+    # TMSL gives a measure with no expression an empty DAX text: that is no expression, as Ossie's blank is
+    text = p["text"] if isinstance(p["text"], str) and p["text"].strip() else None
     if p["form"] is not None:
         basis, normal, reason = L2, mo._canon(p["form"]), ""
     elif text is not None:
         basis, normal, reason = TEXT_ONLY, _folded(text), _cut(p["reason"])
     else:
-        basis, normal, reason = NO_EXPRESSION, "", _cut(p["reason"])
+        basis, normal, reason = NO_EXPRESSION, "", _cut(p["reason"] or "no expression")
     return {"source": label, "kind": side.kind, "table": table, "name": name,
             "key": _key(basis, p["dialect"] if basis == TEXT_ONLY else None, normal), "basis": basis,
             "l2_form": None if p["form"] is None else _cut(sp._form_text(_alternate_withheld(p["form"]))),

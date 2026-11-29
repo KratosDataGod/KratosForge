@@ -1203,6 +1203,7 @@ class Kernel:
                 raise KeyboardInterrupt
             writes = self._write_queue()
             try:
+                tracer = sys.gettrace()  # put back after the cell: a coverage or profiling tool's, say
                 if run.debugger is not None:
                     sys.settrace(run.debugger.trace)
                 try:
@@ -1211,7 +1212,7 @@ class Kernel:
                         run.add({"type": "text", "text": _DEBUG_LOST})
                 finally:
                     if run.debugger is not None:
-                        sys.settrace(None)
+                        sys.settrace(tracer)
                 self._flush_figures(run)
             except NotebookExit as done:
                 status = "ok"
@@ -1424,7 +1425,11 @@ class Kernel:
     def _capture(self, args: str, code: str, namespace: dict[str, Any], run: _Run | None, debugger: Any = None) -> str:
         """``%%capture [name]``: the cell's output is kept instead of shown; ``name.show()`` shows it.
         An error still shows, so a failing cell isn't silent."""
-        captured = _Run(0)
+        # The cell's own run under another target: its count, debugger and thread, so breakpoint() in
+        # it pauses or carries on with the note as in any cell (count 0 is a watch's run).
+        captured = _Run(run.count if run is not None else 0)
+        if run is not None:
+            captured.debugger, captured.thread = run.debugger, run.thread
         out, err = _routers()
         ident = threading.get_ident()
         before = out.targets.get(ident), err.targets.get(ident), getattr(self._local, "run", None)
@@ -1452,10 +1457,8 @@ class Kernel:
         SQL database. That engine is in Fabric, so here the cell is checked against its rules
         (sqlcompat, nothing sent anywhere) and stops, as a Scala cell does."""
         from . import sqlcompat
-        typed = re.search(r"-type\s+(\w+)", cell.args)
-        kind = (typed[1] if typed else "Warehouse").lower()
-        target = {"warehouse": "warehouse", "lakehouse": "endpoint", "sqlanalyticsendpoint": "endpoint",
-                  "sqldatabase": "sqldb", "sqldb": "sqldb"}.get(kind, "warehouse")
+        from .code_format import tsql_dialect
+        target = tsql_dialect(cell.args)
         report = sqlcompat.analyze(cell.body, target)
         found = [f"- line {d['line']}: {d['title']}. {d.get('action') or ''}".rstrip()
                  for d in report["diagnostics"] if d["severity"] in ("error", "warning")]
@@ -1820,9 +1823,10 @@ class Kernel:
             proof.restore()
 
     def finish_proof(self, modules: list[str]) -> dict[str, Any]:
-        if self._proof is None:
+        proof: ProofRuntime | None = getattr(self, "_proof", None)  # unset until a proof is first bound
+        if proof is None:
             raise RuntimeError("No proof is running in this session.")
-        log = self._proof.finish(modules)
+        log = proof.finish(modules)
         self._proof = None
         return log
 
@@ -2741,7 +2745,7 @@ COMPUTE = ("default", "local", "fabric")
 
 def _cell_metadata(meta: dict[str, Any]) -> dict[str, Any]:
     """A cell's settings as Jupyter and Fabric store them: the parameters tag, hidden input or
-    output, and frozen (can't be edited or run); a collapsed heading section as JupyterLab stores it,
+    output, and frozen (can't be edited or run); a collapsed heading section and scrolled output as JupyterLab stores them,
     and a cell title where Databricks keeps it, so both read them back. KratosForge's own settings
     (a chart, the Fabric step, breakpoints, a slide start) go under fabric_desktop."""
     md: dict[str, Any] = {}
@@ -2755,6 +2759,8 @@ def _cell_metadata(meta: dict[str, Any]) -> dict[str, Any]:
         md.update(editable=False, deletable=False, run_control={"frozen": True})
     if meta.get("heading_collapsed"):
         md[_HEADING_COLLAPSED] = True
+    if meta.get("scrolled"):  # Scroll output, where JupyterLab keeps it
+        md["scrolled"] = True
     title = meta.get("title")
     if isinstance(title, str) and title.strip():
         md[_DATABRICKS_CELL] = {"title": title.strip()[:200]}
@@ -2824,6 +2830,8 @@ def _cell_meta(md: Any) -> dict[str, Any]:
         meta["frozen"] = True
     if md.get(_HEADING_COLLAPSED) is True:
         meta["heading_collapsed"] = True
+    if md.get("scrolled") is True:  # JupyterLab's false and "auto" stay in the file as they are
+        meta["scrolled"] = True
     title = (md.get(_DATABRICKS_CELL) or {}).get("title") if isinstance(md.get(_DATABRICKS_CELL), dict) else None
     if isinstance(title, str) and title.strip():
         meta["title"] = title.strip()
@@ -2903,6 +2911,8 @@ def _merge_cell_metadata(ours: dict[str, Any], before: dict[str, Any]) -> dict[s
             del keep[k]
     if keep.get(_HEADING_COLLAPSED) is True:
         del keep[_HEADING_COLLAPSED]
+    if keep.get("scrolled") is True:
+        del keep["scrolled"]
     owned = {_DATABRICKS_CELL: ("title",), "jupyter": ("source_hidden", "outputs_hidden"), "run_control": ("frozen",)}
     for key, names in owned.items():
         if isinstance(keep.get(key), dict) and keep[key]:
@@ -3247,18 +3257,20 @@ class NotebookStore:
                    "file has been left as it is. Fix it in a text editor, or put back an earlier copy.")
         try:
             nb = json.loads(self.path(name).read_text(encoding="utf-8"))
+        except UnicodeEncodeError as exc:  # the name can't be a file name here (a lone surrogate on Linux): the
+            raise ValueError(damaged) from exc  # argument, not the file, so a plain ValueError (invalid_input), as before
         except (ValueError, RecursionError) as exc:  # cut off by a power cut, NUL bytes, Git conflict markers
-            raise ValueError(damaged) from exc
+            raise jsonfile.damaged(damaged) from exc
         problem = ipynb_cell_problem(nb["cells"]) if isinstance(nb, dict) and isinstance(nb.get("cells"), list) else None
         if problem:
-            raise ValueError(f"{self.path(name).name} can't be opened, because {problem}. The file has been left as it "
-                             "is. Fix that cell in a text editor or Jupyter, then open it again.")
+            raise jsonfile.damaged(f"{self.path(name).name} can't be opened, because {problem}. The file has been left as it "
+                                        "is. Fix that cell in a text editor or Jupyter, then open it again.")
         try:
             loaded = _loaded_notebook(nb)
             stamp = disk_stamp(nb)
         except (ValueError, TypeError, AttributeError, RecursionError) as exc:
             # JSON that isn't a notebook (a list, a lakehouse that is text): left as it is
-            raise ValueError(damaged) from exc
+            raise jsonfile.damaged(damaged) from exc
         return {"name": name, **loaded, "disk_stamp": stamp}
 
     def save(self, name: str, cells: builtins.list[dict[str, Any]], lakehouse: dict[str, Any] | None = None,

@@ -330,7 +330,8 @@ function showMenu(anchor, items) {
   const overflow = menu.getBoundingClientRect().right - (window.innerWidth - 8);
   if (overflow > 0) menu.style.left = `${Math.max(8, rect.left - overflow)}px`;
   // A long menu near the bottom (a cell's ... menu low on the page): open it above its button when it
-  // fits there, otherwise keep it on screen and let it scroll, so every item can be reached.
+  // fits there. Otherwise keep it on screen, which can put it over its button, and let it scroll when
+  // it is taller than the window, so every item can be reached.
   const height = menu.getBoundingClientRect().height;
   if (rect.bottom + 4 + height > window.innerHeight - 8) {
     if (rect.top - 4 - height >= 8) menu.style.top = `${rect.top - 4 - height}px`;

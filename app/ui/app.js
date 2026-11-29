@@ -329,6 +329,17 @@ function showMenu(anchor, items) {
   // A button near the right edge (Publish options): keep the menu on screen.
   const overflow = menu.getBoundingClientRect().right - (window.innerWidth - 8);
   if (overflow > 0) menu.style.left = `${Math.max(8, rect.left - overflow)}px`;
+  // A long menu near the bottom (a cell's ... menu low on the page): open it above its button when it
+  // fits there, otherwise keep it on screen and let it scroll, so every item can be reached.
+  const height = menu.getBoundingClientRect().height;
+  if (rect.bottom + 4 + height > window.innerHeight - 8) {
+    if (rect.top - 4 - height >= 8) menu.style.top = `${rect.top - 4 - height}px`;
+    else {
+      menu.style.top = `${Math.max(8, window.innerHeight - 8 - height)}px`;
+      menu.style.maxHeight = `${window.innerHeight - 16}px`;
+      menu.style.overflowY = "auto";
+    }
+  }
   menu.querySelector("[role=menuitem], [role=menuitemcheckbox]")?.focus();
   setTimeout(() => document.addEventListener("mousedown", closeMenuOutside), 0);
 }

@@ -209,6 +209,15 @@ def test_the_delta_table_merge_builder(lake):
                     ".whenMatchedUpdate(set={'amount': 'sales.amount * 3'}).execute()")
     assert out["status"] == "ok", text
     assert rows(lake)[0]["amount"] == 30.0
+    # A struct's field, qualified or not, is a column, not a name the merge doesn't know: the merge names
+    # what it can't do with it (a struct field), not an unknown qualifier.
+    out, text = run("from delta.tables import DeltaTable\nfrom pyspark.sql import functions as F\n"
+                    "src = spark.createDataFrame([(1, 4.0)], ['id', 'amount'])"
+                    ".select(F.struct('id', 'amount').alias('info'))\n"
+                    "DeltaTable.forName(spark, 'sales').alias('t').merge(src.alias('s'), 't.id = s.info.id')"
+                    ".whenMatchedUpdate(set={'amount': 'info.amount'}).execute()")
+    assert out["status"] == "error" and "DELTA_MERGE_UNRESOLVED_EXPRESSION" not in text, text
+    assert "There is no column id in info" in text, text
     out, text = run("from delta.tables import DeltaTable\nDeltaTable.forName(spark, 'sales').merge(spark.table('sales'), "
                     "'sales.id = source.id').execute()")
     assert out["status"] == "error" and "no whenMatched or whenNotMatched clause" in text

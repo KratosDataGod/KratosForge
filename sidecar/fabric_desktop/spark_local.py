@@ -514,6 +514,9 @@ class LakehouseWriter:
     def orc(self, path: str, mode: str | None = None, partitionBy: Any = None, **options: Any) -> None:  # noqa: N803
         self.save(path, format="orc", mode=mode, partitionBy=partitionBy, **options)
 
+    def jdbc(self, url: str, table: str, mode: str | None = None, properties: Any = None) -> None:  # noqa: ARG002
+        jdbc(url, table)
+
 
 def _replace_where(condition: str, name: str) -> str:
     """replaceWhere's condition as the predicate delta-rs replaces by (spark_replace_where.predicate)."""
@@ -645,6 +648,7 @@ CHECKED_REFUSALS = {
     "_catalog_call_in_fabric": ("spark.catalog.currentDatabase, refused only with no lakehouse or one with schemas, "
                                 "which the check doesn't know, so it isn't flagged"),
     "save": "an ORC file write, df.write.orc or format(\"orc\") (REFUSED_CODE)",
+    "jdbc": "read.jdbc or write.jdbc (REFUSED_CODE)",
     "_refusal": ("a CSV, JSON or Parquet read option this PC doesn't take, a non-UTF-8 encoding, a CSV mode "
                  "without a schema, a JSON mode it has no match for, or a Parquet rebase mode other than CORRECTED "
                  "(read_option_refusal)"),
@@ -659,6 +663,14 @@ REFUSED_CODE: list[tuple[re.Pattern[str], str]] = [
      "writes an ORC file, which this PC's Spark refuses (write Parquet, or run the cell in Fabric)"),
     (re.compile(r"\binput_file_name\s*\("),
      "calls input_file_name(), which this PC's Spark refuses: it doesn't track the file each row came from"),
+    (re.compile(r"\.(?:read|write)\b[^\n]*?\.jdbc\("),
+     "reads or writes a database over JDBC, which this PC's Spark refuses because it has no Java database drivers"),
+    # Refused by name in spark_stream.py and spark_df_more.py.
+    # withWatermark on a batch DataFrame runs (Spark drops it); a stream's is refused when it runs.
+    (re.compile(r"\.dropDuplicatesWithinWatermark\s*\(|\breadStream\b[^\n]*?\.withWatermark\s*\("),
+     "sets an event-time watermark, which this PC's Spark refuses because its streams keep no state between batches"),
+    (re.compile(r"\.(?:pandas_api|to_pandas_on_spark|to_koalas)\s*\("),
+     "makes a pandas-on-Spark DataFrame, which this PC's Spark refuses (use toPandas())"),
     (re.compile(r"\.applyInPandasWithState\s*\("),
      "calls applyInPandasWithState, which this PC's Spark refuses: state across a stream's micro-batches runs in Fabric"),
 ]
@@ -1053,6 +1065,12 @@ def read_option_refusal(fmt: str, options: list[tuple[str, Any]], has_schema: bo
     return None
 
 
+def jdbc(*_a: Any, **_kw: Any) -> NoReturn:
+    """``read.jdbc`` and ``write.jdbc``: refused by name."""
+    raise NotImplementedError("JDBC runs in Fabric, because this PC's Spark has no Java database drivers. Read or write "
+                              "the database table in Fabric, or copy it into the lakehouse.")
+
+
 def _volume_path(path: Any, write: bool = False) -> Any:
     """The file or folder on this PC that a /Volumes path names (a Unity Catalog volume here, databricks_volumes),
     or None for any other path. A read of a folder holding a link is refused (what it points at may be outside the
@@ -1103,8 +1121,11 @@ class LakehouseReader:
         """Applied after reading: CSV columns take the schema's names and types by position, other
         formats by name (a missing column is null). A value that doesn't fit is null, as in Spark's
         default PERMISSIVE mode."""
-        if isinstance(schema, str) or not hasattr(schema, "fields"):
-            raise NotImplementedError("On this PC, give read.schema() a StructType. A DDL string isn't supported.")
+        if isinstance(schema, str):
+            schema = ddl_schema(schema)  # "id INT, name STRING", as Spark takes it
+        if not hasattr(schema, "fields"):
+            raise NotImplementedError("On this PC, give read.schema() a StructType or a DDL string such as "
+                                      "'id INT, name STRING'.")
         self._schema = schema
         return self
 
@@ -1173,9 +1194,17 @@ class LakehouseReader:
             dirs[:] = sorted(d for d in dirs if not d.startswith(("_", ".")))
             found += [os.path.join(root, f) for f in sorted(files) if not f.startswith(("_", "."))]
         if not found:
-            raise ValueError(f"[UNABLE_TO_INFER_SCHEMA] {path} is a folder with no data files, so there's no "
+            raise _NoDataFiles(f"[UNABLE_TO_INFER_SCHEMA] {path} is a folder with no data files, so there's no "
                              "schema to read. Write data there first, or give a file.")
         return found
+
+    def _empty(self, exc: "_NoDataFiles") -> DataFrame:
+        """A folder with no data files read with a schema: no rows, with the schema's columns, as in Spark.
+        Without a schema there is nothing to infer, so the error stands."""
+        schema = getattr(self, "_schema", None)
+        if schema is None:
+            raise exc
+        return self._session.createDataFrame([], schema)
 
     def _hive(self, files: str | list[str]) -> dict[str, Any]:
         """Partition columns from the name=value folders below the folder read, as Spark reads a
@@ -1252,7 +1281,10 @@ class LakehouseReader:
                 extra[arg] = str(given[name])
         mode = str(given.get("mode", "PERMISSIVE")).upper()
         header = _true(given.get("header", False))
-        files = self._local(path)
+        try:
+            files = self._local(path)
+        except _NoDataFiles as exc:
+            return self._empty(exc)
         rel = self._session.conn.read_csv(files, header=header, **extra, **self._hive(files))  # type: ignore[arg-type]  # a list of files too
         if not header:  # Spark names a file's columns _c0, _c1... (DuckDB: column0, column1...)
             rel = rel.project(", ".join(f'"{c.replace(chr(34), chr(34) * 2)}" AS "_c{i}"' for i, c in enumerate(rel.columns)))
@@ -1275,7 +1307,12 @@ class LakehouseReader:
             raise ValueError("Give parquet a path: a Tables/ or Files/ path, or a file or folder on this PC.")
         files: list[str] = []
         for p in paths:
-            local = self._local(p)
+            try:
+                local = self._local(p)
+            except _NoDataFiles as exc:
+                if len(paths) == 1:
+                    return self._empty(exc)
+                raise
             files += local if isinstance(local, list) else [local]
         rel = self._session.conn.read_parquet(files if len(files) > 1 else files[0],
                                               union_by_name=_true(given.get("mergeschema", False)),
@@ -1294,9 +1331,15 @@ class LakehouseReader:
             # A malformed line is a row of nulls, as in Spark (which also has no _corrupt_record column
             # unless the schema asks for one, and this PC refuses that option).
             extra.update(format="newline_delimited", ignore_errors=True)
-        files = self._local(path)
+        try:
+            files = self._local(path)
+        except _NoDataFiles as exc:
+            return self._empty(exc)
         rel = self._session.conn.read_json(files, **extra, **self._hive(files))  # type: ignore[arg-type]  # a list of files too
         return self._apply(DataFrame(rel, self._session), False)
+
+    def jdbc(self, url: str, table: str, *_a: Any, **_kw: Any) -> DataFrame:
+        jdbc(url, table)
 
     def text(self, path: str, **_opts: Any) -> DataFrame:
         """Each line as a row of one string column, value (or the one string field read.schema() names,
@@ -1310,8 +1353,12 @@ class LakehouseReader:
                                  "\"value\", StringType())]).")
             name = fields[0].name
         conn = self._session.conn
+        try:
+            local = self._local(path)
+        except _NoDataFiles as exc:
+            return self._empty(exc)
         rel = conn.sql("SELECT line AS \"" + name.replace('"', '""') + "\" FROM read_csv(?, columns={'line': 'VARCHAR'}, "
-                       "header=false, delim=chr(1), quote='', escape='')", params=[self._local(path)])
+                       "header=false, delim=chr(1), quote='', escape='')", params=[local])
         return DataFrame(rel, self._session)
 
 
@@ -1736,6 +1783,15 @@ class LocalSparkSession(SparkSession):
         inferred = schema is None or (isinstance(schema, (list, tuple)) and all(isinstance(n, str) for n in schema))
         return self._ints_as_long(df) if inferred and isinstance(data, (list, tuple)) else df
 
+    def _createDataFrameFromPandas(self, data: Any, types: Any, names: Any) -> DataFrame:  # noqa: N802
+        """DuckDB 1.x casts a pandas frame's columns to the schema's types as ``name::TYPE as name``
+        with the names unquoted, so a column called left, order or select is a ParserException there,
+        where Spark takes any name. The frame's columns are given plain positional names for that cast;
+        the schema's names come back after it, quoted."""
+        if types and names and len(data.columns) == len(names):
+            data = data.set_axis([f"_fd_col{i}" for i in range(len(data.columns))], axis=1)
+        return super()._createDataFrameFromPandas(data, types, names)
+
     def _ints_as_long(self, df: DataFrame) -> DataFrame:
         """Spark infers every Python int as bigint (LongType); DuckDB 1.x makes an int that fits INTEGER,
         so a column of them (or of lists of them) says int where Spark says bigint. DuckDB 2.0 says bigint."""
@@ -1930,6 +1986,10 @@ def _ddl_type(text: str) -> Any:
 
 _NOT_NULL = re.compile(r"\s+NOT\s+NULL\s*$", re.I)
 _COMMENT = re.compile(r"\s+COMMENT\s+(?:'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\")\s*$", re.I | re.S)
+
+
+class _NoDataFiles(ValueError):
+    """A folder read has no data files: Spark gives no rows when a schema is given, and an error otherwise."""
 
 
 def ddl_schema(text: str) -> Any:

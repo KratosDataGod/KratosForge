@@ -1424,7 +1424,11 @@ class Kernel:
     def _capture(self, args: str, code: str, namespace: dict[str, Any], run: _Run | None, debugger: Any = None) -> str:
         """``%%capture [name]``: the cell's output is kept instead of shown; ``name.show()`` shows it.
         An error still shows, so a failing cell isn't silent."""
-        captured = _Run(0)
+        # The cell's own run under another target: its count, debugger and thread, so breakpoint() in
+        # it pauses or carries on with the note as in any cell (count 0 is a watch's run).
+        captured = _Run(run.count if run is not None else 0)
+        if run is not None:
+            captured.debugger, captured.thread = run.debugger, run.thread
         out, err = _routers()
         ident = threading.get_ident()
         before = out.targets.get(ident), err.targets.get(ident), getattr(self._local, "run", None)
@@ -1820,9 +1824,10 @@ class Kernel:
             proof.restore()
 
     def finish_proof(self, modules: list[str]) -> dict[str, Any]:
-        if self._proof is None:
+        proof: ProofRuntime | None = getattr(self, "_proof", None)  # unset until a proof is first bound
+        if proof is None:
             raise RuntimeError("No proof is running in this session.")
-        log = self._proof.finish(modules)
+        log = proof.finish(modules)
         self._proof = None
         return log
 
@@ -2741,7 +2746,7 @@ COMPUTE = ("default", "local", "fabric")
 
 def _cell_metadata(meta: dict[str, Any]) -> dict[str, Any]:
     """A cell's settings as Jupyter and Fabric store them: the parameters tag, hidden input or
-    output, and frozen (can't be edited or run); a collapsed heading section as JupyterLab stores it,
+    output, and frozen (can't be edited or run); a collapsed heading section and scrolled output as JupyterLab stores them,
     and a cell title where Databricks keeps it, so both read them back. KratosForge's own settings
     (a chart, the Fabric step, breakpoints, a slide start) go under fabric_desktop."""
     md: dict[str, Any] = {}
@@ -2755,6 +2760,8 @@ def _cell_metadata(meta: dict[str, Any]) -> dict[str, Any]:
         md.update(editable=False, deletable=False, run_control={"frozen": True})
     if meta.get("heading_collapsed"):
         md[_HEADING_COLLAPSED] = True
+    if meta.get("scrolled"):  # Scroll output, where JupyterLab keeps it
+        md["scrolled"] = True
     title = meta.get("title")
     if isinstance(title, str) and title.strip():
         md[_DATABRICKS_CELL] = {"title": title.strip()[:200]}
@@ -2824,6 +2831,8 @@ def _cell_meta(md: Any) -> dict[str, Any]:
         meta["frozen"] = True
     if md.get(_HEADING_COLLAPSED) is True:
         meta["heading_collapsed"] = True
+    if md.get("scrolled") is True:  # JupyterLab's false and "auto" stay in the file as they are
+        meta["scrolled"] = True
     title = (md.get(_DATABRICKS_CELL) or {}).get("title") if isinstance(md.get(_DATABRICKS_CELL), dict) else None
     if isinstance(title, str) and title.strip():
         meta["title"] = title.strip()
@@ -2903,6 +2912,8 @@ def _merge_cell_metadata(ours: dict[str, Any], before: dict[str, Any]) -> dict[s
             del keep[k]
     if keep.get(_HEADING_COLLAPSED) is True:
         del keep[_HEADING_COLLAPSED]
+    if keep.get("scrolled") is True:
+        del keep["scrolled"]
     owned = {_DATABRICKS_CELL: ("title",), "jupyter": ("source_hidden", "outputs_hidden"), "run_control": ("frozen",)}
     for key, names in owned.items():
         if isinstance(keep.get(key), dict) and keep[key]:
@@ -3136,7 +3147,8 @@ def other_cell_type_note(cell_type: Any) -> str:
 def from_ipynb(nb: dict[str, Any]) -> dict[str, Any]:
     cells = []
     for c in nb.get("cells", []):
-        source = c.get("source", "")
+        source = c.get("source")
+        source = "" if source is None else source
         cell = {"type": "markdown" if c.get("cell_type") == "markdown" else "code",
                 "source": "".join(source) if isinstance(source, list) else source}
         if isinstance(c.get("id"), str):
@@ -3196,6 +3208,20 @@ def _write_atomic(path: Path, text: str) -> None:
         tmp.unlink(missing_ok=True)
 
 
+def _loaded_notebook(nb: Any) -> dict[str, Any]:
+    """from_ipynb of a parsed .ipynb, refused (TypeError) when the file is JSON but not a notebook the
+    rest of the app can read: every cell's source is text, the lakehouse and workspace are objects."""
+    if not isinstance(nb, dict):
+        raise TypeError(f"it holds {type(nb).__name__}, not one JSON object")
+    loaded = from_ipynb(nb)
+    if not all(isinstance(c["source"], str) for c in loaded["cells"]):
+        raise TypeError("a cell's source isn't text")
+    for key in ("lakehouse", "workspace"):
+        if loaded[key] is not None and not isinstance(loaded[key], dict):
+            raise TypeError(f"its {key} isn't an object")
+    return loaded
+
+
 def disk_stamp(nb: dict[str, Any]) -> str:
     """A short hash of a saved notebook's cells (type, source, and the cell settings the app reads,
     such as a parameters tag), so a save can tell whether the file was changed since the app read it,
@@ -3228,17 +3254,25 @@ class NotebookStore:
         return [{"name": name, "modified": p.stat().st_mtime} for name, p in files]
 
     def load(self, name: str) -> dict[str, Any]:
+        damaged = (f"{self.path(name).name} is damaged or isn't a notebook any more, so it can't be opened. The "
+                   "file has been left as it is. Fix it in a text editor, or put back an earlier copy.")
         try:
             nb = json.loads(self.path(name).read_text(encoding="utf-8"))
-        except ValueError as exc:  # cut off by a power cut, NUL bytes, or Git conflict markers: left as it is
-            raise ValueError(f"{self.path(name).name} is damaged or isn't a notebook any more, so it can't be "
-                             "opened. The file has been left as it is. Fix it in a text editor, or put back an "
-                             "earlier copy.") from exc
+        except UnicodeEncodeError as exc:  # the name can't be a file name here (a lone surrogate on Linux): the
+            raise ValueError(damaged) from exc  # argument, not the file, so a plain ValueError (invalid_input), as before
+        except (ValueError, RecursionError) as exc:  # cut off by a power cut, NUL bytes, Git conflict markers
+            raise jsonfile.damaged(damaged) from exc
         problem = ipynb_cell_problem(nb["cells"]) if isinstance(nb, dict) and isinstance(nb.get("cells"), list) else None
         if problem:
-            raise ValueError(f"{self.path(name).name} can't be opened, because {problem}. The file has been left as it "
-                             "is. Fix that cell in a text editor or Jupyter, then open it again.")
-        return {"name": name, **from_ipynb(nb), "disk_stamp": disk_stamp(nb)}
+            raise jsonfile.damaged(f"{self.path(name).name} can't be opened, because {problem}. The file has been left as it "
+                                        "is. Fix that cell in a text editor or Jupyter, then open it again.")
+        try:
+            loaded = _loaded_notebook(nb)
+            stamp = disk_stamp(nb)
+        except (ValueError, TypeError, AttributeError, RecursionError) as exc:
+            # JSON that isn't a notebook (a list, a lakehouse that is text): left as it is
+            raise jsonfile.damaged(damaged) from exc
+        return {"name": name, **loaded, "disk_stamp": stamp}
 
     def save(self, name: str, cells: builtins.list[dict[str, Any]], lakehouse: dict[str, Any] | None = None,
              compute: str | None = None, workspace: dict[str, Any] | None = None,

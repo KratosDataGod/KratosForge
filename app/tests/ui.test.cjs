@@ -6797,6 +6797,7 @@ const FABRIC_WRITES = {
   run_notebook_in_fabric: ["app.js", "fabricRun", "notebook.run", "meta.js"],
   run_notebook_fabric_step: ["fabricstep.js", "fabricStep", null],
   model_bpa_check: ["meta.js", "modelBpa", null],
+  model_bpa_share: ["meta.js", "modelBpa", null], // Share with your team on the Preview-only Best practices card
   cancel_fabric_run: ["activity.js", "cancelFabricRun", null],
   add_notebook_schedule: ["app.js", "schedules", null, "notebook.js"],
   delete_notebook_schedule: ["app.js", "schedules", null, "notebook.js"],

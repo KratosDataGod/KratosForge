@@ -16,7 +16,7 @@ The new tests run cells in a real `Kernel` in the test process, as test_notebook
 
 One bug was found:
 
-- `breakpoint()` in a `%%capture` cell calls the hook that was there before the kernel's (pdb, which waits for typed commands that never come), instead of carrying on with the note as any other cell does. `%%capture` makes its run with count 0, which is how the hook tells a watch after a cell. The test `test_breakpoint_in_a_capture_cell_carries_on` pins it as a strict xfail; the mutant that makes that run with count 1 makes it pass, so it is killed.
+- `breakpoint()` in a `%%capture` cell calls the hook that was there before the kernel's (pdb, which waits for typed commands that never come), instead of carrying on with the note as any other cell does. `%%capture` makes its run with count 0, which is how the hook tells a watch after a cell. #3400 has since fixed it on `main`, so the test `test_breakpoint_in_a_capture_cell_carries_on` is a plain test and passes. While the bug stood, it pinned it as a strict xfail, and the mutant that makes that run with count 1 made it pass, so the mutant was killed.
 
 ### What the survivors were, and the tests that now kill them
 

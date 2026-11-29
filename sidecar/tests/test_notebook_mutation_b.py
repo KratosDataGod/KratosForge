@@ -150,9 +150,6 @@ def test_breakpoint_pauses_a_cell_under_the_debugger():
     assert len(paused) == 1 and run.outputs == []
 
 
-@pytest.mark.xfail(strict=True, reason="bug: breakpoint() in a %%capture cell calls the hook that was there "
-                                       "before (pdb, which waits for input that never comes) instead of carrying on "
-                                       "with the note, because %%capture's run is made with count 0, the mark of a watch")
 def test_breakpoint_in_a_capture_cell_carries_on(k, monkeypatch):
     before = []
     monkeypatch.setattr(N._breakpoint_hook, "previous", lambda *a, **kw: before.append(1), raising=False)

@@ -47,7 +47,7 @@ KINDS = ("sql", "notebooks", "pipeline", "proof", "side_by_side", "fabric")
 MAX_NAME = 120
 MAX_MESSAGE = 300
 MAX_TOMBSTONES = 500
-_BATCH_FILE = re.compile(r"^([0-9a-f]{12})\.json$")
+_BATCH_FILE = re.compile(r"([0-9a-f]{12})\.json")
 
 SQL_STATES = {"queued": "queued", "running": "running", "cancelling": "cancelling", "completed": "succeeded",
               "failed": "failed", "timed_out": "failed", "cancelled": "cancelled"}
@@ -150,7 +150,7 @@ def notebook_batches(service: Any, now: float) -> list[dict[str, Any]]:
         return []
     rows = []
     for path in folder.iterdir():
-        match = _BATCH_FILE.match(path.name)
+        match = _BATCH_FILE.fullmatch(path.name)
         if not match:
             continue
         try:

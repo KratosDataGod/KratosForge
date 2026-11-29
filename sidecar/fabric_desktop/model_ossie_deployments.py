@@ -28,6 +28,8 @@ FILE = "model_deployments.jsonl"
 TRIM_BYTES = 2 * 1024 * 1024  # a record is well under 2 KB: thousands of imports before the file is trimmed
 KEEP_ROWS = 2_000
 MAX_MESSAGE = 200
+
+
 def _now() -> str:
     return dt.datetime.now(dt.timezone.utc).isoformat(timespec="milliseconds")
 

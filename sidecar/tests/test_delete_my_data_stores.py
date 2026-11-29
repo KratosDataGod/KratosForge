@@ -47,6 +47,7 @@ REMOVED: dict[str, tuple[str, ...]] = {
     "`model_deployments.jsonl`": ("model_deployments.jsonl",),
     "`receipts\\`": ("receipts/proof-1.json",),
     "`risk_acknowledgements.jsonl`": ("risk_acknowledgements.jsonl",),
+    "`organizations.json`": ("organizations.json",),
     "`workloads.sqlite`": ("workloads.sqlite",),
     "`platform_outbox.sqlite`, `alerts_outbox.sqlite`": ("platform_outbox.sqlite", "alerts_outbox.sqlite"),
     "`settings.json`": ("settings.json",),

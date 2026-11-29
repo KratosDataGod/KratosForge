@@ -3,10 +3,15 @@
 The state of development at the end of the last product management cycle. It's replaced each
 cycle, and the history is in Git. The counts come from `python docs/product/tools/product_data.py summary`.
 
-**Product check of 2026-11-28 23:42 UTC, main 42631cfc.** Covers the PRs merged from #135 to #3425.
+**Product check of 2026-11-29 11:42 UTC, main 26c78c04.** Covers the PRs merged from #135 to #3456.
 
 ## Summary
 
+- Morning check, 2026-11-29: 31 PRs merged after 42631cfc. 2 were product data (#3403) and the first mobile companion
+  story (MC-001, which has no backlog item yet), and the other 29 were linked. Home has one status strip and Getting
+  started folds away once you have a notebook (PB-102). Notebook cells gained multiple cursors and Scroll output
+  (PB-103). Windows hardening rounds 7 and 8 and a wider fuzz landed (PB-124). The KratosForge Environment gained its
+  export configuration engine (PB-139), and Academy gained the Readiness dashboard (PB-128). No item changed state.
 - Evening check, 2026-11-28: 11 PRs merged after be5ef815. 1 was a docs check of editor parity, and the other 10 were
   linked. The debugger change reverted on 11-27 is back with its fix (#3412, PB-103). A person's own settings can never
   loosen an organization's policy (WR-421, PB-124). Excellence findings show change templates as proposals, and trends

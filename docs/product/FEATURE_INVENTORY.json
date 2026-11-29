@@ -1,8 +1,8 @@
 {
   "schema_version": "1.0",
   "assessed": {
-    "commit": "42631cfc54fbc73cb1b4069d4f6233911bb084cf",
-    "date": "2026-11-28",
+    "commit": "26c78c04d8672438de788d0ff1aafc944e594769",
+    "date": "2026-11-29",
     "method": [
       "Read the source of sidecar/fabric_desktop, app/ui, app/src-tauri and .github/workflows",
       "Ran the sidecar test suite (pytest) on Linux, Python 3.13",
@@ -87,7 +87,8 @@
       "Product check 2026-11-27 11:42 at 3b42256479b2358a4b15369935ccc65ab7ec919e: 31 PRs merged after 7b43ff88; 1 was a product data, docs audit, operations or plan PR and the other 30 were linked by title; other rows were not re-read.",
       "Product check 2026-11-27 23:42 at f679a9cad2e8d1ff186b8e17705a829e8a8943c2: 21 PRs merged after 3b422564; 0 were product data, docs audit, operations or plan PRs and the other 21 were linked by title; other rows were not re-read.",
       "Product check 2026-11-28 11:42 at be5ef815c1e22924c34413cc13ea6c20b9a07a3a: 3 PRs merged after f679a9ca; 0 were product data, docs audit, operations or plan PRs and the other 3 were linked by title; other rows were not re-read.",
-      "Product check 2026-11-28 23:42 at 42631cfc54fbc73cb1b4069d4f6233911bb084cf: 11 PRs merged after be5ef815; 1 was a product data, docs audit, operations or plan PR and the other 10 were linked by title; other rows were not re-read."
+      "Product check 2026-11-28 23:42 at 42631cfc54fbc73cb1b4069d4f6233911bb084cf: 11 PRs merged after be5ef815; 1 was a product data, docs audit, operations or plan PR and the other 10 were linked by title; other rows were not re-read.",
+      "Product check 2026-11-29 11:42 at 26c78c04d8672438de788d0ff1aafc944e594769: 30 PRs merged after 42631cfc; 2 were product data, docs audit, operations or plan PRs and the other 28 were linked by title; other rows were not re-read."
     ],
     "test_run": "At b7b04cc: sidecar 656 passed, 2 skipped; UI 23 passed. At 9715e28: sidecar 1405 passed, 2 skipped (428 s); UI 51 passed; browser tests not run (Playwright not installed); Rust not run (build fails on Linux, and CI has no cargo test). At be3e45b: sidecar 3926 passed, 74 skipped (1,066 s, Linux, Python 3.13); UI 285 browser tests passed (Playwright, Chromium); ui.test.cjs passed At 524e6a3: CI run 2235 on main passed every job (engine pytest, ui.test.cjs, browser tests in headless Chromium, cargo test); here, ui.test.cjs passed 284 of 284 (Linux, Node 22). At bb084c6 (2026-10-26): CI on main runs the merged PRs' tests; not re-run here."
   },
@@ -356,7 +357,9 @@
         3380,
         3383,
         3405,
-        3406
+        3406,
+        3443,
+        3450
       ]
     },
     {
@@ -571,7 +574,8 @@
         2603,
         2684,
         2809,
-        2936
+        2936,
+        3420
       ]
     },
     {
@@ -2861,7 +2865,10 @@
         3395,
         3397,
         3400,
-        3412
+        3412,
+        3427,
+        3432,
+        3433
       ]
     },
     {
@@ -3498,7 +3505,11 @@
         3274,
         3304,
         3361,
-        3391
+        3391,
+        3431,
+        3445,
+        3446,
+        3453
       ],
       "workstream": "SQL development sprint",
       "next_action": "SQL editor rows are tracked by the warehouse program now (WH-08 Messages and Chart merged).",
@@ -5223,7 +5234,8 @@
         3137,
         3146,
         3169,
-        3214
+        3214,
+        3424
       ],
       "next_action": "Blocked only by a live tenant run (WR-502, 2026-11-09): setup, the UDF executing_user and T-SQL on a tenant (platform.md lists these unverified).",
       "backlog": [
@@ -6243,6 +6255,7 @@
         2593,
         2607,
         3303,
+        3410,
         3411
       ],
       "workstream": "Administration and FinOps sprint (FINOPS-001)",
@@ -6885,7 +6898,9 @@
         3087,
         3175,
         3235,
-        3342
+        3342,
+        3419,
+        3456
       ],
       "workstream": "Bring your own AI integration",
       "next_action": "Finish the client checklist on Windows with a Fabric sign-in for each named AI tool (PB-096); HD-006 and HD-014 harden approvals and workspace limits",
@@ -8760,7 +8775,11 @@
         3371,
         3377,
         3388,
-        3390
+        3390,
+        3422,
+        3423,
+        3429,
+        3430
       ],
       "workstream": "Fabric and Databricks unified development",
       "next_action": "Screens after a mockup; never install databricks-connect into the engine (ADR-004).",
@@ -9341,7 +9360,8 @@
         3302,
         3335,
         3355,
-        3360
+        3360,
+        3404
       ],
       "backlog": [
         "PB-119",

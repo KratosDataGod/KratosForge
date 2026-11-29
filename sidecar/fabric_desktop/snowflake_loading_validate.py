@@ -163,6 +163,7 @@ _URL = re.compile(r"(?i)((?:s3|s3gov|s3china|gcs|azure|s3compat)://)([^'\s]*)")
 _SEPARATORS = frozenset({"=", ">", "=>", ":="})
 # After the separator, what ends the option with no value to hide.
 _NO_VALUE = frozenset({TokenType.R_PAREN, TokenType.COMMA, TokenType.SEMICOLON})
+_NAME_CHAR = re.compile(r"[A-Za-z0-9_]")  # what continues a name past a secret's name, so it's another name
 MAX_SQL = 1_000_000  # characters of SQL one check reads
 MAX_SECRETS = 50  # secret names in one statement this check reads; past it, the statement isn't read
 
@@ -224,11 +225,10 @@ def _hide(text: str) -> tuple[str, list[str], set[str]]:
         word = tok.text.upper()
         if word not in SECRET_KEYS:
             # A name run into its value ("AWS_KEY_ID""key", or a dollar-quoted value right after it, is one name):
-            # hide it and the rest.
-            run_in = next((k for k in SECRET_KEYS if word.startswith(k)), None)
+            # hide it and the rest. A longer name (master_key_audit, aws_token_cache) is an ordinary name.
+            run_in = next((k for k in SECRET_KEYS if word.startswith(k) and not _NAME_CHAR.match(word, len(k))), None)
             if run_in is not None:
                 names.add(run_in)
-                values.append(text[tok.start:])
                 values.append(tok.text[len(run_in):])
                 spans.append((tok.start, len(text)))
                 break

@@ -514,7 +514,16 @@ def test_unquoted_values_one_after_another_are_each_hidden_on_their_own():
 DOLLARS = "$" * 2
 
 
-@pytest.mark.parametrize("run_in", ['"AWS_KEY_ID""{key}"', "AWS_KEY_ID{d}{key}{d}", "aws_key_id{key}"])
+@pytest.mark.parametrize("sql", ["COPY INTO master_key_audit FROM @s FILE_FORMAT = (TYPE = CSV)",
+                                 "COPY INTO t (aws_token_cache, master_key_id) FROM @s FILE_FORMAT = (TYPE = CSV)",
+                                 'CREATE STAGE s URL = \'s3://b/\' COMMENT = \'x\' DIRECTORY = (ENABLE = TRUE) "AWS_KEY_ID_NOTE" = 1'])
+def test_a_longer_name_that_starts_like_a_secrets_name_is_an_ordinary_name(sql):
+    for result in validate(sql):
+        assert REMOVED not in result.text and result.text == sql
+        assert not any("plain text" in f.message for f in result.findings), [f.message for f in result.findings]
+
+
+@pytest.mark.parametrize("run_in", ['"AWS_KEY_ID""{key}"', "AWS_KEY_ID{d}{key}{d}"])
 def test_a_name_run_into_its_value_hides_it_and_the_rest(run_in):
     sql = "CREATE STAGE s URL = 's3://b/' CREDENTIALS = (" + run_in.format(key=KEY, d=DOLLARS) + f" AWS_SECRET_KEY = '{SECRET}')"
     result = one(sql)

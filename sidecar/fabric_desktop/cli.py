@@ -713,7 +713,7 @@ def _parity_check_remote(args: argparse.Namespace) -> int:
         return 2
     try:
         approval = auth.from_policy(policy, profile, engine, target)
-    except auth.RemoteNotAuthorized as exc:
+    except (auth.RemoteNotAuthorized, ValueError) as exc:   # ValueError: an unknown remote_compute mode
         print(f"{exc} Nothing was sent.", file=sys.stderr)
         return 2
     if approval is None and args.approve:

@@ -102,7 +102,7 @@ def test_the_dataset_becomes_union_all_selects_on_snowflake():
 @pytest.mark.parametrize("kind, value, databricks, snowflake", [
     ("decimal(10,2)", Decimal("12.50"), "CAST(12.50 AS DECIMAL(10,2))", "CAST(12.50 AS NUMBER(10,2))"),
     ("hugeint", Decimal(10) ** 30, f"CAST({10 ** 30} AS DECIMAL(38,0))", f"CAST({10 ** 30} AS NUMBER(38,0))"),
-    ("string", "it's a\\b", "CAST('it''s a\\\\b' AS STRING)", "CAST('it''s a\\\\b' AS VARCHAR)"),
+    ("string", "it's a\\b", "CAST('it\\'s a\\\\b' AS STRING)", "CAST('it''s a\\\\b' AS VARCHAR)"),
     ("date", dt.date(2024, 2, 29), "CAST('2024-02-29' AS DATE)", "CAST('2024-02-29' AS DATE)"),
     ("timestamp", dt.datetime(2024, 3, 10, 2, 30), "CAST('2024-03-10T02:30:00' AS TIMESTAMP_NTZ)",
      "CAST('2024-03-10T02:30:00' AS TIMESTAMP_NTZ)"),
@@ -299,6 +299,19 @@ def test_the_cli_refuses_a_platform_run_without_an_approval(monkeypatch, capsys)
     monkeypatch.setattr(cli, "_parity_connection", lambda key: (DBX_CONN, {"remote_compute": "never"}, "Work"))
     code, _out, err = _cli(["--on", "databricks", "--connection", "profile:work:dbx"], capsys)
     assert code == 2 and "doesn't allow remote compute" in err
+    # A policy mode the app doesn't know is refused the same way, even with --approve.
+    monkeypatch.setattr(cli, "_parity_connection", lambda key: (DBX_CONN, {"remote_compute": "sometimes"}, "Work"))
+    code, _out, err = _cli(["--on", "databricks", "--connection", "profile:work:dbx", "--approve"], capsys)
+    assert code == 2 and "Unknown remote_compute policy" in err and "Nothing was sent." in err
+
+
+@pytest.mark.parametrize("platform", ["databricks", "snowflake"])
+@pytest.mark.parametrize("value", ["it's", "''", "a\\'b", "\\", "end\\", "'; DROP TABLE t; --"])
+def test_a_string_reads_back_as_itself_on_each_platform(platform, value):
+    # Databricks joins 'a''b' into "ab", so a quote there is \'; Snowflake doubles it. Both escape a backslash.
+    import sqlglot
+    tokens = sqlglot.tokenize(r.literal_sql(value, "string", platform), read=platform)
+    assert [t.text for t in tokens if t.token_type.name == "STRING"] == [value]
 
 
 @pytest.mark.parametrize("argv, words", [

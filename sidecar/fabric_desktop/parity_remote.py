@@ -81,9 +81,11 @@ def type_sql(kind: str, platform: str) -> str:
     raise CannotInline(f"{kind} has no type on {platform} that this run knows. Run the case on this PC instead.")
 
 
-def _text(value: str) -> str:
-    # Both platforms read a backslash in a string literal as an escape, so it is doubled, as quotes are.
-    return "'" + value.replace("\\", "\\\\").replace("'", "''") + "'"
+def _text(value: str, platform: str) -> str:
+    # Both platforms read a backslash in a string literal as an escape, so it is doubled first. A quote is
+    # doubled on Snowflake; Databricks reads 'it''s' as two literals joined ("its"), so there it is \'.
+    value = value.replace("\\", "\\\\")
+    return "'" + (value.replace("'", "\\'") if platform == "databricks" else value.replace("'", "''")) + "'"
 
 
 def literal_sql(v: Any, kind: str, platform: str) -> str:
@@ -101,11 +103,11 @@ def literal_sql(v: Any, kind: str, platform: str) -> str:
         if math.isfinite(v):
             text = repr(v)
         else:
-            text = _text(_SPECIAL[platform]["nan" if math.isnan(v) else "inf" if v > 0 else "-inf"])
+            text = _text(_SPECIAL[platform]["nan" if math.isnan(v) else "inf" if v > 0 else "-inf"], platform)
     elif isinstance(v, dt.datetime):
-        text = _text(v.isoformat())   # ISO 8601, with +00:00 for a timestamp with a time zone
+        text = _text(v.isoformat(), platform)   # ISO 8601, with +00:00 for a timestamp with a time zone
     elif isinstance(v, (dt.date, str)):
-        text = _text(v.isoformat() if isinstance(v, dt.date) else v)
+        text = _text(v.isoformat() if isinstance(v, dt.date) else v, platform)
     else:
         raise CannotInline(f"{v!r} can't be written as a {kind} value on {platform}. Run the case on this PC instead.")
     return f"CAST({text} AS {target})"

@@ -59,7 +59,7 @@ def test_a_sum_past_its_whole_digits_is_an_error_with_ansi_on(conn):
 
 
 @pytest.mark.xfail(int(duckdb.__version__.split(".")[0]) >= 2, strict=True,
-                   reason="bug on DuckDB 2: its own sum stops at 38 digits with an error before the "
+                   reason="WR-147, bug on DuckDB 2: its own sum stops at 38 digits with an error before the "
                           "check that gives Spark's NULL (ANSI off) runs")
 def test_a_sum_past_its_whole_digits_is_null_with_ansi_off(conn):
     assert conn.sql(sql.duckdb_sql(spark_decimal_types(_big_sum(conn), conn))).fetchall() == [(None,)]
@@ -206,7 +206,7 @@ def test_div_of_wide_decimals_is_exact_when_their_digits_fit_38(conn):
     assert rows(conn, "SELECT d div one AS v FROM wide") == [(1234567890123456789,)]
 
 
-@pytest.mark.xfail(strict=True, reason="bug: the smallest BIGINT div -1 stops with DuckDB's overflow error; "
+@pytest.mark.xfail(strict=True, reason="WR-148, bug: the smallest BIGINT div -1 stops with DuckDB's overflow error; "
                                        "Spark with ANSI off gives -9223372036854775808")
 def test_the_smallest_bigint_div_minus_one_is_itself(conn):
     conn.execute("CREATE TEMP VIEW lo AS SELECT CAST(-9223372036854775808 AS BIGINT) AS lo, CAST(-1 AS BIGINT) AS m1")

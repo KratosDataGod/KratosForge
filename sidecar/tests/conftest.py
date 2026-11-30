@@ -477,6 +477,18 @@ def pytest_make_parametrize_id(config, val, argname):
     return f"{start}...{len(val)}chars-{hashlib.sha256(raw).hexdigest()[:10]}"
 
 
+# A strict xfail pins a known bug or gap, and the PR that fixes it removes the marker. Its reason names the
+# story or issue that will do that (WR-123, PB-045, EA-016 or #1234), so a pinned bug is never orphaned.
+STORY_REF = re.compile(r"\b(?:WR|PB|EA)-\d+\b|#\d+\b")
+
+
+def unnamed_strict_xfail(mark, strict_default: bool) -> bool:
+    """True for an xfail mark that is strict but whose reason names no story or issue."""
+    if mark.name != "xfail" or not mark.kwargs.get("strict", strict_default):
+        return False
+    return not STORY_REF.search(str(mark.kwargs.get("reason", "")))
+
+
 def pytest_collection_modifyitems(session, config, items):
     long = [item.nodeid for item in items
             if hasattr(item, "callspec") and len(item.callspec.id) > TEST_ID_LIMIT]
@@ -484,6 +496,14 @@ def pytest_collection_modifyitems(session, config, items):
         shown = "\n".join(f"  {nodeid[:300]}" for nodeid in long[:20])
         raise pytest.UsageError(f"{len(long)} test id(s) are over {TEST_ID_LIMIT} characters; give the "
                                 f"parametrize call short ids= (tests/conftest.py TEST_ID_LIMIT):\n{shown}")
+    strict = bool(config.getini("xfail_strict"))
+    unnamed = [item.nodeid for item in items
+               if any(unnamed_strict_xfail(mark, strict) for mark in item.iter_markers("xfail"))]
+    if unnamed:
+        shown = "\n".join(f"  {nodeid[:300]}" for nodeid in unnamed)
+        raise pytest.UsageError(f"{len(unnamed)} strict xfail(s) name no story or issue; put the WR-, PB- or "
+                                f"EA- id, or the #issue, that will fix it in the reason (tests/conftest.py "
+                                f"STORY_REF):\n{shown}")
 
 
 @pytest.fixture

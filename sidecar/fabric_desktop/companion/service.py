@@ -102,7 +102,8 @@ class CompanionService:
         keys = {"monitor": pairing.b64(device["monitor_key"]), "operational": pairing.b64(device["operational_key"]),
                 "noise": pairing.b64(device["noise_key"]), "platform": device["platform"]}
         client = self.store.add_companion(device["name"], keys, GRANTS[grant], self.clock() + PAIRING_DAYS * 86400)
-        self._paired[request_id] = client
+        with self._lock:
+            self._paired[request_id] = client
         return client
 
     def phones(self) -> list[dict[str, Any]]:
@@ -152,10 +153,13 @@ class CompanionService:
         while time.monotonic() < give_up:
             state = self.pairings.state(request_id)
             # "paired" is set a moment before the phone is stored (decide), so wait for both.
-            if state != "approval" and (state != "paired" or request_id in self._paired):
+            with self._lock:
+                stored = request_id in self._paired
+            if state != "approval" and (state != "paired" or stored):
                 break
             await asyncio.sleep(DECISION_POLL)
-        client = self._paired.pop(request_id, None)
+        with self._lock:
+            client = self._paired.pop(request_id, None)
         if state != "paired" or client is None:
             return
         grant = "monitor_and_run" if "RUN_SAVED_ITEMS" in client["grants"] else "monitor"

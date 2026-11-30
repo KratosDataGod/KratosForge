@@ -321,6 +321,8 @@ def test_a_damaged_batch_file_is_skipped(svc: FakeService) -> None:
     ("file:///C:/Users/chris/Docs/x.csv missing", "x.csv missing"),
     ("see /home/chris/data/x.csv now", "see x.csv now"),
     ("C:/x/y.txt", "y.txt"),
+    ("open D:Clients\\Acme Payroll\\pay.csv failed", "open pay.csv failed"),
+    ("Binder Error: column a/b not found", "Binder Error: column a/b not found"),
     ("ratio 3/4 and a/b", "ratio 3/4 and a/b"),
     ("SQL query on Sales", "SQL query on Sales"),
 ])

@@ -61,10 +61,11 @@ FABRIC_STATES = {"NotStarted": "queued", "InProgress": "running", "Completed": "
                  "Cancelled": "cancelled", "Deduped": "cancelled"}
 
 
-# A path's folders, up to its last separator on the line: a drive (C:\\ or C:/), a UNC share (\\\\host),
+# A path's folders, up to its last separator on the line: a drive (C:\\ or C:/, or drive-relative D:dir\\),
+# a UNC share (\\\\host),
 # a file:// URL or an absolute POSIX path. Greedy on purpose: folder names with spaces ("Acme Payroll")
 # go too, and text between two paths on one line goes with them rather than risk a folder name.
-_PATH = re.compile(r"""(?:file:/{2,3}|[A-Za-z]:[\\/]|\\\\|(?<![\w.])/(?=[^\s/]+/))[^"'<>|\r\n]*[\\/]""")
+_PATH = re.compile(r"""(?:file:/{2,3}|[A-Za-z]:[\\/]|(?<![A-Za-z0-9])[A-Za-z]:(?=[^\s"'<>|:\\/]+[\\/])|\\\\|(?<![\w.])/(?=[^\s/]+/))[^"'<>|\r\n]*[\\/]""")
 
 
 def _no_paths(text: str) -> str:

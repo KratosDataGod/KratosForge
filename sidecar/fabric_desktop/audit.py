@@ -153,6 +153,8 @@ FAIL_CLOSED = frozenset({"meta_promote", "meta_rollback", "meta_restore", "xray_
                          # permission off this PC's Python, which only narrows access, and the next exercise
                          # grants it again.)
                          "platform_revoke", "platform_remove_admin", "integrations_revoke_client",
+                         # a paired phone removed (Settings > Mobile companion, a developer preview)
+                         "companion_remove",
                          # an access review's confirmation that projects still need a product's data: it
                          # keeps their access, and takes no go-ahead parameter to be read (WR-410)
                          "platform_confirm_access"})
@@ -165,7 +167,9 @@ GUARD_PARAMS = frozenset({
     # a go-ahead to replace what is already there: a Fabric item changed since it was published from
     # here, a report or model of that name, files of a warehouse project, a file picked on Save as,
     # a saved engine connection (named by its id)
-    "replace", "replace_fabric_changes", "overwrite"})
+    "replace", "replace_fabric_changes", "overwrite",
+    # a schedule allowed to be started from a paired phone (companion_allow): it widens what a phone may do
+    "allowed"})
 NOT_GUARD_PARAMS = frozenset({"expect"})        # the version a tab opened, not a go-ahead
 _PROD_PARAMS = ("env", "envs", "target")
 

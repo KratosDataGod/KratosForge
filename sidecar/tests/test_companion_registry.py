@@ -237,6 +237,7 @@ def test_audit_lines_carry_the_device_and_the_path(store: IntegrationStore, swit
 
 def _older_file(path: Any) -> Any:
     db = sqlite3.connect(path)
+    db.execute("pragma journal_mode=wal")  # as an older build left it
     db.executescript("""
         create table settings (key text primary key, value text not null);
         create table clients (id text primary key, name text not null, kind text not null default 'other',
@@ -287,25 +288,47 @@ def test_the_integrations_page_doesnt_list_or_change_phones(tmp_path: Any) -> No
         svc.integrations_add_client("Fake phone", "companion")
 
 
-def test_two_first_opens_of_an_older_file_at_once_both_work(tmp_path: Any) -> None:
-    """The engine and an MCP server can open an older file for the first time together: the one that
-    finds a column the other just added carries on instead of failing to open the store."""
-    import threading
-    for trial in range(20):
-        path = _older_file(tmp_path / f"old-{trial}.sqlite")
-        start, errors = threading.Barrier(2), []
 
-        def open_it() -> None:
-            start.wait()
-            try:
-                IntegrationStore(path).client("cl_old")
-            except Exception as exc:  # noqa: BLE001 - collected for the assert
-                errors.append(exc)
+def test_a_column_another_process_adds_mid_migration_isnt_an_error(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The engine and an MCP server can open an older file for the first time together. Here the other
+    process adds each new column just after this one looked for it: this one carries on instead of
+    failing with "duplicate column name" and leaving the store unopened."""
+    from contextlib import contextmanager
 
-        threads = [threading.Thread(target=open_it) for _ in range(2)]
-        for t in threads:
-            t.start()
-        for t in threads:
-            t.join(10)
-        assert errors == [], f"trial {trial}: {errors}"
-        assert IntegrationStore(path).client("cl_old")["device_keys"] == {}  # type: ignore[index]
+    from fabric_desktop import sqlitefile
+    from fabric_desktop.integrations import store as store_module
+    path = _older_file(tmp_path / "old.sqlite")
+    raced: list[str] = []
+
+    class Late:
+        def __init__(self, db: sqlite3.Connection):
+            self.db = db
+
+        def execute(self, sql: str, *args: Any) -> Any:
+            if not sql.startswith("pragma table_info"):
+                return self.db.execute(sql, *args)
+            rows = self.db.execute(sql, *args).fetchall()
+            for _table, column, kind in store_module._ADDED_COLUMNS:
+                if column not in raced and column not in {r[1] for r in rows}:
+                    raced.append(column)
+                    other = sqlite3.connect(path)
+                    other.execute(f"alter table clients add column {column} {kind}")
+                    other.commit()
+                    other.close()
+                    break
+            return rows
+
+        def __getattr__(self, name: str) -> Any:
+            return getattr(self.db, name)
+
+    @contextmanager
+    def late_db(self: IntegrationStore) -> Any:
+        with sqlitefile.connect(self.path) as db:
+            yield Late(db)
+
+    monkeypatch.setattr(IntegrationStore, "_db", late_db)
+    st = IntegrationStore(path)
+    monkeypatch.undo()
+    assert raced == ["device_keys", "expires_at"]
+    assert st.set_aside is None  # opened, not moved aside as unreadable
+    assert IntegrationStore(path).client("cl_old")["device_keys"] == {}  # type: ignore[index]

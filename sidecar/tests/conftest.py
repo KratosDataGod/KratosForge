@@ -478,7 +478,8 @@ def pytest_make_parametrize_id(config, val, argname):
 
 
 # A strict xfail pins a known bug or gap, and the PR that fixes it removes the marker. Its reason names the
-# story or issue that will do that (WR-123, PB-045, EA-016 or #1234), so a pinned bug is never orphaned.
+# story or issue that will fix it, or the one that records why it stays (WR-123, PB-045, EA-016 or #1234),
+# so a pinned bug is never orphaned.
 STORY_REF = re.compile(r"\b(?:WR|PB|EA)-\d+\b|#\d+\b")
 
 

@@ -68,7 +68,7 @@ function companionSwitchCard(status, refresh) {
       } }), h("span", {}, status.on ? "On" : "Off"));
   const where = status.on ? [status.listening.length
     ? `Listening on ${status.listening.join(", ")}, port ${status.port}.`
-    : "Not listening: this PC isn't on a network Windows calls Private or Domain.",
+    : "Not listening, because this PC isn't on a network Windows calls Private or Domain. To fix it, set this network to Private in Windows Settings > Network & internet.",
   status.relay.set ? (status.relay.connected ? " Connected to your relay." : " Not connected to your relay yet.") : ""].join("") : "";
   return h("section", { class: "card pad" },
     settingRow("Let phones connect to this PC",
@@ -118,7 +118,7 @@ function companionAsk(w, refresh) {
     refresh();
   };
   showDialog(`Let ${w.name} connect to this PC?`, h("div", {},
-    h("p", { class: "text" }, `${COMPANION_PLATFORM[w.platform] || "A phone"}. Check this matches the code on your phone:`),
+    h("p", { class: "text" }, `${COMPANION_PLATFORM[w.platform] || "A phone"}. Check this matches the code on your phone.`),
     h("p", { class: "companion-code mono" }, companionCode(w.code)),
     h("fieldset", { class: "plain" }, h("legend", { class: "muted-text small" }, "What the phone may do"),
       choice("monitor", "Monitor only", "see runs and results"), choice("monitor_and_run", "Monitor and run allowed items")),
@@ -149,7 +149,7 @@ function companionPhonesCard(status, refresh) {
   const disconnect = btn("Disconnect all phones", null, async () => {
     const n = status.phones.length;
     if (!(await confirmDialog("Disconnect all phones?", `${n === 1 ? "The phone loses its" : n === 2 ? "Both phones lose their" : `All ${n} phones lose their`} connection now, and Let phones connect to this PC turns off. They stay paired, so they reconnect without pairing when you turn it back on. To stop a phone for good, remove it.`, "Disconnect all phones"))) return;
-    if (await attempt(() => rpc("companion_disconnect_all"), "Not disconnected")) toast("Phones disconnected. Phones can't reach this PC now.");
+    if (await attempt(() => rpc("companion_disconnect_all"), "Not disconnected")) toast("Phones disconnected. They can't reach this PC now.");
     refresh();
   }, "tool outline");
   if (!status.on) disconnect.disabled = true;

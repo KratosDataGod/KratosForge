@@ -18,7 +18,7 @@ export function Header({ title, link, detail }: { title: string; link?: Link; de
         <View style={s.row}>
           <View style={[s.dot, { backgroundColor: link === "online" ? C.dotOn : C.dotOff }]} />
           <Text style={s.pc}>Your PC</Text>
-          <Text style={s.small}>{detail ?? (link === "online" ? "· connected" : link === "connecting" ? "· connecting..." : "· not reachable")}</Text>
+          <Text style={s.small}>{detail ?? (link === "online" ? "· connected" : link === "connecting" ? "· connecting…" : "· not reachable")}</Text>
         </View>
       ) : null}
       <Text style={s.h1}>{title}</Text>

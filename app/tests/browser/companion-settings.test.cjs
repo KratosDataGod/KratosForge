@@ -125,7 +125,7 @@ test("a phone waiting to pair opens the Allow dialog with its code, Monitor only
   await openTab();
   const dialog = page().getByRole("dialog", { name: "Let Pixel 8 connect to this PC?" });
   await dialog.waitFor();
-  assert.match(await dialog.textContent(), /Android\. Check this matches the code on your phone:482 913.*What the phone may do.*The pairing ends in 90 days/);
+  assert.match(await dialog.textContent(), /Android\. Check this matches the code on your phone\.482 913.*What the phone may do.*The pairing ends in 90 days/);
   assert.ok(await dialog.getByRole("radio", { name: /Monitor only/ }).isChecked());
   assert.deepStrictEqual(await axeFindings(page(), ".dialog"), []);
   await dialog.getByRole("radio", { name: "Monitor and run allowed items" }).check();

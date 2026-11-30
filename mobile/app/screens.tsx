@@ -57,7 +57,7 @@ export function ScanScreen({ onPaired }: { onPaired: (p: Paired) => void }) {
           <Card>
             <Text style={s.small}>Compare this code with your PC</Text>
             <Text style={s.code} accessibilityLabel={`Code ${code.split("").join(" ")}`}>{code.slice(0, 3)} {code.slice(3)}</Text>
-            <Muted>Waiting for your PC to allow this phone...</Muted>
+            <Muted>Waiting for your PC to allow this phone…</Muted>
           </Card>
         ) : null}
         {problem ? (
@@ -90,7 +90,7 @@ export function HomeScreen({ pc, openRun, openTab }: { pc: Pc; openRun: (id: str
       <ScrollView contentContainerStyle={s.body}>
         <Card>
           <View style={s.row}>
-            <Text style={[s.b, s.grow]}>{active.data === null ? "Checking..." : runs.length === 1 ? "1 run active" : `${runs.length} runs active`}</Text>
+            <Text style={[s.b, s.grow]}>{active.data === null ? "Checking…" : runs.length === 1 ? "1 run active" : `${runs.length} runs active`}</Text>
             {runs.length ? <Chip label="Running" tone="run" /> : null}
           </View>
           <Muted>{pc.link === "online" ? `Updated ${v.ago(pc.lastSeen, t)}` : `Last seen ${v.ago(pc.lastSeen, t)}`}</Muted>
@@ -112,7 +112,7 @@ export function HomeScreen({ pc, openRun, openTab }: { pc: Pc; openRun: (id: str
           <Row onPress={() => openTab("Run")} label="Allowed items">
             <View style={s.grow}>
               <Text style={s.b}>Allowed items</Text>
-              <Muted>{allowed.data === null ? "Checking..." : `${ready} ready to start from this phone`}</Muted>
+              <Muted>{allowed.data === null ? "Checking…" : `${ready} ready to start from this phone`}</Muted>
             </View>
             <Text style={s.small}>›</Text>
           </Row>
@@ -139,7 +139,7 @@ export function JobsScreen({ pc, openRun }: { pc: Pc; openRun: (id: string) => v
       <Header title="Jobs" link={pc.link} detail={offlineDetail(pc, t)} />
       <FlatList contentContainerStyle={s.body} data={runs.data || []} keyExtractor={(r) => r.id}
         refreshControl={<RefreshControl refreshing={runs.refreshing} onRefresh={runs.refresh} />}
-        ListEmptyComponent={<Muted center>{runs.data === null ? "Checking..." : "No runs on your PC yet."}</Muted>}
+        ListEmptyComponent={<Muted center>{runs.data === null ? "Checking…" : "No runs on your PC yet."}</Muted>}
         ListFooterComponent={<Muted center>Pull down to refresh.{pc.lastSeen ? ` Updated ${v.ago(pc.lastSeen, t)}.` : ""}{runs.error ? ` ${runs.error}` : ""}</Muted>}
         renderItem={({ item: r }) => (
           <Card style={{ paddingVertical: 4 }}>
@@ -179,7 +179,7 @@ export function JobScreen({ pc, id, canRun, back }: { pc: Pc; id: string; canRun
       setSaid(a.ok ? "Your PC is cancelling it." : v.errorText(a.error));
       await run.refresh();
     } catch (err) {
-      setSaid(`${err instanceof Error ? err.message : String(err)} Try again: it won't be cancelled twice.`);
+      setSaid(`${err instanceof Error ? err.message : String(err)} Try again. It won't be cancelled twice.`);
     } finally {
       setAsking(false);
     }
@@ -190,7 +190,7 @@ export function JobScreen({ pc, id, canRun, back }: { pc: Pc; id: string; canRun
       <Header title={r?.name || "Run"} link={pc.link} detail={offlineDetail(pc, t)} />
       <ScrollView contentContainerStyle={s.body}>
         <Button label="‹ Back" onPress={back} />
-        {!r ? <Muted>{run.error || "Checking..."}</Muted> : (
+        {!r ? <Muted>{run.error || "Checking…"}</Muted> : (
           <>
             <Card>
               <View style={s.row}>
@@ -209,7 +209,7 @@ export function JobScreen({ pc, id, canRun, back }: { pc: Pc; id: string; canRun
             {r.message ? <Card><Text style={s.text}>{r.message}</Text></Card> : null}
             {r.can_cancel && canRun ? (
               <>
-                <Button label={asking ? "Asking your PC to cancel..." : "Cancel on your PC"} kind="danger" busy={asking}
+                <Button label={asking ? "Asking your PC to cancel…" : "Cancel on your PC"} kind="danger" busy={asking}
                   disabled={pc.link !== "online"} onPress={cancel} />
                 <Muted center>Asks for Face ID or your passcode first.</Muted>
               </>
@@ -249,7 +249,7 @@ export function RunScreen({ pc, canRun }: { pc: Pc; canRun: boolean }) {
       if (a.ok) setPicked(null);
       await items.refresh();
     } catch (err) {
-      setSaid(`${err instanceof Error ? err.message : String(err)} Try again: it won't start twice.`);
+      setSaid(`${err instanceof Error ? err.message : String(err)} Try again. It won't start twice.`);
     } finally {
       setAsking(false);
     }
@@ -262,7 +262,7 @@ export function RunScreen({ pc, canRun }: { pc: Pc; canRun: boolean }) {
         <Muted>Allowed from phone on your PC</Muted>
         {!canRun ? <Card><Muted>This phone can only monitor. To start items from it, remove it on your PC and pair it again with Monitor and run allowed items.</Muted></Card> : null}
         <Card style={{ paddingVertical: 4 }}>
-          {items.data === null ? <Muted>{items.error || "Checking..."}</Muted> : !items.data.length
+          {items.data === null ? <Muted>{items.error || "Checking…"}</Muted> : !items.data.length
             ? <Muted>Nothing is allowed yet. On your PC, turn on Allow from phone for a schedule.</Muted>
             : items.data.map((i) => (
               <Row key={i.id} label={`${i.name}, ${i.state === "ready" ? "ready" : "off"}`}
@@ -281,7 +281,7 @@ export function RunScreen({ pc, canRun }: { pc: Pc; canRun: boolean }) {
           <View style={s.sheet}>
             <Text style={s.b}>{picked.name}</Text>
             <Muted>Runs on your PC, as it does on a schedule.</Muted>
-            <Button label={asking ? "Asking your PC to start it..." : "Start on your PC"} kind="main" busy={asking}
+            <Button label={asking ? "Asking your PC to start it…" : "Start on your PC"} kind="main" busy={asking}
               disabled={pc.link !== "online"} onPress={() => start(picked)} />
             <Muted center>Asks for Face ID or your passcode first.</Muted>
             <Button label="Not now" onPress={() => setPicked(null)} />

@@ -12,7 +12,6 @@ import io
 import os
 import sys
 import tempfile
-import time
 from pathlib import Path
 
 import pytest
@@ -69,7 +68,9 @@ def _clean(monkeypatch):
 
 
 @pytest.fixture
-def kernel(tmp_path, monkeypatch):
+def kernel(tmp_path, monkeypatch, capfd):
+    # capfd first: its capture file is made in the usual temp folder, not the one below, where on
+    # Windows it would stay open and locked while the test reads that folder's files.
     script = tmp_path / "bootstrap.py"
     script.write_text(BOOTSTRAP, encoding="utf-8")
     temp = tmp_path / "temp"
@@ -94,21 +95,9 @@ def _receipt(text: str) -> dict:
     )
 
 
-def _read(path: Path) -> bytes:
-    # On Windows a file the closed kernel's process had open stays locked until that process is gone.
-    deadline = time.monotonic() + 30
-    while True:
-        try:
-            return path.read_bytes()
-        except PermissionError:
-            if time.monotonic() > deadline:
-                raise
-            time.sleep(0.2)
-
-
 def _files_holding(root: Path, value: str) -> list[str]:
     needle = value.encode("utf-8")
-    return [str(p) for p in root.rglob("*") if p.is_file() and needle in _read(p)]
+    return [str(p) for p in root.rglob("*") if p.is_file() and needle in p.read_bytes()]
 
 
 def test_a_secret_read_in_the_kernel_process_is_masked_in_receipt_exports(kernel, tmp_path, capfd):

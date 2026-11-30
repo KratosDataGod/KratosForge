@@ -360,8 +360,7 @@ def test_a_check_that_cant_finish_is_never_healthy(svc, monkeypatch, exc):
     assert "freshness" not in t and "volume" not in t and "alerts" not in t  # no state that could read as fine
 
 
-def test_the_most_tables_one_pc_watches_are_checked_in_parallel_within_a_bound(svc, monkeypatch):
-    import threading
+def test_the_most_tables_one_pc_watches_are_checked_four_at_a_time(svc, monkeypatch):
     import time
     from fabric_desktop import dataops_service
     names = [f"silver.t{i:03}" for i in range(dataops_service.DATA_HEALTH_MAX)]
@@ -369,28 +368,34 @@ def test_the_most_tables_one_pc_watches_are_checked_in_parallel_within_a_bound(s
     monkeypatch.setattr(type(svc), "_project", lambda self: type("P", (), {"entities": {n: None for n in names}})())
     svc._dh_write({"watched": [{"entity": n, "env": "dev"} for n in names], "quiet": {}})
 
-    # Counted, not timed: the checks overlap, four at a time, rather than run one after another (a wall-clock
-    # limit failed on busy CI runners with nothing changed). Each check waits, up to the old bound of 100 slow
-    # reads one after another, until four are running; run one at a time, no check ever sees four.
-    lock, four, running, most = threading.Lock(), threading.Event(), [0], [0]
-    deadline = time.monotonic() + 100 * 0.02
+    # Parallel is proved by the checks themselves, not by a wall-clock bound a busy CI runner can miss:
+    # the first four wait for each other, so they finish only if four run at once, and no more than four
+    # are ever running.
+    import threading
+    together = threading.Barrier(4, timeout=10)  # well under DATA_HEALTH_LIST_SECONDS
+    lock = threading.Lock()
+    seen = {"started": 0, "running": 0, "most": 0}
 
     def check(name, env):
         with lock:
-            running[0] += 1
-            most[0] = max(most[0], running[0])
-            if running[0] == 4:
-                four.set()
+            seen["started"] += 1
+            first_four = seen["started"] <= 4
+            seen["running"] += 1
+            seen["most"] = max(seen["most"], seen["running"])
         try:
-            four.wait(max(0.0, deadline - time.monotonic()))  # a slow log read, until four are reading
-            return {"entity": name, "env": env, "alerts": []} if name != "silver.t050" else (_ for _ in ()).throw(TimeoutError("slow"))
+            if first_four:
+                together.wait()  # raises BrokenBarrierError, so an error row, if the four never run together
+            time.sleep(0.002)  # a slow log read, so later checks overlap too
+            if name == "silver.t050":
+                raise TimeoutError("slow")
+            return {"entity": name, "env": env, "alerts": []}
         finally:
             with lock:
-                running[0] -= 1
+                seen["running"] -= 1
 
     monkeypatch.setattr(svc, "meta_data_health", check)
     tables = svc.meta_data_health_list()["tables"]
-    assert most[0] == 4  # four at a time, not one after another
+    assert seen["most"] == 4  # four at a time: never one after another, never more than four
     assert len(tables) == 100 and [t["entity"] for t in tables if t.get("state") == "error"] == ["silver.t050"]
     assert project is not None
     with pytest.raises(ValueError, match="at most 100"):

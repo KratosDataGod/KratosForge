@@ -19,15 +19,21 @@ import subprocess
 import sys
 import threading
 import time
+from pathlib import Path
 
 import pytest
 import uvicorn
 
+import fabric_desktop
 from fabric_desktop.integrations import http_server
 from fabric_desktop.integrations.http_server import build_app, server_config
 from fabric_desktop.integrations.store import IntegrationStore
 
 from test_integrations_conformance import env  # noqa: F401 - a fixture
+
+# The engine's own folder, for a child process. Not all of sys.path: other tests add project folders
+# to it, and on Windows a variable longer than 32,767 characters stops the child starting.
+ENGINE = str(Path(fabric_desktop.__file__).resolve().parent.parent)
 
 READ_SECONDS = 20  # generous: a first answer waits for the process to import everything
 INIT = {"jsonrpc": "2.0", "method": "initialize", "params": {
@@ -46,7 +52,7 @@ class Stdio:
 
     def __init__(self, tmp, client_id):
         process_env = dict(os.environ, LOCALAPPDATA=str(tmp), HOME=str(tmp), ProgramData=str(tmp / "programdata"),
-                           PYTHONPATH=os.pathsep.join(sys.path))
+                           PYTHONPATH=ENGINE)
         self.proc = subprocess.Popen([sys.executable, "-m", "fabric_desktop.cli", "mcp", "--client", client_id],
                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=process_env)
         self.lines: queue.Queue = queue.Queue()
@@ -432,3 +438,26 @@ def test_the_uvicorn_internals_the_local_api_overrides_still_exist():
         assert callable(getattr(H11Protocol, name, None)), name
     assert issubclass(http_server._protocol(), H11Protocol)
     assert "send_400_response" in vars(http_server._protocol())
+
+
+def test_a_client_that_reads_late_still_gets_the_400_for_a_head_too_big(api):
+    # The server answers once the head is too big, while the client is still sending. Closing at once with
+    # the rest of the head unread resets the connection, and a reset throws away the answer before a client
+    # that hasn't read yet sees it (a busy Windows runner). The server half-closes and drops what still comes.
+    s = socket.create_connection(("127.0.0.1", api["port"]), timeout=10)
+    data = head(api, "GET", "/api/v1/capabilities", extra="".join(f"X-{i}: {'v' * 20}\r\n" for i in range(20_000)))
+    try:
+        s.sendall(data)
+    except OSError:
+        pass
+    time.sleep(0.5)
+    got, reset = bytearray(), None
+    try:
+        while chunk := s.recv(65536):
+            got.extend(chunk)
+    except OSError as exc:
+        reset = exc
+    s.close()
+    assert got.startswith(b"HTTP/1.1 400 "), bytes(got[:200])
+    assert reset is None, f"the connection was reset ({reset!r}): on Windows a reset loses the answer"
+    still_serves(api)

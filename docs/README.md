@@ -242,7 +242,7 @@ KratosForge is new, and it's honest about what has been proven.
 | Altair charts in notebooks | Notebook > a cell that shows an Altair chart ([notebooks.md](notebooks.md)) |
 | Result downloads | Notebook > a table output > Download ([notebooks.md](notebooks.md)) |
 | Column lineage | Entity page, Lineage card: Columns, and Impact for what a column change breaks ([metadata-guide.md](metadata-guide.md#impact-of-a-column-change-preview)); **Export OpenLineage...** in Impact writes the lineage to Downloads ([metadata-guide.md](metadata-guide.md#export-lineage-as-openlineage-preview)) |
-| Compare data | SQL page on a lakehouse: Explorer › **Compare data**, or a table's menu › **Compare with…** compares the rows of two tables or queries on this PC, read only ([sql-execution.md](sql-execution.md#compare-data-preview)) |
+| Compare data | SQL page on a lakehouse or a warehouse: Explorer › **Compare data**, or a table's menu › **Compare with…** compares the rows of two tables or queries, read only. A and B run on this PC for a lakehouse and in Fabric for a warehouse; the compare itself is always on this PC ([sql-execution.md](sql-execution.md#compare-data-preview)) |
 | Roll back a release | Data mesh > Deploy, Roll back... on a Test or Prod Last release card |
 | Promote | Data mesh > Deploy (always shown) |
 | Delta table features at publish | Data mesh > Deploy > Environments and promote, a choice for each table |
@@ -258,7 +258,7 @@ KratosForge is new, and it's honest about what has been proven.
 | Scratch console in notebooks | Notebook > View > Scratch ([user-guide.md](user-guide.md#scratch-console-preview)) |
 | Notebook as a report | Notebook > Share > Open as report ([user-guide.md](user-guide.md#notebook-as-a-read-only-report-preview)) |
 | Notebook Present mode | Notebook > View > Present, or Ctrl+Shift+F5 ([notebooks.md](notebooks.md#present-mode-preview)) |
-| Markdown toolbar and preview | Notebook > a Markdown cell you're editing: the formatting toolbar and View ([notebooks.md](notebooks.md#formatting-markdown-cells-preview)) |
+| Markdown toolbar and preview | Notebook > the toolbar above a Markdown cell you're editing ([notebooks.md](notebooks.md#formatting-markdown-cells-preview)) |
 | Table diagram on the SQL page | SQL query > Explorer > Diagram ([user-guide.md](user-guide.md#table-diagram-preview)) |
 | SQL best practices | SQL query or Warehouse page, Best practices chip beside Compatibility, for T-SQL ([sql-best-practices.md](sql-best-practices.md)) |
 | New build banner | Below the top bar while KratosForge is open; Settings > Updates ([user-guide.md](user-guide.md#a-new-build-while-the-app-is-open-preview)) |

@@ -200,6 +200,13 @@ After SF-001..005. Author and validate locally; deploy only through Snowflake's 
 
 Stages, file formats and `COPY INTO`, after SF-004.
 
+- **First increment (validation on this PC):** `sidecar/fabric_desktop/snowflake_loading_validate.py`
+  checks CREATE STAGE, CREATE FILE FORMAT, COPY INTO a table and COPY INTO a location against
+  Snowflake's documented rules, resolves stages and file formats across the statements, names PUT and
+  GET as client commands the SQL API doesn't run, and flags and hides inline keys. Labeled as a local
+  check. No screen, no RPC, nothing sent.
+- **Next increment:** run the checked statements through the SF-003 engine after a confirm.
+
 ## Databricks
 
 The Databricks and Snowflake parity workstream keeps the local runtime (SQL translation, dbutils,

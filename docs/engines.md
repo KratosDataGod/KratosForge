@@ -629,6 +629,54 @@ A statement that passes may still be refused by Snowflake. The check doesn't kno
 or privileges, nor whether a stream named in SYSTEM$STREAM_HAS_DATA exists. Cron forms Snowflake's
 documentation doesn't list, such as a question mark or a hash, get a warning rather than a verdict.
 
+## Snowflake stages, file formats and COPY INTO (Preview)
+
+CREATE STAGE, CREATE FILE FORMAT and COPY INTO statements can be checked on this PC before they go to
+Snowflake, the same way as tasks, streams and dynamic tables above and with the same label. This is
+validation only: nothing loads or unloads, no file moves, nothing is sent to Snowflake, and no screen
+offers it yet. Running the checked statements through the Snowflake SQL warehouse engine, after a
+confirm, comes in a later increment (SF-009).
+
+For each statement the check gives its kind, its name, the properties it sets and its findings, each a
+sentence that says what to do next. What it checks, from Snowflake's reference pages:
+
+- **Stages.** An internal stage (no URL) takes SNOWFLAKE_FULL or SNOWFLAKE_SSE encryption and a
+  directory table. An external stage's URL is quoted and is an s3, s3gov, s3china, gcs, azure or
+  s3compat address. Each cloud gets its own credentials, encryption types and directory options, and
+  a STORAGE_INTEGRATION and CREDENTIALS are alternatives. A folder path without a closing slash gets a
+  warning, because it matches every name with that prefix. COPY_OPTIONS on a stage gets a warning,
+  since Snowflake's reference asks for them on each COPY INTO, and a temporary stage gets one too.
+- **File formats.** TYPE is CSV, JSON, AVRO, ORC, PARQUET or XML (CSV when left out), and each option
+  belongs to the types Snowflake documents it for. SKIP_HEADER on a JSON format, for example, is an
+  error that names the types that take it. Values are checked too, as are SKIP_HEADER with
+  PARSE_HEADER and delimiters that overlap.
+- **COPY INTO a table** reads from a stage, an external location or a SELECT from a stage. FILES (at
+  most 1,000), PATTERN (which must compile as a regular expression), every ON_ERROR form, SIZE_LIMIT,
+  PURGE, MATCH_BY_COLUMN_NAME, ENFORCE_LENGTH and TRUNCATECOLUMNS, FORCE, LOAD_UNCERTAIN_FILES and
+  VALIDATION_MODE are checked, with the combinations Snowflake refuses, such as MATCH_BY_COLUMN_NAME
+  with a transform or with VALIDATION_MODE.
+- **COPY INTO a location** unloads CSV, JSON or Parquet only and refuses loading options. PARTITION BY
+  can't go with SINGLE or OVERWRITE, and MAX_FILE_SIZE is at most 5 GB.
+- **PUT and GET** are named as client commands. Snowflake's SQL API doesn't run them, so neither can
+  the engine here. Run them from the Snowflake CLI or a driver.
+- **Across statements**, a COPY, PUT or GET naming a stage, and a COPY or stage naming a file format,
+  resolve to one created in the same set. Any other name gets a warning that it must already exist on
+  Snowflake. A file format found this way also drives the type checks, and PUT or GET on an external
+  stage is an error.
+
+Keys in a statement, such as AWS_KEY_ID, AWS_SECRET_KEY, AWS_TOKEN, AZURE_SAS_TOKEN or a MASTER_KEY,
+are an error that asks for a storage integration (a warning for a MASTER_KEY, and for keys on
+S3-compatible storage, which has none). Their values never come back from the check. The statement
+text, the properties and the messages show `[removed]` in their place, and a query string on a storage
+address, where a SAS token travels, is removed too. When a key's name isn't followed by one value, or the
+SQL can't be read, everything after the name is removed.
+
+The check reads up to 1,000,000 characters of SQL, and up to 50 credentials in one statement.
+
+A statement that passes may still be refused by Snowflake. The check doesn't know your stages, file
+formats, integrations or privileges unless the same set creates them, and it reads PATTERN with
+Python's regular expressions, which differ from Snowflake's in places.
+
 ## Unity Catalog volumes on this PC (Preview)
 
 Databricks notebooks and Databricks SQL cells that run on this PC can use managed Unity Catalog volumes. A

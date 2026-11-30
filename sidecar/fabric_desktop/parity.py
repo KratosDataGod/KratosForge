@@ -266,7 +266,12 @@ AREAS: tuple[Area, ...] = (
                        "compatibility check reads a cell's Snowpark calls, methods and keywords against 1.58.0's signatures "
                        "and flags Cortex, external access, stages and pandas on Snowflake. Tested against a fake of "
                        "Snowpark; no result has been compared with Snowflake. Not a Snowflake runtime.")),
-    _skinned("snowflake", "loading", "Stages and data loading"),
+    _skinned("snowflake", "loading", "Stages and data loading",
+       local=Cell("partial", ("test_snowflake_loading_validate.py",),
+                  note="Validation only: CREATE STAGE, CREATE FILE FORMAT and COPY INTO statements are checked on this "
+                       "PC against Snowflake's documented syntax and rules, with stages and file formats resolved across "
+                       "statements and inline keys flagged and hidden (Preview, no screen yet). PUT and GET are named "
+                       "as client commands the SQL API doesn't run. Nothing loads, unloads or is sent to Snowflake.")),
     _skinned("snowflake", "tasks", "Streams, tasks and dynamic tables",
        local=Cell("partial", ("test_snowflake_objects_validate.py",),
                   note="Validation only: CREATE TASK, CREATE STREAM and CREATE DYNAMIC TABLE statements are checked on "
@@ -313,7 +318,7 @@ PLANS: dict[tuple[str, str], Plan] = {
     ("snowflake", "worksheets"): _p("B", "P0", "hybrid", "SF-003", "PAR-002", owner="Platform parity"),
     ("snowflake", "objects"): _p("D", "P1", "cloud", "SF-004", owner="Platform parity"),
     ("snowflake", "snowpark"): _p("C", "P2", "simulated", "SF-007"),
-    ("snowflake", "loading"): _p("D", "P2", "none", "SF-009"),
+    ("snowflake", "loading"): _p("D", "P2", "simulated", "SF-009"),
     ("snowflake", "tasks"): _p("E", "P2", "simulated", "SF-008"),
     ("snowflake", "history"): _p("G", "P1", "cloud", "SF-005", "SF-006", owner="Platform parity"),
 }

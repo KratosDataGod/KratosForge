@@ -10,7 +10,7 @@ import pytest
 
 from fabric_desktop import notebook_versions_service as nvs
 
-STAMP = "abcdef1234567890"
+STAMP = "abcdef1234567890"  # pragma: allowlist secret (fake version stamp)
 
 
 class Host(nvs.NotebookVersionsMixin):

@@ -477,7 +477,7 @@ The engine can list what you may see in a workspace's Unity Catalog, for the Cat
   name on this PC are two different things. There is no Unity Catalog on this PC, and nothing listed
   here is read into a local table or taken for one.
 - **Refusals say what to do.** A refused sign-in or a missing privilege gives Databricks' own reason
-  and the next step, and never the token.
+  and the next step. It never shows the token.
 
 It's tested against fakes of the Unity Catalog API, not yet against a live workspace.
 

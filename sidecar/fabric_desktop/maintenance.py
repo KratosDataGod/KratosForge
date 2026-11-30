@@ -56,6 +56,11 @@ KEEP_LOG = PostCommitHookProperties(create_checkpoint=False, cleanup_expired_log
 # version it read would conflict with a property commit made first), after it, it is.
 WRITE_HOOKS = PostCommitHookProperties(create_checkpoint=True, cleanup_expired_logs=False)
 _LOG_FILE = re.compile(r"(\d{20})\.(json|checkpoint(\.\d+\.\d+)?\.parquet)")
+# Anything in _delta_log that a table (or a commit on its way) leaves: a versioned file of any kind (commit,
+# classic, multi-part or V2 checkpoint, compacted log, .crc) or _last_checkpoint. Wider than _LOG_FILE on
+# purpose: _uncommitted_log only uses it to keep files, never to delete them. A staged name (_STAGED_LOG) is
+# a commit that was never put in place, so it doesn't count.
+_TABLE_SIGN = re.compile(r"\d{20}\..*|_last_checkpoint")
 _INTERVAL = re.compile(r"(?:interval\s+)?(\d+(?:\.\d+)?)\s*(millisecond|second|minute|hour|day|week)s?", re.I)
 _UNIT_SECONDS = {"millisecond": 0.001, "second": 1, "minute": 60, "hour": 3600, "day": 86400, "week": 7 * 86400}
 _RS_UNIT_SECONDS = {"nanosecond": 1e-9, "microsecond": 1e-6} | _UNIT_SECONDS
@@ -132,14 +137,14 @@ def health(uri: str, options: dict[str, str] | None = None, local: bool = False,
         try:
             table = DeltaTable(uri, storage_options=options)
         except TableNotFoundError:
-            left = uncommitted_leftovers(uri, STALE_STAGED_HOURS) if local else None
-            if not left:
+            stray = uncommitted_leftovers(uri, STALE_STAGED_HOURS) if local else None
+            if not stray:
                 return {"exists": False, "advice": [], "status": "missing"}
-            n = len(left)
+            n = len(stray)
             return {"exists": False, "advice": [], "status": "missing", "leftover_files": n,
-                    "message": f"Not written yet: {n} file{'' if n == 1 else 's'} ({_mb(_size(uri, left))}) left by a "
-                               "first write that stopped part way. Compact removes the unfinished ones, and the rest "
-                               "once they're as old as the history its layer keeps"}
+                    "message": f"Not written yet. A first write that stopped part way left {n} file{'' if n == 1 else 's'} "
+                               f"({_mb(_size(uri, stray))}). Compact removes the unfinished ones now, and the rest "
+                               "once they're as old as the history its layer keeps."}
     actions = table.get_add_actions(flatten=True)
     sizes = cast(list[int], actions.column("size_bytes").to_pylist()) if actions.num_rows else []
     files, total = len(sizes), sum(sizes)
@@ -548,12 +553,12 @@ def compact_local(uri: str, days: int = 7, allow_shorter: bool = False) -> dict[
             left = uncommitted_leftovers(uri, retention_hours(max(days, MIN_RETENTION_DAYS)))
             if left is None:
                 raise
-            staged = set(_stale_staged(uri))
+            stale = set(_stale_staged(uri))
             done = {"files_added": 0, "files_removed": 0, "files_before": 0, "files_after": 0, "vacuumed": 0,
                     "unnamed_removed": 0, "staged_removed": 0}
             # A writer can commit between the listing and each delete: look again just before, and stop if one did.
-            for key, paths in (("unnamed_removed", [p for p in left if p not in staged]),
-                               ("staged_removed", sorted(staged & set(left)))):
+            for key, paths in (("unnamed_removed", [p for p in left if p not in stale]),
+                               ("staged_removed", sorted(stale & set(left)))):
                 if _uncommitted_log(uri) is None:
                     break
                 done[key] = _remove(uri, paths)
@@ -715,14 +720,14 @@ def leftovers(uri: str, table: DeltaTable | None = None) -> list[str]:
 
 def _uncommitted_log(uri: str) -> Path | None:
     """The table folder when it is one no write ever committed to: a folder, not a link, whose _delta_log
-    (if any) isn't a link and holds no commit or checkpoint. None otherwise."""
+    (if any) isn't a link and holds nothing _TABLE_SIGN matches. None otherwise."""
     root = Path(uri)
     if _linked(root) or _linked(root / "_delta_log") or not root.is_dir():
         return None
     log = root / "_delta_log"
     if log.is_dir():
         with os.scandir(log) as it:
-            if any(_LOG_FILE.fullmatch(e.name) for e in it):
+            if any(_TABLE_SIGN.fullmatch(e.name) and not _STAGED_LOG.fullmatch(e.name) for e in it):
                 return None
     return root
 
@@ -734,7 +739,8 @@ def uncommitted_leftovers(uri: str, hours: float) -> list[str] | None:
     table. Only files named as Delta names them, never in a linked folder. Nothing is deleted.
 
     None when there's nothing to look at: no folder, a folder or _delta_log that is a link, or a
-    _delta_log holding a commit or a checkpoint, which makes it a table (one that may not open)."""
+    _delta_log holding a commit, a checkpoint of any kind, a compacted log, a .crc or _last_checkpoint, which
+    makes it a table (one that may not open)."""
     if _uncommitted_log(uri) is None:
         return None
     data = [Path(e.path).relative_to(uri).as_posix() for e in _data_folder_files(uri)

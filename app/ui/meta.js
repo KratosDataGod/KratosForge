@@ -1536,7 +1536,7 @@ async function renderHealthTab(body) {
       // Compact deletes the files writes that stopped part way left (maintenance.compact_local): asked first.
       const left = hl.tables.filter((t) => t.leftover_files && (!entities || entities.includes(t.entity)));
       const n = left.reduce((k, t) => k + t.leftover_files, 0);
-      if (n && !(await confirmDialog("Delete left-overs?", `Compact deletes the files writes that stopped part way left: ${n.toLocaleString()} file${n === 1 ? "" : "s"} in ${left.map((t) => t.entity).join(", ")}, the unfinished ones now and the rest once they're as old as the history kept.`,
+      if (n && !(await confirmDialog("Delete leftover files?", `Compact deletes ${n.toLocaleString()} file${n === 1 ? "" : "s"} that writes which stopped part way left in ${left.map((t) => t.entity).join(", ")}. It deletes the unfinished ones now, and the rest once they're as old as the history you keep.`,
         "Compact and delete", { danger: true }))) return;
       return run(entities);
     }

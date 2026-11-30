@@ -105,14 +105,19 @@ def test_health_reports_the_files_on_this_pc_only(tmp_path):
     h = maintenance.health(str(root), local=True)
     # Reported from an hour old, as a table's leftovers are: the stale staged files and the old data.
     assert h["exists"] is False and h["status"] == "missing" and h["leftover_files"] == len(gone)
-    assert h["message"].startswith(f"Not written yet: {len(gone)} files (") and "Compact removes" in h["message"]
+    assert h["message"].startswith(f"Not written yet. A first write that stopped part way left {len(gone)} files (") and "Compact removes" in h["message"]
     assert maintenance.health(str(root)) == {"exists": False, "advice": [], "status": "missing"}
     empty = tmp_path / "empty"
     empty.mkdir()
     assert maintenance.health(str(empty), local=True) == {"exists": False, "advice": [], "status": "missing"}
 
 
-@pytest.mark.parametrize("log", ["00000000000000000000.json", "00000000000000000003.checkpoint.parquet"])
+@pytest.mark.parametrize("log", [
+    "00000000000000000000.json", "00000000000000000003.checkpoint.parquet",
+    "00000000000000000003.checkpoint.0000000001.0000000002.parquet",
+    "00000000000000000003.checkpoint.80a083e8-7026-4e79-81be-64bd76c43a11.json",
+    "00000000000000000003.checkpoint.80a083e8-7026-4e79-81be-64bd76c43a11.parquet",
+    "00000000000000000000.00000000000000000002.compacted.json", "00000000000000000002.crc", "_last_checkpoint"])
 def test_a_folder_whose_log_holds_a_commit_is_never_cleaned_as_uncommitted(tmp_path, log):
     root = tmp_path / "t"
     old = _plant(root, _part(), WEEK)

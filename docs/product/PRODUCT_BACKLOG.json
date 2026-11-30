@@ -7447,7 +7447,8 @@
         "Command-line restore is audited and restore leaves the audit trails as they are (#3325, WR-418) on main at b4bc548d",
         "Policy and trust edge tests (#3363, WR-417; #3383, WR-419); damaged Git folder, Databricks bundle and app state files refused by name (#3379, #3380) on main at 3b422564",
         "A person's own settings never loosen an organization's policy (#3406, WR-421); mutation batch 520 for policy trust, audit chain, SQL policy and secret redaction (#3405, WR-420) on main at 42631cfc",
-        "Fuzz of Delta logs, variable libraries, pipeline imports, App Studio and skins (#3450); Windows hardening rounds 7 and 8: quick shutdown, device names, held files and dropped OneLake uploads (#3443) on main at 26c78c04"
+        "Fuzz of Delta logs, variable libraries, pipeline imports, App Studio and skins (#3450); Windows hardening rounds 7 and 8: quick shutdown, device names, held files and dropped OneLake uploads (#3443) on main at 26c78c04",
+        "Remediation progress re-checked row by row: EA-028 multi-file changes through one transaction helper (#1839, #1872), EA-030 Narrator checklist written (#1930) with the pass still to do on a Windows PC, EA-024 merged (#1596) but not yet checked on Windows, EA-009 still blocked on the maintainer (signing identity check, live harness run); EA-016 accepted by the product owner as a documented limitation (Polars and other native code finish before Cancel takes effect), 2026-11-29"
       ],
       "features": [
         "FEAT-SHL-01"
@@ -7544,6 +7545,7 @@
         1887,
         1892,
         1908,
+        1930,
         1956,
         1958,
         1993,

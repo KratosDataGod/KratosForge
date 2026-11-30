@@ -98,7 +98,11 @@ class IntegrationStore:
             for table, column, kind in _ADDED_COLUMNS:
                 have = {r[1] for r in db.execute(f"pragma table_info({table})")}
                 if column not in have:
-                    db.execute(f"alter table {table} add column {column} {kind}")  # noqa: S608 - constants
+                    try:
+                        db.execute(f"alter table {table} add column {column} {kind}")  # noqa: S608 - constants
+                    except sqlite3.OperationalError as exc:  # another process added it a moment ago
+                        if column not in {r[1] for r in db.execute(f"pragma table_info({table})")}:
+                            raise exc from None
 
     @classmethod
     def at(cls, root: Path) -> "IntegrationStore":

@@ -235,8 +235,7 @@ def test_audit_lines_carry_the_device_and_the_path(store: IntegrationStore, swit
         ("companion-relay", p["id"], "companion_list_runs"), ("companion-lan", p["id"], "ext_run")]
 
 
-def test_store_adds_the_new_columns_to_an_older_file(tmp_path: Any) -> None:
-    path = tmp_path / "old.sqlite"
+def _older_file(path: Any) -> Any:
     db = sqlite3.connect(path)
     db.executescript("""
         create table settings (key text primary key, value text not null);
@@ -248,6 +247,11 @@ def test_store_adds_the_new_columns_to_an_older_file(tmp_path: Any) -> None:
     """)
     db.commit()
     db.close()
+    return path
+
+
+def test_store_adds_the_new_columns_to_an_older_file(tmp_path: Any) -> None:
+    path = _older_file(tmp_path / "old.sqlite")
     st = IntegrationStore(path)
     old = st.client("cl_old")
     assert old is not None and old["device_keys"] == {} and old["expires_at"] is None
@@ -281,3 +285,27 @@ def test_the_integrations_page_doesnt_list_or_change_phones(tmp_path: Any) -> No
         svc.integrations_update_client(p["id"], {"grants": ["READ_METADATA"]})
     with pytest.raises(ValueError):
         svc.integrations_add_client("Fake phone", "companion")
+
+
+def test_two_first_opens_of_an_older_file_at_once_both_work(tmp_path: Any) -> None:
+    """The engine and an MCP server can open an older file for the first time together: the one that
+    finds a column the other just added carries on instead of failing to open the store."""
+    import threading
+    for trial in range(20):
+        path = _older_file(tmp_path / f"old-{trial}.sqlite")
+        start, errors = threading.Barrier(2), []
+
+        def open_it() -> None:
+            start.wait()
+            try:
+                IntegrationStore(path).client("cl_old")
+            except Exception as exc:  # noqa: BLE001 - collected for the assert
+                errors.append(exc)
+
+        threads = [threading.Thread(target=open_it) for _ in range(2)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(10)
+        assert errors == [], f"trial {trial}: {errors}"
+        assert IntegrationStore(path).client("cl_old")["device_keys"] == {}  # type: ignore[index]

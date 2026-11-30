@@ -194,6 +194,8 @@ class PermissionAuthorizer:
             raise IntegrationError("integrations_disabled", why)
         client = self._client(ctx)
         ok, why = self._companion(cap, client, ctx)
+        # A phone that isn't (or is no longer) a paired client skips this refusal and falls through
+        # to the "disconnected" message below, which is what it should be told.
         if not ok and not (client is None and _on_companion(ctx)):
             raise IntegrationError("permission_denied", why, details={"permission": cap.permission})
         if cap.public and not _on_companion(ctx):

@@ -632,6 +632,7 @@ def test_ten_thousand_workloads_filter_and_page_quickly(monkeypatch):
         assert len(page["rows"]) <= 100
         assert made["row"] == len(page["rows"]), (kw, made)
         assert made["_haystack"] <= 10_000 and made["_group"] <= 10_000, (kw, made)
+        assert made["_haystack"] >= ("query" in kw) and made["_group"] >= ("group" in kw), (kw, made)  # not by-passed
         assert _Walked.read <= (len(query.VIEWS) + 1) * 10_000, (kw, _Walked.read)
     page = query.select(records, view="attention", limit=100)
     assert page["total"] == len([i for i in range(0, 10_000, 2) if i % 17 == 0])

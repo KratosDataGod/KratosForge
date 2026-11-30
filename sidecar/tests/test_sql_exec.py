@@ -807,9 +807,24 @@ class _Reads(str):
         return at
 
 
-def test_finding_export_database_stays_linear():
+class _CountedPattern:
+    """A compiled pattern whose match() counts what it reads (the span it matched, else one character), and
+    which has no search(): a scan from every position would fail here rather than go uncounted."""
+
+    def __init__(self, pattern):
+        self._pattern = pattern
+
+    def match(self, text, pos=0):
+        found = self._pattern.match(str(text), pos)
+        _Reads.read += found.end() - pos if found else 1
+        return found
+
+
+def test_finding_export_database_stays_linear(monkeypatch):
     # Counted, not timed: one pass reads each character a few times, never the text again per statement or
-    # quote (a wall-clock limit failed on busy CI runners with nothing changed).
+    # quote (a wall-clock limit failed on busy CI runners with nothing changed). The patterns' reads count too.
+    for name in ("_OUTSIDE_COMMAND", "_DOLLAR_TAG"):
+        monkeypatch.setattr(sql_exec, name, _CountedPattern(getattr(sql_exec, name)))
     for text in (";--" * 50_000, ";/*" * 50_000, "'" * 100_000, "E'\\" * 50_000, "$$" * 75_000, "$a$" * 50_000, ";" * 150_000 + "EXPORT DATABASE 'x'"):
         _Reads.read = 0
         sql_exec._outside_command(_Reads(text))

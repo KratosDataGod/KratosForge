@@ -307,11 +307,9 @@ def _near(wa: dict[str, Any], ka: list[str], wb: dict[str, Any], kb: list[str], 
     only_a = [i + 1 for i, k in enumerate(ka) if k not in set(kb)]
     only_b = [i + 1 for i, k in enumerate(kb) if k not in set(ka)]
     same_lh = wa.get("default_lakehouse") is not None and wa.get("default_lakehouse") == wb.get("default_lakehouse")
-    cells = lambda xs: ", ".join(map(str, xs[:10])) + (f" and {len(xs) - 10} more" if len(xs) > 10 else "")  # noqa: E731
-    differ = "; ".join(p for p in (f"{wa['name']} has its own cell(s) {cells(only_a)}" if only_a else "",
-                                    f"{wb['name']} has its own cell(s) {cells(only_b)}" if only_b else "") if p)
+    differ = ", and ".join(f"{w['name']} has its own {_cells(xs)}" for w, xs in ((wa, only_a), (wb, only_b)) if xs)
     ev = [model.evidence("near_identical_code", f"{shared} of {max(len(ka), len(kb))} code cells are the same once "
-                         "comments, spacing and docstrings are set aside; " + (differ or "the same cells in another order"),
+                         "comments, spacing and docstrings are set aside. " + (f"{differ}." if differ else "They hold the same cells in another order."),
                          INVENTORY, items=[wa["item_id"], wb["item_id"]], shared=shared, cells=[len(ka), len(kb)],
                          only=[only_a, only_b]),
           model.evidence("same_lakehouse" if same_lh else "lakehouses",
@@ -320,25 +318,36 @@ def _near(wa: dict[str, Any], ka: list[str], wb: dict[str, Any], kb: list[str], 
                          INVENTORY, lakehouses=[wa.get("default_lakehouse"), wb.get("default_lakehouse")])]
     ev += _run_evidence([wa, wb])
     if left > 0:
-        ev.append(model.evidence("more_pairs", f"{left} more near-identical pair(s) weren't listed: only the "
-                                 f"{NEAR_MAX} most alike are", "near-identical notebook analyzer", left=left))
+        more = "1 more near-identical pair wasn't listed" if left == 1 else f"{left} more near-identical pairs weren't listed"
+        ev.append(model.evidence("more_pairs", f"{more}, because only the {NEAR_MAX} most alike are.",
+                                 "near-identical notebook analyzer", left=left))
     return model.make(
         rule="OE-NEAR-NB", category="duplicate_processing", action="consolidate",
         title=f"{wa['name']} and {wb['name']} are mostly the same code",
         artifacts=[model.artifact(wa, "change"), model.artifact(wb, "change")],
-        current=f"{wa['name']} and {wb['name']} share {shared} code cells; the rest differ.",
+        current=f"{wa['name']} and {wb['name']} share {shared} code cells, and the rest differ.",
         problem="Mostly copied code is changed and tested twice, and the copies drift apart.",
         evidence=ev,
-        recommendation=("Compare the cells that differ. If one is an older copy of the other, keep one; if they differ "
-                        "on purpose (a filter, a table, a lakehouse), make one notebook with that as a parameter."),
-        alternatives=["Leave them if each team owns its copy on purpose; record why."],
+        recommendation=("Compare the cells that differ. If one is an older copy of the other, keep one. If they differ "
+                        "on purpose, for example in a filter, a table or a lakehouse, make one notebook with that as a "
+                        "parameter."),
+        alternatives=["Leave them if each team owns its copy on purpose, and record why."],
         effort="medium", risk="low", confidence="medium",
         validation=["Read the differing cells in both notebooks before changing anything.",
                     "Run the kept or parameterized notebook and compare its output tables with each copy's last run."],
-        rollback="Keep both notebooks until the kept one has run cleanly; nothing is changed by this finding.",
+        rollback="Keep both notebooks until the kept one has run cleanly. This finding changes nothing.",
         source="near-identical notebook analyzer", next_step=_open([wa, wb], "Compare the notebooks"), affects=[],
-        impact={"basis": "maintenance", "note": "No capacity is claimed: the notebooks differ, and what that "
-                                                "difference does isn't known from the code."})
+        impact={"basis": "maintenance", "note": "No capacity saving is claimed, because the notebooks differ and the "
+                                                "code doesn't show what that difference does."})
+
+
+def _cells(numbers: list[int]) -> str:
+    """'cell 4', 'cells 3 and 7', 'cells 3, 7 and 9'; past ten, the rest are counted."""
+    shown = [str(n) for n in numbers[:10]]
+    if len(numbers) > 10:
+        shown.append(f"{len(numbers) - 10} more")
+    joined = shown[0] if len(shown) == 1 else f"{', '.join(shown[:-1])} and {shown[-1]}"
+    return f"{'cell' if len(numbers) == 1 else 'cells'} {joined}"
 
 
 # ---- 3.2 / 5 the same data copied twice

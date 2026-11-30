@@ -17,10 +17,10 @@ def test_nine_of_ten_cells_the_same_is_a_near_copy_with_no_capacity_claimed():
     r = _run([("a", "Notebook", "nb_a", _nb(BASE), _daily(30, 60)), ("b", "Notebook", "nb_b", _nb(other), _daily(30, 60))])
     (o,) = _near(r)
     assert o["action"] == "consolidate" and o["confidence"] == "medium" and o["counted"] is False
-    assert o["affects"] == [] and o["impact"]["basis"] == "maintenance" and "No capacity is claimed" in o["impact"]["note"]
+    assert o["affects"] == [] and o["impact"]["basis"] == "maintenance" and "No capacity saving is claimed" in o["impact"]["note"]
     ev = o["evidence"][0]
     assert ev["kind"] == "near_identical_code" and ev["detail"]["shared"] == 9 and ev["detail"]["only"] == [[10], [10]]
-    assert "9 of 10 code cells are the same" in ev["text"] and "own cell(s) 10" in ev["text"]
+    assert "9 of 10 code cells are the same" in ev["text"] and "has its own cell 10." in ev["text"]
     assert {a["role"] for a in o["artifacts"]} == {"change"} and "OE-DUP-NB" not in _rules(r)
     assert share.rule_id(o["rule"]) == "oe.near-nb"
 
@@ -63,3 +63,4 @@ def test_only_the_most_alike_pairs_are_listed_and_the_rest_are_counted(monkeypat
     near = _near(_run(items))
     assert len(near) == 2  # 3 pairs found
     assert near[-1]["evidence"][-1]["kind"] == "more_pairs" and near[-1]["evidence"][-1]["detail"]["left"] == 1
+    assert near[-1]["evidence"][-1]["text"] == "1 more near-identical pair wasn't listed, because only the 2 most alike are."

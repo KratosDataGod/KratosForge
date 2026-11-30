@@ -401,11 +401,11 @@ function whCompareView(ref, actions) {
         objects: [{ kind: o.kind, schema: o.schema, name: o.name, text: o.warehouse_text }] });
     } catch (err) {
       const f = friendlyError(err);
-      if (!f.cancelled) why.textContent = f.text.startsWith("Could not write the file") ? f.text : `Could not write the file: ${f.text}`;
+      if (!f.cancelled) why.textContent = `Couldn't write the file. ${f.text}`;
       return;
     }
     const row = out.added[0] || out.changed[0] || out.same[0];
-    if (!row) { why.textContent = `Could not write ${whObjLabel(o)}: ${out.skipped[0]?.why || "it was skipped"}`; return; }
+    if (!row) { why.textContent = `${whObjLabel(o)} wasn't written. ${out.skipped[0]?.why || "It was skipped."}`; return; }
     if (row.replaced === "no") {
       why.textContent = `${row.path} already holds another script, so ${whObjLabel(o)} wasn't written. Open the file to see what's there.`;
       return;

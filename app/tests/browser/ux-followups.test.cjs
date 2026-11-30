@@ -124,13 +124,16 @@ test("Compare: a failed Take the warehouse's version says why beside the button,
   await take.click();
   await written(1);
   assert.ok(await hitsButton("Take the warehouse's version"), "nothing sits over the button");
-  await why.getByText("Could not write the file: The disk is full.").waitFor({ timeout: 5000 });
+  await why.getByText("Couldn't write the file. The disk is full.").waitFor({ timeout: 5000 });
 
   writes = [{ skipped: [{ kind: "view", name: "dbo.vw_Sales", why: "It isn't a table, view, procedure, function or schema with a name." }] }];
   await take.click({ timeout: 3000 });  // a real click, not one dispatched under whatever covers the button
   await written(2);
   assert.ok(await hitsButton("Take the warehouse's version"), "nothing sits over the button");
-  await why.getByText("Could not write dbo.vw_Sales: It isn't a table, view, procedure, function or schema with a name.").waitFor({ timeout: 5000 });
+  await why.getByText("dbo.vw_Sales wasn't written. It isn't a table, view, procedure, function or schema with a name.").waitFor({ timeout: 5000 });
+  // Picking an object in the list redraws the pane, so an earlier object's error doesn't stay under it.
+  await cmp.locator(".wh-cmp-list").getByRole("button", { name: /dbo\.vw_Sales/ }).click();
+  await page().waitForFunction(() => !document.querySelector(".wh-cmp-actions [role=alert]")?.textContent);
 
   writes = [{ added: [{ kind: "view", name: "dbo.vw_Sales", path: "dbo/Views/vw_Sales.sql" }] }];
   await take.click({ timeout: 3000 });

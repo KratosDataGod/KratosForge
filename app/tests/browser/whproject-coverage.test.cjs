@@ -364,10 +364,10 @@ test("Take the warehouse's version says when it was skipped or the file holds an
   await cmp.getByRole("button", { name: /dbo\.syn_Old/ }).click();
   world.write = () => ({ skipped: [{ kind: "synonym", name: "dbo.syn_Old", why: "It isn't a table, view, procedure, function or schema with a name." }] });
   await cmp.getByRole("button", { name: "Take the warehouse's version" }).click();
-  await cmp.locator(".wh-cmp-actions [role=alert]").getByText(/^Could not write dbo\.syn_Old: It isn't a table, view, procedure, function or schema with a name\.$/).waitFor();
+  await cmp.locator(".wh-cmp-actions [role=alert]").getByText(/^dbo\.syn_Old wasn't written\. It isn't a table, view, procedure, function or schema with a name\.$/).waitFor();
   world.write = () => ({});
   await cmp.getByRole("button", { name: "Take the warehouse's version" }).click();
-  await cmp.locator(".wh-cmp-actions [role=alert]").getByText(/^Could not write dbo\.syn_Old: it was skipped$/).waitFor();
+  await cmp.locator(".wh-cmp-actions [role=alert]").getByText(/^dbo\.syn_Old wasn't written\. It was skipped\.$/).waitFor();
   assert.deepStrictEqual(app.errors, []);
 });
 

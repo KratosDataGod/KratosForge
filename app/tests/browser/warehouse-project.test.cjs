@@ -156,7 +156,7 @@ test("Compare lists each object's state, shows the difference and can take the w
   const decoy = "CREATE VIEW dbo.vw_Other AS SELECT 9 AS z\n";
   fs.writeFileSync(file("dbo", "Views", "vw_Sales.sql"), decoy);
   await view.getByRole("button", { name: "Take the warehouse's version" }).click();
-  await page().waitForFunction(() => /Could not write dbo\.vw_Sales: Its file would be dbo\/Views\/vw_Sales\.sql, which already defines dbo\.vw_Other\./.test(document.querySelector(".wh-cmp-actions [role=alert]")?.textContent || ""));
+  await page().waitForFunction(() => /dbo\.vw_Sales wasn't written\. Its file would be dbo\/Views\/vw_Sales\.sql, which already defines dbo\.vw_Other\./.test(document.querySelector(".wh-cmp-actions [role=alert]")?.textContent || ""));
   assert.strictEqual(fs.readFileSync(file("dbo", "Views", "vw_Sales.sql"), "utf8"), decoy);
   fs.rmSync(file("dbo", "Views", "vw_Sales.sql"));
   await view.getByRole("button", { name: "Take the warehouse's version" }).click();  // the error is beside the button, not over it

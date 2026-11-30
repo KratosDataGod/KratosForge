@@ -12,6 +12,7 @@ import io
 import os
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 import pytest
@@ -93,9 +94,21 @@ def _receipt(text: str) -> dict:
     )
 
 
+def _read(path: Path) -> bytes:
+    # On Windows a file the closed kernel's process had open stays locked until that process is gone.
+    deadline = time.monotonic() + 30
+    while True:
+        try:
+            return path.read_bytes()
+        except PermissionError:
+            if time.monotonic() > deadline:
+                raise
+            time.sleep(0.2)
+
+
 def _files_holding(root: Path, value: str) -> list[str]:
     needle = value.encode("utf-8")
-    return [str(p) for p in root.rglob("*") if p.is_file() and needle in p.read_bytes()]
+    return [str(p) for p in root.rglob("*") if p.is_file() and needle in _read(p)]
 
 
 def test_a_secret_read_in_the_kernel_process_is_masked_in_receipt_exports(kernel, tmp_path, capfd):
@@ -254,3 +267,9 @@ def test_the_engine_reader_does_not_decode_a_value_line_past_the_line_cap(monkey
     ProcessKernel(command=["unused"])._read(Proc())  # type: ignore[arg-type]
     assert seen == [{"text": VALUE}]
 
+
+
+@pytest.mark.parametrize("data", ["YWJjZA=", "YWJjZA===", "YW==YWJj", "YWJj ZGVm"])
+def test_base64_that_is_not_whole_and_canonically_padded_is_dropped(data):
+    secret_redaction.remember_wire({"bytes": data})
+    assert not secret_redaction.active()

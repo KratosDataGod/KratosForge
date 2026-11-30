@@ -23,13 +23,14 @@ it, splits it, encodes it another way) prints what it made.
 from __future__ import annotations
 
 import base64
-import binascii
 import io
 import json
 import re
 import threading
 from typing import IO, Any, Callable
 from urllib.parse import quote
+
+from . import b64
 
 REDACTED = "[REDACTED]"
 MIN_CHARS = 4
@@ -108,7 +109,7 @@ def remember(value: Any) -> None:
         # Before remember returns, so the engine has the value before any output that follows it.
         try:
             forward(value)
-        except Exception:  # noqa: BLE001, S110 - an engine that is gone has nothing left to mask
+        except Exception:  # noqa: BLE001, S110  # silent-ok: an engine that is gone has nothing left to mask; the value is still masked here
             pass
 
 
@@ -147,8 +148,8 @@ def remember_wire(message: Any) -> None:
         value = text
     elif isinstance(data, str) and len(data) <= 4 * (WIRE_CHARS // 3 + 1):
         try:
-            value = base64.b64decode(data, validate=True)
-        except (binascii.Error, ValueError):
+            value = b64.decode_exact(data)
+        except ValueError:
             return
     else:
         return

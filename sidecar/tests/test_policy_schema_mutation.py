@@ -112,7 +112,7 @@ def test_the_adml_explains_each_setting_and_shows_the_right_box():
             continue
         help_text = strings[f"{key}_Help"]
         assert help_text.startswith(st.text)
-        assert ("People can also change it in Settings; this policy fixes it." in help_text) is st.user, key
+        assert ("People can change it in Settings unless this policy sets it." in help_text) is st.user, key
         assert ("Add one item per line." in help_text) is (st.kind == "list"), key
         assert help_text.endswith(f"Policy file key: {key}.{ps._PRECEDENCE}")
         assert strings[key] == key.replace("_", " ").capitalize()

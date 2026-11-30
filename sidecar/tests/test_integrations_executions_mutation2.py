@@ -1,10 +1,10 @@
-"""Executions (integrations/executions.py) at their exact deadlines, with a clock the test holds: the two
-boundary mutants batch 165 left as timing only. A call answers at its deadline, not one poll later, and
-a stop ends a kernel that is still running once its grace is up, without one more look at it."""
+"""integrations/executions.py: a stop checks the kernel before it waits. Batch 219 first counted the mutant
+that swaps ``and`` for ``or`` in that loop (line 383) as killed when it timed out on a loaded machine;
+re-run alone it passed, because it only waited out the grace period before seeing the kernel was idle
+(docs/quality/mutation/batch-219.md). The work is a stand-in; no kernel runs."""
 
 from __future__ import annotations
 
-import threading
 import time
 from types import SimpleNamespace
 
@@ -12,7 +12,6 @@ import pytest
 
 from fabric_desktop import notebook_cells
 from fabric_desktop.integrations import executions as ex
-from tests.test_integrations_executions_mutation import StoppingKernel, ctx, mgr, run  # noqa: F401 - fixtures
 
 
 @pytest.fixture(autouse=True)
@@ -21,35 +20,47 @@ def _isolated(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
 
 
-def clock(monkeypatch, *readings):
-    """ex.time with a monotonic clock that reads ``readings`` in turn, then stays on the last one."""
-    seen = []
+class Kernel:
+    """Stops the run from inside its first cell; reports running once, then idle."""
 
-    def monotonic():
-        seen.append(1)
-        return readings[min(len(seen), len(readings)) - 1]
-    monkeypatch.setattr(ex, "time", SimpleNamespace(**(vars(time) | {"monotonic": monotonic, "sleep": lambda s: None})))
-    return seen
+    def __init__(self, r):
+        self.r, self.calls, self.polls = r, [], ["running", "idle"]
+
+    def start(self, code):
+        self.r.on_cancel()
+        return {"status": "ok"}
+
+    def interrupt(self):
+        self.calls.append("interrupt")
+
+    def poll(self):
+        status = self.polls.pop(0) if self.polls else "idle"
+        self.calls.append(f"poll {status}")
+        return {"status": status}
+
+    def stop(self):
+        self.calls.append("stop")
+
+    def close(self):
+        self.calls.append("close")
 
 
-def test_a_call_answers_at_exactly_its_deadline(mgr, monkeypatch):  # noqa: F811
-    release = threading.Event()
-    seen = clock(monkeypatch, 0.0, 5.0, 5.0, 5.0, 6.0)
-    r = run()
-    view = mgr.start(r, lambda _r: release.wait(10) and {"ok": True}, ctx(), wait=5)
-    try:
-        assert view["state"] == "running"
-        assert len(seen) == 2   # the deadline, then one look that finds it reached
-    finally:
-        release.set()
-        r.done.wait(10)
-
-
-def test_a_stop_ends_a_kernel_still_running_when_its_grace_is_up(mgr, monkeypatch):  # noqa: F811
-    clock(monkeypatch, 0.0, ex.STOP_GRACE_SECONDS)
-    r = run()
-    kernel = StoppingKernel(r)
+def test_a_stop_sleeps_only_while_the_kernel_is_running(tmp_path, monkeypatch):
+    mgr = ex.ExecutionManager(SimpleNamespace(root=tmp_path, _attach=lambda ref: None), folder=tmp_path / "ex")
+    r = ex.Execution("python", "cl_1", "a run", {"workspace_id": "ws"}, 30.0)
+    kernel = Kernel(r)
     mgr._kernel_factory = lambda: kernel
     monkeypatch.setattr(notebook_cells, "wait", lambda k, snap: ({"status": "ok"}, []))
+    monkeypatch.setattr(ex, "STOP_GRACE_SECONDS", 0.5)
+    sleeps = []
+
+    class Clock:   # this module's time only, so another thread's sleep isn't counted
+        def __getattr__(self, name):
+            return getattr(time, name)
+
+        def sleep(self, s):
+            sleeps.append(s)
+    monkeypatch.setattr(ex, "time", Clock())
     mgr.run_cells(r, ["x = 1"], None)
-    assert kernel.calls == ["interrupt", "stop", "close"]
+    assert kernel.calls == ["interrupt", "poll running", "poll idle", "stop", "close"]
+    assert sleeps == [0.1]

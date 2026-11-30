@@ -25,7 +25,8 @@ def bare(**attrs):
 
 def project(**entities):
     return SimpleNamespace(layer=lambda name: SimpleNamespace(lakehouse=f"LH_{name.title()}"), entities=entities,
-                           version="abc1234", fingerprint=lambda e: "0123abcd", delta_policies=lambda: {})
+                           version="abc1234", fingerprint=lambda e: "0123abcd", delta_policies=lambda: {},
+                           layers=[])
 
 
 def entity(name="silver.orders", **kw):

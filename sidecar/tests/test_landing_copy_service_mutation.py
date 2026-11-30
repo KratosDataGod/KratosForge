@@ -1,7 +1,5 @@
-"""Copy jobs for source requests: what mutation testing found unchecked in central/landing_copy_service.py.
-Which Fabric answers count as a workspace that's gone, a job found by its marker or its recorded id,
-a schedule already there, what each request shows and holds, and the names a record falls back to.
-Fabric is a fake; no tenant is called."""
+"""central/landing_copy_service.py paths that its first mutation run (batch 380,
+docs/quality/mutation-testing.md) showed no test checked. Fabric is a fake; no tenant is called."""
 
 from __future__ import annotations
 
@@ -10,155 +8,160 @@ import pytest
 from fabric_desktop.central import core
 from fabric_desktop.central.requests_service import StepError
 from fabric_desktop.fabric_api import FabricError
-from tests.test_landing_copy_requests import (  # noqa: F401 - fixtures
-    CJ1, COPY, WS, AdminApi, _corrupt, api, ask, svc, who)
-
-THEIRS = "11111111-2222-4333-8444-555555555555"
+from tests.test_landing_copy_requests import COPY, WS, AdminApi, api, ask, svc, who  # noqa: F401 - fixtures
 
 
-def _gone_after(monkeypatch, svc, api, listing, admin):  # noqa: F811
-    def fail(workspace_id):
-        raise listing
-    monkeypatch.setattr(api, "list_items", fail)
-    monkeypatch.setattr(type(svc), "_fabric_admin", lambda self, write=False: AdminApi(admin))
-
-
-@pytest.mark.parametrize("listing", [
-    FabricError("gone", code="EntityNotFound", status=400),   # the code alone says not found
-    FabricError("gone", code="ItemNotFound", status=404),     # the status alone says not found
-])
-def test_either_a_404_or_a_not_found_code_lets_the_admin_api_confirm_it(svc, who, api, monkeypatch, listing):  # noqa: F811
+@pytest.mark.parametrize("status, code", [(404, "SomethingElse"), (400, "EntityNotFound")])
+def test_either_a_404_or_a_not_found_code_asks_the_admin_api(svc, who, api, monkeypatch, status, code):  # noqa: F811
     svc.platform_decide(ask(svc, who)["id"], True)
-    _gone_after(monkeypatch, svc, api, listing, {"state": "Removing"})
+
+    def not_found(workspace_id):
+        raise FabricError("not found", code=code, status=status)
+
+    monkeypatch.setattr(api, "list_items", not_found)
+    monkeypatch.setattr(type(svc), "_fabric_admin", lambda self, write=False: AdminApi({"state": "Deleted"}))
     assert all(s["name"] != "erp" for s in svc.platform_delete_source("erp"))
 
 
-@pytest.mark.parametrize("admin", [
-    FabricError("gone", code="EntityNotFound", status=400),
-    FabricError("gone", code="Other", status=404),
-])
-def test_the_admin_api_saying_not_found_either_way_is_gone(svc, admin):  # noqa: F811
-    svc._fabric_admin = lambda write=False: AdminApi(admin)
-    assert svc._lc_workspace_gone(WS) is True
+def test_no_access_is_not_gone_even_when_the_admin_api_says_deleted(svc, who, api, monkeypatch):  # noqa: F811
+    svc.platform_decide(ask(svc, who)["id"], True)
+
+    def denied(workspace_id):
+        raise FabricError("Forbidden", code="InsufficientPrivileges", status=403)
+
+    monkeypatch.setattr(api, "list_items", denied)
+    monkeypatch.setattr(type(svc), "_fabric_admin", lambda self, write=False: AdminApi({"state": "Deleted"}))
+    with pytest.raises(core.PlatformError, match="Couldn't check whether erp's Copy job"):
+        svc.platform_delete_source("erp")
+    assert any(s["name"] == "erp" for s in svc.platform_sources())
 
 
-@pytest.mark.parametrize("admin", [FabricError("Forbidden", code="Denied", status=403), TimeoutError("slow")])
-def test_an_admin_api_that_cant_confirm_answers_false(svc, admin):  # noqa: F811
-    svc._fabric_admin = lambda write=False: AdminApi(admin)
-    assert svc._lc_workspace_gone(WS) is False
-
-
-def test_without_one_landing_workspace_no_request_says_where_it_lands(svc, who):  # noqa: F811
-    ask(svc, who)
-    assert all("lands_in" not in r for r in svc.platform_requests("waiting"))
-
-
-def test_only_a_waiting_source_request_with_a_copy_says_where_it_lands(svc, who, monkeypatch):  # noqa: F811
-    central = {"workspace_id": "ws-landing", "workspace_name": "Platform - Landing", "lakehouse_id": "lh-central"}
-    monkeypatch.setattr(type(svc), "_central_landing", lambda self: central)
-    monkeypatch.setattr(type(svc), "_landing_zones", lambda self: [])
-    done = ask(svc, who)
-    svc.platform_decide(done["id"], True)
-    waiting = ask(svc, who, target="crm")
-    who["user"] = "dev@contoso.com"
-    plain = svc.platform_request("source", "shopify", "Orders")
-    who["user"] = "ana@contoso.com"
-    rows = {r["id"]: r for r in svc.platform_requests()}
-    assert "lands_in" in rows[waiting["id"]]
-    assert "lands_in" not in rows[done["id"]] and "lands_in" not in rows[plain["id"]]
-
-
-def test_a_platform_with_a_workspace_but_no_landing_lakehouse_isnt_landed_in(svc, who, api, monkeypatch):  # noqa: F811
-    monkeypatch.setattr(type(svc), "_platform_config", lambda self: {"dev": {"workspace_id": WS}})
+def test_without_one_landing_workspace_a_waiting_request_says_nothing_of_where_it_lands(svc, who):  # noqa: F811
     req = ask(svc, who)
-    with pytest.raises(StepError, match="Dev has no LH_Landing in Fabric yet"):
-        svc.platform_decide(req["id"], True, env="dev")
-    assert api.calls == []
+    [waiting] = [r for r in svc.platform_requests("waiting") if r["id"] == req["id"]]
+    assert "lands_in" not in waiting
 
 
-def test_an_environments_landing_is_never_secure_and_keeps_its_workspace_name(svc, who):  # noqa: F811
+def test_a_copy_job_this_request_made_but_never_recorded_is_recorded_on_approval(svc, who, api):  # noqa: F811
     req = ask(svc, who)
-    assert svc._lc_where(req, "prod") == {
-        "workspace_id": WS, "lakehouse_id": svc._platform_config()["prod"]["landing_id"],
-        "lakehouse_name": "LH_Landing", "workspace_name": "Platform - Prod", "zone": "", "zone_name": "",
-        "secure": False}
-
-
-def test_a_job_this_request_made_found_by_its_marker_is_used_and_recorded(svc, who, api):  # noqa: F811
-    req = ask(svc, who)
-    api.items.append({"id": THEIRS, "type": "CopyJob", "displayName": "cj_landing_ERP", "workspaceId": WS,
-                      "description": f"Lands erp. (KratosForge request {req['id']})"})
+    api.items.append({"id": "00000000-0000-4000-8000-0000000000aa", "type": "CopyJob", "displayName": "CJ_Landing_erp",
+                      "description": f"Lands erp. (KratosForge request {req['id']})", "workspaceId": WS})
     out = svc.platform_decide(req["id"], True)
-    assert out["made"]["copy_job_id"] == THEIRS and out["made"]["schedule_id"] == f"s-{THEIRS}"
+    assert out["made"]["copy_job_id"] == "00000000-0000-4000-8000-0000000000aa"
+    assert (out["made"]["workspace_id"], out["made"]["copy_job_name"]) == (WS, "CJ_Landing_erp")
     assert [c[0] for c in api.calls] == ["create_schedule"]
 
 
-def test_a_job_found_again_by_its_recorded_id_isnt_recorded_twice(svc, who, api, monkeypatch):  # noqa: F811
-    req = ask(svc, who)
-    api.fail["create_schedule"] = 1
-    with pytest.raises(StepError):
-        svc.platform_decide(req["id"], True)
-    api.items[0]["description"] = "renamed in Fabric"   # no marker left: the recorded id finds it
-    recorded, real = [], type(svc)._rq_progress
-    monkeypatch.setattr(type(svc), "_rq_progress", lambda self, r, made: recorded.append(made) or real(self, r, made))
-    assert svc.platform_decide(req["id"], True)["made"]["copy_job_id"] == CJ1
-    assert recorded == [{"schedule_id": f"s-{CJ1}"}]
-    assert len(api.items) == 1
-
-
-def test_items_of_another_type_dont_count_as_a_copy_job_of_that_name(svc, who, api):  # noqa: F811
-    api.items.append({"id": THEIRS, "type": "Lakehouse", "displayName": "LH_Landing", "workspaceId": WS})
-    api.items.append({"id": "nb", "type": "Notebook", "displayName": "CJ_Landing_erp", "workspaceId": WS})
-    assert svc.platform_decide(ask(svc, who)["id"], True)["status"] == "approved"
-
-
-def test_the_copy_jobs_description_carries_the_reason(svc, who, api):  # noqa: F811
-    req = ask(svc, who)
-    svc.platform_decide(req["id"], True)
-    assert api.items[0]["description"] == (f"Lands erp in the landing zone. Customer 360 needs ERP customers "
-                                           f"(KratosForge request {req['id']})")
-
-
-def test_without_times_no_schedule_is_made(svc, who, api):  # noqa: F811
+def test_a_copy_job_without_times_gets_no_schedule(svc, who, api):  # noqa: F811
     out = svc.platform_decide(ask(svc, who, COPY | {"times": []})["id"], True)
     assert "schedule_id" not in out["made"] and [c[0] for c in api.calls] == ["save_item"]
+    assert api.schedules == {}
 
 
-def test_a_schedule_already_on_the_job_is_kept(svc, who, api):  # noqa: F811
+def test_an_environment_with_a_workspace_but_no_landing_lakehouse_says_where_to_set_it_up(svc, who, api, monkeypatch):  # noqa: F811
+    platforms = {"test": {"workspace_id": WS, "workspace_name": "Platform - Test"}}
+    monkeypatch.setattr(type(svc), "_platform_config", lambda self: platforms)
     req = ask(svc, who)
-    api.fail["create_schedule"] = 1
-    with pytest.raises(StepError):
-        svc.platform_decide(req["id"], True)
-    api.schedules[CJ1] = [{"id": "s-there"}, {"id": "s-later"}]
-    assert svc.platform_decide(req["id"], True)["made"]["schedule_id"] == "s-there"
-    assert [c[0] for c in api.calls] == ["save_item"]
+    with pytest.raises(StepError, match="Test has no LH_Landing in Fabric yet"):
+        svc.platform_decide(req["id"], True, env="test")
+    assert api.calls == []
 
 
-def test_another_sources_copy_job_doesnt_hold_a_source(svc, who, api):  # noqa: F811
+def test_a_copy_job_for_another_source_never_holds_this_one(svc, who, api):  # noqa: F811
     svc.platform_decide(ask(svc, who)["id"], True)
-    svc.platform_save_source({"name": "crm"})
+    svc.platform_decide(ask(svc, who, target="crm")["id"], True)
+    api.items[:] = [i for i in api.items if i["displayName"] != "CJ_Landing_crm"]  # crm's job deleted in Fabric
     assert all(s["name"] != "crm" for s in svc.platform_delete_source("crm"))
-
-
-def test_a_recorded_job_name_is_the_one_named_and_a_missing_one_falls_back(svc, who, api):  # noqa: F811
-    svc.platform_decide(ask(svc, who)["id"], True)
-    _corrupt(svc, "copy_job_name", "CJ_Renamed")
-    erp = next(s for s in svc.platform_landing("dev")["sources"] if s["name"] == "erp")
-    assert erp["copy_job"]["name"] == "CJ_Renamed"
-    with pytest.raises(core.PlatformError, match="has the Copy job CJ_Renamed in"):
+    with pytest.raises(core.PlatformError, match="erp has the Copy job CJ_Landing_erp"):
         svc.platform_delete_source("erp")
+
+
+def test_the_landing_page_lists_a_source_approved_without_a_copy_job(svc, who, api):  # noqa: F811
+    svc.platform_decide(ask(svc, who)["id"], True)
+    who["user"] = "dev@contoso.com"
+    req = svc.platform_request("source", "shopify", "Orders from the shop")
+    who["user"] = "ana@contoso.com"
+    svc.platform_decide(req["id"], True)
+    sources = {s["name"]: s for s in svc.platform_landing("dev")["sources"]}
+    assert "copy_job" not in sources["shopify"] and sources["erp"]["copy_job"]["name"] == "CJ_Landing_erp"
+
+
+def test_the_landing_page_names_a_copy_job_whose_name_was_not_recorded(svc, who, api):  # noqa: F811
+    from tests.test_landing_copy_requests import _corrupt
+
+    svc.platform_decide(ask(svc, who)["id"], True)
     _corrupt(svc, "copy_job_name", "")
     erp = next(s for s in svc.platform_landing("dev")["sources"] if s["name"] == "erp")
     assert erp["copy_job"]["name"] == "CJ_Landing_erp"
-    with pytest.raises(core.PlatformError, match="has the Copy job CJ_Landing_erp in"):
-        svc.platform_delete_source("erp")
 
 
-def test_the_landing_zone_lists_a_source_approved_without_a_copy_job(svc, who):  # noqa: F811
+def test_with_one_landing_workspace_only_waiting_copy_requests_say_where_they_land(svc, who, api, monkeypatch):  # noqa: F811
+    central = {"workspace_id": "ws-landing", "workspace_name": "Platform - Landing", "lakehouse_id": "lh-central"}
+    monkeypatch.setattr(type(svc), "_central_landing", lambda self: central)
+    monkeypatch.setattr(type(svc), "_landing_zones", lambda self: [])
+    copy = ask(svc, who)
     who["user"] = "dev@contoso.com"
-    plain = svc.platform_request("source", "shopify", "Orders")
+    plain = svc.platform_request("source", "shopify", "Orders from the shop")
     who["user"] = "ana@contoso.com"
-    svc.platform_decide(plain["id"], True)
+    waiting = {r["id"]: r for r in svc.platform_requests("waiting")}
+    assert "lands_in" in waiting[copy["id"]] and "lands_in" not in waiting[plain["id"]]
+    svc.platform_decide(copy["id"], True)
+    [approved] = [r for r in svc.platform_requests("approved") if r["id"] == copy["id"]]
+    assert "lands_in" not in approved
+
+
+@pytest.mark.parametrize("status, code", [(404, "SomethingElse"), (400, "EntityNotFound")])
+def test_the_admin_api_saying_not_found_either_way_lets_the_source_go(svc, who, api, monkeypatch, status, code):  # noqa: F811
     svc.platform_decide(ask(svc, who)["id"], True)
-    sources = {s["name"]: s for s in svc.platform_landing("dev")["sources"]}
-    assert "copy_job" not in sources["shopify"] and sources["erp"]["copy_job"]["id"] == CJ1
+
+    def not_found(workspace_id):
+        raise FabricError("not found", code="WorkspaceNotFound", status=404)
+
+    monkeypatch.setattr(api, "list_items", not_found)
+    monkeypatch.setattr(type(svc), "_fabric_admin",
+                        lambda self, write=False: AdminApi(FabricError("not found", code=code, status=status)))
+    assert all(s["name"] != "erp" for s in svc.platform_delete_source("erp"))
+
+
+def test_other_items_in_the_landing_workspace_never_block_the_copy_job(svc, who, api):  # noqa: F811
+    api.items += [{"id": "theirs", "type": "CopyJob", "displayName": "CJ_Landing_crm", "description": "", "workspaceId": WS},
+                  {"id": "nb", "type": "Notebook", "displayName": "CJ_Landing_erp", "description": "", "workspaceId": WS}]
+    assert svc.platform_decide(ask(svc, who)["id"], True)["status"] == "approved"
+    assert [c[0] for c in api.calls] == ["save_item", "create_schedule"]
+
+
+def test_approving_again_reuses_the_recorded_job_and_does_not_record_it_twice(svc, who, api, monkeypatch):  # noqa: F811
+    req = ask(svc, who)
+    api.fail["create_schedule"] = 1
+    with pytest.raises(StepError):
+        svc.platform_decide(req["id"], True)
+    api.items[0]["description"] = "Edited in Fabric"  # the marker is gone; the recorded id still names it
+    recorded = []
+    real = type(svc)._rq_progress
+    monkeypatch.setattr(type(svc), "_rq_progress", lambda self, r, fields: recorded.append(sorted(fields)) or real(self, r, fields))
+    assert svc.platform_decide(req["id"], True)["status"] == "approved"
+    assert len(api.items) == 1 and recorded == [["schedule_id"]]
+
+
+def test_the_copy_job_description_carries_the_reason(svc, who, api):  # noqa: F811
+    svc.platform_decide(ask(svc, who)["id"], True)
+    assert api.items[0]["description"].startswith("Lands erp in the landing zone. Customer 360 needs ERP customers")
+
+
+def test_a_schedule_already_on_the_copy_job_is_reused(svc, who, api):  # noqa: F811
+    req = ask(svc, who)
+    jid = "00000000-0000-4000-8000-0000000000bb"
+    api.items.append({"id": jid, "type": "CopyJob", "displayName": "CJ_Landing_erp",
+                      "description": f"Lands erp. (KratosForge request {req['id']})", "workspaceId": WS})
+    api.schedules[jid] = [{"id": "s-already", "jobType": "Execute"}]
+    out = svc.platform_decide(req["id"], True)
+    assert out["made"]["schedule_id"] == "s-already" and api.calls == []
+
+
+def test_a_held_source_names_the_copy_job_even_when_its_name_was_not_recorded(svc, who, api):  # noqa: F811
+    from tests.test_landing_copy_requests import _corrupt
+
+    svc.platform_decide(ask(svc, who)["id"], True)
+    _corrupt(svc, "copy_job_name", "")
+    with pytest.raises(core.PlatformError, match="erp has the Copy job CJ_Landing_erp in the landing workspace"):
+        svc.platform_delete_source("erp")

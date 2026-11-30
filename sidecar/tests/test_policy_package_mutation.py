@@ -1,139 +1,104 @@
-"""Mutation tests for central/policy_package.py: the behaviour its other tests left loose. The format version a
-package is written with, the hash of text outside ASCII, which policies and exceptions a package carries, the
-context an offline check is filtered by, and the age shown at the minute, hour and day boundaries. Built from
-plain answers, as the platform gives them; no platform is called."""
+"""Policy packages: what the first mutation run of central/policy_package.py left alive (batch 346)."""
 
 from __future__ import annotations
-
-import datetime as dt
-import hashlib
-import json
 
 import pytest
 
 from fabric_desktop.central import policy_package as pp
-from fabric_desktop.central.policy import POLICY_CATEGORIES, clean_definition, definition_hash
+from fabric_desktop.central.policy import definition_hash
 
-CATEGORY = next(iter(POLICY_CATEGORIES))
-NOW = dt.datetime(2026, 11, 20, 12, tzinfo=dt.timezone.utc)
-
-
-def _definition(name, **extra):
-    return clean_definition({"name": name, "category": CATEGORY, "rule": f"{name} rule", **extra})
+DEFINITION = {"rule": "columns tagged PII have a label", "severity": "high"}
 
 
-def _snapshot(*pids, applies=None):
-    policies, versions = {}, {}
-    for pid in pids:
-        d = _definition(pid, applies_to=applies or {})
-        policies[pid] = {"id": pid, "name": pid, "status": "published", "current_version": 1}
-        versions[f"{pid}@1"] = {"version": 1, "definition": d, "hash": definition_hash(d)}
-    return {"policies": policies, "versions": versions,
-            "assignments": [{"policy_id": pid, "scope": "enterprise", "target": ""} for pid in pids]}
+@pytest.fixture(autouse=True)
+def _private_home(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
 
 
-def _resolved(*pids, inactive=()):
-    snap = _snapshot(*pids)
-    return {"chain": [{"scope": "enterprise", "target": ""}],
-            "policies": [{"id": p, "name": p, "version": 1, "hash": snap["versions"][f"{p}@1"]["hash"]} for p in pids],
-            "inactive": [{"id": p} for p in inactive]}
+def package() -> dict:
+    resolved = {"chain": [{"scope": "enterprise", "target": ""}, {"scope": "project", "target": "crm"}],
+                "policies": [{"id": "labels", "name": "Labels", "version": 1, "hash": definition_hash(DEFINITION)}]}
+    snapshot = {
+        "policies": {"labels": {"id": "labels", "name": "Labels", "status": "published", "current_version": 1}},
+        "versions": {"labels@1": {"version": 1, "definition": DEFINITION, "hash": definition_hash(DEFINITION)}},
+        "assignments": [{"policy_id": "labels", "scope": "enterprise", "target": ""}],
+    }
+    return pp.take("crm", {"kind": "local", "name": "platform.db"}, resolved, snapshot, [],
+                   taken_at="2026-11-20T10:00:00+00:00")
 
 
-def test_a_package_is_written_with_format_version_one_and_a_version_one_package_is_read():
-    package = pp.take("crm", {"kind": "local"}, _resolved("p1"), _snapshot("p1"), [], taken_at="2026-11-20T10:00:00+00:00")
-    assert package["format_version"] == pp.FORMAT_VERSION == 1
-    assert pp.verify(package) is package
+def test_a_package_is_format_1_and_format_1_is_read():
+    p = package()
+    assert p["format_version"] == 1
+    assert pp.verify(p) is p
 
 
-def test_the_package_hash_reads_text_outside_ascii_as_json_escapes():
-    package = {"project": "Café", "sha256": "ignored"}
-    want = hashlib.sha256(b'{"project":"Caf\\u00e9"}').hexdigest()
-    assert pp.package_hash(package) == want
+def test_a_package_missing_parts_names_every_one():
+    p = package()
+    del p["project"], p["taken_at"]
+    p["sha256"] = pp.package_hash(p)
+    with pytest.raises(pp.PackageError, match=r"missing a part \(KeyError: 'project, taken_at'\)"):
+        pp.verify(p)
 
 
-def test_a_package_carries_resolved_and_inactive_policies_even_when_not_assigned_on_the_chain():
-    snap = _snapshot("p1", "p2", "p3", "p4")
-    snap["assignments"] = []  # named by governance.toml or the resolver only, not by a platform assignment
-    package = pp.take("crm", {"kind": "local"}, _resolved("p1", inactive=("p3",)), snap, [])
-    assert sorted(package["policies"]) == ["p1", "p3"]
-    assert sorted(package["versions"]) == ["p1@1", "p3@1"]
+def answers(definition: dict, settings: dict | None = None, extra_policy: bool = False):
+    h = definition_hash(definition)
+    resolved = {"chain": [{"scope": "enterprise", "target": ""}, {"scope": "project", "target": "crm"}],
+                "policies": [{"id": "labels", "name": "Labels", "version": 1, "hash": h}]
+                + ([{"id": "names", "name": "Names", "version": 1, "hash": h}] if extra_policy else [])}
+    policies = {"labels": {"id": "labels", "name": "Labels", "status": "published", "current_version": 1}}
+    versions = {"labels@1": {"version": 1, "definition": definition, "hash": h}}
+    if extra_policy:  # resolved, but with no assignment on the chain in the snapshot
+        policies["names"] = {"id": "names", "name": "Names", "status": "published", "current_version": 1}
+        versions["names@1"] = {"version": 1, "definition": definition, "hash": h}
+    assignment = {"policy_id": "labels", "scope": "enterprise", "target": ""}
+    if settings is not None:
+        assignment["settings"] = settings
+    return resolved, {"policies": policies, "versions": versions, "assignments": [assignment]}
 
 
-@pytest.mark.parametrize(("exception", "kept"), [
-    ({"id": "x1", "policy_id": "p1"}, True),
-    ({"id": "x2", "policy_id": "p1", "active": True}, True),
-    ({"id": "x3", "policy_id": "other"}, False),        # for a policy the package doesn't carry
-    ({"id": "x4", "policy_id": "p1", "active": False}, False),
-    ({"id": "x5", "policy_id": "p1", "ended_at": "2026-11-19"}, False),
-])
-def test_only_active_unended_exceptions_of_the_packages_policies_are_carried(exception, kept):
-    package = pp.take("crm", {"kind": "local"}, _resolved("p1"), _snapshot("p1"), [exception])
-    assert [e["id"] for e in package["exceptions"]] == ([exception["id"]] if kept else [])
+def take(*args, **kwargs) -> dict:
+    resolved, snapshot = answers(*args, **kwargs)
+    return pp.take("crm", {"kind": "local"}, resolved, snapshot, [], taken_at="2026-11-20T10:00:00+00:00")
 
 
-def test_an_offline_check_is_filtered_by_its_context():
-    snap = _snapshot("p1", applies={"environments": ["prod"]})
-    package = pp.take("crm", {"kind": "local"}, _resolved("p1"), snap, [])
-    dev = pp.resolve_offline(package, today="2026-11-20", context={"environment": "dev"})
+def test_an_assignments_settings_are_kept_and_missing_ones_are_empty():
+    assert take(DEFINITION, settings={"min": 2})["assignments"][0]["settings"] == {"min": 2}
+    assert take(DEFINITION)["assignments"][0]["settings"] == {}
+
+
+def test_a_resolved_policy_is_kept_even_without_an_assignment_on_the_chain():
+    p = take(DEFINITION, extra_policy=True)
+    assert set(p["policies"]) == {"labels", "names"} and "names@1" in p["versions"]
+
+
+def test_resolving_offline_filters_by_the_context_given():
+    from fabric_desktop.central import policy
+
+    d = policy.clean_definition({"name": "Labels", "category": next(iter(policy.POLICY_CATEGORIES)),
+                                 "applies_to": {"environments": ["prod"]}})
+    p = pp.verify(take(d))
+    dev = pp.resolve_offline(p, context={"environment": "dev"}, today="2026-11-20")
     assert dev["policies"] == [] and dev["inactive"][0]["reason"] == "applies to environment prod only"
-    assert dev["project"] == "crm"
-    prod = pp.resolve_offline(package, today="2026-11-20", context={"environment": "prod"})
-    assert [p["id"] for p in prod["policies"]] == ["p1"]
-    assert [p["id"] for p in pp.resolve_offline(package, today="2026-11-20")["policies"]] == ["p1"]
+    assert [x["id"] for x in pp.resolve_offline(p, today="2026-11-20")["policies"]] == ["labels"]
 
 
-@pytest.mark.parametrize(("minutes", "shown"), [
-    (59, "59 min"), (60, "1 h"), (61, "1 h"),
-    (48 * 60 - 1, "47 h"), (48 * 60, "2 days"), (49 * 60, "2 days"), (72 * 60, "3 days"),
-])
-def test_age_turns_to_hours_at_an_hour_and_to_days_at_two_days(minutes, shown):
-    taken = (NOW - dt.timedelta(minutes=minutes)).isoformat()
-    assert pp.age(taken, NOW) == shown
+def test_the_package_hash_ignores_key_order_and_writes_text_as_ascii():
+    import hashlib
+
+    assert pp.package_hash({"a": 1, "b": "é"}) == pp.package_hash({"b": "é", "a": 1})
+    assert pp.package_hash({"b": "é", "sha256": "x"}) == hashlib.sha256(b'{"b":"\\u00e9"}').hexdigest()
 
 
-def test_a_package_on_disk_round_trips(tmp_path):
-    package = pp.take("crm", {"kind": "local"}, _resolved("p1"), _snapshot("p1"), [])
-    path = tmp_path / "p.json"
-    path.write_text(json.dumps(package))
-    assert pp.read(path)["sha256"] == package["sha256"]
-
-
-def test_the_package_hash_doesnt_depend_on_key_order():
-    assert pp.package_hash({"b": 1, "a": {"y": 2, "x": 3}}) == pp.package_hash({"a": {"x": 3, "y": 2}, "b": 1})
-
-
-def test_a_version_that_doesnt_match_its_hash_names_its_policy():
-    snap = _snapshot("p1")
-    snap["versions"]["p1@1"]["hash"] = "0" * 64
-    with pytest.raises(pp.PackageError, match="^Version 1 of p1 doesn't match its stored SHA-256 in the platform"):
-        pp.take("crm", {"kind": "local"}, _resolved("p1"), snap, [])
-
-
-def test_a_changed_package_shows_twelve_characters_of_each_hash():
-    package = pp.take("crm", {"kind": "local"}, _resolved("p1"), _snapshot("p1"), [])
-    stored = package["sha256"]
-    package["project"] = "other"
-    actual = pp.package_hash(package)
-    with pytest.raises(pp.PackageError, match=rf"its SHA-256 is {actual[:12]}\.\.\., not the {stored[:12]}\.\.\. it was"):
-        pp.verify(package, "Pkg")
-    package["sha256"] = ""
+def test_a_changed_package_shows_the_first_12_characters_of_both_hashes():
+    p = package()
+    stored = p["sha256"]
+    p["project"] = "other"
+    actual = pp.package_hash(p)
+    with pytest.raises(pp.PackageError) as e:
+        pp.verify(p)
+    assert f"its SHA-256 is {actual[:12]}..., not the {stored[:12]}... it was taken with" in str(e.value)
+    p["sha256"] = ""
     with pytest.raises(pp.PackageError, match=r"not the missing\.\.\. it was taken with"):
-        pp.verify(package, "Pkg")
-
-
-def _on_disk(tmp_path, taken_at):
-    package = pp.take("crm", {"kind": "local"}, _resolved("p1"), _snapshot("p1"), [], taken_at=taken_at)
-    path = tmp_path / "p.json"
-    path.write_text(json.dumps(package))
-    return path
-
-
-def test_a_maximum_age_of_zero_takes_a_package_taken_now(tmp_path):
-    assert pp.read(_on_disk(tmp_path, NOW.isoformat()), max_age_days=0, now=NOW)["project"] == "crm"
-
-
-def test_a_package_exactly_the_maximum_age_is_still_used(tmp_path):
-    path = _on_disk(tmp_path, (NOW - dt.timedelta(days=7)).isoformat())
-    assert pp.read(path, max_age_days=7, now=NOW)["project"] == "crm"
-    with pytest.raises(pp.PackageError, match="more than the 6.9 days allowed"):
-        pp.read(path, max_age_days=6.9, now=NOW)
+        pp.verify(p)

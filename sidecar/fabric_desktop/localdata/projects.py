@@ -28,6 +28,7 @@ from typing import Any
 from .discovery import Source
 from .. import jsonfile, win_paths
 from ..redact import describe
+from ..tmdl import _RESERVED as _DEVICE_NAMES
 
 _log = logging.getLogger(__name__)
 
@@ -216,13 +217,15 @@ class ProjectStore:
     def _load(self, folder: str) -> Project:
         path = Path(folder) / "project.json"
         try:  # OSError (a folder that's gone or can't be opened) is raised as it is
-            return _project(json.loads(path.read_text(encoding="utf-8")), folder)
+            # jsonfile.read_text: on Windows a read just as save() swaps in the new file is refused for a
+            # moment (PermissionError); that is waited out, so a reader gets the old file or the new one.
+            return _project(json.loads(jsonfile.read_text(path)), folder)
         except (ValueError, TypeError, KeyError, AttributeError, OverflowError, RecursionError) as exc:
             # A torn write, a hand edit or another program's file: named, so the list skips it and logs why,
             # and the file is left as it is for the person to fix (nothing here writes it back).
             what = f"{exc.args[0]!r} is missing" if isinstance(exc, KeyError) and exc.args else (
                 "it is nested too deeply" if isinstance(exc, RecursionError) else str(exc))
-            raise ValueError(f"{path} isn't a local data project file that can be read: {what}") from None
+            raise jsonfile.damaged(f"{path} isn't a local data project file that can be read: {what}") from None
 
     def save(self, project: Project) -> None:
         data = asdict(project)
@@ -240,9 +243,16 @@ class ProjectStore:
         if any(p.name.lower() == name.lower() for p in self.list()):
             raise ValueError(f"There is already a local data project called {name!r}.")
         base = _SLUG_BAD.sub("-", name.lower()).strip("-") or "project"
+        if base.upper() in _DEVICE_NAMES:  # a folder called nul or com1 is the device on Windows, not a folder
+            base = f"{base}-project"
         pid, n = base, 2
         while pid in index:
             pid, n = f"{base}-{n}", n + 1
+        device = next((part for part in Path(folder).parts
+                       if part.split(".")[0].upper().rstrip(" ") in _DEVICE_NAMES), None) if folder else None
+        if device is not None:  # checked before any path call, which would turn it into the device itself
+            raise ValueError(f"{folder} can't hold a project, because Windows reads {device!r} as a device, "
+                             "not a folder. Pick another folder.")
         target = Path(folder).expanduser() if folder else self.root / pid
         from .. import known_folders
         if (refusal := known_folders.onedrive_refusal(target, "a local data project")):

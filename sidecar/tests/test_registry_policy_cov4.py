@@ -62,7 +62,7 @@ def test_values_and_list_subkeys_are_read_from_the_64_bit_view(monkeypatch):
                                        KEY + "\\broken": PermissionError(5, "Access is denied")})
     values, lists = rp._winreg_read()
     assert values == {"telemetry": (1, rp.REG_DWORD), "theme": ("dark", rp.REG_SZ)}
-    assert lists["allowed_tenants"] == ["a", "b", None]
+    assert lists["allowed_tenants"] == ["a", "b", None]  # read_all reports and fails closed on it
     assert isinstance(lists["broken"], PermissionError)  # only that setting is left unknown
     assert all(access == 0x20019 | 0x100 for _, access in opened)
     assert root.closed and hosts.closed

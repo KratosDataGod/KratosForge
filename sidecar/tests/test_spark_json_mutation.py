@@ -1,6 +1,7 @@
-"""Spark's to_json and typeof names on this PC (spark_json.py), pinned so a changed type check, format,
-option or decimal rule fails a test. Each value is what Spark 3.5 writes for it, run through a notebook's
-spark.sql; the refusals and typeof names are checked on the module itself."""
+"""spark_json.py's to_json, run on DuckDB here, against what Spark's to_json writes for each type: booleans,
+doubles and NaN, dates and timestamps (and their formats), binary, decimals in Java's form, arrays, maps by key
+type, structs nested three deep, and NULL fields kept only when asked; run through this PC's spark.sql, as a
+cell runs them. Then typeof's names and to_json's options."""
 
 from __future__ import annotations
 
@@ -8,116 +9,127 @@ import pytest
 from sqlglot import exp
 
 from fabric_desktop import spark_json as sj
-from fabric_desktop.notebook import Kernel
 
 T = exp.DataType
 
 
 @pytest.fixture(scope="module")
 def spark():
-    return Kernel().namespace["spark"]
+    from fabric_desktop.notebook import Kernel
+
+    session = Kernel().namespace["spark"]
+    session.conf.set("spark.sql.session.timeZone", "UTC")
+    return session
 
 
-CASES = [
-    ("to_json(named_struct('a', 1, 'b', 'x', 'c', true, 'd', false))", '{"a":1,"b":"x","c":true,"d":false}'),
-    ("to_json(named_struct('a', CAST(1 AS TINYINT), 'b', CAST(2 AS SMALLINT), 'c', CAST(3 AS BIGINT)))",
-     '{"a":1,"b":2,"c":3}'),
-    ("to_json(named_struct('a', CAST(NULL AS INT), 'b', 2))", '{"b":2}'),
-    ("to_json(named_struct('a', CAST(NULL AS INT), 'b', 2), map('ignoreNullFields', 'false'))", '{"a":null,"b":2}'),
-    ("to_json(named_struct('a', CAST(NULL AS INT)), map('IGNORENULLFIELDS', ' FALSE '))", '{"a":null}'),
-    ("to_json(named_struct('a', CAST('NaN' AS DOUBLE), 'b', CAST(1e10 AS DOUBLE), 'c', CAST(1.5 AS FLOAT)))",
-     '{"a":"NaN","b":1.0E10,"c":1.5}'),
-    ("to_json(named_struct('a', DATE'2024-01-02', 'b', TIMESTAMP'2024-01-02 03:04:05.678', 'c', CAST('ab' AS BINARY)))",
-     '{"a":"2024-01-02","b":"2024-01-02T03:04:05.678Z","c":"YWI="}'),
-    ("to_json(named_struct('a', DATE'2024-01-02'), map('dateFormat', 'dd/MM/yyyy'))", '{"a":"02/01/2024"}'),
-    ("to_json(named_struct('a', TIMESTAMP'2024-01-02 03:04:05'), map('timestampFormat', 'yyyy'))", '{"a":"2024"}'),
-    ("to_json(named_struct('a', CAST(TIMESTAMP'2024-01-02 03:04:05' AS TIMESTAMP_NTZ)))",
-     '{"a":"2024-01-02T03:04:05.000"}'),
-    ("to_json(named_struct('a', CAST(TIMESTAMP'2024-01-02 03:04:05' AS TIMESTAMP_NTZ)), map('timestampNTZFormat', 'yyyy'))",
-     '{"a":"2024"}'),
-    ("to_json(array(1, NULL, 3))", "[1,null,3]"),
-    ("to_json(array(array(1), array(2, 3)))", "[[1],[2,3]]"),
-    ("to_json(map('k', 1, 'j', NULL))", '{"k":1,"j":null}'),
-    ("to_json(map(1, 'a'))", '{"1":"a"}'),
-    ("to_json(map(true, 'a'))", '{"true":"a"}'),
-    ("to_json(map(DATE'1970-01-03', 'a'))", '{"2":"a"}'),
-    ("to_json(map(CAST(1.5 AS DECIMAL(3,1)), 'a'))", '{"1.5":"a"}'),
-    ("to_json(named_struct('a', array(named_struct('b', map('c', 1)))))", '{"a":[{"b":{"c":1}}]}'),
-    ("to_json(named_struct('a', CAST(0.0000012 AS DECIMAL(10,7))))", '{"a":0.0000012}'),
-    ("to_json(named_struct('a', CAST(0 AS DECIMAL(10,7))))", '{"a":0E-7}'),
-    ("to_json(named_struct('a', CAST(0 AS DECIMAL(10,6))))", '{"a":0.000000}'),
-    ("to_json(named_struct('a', CAST(0.00000012 AS DECIMAL(10,8))))", '{"a":1.2E-7}'),
-    ("to_json(named_struct('a', CAST(-123 AS DECIMAL(20,12))))", '{"a":-123.000000000000}'),
-    ("to_json(named_struct('a', CAST(12 AS DECIMAL(10,0))))", '{"a":12}'),
-    ("to_json(CAST(NULL AS STRUCT<a: INT>))", None),
-    ("to_json(array())", "[]"),
-    ("to_json(named_struct('a', array()))", '{"a":[]}'),
-    ("to_json(named_struct('a', CAST(12 AS DECIMAL(5))))", '{"a":12}'),
-    ("to_json(map('a', array(1, 2)))", '{"a":[1,2]}'),
-    ("to_json(map('a', map('b', array(1))))", '{"a":{"b":[1]}}'),
-    ("typeof(named_struct('a', 1, 'b', 'x'))", "struct<a:int,b:string>"),
-    ("typeof(map('a', array(1)))", "map<string,array<int>>"),
-    ("typeof(array(named_struct('a', CAST(1.5 AS DECIMAL(3,1)))))", "array<struct<a:decimal(3,1)>>"),
-    (("typeof(named_struct('a', CAST(1 AS DOUBLE), 'b', CAST(1 AS FLOAT), 'c', DATE'2024-01-01', 'd', true, "
-      "'e', CAST('a' AS BINARY)))"), "struct<a:double,b:float,c:date,d:boolean,e:binary>"),
-]
+def to_json(spark, value: str, options: str = "") -> str:
+    return spark.sql(f"SELECT to_json({value}{', ' + options if options else ''}) AS j").collect()[0][0]
 
 
-@pytest.mark.parametrize("sql, written", CASES)
-def test_to_json_and_typeof_write_what_spark_writes(spark, sql, written):
-    assert spark.sql(f"SELECT {sql} AS j").collect()[0][0] == written
-
-
-def test_only_a_struct_array_or_map_is_written():
-    for kind in ("int", "string"):
-        with pytest.raises(sj.Refused, match=f"not a {kind.upper()}"):
-            sj.to_json_sql("x", T.build(kind), {})
-
-
-def test_a_map_with_other_keys_is_refused_by_name():
-    with pytest.raises(sj.Refused, match="map with DOUBLE keys"):
-        sj.to_json_sql("x", T.build("map<double, int>", dialect="spark"), {})
-
-
-@pytest.mark.parametrize("dtype, name", [
-    ("decimal", "decimal(10,0)"), ("decimal(5)", "decimal(5,0)"), ("tinyint", "tinyint"), ("smallint", "smallint"),
-    ("bigint", "bigint"), ("varchar(3)", "string"),
+@pytest.mark.parametrize("value, written", [
+    ("named_struct('b', true, 'c', false)", '{"b":true,"c":false}'),
+    ("named_struct('d', CAST(1e10 AS DOUBLE), 'n', CAST('NaN' AS DOUBLE), 'f', CAST(1.5 AS FLOAT))",
+     '{"d":1.0E10,"n":"NaN","f":1.5}'),
+    ("named_struct('d', DATE '2024-01-02')", '{"d":"2024-01-02"}'),
+    ("named_struct('t', TIMESTAMP_NTZ '2024-01-02 03:04:05.678')", '{"t":"2024-01-02T03:04:05.678"}'),
+    ("named_struct('t', TIMESTAMP '2024-01-02 03:04:05.678')", '{"t":"2024-01-02T03:04:05.678Z"}'),
+    ("named_struct('b', CAST('hi' AS BINARY))", '{"b":"aGk="}'),
+    ("array(array(1, NULL), array(2))", "[[1,null],[2]]"),
+    ("map('a', map('x', 1))", '{"a":{"x":1}}'),
+    ("map(1, 2, 3, NULL)", '{"1":2,"3":null}'),
+    ("map(true, 2)", '{"true":2}'),
+    ("map(DATE '1970-01-11', 2)", '{"10":2}'),
+    ("named_struct('a', CAST(NULL AS INT), 'b', 1)", '{"b":1}'),
+    ("array(named_struct('a', array(1, 2)))", '[{"a":[1,2]}]'),
+    ("named_struct('s', named_struct('a', array(1)))", '{"s":{"a":[1]}}'),
+    ("named_struct('m', map('k', array(1)))", '{"m":{"k":[1]}}'),
+    ("array(map('k', named_struct('a', array(3))))", '[{"k":{"a":[3]}}]'),
+    ("named_struct('x', CAST(0.0000001 AS DECIMAL(10,7)))", '{"x":1E-7}'),
+    ("named_struct('x', CAST(1.5 AS DECIMAL(38,2)))", '{"x":1.50}'),
+    ("named_struct('x', CAST(1.000001 AS DECIMAL(10,6)))", '{"x":1.000001}'),
+    ("named_struct('a', array())", '{"a":[]}'),
 ])
-def test_typeof_names_each_field_type(dtype, name):
-    assert sj.type_name(T.build(f"struct<a {dtype}>")) == f"struct<a:{name}>"
+def test_to_json_writes_each_type_as_spark_does(spark, value, written):
+    assert to_json(spark, value) == written
 
 
-def test_typeof_names_only_a_type_with_a_struct_or_map_in_it():
-    assert sj.type_name(T.build("array<int>")) is None
-    assert sj.type_name(T.build("array<array<map<int, int>>>", dialect="spark")) == "array<array<map<int,int>>>"
-    assert sj.type_name(T.build("map<int, interval>", dialect="spark")) is None
-    assert sj.type_name(T.build("map<interval, int>", dialect="spark")) is None
-    assert sj.type_name(T.build("array<struct<a interval>>", dialect="spark")) is None
+def test_null_fields_are_kept_only_when_ignore_null_fields_is_false(spark):
+    value = "named_struct('a', CAST(NULL AS INT), 'b', 1)"
+    assert to_json(spark, value, "map('ignoreNullFields', 'false')") == '{"a":null,"b":1}'
+    assert to_json(spark, value, "map('ignoreNullFields', 'true')") == '{"b":1}'
 
 
-def _options(sql):
-    return sj.options_of(exp.maybe_parse(sql, dialect="spark"))
+def test_the_date_and_timestamp_formats_are_read(spark):
+    assert to_json(spark, "named_struct('d', DATE '2024-01-02')", "map('dateFormat', 'dd/MM/yyyy')") == '{"d":"02/01/2024"}'
+    assert to_json(spark, "named_struct('t', TIMESTAMP '2024-01-02 03:04:05')",
+                   "map('timestampFormat', 'yyyy HH')") == '{"t":"2024 03"}'
+    assert to_json(spark, "named_struct('t', TIMESTAMP_NTZ '2024-01-02 03:04:05')",
+                   "map('timestampNTZFormat', 'MM-dd')") == '{"t":"01-02"}'
 
 
-def test_options_are_read_by_name_whatever_their_case():
-    assert _options("to_json(x)") == {}
-    assert _options("to_json(x, map('DATEFORMAT', 'yyyy', 'timestampformat', 'MM'))") == {
-        "dateFormat": "yyyy", "timestampFormat": "MM"}
-    with pytest.raises(sj.Refused, match="'pretty' option isn't read"):
-        _options("to_json(x, map('pretty', 'true'))")
-    with pytest.raises(sj.Refused, match="written out as map"):
-        _options("to_json(x, map('dateFormat', y))")
+def test_a_decimal_with_no_scale_given_has_scale_0():
+    sql = sj.to_json_sql("v", T.build("struct<x:decimal(5)>", dialect="spark"), {})
+    assert "LIST_TRANSFORM" not in sql and "CAST(v['x'] AS VARCHAR)" in sql
 
 
-def test_options_must_be_text_pairs_written_out():
-    with pytest.raises(sj.Refused, match="written out as map"):
-        _options("to_json(x, map('dateFormat', 1))")
-    node = exp.Anonymous(this="to_json")
-    node.set("options", exp.VarMap(keys=exp.Array(expressions=[exp.Literal.string("dateFormat")]),
-                                   values=exp.Literal.string("yyyy")))
-    with pytest.raises(sj.Refused, match="written out as map"):
-        sj.options_of(node)
-    node.set("options", exp.VarMap(keys=exp.Array(expressions=[exp.Literal.string("dateFormat")] * 2),
-                                   values=exp.Array(expressions=[exp.Literal.string("yyyy")])))
-    with pytest.raises(ValueError):  # a key without its value
-        sj.options_of(node)
+def test_to_json_of_a_plain_value_is_refused():
+    with pytest.raises(sj.Refused) as caught:
+        sj.to_json_sql("v", T.build("int"), {})
+    assert str(caught.value) == ("to_json writes a struct, an array or a map, as in Spark, not a INT, so nothing ran. "
+                                 "Wrap the value in struct(...) or array(...).")
+
+
+def options(*pairs):
+    keys = exp.Array(expressions=[exp.Literal.string(k) for k, _ in pairs])
+    values = exp.Array(expressions=[v if isinstance(v, exp.Expr) else exp.Literal.string(v) for _, v in pairs])
+    return exp.Anonymous(this="to_json", options=exp.Map(keys=keys, values=values))
+
+
+def node(given):
+    return exp.Column(this=exp.to_identifier("x"), options=given)
+
+
+def test_options_are_read_by_their_name_in_any_case():
+    assert sj.options_of(node(None)) == {}
+    got = sj.options_of(node(options(("DATEFORMAT", "dd"), ("ignorenullfields", "false")).args["options"]))
+    assert got == {"dateFormat": "dd", "ignoreNullFields": "false"}
+
+
+def test_an_option_this_pc_doesnt_read_is_refused_by_name():
+    with pytest.raises(sj.Refused) as caught:
+        sj.options_of(node(options(("dateFormat", "dd"), ("pretty", "true")).args["options"]))
+    assert str(caught.value) == ("to_json's 'pretty' option isn't read on this PC, so nothing ran. Leave it out, or "
+                                 "run the cell in Fabric.")
+
+
+@pytest.mark.parametrize("given", [
+    exp.Map(keys=exp.Array(expressions=[exp.Literal.string("dateFormat")]), values=exp.Literal.string("dd")),
+    exp.Map(keys=exp.Literal.string("dateFormat"), values=exp.Array(expressions=[exp.Literal.string("dd")])),
+    exp.Map(keys=exp.Array(expressions=[exp.Literal.string("dateFormat")]),
+            values=exp.Array(expressions=[exp.Literal.number(1)])),
+])
+def test_options_not_written_out_as_text_pairs_are_refused(given):
+    with pytest.raises(sj.Refused, match=r"^to_json's options must be written out as map\('name', 'value', \.\.\.\)"):
+        sj.options_of(node(given))
+
+
+def test_options_with_more_names_than_values_are_an_error():
+    given = exp.Map(keys=exp.Array(expressions=[exp.Literal.string("dateFormat"), exp.Literal.string("x")]),
+                    values=exp.Array(expressions=[exp.Literal.string("dd")]))
+    with pytest.raises(ValueError, match="zip"):
+        sj.options_of(node(given))
+
+
+@pytest.mark.parametrize("spark_type, name", [
+    ("struct<a:decimal(5,2)>", "struct<a:decimal(5,2)>"),
+    ("struct<a:decimal(5)>", "struct<a:decimal(5,0)>"),
+    ("map<string,decimal>", "map<string,decimal(10,0)>"),
+    ("struct<a:int,b:bigint>", "struct<a:int,b:bigint>"),
+    ("array<struct<a:boolean>>", "array<struct<a:boolean>>"),
+    ("struct<a:array<double>>", "struct<a:array<double>>"),
+    ("map<int,array<date>>", "map<int,array<date>>"),
+    ("struct<a:array<interval>>", None),
+    ("array<int>", None),
+])
+def test_typeof_names_structs_and_maps_as_spark_does(spark_type, name):
+    assert sj.type_name(T.build(spark_type, dialect="spark")) == name

@@ -254,10 +254,10 @@ AREAS: tuple[Area, ...] = (
                   note="Validation and translation only: Snowflake SQL runs on DuckDB with a label per statement. Not a Snowflake runtime. "
                        "docs/snowflake-functions.md says for every function whether it runs, differs, is refused or fails.")),
     _skinned("snowflake", "objects", "Databases, schemas and object browser",
-       cloud_api=Cell("partial", ("test_snowflake_objects.py",),
+       cloud_api=Cell("partial", ("test_snowflake_objects.py", "test_snowflake_screens_rpc.py"),
                       note="The engine lists databases, schemas, tables and views, and a table's or view's columns, "
                            "with SHOW as the connection's role and without a warehouse, a capped page at a time "
-                           "(Preview). No screen shows them yet. Against fakes, no live run yet.")),
+                           "(Preview). Workspaces > Snowflake shows them. Against fakes, no live run yet.")),
     _skinned("snowflake", "snowpark", "Snowpark",
        local=Cell("partial", ("test_snowpark_api.py", "test_snowpark_local.py"),
                   note="Compatibility checks only (Preview). The Snowpark engine on this PC executes cells simulated by "
@@ -273,12 +273,12 @@ AREAS: tuple[Area, ...] = (
                        "this PC against Snowflake's documented syntax and rules, with task graphs across statements "
                        "(Preview, no screen yet). Nothing runs or refreshes here, and nothing is deployed to Snowflake.")),
     _skinned("snowflake", "history", "Query history, profiling and credits",
-       cloud_api=Cell("partial", ("test_snowflake_history.py", "test_snowflake_credits.py"),
+       cloud_api=Cell("partial", ("test_snowflake_history.py", "test_snowflake_credits.py", "test_snowflake_screens_rpc.py"),
                       note="The engine reads your own recent queries (QUERY_HISTORY_BY_USER) with their status, run "
                            "time, warehouse and rows, and credits used per warehouse per day from ACCOUNT_USAGE's "
                            "WAREHOUSE_METERING_HISTORY (up to 3 hours behind), each after a confirm, because each "
-                           "runs on a warehouse (Preview). Credits only, never money. No screen or query profile "
-                           "yet. Against fakes, no live run yet.")),
+                           "runs on a warehouse (Preview). Credits only, never money. Monitor > Snowflake and Optimize > "
+                           "Cost show them. No query profile yet. Against fakes, no live run yet.")),
 )
 
 

@@ -369,8 +369,25 @@ class Con:
         self.ran.append(sql)
 
 
-SETTINGS = ["SET allowed_directories = ['/w/it''s']", "SET enable_external_access = false",
-            "SET memory_limit = '1GB'", "SET lock_configuration = true"]
+def locked_settings(ran, work="/w/it''s"):
+    """The SET statements a locked connection ran: an extension folder that is never made, then the rest."""
+    first, *rest = ran
+    assert first.startswith("SET extension_directory = '") and "kf-no-extensions-" in first
+    return rest == ["SET autoinstall_known_extensions = false", "SET autoload_known_extensions = false",
+                    f"SET allowed_directories = ['{work}']", "SET enable_external_access = false",
+                    "SET memory_limit = '1GB'", "SET lock_configuration = true"]
+
+
+def lock(b, db, work, guard, hooked=True):
+    """_lock_duckdb with a stand-in sys whose audit reaches the connect hook it hands back, as _install's
+    second audit hook does."""
+    hooks = []
+    b["sys"] = SimpleNamespace(modules={}, platform=sys.platform,
+                               audit=lambda event, *args: [h(event, args) for h in hooks])
+    duck = b["_lock_duckdb"](db, work, guard)
+    if duck is not None and hooked:
+        hooks.append(b["_duckdb_hook"](*duck))
+    return duck
 
 
 def _db(default):
@@ -391,35 +408,56 @@ def test_every_duckdb_connection_is_locked_to_the_workspace(b):
     def guard(fn, what):
         return lambda v: checked.append((v, what)) or fn(v)
 
-    b["_lock_duckdb"](db, "/w/it's", guard)
-    assert default.ran == SETTINGS
+    work = os.path.abspath(os.path.join(os.sep, "w", "it's"))
+    lock(b, db, work, guard)
+    assert locked_settings(default.ran, work.replace("'", "''"))
     for database in (":memory:", "", None, ":memory:named"):
         db.connect(database)
-    assert checked == []
-    db.connect("data.duckdb", 1, read_only=True)
+    assert checked == [] and [o[0] for o in opened] == [":memory:", "", ":memory:", ":memory:named"]
+    db.connect("data.duckdb", read_only=True, config={"threads": 2})
     assert checked == [("data.duckdb", "a DuckDB database")]
-    assert opened[-1][:3] == ("data.duckdb", (1,), {"read_only": True})
-    assert all(con.ran == SETTINGS for *_, con in opened)
+    database, (read_only, config), kwargs, _ = opened[-1]
+    assert database == os.path.join(work, "data.duckdb") and read_only is True and kwargs == {}
+    assert config["threads"] == 2 and config["autoinstall_known_extensions"] is False
+    assert config["autoload_known_extensions"] is False and "kf-no-extensions-" in config["extension_directory"]
+    assert all(locked_settings(con.ran, work.replace("'", "''")) for *_, con in opened)
     db.connect()
     assert opened[-1][0] == ":memory:"
     assert db.sql("x") == "x"   # the default connection was locked, so module calls stay
 
 
+def test_a_duckdb_connection_comes_only_from_the_hook(b):
+    db, opened = _db(lambda: Con())
+    lock(b, db, "/w", lambda fn, what: fn, hooked=False)
+    with pytest.raises(PermissionError, match="can't open a DuckDB connection here"):
+        db.connect()
+    assert opened == []
+    with pytest.raises(TypeError, match="takes a database file name"):
+        db.connect(3)
+
+
+def test_the_hook_hands_back_its_refusal(b):
+    db, opened = _db(lambda: Con())
+    lock(b, db, "/w", lambda fn, what: fn)
+    with pytest.raises(PermissionError, match="can't give DuckDB the setting 'extension_directory'"):
+        db.connect(config={"extension_directory": "/elsewhere"})
+    assert opened == []
+
+
 def test_a_default_connection_that_is_an_attribute_is_locked_too(b):
     default = Con()
     db, _ = _db(default)
-    b["_lock_duckdb"](db, "/w/it's", lambda fn, what: fn)
-    assert default.ran == SETTINGS
+    lock(b, db, "/w/it's", lambda fn, what: fn)
+    assert locked_settings(default.ran)
 
 
 def test_without_a_locked_default_connection_duckdbs_module_calls_are_refused(b):
     db, _ = _db(lambda: Con(fail=True))
-    b["_lock_duckdb"](db, "/w", lambda fn, what: fn)
-    for name in ("sql", "cursor"):
-        with pytest.raises(PermissionError, match=rf"can't use duckdb\.{name}; use duckdb\.connect\(\)"):
+    assert lock(b, db, "/w", lambda fn, what: fn) is None
+    for name in ("sql", "cursor", "connect"):   # connect too: there is no locked hook to open one
+        with pytest.raises(PermissionError, match=rf"^An Academy exercise can't use duckdb\.{name}\.$"):
             getattr(db, name)()
     assert not hasattr(db, "query")
-    db.connect()   # connect itself still works, locked
 
 
 @pytest.fixture
@@ -571,7 +609,8 @@ def main_env(b, tmp_path, monkeypatch, no_exit):
     end = object()
     b["_ender"] = lambda: (rec.steps.append("ender"), (end, 55))[1]
     b["_guard_imports"] = lambda blocked: rec.steps.append(("guard", blocked))
-    b["_wrap_native"] = lambda w, real: rec.steps.append(("wrap", w, real))
+    rec.duck = object()
+    b["_wrap_native"] = lambda w, real: (rec.steps.append(("wrap", w, real)), rec.duck)[1]
     b["_install"] = lambda *a: rec.steps.append(("install", *a))
     b["__builtins__"] = dict(vars(__builtins__) if isinstance(__builtins__, types.ModuleType) else __builtins__,
                              RAN=rec.ran)
@@ -599,7 +638,7 @@ def test_main_runs_the_steps_in_order_then_the_learners_script(main_env, b):
     assert rec.steps[0] == "ender" and rec.steps[1] == ("guard", frozenset({"msal"}))
     assert rec.steps[2] == ("wrap", str(rec.work), os.path.realpath)
     assert rec.steps[3] == ("install", N(str(rec.work)), (N(libs),), (N(str(rec.tmp)),), frozenset({"msal"}),
-                            (N(libs),), os.path.realpath, 55)
+                            (N(libs),), os.path.realpath, 55, rec.duck)
     script = os.path.join(str(rec.work), "s.py")
     assert rec.ran == [("__main__", script, rec.end)]
     assert rec.sys.path == [libs, "first"] and rec.sys.argv == [script]
@@ -801,10 +840,10 @@ def native(b, tmp_path, monkeypatch):
                             "fsspec.like": _mod("fsspec.like", FileSystem=FileSystem)})
     monkeypatch.setattr(importlib, "import_module", import_module)
     monkeypatch.delitem(sys.modules, "deltalake.query", raising=False)
-    b["sys"] = SimpleNamespace(modules=modules)
-    b["_wrap_native"](str(work))
+    b["sys"] = SimpleNamespace(modules=modules, platform=sys.platform, audit=lambda *a: None)
+    duck = b["_wrap_native"](str(work))
     monkeypatch.undo()
-    return SimpleNamespace(log=log, work=work, out=tmp_path / "out", pl=pl, pl_sub=pl_sub, dl=dl, pq=pq, ds=ds, fs=fs,
+    return SimpleNamespace(duck=duck, log=log, work=work, out=tmp_path / "out", pl=pl, pl_sub=pl_sub, dl=dl, pq=pq, ds=ds, fs=fs,
                            pa_fs_inner=pa_fs_inner, pa=pa, pa_lib=pa_lib, pd=pd, db=db, default=default,
                            modules=modules, originals=SimpleNamespace(read_csv=os_file and mods["polars"].read_csv,
                                                                        LocalFileSystem=LocalFileSystem,
@@ -954,7 +993,8 @@ def test_pandas_reads_and_writes_are_checked(native):
 
 
 def test_duckdb_is_locked_to_the_workspace(native):
-    assert native.default.ran[0] == "SET allowed_directories = ['" + str(native.work) + "']"
+    assert locked_settings(native.default.ran, str(native.work).replace("'", "''"))
+    assert native.duck is not None and native.duck[3] == str(native.work)
     with pytest.raises(PermissionError, match=OUTSIDE.format("a DuckDB database")):
         native.db.connect(str(native.out / "x.duckdb"))
 

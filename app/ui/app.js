@@ -444,8 +444,7 @@ document.addEventListener("keydown", (e) => {
 async function signIn() {
   const result = await attempt(() => rpc("sign_in"), "Sign-in failed");
   if (!result) return false;
-  state.user = result.user;
-  state.tenant = result.tenant;
+  setSignedIn(result);  // settings.js
   renderChrome();
   await loadWorkspaces();
   return true;
@@ -690,8 +689,16 @@ function renderChrome() {
   if (picture) account.replaceChildren(picture);
   else account.textContent = state.user ? state.user[0].toUpperCase() : "?";
   account.classList.toggle("signed-out", !state.user);
-  account.title = state.user ? `Signed in as ${state.user}` : "Sign in";
+  const guestIn = state.user && state.guest ? state.organization || "another organization" : "";
+  account.title = state.user ? `Signed in as ${state.user}${guestIn ? `, guest in ${guestIn}` : ""}` : "Sign in";
   account.setAttribute("aria-label", account.title);
+  // A guest's tag beside the account button: Fabric's workspaces now come from the host organization.
+  let tag = document.getElementById("account-guest");
+  if (guestIn && !tag) {
+    tag = h("span", { id: "account-guest", class: "guest-tag", "aria-hidden": "true" }, "Guest");
+    account.before(tag);
+  } else if (!guestIn) tag?.remove();
+  if (tag?.isConnected) tag.title = `Guest in ${guestIn}`;
 
   const railMain = railFeatures();  // skins.js adds the "KratosForge" label in a platform skin
   document.getElementById("rail-main").replaceChildren(...(typeof skinRailChildren === "function" ? skinRailChildren(railMain, railItem) : railMain.map(railItem)));
@@ -803,7 +810,10 @@ function signInCallout() {
   if (state.user) return null;
   return h("div", { class: "callout" }, icon("person", 20),
     h("span", {}, "Sign in to see your Fabric workspaces and lakehouses. Notebooks run on this PC either way."),
-    h("span", { class: "spacer" }), btn("Sign in", null, async () => { if (await signIn()) render(); }, "tool primary"));
+    h("span", { class: "spacer" }),
+    // A guest (B2B) account signs in to the company that invited it (settings.js), Preview.
+    previewShown() ? btn("Guest of another company?", null, switchOrganizationDialog, "tool link") : null,
+    btn("Sign in", null, async () => { if (await signIn()) render(); }, "tool primary"));
 }
 
 // ---------- Home, Create, Monitor ----------
@@ -1127,13 +1137,13 @@ const MONITOR_OPS = [
 const MONITOR_SOURCES = [["kratosforge", "KratosForge", "runs"], ["fabric", "Fabric", "fabric"]];
 const MONITOR_FABRIC_PANELS = ["fabric", "fabric_schedules"];
 
-// The Databricks tab (dbx-monitor.js) is Preview.
+// The Databricks (dbx-monitor.js) and Snowflake (snowflake.js, SF-005) tabs are Preview.
 function monitorSources() {
-  return previewShown() ? [...MONITOR_SOURCES, ["databricks", "Databricks", "databricks"]] : MONITOR_SOURCES;
+  return previewShown() ? [...MONITOR_SOURCES, ["databricks", "Databricks", "databricks"], ["snowflake", "Snowflake", "snowflake"]] : MONITOR_SOURCES;
 }
 
 function monitorSource(panel) {
-  if (panel === "databricks") return "databricks";
+  if (panel === "databricks" || panel === "snowflake") return panel;
   return MONITOR_FABRIC_PANELS.includes(panel) ? "fabric" : "kratosforge";
 }
 
@@ -1145,6 +1155,7 @@ const MONITOR_ABOUT = {
   fabric_schedules: ["Schedules in Fabric's own job scheduler, on capacity, with how their last run went", "monitor"],
   fabric: ["Fabric's own Monitoring hub, for everything in your workspaces", "monitor"],
   databricks: ["Job runs and Lakeflow pipeline updates in your Databricks workspace, read without starting anything", "monitor"],
+  snowflake: ["Your own recent Snowflake queries, read on a warehouse after you confirm", "monitor"],
 };
 // The view row's places a tab fills: its own switcher (views) and status (tools), left of Refresh.
 const monitorSlots = {};
@@ -1188,7 +1199,7 @@ async function renderMonitor() {
   const tabs = POP_OUT ? null : h("div", { class: "subtabs monitor-tabs", role: "tablist", "aria-label": "Monitor" }, monitorSources().map(([id, label, first]) =>
     h("button", { class: `tab${source === id ? " active" : ""}`, role: "tab", "aria-selected": String(source === id), onclick: show(first) }, label)));
   // This source's pages: Operations opens the view it was last on.
-  const pages = source === "databricks" ? [] : source === "fabric"
+  const pages = source === "databricks" || source === "snowflake" ? [] : source === "fabric"
     ? [["fabric", "Monitoring hub", hub], previewShown() ? ["fabric_schedules", ["Schedules", previewTag()], monitorPage.panel === "fabric_schedules"] : null]
     : [["runs", "Runs", monitorPage.panel === "runs"], previewShown() ? ["schedules", "Schedules", monitorPage.panel === "schedules"] : null,
       ops.length ? [ops.some((o) => o.panel === monitorPage.opsView) ? monitorPage.opsView : ops[0].panel,
@@ -1216,7 +1227,7 @@ async function renderMonitor() {
     hubShown ? monitorHubButtons() : null,
     op || hub ? null : btn("Refresh", "sync", refresh, "tool outline"));
   // The page's button: the KratosForge tab's runs, or the Fabric hub, in a window of its own.
-  const popOutHere = source === "databricks" ? null
+  const popOutHere = source === "databricks" || source === "snowflake" ? null
     : hub ? (fabricOut ? null : popOutButton("fabric", "Pop out hub")) : runsOut ? null : popOutButton("runs", "Pop out runs");
   // The runs window holds the KratosForge tab (Runs, Schedules, Operations); the Fabric tab stays here.
   const runsBand = source === "kratosforge" && runsOut && !POP_OUT;
@@ -1244,6 +1255,7 @@ async function renderMonitor() {
   else if (!POP_OUT) invoke("fabric_view_hide").catch(() => {});
   if (hub || runsBand) return;
   if (monitorPage.panel === "databricks") { note.remove(); local.replaceWith(databricksRunsPanel()); return; }
+  if (monitorPage.panel === "snowflake") { note.remove(); local.replaceWith(snowflakeHistoryPanel()); return; }
   if (monitorPage.panel === "schedules" || monitorPage.panel === "fabric_schedules") { local.replaceWith(schedulesPanel()); return; }
   if (monitorPage.panel === "workloads") { local.replaceWith(workloadsPanel()); return; }
   if (monitorPage.panel === "incidents") { local.replaceWith(incidentsPanel()); return; }
@@ -1587,10 +1599,11 @@ function workspacesTabs(active) {
   if (previewShown()) tabs.push(["powerbi", "Power BI"]);
   return h("div", { class: "subtabs", role: "tablist", "aria-label": "Workspaces views" },
     // Databricks (dbx-sync.js) is Preview: folders on this PC synced with a Databricks workspace, and (dbx-volumes.js)
-    // the Unity Catalog volumes on this PC. Both views light the Databricks tab.
-    (previewShown() ? [...tabs, ["databricks_sync", "Databricks"]] : tabs).map(([view, label]) =>
+    // the Unity Catalog volumes on this PC. Both views light the Databricks tab. Snowflake (snowflake.js, SF-004)
+    // is Preview too: a connection's databases, schemas, tables and views.
+    (previewShown() ? [...tabs, ["databricks_sync", "Databricks"], ["snowflake_objects", "Snowflake"]] : tabs).map(([view, label]) =>
       h("button", { class: `tab${active === view ? " active" : ""}`, role: "tab", "aria-selected": active === view ? "true" : "false",
-        onclick: () => go(view) }, label, view === "databricks_sync" || view === "powerbi" ? previewTag() : null)));
+        onclick: () => go(view) }, label, ["databricks_sync", "powerbi", "snowflake_objects"].includes(view) ? previewTag() : null)));
 }
 
 // Opening a warehouse or SQL analytics endpoint by its name: the Warehouse page unless Settings says
@@ -2335,7 +2348,8 @@ async function newNotebook(lakehouse, into = null) {
 }
 
 function notebookPayload() {
-  return { name: state.notebook.name, cells: state.notebook.cells.map((c) => ({ type: c.type, source: c.source, meta: c.meta, cell_id: c.cell_id })),
+  return { name: state.notebook.name, cells: state.notebook.cells.map((c) => ({ type: c.type, source: c.source, meta: c.meta, cell_id: c.cell_id,
+    ...(c.type === "markdown" && c.attachments ? { attachments: c.attachments } : {}) })),
     lakehouse_ref: state.notebook.lakehouse, compute: state.notebook.compute, workspace: state.notebook.workspace };
 }
 
@@ -3094,9 +3108,9 @@ registerFeature({
   ],
 });
 registerFeature({
-  id: "workspaces", rail: { label: "Workspaces", icon: "workspaces", order: 30, also: ["workspace", "lakehouse", "query", "fabric", "databricks_sync", "databricks_volumes", "powerbi", "embedstudio"] },
+  id: "workspaces", rail: { label: "Workspaces", icon: "workspaces", order: 30, also: ["workspace", "lakehouse", "query", "fabric", "databricks_sync", "databricks_volumes", "snowflake_objects", "powerbi", "embedstudio"] },
   views: { workspaces: renderWorkspaces, workspace: renderWorkspace, lakehouse: renderLakehouse, query: renderQuery,
-    databricks_sync: () => renderDatabricksSync() },
+    databricks_sync: () => renderDatabricksSync(), snowflake_objects: () => renderSnowflakeObjects() },
 });
 registerFeature({
   id: "onelake", rail: { label: "OneLake", icon: "onelake", order: 40 }, views: { onelake: renderOneLake },
@@ -3393,8 +3407,7 @@ function startMain() {
       // The engine answered, so this build works: after an update, the previous one can go (EA-024).
       invoke("confirm_started").catch(() => {});
       state.python = env.python;
-      state.user = env.user;
-      state.tenant = env.tenant;
+      setSignedIn(env);  // settings.js
       await loadSettings();
       if (typeof profileLoadAvatar === "function") profileLoadAvatar();  // profile.js; the account button's picture
       if (!navShown(state.view)) state.view = "home";  // a preview page reopened while preview features are now hidden

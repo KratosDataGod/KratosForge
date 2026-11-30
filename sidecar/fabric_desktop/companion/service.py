@@ -19,7 +19,9 @@ keys and nothing starts: it fails closed. Tests hand keys in.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
+import threading
 import time
 from pathlib import Path
 from typing import Any, Callable
@@ -81,6 +83,10 @@ class CompanionService:
         self.registry = companion_registry(store, companion_on, audit)
         self.commands = Commands()
         self._paired: dict[str, dict[str, Any]] = {}  # pairing request id -> the stored client
+        # Each connected phone's handler task and its loop (the listener's or the relay link's), so the
+        # page can end a removed phone's connection now.
+        self._live: dict[str, set[tuple[asyncio.AbstractEventLoop, asyncio.Task[Any]]]] = {}
+        self._lock = threading.Lock()
 
     # ---- on the PC (the Mobile companion page)
 
@@ -101,6 +107,25 @@ class CompanionService:
 
     def phones(self) -> list[dict[str, Any]]:
         return [c for c in self.store.clients() if c["kind"] == COMPANION]
+
+    def connected(self) -> set[str]:
+        with self._lock:
+            return {device for device, tasks in self._live.items() if tasks}
+
+    def drop(self, device_id: str | None = None) -> None:
+        """End one phone's connections (a removed phone), or every phone's."""
+        with self._lock:
+            tasks = [t for d, ts in self._live.items() if device_id is None or d == device_id for t in ts]
+        for loop, task in tasks:
+            with contextlib.suppress(RuntimeError):  # that loop has already stopped
+                loop.call_soon_threadsafe(task.cancel)
+
+    def _usable(self, device_id: str) -> dict[str, Any] | None:
+        client = self.store.client(device_id)
+        if (client is None or client["kind"] != COMPANION or client["revoked_at"]
+                or not (client["expires_at"] and self.clock() < client["expires_at"])):
+            return None
+        return client
 
     # ---- the listener's handler
 
@@ -138,9 +163,8 @@ class CompanionService:
                                                     "expires_at": client["expires_at"]}).encode()))
 
     async def _reconnect(self, conn: Conn, device_id: str, first: bytes, path: str) -> None:
-        client = self.store.client(device_id)
-        if (client is None or client["kind"] != COMPANION or client["revoked_at"]
-                or not (client["expires_at"] and self.clock() < client["expires_at"])):
+        client = self._usable(device_id)
+        if client is None:
             return
         try:
             remote = pairing.unb64(client["device_keys"].get("noise"), 32)
@@ -155,10 +179,22 @@ class CompanionService:
         conn.authenticated()
         channel = CompanionChannel(self.registry, self.service, client, session.handshake_hash, path, self.commands)
         loop = asyncio.get_running_loop()
-        while True:
-            try:
-                request = session.decrypt(await conn.recv())
-            except noise.NoiseError:
-                return
-            answer = await loop.run_in_executor(None, channel.handle, request)
-            await conn.send(session.encrypt(answer))
+        me = (loop, asyncio.current_task())
+        with self._lock:
+            self._live.setdefault(device_id, set()).add(me)  # type: ignore[arg-type]
+        try:
+            while True:
+                try:
+                    request = session.decrypt(await conn.recv())
+                except noise.NoiseError:
+                    return
+                if self._usable(device_id) is None:
+                    return  # removed or ended while connected
+                answer = await loop.run_in_executor(None, channel.handle, request)
+                await conn.send(session.encrypt(answer))
+        finally:
+            with self._lock:
+                live = self._live.get(device_id, set())
+                live.discard(me)
+                if not live:
+                    self._live.pop(device_id, None)

@@ -131,6 +131,11 @@ from .controlplane_service import METHODS as CONTROL_PLANE_METHODS  # noqa: E402
 
 METHODS |= CONTROL_PLANE_METHODS
 
+# Settings > Mobile companion, a developer preview (companion_service.py, MC-006).
+from .companion_service import METHODS as COMPANION_METHODS  # noqa: E402
+
+METHODS |= COMPANION_METHODS
+
 # Optimize's shared lakehouse (optimize_service.py).
 from .optimize_service import METHODS as OPTIMIZE_METHODS  # noqa: E402
 
@@ -608,6 +613,9 @@ def main() -> None:
         engines = getattr(service, "_engines", None)
         if engines is not None:
             engines.close_all()  # end engine sessions (and remote sessions in Fabric) with the app
+        companion_shutdown = getattr(service, "companion_shutdown", None)
+        if companion_shutdown is not None:
+            companion_shutdown()  # phones lose their connection with the engine
 
 
 class _Refused:

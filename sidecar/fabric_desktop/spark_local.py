@@ -34,7 +34,7 @@ from duckdb.experimental.spark.sql.dataframe import DataFrame
 from duckdb.experimental.spark.sql.column import Column as _Column
 from duckdb.experimental.spark.sql.session import SparkSession
 
-from . import lakehouse, spark_api, spark_compat, spark_infer, sql as _sql, spark_replace_where, sql_dialects
+from . import free_memory, lakehouse, spark_api, spark_compat, spark_infer, sql as _sql, spark_replace_where, sql_dialects
 from .delta_dml import _LEADING_COMMENTS as delta_dml_comments
 from .duckdb_rows import keep_try_cast
 from . import spark_hash, spark_time_zone
@@ -1373,6 +1373,8 @@ class LocalSparkSession(SparkSession):
         # The running query's progress, for the line under a running cell (progress()); never printed.
         self.conn.execute("SET enable_progress_bar = true")
         self.conn.execute("SET enable_progress_bar_print = false")
+        # Held to what this PC has free, spilling outside OneDrive rather than to .tmp in the notebook's folder.
+        self.memory_limit = free_memory.bound(self.conn, free_memory.new_spill_folder("spark"))
         self._views: dict[str, str] = {}
         self._snapshot: lakehouse.Attached | None = None
         self._frames: weakref.WeakSet[DataFrame] = weakref.WeakSet()  # this session's DataFrames still in use

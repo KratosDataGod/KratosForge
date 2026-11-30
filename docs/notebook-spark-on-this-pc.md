@@ -11,6 +11,10 @@ In a notebook on this PC, `spark` is DuckDB's PySpark-compatible API wired to th
 
 `spark.conf.explain()` prints each setting and whether it applies here. `spark.conf.get` of a key that isn't set and has no default stops with a message, as in Spark; pass a default to avoid it.
 
+## Memory and spilling
+
+When the session starts, its DuckDB connection gets a memory limit from the memory this PC has free: half of the smaller of 80% of the PC's memory and three quarters of what is free. A query bigger than that spills to a folder in this PC's temp folder (`kratosforge-local\spark-<process>-<n>`, or `KratosForge\Temp` in your profile when the temp folder is in OneDrive), never to the notebook's folder. DuckDB removes the folder when the session closes; one a killed notebook left is removed when the next session starts. `toPandas()`, `collect()` and pandas UDFs hold their whole result in memory and don't spill.
+
 ## `spark.sparkContext`
 
 `version` and `spark.version` say 3.5.0, the PySpark API this follows. `applicationId`, `defaultParallelism` (this PC's processors), `startTime`, `sparkUser()`, `getConf()`, `setLogLevel`, `setJobDescription`, `setJobGroup` and local properties work; `uiWebUrl` is None because there's no Spark UI. RDDs (`parallelize`, `textFile`, `broadcast`, `accumulator`) run in Fabric.

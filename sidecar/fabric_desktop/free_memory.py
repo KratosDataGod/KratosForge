@@ -16,7 +16,11 @@ end it or page the PC.
 
 from __future__ import annotations
 
+import itertools
 import os
+import shutil
+from pathlib import Path
+from typing import Any
 
 # Of the memory free when a query starts, the share its limit may take. DuckDB's process uses
 # somewhat more than its memory_limit (the limit covers its buffers, not Python or the result
@@ -116,3 +120,55 @@ def budget(share_mb: int, free: int | None) -> dict[str, int | str]:
     cap = max(2 * MIN_MB, cap)
     return {"cap_mb": cap, "duckdb_mb": max(MIN_MB, cap // 2), "bound": bound,
             "free_mb": int(free / (1 << 20)) if free is not None else 0}
+
+
+# DuckDB's own default share of the PC's memory, the share a local connection starts from.
+LOCAL_SHARE_PERCENT = 80
+
+
+def local_duckdb_mb(free: int | None) -> int:
+    """DuckDB's memory_limit, in MB, for a connection the engine opens for a local run (a local data
+    project, the notebook's Spark session, a metadata check): budget's ``duckdb_mb`` for DuckDB's own
+    default share of the PC's memory (8 GB assumed when it can't be read), held to what is ``free``.
+    That is half of the smaller of 80% of the PC's memory and FREE_SHARE of what is free."""
+    from .side_by_side import _memory_gb
+    total = _memory_gb()
+    return int(budget(int((total or 8) * 1024 * LOCAL_SHARE_PERCENT / 100), free)["duckdb_mb"])
+
+
+def bound(con: Any, temp_dir: Path, memory_limit: str = "") -> str:
+    """Hold the DuckDB connection ``con`` to ``memory_limit`` (or, when empty, local_duckdb_mb of what
+    is free now) and have it spill to ``temp_dir`` instead of DuckDB's default, ``.tmp`` in the current
+    folder, which may be in OneDrive. DuckDB makes only the last folder of ``temp_dir``, so its parent is
+    made here. Returns the limit set."""
+    limit = memory_limit or f"{local_duckdb_mb(available())}MB"
+    temp_dir.parent.mkdir(parents=True, exist_ok=True)
+    con.execute(f"SET memory_limit = '{limit}'")
+    con.execute("SET temp_directory = '" + str(temp_dir).replace("'", "''") + "'")
+    return limit
+
+
+_spill_folders = itertools.count()
+
+
+def new_spill_folder(kind: str) -> Path:
+    """A new DuckDB connection's spill folder, ``<kind>-<pid>-<n>`` under known_folders.spill_folder
+    (outside OneDrive): one per connection, because two DuckDB databases spilling to one folder can
+    name their temp files alike. DuckDB makes the folder and removes it when the connection closes; a
+    process that was killed (by a notebook's memory limit, say) leaves its folder and what it spilled,
+    so the ``kind`` folders of processes no longer running are removed here first."""
+    from . import known_folders
+    from .local_writes_service import pid_running
+    base = known_folders.spill_folder()
+    try:
+        leftovers = [p for p in base.glob(f"{kind}-*-*") if p.is_dir() and not p.is_symlink()]
+    except OSError:
+        leftovers = []
+    for folder in leftovers:
+        try:
+            pid = int(folder.name.split("-")[1])
+        except ValueError:
+            continue
+        if not pid_running(pid):
+            shutil.rmtree(folder, ignore_errors=True)
+    return base / f"{kind}-{os.getpid()}-{next(_spill_folders)}"

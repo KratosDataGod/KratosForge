@@ -76,10 +76,10 @@
       },
       "ready": [
         {
-          "story": "WR-708"
+          "story": "WR-737"
         },
         {
-          "story": "WR-709"
+          "story": "WR-738"
         }
       ],
       "backlog": [
@@ -98,7 +98,7 @@
         "#799 staging cleaner held"
       ],
       "last_completed": "Week of 11-23: WR-238 refused statements named by place (#3184), WR-247 arithmetic error numbers (#3248), WR-246 (#3227), WR-253, WR-255, WR-257 and WR-259 in the SQL translator thread, WR-270 to WR-274 translator sweeps, WR-700. Week of 11-16: WR-248 (#3100) with Prod typed-name follow-ups WR-249 (#3111) and #3114, #3129, #3144 (their titles reuse WR-250 to WR-252), WR-246 (#3179), WR-245 (#3135), WR-244 (#3145), WR-243 (#3075), WR-236 (#3067), WR-235 (#2999), WR-234 (#2996), WR-233 (#2993), WR-232 (#2981), WR-231 (#2965), WR-230 (#2954), WR-229 (#2952), WR-228 (#2932), WR-227 (#2898), WR-226 (#2888), WR-225 (#2887), WR-224 (#2874), WR-223 (#2870), WR-222 (#2865), WR-221 (#2861), WR-220 (#2847), WR-219 (#2841), WR-218 prepared, not run (#2840), WR-208 to WR-217 (#2783 to #2837); SQL translator thread WR-250 to WR-254 (#3101), WR-257 (#3181); PB-110 slices 2 and 3 (#2910, #3039, #3064, #3077, #3107); PB-115 BPA live test (#2913). Earlier: WR-201 to WR-207",
-      "next_action": "WR-241, then WR-708 and WR-709. The SQL translator thread keeps WR-270 to WR-299 (WR-276 is #3440). Live runs and the T-SQL interpreter wait on Chris."
+      "next_action": "WR-241, then WR-737 and WR-738. The SQL translator thread keeps WR-270 to WR-299 (WR-276 is #3440). Live runs and the T-SQL interpreter wait on Chris."
     },
     {
       "key": "dbx-snow",
@@ -1172,7 +1172,7 @@
       ],
       "agent": "Local data engine and OneLake publishing"
     },
-    "WR-708": {
+    "WR-737": {
       "title": "Local T-SQL loud gaps: each function pinned in test_tsql_loud_gaps.py answers as a Fabric Warehouse or is refused with a next step",
       "priority": "P2",
       "problem": "test_tsql_loud_gaps.py pins functions refused on the local engine as strict xfails. Each is a statement a warehouse developer can run in Fabric but not on this PC.",
@@ -1183,7 +1183,7 @@
       ],
       "agent": "Build full warehouse development experience"
     },
-    "WR-709": {
+    "WR-738": {
       "title": "Local T-SQL errors carry the same error number and state as a Fabric Warehouse for the 20 commonest mistakes",
       "priority": "P3",
       "problem": "WR-247 gave arithmetic errors SQL Server's numbers. Other common mistakes (unknown column, ambiguous name, conversion failure, divide by zero inside CASE, NOT NULL violation) still show the local engine's text, so a TRY...CATCH that tests ERROR_NUMBER() behaves differently on this PC.",

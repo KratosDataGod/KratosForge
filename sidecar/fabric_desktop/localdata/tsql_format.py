@@ -527,7 +527,7 @@ def _written(section: _Section, where: Culture) -> tuple[exp.Expression, exp.Exp
     size: exp.Expression = exp.Abs(this=_var())
     if section.percent:
         # 100 as HUGEINT, so an INT's percent is multiplied wide, as .NET's FORMAT does (30000000 is
-        # 3000000000%); DuckDB multiplied an INT by 100 in INT32 and stopped. A DECIMAL or DOUBLE keeps its type.
+        # 3000000000%); DuckDB multiplied an INT by 100 in INT32 and stopped. A DOUBLE stays DOUBLE; a DECIMAL becomes DECIMAL(38, s) with the same value.
         size = exp.Mul(this=size, expression=exp.cast(exp.Literal.number(100), "HUGEINT"))
     if places > 38:
         raise ValueError(NOT_YET + "FORMAT's number formats are carried with at most 38 decimal places.")

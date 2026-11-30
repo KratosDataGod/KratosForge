@@ -2607,8 +2607,9 @@ function modelBpaCard(plan) {
   const target = { env: m.env, layer: plan.layer, name: plan.name };
   const result = h("div", { class: "bpa-result" });
   const checkBtn = btn("Check in Fabric", "play", () => start(), "tool primary small");
+  const shareActs = h("span", { class: "bpa-share-acts" });
   const card = h("div", { class: "card pad bpa-card" },
-    h("div", { class: "row wrap" }, title, h("span", { class: "spacer" }), plan.existing ? checkBtn : null),
+    h("div", { class: "row wrap" }, title, h("span", { class: "spacer" }), plan.existing ? [shareActs, checkBtn] : null),
     h("p", { class: "muted-text" }, "Checks the model against Best Practice Analyzer rules with Microsoft's semantic-link-labs. It runs as a Python notebook in Fabric, because the library only runs there, so every check uses the workspace's capacity. It reads the model and never changes it."),
     result,
     howItWorks("modelBpa", {
@@ -2631,7 +2632,7 @@ function modelBpaCard(plan) {
     if (!card.isConnected && timer !== null) return;  // the tab was left: stop asking
     if (!status) { fill(result); return; }
     version = status.version || version;
-    fill(result, bpaStatus(status, view));
+    fill(result, bpaStatus(status, view, bpaShare(status, target, shareActs)));
     checkBtn.disabled = !!status.running;
     if (status.running) timer = setTimeout(() => { if (card.isConnected) load(); }, BPA_POLL_MS);
   };
@@ -2700,7 +2701,108 @@ function bpaFindingsTable(findings, view) {
       h("td", {}, f.description, f.url ? [" ", bpaRuleLink(f.url)] : null)))));
 }
 
-function bpaStatus(s, view = { category: "", serious: true }) {
+// Share with your team (Preview; UX mockup approved 2026-11-29): adds the last check's Error and
+// Warning findings to the central Optimize lakehouse, so they show in Optimize > Opportunities. Same
+// words, states and dialog as Assessment's Share (optimize-assess.js assessShare). The dialog shows the
+// engine's own sentence and sends back its confirm, so only the rows shown are written; if they changed,
+// the engine asks again. Info findings are never shared. What happened is kept per check on this PC
+// until the app restarts, so a new check makes the button live again.
+const bpaShared = {};
+
+// Fills the header's Share button and returns the line for under the tiles (or null).
+function bpaShare(s, target, acts) {
+  const last = s.last;
+  const serious = (last?.findings || []).filter((f) => f.severity === "Error" || f.severity === "Warning").length;
+  if (!last || !last.findings?.length) { acts.replaceChildren(); return null; }
+  const line = h("div", { class: "bpa-share-line" });
+  const key = `${s.model_id || target.name}|${last.request_id}`;
+  let status = null;
+  const set = (st, extra = {}) => { bpaShared[key] = { state: st, ...extra }; paint(); };
+  const note = (cls, role, bold, text, ...buttons) =>
+    h("div", { class: `assess-share-state ${cls}`, role }, h("span", {}, h("b", {}, bold), text ? ` ${text}` : ""), ...buttons);
+  const paint = () => {
+    const st = bpaShared[key];
+    const lh = status?.active?.lakehouse_name || "the central lakehouse";
+    const noLake = !!status && (!status.allowed || !status.active);
+    const readOnly = !!status?.active && status.active.access === "read";
+    const off = !serious || !status || noLake || readOnly || st?.state === "busy";
+    const label = st?.state === "shared" ? "Shared" : st?.state === "queued" ? "Waiting to share" : "Share with your team...";
+    const why = !serious || noLake || readOnly;
+    acts.replaceChildren(btn(label, null, () => ask(false), "tool outline small", {
+      title: "Add this check's Error and Warning findings to Optimize > Opportunities",
+      disabled: off || st?.state === "shared" || st?.state === "queued" ? true : null,
+      "aria-describedby": why ? "bpa-share-why" : null }));
+    let shown = null;
+    if (!serious) {
+      shown = note("warn", null, "Nothing to share.", "Only Error and Warning findings go to Opportunities, and this check found Info findings only.");
+    } else if (noLake) {
+      shown = status.allowed
+        ? note("warn", null, "Sharing needs a central lakehouse.", "Connect this PC to one in Settings > Optimize lakehouses.",
+          btn("Open Settings", null, () => { state.settingsTab = "general"; go("settings"); }, "tool outline small"))
+        : note("warn", null, "Sharing is turned off.", "Your organization has turned off shared optimization lakehouses.");
+    } else if (readOnly) {
+      shown = note("warn", null, "You can read but not write to " + lh + ".", "Someone with Contributor on its workspace can share these findings.");
+    } else if (st?.state === "shared") {
+      shown = note("ok", "status", `Shared to ${lh} at ${st.at}.`,
+        `${st.counts}. Your team sees them in Opportunities.`,
+        btn("Open Opportunities", null, () => { optimizePage.tab = "opportunities"; go("optimize"); }, "tool outline small"));
+    } else if (st?.state === "queued") {
+      shown = note("wait", "status", "Waiting to share.",
+        `${lh} can't be reached right now, so the ${assessPlural(st.findings, "finding")} wait on this PC and are shared as soon as it can be reached.`);
+    } else if (st?.state === "error") {
+      shown = note("warn", "alert", "Couldn't share.", `${st.text} Nothing was shared.`, btn("Try again", null, () => ask(false), "tool outline small"));
+    }
+    if (shown && why) shown.id = "bpa-share-why";
+    line.replaceChildren(...(shown ? [shown] : []));
+  };
+  // The engine's ask: what would be added, its own sentence for it, and the confirm for exactly those rows.
+  const ask = async (changed) => {
+    set("busy");
+    let would;
+    try {
+      would = await rpc("model_bpa_share_preview", target);
+    } catch (err) {
+      set("error", { text: friendlyError(err).text });
+      return;
+    }
+    delete bpaShared[key]; paint();
+    if (!would.confirm) { toast("There's nothing to share, because this check found no errors or warnings."); return; }
+    const lh = would.lakehouse || "the central lakehouse";
+    const fact = (k, v) => h("div", {}, h("dt", {}, k), h("dd", {}, String(v)));
+    const body = h("div", { class: "assess-share-dialog" },
+      changed ? note("warn", "alert", "The findings changed since you looked.", "Check what will be shared, then share again.") : null,
+      h("dl", { class: "assess-share-facts" }, fact("Findings", would.findings), fact("Recommendations", would.recommendations),
+        fact("Items", would.items), fact("Workspaces", would.workspaces)),
+      h("p", { class: "assess-share-would" }, String(would.text || "")),
+      h("p", { class: "muted-text small" }, "Where: the central lakehouse this PC is connected to in Settings > Optimize lakehouses. You can dismiss a shared finding later in Opportunities. Best practices findings carry no saving."));
+    const ok = await new Promise((resolve) => {
+      let settled = false;
+      const done = (v) => { if (settled) return; settled = true; closeDialog(); resolve(v); };
+      showDialog(`Share ${assessPlural(would.findings, "finding")} to ${lh}?`, body,
+        [btn("Cancel", null, () => done(false), "tool outline"), btn(`Share ${assessPlural(would.findings, "finding")}`, null, () => done(true), "tool primary")],
+        () => { if (!settled) { settled = true; resolve(false); } });
+    });
+    if (!ok) return;
+    set("busy");
+    try {
+      const out = await rpc("model_bpa_share", { ...target, approve: true, confirm: would.confirm });
+      if (out.queued) set("queued", { findings: out.queued });
+      else set("shared", { at: timeText(new Date()), counts: bpaCounts(would) });
+    } catch (err) {
+      const text = friendlyError(err).text;
+      if (/changed since you looked/.test(text)) { delete bpaShared[key]; paint(); ask(true); return; }
+      set("error", { text });
+    }
+  };
+  paint();
+  if (serious) rpc("optimize_status").then((st) => { status = st; paint(); }, () => { status = { allowed: true, active: null }; paint(); });
+  return line;
+}
+
+const bpaCounts = (would) => [would.errors ? assessPlural(would.errors, "error") : "",
+  would.warnings ? assessPlural(would.warnings, "warning") : ""].filter(Boolean).join(" and ") || assessPlural(would.findings, "finding");
+
+function bpaStatus(s, view = { category: "", serious: true }, shareLine = null) {
   const parts = [];
   if (s.running) {
     parts.push(h("div", { class: "info-box bpa-running" }, icon("info", 16),
@@ -2736,6 +2838,7 @@ function bpaStatus(s, view = { category: "", serious: true }) {
     + (last.rules ? `, ${last.rules} rules.` : ".");
   parts.push(h("div", { class: "bpa-out" },
     h("div", { class: "dl-tiles" }, ["Error", "Warning", "Info"].map(tile)),
+    shareLine,
     last.no_tables ? h("p", { class: "muted-text" }, "The model has no tables yet, so most rules had nothing to check.") : null,
     last.findings.length ? [
       h("div", { class: "row wrap bpa-filters" }, h("label", { class: "field" }, "Show", category),

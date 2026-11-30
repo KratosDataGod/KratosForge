@@ -174,9 +174,18 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--client", default="", help="the client id Settings > Integrations gave this tool")
     sub.add_parser("capabilities", help="print every capability external tools can use, with schemas, as JSON")
     p = sub.add_parser("parity-check", help="run the cross-platform verification cases on this PC (local evidence only; "
-                                            "no network)")
+                                            "no network), or with --on on a platform's warehouse")
     p.add_argument("--case", help="one case id (default: every case)")
     p.add_argument("--dialect", help="one dialect: spark, databricks, snowflake, tsql or duckdb")
+    p.add_argument("--on", choices=("snowflake", "databricks"),
+                   help="run the cases on this platform's warehouse instead, read-only (it may resume or start a "
+                        "warehouse that bills). Needs --connection and an approval")
+    p.add_argument("--connection", default="", metavar="NAME",
+                   help="with --on: the connection, as Settings > Connections names it (profile:<id>:<connection>, "
+                        "or cli:<name> for a Databricks CLI profile)")
+    p.add_argument("--approve", action="store_true",
+                   help="with --on: approve this run on the connection's warehouse for 60 minutes. It may resume "
+                        "or start a warehouse that bills")
     p.add_argument("--out", help="a folder to write the run records to as JSON (default: write nothing)")
     p.add_argument("--json", action="store_true", help="print the records as JSON")
     integ = sub.add_parser("integrations", help="external AI tools: the local HTTP API")
@@ -575,7 +584,8 @@ def _smoke_test(args: argparse.Namespace) -> int:
         print("Dry run: nothing was signed in to, created or written.")
         return 0
     client_id = app_settings.value("client_id")
-    credential = Authenticator(client_id)
+    tenant = app_settings.value("sign_in_tenant")
+    credential = Authenticator(client_id, **({"tenant": tenant} if tenant else {}))
     fabric = FabricClient(credential.fabric_token)
 
     def live(out: Path) -> livetest.LiveTest:
@@ -624,6 +634,12 @@ def _parity_check(args: argparse.Namespace) -> int:
     """Runs the parity cases on this PC. Exit 2 for a case file or argument that isn't valid, else 0: a
     difference is a finding the records report, not a failure of the run."""
     from . import parity_harness
+    if args.on:
+        return _parity_check_remote(args)
+    if args.connection or args.approve:
+        print("--connection and --approve go with --on snowflake or --on databricks. Add --on, or leave them out "
+              "to run on this PC.", file=sys.stderr)
+        return 2
     try:
         records = parity_harness.run(case_id=args.case, dialect=args.dialect)
     except parity_harness.CaseError as exc:
@@ -637,6 +653,102 @@ def _parity_check(args: argparse.Namespace) -> int:
     for r in records:
         print(f"{r['case']:<20} {r['engine']['dialect']:<11} {r['outcome']}")
     print("Evidence level: local. These runs can't mark a platform Verified.")
+    return 0
+
+
+def _parity_connection(key: str) -> tuple[dict[str, Any], dict[str, Any], str]:
+    """(connection, execution policy, profile name) for a Settings > Connections key. Reads files only."""
+    return Service(headless=True)._connection(key)
+
+
+def _parity_adapter(platform: str) -> Any:
+    """The engine adapter a run on ``platform`` opens its session with (tests put a fake here)."""
+    from .engines import databricks_sql, snowflake_warehouse
+    return databricks_sql.DatabricksSqlAdapter() if platform == "databricks" else snowflake_warehouse.SnowflakeSqlAdapter()
+
+
+def _parity_check_remote(args: argparse.Namespace) -> int:
+    """Runs the parity cases on a platform's warehouse, read-only, with an approval the way engines take one
+    (ADR-003). Exit 2 when refused or not started, else 0."""
+    import getpass
+
+    from . import parity_harness, parity_remote
+    from .engines import authorization as auth
+    from .engines import registry
+    from .engines.contract import SessionConfig, Unsupported
+    from .engines.databricks_auth import DatabricksAuthError
+    from .engines.databricks_sql import DatabricksError
+    from .engines.snowflake_auth import SnowflakeAuthError
+    from .engines.snowflake_remote import SnowflakeError
+
+    platform = args.on
+    dialect, engine, _connector = parity_remote.PLATFORMS[platform]
+    label = platform.capitalize()
+    if args.dialect not in (None, dialect):
+        print(f"A run on {label} runs the {dialect} statements. Leave out --dialect, or set it to {dialect}.",
+              file=sys.stderr)
+        return 2
+    if not args.connection:
+        print(f"Name the {label} connection with --connection. Settings > Connections lists them.", file=sys.stderr)
+        return 2
+    try:
+        conn, policy, profile = _parity_connection(args.connection)
+    except ValueError as exc:
+        print(f"{exc} Check the name in Settings > Connections.", file=sys.stderr)
+        return 2
+    if conn.get("platform") != platform:
+        print(f"That connection is for {conn.get('platform') or 'another platform'}, not {label}. Pick a {label} "
+              "connection.", file=sys.stderr)
+        return 2
+    if platform == "databricks":
+        target = str((conn.get("compute") or {}).get("warehouse_id") or "")
+        options: dict[str, Any] = {"connection": conn, "warehouse_id": target}
+    else:
+        from .engines.snowflake_warehouse import target_for
+        warehouse = str(conn.get("warehouse") or "")
+        target = target_for(conn, warehouse) if warehouse else ""
+        options = {"connection": conn}
+    if not target:
+        print("The connection names no warehouse. Add one to it in Settings > Connections.", file=sys.stderr)
+        return 2
+    try:
+        approval = auth.from_policy(policy, profile, engine, target)
+    except (auth.RemoteNotAuthorized, ValueError) as exc:   # ValueError: an unknown remote_compute mode
+        print(f"{exc} Nothing was sent.", file=sys.stderr)
+        return 2
+    if approval is None and args.approve:
+        approval = auth.confirmed(engine, target, getpass.getuser())
+    if approval is None:
+        print(f"A live run on {label} needs an approval, because it may resume or start a warehouse that bills. "
+              f"Nothing was sent. Run this again with --approve, or allow {engine} in the profile's execution "
+              f"policy.", file=sys.stderr)
+        return 2
+    adapter = _parity_adapter(platform)
+    try:
+        records = parity_remote.run_remote(
+            platform, lambda: adapter.open_session(SessionConfig("parity-check", options=options), approval),
+            case_id=args.case, authorization=approval)
+    except parity_harness.CaseError as exc:
+        print(exc, file=sys.stderr)
+        return 2
+    except (auth.RemoteNotAuthorized, Unsupported, DatabricksError, DatabricksAuthError, SnowflakeError,
+            SnowflakeAuthError) as exc:
+        print(f"The run didn't start. {exc}", file=sys.stderr)
+        return 2
+    if args.out:
+        print(f"Records written to {parity_harness.write(records, Path(args.out))}", file=sys.stderr)
+    if args.json:
+        print(json.dumps(records, indent=2))
+        return 0
+    for r in records:
+        print(f"{r['case']:<20} {r['engine']['dialect']:<11} {r['outcome']}")
+    if not records:
+        print(f"No case has a {dialect} statement to run. Pick another --case.", file=sys.stderr)
+        return 0
+    level = records[0]["evidence_level"]
+    print(f"Evidence level {level} on {registry.get(engine).label}." + (
+        " Only a matching live run can mark an area Verified." if level == "live" else
+        " These runs were against a fake, so they can't mark a platform Verified."))
     return 0
 
 
@@ -932,7 +1044,8 @@ def _live_test(args: argparse.Namespace) -> int:
     else:
         from . import app_settings
         from .auth import Authenticator
-        credential = Authenticator(app_settings.value("client_id"))
+        tenant = app_settings.value("sign_in_tenant")
+        credential = Authenticator(app_settings.value("client_id"), **({"tenant": tenant} if tenant else {}))
     fabric = FabricClient(credential.fabric_token)
     if args.cleanup:
         result = livetest.cleanup_from_ledger(Path(args.cleanup), fabric, credential)

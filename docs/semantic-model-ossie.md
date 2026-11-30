@@ -69,6 +69,23 @@ division of those. Anything else (CASE, window functions, filtered aggregates) i
 Ossie has no place for a composite key in Power BI, a many-to-many relationship, or a time
 zone on a date and time column, so those are listed as not converted.
 
+### Deployment record (engine only)
+
+Each confirmed import is recorded on this PC, in `model_deployments.jsonl` in the app's data
+folder (OSSIE-015b). A line saying `started` is written before the model is written in Fabric,
+and a second line with the same id says `ok` or `failed` once Fabric answers. An import that
+failed or stopped halfway still leaves its `started` line. If the first line can't be written,
+nothing is imported. The file only grows by whole lines and keeps the newest 2,000.
+
+A record holds when (UTC), who (the signed-in account, as the audit trail records it), the
+environment, workspace and model names, the mode, the file's Ossie version and profile, the
+change counts, the fidelity report as counts only, how many measures need DAX, and the outcome.
+A failed import has the error's class and a short message. The record never holds a role
+filter, a member, an expression or the file's text. Any of those in the file or the model is replaced in the error message, as the AI tools' preview replaces them.
+
+The preview is the dry run. It writes no record, and neither does an import that isn't confirmed. The engine reads
+the records back with `ossie_deployments(env, name=None, limit=50)`, newest first. A damaged line is skipped. It isn't an RPC method yet, and the screen for it needs a mockup.
+
 ## Ossie file to TMDL (Preview)
 
 **Ossie file to TMDL...** writes a model's TMDL into the project straight from an Ossie file,
@@ -582,6 +599,31 @@ view row's notes count these measures, and they aren't listed as dropped.
 
 `semantic_matrix.redacted(matrix)` gives a copy that's safe outside the local pane. Each parity report goes
 through `semantic_parity.redacted`, and the free text on a dropped or changed role is a length and keyed fingerprint instead.
+
+## Metric registry (engine only)
+
+`metric_registry.metrics(definitions)` (OSSIE-008a; `sidecar/fabric_desktop/metric_registry.py`) lists every
+measure or metric of several definitions, each given as source label -> definition. A definition is a `model.bim`,
+a TMDL folder's files or an Ossie file in any profile, as structural parity reads them. For now this is engine
+only: nothing is written to the platform catalog, and there's no engine method or screen yet. The catalog record
+comes in a later slice.
+
+Each row has the source label, table, name, a normalized expression key, the expression's length and keyed
+fingerprint, the format string, whether there's a description, and the dialects. The key is the expression's L2
+form, so `SUM('orders'[amount])` in DAX and `SUM(orders.amount)` in SQL share one key. When L2 can't read an
+expression, for example one with CALCULATE, the key comes from the text with case and spacing folded, and the
+row's `basis` says **text only**.
+
+`metric_registry.conflicts(rows)` groups the rows by name, trimmed and ignoring case. Two rows agree when their
+keys match or their folded texts match, so the same text is never a conflict just because L2 could read it in one
+model and not the other. Agreement carries over: if A matches B by text and B matches C by L2, all three agree. A
+name with more than one group of agreeing sources is one conflict. It lists the sources and which of them agree, with L2's change lines as evidence,
+or "expressions differ (text only)". The same name with the same key isn't a conflict. Different names with the
+same key are listed apart as possible duplicates, labelled inferred.
+
+A row is governed only when the caller passes its (source, table, name) in `governed`. Every other row is local,
+and nothing is inferred governed. No row or report holds expression text, row-level security filter text or role
+members: an expression is its length and keyed fingerprint, and other text is cut to 80 characters.
 
 ## Fixture corpus
 

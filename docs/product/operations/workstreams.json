@@ -31,14 +31,14 @@
         "Local TPC-H run slowdown"
       ],
       "active": {
-        "story": "WR-147"
+        "story": "WR-146"
       },
       "ready": [
         {
-          "story": "WR-148"
+          "story": "WR-149"
         },
         {
-          "story": "WR-149"
+          "story": "WR-152"
         }
       ],
       "backlog": [
@@ -54,7 +54,7 @@
         "Delta compatibility profile thread: the default-profile decision is with Chris"
       ],
       "last_completed": "Week of 11-23: WR-140 every DataFrame method checked (#3451), WR-141 shift of a shift and sha2 (#3220, #3372), WR-142 join keys first (#3262), pandas_udf numbers (#3190), eqNullSafe (#3387), DDL schemas (#3393), MERGE on deletion-vector tables (#3464). Week of 11-16: WR-122 (#3074), WR-121 (#2972), WR-120 (#2995, #3073), WR-119 (#2980), WR-118 (#2973), WR-117 (#2966), WR-116 (#2933, #3031, #3120), WR-115 (#2900), WR-114 (#2896), WR-112 and WR-113 (#2894), WR-111 (#2886), WR-110 (#2873, #2879), WR-109 (#2864), WR-108 (#2857), WR-107 (#2851), WR-106 (#2846), WR-105 (#2772), WR-104 (#2753), WR-103 (#2754); also Spark follow-ups #3132, #3150, #3151, local files out of OneDrive (#3191). Earlier: WR-101 (#2273, #2277), WR-102 (#2329, #2350)",
-      "next_action": "WR-147, then WR-148 and WR-149 (PB-067). PB-015 shares the bounded-memory work with SQL parity. The DuckDB OneLake route and the Delta profile default wait on Chris."
+      "next_action": "WR-146 (branch -decov), then WR-149 (branch -rounds) and WR-152 (PB-067). WR-147 (double literal range) and WR-148 (set-operation widening) are on Local engine branches; WR-150 and WR-151 merged (#3387, #3393). PB-015 shares the bounded-memory work with SQL parity. The DuckDB OneLake route and the Delta profile default wait on Chris."
     },
     {
       "key": "fabric",
@@ -1139,28 +1139,29 @@
       ],
       "agent": "Notebook parity"
     },
-    "WR-147": {
-      "title": "Spark decimals and round(): the answers pinned by strict xfails match Spark 3.5 or are refused by name",
+    "WR-146": {
+      "title": "Spark decimal overflow and the smallest BIGINT divided by -1 match Spark 3.5 or are refused by name",
       "priority": "P1",
-      "problem": "test_spark_decimals_mutation_b.py and test_spark_decimals_uncapped.py pin five known wrong answers with xfail(strict=True): round() of a double, round() of a numeric string, a DOUBLE literal beside a DECIMAL on DuckDB 1.5, and DECIMAL sums past 38 digits on DuckDB 2. A user's notebook gets a different number than Spark with no note.",
+      "problem": "test_spark_decimals_mutation_b.py and test_spark_decimals_uncapped.py pin known wrong answers with xfail(strict=True): DECIMAL sums past 38 digits on DuckDB 2, and -9223372036854775808 div -1, where DuckDB stops with its own overflow error while Spark 3.5 has a documented answer. A user's notebook gets a different number than Spark with no note.",
       "acceptance": [
-        "Each pinned case gives Spark 3.5's value on DuckDB 1.5.6 and DuckDB 2, or stops by name with the Spark alternative",
-        "Each fixed case's xfail marker is removed in the same PR",
+        "Decimal overflow cases give Spark 3.5's value on DuckDB 1.5.6 and DuckDB 2, or stop by name with the Spark alternative",
+        "div, / and % of the smallest BIGINT by -1 match Spark 3.5 with ANSI off, and with ANSI on give Spark's answer or its error class",
+        "Each fixed case's strict xfail is removed in the same PR",
         "docs/spark-dataframe-api.md rows updated"
       ],
       "agent": "Local data engine and OneLake publishing"
     },
-    "WR-148": {
-      "title": "Spark: the smallest BIGINT divided by -1 gives Spark's answer, not DuckDB's overflow error",
-      "priority": "P2",
-      "problem": "test_spark_decimals_uncapped.py pins -9223372036854775808 div -1: DuckDB stops with its own overflow error, while Spark 3.5 has a documented answer for both ANSI settings.",
+    "WR-149": {
+      "title": "Spark round(): a double and a numeric string round as Spark 3.5 does",
+      "priority": "P1",
+      "problem": "Strict xfails pin round() of a double and round() of a numeric string giving a different value than Spark 3.5.",
       "acceptance": [
-        "div, / and % of the smallest BIGINT by -1 match Spark 3.5 with ANSI off and on, or stop with Spark's error class",
-        "The strict xfail is removed"
+        "Each pinned round() case gives Spark 3.5's value on DuckDB 1.5.6 and DuckDB 2, or stops by name",
+        "The strict xfails are removed in the same PR"
       ],
       "agent": "Local data engine and OneLake publishing"
     },
-    "WR-149": {
+    "WR-152": {
       "title": "Bounded-memory runs: a local query or DataFrame larger than memory finishes by spilling or stops by name (PB-067)",
       "priority": "P1",
       "problem": "Product check listed PB-067 as a no-go item on 11-28. A run over a table larger than the PC's free memory can exhaust memory; an IT team rolling out to many PCs needs it to spill or stop cleanly.",

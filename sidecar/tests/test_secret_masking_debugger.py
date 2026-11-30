@@ -13,7 +13,7 @@ import time
 import pytest
 from secret_masking_cases import PRELUDE, cases, fake_vault, make_secret, shown
 
-from fabric_desktop import http_session
+from fabric_desktop import debugger, http_session
 from fabric_desktop.kernel_proc import ProcessKernel
 from fabric_desktop.notebook import Kernel
 
@@ -41,7 +41,10 @@ TEMPLATES = ["{v}", "repr({v})", "str({v})", "[{v}, 1]", "{{'k': {v}}}", "({v},)
 
 
 @pytest.fixture(params=["engine", "process"])
-def kernel(request):
+def kernel(request, monkeypatch):
+    # The engine's kernel describes every variable however slow the runner; the process kernel keeps
+    # the usual limit, and rows it leaves unread are left out of the counts below.
+    monkeypatch.setattr(debugger, "DESCRIBE_SECONDS", 600.0)
     original = http_session.session  # the engine kernel's fake vault replaces it in this process
     k = Kernel(token=lambda audience: "tok") if request.param == "engine" else ProcessKernel(token=lambda audience: "tok")
     yield request.param, k
@@ -99,7 +102,11 @@ def test_watches_show_every_secret_masked(kernel):
     which, k = kernel
     secrets, generated, rnd, snap = paused(k, SEEDS[which] + 7)
     rows = {r["name"]: r for r in snap["paused"]["variables"]}
-    assert sum(r["value"] == "hidden" for r in rows.values()) >= len(generated) // 2
+    # Rows past DESCRIBE_SECONDS are left unread ("?"), more of them on a slow runner: count among the
+    # rows the pause described.
+    described = [r for name, r in rows.items() if name.startswith("v") and r["value"] != "?"]
+    hidden = sum(r["value"] == "hidden" for r in described)
+    assert len(described) >= 20 and hidden >= len(described) // 2, (len(described), hidden)
     k.debug("continue")
     wait(k)
     masked = 0

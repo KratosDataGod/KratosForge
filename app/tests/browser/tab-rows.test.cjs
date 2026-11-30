@@ -110,3 +110,44 @@ test("Enter and Space on a tab keep focus on it when the row redraws, on every r
   assert.ok(rows.length >= 7, `checked ${rows.join(", ")}`);
   assert.deepStrictEqual(app.errors, []);
 });
+
+// A tab that opens another page gets the page change's focus (focusPage: the page's h1, or the page itself when
+// it has none, as Fabric portal): in a row of tabs focus comes back to the tab. Focus that went somewhere of its
+// own, such as a heading outside the page, is left there.
+test("a tab that opens another page keeps focus on the tab, and focus put outside the page is left alone", { skip }, async () => {
+  const onTab = (name) => page().waitForFunction((n) => {
+    const t = document.activeElement;
+    return t?.getAttribute("role") === "tab" && t.getAttribute("aria-selected") === "true" && t.textContent.startsWith(n);
+  }, name, { timeout: 3000 });
+  await page().evaluate(() => { closeDialog(); go("workspaces"); });
+  await page().locator('#view [role=tablist][aria-label="Workspaces views"] [role=tab][aria-selected="true"]').focus();
+  await page().keyboard.press("ArrowRight");
+  await onTab("Fabric portal");
+  assert.strictEqual(await page().evaluate(() => state.view), "fabric", "Fabric portal opened");
+  await page().evaluate(() => go("workspaces"));
+
+  // A row whose tabs each draw a page with a level 1 heading, focused the way focusPage focuses it.
+  const row = (focusOutside) => page().evaluate((outside) => {
+    const view = document.getElementById("view");
+    const draw = (on) => {
+      view.replaceChildren(h("h1", { tabindex: "-1" }, `Page ${on + 1}`), h("div", { role: "tablist", "aria-label": "Pages" },
+        ["One", "Two"].map((t, i) => h("button", { role: "tab", "aria-selected": String(i === on), onclick: () => {
+          draw(i);
+          (outside ? document.getElementById("outside-h1") : view.querySelector("h1")).focus();
+        } }, t))));
+    };
+    if (outside) document.body.append(h("h1", { id: "outside-h1", tabindex: "-1" }, "Elsewhere"));
+    draw(0);
+  }, focusOutside);
+  await row(false);
+  await page().locator('#view [aria-label="Pages"] [aria-selected="true"]').focus();
+  await page().keyboard.press("ArrowRight");
+  await onTab("Two");
+  await row(true);
+  await page().locator('#view [aria-label="Pages"] [aria-selected="true"]').focus();
+  await page().keyboard.press("ArrowRight");
+  await page().waitForTimeout(400);  // the refocus tries for up to a second while focus is lost; this isn't lost
+  assert.strictEqual(await page().evaluate(() => document.activeElement?.id), "outside-h1", "a heading outside the page keeps focus");
+  await page().evaluate(() => { document.getElementById("outside-h1").remove(); go("home"); });
+  assert.deepStrictEqual(app.errors, []);
+});

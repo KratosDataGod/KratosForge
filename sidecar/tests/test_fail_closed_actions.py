@@ -207,6 +207,7 @@ PREVIEWS: dict[str, str] = {
     "meta_rollback_preview": "what rolling back would do; meta_rollback makes the change",
     "notebook_cleanup_apply": "returns the tidied cells; nothing is saved, the app puts them in the notebook",
     "notebook_delete_check": "what deleting would touch; notebook_delete makes the change",
+    "model_bpa_share_preview": "what sharing the last check would add and its confirm; model_bpa_share writes it",
     "notebook_formats_import_check": "what importing would create; nothing is written",
     "notebook_import_check": "what importing would create; nothing is written",
     "notebook_publish_check": "what publishing would do; publish_notebook makes the change",

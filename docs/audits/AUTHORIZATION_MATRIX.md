@@ -390,7 +390,7 @@ Reached only by the app window, over the engine's own pipe. "What it changes" an
 | `meta_source_read` | `sidecar/fabric_desktop/meta_service.py:1225` | this PC | the signed-in Windows user's own files |
 | `meta_sources_move` | `sidecar/fabric_desktop/meta_service.py:1242` | platform: adopt_sources; Fabric or OneLake | platform's check per operation; Fabric's own rights |
 | `meta_tests` | `sidecar/fabric_desktop/estate_service.py:556` | this PC | the signed-in Windows user's own files |
-| `model_bpa_check` | `sidecar/fabric_desktop/model_bpa_service.py:160` | Fabric or OneLake | Fabric's own rights; PermissionError; organization policy; risk check |
+| `model_bpa_check` | `sidecar/fabric_desktop/model_bpa_service.py:186` | Fabric or OneLake | Fabric's own rights; PermissionError; organization policy; risk check |
 | `model_bpa_share` | `sidecar/fabric_desktop/model_bpa_service.py:143` | Fabric or OneLake | Fabric's own rights; PermissionError; confirm or approve argument; organization policy |
 | `move_notebook` | `sidecar/fabric_desktop/service.py:1529` | this PC | the signed-in Windows user's own files |
 | `new_notebook` | `sidecar/fabric_desktop/service.py:1447` | this PC | the signed-in Windows user's own files |

@@ -203,16 +203,22 @@ class RelayLink:
                 raise Closed("the relay refused this PC")
             self.connected = True
             assert self._stopping is not None
+            checked = time.monotonic()
             while not self._stopping.is_set() and self.enabled():
                 try:
-                    data = await frame(RECHECK)
+                    data: bytes | None = await frame(RECHECK)
                 except TimeoutError:
+                    data = None
+                # The phone list is checked every RECHECK seconds even while phones keep the link busy,
+                # so a removed phone is dropped at the relay too (the PC refuses it either way).
+                if data is None or time.monotonic() - checked >= RECHECK:
+                    checked = time.monotonic()
                     now = self._phone_list()
                     if now != listed:
                         listed = now
                         await self.send(R.pc_frame(R.PHONES, 0, json.dumps({"phones": listed}).encode()))
-                    continue
-                await self._dispatch(data)
+                if data is not None:
+                    await self._dispatch(data)
         finally:
             self._writer = None
             with contextlib.suppress(Exception):

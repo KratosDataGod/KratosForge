@@ -24,7 +24,11 @@ Every other engine runs through one ``engines.sessions.SessionManager``:
 - ``databricks_billing`` is Optimize > Cost (Preview): DBUs billed, from system.billing.usage. It runs
   one query on a SQL warehouse, which may start and bill, so it first answers ``needs_confirm`` with the
   warehouse's state, and runs only with ``confirmed`` (a RemoteAuthorization for that warehouse).
-  ``databricks_billing_last`` is the last read kept on this PC.
+  ``databricks_billing_last`` is the last read kept on this PC. With ``job_ids`` (jobs linked to a
+  workload) the same confirmed session also reads those jobs' DBUs per run, for Compare platforms.
+- ``snowflake_query_credits`` is Compare platforms for one workload (Preview): credits of the queries
+  carrying a workload's query tag, worked out from QUERY_HISTORY. It runs one SELECT on a warehouse,
+  which may resume and use credits, so it asks first exactly as ``databricks_billing`` does.
 - ``databricks_sync_*`` is Workspaces > Databricks (Preview): folder pairs between this PC and a
   workspace folder (engines/databricks_workspace_sync.py). Compare only reads; push never overwrites a
   file changed in Databricks since the last sync and deletes only with ``confirm_deletes``.
@@ -35,6 +39,17 @@ Every other engine runs through one ``engines.sessions.SessionManager``:
 - ``snowflake_check`` (Preview, SF-002) checks a Snowflake connection from a profile: sign-in, role,
   database, schema and warehouse, each with what to fix (engines/snowflake_remote.py). It sends no
   warehouse, so nothing resumes and no warehouse credits are used.
+- ``snowpark_api_check`` (Preview, SF-007) is the Snowpark API compatibility check of one Python cell
+  (snowpark_api.py): each Snowpark call, method and keyword it can place, against one pinned Snowpark
+  version's signatures, and the calls that need Snowflake's own servers. It reads the code only.
+- ``snowflake_objects`` and ``snowflake_object`` are Workspaces > Snowflake (Preview, SF-004): a page of
+  databases, schemas, tables or views, and one table's or view's details and columns, with SHOW as the
+  connection's role (engines/snowflake_objects.py). No warehouse is sent, so nothing resumes.
+- ``snowflake_history`` (Monitor > Snowflake, SF-005) and ``snowflake_credits`` (Optimize > Cost, SF-006)
+  run one query on a warehouse, which resumes and uses credits. Without ``confirmed`` nothing runs: the
+  answer is ``needs_confirm`` with the warehouse's state from SHOW WAREHOUSES (no warehouse used). With
+  it, the query runs under a confirmed RemoteAuthorization for that account and warehouse, unless the
+  profile's execution policy refuses (``never``) or already allows the Snowflake SQL engine.
 - ``engine_start_cell`` and ``engine_poll_cell`` run one cell at a time per notebook, like
   ``start_cell`` and ``poll_cell``; ``engine_cancel`` and ``engine_close`` stop them.
 
@@ -65,7 +80,8 @@ METHODS = {"engine_catalog", "engine_connections", "engine_prepare", "engine_sel
            "databricks_sync_pairs", "databricks_sync_pair_save", "databricks_sync_pair_remove", "databricks_sync_compare",
            "databricks_sync_push", "databricks_sync_pull",
            "databricks_bundle_targets", "databricks_bundle_validate", "databricks_bundle_plan", "databricks_bundle_deploy",
-           "snowflake_check"}
+            "snowflake_check", "snowflake_query_credits", "snowpark_api_check",
+           "snowflake_objects", "snowflake_object", "snowflake_history", "snowflake_credits"}
 # Answered at once even while a cell or a session start runs (server.QUICK).
 QUICK = {"engine_state", "engine_poll_cell", "engine_cancel"}
 
@@ -112,7 +128,7 @@ def _connection_view(profile_id: str, c: dict[str, Any]) -> dict[str, Any]:
             "cli": cred.get("profile") or cred.get("connection") or "",
             "warehouse_id": compute.get("warehouse_id", "") or c.get("warehouse", ""),
             "cluster_id": compute.get("cluster_id", ""), "catalog": c.get("catalog", "") or c.get("database", ""),
-            "schema": c.get("schema", "")}
+            "schema": c.get("schema", ""), "role": c.get("role", "")}
 
 
 def _kind_for(conns: list[dict[str, Any]]) -> str:
@@ -295,6 +311,132 @@ class EnginesMixin:
             raise ValueError("That connection isn't a Snowflake connection.")
         return redact.walk(snowflake_remote.check_connection(conn))
 
+    def snowpark_api_check(self, code: str) -> dict[str, Any]:
+        """The Snowpark API compatibility check of one Python cell's code. Reads the code only: nothing
+        is executed and nothing reaches Snowflake."""
+        from . import snowpark_api
+        return snowpark_api.check(str(code))
+
+    # ---------- Snowflake objects, query history and credits (SF-004, SF-005, SF-006; Preview) ----------
+
+    def _snowflake_connection(self, connection: str) -> tuple[dict[str, Any], dict[str, Any], str]:
+        conn, policy, profile = self._connection(connection)
+        if conn.get("platform") != "snowflake":
+            raise ValueError("That connection isn't a Snowflake connection.")
+        return conn, policy, profile
+
+    def _snowflake_client(self, connection: dict[str, Any]) -> Any:
+        """The SQL API client for a Snowflake connection; tests replace it with a fake."""
+        from .engines import snowflake_auth, snowflake_remote
+        return snowflake_remote.Client(snowflake_auth.provider_for(connection))
+
+    def snowflake_objects(self, connection: str, kind: str = "databases", database: str = "", schema: str = "",
+                          prefix: str = "", after: str = "", limit: int = 200) -> dict[str, Any]:
+        """A page of the databases, schemas, tables or views the connection's role sees (SHOW, no warehouse).
+        ``after`` is the previous page's ``next``; ``prefix`` is STARTS WITH, so it is case sensitive."""
+        from .engines import snowflake_auth, snowflake_objects, snowflake_remote
+        if kind not in ("databases", "schemas", "tables", "views"):
+            raise ValueError("Ask for databases, schemas, tables or views.")
+        conn, _, _ = self._snowflake_connection(connection)
+        try:
+            browser = snowflake_objects.Browser(conn, self._snowflake_client(conn))
+            if kind == "databases":
+                page = browser.databases(prefix, after, int(limit))
+            elif kind == "schemas":
+                page = browser.schemas(database, prefix, after, int(limit))
+            else:
+                page = getattr(browser, kind)(database, schema, prefix, after, int(limit))
+        except (snowflake_auth.SnowflakeAuthError, snowflake_remote.SnowflakeError) as exc:
+            return {"ok": False, "kind": kind, "items": [], "next": "", "error": redact.secrets(str(exc))}
+        return redact.walk(page | {"ok": True})
+
+    def snowflake_object(self, connection: str, database: str, schema: str, name: str, view: bool = False,
+                         offset: int = 0, limit: int = 200) -> dict[str, Any]:
+        """One table's (or, with ``view``, one view's) SHOW row and a page of its columns. No warehouse."""
+        from .engines import snowflake_auth, snowflake_objects, snowflake_remote
+        conn, _, _ = self._snowflake_connection(connection)
+        try:
+            browser = snowflake_objects.Browser(conn, self._snowflake_client(conn))
+            columns = browser.columns(database, schema, name, view=bool(view), offset=int(offset), limit=int(limit))
+            listed = (browser.views if view else browser.tables)(columns["database"], columns["schema_name"],
+                                                                  columns["table"], "", snowflake_objects.MAX_PAGE)
+        except (snowflake_auth.SnowflakeAuthError, snowflake_remote.SnowflakeError) as exc:
+            return {"ok": False, "error": redact.secrets(str(exc))}
+        row: dict[str, Any] = next((r for r in listed["items"] if r.get("name") == columns["table"]), {})
+        return redact.walk({"ok": True, "kind": "view" if view else "table", "object": row, "columns": columns})
+
+    def _snowflake_warehouse(self, conn: dict[str, Any], warehouse: str) -> dict[str, Any]:
+        """The warehouse a read would run on, from SHOW WAREHOUSES (no warehouse used, nothing resumes):
+        its state, size and auto-suspend in seconds. ``error`` when it couldn't be read."""
+        from .engines import snowflake_auth, snowflake_remote
+        out: dict[str, Any] = {"name": warehouse}
+        try:
+            client = self._snowflake_client(conn)
+            found = snowflake_remote.rows(client.statement(f"SHOW WAREHOUSES LIKE {snowflake_remote._literal(warehouse)}",
+                                                           role=str(conn.get("role") or "")))
+        except (snowflake_auth.SnowflakeAuthError, snowflake_remote.SnowflakeError) as exc:
+            return out | {"error": redact.secrets(str(exc))}
+        row = snowflake_remote._find(found, warehouse)
+        if not row:
+            return out | {"error": f"Warehouse {warehouse} doesn't exist, or the role can't use it."}
+        suspend = str(row.get("auto_suspend") or "")
+        return out | {"name": str(row.get("name") or warehouse), "state": str(row.get("state") or "").lower(),
+                      "size": str(row.get("size") or ""),
+                      "auto_suspend": int(suspend) if suspend.isdigit() else None}
+
+    def _snowflake_read(self, connection: str, confirmed: bool, run: Any, remembered: bool = False) -> dict[str, Any]:
+        """A Snowflake read that runs on the connection's warehouse: the profile's execution policy first
+        ("never" refuses, "policy" with the Snowflake SQL engine allowed runs), then the person's confirm.
+        Without either, nothing is sent but SHOW WAREHOUSES, and the answer is ``needs_confirm``.
+        ``remembered`` says the confirm came from a ticked "Don't ask again", not a fresh click, and the
+        audit line says so."""
+        from .engines import snowflake_auth, snowflake_remote
+        from .engines.contract import Unsupported
+        from .engines.snowflake_warehouse import SNOWFLAKE_SQL, target_for
+        conn, policy, profile = self._snowflake_connection(connection)
+        warehouse = str(conn.get("warehouse") or "")
+        about = {"account": str(conn.get("account") or ""), "role": str(conn.get("role") or ""),
+                 "database": str(conn.get("database") or ""), "warehouse": {"name": warehouse}}
+        if not warehouse:
+            return about | {"ok": False, "error": "This Snowflake connection has no warehouse. Pick one for it in Settings > Connections."}
+        target = target_for(conn, warehouse)
+        try:
+            standing = auth.from_policy(policy, profile, SNOWFLAKE_SQL.id, target)
+        except auth.RemoteNotAuthorized as exc:
+            return about | {"ok": False, "refused": True, "error": str(exc)}
+        if standing is None and not confirmed:
+            return about | {"needs_confirm": True, "warehouse": self._snowflake_warehouse(conn, warehouse)}
+        signer = getattr(self, "_auth", None)
+        who = signer.signed_in_user() or "" if signer is not None and hasattr(signer, "signed_in_user") else ""
+        by = (who or "this PC's user") + (" (remembered choice)" if remembered else "")
+        authorization = standing or auth.confirmed(SNOWFLAKE_SQL.id, target, by)
+        try:
+            result = run(conn, authorization, self._snowflake_client(conn))
+        except (snowflake_auth.SnowflakeAuthError, snowflake_remote.SnowflakeError, Unsupported) as exc:
+            return about | {"ok": False, "error": redact.secrets(str(exc))}
+        return redact.walk(about | result | {"ok": True, "read_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
+
+    def snowflake_history(self, connection: str, hours: int = 24, confirmed: bool = False,
+                          remembered: bool = False) -> dict[str, Any]:
+        """Your own queries of the last ``hours`` (QUERY_HISTORY_BY_USER), newest first. It runs on the
+        connection's warehouse, so without ``confirmed`` (or a policy that allows it) nothing runs.
+        ``remembered`` marks a confirm from "Don't ask again" in the audit line."""
+        from .engines import snowflake_history
+        hours = int(hours)
+        snowflake_history._bounded(hours, 1, snowflake_history.MAX_HOURS, "The time window in hours")
+        return self._snowflake_read(connection, bool(confirmed), lambda conn, authorization, client:
+                                    snowflake_history.query_history(conn, authorization, hours=hours, client=client),
+                                    remembered=bool(remembered))
+
+    def snowflake_credits(self, connection: str, days: int = 30, confirmed: bool = False) -> dict[str, Any]:
+        """Credits used per warehouse per UTC day (ACCOUNT_USAGE.WAREHOUSE_METERING_HISTORY), as credits,
+        never money. It runs on the connection's warehouse, so without ``confirmed`` nothing runs."""
+        from .engines import snowflake_credits
+        days = int(days)
+        snowflake_credits.statement(days)   # refuses a number of days it doesn't offer
+        return self._snowflake_read(connection, bool(confirmed), lambda conn, authorization, client:
+                                    snowflake_credits.warehouse_credits(conn, authorization, days=days, client=client))
+
     def _runs_reader(self, connection: str) -> Any:
         from .engines import databricks_jobs
         conn, _, _ = self._connection(connection)
@@ -327,10 +469,11 @@ class EnginesMixin:
         return Path(data_dir()) / "databricks-billing"
 
     def databricks_billing(self, connection: str, warehouse_id: str = "", days: int = 7,
-                           confirmed: bool = False) -> dict[str, Any]:
+                           confirmed: bool = False, job_ids: list[str] | None = None) -> dict[str, Any]:
         """DBUs billed in the last ``days`` days by job, pipeline, warehouse and cluster. Without
         ``confirmed`` nothing runs: the answer says which warehouse would run the query and its state
-        (a GET). With it, the query runs on that warehouse under a confirmed authorization."""
+        (a GET). With it, the query runs on that warehouse under a confirmed authorization. With
+        ``job_ids`` (jobs linked to a workload), the same session also reads those jobs' DBUs per run."""
         from .engines import databricks_auth, databricks_billing, databricks_discovery, databricks_sql
         conn, policy, profile = self._connection(connection)
         warehouse = warehouse_id or str((conn.get("compute") or {}).get("warehouse_id") or "")
@@ -339,6 +482,7 @@ class EnginesMixin:
         if not _COMPUTE_ID.fullmatch(warehouse):
             raise ValueError("That warehouse id isn't one Databricks gives (letters, digits, - . and _).")
         databricks_billing.query(int(days))   # refuses a number of days it doesn't offer
+        jobs = databricks_billing.job_ids(job_ids)   # refuses anything but job ids, before anything runs
         # The profile's execution policy first, as for any remote cell: "never" refuses before anything,
         # "policy" with this engine allowed runs without asking, and otherwise the person confirms.
         try:
@@ -358,11 +502,52 @@ class EnginesMixin:
         authorization = standing or auth.confirmed(registry.DATABRICKS_SQL.id, warehouse, who or "this PC's user")
         try:
             result = databricks_billing.read(self._engine_adapter(registry.DATABRICKS_SQL.id), conn, warehouse,
-                                             int(days), authorization)
+                                             int(days), authorization, jobs or None)
         except databricks_auth.DatabricksAuthError as exc:
             return {"ok": False, "error": redact.secrets(str(exc))}
         if result.get("ok"):
             databricks_billing.save(self._billing_root(), str(conn.get("host") or ""), result)
+        return redact.walk(result)
+
+    def _snowflake_credits_root(self) -> Path:
+        from .service import data_dir
+        return Path(data_dir()) / "snowflake-credits"
+
+    def snowflake_query_credits(self, connection: str, warehouse: str = "", days: int = 30,
+                                tags: list[str] | None = None, confirmed: bool = False) -> dict[str, Any]:
+        """Credits of the queries carrying ``tags`` in the last ``days`` days, worked out from
+        QUERY_HISTORY (engines/snowflake_query_credits.py). The read runs one SELECT on ``warehouse``,
+        which resumes it if it is suspended, so without ``confirmed`` nothing runs: the answer names
+        the warehouse. The profile's execution policy answers first, as for Databricks billing."""
+        from .engines import snowflake_query_credits as sqc
+        from .engines.snowflake_auth import SnowflakeAuthError
+        from .engines.snowflake_warehouse import target_for
+        conn, policy, profile = self._connection(connection)
+        if conn.get("platform") != "snowflake":
+            raise ValueError("That connection isn't a Snowflake connection.")
+        name = warehouse or str(conn.get("warehouse") or "")
+        if not name:
+            raise ValueError("Pick a Snowflake warehouse to read query history with.")
+        if not re.fullmatch(r"[A-Za-z0-9_$]{1,255}", name):
+            raise ValueError("That warehouse name isn't one KratosForge can use (letters, digits, _ and $).")
+        sqc.query(int(days), tags)   # refuses days it doesn't offer and tags that aren't plain text
+        target = target_for(conn, name)
+        try:
+            standing = auth.from_policy(policy, profile, registry.SNOWFLAKE_SQL.id, target)
+        except auth.RemoteNotAuthorized as exc:
+            return {"ok": False, "refused": True, "error": str(exc)}
+        if standing is None and not confirmed:
+            return {"needs_confirm": True, "warehouse": {"name": name, "account": conn.get("account") or ""}}
+        signer = getattr(self, "_auth", None)
+        who = signer.signed_in_user() or "" if signer is not None and hasattr(signer, "signed_in_user") else ""
+        authorization = standing or auth.confirmed(registry.SNOWFLAKE_SQL.id, target, who or "this PC's user")
+        try:
+            result = sqc.read(self._engine_adapter(registry.SNOWFLAKE_SQL.id), conn, name, int(days), tags,
+                              authorization)
+        except SnowflakeAuthError as exc:
+            return {"ok": False, "error": redact.secrets(str(exc))}
+        if result.get("ok"):
+            sqc.save(self._snowflake_credits_root(), str(conn.get("account") or ""), result)
         return redact.walk(result)
 
     def databricks_billing_last(self, connection: str) -> dict[str, Any]:

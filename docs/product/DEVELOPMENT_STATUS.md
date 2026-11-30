@@ -3,10 +3,16 @@
 The state of development at the end of the last product management cycle. It's replaced each
 cycle, and the history is in Git. The counts come from `python docs/product/tools/product_data.py summary`.
 
-**Product check of 2026-11-29 11:42 UTC, main 26c78c04.** Covers the PRs merged from #135 to #3456.
+**Product check of 2026-11-29 23:42 UTC, main c8511f1b.** Covers the PRs merged from #135 to #3473.
 
 ## Summary
 
+- Evening check, 2026-11-29: 24 PRs merged after 26c78c04. 1 was product data, and the other 23 were linked. Guest
+  accounts can sign in to the organization that invited them (#2419, Preview), and sign_in_tenant is in LOOSENING, so
+  the limit recorded when PB-061 was accepted is now met. Notebooks gained a Format button on each code cell and
+  %%tsql formatting (#2578, FEAT-NB-20), and N23 and N49 had their Preview-exit work (#3457). MERGE works on
+  deletion-vector and column-mapped tables (PB-015). Snowflake tasks, streams and dynamic tables can be checked on this
+  PC (SF-008, Preview, PB-140). No item changed state.
 - Morning check, 2026-11-29: 31 PRs merged after 42631cfc. 2 were product data (#3403) and the first mobile companion
   story (MC-001), and the other 29 were linked. New PB-141 (In progress, P3) and FEAT-EXT-07 record the mobile companion PoC,
   which Chris approved by card on 2026-11-28 at $0, with MC-001 (#3408) as its first story. Home has one status strip and Getting

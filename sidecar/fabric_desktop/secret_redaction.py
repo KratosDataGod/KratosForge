@@ -92,9 +92,10 @@ def remember(value: Any) -> None:
             for n, ch in enumerate(form[:-1], 1):
                 h = (h * _BASE + ord(ch)) % _MOD
                 _starts.add(_key(n, h))
-        _longest = max(_longest, *map(len, forms))
-        while len(_powers) < _longest:
+        longest = max(_longest, *map(len, forms))
+        while len(_powers) < longest:  # before _longest grows: partial_tail reads both without the lock
             _powers.append(_powers[-1] * _BASE % _MOD)
+        _longest = longest
         # Longest first, so a value that holds another is replaced whole.
         _pattern = re.compile("|".join(re.escape(v) for v in sorted(_values, key=len, reverse=True)))
 

@@ -140,3 +140,13 @@ def test_random_values_in_random_receipt_text_are_masked(seed):
     md, page = _exports(_receipt(" ".join(words)))
     _assert_masked(md, *values)
     _assert_masked(html.unescape(page), *values)
+
+
+def test_a_parameter_name_holding_a_value_is_masked():
+    secret_redaction.remember(SECRET)
+    receipt = receipts.new_receipt(
+        "proof", notebook={"name": "Sales", "parameters": {f"key_{SECRET}": "eu"},
+                           "code": {"revision": "ab" * 32, "cells": []}})
+    for out in _exports(receipt):
+        assert REDACTED in out
+        _assert_masked(out, SECRET)

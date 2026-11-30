@@ -292,3 +292,34 @@ def test_partial_tail_and_safe_cut_stay_exact_with_a_long_value(seed):
     for cut in (51, 50 + len(form) // 2, 50 + len(form) - 1):
         assert secret_redaction.safe_cut(whole, cut) == 50
     assert secret_redaction.safe_cut(whole, 50 + len(form) + 10) == 50 + len(form) + 10
+
+
+# ---- a value whose start repeats: the longest matching end waits, not the shortest
+
+REPEATS = "QWQWQWJ5K6V7"  # pragma: allowlist secret (made up)
+
+
+def test_partial_tail_takes_the_longest_end_that_starts_a_value():
+    secret_redaction.remember(REPEATS)
+    assert secret_redaction.partial_tail("xyz QWQW") == 4
+    assert secret_redaction.partial_tail("xyz QWQWQW") == 6
+    assert secret_redaction.partial_tail("xyz QWQWQWJ5K6V") == 11
+
+
+@pytest.mark.parametrize("split", range(1, len(REPEATS)))
+def test_a_value_whose_start_repeats_split_across_a_write_past_hold_is_masked(split):
+    secret_redaction.remember(REPEATS)
+    head = "a" * (HOLD + 10)
+    out = _through([head + REPEATS[:split], REPEATS[split:] + " end\n"])
+    assert out.count(REDACTED) == 1
+    _assert_masked(out, REPEATS)
+
+
+def test_a_value_holding_a_slash_is_masked_percent_encoded_with_the_slash_kept():
+    value = "Q1W2/Z3X4+J5K6="  # pragma: allowlist secret (made up)
+    secret_redaction.remember(value)
+    url = "https://example.test/v?k=" + quote(value, safe="/")
+    assert "/" in quote(value, safe="/")
+    out = _through([url + "\n"])
+    assert REDACTED in out
+    _assert_masked(out, value, quote(value, safe="/"))

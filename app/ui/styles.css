@@ -3817,6 +3817,46 @@ tr.fg-conflict { background: var(--danger-soft); }
 .xcmp-line.scenario { background: var(--accent-soft); color: var(--accent-dark); }
 .xcmp-prices { display: flex; flex-direction: column; gap: 8px; }
 
+/* Snowflake in Workspaces, Monitor and Optimize > Cost (snowflake.js, Preview) */
+.sf-objects, .sf-history { display: flex; flex-direction: column; gap: 10px; }
+.sf-head { flex-wrap: wrap; align-items: center; gap: 10px; }
+.sf-inline { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.sf-note { margin: 0; }
+.sf-split { display: flex; flex-direction: column; gap: 14px; }
+.sf-tree-card { padding: 10px; }
+.sf-tree { list-style: none; margin: 0; padding: 0; font-size: 13px; }
+.sf-node { display: flex; gap: 6px; align-items: center; padding: 3px 6px; border-radius: var(--r-sm); }
+.sf-node.i1 { padding-left: 20px; } .sf-node.i2 { padding-left: 34px; } .sf-node.i3 { padding-left: 48px; }
+.sf-node.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.sf-node.muted, .sf-node.muted .sf-node-btn { color: var(--text-2); }
+.sf-node-btn { all: unset; cursor: pointer; flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.sf-node-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+.sf-count { margin-left: auto; font-size: 11px; color: var(--text-2); }
+.sf-detail, .sf-query, .sf-history-card, .sf-credits, .sf-none { display: flex; flex-direction: column; gap: 8px; }
+.sf-detail h2, .sf-query h2 { margin: 0; overflow-wrap: anywhere; }
+.sf-detail h3, .sf-query h3 { margin: 8px 0 0; font-size: 13.5px; }
+.sf-kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 16px; margin: 4px 0 0; font-size: 13px; }
+.sf-kv dt { color: var(--text-2); }
+.sf-kv dd { margin: 0; overflow-wrap: anywhere; }
+.sf-ev { background: var(--canvas); border: 1px solid var(--border); border-radius: var(--r-md); padding: 10px 12px; }
+.sf-ev pre { margin: 0; font-family: var(--mono, monospace); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.sf-btns { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+.sf-error { color: var(--danger); }
+.sf-status { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; align-items: start; padding: 10px 12px; border-radius: var(--r-md); background: var(--hover); font-size: 13px; }
+.sf-status.wrn { background: var(--warn-soft); }
+.sf-status.pass { background: var(--ok-soft); }
+.sf-read-note { margin: 0; }
+.sf-history-card .table-wrap, .sf-credits .table-wrap, .sf-detail .table-wrap { overflow-x: auto; }
+.sf-queries tr.click { cursor: pointer; }
+.sf-queries tr.flag td { background: var(--warn-soft); }
+.sf-qtext { max-width: 460px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sf-credit-read { display: flex; flex-direction: column; gap: 8px; }
+.sf-credits { margin-top: 16px; }
+.sf-credits h2, .sf-history-card h2 { margin: 0; }
+.sf-measured { align-items: flex-start; gap: 8px; }
+.sf-confirm p { margin: 0; }
+.sf-confirm .check { margin-top: 10px; }
+
 /* Workspaces > Databricks sync (dbx-sync.js, Preview) */
 .dbx-sync-cols { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
 .dbx-pairs { flex: 1 1 280px; min-width: 0; display: flex; flex-direction: column; gap: 10px; }

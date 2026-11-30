@@ -511,8 +511,9 @@ lists Snowflake connections.
 
 ### Snowflake objects and query history (Preview)
 
-Two engine calls read a Snowflake connection's objects and your own recent queries. There's no screen
-for them in the app yet, so for now they are engine calls only.
+Two engine calls read a Snowflake connection's objects and your own recent queries. Workspaces >
+Snowflake and Monitor > Snowflake show them (see
+[Snowflake in Workspaces, Monitor and Optimize > Cost](#snowflake-in-workspaces-monitor-and-optimize-cost-preview)).
 
 - **Objects** (`engines/snowflake_objects.py`) lists databases, schemas, tables and views, and the
   columns of a table or view you pick, with `SHOW` commands as the connection's role. They never send
@@ -539,7 +540,8 @@ for them in the app yet, so for now they are engine calls only.
 ### Snowflake warehouse credits (Preview)
 
 An engine call (`engines/snowflake_credits.py`) reads the credits each warehouse used per day from
-`SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_METERING_HISTORY`. There's no screen for it in the app yet.
+`SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_METERING_HISTORY`. Optimize > Cost and savings shows the last 30
+days in its Snowflake credits section.
 
 - **What you get.** One row per warehouse per UTC day, newest first, with credits used and their
   compute and cloud services split, and totals. It covers 1 to 31 days, today included (7 unless asked),
@@ -559,6 +561,121 @@ An engine call (`engines/snowflake_credits.py`) reads the credits each warehouse
 - **Not confirmed yet.** Tested against a fake of the SQL API, not a live account. The error codes for a
   role that can't read `ACCOUNT_USAGE` come from Snowflake's usual "does not exist or not authorized"
   and "insufficient privileges" errors, not from a live run.
+
+### Snowflake in Workspaces, Monitor and Optimize > Cost (Preview)
+
+Three screens use a Snowflake connection from Settings > Connections. With no Snowflake connection, each
+says so and points to Settings > Connections.
+
+- **Workspaces > Snowflake.** Pick a connection to see its databases, schemas, tables and views as a
+  tree, read with `SHOW` as the connection's role. No warehouse is used, so nothing resumes, no credits
+  are used and nothing asks first. Long lists are paged (More...). The filter is Snowflake's
+  `STARTS WITH`, so it is case sensitive, and it applies to tables and views when you press Enter or
+  Refresh. A table shows its rows, size, owner, created date, clustering key and columns. A view shows
+  its owner, whether it is secure, its definition (up to 4,000 characters, with anything that looks like
+  a password or token removed) and its columns. Copy name copies the quoted name. Copy a SELECT
+  copies `SELECT * FROM <name> LIMIT 100;` to paste into a Snowflake worksheet. A database your role can't see
+  says so, and what to ask for.
+- **Monitor > Snowflake.** Your own queries from the last 24 hours or 7 days, newest first. Reading
+  runs one query on the connection's warehouse, so Read history... first asks, naming the warehouse,
+  the account, the role and the warehouse's own auto-suspend. Nothing but `SHOW WAREHOUSES` is sent
+  before you confirm. The confirm can remember your answer for that account and warehouse on this PC
+  (Don't ask again). Even then it asks again whenever `SHOW WAREHOUSES` says the warehouse is suspended,
+  or its state can't be read, because reading would resume it. Ask again before reading, beside Read
+  history..., undoes it. Credits always ask. Pick a query to see its warehouse, role, database, full text and, for a failed query, Snowflake's own
+  error.
+- **Optimize > Cost and savings > Snowflake credits.** Credits each warehouse used per day for the last
+  30 days, Measured, from Snowflake's metering. Read credits... asks first in the same way. Credits stay
+  credits: no price is applied and nothing is called a saving.
+- **Your profile's policy decides too.** A profile whose policy never allows remote compute refuses the
+  read before anything is sent. A policy that allows the Snowflake SQL engine reads without asking.
+  Results stay on screen for this session only.
+- **Not confirmed yet.** The screens are tested against fakes of the engine calls, which are tested
+  against a fake of the SQL API, not a live account.
+
+## Snowflake tasks, streams and dynamic tables (Preview)
+
+CREATE TASK, CREATE STREAM and CREATE DYNAMIC TABLE statements can be checked on this PC before they go
+to Snowflake. This is validation only: nothing runs, refreshes or is scheduled here, nothing is sent to
+Snowflake, and every result is labeled as a local check, not Snowflake's own. No screen offers it yet,
+and deploying the checked statements through the Snowflake SQL warehouse engine, after a confirm,
+comes in a later increment (SF-008).
+
+For each statement the check gives its kind, its name, the properties it sets and its findings. An
+error is something Snowflake's documentation says it refuses, and a warning is something worth a look.
+Each finding is a sentence that says what to do next. What it checks, from Snowflake's reference pages:
+
+- **Names** are valid Snowflake identifiers. An unquoted name starts with a letter or an underscore
+  and holds letters, digits, underscores and dollar signs. A quoted name may hold anything, and each
+  part is at most 255 characters.
+- **Tasks** name a WAREHOUSE or a serverless USER_TASK_MANAGED_INITIAL_WAREHOUSE_SIZE (up to
+  XXLARGE), not both. A SCHEDULE is 10 to 691,200 seconds, 1 to 11,520 minutes or 1 to 192 hours, or
+  USING CRON with five fields (minute, hour, day of month, month, day of week) and a time zone. A child
+  task (AFTER) has no SCHEDULE, and a finalizer (FINALIZE) has neither. WHEN takes only
+  SYSTEM$STREAM_HAS_DATA, SYSTEM$GET_PREDECESSOR_RETURN_VALUE, SYSTEM$PREDECESSORS_STATE and
+  SYSTEM$TASK_COMPLETION_STATE, with constants, casts, comparisons, AND, OR and NOT. The body after AS
+  is read as Snowflake SQL, one statement or a CALL. A Snowflake Scripting block gets a warning,
+  because it isn't read here.
+- **Task graphs** across the statements. Each AFTER name is found among the statements, or reported as
+  a task that must already exist on Snowflake. A cycle is an error, and so are more than 100
+  predecessors or 100 children for one task, or more than 1,000 tasks in one graph.
+- **Streams** are on a TABLE, VIEW, EXTERNAL TABLE, STAGE, DYNAMIC TABLE or EVENT TABLE, with only the
+  options that source takes. APPEND_ONLY, SHOW_INITIAL_ROWS and AT or BEFORE are for tables and views,
+  and an external table's stream needs INSERT_ONLY = TRUE.
+- **Dynamic tables** name a WAREHOUSE and a TARGET_LAG of at least 60 seconds, or DOWNSTREAM. Their
+  REFRESH_MODE and INITIALIZE take the documented values, and the query after AS is read as Snowflake SQL.
+
+A statement that passes may still be refused by Snowflake. The check doesn't know your objects, roles
+or privileges, nor whether a stream named in SYSTEM$STREAM_HAS_DATA exists. Cron forms Snowflake's
+documentation doesn't list, such as a question mark or a hash, get a warning rather than a verdict.
+
+## Snowflake stages, file formats and COPY INTO (Preview)
+
+CREATE STAGE, CREATE FILE FORMAT and COPY INTO statements can be checked on this PC before they go to
+Snowflake, the same way as tasks, streams and dynamic tables above and with the same label. This is
+validation only: nothing loads or unloads, no file moves, nothing is sent to Snowflake, and no screen
+offers it yet. Running the checked statements through the Snowflake SQL warehouse engine, after a
+confirm, comes in a later increment (SF-009).
+
+For each statement the check gives its kind, its name, the properties it sets and its findings, each a
+sentence that says what to do next. What it checks, from Snowflake's reference pages:
+
+- **Stages.** An internal stage (no URL) takes SNOWFLAKE_FULL or SNOWFLAKE_SSE encryption and a
+  directory table. An external stage's URL is quoted and is an s3, s3gov, s3china, gcs, azure or
+  s3compat address. Each cloud gets its own credentials, encryption types and directory options, and
+  a STORAGE_INTEGRATION and CREDENTIALS are alternatives. A folder path without a closing slash gets a
+  warning, because it matches every name with that prefix. COPY_OPTIONS on a stage gets a warning,
+  since Snowflake's reference asks for them on each COPY INTO, and a temporary stage gets one too.
+- **File formats.** TYPE is CSV, JSON, AVRO, ORC, PARQUET or XML (CSV when left out), and each option
+  belongs to the types Snowflake documents it for. SKIP_HEADER on a JSON format, for example, is an
+  error that names the types that take it. Values are checked too, as are SKIP_HEADER with
+  PARSE_HEADER and delimiters that overlap.
+- **COPY INTO a table** reads from a stage, an external location or a SELECT from a stage. FILES (at
+  most 1,000), PATTERN (which must compile as a regular expression), every ON_ERROR form, SIZE_LIMIT,
+  PURGE, MATCH_BY_COLUMN_NAME, ENFORCE_LENGTH and TRUNCATECOLUMNS, FORCE, LOAD_UNCERTAIN_FILES and
+  VALIDATION_MODE are checked, with the combinations Snowflake refuses, such as MATCH_BY_COLUMN_NAME
+  with a transform or with VALIDATION_MODE.
+- **COPY INTO a location** unloads CSV, JSON or Parquet only and refuses loading options. PARTITION BY
+  can't go with SINGLE or OVERWRITE, and MAX_FILE_SIZE is at most 5 GB.
+- **PUT and GET** are named as client commands. Snowflake's SQL API doesn't run them, so neither can
+  the engine here. Run them from the Snowflake CLI or a driver.
+- **Across statements**, a COPY, PUT or GET naming a stage, and a COPY or stage naming a file format,
+  resolve to one created in the same set. Any other name gets a warning that it must already exist on
+  Snowflake. A file format found this way also drives the type checks, and PUT or GET on an external
+  stage is an error.
+
+Keys in a statement, such as AWS_KEY_ID, AWS_SECRET_KEY, AWS_TOKEN, AZURE_SAS_TOKEN or a MASTER_KEY,
+are an error that asks for a storage integration (a warning for a MASTER_KEY, and for keys on
+S3-compatible storage, which has none). Their values never come back from the check. The statement
+text, the properties and the messages show `[removed]` in their place, and a query string on a storage
+address, where a SAS token travels, is removed too. When a key's name isn't followed by one value, or the
+SQL can't be read, everything after the name is removed.
+
+The check reads up to 1,000,000 characters of SQL, and up to 50 credentials in one statement.
+
+A statement that passes may still be refused by Snowflake. The check doesn't know your stages, file
+formats, integrations or privileges unless the same set creates them, and it reads PATTERN with
+Python's regular expressions, which differ from Snowflake's in places.
 
 ## Unity Catalog volumes on this PC (Preview)
 
@@ -606,7 +723,7 @@ Databricks, and nothing here reaches cloud storage. They are made and used from 
   its folder on this PC. The volume's own folder can't be removed or moved with them: use `DROP VOLUME`.
   `spark.read...load('/Volumes/...')` and `df.write...save('/Volumes/...')` read and write files in a
   volume as they do any folder on this PC. Python's own `open()` and `os` calls don't map `/Volumes` paths
-  yet.
+  yet. For those files, use `dbutils.fs` or the Volumes on this PC screen.
 - **Refused by name:** external volumes (`CREATE EXTERNAL VOLUME`, `LOCATION`), `ALTER VOLUME ... OWNER TO`,
   `SET TAGS` and `UNSET TAGS`, `UNDROP VOLUME`, `LIST ... WITH (CREDENTIAL ...)`, `LIST` or `read_files` of
   any other URL, and `PUT INTO`, `GET` and `REMOVE` (Databricks runs those only through its SQL connectors).
@@ -823,6 +940,8 @@ Fabric, on Databricks and on Snowflake, side by side.
   assumptions. A figure that wasn't recorded shows as not known, never as zero.
 - **Money only under a pricing scenario.** One scenario version holds the Fabric CU hour rate, the
   per-DBU rates by SKU and the per-credit rate. Without one, the cards show native units only.
+- **Known limits:** saved pricing scenarios can't be deleted yet, this PC keeps at most 50 (saving
+  a new name past that is refused), and saving one with the same name replaces it.
 
 ## Databricks Connect (Preview)
 

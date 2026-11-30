@@ -64,7 +64,7 @@ def test_big_results_are_compared_by_checksum_only(runs, checksum_only):
 
 
 def test_big_results_cant_be_exported_and_leave_no_file(runs, checksum_only):
-    with pytest.raises(ValueError, match="too many rows to list the rows that differ"):
+    with pytest.raises(ValueError, match="only checksums were compared"):
         sql_compare.export(runs, "a", "b", keys=["id"], name="Orders")
     assert list(runs.folder.iterdir()) == []
 

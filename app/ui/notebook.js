@@ -195,6 +195,7 @@ function renderNotebook() {
     home: [skinGroup || runAllBtn, skinGroup ? h("div", { class: "sep" }) : null, cancelBtn, ...engineCtl(), ribbonMenu("Check", "ok", () => [sbsToggle(nb), validateToggle(nb), proveToggle(nb)],
         "Side by side, Validate and Prove (also on the Run tab)"),
       h("div", { class: "sep" }), btn("Add data items", "lakehouse", openDataItems),
+      btn("Format notebook", "code", formatNotebook, "tool", { title: FORMAT_NOTEBOOK_TITLE }),  // nbformat.js
       h("div", { class: "spacer" }), notebookDataChip(nb), gitNotebookChip(nb),
       skinGroup ? null : btn("Save", "save", () => saveExplicitly(() => document.querySelector("button[data-save]")), "tool", { "data-save": true }),
       ribbonMenu("Share", "arrowUpload", (menu) => [btn("Save a copy", "add", () => nbSaveCopyDialog(nb.name)), btn("Versions", "history", nbVersions), nbfExportButton(menu),
@@ -216,7 +217,7 @@ function renderNotebook() {
       toggleBtn("Parameter cell", "braces", isParams(sel), () => toggleParams(sel), { disabled: sel.type !== "code" }),
       toggleBtn("Freeze", "shield", sel.meta?.frozen, () => toggleFreeze(sel)),
       btn("Find and replace", "search", () => openFind(true), "tool", { title: "Find and replace in every cell (Ctrl+H)" }),
-      btn("Format notebook", "code", formatNotebook, "tool", { title: "Format every code cell: Python in Black's style, SQL in the SQL page's style (nbformat.js)" }),
+      btn("Format notebook", "code", formatNotebook, "tool", { title: FORMAT_NOTEBOOK_TITLE }),
       h("div", { class: "sep" }), btn("Clear all outputs", "clear", clearOutputs)],
     run: [runAllBtn, btn("Run cell", "play", () => runCell(selectedCell()), "tool", localOnlyAttrs({ disabled: busy, "data-run": true })),
       btn("Run all above", "up", runAbove, "tool", localOnlyAttrs({ disabled: busy, "data-run": true })),
@@ -460,6 +461,9 @@ function renderCell(cell, index, shown) {
     ...cellHeadExtras(cell),
     commentBadge(cell),  // notebook-comments.js
     h("span", { class: "spacer" }),
+    // One click formats this cell, as Shift+Alt+F and Format cell in ... do (nbformat.js).
+    cell.type === "code" ? h("button", { class: "tool small", title: "Format this cell (Shift+Alt+F)", "data-format-cell": true,
+      onclick: () => formatCells([cell]) }, icon("braces", 14), "Format") : null,
     cell.type === "code" ? h("button", { class: "tool small", title: meta.source_hidden ? "Show code" : "Hide code",
       "aria-label": meta.source_hidden ? "Show code" : "Hide code", onclick: () => setMeta(cell, "source_hidden", !meta.source_hidden) },
     icon("code", 14)) : null,
@@ -514,6 +518,10 @@ function cellResults(cell) {
   if (cell.meta?.outputs_hidden) {
     parts.push(h("button", { class: "hidden-input", onclick: () => setMeta(cell, "outputs_hidden", false) },
       `Output hidden (${cell.outputs.length} item${cell.outputs.length === 1 ? "" : "s"}). Click to show.`));
+  } else if (cell.meta?.scrolled) {
+    // tabindex: the arrow keys and Page Up/Down scroll it once it has focus.
+    parts.push(h("div", { class: "out-scroll", role: "region", tabindex: "0", "aria-label": "Scrolling cell output" },
+      cell.outputs.map((o) => renderOutput(o, cell))));
   } else {
     cell.outputs.forEach((o) => parts.push(renderOutput(o, cell)));
   }
@@ -540,6 +548,10 @@ function cellMenu(cell) {
   if (cell.type === "code") {
     items.push({ label: isParams(cell) ? "Remove parameter tag" : "Toggle parameter cell", icon: "braces", action: () => toggleParams(cell) });
     items.push({ label: cell.meta.outputs_hidden ? "Show output" : "Hide output", icon: "panel", action: () => setMeta(cell, "outputs_hidden", !cell.meta.outputs_hidden) });
+    // A checkbox item (menuNode in app.js): the output area keeps a fixed height and scrolls, as JupyterLab's
+    // "Enable scrolling for outputs"; saved as the cell's metadata.scrolled, as JupyterLab saves it.
+    items.push(btn("Scroll output", "panel", () => setMeta(cell, "scrolled", !cell.meta?.scrolled), "tool",
+      { "aria-pressed": String(!!cell.meta?.scrolled), title: "Keep this cell's output to a fixed height, with a scroll bar" }));
     items.push({ label: "Clear output", icon: "clear", action: () => { cell.outputs = []; cell.status = null; updateCell(cell); } });
     items.push({ label: "Format cell", icon: "code", action: () => formatCells([cell]) });  // nbformat.js
     if (dbgOn()) {  // debugging.js; where cells can't pause, these say so instead of running
@@ -989,7 +1001,10 @@ function editorFor(cell) {
         CM.EditorView.contentAttributes.of({ "aria-label": cell.type === "markdown" ? "Markdown cell" : "Code cell", tabindex: "0" }),
         dbgEditorMarks(cell),  // debugging.js: breakpoints and the paused line
         cell.type === "markdown" ? mdKeys(cell) : [],  // nbmarkdown.js: Ctrl+B, Ctrl+I and Ctrl+K
+        mdPasteImages(cell),  // nbmarkdown.js: a pasted or dropped picture becomes an attachment (Markdown cells only)
         CM.highlightSpecialChars(), CM.history(), CM.drawSelection(), CM.dropCursor(), CM.indentOnInput(),
+        // More than one cursor, as the SQL editor (sqleditor.js): Ctrl+click adds one, Alt+drag a rectangle, Ctrl+D the next match.
+        CM.EditorState.allowMultipleSelections.of(true), CM.rectangularSelection(), CM.crosshairCursor(),
         CM.bracketMatching(), CM.closeBrackets(), CM.highlightActiveLine(), CM.highlightSelectionMatches(),
         CM.syntaxHighlighting(editorHighlight),
         // Before langComp: its completion keymap, also at highest precedence, would otherwise take Esc
@@ -1052,9 +1067,14 @@ function cellKeymap(cell) {
     { id: "run_cell", key: "Mod-Enter", run: run(false, false) },
     { id: "run_cell_insert", key: "Alt-Enter", run: run(false, true) },
     // A suggestion list on screen takes Esc first (it closes), and so does Vim out of its normal mode;
-    // otherwise Esc leaves for command mode.
+    // With more than one cursor, Esc first keeps only the main one; otherwise Esc leaves for command mode.
     { key: "Escape", run: (view) => {
       if (view.dom.querySelector(".cm-tooltip-autocomplete") || editorVimTakesEscape(view)) return false;
+      if (view.state.selection.ranges.length > 1) {
+        const { anchor, head } = view.state.selection.main;
+        view.dispatch({ selection: { anchor, head }, scrollIntoView: true });
+        return true;
+      }
       view.contentDOM.blur();
       if (cell.type === "markdown" && mdRichOn()) { mdFinish(cell); return true; }  // nbmarkdown.js: Esc finishes editing
       enterCommandMode(cell);

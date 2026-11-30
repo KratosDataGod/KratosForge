@@ -43,6 +43,23 @@ A pass or a fail must cite the evidence it rests on. A control can't pass someth
 at: missing evidence always gives **not evaluated**. Every item in a workspace is reported as
 inspected, not inspected (with the reason) or unsupported (no control covers that kind of item yet).
 
+### Coverage per item type
+
+The result also sums this up per kind of item (`type_coverage`), one row per item type the
+workspace holds, sorted by name:
+
+| State | When |
+| --- | --- |
+| Inspected | Every item of that type was checked by at least one control. The row names the controls and the kinds of evidence they used. |
+| Not inspected | Controls cover the type, but at least one item couldn't be checked. The row gives the reasons in plain words (the read failed, only the first items were read, the evidence is missing, no control applies) and how many items each one holds. |
+| Unsupported | No control covers that kind of item yet, for example a Dataflow, Copy job or Eventstream today. It never counts as passing. |
+
+Each row counts the items in each state, so a type with 3 of 5 notebooks checked shows as not
+inspected with those numbers. A kind of item KratosForge has never seen is listed as unsupported.
+When the workspace's items couldn't be listed at all, the result says so instead of showing an
+empty list. Names are cut at 256 characters and lists are capped. When the read limit is reached,
+the items past it are still listed, as not inspected, with the limit as the reason.
+
 ## How scores are worked out
 
 Each control has one weight, from its severity:
@@ -137,6 +154,32 @@ Comparing two snapshots gives score changes and new, resolved and recurring find
 used a different profile or rules, the comparison says so, because the change may come from the policy
 rather than the environment.
 
+### Trends and capacity scores (engine only, not on screen yet)
+
+Two engine functions are built and tested but nothing on screen or over RPC uses them yet, because
+snapshots aren't stored yet (FEA-501).
+
+**Trends** (`excellence/trends.py`, FEA-603) take any number of snapshots of the same scope, up to 100,
+order them by time and, step by step, classify each control on each resource against the last result
+that was decided (pass or fail): new failure, regressed (pass to fail), recurring, resolved, newly
+passing, newly not evaluated, no longer applicable, or no longer assessed. A control that failed and is
+now not evaluated, turned off or gone is **never resolved**: missing evidence can't look like a fix, so
+it stays listed as an unverified failure until a pass is seen. Each step gives the change in score,
+assured score and coverage, overall and per dimension. When the score moved only because a different
+set of controls could be checked (no control checked both times changed its result), the step says
+so, and the assured score is the one to compare. A step whose snapshots used a different profile, rules, scope or
+fixture flag is marked not comparable, with the reasons. Malformed snapshots, scores that aren't
+finite numbers and two snapshots with the same timestamp are refused.
+
+**Capacity scores** (`excellence/portfolio.py`, FEA-503) pool the outcomes that bear on one capacity
+and score them with the same formulas as any assessment. They are **not an average of workspace
+scores**. The outcomes are the capacity's own controls and the Performance controls and the Capacity and
+FinOps controls on the workspaces the caller names as on that capacity, and on their items, each from the
+latest snapshot that assessed it. A listed workspace, or the capacity, that no snapshot assessed counts
+as not evaluated for each of those controls, so a capacity with little evidence has low coverage and
+no rating rather than a healthy score. The findings shown are the snapshots' own; nothing new is made.
+Snapshots made with another profile or other rule versions are refused rather than mixed.
+
 ## Findings
 
 A failed control gives a finding with: title, affected resource, severity, dimension, what was
@@ -144,6 +187,35 @@ discovered, why it matters, the recommended solution and steps, the expected ben
 a promised saving), effort, risk of change, how to validate, how to roll back, references, evidence
 confidence and the exact rule version. Findings are ranked by severity first, so a critical security
 finding is never listed below a minor one with a bigger estimate.
+
+### Change templates
+
+Some findings also carry `templates`: proposed changes as text, for you to read, copy and apply
+yourself. KratosForge never runs a template and never sends it anywhere. Each has a kind (`sql`,
+`python`, `notebook`, `tmdl` or `json`), a title, the text, its `<placeholders>` with what to put in
+each, and caveats. The same finding always gives the same text.
+
+| Control | Template |
+| --- | --- |
+| FEA-SEC-005 | Python cell that reads the secret from Key Vault with `notebookutils.credentials.getSecret`, and a reminder to rotate the secret |
+| FEA-DEVOPS-001 | Notebook parameter cell with a relative `Tables/...` path, or a OneLake path built from names |
+| FEA-REL-001 | Python handler that catches only the expected error and lets anything else fail the run |
+| FEA-REL-002 | `%pip show` then `%pip install <package>==<version>` |
+| FEA-DE-003 | `VACUUM <table>` (Spark SQL) and `DeltaTable.forName(...).vacuum()` (PySpark), with no retention argument, so the table keeps its own retention (7 days by default) |
+| FEA-REL-003 | Pipeline JSON that sets each named deactivated activity's `state` to `Active` |
+| FEA-DEVOPS-002 | Pipeline JSON with a `target_workspace_id` parameter used as each named activity's `workspaceId` |
+| FEA-SM-001 | TMDL that sets each named relationship's `crossFilteringBehavior` to `oneDirection` |
+| FEA-SM-003 | TMDL `directLakeBehavior: directLakeOnly` (only when the behavior is Automatic) |
+| FEA-SM-006 | TMDL that sets `isHidden` on each named key column |
+
+A template is filled only from names the finding already holds (relationship, column and activity
+names). Everything else is a placeholder. Names are quoted for their language: TMDL names in single
+quotes with `'` doubled, JSON through a JSON encoder. A name that can't be quoted safely (a line
+break or other control or invisible character, a name cut short, or a relationship whose table and
+column can't be told apart because a name holds a dot) is left out, and the template says how many
+were left out. No template removes data or objects, none shortens VACUUM retention, and none holds a secret,
+a connection string, a token or an id. Advisory findings have no templates. The scorecard doesn't
+show templates yet.
 
 ## Accepted risk and exceptions
 
@@ -186,6 +258,8 @@ assessment never asks you to sign in for them. Without a OneLake sign-in on this
 It also uses the Capacity Metrics exports already imported on this PC (Optimize > Cost and savings).
 That is a local read, not a Fabric call. A read that fails is listed in `reads` and leaves its
 controls not evaluated.
+The [API capability matrix](excellence-api-matrix.md) lists each of these reads with the scopes and
+workspace role it needs, its paging and throttling, and the controls that depend on it.
 `demo=True` assesses a labelled demonstration fixture without calling Fabric.
 
 ## Controls
@@ -421,8 +495,9 @@ again or leave the app; snapshots aren't saved yet, so there is no trend or comp
 
 ## Limitations
 
-- Snapshots aren't stored yet, so the scorecard has no trend arrows and no "Compare with an earlier
-  one". The engine can already compare two snapshots.
+- Snapshots aren't stored yet, so the scorecard has no trend arrows, no "Compare with an earlier
+  one" and no capacity score. The engine can already compare snapshots, find regressions across
+  them and score a capacity from its workspaces' outcomes.
 - The first controls cover what the app already reads. Governance checks,
   the semantic model checks that need data, and more DevOps and reliability controls come in later
   stories; until then those dimensions show as not applicable or not evaluated, never as passing.

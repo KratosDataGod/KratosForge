@@ -1563,7 +1563,7 @@ test("Optimize is a rail page in Fabric's old slot, and the rail stays within it
   assert.ok(!rails.includes("Fabric"), "Fabric is a Workspaces tab, not a rail page");
   assert.ok(rails.length <= 8, rails.join(", "));
   const app = fs.readFileSync(path.join(ui, "app.js"), "utf8");
-  assert.match(app, /also: \["workspace", "lakehouse", "query", "fabric", "databricks_sync", "databricks_volumes", "powerbi", "embedstudio"\]/);  // Databricks (sync, volumes) and Power BI are Workspaces tabs too
+  assert.match(app, /also: \["workspace", "lakehouse", "query", "fabric", "databricks_sync", "databricks_volumes", "snowflake_objects", "powerbi", "embedstudio"\]/);  // Databricks (sync, volumes), Snowflake and Power BI are Workspaces tabs too
   assert.match(app, /label: "Fabric portal"/);  // still found with Ctrl+K
   const opt = fs.readFileSync(path.join(ui, "optimize.js"), "utf8");
   assert.match(opt, /id: "optimize", preview: true/);
@@ -5193,7 +5193,10 @@ test("Python cells get hover, signature help, syntax errors and completion docs"
   const intel = fs.readFileSync(path.join(ui, "nbintel.js"), "utf8");
   assert.match(intel, /rpc\("kernel_inspect", \{ code: line\.text, cursor: pos - line\.from, notebook: state\.notebook\?\.name \}\)/);
   assert.match(intel, /rpc\("kernel_inspect", \{ code, call: true, notebook: state\.notebook\?\.name \}\)/);
-  assert.match(intel, /rpc\("notebook_syntax", \{ source \}\)/);
+  assert.match(intel, /rpc\("notebook_syntax", ctx \? \{ source, cells: ctx\.cells, cell: ctx\.cell, settings \} : \{ source \}\)/);
+  // Lint (nblint.py) is amber or blue, never red; nothing is checked while Present covers the notebook.
+  assert.match(intel, /const severity = p\.severity === "warning" \|\| p\.severity === "info" \? p\.severity : "error";/);
+  assert.match(intel, /if \(nbPresent\.root \|\| nbPresent\.opening\) return intelLastLint\.get\(view\) \|\| \[\];/);
   assert.match(intel, /function intelLive\(\) \{\n\s+return state\.notebook && !nbWhere\(state\.notebook\)\.fabric;/);
   const html = fs.readFileSync(path.join(ui, "index.html"), "utf8");
   assert.ok(html.indexOf('src="nbintel.js"') > html.indexOf('src="notebook.js"'));
@@ -6420,7 +6423,7 @@ test("every feature the docs call Preview has a Preview id, or the docs say why 
       "Databricks workspace sync", "Databricks Asset Bundles in Source control", "Checking a Snowflake connection",
       "Snowflake objects and query history", "Snowflake warehouse credits", "Snowpark API compatibility check",
       "Snowpark on this PC", "One answer from every connection check", "Snowflake tasks, streams and dynamic tables",
-      "Snowflake stages, file formats and COPY INTO"],
+      "Snowflake in Workspaces, Monitor and Optimize > Cost", "Snowflake stages, file formats and COPY INTO"],
     embedStudio: ["Embed Studio"], sqlStatements: ["Several statements in one run"], sqlParams: ["Query parameters"], sqlCompare: ["Compare data"],
     sqlHistory: ["Result history and pinned results"], sqlFiles: [".sql files on this PC"],
     semanticView: ["Semantic View files", "Publish the view in Fabric"], ossie: ["Ossie file to TMDL"],

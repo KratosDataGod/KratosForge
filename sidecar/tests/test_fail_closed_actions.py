@@ -83,6 +83,8 @@ ACTIONS: dict[str, str] = {
     # Confirmations.
     "databricks_billing": "confirmed",
     "snowflake_query_credits": "confirmed",
+    "snowflake_credits": "confirmed",
+    "snowflake_history": "confirmed",
     "databricks_sync_push": "confirm_deletes",
     "databricks_volume_delete": "confirm",
     "databricks_volume_download": "overwrite",

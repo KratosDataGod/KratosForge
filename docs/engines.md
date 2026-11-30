@@ -511,8 +511,9 @@ lists Snowflake connections.
 
 ### Snowflake objects and query history (Preview)
 
-Two engine calls read a Snowflake connection's objects and your own recent queries. There's no screen
-for them in the app yet, so for now they are engine calls only.
+Two engine calls read a Snowflake connection's objects and your own recent queries. Workspaces >
+Snowflake and Monitor > Snowflake show them (see
+[Snowflake in Workspaces, Monitor and Optimize > Cost](#snowflake-in-workspaces-monitor-and-optimize-cost-preview)).
 
 - **Objects** (`engines/snowflake_objects.py`) lists databases, schemas, tables and views, and the
   columns of a table or view you pick, with `SHOW` commands as the connection's role. They never send
@@ -539,7 +540,8 @@ for them in the app yet, so for now they are engine calls only.
 ### Snowflake warehouse credits (Preview)
 
 An engine call (`engines/snowflake_credits.py`) reads the credits each warehouse used per day from
-`SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_METERING_HISTORY`. There's no screen for it in the app yet.
+`SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_METERING_HISTORY`. Optimize > Cost and savings shows the last 30
+days in its Snowflake credits section.
 
 - **What you get.** One row per warehouse per UTC day, newest first, with credits used and their
   compute and cloud services split, and totals. It covers 1 to 31 days, today included (7 unless asked),
@@ -559,6 +561,37 @@ An engine call (`engines/snowflake_credits.py`) reads the credits each warehouse
 - **Not confirmed yet.** Tested against a fake of the SQL API, not a live account. The error codes for a
   role that can't read `ACCOUNT_USAGE` come from Snowflake's usual "does not exist or not authorized"
   and "insufficient privileges" errors, not from a live run.
+
+### Snowflake in Workspaces, Monitor and Optimize > Cost (Preview)
+
+Three screens use a Snowflake connection from Settings > Connections. With no Snowflake connection, each
+says so and points to Settings > Connections.
+
+- **Workspaces > Snowflake.** Pick a connection to see its databases, schemas, tables and views as a
+  tree, read with `SHOW` as the connection's role. No warehouse is used, so nothing resumes, no credits
+  are used and nothing asks first. Long lists are paged (More...). The filter is Snowflake's
+  `STARTS WITH`, so it is case sensitive, and it applies to tables and views when you press Enter or
+  Refresh. A table shows its rows, size, owner, created date, clustering key and columns. A view shows
+  its owner, whether it is secure, its definition (up to 4,000 characters, with anything that looks like
+  a password or token removed) and its columns. Copy name copies the quoted name. Copy a SELECT
+  copies `SELECT * FROM <name> LIMIT 100;` to paste into a Snowflake worksheet. A database your role can't see
+  says so, and what to ask for.
+- **Monitor > Snowflake.** Your own queries from the last 24 hours or 7 days, newest first. Reading
+  runs one query on the connection's warehouse, so Read history... first asks, naming the warehouse,
+  the account, the role and the warehouse's own auto-suspend. Nothing but `SHOW WAREHOUSES` is sent
+  before you confirm. The confirm can remember your answer for that account and warehouse on this PC
+  (Don't ask again). Even then it asks again whenever `SHOW WAREHOUSES` says the warehouse is suspended,
+  or its state can't be read, because reading would resume it. Ask again before reading, beside Read
+  history..., undoes it. Credits always ask. Pick a query to see its warehouse, role, database, full text and, for a failed query, Snowflake's own
+  error.
+- **Optimize > Cost and savings > Snowflake credits.** Credits each warehouse used per day for the last
+  30 days, Measured, from Snowflake's metering. Read credits... asks first in the same way. Credits stay
+  credits: no price is applied and nothing is called a saving.
+- **Your profile's policy decides too.** A profile whose policy never allows remote compute refuses the
+  read before anything is sent. A policy that allows the Snowflake SQL engine reads without asking.
+  Results stay on screen for this session only.
+- **Not confirmed yet.** The screens are tested against fakes of the engine calls, which are tested
+  against a fake of the SQL API, not a live account.
 
 ## Snowflake tasks, streams and dynamic tables (Preview)
 
@@ -690,7 +723,7 @@ Databricks, and nothing here reaches cloud storage. They are made and used from 
   its folder on this PC. The volume's own folder can't be removed or moved with them: use `DROP VOLUME`.
   `spark.read...load('/Volumes/...')` and `df.write...save('/Volumes/...')` read and write files in a
   volume as they do any folder on this PC. Python's own `open()` and `os` calls don't map `/Volumes` paths
-  yet.
+  yet. For those files, use `dbutils.fs` or the Volumes on this PC screen.
 - **Refused by name:** external volumes (`CREATE EXTERNAL VOLUME`, `LOCATION`), `ALTER VOLUME ... OWNER TO`,
   `SET TAGS` and `UNSET TAGS`, `UNDROP VOLUME`, `LIST ... WITH (CREDENTIAL ...)`, `LIST` or `read_files` of
   any other URL, and `PUT INTO`, `GET` and `REMOVE` (Databricks runs those only through its SQL connectors).

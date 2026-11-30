@@ -162,7 +162,7 @@ class RelayLink:
     def _phone_list(self) -> list[str]:
         try:
             return sorted({hashlib.sha256(k).hexdigest() for k in self.phones()})
-        except Exception:  # noqa: BLE001 - can't tell: let nobody in
+        except Exception:  # noqa: BLE001 - can't tell: let nobody in  # silent-ok: failing closed lets no phone in
             return []
 
     async def _session(self) -> None:
@@ -253,7 +253,7 @@ class RelayLink:
     async def _serve(self, conn: RelayConn) -> None:
         try:
             await self.handler(conn, "companion-relay")
-        except Exception:  # noqa: BLE001, S110 - one phone's failure never stops the link
+        except Exception:  # noqa: BLE001, S110 - one phone's failure never stops the link  # silent-ok: that phone's connection just closes
             pass
         finally:
             await self._end(conn)

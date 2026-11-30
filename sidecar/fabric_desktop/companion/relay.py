@@ -235,7 +235,7 @@ class Relay:
             self.stats["refused"] += 1
             with contextlib.suppress(Exception):
                 await peer.send_json({"t": "error", "code": exc.code})
-        except Exception:  # noqa: BLE001, S110 - one connection's failure never stops the relay
+        except Exception:  # noqa: BLE001, S110 - one connection's failure never stops the relay  # silent-ok: the connection just closes
             pass
         finally:
             if counted:

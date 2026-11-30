@@ -106,7 +106,7 @@ def _ask_windows() -> str:
     exe = os.path.join(windows_folder(), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     done = subprocess.run([exe, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", SCRIPT],
-                          capture_output=True, text=True, timeout=15, creationflags=flags, check=False)
+                          capture_output=True, text=True, errors="replace", timeout=15, creationflags=flags, check=False)
     return done.stdout if done.returncode == 0 else ""
 
 

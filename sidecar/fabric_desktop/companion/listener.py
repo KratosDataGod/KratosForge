@@ -209,7 +209,7 @@ class Listener:
     def _wanted(self) -> list[Address]:
         try:
             got = self.addresses()
-        except Exception:  # noqa: BLE001 - can't tell: bind nothing
+        except Exception:  # noqa: BLE001 - can't tell: bind nothing  # silent-ok: failing closed binds no address
             return []
         return sorted(a for a in got if bindable(a.ip, self.allow_loopback))
 
@@ -272,7 +272,7 @@ class Listener:
             await asyncio.wait_for(writer.drain(), DEADLINE)
             conn.opened = time.monotonic()
             await self.handler(conn)
-        except Exception:  # noqa: BLE001, S110 - one connection's failure never stops the listener
+        except Exception:  # noqa: BLE001, S110 - one connection's failure never stops the listener  # silent-ok: the connection just closes
             pass
         finally:
             self._unauthenticated.discard(conn)

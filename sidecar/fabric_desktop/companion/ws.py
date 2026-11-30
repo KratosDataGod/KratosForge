@@ -19,6 +19,8 @@ import hashlib
 import struct
 from dataclasses import dataclass
 
+from .. import b64
+
 GUID = b"258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 MAX_HEADER = 8 * 1024
 MAX_PAYLOAD = 1 << 20
@@ -61,11 +63,11 @@ def parse_upgrade(head: bytes, path: str = PATH) -> str:
         raise WsError("not WebSocket 13")
     key = headers.get("sec-websocket-key", "")
     try:
-        if len(base64.b64decode(key, validate=True)) != 16:
+        if len(b64.decode_exact(key)) != 16:
             raise WsError("bad key")
     except ValueError:
         raise WsError("bad key") from None
-    return base64.b64encode(hashlib.sha1(key.encode("ascii") + GUID).digest()).decode("ascii")  # noqa: S324 - RFC 6455
+    return base64.b64encode(hashlib.sha1(key.encode("ascii") + GUID).digest()).decode("ascii")  # noqa: S324 - SHA-1 is what RFC 6455 fixes for the accept key; it protects nothing
 
 
 def accept_response(accept: str) -> bytes:

@@ -50,7 +50,7 @@ def load_keys(root: Path) -> tuple[noise.KeyPair, bytes] | None:
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
     from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption, PrivateFormat
 
-    from .. import dpapi
+    from .. import dpapi, jsonfile
     if not dpapi.available():
         return None
     path = keys_path(root)
@@ -63,8 +63,7 @@ def load_keys(root: Path) -> tuple[noise.KeyPair, bytes] | None:
         return None  # damaged or another account's: don't replace it silently; pairing again needs a reset
     pair = noise.KeyPair.generate()
     relay = Ed25519PrivateKey.generate().private_bytes(Encoding.Raw, PrivateFormat.Raw, NoEncryption())
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(dpapi.protect(json.dumps({"noise": pair.private.hex(), "relay": relay.hex()}).encode(), PURPOSE))
+    jsonfile.write_bytes(path, dpapi.protect(json.dumps({"noise": pair.private.hex(), "relay": relay.hex()}).encode(), PURPOSE))
     return pair, relay
 
 

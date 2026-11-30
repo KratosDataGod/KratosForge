@@ -162,7 +162,7 @@ class CompanionChannel:
             return True
         except (InvalidSignature, ValueError, TypeError):
             return False
-        except Exception:  # noqa: BLE001 - anything odd about the signature is a refusal
+        except Exception:  # noqa: BLE001 - anything odd about the signature is a refusal  # silent-ok: refusing is the answer
             return False
 
     def _refuse(self, call: str, args: dict[str, Any], error: IntegrationError) -> dict[str, Any]:

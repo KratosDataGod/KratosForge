@@ -155,7 +155,8 @@ class Browser:
         page = self._page("tables", "SHOW TABLES", f"SCHEMA {_ident(db)}.{_ident(sc)}", prefix, after, limit, lambda r: {
             "database": _text(r.get("database_name") or db), "schema": _text(r.get("schema_name") or sc),
             "name": _text(r.get("name")), "kind": _text(r.get("kind")), "rows": _int(r.get("rows")),
-            "bytes": _int(r.get("bytes")), "owner": _text(r.get("owner")), "comment": _text(r.get("comment"))})
+            "bytes": _int(r.get("bytes")), "owner": _text(r.get("owner")), "comment": _text(r.get("comment")),
+            "created_on": _text(r.get("created_on")), "cluster_by": _text(r.get("cluster_by"))})
         return page | {"database": db, "schema_name": sc}
 
     def views(self, database: str, schema: str, prefix: str = "", after: str = "", limit: int = PAGE) -> dict[str, Any]:
@@ -164,7 +165,8 @@ class Browser:
             "database": _text(r.get("database_name") or db), "schema": _text(r.get("schema_name") or sc),
             "name": _text(r.get("name")), "secure": str(r.get("is_secure") or "").lower() == "true",
             "materialized": str(r.get("is_materialized") or "").lower() == "true",
-            "owner": _text(r.get("owner")), "comment": _text(r.get("comment"))})
+            "owner": _text(r.get("owner")), "comment": _text(r.get("comment")),
+            "text": _definition(r.get("text"))})
         return page | {"database": db, "schema_name": sc}
 
     def columns(self, database: str, schema: str, table: str, view: bool = False, offset: int = 0,
@@ -189,6 +191,16 @@ class Browser:
         return {"schema": SCHEMA, "kind": "columns", "role": self.role, "database": db, "schema_name": sc,
                 "table": name, "items": items, "next": offset + limit if more else None, "limit": limit,
                 "total": len(listed)}
+
+
+DEFINITION_MAX = 4000  # characters of a view's definition shown
+
+
+def _definition(value: Any) -> str:
+    """A view's definition (SHOW VIEWS' text) as Snowflake keeps it, with anything credential-shaped removed,
+    then cut to DEFINITION_MAX. A secure view's definition is empty unless the role owns it."""
+    text = redact.secrets("".join(c if c.isprintable() or c in "\n\t" else " " for c in str(value or "")))
+    return text if len(text) <= DEFINITION_MAX else text[:DEFINITION_MAX - 1].rstrip() + "…"
 
 
 def _column(r: dict[str, Any]) -> dict[str, Any]:

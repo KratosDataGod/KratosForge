@@ -144,6 +144,13 @@ def test_a_list_that_exactly_fills_the_cap_is_whole():
     assert len(result["value"]) == 4 and not result["truncated"]
 
 
+def test_a_full_cap_with_another_page_waiting_says_the_list_was_cut():
+    ws = FakeUnityCatalog([{"name": f"c{i}"} for i in range(6)], per_page=2)
+    result = browser(ws, cap=4).catalogs()
+    assert len(result["value"]) == 4 and result["truncated"], "a next page after exactly the cap still means more exist"
+    assert len(ws.calls) == 2, "the waiting page is not read"
+
+
 def test_an_empty_page_with_a_token_is_followed():
     class EmptyFirst(FakeUnityCatalog):
         def request(self, method, url, params=None, **kw):

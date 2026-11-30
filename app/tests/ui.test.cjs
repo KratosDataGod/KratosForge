@@ -6260,8 +6260,9 @@ test("the Direct Lake check is a Preview card that only reads, with fixes that o
   for (const method of ["meta_model_directlake_setup", "meta_model_directlake_check"]) {
     assert.match(card, new RegExp(`"${method}"`), `${method} has a caller`);
   }
-  const calls = [...card.matchAll(/metaCall\("([a-z_]+)"/g)].map((x) => x[1]).sort();
+  const calls = [...card.matchAll(/\b(?:metaCall|rpc)\("([a-z_]+)"/g)].map((x) => x[1]).sort();
   assert.deepStrictEqual(calls, ["meta_model_directlake_check", "meta_model_directlake_setup", "meta_model_ossie_models"], "it calls nothing that writes");
+  assert.match(card, /errorPanel\(err, \{ label: "Couldn't check the model", retry: run \}\)/, "a failed check says so on the card, with Retry");
   assert.match(card, /reading from OneLake uses capacity/, "capacity wording (QA-008)");
   assert.match(card, /goMeta\("health"\)/, "compacting happens in Table health");
   const features = fs.readFileSync(path.join(ui, "features.js"), "utf8");

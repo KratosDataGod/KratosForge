@@ -152,6 +152,9 @@ def test_turns_and_lengths_are_enforced() -> None:
         init.session.encrypt(b"x" * noise.MAX_MESSAGE)
     with pytest.raises(noise.NoiseError):
         init.session.decrypt(b"x" * 3)
+    with pytest.raises(noise.NoiseError, match="wrong length"):
+        resp.session.decrypt(b"x" * (noise.MAX_MESSAGE + 1))  # refused before any decrypting
+    assert resp.session.receive.n == 0
 
 
 def test_a_low_order_key_is_refused() -> None:

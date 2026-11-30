@@ -103,6 +103,16 @@ def test_a_second_phone_with_the_same_code_is_refused(pc: pairing.Pairings) -> N
     assert second.value.code == "used"
 
 
+def test_the_first_message_burns_the_secret_even_before_the_handshake_ends(pc: pairing.Pairings) -> None:
+    req = pc.new([])
+    phone = Phone(req["qr"])
+    pc.first(req["id"], phone.hs.write())
+    assert pc._requests[req["id"]].secret == b""
+    with pytest.raises(pairing.PairingError) as again:
+        pc.first(req["id"], Phone(req["qr"]).hs.write())
+    assert again.value.code == "used"
+
+
 def test_a_code_expires_after_two_minutes(pc: pairing.Pairings, clock: Clock) -> None:
     req = pc.new([])
     clock.now += 121

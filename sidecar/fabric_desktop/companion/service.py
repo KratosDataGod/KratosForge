@@ -11,8 +11,8 @@ on the PC, it is stored as a client (store.add_companion) and the phone is told 
 grant, encrypted; it then reconnects with KK. A refused, expired or removed phone is told nothing
 more and the connection closes.
 
-Keys: the PC's Noise key (X25519) and relay key (Ed25519), kept in ``<data>/companion/keys.bin``
-encrypted with DPAPI for this Windows account. Where DPAPI isn't there (not Windows) there are no
+Keys: the PC's Noise key (X25519) and relay key (Ed25519), kept in ``<data>/companion-keys.bin``
+(directly in the data folder, where the AppContainer's DPAPI folder checks look), encrypted with DPAPI for this Windows account. Where DPAPI isn't there (not Windows) there are no
 keys and nothing starts: it fails closed. Tests hand keys in.
 """
 
@@ -38,6 +38,12 @@ GRANTS = {"monitor": ["READ_METADATA"], "monitor_and_run": ["READ_METADATA", "RU
 DECISION_POLL = 0.25
 
 
+def keys_path(root: Path) -> Path:
+    """Where the sealed keys live: directly in the data folder, never in a subfolder (the
+    AppContainer's DPAPI folder checks cover the data folder itself)."""
+    return Path(root) / "companion-keys.bin"
+
+
 def load_keys(root: Path) -> tuple[noise.KeyPair, bytes] | None:
     """The PC's Noise key pair and Ed25519 relay key (private bytes), made on first use. None
     where they can't be kept safely."""
@@ -47,7 +53,7 @@ def load_keys(root: Path) -> tuple[noise.KeyPair, bytes] | None:
     from .. import dpapi
     if not dpapi.available():
         return None
-    path = Path(root) / "companion" / "keys.bin"
+    path = keys_path(root)
     try:
         raw = json.loads(dpapi.unprotect(path.read_bytes(), PURPOSE))
         return noise.KeyPair.from_private(bytes.fromhex(raw["noise"])), bytes.fromhex(raw["relay"])

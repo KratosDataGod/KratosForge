@@ -243,6 +243,27 @@ def test_anything_unexpected_is_invalid(raw: bytes, store: IntegrationStore, svc
     assert out["ok"] is False and out["error"]["code"] == "invalid_input"
 
 
+def test_a_request_over_the_size_cap_is_refused_unread(store: IntegrationStore, svc: FakeService,
+                                                       audit: IntegrationAudit) -> None:
+    c = channel(store, svc, audit, Phone(store))
+    fits = json.dumps({"n": 1, "call": "companion_get_pc_status", "args": {}, "pad": ""}).encode()
+    at_cap = fits.replace(b'"pad": ""', b'"pad": "' + b"x" * (ch.MAX_REQUEST - len(fits)) + b'"')
+    assert len(at_cap) == ch.MAX_REQUEST and json.loads(c.handle(at_cap))["ok"]
+    over = json.loads(c.handle(at_cap.replace(b'"pad": "', b'"pad": "x')))
+    assert over == {"n": None, "ok": False, "error": {"code": "invalid_input", "message": "That request is too large."}}
+
+
+def test_a_phone_with_no_usable_operational_key_can_read_but_never_command(
+        store: IntegrationStore, svc: FakeService, audit: IntegrationAudit) -> None:
+    phone = Phone(store)
+    phone.client = dict(phone.client, device_keys={"monitor": phone.client["device_keys"]["monitor"], "operational": "not a key"})
+    c = channel(store, svc, audit, phone)
+    assert c._operational is None
+    assert send(c, call="companion_get_pc_status")["ok"]
+    assert cancel(c, phone, "sql:ex_1")["error"]["code"] == "permission_denied"
+    assert svc.cancelled == []
+
+
 def test_audit_lines_say_which_path(store: IntegrationStore, svc: FakeService, audit: IntegrationAudit) -> None:
     phone = Phone(store)
     send(channel(store, svc, audit, phone, path="companion-relay"), call="companion_list_runs")

@@ -3,10 +3,44 @@
 The state of development at the end of the last product management cycle. It's replaced each
 cycle, and the history is in Git. The counts come from `python docs/product/tools/product_data.py summary`.
 
-**Product check of 2026-11-26 11:42 UTC, main 046f9d3e.** Covers the PRs merged from #135 to #3351.
+**Product check of 2026-11-29 23:42 UTC, main c8511f1b.** Covers the PRs merged from #135 to #3473.
 
 ## Summary
 
+- Evening check, 2026-11-29: 24 PRs merged after 26c78c04. 1 was product data, and the other 23 were linked. Guest
+  accounts can sign in to the organization that invited them (#2419, Preview), and sign_in_tenant is in LOOSENING, so
+  the limit recorded when PB-061 was accepted is now met. Notebooks gained a Format button on each code cell and
+  %%tsql formatting (#2578, FEAT-NB-20), and N23 and N49 had their Preview-exit work (#3457). MERGE works on
+  deletion-vector and column-mapped tables (PB-015). Snowflake tasks, streams and dynamic tables can be checked on this
+  PC (SF-008, Preview, PB-140). No item changed state.
+- Morning check, 2026-11-29: 31 PRs merged after 42631cfc. 2 were product data (#3403) and the first mobile companion
+  story (MC-001), and the other 29 were linked. New PB-141 (In progress, P3) and FEAT-EXT-07 record the mobile companion PoC,
+  which Chris approved by card on 2026-11-28 at $0, with MC-001 (#3408) as its first story. Home has one status strip and Getting
+  started folds away once you have a notebook (PB-102). Notebook cells gained multiple cursors and Scroll output
+  (PB-103). Windows hardening rounds 7 and 8 and a wider fuzz landed (PB-124). The KratosForge Environment gained its
+  export configuration engine (PB-139), and Academy gained the Readiness dashboard (PB-128). No item changed state.
+- Evening check, 2026-11-28: 11 PRs merged after be5ef815. 1 was a docs check of editor parity, and the other 10 were
+  linked. The debugger change reverted on 11-27 is back with its fix (#3412, PB-103). A person's own settings can never
+  loosen an organization's policy (WR-421, PB-124). Excellence findings show change templates as proposals, and trends
+  across snapshots are in the engine (PB-138). Skill trees zoom, pan and fit (PB-134). No item changed state.
+- Morning check, 2026-11-28: 3 PRs merged after f679a9ca, all linked. The KratosForge Environment's Adopt step links
+  the Prod Platform database, and the CP-012 live-run runbook and the CP-015 inventory engine landed (PB-139). A model's
+  last best-practice check now appears in Optimize > Opportunities (PB-115). No item changed state.
+- Evening check, 2026-11-27: 22 PRs merged after 3b422564, all linked. Five Previews shipped from approved work: the
+  SLA report under Reports (PB-105), Compare data on the SQL page (S34, PB-106), sharing an Optimize assessment
+  (OE-004, PB-104), comparing one workload's cost across Fabric, Databricks and Snowflake (PB-137), and Snowflake
+  warehouse credits (SF-006, engine only, PB-140). Academy gained eight exercises and a diagnostic from Home (PB-128).
+  Role filters and members are withheld from the AI tools' Ossie export (PB-110). No item changed state.
+- Morning check, 2026-11-27: 32 PRs merged after 7b43ff88. 1 was the mobile companion docs, and the other 31 were
+  linked. On this PC only one OPTIMIZE, VACUUM or RESTORE of a table runs at a time, so overlapping compactions no
+  longer double rows, and time travel survives Delta log cleanup (PB-099). Snowflake gained object listing, query
+  history and a simulated Snowpark on this PC, all in Preview (SF-004, 005 and 007, PB-140). The accessibility audit
+  now checks every tab of every rail page (PB-063). One debugger hardening change (#3357) was reverted by #3395 after
+  intermittent browser test failures on main. No item changed state.
+- Evening check, 2026-11-26: 8 PRs merged after 046f9d3e. 1 was product data, and the other 7 were linked. Cell code
+  can no longer read the app's request stream (hardening round 9, PB-103). A T-SQL MERGE INSERT with no VALUES is
+  refused (PB-106). Three-platform parity gained 21 cases, including expected errors (PAR-002, PB-140). The support
+  bundle is listed as saved from Settings (PB-062). No item changed state.
 - Morning check, 2026-11-26: 7 PRs merged after 9ea9dfde. 1 was product data, and the other 6 were linked. Ossie
   work dominated (PB-110). The Direct Lake model builder now writes through the one TMDL writer (OSSIE-007a), and
   Ossie gained a fixture corpus, a converter-upgrade check, large-model scale tests, stricter writers and speed-ups.
@@ -342,9 +376,9 @@ cycle, and the history is in Git. The counts come from `python docs/product/tool
     Databricks calls (#1191).
 - PB-027 and PB-096 moved to In review. PB-061 is In progress: the keys FD-105 lists are still to
   decide. PB-015 stays In progress for its live Prove run.
-- Inventory: 143 features. 121 are Implemented, 13 Partially Implemented, 3 Implemented but Not Exposed, 2 Missing and 4 Planned.
-  3 are Verified, 129 Partially Verified and 11 Unverified. Fabric sign-in, listing and Spark SQL now have one recorded live run.
-- Backlog: 128 items (7 P0, 33 P1, 60 P2, 28 P3). 13 are Proposed, 34 In progress, 2 In review and 79 Accepted.
+- Inventory: 144 features. 122 are Implemented, 12 Partially Implemented, 4 Implemented but Not Exposed, 2 Missing and 4 Planned.
+  3 are Verified, 129 Partially Verified and 12 Unverified. Fabric sign-in, listing and Spark SQL now have one recorded live run.
+- Backlog: 129 items (7 P0, 33 P1, 60 P2, 29 P3). 13 are Proposed, 35 In progress, 2 In review and 79 Accepted.
 - PB-125 (Learn ranks and profile pictures) and PB-126 (Learn curriculum content batches) are new and Proposed, from the
   product owner's ask of 2026-11-02; they build once the rank ladder is approved.
 - PB-124 (new, In progress, P0 like PB-101): the enterprise audit's EA remediation backlog (docs/audits/), tracked as its own item.

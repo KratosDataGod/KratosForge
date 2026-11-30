@@ -156,7 +156,7 @@ def test_a_network_that_drops_the_traffic_doesnt_hold_up_local_work(monkeypatch,
     answer = threading.Event()
 
     class Waiting:
-        def __init__(self, client_id, interactive=True):
+        def __init__(self, client_id, interactive=True, continuous_access=False):
             self.client_id = client_id
             answer.wait(30)
 
@@ -218,8 +218,8 @@ def test_a_new_organization_to_sign_in_to_builds_a_new_sign_in(monkeypatch, app)
     made = []
 
     class Made:
-        def __init__(self, client_id, interactive=True, tenant=None):
-            self.client_id, self.tenant = client_id, tenant or ""
+        def __init__(self, client_id, interactive=True, tenant=None, continuous_access=False):
+            self.client_id, self.tenant, self.continuous_access = client_id, tenant or "", continuous_access
             made.append(self.tenant)
 
     monkeypatch.setattr(service_mod, "Authenticator", Made)
@@ -229,8 +229,13 @@ def test_a_new_organization_to_sign_in_to_builds_a_new_sign_in(monkeypatch, app)
     second = build(app)
     assert second is not first and second.tenant == "northwind.com" and made == ["", "northwind.com"]
     assert build(app) is second  # and reused from then on
+    # Continuous access (show_preview) is part of the key too: turning it off rebuilds in the same organization.
+    assert second.continuous_access is True
+    app_settings.save({"show_preview": False})
+    third = build(app)
+    assert third is not second and third.tenant == "northwind.com" and third.continuous_access is False
     app_settings.save({"sign_in_tenant": ""})
-    assert build(app).tenant == "" and made == ["", "northwind.com", ""]
+    assert build(app).tenant == "" and made == ["", "northwind.com", "northwind.com", ""]
 
 
 def test_a_guest_starts_offline_in_the_organization_they_chose(monkeypatch, tmp_path, app):

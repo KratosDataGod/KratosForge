@@ -23,6 +23,10 @@ Nothing, in most tenants. These are the things that can stop it:
 | A guest (B2B) account sees its own organization's workspaces, not yours | Microsoft's sign-in goes to the account's home organization unless told otherwise | The guest chooses **Guest of another company?** on the sign-in prompt, or **Settings > Account > Switch organization** (Preview), and types your domain or tenant id. The check before sign-in reads only Microsoft's public sign-in metadata for that domain (`login.microsoftonline.com/<domain>/v2.0/.well-known/openid-configuration`); no new permission or scope |
 | Your organization doesn't allow apps it hasn't registered | Policy, not a technical block | Use [your own app registration](#using-your-own-app-registration) |
 
+### Continuous access evaluation (Preview)
+
+While Preview features are on (`show_preview`, on unless your policy turns it off), KratosForge's sign-in tells Microsoft Entra that it supports [continuous access evaluation](https://learn.microsoft.com/entra/identity/conditional-access/concept-continuous-access-evaluation). Fabric and the other Microsoft APIs it calls can then end a sign-in before its token expires, for example when an account is disabled, its sessions are revoked, or it moves to a location Conditional Access blocks. KratosForge then asks Entra for a new token with what the API asked for. If Entra wants the person to sign in again, the app opens the sign-in window, and a scheduled run or AI tool says that a person must sign in. Entra may issue longer-lived tokens to an app that supports it, since they can be ended this way. Nothing changes for IT: the policies are the same. Turning Preview features off turns it off. It is part of sign-in rather than a screen, so Settings > Preview features doesn't list it on its own.
+
 ### What each feature uses
 
 With Microsoft's sign-in, KratosForge asks each Microsoft API for its default access (`/.default`), which Microsoft sets for the Fabric CLI app. The table says which API each feature calls. A feature that needs something Microsoft's app doesn't cover says so, and still works with your own app registration.

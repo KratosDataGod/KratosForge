@@ -1,6 +1,6 @@
 # Update rollback check on Windows
 
-A manual check, run on a Windows PC, that an app update whose local engine never answers puts the previous build back (audit finding EA-024). The code is on `main` (#1596) and its rules are unit-tested on Linux; this check is the Windows part. Chris runs it on his own PC.
+A manual check, run on a Windows PC, that an app update whose local engine never answers puts the previous build back (audit finding EA-024). The code is on `main` (#1596) and its rules are unit-tested on Linux; this check is the Windows part. Chris runs it on his own PC, signed in to a Windows account used for testing only: the script refuses an account that has worked with a Prod workspace or is signed in to another tenant, so an everyday account is likely to be refused.
 
 The script is [`deploy/windows/test-update-rollback.ps1`](https://github.com/KratosDataGod/KratosForge/blob/main/deploy/windows/test-update-rollback.ps1).
 

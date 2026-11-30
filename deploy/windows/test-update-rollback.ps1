@@ -85,9 +85,9 @@ $RunFile = Join-Path $WorkDir "run.json"
 $BackupDir = Join-Path $WorkDir "backup"
 $Looked = New-Object System.Collections.Generic.List[string]
 
-function Stop-Refused([string] $Why) {
+function Stop-Refused([string] $Why, [string] $Left = "") {
     Write-Host "REFUSED: $Why"
-    Write-Host "Nothing was changed."
+    if ($Left) { Write-Host "Nothing in the app was changed. $Left" } else { Write-Host "Nothing was changed." }
     exit 2
 }
 
@@ -361,6 +361,7 @@ if (-not $previousCommit -and (Test-Names $exeText $TestCommit)) {
 
 # The test build's exe: the file given, or unpacked from the MSI.
 $testExe = $TestBuild
+$unpacked = $null
 if ($TestBuild -match "\.msi$") {
     $unpacked = Join-Path $WorkDir "msi"
     Step "unpack the MSI into $unpacked (msiexec /a, an administrative install: nothing is installed)" {
@@ -371,13 +372,14 @@ if ($TestBuild -match "\.msi$") {
     $testExe = $null
     if (-not $DryRun) {
         $testExe = @(Get-ChildItem -LiteralPath $unpacked -Recurse -Filter "kratosforge.exe" -File | Select-Object -First 1 | ForEach-Object { $_.FullName })[0]
-        if (-not $testExe) { Stop-Refused "the MSI holds no kratosforge.exe." }
+        if (-not $testExe) { Stop-Refused "the MSI holds no kratosforge.exe." "The unpacked MSI is in $unpacked; delete that folder when you're done." }
     }
 }
 $testHash = $null
 if ($testExe) {
     if (-not (Test-Names (Get-ExeText $testExe) $TestCommit)) {
-        Stop-Refused "the test build wasn't built from $TestCommit (the commit isn't in the exe). Check -TestCommit."
+        $left = if ($unpacked -and (Test-Path -LiteralPath $unpacked)) { "The unpacked MSI is in $unpacked; delete that folder when you're done." } else { "" }
+        Stop-Refused "the test build wasn't built from $TestCommit (the commit isn't in the exe). Check -TestCommit." $left
     }
     $testHash = Get-Hash $testExe
     if ($testHash -eq $previousHash) { Stop-Refused "the test build is the build already installed." }

@@ -73,3 +73,40 @@ test("focus follows a tab row that redraws a moment after the click", { skip }, 
   await page().waitForFunction(() => document.activeElement?.textContent === "Two" && document.activeElement.getAttribute("aria-selected") === "true");
   await page().evaluate(() => document.getElementById("late-tabs").remove());
 });
+
+// Enter or Space on a tab, the selected one too, selects it and keeps focus on it: the row redraws on
+// the click, and focus fell to the page's body on every rail page with tabs (WR-511, narrator checklist 2.6.3).
+test("Enter and Space on a tab keep focus on it when the row redraws, on every rail page with tabs", { skip }, async () => {
+  const pages = await page().evaluate(() => [...railFeatures(), ...railFeatures(true)].map((f) => Object.keys(f.views || {})[0]));
+  const rows = [];
+  for (const view of pages) {
+    await page().evaluate((v) => { closeDialog(); go("home"); go(v); }, view);
+    const list = page().locator("#view [role=tablist]").first();
+    if (!(await list.count()) || (await list.locator("[role=tab]").count()) < 2) continue;
+    rows.push(view);
+    const selected = list.locator('[role=tab][aria-selected="true"]');
+    const kept = (what) => page().waitForFunction(() => {
+      const t = document.activeElement;
+      return t?.getAttribute("role") === "tab" && t.getAttribute("aria-selected") === "true" && t.closest("#view");
+    }, null, { timeout: 3000 }).catch(async () => assert.fail(`${view}: ${what} left focus on ${await page().evaluate(() => {
+      const a = document.activeElement;
+      return `${a?.tagName} ${a?.getAttribute("role") || ""} "${(a?.textContent || "").trim().slice(0, 30)}" in view ${state.view}`;
+    })}`));
+    for (const key of ["Enter", " "]) {
+      await selected.focus();
+      const name = await selected.innerText();
+      await page().keyboard.press(key);
+      await kept(`${key === " " ? "Space" : key} on the selected tab`);
+      assert.strictEqual(await page().evaluate(() => document.activeElement.innerText), name, `${view}: the same tab stays selected`);
+    }
+    // An unselected tab (reached with the mouse, or focused by a screen reader) is selected by Enter, and keeps focus.
+    const other = list.locator('[role=tab]:not([aria-selected="true"])').first();
+    const want = await other.innerText();
+    await other.focus();
+    await page().keyboard.press("Enter");
+    await kept("Enter on another tab");
+    assert.strictEqual(await page().evaluate(() => document.activeElement.innerText), want, `${view}: Enter selects the tab it's on`);
+  }
+  assert.ok(rows.length >= 7, `checked ${rows.join(", ")}`);
+  assert.deepStrictEqual(app.errors, []);
+});

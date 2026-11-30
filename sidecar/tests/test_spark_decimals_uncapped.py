@@ -58,9 +58,6 @@ def test_a_sum_past_its_whole_digits_is_an_error_with_ansi_on(conn):
         conn.sql(sql.duckdb_sql(spark_decimal_types(_big_sum(conn), conn, ansi=True))).fetchall()
 
 
-@pytest.mark.xfail(int(duckdb.__version__.split(".")[0]) >= 2, strict=True,
-                   reason="bug on DuckDB 2: its own sum stops at 38 digits with an error before the "
-                          "check that gives Spark's NULL (ANSI off) runs")
 def test_a_sum_past_its_whole_digits_is_null_with_ansi_off(conn):
     assert conn.sql(sql.duckdb_sql(spark_decimal_types(_big_sum(conn), conn))).fetchall() == [(None,)]
 
@@ -130,11 +127,12 @@ def test_round_of_a_whole_number_keeps_duckdbs_type(mixed):
     assert answer(mixed, "SELECT round(n, 1) AS v FROM m") == ["INTEGER"]
 
 
-def test_round_of_text_is_not_rewritten_as_a_doubles_round(mixed):
-    # Only a value sqlglot types as DOUBLE or FLOAT takes the double's round; text is left as it was.
-    statement = sql.parse("SELECT round(s, 1) AS v FROM m")[0]
-    before = sql.duckdb_sql(statement.copy())
-    assert sql.duckdb_sql(spark_decimal_types(statement, mixed)) == before
+def test_round_of_text_is_a_doubles_round_of_it(mixed):
+    # As Spark: text is cast to a double, whose round it takes (WR-149); text that isn't a number gives NULL.
+    statement = sql.parse("SELECT round(s, 1) AS v, round('x', 1) AS w FROM m")[0]
+    text = sql.duckdb_sql(spark_decimal_types(statement, mixed))
+    assert "TRY_CAST" in text and "DOUBLE" in text
+    assert mixed.sql(text).fetchall() == [(7.0, None)]
 
 
 def test_a_frame_with_a_column_named_like_the_rewrites_lambdas_is_left_alone():
@@ -206,8 +204,6 @@ def test_div_of_wide_decimals_is_exact_when_their_digits_fit_38(conn):
     assert rows(conn, "SELECT d div one AS v FROM wide") == [(1234567890123456789,)]
 
 
-@pytest.mark.xfail(strict=True, reason="bug: the smallest BIGINT div -1 stops with DuckDB's overflow error; "
-                                       "Spark with ANSI off gives -9223372036854775808")
 def test_the_smallest_bigint_div_minus_one_is_itself(conn):
     conn.execute("CREATE TEMP VIEW lo AS SELECT CAST(-9223372036854775808 AS BIGINT) AS lo, CAST(-1 AS BIGINT) AS m1")
     assert rows(conn, "SELECT lo div m1 AS v FROM lo") == [(-9223372036854775808,)]

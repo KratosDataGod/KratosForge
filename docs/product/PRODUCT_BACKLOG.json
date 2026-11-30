@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated": "2026-11-29",
+  "updated": "2026-11-30",
   "scoring": {
     "benefit_weights": {
       "developer_value": 0.25,
@@ -694,7 +694,8 @@
         "spark_local.py raises for MERGE, UPDATE, DELETE",
         "meta/engine.py already merges with delta-rs for metadata runs",
         "MERGE INTO (#933) and UPDATE and DELETE (#1028) run on this PC as Preview, and the run check judges them against the notebook's lakehouse (#1054) on main at 02118fa4. Criterion 4: Prove takes Spark notebooks (proof_spark.py), and a MERGE, UPDATE and DELETE proof matched with Apache Spark 3.5 and Delta 3.2 standing in for Fabric; the live run in Fabric waits on Chris's yes",
-        "Prove takes Spark notebooks with MERGE, UPDATE and DELETE: in Fabric the proof copy's first cell points Spark at the proof, tested with a real Spark and Delta standing in for Fabric (#1157) on main at 0c96c9ce. Criterion 4's live Prove run is still to do"
+        "Prove takes Spark notebooks with MERGE, UPDATE and DELETE: in Fabric the proof copy's first cell points Spark at the proof, tested with a real Spark and Delta standing in for Fabric (#1157) on main at 0c96c9ce. Criterion 4's live Prove run is still to do",
+        "MERGE on deletion-vector and column-mapped tables; DeltaTable.merge without .alias() refused as in delta-spark (#3464) on main at c8511f1b"
       ],
       "features": [
         "FEAT-NB-04"
@@ -739,7 +740,8 @@
         1028,
         1054,
         1157,
-        1272
+        1272,
+        3464
       ],
       "issues": [
         848
@@ -2613,7 +2615,8 @@
         "ui_color_mode applied: Settings > Appearance > Color mode, and IT can set it for everyone (#2585, Preview); audit trail and run receipt time limits, off by default (#2305); a choice set by policy stays readable (#2577) on main at af7d786b. Left: the Group Policy templates (#2258)",
         "Group Policy ADMX templates generated from the policy schema, and the app reads them from HKLM (#2258, with the product owner's typed go 2026-11-17 20:53Z) on main at 7be2906d. This was the last open key; the item is ready for its implementation review",
         "Implementation review docs/product/reviews/PB-061-policy-keys.md recommends Accept with documented limitations: every FD-105 gap is implemented or closed by the product owner's 2026-11-13 decision; 167 policy tests passed on main at 7be2906d; the Group Policy templates haven't been applied from a live domain or Intune",
-        "Accepted with documented limitations by the product owner: Chris chose 'Accept with limits' on the decision card, 2026-11-18 12:55 UTC (project message cmsg_018T4o2pQdpbLBNhHpgVNNGpW8w5WXN3RwyDgeWHebeYDZ). Limits: the Group Policy templates haven't been applied from a live domain or Intune, and the sign-in tenant key (#2419) joins LOOSENING when it lands"
+        "Accepted with documented limitations by the product owner: Chris chose 'Accept with limits' on the decision card, 2026-11-18 12:55 UTC (project message cmsg_018T4o2pQdpbLBNhHpgVNNGpW8w5WXN3RwyDgeWHebeYDZ). Limits: the Group Policy templates haven't been applied from a live domain or Intune, and the sign-in tenant key (#2419) joins LOOSENING when it lands",
+        "Guest accounts can sign in to the organization that invited them (#2419, Preview); sign_in_tenant is in LOOSENING in app_settings.py, so the limit recorded at acceptance is met on main at c8511f1b"
       ],
       "features": [
         "FEAT-SHL-08"
@@ -2654,6 +2657,7 @@
         1150,
         2258,
         2305,
+        2419,
         2569,
         2577,
         2585
@@ -3583,7 +3587,8 @@
         "Lineage impact: what a column change breaks, before you make it (#2918, Preview) on main at 7be2906d",
         "Export lineage as OpenLineage run events (#2949, Preview) on main at bdb6f251",
         "An expression too long to parse no longer crashes the engine; unreadable ones show as unknown (#3156) on main at 0fdeb4d7",
-        "Lineage and metadata hardening for large projects, list sources and save rollback (#3221) on main at 3b422564"
+        "Lineage and metadata hardening for large projects, list sources and save rollback (#3221) on main at 3b422564",
+        "OpenLineage export to spec, column impact without misses, and source renames that save and run (#3402) on main at c8511f1b"
       ],
       "features": [
         "FEAT-META-17"
@@ -3613,7 +3618,8 @@
         2918,
         2949,
         3156,
-        3221
+        3221,
+        3402
       ],
       "computed": {
         "benefit": 3.4,
@@ -4456,7 +4462,8 @@
         "Change data feed caps version digits before reading them (#3164, WR-317 follow-ups) on main at 0fdeb4d7",
         "Delta file paths compared and opened by every spelling across cleanup, preview, V-Order and readStream (#3230) on main at a73ebb71",
         "One OPTIMIZE, VACUUM or RESTORE of a table at a time on this PC, so overlapping compactions no longer double rows (#3391); time travel inside the kept history survives Delta log cleanup (#3361) on main at 3b422564",
-        "Local data project names like NUL or COM1 allowed, and a folder with a device-name part refused by name (#3453) on main at 26c78c04"
+        "Local data project names like NUL or COM1 allowed, and a folder with a device-name part refused by name (#3453) on main at 26c78c04",
+        "A script that creates a Delta table can write it in its later statements (#3447) on main at c8511f1b"
       ],
       "features": [
         "FEAT-SQL-01",
@@ -4607,6 +4614,7 @@
         3230,
         3361,
         3391,
+        3447,
         3453
       ]
     },
@@ -4687,7 +4695,9 @@
         "Mutation batches 219 to 474 across #3308, #3309 and #3375; Profile header art test waits for the final draw (#3396); Windows child-process tests get only the engine folder on PYTHONPATH (#3398) on main at f679a9ca",
         "Academy exam service tests answer only items that take picked options (#3399) on main at be5ef815",
         "Line and branch tests for 40 sidecar modules, with 4 small engine fixes (#3198) on main at 42631cfc",
-        "Mutation batches 476 to 500 and 522 (#3414, #3449); coverage for 5 modules to 99-100% and 27 app pages (#3407); UI guard paths on five more pages (#3415); odd agent records (#3426); four flaky tests fixed (#3444, #3452, #3454, #3455) on main at 26c78c04"
+        "Mutation batches 476 to 500 and 522 (#3414, #3449); coverage for 5 modules to 99-100% and 27 app pages (#3407); UI guard paths on five more pages (#3415); odd agent records (#3426); four flaky tests fixed (#3444, #3452, #3454, #3455) on main at 26c78c04",
+        "Mutation batches 475 and 526 to 538 (#3465, #3458); five fixes for odd agent records (#3434); test fixes for main (#3459, #3472, #3473) on main at c8511f1b",
+        "Mutation batches 501 to 519, 523, 524 and 539 to 550 (#3416, #3467, #3474); debugger, kernel and Variables tests on Python 3.13 in CI, advisory (#3466); soak test fixes (#3470, #3477) on main at e034465c"
       ],
       "features": [
         "FEAT-SHL-09",
@@ -5341,12 +5351,24 @@
         3407,
         3414,
         3415,
+        3416,
         3426,
+        3434,
         3444,
         3449,
         3452,
         3454,
-        3455
+        3455,
+        3458,
+        3459,
+        3465,
+        3466,
+        3467,
+        3470,
+        3472,
+        3473,
+        3474,
+        3477
       ],
       "issues": [
         910,
@@ -5527,7 +5549,9 @@
         "Debugger hardening: Stop and output no longer wait behind a hanging Evaluate (#3357, reverted by #3395 after intermittent browser test failures on main); Evaluate changes persist on Python 3.12 (#3382); breakpoints survive .py round trips (#3384). Present mode and the Markdown toolbar on 2,000-cell notebooks (#3368, WR-135); seeded .ipynb fuzz (#3373, WR-136); Spark sha2 faster (#3372) on main at 3b422564",
         "Spark DDL schemas with reserved-word columns, schema strings and empty folder reads (#3393); eqNullSafe between text and a number as Spark answers (#3387); while presenting, no key reaches the notebook, debugger or app (#3386, WR-137); notebook sync bases stay newest-first on equal file times (#3397) on main at f679a9ca",
         "Stop and cell output no longer wait behind a hanging Evaluate, re-landed with the fix for what #3357 broke (#3412); breakpoint() in a %%capture cell behaves as in any cell (#3400) on main at 42631cfc",
-        "Scroll output keeps a cell's output to a fixed height (#3433); more than one cursor in a cell (#3432); find and replace at its edges (#3427, WR-138) on main at 26c78c04"
+        "Scroll output keeps a cell's output to a fixed height (#3433); more than one cursor in a cell (#3432); find and replace at its edges (#3427, WR-138) on main at 26c78c04",
+        "One-click Format button on code cells and %%tsql formatting (#2578, FEAT-NB-20); N23 and N49 Preview-exit work with edge tests and UX's mockup departures (#3457); every Spark DataFrame method checked, 24 Not checked to 0, and cogroup runs (#3451) on main at c8511f1b",
+        "Code cells underline undefined names and best-practice findings (#3463); paste or drop an image into a Markdown cell (#3462) on main at e034465c"
       ],
       "features": [
         "FEAT-NB-04",
@@ -5705,6 +5729,7 @@
         2551,
         2553,
         2561,
+        2578,
         2581,
         2584,
         2588,
@@ -5814,7 +5839,11 @@
         3412,
         3427,
         3432,
-        3433
+        3433,
+        3451,
+        3457,
+        3462,
+        3463
       ]
     },
     {
@@ -5835,7 +5864,8 @@
         "A job can V-Order its table in Fabric after it publishes, once the capacity check allows it (#3096) on main at bdb6f251",
         "Optimize > Assessment can be shared with your team (#3303, OE-004, Preview) on main at f679a9ca",
         "An item left unread by the read limits isn't reported as an access problem (#3411) on main at 42631cfc",
-        "A recommendation state a newer version wrote is refused, not a KeyError (#3410) on main at 26c78c04"
+        "A recommendation state a newer version wrote is refused, not a KeyError (#3410) on main at 26c78c04",
+        "Share with your team on the Best practices card (#3475, Preview) on main at e034465c"
       ],
       "features": [
         "FEAT-ADM-01"
@@ -5897,7 +5927,8 @@
         3098,
         3303,
         3410,
-        3411
+        3411,
+        3475
       ]
     },
     {
@@ -5918,7 +5949,8 @@
         "A time with no zone no longer breaks the incident board; watch and SLA error paths tested (#3244) on main at a73ebb71",
         "A time with no zone is UTC everywhere in incidents; desk, history and evaluate error paths tested (#3259) on main at b4bc548d",
         "Stage 4 reports screen built (Preview): Monitor > KratosForge > Operations > Incidents > Reports, beside Board, shows incidents_measures for one environment over 7, 30 or 90 days (summary, one row per priority, No target, Nothing to measure and None judged yet, never 0), from the UX mockup Chris approved on 2026-11-24 with ticket integration left out. Stage 5, opening tickets in ServiceNow or Jira Service Management, still waits on Chris's go and a Security read",
-        "SLA report screen under Reports, beside Board (#3353, stage 4, Preview); data health failure tests fixed three bugs (#3374) on main at f679a9ca"
+        "SLA report screen under Reports, beside Board (#3353, stage 4, Preview); data health failure tests fixed three bugs (#3374) on main at f679a9ca",
+        "Data health proves the list checks four tables at a time (#3461) on main at c8511f1b"
       ],
       "features": [
         "FEAT-OPS-02"
@@ -5976,7 +6008,8 @@
         3244,
         3259,
         3353,
-        3374
+        3374,
+        3461
       ]
     },
     {
@@ -6008,7 +6041,8 @@
         "A refused statement of a T-SQL script is named by its place (#3184, WR-238); a DuckDB query parameter can come first in the select list (#3242) on main at 84a36dd6",
         "A T-SQL MERGE INSERT with no VALUES is refused, not run (#3250) on main at 7b43ff88",
         "Compare data between two tables or queries on the SQL page (#3304, S34, Preview) on main at f679a9ca",
-        "Local T-SQL MERGE after WITH gets a warehouse's checks, error 8672 included (#3446, WR-259); DEFAULT flagged as unsupported on Warehouse and the endpoint (#3445, WR-700); Compare data tolerance and page counts fixed (#3431) on main at 26c78c04"
+        "Local T-SQL MERGE after WITH gets a warehouse's checks, error 8672 included (#3446, WR-259); DEFAULT flagged as unsupported on Warehouse and the endpoint (#3445, WR-700); Compare data tolerance and page counts fixed (#3431) on main at 26c78c04",
+        "Compare data on the warehouse SQL page with its browser tests (#3437, S34, Preview) on main at c8511f1b"
       ],
       "features": [
         "FEAT-FAB-11",
@@ -6163,6 +6197,7 @@
         3274,
         3304,
         3431,
+        3437,
         3445,
         3446
       ],
@@ -6537,7 +6572,9 @@
         "Direct Lake fallback risk with one verdict for the model, a growth forecast and a SKU what-if (#3343, Preview); compatibility matrix across Power BI, Ossie 0.2, a Semantic View and Snowflake (#3344, OSSIE-015a) and Snowflake export profile (#3341, OSSIE-010a), both engine only; Ossie conversion refuses malformed input with a plain error (#3255) on main at 9ea9dfde",
         "One TMDL writer: the Direct Lake model builder writes through tmdl.from_bim (#3346, OSSIE-007a); fixture corpus and converter-upgrade check (#3347, OSSIE-012a, 012c); large-model scale tests and a timing baseline (#3349, OSSIE-012b); every writer refuses wrong-typed parts (#3350); YAML and L3 speed-ups (#3351) on main at 046f9d3e",
         "Direct Lake fallback check from the command line (#3369, offline, Preview); Power BI-only roles preserved through extensions and Semantic View relationships reach TMDL (#3370) on main at 3b422564",
-        "Role filters and members are withheld from the AI tools' Ossie export and preview (#3392) on main at f679a9ca"
+        "Role filters and members are withheld from the AI tools' Ossie export and preview (#3392) on main at f679a9ca",
+        "A deployment record for each confirmed Ossie import (#3441, OSSIE-015b, engine only) on main at c8511f1b",
+        "Metric registry across models with conflict detection (#3442, OSSIE-008a, engine only) on main at e034465c"
       ],
       "features": [
         "FEAT-META-19",
@@ -6594,7 +6631,9 @@
         3351,
         3369,
         3370,
-        3392
+        3392,
+        3441,
+        3442
       ],
       "mandatory": "none",
       "computed": {
@@ -7128,7 +7167,10 @@
         3388,
         3422,
         3429,
-        3430
+        3430,
+        3440,
+        3468,
+        3469
       ],
       "problem": "Each engine claimed its own capabilities, and nothing said how far each platform was really proven.",
       "capability": "A conformance check every engine adapter passes, one manifest per platform with support levels from evidence, SQL portability per statement, and comparing one query on two engines.",
@@ -7160,7 +7202,9 @@
         "Substring edges and sub-second timestamps match T-SQL, Spark and Snowflake (#3238) on main at 046f9d3e",
         "UC Volumes link deletes are all or nothing (#3388); NULLs in T-SQL date and text functions give NULL (#3377, WR-270); Snowflake mixed arrays, CURRENT_TIME(p) and by-name refusals (#3366) on main at 3b422564",
         "Snowflake ARRAY or VARIANT columns whose names differ only in case show as JSON (#3219) on main at f679a9ca",
-        "Nested Snowflake arrays kept as written (#3430); Snowflake numbers as text and text as numbers (#3429, WR-272); Lakeflow pipeline settings, datasets and flows checked in Databricks bundles on this PC (#3422, WR-322) on main at 26c78c04"
+        "Nested Snowflake arrays kept as written (#3430); Snowflake numbers as text and text as numbers (#3429, WR-272); Lakeflow pipeline settings, datasets and flows checked in Databricks bundles on this PC (#3422, WR-322) on main at 26c78c04",
+        "T-SQL integer sizes, text + NULL and built-ins refused by name (#3440, WR-276) on main at c8511f1b",
+        "Databricks SQL time_from_seconds no longer overflows (#3469, WR-323); UC Volumes on this PC tested for failed reads, refused downloads and failed or cut-short uploads (#3468) on main at e034465c"
       ],
       "features": [
         "FEAT-EXT-05",
@@ -7712,7 +7756,8 @@
       "category": "Developer Experience and Productivity",
       "effort": "M",
       "prs": [
-        1657
+        1657,
+        2245
       ],
       "problem": "Learn records what a person has done, but there is no earned rank to show progress, and Profile has no picture.",
       "capability": "Earned ranks on the Profile page, themed on the Kratos Forge, wolves and Greek myth (no rank is \"Data God\"), each with a prompt people can use to generate a profile picture, and a profile picture people upload themselves.",
@@ -7721,7 +7766,8 @@
         "Nothing built. Builds as draft PRs once Chris approves the rank ladder",
         "Thirteen ranks in three tiers (the Forge, the Pack, the Myth) earned from verified work on this PC, a Copy picture prompt per rank, and a profile picture kept as a 256 px PNG of at most 512 KB (#1657) on main at 9367abf7",
         "Implementation review docs/product/reviews/PB-125-1657.md (2026-11-02): criteria met; recommend Accept",
-        "Implementation review docs/product/reviews/PB-125-1657.md: Accepted (Chris chose 'Accept all four as recommended' on the decision card, 2026-11-03, project message cmsg_018T4o2pQdpbLBNhHpgVNNGpUAPuMuwCvujJpe76xnHm5f)"
+        "Implementation review docs/product/reviews/PB-125-1657.md: Accepted (Chris chose 'Accept all four as recommended' on the decision card, 2026-11-03, project message cmsg_018T4o2pQdpbLBNhHpgVNNGpUAPuMuwCvujJpe76xnHm5f)",
+        "Profile > Ranks shows tiers, rank shields, the next rank and the next step (#2245) on main at e034465c"
       ],
       "features": [
         "FEAT-DEV-04"
@@ -7977,7 +8023,9 @@
         3335,
         3355,
         3360,
-        3404
+        3404,
+        3428,
+        3436
       ],
       "problem": "Learn teaches concepts, but people preparing for DP-700 or the Databricks Data Engineer Associate exam can't practise each exam objective, get graded on what they build, or see how ready they are.",
       "capability": "An Academy over Learn: objective registries per certification, exercises graded on the tables and files a learner writes on this PC, practice exams on one exam engine, and readiness by objective (docs/academy/).",
@@ -8005,7 +8053,8 @@
         "How this works for an open exercise, behind the title bar's info button (#3302) on main at 84a36dd6",
         "The PySpark learner process ends cleanly on Windows (#3335) on main at 9ea9dfde",
         "Second exercises for settings, pipelines and monitoring, E85 to E92 (#3360); a diagnostic from Home with one screen for a domain or all (#3355) on main at f679a9ca",
-        "The Readiness dashboard with an exported report (#3404, ACD-015) on main at 26c78c04"
+        "The Readiness dashboard with an exported report (#3404, ACD-015) on main at 26c78c04",
+        "Second exercises for streaming, KQL and troubleshooting, E93 to E100 (#3436); learner DuckDB keeps extensions outside the exercise folder (#3428) on main at c8511f1b"
       ],
       "features": [
         "FEAT-DEV-04"
@@ -8331,7 +8380,8 @@
         2955,
         3229,
         3277,
-        3401
+        3401,
+        3438
       ],
       "problem": "The profile turns verified evidence into XP, a level, ranks and achievements, but it doesn't say which data engineering skills someone has shown, to what depth, or what to learn next. So it can't back a competency conversation with a manager.",
       "capability": "Developer classes (for example Lakehouse Warden, an enterprise data engineer) with specializations as talent trees. Each talent has a mastery level from Initiate to Grandmaster, worked out from the evidence the app already verifies. There's an interactive, accessible talent tree in a Profile tab, and a professional competency report. Character level stays separate from mastery, and nothing claims to be a certification.",
@@ -8343,7 +8393,8 @@
         "Class catalog, talent graph checks and evidence-based mastery levels, engine only (#2206) on main at ad1ac4cf",
         "The other 13 developer class catalogs, engine only (#2934); Profile > Skill trees shows the classes as forged talent trees (#2955, Preview), as the product owner asked on 2026-11-17 on main at 0fdeb4d7",
         "Class achievements earned from a rule and 61 more skills hooked to existing content (#3229, engine only); class achievement cards above the skill trees (#3277, Preview) on main at 84a36dd6",
-        "Skill trees zoom, pan and fit to view (#3401) on main at 42631cfc"
+        "Skill trees zoom, pan and fit to view (#3401) on main at 42631cfc",
+        "Class achievements say 'can be earned' only when published content gets there, with six evidence hooks (#3438) on main at c8511f1b"
       ],
       "features": [
         "FEAT-DEV-01",
@@ -8508,7 +8559,8 @@
         "Versioned baselines and before-and-after validation, collector feasibility note (#3155, ESI-302, ESI-109; engine and docs only) on main at 0fdeb4d7",
         "Comparison rules, accrual events, realized savings, assessment links, what to optimize next and security notes (#3212, ESI-201, 203, 403, 601, 603, 107; engine and docs only) on main at a73ebb71",
         "Capacity planner inputs and savings report CSVs (#3317, ESI-602, ESI-507; engine only) on main at 84a36dd6",
-        "Compare platforms for one workload: Fabric CU, Databricks DBU and Snowflake credits (#3376, Preview) on main at f679a9ca"
+        "Compare platforms for one workload: Fabric CU, Databricks DBU and Snowflake credits (#3376, Preview) on main at f679a9ca",
+        "Capacity headroom and optimization records with the person as a (tid, oid) label (#3448, ESI-402, ESI-301; engine only) on main at c8511f1b"
       ],
       "features": [
         "FEAT-ADM-11"
@@ -8548,7 +8600,8 @@
         3155,
         3212,
         3317,
-        3376
+        3376,
+        3448
       ],
       "computed": {
         "benefit": 4.5,
@@ -8705,7 +8758,9 @@
         "21 more parity cases, including cases that expect an error (#3245, PAR-002) on main at 7b43ff88",
         "Snowflake object listing and query history (#3215, SF-004, SF-005; engine only, Preview); Snowpark API compatibility check and Snowpark on this PC, simulated (#3371, SF-007, Preview) on main at 3b422564",
         "Snowflake warehouse credits (#3390, SF-006, engine only, Preview) on main at f679a9ca",
-        "One connection check result for Fabric, Databricks and Snowflake (#3423, PAR-003, engine only, Preview) on main at 26c78c04"
+        "One connection check result for Fabric, Databricks and Snowflake (#3423, PAR-003, engine only, Preview) on main at 26c78c04",
+        "Snowflake tasks, streams and dynamic tables checked on this PC (#3418, SF-008, validation only, Preview) on main at c8511f1b",
+        "Parity cases run read-only on Snowflake and Databricks SQL warehouses (#3479, PAR-002, Preview, tested against fakes); Snowflake stages, file formats and COPY INTO checked on this PC (#3476, SF-009, Preview); Snowflake screens in Workspaces, Monitor and Optimize > Cost (#3471, Preview) on main at e034465c"
       ],
       "features": [
         "FEAT-EXT-05"
@@ -8746,7 +8801,11 @@
         3245,
         3371,
         3390,
-        3423
+        3418,
+        3423,
+        3471,
+        3476,
+        3479
       ],
       "computed": {
         "benefit": 3.8,

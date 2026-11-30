@@ -526,7 +526,9 @@ def _written(section: _Section, where: Culture) -> tuple[exp.Expression, exp.Exp
     least = section.places.rfind("0") + 1  # decimals always written: up to the last 0
     size: exp.Expression = exp.Abs(this=_var())
     if section.percent:
-        size = exp.Mul(this=size, expression=exp.Literal.number(100))
+        # 100 as HUGEINT, so an INT's percent is multiplied wide, as .NET's FORMAT does (30000000 is
+        # 3000000000%); DuckDB multiplied an INT by 100 in INT32 and stopped. A DECIMAL or DOUBLE keeps its type.
+        size = exp.Mul(this=size, expression=exp.cast(exp.Literal.number(100), "HUGEINT"))
     if places > 38:
         raise ValueError(NOT_YET + "FORMAT's number formats are carried with at most 38 decimal places.")
     rounded = exp.Round(this=size, decimals=exp.Literal.number(places))

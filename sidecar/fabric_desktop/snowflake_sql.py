@@ -1759,6 +1759,12 @@ def _unsupported_regex(pattern: str) -> tuple[str, str] | None:
         if in_class:
             if c == "[" and pattern[i + 1:i + 2] in (":", ".", "=") and pattern[i + 1] not in unclosed:
                 end = pattern.find(pattern[i + 1] + "]", i + 2)  # [:alpha:] inside a class
+                if end > 0 and pattern[i + 1] != ":":
+                    # POSIX reads [[.x.]] and [[=x=]] as x; RE2 has neither and reads [.x then a literal ],
+                    # so the query would run with another answer
+                    return ((f"a collating element or equivalence class ('{pattern[i:end + 2]}'), which RE2, "
+                             "the engine that runs it here, reads as other characters"),
+                            "Write the character itself in the brackets, as [x] for [[.x.]] or [[=x=]].")
                 if end > 0:
                     i = end + 2
                     continue

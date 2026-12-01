@@ -326,9 +326,9 @@ def test_a_column_another_process_adds_mid_migration_isnt_an_error(tmp_path: Any
         with sqlitefile.connect(self.path) as db:
             yield Late(db)
 
-    monkeypatch.setattr(IntegrationStore, "_db", late_db)
-    st = IntegrationStore(path)
-    monkeypatch.undo()
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(IntegrationStore, "_db", late_db)
+        st = IntegrationStore(path)
     assert raced == ["device_keys", "expires_at"]
     assert st.set_aside is None  # opened, not moved aside as unreadable
     assert IntegrationStore(path).client("cl_old")["device_keys"] == {}  # type: ignore[index]

@@ -24,7 +24,7 @@ def iso(t):
 
 
 @pytest.fixture
-def away_from_utc(monkeypatch):
+def away_from_utc():
     """Run in a zone that isn't UTC, so reading a time with no zone as local time would show.
 
     Windows has no time.tzset, so there the test runs in the machine's own zone instead.
@@ -32,11 +32,11 @@ def away_from_utc(monkeypatch):
     if not hasattr(time, "tzset"):
         yield
         return
-    monkeypatch.setenv("TZ", "America/Chicago")
-    time.tzset()
-    yield
-    monkeypatch.undo()
-    time.tzset()
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setenv("TZ", "America/Chicago")
+        time.tzset()
+        yield
+    time.tzset()  # back to the process's own TZ, set or not
 
 
 def agent(name, schedules=None, beat=BEAT, **kw):

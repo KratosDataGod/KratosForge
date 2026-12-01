@@ -364,25 +364,33 @@ WRITTEN: dict[tuple[str, str], list[dict[str, Any]]] = {
 }
 
 
-# Why a method that differs from Spark on its documented examples stays as it is on this PC. A Differs row
-# shows this reason as its note; the tests fail when a method listed here stops differing, and when a
-# method differs with no reason listed.
+# Why a method that differs from Spark on its documented examples stays as it is on this PC: the reason,
+# and each example (by its source) whose difference it covers. Every other example is still compared, so
+# a difference the reason doesn't cover shows as it would without one. A Differs row shows the reason as
+# its note; the tests fail when a method listed here stops differing, and when a method differs with no
+# reason listed.
 _SAMPLED = ("A seed picks the same rows on every run on this PC, by a hash of each row and the seed. Spark's "
             "rows for a seed depend on how its cluster splits the data, so the rows and counts differ.")
 _WRITE_NOTE = ("Prints which table it wrote and the Delta version it made, so a write on this PC can be seen; "
                "Spark prints nothing. The table written is the same.")
+_DROPPED = (" The example's DROP TABLE is refused on this PC: it removes the table from the lakehouse, which "
+            "runs in Fabric.")
 _FOREACH = ("Runs in the notebook's own process, so what the function prints shows under the cell. In Spark it "
             "runs on the executors and prints to their logs.")
-KEPT: dict[tuple[str, str], str] = {
-    ("DataFrame", "foreach"): _FOREACH,
-    ("DataFrame", "foreachPartition"): _FOREACH,
-    ("DataFrame", "randomSplit"): _SAMPLED,
-    ("DataFrame", "sampleBy"): _SAMPLED,
-    ("DataFrameStatFunctions", "sampleBy"): _SAMPLED,
-    ("DataFrame", "write"): _WRITE_NOTE,
-    ("DataFrame", "writeStream"): _WRITE_NOTE,
-    ("DataFrame", "writeTo"): _WRITE_NOTE,
-    ("DataFrameWriter", "insertInto"): _WRITE_NOTE,
+_SAMPLE_BY = ('sampled.groupBy("key").count().orderBy("key").show()',)
+KEPT: dict[tuple[str, str], tuple[str, tuple[str, ...]]] = {
+    ("DataFrame", "foreach"): (_FOREACH, ("df.foreach(func)",)),
+    ("DataFrame", "foreachPartition"): (_FOREACH, ("df.foreachPartition(func)",)),
+    ("DataFrame", "randomSplit"): (_SAMPLED, ("splits[0].count()", "splits[1].count()")),
+    ("DataFrame", "sampleBy"): (_SAMPLED, _SAMPLE_BY),
+    ("DataFrameStatFunctions", "sampleBy"): (_SAMPLED, _SAMPLE_BY),
+    ("DataFrame", "write"): (_WRITE_NOTE + _DROPPED, ('df.write.saveAsTable("tab2")', '_ = spark.sql("DROP TABLE tab2")')),
+    ("DataFrame", "writeStream"): (_WRITE_NOTE, (
+        'query = df.writeStream.toTable("streamed", checkpointLocation=d + "/checkpoint")',)),
+    ("DataFrame", "writeTo"): (_WRITE_NOTE, ('df.writeTo("written_to").create()',)),
+    ("DataFrameWriter", "insertInto"): (_WRITE_NOTE + _DROPPED, (
+        'df.write.saveAsTable("tblA")', 'df.selectExpr("age AS col1", "name AS col2").write.insertInto("tblA")',
+        '_ = spark.sql("DROP TABLE tblA")')),
 }
 
 
@@ -460,13 +468,19 @@ def _expression(source: str) -> bool:
 
 
 def check(method: dict[str, Any], kernel: Any) -> tuple[str, str]:
-    """``method``'s status and a short note, by running its examples on ``kernel``."""
+    """``method``'s status and a short note, by running its examples on ``kernel``. An example whose
+    difference KEPT gives a reason for is passed over, and the reason is the note if nothing else differs."""
     examples = method.get("examples") or []
     if not examples or method.get("varying") or method.get("spark_error"):
         return "not checked", ""
+    reason, kept_sources = KEPT.get((method["class"], method["name"]), ("", ()))
+    kept = False
     for example in examples:
         got, error = _run(kernel, example["source"])
         want = example.get("outcome")
+        if example["source"] in kept_sources:
+            kept = kept or got != want
+            continue
         if want is None:  # Spark stopped on this one, as its documentation shows: so must this PC
             if got is not None:
                 return "differs", f"`{_short(example['source'])}` runs here; Spark stops on it"
@@ -478,7 +492,7 @@ def check(method: dict[str, Any], kernel: Any) -> tuple[str, str]:
         if got != want:
             return "differs", (f"`{_short(example['source'])}`: {json.dumps(got)[:70]} here, "
                                f"{json.dumps(want)[:70]} in Spark")
-    return "runs", ""
+    return ("differs", reason) if kept else ("runs", "")
 
 
 # An example that sets its rows' order; any other shows them in the order its engine happens to give.
@@ -513,8 +527,6 @@ def coverage() -> list[dict[str, Any]]:
         for method in load():
             kernel = kernels.get(method["class"]) or kernels.setdefault(method["class"], Kernel())
             status, note = check(method, kernel)
-            if status == "differs" and (method["class"], method["name"]) in KEPT:
-                note = KEPT[(method["class"], method["name"])]
             out.append({"class": method["class"], "name": method["name"], "status": status, "note": note})
     return out
 

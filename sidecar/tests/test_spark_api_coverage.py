@@ -184,4 +184,21 @@ def test_every_method_that_differs_has_a_recorded_reason_and_every_reason_still_
     assert set(spark_api_coverage.KEPT) - differing == set(), "a method in KEPT no longer differs: drop it"
     for r in rows:
         if (r["class"], r["name"]) in spark_api_coverage.KEPT:
-            assert r["note"] == spark_api_coverage.KEPT[(r["class"], r["name"])]
+            assert r["note"] == spark_api_coverage.KEPT[(r["class"], r["name"])][0]
+
+
+def test_a_kept_reason_names_examples_that_exist_and_every_other_example_is_still_compared(monkeypatch):
+    data = {(m["class"], m["name"]): m for m in spark_api_coverage.load()}
+    for key, (_, sources) in spark_api_coverage.KEPT.items():
+        assert set(sources) <= {e["source"] for e in data[key]["examples"]}, key
+    # a difference after a kept one, which the reason doesn't cover, shows as it would without a reason
+    method = {"class": "DataFrame", "name": "foreach", "examples": [
+        {"source": "df.foreach(func)", "outcome": {}}, {"source": "1 + 1", "outcome": {"value": 3}}]}
+    answers = iter([({"printed": "Tom"}, ""), ({"value": 2}, "")])
+    monkeypatch.setattr(spark_api_coverage, "_run", lambda kernel, source: next(answers))
+    status, note = spark_api_coverage.check(method, None)
+    assert status == "differs" and note.startswith("`1 + 1`: ")
+    answers = iter([({"printed": "Tom"}, ""), ({"value": 3}, "")])
+    assert spark_api_coverage.check(method, None) == ("differs", spark_api_coverage.KEPT[("DataFrame", "foreach")][0])
+    answers = iter([({}, ""), ({"value": 3}, "")])  # the kept example matching too: the method runs
+    assert spark_api_coverage.check(method, None) == ("runs", "")

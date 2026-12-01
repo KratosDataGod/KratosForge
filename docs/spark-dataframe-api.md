@@ -134,7 +134,7 @@ input. [Spark functions](spark-functions.md) lists the SQL functions the same wa
 | `withColumnsRenamed` | Runs |  |
 | `withMetadata` | Runs |  |
 | `withWatermark` | Runs |  |
-| `write` | Differs | Prints which table it wrote and the Delta version it made, so a write on this PC can be seen; Spark prints nothing. The table written is the same. |
+| `write` | Differs | Prints which table it wrote and the Delta version it made, so a write on this PC can be seen; Spark prints nothing. The table written is the same. The example's DROP TABLE is refused on this PC: it removes the table from the lakehouse, which runs in Fabric. |
 | `writeStream` | Differs | Prints which table it wrote and the Delta version it made, so a write on this PC can be seen; Spark prints nothing. The table written is the same. |
 | `writeTo` | Differs | Prints which table it wrote and the Delta version it made, so a write on this PC can be seen; Spark prints nothing. The table written is the same. |
 
@@ -216,7 +216,7 @@ input. [Spark functions](spark-functions.md) lists the SQL functions the same wa
 | `bucketBy` | Refused | `spark.createDataFrame([ (100, "Hyukjin Kwon"), (120, "Hyu...`: ValueError: Delta tables have no buckets, so this PC refuses bucketBy as Fabric does ("Operation not allowed: Bucketing is not supported for Delta tables"). Lea |
 | `csv` | Runs |  |
 | `format` | Runs |  |
-| `insertInto` | Differs | Prints which table it wrote and the Delta version it made, so a write on this PC can be seen; Spark prints nothing. The table written is the same. |
+| `insertInto` | Differs | Prints which table it wrote and the Delta version it made, so a write on this PC can be seen; Spark prints nothing. The table written is the same. The example's DROP TABLE is refused on this PC: it removes the table from the lakehouse, which runs in Fabric. |
 | `jdbc` | Refused | `df.write.jdbc(url, "people")`: NotImplementedError: JDBC runs in Fabric, because this PC's Spark has no Java database drivers. Read or write the database table in Fabric, or copy it into the  |
 | `json` | Runs |  |
 | `mode` | Runs |  |

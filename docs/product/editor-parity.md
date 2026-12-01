@@ -32,15 +32,16 @@ This page is that plan. It was read against main `e9e8e3e8b` (2026-11-13), and r
 
 | Group | Counted rows | Have | Partial | Gap | Score |
 | --- | --- | --- | --- | --- | --- |
-| Notebook | 54 | 49 | 5 | 0 | 95% |
+| Notebook | 54 | 53 | 1 | 0 | 99% |
 | SQL editor | 45 | 38 | 5 | 2 | 90% |
-| **Both** | **99** | **87** | **10** | **2** | **93%** |
+| **Both** | **99** | **91** | **6** | **2** | **95%** |
 
 On 2026-11-28 every row marked Have was checked against the code on main. Ten didn't hold as written
 and moved back: N09, N12, N19, N22 and N45 to Partial; S10, S36 and S37 to Partial (on the warehouse
 and SQL endpoint pages, not the lakehouse page); and S41 to Gap. Before the audit this table read 98%.
+Since then N12 (#3432), N45 (#3433), N22 (#3462) and N09 (#3463) are back to Have.
 
-The notebook's open rows are lint underlines (N09), multi-cursor (N12), rebinding command-mode keys (N19), pasting images (N22) and scrolling long outputs (N45). The SQL editor's editing is strong (dialects, schema-aware suggestions, hover and
+The notebook's one open row is rebinding command-mode keys (N19). The SQL editor's editing is strong (dialects, schema-aware suggestions, hover and
 signature help, Format SQL and a compatibility check that none of the others have), and its results
 grid now sorts, filters, resizes, opens and copies over every row, with several statements and
 result sets per run. Compare data (S34) now compares the rows of two tables or queries on this PC, on the lakehouse and
@@ -62,10 +63,10 @@ Products: JL = JupyterLab, VSC = VS Code, Fab = Fabric, Dbx = Databricks.
 | N06 | Find and replace across the notebook (case, word, regex) | Y | Y | Y | Y | P | Have | `nbfind.js` |
 | N07 | Completion from the live kernel | Y | Y | Y | Y | Y | Have | `kernel_complete` (`sidecar/fabric_desktop/service.py`) |
 | N08 | Hover docs and signature help | P | Y | Y | Y | P | Have | `nbintel.js`, `kernel_inspect` |
-| N09 | Inline syntax and lint underlines | P | Y | Y | Y | N | Partial | `nbintel.js` underlines the first Python syntax error in a cell; no lint underlines (best-practice findings are a list in `nbpractices.js`) |
+| N09 | Inline syntax and lint underlines | P | Y | Y | Y | N | Have | `nbintel.js` underlines a cell's Python syntax error in red, and names no cell defines and the Best practices findings in amber as you type (`nblint.py`, #3463) |
 | N10 | Go to definition, find references, rename across cells | P | Y | N | P | N | Have | F12, Shift+F12 and F2 across Python cells, read with Python's parser (#2615) |
 | N11 | Format a cell or the notebook | P | Y | Y | Y | N | Have | #470; the Format code button has its own thread |
-| N12 | Multi-cursor, bracket matching, folding, comment toggle | Y | Y | Y | Y | Y | Partial | bracket matching, folding and comment toggle in `notebook.js`; multi-cursor is off in notebook cells (the SQL editor turns it on) |
+| N12 | Multi-cursor, bracket matching, folding, comment toggle | Y | Y | Y | Y | Y | Have | bracket matching, folding and comment toggle in `notebook.js`; more than one cursor with Ctrl+D, Ctrl+click and Alt+drag (#3432) |
 | N13 | Outline from headings; collapse a heading's section | Y | Y | Y | Y | Y | Have | outline in `notebook.js`; collapse a section is `toggleSection` in `nbcells.js` |
 | N14 | Cell tags and titles | Y | Y | P | Y | Y | Have | `editTitle` and `addTag` in `nbcells.js` |
 | N15 | Code snippets | P | Y | Y | N | Y | Have | `SNIPPETS` in `notebook.js` |
@@ -75,7 +76,7 @@ Products: JL = JupyterLab, VSC = VS Code, Fab = Fabric, Dbx = Databricks.
 | N19 | Rebind keyboard shortcuts | Y | Y | N | N | N | Partial | Settings > Editor > Change keys (#2791) rebinds a fixed list of editor commands; command-mode keys (A, B, DD, M ...) are fixed |
 | N20 | Markdown: numbered and nested lists, tables, code blocks, quotes, H4 to H6, clickable links | Y | Y | Y | Y | Y | Have | markdown-it: CommonMark, GitHub tables, nested lists, code, quotes, links opened in the browser (#2589) |
 | N21 | LaTeX math in Markdown | Y | Y | Y | Y | Y | Have | KaTeX drawn as MathML, nothing fetched (#2589) |
-| N22 | Images in Markdown, including pasted attachments | Y | Y | Y | Y | Y | Partial | attachments already in an .ipynb and inline data images show and are kept on save (#2589); pasting an image into a cell isn't possible yet; remote images are not fetched |
+| N22 | Images in Markdown, including pasted attachments | Y | Y | Y | Y | Y | Have | attachments already in an .ipynb and inline data images show and are kept on save (#2589); a PNG, JPEG, GIF or WebP pasted or dropped into a Markdown cell is saved as a Jupyter attachment (#3462); remote images are not fetched |
 | N23 | Rich-text Markdown editing (toolbar, live preview) | N | P | Y | N | Y | Have | Formatting toolbar and Edit, Split or Preview view while editing a Markdown cell (`nbmarkdown.js`, Preview, #3329) |
 | N24 | Run cell, all, above, below; restart and run all; interrupt | Y | Y | Y | Y | Y | Have | `notebook.js`, `nbnext.js` |
 | N25 | Run the selected text or current line | P | Y | Y | Y | N | Have | `nbselect.js` |
@@ -98,7 +99,7 @@ Products: JL = JupyterLab, VSC = VS Code, Fab = Fabric, Dbx = Databricks.
 | N42 | matplotlib, Plotly, Altair, Bokeh | Y | Y | Y | Y | Y | Have | `chart_output.py`, `vendor/vega` |
 | N43 | ipywidgets | Y | Y | Y | Y | N | Have | `ipywidgets.js` |
 | N44 | No-code data cleaning | N | Y | Y | P | N | Have | `wrangler.js` |
-| N45 | Collapse, scroll and clear outputs; hide code | Y | Y | Y | Y | Y | Partial | collapse, clear and hide code in `notebook.js`; long text output can't be set to scroll (only tables scroll) |
+| N45 | Collapse, scroll and clear outputs; hide code | Y | Y | Y | Y | Y | Have | collapse, clear and hide code in `notebook.js`; the cell's ... > Scroll output keeps outputs to a fixed height, saved as `metadata.scrolled` (#3433) |
 | N46 | Download a result as CSV, Excel or Parquet | N | P | Y | Y | Y | Have | `frame_download` |
 | N47 | Find inside outputs | Y | Y | N | N | N | Have | Find searches cell outputs too (#2581) |
 | N48 | Publish a notebook as a read-only report or app | P | N | N | Y | Y | Have | Notebook > Share > Open as report, outputs only in its own window (`nbreport.js`, Preview, #2797) |

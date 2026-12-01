@@ -18,6 +18,14 @@
    bound to a hash of the exact arguments, including those the capability binds before asking
    (a notebook run's code cells and their SHA-256), so it can't be used for other code.
 
+A paired phone (the mobile companion) is a client of kind 'companion' and reaches this same check
+on the companion channels only. For a phone, step 1 is the phone switch (``companion_on``, off by
+default) instead of the AI tools switch, though the organization's ``integrations: false`` still
+turns it off; a pairing past its end counts as disconnected; only capabilities marked
+``companion=True`` are allowed; and its categories are READ_METADATA and RUN_SAVED_ITEMS only. A
+phone's client id is refused on every other channel, and RUN_SAVED_ITEMS is refused to every other
+client.
+
 Approvals are decided only through the app's own engine (``IntegrationStore.decide``, reached
 from the Settings page). No capability, MCP message or API endpoint can grant, approve or change
 permissions.
@@ -28,10 +36,11 @@ from __future__ import annotations
 import time
 from typing import Any, Callable
 
+from .. import app_settings
 from . import policy, scope
 from .core import CallContext, IntegrationError, redact_secrets
-from .registry import PERMISSIONS, Capability
-from .store import IntegrationStore, args_hash
+from .registry import COMPANION_GRANTS, COMPANION_PERMISSIONS, PERMISSIONS, Capability
+from .store import COMPANION, IntegrationStore, args_hash
 
 # Categories a tool can be given in this release. The rest exist so the model is complete, and
 # show as not offered.
@@ -41,6 +50,8 @@ APPROVAL_WAIT_SECONDS = 60.0
 WHERE = "KratosForge > Settings > Integrations"
 _TARGET_KEYS = ("workspace_id", "lakehouse_id", "item_id", "name", "notebook", "table", "id", "execution_id")
 _CONTENT_KEYS = ("code", "query", "cells", "source")
+COMPANION_CHANNELS = ("companion-lan", "companion-relay")  # the audit line's channel says which path
+COMPANION_WHERE = "KratosForge > Settings > Mobile companion"
 MAX_CONTENT = 20_000  # characters of code the approval can show; longer is refused, never cut
 
 
@@ -67,28 +78,57 @@ def summary(cap: Capability, client: dict[str, Any], arguments: dict[str, Any]) 
 
 
 class PermissionAuthorizer:
-    def __init__(self, store: IntegrationStore, wait_seconds: float = APPROVAL_WAIT_SECONDS, poll: float = 0.25):
+    def __init__(self, store: IntegrationStore, wait_seconds: float = APPROVAL_WAIT_SECONDS, poll: float = 0.25,
+                 companion_on: Callable[[], bool] | None = None):
         self.store = store
         self.wait_seconds = wait_seconds
         self.poll = poll
+        # Whether paired phones may connect now (the developer flag in the PoC). Unset: never.
+        self.companion_on = companion_on or (lambda: False)
 
     # ---- the decision
 
-    def _enabled(self) -> tuple[bool, str]:
+    def _enabled(self, ctx: CallContext | None = None) -> tuple[bool, str]:
         rules = policy.current()
+        if _on_companion(ctx):
+            if rules["enabled"] is False:
+                return False, "Your organization has turned off external tools on this PC. " + app_settings.ask_it("integrations")
+            try:
+                on = self.companion_on() is True
+            except Exception:  # noqa: BLE001 - can't tell: off
+                on = False
+            return (True, "") if on else (False, f"Phones are turned off. Turn them on in {COMPANION_WHERE}.")
         if rules["enabled"] is False:
-            return False, "Your organization has turned off external AI tools on this PC."
+            return False, "Your organization has turned off external AI tools on this PC. " + app_settings.ask_it("integrations")
         if not self.store.settings()["enabled"]:
             return False, f"External AI tools are turned off. Turn them on in {WHERE}."
         return True, ""
 
+    def _companion(self, cap: Capability, client: dict[str, Any] | None, ctx: CallContext | None) -> tuple[bool, str]:
+        """The rules that keep phones and other tools apart. Checked before anything else is allowed."""
+        is_phone = client is not None and client.get("kind") == COMPANION
+        if _on_companion(ctx):
+            if not is_phone:
+                return False, "Only a paired phone can use this channel."
+            if not cap.companion:
+                return False, f"{cap.title} isn't available from a phone."
+        else:
+            if is_phone:
+                return False, "A paired phone can only connect through the mobile companion."
+            if cap.permission in COMPANION_PERMISSIONS:
+                return False, f"{cap.permission} is only for paired phones."
+        return True, ""
+
     def _category(self, cap: Capability, client: dict[str, Any] | None) -> tuple[bool, str]:
+        if client is not None and client.get("kind") == COMPANION:
+            return self._phone_category(cap, client)
         if cap.permission in NEVER:
             return False, "KratosForge never gives connections or credentials to external tools."
         if cap.permission not in OFFERED:
             return False, f"{cap.permission} isn't offered to external tools in this release."
         if cap.permission not in policy.current()["max_permissions"]:
-            return False, f"Your organization doesn't allow external tools {cap.permission}."
+            return False, (f"Your organization doesn't allow external tools {cap.permission}. "
+                           + app_settings.ask_it("integrations_max_permissions"))
         if client is None or cap.permission not in client["grants"]:
             return False, f"This tool hasn't been given {cap.permission}. The person can add it in {WHERE}."
         if cap.permission == "EXECUTE_LOCAL_CODE" and client["workspaces"]:
@@ -98,19 +138,45 @@ class PermissionAuthorizer:
             return False, scope.unconfined_reason(cap)
         return True, ""
 
+    @staticmethod
+    def _phone_category(cap: Capability, client: dict[str, Any]) -> tuple[bool, str]:
+        if cap.permission not in COMPANION_GRANTS:
+            return False, f"A phone is never given {cap.permission}."
+        rules = policy.current()
+        if cap.permission not in COMPANION_PERMISSIONS and cap.permission not in rules["max_permissions"]:
+            return False, (f"Your organization doesn't allow external tools {cap.permission}. "
+                           + app_settings.ask_it("integrations_max_permissions"))
+        if cap.permission in COMPANION_PERMISSIONS and "integrations_max_permissions" in rules["set"]:
+            # The organization limited external tools' categories and hasn't said anything about
+            # phones yet (the companion_max_permissions key comes later): treat that as no.
+            return False, (f"Your organization limits what external tools may do, so phones can't {cap.permission}. "
+                           + app_settings.ask_it("integrations_max_permissions"))
+        if cap.permission not in client["grants"]:
+            return False, f"This phone hasn't been given {cap.permission}. Change it in {COMPANION_WHERE}."
+        if client["workspaces"] and not scope.confinable(cap):
+            return False, scope.unconfined_reason(cap)
+        return True, ""
+
     def _client(self, ctx: CallContext | None) -> dict[str, Any] | None:
         if ctx is None:
             return None
         client = self.store.client(ctx.caller.client_id)
-        return None if client is None or client["revoked_at"] else client
+        if client is None or client["revoked_at"]:
+            return None
+        if client.get("kind") == COMPANION and not (client.get("expires_at") and self.store.clock() < client["expires_at"]):
+            return None  # a pairing past its end (or with none) is disconnected: pair again
+        return client
 
     def availability(self, cap: Capability, ctx: CallContext | None) -> tuple[str, str]:
-        on, why = self._enabled()
+        on, why = self._enabled(ctx)
         if not on:
+            return "unavailable", why
+        client = self._client(ctx)
+        ok, why = self._companion(cap, client, ctx)
+        if not ok:
             return "unavailable", why
         if cap.public:
             return cap.status, cap.reason
-        client = self._client(ctx)
         if client is None:
             return "unavailable", f"This tool isn't connected. Add it in {WHERE} and use the configuration shown there."
         ok, why = self._category(cap, client)
@@ -121,14 +187,19 @@ class PermissionAuthorizer:
     def check(self, cap: Capability, arguments: dict[str, Any], ctx: CallContext,
               bind: Callable[[], dict[str, Any]] | None = None,
               workspaces: Callable[[], set[str] | None] | None = None) -> None:
-        on, why = self._enabled()
+        on, why = self._enabled(ctx)
         if not on:
-            if cap.public:
+            if cap.public and not _on_companion(ctx):
                 return  # list_capabilities still answers, showing everything unavailable and why
             raise IntegrationError("integrations_disabled", why)
-        if cap.public:
-            return
         client = self._client(ctx)
+        ok, why = self._companion(cap, client, ctx)
+        # A phone that isn't (or is no longer) a paired client skips this refusal and falls through
+        # to the "disconnected" message below, which is what it should be told.
+        if not ok and not (client is None and _on_companion(ctx)):
+            raise IntegrationError("permission_denied", why, details={"permission": cap.permission})
+        if cap.public and not _on_companion(ctx):
+            return
         if client is None:
             known = self.store.client(ctx.caller.client_id)
             message = ("This tool was disconnected in KratosForge." if known else
@@ -185,6 +256,10 @@ class PermissionAuthorizer:
                     retryable=True, details={"approval_id": current["id"], "expires_at": current["expires_at"]},
                     hint="Tell the person what you asked for. Once they approve it, make the same call again with the same arguments.")
             time.sleep(self.poll)
+
+
+def _on_companion(ctx: CallContext | None) -> bool:
+    return ctx is not None and ctx.caller.channel in COMPANION_CHANNELS
 
 
 def permission_rows(client: dict[str, Any] | None = None) -> list[dict[str, Any]]:

@@ -131,7 +131,8 @@ def test_a_cell_without_breakpoints_is_not_traced(kernel):
     ("%%capture out\na = 1\nb = 2\n", 3),
     ("a = 1\n%env FD_DEBUG_TEST=1\nb = 2\n", 3),  # a line magic on the line above
 ])
-def test_magic_cells_keep_their_line_numbers(kernel, code, line):
+def test_magic_cells_keep_their_line_numbers(kernel, code, line, monkeypatch):
+    monkeypatch.setenv("FD_DEBUG_TEST", "0")  # so the %env case's change is put back (an in-process kernel sets it here)
     kernel.start(code, breakpoints=[line])
     snap = paused(kernel)
     assert snap["paused"]["line"] == line, snap

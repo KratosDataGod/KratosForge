@@ -43,7 +43,7 @@ def test_a_failure_shows_exactly_the_last_4000_characters_of_the_log():
 def test_reaching_the_deadline_exactly_still_polls(monkeypatch):
     # The clock never moves, so with no time to wait the deadline equals now: not past it yet.
     monkeypatch.setattr(own_time(monkeypatch, pip_magic), "monotonic", lambda: 100.0)
-    monkeypatch.setattr(pip_magic.time, "sleep", lambda s: None)
+    monkeypatch.setattr(own_time(monkeypatch, pip_magic), "sleep", lambda s: None)
     monkeypatch.setattr(pip_magic, "GIVE_UP_SECONDS", 0)
     engine = Engine(polls=1)
     pip_magic.run("install polars", engine, no_file)

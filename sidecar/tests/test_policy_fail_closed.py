@@ -11,6 +11,7 @@ from fabric_desktop.fabric_api import POLICY_BLOCKED, FabricClient, FabricError
 from fabric_desktop.integrations import policy as integrations_policy
 from fabric_desktop.integrations.registry import PERMISSIONS
 from fabric_desktop.receipts import REDACTIONS
+from tests.module_time import own_time
 
 HOME = "11111111-2222-3333-4444-555555555555"
 AWAY = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
@@ -280,7 +281,7 @@ def _held(monkeypatch, times):
     from pathlib import Path
     from fabric_desktop import jsonfile
     real, refused, hold = Path.unlink, [], [times]
-    monkeypatch.setattr(jsonfile.time, "sleep", lambda s: None)
+    monkeypatch.setattr(own_time(monkeypatch, jsonfile), "sleep", lambda s: None)
 
     def unlink(self, missing_ok=False):
         if self == app_settings.saved_policy_path() and len(refused) < hold[0]:

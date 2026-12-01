@@ -20,6 +20,7 @@ from fabric_desktop.integrations.registry import Capability, Registry, schema
 from fabric_desktop.integrations.store import IntegrationStore
 
 from test_integrations_http import IN_PROCESS, this_account
+from tests.module_time import own_time
 
 PORT = 47615
 
@@ -332,7 +333,7 @@ def test_a_live_parent_keeps_the_server_running_and_no_parent_pid_means_follow_n
             WatchedServer.asked_twice.set()
         return True
     monkeypatch.setattr(http_server, "_parent_alive", alive)
-    monkeypatch.setattr(http_server.time, "sleep", lambda s: None)
+    monkeypatch.setattr(own_time(monkeypatch, http_server), "sleep", lambda s: None)
     assert http_server.serve(PORT) == 0
     assert WatchedServer.kept_going is True and asked[:2] == [0, 0]
 

@@ -23,6 +23,7 @@ from fabric_desktop import delta_profile
 from fabric_desktop.meta import Engine, Project, drift, mesh
 from fabric_desktop.meta.engine import polars_type
 from fabric_desktop.meta.project import validate
+from tests.module_time import own_time
 
 
 def qty_entity(s: Setup, qty: str, mode: str = "incremental", extra: str = "") -> None:
@@ -349,7 +350,7 @@ def test_a_schema_history_that_cant_be_saved_leaves_the_run_ok_and_says_so(tmp_p
             raise OSError("the meta lakehouse is read only")
         append(table, rows, metadata=metadata)
     monkeypatch.setattr(s.store, "meta_append", no_history)
-    monkeypatch.setattr("fabric_desktop.meta.engine.time.sleep", lambda _: None, raising=False)
+    monkeypatch.setattr(own_time(monkeypatch, "fabric_desktop.meta.engine"), "sleep", lambda _: None, raising=False)
     res = s.run()
     assert "couldn't save the schema history (OSError: the meta lakehouse is read only)" in res.message
     assert s.table().height == 3

@@ -42,7 +42,7 @@ def test_a_read_windows_refuses_for_a_moment_is_tried_again(tmp_path, monkeypatc
             raise PermissionError(13, "being replaced")
         return real(self)
     monkeypatch.setattr(leases.Path, "read_bytes", read_bytes)
-    monkeypatch.setattr(leases.time, "sleep", lambda s: None)
+    monkeypatch.setattr(own_time(monkeypatch, leases), "sleep", lambda s: None)
     assert backend.read("t").data == b"x"
 
 
@@ -53,7 +53,7 @@ def test_a_read_windows_keeps_refusing_is_an_error(tmp_path, monkeypatch):
     def read_bytes(self):
         raise PermissionError(13, "being replaced")
     monkeypatch.setattr(leases.Path, "read_bytes", read_bytes)
-    monkeypatch.setattr(leases.time, "sleep", lambda s: None)
+    monkeypatch.setattr(own_time(monkeypatch, leases), "sleep", lambda s: None)
     with pytest.raises(PermissionError):
         backend.read("t")
 

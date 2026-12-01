@@ -39,8 +39,6 @@ def _rows(conn, query, ansi=False):
 DUCKDB2 = not duckdb.__version__.startswith("1.")
 
 
-@pytest.mark.xfail(DUCKDB2, strict=True, reason="WR-146, bug on DuckDB 2: its own sum of a DECIMAL(38,5) past 38 digits "
-                                                 "raises 'Overflow in SUM of DECIMAL', where Spark (ANSI off) gives NULL")
 def test_a_sum_with_more_whole_digits_than_its_type_holds_is_null(conn):
     kinds, rows = _rows(conn, "SELECT sum(v) AS s FROM big")  # 34 whole digits
     assert [str(k) for k in kinds] == ["DECIMAL(38,5)"]
@@ -83,9 +81,6 @@ def test_a_timestamp_moved_by_whole_days_keeps_its_time(spark):
     assert (row.earlier.month, row.earlier.day, row.earlier.hour) == (12, 30, 10)
 
 
-@pytest.mark.xfail(strict=True, reason="WR-149, bug: in the DataFrame API, round() of a double is DuckDB's (0.28), not Spark's "
-                                       "(0.29), when the frame has no DOUBLE or DECIMAL column (spark_decimal_columns "
-                                       "returns early on the frame's column types)")
 def test_round_of_a_double_in_a_frame_of_whole_numbers_is_sparks(spark):
     from pyspark.sql import functions as F  # noqa: N812 - PySpark's own name for it
 
@@ -94,9 +89,6 @@ def test_round_of_a_double_in_a_frame_of_whole_numbers_is_sparks(spark):
     assert float(got) == 0.29
 
 
-@pytest.mark.xfail(not DUCKDB2, strict=True,
-                   reason="WR-149, bug on DuckDB 1.5: in the DataFrame API, F.lit(0.285) is a DOUBLE in Spark, but next to a "
-                          "DOUBLE column its round() comes back as a Decimal, read as a SQL decimal literal")
 def test_round_of_a_float_literal_stays_a_double(spark):
     from pyspark.sql import functions as F  # noqa: N812 - PySpark's own name for it
 
@@ -158,7 +150,5 @@ def test_an_expression_text_holding_two_columns_is_left_alone():
     assert spark_decimal_columns(["a * 2"], columns)[0] is not None
 
 
-@pytest.mark.xfail(strict=True, reason="WR-149, bug: round() of a numeric string fails in DuckDB's binder here; Spark casts the "
-                                       "string to a double and gives 0.29")
 def test_round_of_a_numeric_string_is_sparks(spark):
     assert float(spark.sql("SELECT round('0.285', 2) AS v").collect()[0].v) == 0.29

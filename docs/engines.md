@@ -451,7 +451,7 @@ shares with Spark 3.5 the same way, each run through a Databricks SQL cell's tra
 current by CI.
 
 `current_user()`, `user()`, `session_user()` and `version()` are refused by name in a Databricks SQL cell, as in a
-Spark SQL or Snowflake cell: on Databricks they name the signed-in user and the Spark build, and DuckDB would name
+Spark SQL or Snowflake cell, because on Databricks they name the signed-in user and the Spark build, and DuckDB would name
 itself. `user` written without brackets, where no column has that name, still gives `duckdb`. `current_catalog()`
 gives `main`, the session's catalog here, as in a workspace whose default catalog is main.
 

@@ -450,6 +450,11 @@ test runs them again, so the table changes when an upgrade fixes or breaks one.
 shares with Spark 3.5 the same way, each run through a Databricks SQL cell's translation and kept
 current by CI.
 
+`current_user()`, `user()`, `session_user()` and `version()` are refused by name in a Databricks SQL cell, as in a
+Spark SQL or Snowflake cell: on Databricks they name the signed-in user and the Spark build, and DuckDB would name
+itself. `user` written without brackets, where no column has that name, still gives `duckdb`. `current_catalog()`
+gives `main`, the session's catalog here, as in a workspace whose default catalog is main.
+
 Translated Spark SQL and Databricks SQL run with the session time zone set to UTC, the default for Spark sessions in Fabric and Databricks, so a timestamp reads the same here as there whatever this PC's time zone. DuckDB SQL cells keep the session's own zone.
 
 Casts to STRING write a timestamp as Spark does, in the session time zone with no offset (`2026-01-02 03:04:05`), and a double or float as Java writes it (`1.0E20`), in Spark SQL, Databricks SQL and `F.expr`. `Column.cast("string")` writes both the same way. `concat` and `||` with a text literal in them write their other parts the same way (`'at ' || ts` is `at 2026-01-02 03:04:05`); a `concat` of columns alone, which may join arrays, writes a timestamp with DuckDB's `+00`: cast it to STRING first.

@@ -408,8 +408,8 @@ def _spark_session_functions(statement: exp.Expression) -> exp.Expression:
     current_database() and current_schema() are refused: in Fabric they name the default lakehouse,
     which a SQL cell here can't read; spark.catalog.currentDatabase() can. current_user(), user(),
     session_user() and version() are refused too: Fabric names the identity running the notebook and its
-    own Spark build, where DuckDB would give 'duckdb' and its own version. Databricks SQL keeps
-    DuckDB's own answers (its session is the engine's, not a Unity Catalog one)."""
+    own Spark build, where DuckDB would give 'duckdb' and its own version. Databricks SQL refuses the
+    same four (databricks_builtins_sql._SESSION_REFUSED)."""
     for user in list(statement.find_all(exp.CurrentUser, exp.SessionUser, exp.Anonymous)):
         name = ("current_user" if isinstance(user, exp.CurrentUser) else "session_user"
                 if isinstance(user, exp.SessionUser) else user.name.lower())

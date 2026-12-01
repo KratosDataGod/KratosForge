@@ -2266,20 +2266,21 @@ class LocalMergeBuilder:
         self._evolve = True
         return self
 
-    def _names_resolve(self, text: str, source_alias: str) -> None:
+    def _names_resolve(self, text: str, source_alias: str, columns: set[str]) -> None:
         """As delta-spark: a column the merge qualifies with a name that is neither the table's (its name or
-        alias) nor the source's alias doesn't resolve. A source with no df.alias(...) has no name to qualify by."""
+        alias) nor the source's alias doesn't resolve. A source with no df.alias(...) has no name to qualify by.
+        A first part that names one of either side's ``columns`` is a struct's field (info.zip), not a qualifier."""
         import sqlglot
         from sqlglot import exp
 
         table = self._table._alias or self._table._name.split(".")[-1].strip("`")
-        known = {table.lower()} | ({source_alias.lower()} if source_alias else set())
+        known = {table.lower()} | ({source_alias.lower()} if source_alias else set()) | columns
         try:
             tree = sqlglot.parse_one(text, read="spark")
         except sqlglot.errors.ParseError:
             return  # spark.sql names the problem
         for col in tree.find_all(exp.Column):
-            if col.table and col.table.lower() not in known:
+            if col.table and col.parts[0].name.lower() not in known:
                 from duckdb.experimental.spark.errors import AnalysisException
                 raise AnalysisException(
                     f"[DELTA_MERGE_UNRESOLVED_EXPRESSION] Cannot resolve {col.sql(dialect='spark')} in the merge: "
@@ -2302,7 +2303,12 @@ class LocalMergeBuilder:
         how = "MERGE WITH SCHEMA EVOLUTION INTO" if self._evolve else "MERGE INTO"
         text = (f"{how} {target} USING {view}" + (f" AS `{source_alias}`" if source_alias else "")
                 + f" ON {self._on} " + " ".join(self._clauses))
-        self._names_resolve(text, source_alias)
+        columns = {c.lower() for c in relation.columns}
+        try:
+            columns |= {c.lower() for c in spark.table(self._table._name).columns}
+        except Exception:  # noqa: BLE001  # silent-ok: a missing table is named by spark.sql below
+            pass
+        self._names_resolve(text, source_alias, columns)
         relation.create_view(view, replace=True)
         try:
             return spark.sql(text)

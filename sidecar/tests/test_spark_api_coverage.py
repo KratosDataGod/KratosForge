@@ -173,3 +173,15 @@ def test_a_watermark_on_a_batch_frame_is_dropped_and_on_a_stream_refused(tmp_pat
                    "s.withWatermark('id', '1 minute')")
     error = next(o for o in result["outputs"] if o.get("type") == "error")
     assert error["ename"] == "NotImplementedError" and "withWatermark runs in Fabric" in error["evalue"], error
+
+
+def test_every_method_that_differs_has_a_recorded_reason_and_every_reason_still_differs(rows):
+    """WR-153: a method differing from Spark is fixed, refused by name, or kept with its reason in KEPT."""
+    if duckdb.__version__ != _pinned_duckdb():
+        pytest.skip("the reasons are for the pinned DuckDB's statuses")
+    differing = {(r["class"], r["name"]) for r in rows if r["status"] == "differs"}
+    assert differing - set(spark_api_coverage.KEPT) == set(), "a method differs with no reason in KEPT"
+    assert set(spark_api_coverage.KEPT) - differing == set(), "a method in KEPT no longer differs: drop it"
+    for r in rows:
+        if (r["class"], r["name"]) in spark_api_coverage.KEPT:
+            assert r["note"] == spark_api_coverage.KEPT[(r["class"], r["name"])]

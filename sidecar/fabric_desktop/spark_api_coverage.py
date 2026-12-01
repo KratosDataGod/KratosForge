@@ -364,6 +364,28 @@ WRITTEN: dict[tuple[str, str], list[dict[str, Any]]] = {
 }
 
 
+# Why a method that differs from Spark on its documented examples stays as it is on this PC. A Differs row
+# shows this reason as its note; the tests fail when a method listed here stops differing, and when a
+# method differs with no reason listed.
+_SAMPLED = ("A seed picks the same rows on every run on this PC, by a hash of each row and the seed. Spark's "
+            "rows for a seed depend on how its cluster splits the data, so the rows and counts differ.")
+_WRITE_NOTE = ("Prints which table it wrote and the Delta version it made, so a write on this PC can be seen; "
+               "Spark prints nothing. The table written is the same.")
+_FOREACH = ("Runs in the notebook's own process, so what the function prints shows under the cell. In Spark it "
+            "runs on the executors and prints to their logs.")
+KEPT: dict[tuple[str, str], str] = {
+    ("DataFrame", "foreach"): _FOREACH,
+    ("DataFrame", "foreachPartition"): _FOREACH,
+    ("DataFrame", "randomSplit"): _SAMPLED,
+    ("DataFrame", "sampleBy"): _SAMPLED,
+    ("DataFrameStatFunctions", "sampleBy"): _SAMPLED,
+    ("DataFrame", "write"): _WRITE_NOTE,
+    ("DataFrame", "writeStream"): _WRITE_NOTE,
+    ("DataFrame", "writeTo"): _WRITE_NOTE,
+    ("DataFrameWriter", "insertInto"): _WRITE_NOTE,
+}
+
+
 def _renamed(examples: list[dict[str, Any]], target: str, alias: str) -> list[dict[str, Any]]:
     """``examples`` with each call of ``target`` made a call of ``alias``."""
     call = re.compile(rf"\.{re.escape(target)}\(")
@@ -491,6 +513,8 @@ def coverage() -> list[dict[str, Any]]:
         for method in load():
             kernel = kernels.get(method["class"]) or kernels.setdefault(method["class"], Kernel())
             status, note = check(method, kernel)
+            if status == "differs" and (method["class"], method["name"]) in KEPT:
+                note = KEPT[(method["class"], method["name"])]
             out.append({"class": method["class"], "name": method["name"], "status": status, "note": note})
     return out
 

@@ -221,8 +221,62 @@ def tail(self: DataFrame, num: int) -> list[Any]:
     return rows[-num:] if num else []
 
 
-def explain(self: DataFrame, extended: Any = None, mode: str | None = None) -> None:  # noqa: ARG001
-    print(self.relation.explain())
+_EXPLAIN_MODES = ("simple", "extended", "codegen", "cost", "formatted")
+_EXPLAIN_OUTPUTS = ("physical_only", "optimized_only", "all")  # DuckDB's values for explain_output
+
+
+def explain(self: DataFrame, extended: Any = None, mode: Any = None) -> None:
+    """Spark's explain: its arguments checked as PySpark checks them, and each plan under Spark's heading
+    for the mode. The plans are DuckDB's (its unoptimized and optimized logical plans and its physical
+    plan), so the headings match Spark and the plans read as DuckDB's. codegen is refused: it shows the
+    Java code Spark generates, which only Spark has."""
+    from duckdb.experimental.spark.errors import IllegalArgumentException, PySparkTypeError, PySparkValueError
+    if extended is not None and mode is not None:
+        raise PySparkValueError(error_class="CANNOT_SET_TOGETHER",
+                                message_parameters={"arg_list": "extended and mode"})
+    if extended is not None and not isinstance(extended, (bool, str)):
+        raise PySparkTypeError(error_class="NOT_BOOL_OR_STR",
+                               message_parameters={"arg_name": "extended", "arg_type": type(extended).__name__})
+    if mode is not None and not isinstance(mode, str):
+        raise PySparkTypeError(error_class="NOT_STR",
+                               message_parameters={"arg_name": "mode", "arg_type": type(mode).__name__})
+    chosen = mode if mode is not None else extended if isinstance(extended, str) else (
+        "extended" if extended else "simple")
+    name = chosen.lower()
+    if name not in _EXPLAIN_MODES:
+        raise IllegalArgumentException(f"Unknown explain mode: {chosen}. Accepted explain modes are "
+                                       "'simple', 'extended', 'codegen', 'cost', 'formatted'.")
+    if name == "codegen":
+        raise NotImplementedError("explain(mode=\"codegen\") shows the Java code Spark generates, which runs in "
+                                  "Fabric. On this PC, use explain() or explain(True) for the plan.")
+    parsed, optimized, physical = _plans(self)
+    if name in ("simple", "formatted"):
+        sections = [("Physical Plan", physical)]
+    elif name == "cost":
+        sections = [("Optimized Logical Plan", optimized), ("Physical Plan", physical)]
+    else:
+        schema = ", ".join(f"{f.name}: {f.dataType.simpleString()}" for f in self.schema.fields)
+        sections = [("Parsed Logical Plan", parsed), ("Analyzed Logical Plan", f"{schema}\n{parsed}"),
+                    ("Optimized Logical Plan", optimized), ("Physical Plan", physical)]
+    print("\n\n".join(f"== {heading} ==\n{plan}" for heading, plan in sections) + "\n")
+
+
+def _plans(self: DataFrame) -> tuple[str, str, str]:
+    """DuckDB's unoptimized logical, optimized logical and physical plans of ``self``. explain_output is
+    set to all for the one call and put back as it was."""
+    con = self.session.conn  # type: ignore[attr-defined]  # LocalSparkSession's own
+    before = one_row(con.execute("SELECT current_setting('explain_output')"))[0]
+    con.execute("SET explain_output = 'all'")
+    try:
+        text = self.relation.explain()
+    finally:
+        restored = str(before).lower() if str(before).lower() in _EXPLAIN_OUTPUTS else "physical_only"
+        con.execute(f"SET explain_output = '{restored}'")
+    parts = [part.strip("\n") for part in text.strip("\n").split("\n\n") if part.strip()]
+    if len(parts) != 3:  # not three plans as written: show the whole under each heading rather than guess
+        whole = text.strip("\n")
+        return whole, whole, whole
+    return parts[0], parts[1], parts[2]
 
 
 # A global temp view (global_temp.name in Spark SQL) is a temp view of this name on the connection.

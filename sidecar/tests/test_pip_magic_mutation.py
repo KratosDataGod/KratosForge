@@ -7,6 +7,7 @@ import types
 import pytest
 
 from fabric_desktop import environments, pip_magic
+from tests.module_time import own_time
 
 
 def no_file(path):
@@ -41,7 +42,7 @@ def test_a_failure_shows_exactly_the_last_4000_characters_of_the_log():
 
 def test_reaching_the_deadline_exactly_still_polls(monkeypatch):
     # The clock never moves, so with no time to wait the deadline equals now: not past it yet.
-    monkeypatch.setattr(pip_magic.time, "monotonic", lambda: 100.0)
+    monkeypatch.setattr(own_time(monkeypatch, pip_magic), "monotonic", lambda: 100.0)
     monkeypatch.setattr(pip_magic.time, "sleep", lambda s: None)
     monkeypatch.setattr(pip_magic, "GIVE_UP_SECONDS", 0)
     engine = Engine(polls=1)

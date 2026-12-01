@@ -15,6 +15,7 @@ from fabric_desktop.meta_service import NoMetadataProject
 from fabric_desktop.notebook import Kernel
 from fabric_desktop.prod_writes_service import ProdWritesMixin
 from tests.test_spark_writer import lake  # noqa: F401 - a fixture
+from tests.module_time import own_time
 
 
 class _Project:
@@ -70,7 +71,7 @@ def test_an_allowance_or_a_refusal_that_waited_too_long_lapses(tmp_path, monkeyp
     (tmp_path / "prod_workspaces.json").write_text(json.dumps({"prod": ["ws-prod"]}))
     svc = Svc(tmp_path)
     now = [1000.0]
-    monkeypatch.setattr(prod_writes_service.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(own_time(monkeypatch, prod_writes_service), "monotonic", lambda: now[0])
     svc._prod_write_refusal("merge", "ws-prod", "", "dbo.sales", "nb")  # no name known: the id is typed
     svc.notebook_prod_confirm("nb", "ws-prod", "ws-prod")
     now[0] += prod_writes_service.ALLOW_SECONDS + 1

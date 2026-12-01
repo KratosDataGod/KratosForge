@@ -3,6 +3,7 @@
 so the list isn't read again."""
 
 from fabric_desktop import kernel_proc
+from tests.module_time import own_time
 
 
 def test_a_failed_read_whose_count_exactly_fits_is_not_read_again(monkeypatch):
@@ -42,7 +43,7 @@ def _watched(monkeypatch, *, rounds=1, now=0.0, memory=0):
     k._proc, k.pid = proc, proc.pid
     ends, asked = [], []
     monkeypatch.setattr(kernel_proc.time, "sleep", lambda s: None)
-    monkeypatch.setattr(kernel_proc.time, "monotonic", lambda: now)
+    monkeypatch.setattr(own_time(monkeypatch, kernel_proc), "monotonic", lambda: now)
     monkeypatch.setattr(kernel_proc, "awake_monotonic", lambda: now)  # the time limit's clock
     monkeypatch.setattr(k, "_memory", lambda p, pid: memory)
     monkeypatch.setattr(k, "_end", lambda p, why: ends.append(why))
@@ -95,7 +96,7 @@ def _clock_at_deadline(monkeypatch):
         if len(slept) > 3:
             raise AssertionError("still waiting at the deadline")
 
-    monkeypatch.setattr(kernel_proc.time, "monotonic", lambda: next(times, 5.0))
+    monkeypatch.setattr(own_time(monkeypatch, kernel_proc), "monotonic", lambda: next(times, 5.0))
     monkeypatch.setattr(kernel_proc.time, "sleep", sleep)
     return slept
 

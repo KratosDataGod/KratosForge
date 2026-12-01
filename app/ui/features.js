@@ -500,14 +500,16 @@ function openPalette(initial = "") {
     const items = paletteItems(input.value);
     palette.selected = Math.min(palette.selected, Math.max(0, items.length - 1));
     let group = null;
-    list.replaceChildren(...(items.length ? items.flatMap((it, i) => {
+    // Typed text always offers the page filter, so the list is never empty: say nothing matched when it is all there is.
+    const empty = items.every((it) => it.group === "Filter") ? [h("div", { class: "palette-empty" }, "Nothing matches. Try fewer letters.")] : [];
+    list.replaceChildren(...empty, ...items.flatMap((it, i) => {
       const head = it.group !== group ? h("div", { class: "palette-group" }, (group = it.group)) : null;
       const row = h("button", { class: `palette-item${i === palette.selected ? " on" : ""}`, role: "option",
         id: `palette-item-${i}`, "aria-selected": String(i === palette.selected),
         onmousemove: () => { if (palette.selected !== i) { palette.selected = i; draw(); } },
         onclick: () => { close(); it.run(); } }, icon(it.icon, 16), it.label);
       return head ? [head, row] : [row];  // replaceChildren would print a null as the text "null"
-    }) : [h("div", { class: "palette-empty" }, "Nothing matches. Try fewer letters.")]));
+    }));
     list.querySelector(".on")?.scrollIntoView({ block: "nearest" });
     // Focus stays in the box; a screen reader follows the highlighted result through aria-activedescendant.
     if (items.length) input.setAttribute?.("aria-activedescendant", `palette-item-${palette.selected}`);

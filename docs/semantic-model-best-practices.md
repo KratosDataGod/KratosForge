@@ -9,7 +9,19 @@ there and not on this PC.
 last findings, worst first, with a count per severity. **Show** picks a category, and **Errors and warnings only** (ticked at first) hides Info findings. While a check runs, the card says so and looks again
 every 30 seconds. When a check fails in Fabric, the card shows the error the notebook saved, with its
 traceback and pip's output. **Check in Fabric** runs the risk check first, then asks before it publishes or
-runs anything. A blocked result has only **Close**. Model rows in **Optimize > Opportunities** come from `model_bpa_share` (below); its button comes later.
+runs anything. A blocked result has only **Close**.
+
+**Share with your team...**, beside **Check in Fabric**, adds the last check's Error and Warning findings to
+**Optimize > Opportunities** (see [In Optimize](#in-optimize)). Its dialog shows what the engine will add, in
+the engine's own words, with the counts and the lakehouse. **Share** writes exactly those rows, and if they
+changed, the dialog asks again and says so. The line under the counts then says what happened:
+
+- Shared, with **Open Opportunities**.
+- Waiting: the lakehouse couldn't be reached, so the findings wait on this PC.
+- Refused, with the reason and **Try again**. Nothing was shared.
+
+The button is off, with a line saying why, when this PC has no central lakehouse, has read-only access to
+it, or the check found only Info findings. A new check makes the button live again.
 
 ## What a check does
 
@@ -55,6 +67,7 @@ fixed by the next **Update model**, not by editing the model in Fabric.
 | `model_bpa_status(env, layer?, name?)` | The model's last findings, a check still running, or one that failed in Fabric | Nothing in Fabric |
 | `model_bpa_risk(env, layer?, name?, refresh?)` | The risk check for checking this model in Fabric | Nothing |
 | `model_bpa_check(env, layer?, name?, risk_id?)` | Starts a check | Publishes the notebook and starts a Fabric job (capacity) |
+| `model_bpa_share_preview(env, layer?, name?)` | What sharing the last check would add, the engine's sentence for it and its `confirm`, the lakehouse, and how many findings are errors and warnings | Nothing |
 | `model_bpa_share(env, layer?, name?, approve?, confirm?)` | Adds the last check's Error and Warning findings to the central Optimize lakehouse, so they show in **Optimize > Opportunities** | Without `approve` and the matching `confirm`, nothing changes, and it says what it would add. With them, rows in the Optimize lakehouse |
 
 ## Permissions

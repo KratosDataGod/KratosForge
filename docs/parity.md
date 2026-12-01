@@ -73,7 +73,7 @@ Notes:
 | Sign-in and workspace discovery | Partial | Missing | Built | · | · |
 | SQL warehouses and the SQL editor | Partial | Missing | Built | Partial | · |
 | Notebooks, Spark and dbutils | Partial | Missing | Built | Partial | · |
-| Unity Catalog | Partial | Missing | · | Partial | · |
+| Unity Catalog | Partial | Missing | Partial | Partial | · |
 | Jobs and Lakeflow pipelines | Partial | Partial | Partial | · | · |
 | Compute | Partial | Missing | · | · | · |
 | Asset bundles and deployment | Partial | Missing | Partial | · | · |
@@ -82,11 +82,12 @@ Notes:
 Notes:
 
 - **Every area, Visual familiarity:** The Databricks-familiar skin (Preview) gives a blue accent and Databricks' page names on the rail; pages keep KratosForge's own layout.
-- **Sign-in and workspace discovery, Cloud API integration:** Against fakes of the CLI and APIs; no live run yet.
+- **Sign-in and workspace discovery, Cloud API integration:** Against fakes of the CLI and APIs; no live run yet. Discovery also answers in the shared connection result (PAR-003), which says who you are, the workspace, what you may do and each problem with its fix.
 - **SQL warehouses and the SQL editor, Cloud API integration:** Against fakes of the SQL Statement API; no live run yet.
 - **SQL warehouses and the SQL editor, Local execution:** Databricks SQL is translated to DuckDB; docs/databricks-functions.md says for every built-in whether it runs, differs, is refused or fails, checked in CI.
 - **Notebooks, Spark and dbutils, Cloud API integration:** Databricks Connect (runtime 16 and later), behind an authorization, and a notebook folder synced with a workspace folder (Preview); against fakes, no live run yet.
 - **Notebooks, Spark and dbutils, Local execution:** dbutils and PySpark are simulated on this PC; Databricks Runtime equivalence isn't claimed. Each dbutils call and % magic: docs/databricks-notebook-helpers.md.
+- **Unity Catalog, Cloud API integration:** Catalogs, schemas, tables and views (told apart by table_type), volumes and a table's columns are listed read-only from the Unity Catalog API (Preview, engine only, no screen yet), a page at a time up to a cap, and a cut list says so. A workspace name is never taken for this PC's. Against fakes, no live run yet.
 - **Unity Catalog, Local execution:** No Unity Catalog on this PC: a notebook's tables are the attached lakehouse's. catalog.schema.table, USE CATALOG, USE SCHEMA and backticked names read or write the table they name there, or are refused by name (another catalog or schema); none resolves to another table. spark.catalog's calls answer about the lakehouse and temp views, or are refused by name.
 - **Jobs and Lakeflow pipelines, Workflow compatibility:** The skin names Monitor "Jobs and pipelines" and puts it where Databricks does; inside it, runs are read, not created or started.
 - **Jobs and Lakeflow pipelines, Cloud API integration:** Monitor > Databricks (Preview) reads job runs and Lakeflow updates with their tasks and errors; jobs aren't created or started here. Against fakes, no live run yet.
@@ -101,19 +102,21 @@ Notes:
 | SQL worksheets | Partial | Missing | Partial | Partial | · |
 | Databases, schemas and object browser | Partial | Missing | Partial | · | · |
 | Snowpark | Partial | Missing | · | Partial | · |
-| Stages and data loading | Partial | Missing | · | · | · |
-| Streams, tasks and dynamic tables | Partial | Missing | · | · | · |
+| Stages and data loading | Partial | Missing | · | Partial | · |
+| Streams, tasks and dynamic tables | Partial | Missing | · | Partial | · |
 | Query history, profiling and credits | Partial | Missing | Partial | · | · |
 
 Notes:
 
 - **Every area, Visual familiarity:** The Snowflake-familiar skin (Preview) gives a blue accent and Snowsight's page names on the rail; pages keep KratosForge's own layout.
-- **Sign-in, roles and warehouses, Cloud API integration:** Key-pair and programmatic access token sign-in, and a connection check of role, database, schema and warehouse through the SQL API (Preview), without resuming a warehouse. Browser sign-in and Snowflake CLI connections aren't supported yet. Against fakes, no live run yet.
+- **Sign-in, roles and warehouses, Cloud API integration:** Key-pair and programmatic access token sign-in, and a connection check of role, database, schema and warehouse through the SQL API (Preview), without resuming a warehouse. Browser sign-in and Snowflake CLI connections aren't supported yet. The check also answers in the shared connection result (PAR-003). Against fakes, no live run yet.
 - **SQL worksheets, Cloud API integration:** The Snowflake SQL warehouse engine (Preview) runs read-only statements (SELECT, WITH, SHOW, DESCRIBE, EXPLAIN) through the SQL API after a confirm, and refuses anything else before it is sent. Not in the notebook's engine picker yet. Against fakes, no live run yet.
 - **SQL worksheets, Local execution:** Validation and translation only: Snowflake SQL runs on DuckDB with a label per statement. Not a Snowflake runtime. docs/snowflake-functions.md says for every function whether it runs, differs, is refused or fails.
-- **Databases, schemas and object browser, Cloud API integration:** The engine lists databases, schemas, tables and views, and a table's or view's columns, with SHOW as the connection's role and without a warehouse, a capped page at a time (Preview). No screen shows them yet. Against fakes, no live run yet.
+- **Databases, schemas and object browser, Cloud API integration:** The engine lists databases, schemas, tables and views, and a table's or view's columns, with SHOW as the connection's role and without a warehouse, a capped page at a time (Preview). Workspaces > Snowflake shows them. Against fakes, no live run yet.
 - **Snowpark, Local execution:** Compatibility checks only (Preview). The Snowpark engine on this PC executes cells simulated by Snowflake's local testing framework (Snowpark Python 1.58, its own runtime folder, no network, telemetry off); session.sql and calls the framework doesn't implement are refused. The API compatibility check reads a cell's Snowpark calls, methods and keywords against 1.58.0's signatures and flags Cortex, external access, stages and pandas on Snowflake. Tested against a fake of Snowpark; no result has been compared with Snowflake. Not a Snowflake runtime.
-- **Query history, profiling and credits, Cloud API integration:** The engine reads your own recent queries (QUERY_HISTORY_BY_USER) with their status, run time, warehouse and rows, and credits used per warehouse per day from ACCOUNT_USAGE's WAREHOUSE_METERING_HISTORY (up to 3 hours behind), each after a confirm, because each runs on a warehouse (Preview). Credits only, never money. No screen or query profile yet. Against fakes, no live run yet.
+- **Stages and data loading, Local execution:** Validation only: CREATE STAGE, CREATE FILE FORMAT and COPY INTO statements are checked on this PC against Snowflake's documented syntax and rules, with stages and file formats resolved across statements and inline keys flagged and hidden (Preview, no screen yet). PUT and GET are named as client commands the SQL API doesn't run. Nothing loads, unloads or is sent to Snowflake.
+- **Streams, tasks and dynamic tables, Local execution:** Validation only: CREATE TASK, CREATE STREAM and CREATE DYNAMIC TABLE statements are checked on this PC against Snowflake's documented syntax and rules, with task graphs across statements (Preview, no screen yet). Nothing runs or refreshes here, and nothing is deployed to Snowflake.
+- **Query history, profiling and credits, Cloud API integration:** The engine reads your own recent queries (QUERY_HISTORY_BY_USER) with their status, run time, warehouse and rows, and credits used per warehouse per day from ACCOUNT_USAGE's WAREHOUSE_METERING_HISTORY (up to 3 hours behind), each after a confirm, because each runs on a warehouse (Preview). Credits only, never money. Monitor > Snowflake and Optimize > Cost show them. No query profile yet. Against fakes, no live run yet.
 <!-- END GENERATED: parity -->
 
 Areas marked · are the parity backlog: each gets assessed against the platform's current
@@ -145,7 +148,7 @@ and it never raises a status. This table is generated from `PLANS` in the same m
 | Azure Databricks | Sign-in and workspace discovery | A Authentication and connectivity | P0 | Cloud only | DBX-001, PAR-003 | Databricks and Snowflake parity |
 | Azure Databricks | SQL warehouses and the SQL editor | B SQL development | P0 | Local and cloud | DBX-001, PAR-002 | Databricks and Snowflake parity |
 | Azure Databricks | Notebooks, Spark and dbutils | C Notebooks and distributed compute | P1 | Local and cloud | DBX-001 | Databricks and Snowflake parity |
-| Azure Databricks | Unity Catalog | D Data storage and catalog | P1 | Simulated or validated on this PC | DBX-002 | Platform parity |
+| Azure Databricks | Unity Catalog | D Data storage and catalog | P1 | Local and cloud | DBX-002 | Platform parity |
 | Azure Databricks | Jobs and Lakeflow pipelines | E Orchestration and transformation | P1 | Cloud only | DBX-003, DBX-004 | Platform parity |
 | Azure Databricks | Compute | C Notebooks and distributed compute | P2 | Not built yet | DBX-005 | Platform parity |
 | Azure Databricks | Asset bundles and deployment | F Source control and deployment | P1 | Cloud only | DBX-001 | Databricks and Snowflake parity |
@@ -154,8 +157,8 @@ and it never raises a status. This table is generated from `PLANS` in the same m
 | Snowflake | SQL worksheets | B SQL development | P0 | Local and cloud | SF-003, PAR-002 | Platform parity |
 | Snowflake | Databases, schemas and object browser | D Data storage and catalog | P1 | Cloud only | SF-004 | Platform parity |
 | Snowflake | Snowpark | C Notebooks and distributed compute | P2 | Simulated or validated on this PC | SF-007 | unassigned |
-| Snowflake | Stages and data loading | D Data storage and catalog | P2 | Not built yet | SF-009 | unassigned |
-| Snowflake | Streams, tasks and dynamic tables | E Orchestration and transformation | P2 | Not built yet | SF-008 | unassigned |
+| Snowflake | Stages and data loading | D Data storage and catalog | P2 | Simulated or validated on this PC | SF-009 | unassigned |
+| Snowflake | Streams, tasks and dynamic tables | E Orchestration and transformation | P2 | Simulated or validated on this PC | SF-008 | unassigned |
 | Snowflake | Query history, profiling and credits | G Monitoring, cost and optimization | P1 | Cloud only | SF-005, SF-006 | Platform parity |
 <!-- END GENERATED: parity-plan -->
 
@@ -194,3 +197,24 @@ With `--out`, the run records are written to that folder as JSON. Each one carri
 ran (`this_pc`), the expected and actual answers, the outcome and its evidence level. A run on this
 PC is local evidence. It can't mark an area Verified. Only a matching run on the platform itself can,
 once live runs are part of the harness.
+
+`--on snowflake` or `--on databricks` runs the same cases on that platform's SQL warehouse, through
+the Snowflake SQL or Databricks SQL engine, with a connection from Settings > Connections. Like those
+engines, this is tested against fakes of their APIs, not yet against a live account.
+
+```
+fabric-desktop parity-check --on snowflake --connection profile:work:snowflake --approve --out runs
+```
+
+The run is read-only and creates nothing on the platform. Each case's table goes into its statement as
+a `WITH` of its typed rows, each value a `CAST` in that platform's SQL. A case that can't be written that
+way (more than one statement, a write, `WITH RECURSIVE`) is refused by name and nothing of it is sent.
+The Snowflake engine's read-only check still reads every statement.
+
+A run may resume or start a warehouse that bills, so it needs an approval the way the engines do. That
+is `--approve` for 60 minutes on the connection's warehouse, or a profile whose execution policy allows
+the engine. Without one nothing is sent. Use `--approve` only once the account owner has said to run it.
+
+Each record names the platform and the warehouse it ran on, and the warehouse's Databricks SQL version
+when the warehouse reports one. A run against a fake (the tests) is fake evidence, and a run on the
+platform with its approval is live evidence. Only a matching live run can mark an area Verified.

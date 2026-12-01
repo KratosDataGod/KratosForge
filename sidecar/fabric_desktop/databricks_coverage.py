@@ -103,8 +103,10 @@ _REF = "docs.databricks.com/aws/en/sql/language-manual/functions/"
 #   pattern  a regular expression each value must match, for the clock and versions, where the reference
 #            documents the form of the value, not one that can be compared
 #   error    text the example must stop with, as Databricks' does
-# and a ``note`` for the page when the check alone doesn't say what differs. A seeded random function is
-# checked with the reference's seeded example, whose series Databricks documents.
+# and a ``note`` for the page when the check alone doesn't say what differs. One that differs on purpose
+# carries ``stays`` instead: the recorded reason it keeps this PC's answer, shown as its note. A test keeps
+# every Differs row to one with that reason. A seeded random function is checked with the reference's
+# seeded example, whose series Databricks documents.
 DATABRICKS_CHECKS: dict[str, dict[str, Any]] = {
     "aes_encrypt": {"example": "SELECT base64(aes_encrypt('Spark SQL', '1234567890abcdef', 'ECB', 'PKCS'))",
                     "value": [["3lmwu+Mw0H3fi5NDvcu9lg=="]]},
@@ -113,7 +115,7 @@ DATABRICKS_CHECKS: dict[str, dict[str, Any]] = {
              "value": [["Bob", 5, 1], ["Alice", 2, 1], ["Alice", None, 1], [None, 2, 1], [None, None, 2],
                        ["Bob", None, 1], [None, 5, 1]]},
     "current_catalog": {"example": "SELECT current_catalog()", "value": [["spark_catalog"]],
-                        "note": ("'main' here, the session's catalog, as in a workspace with Unity Catalog; "
+                        "stays": ("'main' here, the session's catalog, as in a workspace with Unity Catalog; "
                                  "spark_catalog in Databricks' reference, a workspace without it")},
     "current_database": {"example": "SELECT current_database()", "value": [["default"]]},
     "current_schema": {"example": "SELECT current_schema()", "value": [["default"]]},
@@ -121,8 +123,7 @@ DATABRICKS_CHECKS: dict[str, dict[str, Any]] = {
     "current_time": {"example": "SELECT current_time(0)", "pattern": r"time:\d\d:\d\d:\d\d"},
     # the session's zone: a Databricks SQL warehouse's starts in UTC, as this PC's does
     "current_timezone": {"example": "SELECT current_timezone()", "value": [["UTC"]]},
-    "current_user": {"example": "SELECT current_user()", "value": [["user1"]],
-                     "note": "'duckdb' here, the engine's name; the signed-in user in Databricks (user1 in its reference)"},
+    "current_user": {"example": "SELECT current_user()", "value": [["user1"]]},  # refused by name
     # a synonym of current_timestamp(), and both are the time the query started
     "getdate": {"example": "SELECT getdate() = current_timestamp()", "value": [[True]]},
     "input_file_block_length": {"example": "SELECT input_file_block_length()", "value": [[-1]]},
@@ -144,8 +145,7 @@ DATABRICKS_CHECKS: dict[str, dict[str, Any]] = {
                 "value": [["ceV0PXaR2I", "ceV0PXaR2I"], ["lBhHi56d0u", "lBhHi56d0u"], ["CtuwSOTLiL", "CtuwSOTLiL"]]},
     "reflect": {"example": "SELECT reflect('java.util.UUID', 'fromString', 'a5cf6c42-0c85-418f-af6c-3e4e5b1328f2')",
                 "value": [["A5cf6c42-0c85-418f-af6c-3e4e5b1328f2"]]},
-    "session_user": {"example": "SELECT session_user()", "value": [["user1"]],
-                     "note": "'duckdb' here, the engine's name; the signed-in user in Databricks (user1 in its reference)"},
+    "session_user": {"example": "SELECT session_user()", "value": [["user1"]]},  # refused by name
     # no reference page was read: Spark 3.5's example and value
     "spark_partition_id": {"example": "SELECT spark_partition_id()", "value": [[0]]},
     "sql_keywords": {"example": "SELECT keyword, reserved FROM sql_keywords() ORDER BY keyword LIMIT 2",
@@ -154,10 +154,8 @@ DATABRICKS_CHECKS: dict[str, dict[str, Any]] = {
     "uniform": {"example": "SELECT uniform(10, 20, 0), uniform(10, 20, 0) FROM range(10)",
                 "value": [[10, 10], [11, 11], [19, 19], [18, 18], [19, 19], [14, 14], [18, 18], [14, 14], [10, 10],
                           [17, 17]]},
-    "user": {"example": "SELECT user()", "value": [["user1"]],
-             "note": "'duckdb' here, the engine's name; the signed-in user in Databricks (user1 in its reference)"},
-    "version": {"example": "SELECT version()", "pattern": r"\d+\.\d+\.\d+ [0-9a-f]{40}",
-                "note": "DuckDB's version here (v1.5.6); Databricks gives Apache Spark's and its git revision"},
+    "user": {"example": "SELECT user()", "value": [["user1"]]},  # refused by name
+    "version": {"example": "SELECT version()", "pattern": r"\d+\.\d+\.\d+ [0-9a-f]{40}"},  # refused by name
 }
 
 
@@ -186,7 +184,7 @@ def _stopped(exc: BaseException) -> tuple[str, str]:
 
 def _listed(listed: dict[str, Any], con: Any) -> tuple[str, str]:
     """The status of a DATABRICKS_CHECKS entry's example: its value, pattern or error."""
-    note = listed.get("note", "")
+    note = listed.get("note") or listed.get("stays", "")
     try:
         got = run(listed["example"], con)
     except Exception as exc:  # noqa: BLE001  # silent-ok: every error is a status for the coverage list

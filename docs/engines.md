@@ -822,6 +822,28 @@ Databricks connection: yours by default, or everyone's, for the last 24 hours or
 Repair run and opening a failed task's notebook on this PC come later: repair starts compute, so it
 will confirm first and say which cluster.
 
+## Databricks job authoring (Preview)
+
+There is no screen for this yet: the engine can create, validate and start Databricks jobs, and a
+screen comes once its design is approved. Until then nothing in the app calls it. Tested against
+fakes of the Jobs API 2.2, not a live workspace.
+
+- **Validate and plan send nothing.** A job spec is checked on this PC against the fields this
+  version supports: `name`, `tasks` (each a `notebook_task`, `sql_task` or `python_wheel_task`, on a
+  job cluster from `job_clusters`, an `existing_cluster_id`, a serverless `environments` entry, or a
+  SQL warehouse), one of `schedule`, `trigger` or `continuous`, `max_concurrent_runs` and `tags`. Any
+  other field is refused by name, with what to do next. Plan shows the exact request create would send.
+- **Jobs are created paused.** A job is never created to start runs on its own. A `schedule`,
+  `trigger` or `continuous` block set to `UNPAUSED` is refused, and one with no `pause_status` is sent
+  as `PAUSED` (Databricks' own default is unpaused). Unpause the job in Databricks when it's ready.
+- **Each create and each start needs its own confirm.** You confirm in the app for that action and
+  that workspace, within the last two minutes, and a confirm is used once. A profile's execution
+  policy can't stand in for it. Creating a job doesn't run it, and every run bills DBUs.
+- **Never sent twice.** If Databricks doesn't answer, or answers with a server error, the job may
+  have been created or the run may have started, so the request isn't sent again. Check the Jobs
+  list, or the job's runs in Monitor, before you try again. Every start carries an idempotency
+  token: starting again with the same token can't start a second run.
+
 ## Databricks workspace sync (Preview)
 
 **Workspaces > Databricks** keeps a folder of notebooks on this PC in step with a folder in a

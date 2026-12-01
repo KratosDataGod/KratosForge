@@ -32,16 +32,16 @@ This page is that plan. It was read against main `e9e8e3e8b` (2026-11-13), and r
 
 | Group | Counted rows | Have | Partial | Gap | Score |
 | --- | --- | --- | --- | --- | --- |
-| Notebook | 54 | 53 | 1 | 0 | 99% |
+| Notebook | 54 | 54 | 0 | 0 | 100% |
 | SQL editor | 45 | 38 | 5 | 2 | 90% |
-| **Both** | **99** | **91** | **6** | **2** | **95%** |
+| **Both** | **99** | **92** | **5** | **2** | **95%** |
 
 On 2026-11-28 every row marked Have was checked against the code on main. Ten didn't hold as written
 and moved back: N09, N12, N19, N22 and N45 to Partial; S10, S36 and S37 to Partial (on the warehouse
 and SQL endpoint pages, not the lakehouse page); and S41 to Gap. Before the audit this table read 98%.
-Since then N12 (#3432), N45 (#3433), N22 (#3462) and N09 (#3463) are back to Have.
+Since then N12 (#3432), N45 (#3433), N22 (#3462), N09 (#3463) and N19 (#3511) are back to Have.
 
-The notebook's one open row is rebinding command-mode keys (N19). The SQL editor's editing is strong (dialects, schema-aware suggestions, hover and
+Every notebook row is Have again. The SQL editor's editing is strong (dialects, schema-aware suggestions, hover and
 signature help, Format SQL and a compatibility check that none of the others have), and its results
 grid now sorts, filters, resizes, opens and copies over every row, with several statements and
 result sets per run. Compare data (S34) now compares the rows of two tables or queries on this PC, on the lakehouse and
@@ -73,7 +73,7 @@ Products: JL = JupyterLab, VSC = VS Code, Fab = Fabric, Dbx = Databricks.
 | N16 | Drag a table into a cell; Load data menu | N | P | Y | Y | Y | Have | `nbdrag.js` |
 | N17 | Editor display settings: word wrap, font size | Y | Y | P | Y | P | Have | Settings > Editor: word wrap and font size for notebooks and SQL (`editorprefs.js`, #2791) |
 | N18 | Vim key bindings | Y | Y | N | N | N | Have | Settings > Editor > Key bindings, Vim (Preview, #2791) |
-| N19 | Rebind keyboard shortcuts | Y | Y | N | N | N | Partial | Settings > Editor > Change keys (#2791) rebinds a fixed list of editor commands; command-mode keys (A, B, DD, M ...) are fixed |
+| N19 | Rebind keyboard shortcuts | Y | Y | N | N | N | Have | Settings > Editor > Change keys (#2791) rebinds the editor commands and, since #3511, the notebook's command-mode keys (A, B, D D, M ...) |
 | N20 | Markdown: numbered and nested lists, tables, code blocks, quotes, H4 to H6, clickable links | Y | Y | Y | Y | Y | Have | markdown-it: CommonMark, GitHub tables, nested lists, code, quotes, links opened in the browser (#2589) |
 | N21 | LaTeX math in Markdown | Y | Y | Y | Y | Y | Have | KaTeX drawn as MathML, nothing fetched (#2589) |
 | N22 | Images in Markdown, including pasted attachments | Y | Y | Y | Y | Y | Have | attachments already in an .ipynb and inline data images show and are kept on save (#2589); a PNG, JPEG, GIF or WebP pasted or dropped into a Markdown cell is saved as a Jupyter attachment (#3462); remote images are not fetched |

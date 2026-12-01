@@ -48,6 +48,7 @@ NOT_CALLED: dict[str, str] = {
     "evil.example": _EXAMPLE,  # a docstring on how a lookalike host is refused
     "files.contoso.com": _EXAMPLE,  # engine_download_url
     "contoso.com": _EXAMPLE,  # orchestration/coverage.py: the reference's encodeUriComponent examples
+    "www.snowflake.com": _EXAMPLE,  # snowflake_sql_parity: PARSE_URL's documented example URLs, parsed as text
 }
 
 

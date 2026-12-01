@@ -10,6 +10,7 @@ const { playwright, openApp, axeSource, axeFindings } = require("./harness.cjs")
 
 const SHOTS = process.env.SCREENSHOT_DIR;
 const skip = !playwright && "Playwright is not installed";
+const noAxe = skip || (!axeSource && "axe-core is not installed");  // the cases that run axe
 const LH = "LH_Optimize";
 const TEXT = `Adds 2 findings and 2 recommendations from this model's best practices check to ${LH}, about 1 item in 1 workspace: `
   + "their names and ids, what was found and why, and the evidence and impact figures, with anything that looks like a secret removed. "
@@ -68,7 +69,7 @@ const live = (page) => page.waitForFunction(() => {
 
 after(async () => { for (const app of apps) await app.close(); });
 
-test("Share asks first: the dialog shows the engine's own words and sends back its confirm", { skip }, async () => {
+test("Share asks first: the dialog shows the engine's own words and sends back its confirm", { skip: noAxe }, async () => {
   const { app, page, card, calls, button, line } = await open({ requestId: "bpa-share-1" });
   await live(page);
   assert.equal(await button.textContent(), "Share with your team...");
@@ -147,7 +148,7 @@ test("waiting and refused each say what happened", { skip }, async () => {
   assert.deepStrictEqual(refused.app.errors, []);
 });
 
-test("with no central lakehouse or read-only access, Share is off and the line says why", { skip }, async () => {
+test("with no central lakehouse or read-only access, Share is off and the line says why", { skip: noAxe }, async () => {
   const none = await open({ requestId: "bpa-share-6", optimize: { allowed: true, active: null, connections: [] } });
   await none.card.locator("#bpa-share-why").waitFor();
   assert.ok(await none.button.isDisabled());

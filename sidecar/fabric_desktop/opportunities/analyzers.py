@@ -375,8 +375,9 @@ def _near_group(members: list[tuple[dict[str, Any], list[str], Counter[str]]], h
     same_lh = len(lakehouses) == 1 and None not in lakehouses
     ev = [model.evidence("near_identical_code", f"{len(held)} code cells are the same in all {len(ws)} notebooks "
                          "once comments, spacing and docstrings are set aside. "
-                         + (f"{with_own} of them also have cells of their own." if with_own else
-                            "Some hold them in another order or more than once."),
+                         + ("1 of them also has cells of its own." if with_own == 1 else
+                            f"{with_own} of them also have cells of their own." if with_own else
+                            "Some hold those cells in another order or more than once."),
                          INVENTORY, items=[w["item_id"] for w in ws], shared=len(held),
                          cells=[len(keys_of[w["item_id"]]) for w in ws],
                          only=[own[w["item_id"]] for w in ws]),

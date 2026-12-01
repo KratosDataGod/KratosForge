@@ -100,3 +100,17 @@ def test_identical_template_copies_are_left_to_the_duplicate_rule():
 def test_a_group_has_the_same_id_whatever_order_it_is_read_in():
     copies = _copies(51)
     assert _near(_run(copies))[0]["id"] == _near(_run(list(reversed(copies))))[0]["id"]
+
+
+def test_group_evidence_counts_one_notebook_with_cells_of_its_own_in_the_singular():
+    items = [(f"c{i:02d}", "Notebook", f"c{i:02d}", _nb(BASE[:9]), None) for i in range(50)]
+    items.append(("c50", "Notebook", "c50", _nb(BASE[:9] + ["print('own')"]), None))
+    (o,) = _near(_run(items))
+    assert o["evidence"][0]["text"].endswith("set aside. 1 of them also has cells of its own.")
+
+
+def test_group_with_no_cells_of_their_own_names_the_cells_not_the_notebooks():
+    items = [(f"c{i:02d}", "Notebook", f"c{i:02d}", _nb(BASE[:9]), None) for i in range(50)]
+    items.append(("c50", "Notebook", "c50", _nb(list(reversed(BASE[:9]))), None))
+    (o,) = _near(_run(items))
+    assert o["evidence"][0]["text"].endswith("set aside. Some hold those cells in another order or more than once.")

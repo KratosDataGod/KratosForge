@@ -304,8 +304,9 @@ def near_duplicate_notebooks(workloads: list[dict[str, Any]], ctx: Context) -> l
 def _near(wa: dict[str, Any], ka: list[str], wb: dict[str, Any], kb: list[str], shared: int, *, left: int) -> dict[str, Any]:
     a, b = sorted(((wa, ka), (wb, kb)), key=lambda p: (p[0]["name"].lower(), p[0]["item_id"]))
     (wa, ka), (wb, kb) = a, b
-    only_a = [i + 1 for i, k in enumerate(ka) if k not in set(kb)]
-    only_b = [i + 1 for i, k in enumerate(kb) if k not in set(ka)]
+    set_a, set_b = set(ka), set(kb)
+    only_a = [i + 1 for i, k in enumerate(ka) if k not in set_b]
+    only_b = [i + 1 for i, k in enumerate(kb) if k not in set_a]
     same_lh = wa.get("default_lakehouse") is not None and wa.get("default_lakehouse") == wb.get("default_lakehouse")
     differ = ", and ".join(f"{w['name']} has its own {_cells(xs)}" for w, xs in ((wa, only_a), (wb, only_b)) if xs)
     ev = [model.evidence("near_identical_code", f"{shared} of {max(len(ka), len(kb))} code cells are the same once "

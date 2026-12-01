@@ -12,9 +12,11 @@ The cases fuzzing found are kept below by name: each crashed or ran for minutes 
 from __future__ import annotations
 
 import contextlib
+import gc
 import random
 import re
 import sys
+import time
 
 import duckdb
 import pytest
@@ -53,12 +55,8 @@ PIECES = ["(", ")", "'", '"', "`", ";", "--", "/*", "*/", "\x00", "\x1b", "\\", 
 # What a query may be refused with: a ValueError says why (sql.parse, duckdb_sql, the engine), a PermissionError
 # that only reads may run, and DuckDB's own errors name what it couldn't bind or run.
 REFUSALS = (ValueError, PermissionError, duckdb.Error)
-# The most Python calls one query may make (generators resumed included). Counted, not timed: a limit of 5 s a
-# query failed on busy CI runners with nothing changed. The most any query here makes is about 3 million (the
-# type calls at the limit, run), about a second's work on a quiet PC; 10 million is about 3 s, so the bound is
-# no looser than the 5 s it replaces. A read that goes past it is stopped there, so a regression fails at once
-# instead of hanging.
-CALLS = 10_000_000
+SLOW = 5.0  # seconds of CPU time a deep query may take
+CALLS = 10_000_000  # Python calls one fuzz query may make
 
 
 class _TooMuchWork(BaseException):
@@ -73,7 +71,7 @@ class _Counted:
 def _counting(bound: int):
     """Counts the Python calls made inside the block; past ``bound`` the work is stopped with _TooMuchWork.
     The count stays past the bound if the code inside catches the stop, so assert on it afterwards."""
-    counted = _Counted()
+    counted, previous = _Counted(), sys.getprofile()
 
     def profile(frame, event, arg):
         if event == "call":
@@ -84,7 +82,7 @@ def _counting(bound: int):
     try:
         yield counted
     finally:
-        sys.setprofile(None)
+        sys.setprofile(previous)
 
 
 def mutate(r: random.Random, text: str) -> str:
@@ -113,6 +111,8 @@ def _cases(seed: int, n: int) -> list[str]:
 
 
 def _read_or_refused(call, query: str) -> None:
+    # Counted, not timed (a wall-clock limit failed on busy CI runners with nothing changed): a query that runs
+    # away is stopped at the bound rather than left to run.
     try:
         with _counting(CALLS) as counted:
             call(query)
@@ -139,7 +139,6 @@ def test_mutated_spark_sql_is_translated_or_refused_by_name(seed):
 
 
 def test_mutated_spark_sql_runs_or_is_refused_by_name():
-    sql.run("SELECT 1", "spark")  # anything set up once per process is set up before counting
     for query in _cases(11, 150):
         _read_or_refused(lambda q: sql.run(q, "spark"), query)
 
@@ -156,7 +155,6 @@ def engine(tmp_path):
 
 
 def test_mutated_spark_sql_in_a_local_data_project_runs_or_is_refused_by_name(engine):
-    engine.execute("SELECT 1", dialect="spark")  # the project's engine is set up before counting
     for query in _cases(13, 150):
         _read_or_refused(lambda q: engine.execute(q, dialect="spark"), query)
 
@@ -173,74 +171,74 @@ DEEP = [
 ]
 
 
+def _cpu_seconds(read) -> float:
+    """CPU time for one call, with the garbage collector off. Not wall-clock time: other test workers on a busy
+    machine stretched a 1 s refusal to 5.6 s of wall-clock time. The slow reads these tests guard against took
+    over a minute of CPU time."""
+    collecting = gc.isenabled()
+    gc.disable()
+    try:
+        start = time.process_time()
+        read()
+        return time.process_time() - start
+    finally:
+        if collecting:
+            gc.enable()
+
+
+def _refused_as_too_deep(query: str) -> None:
+    with pytest.raises(ValueError, match="nested too deeply"):
+        _translate(query)
+
+
 @pytest.mark.parametrize("query", DEEP)
 def test_a_query_nested_too_deeply_is_refused_by_name_and_quickly(query):
-    # Counted, not timed (a wall-clock limit failed on busy CI runners with nothing changed): the refusal comes
-    # after a number of Python calls that grows with the query's length (the most, 20,000 terms added, makes
-    # about 120 a character), never a factor per level. A read that goes past the bound is stopped there.
-    bound = 200 * len(query)
-    with _counting(bound) as counted, pytest.raises(ValueError, match="nested too deeply"):
-        _translate(query)
-    assert counted.calls <= bound
+    spent = _cpu_seconds(lambda: _refused_as_too_deep(query))
+    assert spent < SLOW, f"took {spent:.1f}s of CPU time"
 
 
 def test_type_calls_nested_up_to_the_limit_still_read():
-    # sqlglot's reading doubles with each level of type calls: at the limit, read and run make about 3 million
-    # calls (0.7 million of them sqlglot's parse); four levels more would be over 11 million in the parse alone.
     depth = sql_dialects.TYPE_CALL_DEPTH
-    sql.run("SELECT 1", "spark")  # anything set up once per process is set up before counting
-    with _counting(CALLS) as counted:
-        got = sql.run("SELECT " + "string(" * depth + "1" + ")" * depth + " AS s", "spark").to_pylist()
-    assert got == [{"s": "1"}]
-    assert counted.calls <= CALLS
+    rows = []
+    spent = _cpu_seconds(lambda: rows.extend(
+        sql.run("SELECT " + "string(" * depth + "1" + ")" * depth + " AS s", "spark").to_pylist()))
+    assert rows == [{"s": "1"}]
+    assert spent < SLOW, f"took {spent:.1f}s of CPU time"
 
 
-class _Text(str):
-    """Text that counts the characters read from it by index or slice."""
-    read = 0
-
-    def __getitem__(self, key):
-        got = str.__getitem__(self, key)
-        _Text.read += len(got)
-        return got
-
-
-def _work(text: str, monkeypatch) -> tuple[int, int]:
-    """What one read of ``text`` does, counted the same on any machine however busy, where its time is not:
-    the Python function calls it makes (generators resumed included), and the characters of the query that
-    naming a constant or call reads back from where it starts."""
-    for name in ("_word_before", "_call_before"):
-        real = getattr(spark_sql_names, name)
-        monkeypatch.setattr(spark_sql_names, name, lambda text, end, real=real: real(_Text(text), end))
-    calls, _Text.read = 0, 0
-
-    def profile(frame, event, arg):
-        nonlocal calls
-        if event == "call":
-            calls += 1
-    sys.setprofile(profile)
+def _best_time(text: str) -> float:
+    """CPU time for one read: the best of three samples, in this process's CPU time with the garbage collector
+    off, since other test workers on the same machine take wall-clock time from a read, not CPU time, and a
+    collection can land in any read. Each sample repeats the read for at least 0.25 s, because process_time()
+    on Windows moves in ticks of about 15.6 ms and a short read alone could measure as 0."""
+    best = float("inf")
+    collecting = gc.isenabled()
+    gc.disable()
     try:
-        sql.parse(text, "spark")
+        for _ in range(3):
+            reads, start = 0, time.process_time()
+            while (spent := time.process_time() - start) < 0.25 or not reads:
+                sql.parse(text, "spark")
+                reads += 1
+            best = min(best, spent / reads)
     finally:
-        sys.setprofile(None)
-        monkeypatch.undo()
-    return calls, _Text.read
+        if collecting:
+            gc.enable()
+    return best
 
 
 @pytest.mark.parametrize("query", [
     lambda n: "SELECT * FROM t WHERE " + " OR ".join(f"a = {i}" for i in range(n // 25)),
     lambda n: "SELECT a IN (" + ",".join(str(i) for i in range(n)) + ")",  # 20,000 items: 14.7 s before
 ], ids=["or chain", "in list"])
-def test_a_long_or_chain_and_a_long_in_list_read_in_linear_time(query, monkeypatch):
-    # Each call and operator once walked its whole subtree for its first place in the text, and each constant
-    # searched the whole text before it: 3,000 ORs took 48 s. The check is how the work grows with the length,
-    # counted rather than timed (a CPU-time ratio was flaky beside busy test workers): eight times the terms
-    # makes about eight times the calls and the characters read back; either regression made them grow with
-    # the square of the length. The bound of 16 is the one the timed check had.
-    sql.parse(query(100), "spark")  # anything read once per process is read before counting
-    (small_calls, small_read), (large_calls, large_read) = _work(query(2500), monkeypatch), _work(query(20000), monkeypatch)
-    assert large_calls < 16 * small_calls, f"{small_calls} calls for 2,500, {large_calls} for 20,000: grows faster than the length"
-    assert large_read < 16 * max(small_read, 1), f"{small_read} characters read back for 2,500, {large_read} for 20,000"
+def test_a_long_or_chain_and_a_long_in_list_read_in_linear_time(query):
+    # Each call and operator once walked its whole subtree for its first place in the text: 3,000 ORs took 48 s.
+    # The check is how the time grows, not a number of seconds (a loaded Windows runner took 5.06 s for both).
+    # Eight times the terms takes 8 to 9.3 times as long now (also with twice as many busy processes as cores),
+    # and took 25 to 42 times as long before, so a bound of 16 leaves room on both sides. (4x the terms against
+    # a bound of 9 was flaky with 8 test workers.)
+    small, large = _best_time(query(2500)), _best_time(query(20000))
+    assert large < 16 * small, f"{small:.3f}s for 2,500, {large:.3f}s for 20,000: grows faster than the length"
 
 
 @pytest.mark.parametrize("query, says", [

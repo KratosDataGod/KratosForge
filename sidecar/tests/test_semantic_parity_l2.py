@@ -135,11 +135,12 @@ def _counted(text, compare):
                 raise _TooMuchWork(f"more than {bound} calls")
         if event in ("call", "c_call") and frame.f_code.co_filename == sp.__file__:
             own += 1
+    previous = sys.getprofile()
     sys.setprofile(profile)
     try:
         report = compare()
     finally:
-        sys.setprofile(None)
+        sys.setprofile(previous)
     assert calls <= bound, f"{calls} calls for {len(text)} characters"
     assert own <= _OWN_STEPS, f"L2's own reading took {own} steps for {len(text)} characters"
     return report

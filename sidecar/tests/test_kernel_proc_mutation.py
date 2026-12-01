@@ -241,7 +241,7 @@ class _StopsWaits:
         time.sleep(seconds)
 
 
-def test_stop_returns_once_the_process_has_ended_and_close_ends_one_that_runs(monkeypatch):
+def test_stop_returns_once_the_process_has_ended_and_close_ends_one_that_runs():
     k = ProcessKernel()
     try:
         assert k.run("x = 1")["status"] == "ok"
@@ -250,9 +250,9 @@ def test_stop_returns_once_the_process_has_ended_and_close_ends_one_that_runs(mo
         gone, marked = k._gone, threading.Event()
         k._gone = lambda why: (time.sleep(0.5), gone(why), marked.set())  # type: ignore[method-assign]  # a slow reader
         waits = _StopsWaits(marked)
-        monkeypatch.setattr(kp, "time", waits)
-        assert k.stop() == {"stopped": True}
-        monkeypatch.undo()
+        with pytest.MonkeyPatch.context() as mp:
+            mp.setattr(kp, "time", waits)
+            assert k.stop() == {"stopped": True}
         # Stop waited for the reader, and returned once it had marked the process gone rather than at the end of its
         # own 5 s wait: counted in the waits it started after that, not timed (a time limit failed on busy runners).
         assert marked.is_set() and k._proc is None

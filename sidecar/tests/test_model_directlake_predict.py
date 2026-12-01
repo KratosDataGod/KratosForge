@@ -460,8 +460,11 @@ def test_the_history_budget_is_shared_by_the_models_tables():
 
 # ---- the card's browser test reads the engine's own output for the mockup's states
 
+PARTIAL = ["fact_sales", "dim_customer", "dim_product", "dim_date"]  # fact_sales's Delta log can't be read
+
+
 def _mockup(state):
-    bim = _bim(MOCKUP, behavior="DirectLakeOnly" if state == "dlonly" else None)
+    bim = _bim(PARTIAL if state == "partial" else MOCKUP, behavior="DirectLakeOnly" if state == "dlonly" else None)
     for t in bim["model"]["tables"]:
         t["partitions"][0]["source"]["entityName"] = t["name"]
     stats = {"fact_sales": _s(412_000_000, 840, 1_240, 30 * GB), "fact_returns": _s(31_000_000, 960, 610, 5 * GB),
@@ -473,6 +476,10 @@ def _mockup(state):
     if state == "nc":
         stats, history = {}, {}
         unread = [{"table": n, "reason": "There's no OneLake sign-in on this PC."} for n in MOCKUP]
+    if state == "partial":
+        stats = {n: v for n, v in stats.items() if n in PARTIAL[1:]}
+        history = {"dim_date": history["dim_date"]}
+        unread = [{"table": "fact_sales", "reason": mds.UNREADABLE}]
     lim = dl.limits("F32")
     check = dl.check(bim, stats, lim)
     prediction = mds.predict_every_sku(bim, stats, history, "F32", layer="gold",
@@ -484,7 +491,7 @@ def _mockup(state):
 
 def test_the_cards_browser_fixture_is_the_engines_output():
     """REGENERATE_DL_FIXTURE=1 rewrites app/tests/browser/directlake-risk.json after a reviewed change."""
-    fresh = {s: _mockup(s) for s in ("f32", "dlonly", "nc")}
+    fresh = {s: _mockup(s) for s in ("f32", "dlonly", "nc", "partial")}
     text = json.dumps(fresh, indent=1, sort_keys=True) + "\n"
     if os.environ.get("REGENERATE_DL_FIXTURE"):
         FIXTURE.write_text(text, encoding="utf-8")
@@ -493,3 +500,6 @@ def test_the_cards_browser_fixture_is_the_engines_output():
     assert f32["counts"] == {"will": 2, "might": 1, "within": 3, "not_checked": 0}, "the mockup's F32 numbers"
     assert f32["by_sku"]["F64"]["counts"] == {"will": 1, "might": 0, "within": 5, "not_checked": 0}
     assert f32["size"] == {"bytes": 36 * GB, "limit": 40 * GB, "level": "near"}
+    partial = fresh["partial"]["prediction"]
+    assert partial["counts"] == {"will": 0, "might": 0, "within": 3, "not_checked": 1}, "one table's log unreadable"
+    assert partial["model"]["verdict"] == "not_checked" and partial["model"]["table"] == "fact_sales"

@@ -46,3 +46,36 @@ def test_a_long_pattern_of_unclosed_classes_reads_in_linear_time():
     with pytest.raises(ValueError, match="class inside a class"):
         java_pattern(pattern, "regexp_replace")
     assert time.perf_counter() - started < 2.0
+
+
+# WR-324: POSIX reads [[.x.]] and [[=x=]] as the bracket [x]; RE2 has neither and read [.x then a literal ], so
+# REGEXP_LIKE('x', '[[.x.]]') ran and gave FALSE. They are refused by name in every function that reads a pattern.
+@pytest.mark.parametrize("call", [
+    "REGEXP_LIKE(x, '{p}')", "x RLIKE '{p}'", "REGEXP_SUBSTR(x, '{p}')", "REGEXP_REPLACE(x, '{p}', 'y')",
+    "REGEXP_COUNT(x, '{p}')", "REGEXP_INSTR(x, '{p}')",
+])
+@pytest.mark.parametrize(("pattern", "shown"), [
+    ("[[.x.]]", "[.x.]"), ("[[=x=]]", "[=x=]"), ("a[^[.-.]b]", "[.-.]"), ("[[:alpha:][=e=]]", "[=e=]"),
+    ("[[.x.](?=c)]", "[.x.]"),  # the lookahead is inside RE2's class; this was RE2's own error
+])
+def test_a_collating_element_or_equivalence_class_is_refused_by_name(call, pattern, shown):
+    report = sf.translate(f"SELECT {call.format(p=pattern)} FROM t").statements[0]
+    assert report.verdict == "not_translatable"
+    assert [n.id for n in report.notes] == ["SFN-031"]
+    assert (f"uses a collating element or equivalence class ('{shown}'), which RE2, the engine that runs it here, "
+            "reads as other characters, so nothing ran. Write the character itself in the brackets, as [x] for "
+            "[[.x.]] or [[=x=]].") in report.notes[0].reason
+
+
+@pytest.mark.parametrize("pattern", ["[.=x]", "x[.]", "[[.]", "[a=]", "[[:digit:].]", "\\\\[[.x.]"])
+def test_dots_and_equals_that_open_nothing_are_not_refused(pattern):
+    # outside a class, or a [. with no .] after it, is RE2's and POSIX's literal characters alike
+    report = sf.translate(f"SELECT REGEXP_LIKE(x, '{pattern}') FROM t").statements[0]
+    assert "SFN-031" not in [n.id for n in report.notes], pattern
+
+
+def test_a_long_pattern_of_unclosed_collating_openers_reads_in_linear_time():
+    started = time.perf_counter()
+    assert sf._unsupported_regex("[" + "[." * 100_000) is None
+    assert sf._unsupported_regex("[" + "[=" * 100_000) is None
+    assert time.perf_counter() - started < 2.0

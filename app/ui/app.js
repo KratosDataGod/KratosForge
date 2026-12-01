@@ -402,7 +402,8 @@ document.addEventListener("keydown", (e) => {
 }, true);
 
 // Rows and cards with the "click" class (focusable, see h()): Enter or Space opens them.
-// Tabs (role="tab" in a role="tablist"): Left, Right, Home and End move to the next tab and select it.
+// Tabs (role="tab" in a role="tablist"): Left, Right, Home and End move to the next tab and select it;
+// Enter and Space select the tab under focus. Either way focus stays on the selected tab when the row redraws.
 document.addEventListener("keydown", (e) => {
   const el = e.target;
   if (!(el instanceof Element) || e.altKey || e.ctrlKey || e.metaKey) return;
@@ -415,7 +416,9 @@ document.addEventListener("keydown", (e) => {
   if (el.getAttribute("role") !== "tab") return;
   const tabs = [...(el.closest("[role=tablist]")?.querySelectorAll("[role=tab]") || [])];
   const at = tabs.indexOf(el);
-  const next = isShortcut(e, "tabs") ? { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: tabs.length - 1 }[e.key] : undefined;
+  // Enter or Space selects the tab under focus (the selected one too), and keeps focus on it the same way.
+  const next = ["Enter", " "].includes(e.key) && !e.shiftKey ? at
+    : isShortcut(e, "tabs") ? { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: tabs.length - 1 }[e.key] : undefined;
   if (next === undefined || at < 0) return;
   e.preventDefault();
   const tab = tabs[(next + tabs.length) % tabs.length];
@@ -431,7 +434,11 @@ document.addEventListener("keydown", (e) => {
   const refocus = (tries) => {
     const found = selected();
     const now = found === el ? null : found;  // a page that redraws later still shows the old selection
-    const lost = [document.body, el, tab].includes(document.activeElement) || !document.activeElement?.isConnected;
+    // A tab that opens another page (Workspaces > Fabric portal) gets the page change's focus on its heading
+    // or on the page (focusPage): in a row of tabs, focus stays on the row, as the arrows and Enter promise.
+    const at = document.activeElement;
+    const view = document.getElementById("view");
+    const lost = [document.body, el, tab, view].includes(at) || !at?.isConnected || (at?.tagName === "H1" && view?.contains(at));
     if (now && lost) now.focus();
     else if (!now && tab.isConnected && lost) tab.focus();
     if (tries > 0 && (!now || document.activeElement !== now) && lost) setTimeout(() => refocus(tries - 1), 50);

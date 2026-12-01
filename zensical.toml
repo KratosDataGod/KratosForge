@@ -186,6 +186,7 @@ nav = [
       { "Process" = "release-management/README.md" },
       { "Release status" = "release-management/release-status.md" },
       { "Release history" = "release-management/release-history.md" },
+      { "Update rollback check" = "release-management/update-rollback-check.md" },
     ] },
     { "Product management" = [
       { "Process" = "product/PRODUCT_MANAGEMENT_PROCESS.md" },

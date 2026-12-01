@@ -1759,6 +1759,12 @@ def _unsupported_regex(pattern: str) -> tuple[str, str] | None:
         if in_class:
             if c == "[" and pattern[i + 1:i + 2] in (":", ".", "=") and pattern[i + 1] not in unclosed:
                 end = pattern.find(pattern[i + 1] + "]", i + 2)  # [:alpha:] inside a class
+                if end > 0 and pattern[i + 1] != ":":
+                    # POSIX reads [[.x.]] and [[=x=]] as x; RE2 has neither and reads [.x then a literal ],
+                    # so the query would run with another answer
+                    return ((f"a collating element or equivalence class ('{pattern[i:end + 2]}'), which RE2, "
+                             "the engine that runs it here, reads as other characters"),
+                            "Write the character itself in the brackets, as [x] for [[.x.]] or [[=x=]].")
                 if end > 0:
                     i = end + 2
                     continue
@@ -1838,7 +1844,7 @@ def _rewrite_timestamp_parts(statement: exp.Expression) -> None:
             continue
         nano = node.args.get("nano")
         template = ("CAST(MAKE_DATE(fj_arg0, 1, 1) + INTERVAL (fj_arg1 - 1) MONTH + INTERVAL (fj_arg2 - 1) DAY AS TIMESTAMP)"
-                    " + INTERVAL (fj_arg3 * 3600 + fj_arg4 * 60 + fj_arg5) SECOND")
+                    " + INTERVAL (CAST(fj_arg3 AS BIGINT) * 3600 + CAST(fj_arg4 AS BIGINT) * 60 + fj_arg5) SECOND")
         if nano is not None:
             template += " + INTERVAL (CAST(fj_arg6 AS BIGINT) // 1000) MICROSECOND"
             parts.append(nano)

@@ -17,6 +17,8 @@ with its -wal and -shm, and the store starts empty, or, for a store whose rows t
 back by starting again, the open is refused with a message that says what to do. Each store says
 which in a comment where it opens. A busy or locked file (OperationalError) is never moved.
 
+``writer_lock`` gives a store's writers, in every process and thread, the file in turn (see there).
+
 ``busy_message`` is what the app says when a call gives up waiting for a SQLite file another
 connection holds: SQLite's own "database is locked" says nothing about why or what to do.
 """
@@ -26,9 +28,11 @@ from __future__ import annotations
 import errno
 import os
 import sqlite3
+import sys
+import threading
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Callable, Iterator
+from typing import IO, Callable, Iterator
 
 from . import jsonfile
 
@@ -68,6 +72,99 @@ def transaction(path: Path, timeout: float = 30, *, rows: bool = False) -> Itera
             yield db
     finally:
         db.close()
+
+
+def _lock_file(f: IO[bytes], wait: bool) -> bool:
+    """Take the OS lock on ``f`` (waiting in the OS when ``wait``); False when it is held and not ``wait``."""
+    if sys.platform == "win32":
+        import ctypes
+        import msvcrt
+        from ctypes import wintypes
+
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        handle = wintypes.HANDLE(msvcrt.get_osfhandle(f.fileno()))
+        overlapped = (ctypes.c_byte * 32)()  # OVERLAPPED, all zero: lock byte 0
+        flags = 0x2 | (0 if wait else 0x1)  # LOCKFILE_EXCLUSIVE_LOCK, LOCKFILE_FAIL_IMMEDIATELY
+        if k32.LockFileEx(handle, flags, 0, 1, 0, ctypes.byref(overlapped)):
+            return True
+        if not wait and ctypes.get_last_error() == 33:  # ERROR_LOCK_VIOLATION: someone else has it
+            return False
+        raise ctypes.WinError(ctypes.get_last_error())
+    import fcntl
+    try:
+        fcntl.flock(f.fileno(), fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
+    except BlockingIOError:
+        return False
+    return True
+
+
+def _unlock_file(f: IO[bytes]) -> None:
+    if sys.platform == "win32":
+        import ctypes
+        import msvcrt
+        from ctypes import wintypes
+
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        overlapped = (ctypes.c_byte * 32)()
+        k32.UnlockFileEx(wintypes.HANDLE(msvcrt.get_osfhandle(f.fileno())), 0, 1, 0, ctypes.byref(overlapped))
+    else:
+        import fcntl
+        fcntl.flock(f.fileno(), fcntl.LOCK_UN)
+
+
+@contextmanager
+def writer_lock(path: Path, timeout: float = 30) -> Iterator[None]:
+    """The store's writers, in every process and thread, change ``path`` one at a time, in turn, through
+    an OS lock on ``<path>.lock`` taken before ``begin immediate``.
+
+    SQLite's own wait for a busy file sleeps and looks again (up to 100 ms between looks), so a writer
+    that starts its next change as soon as its last one ends wins every time, and one that has been
+    waiting runs out its whole timeout ("database is locked"): another process's writes, and other
+    threads', were starved. The OS wakes the next waiter when the lock is let go instead. The wait is
+    bounded as SQLite's was: after ``timeout`` seconds it is the same OperationalError, "database is
+    locked". A process that ends lets its lock go."""
+    f = open(Path(str(path) + ".lock"), "a+b")  # closed below, or by the waiting thread
+    try:
+        held = _lock_file(f, wait=False)
+    except BaseException:
+        f.close()
+        raise
+    if not held:
+        # The OS's own wait can't be given a time limit, so a thread waits in it and hands the lock
+        # over; if the caller has given up by then, the thread lets it go at once.
+        handover = threading.Lock()
+        got, gave_up = threading.Event(), [False]
+        failed: list[BaseException] = []
+
+        def wait_in_os() -> None:
+            try:
+                _lock_file(f, wait=True)
+            except BaseException as exc:  # noqa: BLE001 - handed to the caller, who raises it
+                failed.append(exc)
+            with handover:
+                if gave_up[0]:
+                    if not failed:
+                        _unlock_file(f)
+                    f.close()
+                    return
+                got.set()
+
+        threading.Thread(target=wait_in_os, name="sqlite-writer-turn", daemon=True).start()
+        got.wait(timeout)
+        with handover:
+            if not got.is_set():
+                gave_up[0] = True
+                raise sqlite3.OperationalError("database is locked")
+        if failed:
+            f.close()
+            raise failed[0]
+    try:
+        yield
+    finally:
+        try:
+            _unlock_file(f)
+        finally:
+            f.close()
 
 
 def busy_message(exc: BaseException) -> str | None:

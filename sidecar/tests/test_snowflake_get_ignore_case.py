@@ -46,3 +46,16 @@ def test_reduce_with_an_accumulator_of_another_type_stops_loudly():
     if duckdb.__version__.startswith("1."):
         with pytest.raises(duckdb.Error):
             _value("SELECT reduce([1, 2, 3, 4], [], (acc, val) -> array_prepend(acc, val))")
+
+
+@pytest.mark.parametrize("code, want", [
+    ("""SELECT count(*) FROM (SELECT parse_json(j) v FROM VALUES ('{"h":"a"}'), ('{"h":"b"}') AS t(j)) WHERE v:h = 'a'""", 1),
+    ("""SELECT count(*) FROM (SELECT parse_json('{"p":"4345"}') v) WHERE v:p = '4345'""", 1),  # not the number 4345
+    ("""SELECT count(*) FROM (SELECT parse_json('{"p":4345}') v) WHERE v:p = 4345""", 1),
+    ("""SELECT count(*) FROM (SELECT parse_json('{"h":"w.c"}') v) WHERE 'w.c' = v:h""", 1),
+    ("""SELECT count(*) FROM (SELECT parse_json('{"h":"w.c"}') v) WHERE v:h <> 'x'""", 1),
+    ("""SELECT count(*) FROM (SELECT parse_json('{"h":"é"}') v) WHERE v:h = 'é'""", 1),
+])
+def test_a_variant_compared_with_text_compares_its_string(code, want):
+    """WR-331: DuckDB read the text as JSON, so '4345' matched no VARIANT string and 'w.c' stopped the query."""
+    assert _value(code) == want

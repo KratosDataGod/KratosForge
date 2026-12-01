@@ -2632,6 +2632,14 @@ def _rewrite_json_text(statement: exp.Expression) -> None:
     for to_char in list(statement.find_all(exp.ToChar)):
         if to_char.args.get("format") is None and _json_valued(to_char.this):
             to_char.replace(_json_text(to_char.this, exp.DataType.build("VARCHAR")))
+    # WR-331: v:host = 'www.snowflake.com' compares a VARIANT with text, and Snowflake compares the VARIANT's
+    # string with it. DuckDB read the text as JSON instead: '4345' as the number 4345 (no row matched the
+    # VARIANT string "4345") and 'w.c' not at all (it stopped). The text is made a JSON string to compare.
+    for compare in list(statement.find_all(exp.EQ, exp.NEQ)):
+        for side, other in ((compare.this, compare.expression), (compare.expression, compare.this)):
+            if isinstance(other, exp.Literal) and other.is_string and _json_valued(side):
+                other.replace(exp.Anonymous(this="to_json", expressions=[other.copy()]))
+                break
 
 
 def _type_values(statement: exp.Expression, written: set[int] | None = None) -> bool:

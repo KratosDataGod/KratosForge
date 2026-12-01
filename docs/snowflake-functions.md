@@ -46,7 +46,7 @@ the known differences in more detail.
 | `LTRIM` | Runs | 1 value check |
 | `OCTET_LENGTH` | Runs | 3 value checks |
 | `PARSE_IP` | Refused | Not rewritten for DuckDB. PARSE_IP is not supported in DuckDB. |
-| `PARSE_URL` | Runs | 7 value checks |
+| `PARSE_URL` | Runs | 9 value checks |
 | `REPEAT` | Runs | 1 value check |
 | `REVERSE` | Runs | 1 value check |
 | `RPAD` | Runs | 3 value checks |

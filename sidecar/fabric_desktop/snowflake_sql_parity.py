@@ -154,6 +154,10 @@ def _c(function: str, group: str, sql: str, expected: Any, outcome: str = "same"
     return Case(function, group, sql, expected, outcome, _FN + (page or function.split(" ")[0].lower()), note)
 
 
+# PARSE_URL's example table
+_URLS = ("(SELECT * FROM VALUES (1, 'mailto:abc@xyz.com'), (2, 'https://www.snowflake.com/'), "
+         "(3, 'http://USER:PASS@EXAMPLE.INT:4345/HELLO.PHP?USER=1'), (4, NULL) AS t(id, sample_url))")
+
 CASES: tuple[Case, ...] = (
     _c("IFF", "Conditional", "SELECT iff(TRUE, 'a', 'b')", "a"),
     _c("NVL", "Conditional", "SELECT nvl(NULL, 'x')", "x"),
@@ -904,6 +908,11 @@ CASES: tuple[Case, ...] = (
     _c("PARSE_URL (empty path)", "String", "SELECT parse_url('https://www.snowflake.com/'):path::VARCHAR", "",
        page="parse_url"),
     _c("PARSE_URL (NULL)", "String", "SELECT parse_url(NULL)", None, page="parse_url"),
+    _c("PARSE_URL (WHERE port)", "String",
+       f"SELECT listagg(id, ',') FROM {_URLS} WHERE parse_url(sample_url):port = '4345'", "3", page="parse_url"),
+    _c("PARSE_URL (WHERE host)", "String",
+       f"SELECT listagg(id, ',') FROM {_URLS} WHERE parse_url(sample_url):host = 'www.snowflake.com'", "2",
+       page="parse_url"),
     _c("PARSE_URL (no scheme)", "String", "SELECT parse_url('example.int/hello.php?user=12#nofragment', 0)",
        Raises("Error parsing URL: scheme not specified"), page="parse_url"),
     _c("PARSE_URL (permissive)", "String",

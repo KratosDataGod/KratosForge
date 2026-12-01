@@ -155,7 +155,10 @@ test("the filter is the engine's prefix, for tables and views", { skip }, async 
   await node("SALES_DB").click();
   await node("PUBLIC").click();
   await node("ORDERS").waitFor();
-  assert.ok(calls("snowflake_objects").some((p) => p.kind === "tables" && p.prefix === "OR"));
+  // ORDERS may already be on screen from an earlier test, so wait for the prefixed call itself.
+  const prefixed = () => calls("snowflake_objects").some((p) => p.kind === "tables" && p.prefix === "OR");
+  for (const end = Date.now() + 10000; !prefixed() && Date.now() < end;) await shown().waitForTimeout(50);
+  assert.ok(prefixed(), "the tables call carries the filter as its prefix");
   assert.ok(calls("snowflake_objects").filter((p) => p.kind === "schemas").every((p) => p.prefix === ""));
 });
 

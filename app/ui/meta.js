@@ -1532,7 +1532,14 @@ async function renderHealthTab(body) {
   };
   // A capacity Warning asks first, as X-ray does (Chris, 2026-11-18); Blocked, Pass and Unknown start as before.
   const optimize = async (entities) => {
-    if (hl.local) return run(entities);
+    if (hl.local) {
+      // Compact deletes the files writes that stopped part way left (maintenance.compact_local): asked first.
+      const left = hl.tables.filter((t) => t.leftover_files && (!entities || entities.includes(t.entity)));
+      const n = left.reduce((k, t) => k + t.leftover_files, 0);
+      if (n && !(await confirmDialog("Delete leftover files?", `Compact deletes ${n.toLocaleString()} file${n === 1 ? "" : "s"} that writes which stopped part way left in ${left.map((t) => t.entity).join(", ")}. It deletes the unfinished ones now, and the rest once they're as old as the history you keep.`,
+        "Compact and delete", { danger: true }))) return;
+      return run(entities);
+    }
     const check = await metaCall("meta_optimize_check", { env: m.env, entities }, "Couldn't check the capacity");
     if (!check) return;
     if (!check.workspaces.some((w) => w.result === "warning")) return run(entities, null, check);
@@ -1579,7 +1586,8 @@ async function renderHealthTab(body) {
         h("td", { class: "n" }, t.versions_since_vacuum), h("td", {}, shortDate(t.last_optimize)),
         h("td", {}, t.advice.length ? h("ul", { class: "gate-list" }, t.advice.map((a) => h("li", {}, a))) : h("span", { class: "pill-s pass" }, "Healthy")),
         h("td", {}, btn(hl.local ? "Compact" : "Optimize", null, () => optimize([t.entity]), "tool link small")),
-      ] : h("td", { colspan: hl.local ? 8 : 9, class: t.status === "unreadable" ? "error-text" : "muted-text" }, t.message || "Not written in this environment yet")))));
+      ] : [h("td", { colspan: hl.local ? 7 : 8, class: t.status === "unreadable" ? "error-text" : "muted-text" }, t.message || "Not written in this environment yet"),
+        h("td", {}, hl.local && t.leftover_files ? btn("Compact", null, () => optimize([t.entity]), "tool link small") : null)]))));
   const jobs = hl.maintenance || [];
   body.replaceChildren(head, list, jobs.length ? h("div", { class: "card pad" }, h("b", {}, "Recent maintenance jobs in Fabric"),
     h("table", { class: "mini" }, h("tbody", {}, jobs.map((j) => h("tr", {},
@@ -1810,7 +1818,16 @@ function directLakeCard(plan, updateModel) {
     if (!model.value) { toast("Pick a model to check"); return; }
     checkBtn.disabled = true;
     fill(result, h("p", { class: "muted-text" }, `Reading ${model.value}'s definition and its Delta tables...`));
-    const out = await metaCall("meta_model_directlake_check", { env: m.env, name: model.value, sku: sku.value, keys: keys.checked }, "Not checked");
+    let out;
+    try {
+      out = await rpc("meta_model_directlake_check", { env: m.env, name: model.value, sku: sku.value, keys: keys.checked });
+    } catch (err) {  // on the card, not a toast: no verdict from an earlier check stays, and the picks stay to try again
+      checkBtn.disabled = false;
+      last = null;
+      fill(behavior, h("option", {}, "Read from the model when you check"));
+      fill(result, errorPanel(err, { label: "Couldn't check the model", retry: run }) || "");
+      return;
+    }
     checkBtn.disabled = false;
     last = out;
     if (!out) { fill(result); return; }
@@ -1885,10 +1902,12 @@ function directLakeVerdict(p, picked) {
   const v = picked.model;
   const w = p.skus;
   const fits = (s) => (s ? s : "none");
+  const unread = picked.tables.some((t) => !t.read);  // "none" would say no capacity fits
   return h("div", { class: "dl-verdict" },
     h("div", {}, h("span", { class: `pill-s ${DL_RISK[v.verdict]}` }, v.label), " ", h("span", {}, v.message)),
     h("p", { class: "muted-text small" },
-      `Smallest capacity within limits: ${fits(w.smallest_today)} today, ${fits(w.smallest_horizon)} in ${w.horizon_days} days at the current rate.`,
+      unread ? "Smallest capacity within limits: not known until every table is read."
+        : `Smallest capacity within limits: ${fits(w.smallest_today)} today, ${fits(w.smallest_horizon)} in ${w.horizon_days} days at the current rate.`,
       w.every_sku.length ? ` ${dlList(w.every_sku)} ${picked.will_label.toLowerCase()} on every capacity, because a view or the endpoint's security doesn't depend on the limits.` : ""),
     p.caveat ? h("p", { class: "muted-text small dl-caveat" }, p.caveat) : null);
 }

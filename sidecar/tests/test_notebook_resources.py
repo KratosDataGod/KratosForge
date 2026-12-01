@@ -299,8 +299,9 @@ def test_the_rewrite_changes_only_leading_builtin_text_anywhere_in_a_cell(tmp_pa
 def test_a_cell_with_an_expression_thousands_of_terms_long_runs_with_resources(kernel, tmp_path):
     """The rewrite walks the cell's whole syntax tree; a sum of thousands of terms (which Python itself
     runs) used to stop it with RecursionError in a notebook that has resources."""
-    code = 'n = 1\ntotal = ' + " + ".join(["n"] * 5000) + '\nprint(total, open("builtin/a.csv").read())'
-    assert cell_text(kernel, code) == "5000 x"
+    # 2000 terms: past Python's recursion limit, and under the ~3000 the parser reaches on Windows.
+    code = 'n = 1\ntotal = ' + " + ".join(["n"] * 2000) + '\nprint(total, open("builtin/a.csv").read())'
+    assert cell_text(kernel, code) == "2000 x"
 
 
 def test_missing_positions_are_filled_in_as_ast_does():

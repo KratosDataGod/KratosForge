@@ -118,7 +118,7 @@ def test_app_studio_and_ai_tools_allow_nothing_listed_while_it_cant_be_read(poli
 
 
 def test_app_studio_hosts_from_the_file_dont_apply_while_it_cant_be_read(policy, unreadable):  # noqa: F811
-    # appstudio_hosts widens what KratosForge trusts (LOOSENING), so the file's list is already left out here and
-    # its default applies; once it is a list restriction (POLICY_RESTRICTS) the tests above cover it as well.
+    # appstudio_hosts is a list restriction (POLICY_RESTRICTS, WR-423): while the key can't be read it takes its
+    # most restrictive value, no host, not the file's list.
     policy({"appstudio_hosts": ["contoso.openai.azure.com"]})
-    assert "appstudio_hosts" not in app_settings.read_policy()[0]
+    assert app_settings.read_policy()[0]["appstudio_hosts"] == []

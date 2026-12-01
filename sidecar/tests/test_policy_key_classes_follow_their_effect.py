@@ -72,9 +72,11 @@ def test_appstudio_hosts_apply_from_the_last_good_copy(policy, gp):  # noqa: F81
     assert appstudio_policy.current()["hosts"] == HOSTS
 
 
-def test_appstudio_hosts_apply_while_group_policy_cant_be_read(policy, unreadable_gp):  # noqa: F811
+def test_appstudio_hosts_allow_no_chosen_host_while_group_policy_cant_be_read(policy, unreadable_gp):  # noqa: F811
+    # A list restriction, so while the key can't be read it takes its most restrictive value (WR-425), not the
+    # file's list.
     policy({"appstudio_hosts": HOSTS})
-    assert appstudio_policy.current()["hosts"] == HOSTS
+    assert appstudio_policy.current()["hosts"] == []
 
 
 def test_an_unreadable_appstudio_hosts_subkey_allows_no_chosen_host(policy, gp):  # noqa: F811

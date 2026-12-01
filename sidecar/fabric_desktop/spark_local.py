@@ -2306,7 +2306,7 @@ class LocalMergeBuilder:
         columns = {c.lower() for c in relation.columns}
         try:
             columns |= {c.lower() for c in spark.table(self._table._name).columns}
-        except Exception:  # noqa: BLE001 - a missing table is named by spark.sql below
+        except Exception:  # noqa: BLE001  # silent-ok: a missing table is named by spark.sql below
             pass
         self._names_resolve(text, source_alias, columns)
         relation.create_view(view, replace=True)

@@ -378,6 +378,7 @@ Refused by name, and nothing runs:
 | `array_insert` that would pad the array with more than 10,000,000 NULLs | Spark pads up to its array limit, but that many would use up this PC's memory |
 | `format_string` and `printf` with `%s` of an array, map or struct | Spark writes them as text its own way (`[1,2]`) |
 | `substring`, `substr`, `left` and `right` of binary | Spark gives binary bytes back; this PC reads these functions' argument as text. Cast it to string first, or run the cell in Fabric |
+| `length`, `char_length` and `character_length` of binary | Spark counts the bytes; this PC reads the argument as text. Use `octet_length`, which counts a binary's bytes here as in Spark |
 
 ## Hashing and encoding on this PC (WR-119)
 
@@ -433,17 +434,18 @@ To get the same answer from both, cast the argument to `bigint` first.
 
 ## Session, reflection and error functions on this PC (WR-122)
 
-Spark SQL run on this PC answers as Spark does for `raise_error`, or refuses the function by name, with ANSI mode off as Fabric runs it. 42 queries were run in Apache Spark 3.5.3 and are checked against this PC in `sidecar/tests/test_spark_functions_values.py`. None has been compared with a Fabric run, so treat them as UNVERIFIED in Fabric.
+Spark SQL run on this PC answers as Spark does for `raise_error`, `aes_encrypt`, `aes_decrypt` and `try_aes_decrypt` (WR-330), or refuses the function by name, with ANSI mode off as Fabric runs it. 42 queries were run in Apache Spark 3.5.3 and are checked against this PC in `sidecar/tests/test_spark_functions_values.py`. None has been compared with a Fabric run, so treat them as UNVERIFIED in Fabric.
 
 | Function | On this PC, as in Spark |
 | --- | --- |
+| `aes_encrypt`, `aes_decrypt`, `try_aes_decrypt` | A key of 16, 24 or 32 bytes; ECB or CBC with PKCS padding, or GCM (the default) with none. GCM writes a 12-byte IV, the ciphertext and a 16-byte tag, CBC a 16-byte IV and the ciphertext. An IV that isn't given is random, so GCM and CBC give other bytes each run. Only GCM takes AAD, and ECB takes no IV. Another choice, or bytes that don't decrypt, stop with Spark's error class; `try_aes_decrypt` gives NULL wherever `aes_decrypt` stops |
 | `raise_error` | Stops the query only when a row reaches it, so a `CASE`, `if` or `coalesce` that doesn't reach it gives its other value. A NULL message stops it too. `typeof(raise_error(...))` is `void` |
 
 Refused by name, and nothing runs:
 
 | Case | Why |
 | --- | --- |
-| `aes_encrypt`, `aes_decrypt`, `try_aes_encrypt`, `try_aes_decrypt` | AES isn't available in the engine on this PC |
+| `try_aes_encrypt` | It isn't a Spark 3.5 function. Use `aes_encrypt` |
 | `java_method`, `reflect` | They call a Java method by reflection, and this PC runs no Java |
 | `input_file_name`, `input_file_block_start`, `input_file_block_length` | This PC doesn't track the file each row was read from. Spark gives `''`, `-1` and `-1` for a row that wasn't read from a file |
 | `sql_keywords()` | This PC doesn't have Spark's list of SQL keywords and which of them are reserved |

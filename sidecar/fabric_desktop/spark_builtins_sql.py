@@ -90,6 +90,33 @@ def _refuse(name: str, why: str, instead: str = "") -> Callable[..., exp.Express
     return refuse
 
 
+# A STRING or BINARY argument as hex of its bytes (text as UTF-8), as __kf_aes reads it; any other type stops, as
+# in Spark, which takes only those two
+_AES_BYTES = ("CASE WHEN TYPEOF({a}) = 'BLOB' THEN HEX(CAST({a} AS BLOB)) WHEN TYPEOF({a}) = 'VARCHAR' THEN "
+              "HEX(CAST({a} AS VARCHAR)) WHEN TYPEOF({a}) = '\"NULL\"' THEN CAST(NULL AS VARCHAR) ELSE "
+              "CAST(ERROR('{name}() takes text or binary, as in Spark, so nothing ran.') AS VARCHAR) END")
+
+
+def _aes(operation: str, most: int) -> Callable[..., exp.Expression | None]:
+    """aes_encrypt(x, key[, mode[, padding[, iv[, aad]]]]) and aes_decrypt / try_aes_decrypt(x, key[, mode[,
+    padding[, aad]]]) as __kf_aes (spark_aes). A mode or padding left out is GCM and DEFAULT, an IV or AAD
+    left out is empty, as in Spark."""
+    name = {"encrypt": "aes_encrypt", "decrypt": "aes_decrypt", "try_decrypt": "try_aes_decrypt"}[operation]
+
+    def build(node: exp.Expression, args: list[exp.Expression]) -> exp.Expression | None:
+        if not 2 <= len(args) <= most:
+            return None
+        def text(i: int, default: str) -> str:
+            return f"CAST(fj_arg{i} AS VARCHAR)" if i < len(args) else f"'{default}'"
+
+        def raw(i: int) -> str:
+            return _AES_BYTES.format(a=f"fj_arg{i}", name=name) if i < len(args) else "''"
+        iv, aad = (raw(4), raw(5)) if operation == "encrypt" else ("''", raw(4))
+        return _with_args(f"UNHEX(__kf_aes('{operation}', {raw(0)}, {raw(1)}, {text(2, 'GCM')}, "
+                          f"{text(3, 'DEFAULT')}, {iv}, {aad}))", args)
+    return build
+
+
 def _sql_keywords(node: exp.Expression, args: list[exp.Expression]) -> exp.Expression:
     raise ValueError("sql_keywords() can't run on this PC the way it runs in Fabric, because this PC doesn't have "
                      "Spark's list of SQL keywords and which of them are reserved, so nothing ran. Run the cell in "
@@ -1350,11 +1377,12 @@ _ANON: dict[str, Callable[..., exp.Expression | None]] = {
     "TRY_TO_TIMESTAMP": _to_timestamp(True),
     "TRY_TO_BINARY": _try_to_binary,
     "WEEKDAY": _template(f"(ISODOW({_DATE}) - 1)", 1),
+    # AES in Python (spark_aes): text as its UTF-8 bytes, a key, mode, padding, IV and AAD as Spark reads them
+    "AES_ENCRYPT": _aes("encrypt", 6),
+    "AES_DECRYPT": _aes("decrypt", 5),
+    "TRY_AES_DECRYPT": _aes("try_decrypt", 5),
     # Refused by name: these can't give Spark's value here.
-    "AES_DECRYPT": _refuse("aes_decrypt", "AES isn't available in the engine on this PC."),
-    "TRY_AES_DECRYPT": _refuse("try_aes_decrypt", "AES isn't available in the engine on this PC."),
-    "AES_ENCRYPT": _refuse("aes_encrypt", "AES isn't available in the engine on this PC."),
-    "TRY_AES_ENCRYPT": _refuse("try_aes_encrypt", "AES isn't available in the engine on this PC."),
+    "TRY_AES_ENCRYPT": _refuse("try_aes_encrypt", "it isn't a Spark 3.5 function.", "use aes_encrypt"),
     **{name: _refuse(name.lower(), _JAVA) for name in ("JAVA_METHOD", "REFLECT")},
     **{name: _refuse(name.lower(), _INPUT_FILE) for name in ("INPUT_FILE_NAME", "INPUT_FILE_BLOCK_LENGTH",
                                                              "INPUT_FILE_BLOCK_START")},

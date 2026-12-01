@@ -983,7 +983,7 @@ def test_current_database_is_current_schema_as_in_databricks():
 
 
 @pytest.mark.parametrize("code", [
-    "SELECT aes_encrypt('Spark SQL', '0000111122223333', 'ECB', 'PKCS')",
+    "SELECT try_aes_encrypt('Spark SQL', '0000111122223333', 'ECB', 'PKCS')",  # aes_encrypt runs (WR-330)
     "SELECT java_method('java.util.UUID', 'randomUUID')",
     "SELECT reflect('java.util.UUID', 'randomUUID')",
     "SELECT input_file_name()",
@@ -1018,4 +1018,4 @@ def test_a_refusal_reached_at_run_time_names_databricks_in_a_databricks_cell():
 def test_a_spark_sql_cell_still_names_fabric():
     from fabric_desktop import sql
     with pytest.raises(ValueError, match="the way it runs in Fabric.*Run the cell in Fabric"):
-        sql.parse("SELECT aes_encrypt('a', '0000111122223333')")
+        sql.parse("SELECT try_aes_encrypt('a', '0000111122223333')")

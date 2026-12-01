@@ -31,9 +31,9 @@ lists more checks and the differences known in more detail.
 
 | Status | Functions |
 | --- | ---: |
-| Runs | 482 |
+| Runs | 485 |
 | Differs | 5 |
-| Refused | 102 |
+| Refused | 99 |
 | Fails | 0 |
 | Not checked | 0 |
 | **All** | **589** |
@@ -409,8 +409,8 @@ lists more checks and the differences known in more detail.
 
 | Function | Status | Example | Note |
 | --- | --- | --- | --- |
-| `aes_decrypt` | Refused | `SELECT aes_decrypt(unhex('83F16B2AA704794132802D248E6BFD4E380078182D1544813898AC97E709B28A94'), '0000111122223333')` | aes_decrypt() can't run on this PC the way it runs in Databricks, so nothing ran: AES isn't available in the engine on this PC. Run the cell on a Databricks SQL |
-| `aes_encrypt` | Refused | `SELECT base64(aes_encrypt('Spark SQL', '1234567890abcdef', 'ECB', 'PKCS'))` | aes_encrypt() can't run on this PC the way it runs in Databricks, so nothing ran: AES isn't available in the engine on this PC. Run the cell on a Databricks SQL |
+| `aes_decrypt` | Runs | `SELECT aes_decrypt(unhex('83F16B2AA704794132802D248E6BFD4E380078182D1544813898AC97E709B28A94'), '0000111122223333')` |  |
+| `aes_encrypt` | Runs | `SELECT base64(aes_encrypt('Spark SQL', '1234567890abcdef', 'ECB', 'PKCS'))` |  |
 | `assert_true` | Runs | `SELECT assert_true(0 < 1)` |  |
 | `bitmap_bit_position` | Runs | `SELECT bitmap_bit_position(1)` |  |
 | `bitmap_bucket_number` | Runs | `SELECT bitmap_bucket_number(123)` |  |
@@ -430,7 +430,7 @@ lists more checks and the differences known in more detail.
 | `raise_error` | Runs | `SELECT raise_error('custom error message')` | stops with the message; Databricks' error class is USER_RAISED_EXCEPTION |
 | `reflect` | Refused | `SELECT reflect('java.util.UUID', 'fromString', 'a5cf6c42-0c85-418f-af6c-3e4e5b1328f2')` | reflect() can't run on this PC the way it runs in Databricks, so nothing ran: it calls a Java method by reflection, and this PC runs no Java. Run the cell on a  |
 | `spark_partition_id` | Refused | `SELECT spark_partition_id()` | spark_partition_id() can't run on this PC the way it runs in Databricks, so nothing ran: this PC doesn't split a query's rows into Spark partitions, so there is |
-| `try_aes_decrypt` | Refused | `SELECT try_aes_decrypt(unhex('6E7CA17BBB468D3084B5744BCA729FB7B2B7BCB8E4472847D02670489D95FA97DBBA7D3210'), '0000111122223333', 'GCM')` | try_aes_decrypt() can't run on this PC the way it runs in Databricks, so nothing ran: AES isn't available in the engine on this PC. Run the cell on a Databricks |
+| `try_aes_decrypt` | Runs | `SELECT try_aes_decrypt(unhex('6E7CA17BBB468D3084B5744BCA729FB7B2B7BCB8E4472847D02670489D95FA97DBBA7D3210'), '0000111122223333', 'GCM')` |  |
 | `typeof` | Runs | `SELECT typeof(1)` |  |
 | `user` | Differs | `SELECT user()` | 'duckdb' here, the engine's name; the signed-in user in Databricks (user1 in its reference) |
 | `uuid` | Runs | `SELECT length(uuid()), uuid() RLIKE '^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$', uuid() = uuid()` |  |

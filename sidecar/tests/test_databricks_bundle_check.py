@@ -1019,9 +1019,9 @@ def test_a_file_link_outside_the_folder_is_never_followed(tmp_path, monkeypatch)
     def spy(path, *args, **kwargs):
         stats.append(os.path.realpath(path))
         return real_stat(path, *args, **kwargs)
-    monkeypatch.setattr(os, "stat", spy)
-    [finding] = validate(bundle)
-    monkeypatch.undo()
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(os, "stat", spy)
+        [finding] = validate(bundle)
     assert not any(p.startswith(os.path.realpath(tmp_path / "outside")) for p in stats), stats
     assert finding.message == ("The include 'res/*.yml' goes through 1 link, which isn't followed. "
                                "An include must stay inside the bundle folder.")

@@ -216,7 +216,7 @@ def test_a_landing_pattern_with_no_landing_zone_yet_stops_with_where_to_make_one
 def test_files_that_were_listed_but_read_as_nothing_stop_the_entity():
     listed = [{"path": "Files/a.csv", "size": 1, "modified": "x"}]
     store = type("S", (), {"env": "test", "list_files": staticmethod(lambda w, p: listed),
-                           "read_files": staticmethod(lambda w, p, todo: (None, []))})()
+                           "read_files": staticmethod(lambda w, p, todo, **_: (None, []))})()
     eng = bare(store=store, lakehouse=lambda e: "LH_Bronze")
     with pytest.raises(engine.CheckStop, match="no files match Files/raw/\\*.csv in LH_Bronze/Files"):
         eng._read(_files_entity({"files": "Files/raw/*.csv"}), type("R", (), {"steps": []})(), False)

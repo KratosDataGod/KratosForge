@@ -8,6 +8,7 @@ const { playwright, openApp, axeSource, axeFindings } = require("./harness.cjs")
 
 const SHOTS = process.env.SCREENSHOT_DIR;
 const skip = !playwright && "Playwright is not installed";
+const noAxe = skip || (!axeSource && "axe-core is not installed");  // the cases that run axe
 
 const BUILD = `
 import json, sys, tempfile
@@ -70,7 +71,7 @@ async function openTrees() {
   await app.page.locator(".tree-canvas").waitFor();
 }
 
-test("Skill trees shows the class, its specializations and a tree of buttons from the engine", { skip }, async () => {
+test("Skill trees shows the class, its specializations and a tree of buttons from the engine", { skip: noAxe }, async () => {
   const page = app.page;
   await openTrees();
   assert.deepStrictEqual(asked[0], {});
@@ -123,7 +124,7 @@ test("another class opens from the picker", { skip }, async () => {
   assert.deepStrictEqual(asked.at(-1), { class_id: "pipeline-forgemaster" });
 });
 
-test("class achievements sit above the tree: earned with its day, progress as talents met, or why not yet", { skip }, async () => {
+test("class achievements sit above the tree: earned with its day, progress as talents met, or why not yet", { skip: noAxe }, async () => {
   const page = app.page;
   const real = data.mastery.class.achievements;
   assert.strictEqual(real.length, 5);
@@ -215,7 +216,7 @@ test("when the engine can't answer, Skill trees says so and Try again opens it",
   assert.ok(await page.getByRole("region", { name: "Class achievements" }).isVisible());
 });
 
-test("the tree zooms, pans and fits from the toolbar, the keyboard, Ctrl + wheel and a drag", { skip }, async () => {
+test("the tree zooms, pans and fits from the toolbar, the keyboard, Ctrl + wheel and a drag", { skip: noAxe }, async () => {
   const page = app.page;
   await page.evaluate(() => { profilePage.trees.view = null; });
   await openTrees();

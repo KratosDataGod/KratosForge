@@ -295,9 +295,9 @@ def test_the_seconds_a_handler_ran_are_rounded_to_milliseconds(monkeypatch):
         return now[0]
     reg = registry()
     c = ctx()
-    monkeypatch.setattr(registry_module.time, "monotonic", clock)
-    reg.invoke(None, "ext_hello", {"who": "a"}, c)
-    monkeypatch.undo()
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(registry_module.time, "monotonic", clock)
+        reg.invoke(None, "ext_hello", {"who": "a"}, c)
     assert c.seconds > 0
     assert c.seconds == round(c.seconds, 3)
 

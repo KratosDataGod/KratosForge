@@ -3478,6 +3478,20 @@ table.bundle-files .num { text-align: right; white-space: nowrap; color: inherit
 .cx-warn { color: var(--danger); }
 .cx-problems, .cx-part-error { color: var(--danger); }
 .cx-empty pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--canvas); padding: 8px; border-radius: var(--r-sm); }
+/* Settings > Connections: Check (connections.js, Preview, PAR-003) */
+.cx-checks-note { margin: 4px 0 0; }
+.cx-check-list td { vertical-align: top; }
+.cx-check-list .cx-check-btn { text-align: right; }
+.cx-check-list .mono { overflow-wrap: anywhere; }
+.cx-status { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; align-items: center; padding: 10px 12px; margin-top: 12px; border-radius: var(--r-md); }
+.cx-status.pass { background: var(--ok-soft); }
+.cx-status.wrn { background: var(--warn-soft); }
+.cx-status.fail { background: var(--danger-soft); }
+.cx-check-kv { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 6px 14px; margin: 10px 0 0; font-size: 13px; }
+.cx-check-kv dt { color: var(--muted); }
+.cx-check-kv dd { margin: 0; overflow-wrap: anywhere; }
+.cx-result h3 { margin: 14px 0 6px; font-size: 13px; }
+.cx-prob { display: flex; flex-direction: column; gap: 2px; border: 1px solid var(--border); border-radius: var(--r-md); padding: 10px 12px; margin-top: 8px; background: var(--surface); }
 /* Settings > Environment (kf-environment.js, Preview, CP-010) */
 .kfe-page { display: flex; flex-direction: column; gap: 12px; }
 .kfe-title { margin: 0; }
@@ -3494,6 +3508,23 @@ table.bundle-files .num { text-align: right; white-space: nowrap; color: inherit
 .kfe-status.pass { background: var(--ok-soft); }
 .kfe-status.wrn { background: var(--warn-soft); }
 .kfe-status.fail { background: var(--danger-soft); }
+/* Settings > Platform parity (platform-parity.js, Preview, PAR-004): plain pills, Monitor's colors */
+.platform-parity .parity-intro { margin: 8px 0 0; }
+.parity-head .seg { display: inline-flex; align-items: center; min-height: 30px; font-size: 13px; }
+.parity-body { margin-top: 12px; }
+.parity-matrix th, .parity-matrix td { text-align: center; vertical-align: top; }
+.parity-matrix th:first-child, .parity-matrix td:first-child { text-align: left; }
+.pill-s.parity-cell { min-width: 68px; margin: 0; text-align: center; border: 1px solid transparent; font-family: inherit; }
+.pill-s.parity-cell.na { background: var(--surface); color: var(--muted); border-color: var(--border); font-weight: 400; }
+button.pill-s.parity-cell { cursor: pointer; }
+button.pill-s.parity-cell.sel { box-shadow: 0 0 0 2px var(--accent); }
+.parity-legend { display: flex; flex-wrap: wrap; gap: 6px 10px; margin-top: 10px; font-size: 12px; color: var(--muted); }
+.parity-evidence h3 { margin: 14px 0 6px; font-size: 13px; }
+.parity-evidence > p { margin: 8px 0 0; }
+.parity-tests { margin: 0; padding-left: 18px; }
+.parity-ev { background: var(--canvas); border: 1px solid var(--border); border-radius: var(--r-md); padding: 10px 12px; margin: 4px 0 8px; }
+.parity-plan td { vertical-align: top; }
+.parity-plan td.mono { font-family: var(--mono, monospace); font-size: 12.5px; }
 .kfe-status.info { background: var(--info-soft); }
 .kfe-status .kfe-waiting { grid-column: 2; }
 .kfe-table { width: 100%; border-collapse: collapse; font-size: 13px; }

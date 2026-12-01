@@ -210,9 +210,9 @@ def test_bounded_with_no_time_left_never_starts_the_read_or_a_timer(monkeypatch)
 
     def no_timer(*a, **kw):
         raise AssertionError("a timer was started")
-    monkeypatch.setattr(N.threading, "Timer", no_timer)
-    assert N._bounded(lambda: reads.append(1), lambda: "fallback", 0) == "fallback" and reads == []
-    monkeypatch.undo()
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(N.threading, "Timer", no_timer)
+        assert N._bounded(lambda: reads.append(1), lambda: "fallback", 0) == "fallback" and reads == []
     assert N._bounded(lambda: "read", lambda: "fallback", 5) == "read"
 
 

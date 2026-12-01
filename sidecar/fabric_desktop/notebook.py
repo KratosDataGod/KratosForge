@@ -44,7 +44,7 @@ from typing import TYPE_CHECKING, Any, Callable, Iterator, NoReturn, cast
 
 import pyarrow as pa
 
-from . import app_control, chart_output, disk_full, file_locks, jsonfile, notebook_cells
+from . import app_control, b64, chart_output, disk_full, file_locks, jsonfile, notebook_cells
 from . import notebook_resources
 from .awake_timer import AwakeTimer
 from . import magics
@@ -186,6 +186,26 @@ def _json_value(value: Any) -> Any:
     return str(value)
 
 
+def _python_values(column: Any) -> list[Any]:
+    """``column``'s values in Python. One Python can't hold stopped to_pylist, and the cell with it: a date
+    or timestamp before year 1 (DuckDB's year 0) with an OverflowError, a struct whose fields share a name
+    (DuckDB's (NULL, NULL)) with a ValueError. That value shows as Arrow's text instead."""
+    try:
+        return list(column.to_pylist())
+    except (OverflowError, ValueError):
+        return [_python_value(scalar) for scalar in column]
+
+
+def _python_value(scalar: Any) -> Any:
+    try:
+        return scalar.as_py()
+    except (OverflowError, ValueError):
+        try:
+            return scalar.cast(pa.string()).as_py()
+        except pa.ArrowException:  # no cast to text, as for a struct
+            return str(scalar)
+
+
 def as_table(value: Any) -> pa.Table | None:
     """Arrow view of a data frame-like value, or None if it is not one."""
     module = type(value).__module__
@@ -235,7 +255,7 @@ def display(value: Any) -> dict[str, Any]:
     if table is not None:
         shown = table.slice(0, PREVIEW_ROWS)
         # Column by column, not to_pylist: its dicts keep one of two columns that share a name.
-        columns = [[_json_value(v) for v in column.to_pylist()] for column in shown.columns]
+        columns = [[_json_value(v) for v in _python_values(column)] for column in shown.columns]
         rows = [list(row) for row in zip(*columns, strict=True)] if columns else \
             [[] for _ in range(min(table.num_rows, PREVIEW_ROWS))]   # slicing a table with no columns says 1000
         total = _total_rows(value, table)
@@ -1183,6 +1203,7 @@ class Kernel:
                 raise KeyboardInterrupt
             writes = self._write_queue()
             try:
+                tracer = sys.gettrace()  # put back after the cell: a coverage or profiling tool's, say
                 if run.debugger is not None:
                     sys.settrace(run.debugger.trace)
                 try:
@@ -1191,7 +1212,7 @@ class Kernel:
                         run.add({"type": "text", "text": _DEBUG_LOST})
                 finally:
                     if run.debugger is not None:
-                        sys.settrace(None)
+                        sys.settrace(tracer)
                 self._flush_figures(run)
             except NotebookExit as done:
                 status = "ok"
@@ -1299,7 +1320,7 @@ class Kernel:
             self._emit(run, {"type": "html", "html": cell.body})
             return "ok"
         if cell.language == "markdown":
-            self._emit(run, {"type": "markdown", "text": cell.body.strip("\n").removeprefix(" ")})
+            self._emit(run, {"type": "markdown", "text": cell.body.strip("\r\n").removeprefix(" ")})
             return "ok"
         if cell.language == "shell":
             return self._run_script(cell, run)
@@ -1404,7 +1425,11 @@ class Kernel:
     def _capture(self, args: str, code: str, namespace: dict[str, Any], run: _Run | None, debugger: Any = None) -> str:
         """``%%capture [name]``: the cell's output is kept instead of shown; ``name.show()`` shows it.
         An error still shows, so a failing cell isn't silent."""
-        captured = _Run(0)
+        # The cell's own run under another target: its count, debugger and thread, so breakpoint() in
+        # it pauses or carries on with the note as in any cell (count 0 is a watch's run).
+        captured = _Run(run.count if run is not None else 0)
+        if run is not None:
+            captured.debugger, captured.thread = run.debugger, run.thread
         out, err = _routers()
         ident = threading.get_ident()
         before = out.targets.get(ident), err.targets.get(ident), getattr(self._local, "run", None)
@@ -1432,10 +1457,8 @@ class Kernel:
         SQL database. That engine is in Fabric, so here the cell is checked against its rules
         (sqlcompat, nothing sent anywhere) and stops, as a Scala cell does."""
         from . import sqlcompat
-        typed = re.search(r"-type\s+(\w+)", cell.args)
-        kind = (typed[1] if typed else "Warehouse").lower()
-        target = {"warehouse": "warehouse", "lakehouse": "endpoint", "sqlanalyticsendpoint": "endpoint",
-                  "sqldatabase": "sqldb", "sqldb": "sqldb"}.get(kind, "warehouse")
+        from .code_format import tsql_dialect
+        target = tsql_dialect(cell.args)
         report = sqlcompat.analyze(cell.body, target)
         found = [f"- line {d['line']}: {d['title']}. {d.get('action') or ''}".rstrip()
                  for d in report["diagnostics"] if d["severity"] in ("error", "warning")]
@@ -1596,8 +1619,9 @@ class Kernel:
                              "own environment.")
         if name == "time":
             started = time.monotonic()
+            line = line.strip()  # "%time  f()": the spaces before the code aren't an indent
             try:
-                value = eval(compile(line, _CELL_FILE, "eval"), self.namespace) if line.strip() else None  # noqa: S307 - the person's %time line
+                value = eval(compile(line, _CELL_FILE, "eval"), self.namespace) if line else None  # noqa: S307 - the person's %time line
             except SyntaxError:  # a statement, such as x = f()
                 exec(compile(line, _CELL_FILE, "exec"), self.namespace)  # noqa: S102 - the person's %time line
                 value = None
@@ -1800,9 +1824,10 @@ class Kernel:
             proof.restore()
 
     def finish_proof(self, modules: list[str]) -> dict[str, Any]:
-        if self._proof is None:
+        proof: ProofRuntime | None = getattr(self, "_proof", None)  # unset until a proof is first bound
+        if proof is None:
             raise RuntimeError("No proof is running in this session.")
-        log = self._proof.finish(modules)
+        log = proof.finish(modules)
         self._proof = None
         return log
 
@@ -2314,15 +2339,19 @@ _CONFIGURE_KEYS = {
 def configure_report(body: str) -> str:
     """A %%configure cell on this PC: its JSON is checked as Fabric would, and the report says what
     each setting does in Fabric and why nothing changes here. Nothing on this PC is changed."""
-    text = body.strip()
-    flags = re.match(r"^(-f|--force)?\s*", text)
-    text = text[flags.end():] if flags else text
+    flags = re.match(r"^\s*(-f|--force)?\s*", body)
+    start = flags.end() if flags else 0
+    text = body[start:].rstrip()
     if not text:
         raise ValueError("%%configure needs a JSON object, like: %%configure\n{\"driverMemory\": \"28g\"}")
     try:
         settings = json.loads(text)
     except json.JSONDecodeError as exc:
-        raise ValueError(f"%%configure isn't valid JSON (line {exc.lineno}, column {exc.colno}: {exc.msg}). "
+        # Where the cell shows it: the body's first line is the %%configure line's own.
+        line = body.count("\n", 0, start) + exc.lineno
+        column = exc.colno + (start - body.rfind("\n", 0, start) - 1 + (len("%%configure") if line == 1 else 0)
+                              if exc.lineno == 1 else 0)
+        raise ValueError(f"%%configure isn't valid JSON (line {line}, column {column}: {exc.msg}). "
                          "Fabric would stop the session start on it too.") from exc
     if not isinstance(settings, dict):
         raise ValueError("%%configure takes a JSON object of settings.")
@@ -2436,18 +2465,25 @@ def _fs_magic(fs: Any, line: str) -> Any:
         return True  # as dbutils.fs.refreshMounts() on this PC
     if command not in _FS_USAGE:
         raise ValueError(f"%fs {command} isn't a command here. Use ls, head, cp, mv, rm, mkdirs or put.")
-    from .dbutils_local import _file_info, fs_magic_path
-    for path in args[:1] if command in ("put", "head") else args:
+    from .dbutils_local import fs_magic_path, volume_arg, volume_info
+    paths = args[:1] if command in ("put", "head") else args
+    for path in paths:
         try:
             fs_magic_path(path)  # bare absolute paths and dbfs:/ are Databricks storage, as in dbutils.fs
         except ValueError as exc:
             raise ValueError(f"%fs {command}: {exc}") from None
+    try:  # a /Volumes path is its volume's folder on this PC, as in dbutils.fs (databricks_volumes)
+        whole = command == "mv" or (command in ("cp", "rm") and "-r" in flags)
+        args = [volume_arg(a, whole=whole and i == 0, change=command in ("mv", "rm") and i == 0)
+                if i < len(paths) else a for i, a in enumerate(args)]
+    except ValueError as exc:
+        raise ValueError(f"%fs {command}: {exc}") from None
     if len(args) < _FS_USAGE[command] - (command == "ls"):
         raise ValueError(f"%fs {command} needs {_FS_USAGE[command]} path{'s' if _FS_USAGE[command] > 1 else ''}.")
     if command == "ls":
         import polars as pl
         # As dbutils.fs.ls lists them, so a folder's name and path end with /, as in Databricks.
-        found = [_file_info(f) for f in fs.ls(args[0] if args else "Files")]
+        found = [volume_info(f) for f in fs.ls(args[0] if args else "Files")]
         return pl.DataFrame({"name": [f.name for f in found], "path": [f.path for f in found],
                              "size": [f.size for f in found], "isDir": [f.isDir() for f in found]},
                             schema={"name": pl.Utf8, "path": pl.Utf8, "size": pl.Int64, "isDir": pl.Boolean})
@@ -2714,8 +2750,9 @@ COMPUTE = ("default", "local", "fabric")
 
 def _cell_metadata(meta: dict[str, Any]) -> dict[str, Any]:
     """A cell's settings as Jupyter and Fabric store them: the parameters tag, hidden input or
-    output, and frozen (can't be edited or run); a collapsed heading section as JupyterLab stores it,
-    and a cell title where Databricks keeps it, so both read them back."""
+    output, and frozen (can't be edited or run); a collapsed heading section and scrolled output as JupyterLab stores them,
+    and a cell title where Databricks keeps it, so both read them back. KratosForge's own settings
+    (a chart, the Fabric step, breakpoints, a slide start) go under fabric_desktop."""
     md: dict[str, Any] = {}
     tags = [t for t in meta.get("tags", []) if isinstance(t, str)]
     if tags:
@@ -2727,6 +2764,8 @@ def _cell_metadata(meta: dict[str, Any]) -> dict[str, Any]:
         md.update(editable=False, deletable=False, run_control={"frozen": True})
     if meta.get("heading_collapsed"):
         md[_HEADING_COLLAPSED] = True
+    if meta.get("scrolled"):  # Scroll output, where JupyterLab keeps it
+        md["scrolled"] = True
     title = meta.get("title")
     if isinstance(title, str) and title.strip():
         md[_DATABRICKS_CELL] = {"title": title.strip()[:200]}
@@ -2738,6 +2777,8 @@ def _cell_metadata(meta: dict[str, Any]) -> dict[str, Any]:
             md["fabric_desktop"]["charts"] = charts
     if meta.get("fabric_step"):  # the last cell runs on Fabric Spark (fabric_step.py)
         md.setdefault("fabric_desktop", {})["run_on"] = "fabric"
+    if meta.get("slide_start"):  # Present mode starts a slide at this cell (nbpresent.js)
+        md.setdefault("fabric_desktop", {})["slide_start"] = True
     breakpoints = breakpoints_meta(meta.get("breakpoints"))
     if breakpoints:  # the debugger's breakpoints (debugger.py), kept with the cell
         md.setdefault("fabric_desktop", {})["breakpoints"] = breakpoints
@@ -2794,6 +2835,8 @@ def _cell_meta(md: Any) -> dict[str, Any]:
         meta["frozen"] = True
     if md.get(_HEADING_COLLAPSED) is True:
         meta["heading_collapsed"] = True
+    if md.get("scrolled") is True:  # JupyterLab's false and "auto" stay in the file as they are
+        meta["scrolled"] = True
     title = (md.get(_DATABRICKS_CELL) or {}).get("title") if isinstance(md.get(_DATABRICKS_CELL), dict) else None
     if isinstance(title, str) and title.strip():
         meta["title"] = title.strip()
@@ -2807,6 +2850,8 @@ def _cell_meta(md: Any) -> dict[str, Any]:
         meta["charts"] = charts
     if own.get("run_on") == "fabric":
         meta["fabric_step"] = True
+    if own.get("slide_start") is True:
+        meta["slide_start"] = True
     breakpoints = breakpoints_meta(own.get("breakpoints"))
     if breakpoints:
         meta["breakpoints"] = breakpoints
@@ -2862,11 +2907,17 @@ def _merge_cell_metadata(ours: dict[str, Any], before: dict[str, Any]) -> dict[s
     keep = dict(before)
     if isinstance(keep.get("tags"), list) and any(isinstance(t, str) for t in keep["tags"]):
         del keep["tags"]
+    # editable and deletable false are the app's own only as part of frozen (run_control.frozen, which
+    # _cell_metadata writes with them); on their own they are another tool's (JupyterLab's "protect
+    # from deletion") and stay.
+    frozen = isinstance(keep.get("run_control"), dict) and on(keep["run_control"].get("frozen"))
     for k in ("editable", "deletable"):
-        if keep.get(k) is False:
+        if frozen and keep.get(k) is False:
             del keep[k]
     if keep.get(_HEADING_COLLAPSED) is True:
         del keep[_HEADING_COLLAPSED]
+    if keep.get("scrolled") is True:
+        del keep["scrolled"]
     owned = {_DATABRICKS_CELL: ("title",), "jupyter": ("source_hidden", "outputs_hidden"), "run_control": ("frozen",)}
     for key, names in owned.items():
         if isinstance(keep.get(key), dict) and keep[key]:
@@ -2876,7 +2927,7 @@ def _merge_cell_metadata(ours: dict[str, Any], before: dict[str, Any]) -> dict[s
             else:
                 del keep[key]
     if isinstance(keep.get("fabric_desktop"), dict) and keep["fabric_desktop"]:
-        rest = {k: v for k, v in keep["fabric_desktop"].items() if k not in ("chart", "charts", "run_on", "breakpoints")}
+        rest = {k: v for k, v in keep["fabric_desktop"].items() if k not in ("chart", "charts", "run_on", "breakpoints", "slide_start")}
         if rest:
             keep["fabric_desktop"] = rest
         else:
@@ -2900,8 +2951,9 @@ ATTACHMENT_IMAGE_MAX = 10 * 1024 * 1024  # base64 characters for one image, as t
 
 def _attachment_images(attachments: Any, source: str) -> dict[str, dict[str, str]] | None:
     """The images pasted into a Markdown cell (its ``attachments``) that its source shows, for the app
-    to draw: one image type each, base64 as text, each under ATTACHMENT_IMAGE_MAX. Saving never writes
-    these back; merge_saved keeps the file's own attachments."""
+    to draw: one image type each, base64 as text, each under ATTACHMENT_IMAGE_MAX. Saving writes the
+    file's own attachments back as they were (merge_saved); only names the file didn't have are taken
+    from the app, through _app_attachments."""
     used = _attachments_used(attachments, source) or {}
     out: dict[str, dict[str, str]] = {}
     for name, bundle in used.items():
@@ -2917,6 +2969,53 @@ def _attachment_images(attachments: Any, source: str) -> dict[str, dict[str, str
     return out or None
 
 
+# What an image pasted or dropped into a Markdown cell in the app may be when it is saved: never SVG
+# (the app only pastes raster images), a plain file name, and base64 that decodes.
+PASTED_IMAGE_TYPES = ("image/png", "image/jpeg", "image/gif", "image/webp")
+_PASTED_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}")
+_BASE64 = re.compile(r"[A-Za-z0-9+/]*={0,2}")
+
+
+def _image_signature_ok(mime: str, head: bytes) -> bool:
+    """Whether the decoded bytes start as a ``mime`` picture does (its file signature)."""
+    if mime == "image/png":
+        return head.startswith(b"\x89PNG\r\n\x1a\n")
+    if mime == "image/jpeg":
+        return head.startswith(b"\xff\xd8\xff")
+    if mime == "image/gif":
+        return head.startswith((b"GIF87a", b"GIF89a"))
+    return head[:4] == b"RIFF" and head[8:12] == b"WEBP"
+
+
+def _app_attachments(attachments: Any, source: str) -> dict[str, dict[str, str]] | None:
+    """The images the app sends with a Markdown cell that are fit to write into the file: each one
+    its source still shows, under a plain name, one allowed image type, valid base64 of at most
+    ATTACHMENT_IMAGE_MAX characters that decodes to that type's file signature. Anything else is left
+    out, never written."""
+    if not isinstance(attachments, dict):
+        return None
+    out: dict[str, dict[str, str]] = {}
+    for name, bundle in attachments.items():
+        if not isinstance(name, str) or not _PASTED_NAME.fullmatch(name) or f"attachment:{name}" not in source:
+            continue
+        if not isinstance(bundle, dict) or len(bundle) != 1:
+            continue
+        ((mime, data),) = bundle.items()
+        if mime not in PASTED_IMAGE_TYPES or not isinstance(data, str) or not data or len(data) > ATTACHMENT_IMAGE_MAX:
+            continue
+        if len(data) % 4 or not _BASE64.fullmatch(data):
+            continue
+        try:
+            head = b64.decode_exact(data[:32])
+            b64.decode_exact(data)
+        except ValueError:
+            continue
+        if not _image_signature_ok(mime, head):
+            continue
+        out[name] = {mime: data}
+    return out or None
+
+
 def merge_saved(new: dict[str, Any], before: dict[str, Any]) -> dict[str, Any]:
     """``new`` (from to_ipynb) with what Fabric Desktop doesn't own carried over from the notebook
     as it was on disk: notebook-level keys (its kernel and language among them), other tools'
@@ -2925,7 +3024,9 @@ def merge_saved(new: dict[str, Any], before: dict[str, Any]) -> dict[str, Any]:
 
     - a cell whose type, source and settings didn't change is kept exactly as it was in the file,
       its outputs, execution count, attachments and every other tool's metadata with it;
-    - a changed cell keeps the other tools' metadata and the attachments its source still shows.
+    - a changed cell keeps the other tools' metadata and the attachments its source still shows,
+      as the file has them; images the app added under new names (to_ipynb checked them) join them,
+      and an attachment the source no longer shows is dropped, as Jupyter does.
       Its outputs and execution count are dropped: they came from code that isn't there any more."""
     saved_meta = before.get("metadata")
     old_meta = saved_meta if isinstance(saved_meta, dict) else {}
@@ -2958,6 +3059,10 @@ def merge_saved(new: dict[str, Any], before: dict[str, Any]) -> dict[str, Any]:
     else:
         meta.pop("dependencies", None)
     raw_cells = [c for c in before.get("cells", []) if isinstance(c, dict)] if isinstance(before.get("cells"), list) else []
+    problem = ipynb_cell_problem(raw_cells)
+    if problem:
+        raise ValueError(f"The notebook wasn't saved, because {problem} in the file on disk. Fix that cell in a text "
+                         "editor or Jupyter, then save again.")
     read_ids = [c["cell_id"] for c in from_ipynb({"cells": raw_cells})["cells"]]
     old_cells = dict(zip(read_ids, raw_cells, strict=True))
     cells = []
@@ -2978,13 +3083,16 @@ def merge_saved(new: dict[str, Any], before: dict[str, Any]) -> dict[str, Any]:
             continue
         cell["metadata"] = _merge_cell_metadata(cell["metadata"], old_md)
         if cell["cell_type"] == "markdown":
-            used = _attachments_used(old.get("attachments"), "".join(cell["source"]))
+            used = (cell.get("attachments") or {}) | (_attachments_used(old.get("attachments"), "".join(cell["source"])) or {})
             if used:
                 cell["attachments"] = used
-        cells.append(cell)
+            else:
+                cell.pop("attachments", None)
+        cells.append({k: cell[k] for k in old if k in cell} | cell)  # the file's key order, so the diff is the edit
     minor = before.get("nbformat_minor")
-    # Keys of the file's own beyond the format's (Fabric writes "notebookName"), in the file's order.
-    out = {k: v for k, v in before.items() if k not in new} | new | {"metadata": meta, "cells": cells}
+    # In the file's key order (Fabric writes nbformat first and its own "notebookName"), so the rest
+    # of the file doesn't move; a key the file didn't have goes last.
+    out = before | new | {"metadata": meta, "cells": cells}
     if isinstance(minor, int) and minor > out["nbformat_minor"]:
         out["nbformat_minor"] = minor
     return out
@@ -3049,6 +3157,10 @@ def to_ipynb(cells: list[dict[str, Any]], lakehouse: dict[str, Any] | None,
                 "metadata": _cell_metadata(c.get("meta") or {}), "source": c.get("source", "").splitlines(keepends=True)}
         if cell["cell_type"] == "code":
             cell.update(execution_count=None, outputs=[])
+        else:
+            images = _app_attachments(c.get("attachments"), c.get("source", ""))
+            if images:
+                cell["attachments"] = images
         nb_cells.append(cell)
     metadata: dict[str, Any] = {
         "kernelspec": {"name": "python3", "display_name": "Python 3", "language": "python"},
@@ -3087,10 +3199,16 @@ def ipynb_cell_problem(cells: list[Any]) -> str | None:
     return None
 
 
+def other_cell_type_note(cell_type: Any) -> str:
+    """The import note for a cell that isn't code or markdown (a raw cell), which comes in as code."""
+    return f"The cell's type ({str(cell_type or 'none')[:40]}) isn't code or markdown, so it comes in as a code cell."
+
+
 def from_ipynb(nb: dict[str, Any]) -> dict[str, Any]:
     cells = []
     for c in nb.get("cells", []):
-        source = c.get("source", "")
+        source = c.get("source")
+        source = "" if source is None else source
         cell = {"type": "markdown" if c.get("cell_type") == "markdown" else "code",
                 "source": "".join(source) if isinstance(source, list) else source}
         if isinstance(c.get("id"), str):
@@ -3150,6 +3268,20 @@ def _write_atomic(path: Path, text: str) -> None:
         tmp.unlink(missing_ok=True)
 
 
+def _loaded_notebook(nb: Any) -> dict[str, Any]:
+    """from_ipynb of a parsed .ipynb, refused (TypeError) when the file is JSON but not a notebook the
+    rest of the app can read: every cell's source is text, the lakehouse and workspace are objects."""
+    if not isinstance(nb, dict):
+        raise TypeError(f"it holds {type(nb).__name__}, not one JSON object")
+    loaded = from_ipynb(nb)
+    if not all(isinstance(c["source"], str) for c in loaded["cells"]):
+        raise TypeError("a cell's source isn't text")
+    for key in ("lakehouse", "workspace"):
+        if loaded[key] is not None and not isinstance(loaded[key], dict):
+            raise TypeError(f"its {key} isn't an object")
+    return loaded
+
+
 def disk_stamp(nb: dict[str, Any]) -> str:
     """A short hash of a saved notebook's cells (type, source, and the cell settings the app reads,
     such as a parameters tag), so a save can tell whether the file was changed since the app read it,
@@ -3182,13 +3314,25 @@ class NotebookStore:
         return [{"name": name, "modified": p.stat().st_mtime} for name, p in files]
 
     def load(self, name: str) -> dict[str, Any]:
+        damaged = (f"{self.path(name).name} is damaged or isn't a notebook any more, so it can't be opened. The "
+                   "file has been left as it is. Fix it in a text editor, or put back an earlier copy.")
         try:
             nb = json.loads(self.path(name).read_text(encoding="utf-8"))
-        except ValueError as exc:  # cut off by a power cut, NUL bytes, or Git conflict markers: left as it is
-            raise ValueError(f"{self.path(name).name} is damaged or isn't a notebook any more, so it can't be "
-                             "opened. The file has been left as it is. Fix it in a text editor, or put back an "
-                             "earlier copy.") from exc
-        return {"name": name, **from_ipynb(nb), "disk_stamp": disk_stamp(nb)}
+        except UnicodeEncodeError as exc:  # the name can't be a file name here (a lone surrogate on Linux): the
+            raise ValueError(damaged) from exc  # argument, not the file, so a plain ValueError (invalid_input), as before
+        except (ValueError, RecursionError) as exc:  # cut off by a power cut, NUL bytes, Git conflict markers
+            raise jsonfile.damaged(damaged) from exc
+        problem = ipynb_cell_problem(nb["cells"]) if isinstance(nb, dict) and isinstance(nb.get("cells"), list) else None
+        if problem:
+            raise jsonfile.damaged(f"{self.path(name).name} can't be opened, because {problem}. The file has been left as it "
+                                        "is. Fix that cell in a text editor or Jupyter, then open it again.")
+        try:
+            loaded = _loaded_notebook(nb)
+            stamp = disk_stamp(nb)
+        except (ValueError, TypeError, AttributeError, RecursionError) as exc:
+            # JSON that isn't a notebook (a list, a lakehouse that is text): left as it is
+            raise jsonfile.damaged(damaged) from exc
+        return {"name": name, **loaded, "disk_stamp": stamp}
 
     def save(self, name: str, cells: builtins.list[dict[str, Any]], lakehouse: dict[str, Any] | None = None,
              compute: str | None = None, workspace: dict[str, Any] | None = None,
@@ -3227,6 +3371,10 @@ class NotebookStore:
             now = disk_stamp(before) if parsed else raw_stamp(raw)
             if now != expected_stamp:
                 return {"name": name, "changed_on_disk": True, "disk_stamp": now, "unreadable": not parsed}
+        problem = ipynb_cell_problem(before["cells"]) if isinstance(before.get("cells"), list) else None
+        if problem:
+            raise ValueError(f"{path.name} wasn't saved, because {problem} in the file on disk. Fix that cell in a "
+                             "text editor or Jupyter, then save again.")
         saved = from_ipynb(before) if before and (compute is None or workspace is None) else {}
         if compute is None:
             compute = saved.get("compute", "default")

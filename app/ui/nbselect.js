@@ -184,7 +184,7 @@ function freezeSelected() {
     c.meta = c.meta || {};
     if (on) c.meta.frozen = true;
     else delete c.meta.frozen;
-    editors.get(c.id)?.dispatch({ effects: readOnlyComp.reconfigure(readOnly(c)) });
+    editors.peek(c.id)?.dispatch({ effects: readOnlyComp.reconfigure(readOnly(c)) });
   });
   markDirty();
   renderNotebook();
@@ -275,12 +275,12 @@ function runSelectionText(cell) {
   registerShortcuts("Notebook: several cells", [
     { keys: ["Shift+Click"], label: "Select every cell from the current one to the one you click", when: inNotebook },
     { keys: ["Ctrl+Click"], label: "Add a cell to the selection or take it out", when: inNotebook },
-    { keys: ["Shift+Down", "Shift+Up", "Shift+J", "Shift+K"], label: "In command mode: grow the selection down or up", when: inNotebook },
+    { get keys() { return ["Shift+Down", "Shift+Up", notebookKeyLabel("nb_extend_below"), notebookKeyLabel("nb_extend_above")]; }, label: "In command mode: grow the selection down or up", when: inNotebook },
     { keys: ["Ctrl+A"], label: "In command mode: select every cell (cells in folded sections are left out)", when: inNotebook },
     { keys: ["Ctrl+Enter", "Shift+Enter"], label: "With several cells selected: run them in notebook order, stopping at the first failure", when: inNotebook },
-    { keys: ["C", "X"], label: "With several cells selected: copy or cut them", when: inNotebook },
-    { keys: ["Shift+M"], label: "Merge the selected cells into the first one (with one cell: merge the cell below)", when: inNotebook },
-    { keys: ["DD", "Delete"], label: "With several cells selected: delete them, except frozen ones (Z puts them back)", when: inNotebook },
+    { get keys() { return [notebookKeyLabel("nb_copy"), notebookKeyLabel("nb_cut")]; }, label: "With several cells selected: copy or cut them", when: inNotebook },
+    { get keys() { return [notebookKeyLabel("nb_merge")]; }, label: "Merge the selected cells into the first one (with one cell: merge the cell below)", when: inNotebook },
+    { get keys() { return [notebookKeyLabel("nb_delete"), "Delete"]; }, label: "With several cells selected: delete them, except frozen ones (Z puts them back)", when: inNotebook },
     { keys: ["Alt+Up", "Alt+Down"], label: "With several cells selected: move them up or down", when: inNotebook },
   ]);
   // Works on one cell, so it's listed with the other run keys rather than under several cells.
@@ -295,7 +295,7 @@ document.addEventListener("keydown", (e) => {
   const inEditor = !!t.closest?.(".cm-editor");
   if (inEditor) {
     if (e.key === "Enter" && e.shiftKey && (e.ctrlKey || e.metaKey) && !e.altKey) {
-      const cell = state.notebook.cells.find((c) => editors.get(c.id)?.contentDOM.contains(t));
+      const cell = state.notebook.cells.find((c) => editors.peek(c.id)?.contentDOM.contains(t));
       if (cell && runSelectionText(cell)) { e.preventDefault(); e.stopPropagation(); }
     }
     return;
@@ -304,28 +304,37 @@ document.addEventListener("keydown", (e) => {
   if (!t.closest?.(".cells") && t !== document.body && t.id !== "view") return;
   const key = e.key;
   const ctrl = e.ctrlKey || e.metaKey;
+  // Keys from Settings > Editor > Change keys (editorprefs.js); a command whose key hasn't changed keeps
+  // its test below. cmd "" is the first of a changed command's two keys.
+  const cmd = notebookCommandFor(e);
+  const is = (id, was) => notebookKeyIs(e, id, was);
+  const move = ((key === "ArrowUp" || key === "ArrowDown") && !e.shiftKey)
+    || is("nb_select_above", () => key === "k" && !e.shiftKey) || is("nb_select_below", () => key === "j" && !e.shiftKey);
   let handled = true;
-  if (e.shiftKey && !ctrl && !e.altKey && (key === "ArrowUp" || key === "K")) extendSelection(-1);
-  else if (e.shiftKey && !ctrl && !e.altKey && (key === "ArrowDown" || key === "J")) extendSelection(1);
-  else if (e.shiftKey && !ctrl && key === "M") mergeSelected();
+  if ((e.shiftKey && !ctrl && !e.altKey && key === "ArrowUp") || is("nb_extend_above", () => e.shiftKey && !ctrl && !e.altKey && key === "K")) extendSelection(-1);
+  else if ((e.shiftKey && !ctrl && !e.altKey && key === "ArrowDown") || is("nb_extend_below", () => e.shiftKey && !ctrl && !e.altKey && key === "J")) extendSelection(1);
+  else if (is("nb_merge", () => e.shiftKey && !ctrl && key === "M")) mergeSelected();
   else if (ctrl && !e.shiftKey && key.toLowerCase() === "a") selectAllCells();
   else if (!multiSelected()) {
     // Plain keys with one cell: notebook.js handles them; a plain move ends a range.
-    if ((key === "ArrowUp" || key === "ArrowDown" || key === "j" || key === "k") && !e.shiftKey) nbSel.ids.clear();
+    if (move) nbSel.ids.clear();
     handled = false;
   } else if (key === "Escape") clearSelection();
   else if (key === "Enter" && (ctrl || e.shiftKey)) runSelectedCells();
-  else if (key === "d" && !ctrl && !e.shiftKey) {
-    if (Date.now() - nbSel.lastD < 600) { nbSel.lastD = 0; deleteSelected(); } else nbSel.lastD = Date.now();
+  else if (is("nb_delete", () => key === "d" && !ctrl && !e.shiftKey)) {
+    if (notebookKeyChanged("nb_delete")) deleteSelected();
+    else if (Date.now() - nbSel.lastD < 600) { nbSel.lastD = 0; deleteSelected(); } else nbSel.lastD = Date.now();
   } else if (key === "Delete") deleteSelected();
-  else if (key === "c" && !e.shiftKey) copySelected();
-  else if (key === "x" && !e.shiftKey && !ctrl) copySelected(true);
+  else if (cmd === "") { /* waiting for the second key */ }
+  else if (is("nb_copy", () => key === "c" && !e.shiftKey) || (ctrl && !e.shiftKey && key === "c")) copySelected();
+  else if (is("nb_cut", () => key === "x" && !e.shiftKey && !ctrl)) copySelected(true);
   else if (key === "ArrowUp" && e.altKey) moveSelected(-1);
   else if (key === "ArrowDown" && e.altKey) moveSelected(1);
-  else if ((key === "ArrowUp" || key === "ArrowDown" || key === "j" || key === "k") && !e.shiftKey) {
+  else if (move) {
     clearSelection();
     handled = false;  // and notebook.js moves the current cell
-  } else if (["a", "b", "m", "y", "o", "v", "z", "Enter"].includes(key)) {
+  } else if (key === "Enter" || [["nb_insert_above", "a"], ["nb_insert_below", "b"], ["nb_markdown", "m"], ["nb_code", "y"], ["nb_output", "o"],
+    ["nb_paste_below", "v"], ["nb_undo_delete", "z"], ["nb_edit", "Enter"]].some(([id, k]) => is(id, () => key === k))) {
     clearSelection();  // these act on the current cell only
     handled = false;
   } else handled = false;

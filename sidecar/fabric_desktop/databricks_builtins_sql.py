@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from sqlglot import exp, parse_one
-from sqlglot.errors import ParseError
+from sqlglot.errors import ParseError, SqlglotError
 
 _WAREHOUSE = "Run the cell on a Databricks SQL warehouse"
 
@@ -142,7 +142,10 @@ _TIME_TO = {
 
 def _time_from(name: str, value: exp.Expression) -> exp.Expression:
     scale = _TIME_FROM[name]
-    micros = "CAST(trunc(_a * 1000000) AS BIGINT)" if scale == 1_000_000 else f"CAST(_a AS BIGINT) * {scale}"
+    # The scale is a BIGINT, so a whole-number INTEGER count is multiplied as BIGINT, not INT32 (which
+    # overflows from 2,148 seconds); a DECIMAL count stays exact and is truncated, as before.
+    micros = ("CAST(trunc(_a * CAST(1000000 AS BIGINT)) AS BIGINT)" if scale == 1_000_000
+              else f"CAST(_a AS BIGINT) * {scale}")
     limit = _DAY_MICROS // scale
     return _template(f"CASE WHEN _a IS NULL THEN NULL WHEN _a >= 0 AND _a < {limit} "
                      f"THEN TIME '00:00:00' + to_microseconds({micros}) "
@@ -326,7 +329,7 @@ _TRY_MAKE = ("try_make_timestamp", "try_make_timestamp_ntz", "try_make_timestamp
 # INT, as Databricks' are) fails and TRY gives NULL
 _INTERVAL_PARTS = ("to_years(CAST(_a AS INTEGER))", "to_months(CAST(_b AS INTEGER))", "to_days(CAST(_c * 7 AS INTEGER))",
                    "to_days(CAST(_d AS INTEGER))", "to_hours(CAST(_e AS BIGINT))", "to_minutes(CAST(_f AS BIGINT))",
-                   "to_microseconds(CAST(round(_g * 1000000) AS BIGINT))")
+                   "to_microseconds(CAST(round(_g * CAST(1000000 AS BIGINT)) AS BIGINT))")
 
 
 def _try_make_interval(args: list[exp.Expression]) -> exp.Expression:
@@ -516,7 +519,12 @@ def _variant_get(name: str, args: list[exp.Expression]) -> exp.Expression:
     from . import databricks_variant
     _arity(name, args, 3, 3)
     steps = json.dumps(databricks_variant.path(_literal(name, args[1], "path")))
-    kind = exp.DataType.build(_literal(name, args[2], "type"), dialect="databricks")
+    written = _literal(name, args[2], "type")
+    try:
+        kind = exp.DataType.build(written, dialect="databricks")
+    except SqlglotError:  # a ParseError, or a TokenError for an unclosed comment in it
+        raise ValueError(f"{name}() can't read {written!r} as a type, because it isn't a type name Databricks "
+                         "knows. Write one such as INT, STRING, DECIMAL(10,2) or VARIANT.") from None
     if kind.this == exp.DataType.Type.DECIMAL and not kind.expressions:
         kind = exp.DataType.build("DECIMAL(10,0)")  # Databricks' DECIMAL
     target = "variant" if kind.this == exp.DataType.Type.VARIANT else kind.sql(dialect="databricks").lower()
@@ -968,7 +976,9 @@ def table_writes(statements: list[exp.Expression], con: Any) -> list[exp.Express
     value written into a generated column only when it equals the expression, where DuckDB refuses any. Both
     are refused by name. A DROP TABLE (or CREATE OR REPLACE) of a table with an identity column is followed by
     a DROP SEQUENCE of the sequence behind it, so none is left behind."""
-    here_row = con.execute("SELECT current_database(), current_schema()").fetchone()
+    # fetchall, not fetchone: DuckDB 2.0 keeps a result read part way, and the next con.sql on the session
+    # stopped with "Resource In Use" when this cell was refused before anything else ran
+    here_row = con.execute("SELECT current_database(), current_schema()").fetchall()[0]
     here = (str(here_row[0]), str(here_row[1]))
     made: dict[tuple[str, str, str], dict[str, tuple[str, str]] | None] = {}  # None: no such table
 

@@ -16,14 +16,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from .. import jsonfile
+from .. import app_settings, jsonfile
 from ..winexe import system32
 from . import policy
 from .config import TOOLS, launcher_path, snippets, write_launcher
 from .extensions import ExtensionHost
 from .permissions import OFFERED, permission_rows
 from .registry import PERMISSIONS, default_registry
-from .store import IntegrationStore
+from .store import COMPANION, IntegrationStore
 
 METHODS = {"integrations_status", "integrations_set_enabled", "integrations_add_client", "integrations_update_client",
            "integrations_revoke_client", "integrations_decide", "integrations_new_token",
@@ -46,7 +46,8 @@ def _check_permissions(values: list[str], field: str) -> list[str]:
         raise ValueError(f"{', '.join(not_offered)} can't be given to external tools in this release.")
     blocked = [v for v in values if v not in rules["max_permissions"]]
     if blocked:
-        raise PermissionError(f"Your organization doesn't allow external tools {', '.join(blocked)}.")
+        raise PermissionError(f"Your organization doesn't allow external tools {', '.join(blocked)}. "
+                              + app_settings.ask_it("integrations_max_permissions"))
     return values
 
 
@@ -149,7 +150,8 @@ class IntegrationsMixin:
     def integrations_set_http(self, enabled: bool, port: int | None = None) -> dict[str, Any]:
         """The person's switch for the local API (off by default)."""
         if enabled and not self._http_state()["allowed"]:
-            raise PermissionError("Your organization doesn't allow the local API on this PC.")
+            key = "integrations" if policy.current()["enabled"] is False else "integrations_http"
+            raise PermissionError("Your organization doesn't allow the local API on this PC. " + app_settings.ask_it(key))
         if port is not None:
             if not isinstance(port, int) or not 1024 <= port <= 65535:
                 raise ValueError("port is a number from 1024 to 65535")
@@ -176,7 +178,8 @@ class IntegrationsMixin:
                 "set_by_organization": rules["enabled"] is False, "launcher": str(launcher_path(self.root)),
                 "http": self._http_state(),
                 "tools": TOOLS, "permissions": permission_rows(),
-                "clients": [self._client_view(c) for c in store.clients()],
+                # Paired phones have their own page (Settings > Mobile companion) and aren't AI tools.
+                "clients": [self._client_view(c) for c in store.clients() if c["kind"] != COMPANION],
                 "pending": store.approvals("pending"),
                 "capabilities": default_registry().describe(),
                 "extensions": self.extension_host.describe()}
@@ -189,7 +192,8 @@ class IntegrationsMixin:
 
     def integrations_set_enabled(self, enabled: bool) -> dict[str, Any]:
         if enabled and policy.current()["enabled"] is False:
-            raise PermissionError("Your organization has turned off external AI tools on this PC.")
+            raise PermissionError("Your organization has turned off external AI tools on this PC. "
+                                  + app_settings.ask_it("integrations"))
         self.integration_store.set_setting("enabled", bool(enabled))
         self.integrations_sync_http()
         return self.integrations_status()
@@ -216,7 +220,7 @@ class IntegrationsMixin:
     def integrations_update_client(self, client_id: str, changes: dict[str, Any]) -> dict[str, Any]:
         changes = dict(changes)
         client = self.integration_store.client(client_id)
-        if client is None or client["revoked_at"]:
+        if client is None or client["revoked_at"] or client["kind"] == COMPANION:
             raise LookupError("That tool isn't connected.")
         if "grants" in changes:
             changes["grants"] = _check_permissions(sorted(set(changes["grants"]) | {"READ_METADATA"}), "grants")

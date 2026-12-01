@@ -60,7 +60,7 @@ Notes:
 - **Warehouse and SQL analytics endpoint, Local execution:** T-SQL is translated to DuckDB; documented gaps fail loudly (docs/sql-compatibility.md).
 - **Notebooks and Spark, Cloud API integration:** Spark SQL in one Livy session. Live: KUDP comparison, 2026-10-29, re-run 2026-11-03 (docs/platforms.md, Live runs).
 - **Notebooks and Spark, Local execution:** PySpark and Spark SQL are simulated on DuckDB; known differences are listed in docs/audits/ENGINE_COMPATIBILITY.md.
-- **Notebooks and Spark, Verified runtime equivalence:** 10 Spark SQL queries: 9 match in the 2026-11-03 re-run. Decimal division differed (Spark keeps 6 places) because that comparison runs the translated SQL on DuckDB directly. spark.sql on this PC now gives Spark's decimal types (docs/sql-compatibility.md), but the comparison hasn't been re-run live since. Live: KUDP comparison, 2026-10-29, re-run 2026-11-03 (docs/platforms.md, Live runs).
+- **Notebooks and Spark, Verified runtime equivalence:** 10 Spark SQL queries compared, and 9 matched in the 2026-11-03 re-run. Decimal division differed (Spark keeps 6 places) because that comparison runs the translated SQL on DuckDB directly. spark.sql on this PC now gives Spark's decimal types (docs/sql-compatibility.md), but the comparison hasn't been re-run live since. Live: KUDP comparison, 2026-10-29, re-run 2026-11-03 (docs/platforms.md, Live runs).
 - **Data Factory pipelines, Local execution:** Pipelines run on this PC; expected outcomes come from documentation, not a recorded tenant run.
 - **Semantic models, TMDL and Direct Lake, Local execution:** TMDL is read offline and the Direct Lake check runs on this PC; models aren't served here.
 - **Git integration and deployment, Cloud API integration:** Publishing hasn't been recorded live.
@@ -75,7 +75,7 @@ Notes:
 | Notebooks, Spark and dbutils | Partial | Missing | Built | Partial | · |
 | Unity Catalog | Partial | Missing | Partial | Partial | · |
 | Jobs and Lakeflow pipelines | Partial | Partial | Partial | · | · |
-| Compute | Partial | Missing | · | · | · |
+| Compute | Partial | Missing | Partial | · | · |
 | Asset bundles and deployment | Partial | Missing | Partial | · | · |
 | Cost and DBU | Partial | Missing | Partial | · | · |
 
@@ -91,6 +91,7 @@ Notes:
 - **Unity Catalog, Local execution:** No Unity Catalog on this PC: a notebook's tables are the attached lakehouse's. catalog.schema.table, USE CATALOG, USE SCHEMA and backticked names read or write the table they name there, or are refused by name (another catalog or schema); none resolves to another table. spark.catalog's calls answer about the lakehouse and temp views, or are refused by name.
 - **Jobs and Lakeflow pipelines, Workflow compatibility:** The skin names Monitor "Jobs and pipelines" and puts it where Databricks does; inside it, runs are read, not created or started.
 - **Jobs and Lakeflow pipelines, Cloud API integration:** Monitor > Databricks (Preview) reads job runs and Lakeflow updates with their tasks and errors. The engine can also validate a job spec, create a job and start a run through the Jobs API 2.2, each write behind its own confirm and sent once (DBX-003, Preview), but no screen or RPC offers that yet. Pipelines aren't created or started. Against fakes, no live run yet.
+- **Compute, Cloud API integration:** Clusters and SQL warehouses are listed read-only (Preview, engine only, no screen yet) with state, size, auto-stop, runtime and a Databricks Connect verdict per cluster. Nothing starts, stops or edits compute. Against fakes, no live run yet.
 - **Asset bundles and deployment, Cloud API integration:** Source control > Bundles (Preview) validates, plans and deploys through the Databricks CLI; bundle run and destroy aren't offered. Against a fake CLI, no live run yet.
 - **Cost and DBU, Cloud API integration:** Optimize > Cost (Preview) reads DBUs from the billing system tables after a confirm; no budgets or alerts. Against fakes, no live run yet.
 
@@ -163,7 +164,7 @@ and it never raises a status. This table is generated from `PLANS` in the same m
 | Azure Databricks | Notebooks, Spark and dbutils | C Notebooks and distributed compute | P1 | Local and cloud | DBX-001 | Databricks and Snowflake parity |
 | Azure Databricks | Unity Catalog | D Data storage and catalog | P1 | Local and cloud | DBX-002 | Platform parity |
 | Azure Databricks | Jobs and Lakeflow pipelines | E Orchestration and transformation | P1 | Cloud only | DBX-003, DBX-004 | Platform parity |
-| Azure Databricks | Compute | C Notebooks and distributed compute | P2 | Not built yet | DBX-005 | Platform parity |
+| Azure Databricks | Compute | C Notebooks and distributed compute | P2 | Cloud only | DBX-005 | Platform parity |
 | Azure Databricks | Asset bundles and deployment | F Source control and deployment | P1 | Cloud only | DBX-001 | Databricks and Snowflake parity |
 | Azure Databricks | Cost and DBU | G Monitoring, cost and optimization | P1 | Cloud only | DBX-006 | Optimization engine |
 | Snowflake | Sign-in, roles and warehouses | A Authentication and connectivity | P0 | Cloud only | SF-001, SF-002, PAR-003 | Platform parity |

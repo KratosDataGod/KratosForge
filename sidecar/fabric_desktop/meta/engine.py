@@ -850,7 +850,8 @@ class Engine:
                     if not todo:
                         raise NothingNew(f"no new files: all {plural(len(listed), 'file')} matching {pattern} are loaded")
                 self._files_read = (where, todo)  # a full rebuild has loaded every file too
-            read, names = self.store.read_files(where, pattern, todo)
+            guard = e.spec.get("load", {}).get("memory_guard", True) is not False
+            read, names = self.store.read_files(where, pattern, todo, before_read=self._files_fit if guard else None)
             if read is None:
                 raise CheckStop(f"no files match {pattern} in {where}/Files")
             df = read
@@ -867,6 +868,14 @@ class Engine:
         res.rows_read = df.height
         self._step(res, "read", t0, df.height, detail)
         return df
+
+    def _files_fit(self, paths: list[Path]) -> None:
+        """Stop before landing files are read when their Parquet files alone won't fit in free memory
+        (preflight.files_too_big); a CSV or JSON file's size in memory can't be told, so it isn't checked."""
+        est = preflight.parquet_estimate(paths)
+        why = preflight.files_too_big(est, self.available_memory()) if est is not None else ""
+        if why:
+            raise CheckStop(why)
 
     @staticmethod
     def _renamed(src: dict[str, Any], df: pl.DataFrame, detail: str) -> tuple[pl.DataFrame, str]:

@@ -1703,7 +1703,7 @@ def _json_of_variant_lists(statement: exp.Expression) -> None:
 _REGEXP_PARAMETERS = {exp.RegexpLike: "flag", exp.RegexpReplace: "modifiers", exp.RegexpExtract: "parameters",
                       exp.RegexpExtractAll: "parameters"}
 _QUANTIFIER = re.compile(r"\{\d+(,\d*)?\}")
-_NO_LOWER = re.compile(r"\{,\d+\}")
+_NO_LOWER = re.compile(r"\{,\d*\}")
 
 
 def _rewrite_regexp_patterns(statement: exp.Expression) -> None:
@@ -1824,7 +1824,7 @@ def _unsupported_regex(pattern: str) -> tuple[str, str] | None:
             return (("a quantifier right after another ('a**', 'a*+', 'a{2}{3}'), which RE2, the engine that runs it "
                      "here, can't read"), "Put the first one in a group, as (a*)*, or write one quantifier.")
         if c == "{" and (no_low := _NO_LOWER.match(pattern, i)):
-            return ((f"a repeat with no lower bound ('{no_low.group()}'), which POSIX doesn't define and RE2 reads as "
+            return ((f"a repeat with no lower bound ('{_shown_pattern(no_low.group(), 20)}'), which POSIX doesn't define and RE2 reads as "
                      "the characters themselves"), "Write the lower bound, as {0,3}, or \\{ for a brace.")
         if pattern.startswith(("(?=", "(?!", "(?<=", "(?<!"), i):
             return (("a lookahead or lookbehind ('(?=', '(?!', '(?<=', '(?<!'), which RE2, the engine that runs it here, "

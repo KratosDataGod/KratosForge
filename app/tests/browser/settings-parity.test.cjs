@@ -79,7 +79,7 @@ test("a Partial equivalence cell says why it stays Partial", { skip }, async () 
   const ev = page().locator(".parity-evidence");
   await ev.waitFor();
   const text = await ev.textContent();
-  assert.match(text, /Notebooks and Spark · Verified runtime equivalence.*Partial.*10 Spark SQL queries: 9 match in the 2026-11-03 re-run\./);
+  assert.match(text, /Notebooks and Spark · Verified runtime equivalence.*Partial.*10 Spark SQL queries compared, and 9 matched in the 2026-11-03 re-run\./);
   assert.match(text, /test_engine_compare\.py/);
   await shot("1c-parity-partial-equivalence.png");
   // Selecting it again closes the evidence.

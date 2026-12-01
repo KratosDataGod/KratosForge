@@ -3478,6 +3478,20 @@ table.bundle-files .num { text-align: right; white-space: nowrap; color: inherit
 .cx-warn { color: var(--danger); }
 .cx-problems, .cx-part-error { color: var(--danger); }
 .cx-empty pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--canvas); padding: 8px; border-radius: var(--r-sm); }
+/* Settings > Connections: Check (connections.js, Preview, PAR-003) */
+.cx-checks-note { margin: 4px 0 0; }
+.cx-check-list td { vertical-align: top; }
+.cx-check-list .cx-check-btn { text-align: right; }
+.cx-check-list .mono { overflow-wrap: anywhere; }
+.cx-status { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; align-items: center; padding: 10px 12px; margin-top: 12px; border-radius: var(--r-md); }
+.cx-status.pass { background: var(--ok-soft); }
+.cx-status.wrn { background: var(--warn-soft); }
+.cx-status.fail { background: var(--danger-soft); }
+.cx-check-kv { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 6px 14px; margin: 10px 0 0; font-size: 13px; }
+.cx-check-kv dt { color: var(--muted); }
+.cx-check-kv dd { margin: 0; overflow-wrap: anywhere; }
+.cx-result h3 { margin: 14px 0 6px; font-size: 13px; }
+.cx-prob { display: flex; flex-direction: column; gap: 2px; border: 1px solid var(--border); border-radius: var(--r-md); padding: 10px 12px; margin-top: 8px; background: var(--surface); }
 /* Settings > Environment (kf-environment.js, Preview, CP-010) */
 .kfe-page { display: flex; flex-direction: column; gap: 12px; }
 .kfe-title { margin: 0; }

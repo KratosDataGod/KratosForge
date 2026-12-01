@@ -2737,7 +2737,8 @@
         "Axe runs on every dialog and the baseline is empty (#1878, #1884, #1886, #1888, #1890); a 20-minute Narrator checklist for the Windows pass (EA-030, #1930) on main at de881016",
         "Screen readers: dialogs read their lead sentence, the command bar announces the chosen result, OneLake has a level 1 heading, and a page change moves focus to its heading (#1931, #1932, #1935, #1937); Narrator check on Windows still pending on main at c750da45",
         "Accessibility at 200% zoom and in a Windows contrast theme (#2286) on main at 2bf8ea1b",
-        "Accessibility audit of Profile > Skill trees at 200% and in a contrast theme (#3364); the audit checks every tab of every rail page (#3378) on main at 3b422564"
+        "Accessibility audit of Profile > Skill trees at 200% and in a contrast theme (#3364); the audit checks every tab of every rail page (#3378) on main at 3b422564",
+        "The accessibility audit opens every tab and sub-tab on every page (#3439); the Narrator checklist has one table per rail page with every tab (#3488, WR-511); the Windows Narrator pass itself is still open on main at ba0bcac7"
       ],
       "features": [
         "FEAT-SHL-07",
@@ -2804,7 +2805,9 @@
         1937,
         2286,
         3364,
-        3378
+        3378,
+        3439,
+        3488
       ],
       "issues": [
         880,
@@ -4697,7 +4700,8 @@
         "Line and branch tests for 40 sidecar modules, with 4 small engine fixes (#3198) on main at 42631cfc",
         "Mutation batches 476 to 500 and 522 (#3414, #3449); coverage for 5 modules to 99-100% and 27 app pages (#3407); UI guard paths on five more pages (#3415); odd agent records (#3426); four flaky tests fixed (#3444, #3452, #3454, #3455) on main at 26c78c04",
         "Mutation batches 475 and 526 to 538 (#3465, #3458); five fixes for odd agent records (#3434); test fixes for main (#3459, #3472, #3473) on main at c8511f1b",
-        "Mutation batches 501 to 519, 523, 524 and 539 to 550 (#3416, #3467, #3474); debugger, kernel and Variables tests on Python 3.13 in CI, advisory (#3466); soak test fixes (#3470, #3477) on main at e034465c"
+        "Mutation batches 501 to 519, 523, 524 and 539 to 550 (#3416, #3467, #3474); debugger, kernel and Variables tests on Python 3.13 in CI, advisory (#3466); soak test fixes (#3470, #3477) on main at e034465c",
+        "13 sidecar modules to 97-100% coverage, tests only (#3481); Snowflake filter test waits for the prefixed call (#3492); every strict xfail names the story or issue that will fix it (#3487, WR-612) on main at ba0bcac7"
       ],
       "features": [
         "FEAT-SHL-09",
@@ -5368,7 +5372,10 @@
         3472,
         3473,
         3474,
-        3477
+        3477,
+        3481,
+        3487,
+        3492
       ],
       "issues": [
         910,
@@ -6478,7 +6485,8 @@
         "VS Code: a cell over 1 MB says so before anything is sent, a dropped check is asked again, and the editor channel bounds a refused request's body (#2402, #2404, #2412, #2421) on main at 17e7ea06",
         "Every pairing and handshake failure names a next step; a cell setting changed in VS Code isn't overwritten (#2923) on main at 7be2906d",
         "A notebook changed in VS Code and here merges by cell (#3306, Preview); the extension's inputs from the app are fuzzed and checked (#3322) on main at 84a36dd6",
-        "The extension never sends a garbled kept token, cuts long app messages and names a broken table (#3365); an unknown cell status isn't ok and polls are paced (#3385) on main at 3b422564"
+        "The extension never sends a garbled kept token, cuts long app messages and names a broken table (#3365); an unknown cell status isn't ok and polls are paced (#3385) on main at 3b422564",
+        "The VS Code extension accepts only the cell statuses the app sends (#3413, WR-510) on main at ba0bcac7"
       ],
       "features": [
         "FEAT-EXT-01",
@@ -6543,7 +6551,8 @@
         3306,
         3322,
         3365,
-        3385
+        3385,
+        3413
       ],
       "mandatory": "none",
       "computed": {
@@ -6574,7 +6583,8 @@
         "Direct Lake fallback check from the command line (#3369, offline, Preview); Power BI-only roles preserved through extensions and Semantic View relationships reach TMDL (#3370) on main at 3b422564",
         "Role filters and members are withheld from the AI tools' Ossie export and preview (#3392) on main at f679a9ca",
         "A deployment record for each confirmed Ossie import (#3441, OSSIE-015b, engine only) on main at c8511f1b",
-        "Metric registry across models with conflict detection (#3442, OSSIE-008a, engine only) on main at e034465c"
+        "Metric registry across models with conflict detection (#3442, OSSIE-008a, engine only) on main at e034465c",
+        "Direct Lake card covers a failed check and one unreadable table, with tests (#3495, #3343 Preview-exit gaps) on main at ba0bcac7"
       ],
       "features": [
         "FEAT-META-19",
@@ -6633,7 +6643,8 @@
         3370,
         3392,
         3441,
-        3442
+        3442,
+        3495
       ],
       "mandatory": "none",
       "computed": {
@@ -7170,7 +7181,8 @@
         3430,
         3440,
         3468,
-        3469
+        3469,
+        3490
       ],
       "problem": "Each engine claimed its own capabilities, and nothing said how far each platform was really proven.",
       "capability": "A conformance check every engine adapter passes, one manifest per platform with support levels from evidence, SQL portability per statement, and comparing one query on two engines.",
@@ -7204,7 +7216,8 @@
         "Snowflake ARRAY or VARIANT columns whose names differ only in case show as JSON (#3219) on main at f679a9ca",
         "Nested Snowflake arrays kept as written (#3430); Snowflake numbers as text and text as numbers (#3429, WR-272); Lakeflow pipeline settings, datasets and flows checked in Databricks bundles on this PC (#3422, WR-322) on main at 26c78c04",
         "T-SQL integer sizes, text + NULL and built-ins refused by name (#3440, WR-276) on main at c8511f1b",
-        "Databricks SQL time_from_seconds no longer overflows (#3469, WR-323); UC Volumes on this PC tested for failed reads, refused downloads and failed or cut-short uploads (#3468) on main at e034465c"
+        "Databricks SQL time_from_seconds no longer overflows (#3469, WR-323); UC Volumes on this PC tested for failed reads, refused downloads and failed or cut-short uploads (#3468) on main at e034465c",
+        "Databricks bundles warn about unknown keys in clusters and dashboards on this PC (#3490) on main at ba0bcac7"
       ],
       "features": [
         "FEAT-EXT-05",
@@ -7448,7 +7461,8 @@
         "Policy and trust edge tests (#3363, WR-417; #3383, WR-419); damaged Git folder, Databricks bundle and app state files refused by name (#3379, #3380) on main at 3b422564",
         "A person's own settings never loosen an organization's policy (#3406, WR-421); mutation batch 520 for policy trust, audit chain, SQL policy and secret redaction (#3405, WR-420) on main at 42631cfc",
         "Fuzz of Delta logs, variable libraries, pipeline imports, App Studio and skins (#3450); Windows hardening rounds 7 and 8: quick shutdown, device names, held files and dropped OneLake uploads (#3443) on main at 26c78c04",
-        "Remediation progress re-checked row by row: EA-028 multi-file changes through one transaction helper (#1839, #1872), EA-030 Narrator checklist written (#1930) with the pass still to do on a Windows PC, EA-024 merged (#1596) but not yet checked on Windows, EA-009 still blocked on the maintainer (signing identity check, live harness run); EA-016 accepted by the product owner as a documented limitation (Polars and other native code finish before Cancel takes effect), 2026-11-29"
+        "Remediation progress re-checked row by row: EA-028 multi-file changes through one transaction helper (#1839, #1872), EA-030 Narrator checklist written (#1930) with the pass still to do on a Windows PC, EA-024 merged (#1596) but not yet checked on Windows, EA-009 still blocked on the maintainer (signing identity check, live harness run); EA-016 accepted by the product owner as a documented limitation (Polars and other native code finish before Cancel takes effect), 2026-11-29",
+        "Secret values shown masked in every view, with property tests (#3485, WR-422); logs and receipts mask remembered secrets in long lines and encoded forms (#3486, WR-424); EA-016 closed as a documented limitation and progress re-checked (#3484) on main at ba0bcac7"
       ],
       "features": [
         "FEAT-SHL-01"
@@ -7740,7 +7754,10 @@
         3405,
         3406,
         3443,
-        3450
+        3450,
+        3484,
+        3485,
+        3486
       ],
       "issues": [],
       "computed": {
@@ -7759,7 +7776,8 @@
       "effort": "M",
       "prs": [
         1657,
-        2245
+        2245,
+        3505
       ],
       "problem": "Learn records what a person has done, but there is no earned rank to show progress, and Profile has no picture.",
       "capability": "Earned ranks on the Profile page, themed on the Kratos Forge, wolves and Greek myth (no rank is \"Data God\"), each with a prompt people can use to generate a profile picture, and a profile picture people upload themselves.",
@@ -7769,7 +7787,8 @@
         "Thirteen ranks in three tiers (the Forge, the Pack, the Myth) earned from verified work on this PC, a Copy picture prompt per rank, and a profile picture kept as a 256 px PNG of at most 512 KB (#1657) on main at 9367abf7",
         "Implementation review docs/product/reviews/PB-125-1657.md (2026-11-02): criteria met; recommend Accept",
         "Implementation review docs/product/reviews/PB-125-1657.md: Accepted (Chris chose 'Accept all four as recommended' on the decision card, 2026-11-03, project message cmsg_018T4o2pQdpbLBNhHpgVNNGpUAPuMuwCvujJpe76xnHm5f)",
-        "Profile > Ranks shows tiers, rank shields, the next rank and the next step (#2245) on main at e034465c"
+        "Profile > Ranks shows tiers, rank shields, the next rank and the next step (#2245) on main at e034465c",
+        "Ranks page passes main's accessibility audit (#3505) on main at ba0bcac7"
       ],
       "features": [
         "FEAT-DEV-04"
@@ -8762,7 +8781,8 @@
         "Snowflake warehouse credits (#3390, SF-006, engine only, Preview) on main at f679a9ca",
         "One connection check result for Fabric, Databricks and Snowflake (#3423, PAR-003, engine only, Preview) on main at 26c78c04",
         "Snowflake tasks, streams and dynamic tables checked on this PC (#3418, SF-008, validation only, Preview) on main at c8511f1b",
-        "Parity cases run read-only on Snowflake and Databricks SQL warehouses (#3479, PAR-002, Preview, tested against fakes); Snowflake stages, file formats and COPY INTO checked on this PC (#3476, SF-009, Preview); Snowflake screens in Workspaces, Monitor and Optimize > Cost (#3471, Preview) on main at e034465c"
+        "Parity cases run read-only on Snowflake and Databricks SQL warehouses (#3479, PAR-002, Preview, tested against fakes); Snowflake stages, file formats and COPY INTO checked on this PC (#3476, SF-009, Preview); Snowflake screens in Workspaces, Monitor and Optimize > Cost (#3471, Preview) on main at e034465c",
+        "One registry answer for where an action can run (#3493, PAR-005, library only) on main at ba0bcac7"
       ],
       "features": [
         "FEAT-EXT-05"
@@ -8807,7 +8827,8 @@
         3423,
         3471,
         3476,
-        3479
+        3479,
+        3493
       ],
       "computed": {
         "benefit": 3.8,

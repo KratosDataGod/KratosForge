@@ -3,10 +3,16 @@
 The state of development at the end of the last product management cycle. It's replaced each
 cycle, and the history is in Git. The counts come from `python docs/product/tools/product_data.py summary`.
 
-**Product check of 2026-11-30 11:42 UTC, main e034465c.** Covers the PRs merged from #135 to #3479.
+**Product check of 2026-11-30 23:42 UTC, main ba0bcac7.** Covers the PRs merged from #135 to #3505.
 
 ## Summary
 
+- Evening check, 2026-11-30: 15 PRs merged after e034465c. 2 were product data or the weekly review, and the other 13
+  were linked. Secret values show masked in every view (#3485, WR-422), and logs and receipts mask remembered secrets in
+  long lines and encoded forms (#3486, WR-424). EA-016 closed as a documented limitation (#3484). The accessibility audit
+  now opens every tab and sub-tab (#3439), and the Narrator checklist has a table per rail page (#3488), so PB-063 waits
+  only on the Windows Narrator pass. PAR-005 gives one registry answer for where an action can run (#3493, library
+  only). FEAT-AUTH-01 now cites the continuous access evaluation code and tests (#2417). No item changed state.
 - Morning check, 2026-11-30: 18 PRs merged after c8511f1b. 1 was product data, and the other 17 were linked. Parity
   cases now run read-only on Snowflake and Databricks SQL warehouses (#3479, PAR-002), Snowflake stages and COPY INTO
   are checked on this PC (#3476, SF-009), and Snowflake shows in Workspaces, Monitor and Optimize > Cost (#3471), all in

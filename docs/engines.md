@@ -198,7 +198,7 @@ Rules 2026.11.24.
 | SFN-028 | Runs only in Snowflake | TRUNCATE TABLE IF EXISTS: DuckDB's TRUNCATE has no IF EXISTS. |
 | SFN-029 | Runs only in Snowflake | ALTER TABLE with more than one column, and ALTER TABLE ... SWAP WITH: DuckDB's ALTER TABLE changes one column at a time and has no SWAP. |
 | SFN-030 | Runs only in Snowflake | CREATE, ALTER or DROP after BEGIN in the same cell: Snowflake commits the open transaction first, and DuckDB doesn't. |
-| SFN-031 | Runs only in Snowflake | A regular expression written with a non-greedy quantifier ('*?', '+?', '??') or a backreference ('\1') in the pattern, which Snowflake doesn't support, or with a lookahead or lookbehind, which RE2 can't read. |
+| SFN-031 | Runs only in Snowflake | A regular expression written with a non-greedy quantifier ('*?', '+?', '??') or a backreference ('\1') in the pattern, which Snowflake doesn't support, or with what RE2 can't read or reads another way: a lookahead or lookbehind, an atomic group ('(?>'), a quantifier right after another ('a**'), '\Z', '\C', a word start or end ('\<', '\>'), a repeat with no lower bound ('{,3}'), or a collating element or equivalence class ('[[.x.]]', '[[=x=]]'). With DuckDB 1.x, also REGEXP_COUNT, REGEXP_INSTR, REGEXP_SUBSTR_ALL and REGEXP_SUBSTR with an occurrence, with a pattern that can match empty text at ^, $, \b or \B, whose empty matches DuckDB 1.x counts twice. See Regular expressions in Snowflake SQL. |
 | SFN-032 | Runs only in Snowflake | A UNION, INTERSECT or MINUS with text written in one SELECT and a number in another in the same column: Snowflake converts the text to a number (and stops on text that isn't one), and DuckDB makes the column text. |
 | SFN-033 | Runs only in Snowflake | Nanoseconds: text with a nonzero digit of a second past the sixth cast to a timestamp or time, DATEADD, TIMEADD or TIMESTAMPADD by NANOSECOND, a nanosecond part of TIMESTAMP_FROM_PARTS or TIME_FROM_PARTS, and TO_TIMESTAMP with scale 7 to 9, unless the nanoseconds are written as whole microseconds. Snowflake keeps nanoseconds; DuckDB keeps microseconds. |
 | SFN-035 | Runs only in Snowflake | TO_NUMBER, TO_DECIMAL, TO_NUMERIC and their TRY_ forms with a format: Snowflake's rules for reading text by a format aren't rewritten. |
@@ -213,6 +213,37 @@ Rules 2026.11.24.
 | SFN-076 | Runs only in Snowflake | RANDOM with a seed: Snowflake's series for a seed comes from its own generator (MT19937-64), which DuckDB doesn't reproduce. RANDOM() runs. |
 | SFN-085 | Runs only in Snowflake | $1 in ORDER BY, GROUP BY, HAVING or QUALIFY, where DuckDB reads a column position as the SELECT list's, not the FROM clause's (SFX-086). Also t.$1, the position of one named table's column, which DuckDB has no way to write. |
 | SFN-099 | Runs only in Snowflake | Any other Snowflake command sqlglot can't read as a statement. |
+
+### Regular expressions in Snowflake SQL
+
+Snowflake's regular expressions follow "most of the POSIX ERE (Extended Regular Expression) syntax", plus the Perl sequences `\d`, `\D`, `\s`, `\S`, `\w`, `\W`, `\b` and `\B` (Snowflake's [regular expression functions](https://docs.snowflake.com/en/sql-reference/functions-regexp) page, read 2026-11-30). On this PC DuckDB runs them with RE2. Each construct below is checked in `sidecar/tests/test_snowflake_regex_differences.py`. A pattern taken from a column isn't checked, so RE2 reads it as it is.
+
+| Construct | Snowflake (POSIX ERE) | RE2 | On this PC |
+| --- | --- | --- | --- |
+| Literals, `.`, `*`, `+`, `?`, `{n}`, `{n,}`, `{n,m}`, `\|`, `( )`, `^`, `$`, brackets with ranges and `^` | POSIX ERE | The same | Runs, with the same answer |
+| `\d \D \s \S \w \W \b \B` | Perl's, as Snowflake lists them | The same | Runs |
+| POSIX classes such as `[[:alpha:]]` and `[[:digit:]]` | POSIX | The same | Runs |
+| `.` and a line break, and the `m`, `s`, `i`, `c` parameters | `.` doesn't match `\n` unless `s`; `m` makes `^` and `$` match at each line | Read through `(?s)`, `(?m)` and `(?i)` (SFX-028) | Runs, with the same answer |
+| An empty pattern | Matches nothing, except in REGEXP_LIKE and its aliases, where it is `^$` | Matches at every position | Rewritten (SFX-028) |
+| Non-greedy `*?`, `+?`, `??` | Not supported | Supported | Refused by name (SFN-031) |
+| A backreference `\1` in the pattern | Not supported | Not supported | Refused by name (SFN-031) |
+| Lookahead and lookbehind `(?=`, `(?!`, `(?<=`, `(?<!` | Not stated | Not supported | Refused by name (SFN-031) |
+| An atomic group `(?>` | Not in POSIX | Not supported | Refused by name (SFN-031) |
+| A quantifier right after another (`a**`, `a*+`, `a{2}{3}`) | Not defined by POSIX | An error | Refused by name (SFN-031). Write `(a*)*` |
+| A repeat with no lower bound `{,3}` | Not defined by POSIX | The characters `{,3}` themselves | Refused by name (SFN-031). Write `{0,3}` |
+| Collating elements `[[.x.]]` and equivalence classes `[[=x=]]` | The character x | `[.x` and then a literal `]` | Refused by name (SFN-031). Write `[x]` |
+| `\<` and `\>` (word start and end) | Not in POSIX ERE (a GNU extension) | The characters `<` and `>` | Refused by name (SFN-031). Use `\b` |
+| `\Z` | Not listed | Not supported | Refused by name (SFN-031). Use `\z` |
+| `\C` | Not listed | Any one byte, which can split a character | Refused by name (SFN-031). Use `.` |
+| REGEXP_COUNT, REGEXP_INSTR, REGEXP_SUBSTR_ALL, and REGEXP_SUBSTR with an occurrence, with a pattern that can match empty text at `^`, `$`, `\b` or `\B` | Each empty match counts once: `REGEXP_COUNT('one two', '\\b')` is 4 | DuckDB 1.x counts some of them twice (6); DuckDB 2.0 counts them once | Refused by name with DuckDB 1.x (SFN-031), unless the pattern can only match at the start. Runs with DuckDB 2.0 |
+
+These can still differ, and aren't refused, because Snowflake's page doesn't say how it reads them:
+
+| Construct | POSIX ERE | RE2, on this PC |
+| --- | --- | --- |
+| Alternation, as in `REGEXP_SUBSTR('ab', 'a\|ab')` | The longest match at the leftmost place: `ab` | The first alternative that matches: `a` |
+| A backslash inside brackets, as in `[\d]` | A backslash or `d` | A digit |
+| Perl syntax Snowflake doesn't list: `(?i)`, `\A`, `\z`, `\x41`, `\p{L}`, `\Q...\E`, named groups `(?P<n>...)` | Not POSIX | Read as Perl reads them |
 
 ### Snowflake functions checked value by value
 
@@ -840,6 +871,28 @@ Databricks connection: yours by default, or everyone's, for the last 24 hours or
 
 Repair run and opening a failed task's notebook on this PC come later: repair starts compute, so it
 will confirm first and say which cluster.
+
+## Databricks job authoring (Preview)
+
+There is no screen for this yet: the engine can create, validate and start Databricks jobs, and a
+screen comes once its design is approved. Until then nothing in the app calls it. Tested against
+fakes of the Jobs API 2.2, not a live workspace.
+
+- **Validate and plan send nothing.** A job spec is checked on this PC against the fields this
+  version supports: `name`, `tasks` (each a `notebook_task`, `sql_task` or `python_wheel_task`, on a
+  job cluster from `job_clusters`, an `existing_cluster_id`, a serverless `environments` entry, or a
+  SQL warehouse), one of `schedule`, `trigger` or `continuous`, `max_concurrent_runs` and `tags`. Any
+  other field is refused by name, with what to do next. Plan shows the exact request create would send.
+- **Jobs are created paused.** A job is never created to start runs on its own. A `schedule`,
+  `trigger` or `continuous` block set to `UNPAUSED` is refused, and one with no `pause_status` is sent
+  as `PAUSED` (Databricks' own default is unpaused). Unpause the job in Databricks when it's ready.
+- **Each create and each start needs its own confirm.** You confirm in the app for that action and
+  that workspace, within the last two minutes, and a confirm is used once. A profile's execution
+  policy can't stand in for it. Creating a job doesn't run it, and every run bills DBUs.
+- **Never sent twice.** If Databricks doesn't answer, or answers with a server error, the job may
+  have been created or the run may have started, so the request isn't sent again. Check the Jobs
+  list, or the job's runs in Monitor, before you try again. Every start carries an idempotency
+  token: starting again with the same token can't start a second run.
 
 ## Databricks workspace sync (Preview)
 

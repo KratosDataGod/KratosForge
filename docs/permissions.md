@@ -201,6 +201,8 @@ Each connected tool gets some of these categories, in alphabetical order:
 
 Policy keys `integrations`, `integrations_http`, `integrations_editors`, `integrations_max_permissions` and `integrations_extensions` ([azure-setup.md](azure-setup.md#4-push-settings-to-everyone)) turn integrations off, cap the categories or limit which extensions can be turned on. Extensions add capabilities in these same categories; they add no new ones. The threat model is in [ai-integration-security.md](product/ai-integration-security.md).
 
+A paired phone (the mobile companion, a developer preview that is off by default; see [mobile-companion-decisions.md](product/mobile-companion-decisions.md)) is a connected client of its own kind, listed on its own page rather than under Integrations. It can only ever have `READ_METADATA` and `RUN_SAVED_ITEMS` (start, cancel and retry items the person marked Allow from phone on the PC; it never sends code), can only call capabilities made for phones, and only over the companion channel. No AI tool can be given `RUN_SAVED_ITEMS`. While `integrations_max_permissions` is set, phones can't use `RUN_SAVED_ITEMS`, and `integrations: false` turns phones off too.
+
 A paired VS Code window ([Run cells from VS Code](vscode.md#run-cells-from-vs-code)) runs cells as you, with your sign-in, in notebooks inside the folder it paired from. The OneLake write question it gets is a guard rail, not a control; `integrations_editors: false` is the control, and it ends every pairing at the next call.
 
 ## Keeping this page right

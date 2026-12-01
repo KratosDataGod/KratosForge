@@ -5,7 +5,8 @@ whatever happened to it: refused, waiting for approval, denied, failed or done. 
 adds a second line before it runs. Each line holds
 
     at, seconds         when the call arrived (UTC) and how long it took, approval wait included
-    channel             mcp-stdio, mcp-http or api
+    channel             mcp-stdio, mcp-http or api; for a paired phone companion-lan or
+                        companion-relay (client_id is then the phone)
     client_id, client   the tool, as added in Settings > Integrations
     capability, permission
     decision            allowed, approved (by the person), denied (permissions or policy),

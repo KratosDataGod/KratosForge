@@ -2213,6 +2213,15 @@ button.git-name { padding: 0; border: 0; background: none; font: inherit; color:
 .vscode-setup-text { max-height: 180px; overflow: auto; white-space: pre-wrap; font-size: 12px; }
 .integ-scroll { max-height: min(70vh, 640px); overflow: auto; }
 .integrations > .card { margin-top: 16px; }
+/* Settings > Mobile companion (companion.js) */
+.companion > .card { margin-top: 16px; }
+.companion .list td .tool.small { min-height: 22px; }
+.companion-pair { gap: 18px; align-items: center; flex-wrap: wrap; }
+.companion-pair svg { flex-shrink: 0; border: 1px solid var(--border); border-radius: var(--r-md); }
+.companion-code { font-size: 26px; font-weight: 600; letter-spacing: 3px; margin: 0 0 12px; }
+fieldset.plain { border: 0; padding: 0; margin: 0; }
+fieldset.plain legend { padding: 0; }
+.radio-row { display: block; margin: 4px 0; }
 .choice-row b .pill-s { margin-left: 6px; vertical-align: 1px; }
 .integrations .list td .tool.small { min-height: 22px; }
 .integ-scroll .snippet code { white-space: pre-wrap; word-break: break-all; }

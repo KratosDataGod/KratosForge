@@ -284,9 +284,10 @@ USER_KEYS += ("ui_skin", "ui_color_mode")
 CHOICES.update({"editor_word_wrap": ("off", "notebooks", "sql", "both"), "editor_keys": ("default", "vim")})
 EDITOR_FONT_SIZES = (10, 24)  # in px; 0 is each editor's own size
 EDITOR_KEY_OVERRIDES_MAX = 100
-_EDITOR_KEY = re.compile(r"^(?:(?:Mod|Ctrl|Alt|Shift|Meta)-)*[A-Za-z0-9\[\]\\;',./`=\-]$|"
-                         r"^(?:(?:Mod|Ctrl|Alt|Shift|Meta)-)*(?:F\d{1,2}|Enter|Space|Backspace|Delete|Home|End|PageUp|"
-                         r"PageDown|ArrowUp|ArrowDown|ArrowLeft|ArrowRight|Insert)$")
+# One key, or two one after the other with a space between, as a notebook's command mode has (D D).
+_EDITOR_STROKE = (r"(?:(?:Mod|Ctrl|Alt|Shift|Meta)-)*(?:[A-Za-z0-9\[\]\\;',./`=\-]|F\d{1,2}|Enter|Space|Backspace|Delete|"
+                  r"Home|End|PageUp|PageDown|ArrowUp|ArrowDown|ArrowLeft|ArrowRight|Insert)")
+_EDITOR_KEY = re.compile(rf"^{_EDITOR_STROKE}(?: {_EDITOR_STROKE})?$")
 _EDITOR_COMMAND = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
 DEFAULTS.update({"editor_word_wrap": "off", "editor_font_size": 0, "editor_keys": "default", "editor_key_overrides": {}})
 TYPES.update({"editor_word_wrap": str, "editor_font_size": int, "editor_keys": str, "editor_key_overrides": dict})
@@ -327,16 +328,15 @@ APPSTUDIO_KEYS = ("appstudio_models", "appstudio_providers", "appstudio_hosts", 
 POLICY_KEYS = (*DEFAULTS, *INTEGRATION_KEYS, *APPSTUDIO_KEYS, *SHELL_KEYS)
 # Settings that widen what KratosForge trusts or where it sends or fetches things: sign-in hosts, a
 # package source, the sign-in app, the organization sign-in goes to, a telemetry or help-desk address,
-# hosts App Studio and integrations may call. Only a source the person using the PC couldn't change may
-# set them (Chris, 2026-11-10): from a policy file or Group Policy key they could change, or the last good
-# copy in their own profile, they are ignored and reported; that source's restrictions still apply, with a
-# warning.
+# and the Platform workspaces whose functions run as the person (platform). Only a source the person
+# using the PC couldn't change may set them (Chris, 2026-11-10): from a policy file or Group Policy key
+# they could change, or the last good copy in their own profile, they are ignored and reported; that
+# source's restrictions still apply, with a warning.
 # audit_retention_days and receipt_retention_days: 0 keeps them, otherwise at least this many days.
 RETENTION_MIN_DAYS = 30
 LOOSENING = ("fabric_view_sign_in_hosts", "dbconnect_index_url", "snowpark_index_url", "notebook_package_folder",
-             "client_id",
-             "telemetry_connection_string", "appstudio_hosts", "integrations_http", "support_url",
-             "audit_retention_days", "receipt_retention_days", "sign_in_tenant")
+             "client_id", "telemetry_connection_string", "support_url", "audit_retention_days",
+             "receipt_retention_days", "sign_in_tenant", "platform")
 # No real tenant has the nil GUID, so allowed_tenants of just this lets no account sign in.
 NO_TENANT = "00000000-0000-0000-0000-000000000000"
 # The restrictions among DEFAULTS, and the value each takes when the policy file or that key can't
@@ -361,13 +361,13 @@ RESTRICTED: dict[str, Any] = {"allow_fabric_runs": False, "allowed_tenants": [NO
 #   "neutral"    policy only, but neither widens trust nor takes anything away; the reason is given
 SHELL_LOOSENING = ("engine_download_url", "engine_folder")  # where the engine's code comes from
 POLICY_NEUTRAL: dict[str, str] = {
-    "platform": "where the platform catalog is; the person can choose their own in Settings > Platform",
     "local_retention_days": "how long local copies of tables are kept; they can be fetched again, and the person can delete them",
     "incident_sla": "targets an incident is measured against; changes no access",
 }
 POLICY_RESTRICTS = (*RESTRICTED, "auto_update", "register_link_scheme", "integrations",
-                    "integrations_max_permissions", "integrations_extensions", "integrations_editors",
-                    "receipt_redactions", "appstudio_models", "appstudio_providers", "appstudio_sample_rows")
+                    "integrations_max_permissions", "integrations_http", "integrations_extensions",
+                    "integrations_editors", "receipt_redactions", "appstudio_models", "appstudio_providers",
+                    "appstudio_hosts", "appstudio_sample_rows")
 
 
 def policy_effect(key: str) -> str:
@@ -1036,7 +1036,7 @@ def _editor_keys_problem(value: Any) -> str | None:
     for command, key in value.items():
         if not isinstance(command, str) or not _EDITOR_COMMAND.fullmatch(command):
             return f"has a command name that isn't one: {str(command)[:40]!r}"
-        if not isinstance(key, str) or not _EDITOR_KEY.fullmatch(key):
+        if not isinstance(key, str) or len(key) > 64 or not _EDITOR_KEY.fullmatch(key):  # 64: no repeated-modifier walls
             return f"has a key for {command} that isn't one, such as Mod-Shift-f: {str(key)[:40]!r}"
     return None
 

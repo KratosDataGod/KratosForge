@@ -1703,6 +1703,7 @@ def _json_of_variant_lists(statement: exp.Expression) -> None:
 _REGEXP_PARAMETERS = {exp.RegexpLike: "flag", exp.RegexpReplace: "modifiers", exp.RegexpExtract: "parameters",
                       exp.RegexpExtractAll: "parameters"}
 _QUANTIFIER = re.compile(r"\{\d+(,\d*)?\}")
+_NO_LOWER = re.compile(r"\{,\d+\}")
 
 
 def _rewrite_regexp_patterns(statement: exp.Expression) -> None:
@@ -1725,7 +1726,14 @@ def _rewrite_regexp_patterns(statement: exp.Expression) -> None:
                 what, step = found
                 raise _Untranslatable(_refuse(
                     "SFN-031", "This regular expression",
-                    f"The pattern '{pattern.name}' uses {what}, so nothing ran. {step}",
+                    f"The pattern '{_shown_pattern(pattern.name)}' uses {what}, so nothing ran. {step}",
+                    f"{_DOCS}/functions-regexp"))
+            if _counts_empty_matches_twice(node, pattern.name):
+                raise _Untranslatable(_refuse(
+                    "SFN-031", "This regular expression",
+                    f"The pattern '{_shown_pattern(pattern.name)}' can match empty text at an anchor or word boundary "
+                    "(^, $, \\b, \\B), and this PC's DuckDB counts some of those empty matches twice, so nothing "
+                    "ran. Use a pattern that always matches a character, or run it in Snowflake.",
                     f"{_DOCS}/functions-regexp"))
         key = _REGEXP_PARAMETERS.get(type(node))
         if key is None:
@@ -1743,6 +1751,28 @@ def _rewrite_regexp_patterns(statement: exp.Expression) -> None:
 _REWRITE = "Rewrite the pattern without it."
 
 
+def _counts_empty_matches_twice(node: exp.Expression | exp.Func, pattern: str) -> bool:
+    """DuckDB 1.x's REGEXP_EXTRACT_ALL takes an empty match found after where it started looking twice, so
+    REGEXP_COUNT('one two', '\\b') was 6 here, not 4, and REGEXP_INSTR and REGEXP_SUBSTR_ALL went wrong the same
+    way (DuckDB 2.0 gives 4). Those, and REGEXP_SUBSTR with an occurrence, read every match through it. A
+    pattern that can only match at the start (^, no m) has one match at most, so it is left alone."""
+    from .duckdb_rows import duckdb_major
+    from .spark_strings import _at_start_only, _empty_matches
+    every = isinstance(node, (exp.RegexpCount, exp.RegexpExtractAll, exp.RegexpInstr)) or (
+        isinstance(node, exp.RegexpExtract) and node.args.get("occurrence") is not None)
+    if not every or duckdb_major() >= 2:
+        return False
+    can, _only, anchors = _empty_matches(pattern)
+    params = node.args.get("parameters")
+    multi_line = isinstance(params, exp.Literal) and "m" in params.name
+    return can and anchors and (multi_line or not _at_start_only(pattern))
+
+
+def _shown_pattern(pattern: str, most: int = 80) -> str:
+    """A pattern as a refusal shows it: a long one is cut, so its message (and a log line) stays short."""
+    return pattern if len(pattern) <= most else pattern[:most] + f"... ({len(pattern):,} characters)"
+
+
 def _unsupported_regex(pattern: str) -> tuple[str, str] | None:
     """What in ``pattern`` neither Snowflake nor RE2 reads, named for the user, with the step to take, or None."""
     i, n, in_class, class_start, quantified = 0, len(pattern), False, 0, False
@@ -1754,6 +1784,15 @@ def _unsupported_regex(pattern: str) -> tuple[str, str] | None:
             if d and d in "123456789" and not in_class:
                 return ((f"a backreference ('\\{d}'), which Snowflake's regular expressions don't support "
                         "(a replacement can use one)"), _REWRITE)
+            if d and d in "<>" and not in_class:
+                return ((f"a word start or end ('\\{d}'), which RE2, the engine that runs it here, reads as the "
+                         f"character {d}"), "Use \\b for a word boundary, or write the character without the backslash.")
+            if d in ("Z", "C") and not in_class:
+                if d == "Z":
+                    return (("'\\Z' (the end, or just before a final line break), which RE2, the engine that runs "
+                             "it here, can't read"), "Use \\z for the very end.")
+                return (("'\\C', which RE2, the engine that runs it here, reads as any one byte, so it can match "
+                         "half of a character"), "Use . for one character.")
             i, quantified = i + 2, False
             continue
         if in_class:
@@ -1762,7 +1801,8 @@ def _unsupported_regex(pattern: str) -> tuple[str, str] | None:
                 if end > 0 and pattern[i + 1] != ":":
                     # POSIX reads [[.x.]] and [[=x=]] as x; RE2 has neither and reads [.x then a literal ],
                     # so the query would run with another answer
-                    return ((f"a collating element or equivalence class ('{pattern[i:end + 2]}'), which RE2, "
+                    shown = pattern[i:end + 2] if end + 2 - i <= 20 else pattern[i:i + 2] + " ... " + pattern[end:end + 2]
+                    return ((f"a collating element or equivalence class ('{shown}'), which RE2, "
                              "the engine that runs it here, reads as other characters"),
                             "Write the character itself in the brackets, as [x] for [[.x.]] or [[=x=]].")
                 if end > 0:
@@ -1778,6 +1818,14 @@ def _unsupported_regex(pattern: str) -> tuple[str, str] | None:
             i += 2 if pattern.startswith("^", i + 1) else 1
             class_start = i  # a ] right here is a character of the class
             continue
+        if pattern.startswith("(?>", i):
+            return ("an atomic group ('(?>'), which RE2, the engine that runs it here, can't read", _REWRITE)
+        if c in "*+" and quantified or (c == "{" and quantified and _QUANTIFIER.match(pattern, i)):
+            return (("a quantifier right after another ('a**', 'a*+', 'a{2}{3}'), which RE2, the engine that runs it "
+                     "here, can't read"), "Put the first one in a group, as (a*)*, or write one quantifier.")
+        if c == "{" and (no_low := _NO_LOWER.match(pattern, i)):
+            return ((f"a repeat with no lower bound ('{no_low.group()}'), which POSIX doesn't define and RE2 reads as "
+                     "the characters themselves"), "Write the lower bound, as {0,3}, or \\{ for a brace.")
         if pattern.startswith(("(?=", "(?!", "(?<=", "(?<!"), i):
             return (("a lookahead or lookbehind ('(?=', '(?!', '(?<=', '(?<!'), which RE2, the engine that runs it here, "
                     "can't read"), _REWRITE)
@@ -3722,8 +3770,13 @@ CATALOG = (
     ("SFN-030", "Runs only in Snowflake", ("CREATE, ALTER or DROP after BEGIN in the same cell: Snowflake commits "
                 "the open transaction first, and DuckDB doesn't.")),
     ("SFN-031", "Runs only in Snowflake", ("A regular expression written with a non-greedy quantifier ('*?', '+?', "
-                "'??') or a backreference ('\\1') in the pattern, which Snowflake doesn't support, or with a "
-                "lookahead or lookbehind, which RE2 can't read.")),
+                "'??') or a backreference ('\\1') in the pattern, which Snowflake doesn't support, or with what RE2 "
+                "can't read or reads another way: a lookahead or lookbehind, an atomic group ('(?>'), a quantifier "
+                "right after another ('a**'), '\\Z', '\\C', a word start or end ('\\<', '\\>'), a repeat with no "
+                "lower bound ('{,3}'), or a collating element or equivalence class ('[[.x.]]', '[[=x=]]'). With DuckDB 1.x, "
+                "also REGEXP_COUNT, REGEXP_INSTR, REGEXP_SUBSTR_ALL and REGEXP_SUBSTR with an occurrence, with a "
+                "pattern that can match empty text at ^, $, \\b or \\B, whose empty matches DuckDB 1.x counts "
+                "twice. See Regular expressions in Snowflake SQL.")),
     ("SFN-032", "Runs only in Snowflake", ("A UNION, INTERSECT or MINUS with text written in one SELECT and a number "
                 "in another in the same column: Snowflake converts the text to a number (and stops on text that isn't "
                 "one), and DuckDB makes the column text.")),

@@ -12,6 +12,7 @@ import pytest
 
 from fabric_desktop import schedule_service as ss
 from test_schedule_locks_and_lists import lock_file, svc  # noqa: F401 - svc is a fixture
+from tests.module_time import own_time
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="os.kill(pid, 0) is the POSIX check; Windows asks OpenProcess")
@@ -32,7 +33,7 @@ def test_a_takeover_guard_exactly_a_minute_old_is_still_someone_deciding(svc, mo
     guard = path.with_name(path.name + ".takeover")
     guard.write_text("")
     at = guard.stat().st_mtime
-    monkeypatch.setattr(ss.time, "time", lambda: at + 60)
+    monkeypatch.setattr(own_time(monkeypatch, ss), "time", lambda: at + 60)
     assert svc._take_over(svc.sid, path) == (False, False)
     assert path.exists() and guard.exists()
 
@@ -40,7 +41,7 @@ def test_a_takeover_guard_exactly_a_minute_old_is_still_someone_deciding(svc, mo
 def test_a_live_runs_lock_exactly_stale_lock_seconds_old_is_kept(svc, monkeypatch):  # noqa: F811
     path = lock_file(svc, svc.sid, {"pid": os.getpid(), "process": ss.process_identity(os.getpid())})
     at = path.stat().st_mtime
-    monkeypatch.setattr(ss.time, "time", lambda: at + ss.STALE_LOCK_SECONDS)
+    monkeypatch.setattr(own_time(monkeypatch, ss), "time", lambda: at + ss.STALE_LOCK_SECONDS)
     assert svc._take_over(svc.sid, path) == (False, False) and path.exists()
 
 

@@ -17,6 +17,7 @@ from fabric_desktop.integrations.http_server import Guard, build_app
 from fabric_desktop.integrations.store import IntegrationStore
 
 from test_integrations_http import IN_PROCESS, PORT, auth, http_client, registry, this_account
+from tests.module_time import own_time
 
 BASE = f"http://127.0.0.1:{PORT}"
 
@@ -107,7 +108,7 @@ def test_a_websocket_is_not_served(store):
 
 def test_a_flood_of_refusals_writes_one_line_then_counts_the_rest(store, monkeypatch):
     now = [1000.0]
-    monkeypatch.setattr(http_server.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(own_time(monkeypatch, http_server), "monotonic", lambda: now[0])
     audit = Audit()
     guard = Guard(Reached(), store, PORT, registry=type("R", (), {"audit": audit})(), same_user=this_account)
     with TestClient(guard, base_url=BASE, client=IN_PROCESS) as c:

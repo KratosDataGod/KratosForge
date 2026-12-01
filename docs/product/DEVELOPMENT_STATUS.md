@@ -3,10 +3,33 @@
 The state of development at the end of the last product management cycle. It's replaced each
 cycle, and the history is in Git. The counts come from `python docs/product/tools/product_data.py summary`.
 
-**Product check of 2026-11-28 11:42 UTC, main be5ef815.** Covers the PRs merged from #135 to #3399.
+**Product check of 2026-11-30 11:42 UTC, main e034465c.** Covers the PRs merged from #135 to #3479.
 
 ## Summary
 
+- Morning check, 2026-11-30: 18 PRs merged after c8511f1b. 1 was product data, and the other 17 were linked. Parity
+  cases now run read-only on Snowflake and Databricks SQL warehouses (#3479, PAR-002), Snowflake stages and COPY INTO
+  are checked on this PC (#3476, SF-009), and Snowflake shows in Workspaces, Monitor and Optimize > Cost (#3471), all in
+  Preview under PB-140. Sign-in handles continuous access evaluation behind Preview (#2417). Profile > Ranks shows
+  tiers, shields and the next step (#2245), and the Best practices card can be shared with a team (#3475, Preview).
+  Notebook code cells underline undefined names (#3463), and Markdown cells take pasted images (#3462). The OSSIE metric
+  registry engine slice merged (#3442). No item changed state.
+- Evening check, 2026-11-29: 23 PRs merged after 26c78c04. 1 was product data, and the other 22 were linked. Guest
+  accounts can sign in to the organization that invited them (#2419, Preview), and sign_in_tenant is in LOOSENING, so
+  the limit recorded when PB-061 was accepted is now met. Notebooks gained a Format button on each code cell and
+  %%tsql formatting (#2578, FEAT-NB-20), and N23 and N49 had their Preview-exit work (#3457). MERGE works on
+  deletion-vector and column-mapped tables (PB-015). Snowflake tasks, streams and dynamic tables can be checked on this
+  PC (SF-008, Preview, PB-140). No item changed state.
+- Morning check, 2026-11-29: 31 PRs merged after 42631cfc. 2 were product data (#3403) and the first mobile companion
+  story (MC-001), and the other 29 were linked. New PB-141 (In progress, P3) and FEAT-EXT-07 record the mobile companion PoC,
+  which Chris approved by card on 2026-11-28 at $0, with MC-001 (#3408) as its first story. Home has one status strip and Getting
+  started folds away once you have a notebook (PB-102). Notebook cells gained multiple cursors and Scroll output
+  (PB-103). Windows hardening rounds 7 and 8 and a wider fuzz landed (PB-124). The KratosForge Environment gained its
+  export configuration engine (PB-139), and Academy gained the Readiness dashboard (PB-128). No item changed state.
+- Evening check, 2026-11-28: 11 PRs merged after be5ef815. 1 was a docs check of editor parity, and the other 10 were
+  linked. The debugger change reverted on 11-27 is back with its fix (#3412, PB-103). A person's own settings can never
+  loosen an organization's policy (WR-421, PB-124). Excellence findings show change templates as proposals, and trends
+  across snapshots are in the engine (PB-138). Skill trees zoom, pan and fit (PB-134). No item changed state.
 - Morning check, 2026-11-28: 3 PRs merged after f679a9ca, all linked. The KratosForge Environment's Adopt step links
   the Prod Platform database, and the CP-012 live-run runbook and the CP-015 inventory engine landed (PB-139). A model's
   last best-practice check now appears in Optimize > Opportunities (PB-115). No item changed state.
@@ -360,9 +383,9 @@ cycle, and the history is in Git. The counts come from `python docs/product/tool
     Databricks calls (#1191).
 - PB-027 and PB-096 moved to In review. PB-061 is In progress: the keys FD-105 lists are still to
   decide. PB-015 stays In progress for its live Prove run.
-- Inventory: 143 features. 121 are Implemented, 13 Partially Implemented, 3 Implemented but Not Exposed, 2 Missing and 4 Planned.
-  3 are Verified, 129 Partially Verified and 11 Unverified. Fabric sign-in, listing and Spark SQL now have one recorded live run.
-- Backlog: 128 items (7 P0, 33 P1, 60 P2, 28 P3). 13 are Proposed, 34 In progress, 2 In review and 79 Accepted.
+- Inventory: 144 features. 122 are Implemented, 12 Partially Implemented, 4 Implemented but Not Exposed, 2 Missing and 4 Planned.
+  3 are Verified, 129 Partially Verified and 12 Unverified. Fabric sign-in, listing and Spark SQL now have one recorded live run.
+- Backlog: 129 items (7 P0, 33 P1, 60 P2, 29 P3). 13 are Proposed, 35 In progress, 2 In review and 79 Accepted.
 - PB-125 (Learn ranks and profile pictures) and PB-126 (Learn curriculum content batches) are new and Proposed, from the
   product owner's ask of 2026-11-02; they build once the rank ladder is approved.
 - PB-124 (new, In progress, P0 like PB-101): the enterprise audit's EA remediation backlog (docs/audits/), tracked as its own item.

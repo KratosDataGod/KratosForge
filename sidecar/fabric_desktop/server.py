@@ -66,7 +66,7 @@ METHODS = {"environment", "readiness_check", "readiness_write_test", "sign_in", 
            "meta_table_history", "meta_restore", "cost_report", "set_cost_settings", "capacity_health",
            "usage_preview", "usage_import", "usage_import_delete",
            "risk_check", "meta_risk_gate", "risk_settings", "set_risk_settings", "risk_acknowledge",
-           "model_bpa_status", "model_bpa_risk", "model_bpa_check", "model_bpa_share",
+           "model_bpa_status", "model_bpa_risk", "model_bpa_check", "model_bpa_share", "model_bpa_share_preview",
            "create_shortcut", "delete_shortcut", "shortcut_connections",
            "shortcut_center", "shortcut_export", "shortcut_check", "shortcut_readers", "shortcut_access", "shortcut_rules",
            "shortcut_save_rules", "shortcut_preflight", "shortcut_changes", "shortcut_repoint", "shortcut_undo",
@@ -135,6 +135,11 @@ METHODS |= CONTROL_PLANE_METHODS
 from .optimize_service import METHODS as OPTIMIZE_METHODS  # noqa: E402
 
 METHODS |= OPTIMIZE_METHODS
+
+# Switch organization: a guest signing in to the company that invited them (organizations_service.py).
+from .organizations_service import METHODS as ORGANIZATION_METHODS  # noqa: E402
+
+METHODS |= ORGANIZATION_METHODS
 
 # The optimization engine's assessment (opportunities_service.py, engine only).
 from .opportunities_service import METHODS as OPPORTUNITY_METHODS  # noqa: E402
@@ -520,7 +525,7 @@ def _log_file() -> IO[str]:
 
 class _SafeFormatter(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
-        return secret_redaction.redact(secrets(super().format(record)))
+        return secrets(secret_redaction.redact_all(super().format(record)))
 
 
 # The engine's stderr, which the shell keeps in sidecar.log (secret_redaction.RedactedStream).

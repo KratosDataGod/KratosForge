@@ -108,7 +108,7 @@ test("outputs that couldn't be read say so; leaving the notebook while they're r
   await giveOutputs();
   printPage = () => { throw new Error("The export page couldn't be made"); };
   await page().evaluate(() => openNotebookPresent());
-  await page().waitForFunction(() => /^Could not show the notebook's outputs/.test(document.getElementById("toast").textContent));
+  await page().waitForFunction(() => /^Couldn't show the notebook's outputs/.test(document.getElementById("toast").textContent));
   assert.strictEqual(await present().count(), 0);
   await page().evaluate(() => toastClose());
 

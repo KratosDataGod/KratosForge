@@ -142,7 +142,10 @@ _TIME_TO = {
 
 def _time_from(name: str, value: exp.Expression) -> exp.Expression:
     scale = _TIME_FROM[name]
-    micros = "CAST(trunc(_a * 1000000) AS BIGINT)" if scale == 1_000_000 else f"CAST(_a AS BIGINT) * {scale}"
+    # The scale is a BIGINT, so a whole-number INTEGER count is multiplied as BIGINT, not INT32 (which
+    # overflows from 2,148 seconds); a DECIMAL count stays exact and is truncated, as before.
+    micros = ("CAST(trunc(_a * CAST(1000000 AS BIGINT)) AS BIGINT)" if scale == 1_000_000
+              else f"CAST(_a AS BIGINT) * {scale}")
     limit = _DAY_MICROS // scale
     return _template(f"CASE WHEN _a IS NULL THEN NULL WHEN _a >= 0 AND _a < {limit} "
                      f"THEN TIME '00:00:00' + to_microseconds({micros}) "
@@ -326,7 +329,7 @@ _TRY_MAKE = ("try_make_timestamp", "try_make_timestamp_ntz", "try_make_timestamp
 # INT, as Databricks' are) fails and TRY gives NULL
 _INTERVAL_PARTS = ("to_years(CAST(_a AS INTEGER))", "to_months(CAST(_b AS INTEGER))", "to_days(CAST(_c * 7 AS INTEGER))",
                    "to_days(CAST(_d AS INTEGER))", "to_hours(CAST(_e AS BIGINT))", "to_minutes(CAST(_f AS BIGINT))",
-                   "to_microseconds(CAST(round(_g * 1000000) AS BIGINT))")
+                   "to_microseconds(CAST(round(_g * CAST(1000000 AS BIGINT)) AS BIGINT))")
 
 
 def _try_make_interval(args: list[exp.Expression]) -> exp.Expression:

@@ -1563,7 +1563,7 @@ test("Optimize is a rail page in Fabric's old slot, and the rail stays within it
   assert.ok(!rails.includes("Fabric"), "Fabric is a Workspaces tab, not a rail page");
   assert.ok(rails.length <= 8, rails.join(", "));
   const app = fs.readFileSync(path.join(ui, "app.js"), "utf8");
-  assert.match(app, /also: \["workspace", "lakehouse", "query", "fabric", "databricks_sync", "databricks_volumes", "powerbi", "embedstudio"\]/);  // Databricks (sync, volumes) and Power BI are Workspaces tabs too
+  assert.match(app, /also: \["workspace", "lakehouse", "query", "fabric", "databricks_sync", "databricks_volumes", "snowflake_objects", "powerbi", "embedstudio"\]/);  // Databricks (sync, volumes), Snowflake and Power BI are Workspaces tabs too
   assert.match(app, /label: "Fabric portal"/);  // still found with Ctrl+K
   const opt = fs.readFileSync(path.join(ui, "optimize.js"), "utf8");
   assert.match(opt, /id: "optimize", preview: true/);
@@ -5193,7 +5193,10 @@ test("Python cells get hover, signature help, syntax errors and completion docs"
   const intel = fs.readFileSync(path.join(ui, "nbintel.js"), "utf8");
   assert.match(intel, /rpc\("kernel_inspect", \{ code: line\.text, cursor: pos - line\.from, notebook: state\.notebook\?\.name \}\)/);
   assert.match(intel, /rpc\("kernel_inspect", \{ code, call: true, notebook: state\.notebook\?\.name \}\)/);
-  assert.match(intel, /rpc\("notebook_syntax", \{ source \}\)/);
+  assert.match(intel, /rpc\("notebook_syntax", ctx \? \{ source, cells: ctx\.cells, cell: ctx\.cell, settings \} : \{ source \}\)/);
+  // Lint (nblint.py) is amber or blue, never red; nothing is checked while Present covers the notebook.
+  assert.match(intel, /const severity = p\.severity === "warning" \|\| p\.severity === "info" \? p\.severity : "error";/);
+  assert.match(intel, /if \(nbPresent\.root \|\| nbPresent\.opening\) return intelLastLint\.get\(view\) \|\| \[\];/);
   assert.match(intel, /function intelLive\(\) \{\n\s+return state\.notebook && !nbWhere\(state\.notebook\)\.fabric;/);
   const html = fs.readFileSync(path.join(ui, "index.html"), "utf8");
   assert.ok(html.indexOf('src="nbintel.js"') > html.indexOf('src="notebook.js"'));
@@ -5539,7 +5542,9 @@ test("Format code (nbformat.js): the engine call, its hooks in notebook.js and t
   assert.match(src, /rpc\("notebook_format", \{ sources: sent \}\)/);
   assert.match(src, /c\.source === sent\[i\]/, "a cell typed in while formatting keeps what was typed");
   assert.match(nb, /\{ id: "format", key: "Shift-Alt-f", run: \(\) => \{ formatCells\(\[cell\]\); return true; \} \}/);
-  assert.match(nb, /btn\("Format notebook", "code", formatNotebook/);
+  // Format notebook on the Home tab and the Edit tab; a Format button on every code cell.
+  assert.strictEqual(nb.match(/btn\("Format notebook", "code", formatNotebook, "tool", \{ title: FORMAT_NOTEBOOK_TITLE \}\)/g).length, 2);
+  assert.match(nb, /cell\.type === "code" \? h\("button", \{ class: "tool small", title: "Format this cell \(Shift\+Alt\+F\)", "data-format-cell": true,\s*onclick: \(\) => formatCells\(\[cell\]\) \}, icon\("braces", 14\), "Format"\)/);
   assert.match(nb, /label: "Format cell"/);
   assert.match(src, /registerShortcuts\("Notebook", \[\s*\{ keys: \["Shift\+Alt\+F"\]/);
 });
@@ -6255,8 +6260,9 @@ test("the Direct Lake check is a Preview card that only reads, with fixes that o
   for (const method of ["meta_model_directlake_setup", "meta_model_directlake_check"]) {
     assert.match(card, new RegExp(`"${method}"`), `${method} has a caller`);
   }
-  const calls = [...card.matchAll(/metaCall\("([a-z_]+)"/g)].map((x) => x[1]).sort();
+  const calls = [...card.matchAll(/\b(?:metaCall|rpc)\("([a-z_]+)"/g)].map((x) => x[1]).sort();
   assert.deepStrictEqual(calls, ["meta_model_directlake_check", "meta_model_directlake_setup", "meta_model_ossie_models"], "it calls nothing that writes");
+  assert.match(card, /errorPanel\(err, \{ label: "Couldn't check the model", retry: run \}\)/, "a failed check says so on the card, with Retry");
   assert.match(card, /reading from OneLake uses capacity/, "capacity wording (QA-008)");
   assert.match(card, /goMeta\("health"\)/, "compacting happens in Table health");
   const features = fs.readFileSync(path.join(ui, "features.js"), "utf8");
@@ -6417,7 +6423,8 @@ test("every feature the docs call Preview has a Preview id, or the docs say why 
       "Databricks jobs and Lakeflow in Monitor", "Databricks DBUs in Optimize > Cost", "Compare platforms for one workload",
       "Databricks workspace sync", "Databricks Asset Bundles in Source control", "Checking a Snowflake connection",
       "Snowflake objects and query history", "Snowflake warehouse credits", "Snowpark API compatibility check",
-      "Snowpark on this PC", "One answer from every connection check"],
+      "Snowpark on this PC", "One answer from every connection check", "Snowflake tasks, streams and dynamic tables",
+      "Snowflake in Workspaces, Monitor and Optimize > Cost", "Snowflake stages, file formats and COPY INTO"],
     embedStudio: ["Embed Studio"], sqlStatements: ["Several statements in one run"], sqlParams: ["Query parameters"], sqlCompare: ["Compare data"],
     sqlHistory: ["Result history and pinned results"], sqlFiles: [".sql files on this PC"],
     semanticView: ["Semantic View files", "Publish the view in Fabric"], ossie: ["Ossie file to TMDL"],
@@ -6437,6 +6444,7 @@ test("every feature the docs call Preview has a Preview id, or the docs say why 
     "Keep the engine in a folder only administrators can write": ["docs/enterprise-install.md", /a setting in the policy file, not a screen/],
     "Notebook templates for Silver and Gold": ["docs/notebook-templates.md", /There is no page in the app to pick a template/],
     "Check a bundle on this PC": ["docs/engines.md", /a command, with no screen in the app yet/],
+    "Continuous access evaluation": ["docs/permissions.md", /part of sign-in rather than a screen/],
   };
   const idOf = new Map(Object.entries(BY_ID).flatMap(([id, names]) => names.map((n) => [n, id])));
   for (const id of Object.keys(BY_ID)) assert.ok(ids.has(id), `${id} is in PREVIEW_FEATURES`);
@@ -6797,6 +6805,7 @@ const FABRIC_WRITES = {
   run_notebook_in_fabric: ["app.js", "fabricRun", "notebook.run", "meta.js"],
   run_notebook_fabric_step: ["fabricstep.js", "fabricStep", null],
   model_bpa_check: ["meta.js", "modelBpa", null],
+  model_bpa_share: ["meta.js", "modelBpa", null], // Share with your team on the Preview-only Best practices card
   cancel_fabric_run: ["activity.js", "cancelFabricRun", null],
   add_notebook_schedule: ["app.js", "schedules", null, "notebook.js"],
   delete_notebook_schedule: ["app.js", "schedules", null, "notebook.js"],
@@ -6900,6 +6909,7 @@ const FABRIC_READS = {
   meta_model_tmdl_save: "reads the model from Fabric, writes files in the project folder",
   notebook_from_fabric: "reads a Fabric notebook into a file on this PC", shortcut_export: "a CSV in Downloads",
   xray_pause: "pauses this PC's scan",
+  organization_switch: "signs the same account in to another organization (a token there); nothing in Fabric changes",
 };
 // Untested writes still to tag or run live. Taking one out of this list is the goal; adding one needs a reason.
 const NOT_YET = [
@@ -6976,8 +6986,8 @@ test("every Fabric write in the UI carries a Preview tag or has a recorded live 
 
 test("Compare data (S34) says its verdict, tiles and the rows listed as the mockup does", () => {
   const ctx = {};
-  vm.runInNewContext(`${fs.readFileSync(path.join(ui, "sqlcompare.js"), "utf8")}; Object.assign(this, { sqlCompareSideQuery, sqlCompareTiles, sqlCompareVerdict, sqlCompareShowing, sqlCompareTable, sqlCompareCell });`, ctx);
-  const { sqlCompareSideQuery, sqlCompareTiles, sqlCompareVerdict, sqlCompareShowing, sqlCompareTable, sqlCompareCell } = ctx;
+  vm.runInNewContext(`${fs.readFileSync(path.join(ui, "sqlcompare.js"), "utf8")}; Object.assign(this, { sqlCompareSideQuery, sqlCompareTiles, sqlCompareVerdict, sqlCompareShowing, sqlCompareTable, sqlCompareCell, sqlCompareIsId });`, ctx);
+  const { sqlCompareSideQuery, sqlCompareTiles, sqlCompareVerdict, sqlCompareShowing, sqlCompareTable, sqlCompareCell, sqlCompareIsId } = ctx;
   assert.strictEqual(sqlCompareSideQuery({ kind: "table", name: "silver.orders" }), "SELECT * FROM silver.orders");
   assert.strictEqual(sqlCompareSideQuery({ kind: "query", sql: "  SELECT 1;  \n" }), "SELECT 1");
   assert.strictEqual(sqlCompareSideQuery({ kind: "table", name: "" }), "");
@@ -6986,9 +6996,10 @@ test("Compare data (S34) says its verdict, tiles and the rows listed as the mock
     common: [{ name: "order_id" }, { name: "amount" }, { name: "status" }],
     examples: [{ status: "changed", key: { order_id: 1 }, columns: { amount: { a: 1, b: 2 } }, same: { status: { a: "x", b: "x" } } },
       { status: "only_b", key: { order_id: 2 } }] };
-  assert.deepStrictEqual(JSON.parse(JSON.stringify(sqlCompareVerdict(keyed))), { word: "Differs", text: "48,210 rows in A, 48,207 in B. Compared on this PC in 3.4 s. Read only: nothing was changed." });
-  assert.strictEqual(sqlCompareVerdict({ ...keyed, result: "same", rows: { a: 1, b: 1 }, seconds: 12.6 }).text, "1 row in A, 1 in B. Compared on this PC in 13 s. Read only: nothing was changed.");
-  assert.match(sqlCompareVerdict({ ...keyed, level: "fingerprint" }).text, /only checksums were compared/);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(sqlCompareVerdict(keyed))), { word: "Differs", text: "48,210 rows in A, 48,207 in B. Compared on this PC in 3.4 s. Both only read, so nothing was changed." });
+  assert.strictEqual(sqlCompareVerdict({ ...keyed, result: "same", rows: { a: 1, b: 1 }, seconds: 12.6 }).text, "1 row in A, 1 in B. Compared on this PC in 13 s. Both only read, so nothing was changed.");
+  assert.match(sqlCompareVerdict({ ...keyed, level: "fingerprint" }).text, / A or B has more than 5,000,000 rows, so only checksums were compared\. /,
+    "the checksum-only verdict names the limit");
   assert.deepStrictEqual(JSON.parse(JSON.stringify(sqlCompareTiles(keyed))).map((t) => [t.label, t.count]), [["Same", 48190], ["Only in A", 5], ["Only in B", 2], ["Changed", 15]]);
   assert.deepStrictEqual([...sqlCompareTiles({ counts: { same: 1, only_a: 1, only_b: 0, changed: null } }).map((t) => t.label)], ["Same", "Only in A", "Only in B"]);
   assert.strictEqual(sqlCompareTiles({ counts: null }).length, 0, "a checksum-only compare has no tiles");
@@ -7003,8 +7014,35 @@ test("Compare data (S34) says its verdict, tiles and the rows listed as the mock
   assert.deepStrictEqual([...sqlCompareTable(keyed, true).cols], ["amount", "status"]);
   assert.deepStrictEqual(JSON.parse(JSON.stringify(sqlCompareTable(keyed, true).rows[0].cells[1])), { a: "x", b: "x", changed: false });
   const whole = sqlCompareTable({ method: "whole rows", common: [{ name: "a" }], examples: [{ status: "only_a", row: { a: 5 }, times: 2 }] });
-  assert.deepStrictEqual(JSON.parse(JSON.stringify(whole)), { keyed: false, names: ["a"], rows: [{ status: "only_a", times: 2, values: [5] }] });
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(whole)), { keyed: false, names: ["a"], rows: [{ status: "only_a", times: 2, values: [5] }],
+    how: [{ number: false, scale: 0 }] });
   assert.deepStrictEqual([sqlCompareCell(null), sqlCompareCell(undefined), sqlCompareCell(1240.5), sqlCompareCell("x")], ["NULL", "", "1,240.5", "x"]);
+  // Keys and integer ids as written; numbers at their column's scale; a decimal's text keeps its digits (#3304 review).
+  const ids = sqlCompareTable({ ...keyed, common: [{ name: "order_id", kind: "integer" }, { name: "amount", kind: "number", number: true },
+    { name: "customer_id", kind: "integer", number: true }, { name: "qty", kind: "integer", number: true }, { name: "price", kind: "number", number: true }],
+  examples: [{ status: "changed", key: { order_id: 100482 }, columns: { amount: { a: 1204.5, b: 310.25 }, customer_id: { a: 12345, b: 12346 },
+    qty: { a: 1000, b: 2000 }, price: { a: "1204.50", b: "-88.00" } } }] }, false);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(ids.colHow)), [{ number: true, scale: 2 }, { raw: true }, { number: true, scale: 0 }, { number: true, scale: 2 }]);
+  const cells = ids.rows[0].cells.map((c, i) => [sqlCompareCell(c.a, ids.colHow[i]), sqlCompareCell(c.b, ids.colHow[i])]);
+  assert.deepStrictEqual(cells, [["1,204.50", "310.25"], ["12345", "12346"], ["1,000", "2,000"], ["1,204.50", "-88.00"]]);
+  assert.strictEqual(sqlCompareCell(100482, { raw: true }), "100482");
+  assert.strictEqual(sqlCompareCell("1234567.5", { number: false }), "1234567.5", "text that isn't a number column stays as it is");
+  assert.deepStrictEqual(["id", "ID", "order_id", "CustomerID", "customerId", "paid", "grid", "Width"].map(sqlCompareIsId),
+    [true, true, true, true, true, false, false, false]);
+  // A warehouse: its tables and views as [schema].[name], with the primary key the catalog knows, never a guessed one.
+  const wh = {};
+  vm.runInNewContext(`${fs.readFileSync(path.join(ui, "sqlcompare.js"), "utf8")}; Object.assign(this, { sqlCompareWarehouseTables, sqlCompareFabricConfirm });`, wh);
+  const q = (s, n) => `[${s}].[${n}]`;
+  const cat = { objects: [{ schema: "dbo", name: "orders", type: "U" }, { schema: "dbo", name: "v", type: "V" }, { schema: "dbo", name: "p", type: "P" },
+    { schema: "s", name: "t", type: "U" }], cols: { "dbo.orders": [{ name: "id", type: "int" }] }, pks: { "dbo.orders": ["id"], "dbo.v": ["x"] } };
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(wh.sqlCompareWarehouseTables(cat, q))), [
+    { name: "[dbo].[orders]", columns: [{ name: "id", type: "int" }], keys: ["id"] },
+    { name: "[dbo].[v]", columns: [], keys: [] }, { name: "[s].[t]", columns: [], keys: [] }], "no procedure; a view and a table with no known key have none");
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(wh.sqlCompareWarehouseTables({ ...cat, pks: undefined }, q).map((t) => t.keys))), [[], [], []],
+    "before the Diagram reads the keys, no key");
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(wh.sqlCompareFabricConfirm({ name: "WH_Gold", kind: "warehouse" }))), { title: "Run A and B in Fabric on WH_Gold?",
+    text: "Compare runs A, then B, on the warehouse. Both only read, and both use capacity. Nothing is changed." });
+  assert.match(wh.sqlCompareFabricConfirm({ name: "Sales", kind: "endpoint" }).text, /on the SQL analytics endpoint\./);
 });
 
 // Academy board 5: an exercise's How this works. Only python_lab names the AppContainer; delta_lab and

@@ -145,6 +145,17 @@ NOT_CHECKED: dict[str, str] = {
 }
 
 
+# Why each function still Differs keeps this PC's answer (WR-328): a test keeps every Differs row to one listed
+# here, so a new difference is fixed, refused, or given its reason.
+_ESTIMATE = ("it stays: Snowflake's estimator isn't documented closely enough to give its digits here; "
+             "use an exact function where the answer must match")
+_DIGITS = ("it stays: the reference's digits differ from the exact value, and no Snowflake account was used "
+           "to learn how Snowflake rounds them")
+STAYS: dict[str, str] = {
+    "APPROX_PERCENTILE": _ESTIMATE, "DATASKETCHES_HLL": _ESTIMATE, "SKEW": _DIGITS, "STDDEV_POP": _DIGITS,
+}
+
+
 def coverage() -> list[dict[str, Any]]:
     """Every listed function, operator and statement with its group and status, in list order."""
     from . import snowflake_sql_parity
@@ -157,6 +168,8 @@ def coverage() -> list[dict[str, Any]]:
         status, note = check(function, cases)
         if status == "not checked" and not note:
             note = NOT_CHECKED.get(function["name"], "")
+        if status == "differs" and function["name"] in STAYS:
+            note = f"{note.rstrip('.')}; {STAYS[function['name']]}."
         sample = "" if function["name"] in cases else function.get("probe", "")  # checks decide, not the sample
         out.append({"name": function["name"], "group": function["group"], "sample": sample, "status": status,
                     "note": note})
@@ -183,6 +196,7 @@ def markdown(rows: list[dict[str, Any]]) -> str:
         "",
         "- **Runs**: every value check for it gives the value Snowflake documents.",
         "- **Differs**: runs, with a known difference (a value check differs, or the translation labels it).",
+        "  The note says why it stays.",
         "- **Refused**: stops with a message saying it runs only in Snowflake, so nothing runs with another answer.",
         "- **Fails**: stops with an error, usually because DuckDB has no function of that name. Run it in Snowflake.",
         "- **Not checked**: DuckDB runs it, but no check compares its value with Snowflake's yet. Check",

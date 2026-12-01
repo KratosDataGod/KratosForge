@@ -4025,6 +4025,32 @@ tr.fg-conflict { background: var(--danger-soft); }
 .dbx-vol-list .dbx-vol-empty { padding: 16px 4px; }
 .dbx-vol-form { display: flex; flex-direction: column; gap: 8px; }
 
+/* Workspaces > Databricks > Catalog (uc-catalog.js, Preview, DBX-002) */
+.uc-catalog { display: flex; flex-direction: column; gap: 10px; }
+.uc-head { flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 4px; }
+.uc-inline { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.uc-banner { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; align-items: start; padding: 10px 12px; border-radius: var(--r-md); background: var(--info-soft); font-size: 13px; }
+.uc-split { display: flex; flex-direction: column; gap: 14px; }
+.uc-tree-card { padding: 10px; }
+.uc-tree { list-style: none; margin: 0; padding: 0; font-size: 13px; }
+.uc-node { display: flex; gap: 6px; align-items: center; padding: 3px 6px; border-radius: var(--r-sm); }
+.uc-node.i1 { padding-left: 20px; } .uc-node.i2 { padding-left: 34px; } .uc-node.i3 { padding-left: 48px; }
+.uc-node.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.uc-node-btn { all: unset; cursor: pointer; flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.uc-node-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+.uc-count { margin-left: auto; font-size: 11px; color: var(--text-2); }
+.uc-detail { display: flex; flex-direction: column; gap: 8px; }
+.uc-detail h2 { margin: 0; overflow-wrap: anywhere; }
+.uc-detail h3 { margin: 8px 0 0; font-size: 13.5px; }
+.uc-detail .table-wrap { overflow-x: auto; }
+.uc-kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 16px; margin: 4px 0 0; font-size: 13px; }
+.uc-kv dt { color: var(--text-2); }
+.uc-kv dd { margin: 0; overflow-wrap: anywhere; }
+.uc-btns { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+.uc-error { color: var(--danger); }
+.uc-status { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; align-items: start; padding: 10px 12px; border-radius: var(--r-md); background: var(--hover); font-size: 13px; }
+.uc-status.wrn { background: var(--warn-soft); }
+
 /* Zoomed to 200% the tabs of a page wrap to a second row rather than scroll, so none is out of sight (story 1681). */
 @media (max-width: 860px) {
   .subtabs { flex-wrap: wrap; overflow-x: visible; }

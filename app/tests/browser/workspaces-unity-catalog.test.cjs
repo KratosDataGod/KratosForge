@@ -72,8 +72,8 @@ async function shot(name) {
 }
 const node = (name) => page().locator(".uc-tree .uc-node-btn", { hasText: new RegExp(`^(▸ |▾ )?${name}$`) });
 async function openCatalog() {
-  await page().evaluate(() => { Object.assign(ucState, { mode: "catalog", conns: null, open: {}, lists: {}, pick: null, detail: null, notice: null }); go("workspaces"); });
-  await page().locator('.page [role="tab"]', { hasText: "Databricks" }).click();
+  await page().evaluate(() => { dbxLastView = "databricks_catalog"; Object.assign(ucState, { conns: null, open: {}, lists: {}, pick: null, detail: null, notice: null }); go("workspaces"); });
+  await page().locator('.subtabs [role="tab"]', { hasText: "Databricks" }).click();
   await page().locator(".uc-tree").waitFor({ timeout: 10000 });
 }
 
@@ -82,9 +82,9 @@ test("6a: Catalog sits beside Synced folders, says it's the workspace's, and sho
   const rail = await page().locator(".rail-item").count();
   await openCatalog();
   assert.strictEqual(await page().locator(".rail-item").count(), rail);
-  assert.match(await page().locator('.page [role="tab"][aria-selected="true"]').textContent(), /^Databricks.*Preview/);
-  assert.deepStrictEqual(await page().locator(".uc-head .segs button").allTextContents(), ["Catalog", "Synced folders"]);
-  assert.strictEqual(await page().locator(".uc-head .seg.on").textContent(), "Catalog");
+  assert.match(await page().locator('.subtabs [role="tab"][aria-selected="true"]').textContent(), /^Databricks.*Preview/);
+  assert.deepStrictEqual(await page().locator(".dbx-views [role=\"tab\"]").allTextContents(), ["CatalogPreview", "Synced folders", "Volumes on this PCPreview"]);
+  assert.strictEqual(await page().locator(".dbx-views [aria-selected=\"true\"]").textContent(), "CatalogPreview");
   assert.strictEqual(await page().locator('select[aria-label="Workspace"] option:checked').textContent(), "dev (adb-1234567890123456.7)");
   assert.strictEqual(await page().locator(".uc-banner").textContent(),
     "WorkspaceThe catalog of the Databricks workspace, read with your sign-in. It isn't this PC: a notebook here reads the attached lakehouse, never these tables.");
@@ -144,13 +144,13 @@ test("the Catalog view has no serious axe findings", { skip: skip || (!axeSource
 
 test("Synced folders and back; the tab remembers the last view", { skip }, async () => {
   await openCatalog();
-  await page().locator(".uc-head .segs button", { hasText: "Synced folders" }).click();
+  await page().locator(".dbx-views [role=\"tab\"]", { hasText: "Synced folders" }).click();
   await page().waitForFunction(() => state.view === "databricks_sync");
-  assert.strictEqual(await page().locator(".uc-head .seg.on").textContent(), "Synced folders");
+  assert.strictEqual(await page().locator(".dbx-views [aria-selected=\"true\"]").textContent(), "Synced folders");
   await page().evaluate(() => go("workspaces"));
-  await page().locator('.page [role="tab"]', { hasText: "Databricks" }).click();
+  await page().locator('.subtabs [role="tab"]', { hasText: "Databricks" }).click();
   await page().waitForFunction(() => state.view === "databricks_sync");
-  await page().locator(".uc-head .segs button", { hasText: "Catalog" }).click();
+  await page().locator(".dbx-views [role=\"tab\"]", { hasText: "Catalog" }).click();
   await page().locator(".uc-tree").waitFor();
 });
 

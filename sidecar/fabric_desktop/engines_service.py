@@ -337,7 +337,8 @@ class EnginesMixin:
                     "signed_in": False, "status": None, "error": redact.secrets(str(exc))}
         if volume:
             return redact.walk(browser.volume(catalog, schema, name))
-        return redact.walk(browser.columns(".".join(databricks_catalog.quote_part(p) for p in (catalog, schema, name))))
+        parts = (databricks_catalog.check_part(p, w) for p, w in ((catalog, "catalog"), (schema, "schema"), (name, "table")))
+        return redact.walk(browser.columns(".".join(databricks_catalog.quote_part(p) for p in parts)))
 
     def snowflake_check(self, connection: str) -> dict[str, Any]:
         """Check a Snowflake connection (a ``profile:<id>:<connection>`` key) field by field: sign-in,

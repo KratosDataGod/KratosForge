@@ -131,3 +131,11 @@ def test_the_rpcs_are_listed_and_unaudited_reads() -> None:
     for name in ("databricks_catalog", "databricks_catalog_item"):
         assert name in server.METHODS and name in es.METHODS and name not in server.QUICK
         assert name in audit.READ_ONLY
+
+
+@pytest.mark.parametrize("parts", [("main", "sales", None), ("main", "sa.les", "orders"), ("", "sales", "orders")])
+def test_a_bad_name_part_is_refused_by_name_before_any_request(parts: tuple[Any, ...]) -> None:
+    ws = workspace()
+    with pytest.raises(uc.BadName, match="name"):
+        Svc(ws).databricks_catalog_item("cli:dev", *parts)
+    assert ws.calls == []

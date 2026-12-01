@@ -241,3 +241,12 @@ def test_an_editor_key_or_command_with_a_trailing_newline_is_refused(dirs):
     for bad in ({"format": "F3\n"}, {"format\n": "F3"}):
         with pytest.raises(ValueError):
             app_settings.save({"editor_key_overrides": bad})
+
+
+def test_an_editor_key_over_64_characters_is_refused(dirs):
+    long_key = "Ctrl-" * 12 + "Shift-f"  # 67 characters of repeated modifiers: the pattern alone would take it
+    assert len(long_key) > 64
+    with pytest.raises(ValueError, match="isn't one"):
+        app_settings.save({"editor_key_overrides": {"format": long_key}})
+    app_settings.save({"editor_key_overrides": {"format": "Mod-Alt-Shift-F12", "nb_delete": "q q"}})
+    assert app_settings.load()["editor_key_overrides"]["value"] == {"format": "Mod-Alt-Shift-F12", "nb_delete": "q q"}

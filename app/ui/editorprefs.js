@@ -113,8 +113,24 @@ function editorKeyLabel(key) {
 // The key a command has now: the one saved for it, or its default.
 function editorKey(id) {
   const cmd = EDITOR_COMMANDS.find((c) => c.id === id);
+  const saved = editorSavedKey(id);
+  if (cmd?.in === "command" && saved !== cmd.key && notebookKeyProblem(id, saved)) {
+    // From a policy or a settings file, which the Change keys dialog didn't check: a reserved key, or one
+    // another command-mode command has, would take over Enter or the arrows, so the default stays.
+    if (!editorKeyIgnored.has(`${id} ${saved}`)) {
+      editorKeyIgnored.add(`${id} ${saved}`);
+      console.warn(`editor_key_overrides: ${id} keeps ${cmd.key}, because ${saved} can't be used for it: ${notebookKeyProblem(id, saved)}`);
+    }
+    return cmd.key;
+  }
+  return saved;
+}
+const editorKeyIgnored = new Set();  // id and key already reported, so each is said once
+
+// A command's key as saved, or its default: what the Change keys dialog checks a new key against.
+function editorSavedKey(id) {
   const saved = editorOverrides()[id];
-  return typeof saved === "string" && saved ? saved : cmd?.key;
+  return typeof saved === "string" && saved ? saved : EDITOR_COMMANDS.find((c) => c.id === id)?.key;
 }
 
 // An editor's own key list with every listed command on its key now. Entries without an id keep theirs.
@@ -202,13 +218,13 @@ function notebookKeyProblem(id, key) {
   }
   const other = EDITOR_COMMANDS.find((c) => {
     if (c.id === id || c.in !== "command") return false;
-    const theirs = editorKeyCanon(editorKey(c.id));
+    const theirs = editorKeyCanon(editorSavedKey(c.id));
     return theirs === canon || theirs.startsWith(`${canon} `) || canon.startsWith(`${theirs} `);
   });
   if (!other) return "";
-  const theirs = editorKeyLabel(editorKey(other.id));
+  const theirs = editorKeyLabel(editorSavedKey(other.id));
   const name = other.label.replace(/ \(.*\)$/, "");
-  return editorKeyCanon(editorKey(other.id)) === canon ? `${label} is already the key for "${name}". Change that one first.`
+  return editorKeyCanon(editorSavedKey(other.id)) === canon ? `${label} is already the key for "${name}". Change that one first.`
     : `${label} and ${theirs} (the key for "${name}") start the same way. Change that one first.`;
 }
 
@@ -221,7 +237,8 @@ function notebookStrokeFromEvent(e) {
 }
 
 // Whether a command-mode command has a key from Change keys rather than its default.
-const notebookKeyChanged = (id) => typeof editorOverrides()[id] === "string" && !!editorOverrides()[id];
+// One editorKey sets aside (a reserved key from a policy, say) isn't.
+const notebookKeyChanged = (id) => typeof editorOverrides()[id] === "string" && !!editorOverrides()[id] && editorKey(id) === editorOverrides()[id];
 
 // The command-mode command a key press is, among those with a changed key: its id, "" when it is the
 // first of a command's two keys (the second must follow within 600 ms, as D D always has), or null.

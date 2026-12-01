@@ -228,12 +228,35 @@ const twoSelected = async () => {
   await page().waitForFunction(() => nbSel.ids.size === 2);
 };
 
-test("a changed command-mode key is only that command's: the default it now matches does nothing else", { skip }, async () => {
-  // A as Insert a cell below, from a settings file: A adds below, and Insert a cell above (still A by default) doesn't run.
-  await commandModeWith({ nb_insert_below: "a" });
+test("a changed command-mode key is only that command's: a default it also matches doesn't run", { skip }, async () => {
+  // Alt+Shift+V as Show or hide line numbers: Paste above's own test (V with Shift) matches it too, and comes first.
+  await commandModeWith({ nb_line_numbers: "Alt-Shift-v" });
+  await page().keyboard.press("c");
+  const lines = await page().evaluate(() => !!state.lineNumbers);
+  await page().keyboard.press("Alt+Shift+V");
+  await page().waitForFunction((lines) => !!state.lineNumbers !== lines, lines);
+  assert.deepStrictEqual(await sources(), ["a = 1", "b = 2", "c = 3"], "nothing was pasted above");
+  await page().keyboard.press("Alt+Shift+V");
+  await save({ editor_key_overrides: null });
+});
+
+// A policy or settings file isn't checked by the dialog: a key command mode keeps, or one another command
+// has, is set aside, so Enter still edits, Down still moves, and A and B still add a cell above and below.
+test("a reserved or taken command-mode key from a policy is set aside, and the defaults stay", { skip }, async () => {
+  await commandModeWith({ nb_delete: "Enter", nb_cut: "ArrowDown", nb_insert_below: "a" });
+  await page().keyboard.press("ArrowDown");
+  await page().waitForFunction(() => state.selected === state.notebook.cells[1].id);
+  assert.strictEqual((await sources()).length, 3, "Down moved, it didn't cut");
+  await page().keyboard.press("Enter");
+  assert.strictEqual(await editing(true), true, "Enter edits the cell");
+  assert.strictEqual((await sources()).length, 3, "Enter deleted nothing");
+  await commandModeWith({ nb_delete: "Enter", nb_cut: "ArrowDown", nb_insert_below: "a" });
   await page().keyboard.press("a");
   await page().waitForFunction(() => state.notebook.cells.length === 4);
-  assert.deepStrictEqual(await sources(), ["a = 1", "", "b = 2", "c = 3"], "the cell went below, not above");
+  assert.deepStrictEqual(await sources(), ["", "a = 1", "b = 2", "c = 3"], "A adds above, as by default");
+  const listed = await page().evaluate(() => shortcutGroups().flatMap(([, list]) => list)
+    .filter((s) => /add a code cell above or below|delete the cell$/.test(s.label)).map((s) => s.keys));
+  assert.deepStrictEqual(listed, [["A", "B"], ["DD"]], "the Keyboard shortcuts dialog shows the keys that work");
   await save({ editor_key_overrides: null });
 });
 
@@ -262,17 +285,16 @@ test("with Copy moved off C, Ctrl+C still copies the selected cells", { skip }, 
   await save({ editor_key_overrides: null });
 });
 
-test("the first key of a changed two-key command waits, even where it is another command's default", { skip }, async () => {
-  // A Q as Delete, from a settings file: A is Insert a cell above's default, but here it only starts A Q.
-  await commandModeWith({ nb_delete: "a q" });
+test("the first key of a changed two-key command is taken while it waits for the second", { skip }, async () => {
+  await commandModeWith({ nb_delete: "q w" });
   const prevented = () => page().evaluate(() => {
-    const e = new KeyboardEvent("keydown", { key: "a", code: "KeyA", bubbles: true, cancelable: true });
+    const e = new KeyboardEvent("keydown", { key: "q", code: "KeyQ", bubbles: true, cancelable: true });
     document.activeElement.dispatchEvent(e);
     return e.defaultPrevented;
   });
-  assert.strictEqual(await prevented(), true, "the app takes A while it waits for Q");
-  assert.strictEqual((await sources()).length, 3, "A added no cell");
-  await page().keyboard.press("q");
+  assert.strictEqual(await prevented(), true, "the app takes Q while it waits for W");
+  assert.strictEqual((await sources()).length, 3, "Q on its own deletes nothing");
+  await page().keyboard.press("w");
   await page().waitForFunction(() => state.notebook.cells.length === 2);
   await save({ editor_key_overrides: null });
 });

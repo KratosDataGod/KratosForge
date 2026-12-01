@@ -1037,7 +1037,7 @@ def _editor_keys_problem(value: Any) -> str | None:
     for command, key in value.items():
         if not isinstance(command, str) or not _EDITOR_COMMAND.fullmatch(command):
             return f"has a command name that isn't one: {str(command)[:40]!r}"
-        if not isinstance(key, str) or not _EDITOR_KEY.fullmatch(key):
+        if not isinstance(key, str) or len(key) > 64 or not _EDITOR_KEY.fullmatch(key):  # 64: no repeated-modifier walls
             return f"has a key for {command} that isn't one, such as Mod-Shift-f: {str(key)[:40]!r}"
     return None
 

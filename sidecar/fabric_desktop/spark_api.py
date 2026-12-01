@@ -264,7 +264,7 @@ def explain(self: DataFrame, extended: Any = None, mode: Any = None) -> None:
 def _plans(self: DataFrame) -> tuple[str, str, str]:
     """DuckDB's unoptimized logical, optimized logical and physical plans of ``self``. explain_output is
     set to all for the one call and put back as it was."""
-    con = self.session.conn  # type: ignore[attr-defined]  # LocalSparkSession's own
+    con = self.session.conn
     before = one_row(con.execute("SELECT current_setting('explain_output')"))[0]
     con.execute("SET explain_output = 'all'")
     try:

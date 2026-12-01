@@ -58,6 +58,7 @@ def test_a_construct_both_read_alike_gives_the_same_answer(sql, want):
     ("a?*", "a quantifier right after another"), ("a{2}{3}", "a quantifier right after another"),
     ("a+{2}", "a quantifier right after another"),
     ("a{,3}", "a repeat with no lower bound ('{,3}')"),
+    ("a{,}", "a repeat with no lower bound ('{,}')"),
     ("[[.x.]]", "a collating element or equivalence class ('[.x.]')"),
     ("[[=x=]]", "a collating element or equivalence class ('[=x=]')"),
     ("\\\\<word", "a word start or end ('\\<')"), ("word\\\\>", "a word start or end ('\\>')"),
@@ -84,6 +85,8 @@ def test_a_long_pattern_is_cut_in_the_refusal():
     assert len(reason) < 600 and "... (5,005 characters)" in reason
     collating = "[[." + "x" * 5000 + ".]]"
     assert "('[. ... .]')" in refusal(collating) and len(refusal(collating)) < 600
+    no_low = "a{," + "9" * 50_000 + "}"
+    assert "characters)" in refusal(no_low) and len(refusal(no_low)) < 600
 
 
 def test_the_scan_stays_linear():

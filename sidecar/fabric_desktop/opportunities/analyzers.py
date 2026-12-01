@@ -8,6 +8,9 @@ validation steps instead of being assumed.
 - :func:`duplicate_notebooks`: notebooks whose code is the same once comments, docstrings, spacing
   and SQL letter case are set aside (Python is compared by its syntax tree, not its text). Names
   are never compared.
+- :func:`near_duplicate_notebooks`: notebooks that share most of their cells (the same once set aside
+  as above) but not all. Which cells differ is evidence; what that difference does isn't known from
+  the code, so nothing is marked to remove and no capacity is claimed.
 - :func:`repeated_copies`: Copy activities in different pipelines that read the same source,
   into the same sink (the same data moved twice) or into different sinks (extracted twice).
 - :func:`full_refreshes`: workloads that run on a schedule and rewrite whole tables: a notebook
@@ -22,7 +25,7 @@ import datetime as dt
 import hashlib
 import json
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 from typing import Any
 
@@ -255,6 +258,186 @@ def _same_code_other_data(same: list[dict[str, Any]], fp: str, reads: list[str],
         impact={"basis": "maintenance", "note": "No capacity is avoided: each copy processes its own data."})
 
 
+# ---- 3.1b near-identical notebooks
+
+NEAR_SHARE = 0.8  # at least this share of the larger notebook's cells is the same in the other
+NEAR_MIN_CELLS = 3  # fewer cells than this is too little code to call two notebooks near copies
+NEAR_COMMON = 50  # a cell in more notebooks than this doesn't make two of them candidates; see _template_groups
+NEAR_MAX = 200  # pairs reported per assessment, most alike first; the rest are counted in the last one's evidence
+
+
+def _cell_keys(cells: list[str]) -> list[str]:
+    return [hashlib.sha256(n.encode()).hexdigest()[:16] for n in (normalize_cell(c) for c in cells) if n]
+
+
+def near_duplicate_notebooks(workloads: list[dict[str, Any]], ctx: Context) -> list[dict[str, Any]]:
+    """Pairs of notebooks whose code is mostly the same, cell for cell, but not identical (those are
+    duplicate_notebooks'). Only pairs that share a cell outside common cells are compared, so the
+    work grows with what is shared, not with every pair. Notebooks made mostly of common cells (many
+    copies of one template) are reported as groups instead, by _template_groups."""
+    keyed = []
+    for w in workloads:
+        if w["type"] == "Notebook" and w["definition"] == "read":
+            keys = _cell_keys(w.get("cells") or [])
+            if len(keys) >= NEAR_MIN_CELLS:
+                keyed.append((w, keys, Counter(keys)))
+    holders: dict[str, list[int]] = defaultdict(list)
+    for i, (_, keys, _) in enumerate(keyed):
+        for k in set(keys):
+            holders[k].append(i)
+    common = {k for k, ids in holders.items() if len(ids) > NEAR_COMMON}
+    groups, grouped = _template_groups(keyed, common)
+    pairs: set[tuple[int, int]] = set()
+    for ids in holders.values():
+        if len(ids) <= NEAR_COMMON:
+            pairs.update((a, b) for n, a in enumerate(ids) for b in ids[n + 1:])
+    found = []
+    for a, b in pairs:
+        if grouped.get(a) is not None and grouped.get(a) == grouped.get(b):
+            continue  # both are in one template group, which is reported as a whole
+        (wa, ka, ca), (wb, kb, cb) = keyed[a], keyed[b]
+        if ka == kb:
+            continue  # identical: duplicate_notebooks reports it
+        shared = sum((ca & cb).values())
+        if shared / max(len(ka), len(kb)) >= NEAR_SHARE:
+            found.append((shared / max(len(ka), len(kb)), wa, ka, wb, kb, shared))
+    found.sort(key=lambda f: (-f[0], sorted((f[1]["item_id"], f[3]["item_id"]))))
+    return groups + [_near(wa, ka, wb, kb, shared, left=len(found) - NEAR_MAX if n == NEAR_MAX - 1 else 0)
+                     for n, (_, wa, ka, wb, kb, shared) in enumerate(found[:NEAR_MAX])]
+
+
+def _template_groups(keyed: list[tuple[dict[str, Any], list[str], Counter[str]]],
+                     common: set[str]) -> tuple[list[dict[str, Any]], dict[int, int]]:
+    """Notebooks whose cells are mostly common cells (each in more than NEAR_COMMON notebooks) are
+    copies of one template, which pairs can't find: group them by the common cells they hold and
+    report each group once. A notebook whose set is its own (say a copy missing one template cell)
+    joins the largest group it still mostly matches, if the cells all members share stay mostly the
+    same. Returns the findings and, for each grouped notebook, its group."""
+    by_set: dict[frozenset[str], list[int]] = defaultdict(list)
+    for i, (_, keys, _) in enumerate(keyed):
+        held = frozenset(k for k in keys if k in common)
+        if len(held) >= NEAR_MIN_CELLS and sum(k in held for k in keys) / len(keys) >= NEAR_SHARE:
+            by_set[held].append(i)
+    order = lambda ids: (-len(ids), sorted(keyed[i][0]["item_id"] for i in ids))  # noqa: E731
+    many = sorted(((held, ids) for held, ids in by_set.items() if len(ids) >= 2), key=lambda g: order(g[1]))
+    longest = [max(len(keyed[j][1]) for j in ids) for _, ids in many[:NEAR_MAX]]
+    alone = sorted((ids[0] for ids in by_set.values() if len(ids) == 1), key=lambda i: keyed[i][0]["item_id"])
+    for i in alone:
+        keys = keyed[i][1]
+        held = frozenset(k for k in keys if k in common)
+        for n, (in_all, ids) in enumerate(many[:NEAR_MAX]):  # past these, groups are only counted
+            shared = in_all & held
+            if len(shared) >= NEAR_MIN_CELLS and len(shared) / max(len(keys), longest[n]) >= NEAR_SHARE:
+                ids.append(i)
+                many[n] = (shared, ids)
+                longest[n] = max(len(keys), longest[n])
+                break
+    groups = [(held, ids) for held, ids in many
+              if len({tuple(keyed[i][1]) for i in ids}) > 1]  # all identical: duplicate_notebooks
+    groups.sort(key=lambda g: order(g[1]))
+    grouped = {i: n for n, (_, ids) in enumerate(groups) for i in ids}
+    return [_near_group([keyed[i] for i in ids], held, left=len(groups) - NEAR_MAX if n == NEAR_MAX - 1 else 0)
+            for n, (held, ids) in enumerate(groups[:NEAR_MAX])], grouped
+
+
+def _near(wa: dict[str, Any], ka: list[str], wb: dict[str, Any], kb: list[str], shared: int, *, left: int) -> dict[str, Any]:
+    a, b = sorted(((wa, ka), (wb, kb)), key=lambda p: (p[0]["name"].lower(), p[0]["item_id"]))
+    (wa, ka), (wb, kb) = a, b
+    set_a, set_b = set(ka), set(kb)
+    only_a = [i + 1 for i, k in enumerate(ka) if k not in set_b]
+    only_b = [i + 1 for i, k in enumerate(kb) if k not in set_a]
+    same_lh = wa.get("default_lakehouse") is not None and wa.get("default_lakehouse") == wb.get("default_lakehouse")
+    differ = ", and ".join(f"{w['name']} has its own {_cells(xs)}" for w, xs in ((wa, only_a), (wb, only_b)) if xs)
+    ev = [model.evidence("near_identical_code", f"{shared} of {max(len(ka), len(kb))} code cells are the same once "
+                         "comments, spacing and docstrings are set aside. " + (f"{differ}." if differ else "They hold the same cells in another order."),
+                         INVENTORY, items=[wa["item_id"], wb["item_id"]], shared=shared, cells=[len(ka), len(kb)],
+                         only=[only_a, only_b]),
+          model.evidence("same_lakehouse" if same_lh else "lakehouses",
+                         "They have the same default lakehouse" if same_lh else
+                         "Their default lakehouses differ or aren't set, so they may process different data",
+                         INVENTORY, lakehouses=[wa.get("default_lakehouse"), wb.get("default_lakehouse")])]
+    ev += _run_evidence([wa, wb])
+    if left > 0:
+        more = "1 more near-identical pair wasn't listed" if left == 1 else f"{left} more near-identical pairs weren't listed"
+        ev.append(model.evidence("more_pairs", f"{more}, because only the {NEAR_MAX} most alike are.",
+                                 "near-identical notebook analyzer", left=left))
+    return model.make(
+        rule="OE-NEAR-NB", category="duplicate_processing", action="consolidate",
+        title=f"{wa['name']} and {wb['name']} are mostly the same code",
+        artifacts=[model.artifact(wa, "change"), model.artifact(wb, "change")],
+        current=f"{wa['name']} and {wb['name']} share {shared} code cells, and the rest differ.",
+        problem="Mostly copied code is changed and tested twice, and the copies drift apart.",
+        evidence=ev,
+        recommendation=("Compare the cells that differ. If one is an older copy of the other, keep one. If they differ "
+                        "on purpose, for example in a filter, a table or a lakehouse, make one notebook with that as a "
+                        "parameter."),
+        alternatives=["Leave them if each team owns its copy on purpose, and record why."],
+        effort="medium", risk="low", confidence="medium",
+        validation=["Read the differing cells in both notebooks before changing anything.",
+                    "Run the kept or parameterized notebook and compare its output tables with each copy's last run."],
+        rollback="Keep both notebooks until the kept one has run cleanly. This finding changes nothing.",
+        source="near-identical notebook analyzer", next_step=_open([wa, wb], "Compare the notebooks"), affects=[],
+        impact={"basis": "maintenance", "note": "No capacity saving is claimed, because the notebooks differ and the "
+                                                "code doesn't show what that difference does."})
+
+
+def _near_group(members: list[tuple[dict[str, Any], list[str], Counter[str]]], held: frozenset[str], *,
+                left: int) -> dict[str, Any]:
+    ws = sorted((w for w, _, _ in members), key=lambda w: (w["name"].lower(), w["item_id"]))
+    keys_of = {w["item_id"]: keys for w, keys, _ in members}
+    own = {i: [n + 1 for n, k in enumerate(keys) if k not in held] for i, keys in keys_of.items()}
+    with_own = sum(1 for w in ws if own[w["item_id"]])
+    lakehouses = {w.get("default_lakehouse") for w in ws}
+    same_lh = len(lakehouses) == 1 and None not in lakehouses
+    ev = [model.evidence("near_identical_code", f"{len(held)} code cells are the same in all {len(ws)} notebooks "
+                         "once comments, spacing and docstrings are set aside. "
+                         + ("1 of them also has cells of its own." if with_own == 1 else
+                            f"{with_own} of them also have cells of their own." if with_own else
+                            "Some hold those cells in another order or more than once."),
+                         INVENTORY, items=[w["item_id"] for w in ws], shared=len(held),
+                         cells=[len(keys_of[w["item_id"]]) for w in ws],
+                         only=[own[w["item_id"]] for w in ws]),
+          model.evidence("same_lakehouse" if same_lh else "lakehouses",
+                         "They all have the same default lakehouse" if same_lh else
+                         "Their default lakehouses differ or aren't set, so they may process different data",
+                         INVENTORY, lakehouses=[w.get("default_lakehouse") for w in ws])]
+    ev += _run_evidence(ws)
+    if left > 0:
+        more = ("1 more group of near-identical notebooks wasn't listed" if left == 1 else
+                f"{left} more groups of near-identical notebooks weren't listed")
+        ev.append(model.evidence("more_groups", f"{more}, because only the {NEAR_MAX} largest are.",
+                                 "near-identical notebook analyzer", left=left))
+    return model.make(
+        rule="OE-NEAR-NB", category="duplicate_processing", action="consolidate",
+        title=f"{len(ws)} notebooks are mostly the same code",
+        artifacts=[model.artifact(w, "change") for w in ws],
+        current=f"{len(ws)} notebooks share the same {len(held)} code cells, and the rest differ.",
+        problem="Mostly copied code is changed and tested once per copy, and the copies drift apart.",
+        evidence=ev,
+        recommendation=("Compare the cells that differ. If they differ on purpose, for example in a filter, a table "
+                        "or a lakehouse, make one notebook with that as a parameter and run it for each case. If "
+                        "some are older copies, keep one of those."),
+        alternatives=["Leave them if each team owns its copy on purpose, and record why."],
+        effort="high", risk="low", confidence="medium",
+        validation=["Read the differing cells in the notebooks before changing anything.",
+                    ("Run the parameterized notebook for each case and compare its output tables with that copy's "
+                     "last run.")],
+        rollback="Keep the notebooks until the parameterized one has run cleanly for each case. This finding "
+                 "changes nothing.",
+        source="near-identical notebook analyzer", next_step=_open(ws, "Compare the notebooks"), affects=[],
+        impact={"basis": "maintenance", "note": "No capacity saving is claimed, because the notebooks differ and the "
+                                                "code doesn't show what that difference does."})
+
+
+def _cells(numbers: list[int]) -> str:
+    """'cell 4', 'cells 3 and 7', 'cells 3, 7 and 9'; past ten, the rest are counted."""
+    shown = [str(n) for n in numbers[:10]]
+    if len(numbers) > 10:
+        shown.append(f"{len(numbers) - 10} more")
+    joined = shown[0] if len(shown) == 1 else f"{', '.join(shown[:-1])} and {shown[-1]}"
+    return f"{'cell' if len(numbers) == 1 else 'cells'} {joined}"
+
+
 # ---- 3.2 / 5 the same data copied twice
 
 
@@ -416,4 +599,4 @@ def full_refreshes(workloads: list[dict[str, Any]], ctx: Context) -> list[dict[s
     return out
 
 
-ANALYZERS = (duplicate_notebooks, repeated_copies, full_refreshes)
+ANALYZERS = (duplicate_notebooks, near_duplicate_notebooks, repeated_copies, full_refreshes)

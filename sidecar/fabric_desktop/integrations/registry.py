@@ -42,6 +42,15 @@ _log = logging.getLogger(__name__)
 PERMISSIONS = ("READ_METADATA", "READ_DATA", "WRITE_LOCAL_FILES", "EXECUTE_LOCAL_CODE", "WRITE_ONELAKE",
                "MODIFY_FABRIC_ARTIFACTS", "DEPLOY_TO_FABRIC", "MANAGE_CONNECTIONS")
 READ_PERMISSIONS = ("READ_METADATA", "READ_DATA")
+# Only for paired phones (the mobile companion, docs/product/mobile-companion-decisions.md MC-ADR-005).
+# Kept out of PERMISSIONS so no AI tool can be given it, the Integrations page never offers it and the
+# integrations_max_permissions policy, which lists AI tools' categories, never grants it.
+COMPANION_PERMISSIONS = ("RUN_SAVED_ITEMS",)
+COMPANION_PERMISSION_TEXT = {
+    "RUN_SAVED_ITEMS": "Start, cancel and retry items you marked Allow from phone on this PC. Never sends code.",
+}
+# What a paired phone can ever be given.
+COMPANION_GRANTS = ("READ_METADATA", "RUN_SAVED_ITEMS")
 PERMISSION_TEXT = {
     "READ_METADATA": "Read names, structure, schemas, checks and run status. No rows of data.",
     "READ_DATA": "Read rows: table previews and query results.",
@@ -99,6 +108,8 @@ class Capability:
     # FILTERED, UNKNOWN or a resolver (service, arguments, ctx) -> workspace ids or None. Left
     # unset, a limited tool is refused it.
     workspaces: Any = None
+    # Whether a paired phone may call it (the companion channel). Every other is refused to a phone.
+    companion: bool = False
 
     @property
     def resource_params(self) -> list[str]:
@@ -200,8 +211,10 @@ class Registry:
             raise ValueError(f"capability id {cap.id!r} must be lower case letters, digits and _ (3-64)")
         if not SOURCE_PATTERN.fullmatch(cap.source):
             raise ValueError(f"{cap.id}: source {cap.source!r} isn't a valid extension id")
-        if cap.permission not in PERMISSIONS:
-            raise ValueError(f"{cap.id}: permission must be one of {', '.join(PERMISSIONS)}")
+        if cap.permission not in PERMISSIONS + COMPANION_PERMISSIONS:
+            raise ValueError(f"{cap.id}: permission must be one of {', '.join(PERMISSIONS + COMPANION_PERMISSIONS)}")
+        if cap.permission in COMPANION_PERMISSIONS and not cap.companion:
+            raise ValueError(f"{cap.id}: {cap.permission} is only for capabilities a phone may call (companion=True)")
         if cap.approval not in APPROVALS:
             raise ValueError(f"{cap.id}: approval must be one of {', '.join(APPROVALS)}")
         if cap.status not in STATUSES:
@@ -331,16 +344,21 @@ class Registry:
 
     # ---- calling
 
-    def invoke(self, service: Any, cap_id: str, arguments: dict[str, Any] | None, ctx: CallContext) -> Any:
+    def invoke(self, service: Any, cap_id: str, arguments: dict[str, Any] | None, ctx: CallContext,
+               finish: Callable[[Any], Any] | None = None) -> Any:
         """The one way an external caller runs a capability. Raises IntegrationError. Every call,
-        whatever happens to it, gets an audit line when an audit sink is set (PR-AI-010)."""
+        whatever happens to it, gets an audit line when an audit sink is set (PR-AI-010).
+
+        ``finish`` is the transport's last step with the result (encode it, refuse it as too_large);
+        invoke returns what it returns. It runs before the line is written, so a result the transport
+        refuses is recorded as refused, as the caller saw it, on the call's one line."""
         arrived, clock = time.time(), time.monotonic()
         cap = self.get(cap_id)
         error: IntegrationError | None = None
         result: Any = None
         try:
             result = self._invoke(service, cap, cap_id, arguments, ctx)
-            return result
+            return finish(result) if finish is not None else result
         except IntegrationError as exc:
             # Secrets out of every refusal, whoever raised it: a handler's or an authorizer's message
             # may carry the engine's text.
@@ -394,9 +412,12 @@ class Registry:
         workspaces = lambda: scope.targets(cap, service, args, ctx)  # noqa: E731 - read only for a limited tool
         self.authorizer.check(cap, args, ctx, bind, workspaces=workspaces)  # may wait for the person's approval
         ctx.decision = ctx.decision or "allowed"
-        if ctx.decision == "approved":
+        if ctx.decision == "approved" or cap.permission in COMPANION_PERMISSIONS:
             # A line before the work starts: the outcome line is written when the call returns, and a
-            # process that is killed first (the tool closed, TerminateProcess) never writes it.
+            # process that is killed first (the tool closed, TerminateProcess) never writes it. A
+            # phone's command never runs without it either (it is approved ahead, at the PC).
+            if self.audit is None and cap.permission in COMPANION_PERMISSIONS:
+                raise IntegrationError("internal", "KratosForge can't record a phone's command here, so it didn't run.")
             self._audit(ctx, cap_id, cap.permission, arguments, time.time(), 0.0, None, "", stage="started")
         ctx.started = time.monotonic()  # the time limit is for the work, not for the approval wait
         ctx.timeout = min(ctx.timeout, cap.timeout) if ctx.timeout else cap.timeout

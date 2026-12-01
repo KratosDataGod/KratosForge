@@ -74,8 +74,18 @@ def http_client(store, **kw):
     return client, token
 
 
+# Starlette's test client has no socket: it calls from a loopback address, as uvicorn reports one, and the
+# account check is a stand-in that says yes (there is no program to ask Windows about).
+IN_PROCESS = ("127.0.0.1", 50000)
+
+
+def this_account(peer_port, server_port):
+    return True
+
+
 def api(store, limiter=None):
-    return TestClient(build_app(registry(store), store, PORT, limiter=limiter), base_url=f"http://127.0.0.1:{PORT}")
+    return TestClient(build_app(registry(store), store, PORT, limiter=limiter, same_user=this_account),
+                      base_url=f"http://127.0.0.1:{PORT}", client=IN_PROCESS)
 
 
 def auth(token):
@@ -292,9 +302,9 @@ def live(store):
     seen = []
     original = reg.invoke
 
-    def recording(service, cap_id, args, ctx):
+    def recording(service, cap_id, args, ctx, finish=None):
         seen.append(ctx)
-        return original(service, cap_id, args, ctx)
+        return original(service, cap_id, args, ctx, finish=finish)
     reg.invoke = recording  # type: ignore[method-assign]
     server = uvicorn.Server(uvicorn.Config(build_app(reg, store, port), log_level="warning"))
     thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
@@ -410,10 +420,14 @@ def test_serve_refuses_when_switched_off(tmp_path, monkeypatch):
 
 
 def test_engine_starts_and_stops_the_child_process(tmp_path, monkeypatch):
-    import os
-    import sys
+    from pathlib import Path
+
+    import fabric_desktop
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
-    monkeypatch.setenv("PYTHONPATH", os.pathsep.join(sys.path))
+    # The child runs from the service's folder, so it gets the engine's own folder. Not all of sys.path:
+    # other tests add project folders to it (Project.purge_code), and on Windows the variable then passed
+    # 32,767 characters and the child couldn't start.
+    monkeypatch.setenv("PYTHONPATH", str(Path(fabric_desktop.__file__).resolve().parent.parent))
     svc = Service(root=tmp_path / "FabricDesktop")
     port = free_port()
     svc.integrations_set_enabled(True)

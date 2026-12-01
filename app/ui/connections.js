@@ -5,7 +5,7 @@
 // starts and nothing bills DBUs. Mockup: https://claude.ai/artifact/XgpknxChxChHfHTKHKHugD
 
 const cx = { data: null, platform: "databricks", cli: "", found: null, checking: false, pick: { warehouse: "", cluster: "" },
-  catalog: "", schema: "", target: "", newName: "" };
+  catalog: "", schema: "", target: "", newName: "", checks: {}, running: {}, shown: "" };
 
 const CX_KIND = { local: "This PC only", fabric: "Fabric", databricks: "Databricks", snowflake: "Snowflake", hybrid: "Hybrid" };
 const CX_PLATFORM = { fabric: "Fabric", databricks: "Databricks", snowflake: "Snowflake" };
@@ -24,7 +24,7 @@ async function renderConnectionsTab(el) {
 }
 
 function cxDraw(el) {
-  el.replaceChildren(h("div", { class: "cx-page" },
+  el.replaceChildren(h("div", { class: "cx-page" }, cxCheckList(el), cxCheckResult(el),
     h("p", { class: "muted-text small" }, "A profile keeps references only: which CLI profile or connection signs in, and which compute and catalog to use. ",
       "Tokens stay with the Databricks and Snowflake CLIs."),
     h("div", { class: "cx-cols" }, cxProfiles(el), cxAdd(el))));
@@ -73,7 +73,7 @@ function cxAdd(el) {
   const switcher = h("div", { class: "seg", role: "group", "aria-label": "Platform" },
     ["databricks", "snowflake"].map((id) => h("button", { class: cx.platform === id ? "on" : "", "aria-pressed": String(cx.platform === id),
       onclick: () => { cx.platform = id; cx.cli = ""; cx.found = null; cxDraw(el); } }, CX_PLATFORM[id])));
-  return h("section", { class: "card pad cx-add", "aria-label": "Add a connection" },
+  return h("section", { class: "card pad cx-add", "aria-label": "Add a connection", tabindex: "-1" },
     h("h2", {}, "Add a connection"), switcher,
     cx.platform === "databricks" ? cxDatabricks(el) : cxSnowflake(el));
 }
@@ -210,4 +210,131 @@ async function cxSave(el) {
   toast(`Saved ${saved.connection}.`);
   Object.assign(cx, { cli: "", found: null, pick: { warehouse: "", cluster: "" }, catalog: "", schema: "", newName: "", target: saved.profile });
   renderConnectionsTab(el);
+}
+
+// ---------- Check (PAR-003, Preview) ----------
+// One Check per connection, this PC's Fabric sign-in included, and one result shape on every platform
+// (connection_check): Signed in as, Scope, You may, then each problem with its fix in the platform's own
+// words. A check reads only: it starts no job, resumes no warehouse and uses no compute. Results stay
+// for this session. Approved mockup: ux/platform-parity/mockup.html, screens 2a to 2d.
+
+const CX_PLATFORM_LONG = { fabric: "Microsoft Fabric", databricks: "Azure Databricks", snowflake: "Snowflake" };
+const CX_METHOD = { keypair: "key pair", pat: "programmatic access token", "oauth-local": "browser sign-in", "oauth-u2m": "browser sign-in",
+  "oauth-m2m": "service principal", "cli-profile": "Databricks CLI", "cli-connection": "Snowflake CLI" };
+const CX_COUNT = ["no things", "one thing", "two things", "three things", "four things", "five things"];
+
+// Every connection a Check can run on: the Fabric sign-in first, then each Databricks and Snowflake
+// connection of each profile.
+function cxCheckRows() {
+  const rows = [{ key: "fabric", name: "Your sign-in", sub: state.user || "Not signed in", platform: "fabric", mono: false }];
+  for (const p of cx.data?.profiles || []) {
+    for (const c of p.connections || []) {
+      if (c.platform !== "databricks" && c.platform !== "snowflake") continue;
+      rows.push({ key: `profile:${p.id}:${c.id}`, name: c.label || c.id, platform: c.platform, conn: c, mono: true,
+        sub: c.platform === "databricks" ? (c.host || "").replace(/^https:\/\//, "") : c.account });
+    }
+  }
+  return rows;
+}
+
+function cxWhen(at) {
+  const d = new Date(at);
+  if (Date.now() - at < 45000) return "just now";
+  return d.toDateString() === new Date().toDateString() ? `Today ${timeText(d)}` : dateTimeText(d);
+}
+
+// The result's one word: Ready, Ready with problems, or Couldn't check (not signed in).
+function cxTone(r) {
+  if (!r.signed_in) return "bad";
+  return r.problems.length ? "warn" : "ok";
+}
+
+function cxCheckPill(r) {
+  const tone = cxTone(r);
+  if (tone === "ok") return h("span", { class: "pill-s pass" }, "Ready");
+  if (tone === "warn") return h("span", { class: "pill-s wrn" }, `${r.problems.length} problem${r.problems.length === 1 ? "" : "s"}`);
+  return h("span", { class: "pill-s fail" }, "Couldn't check");
+}
+
+function cxCheckList(el) {
+  const rows = cxCheckRows();
+  return h("section", { class: "card pad cx-checks", "aria-label": "Connections" },
+    h("div", { class: "row" }, h("h2", { class: "grow" }, "Connections"), previewTag(),
+      btn("Add connection...", null, () => { const add = el.querySelector(".cx-add"); add?.scrollIntoView({ block: "start" }); add?.focus(); }, "tool outline")),
+    h("p", { class: "muted-text small cx-checks-note" }, "Each check reads who you are and what you may do. It starts no job, resumes no warehouse and uses no compute."),
+    h("div", { class: "table-wrap" }, h("table", { class: "list cx-check-list" },
+      h("thead", {}, h("tr", {}, h("th", {}, "Connection"), h("th", {}, "Platform"), h("th", {}, "Last check"), h("th", {}, h("span", { class: "sr-only" }, "Check")))),
+      h("tbody", {}, rows.map((r) => {
+        const last = cx.checks[r.key];
+        return h("tr", { "data-key": r.key },
+          h("td", {}, h("b", {}, r.name), r.sub ? h("div", { class: `small muted-text${r.mono ? " mono" : ""}` }, r.sub) : null),
+          h("td", {}, CX_PLATFORM_LONG[r.platform]),
+          h("td", {}, last ? [cxCheckPill(last.result), " ", h("span", { class: "small muted-text" }, cxWhen(last.at))] : h("span", { class: "pill-s neu" }, "Not checked")),
+          h("td", { class: "cx-check-btn" }, btn(cx.running[r.key] ? "Checking…" : "Check", null, () => cxRunCheck(el, r), "tool outline small",
+            { disabled: cx.running[r.key] || null, "aria-label": `Check ${r.name}` })));
+      })))));
+}
+
+async function cxRunCheck(el, row) {
+  cx.running[row.key] = true;
+  cxDraw(el);
+  const result = await attempt(() => rpc("connection_check", { connection: row.key }), `Couldn't check ${row.name}`);
+  delete cx.running[row.key];
+  if (result) {
+    cx.checks[row.key] = { result, at: Date.now(), row };
+    cx.shown = row.key;
+  }
+  if (el.isConnected) cxDraw(el);
+}
+
+// What the check ran as, from the shared result and the platform's own fields.
+function cxScope(r) {
+  const n = r.native || {};
+  const cap = (t) => (t ? t[0].toUpperCase() + t.slice(1) : t);
+  if (r.platform === "snowflake") {
+    return [n.account && `Account ${n.account}`, r.scope, n.database && `database ${n.database}`,
+      n.warehouse && `warehouse ${n.warehouse} (not resumed)`].filter(Boolean).join(" · ");
+  }
+  if (r.platform === "databricks") {
+    const ws = r.scope ? cap(r.scope.replace(/\.azuredatabricks\.net$/, "")) : "";
+    return [ws, n.metastore && `metastore ${n.metastore}`].filter(Boolean).join(" · ");
+  }
+  return [cap(r.scope), n.tenant && `tenant ${n.tenant}`].filter(Boolean).join(" · ");
+}
+
+function cxSignedInAs(r, row) {
+  if (!r.identity) return "";
+  const c = row.conn;
+  const how = c ? (CX_METHOD[c.method] ? `${CX_METHOD[c.method]}${c.cli && c.method.startsWith("cli") ? ` ${c.cli}` : ""}` : c.method) : "";
+  return how ? `${r.identity} (${how})` : r.identity;
+}
+
+function cxHeadline(r) {
+  const tone = cxTone(r);
+  if (tone === "ok") {
+    return r.platform === "snowflake" ? "Signed in, and the role can use the warehouse and database this connection names."
+      : "Signed in, and everything this connection names can be used.";
+  }
+  if (tone === "warn") return `Signed in, but ${CX_COUNT[r.problems.length] || `${r.problems.length} things`} this connection names can't be used.`;
+  return `${CX_PLATFORM_LONG[r.platform]} didn't accept the sign-in, so nothing else was checked.`;
+}
+
+function cxCheckResult(el) {
+  const shown = cx.checks[cx.shown];
+  if (!shown) return null;
+  const { result: r, row, at } = shown;
+  const tone = cxTone(r);
+  const word = { ok: ["pass", "Ready"], warn: ["wrn", "Ready, with problems"], bad: ["fail", "Couldn't check"] }[tone];
+  const may = (r.can || []).map((x) => x.replace(/\.$/, "")).join(" · ");
+  return h("section", { class: "card pad cx-result", "aria-label": `Check: ${row.name}` },
+    h("div", { class: "row" }, h("h2", { class: "grow" }, `Check: ${row.name}`),
+      h("span", { class: "muted-text small" }, `${CX_PLATFORM_LONG[r.platform]} · ${cxWhen(at)}`),
+      btn(cx.running[row.key] ? "Checking…" : "Check again", null, () => cxRunCheck(el, row), "tool outline small", { disabled: cx.running[row.key] || null })),
+    h("div", { class: `cx-status ${word[0]}`, role: "status" }, h("span", { class: `pill-s ${word[0]}` }, word[1]), h("span", {}, cxHeadline(r))),
+    r.signed_in ? h("dl", { class: "cx-check-kv" },
+      h("dt", {}, "Signed in as"), h("dd", {}, cxSignedInAs(r, row) || "·"),
+      h("dt", {}, "Scope"), h("dd", {}, cxScope(r) || "·"),
+      h("dt", {}, "You may"), h("dd", {}, may || "·")) : null,
+    r.problems.length ? [h("h3", {}, "Problems"), r.problems.map((p) => h("div", { class: "cx-prob" },
+      h("b", {}, p.reason), h("span", { class: "small" }, p.fix)))] : null);
 }

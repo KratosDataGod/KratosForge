@@ -17,6 +17,7 @@ end it or page the PC.
 from __future__ import annotations
 
 import itertools
+import logging
 import os
 import re
 import shutil
@@ -151,6 +152,7 @@ def bound(con: Any, temp_dir: Path, memory_limit: str = "") -> str:
     return limit
 
 
+log = logging.getLogger(__name__)
 _spill_folders = itertools.count()
 _SPILL_NAME = re.compile(r"(\d{1,10})-\d+")
 _MAX_PID = 2**32 - 1
@@ -180,6 +182,7 @@ def new_spill_folder(kind: str) -> Path:
         try:
             if not pid_running(int(m[1])):
                 shutil.rmtree(folder, ignore_errors=True)
-        except Exception:  # noqa: BLE001 - a leftover is only tidied up; the new folder doesn't depend on it
-            continue
+        except Exception as exc:  # noqa: BLE001 - a leftover is only tidied up; the new folder doesn't depend on it
+            # OverflowError too: on Linux a pid at or above 2**31 doesn't fit os.kill's pid_t.
+            log.debug("left spill folder %s as it is: %s", folder, exc)
     return base / f"{kind}-{os.getpid()}-{next(_spill_folders)}"

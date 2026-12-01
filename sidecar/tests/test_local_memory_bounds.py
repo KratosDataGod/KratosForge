@@ -82,6 +82,10 @@ def test_a_leftover_with_an_impossible_pid_or_a_check_that_fails_never_stops_a_n
     assert all(folder.exists() for folder in odd)  # not a <kind>-<pid>-<n> a process can have: left alone
 
     from fabric_desktop import local_writes_service
+    wide = base / f"meta-{2**32 - 1}-0"  # a Windows pid can be this big; os.kill on Linux can't take it
+    wide.mkdir()
+    assert free_memory.new_spill_folder("meta").parent == base and wide.exists()
+
     held = base / "meta-12345-0"
     held.mkdir()
 

@@ -83,7 +83,11 @@ def worker_threads():
 
 
 def thread_count():
-    return threading.active_count()
+    """Threads started from Python. A thread Python didn't start (a native library's own pool) shows in
+    threading.enumerate() as a Dummy once it runs any Python, and stays listed: one that an earlier test's
+    library ran during this test isn't the server's to have leaked (main CI 11-30: 6 new Dummy threads
+    took 37 to 40)."""
+    return sum(not isinstance(t, threading._DummyThread) for t in threading.enumerate())
 
 
 def open_fds():
@@ -139,7 +143,7 @@ class Usage:
     def check(self, phase, before_calls=frozenset()):
         assert settle(lambda: not (call_threads() - before_calls)), f"{phase}: handler threads left running"
         assert settle(lambda: thread_count() <= self.threads + THREAD_SLACK), \
-            f"{phase}: {thread_count()} threads, {self.threads} after warm-up: {sorted(t.name for t in threading.enumerate())}"
+            f"{phase}: {thread_count()} threads, {self.threads} after warm-up: {sorted(t.name for t in threading.enumerate() if not isinstance(t, threading._DummyThread))}"
         assert worker_threads() <= self.workers + THREAD_SLACK, (phase, worker_threads(), self.workers)
         fds = open_fds()
         if self.fds is not None:  # None: Windows without psutil, see open_fds
@@ -700,3 +704,22 @@ def test_thousands_of_audited_calls_keep_the_store_usable_and_the_chain_whole(ap
     assert len(audit.recent(1000)) == 1000
     assert store.client(env["client"]["id"])["name"] == "Conformance"
     assert store.add_client("After the soak", "other-mcp")[0]["id"]
+
+
+def test_a_thread_python_didnt_start_isnt_counted_as_left_running():
+    import _thread
+    before = thread_count()
+    seen, done = threading.Event(), threading.Event()
+
+    def native():  # as a library's own thread: started outside threading, it shows as a Dummy once it runs Python
+        threading.current_thread()
+        seen.set()
+        done.wait(10)
+
+    _thread.start_new_thread(native, ())
+    try:
+        assert seen.wait(10)
+        assert any(isinstance(t, threading._DummyThread) for t in threading.enumerate())
+        assert thread_count() == before
+    finally:
+        done.set()

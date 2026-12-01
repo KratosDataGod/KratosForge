@@ -310,15 +310,29 @@ def _template_groups(keyed: list[tuple[dict[str, Any], list[str], Counter[str]]]
                      common: set[str]) -> tuple[list[dict[str, Any]], dict[int, int]]:
     """Notebooks whose cells are mostly common cells (each in more than NEAR_COMMON notebooks) are
     copies of one template, which pairs can't find: group them by the common cells they hold and
-    report each group once. Returns the findings and, for each grouped notebook, its group."""
+    report each group once. A notebook whose set is its own (say a copy missing one template cell)
+    joins the largest group it still mostly matches, if the cells all members share stay mostly the
+    same. Returns the findings and, for each grouped notebook, its group."""
     by_set: dict[frozenset[str], list[int]] = defaultdict(list)
     for i, (_, keys, _) in enumerate(keyed):
         held = frozenset(k for k in keys if k in common)
         if len(held) >= NEAR_MIN_CELLS and sum(k in held for k in keys) / len(keys) >= NEAR_SHARE:
             by_set[held].append(i)
-    groups = [(held, ids) for held, ids in by_set.items()
-              if len(ids) >= 2 and len({tuple(keyed[i][1]) for i in ids}) > 1]  # all identical: duplicate_notebooks
-    groups.sort(key=lambda g: (-len(g[1]), sorted(keyed[i][0]["item_id"] for i in g[1])))
+    order = lambda ids: (-len(ids), sorted(keyed[i][0]["item_id"] for i in ids))  # noqa: E731
+    many = sorted(((held, ids) for held, ids in by_set.items() if len(ids) >= 2), key=lambda g: order(g[1]))
+    alone = sorted((ids[0] for ids in by_set.values() if len(ids) == 1), key=lambda i: keyed[i][0]["item_id"])
+    for i in alone:
+        keys = keyed[i][1]
+        held = frozenset(k for k in keys if k in common)
+        for n, (in_all, ids) in enumerate(many[:NEAR_MAX]):  # past these, groups are only counted
+            shared = in_all & held
+            longest = max(len(keys), *(len(keyed[j][1]) for j in ids))
+            if len(shared) >= NEAR_MIN_CELLS and len(shared) / longest >= NEAR_SHARE:
+                many[n] = (shared, ids + [i])
+                break
+    groups = [(held, ids) for held, ids in many
+              if len({tuple(keyed[i][1]) for i in ids}) > 1]  # all identical: duplicate_notebooks
+    groups.sort(key=lambda g: order(g[1]))
     grouped = {i: n for n, (_, ids) in enumerate(groups) for i in ids}
     return [_near_group([keyed[i] for i in ids], held, left=len(groups) - NEAR_MAX if n == NEAR_MAX - 1 else 0)
             for n, (held, ids) in enumerate(groups[:NEAR_MAX])], grouped

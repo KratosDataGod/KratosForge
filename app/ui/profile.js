@@ -402,7 +402,8 @@ function rankProgression(r, tier) {
     if (k) items.push(h("li", { class: `rk-link${r.ladder[i].held || rankLook(r, i) === "next" ? " lit" : ""}`, "aria-hidden": "true" }));
     items.push(rankShield(r, i));
   });
-  return h("ol", { class: "rk-strip", "aria-label": `${tier} ranks` }, items);
+  // The strip scrolls sideways when the window is narrow (200% zoom), so it takes focus for the keyboard to scroll it.
+  return h("ol", { class: "rk-strip", tabindex: "0", "aria-label": `${tier} ranks` }, items);
 }
 
 function rankCheckRow(c) {
@@ -439,7 +440,7 @@ function profileRanks(p) {
       h("h2", { class: "rk-hero-title" }, "Ranks"),
       h("p", { class: "rk-hero-line" }, "Prove your skills with hands-on work KratosForge verifies on this PC. "
         + `Earn ranks from ${r.ladder[0].name} to ${r.ladder[r.ladder.length - 1].name}.`),
-      h("p", { class: "muted-text small" }, `Your rank: ${here.name} (${r.number} of ${r.of}).`)));
+      h("p", { class: "rk-hero-rank small" }, `Your rank: ${here.name} (${r.number} of ${r.of}).`)));
   const met = nxt ? nxt.checks.filter((c) => c.met).length : 0;
   const total = nxt ? nxt.checks.length : 0;
   const nextCard = h("section", { class: "card pad rk-next" },

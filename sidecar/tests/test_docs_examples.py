@@ -193,7 +193,8 @@ _DUCKDB_200 = __import__("duckdb").__version__ == "2.0.0"  # 2.0.1 merges into a
 @pytest.mark.parametrize("dialect", [
     pytest.param("duckdb", marks=pytest.mark.xfail(_DUCKDB_200, strict=True, reason=(
         "on DuckDB 2.0.0 a DuckDB SQL MERGE into a project's Delta table reaches DuckDB itself, which says "
-        "'Can only merge into base tables'; Spark SQL takes the Delta path on both"))),
+        "'Can only merge into base tables'; Spark SQL takes the Delta path on both. Fixed in DuckDB 2.0.1 (#3318): "
+        "the marker goes when the DuckDB 2 lane moves to 2.0.1"))),
     "spark"])
 def test_local_data_merge_update_delete_run_in_either_dialect(local, dialect):
     block = _block("local-data.md", "MERGE INTO customers AS t USING updates AS s ON t.id = s.id")

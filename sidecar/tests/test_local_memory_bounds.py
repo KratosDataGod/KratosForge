@@ -21,6 +21,7 @@ import pyarrow.parquet as pq
 import pytest
 from test_meta import DAY1, Repo, write
 
+from fabric_desktop import notebook as _notebook  # noqa: F401 - sets MPLBACKEND at import, before any test runs
 from fabric_desktop import free_memory, known_folders, side_by_side, spark_local
 from fabric_desktop.localdata import LocalData
 from fabric_desktop.meta import preflight
@@ -84,7 +85,9 @@ def test_a_leftover_with_an_impossible_pid_or_a_check_that_fails_never_stops_a_n
     from fabric_desktop import local_writes_service
     wide = base / f"meta-{2**32 - 1}-0"  # a Windows pid can be this big; os.kill on Linux can't take it
     wide.mkdir()
-    assert free_memory.new_spill_folder("meta").parent == base and wide.exists()
+    assert free_memory.new_spill_folder("meta").parent == base
+    # Windows checks it (no such process: removed); Linux can't (OverflowError: kept), and nothing escapes
+    assert wide.exists() is (os.name != "nt")
 
     held = base / "meta-12345-0"
     held.mkdir()

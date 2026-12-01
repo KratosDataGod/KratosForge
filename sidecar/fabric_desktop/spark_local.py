@@ -607,7 +607,9 @@ def _session_setting_pieces(query: str) -> list[str]:
 
 
 _SCHEMA_EVOLUTION = re.compile(r"\s*MERGE\s+WITH\s+SCHEMA\s+EVOLUTION\b", re.I)
-_SCHEMA_EVOLUTION_WORDS = re.compile(r"\s+WITH\s+SCHEMA\s+EVOLUTION\b", re.I)
+# (?<!\s): tried where blanks start, not again inside them, so a long run of blanks is read once; a match
+# inside a run would also start at the run's start, which is tried first.
+_SCHEMA_EVOLUTION_WORDS = re.compile(r"(?<!\s)\s+WITH\s+SCHEMA\s+EVOLUTION\b", re.I)
 
 
 def change_runs_here(query: str, lakehouse_name: str | None = None) -> bool:
@@ -2014,8 +2016,9 @@ def _ddl_type(text: str) -> Any:
                      "struct<...>.")
 
 
-_NOT_NULL = re.compile(r"\s+NOT\s+NULL\s*$", re.I)
-_COMMENT = re.compile(r"\s+COMMENT\s+(?:'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\")\s*$", re.I | re.S)
+# Where blanks start only (?<!\s), as _SCHEMA_EVOLUTION_WORDS.
+_NOT_NULL = re.compile(r"(?<!\s)\s+NOT\s+NULL\s*$", re.I)
+_COMMENT = re.compile(r"(?<!\s)\s+COMMENT\s+(?:'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\")\s*$", re.I | re.S)
 
 
 class _NoDataFiles(ValueError):

@@ -33,7 +33,8 @@ _TSQL_TYPES = {"warehouse": "warehouse", "lakehouse": "endpoint", "sqlanalyticse
 _PY = re.compile(r"^\s*(%%pyspark|%%python|%python)[ \t]*(\n|$)")
 _OTHER = re.compile(r"^\s*(%%(?!sql\b)\w+|%(md|sh|fs|scala|r|sql|python)\b)")
 # ruff: "error: Failed to parse cell.ipynb:cell 1:2:8: Expected ..." (the cell part varies by version).
-_PARSE = re.compile(r"(\d+):(\d+): (.+)$")
+# From a number's first digit only (?<!\d): from each digit of a long one, each try read the rest again.
+_PARSE = re.compile(r"(?<!\d)(\d+):(\d+): (.+)$")
 _TIMEOUT = 20
 
 

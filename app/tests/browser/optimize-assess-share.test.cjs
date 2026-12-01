@@ -171,7 +171,7 @@ test("with no central lakehouse, Share is off and the line beside it says where 
 });
 
 test("at the narrowest window the share line and the dialog fit without sideways scrolling", { skip }, async () => {
-  await page().setViewportSize({ width: 960, height: 700 }); // tauri.conf.json minWidth
+  await page().setViewportSize({ width: 960, height: 600 }); // tauri.conf.json minWidth and minHeight
   try {
     share = () => ({ ...WOULD, shared: 0, queued: 6, error: "timed out" });
     await real();

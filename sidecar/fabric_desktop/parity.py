@@ -237,7 +237,11 @@ AREAS: tuple[Area, ...] = (
                            "The engine can also validate a job spec, create a job and start a run through the Jobs API 2.2, "
                            "each write behind its own confirm and sent once (DBX-003, Preview), but no screen or RPC offers "
                            "that yet. Pipelines aren't created or started. Against fakes, no live run yet.")),
-    _skinned("databricks", "compute", "Compute"),
+    _skinned("databricks", "compute", "Compute",
+       cloud_api=Cell("partial", ("test_databricks_compute.py",),
+                      note="Clusters and SQL warehouses are listed read-only (Preview, engine only, no screen yet) with "
+                           "state, size, auto-stop, runtime and a Databricks Connect verdict per cluster. Nothing starts, "
+                           "stops or edits compute. Against fakes, no live run yet.")),
     _skinned("databricks", "bundles", "Asset bundles and deployment",
        cloud_api=Cell("partial", ("test_databricks_bundles.py", "test_databricks_bundles_service.py"),
                       note="Source control > Bundles (Preview) validates, plans and deploys through the Databricks CLI; "
@@ -319,7 +323,7 @@ PLANS: dict[tuple[str, str], Plan] = {
     ("databricks", "notebooks"): _p("C", "P1", "hybrid", "DBX-001", owner="Databricks and Snowflake parity"),
     ("databricks", "unity"): _p("D", "P1", "hybrid", "DBX-002", owner="Platform parity"),
     ("databricks", "jobs"): _p("E", "P1", "cloud", "DBX-003", "DBX-004", owner="Platform parity"),
-    ("databricks", "compute"): _p("C", "P2", "none", "DBX-005", owner="Platform parity"),
+    ("databricks", "compute"): _p("C", "P2", "cloud", "DBX-005", owner="Platform parity"),
     ("databricks", "bundles"): _p("F", "P1", "cloud", "DBX-001", owner="Databricks and Snowflake parity"),
     ("databricks", "cost"): _p("G", "P1", "cloud", "DBX-006", owner="Optimization engine"),
     ("snowflake", "connect"): _p("A", "P0", "cloud", "SF-001", "SF-002", "PAR-003", owner="Platform parity"),

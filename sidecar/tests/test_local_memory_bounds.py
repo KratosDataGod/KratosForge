@@ -73,6 +73,34 @@ def test_each_connection_gets_a_folder_of_its_own_and_a_killed_processs_folder_i
     assert not left.exists() and mine.exists() and other.exists()  # only its own kind, only of ended processes
 
 
+def test_a_leftover_with_an_impossible_pid_or_a_check_that_fails_never_stops_a_new_folder(temp, monkeypatch):
+    base = known_folders.spill_folder()
+    odd = [base / "meta-99999999999999999999-1", base / f"meta-{2**32}-1", base / "meta-x-1", base / "meta-1-x"]
+    for folder in odd:
+        folder.mkdir(parents=True)
+    assert free_memory.new_spill_folder("meta").parent == base
+    assert all(folder.exists() for folder in odd)  # not a <kind>-<pid>-<n> a process can have: left alone
+
+    from fabric_desktop import local_writes_service
+    held = base / "meta-12345-0"
+    held.mkdir()
+
+    def refuses(pid):
+        raise OSError("can't check")
+
+    monkeypatch.setattr(local_writes_service, "pid_running", refuses)
+    assert free_memory.new_spill_folder("meta").parent == base and held.exists()
+
+
+@pytest.mark.parametrize("limit", ["1GB'; SET threads = 1; --", "lots", "1 GB x"])
+def test_bound_refuses_a_limit_that_isnt_one(tmp_path, limit):
+    import duckdb
+    con = duckdb.connect()
+    with pytest.raises(ValueError, match="not a memory limit"):
+        free_memory.bound(con, tmp_path / "s", limit)
+    con.close()
+
+
 def test_bound_sets_the_limit_and_the_folder_and_makes_the_folders_parent(tmp_path, monkeypatch):
     import duckdb
     monkeypatch.setattr(free_memory, "local_duckdb_mb", lambda free: 300)

@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import itertools
 import os
+import re
 import shutil
 from pathlib import Path
 from typing import Any
@@ -142,6 +143,8 @@ def bound(con: Any, temp_dir: Path, memory_limit: str = "") -> str:
     folder, which may be in OneDrive. DuckDB makes only the last folder of ``temp_dir``, so its parent is
     made here. Returns the limit set."""
     limit = memory_limit or f"{local_duckdb_mb(available())}MB"
+    if not _LIMIT.fullmatch(limit):
+        raise ValueError(f"not a memory limit: {limit!r}")
     temp_dir.parent.mkdir(parents=True, exist_ok=True)
     con.execute(f"SET memory_limit = '{limit}'")
     con.execute("SET temp_directory = '" + str(temp_dir).replace("'", "''") + "'")
@@ -149,6 +152,9 @@ def bound(con: Any, temp_dir: Path, memory_limit: str = "") -> str:
 
 
 _spill_folders = itertools.count()
+_SPILL_NAME = re.compile(r"(\d{1,10})-\d+")
+_MAX_PID = 2**32 - 1
+_LIMIT = re.compile(r"\d+(\.\d+)?\s*(B|KB|MB|GB|TB|KiB|MiB|GiB|TiB|%)", re.I)
 
 
 def new_spill_folder(kind: str) -> Path:
@@ -161,14 +167,19 @@ def new_spill_folder(kind: str) -> Path:
     from .local_writes_service import pid_running
     base = known_folders.spill_folder()
     try:
-        leftovers = [p for p in base.glob(f"{kind}-*-*") if p.is_dir() and not p.is_symlink()]
+        leftovers = [p for p in base.glob(f"{kind}-*-*")
+                     if p.is_dir() and not p.is_symlink() and not p.is_junction()]
     except OSError:
         leftovers = []
     for folder in leftovers:
-        try:
-            pid = int(folder.name.split("-")[1])
-        except ValueError:
+        # A name that isn't <kind>-<pid>-<n> with a pid a process can have is left alone, and one folder
+        # that can't be checked or removed never stops the connection that is being opened.
+        m = _SPILL_NAME.fullmatch(folder.name[len(kind) + 1:])
+        if not m or int(m[1]) > _MAX_PID:
             continue
-        if not pid_running(pid):
-            shutil.rmtree(folder, ignore_errors=True)
+        try:
+            if not pid_running(int(m[1])):
+                shutil.rmtree(folder, ignore_errors=True)
+        except Exception:  # noqa: BLE001 - a leftover is only tidied up; the new folder doesn't depend on it
+            continue
     return base / f"{kind}-{os.getpid()}-{next(_spill_folders)}"

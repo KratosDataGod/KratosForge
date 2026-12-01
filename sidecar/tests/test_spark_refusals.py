@@ -40,6 +40,7 @@ BLOCKED = {
     "forPath": ("from delta.tables import DeltaTable\nt = DeltaTable.forPath(spark, 'Files/raw/t')", "forPath"),
     "_refusal": ("df = spark.read.option('ignoreLeadingWhiteSpace', 'true').csv('Files/x.csv')", "ignoreLeadingWhiteSpace"),
     "save": ("df.write.mode('overwrite').orc('Files/out')", "ORC"),
+    "jdbc": ("df = spark.read.jdbc('jdbc:sqlserver://db', 'dbo.t', properties=props)", "JDBC"),
 }
 
 
@@ -47,6 +48,23 @@ def test_every_listed_refusal_but_the_settings_one_has_a_notebook_here():
     # _preview_on is covered by test_spark_merge; _catalog_call_in_fabric (currentDatabase) depends on the
     # lakehouse, which the check can't see, so it isn't flagged.
     assert set(BLOCKED) == set(spark_local.CHECKED_REFUSALS) - {"_preview_on", "_catalog_call_in_fabric"}
+
+
+@pytest.mark.parametrize(("source", "words"), [
+    ("s = spark.readStream.parquet('Files/in').withWatermark('ts', '10 minutes')", "watermark"),
+    ("df.dropDuplicatesWithinWatermark(['k'])", "watermark"),
+    ("psdf = df.pandas_api()", "pandas-on-Spark"),
+    ("psdf = df.to_koalas()", "pandas-on-Spark"),
+])
+def test_what_other_modules_refuse_by_name_is_blocked_on_this_pc(source, words):
+    local = check(source)["local"]
+    assert local["status"] == "blocked" and not local["ok"], local
+    assert words in local["reasons"][0]["text"], local["reasons"][0]["text"]
+
+
+def test_a_watermark_on_a_batch_frame_is_not_blocked():
+    local = check("df.withWatermark('ts', '10 minutes').groupBy('k').count()")["local"]
+    assert not any("watermark" in r["text"] for r in local.get("reasons", [])), local
 
 
 @pytest.mark.parametrize("site", sorted(BLOCKED))
@@ -163,3 +181,28 @@ def test_a_path_option_is_blocked_on_a_table_write_and_fine_on_save():
     for source in ("df.write.format('parquet').option('path', 'C:/out/x.parquet').save()",
                    "df = spark.read.format('parquet').option('path', 'Files/x.parquet').load()"):
         assert check(source)["local"]["status"] != "blocked", source
+
+
+def test_the_on_one_line_checks_give_the_regex_s_answer_in_linear_time():
+    """REFUSED_CODE's "first, then last on the same line" checks match as their regex does, without its
+    quadratic time on one long line that holds the first token many times (100 KB of ".read" took seconds)."""
+    import re
+    import time
+
+    from fabric_desktop.spark_local import REFUSED_CODE, _OnOneLine
+
+    checks = [rx for rx, _ in REFUSED_CODE if isinstance(rx, _OnOneLine)]
+    assert len(checks) == 3
+    texts = ["df = spark.read.jdbc(url, 't')", "x.read\ny.jdbc(", "a.jdbc( b.read c.jdbc(", "q.jdbc(\nx.read y.jdbc(",
+             "df.write.mode('a').format('orc').save(p)", "df.write.orc(p)", "df.write\\\n.orc(p)",
+             "s = spark.readStream.parquet(p).withWatermark('t', '1 minute')", "df.withWatermark('t', '1 minute')"]
+    for check in checks:
+        for text in texts:
+            want = re.search(check.pattern, text)
+            got = check.search(text)
+            assert (got and got.group()) == (want and want.group()), (check.pattern, text)
+    for text in (".read" * 20000, ".write" * 20000, "readStream " * 10000, ".jdbc(" * 20000, ".read" * 20000 + ".jdbc("):
+        started = time.perf_counter()
+        for check in checks:
+            check.search(text)
+        assert time.perf_counter() - started < 1.0, text[:20]

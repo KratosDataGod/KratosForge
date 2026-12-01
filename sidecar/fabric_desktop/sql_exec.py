@@ -74,6 +74,7 @@ import bisect
 import datetime as dt
 import decimal
 import itertools
+import logging
 import json
 import os
 import re
@@ -91,9 +92,12 @@ import pyarrow as pa
 from sqlglot import exp
 
 from . import app_settings, csv_cells, free_memory, jsonfile, sql, sql_params, sql_policy, sql_view, warehouse
+from .awake_timer import AwakeTimer
 from .filenames import file_stem
 from .frames import EXCEL_MAX_COLUMNS, EXCEL_MAX_ROWS, ExportNotes, csv_ready_batch, csv_ready_schema, write_xlsx_batches
 from . import known_folders
+
+_log = logging.getLogger(__name__)
 
 STATES = ("queued", "running", "cancelling", "completed", "failed", "cancelled", "timed_out")
 FINISHED = ("completed", "failed", "cancelled", "timed_out")
@@ -109,6 +113,12 @@ TARGET_ALLOWS = {"lakehouse": ("read_only", "local_mutation"),
                  "local": ("read_only", "local_mutation", "local_project_write"),
                  "warehouse": ("read_only", "warehouse_write")}
 LOCAL_DIALECTS = ("duckdb", "spark", "tsql")
+
+
+# How long closing the app waits, in all, for the runs it stopped to end and write their audit lines.
+# The processes are killed first (TerminateProcess on Windows), so they end almost at once; this only
+# bounds a PC too busy to schedule them.
+SHUTDOWN_WAIT_SECONDS = 10.0
 
 
 def memory_budget(percent: int) -> dict[str, Any]:
@@ -187,7 +197,8 @@ class Execution:
     refused: dict[str, Any] | None = None
     notes: list[str] = field(default_factory=list)  # local T-SQL: where this PC's answer can differ from a warehouse's
     proc: subprocess.Popen[str] | None = field(default=None, repr=False)
-    timer: threading.Timer | None = field(default=None, repr=False)
+    timer: AwakeTimer | None = field(default=None, repr=False)
+    reader: threading.Thread | None = field(default=None, repr=False)  # follows the run; writes the audit line
     stop_reason: str = ""  # "cancel" or "timeout" once the engine ended the process
     time_limit_s: float = 0.0
     time_limit_from: str = ""  # "sql" (Settings › SQL), "policy" (the organization's); local also "caller" or "project"
@@ -211,6 +222,7 @@ class Execution:
     current: int = 0  # S14: the statement running now (1-based), 0 before the first
     failed_statement: int = 0  # S14: the statement that failed (1-based), 0 if none
     pinned: bool = False  # kept past MAX_KEPT and the retention time until unpinned (S27)
+    versions: dict[str, int] = field(default_factory=dict)  # lakehouse target: each table's Delta version read
 
     def __setattr__(self, name: str, value: Any) -> None:
         # started, ended and created stay the wall-clock times the page shows; each is also stamped on the
@@ -254,6 +266,7 @@ class Execution:
                 **({"statements": len(self.units), "statement": self.current, "failed_statement": self.failed_statement,
                     "parts": [_part_status(p) for p in self.parts]} if self.units else {}),
                 **({"pinned": True} if self.pinned else {}),
+                **({"versions": dict(self.versions)} if self.versions else {}),
                 "snapshot": self.state == "completed" and self.snapshot.exists()}
 
     def part_file(self, n: int) -> Path:
@@ -305,7 +318,7 @@ class SqlExecutions:
         self._audit = audit
         self._limits = limits
         self.command = command or [sys.executable, "-m", "fabric_desktop.sql_worker"]
-        self._downloads = downloads or known_folders.downloads
+        self._downloads = downloads or known_folders.export_folder
         self._lock = threading.RLock()
         self._runs: dict[str, Execution] = {}
         self._exports: dict[str, Export] = {}
@@ -318,6 +331,9 @@ class SqlExecutions:
 
     def base(self) -> Path:
         configured = str(self._limits().get("sql_temp_dir") or "")
+        if configured and known_folders.in_onedrive(configured):  # set before OneDrive was refused, or by policy
+            _log.warning("The SQL temp folder %s is in OneDrive, so the app's own folder is used instead.", configured)
+            configured = ""
         return Path(configured) if configured else self.root / "sql-runs"
 
     def _memory_budget(self, percent: int) -> dict[str, Any]:
@@ -360,9 +376,11 @@ class SqlExecutions:
                 raise ValueError("Query parameters are for a lakehouse or a warehouse query.")
             tsql = target == "warehouse"
             backslash = not tsql and dialect == "spark"  # only Spark strings take \' (sql_params.py)
-            query = sql_params.as_colons(query, tsql, backslash) if isinstance(query, str) else query
+            dollar = not tsql and dialect == "duckdb"  # sqlglot reads DuckDB's SELECT :a as an alias
+            query = sql_params.as_colons(query, tsql, backslash, dollar) if isinstance(query, str) else query
             if isinstance(statements, list):
-                statements = [sql_params.as_colons(t, tsql, backslash) if isinstance(t, str) else t for t in statements]
+                statements = [sql_params.as_colons(t, tsql, backslash, dollar) if isinstance(t, str) else t
+                              for t in statements]
         units: list[str] = []
         if statements is not None:
             if (not isinstance(statements, list) or not statements or len(statements) > MAX_STATEMENTS
@@ -552,22 +570,32 @@ class SqlExecutions:
         return [r.status() for r in runs]
 
     def shutdown(self) -> None:
-        """The app is closing: end every run's process."""
+        """The app is closing: end every run's process, then wait (briefly) for each run's reader to record
+        how it ended. The readers are daemon threads, so without the wait the engine could exit first and a
+        run stopped by the app closing, a warehouse change that committed just before among them, would
+        have no audit line."""
         with self._lock:
-            procs = []
+            procs, readers = [], []
             for run in self._runs.values():
                 if run.state in ("running", "cancelling"):
                     run.stop_reason = run.stop_reason or "cancel"
                     self._end_process(run)
                     if run.proc is not None:
                         procs.append(run.proc)
+                    if run.reader is not None:
+                        readers.append(run.reader)
             for export in self._exports.values():
                 export.cancel.set()
+        # Every process was told to end above, so they all stop at once; waiting for each against one
+        # shared deadline (not 10 s apiece) keeps the close to about the slowest run, however many are open.
+        deadline = time.monotonic() + SHUTDOWN_WAIT_SECONDS
         for proc in procs:
             try:
-                proc.wait(10)
+                proc.wait(max(0.0, deadline - time.monotonic()))
             except subprocess.TimeoutExpired:
                 pass
+        for reader in readers:
+            reader.join(max(0.0, deadline - time.monotonic()))
 
     def _get(self, run_id: str) -> Execution:
         with self._lock:
@@ -644,10 +672,11 @@ class SqlExecutions:
         run.time_limit_s = minutes * 60
         run.time_limit_from = ("policy" if limits.get("sql_time_limit_by_policy") else "sql") if minutes > 0 else ""
         if minutes > 0:
-            run.timer = threading.Timer(minutes * 60, self._time_up, args=(run,))
-            run.timer.daemon = True
+            # Awake time only: a run going when the PC slept isn't stopped on waking for time it didn't run.
+            run.timer = AwakeTimer(minutes * 60, self._time_up, args=(run,))
             run.timer.start()
-        threading.Thread(target=self._read, args=(run, proc), daemon=True, name=f"sql-run-{run.id}").start()
+        run.reader = threading.Thread(target=self._read, args=(run, proc), daemon=True, name=f"sql-run-{run.id}")
+        run.reader.start()
 
     def _answer(self, run: Execution, proc: subprocess.Popen[str], name: str) -> None:
         """The worker is about to read a lakehouse table and needs a storage token, or the
@@ -737,6 +766,7 @@ class SqlExecutions:
                 run.offsets = list(itertools.accumulate([0, *run.batches[:-1]])) if run.batches else []
                 run.columns = list(outcome.get("columns") or [])
                 run.affected, run.committed = int(outcome.get("affected") or 0), bool(outcome.get("committed"))
+                run.versions = {str(k): int(v) for k, v in (outcome.get("versions") or {}).items()}
                 if run.units and run.parts:  # the run's own result is its last statement's
                     last = run.parts[-1]
                     run.rows, run.batches, run.offsets, run.columns = last["rows"], last["batches"], last["offsets"], last["columns"]
@@ -798,7 +828,9 @@ class SqlExecutions:
                 seconds = 0.0
             run.time_limit_s, run.time_limit_from = seconds, "project" if seconds else ""
         run.state, run.started = "running", time.time()
-        threading.Thread(target=self._run_local, args=(run,), daemon=True, name=f"sql-run-{run.id}").start()
+        # Kept as the run's reader, as for a worker process: shutdown() waits for it to write the audit line.
+        run.reader = threading.Thread(target=self._run_local, args=(run,), daemon=True, name=f"sql-run-{run.id}")
+        run.reader.start()
 
     def _run_local(self, run: Execution) -> None:
         """Run in the project's own database, streaming the last statement's result to the
@@ -1039,7 +1071,8 @@ class SqlExecutions:
             export.state = "cancelled"
         except Exception as exc:  # noqa: BLE001 - shown on the page
             _discard(partial, export.path)
-            export.state, export.error = "failed", str(exc) or type(exc).__name__
+            too_long = jsonfile.path_too_long(exc, export.path, "exported")  # Windows' 260 without long paths
+            export.state, export.error = "failed", str(too_long or exc) or type(exc).__name__
 
     @staticmethod
     def _write_batches(export: Export, reader: Any, schema: pa.Schema, sink: Any) -> None:

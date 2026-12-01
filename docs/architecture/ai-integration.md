@@ -97,6 +97,8 @@ Why separate processes and not the app's own engine: the app's engine is owned b
 
 The MCP server is built on the official MCP Python SDK (`mcp`, pinned in `constraints.txt`) using its low-level `Server`, because the tool list is generated from the registry at run time. It serves both protocol eras the SDK supports: the handshake era (2025-06-18 and 2025-11-25, which current desktop clients speak) and 2026-07-28.
 
+Over HTTP, the handshake era keeps a session per client, with at most 20 open at once. A session with no request in flight and no open event stream for 5 minutes is closed, and the client starts a new one. A tool that was stopped without closing its session therefore holds its place for 5 minutes, not the SDK's default of 30. The 2026-07-28 protocol keeps no sessions.
+
 ### Trying the MCP server from source
 
 **Settings > Integrations** writes the configuration for you ([Connect your AI tool](../ai/README.md)). A developer with the engine installed from source (`pip install -e sidecar`) can also point any MCP client at:
@@ -247,7 +249,7 @@ An extension is a named, versioned set of capabilities with the permission categ
 
 Extensions are off until the person turns each on in **Settings > Integrations > Extensions**. The policy key `integrations_extensions` (a list of ids) limits which ones can be turned on; `[]` or an unreadable value allows none, and one already on is taken away at the next sync. The switches live in the integration store, and each server process's `ExtensionHost.sync()` runs every 2 seconds, so a change reaches every MCP and HTTP server without a restart.
 
-When capabilities change, connected clients are told: `notifications/tools/list_changed` and `notifications/resources/list_changed` on the connection for clients on the 2025-11-25 protocol (advertised as `listChanged` at initialize), and the same events on `subscriptions/listen` streams for clients on 2026-07-28. Prompts don't change at run time.
+When capabilities change, connected clients are told: `notifications/tools/list_changed` and `notifications/resources/list_changed` on the connection for clients on the 2025-11-25 protocol or earlier (advertised as `listChanged` at initialize), and the same events on `subscriptions/listen` streams for clients on 2026-07-28. Prompts don't change at run time.
 
 The built-in **Notebook outline** extension is the sample: one read-only capability, `notebook_outline_get`, which returns a notebook's headings and the functions and classes each cell defines, never its code, using the notebook service the app already has.
 

@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import builtins
 import importlib.metadata
+import os
 import re
 import shutil
 import subprocess
@@ -311,11 +312,12 @@ class Environments:
     def _install(self, job: dict[str, Any], target: Path, pins: Path, specs: builtins.list[str]) -> bool:
         folder, pypi = job.get("folder") or "", job.get("pypi", True)
         if not folder and not pypi:  # the service refuses this first; never reach an index regardless
-            job["log"] = "Your organization doesn't allow PyPI and names no package folder, so nothing was installed."
+            job["log"] = ("Your organization doesn't allow PyPI and names no package folder, so nothing was installed. "
+                          "Ask IT to set notebook_package_folder, or to change allow_pypi_packages.")
             return False
         if folder and not Path(folder).is_dir():
             job["log"] = (f"Your organization's package folder ({folder}) can't be reached from this PC, so nothing "
-                          "was installed. Check you're on the network, or ask IT.")
+                          "was installed. Check you're on the network, or ask IT to check notebook_package_folder.")
             return False
         approved = None
         if folder and pypi:
@@ -327,8 +329,11 @@ class Environments:
         for i, cmd in enumerate(commands):
             source = ("your organization's package folder" if "--no-index" in cmd
                       else "PyPI, after your organization's package folder" if folder else "PyPI")
-            done = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=INSTALL_SECONDS,
-                                  creationflags=flags, check=False)
+            # pip writes in UTF-8, and is read so: in the ANSI code page Windows gives a pipe, a folder named
+            # outside it (C:\Users\Jöhn 日本) filled the log with pip's "Logging error" tracebacks instead.
+            done = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                                  timeout=INSTALL_SECONDS, creationflags=flags, check=False,
+                                  env={**os.environ, "PYTHONIOENCODING": "utf-8"})
             log.append(f"From {source}:\n" + done.stdout + done.stderr)
             if done.returncode == 0:
                 if line := app_control.blocked_line(app_control.blocked_packages(target)):
@@ -340,7 +345,8 @@ class Environments:
                 break
         if folder and not pypi and missing:
             log.append("A package isn't in your organization's package folder, and your organization doesn't allow "
-                       "installing from PyPI. Ask IT to add it to the folder.")
+                       "installing from PyPI (allow_pypi_packages). Ask IT to add it to the folder that "
+                       "notebook_package_folder names.")
         elif pypi and (offline := net_trust.pip_unreachable(log[-1], PIP_OFFLINE_FIX)):
             log.append(offline)
         job["log"] = "\n".join(log)[-20000:]

@@ -3512,6 +3512,7 @@ table.bundle-files .num { text-align: right; white-space: nowrap; color: inherit
 .platform-parity .parity-intro { margin: 8px 0 0; }
 .parity-head .seg { display: inline-flex; align-items: center; min-height: 30px; font-size: 13px; }
 .parity-body { margin-top: 12px; }
+.platform-parity .table-wrap { overflow-x: auto; }
 .parity-matrix th, .parity-matrix td { text-align: center; vertical-align: top; }
 .parity-matrix th:first-child, .parity-matrix td:first-child { text-align: left; }
 .pill-s.parity-cell { min-width: 68px; margin: 0; text-align: center; border: 1px solid transparent; font-family: inherit; }

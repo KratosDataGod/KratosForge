@@ -14,8 +14,9 @@ import ast
 import datetime as dt
 import json
 import re
-from collections.abc import Callable, Collection
-from functools import lru_cache
+import threading
+from collections import OrderedDict
+from collections.abc import Callable, Collection, Iterable
 from typing import Any
 
 from . import magics
@@ -823,20 +824,51 @@ def _snippet(source: str, match: re.Match[str] | None = None) -> str:
     return line if len(line) <= 60 else line[:57] + "..."
 
 
-@lru_cache(maxsize=4096)
+# Each code cell's syntax tree, and the walk of it, kept by the cell's text: the check runs on every open and
+# save of a notebook, and most cells haven't changed since the last one. A tree holds about 100 times its
+# source in memory, so what's kept is bounded by source size, not by count: cells up to _PARSE_KEEP_CELL
+# characters, _PARSE_KEEP_TOTAL characters in all (about 50 MB of trees), least recently used out first.
+# A 2,000-cell notebook of about 430,000 characters fits. The check only reads the trees.
+_PARSE_KEEP_CELL = 20_000
+_PARSE_KEEP_TOTAL = 500_000
+_parsed: OrderedDict[str, tuple[ast.AST | SyntaxError, tuple[ast.AST, ...]]] = OrderedDict()
+_parsed_chars = 0
+_walks: dict[int, tuple[ast.AST, ...]] = {}  # by id() of a tree in _parsed, which keeps that tree alive
+_parsed_lock = threading.Lock()
+
+
 def _parse(code: str) -> ast.AST | SyntaxError:
-    """A cell's syntax tree, or why it can't be read. Kept by text: the check runs on every save of a
-    notebook, and most of its cells haven't changed since the last one. The check only reads the trees."""
+    """A cell's syntax tree, or why it can't be read, kept as the note above says."""
+    global _parsed_chars
+    with _parsed_lock:
+        if (kept := _parsed.get(code)) is not None:
+            _parsed.move_to_end(code)
+            return kept[0]
     try:
-        return ast.parse(code)
+        tree: ast.AST | SyntaxError = ast.parse(code)
     except (SyntaxError, ValueError) as exc:
-        return exc if isinstance(exc, SyntaxError) else SyntaxError(str(exc))
+        tree = exc if isinstance(exc, SyntaxError) else SyntaxError(str(exc))
+    if len(code) > _PARSE_KEEP_CELL:
+        return tree
+    walk = tuple(ast.walk(tree)) if isinstance(tree, ast.AST) else ()
+    with _parsed_lock:
+        if code not in _parsed:
+            _parsed[code] = (tree, walk)
+            if isinstance(tree, ast.AST):
+                _walks[id(tree)] = walk
+            _parsed_chars += len(code)
+            while _parsed_chars > _PARSE_KEEP_TOTAL:
+                old, (old_tree, _) = _parsed.popitem(last=False)
+                _walks.pop(id(old_tree), None)
+                _parsed_chars -= len(old)
+        return _parsed[code][0] if code in _parsed else tree
 
 
-@lru_cache(maxsize=4096)
-def _walked(tree: ast.AST) -> tuple[ast.AST, ...]:
-    """ast.walk(tree), in its order, kept for a tree _parse kept: _names and _read_python both walk each tree."""
-    return tuple(ast.walk(tree))
+def _walked(tree: ast.AST) -> Iterable[ast.AST]:
+    """ast.walk(tree), in its order: the kept walk for a tree _parse kept, else a fresh one."""
+    with _parsed_lock:
+        walk = _walks.get(id(tree))
+    return walk if walk is not None else ast.walk(tree)
 
 
 def compute_check(cells: list[dict[str, Any]], lakehouse: dict[str, Any] | None,

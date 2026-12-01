@@ -20,7 +20,12 @@ Nothing, in most tenants. These are the things that can stop it:
 | Fabric tenant setting **Users can access data stored in OneLake with apps external to Fabric** is off | Every OneLake read and write is refused | Turn it on, for everyone or for a group ([azure-setup.md](azure-setup.md#1-check-your-fabric-tenant-settings)) |
 | Conditional Access requires a compliant or managed device | Sign-in is refused on a PC your organization doesn't manage | Nothing to change if the PC is managed: Windows sign-in passes the device check. On an unmanaged PC, use a managed one |
 | Conditional Access blocks Microsoft's developer tools (Azure CLI, Fabric CLI) for some users | Sign-in is refused with AADSTS53003 | Allow the **Fabric CLI** app for KratosForge's users, or use [your own app registration](#using-your-own-app-registration) |
+| A guest (B2B) account sees its own organization's workspaces, not yours | Microsoft's sign-in goes to the account's home organization unless told otherwise | The guest chooses **Guest of another company?** on the sign-in prompt, or **Settings > Account > Switch organization** (Preview), and types your domain or tenant id. The check before sign-in reads only Microsoft's public sign-in metadata for that domain (`login.microsoftonline.com/<domain>/v2.0/.well-known/openid-configuration`); no new permission or scope |
 | Your organization doesn't allow apps it hasn't registered | Policy, not a technical block | Use [your own app registration](#using-your-own-app-registration) |
+
+### Continuous access evaluation (Preview)
+
+While Preview features are on (`show_preview`, on unless your policy turns it off), KratosForge's sign-in tells Microsoft Entra that it supports [continuous access evaluation](https://learn.microsoft.com/entra/identity/conditional-access/concept-continuous-access-evaluation). Fabric and the other Microsoft APIs it calls can then end a sign-in before its token expires, for example when an account is disabled, its sessions are revoked, or it moves to a location Conditional Access blocks. KratosForge then asks Entra for a new token with what the API asked for. If Entra wants the person to sign in again, the app opens the sign-in window, and a scheduled run or AI tool says that a person must sign in. Entra may issue longer-lived tokens to an app that supports it, since they can be ended this way. Nothing changes for IT: the policies are the same. Turning Preview features off turns it off. It is part of sign-in rather than a screen, so Settings > Preview features doesn't list it on its own.
 
 ### What each feature uses
 
@@ -34,6 +39,7 @@ With Microsoft's sign-in, KratosForge asks each Microsoft API for its default ac
 | Capacities (creating a workspace, the cost view) | Fabric | Yes |
 | OneLake shortcuts and data access roles, cloud connections | Fabric | Yes |
 | [Shortcut command center](shortcuts.md) health checks (listing one entry through each shortcut) | OneLake (Azure Storage) | Yes. Nothing new is asked |
+| [Excellence assessment](optimize/excellence-assessment.md#table-layout) table layout (the folders under Tables and each Delta table's log, read only) | OneLake (Azure Storage) | Yes. Nothing new is asked |
 | Giving someone a workspace role by email | Power BI | Yes. No directory permission is needed |
 | Adding someone to a data access role who has no role in the workspace yet | Microsoft Graph | Possibly not. Give them a workspace role first, or paste their object ID |
 | The [platform](platform.md): creating its SQL database and user data functions, and calling the functions for keys and the catalog | Fabric | Expected, not yet tried. Calls use the same run access as Run in Fabric |
@@ -83,7 +89,7 @@ With your own app, KratosForge signs in with the browser (not Windows sign-in) a
 | Power BI Service | `Report.Read.All` | Opening a report or paginated report in Embed Studio (Preview): its embed address, pages and semantic model, and the token Power BI's embed frame uses. The calls only read; the token is the same one as for `Dashboard.Read.All` above | On first use |
 | Power BI Service | `Tenant.Read.All` | Importing Fabric's domains and subdomains (**Import from Fabric** on **Data mesh > Domains**), reading tenant settings for the tenant settings history, and, when chosen, each capacity's tenant setting overrides for the capacity settings history; and Power BI's admin tenant scan for a data product's endorsement (**Scan now**, Preview), asked for Power BI's address (`https://analysis.windows.net/powerbi/api/Tenant.Read.All`, the same permission). Only works for a Fabric administrator; leave it out if no Fabric administrator uses KratosForge | Optional, when a Fabric administrator imports domains, reads tenant settings or scans endorsement |
 | Power BI Service | `Tenant.ReadWrite.All` | Creating a domain or subdomain in Fabric (**New domain** on **Data mesh > Domains**, with **Also create it in Fabric** ticked). Only works for a Fabric administrator; leave it out if no Fabric administrator creates domains from KratosForge | Optional, when a Fabric administrator creates a domain in Fabric |
-| Power BI Service | `Workspace.GitUpdate.All` | Which items differ between a workspace and its Git branch, and which conflict, on Source control's Fabric workspace tab (Fabric's Get Status, Preview). Microsoft has no read-only permission for it: this one also allows Update from Git, which KratosForge runs only after a preview, a fresh status check and a typed confirm | On first use |
+| Power BI Service | `Workspace.GitUpdate.All` | Which items differ between a workspace and its Git branch, and which conflict, on Source control's Fabric workspace tab (Fabric's Get Status, Preview). Microsoft has no read-only permission for it, and this one also allows Update from Git, which KratosForge runs only after a preview, a fresh status check and a typed confirm. The Excellence assessment uses it only when it was granted already, to read Get Status, and never asks for it | On first use |
 | Power BI Service | `Workspace.ReadWrite.All` | Listing and creating workspaces, putting one on a capacity, workspace roles (also by email), including when approving a workspace or workspace access request | At first sign-in |
 
 This table is every delegated permission the app can ask for: a test fails the build when the code asks for one it doesn't list, or the table lists one no code asks for.
@@ -137,7 +143,7 @@ Leave all of them empty to use Microsoft's sign-in.
 
 Every key is optional; leave out `client_id` to keep Microsoft's sign-in. `channel` is `stable` or `preview`; `support_url` is an `https://` link (a Teams channel, a ticket form) or a `mailto:` address.
 
-Five more keys are for control rather than convenience:
+Seven more keys are for control rather than convenience:
 
 | Key | Effect |
 | --- | --- |
@@ -147,6 +153,7 @@ Five more keys are for control rather than convenience:
 | `allow_staging_cleanup: false` | The Estate X-ray still lists leftover Dataflow Gen2 staging lakehouses but can't delete them ([X-ray fixes](xray-fixes.md#leftover-staging-lakehouses)) |
 | `allow_signed_out_schedules: false` | People can't set schedules on this PC to run while they're signed out of Windows (Windows keeps their password with the task). Schedules already set that way are paused when the app starts, skip any run Windows still starts, say so, and can only be turned back to run while signed in (Windows keeps the password with such a task until then, or until it's removed). Also off when the policy file can't be read ([Notebooks](notebooks.md)) |
 | `allowed_tenants: ["<tenant id>", ...]` | Accounts from any other tenant are signed out again as soon as they sign in. With Microsoft's sign-in this is the only way to keep the app to your own tenant, because the sign-in itself is multitenant |
+| `sign_in_tenant: "<tenant id or domain>"` | For people who work in your tenant as guests (B2B): sign-in goes to that organization, and Settings > Account says IT chose it. Applied only from a policy file or Group Policy key only administrators could have written; from any other it is ignored and listed as a problem, and each person chooses in Settings > Account > Switch organization (Preview). `allowed_tenants` still applies |
 | `auto_update: false` | The app never replaces itself; you roll out each build. See [Enterprise install](enterprise-install.md) |
 
 An invalid file or key fails closed: a file that can't be read leaves each PC on the last copy it could read, or, on a PC that never read a valid one, turns off runs in Fabric, Preview features, telemetry and AI tools until it's fixed. Sign-in still works there, and `allowed_tenants` isn't enforced until the file is fixed, so check the file on a pilot PC first. A wrongly typed restriction takes its most restrictive value. The full table, what fails closed, and how to check the file was read, is in [Configure Azure and Fabric](azure-setup.md#4-push-settings-to-everyone).
@@ -193,6 +200,8 @@ Each connected tool gets some of these categories, in alphabetical order:
 | `WRITE_ONELAKE` | Write tables and files in OneLake | Not offered |
 
 Policy keys `integrations`, `integrations_http`, `integrations_editors`, `integrations_max_permissions` and `integrations_extensions` ([azure-setup.md](azure-setup.md#4-push-settings-to-everyone)) turn integrations off, cap the categories or limit which extensions can be turned on. Extensions add capabilities in these same categories; they add no new ones. The threat model is in [ai-integration-security.md](product/ai-integration-security.md).
+
+A paired phone (the mobile companion, a developer preview that is off by default; see [mobile-companion-decisions.md](product/mobile-companion-decisions.md)) is a connected client of its own kind, listed on its own page rather than under Integrations. It can only ever have `READ_METADATA` and `RUN_SAVED_ITEMS` (start, cancel and retry items the person marked Allow from phone on the PC; it never sends code), can only call capabilities made for phones, and only over the companion channel. No AI tool can be given `RUN_SAVED_ITEMS`. While `integrations_max_permissions` is set, phones can't use `RUN_SAVED_ITEMS`, and `integrations: false` turns phones off too.
 
 A paired VS Code window ([Run cells from VS Code](vscode.md#run-cells-from-vs-code)) runs cells as you, with your sign-in, in notebooks inside the folder it paired from. The OneLake write question it gets is a guard rail, not a control; `integrations_editors: false` is the control, and it ends every pairing at the next call.
 

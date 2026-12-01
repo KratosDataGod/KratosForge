@@ -10,14 +10,14 @@ import time
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, cast
 from urllib.parse import quote, unquote, urlsplit
 
 import requests
 
 from . import http_session, redact
 from .paging import Pages
-from .retrying import send_with_retry
+from .retrying import retry_call, send_with_retry
 
 _log = logging.getLogger(__name__)
 
@@ -176,6 +176,35 @@ def _onelake_error(resp: requests.Response, what: str) -> requests.HTTPError:
                               + (f" Request id {request_id}." if request_id else ""), response=resp)
 
 
+class OneLakeBadReply(requests.HTTPError):
+    """A OneLake answer that isn't what OneLake sends (an outage page, a cut-off or wrongly shaped
+    body): refused, so nothing in it is listed. Still a requests.HTTPError, with the response."""
+
+
+def _bad_reply(resp: requests.Response, what: str) -> OneLakeBadReply:
+    return OneLakeBadReply(f"OneLake didn't {what} because its answer wasn't one Fabric Desktop by KratosBI can "
+                           "read, so nothing from it was used. Try again in a minute.", response=resp)
+
+
+def _reply(resp: requests.Response, what: str, key: str) -> list[dict[str, Any]]:
+    """The records under ``key`` in a OneLake JSON answer (none when the key is missing)."""
+    try:
+        body = resp.json()
+    except (ValueError, RecursionError):
+        body = None
+    records = body.get(key, []) if isinstance(body, dict) else None
+    if not isinstance(records, list) or not all(isinstance(r, dict) for r in records):
+        raise _bad_reply(resp, what)
+    return records
+
+
+def _names(resp: requests.Response, what: str, key: str) -> list[str]:
+    names = [r.get("name") for r in _reply(resp, what, key)]
+    if not all(isinstance(n, str) and n for n in names):
+        raise _bad_reply(resp, what)
+    return cast(list[str], names)
+
+
 class TableCatalog:
     """Read-only listing through the OneLake Delta table API (Unity Catalog compatible)."""
 
@@ -185,31 +214,32 @@ class TableCatalog:
         self._http = session or http_session.session()
         self._sleep = sleep
 
-    def _get(self, url: str, what: str, **params: Any) -> dict[str, Any]:
+    def _get(self, url: str, what: str, **params: Any) -> requests.Response:
         resp = send_with_retry(lambda: self._http.get(url, params=params, timeout=60,
                                                       headers={"Authorization": f"Bearer {self._token()}"}),
                                "GET", sleep=self._sleep)
         if resp.status_code >= 400:
             raise _onelake_error(resp, what)
-        return resp.json()
+        return resp
 
     def list_schemas(self, workspace_id: str, lakehouse_id: str) -> list[str]:
         url = f"{TABLE_API}/{workspace_id}/{lakehouse_id}/api/2.1/unity-catalog/schemas"
-        return [s["name"] for s in self._get(url, "list the lakehouse's schemas", catalog_name=lakehouse_id).get("schemas", [])]
+        what = "list the lakehouse's schemas"
+        return _names(self._get(url, what, catalog_name=lakehouse_id), what, "schemas")
 
     def list_tables(self, workspace_id: str, lakehouse_id: str, schema: str) -> list[str]:
         url = f"{TABLE_API}/{workspace_id}/{lakehouse_id}/api/2.1/unity-catalog/tables"
-        body = self._get(url, f"list the tables in {schema}", catalog_name=lakehouse_id, schema_name=schema)
-        return [t["name"] for t in body.get("tables", [])]
+        what = f"list the tables in {schema}"
+        return _names(self._get(url, what, catalog_name=lakehouse_id, schema_name=schema), what, "tables")
 
 
 def _iso(http_date: str | None) -> str:
     """An HTTP date (as the DFS API gives lastModified) as ISO 8601, or "" when there isn't one."""
-    if not http_date:
+    if not http_date or not isinstance(http_date, str):
         return ""
     try:
         return email.utils.parsedate_to_datetime(http_date).isoformat()
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, IndexError, OverflowError):
         return ""
 
 
@@ -247,6 +277,31 @@ class FileTooBig(ValueError):
 PROBE_ATTEMPTS = 3
 
 
+# How many times an upload step on its new file (create, write, commit) is sent when the connection
+# drops (Wi-Fi, a VPN reconnecting, a proxy reset): each names the same new file, at the same position,
+# so sending it again changes nothing more. Waits of 2, 4 and 8 s, for a line that comes back.
+UPLOAD_STEP_ATTEMPTS = 4
+UPLOAD_STEP_WAIT = 2.0
+
+
+def _dropped(exc: BaseException) -> bool:
+    return isinstance(exc, (requests.ConnectionError, requests.Timeout))
+
+
+class UploadDropped(requests.ConnectionError):
+    """A file upload stopped by a dropped connection, in words that say what happened to the file."""
+
+
+def _upload_dropped(path: str, step: str) -> UploadDropped:
+    if step == "replace":
+        return UploadDropped(f"Uploading {path} to OneLake: the connection dropped just as the new file was being put "
+                             f"in place, so {path} may have its old content or its new one. Upload it again once "
+                             "you're connected. That replaces the file, and never makes a second copy.")
+    return UploadDropped(f"Uploading {path} to OneLake stopped because the connection dropped (Wi-Fi, a VPN or a "
+                         f"proxy), even after trying again. {path} wasn't changed. It still has its old content, or "
+                         "isn't there if it's new. Upload it again once you're connected.")
+
+
 class FileStore:
     """The lakehouse Files area, through the OneLake DFS (ADLS Gen2) API.
 
@@ -282,13 +337,18 @@ class FileStore:
             resp = self._read(url, params=dict(params), timeout=60)
             if resp.status_code >= 400:
                 raise _onelake_error(resp, f"list {directory or 'Files'}")
-            for p in resp.json().get("paths", []):
-                path = p["name"].split("/", 1)[1]  # drop the lakehouse GUID
+            what = f"list {directory or 'Files'}"
+            for p in _reply(resp, what, "paths"):
+                name, size = p.get("name"), str(p.get("contentLength") or 0)
+                if not isinstance(name, str) or "/" not in name or not (size.isascii() and size.isdigit()
+                                                                         and len(size) <= 19):
+                    raise _bad_reply(resp, what)
+                path = name.split("/", 1)[1]  # drop the lakehouse GUID
                 if UPLOADING.search(path):
                     continue  # an upload's new file before its rename, or one a crash left (EA-007)
                 entries.append({"name": path.rsplit("/", 1)[-1], "path": path,
                                 "is_dir": str(p.get("isDirectory", "")).lower() == "true",
-                                "size": int(p.get("contentLength") or 0), "modified": _iso(p.get("lastModified"))})
+                                "size": int(size), "modified": _iso(p.get("lastModified"))})
             token = resp.headers.get("x-ms-continuation")
             if not token or max_results:
                 break
@@ -370,25 +430,34 @@ class FileStore:
                  ("PATCH", url, {"action": "append", "position": "0"}, data, {}, "write"),
                  ("PATCH", url, {"action": "flush", "position": str(len(data))}, None, {}, "commit"),
                  ("PUT", item_url(workspace_id, lakehouse_id, target), {}, None, rename, "replace")]
-        done = 0
+        done, step = 0, "create"
         try:
             for method, at, params, body, extra, step in steps:
                 if body is not None and not body:
                     continue  # an empty file needs no append
                 # Throttling (429) is waited out: OneLake did nothing. Anything else is sent once, since
                 # the step may have happened; a failed append is never flushed, so no half file is seen.
-                resp = send_with_retry(lambda: self._http.request(method, at, params=params, data=body,  # noqa: B023 - called before the loop moves on
-                                                                  headers={**self._headers(), **extra}, timeout=300),  # noqa: B023
-                                       method, sleep=self._sleep, safe=False)
+                # A dropped connection on the new file is sent again (UPLOAD_STEP_ATTEMPTS); the rename isn't.
+                resp = retry_call(
+                    lambda: send_with_retry(lambda: self._http.request(method, at, params=params, data=body,  # noqa: B023 - called before the loop moves on
+                                                                       headers={**self._headers(), **extra}, timeout=300),  # noqa: B023
+                                            method, sleep=self._sleep, safe=False),  # noqa: B023
+                    retry_on=_dropped if step != "replace" else lambda exc: False, attempts=UPLOAD_STEP_ATTEMPTS,
+                    wait=lambda n: UPLOAD_STEP_WAIT * 2 ** (n - 1), sleep=self._sleep)
                 if resp.status_code >= 400:
                     raise _onelake_error(resp, f"{step} {path}")
                 done += 1
-        except Exception:
-            if done:  # the new file was created: remove it, so only the old file is left
+        except Exception as failed:
+            # The new file was created, or may have been when no create's reply came back: remove it by
+            # its own name, so only the old file is left (a 404 for one never made is only logged).
+            if done or _dropped(failed):
                 try:
                     self.delete(workspace_id, lakehouse_id, temp, recursive=False)
                 except Exception as exc:  # noqa: BLE001 - the upload's own error is the one to report
                     _log.warning("Couldn't remove %s after a failed upload: %s", temp, redact.describe(exc))
+            if _dropped(failed):  # requests' words name a URL and a pool; say what happened to the file
+                _log.warning("Upload of %s dropped at its %s step: %s", path, step, redact.describe(failed))
+                raise _upload_dropped(path, step) from failed
             raise
 
     def mkdir(self, workspace_id: str, lakehouse_id: str, path: str) -> None:

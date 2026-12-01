@@ -70,6 +70,8 @@ def imports(source: str) -> dict[str, Any]:
         tree = ast.parse(code)
     except SyntaxError as exc:
         return {"parsed": False, "modules": [], "dynamic": dynamic, "error": f"line {exc.lineno}: {exc.msg}"}
+    except (RecursionError, MemoryError, ValueError):  # nested too deep for Python's parser; a lone surrogate
+        return {"parsed": False, "modules": [], "dynamic": dynamic, "error": "the cell is too complex to check"}
     found: dict[str, dict[str, Any]] = {}
     # Each node before the ones inside it, in order, with a stack: a long expression (a sum of thousands
     # of terms) is a tree deeper than Python's recursion limit.

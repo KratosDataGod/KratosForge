@@ -11,8 +11,11 @@
     cp_disconnect     forget an environment on this PC (nothing in it changes)
     cp_check          reachability, compatibility and the one status the app shows
     cp_cost           what the environment itself costs, apart from savings (CP-011; reads only)
+    cp_inventory      the service registry and the active environment's tables, family by family (CP-015; reads only)
     cp_upgrade_plan   what upgrading the active environment's shared tables would do (reads only), with a token
     cp_upgrade        run that plan, by its token, after the person confirms (CP-010)
+    cp_export         a connection file for an environment this PC knows, for another PC (CP-010; reads only)
+    cp_connect_file   connect this PC with a connection file; the manifest it points to must name its environment
 
 Approval path (Security QC on #3121): the engine never runs a plan or manifest the caller sends. A
 preview keeps the request and what was shown on the engine, under a single-use token that binds the
@@ -37,6 +40,7 @@ from typing import Any
 from . import app_settings
 from .controlplane import cost as cpcost
 from .controlplane import health
+from .controlplane import inventory as cpinv
 from .controlplane import manifest as mf
 from .controlplane import providers as pv
 from .controlplane import store as cps
@@ -47,12 +51,11 @@ from .optimize.shared import Shared
 from .redact import describe
 
 METHODS = {"cp_status", "cp_discover", "cp_plan", "cp_create", "cp_adopt_preview", "cp_adopt",
-           "cp_connect", "cp_switch", "cp_disconnect", "cp_check", "cp_cost", "cp_upgrade_plan",
-           "cp_upgrade"}
+           "cp_connect", "cp_switch", "cp_disconnect", "cp_check", "cp_cost", "cp_inventory",
+           "cp_upgrade_plan", "cp_upgrade", "cp_export", "cp_connect_file"}
 PREVIEW_SECONDS = 15 * 60
 MAX_PREVIEWS = 20
-OFF = ("Your organization has turned off KratosForge Environments (allow_central_environment in its "
-       "policy). Ask IT if you need them.")
+OFF = "Your organization has turned off KratosForge Environments."  # then app_settings.ask_it("allow_central_environment")
 CHANGED = ("Something changed since this was shown, so nothing was done. Look at it again and confirm.")
 EXPIRED = "This preview has expired or was already used. Look at it again and confirm."
 REQUEST_KEYS = ("name", "workspace_id", "workspace_name", "capacity_id", "lakehouse_id", "lakehouse_name",
@@ -81,7 +84,7 @@ class ControlPlaneMixin:
 
     def _cp_allowed(self) -> None:
         if not app_settings.value("allow_central_environment"):
-            raise PermissionError(OFF)
+            raise PermissionError(f"{OFF} {app_settings.ask_it('allow_central_environment')}")
 
     def _cp_store(self, workspace_id: str, lakehouse_id: str) -> cps.ManifestStore:
         return cps.onelake_store(workspace_id, lakehouse_id, self.auth.storage_token)
@@ -142,6 +145,25 @@ class ControlPlaneMixin:
         lake = self._optimize_lake(workspace_id, lakehouse_id, schemas)  # type: ignore[attr-defined]
         return [dict(setup.inspect(lake, fam), family=fam.prefix) for fam in schema.FAMILIES.values()]
 
+    def _cp_platform_links(self) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+        """The Prod Platform (its database is the environment's operational store, CP-ADR-005) and the
+        shared Keys workspace this PC uses, by ids only; None for each one that isn't in Fabric."""
+        prod = self._platform_config().get("prod") or {}  # type: ignore[attr-defined]
+        platform = ({k: prod[k] for k in ("workspace_id", "functions_id", "sql_id") if prod.get(k)}
+                    if prod.get("workspace_id") and prod.get("functions_id") else None)
+        keys_cfg = self._keys_config()  # type: ignore[attr-defined]
+        keys = ({"workspace_id": keys_cfg["workspace_id"]}
+                if keys_cfg.get("shared") and keys_cfg.get("workspace_id") and keys_cfg.get("functions_id") else None)
+        return platform, keys
+
+    @staticmethod
+    def _cp_adopt_seen(conn: dict[str, Any], inspections: list[dict[str, Any]], platform: dict[str, Any] | None,
+                       keys: dict[str, Any] | None) -> str:
+        """What an adopt preview was made from: confirm refuses when any of it changed meanwhile."""
+        return _digest({"connection": {k: conn.get(k) for k in ("workspace_id", "lakehouse_id", "schemas")},
+                        "inspections": [(i["family"], i["state"], i.get("schema_version")) for i in inspections],
+                        "platform": platform, "keys": keys})
+
     # ---- reads
 
     def cp_status(self) -> dict[str, Any]:
@@ -185,7 +207,9 @@ class ControlPlaneMixin:
         return out | self._cp_keep("create", request=plan.request, digest=_digest({"request": plan.request, **view}))
 
     def cp_adopt_preview(self, name: str) -> dict[str, Any]:
-        """The manifest adopting this PC's central lakehouse would write: ids only. Nothing is written."""
+        """The manifest adopting this PC's central lakehouse would write: ids only. Nothing is written.
+        When this PC uses a Platform in Fabric, its Prod database is linked as the operational store
+        (CP-ADR-005), and a shared Keys workspace is recorded beside it."""
         self._cp_allowed()
         conn = self.optimize_registry.active()  # type: ignore[attr-defined]
         if not conn:
@@ -195,11 +219,14 @@ class ControlPlaneMixin:
         if self._cp_store(ws, lh).read() is not None:
             raise ValueError("This lakehouse already holds a KratosForge Environment. Connect to it instead.")
         inspections = self._cp_inspections(ws, lh, conn.get("schemas", True))
-        manifest = health.adopt_preview(name=(name or "").strip(), lake_connection=conn, inspections=inspections)
-        seen = _digest({"connection": {k: conn.get(k) for k in ("workspace_id", "lakehouse_id", "schemas")},
-                        "inspections": [(i["family"], i["state"], i.get("schema_version")) for i in inspections]})
+        platform, keys = self._cp_platform_links()
+        manifest = health.adopt_preview(name=(name or "").strip(), lake_connection=conn, inspections=inspections,
+                                        platform=platform, keys=keys)
+        seen = self._cp_adopt_seen(conn, inspections, platform, keys)
         prod = self._prod_marked(ws)  # type: ignore[attr-defined]
+        # The linked operational store is always the Prod Platform's: the confirm says so plainly.
         return {"manifest": manifest, "environment": mf.summary(manifest),
+                "operational_prod": bool(manifest.get("operational_store")),
                 "typed_name": self._cp_workspace_name(ws) if prod else ""} | \
             self._cp_keep("adopt", manifest=manifest, seen=seen)
 
@@ -250,6 +277,38 @@ class ControlPlaneMixin:
         rows = Shared(lake, self.optimize_installation, access="read").rows("measurements")  # type: ignore[attr-defined]
         return cpcost.summary(rows.to_dicts(), days=days,
                               installation_id=self.optimize_installation.id) | {"environment": active}  # type: ignore[attr-defined]
+
+    def cp_inventory(self) -> dict[str, Any]:
+        """The service registry (every registered table family and its tables) and the active environment's
+        lakehouse: each family's state, tables no family claims, and how many other tables there are.
+        Reads only. A lakehouse that can't be read, or whose manifest isn't this environment's any more,
+        gives its status and reason, like cp_check."""
+        self._cp_allowed()
+        active = self.cp_cache.active()
+        if not active:
+            raise ValueError("Connect this PC to a KratosForge Environment first.")
+        out = {"registry": cpinv.registry(), "environment": active}
+        try:
+            got = self._cp_store(active["workspace_id"], active["lakehouse_id"]).read()
+        except mf.ManifestError as exc:
+            return out | health.failed(f"Its manifest is damaged: {exc}") | {"inventory": None}
+        except Exception as exc:  # noqa: BLE001 - shown as offline or refused, with the reason
+            denied = setup.denied(exc)
+            return out | health.status(connected=True, reachable=denied, denied=denied) | {
+                "inventory": None, "error": describe(exc)}
+        if got is None or got.manifest.get("environment_id") != active["environment_id"]:
+            # Like cp_check: a lakehouse whose manifest is gone or names another environment isn't this one.
+            return out | health.failed("The environment's manifest isn't in its lakehouse any more.") | {
+                "inventory": None}
+        try:
+            lake = self._optimize_lake(active["workspace_id"], active["lakehouse_id"])  # type: ignore[attr-defined]
+            names = lake.table_names()
+            inspections = [dict(setup.inspect(lake, fam), family=fam.prefix) for fam in schema.FAMILIES.values()]
+        except Exception as exc:  # noqa: BLE001 - shown as offline or refused, with the reason
+            denied = setup.denied(exc)
+            return out | health.status(connected=True, reachable=denied, denied=denied) | {
+                "inventory": None, "error": describe(exc)}
+        return out | health.status(connected=True, reachable=True) | {"inventory": cpinv.inventory(names, inspections)}
 
     def cp_upgrade_plan(self) -> dict[str, Any]:
         """What upgrading the active environment's shared tables would do. Nothing changes; the token
@@ -308,9 +367,7 @@ class ControlPlaneMixin:
         if not conn or (conn["workspace_id"], conn["lakehouse_id"]) != (ws, lh):
             raise PermissionError(CHANGED)
         inspections = self._cp_inspections(ws, lh, conn.get("schemas", True))
-        seen = _digest({"connection": {k: conn.get(k) for k in ("workspace_id", "lakehouse_id", "schemas")},
-                        "inspections": [(i["family"], i["state"], i.get("schema_version")) for i in inspections]})
-        if seen != entry["seen"]:
+        if self._cp_adopt_seen(conn, inspections, *self._cp_platform_links()) != entry["seen"]:
             raise PermissionError(CHANGED)
         try:
             made = self._cp_store(ws, lh).create(manifest)
@@ -327,6 +384,9 @@ class ControlPlaneMixin:
         entry = self._cp_take("upgrade", token)
         prov = self._cp_provisioning()
         req = entry["request"]
+        active = self.cp_cache.active()  # the environment it was previewed for, still the one this PC uses
+        if not active or active.get("environment_id") != req.get("environment_id"):
+            raise PermissionError(CHANGED)
         got = self._cp_store(req["workspace_id"], req["lakehouse_id"]).read()
         if got is None or got.manifest.get("environment_id") != req.get("environment_id"):
             raise PermissionError(CHANGED)
@@ -341,10 +401,8 @@ class ControlPlaneMixin:
             out["environment"] = self.cp_cache.remember(out["manifest"])
         return out
 
-    def cp_connect(self, workspace_id: str, lakehouse_id: str) -> dict[str, Any]:
-        """Connect this PC to the environment in this lakehouse and make it the active one. Reads the
-        manifest; changes nothing in Fabric."""
-        self._cp_allowed()
+    def _cp_read_to_connect(self, workspace_id: str, lakehouse_id: str) -> dict[str, Any]:
+        """The manifest in this lakehouse, when it may be trusted: it must say it lives there."""
         got = self._cp_store(workspace_id, lakehouse_id).read()
         if got is None:
             raise ValueError("This lakehouse doesn't hold a KratosForge Environment. Create one, or adopt it.")
@@ -353,7 +411,44 @@ class ControlPlaneMixin:
         if (store.get("workspace_id"), store.get("lakehouse_id")) != (workspace_id, lakehouse_id):
             raise ValueError("This manifest names another lakehouse, so it wasn't trusted. Connect to the "
                              "environment where its manifest says it is.")
-        return {"environment": self.cp_cache.remember(got.manifest), "writable": mf.writable(got.manifest)}
+        return got.manifest
+
+    def cp_connect(self, workspace_id: str, lakehouse_id: str) -> dict[str, Any]:
+        """Connect this PC to the environment in this lakehouse and make it the active one. Reads the
+        manifest; changes nothing in Fabric."""
+        self._cp_allowed()
+        manifest = self._cp_read_to_connect(workspace_id, lakehouse_id)
+        return {"environment": self.cp_cache.remember(manifest), "writable": mf.writable(manifest)}
+
+    def cp_export(self, environment_id: str = "") -> dict[str, Any]:
+        """A connection file for an environment this PC is connected to (the active one by default), so
+        another PC can connect without browsing for it. Ids and labels only. Reads this PC's cache only."""
+        self._cp_allowed()
+        cache = self.cp_cache
+        entry = next((e for e in cache.all() if e.get("environment_id") == environment_id), None) \
+            if environment_id else cache.active()
+        if not entry:
+            raise ValueError("This PC isn't connected to that environment." if environment_id else
+                             "Connect this PC to a KratosForge Environment first.")
+        file = mf.connection(entry)
+        safe = "".join(c if c.isalnum() or c in "-_ " else "_" for c in (entry.get("name") or "environment"))[:60].strip()
+        return {"connection": file, "file_name": f"{safe or 'environment'}.kfenv.json"}
+
+    def cp_connect_file(self, connection: dict[str, Any]) -> dict[str, Any]:
+        """Connect this PC with a connection file from cp_export. The file only says where to look: the
+        manifest found there must be the environment the file names, or nothing changes on this PC."""
+        self._cp_allowed()
+        try:
+            file = mf.check_connection(connection)
+        except mf.ManifestError as exc:
+            raise ValueError(str(exc)) from None
+        if file["provider"] != "fabric":
+            raise ValueError("This PC can connect to Fabric environments only.")
+        manifest = self._cp_read_to_connect(file["workspace_id"], file["lakehouse_id"])
+        if manifest.get("environment_id") != file["environment_id"]:
+            raise ValueError("That lakehouse holds another environment than the one this file names, so this "
+                             "PC wasn't connected. Ask for a new connection file.")
+        return {"environment": self.cp_cache.remember(manifest), "writable": mf.writable(manifest)}
 
     def cp_switch(self, environment_id: str) -> dict[str, Any]:
         self._cp_allowed()

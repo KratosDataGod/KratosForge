@@ -7,6 +7,7 @@ const fs = require("node:fs");
 const { playwright, openApp, axeSource, axeFindings } = require("./harness.cjs");
 
 const skip = !playwright && "Playwright is not installed";
+const noAxe = skip || (!axeSource && "axe-core is not installed");  // the cases that run axe
 const REPORT = ["notebook_report_open", "notebook_report_page", "notebook_report_export"];
 let main, win;
 const NB = { name: "Weekly sales review", cells: [
@@ -53,7 +54,7 @@ test("Share > Open as report sends the notebook without running anything and ope
   assert.strictEqual(main.calls.filter((c) => c.method === "notebook_report_open").at(-1).params.stale, true);
 });
 
-test("the report's window shows the outputs without the code, then the out-of-date note, and exports the page", { skip }, async () => {
+test("the report's window shows the outputs without the code, then the out-of-date note, and exports the page", { skip: noAxe }, async () => {
   const p = win.page;
   await p.getByText("There's no report to show.", { exact: false }).waitFor();
   const sent = main.calls.filter((c) => c.method === "notebook_report_open");
@@ -73,7 +74,7 @@ test("the report's window shows the outputs without the code, then the out-of-da
   await p.getByText("The notebook changed after this run.").waitFor();
 
   await p.getByRole("button", { name: "Export as HTML" }).click();
-  const saved = (await p.getByText(/Saved to .*\.html/).textContent()).match(/Saved to (.*\.html)/)[1];
+  const saved = (await p.locator("#toast").filter({ hasText: /Saved to .*\.html/ }).textContent()).match(/Saved to (.*\.html)/)[1];
   assert.match(saved, /Weekly sales review report\.html$/);
   assert.strictEqual(fs.readFileSync(saved, "utf8"), (await p.evaluate(() => rpc("notebook_report_page"))).html);
 

@@ -103,8 +103,9 @@ def test_a_file_nested_past_the_limit_is_a_problem_not_an_exception(tmp_path):
     out = pf.read_repo(tmp_path)
     assert out["shortcut_rules"] is None and out["glossary"] is None
     assert sorted(out["problems"]) == [
-        "glossary.toml can't be read: it is nested too deeply",
-        f"shortcut_rules.toml can't be read: it is nested more than {pf.MAX_NESTING} levels deep"]
+        "glossary.toml wasn't read, because it's nested too deeply. Move its deepest settings up a level, then compare again.",
+        (f"shortcut_rules.toml wasn't read, because it's nested more than {pf.MAX_NESTING} levels deep. "
+         "Move its deepest settings up a level, then compare again.")]
     # As deep as the limit is still read.
     (tmp_path / "glossary.toml").unlink()
     (tmp_path / "shortcut_rules.toml").write_text("x." + ".".join(["a"] * (pf.MAX_NESTING - 2)) + " = 1\n", encoding="utf-8")

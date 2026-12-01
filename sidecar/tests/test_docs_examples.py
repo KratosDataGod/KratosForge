@@ -9,6 +9,9 @@ from collections import Counter
 import pytest
 from docexamples import (CLAIM_PAGES, PRACTICE_PAGES, Claim, Statement, fenced_blocks, inline_claims, inline_statements,
                          render, same)
+from docexamples_more import CLAIMS as MORE_CLAIMS
+from docexamples_more import ILLUSTRATIVE as MORE_ILLUSTRATIVE
+from docexamples_more import STATEMENTS as MORE_STATEMENTS
 from docexamples_pages import CLAIMS as PAGE_CLAIMS
 from docexamples_pages import ILLUSTRATIVE as PAGE_ILLUSTRATIVE
 from docexamples_pages import STATEMENTS as PAGE_STATEMENTS
@@ -16,9 +19,9 @@ from docexamples_sqlcompat import CLAIMS as COMPAT_CLAIMS
 from docexamples_sqlcompat import ILLUSTRATIVE as COMPAT_ILLUSTRATIVE
 from docexamples_sqlcompat import STATEMENTS as COMPAT_STATEMENTS
 
-CLAIMS = COMPAT_CLAIMS + PAGE_CLAIMS
-ILLUSTRATIVE = {**COMPAT_ILLUSTRATIVE, **PAGE_ILLUSTRATIVE}
-STATEMENTS = COMPAT_STATEMENTS + PAGE_STATEMENTS
+CLAIMS = COMPAT_CLAIMS + PAGE_CLAIMS + MORE_CLAIMS
+ILLUSTRATIVE = {**COMPAT_ILLUSTRATIVE, **PAGE_ILLUSTRATIVE, **MORE_ILLUSTRATIVE}
+STATEMENTS = COMPAT_STATEMENTS + PAGE_STATEMENTS + MORE_STATEMENTS
 BLOCKS = [b for b in fenced_blocks() if b.page not in PRACTICE_PAGES]
 
 
@@ -177,9 +180,6 @@ def test_local_data_delta_table_statements_run_one_at_a_time(local):
     assert sorted(r[0] for r in engine.execute("SELECT id FROM sales")["rows"]) == [2, 3, 3]
 
 
-@pytest.mark.xfail(strict=True, reason="a script that creates a Delta table and then INSERT OVERWRITEs it stops with "
-                                       "DuckDB's parser error: each statement is read before the one that makes the "
-                                       "table has run (localdata/engine.py _statements)")
 def test_local_data_delta_table_statements_run_as_one_script(local):
     block = _block("local-data.md", "-- Create one (fails if it exists; IF NOT EXISTS skips it, OR REPLACE gives it a new schema)")
     engine = local()
@@ -187,13 +187,14 @@ def test_local_data_delta_table_statements_run_as_one_script(local):
     engine.execute(block.code)
 
 
-_DUCKDB_2 = __import__("duckdb").__version__.startswith("2.")
+_DUCKDB_200 = __import__("duckdb").__version__ == "2.0.0"  # 2.0.1 merges into a Delta table again, as 1.x does
 
 
 @pytest.mark.parametrize("dialect", [
-    pytest.param("duckdb", marks=pytest.mark.xfail(_DUCKDB_2, strict=True, reason=(
-        "on DuckDB 2.0 a DuckDB SQL MERGE into a project's Delta table reaches DuckDB itself, which says "
-        "'Can only merge into base tables'; Spark SQL takes the Delta path on both"))),
+    pytest.param("duckdb", marks=pytest.mark.xfail(_DUCKDB_200, strict=True, reason=(
+        "on DuckDB 2.0.0 a DuckDB SQL MERGE into a project's Delta table reaches DuckDB itself, which says "
+        "'Can only merge into base tables'; Spark SQL takes the Delta path on both. Fixed in DuckDB 2.0.1 (#3318): "
+        "the marker goes when the DuckDB 2 lane moves to 2.0.1"))),
     "spark"])
 def test_local_data_merge_update_delete_run_in_either_dialect(local, dialect):
     block = _block("local-data.md", "MERGE INTO customers AS t USING updates AS s ON t.id = s.id")

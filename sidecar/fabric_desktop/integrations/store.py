@@ -6,7 +6,10 @@ Several processes use this file at once: the app's engine (the Settings page, ap
 
     settings    enabled (the person's on/off switch), http_enabled, http_port
     clients     one row per connected tool: what it may do (grants), which categories it may do
-                without asking (auto), optional workspace list, HTTP token hash, revoked time
+                without asking (auto), optional workspace list, HTTP token hash, revoked time; for
+                a paired phone (kind 'companion') also its public keys (device_keys) and when the
+                pairing ends (expires_at). Those two columns were added later: older builds ignore
+                them, and a file an older build made gets them on first open.
     approvals   one row per request that needs the person's yes: what, by whom, on what, the
                 hash of the exact arguments, and what happened to it
     approval_uses  when each approval was used, so Recent activity can show an approved call
@@ -31,6 +34,7 @@ from pathlib import Path
 from typing import Any, Callable, Iterator
 
 from .. import sqlitefile
+from .registry import COMPANION_GRANTS
 
 _SCHEMA = """
 create table if not exists settings (key text primary key, value text not null);
@@ -47,6 +51,10 @@ create table if not exists approvals (
 create index if not exists approvals_state on approvals (state, created_at);
 create table if not exists approval_uses (approval_id text primary key, client_id text not null, used_at real not null);
 """
+# Columns added after the first release, in order. Each is nullable or has a default, so a build
+# that doesn't know them reads and writes the table as before.
+_ADDED_COLUMNS = (("clients", "device_keys", "text not null default '{}'"), ("clients", "expires_at", "real"))
+COMPANION = "companion"
 
 PENDING_SECONDS = 300      # a request nobody answers is dropped after 5 minutes
 APPROVED_SECONDS = 600     # an approval must be used within 10 minutes
@@ -74,7 +82,6 @@ def new_id(prefix: str) -> str:
 class IntegrationStore:
     def __init__(self, path: Path, clock: Callable[[], float] = time.time):
         self.path = Path(path)
-        self.path.parent.mkdir(parents=True, exist_ok=True)
         self.clock = clock
         # A file SQLite can't read is moved aside and the store starts empty: integrations are off,
         # and connected tools and approvals are gone, so every tool asks to connect again. That is
@@ -88,6 +95,14 @@ class IntegrationStore:
             sqlitefile.check(db)
             db.execute("pragma journal_mode=wal")  # kept in the file, so later connections use it too
             db.executescript(_SCHEMA)
+            for table, column, kind in _ADDED_COLUMNS:
+                have = {r[1] for r in db.execute(f"pragma table_info({table})")}
+                if column not in have:
+                    try:
+                        db.execute(f"alter table {table} add column {column} {kind}")  # noqa: S608 - constants
+                    except sqlite3.OperationalError as exc:  # another process added it a moment ago
+                        if column not in {r[1] for r in db.execute(f"pragma table_info({table})")}:
+                            raise exc from None
 
     @classmethod
     def at(cls, root: Path) -> "IntegrationStore":
@@ -142,6 +157,8 @@ class IntegrationStore:
         out = dict(row)
         for key in ("grants", "auto", "workspaces"):
             out[key] = json.loads(out[key])
+        out["device_keys"] = json.loads(out.get("device_keys") or "{}")
+        out.setdefault("expires_at", None)
         out["has_token"] = bool(out.pop("token_hash"))
         return out
 
@@ -168,13 +185,33 @@ class IntegrationStore:
                         json.dumps(workspaces or []), token_hash(token) if token else None, self.clock()))
         return self.client(client_id), token  # type: ignore[return-value]
 
+    def add_companion(self, name: str, device_keys: dict[str, str], grants: list[str],
+                      expires_at: float) -> dict[str, Any]:
+        """A paired phone: a client of kind 'companion' with its public keys, no token, and an end.
+        Only the pairing flow on the PC calls this, after the person approved the phone there."""
+        bad = sorted(set(grants) - set(COMPANION_GRANTS))
+        if bad:
+            raise ValueError(f"a phone can't be given {', '.join(bad)}")
+        if not name.strip() or not device_keys:
+            raise ValueError("a phone needs a name and its keys")
+        client_id = new_id("cp_")
+        with self._tx() as db:
+            db.execute("insert into clients (id, name, kind, transport, grants, auto, workspaces, token_hash, created_at, "
+                       "device_keys, expires_at) values (?, ?, ?, ?, ?, '[]', '[]', null, ?, ?, ?)",
+                       (client_id, name, COMPANION, COMPANION, json.dumps(sorted(set(grants))), self.clock(),
+                        json.dumps(device_keys, sort_keys=True), float(expires_at)))
+        return self.client(client_id)  # type: ignore[return-value]
+
     def update_client(self, client_id: str, **changes: Any) -> dict[str, Any]:
         allowed = {"name", "grants", "auto", "workspaces"}
         bad = set(changes) - allowed
         if bad:
             raise ValueError(f"can't change {', '.join(sorted(bad))}")
-        if self.client(client_id) is None:
+        current = self.client(client_id)
+        if current is None:
             raise LookupError(f"No connected tool {client_id}")
+        if current["kind"] == COMPANION and set(changes.get("grants", [])) - set(COMPANION_GRANTS):
+            raise ValueError("a phone can only be given " + ", ".join(COMPANION_GRANTS))
         with self._tx() as db:
             for key, value in changes.items():
                 stored = json.dumps(sorted(set(value)) if key in ("grants", "auto") else value) if key != "name" else value
@@ -186,6 +223,8 @@ class IntegrationStore:
         client = self.client(client_id)
         if client is None or client["revoked_at"]:
             raise LookupError(f"No connected tool {client_id}")
+        if client["kind"] == COMPANION:
+            raise ValueError("a phone connects with its keys, never a token")
         token = "fdt_" + secrets.token_urlsafe(32)
         with self._tx() as db:
             db.execute("update clients set token_hash = ?, transport = 'http' where id = ?", (token_hash(token), client_id))

@@ -145,7 +145,7 @@ class SmokeTest:
             "(warehouses) and Kusto (Monitoring) and record the answer."),
             f"Flow 3: list your workspaces, check {self.workspace_id} is among them, and list its items.",
             "Flow 4: check the Fabric client's name check refuses the lakehouse name '1 bad name' (no request is sent).",
-            "Flows 4, 5, 6 and 9: run the live test with every opt-in check"
+            "Flows 4, 5, 6 and 9: run the live test with every opt-in check that --all selects (model.bpa isn't one: it needs a semantic model and runs only when asked)"
             + (" and --run-in-fabric (spends Spark capacity)." if self.run_in_fabric
                else "; without --run-in-fabric the notebook is published and deleted again, but not run."),
             "Flow 10: save a support bundle and check it holds no token, user name, tenant id or workspace id.",
@@ -271,7 +271,21 @@ class SmokeTest:
         with tempfile.TemporaryDirectory() as tmp:
             path = self.support_bundle(Path(tmp))
             with zipfile.ZipFile(path) as z:
-                text = "\n".join(z.read(n).decode("utf-8", "replace") for n in z.namelist())
+                parts = [z.read(n).decode("utf-8", "replace") for n in z.namelist()]
+        for part in list(parts):  # a JSON file may hold a value escaped (\u00e9 for é): look at its strings too
+            try:
+                todo = [json.loads(part)]
+            except (ValueError, RecursionError):
+                continue
+            while todo:
+                item = todo.pop()
+                if isinstance(item, str):
+                    parts.append(item)
+                elif isinstance(item, dict):
+                    todo += [*item, *item.values()]
+                elif isinstance(item, list):
+                    todo += item
+        text = "\n".join(parts)
         found = []
         if _TOKEN.search(text):
             found.append("a token")

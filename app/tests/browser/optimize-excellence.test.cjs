@@ -10,6 +10,7 @@ const { playwright, openApp, axeSource, axeFindings } = require("./harness.cjs")
 
 const SHOTS = process.env.SCREENSHOT_DIR;
 const skip = !playwright && "Playwright is not installed";
+const noAxe = skip || (!axeSource && "axe-core is not installed");  // the cases that run axe
 
 let app;
 
@@ -40,7 +41,7 @@ test("Assessment opens on Excellence, with Opportunities and Gaps beside it, and
   assert.ok(!app.calls.some((c) => c.method === "excellence_assess"), "nothing is assessed until asked");
 });
 
-test("the demonstration scorecard shows score, assured score, coverage and ten dimensions, all labelled", { skip }, async () => {
+test("the demonstration scorecard shows score, assured score, coverage and ten dimensions, all labelled", { skip: noAxe }, async () => {
   await page().locator(".exc-empty").getByRole("button", { name: "Try the demonstration fixture" }).click();
   await page().waitForSelector(".exc-hero");
   const call = app.calls.find((c) => c.method === "excellence_assess");
@@ -71,7 +72,7 @@ test("the demonstration scorecard shows score, assured score, coverage and ten d
   await shot("excellence-demo");
 });
 
-test("a dimension opens its controls, outcomes and the evidence each cites", { skip }, async () => {
+test("a dimension opens its controls, outcomes and the evidence each cites", { skip: noAxe }, async () => {
   await page().locator(".exc-dim", { hasText: "Security" }).click();
   const sheet = page().locator(".dialog.exc-sheet");
   await sheet.waitFor();
@@ -85,7 +86,7 @@ test("a dimension opens its controls, outcomes and the evidence each cites", { s
   await sheet.waitFor({ state: "detached" });
 });
 
-test("a next action opens the full finding: why, steps, validation, rollback and the rule version", { skip }, async () => {
+test("a next action opens the full finding: why, steps, validation, rollback and the rule version", { skip: noAxe }, async () => {
   await page().locator(".exc-act").first().getByRole("button", { name: /^Open the finding/ }).click();
   const sheet = page().locator(".dialog.assess-sheet");
   await sheet.waitFor();
@@ -102,7 +103,8 @@ test("a next action opens the full finding: why, steps, validation, rollback and
   await sheet.waitFor({ state: "detached" });
 });
 
-test("Gaps lists the items no control covers yet, and Opportunities is the existing view", { skip }, async () => {
+// Without axe-core the case above is skipped, and this one carries on from the state it leaves, so it is skipped too.
+test("Gaps lists the items no control covers yet, and Opportunities is the existing view", { skip: noAxe }, async () => {
   await page().locator(".exc-views .tab", { hasText: "Gaps" }).click();
   const gaps = await page().locator(".exc-inner").textContent();
   assert.match(gaps, /DEMONSTRATION FIXTURE/);
@@ -125,7 +127,8 @@ test("Gaps lists the items no control covers yet, and Opportunities is the exist
   assert.deepStrictEqual(app.errors, []);
 });
 
-test("provisional, insufficient evidence and Critical Risk read as the mockup's other states", { skip }, async () => {
+// Without axe-core the cases above are skipped, and this one carries on from the state they leave, so it is skipped too.
+test("provisional, insufficient evidence and Critical Risk read as the mockup's other states", { skip: noAxe }, async () => {
   const draw = (mutate) => page().evaluate((src) => {
     const r = JSON.parse(JSON.stringify(window.__excBase || (window.__excBase = optimizeExcellence.result)));
     new Function("r", src)(r);
@@ -143,7 +146,7 @@ test("provisional, insufficient evidence and Critical Risk read as the mockup's 
   await draw(`r.scores.critical_risk = true; r.findings[0].severity = "critical";`);
   await page().waitForSelector(".exc-crit");
   text = await page().locator(".exc-crit").textContent();
-  assert.match(text, /Critical Risk\. A critical control failed: .+ This flag stands whatever the score\./);
+  assert.match(text, /Critical Risk\. A critical control failed: .+ This flag stands whatever the score, and the rating can.t be Exemplary while the flag is set\./);
   assert.deepStrictEqual(app.errors, []);
   await page().evaluate(() => { optimizeExcellence.result = window.__excBase; });
 });

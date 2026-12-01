@@ -24,7 +24,7 @@ import re
 import sys
 import tomllib
 from dataclasses import dataclass, field
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -69,8 +69,8 @@ ENVIRONMENTS = ("dev", "test", "prod")
 EXCEPTION_WARN_DAYS = 14
 _LAYER_NAME = re.compile(r"^[a-z][a-z0-9_]{0,30}$")
 # An entity's name is its file's name and, part by part, its table's folders: none may be empty or
-# hold a path separator or a drive colon.
-_PATH_CHARS = re.compile(r"[/\\:]")
+# hold a path separator, a drive colon, or another character Windows refuses in a file name.
+_PATH_CHARS = re.compile(r'[/\\:*?"<>|\x00-\x1f]')
 _IGNORED = {".git", ".local", "__pycache__", ".pytest_cache"}
 # Where each environment writes and runs is deployment settings, not logic: changing it
 # mustn't make an environment look out of date and ask for another promote.
@@ -249,13 +249,24 @@ class Entity:
         return hashlib.sha1(json.dumps(logic, sort_keys=True, default=str).encode(), usedforsecurity=False).hexdigest()[:8]
 
     def sources(self) -> list[str]:
-        return as_list(self.spec.get("source", {}).get("entity"))
+        # Names only: an odd value saved by hand (a nested list, a table) is a save-gate error, not a crash.
+        return [s for s in as_list(self.spec.get("source", {}).get("entity")) if isinstance(s, str)]
+
+    def code_reads(self) -> list[str]:
+        """The entities ``[hooks] reads`` and ``[step] reads`` let custom code read. Names only: an odd value
+        saved by hand (a nested list, a table, a number) is a save-gate error, not a crash, and a bare string
+        is read as one name rather than split into its characters."""
+        out: list[str] = []
+        for section in ("hooks", "step"):
+            part = self.spec.get(section, {})
+            reads = part.get("reads") if isinstance(part, dict) else None
+            out += [r for r in as_list(reads) if isinstance(r, str) and r]
+        return out
 
     def reads(self) -> list[str]:
         """Every entity this one reads, from any part of its config."""
         out = list(self.sources())
-        out += self.spec.get("hooks", {}).get("reads", [])
-        out += self.spec.get("step", {}).get("reads", [])
+        out += self.code_reads()
         for chk in self.spec.get("check", []):
             if "exists_in" in chk:
                 out.append(chk["exists_in"].rsplit(".", 1)[0])
@@ -357,6 +368,12 @@ class Project:
             except tomllib.TOMLDecodeError as exc:
                 self.load_errors.append(f"{p.name}: not valid TOML ({exc})")
                 continue
+            except UnicodeDecodeError:
+                self.load_errors.append(f"{p.name}: not UTF-8 text")
+                continue
+            except OSError as exc:  # a folder named like an entity file, one that can't be opened
+                self.load_errors.append(f"{p.name}: can't be read ({exc.strerror or type(exc).__name__})")
+                continue
             name = spec.get("name") or p.stem
             if p.stem != name:
                 self.load_errors.append(f"{p.name}: file name must match its name ({one_line(name, 80)})")
@@ -366,6 +383,9 @@ class Project:
             if exc_file.exists() else []
         env_file = self.root / "environments.toml"
         self.environments = tomllib.loads(env_file.read_text(encoding="utf-8")) if env_file.exists() else {}
+        for env in ENVIRONMENTS:  # edited by hand (dev = "x"): said here, not an AttributeError wherever it is read
+            if not isinstance(self.environments.get(env, {}), dict):
+                raise ValueError(f"environments.toml: [{env}] isn't a table of settings")
         self.key_tables, self.key_errors = keys_mod.load_key_tables(self.root)
         self.source_systems, more = keys_mod.load_source_systems(self.root)
         self.key_errors += more
@@ -549,9 +569,38 @@ def describe_exceptions(project: Project, today: dt.date | None = None,
 # --------------------------------------------------------------------------- gate 1: on save
 
 
+# Polars parses a chain of operators (a + b + c ...) recursively, and a long enough one overflows the
+# stack and kills the process instead of raising: about 2,000 links on an 8 MB stack, 250 on a 1 MB
+# thread stack. An expression with more operators than this is refused before Polars sees it.
+MAX_EXPR_OPERATORS = 200
+# Polars' parser takes exponential time on deep nesting (CAST(CAST(... 50 deep runs for minutes), with no operator.
+MAX_EXPR_DEPTH = 32
+_QUOTED_PART = re.compile(r"'(?:[^']|'')*'|\"(?:[^\"]|\"\")*\"|`(?:[^`]|``)*`")
+_OPERATOR = re.compile(r"[-+*/%<>=|&^~!]+|\b(?:AND|OR|NOT|IS|IN|LIKE|ILIKE|BETWEEN)\b", re.IGNORECASE)
+
+
+def sql_expr(expr: str) -> pl.Expr:
+    """``pl.sql_expr``, but raising ValueError for an expression too long to parse without crashing."""
+    if not isinstance(expr, str):
+        raise TypeError("an expression must be text")
+    bare = _QUOTED_PART.sub("''", expr)
+    if len(_OPERATOR.findall(bare)) > MAX_EXPR_OPERATORS:
+        raise ValueError(f"expression has more than {MAX_EXPR_OPERATORS} operators, so split it into steps")
+    depth = deepest = 0
+    for ch in bare:
+        if ch == "(":
+            depth += 1
+            deepest = max(deepest, depth)
+        elif ch == ")":  # an unmatched ) never hides the nesting after it
+            depth = max(0, depth - 1)
+    if deepest > MAX_EXPR_DEPTH:
+        raise ValueError(f"expression nests more than {MAX_EXPR_DEPTH} brackets deep, so split it into steps")
+    return pl.sql_expr(expr)
+
+
 def check_expr(expr: str, available: set[str]) -> list[str]:
     try:
-        roots = pl.sql_expr(expr).meta.root_names()
+        roots = sql_expr(expr).meta.root_names()
     except Exception as ex:  # noqa: BLE001 - any parse failure is reported as a problem with the expression
         return [f"expression {expr!r} does not parse ({type(ex).__name__})"]
     return [f"uses unknown column {c}" for c in roots if c not in available]
@@ -575,7 +624,23 @@ def check_python(ref: str) -> str | None:
     return None
 
 
+def renamed(columns: Iterable[str], rename: Any) -> list[str]:
+    """The names ``[source] rename`` leaves, as a run applies it to the rows it reads: each column the
+    rename names takes its new name, all at once (so two can swap), and a name the rows don't have is
+    skipped. Two columns that end up with one name are a clash the run fails on (see rename_problems)."""
+    mapping = {k: v for k, v in rename.items() if isinstance(v, str)} if isinstance(rename, dict) else {}
+    return [mapping.get(c, c) for c in columns]
+
+
+def entity_output(up: Entity) -> list[str]:
+    """The columns another entity reads from ``up``'s table (its system columns aside), sorted."""
+    return sorted(set(up.columns) | set(up.derived) | set(up.hook_adds) | up.mode_columns())
+
+
 def source_columns(project: Project, e: Entity) -> set[str]:
+    """The columns the entity's rows have once read: for an entity source, by the names its
+    ``[source] rename`` gives them. A file, table or link source's columns aren't known before a run,
+    so its contract (or [source] columns) stands for them."""
     src = e.spec.get("source", {})
     if "files" in src or "landing" in src or "table" in src:
         return set(src.get("columns", e.columns))
@@ -585,9 +650,34 @@ def source_columns(project: Project, e: Entity) -> set[str]:
     cols: set[str] = set()
     for s in e.sources():
         if s in project.entities:
-            up = project.entities[s]
-            cols |= set(up.columns) | set(up.derived) | set(up.hook_adds) | up.mode_columns() | set(SYSTEM_COLUMNS)
+            cols |= set(renamed(entity_output(project.entities[s]), src.get("rename"))) | set(SYSTEM_COLUMNS)
     return cols
+
+
+def rename_problems(project: Project, e: Entity) -> list[str]:
+    """``[source] rename`` on an entity source, checked against the columns that entity writes: a name it
+    doesn't have renames nothing, and two columns renamed onto one name make the run fail."""
+    src = e.spec.get("source", {})
+    rename = src.get("rename")
+    if not rename or not isinstance(rename, dict) or not all(isinstance(v, str) for v in rename.values()):
+        return []  # nothing to check, or the shape is refused on its own
+    ups = e.sources()
+    if not isinstance(src.get("entity"), str) or not ups or ups[0] not in project.entities:
+        return []  # a list, or an entity the project doesn't have: refused on its own
+    up = project.entities[ups[0]]
+    have = entity_output(up)
+    errors = [f"{e.name}: source rename {k}: {up.name} has no column {k}, so nothing is renamed; use a column "
+              f"{up.name} writes, or take {k} out of [source] rename" for k in rename if k not in have]
+    after = renamed(have, rename)
+    for name in sorted({c for c in after if after.count(c) > 1}):
+        moved = sorted(k for k, v in rename.items() if v == name and k in have and k != name)
+        if name in have and name not in rename:
+            errors.append(f"{e.name}: source rename gives two columns the name {name} ({', '.join(moved)} and "
+                          f"{name} itself), and a table can't hold both; rename {name} too, or pick another new name")
+        else:
+            errors.append(f"{e.name}: source rename gives two columns the name {name} ({' and '.join(moved)}), "
+                          "and a table can't hold both; rename one of them to another name")
+    return errors
 
 
 def _batch_by_problems(e: Entity) -> list[str]:
@@ -657,13 +747,55 @@ def _late_and_delete_problems(e: Entity) -> list[str]:
 
 
 
+def _watermark_problems(e: Entity, available: set[str], wm_renamed: bool) -> list[str]:
+    """[load] watermark on an incremental load of a Delta source. A run filters the source on it and saves
+    its highest value from the rows it writes; a name either step can't find makes every run quietly
+    read all the rows again."""
+    load, src = e.spec.get("load", {}), e.spec.get("source", {})
+    wm = load.get("watermark") if isinstance(load, dict) else None
+    if e.mode != "incremental" or wm is None or not any(k in src for k in ("table", "link", "entity")):
+        return []
+    if not isinstance(wm, str) or not wm:
+        return [f'{e.name}: load watermark takes one column name, like watermark = "modified_at"']
+    if wm_renamed and wm not in e.columns:
+        return []  # the source's name for it: that message says which name to use
+    if wm not in e.columns:
+        return [(f"{e.name}: load watermark {wm} isn't a contract column, so no run saves it and every run "
+                 "reads all the rows again; name a contract column the source gives, like a modified date")]
+    if wm not in available:
+        return [(f"{e.name}: load watermark {wm} isn't a column the source gives ({e.name} makes it), so a run "
+                 "can't pick out the new rows and reads them all again; name a contract column the source "
+                 "gives, like a modified date")]
+    return []
+
+
+def _scd_list_problems(e: Entity, output: set[str]) -> list[str]:
+    """[scd] tracked and type1: lists of columns the dimension writes. A run compares rows on them, and
+    fails on a tracked column it can't find (or skips a Type 1 one, so it never updates)."""
+    scd = e.spec.get("scd", {})
+    if e.mode not in ("scd1", "scd2") or not isinstance(scd, dict):
+        return []
+    errors = []
+    for part, example in (("tracked", '["segment", "city"]'), ("type1", '["email", "name"]')):
+        cols = scd.get(part)
+        if cols is None:
+            continue
+        if not isinstance(cols, list) or not all(isinstance(c, str) for c in cols):
+            errors.append(f"{e.name}: [scd] {part} takes a list of contract columns, like {part} = {example}")
+            continue
+        errors += [f"{e.name}: [scd] {part} lists {c}, which isn't a column {e.name} writes; add it to "
+                   f"[contract.columns] or take it out of {part}" for c in dict.fromkeys(cols) if c not in output]
+    return errors
+
+
 def entity_name_problem(name: str) -> str | None:
     """Why ``name`` can't name an entity, or None."""
     parts = str(name).split(".")
     if len(parts) not in (2, 3):
         return "name must be <layer>.<table> or <layer>.<schema>.<table>"
     if not all(parts) or _PATH_CHARS.search(name):
-        return "each part of the name needs at least one character, and none can hold / \\ or :"
+        return ("each part of the name needs at least one character, and none can hold / \\ : * ? \" < > | "
+                "or a control character")
     return None
 
 _DELTA_LINE = re.compile(r"^(" + "|".join(delta_profile.TABLE_KEYS) + r")\s*=")
@@ -732,10 +864,20 @@ def validate(project: Project, today: dt.date | None = None) -> list[str]:
         for k in e.keys:
             if k not in e.columns:
                 errors.append(f"{e.name}: key {k} is not a contract column")
+        if "entity" in s.get("source", {}):
+            try:
+                keys_mod.source_entity(e)
+            except ValueError as exc:
+                errors.append(str(exc))
+        for section in ("hooks", "step"):
+            part = s.get(section, {})
+            reads = part.get("reads", []) if isinstance(part, dict) else []
+            if not isinstance(reads, list) or not all(isinstance(r, str) and r for r in reads):
+                errors.append(f'{e.name}: [{section}] reads takes a list of entity names, like reads = ["silver.customers"]')
         if e.mode == "incremental" and not s.get("load", {}).get("watermark") and "entity" in s.get("source", {}):
             errors.append(f"{e.name}: incremental loads need a watermark column")
         wm, renames = s.get("load", {}).get("watermark"), s.get("source", {}).get("rename") or {}
-        if isinstance(renames, dict) and wm in renames and wm not in e.columns:
+        if isinstance(renames, dict) and isinstance(wm, str) and wm in renames and wm not in e.columns:
             errors.append(f"{e.name}: the watermark is a contract column: the source renames {wm} to "
                           f"{renames[wm]}, so use watermark = \"{renames[wm]}\"")
         if e.mode in ("scd1", "scd2"):
@@ -771,6 +913,7 @@ def validate(project: Project, today: dt.date | None = None) -> list[str]:
         rename = s.get("source", {}).get("rename", {})
         if not isinstance(rename, dict) or not all(isinstance(v, str) for v in rename.values()):
             errors.append(f'{e.name}: source rename maps a source column to a contract column, like {{ cust_id = "customer_id" }}')
+        errors += rename_problems(project, e)
         if not isinstance(s.get("contract", {}).get("overwrite_schema", False), bool):
             errors.append(f"{e.name}: contract overwrite_schema is true or false")
 
@@ -821,6 +964,9 @@ def validate(project: Project, today: dt.date | None = None) -> list[str]:
             for c in sorted(missing):
                 errors.append(f"{e.name}: contract column {c} is not in the source and nothing derives it")
         output = set(e.columns) | produced | set(e.hook_adds) | e.mode_columns()
+        wm_renamed = isinstance(renames, dict) and isinstance(wm, str) and wm in renames
+        errors += _watermark_problems(e, available, wm_renamed)
+        errors += _scd_list_problems(e, output)
         for c in s.get("check", []):
             if "expr" in c:
                 errors += [f"{e.name}: check {c.get('name', '')}: {m}" for m in check_expr(c["expr"], output)]
@@ -876,56 +1022,65 @@ def _graph(project: Project) -> dict[str, list[str]]:
 
 
 def find_cycle(project: Project) -> list[str] | None:
+    # Depth first with an explicit stack, not recursion: a chain of thousands of entities is fine.
     graph = _graph(project)
     state: dict[str, int] = {}
-    stack: list[str] = []
-
-    def visit(n: str) -> list[str] | None:
-        state[n] = 1
-        stack.append(n)
-        for m in graph[n]:
-            if state.get(m) == 1:
-                return stack[stack.index(m):] + [m]
-            if m not in state and (c := visit(m)):
-                return c
-        stack.pop()
-        state[n] = 2
-        return None
-
-    for n in sorted(graph):
-        if n not in state and (c := visit(n)):
-            return c
+    for root in sorted(graph):
+        if root in state:
+            continue
+        state[root] = 1
+        stack, todo = [root], [iter(graph[root])]
+        while todo:
+            for m in todo[-1]:
+                if state.get(m) == 1:
+                    return stack[stack.index(m):] + [m]
+                if m not in state:
+                    state[m] = 1
+                    stack.append(m)
+                    todo.append(iter(graph[m]))
+                    break
+            else:
+                state[stack.pop()] = 2
+                todo.pop()
     return None
 
 
 def run_order(project: Project) -> list[str]:
+    # Upstream first: each entity after everything it reads (an explicit stack, as in find_cycle).
     graph = _graph(project)
     out: list[str] = []
     seen: set[str] = set()
-
-    def visit(n: str) -> None:
-        if n in seen:
-            return
-        seen.add(n)
-        for m in graph[n]:
-            visit(m)
-        out.append(n)
-
-    for n in sorted(graph, key=lambda n: (project._layer_pos(project.entities[n]), n)):
-        visit(n)
+    for root in sorted(graph, key=lambda n: (project._layer_pos(project.entities[n]), n)):
+        if root in seen:
+            continue
+        seen.add(root)
+        stack = [(root, iter(graph[root]))]
+        while stack:
+            n, todo = stack[-1]
+            for m in todo:
+                if m not in seen:
+                    seen.add(m)
+                    stack.append((m, iter(graph[m])))
+                    break
+            else:
+                stack.pop()
+                out.append(n)
     return out
 
 
 def impact(project: Project, entity: str) -> list[str]:
     """Everything downstream of an entity, nearest first."""
+    reads = {n: set(e.reads()) for n, e in project.entities.items()}  # once, not again at every step of a long chain
     out: list[str] = []
+    found: set[str] = set()
     frontier = [entity]
     while frontier:
         nxt = []
         for f in frontier:
-            for n, e in project.entities.items():
-                if f in e.reads() and n not in out and n != entity:
+            for n in project.entities:
+                if f in reads[n] and n not in found and n != entity:
                     out.append(n)
+                    found.add(n)
                     nxt.append(n)
         frontier = nxt
     return out

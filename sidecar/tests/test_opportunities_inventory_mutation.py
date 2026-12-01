@@ -123,4 +123,4 @@ def test_definitions_nested_too_deeply_are_not_read_rather_than_raising():
     out = inventory.workloads({"id": "w"}, items, {"p": pipe, "n": nb}, {}, now=dt.datetime(2026, 1, 1, tzinfo=dt.timezone.utc),
                               days=30)
     assert [(w["item_id"], w["definition"]) for w in out] == [("p", "not_read"), ("n", "not_read")]
-    assert "nested more than 500 levels deep" in out[0]["problem"] and "nested too deeply" in out[1]["problem"]
+    assert "nested more than 500 levels deep" in out[0]["problem"] and "nested too deep to be a notebook" in out[1]["problem"]

@@ -8,6 +8,7 @@ const { playwright, openApp, axeSource, axeFindings } = require("./harness.cjs")
 
 let app;
 const skip = !playwright && "Playwright is not installed";
+const noAxe = skip || (!axeSource && "axe-core is not installed");  // the cases that run axe
 const page = () => app.page;
 let mine = null;
 let incidents = [];
@@ -59,7 +60,7 @@ test("a product that promises nothing says so", { skip }, async () => {
   assert.match(await page().textContent(".product-promise"), /promises nothing/);
 });
 
-test("its own team sees each promise kept or broken, from the open incidents", { skip }, async () => {
+test("its own team sees each promise kept or broken, from the open incidents", { skip: noAxe }, async () => {
   mine = "crm";
   incidents = [
     { id: "i1", kind: "promise", state: "open", name: "silver.customers", env: "prod",

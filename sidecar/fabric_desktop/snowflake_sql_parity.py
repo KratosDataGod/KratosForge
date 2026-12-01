@@ -377,6 +377,26 @@ CASES: tuple[Case, ...] = (
     _c("FILTER (objects)", "Semi-structured",
        "SELECT array_size(filter([{'name': 'Pat', 'value': 50}, {'name': 'Terry', 'value': 75}, "
        "{'name': 'Dana', 'value': 25}], a -> a:value >= 50))", 2, page="filter"),
+    # WR-331: REDUCE's examples from its page, where the accumulator has the elements' type (DuckDB 1.5 can't
+    # keep an accumulator of another type: an ARRAY or text over numbers stops with its error)
+    _c("REDUCE", "Semi-structured", "SELECT reduce([1, 2, 3], 0, (acc, val) -> acc + val)", 6),
+    _c("REDUCE (plus 10)", "Semi-structured", "SELECT reduce([1, 2, 3], 10, (acc, val) -> acc + val)", 16,
+       page="reduce"),
+    _c("REDUCE (squares)", "Semi-structured", "SELECT reduce([1, 2, 3], 0, (acc, val) -> acc + val * val)", 14,
+       page="reduce"),
+    _c("REDUCE (skip NULL)", "Semi-structured",
+       "SELECT reduce([1, NULL, 2, NULL, 3, 4], 0, (acc, val) -> acc + zeroifnull(val))", 10, page="reduce"),
+    _c("REDUCE (text)", "Semi-structured", "SELECT reduce(['a', 'b', 'c'], '', (acc, val) -> acc || ' ' || val)",
+       " a b c", page="reduce"),
+    _c("REDUCE (IFF)", "Semi-structured",
+       "SELECT reduce([5, 10, 15], 0, (acc, val) -> iff(val < 7, acc + val * val, acc + val))", 50, page="reduce"),
+    _c("REDUCE (column)", "Semi-structured",
+       "SELECT sum(reduce(col1, 10, (acc, val) -> (acc + col2) + val)) FROM VALUES ([1, 2, 3], 0), ([1, 2, 3], 10) "
+       "AS t(col1, col2)", 62, page="reduce"),
+    _c("REDUCE (empty)", "Semi-structured", "SELECT reduce([], 5, (acc, val) -> acc + val)", 5, page="reduce"),
+    _c("REDUCE (NULL)", "Semi-structured",
+       "SELECT coalesce(reduce(NULL, 5, (acc, val) -> acc + val), reduce([1, 2], NULL, (acc, val) -> acc + val), "
+       "reduce([1, 2], 0, (acc, val) -> NULL), -1)", -1, page="reduce"),
     _c("TRANSFORM", "Semi-structured", "SELECT transform([1, 2, 3], a INT -> a * 2)", [2, 4, 6]),
     _c("TRANSFORM (objects)", "Semi-structured",
        "SELECT transform([{'name': 'Pat', 'value': 50}, {'name': 'Terry', 'value': 75}], "
@@ -1131,6 +1151,15 @@ CASES: tuple[Case, ...] = (
     _c("OBJECT_CONSTRUCT_KEEP_NULL", "Semi-structured",
        "SELECT to_json(object_construct_keep_null('key_1','one','key_2',NULL))", '{"key_1":"one","key_2":null}'),
     _c("GET", "Semi-structured", "SELECT get(object_construct('Ukraine', 'Kyiv'), 'Ukraine')::VARCHAR", "Kyiv"),
+    # WR-331: an exact match first (the page's example), or else one that matches ignoring case
+    _c("GET_IGNORE_CASE", "Semi-structured",
+       "SELECT get_ignore_case(to_object(parse_json('{\"aa\":1, \"aA\":2, \"Aa\":3, \"AA\":4}')), 'aA')::INT", 2),
+    _c("GET_IGNORE_CASE (case)", "Semi-structured",
+       "SELECT get_ignore_case(object_construct('Ukraine', 'Kyiv'), 'UKRAINE')::VARCHAR", "Kyiv",
+       page="get_ignore_case"),
+    _c("GET_IGNORE_CASE (missing)", "Semi-structured",
+       "SELECT coalesce(get_ignore_case(object_construct('a', 1), 'b')::INT, get_ignore_case(NULL, 'a')::INT, -1)",
+       -1, page="get_ignore_case"),
     _c("GET_PATH", "Semi-structured",
        "SELECT get_path(parse_json('{\"array2\": [{\"id3\": \"value_b3\"}]}'), 'array2[0].id3')::VARCHAR", "value_b3"),
     _c("STRIP_NULL_VALUE", "Semi-structured", "SELECT strip_null_value(parse_json('{\"c\": null}'):c)", None),

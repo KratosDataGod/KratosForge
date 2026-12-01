@@ -1,0 +1,48 @@
+"""WR-331: GET_IGNORE_CASE in a Snowflake SQL cell on this PC, and REDUCE's limit on DuckDB 1.5. The page's own
+examples are value checks in snowflake_sql_parity.py; these are the edges around them."""
+
+from __future__ import annotations
+
+import duckdb
+import pytest
+
+from fabric_desktop import snowflake_sql as sf
+
+
+def _value(code):
+    translation = sf.translate(code)
+    assert translation.runnable, translation.first_refusal()
+    return duckdb.connect().execute(translation.duckdb_sql).fetchone()[0]
+
+
+@pytest.mark.parametrize("code, want", [
+    ("""SELECT get_ignore_case(parse_json('{"aa":1, "aA":2, "Aa":3, "AA":4}'), 'AA')::INT""", 4),  # exact first
+    ("""SELECT get_ignore_case(parse_json('{"Name":"Joe"}'), 'nAmE')::VARCHAR""", "Joe"),
+    ("""SELECT get_ignore_case(parse_json('{"a/b~c":5}'), 'A/B~C')::INT""", 5),  # / and ~ in a key
+    ("""SELECT get_ignore_case(parse_json('{"$x":6}'), '$X')::INT""", 6),  # not read as a path
+    ("""SELECT get_ignore_case(parse_json('{"é":1}'), 'É')::INT""", 1),
+    ("""SELECT get_ignore_case(get_ignore_case(parse_json('{"A":{"B":7}}'), 'a'), 'b')::INT""", 7),
+    ("""SELECT get_ignore_case(parse_json('{"N":{"x":8}}'), 'n'):x::INT""", 8),
+    ("""SELECT is_null_value(get_ignore_case(parse_json('{"a":null}'), 'A'))""", True),  # a JSON null stays one
+    ("""SELECT get_ignore_case(parse_json('{"a":1}'), 'b')""", None),
+    ("""SELECT get_ignore_case(parse_json('[1, 2]'), 'a')""", None),  # not an OBJECT
+    ("""SELECT get_ignore_case(parse_json('"text"'), 'a')""", None),
+    ("SELECT get_ignore_case(NULL, 'a')", None),
+    ("""SELECT get_ignore_case(parse_json('{"a":1}'), NULL)""", None),
+])
+def test_get_ignore_case_reads_the_matching_key(code, want):
+    assert _value(code) == want
+
+
+def test_get_ignore_case_reads_each_row():
+    code = ("SELECT listagg(get_ignore_case(parse_json(j), k)::VARCHAR, ',') WITHIN GROUP (ORDER BY n) FROM VALUES "
+            """(1, '{"A":"x"}', 'a'), (2, '{"b":"y"}', 'B'), (3, '{"c":"z"}', 'd') AS t(n, j, k)""")
+    assert _value(code) == "x,y"
+
+
+def test_reduce_with_an_accumulator_of_another_type_stops_loudly():
+    """DuckDB 1.5's LIST_REDUCE keeps its accumulator in the elements' type, so this stops with its error, where
+    Snowflake gives [4, 3, 2, 1]. It never gives a wrong value."""
+    if duckdb.__version__.startswith("1."):
+        with pytest.raises(duckdb.Error):
+            _value("SELECT reduce([1, 2, 3, 4], [], (acc, val) -> array_prepend(acc, val))")

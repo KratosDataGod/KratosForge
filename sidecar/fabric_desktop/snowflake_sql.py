@@ -2124,9 +2124,11 @@ def _object_agg(agg: exp.ObjectAgg) -> None:
     _put(target, _object("fj_arg0"), [listed])
 
 
-def _object_function(node: exp.Anonymous) -> None:
-    name = str(node.this).upper()
-    args = list(node.expressions)
+def _object_function(node: exp.Expr) -> None:
+    if isinstance(node, _GET_IGNORE_CASE):  # sqlglot's own node for it
+        name, args = "GET_IGNORE_CASE", [node.this, node.expression]
+    else:
+        name, args = str(node.this).upper(), list(node.expressions)
     if name == "OBJECTAGG":
         raise _object_refusal("OBJECT_AGG", "Write OBJECT_AGG; the OBJECTAGG spelling isn't rewritten.")
     if name in ("OBJECT_DELETE", "OBJECT_PICK"):
@@ -2157,9 +2159,30 @@ def _object_function(node: exp.Anonymous) -> None:
         _put(node, _bind(["k", "v"], f"CASE WHEN {ks} IS NULL OR {vs} IS NULL THEN NULL WHEN len({ks}) <> len({vs}) "
                                      "THEN error('Key array and value array had unequal lengths in ARRAYS_TO_OBJECT') "
                                      f"ELSE {_object(entries)} END"), args)
+    elif name == "GET_IGNORE_CASE":
+        # WR-331: the value of the key that matches exactly, or else of the first that matches ignoring case
+        # (Snowflake returns one of those, with no promise which); NULL for a NULL, a missing key, or a value
+        # that isn't an OBJECT. A MAP's GET_IGNORE_CASE isn't rewritten: DuckDB stops on it, saying so.
+        if len(args) != 2:
+            raise _object_refusal(name, "GET_IGNORE_CASE takes an object and a key.")
+        value, key = "CAST(__sf_a.o AS JSON)", "CAST(__sf_a.k AS VARCHAR)"
+        keys = f"json_keys({value})"
+        found = (f"CASE WHEN list_contains({keys}, {key}) THEN {key} "
+                 f"ELSE list_filter({keys}, __sf_x -> lower(__sf_x) = lower({key}))[1] END")
+        # read by JSON pointer, with ~ and / escaped, so any key is read as a key and a JSON null stays one
+        pointer = f"'/' || replace(replace({found}, '~', '~0'), '/', '~1')"
+        from .sql import _with_args
+        read = _with_args(_bind(["o", "k"], f"CASE WHEN {value} IS NULL OR __sf_a.k IS NULL OR json_type({value}) <> "
+                                            f"'OBJECT' OR ({found}) IS NULL THEN NULL "
+                                            f"ELSE json_extract({value}, {pointer}) END"), args)
+        read.type = exp.DataType.build("JSON")  # a VARIANT, so a cast of it to text is read as GET's is
+        node.replace(read)
 
 
-_OBJECT_FUNCTIONS = ("OBJECT_DELETE", "OBJECT_PICK", "TO_OBJECT", "ARRAYS_TO_OBJECT", "OBJECTAGG")
+_OBJECT_FUNCTIONS = ("OBJECT_DELETE", "OBJECT_PICK", "TO_OBJECT", "ARRAYS_TO_OBJECT", "OBJECTAGG", "GET_IGNORE_CASE")
+# sqlglot reads GET_IGNORE_CASE as its own node where it has one, and as an Anonymous call where it doesn't
+_GET_IGNORE_CASE: tuple[type[exp.Expression], ...] = tuple(
+    t for t in (getattr(exp, "GetIgnoreCase", None),) if isinstance(t, type))
 
 
 def _rewrite_objects(statement: exp.Expression) -> None:
@@ -2169,14 +2192,14 @@ def _rewrite_objects(statement: exp.Expression) -> None:
     kept); an existing key in OBJECT_INSERT without updateFlag, a repeated key in OBJECT_AGG and arrays of
     unequal length stop with an error. Inner calls are rewritten first, so an outer one takes them as
     they now are."""
-    found = [n for n in statement.find_all(exp.ObjectInsert, exp.ObjectAgg, exp.Anonymous)
+    found = [n for n in statement.find_all(exp.ObjectInsert, exp.ObjectAgg, exp.Anonymous, *_GET_IGNORE_CASE)
              if not isinstance(n, exp.Anonymous) or str(n.this).upper() in _OBJECT_FUNCTIONS]
     for node in sorted(found, key=lambda n: -n.depth):
         if isinstance(node, exp.ObjectInsert):
             _object_insert(node)
         elif isinstance(node, exp.ObjectAgg):
             _object_agg(node)
-        elif isinstance(node, exp.Anonymous):
+        elif isinstance(node, (exp.Anonymous, *_GET_IGNORE_CASE)):
             _object_function(node)
 
 

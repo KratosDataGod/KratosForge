@@ -22,9 +22,9 @@ the known differences in more detail.
 
 | Status | Functions |
 | --- | ---: |
-| Runs | 404 |
+| Runs | 406 |
 | Differs | 4 |
-| Refused | 98 |
+| Refused | 96 |
 | Fails | 0 |
 | Not checked | 1 |
 | **All** | **507** |
@@ -303,7 +303,7 @@ the known differences in more detail.
 | `OBJECT_PICK` | Runs | 2 value checks |
 | `OBJECT_KEYS` | Runs | 1 value check |
 | `FILTER` | Runs | 2 value checks |
-| `REDUCE` | Refused | Not rewritten for DuckDB. Argument 'finish' is not supported for expression 'Reduce' when targeting KfDuckDB. |
+| `REDUCE` | Runs | 9 value checks |
 | `TRANSFORM` | Runs | 2 value checks |
 | `MAP_CAT` | Runs | 2 value checks |
 | `MAP_CONTAINS_KEY` | Runs | 1 value check |
@@ -314,7 +314,7 @@ the known differences in more detail.
 | `MAP_PICK` | Runs | 1 value check |
 | `MAP_SIZE` | Runs | 1 value check |
 | `GET` | Runs | 1 value check |
-| `GET_IGNORE_CASE` | Refused | Not rewritten for DuckDB. DuckDB does not support the GET_IGNORE_CASE() function. |
+| `GET_IGNORE_CASE` | Runs | 3 value checks |
 | `GET_PATH` | Runs | 1 value check |
 | `XMLGET` | Refused | XMLGET: a Snowflake feature DuckDB lacks. DuckDB has no XML type. |
 | `AS_ARRAY` | Runs | 1 value check |

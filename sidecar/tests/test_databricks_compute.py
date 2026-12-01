@@ -313,3 +313,9 @@ def test_an_odd_reply_is_a_message_not_a_crash(body):
 def test_an_unknown_state_is_cut_in_its_note():
     rows = run(FakeWorkspace([cluster(1, "Z" * 5000)]))["parts"]["clusters"]["value"]
     assert f"({'Z' * 64})" in rows[0]["state_note"] and len(rows[0]["state_note"]) < 200
+
+
+def test_job_clusters_do_not_count_toward_the_cap():
+    found = [cluster(i, cluster_source="JOB") for i in range(5)] + [cluster(i) for i in range(5, 8)]
+    part = run(FakeWorkspace(found, [], per_page=2), cap=3)["parts"]["clusters"]
+    assert [c["id"] for c in part["value"]] == ["c-5", "c-6", "c-7"] and not part["truncated"]

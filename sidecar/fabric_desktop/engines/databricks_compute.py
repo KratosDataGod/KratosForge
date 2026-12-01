@@ -24,7 +24,7 @@ read (a 403, say) says why, and the other still comes back. A failed sign-in sto
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Callable
 
 from ..paging import Pages, PagingError
 from .contract import Unsupported
@@ -157,9 +157,11 @@ class Compute:
         self.client = client
         self.cap = cap
 
-    def _list(self, path: str, key: str, params: dict[str, str]) -> tuple[list[Any], bool]:
-        """Up to ``cap`` items of a paged list, and whether there were more. Pages are followed with the
-        API's next_page_token, and paging.Pages stops a token sent twice."""
+    def _list(self, path: str, key: str, params: dict[str, str],
+              keep: Callable[[Any], bool] = lambda _: True) -> tuple[list[Any], bool]:
+        """Up to ``cap`` items of a paged list that ``keep`` accepts, and whether there were more. Items
+        ``keep`` drops don't count toward the cap. Pages are followed with the API's next_page_token, and
+        paging.Pages stops a token sent twice."""
         items: list[Any] = []
         token = ""
         pages = Pages(f"{self.client.host}{path}")
@@ -168,7 +170,7 @@ class Compute:
             found = page.get(key) or []
             if not isinstance(found, list):
                 raise OddReply(f"the {key} in a page aren't a list")
-            items += found
+            items += [x for x in found if keep(x)]
             token = str(page.get("next_page_token") or "")
             if len(items) >= self.cap or not token:
                 return items[:self.cap], len(items) > self.cap or bool(token)
@@ -178,9 +180,9 @@ class Compute:
                 raise DatabricksError(str(exc)) from None
 
     def _clusters(self) -> tuple[list[dict[str, Any]], bool]:
-        found, cut = self._list(CLUSTERS, "clusters", {"page_size": str(CLUSTER_PAGE_SIZE)})
-        return [compute_cluster(c) for c in found
-                if str(_object(c, "a cluster").get("cluster_source") or "") != "JOB"], cut
+        found, cut = self._list(CLUSTERS, "clusters", {"page_size": str(CLUSTER_PAGE_SIZE)},
+                                lambda c: str(_object(c, "a cluster").get("cluster_source") or "") != "JOB")
+        return [compute_cluster(c) for c in found], cut
 
     def _warehouses(self) -> tuple[list[dict[str, Any]], bool]:
         found, cut = self._list(WAREHOUSES, "warehouses", {})

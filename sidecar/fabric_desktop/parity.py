@@ -231,9 +231,12 @@ AREAS: tuple[Area, ...] = (
        workflow=Cell("partial", ("test_skins.py", "test_databricks_runs_service.py"),
                      note="The skin names Monitor \"Jobs and pipelines\" and puts it where Databricks does; "
                           "inside it, runs are read, not created or started."),
-       cloud_api=Cell("partial", ("test_databricks_jobs.py", "test_databricks_runs_service.py"),
-                      note="Monitor > Databricks (Preview) reads job runs and Lakeflow updates with their tasks and errors; "
-                           "jobs aren't created or started here. Against fakes, no live run yet.")),
+       cloud_api=Cell("partial", ("test_databricks_jobs.py", "test_databricks_runs_service.py",
+                                  "test_databricks_job_authoring.py"),
+                      note="Monitor > Databricks (Preview) reads job runs and Lakeflow updates with their tasks and errors. "
+                           "The engine can also validate a job spec, create a job and start a run through the Jobs API 2.2, "
+                           "each write behind its own confirm and sent once (DBX-003, Preview), but no screen or RPC offers "
+                           "that yet. Pipelines aren't created or started. Against fakes, no live run yet.")),
     _skinned("databricks", "compute", "Compute"),
     _skinned("databricks", "bundles", "Asset bundles and deployment",
        cloud_api=Cell("partial", ("test_databricks_bundles.py", "test_databricks_bundles_service.py"),

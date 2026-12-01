@@ -114,3 +114,18 @@ def test_group_with_no_cells_of_their_own_names_the_cells_not_the_notebooks():
     items.append(("c50", "Notebook", "c50", _nb(list(reversed(BASE[:9]))), None))
     (o,) = _near(_run(items))
     assert o["evidence"][0]["text"].endswith("set aside. Some hold those cells in another order or more than once.")
+
+
+def test_a_copy_missing_a_template_cell_joins_the_group_and_the_shared_count_drops_to_match():
+    items = _copies(60) + [("x", "Notebook", "x", _nb(BASE[1:9] + ["print('x1')", "print('x2')"]), None)]
+    (o,) = _near(_run(items))  # x holds 8 of the 9 template cells plus 2 of its own: 8 of 10
+    assert len(o["artifacts"]) == 61 and "x" in [a["item_id"] for a in o["artifacts"]]
+    assert o["current"] == "61 notebooks share the same 8 code cells, and the rest differ."
+    ev = o["evidence"][0]
+    assert ev["detail"]["only"][ev["detail"]["items"].index("x")] == [9, 10]
+
+
+def test_a_copy_too_far_from_the_template_stays_out_of_the_group():
+    items = _copies(60) + [("x", "Notebook", "x", _nb(BASE[2:9] + ["print('x1')", "print('x2')"]), None)]
+    (o,) = _near(_run(items))  # 7 of 10 is under the share
+    assert len(o["artifacts"]) == 60 and o["current"].startswith("60 notebooks share the same 9 code cells")

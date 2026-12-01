@@ -28,6 +28,8 @@ CLAIMS: list[Claim] = [
 
 # (page, expression) -> why it isn't run here
 ILLUSTRATIVE: dict[tuple[str, str], str] = {
+    ("engines.md", "REGEXP_COUNT('one two', '\\\\b')"):
+        "Snowflake's answer; DuckDB 1.x refuses it here (SFN-031), and test_snowflake_regex_differences checks 2.0's",
     ("notebooks.md", "entry_point...getContext()"): "a Databricks notebook helper's path, not an expression",
     ("notebooks.md", "display(orders)"): "names the data frame a cell displayed, not a value",
     ("notebooks.md", "SELECT * FROM t VERSION AS OF n"): "a pattern: t and n stand for a table and a version",

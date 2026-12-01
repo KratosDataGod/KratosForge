@@ -1892,7 +1892,7 @@ def _rewrite_timestamp_parts(statement: exp.Expression) -> None:
             continue
         nano = node.args.get("nano")
         template = ("CAST(MAKE_DATE(fj_arg0, 1, 1) + INTERVAL (fj_arg1 - 1) MONTH + INTERVAL (fj_arg2 - 1) DAY AS TIMESTAMP)"
-                    " + INTERVAL (fj_arg3 * 3600 + fj_arg4 * 60 + fj_arg5) SECOND")
+                    " + INTERVAL (CAST(fj_arg3 AS BIGINT) * 3600 + CAST(fj_arg4 AS BIGINT) * 60 + fj_arg5) SECOND")
         if nano is not None:
             template += " + INTERVAL (CAST(fj_arg6 AS BIGINT) // 1000) MICROSECOND"
             parts.append(nano)

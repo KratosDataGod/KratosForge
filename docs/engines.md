@@ -489,6 +489,29 @@ A table a Databricks SQL cell makes on this PC is a DuckDB table in the session.
 - **Session variables** (`DECLARE VARIABLE`, `SET VAR`) are refused, because a query reads a Databricks variable by its name and DuckDB can't, so write the value into the query.
 - **CACHE TABLE**, **UNCACHE TABLE**, **OPTIMIZE** (with or without `ZORDER BY`) and **VACUUM** are refused by name, because they work on Apache Spark's cache or a Delta table's files, which a table here doesn't have. Leave them out. For `CACHE TABLE name AS query`, write `CREATE TEMPORARY VIEW name AS query`.
 
+### Unity Catalog browser (Preview)
+
+The engine can list what you may see in a workspace's Unity Catalog, for the Catalog browser to come
+(`engines/databricks_catalog.py`). There is no screen or command for it yet.
+
+- **Read only.** It reads the Unity Catalog API the warehouse's **Catalog** already reads: catalogs,
+  the schemas in a catalog, the tables and views in a schema (each marked table or view from its
+  table type, and unknown for a type this version doesn't know), the volumes in a schema, and a
+  table's or view's columns. Nothing is started or changed, so it bills no DBUs.
+- **Long lists say so.** Each list is read a page at a time, up to 1,000 items. A longer list says
+  it was cut, and Catalog Explorer in Databricks shows the rest.
+- **Names are checked first.** A one- or two-part name is completed with the session's catalog and
+  schema (`main` and `default` unless the connection names others). A name Unity Catalog can't hold
+  (a period, a space, a slash or a control character in one part, or more than three parts) is
+  refused before anything is sent. Backticks quote a part, and two backticks stand for one.
+- **The workspace's table isn't this PC's.** `main.default.orders` in the workspace and the same
+  name on this PC are two different things. There is no Unity Catalog on this PC, and nothing listed
+  here is read into a local table or taken for one.
+- **Refusals say what to do.** A refused sign-in or a missing privilege gives Databricks' own reason
+  and the next step. It never shows the token.
+
+It's tested against fakes of the Unity Catalog API, not yet against a live workspace.
+
 ## Snowflake SQL warehouse (Preview)
 
 SQL cells can run on a Snowflake warehouse through Snowflake's documented SQL API, with the role,

@@ -1144,7 +1144,7 @@ def _make_dt_interval(node: exp.Expression, args: list[exp.Expression]) -> exp.E
     if len(args) > 4:
         return None
     parts = ["TO_DAYS(CAST(fj_arg0 AS INTEGER))", "TO_HOURS(CAST(fj_arg1 AS BIGINT))",
-             "TO_MINUTES(CAST(fj_arg2 AS BIGINT))", "TO_MICROSECONDS(CAST(ROUND(fj_arg3 * 1000000) AS BIGINT))"]
+             "TO_MINUTES(CAST(fj_arg2 AS BIGINT))", "TO_MICROSECONDS(CAST(ROUND(fj_arg3 * CAST(1000000 AS BIGINT)) AS BIGINT))"]
     return _with_args(" + ".join(parts[:len(args)]) if args else "INTERVAL 0 SECOND", args)
 
 

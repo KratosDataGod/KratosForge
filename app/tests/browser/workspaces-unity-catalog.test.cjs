@@ -87,7 +87,7 @@ test("6a: Catalog sits beside Synced folders, says it's the workspace's, and sho
   assert.strictEqual(await page().locator(".dbx-views [aria-selected=\"true\"]").textContent(), "CatalogPreview");
   assert.strictEqual(await page().locator('select[aria-label="Workspace"] option:checked').textContent(), "dev (adb-1234567890123456.7)");
   assert.strictEqual(await page().locator(".uc-banner").textContent(),
-    "WorkspaceThe catalog of the Databricks workspace, read with your sign-in. It isn't this PC: a notebook here reads the attached lakehouse, never these tables.");
+    "WorkspaceThe catalog of the Databricks workspace, read with your sign-in. It isn't this PC. A notebook here reads the attached lakehouse, never these tables.");
   await node("main").click();
   await node("sales").click();
   await node("orders").click();
@@ -129,7 +129,7 @@ test("6c: a catalog you can't read says to ask for USE CATALOG", { skip }, async
   await d.locator(".uc-status").waitFor();
   assert.strictEqual(await d.locator(".uc-status").textContent(),
     "No accessYou can see catalog finance, but you can't read it. Ask the catalog's owner for USE CATALOG on finance.");
-  assert.strictEqual(await page().locator(".uc-node.on").textContent(), "▾ finance");
+  assert.strictEqual(await page().locator(".uc-node.on").textContent(), "▸ finance");
   await shot("6c-uc-no-permission.png");
 });
 

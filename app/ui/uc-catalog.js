@@ -39,7 +39,7 @@ function ucDraw(body) {
   }
   body.replaceChildren(head,
     h("div", { class: "uc-banner", role: "note" }, h("span", { class: "pill-s info" }, "Workspace"),
-      h("span", {}, "The catalog of the Databricks workspace, read with your sign-in. It isn't this PC: a notebook here reads the attached lakehouse, never these tables.")),
+      h("span", {}, "The catalog of the Databricks workspace, read with your sign-in. It isn't this PC. A notebook here reads the attached lakehouse, never these tables.")),
     h("div", { class: "uc-split" }, h("section", { class: "card uc-tree-card", "aria-label": "Unity Catalog" }, ucTree(body)), ucDetail(body)));
 }
 
@@ -61,7 +61,7 @@ function ucRefusal(out, params) {
   if (params.kind !== "catalogs" && out.status === 403) {
     return `You can't read schema ${params.catalog}.${params.schema}. Ask its owner for USE SCHEMA on it, and USE CATALOG on ${params.catalog}.`;
   }
-  return out.error || "It couldn't be read.";
+  return out.error || "It couldn't be read. Select Refresh, or check your access in Databricks.";
 }
 
 async function ucLoad(body, key, params) {
@@ -80,7 +80,7 @@ function ucTree(body) {
   const cats = ucState.lists[""];
   if (!cats || cats.loading) return loading("Reading catalogs…");
   if (cats.error) return h("p", { class: "small uc-error" }, cats.error);
-  if (!cats.items.length) return h("p", { class: "muted-text small" }, "You can't see any catalog in this workspace.");
+  if (!cats.items.length) return h("p", { class: "muted-text small" }, "You can't see any catalog in this workspace. Ask a workspace admin for USE CATALOG on one.");
   const row = (depth, label, attrs = {}, count = null) => h("li", { class: `uc-node i${depth}${attrs.on ? " on" : ""}` },
     attrs.onclick ? h("button", { type: "button", class: "uc-node-btn", onclick: attrs.onclick, "aria-expanded": attrs.expanded ?? null,
       "aria-current": attrs.on ? "true" : null }, label) : h("span", { class: "muted-text" }, label),
@@ -89,7 +89,9 @@ function ucTree(body) {
   const items = [];
   for (const cat of cats.items) {
     const open = !!ucState.open[cat.name];
-    items.push(row(0, `${open ? "▾" : "▸"} ${cat.name}`, { expanded: String(open), on: ucState.notice?.key === cat.name,
+    // A catalog that couldn't be read has nothing under it, so it shows shut even while picked.
+    const shown = open && !ucState.lists[cat.name]?.error;
+    items.push(row(0, `${shown ? "▾" : "▸"} ${cat.name}`, { expanded: String(shown), on: ucState.notice?.key === cat.name,
       onclick: () => {
         ucState.open[cat.name] = !open;
         if (ucState.notice?.key === cat.name) ucState.notice = null;

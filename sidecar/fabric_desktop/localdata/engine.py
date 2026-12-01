@@ -42,7 +42,7 @@ from urllib.parse import unquote
 import duckdb
 import pyarrow as pa
 
-from .. import delta_dml, delta_profile, delta_read, durable, maintenance, retrying, sql_dialects, win_paths
+from .. import delta_dml, delta_profile, delta_read, durable, free_memory, maintenance, retrying, sql_dialects, win_paths
 from ..awake_timer import AwakeTimer
 from ..tmdl import _RESERVED as _DEVICE_NAMES  # Windows device names; a read of one waits on the device
 from . import delta, tsql, tsql_errors, tsql_merge
@@ -577,7 +577,11 @@ class LocalEngine:
         con = self._con
         if con is None:
             return
-        con.execute(f"SET memory_limit = {lit(s.memory_limit)}" if s.memory_limit else "RESET memory_limit")
+        # Without a limit of the project's own, what is free on this PC when the connection opens sets it
+        # (free_memory.local_duckdb_mb), not DuckDB's 80% of all memory: a busy PC's query spills to tmp/
+        # instead of growing past what the PC can give.
+        limit = s.memory_limit or f"{free_memory.local_duckdb_mb(free_memory.available())}MB"
+        con.execute(f"SET memory_limit = {lit(limit)}")
         con.execute(f"SET threads = {int(s.threads)}" if s.threads else "RESET threads")
         con.execute(f"SET max_temp_directory_size = {lit(s.max_temp_size)}" if s.max_temp_size
                     else "RESET max_temp_directory_size")

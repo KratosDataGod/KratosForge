@@ -2351,7 +2351,7 @@ def _run_target(line: str, keep_path: bool = False) -> tuple[str, dict[str, Any]
     if text[:1] in ("'", '"') and (end := text.find(text[0], 1)) > 0:
         name, rest = text[1:end], text[end + 1:]
     else:
-        m = re.search(r"\s+(?=\{|\$\w+\s*=)", text)
+        m = re.search(r"(?<!\s)\s+(?=\{|\$\w+\s*=)", text)  # where blanks start: a long run is read once
         name, rest = (text[:m.start()], text[m.end():]) if m else (text, "")
     if not name:
         raise ValueError("%run needs a notebook name, like: %run Load sales")

@@ -580,12 +580,14 @@ def test_the_engines_sealed_files_sit_directly_in_the_folders_the_appcontainer_c
                 owner = getattr(node.func.value, "id", "")
                 if (owner, node.func.attr) in (("dpapi", "protect"), ("sealed_settings", "seal")):
                     sealers.add(f.relative_to(pkg).as_posix())
-    assert sealers == {"auth.py", "sealed_settings.py", "meta_service.py"}, sealers
+    assert sealers == {"auth.py", "sealed_settings.py", "meta_service.py", "companion/service.py"}, sealers
     assert auth.default_cache_path().parent.name == "FabricDesktop"   # msal_cache.bin, in the cache folder itself
 
     class Meta(meta_service.MetaMixin):
         root = tmp_path
     assert Meta().settings_file == tmp_path / "settings.json"        # sealed settings, in the data folder itself
+    from fabric_desktop.companion import service as companion
+    assert companion.keys_path(tmp_path).parent == tmp_path           # companion keys, in the data folder itself
 
 
 def test_a_script_that_ends_now_keeps_its_output_and_exit_code(lab: tuple[Path, Path]) -> None:

@@ -237,3 +237,26 @@ def test_pure_it_doesnt_change_the_connection():
     conn = copy.deepcopy(DATABRICKS)
     availability("sql.spark", conn, "databricks")
     assert conn == DATABRICKS
+
+
+# ---- review round (Fifth quality's surviving mutants)
+
+def test_engines_rank_strongest_support_first_and_keep_registry_order_between_equals():
+    import fabric_desktop.availability as av
+    cap = next(c for c in cr.CAPABILITIES if c.id == "sql.spark")
+    engines = [registry.ENGINES["local-duckdb"], registry.ENGINES["fabric-spark"], registry.ENGINES["databricks-sql"]]
+    assert [e.id for e in av._ranked(cap, engines)] == ["fabric-spark", "databricks-sql", "local-duckdb"]
+
+
+def test_a_field_of_only_spaces_reads_as_missing():
+    a = availability("sql.snowflake", {**SNOWFLAKE, "warehouse": "   "}, "snowflake")
+    assert a["code"] == "missing" and a["missing"] == ["warehouse"]
+    # ...and a blank field doesn't hide the same value kept under its other name.
+    assert availability("sql.snowflake", {**SNOWFLAKE, "warehouse": "  ", "warehouse_id": "DEV_WH"}, "snowflake")["ok"]
+
+
+def test_not_built_also_asks_for_what_the_planned_engine_will_need():
+    a = availability("python", {"platform": "snowflake", "account": "org-acct"}, "snowflake")
+    assert a["code"] == "not_built" and a["missing"] == ["warehouse"]
+    assert a["next_step"].endswith(" Add the warehouse to the connection too, so the connection is ready when the engine arrives.")
+    assert "too, so the connection is ready" not in availability("python", SNOWFLAKE, "snowflake")["next_step"]

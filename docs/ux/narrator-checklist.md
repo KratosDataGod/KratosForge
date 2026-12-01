@@ -31,7 +31,7 @@ Each "Expect" line comes from what the app tells assistive technology on `main`,
 
 For each page: Tab to it in the left rail and press **Enter**. Narrator should read the page's heading straight away, because focus moves to it. Then Tab to the tabs, if the page has them, and press **Right** once per tab. Each tab is read with its name, "tab", "selected" and where it sits, for example "Shortcuts Preview, tab, selected, 2 of 3". The page's level 1 heading stays the same on every tab unless a row says otherwise.
 
-On one page, also press **Space** on the tab you're on (row 2.6.3). Focus should stay on that tab. Today it drops to the window, so Narrator reads the window title or nothing. Write what you hear.
+On one page, also press **Space** on the tab you're on (row 2.6.3). Focus should stay on that tab. Write what you hear.
 
 ### 2.1 Home
 
@@ -53,7 +53,7 @@ On one page, also press **Space** on the tab you're on (row 2.6.3). Focus should
 |---|---|---|---|
 | 2.3.1 | Enter on "Workspaces" in the rail | "Workspaces, heading level 1" | |
 | 2.3.2 | Tab to the tabs, then Right through them | "Workspaces views" tab list, then "Your workspaces" 1 of 5, "Fabric portal" 2 of 5, "Power BI Preview" 3 of 5, "Databricks Preview" 4 of 5, "Snowflake Preview" 5 of 5. Each is read as a tab, selected | |
-| 2.3.3 | Right to "Fabric portal" | Fabric opens in a window of its own, and focus moves to the app's page under the tabs. That page has no level 1 heading: H reads "Fabric, heading level 2". Note whether that confuses you | |
+| 2.3.3 | Right to "Fabric portal" | Fabric opens in a window of its own, and focus stays on "Fabric portal, tab, selected, 2 of 5" | |
 | 2.3.4 | On "Databricks Preview", Tab once | "Databricks views", then "Synced folders, tab, selected, 1 of 2". Right reads "Volumes on this PC Preview, tab, selected, 2 of 2" | |
 | 2.3.5 | Back on "Your workspaces", in the table | A row's buttons read "Show items", "Pin to the top" and "Add to favorites" | |
 
@@ -147,4 +147,4 @@ Delete the test notebook afterwards from All notebooks (More actions â€º Deleteâ
 
 ## When you're done
 
-Send the table back, or paste the F rows with your notes. Each F becomes an issue, labelled for EA-030 in [REMEDIATION_BACKLOG.md](../audits/REMEDIATION_BACKLOG.md). One row is expected to fail from reading the code: Space on a tab in 2.6.3 (focus drops to the window). Hearing it confirms it before it's fixed. The three rows expected to fail in the last version of this list (the page change, the dialog sentence and the command bar results) have since been fixed in the code, so they're expected to pass now.
+Send the table back, or paste the F rows with your notes. Each F becomes an issue, labelled for EA-030 in [REMEDIATION_BACKLOG.md](../audits/REMEDIATION_BACKLOG.md). The three rows expected to fail in the last version of this list (the page change, the dialog sentence and the command bar results) have since been fixed in the code, so they're expected to pass now.

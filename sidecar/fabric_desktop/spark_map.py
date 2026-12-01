@@ -107,14 +107,8 @@ def apply_in_pandas(self: Any, func: Callable[..., Any], schema: Any) -> Any:
     where ``key`` is a tuple of the group's values, as in Spark."""
     import pandas as pd
     df = self._df
-    keys = [_key_name(k) for k in self._grouping_names()]
     out_schema = _schema(schema)
-    whole = df.relation.df()  # pandas, with DuckDB's own conversion of each type
-    missing = [k for k in keys if k not in whole.columns]
-    if missing:
-        raise ValueError(
-            "applyInPandas on this PC groups by column names, and " + _shown(missing) + " isn't a column. "
-            "Add it as a column first, for example df.withColumn('k', expr).groupBy('k').applyInPandas(...).")
+    whole, keys, hidden = _keyed(self, "applyInPandas")
     try:
         takes_key = len(inspect.signature(func).parameters) == 2
     except (TypeError, ValueError):
@@ -125,7 +119,8 @@ def apply_in_pandas(self: Any, func: Callable[..., Any], schema: Any) -> Any:
     for key, group in whole.groupby(keys, dropna=False, sort=True):
         key_t = key if isinstance(key, tuple) else (key,)
         key_t = tuple(None if pd.isna(k) else k for k in key_t)
-        out = func(key_t, group.reset_index(drop=True)) if takes_key else func(group.reset_index(drop=True))
+        group = group.drop(columns=hidden).reset_index(drop=True)
+        out = func(key_t, group) if takes_key else func(group)
         if not isinstance(out, pd.DataFrame):
             raise TypeError(f"applyInPandas' function must return a pandas DataFrame, not {type(out).__name__}.")
         parts.append(out)
@@ -135,19 +130,42 @@ def apply_in_pandas(self: Any, func: Callable[..., Any], schema: Any) -> Any:
 def _groups(gd: Any) -> tuple[Any, dict[tuple[Any, ...], Any]]:
     """A GroupedData's rows (pandas) and its groups, by key tuple (a null key part as None)."""
     import pandas as pd
-    keys = [_key_name(k) for k in gd._grouping_names()]
-    whole = gd._df.relation.df()
-    missing = [k for k in keys if k not in whole.columns]
-    if missing:
-        raise ValueError(
-            "cogroup on this PC groups by column names, and " + _shown(missing) + " isn't a column. "
-            "Add it as a column first, for example df.withColumn('k', expr).groupBy('k').")
+    whole, keys, hidden = _keyed(gd, "cogroup")
     groups = {}
     if not whole.empty:
         for key, group in whole.groupby(keys, dropna=False, sort=True):
             key_t = key if isinstance(key, tuple) else (key,)
-            groups[tuple(None if pd.isna(k) else k for k in key_t)] = group.reset_index(drop=True)
-    return whole, groups
+            groups[tuple(None if pd.isna(k) else k for k in key_t)] = group.drop(columns=hidden).reset_index(drop=True)
+    return whole.drop(columns=hidden), groups
+
+
+def _keyed(gd: Any, what: str) -> tuple[Any, list[str], list[str]]:
+    """A GroupedData's rows as pandas, the names of its grouping columns there, and the names of those
+    added for it. A grouping that is an expression, not a column (ceil(df.v / 2)), is computed as a hidden
+    column, as Spark groups by its value; the function never sees that column, as in Spark."""
+    names = [_key_name(k) for k in gd._grouping_names()]
+    exprs = _grouping_exprs(gd)
+    columns = list(gd._df.relation.columns)
+    keys, added = [], []
+    for i, name in enumerate(names):
+        if name in columns:
+            keys.append(name)
+            continue
+        expr = exprs[i] if i < len(exprs) else None
+        if expr is None:
+            raise ValueError(
+                f"{what} on this PC groups by columns and expressions on them, and {_shown([name])} is neither. "
+                "Add it as a column first, for example df.withColumn('k', expr).groupBy('k').")
+        hidden = f"__kf_group_key_{i}"
+        while hidden in columns:
+            hidden = "_" + hidden
+        added.append((hidden, expr))
+        keys.append(hidden)
+    if not added:
+        return gd._df.relation.df(), keys, []  # pandas, with DuckDB's own conversion of each type
+    import duckdb
+    rel = gd._df.relation.select(duckdb.StarExpression(), *(e.alias(h) for h, e in added))
+    return rel.df(), keys, [h for h, _ in added]
 
 
 class CogroupedData:
@@ -218,6 +236,23 @@ def _grouping_names(self: Any) -> list[str]:
     if not names:
         raise ValueError("applyInPandas needs groupBy with at least one column.")
     return names
+
+
+def _grouping_exprs(self: Any) -> list[Any]:
+    """The grouping as DuckDB expressions, in _grouping_names' order (None for a plain name)."""
+    import duckdb
+    from duckdb.experimental.spark.sql.column import Column
+    grouping = getattr(self, "_grouping", None)
+    cols = getattr(grouping, "_cols", None) or getattr(grouping, "cols", None) or grouping
+    out: list[Any] = []
+    for c in cols if isinstance(cols, (list, tuple)) else [cols]:
+        if isinstance(c, Column):
+            out.append(c.expr)
+        elif isinstance(c, duckdb.Expression):
+            out.append(c)
+        elif c is not None:
+            out.append(None)
+    return out
 
 
 def install() -> None:

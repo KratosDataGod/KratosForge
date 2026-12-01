@@ -20,9 +20,9 @@ input. [Spark functions](spark-functions.md) lists the SQL functions the same wa
 
 | Status | Methods |
 | --- | ---: |
-| Runs | 154 |
+| Runs | 157 |
 | Differs | 10 |
-| Refused | 23 |
+| Refused | 20 |
 | Fails | 0 |
 | Not checked | 0 |
 | **All** | **187** |
@@ -181,7 +181,7 @@ input. [Spark functions](spark-functions.md) lists the SQL functions the same wa
 | --- | --- | --- |
 | `agg` | Runs |  |
 | `apply` | Refused | `with warnings.catch_warnings(): warnings.simplefilter("ig...`: NotImplementedError: A GROUPED_MAP pandas_udf is Spark 2's groupBy().apply. Use df.groupBy(...).applyInPandas(function, schema) instead. |
-| `applyInPandas` | Refused | `df.groupby(df.id, ceil(df.v / 2)).applyInPandas( sum_func...`: ValueError: applyInPandas on this PC groups by column names, and ceil((v / "nullif"(2, 0))) isn't a column. Add it as a column first, for example df.withColumn( |
+| `applyInPandas` | Runs |  |
 | `applyInPandasWithState` | Refused | `query = (stream.groupby("id").applyInPandasWithState( cou...`: NotImplementedError: applyInPandasWithState keeps each group's state across a stream's micro-batches, which runs in Fabric. On this PC, use applyInPandas on the |
 | `avg` | Runs |  |
 | `cogroup` | Runs |  |
@@ -220,8 +220,8 @@ input. [Spark functions](spark-functions.md) lists the SQL functions the same wa
 | `jdbc` | Refused | `df.write.jdbc(url, "people")`: NotImplementedError: JDBC runs in Fabric, because this PC's Spark has no Java database drivers. Read or write the database table in Fabric, or copy it into the  |
 | `json` | Runs |  |
 | `mode` | Runs |  |
-| `option` | Refused | `with tempfile.TemporaryDirectory() as d: # Write a DataFr...`: NotImplementedError: The nullvalue option isn't supported when writing csv files on this PC. Leave it out, or run the cell in Fabric. |
-| `options` | Refused | `with tempfile.TemporaryDirectory() as d: # Write a DataFr...`: NotImplementedError: The nullvalue option isn't supported when writing csv files on this PC. Leave it out, or run the cell in Fabric. |
+| `option` | Runs |  |
+| `options` | Runs |  |
 | `orc` | Refused | `with tempfile.TemporaryDirectory() as d: # Write a DataFr...`: NotImplementedError: ORC files are written in Fabric; DuckDB on this PC can't write ORC. Write Parquet here (df.write.parquet), or run the cell in Fabric. |
 | `parquet` | Runs |  |
 | `partitionBy` | Runs |  |

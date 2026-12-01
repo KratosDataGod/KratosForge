@@ -235,7 +235,7 @@ Snowflake's regular expressions follow "most of the POSIX ERE (Extended Regular 
 | `\<` and `\>` (word start and end) | Not in POSIX ERE (a GNU extension) | The characters `<` and `>` | Refused by name (SFN-031). Use `\b` |
 | `\Z` | Not listed | Not supported | Refused by name (SFN-031). Use `\z` |
 | `\C` | Not listed | Any one byte, which can split a character | Refused by name (SFN-031). Use `.` |
-| REGEXP_COUNT, REGEXP_INSTR, REGEXP_SUBSTR_ALL, and REGEXP_SUBSTR with an occurrence, with a pattern that can match empty text at `^`, `$`, `\b` or `\B` | Each empty match counts once: `REGEXP_COUNT('one two', '\\b')` is 4 | DuckDB 1.x counts some of them twice (6); DuckDB 2.0 counts them once | Refused by name with DuckDB 1.x (SFN-031), unless the pattern can only match at the start. Runs with DuckDB 2.0 |
+| REGEXP_COUNT, REGEXP_INSTR, REGEXP_SUBSTR_ALL, and REGEXP_SUBSTR with an occurrence, with a pattern that can match empty text at `^`, `$`, `\b` or `\B` | Each empty match counts once, so `REGEXP_COUNT('one two', '\\b')` is 4 | DuckDB 1.x counts some of them twice (6); DuckDB 2.0 counts them once | Refused by name with DuckDB 1.x (SFN-031), unless the pattern can only match at the start. Runs with DuckDB 2.0 |
 
 These can still differ, and aren't refused, because Snowflake's page doesn't say how it reads them:
 

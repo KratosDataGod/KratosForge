@@ -148,14 +148,14 @@ test("Change keys moves a notebook command-mode key from B to N, refuses clashes
   await dialog.getByPlaceholder("Find a command").fill("insert a cell");
   assert.strictEqual(await dialog.locator("tr[data-command]").count(), 2);
   await dialog.getByText("Notebooks, command mode").first().waitFor();
-  const change = () => dialog.getByRole("button", { name: "Change the key for Notebook: insert a cell below (command mode)" }).click();
+  const change = () => dialog.getByRole("button", { name: "Change the key for Insert a cell below" }).click();
   await change();
   await page().keyboard.press("a");
-  await dialog.getByText('A is already the key for "Notebook: insert a cell above". Change that one first.').waitFor();
+  await dialog.getByText('A is already the key for "Insert a cell above". Change that one first.').waitFor();
   await page().keyboard.press("Enter");
   await dialog.getByText("Enter edits the selected cell, so it can't be used here.").waitFor();
   await page().keyboard.press("d");
-  await dialog.getByText('D and DD (the key for "Notebook: delete the cell or the selected cells") start the same way. Change that one first.').waitFor();
+  await dialog.getByText('D and DD (the key for "Delete the cell or the selected cells") start the same way. Change that one first.').waitFor();
   assert.strictEqual(await page().evaluate(() => state.settings.editor_key_overrides.value.nb_insert_below), undefined, "nothing saved");
   await page().keyboard.press("n");
   await page().waitForFunction(() => state.settings.editor_key_overrides.value.nb_insert_below === "n");
@@ -175,7 +175,7 @@ test("Change keys moves a notebook command-mode key from B to N, refuses clashes
   // Two keys one after the other: delete moves from D D to Q Q.
   const keys = await openKeys();
   await keys.getByPlaceholder("Find a command").fill("delete the cell");
-  await keys.getByRole("button", { name: "Change the key for Notebook: delete the cell or the selected cells (command mode)" }).click();
+  await keys.getByRole("button", { name: "Change the key for Delete the cell or the selected cells" }).click();
   await page().keyboard.press("q");
   await page().keyboard.press("q");
   await page().waitForFunction(() => state.settings.editor_key_overrides.value.nb_delete === "q q");
@@ -189,7 +189,7 @@ test("Change keys moves a notebook command-mode key from B to N, refuses clashes
   await page().waitForFunction(() => state.notebook.cells.length === 1);
 
   const again = await openKeys();
-  await again.getByRole("button", { name: "Reset Notebook: insert a cell below (command mode) to B" }).click();
+  await again.getByRole("button", { name: "Reset Insert a cell below to B" }).click();
   await page().waitForFunction(() => !state.settings.editor_key_overrides.value?.nb_insert_below);
   await again.getByRole("button", { name: "Reset all" }).click();
   await page().waitForFunction(() => !Object.keys(state.settings.editor_key_overrides.value || {}).length);

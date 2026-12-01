@@ -71,12 +71,12 @@ sql_templates_list sql_queries_list wh_projects_list wh_project_files wh_project
 fabric_item_support fabric_git_links fabric_git_check fabric_git_overview fabric_git_status git_branches git_capacity_diff git_commit_detail git_locations git_compare git_diff git_file_at git_info git_log git_notebook_info git_op_status git_platform_diff git_settings git_status git_vscode_plan side_by_side_writes side_by_side_cores
 local_delta_history local_explain local_query_status local_transform_plan local_transform_runs
 pipeline_compatibility pipeline_export pipeline_import
-usage_preview
+usage_preview companion_status
 risk_check meta_risk_gate risk_settings meta_optimize_check
-model_bpa_status model_bpa_risk
+model_bpa_status model_bpa_risk model_bpa_share_preview
 incidents_board incidents_for_me incident_sla_policy incidents_history incident_impact
 optimize_discover optimize_findings optimize_recommendations optimize_status optimization_assess optimization_share_preview excellence_assess
-cp_status cp_discover cp_plan cp_adopt_preview cp_check cp_cost cp_inventory cp_upgrade_plan
+cp_status cp_discover cp_plan cp_adopt_preview cp_check cp_cost cp_inventory cp_upgrade_plan cp_export
 tenant_settings_history
 platform_notify_settings platform_notify_open
 pipeline_run_check pipeline_run_status pipeline_runs pipeline_list
@@ -90,7 +90,7 @@ notebook_file_path notebook_disk_stamp notebook_name_for_path notebook_listing n
 notebook_formats_import_check notebook_print_page notebook_report_open notebook_report_page notebook_prod_pending
 profile_get profile_report profile_avatar profile_mastery
 notebook_comments_list
-engine_catalog engine_connections engine_prepare engine_state engine_poll_cell engine_profiles engine_discover databricks_runs databricks_run databricks_billing_last databricks_sync_pairs databricks_sync_compare databricks_bundle_targets databricks_bundle_validate databricks_bundle_plan snowflake_check snowpark_api_check
+engine_catalog engine_connections engine_prepare engine_state engine_poll_cell engine_profiles engine_discover databricks_runs databricks_run databricks_billing_last databricks_sync_pairs databricks_sync_compare databricks_bundle_targets databricks_bundle_validate databricks_bundle_plan snowflake_check snowpark_api_check snowflake_objects snowflake_object
 databricks_volumes databricks_volume_describe databricks_volume_files
 compare_platforms
 learn_catalog learn_module learn_lab_run learn_lab_check learn_lab_hint learn_rule_guides learn_dismissals
@@ -153,6 +153,8 @@ FAIL_CLOSED = frozenset({"meta_promote", "meta_rollback", "meta_restore", "xray_
                          # permission off this PC's Python, which only narrows access, and the next exercise
                          # grants it again.)
                          "platform_revoke", "platform_remove_admin", "integrations_revoke_client",
+                         # a paired phone removed (Settings > Mobile companion, a developer preview)
+                         "companion_remove",
                          # an access review's confirmation that projects still need a product's data: it
                          # keeps their access, and takes no go-ahead parameter to be read (WR-410)
                          "platform_confirm_access"})
@@ -165,7 +167,9 @@ GUARD_PARAMS = frozenset({
     # a go-ahead to replace what is already there: a Fabric item changed since it was published from
     # here, a report or model of that name, files of a warehouse project, a file picked on Save as,
     # a saved engine connection (named by its id)
-    "replace", "replace_fabric_changes", "overwrite"})
+    "replace", "replace_fabric_changes", "overwrite",
+    # a schedule allowed to be started from a paired phone (companion_allow): it widens what a phone may do
+    "allowed"})
 NOT_GUARD_PARAMS = frozenset({"expect"})        # the version a tab opened, not a go-ahead
 _PROD_PARAMS = ("env", "envs", "target")
 

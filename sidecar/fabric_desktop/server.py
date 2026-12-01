@@ -66,7 +66,7 @@ METHODS = {"environment", "readiness_check", "readiness_write_test", "sign_in", 
            "meta_table_history", "meta_restore", "cost_report", "set_cost_settings", "capacity_health",
            "usage_preview", "usage_import", "usage_import_delete",
            "risk_check", "meta_risk_gate", "risk_settings", "set_risk_settings", "risk_acknowledge",
-           "model_bpa_status", "model_bpa_risk", "model_bpa_check", "model_bpa_share",
+           "model_bpa_status", "model_bpa_risk", "model_bpa_check", "model_bpa_share", "model_bpa_share_preview",
            "create_shortcut", "delete_shortcut", "shortcut_connections",
            "shortcut_center", "shortcut_export", "shortcut_check", "shortcut_readers", "shortcut_access", "shortcut_rules",
            "shortcut_save_rules", "shortcut_preflight", "shortcut_changes", "shortcut_repoint", "shortcut_undo",
@@ -131,10 +131,20 @@ from .controlplane_service import METHODS as CONTROL_PLANE_METHODS  # noqa: E402
 
 METHODS |= CONTROL_PLANE_METHODS
 
+# Settings > Mobile companion, a developer preview (companion_service.py, MC-006).
+from .companion_service import METHODS as COMPANION_METHODS  # noqa: E402
+
+METHODS |= COMPANION_METHODS
+
 # Optimize's shared lakehouse (optimize_service.py).
 from .optimize_service import METHODS as OPTIMIZE_METHODS  # noqa: E402
 
 METHODS |= OPTIMIZE_METHODS
+
+# Switch organization: a guest signing in to the company that invited them (organizations_service.py).
+from .organizations_service import METHODS as ORGANIZATION_METHODS  # noqa: E402
+
+METHODS |= ORGANIZATION_METHODS
 
 # The optimization engine's assessment (opportunities_service.py, engine only).
 from .opportunities_service import METHODS as OPPORTUNITY_METHODS  # noqa: E402
@@ -315,6 +325,9 @@ QUICK = frozenset({
     "wizard_preview", "wizard_templates",
     "engine_state", "engine_poll_cell", "engine_cancel",
 })
+# Quick, but on a lane of their own: an Evaluate waits up to debugger.EVAL_SECONDS for its answer,
+# and Stop (interrupt_cell) and the cell's output (poll_cell) must not wait behind it.
+DEBUG = frozenset({"debug_cell"})
 
 
 def handle(service: Service, line: str) -> dict:
@@ -444,7 +457,7 @@ def _reply_text(reply: dict[str, Any]) -> str:
 
 
 def serve(service: Service | None = None, stdin: IO[str] = sys.stdin, stdout: IO[str] = sys.stdout) -> None:
-    """Hands each request to its lane (QUICK, or everything else in order). Replies can come back
+    """Hands each request to its lane (DEBUG, the rest of QUICK, or everything else in order). Replies can come back
     in a different order from the requests: each carries its request's id, which the shell matches."""
     service = service or Service()
     write = threading.Lock()  # one whole reply line at a time
@@ -459,14 +472,15 @@ def serve(service: Service | None = None, stdin: IO[str] = sys.stdin, stdout: IO
             stdout.write(text + "\n")
             stdout.flush()
 
-    lanes: dict[str, queue.Queue] = {"quick": queue.Queue(), "ordered": queue.Queue()}
+    lanes: dict[str, queue.Queue] = {"quick": queue.Queue(), "debug": queue.Queue(), "ordered": queue.Queue()}
     workers = [threading.Thread(target=_lane, args=(q, answer), daemon=True, name=f"rpc-{name}")
                for name, q in lanes.items()]
     for worker in workers:
         worker.start()
     for line in stdin:
         if line.strip():
-            lanes["quick" if _method(line) in QUICK else "ordered"].put(line)
+            method = _method(line)
+            lanes["debug" if method in DEBUG else "quick" if method in QUICK else "ordered"].put(line)
     for q in lanes.values():
         q.put(None)  # finish what was asked, then stop
     for worker in workers:
@@ -516,7 +530,7 @@ def _log_file() -> IO[str]:
 
 class _SafeFormatter(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
-        return secret_redaction.redact(secrets(super().format(record)))
+        return secrets(secret_redaction.redact_all(super().format(record)))
 
 
 # The engine's stderr, which the shell keeps in sidecar.log (secret_redaction.RedactedStream).
@@ -599,6 +613,9 @@ def main() -> None:
         engines = getattr(service, "_engines", None)
         if engines is not None:
             engines.close_all()  # end engine sessions (and remote sessions in Fabric) with the app
+        companion_shutdown = getattr(service, "companion_shutdown", None)
+        if companion_shutdown is not None:
+            companion_shutdown()  # phones lose their connection with the engine
 
 
 class _Refused:

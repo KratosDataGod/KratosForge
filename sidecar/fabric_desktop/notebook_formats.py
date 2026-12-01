@@ -57,7 +57,7 @@ _FROM_DATABRICKS = {"sql": "%%sql", "scala": "%%spark", "r": "%%sparkr", "sh": "
 _FABRIC_LANGUAGE = {"sql": "sparksql", "spark": "scala", "sparkr": "r", "html": "python"}
 _FABRIC_MAGIC = {"sparksql": "%%sql", "scala": "%%spark", "r": "%%sparkr"}
 
-_CELL_MAGIC = re.compile(r"^%%([A-Za-z_]+)[^\n]*(?:\n|$)")
+_CELL_MAGIC = re.compile(r"^%%([A-Za-z_]+)(?=\s|$)[^\n]*(?:\n|$)")  # %%sql2 is not %%sql
 
 
 def _magic(source: str) -> str | None:
@@ -775,7 +775,8 @@ def parse_dbc(data: bytes) -> list[dict[str, Any]]:
 def notebook_name(name: str) -> str:
     """A notebook name from a file or archive name: characters a file name can't hold become -,
     and an empty result is "Imported notebook"."""
-    name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "-", name).strip().rstrip(".").strip()[:120]
+    # Cut first, then trimmed: a dot or space at the end (also one the cut leaves) is a name Windows can't keep.
+    name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "-", name).strip()[:120].rstrip(". ")
     if not name:
         return "Imported notebook"
     return check_notebook_name(name)

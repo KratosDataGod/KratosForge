@@ -22,11 +22,11 @@ the known differences in more detail.
 
 | Status | Functions |
 | --- | ---: |
-| Runs | 398 |
+| Runs | 404 |
 | Differs | 4 |
-| Refused | 94 |
+| Refused | 98 |
 | Fails | 0 |
-| Not checked | 11 |
+| Not checked | 1 |
 | **All** | **507** |
 
 ## String and binary
@@ -446,15 +446,15 @@ the known differences in more detail.
 | `INTERPOLATE_FFILL` | Runs | 1 value check |
 | `INTERPOLATE_LINEAR` | Runs | 1 value check; labelled SFD-011 INTERPOLATE_LINEAR gives a DOUBLE |
 | `RATIO_TO_REPORT` | Runs | 5 value checks |
-| `CUME_DIST` | Not checked | its page's only example reads a trades table whose rows the page doesn't give; the CUME_DIST and PERCENT_RANK pages' outputs can't both come from one such table |
+| `CUME_DIST` | Runs | 1 value check |
 | `DENSE_RANK` | Runs | 1 value check |
 | `FIRST_VALUE` | Runs | 2 value checks |
 | `LAG` | Runs | 2 value checks |
 | `LAST_VALUE` | Runs | 1 value check |
 | `LEAD` | Runs | 2 value checks |
 | `NTH_VALUE` | Runs | 1 value check |
-| `NTILE` | Not checked | its page's only example reads a trades table whose rows the page doesn't give; the CUME_DIST and PERCENT_RANK pages' outputs can't both come from one such table |
-| `PERCENT_RANK` | Not checked | its page's only example reads a trades table whose rows the page doesn't give; the CUME_DIST and PERCENT_RANK pages' outputs can't both come from one such table |
+| `NTILE` | Runs | 3 value checks |
+| `PERCENT_RANK` | Runs | 1 value check |
 | `RANK` | Runs | 1 value check |
 | `ROW_NUMBER` | Runs | 1 value check |
 
@@ -500,29 +500,29 @@ the known differences in more detail.
 | Function | Status | Note |
 | --- | --- | --- |
 | `CURRENT_CLIENT` | Refused | CURRENT_CLIENT: Snowflake account and session. It reads the Snowflake account, session or client running the query; this PC has none. |
-| `CURRENT_DATE` | Not checked | its value is the clock's, so there's no documented value to compare |
+| `CURRENT_DATE` | Runs | 1 value check; labelled SFD-004 Local time zone is this PC's |
 | `CURRENT_IP_ADDRESS` | Refused | CURRENT_IP_ADDRESS: Snowflake account and session. It reads the Snowflake account, session or client running the query; this PC has none. |
 | `CURRENT_REGION` | Refused | CURRENT_REGION: Snowflake account and session. It reads the Snowflake account, session or client running the query; this PC has none. |
-| `CURRENT_TIME` | Not checked | its value is the clock's, so there's no documented value to compare |
+| `CURRENT_TIME` | Runs | 1 value check; labelled SFD-004 Local time zone is this PC's |
 | `CURRENT_TIMESTAMP` | Runs | 2 value checks; labelled SFD-004 Local time zone is this PC's |
 | `CURRENT_VERSION` | Refused | CURRENT_VERSION. It gives the version of Snowflake running the query (10.15.100 in Snowflake's example); this PC runs DuckDB, whose own version would come back in its place. |
 | `CURRENT_ACCOUNT` | Refused | CURRENT_ACCOUNT: Snowflake account and session. It reads the Snowflake account, session or client running the query; this PC has none. |
 | `CURRENT_ACCOUNT_NAME` | Refused | CURRENT_ACCOUNT_NAME: Snowflake account and session. It reads the Snowflake account, session or client running the query; this PC has none. |
 | `CURRENT_ORGANIZATION_NAME` | Refused | CURRENT_ORGANIZATION_NAME: Snowflake account and session. It reads the Snowflake account, session or client running the query; this PC has none. |
-| `CURRENT_ROLE` | Not checked | its value names the session's user, role, database or schema: Snowflake's examples show their own account's, and here it is this PC's DuckDB session's |
+| `CURRENT_ROLE` | Refused | CURRENT_ROLE: Snowflake account and session. It reads the Snowflake account, session or client running the query; this PC has none. |
 | `CURRENT_AVAILABLE_ROLES` | Refused | CURRENT_AVAILABLE_ROLES: Snowflake account and session. It reads the Snowflake account, session or client running the query; this PC has none. |
 | `CURRENT_SECONDARY_ROLES` | Refused | CURRENT_SECONDARY_ROLES: Snowflake account and session. It reads the Snowflake account, session or client running the query; this PC has none. |
 | `CURRENT_SESSION` | Refused | CURRENT_SESSION: Snowflake account and session. It reads the Snowflake account, session or client running the query; this PC has none. |
 | `CURRENT_STATEMENT` | Refused | CURRENT_STATEMENT: Snowflake account and session. It reads the Snowflake account, session or client running the query; this PC has none. |
 | `CURRENT_TRANSACTION` | Refused | CURRENT_TRANSACTION: Snowflake account and session. It reads the Snowflake account, session or client running the query; this PC has none. |
-| `CURRENT_USER` | Not checked | its value names the session's user, role, database or schema: Snowflake's examples show their own account's, and here it is this PC's DuckDB session's |
-| `CURRENT_DATABASE` | Not checked | its value names the session's user, role, database or schema: Snowflake's examples show their own account's, and here it is this PC's DuckDB session's |
+| `CURRENT_USER` | Refused | CURRENT_USER: Snowflake account and session. It reads the Snowflake account, session or client running the query; this PC has none. |
+| `CURRENT_DATABASE` | Refused | CURRENT_DATABASE: Snowflake account and session. It reads the Snowflake account, session or client running the query; this PC has none. |
 | `CURRENT_ROLE_TYPE` | Refused | CURRENT_ROLE_TYPE: Snowflake account and session. It reads the Snowflake account, session or client running the query; this PC has none. |
-| `CURRENT_SCHEMA` | Not checked | its value names the session's user, role, database or schema: Snowflake's examples show their own account's, and here it is this PC's DuckDB session's |
-| `CURRENT_SCHEMAS` | Refused | CURRENT_SCHEMAS. It gives the schemas Snowflake's session searches, as JSON text of database.schema names (["TEST_DB1.BILLING", "TEST_DB1.PUBLIC"] in Snowflake's example); DuckDB's gives a list of its own search path, with pg_catalog and the same schema more than once. CURRENT_DATABASE and CURRENT_SCHEMA run. |
+| `CURRENT_SCHEMA` | Refused | CURRENT_SCHEMA: Snowflake account and session. It reads the Snowflake account, session or client running the query; this PC has none. |
+| `CURRENT_SCHEMAS` | Refused | CURRENT_SCHEMAS. It gives the schemas Snowflake's session searches, as JSON text of database.schema names (["TEST_DB1.BILLING", "TEST_DB1.PUBLIC"] in Snowflake's example); DuckDB's gives a list of its own search path, with pg_catalog and the same schema more than once. |
 | `CURRENT_WAREHOUSE` | Refused | CURRENT_WAREHOUSE: Snowflake account and session. It reads the Snowflake account, session or client running the query; this PC has none. |
 | `GETDATE` | Runs | 1 value check; labelled SFD-004 Local time zone is this PC's |
-| `LOCALTIME` | Not checked | its value is the clock's, so there's no documented value to compare |
+| `LOCALTIME` | Runs | 1 value check |
 | `LOCALTIMESTAMP` | Runs | 1 value check; labelled SFD-004 Local time zone is this PC's |
 | `SYSDATE` | Runs | 1 value check; labelled SFD-004 Local time zone is this PC's |
 | `SYSTIMESTAMP` | Runs | 1 value check; labelled SFD-004 Local time zone is this PC's |

@@ -833,6 +833,20 @@ CASES: tuple[Case, ...] = (
     _c("TRUNCATE (negative scale)", "Numeric", "SELECT truncate(-975.975, -1)", -970, page="trunc"),
     _c("RANK", "Window", f"SELECT list(r ORDER BY b DESC, f) FROM (SELECT f, b, rank() OVER (ORDER BY b DESC) AS r FROM {_CORN})",
        [1, 2, 3, 3, 5]),
+    # WR-329: CUME_DIST, PERCENT_RANK and NTILE pages' examples read a trades table the pages don't give, so these
+    # run on the RANK page's table and are worked by hand from each page's definition: PERCENT_RANK is
+    # (rank - 1) / (rows - 1), CUME_DIST counts the rows up to and with the row's peers over all rows, and NTILE
+    # gives the first buckets one row more when the rows don't divide evenly
+    _c("PERCENT_RANK", "Window", "SELECT list(r ORDER BY b DESC, f) FROM (SELECT f, b, percent_rank() OVER "
+       f"(ORDER BY b DESC) AS r FROM {_CORN})", [0.0, 0.25, 0.5, 0.5, 1.0]),
+    _c("CUME_DIST", "Window", "SELECT list(r ORDER BY b DESC, f) FROM (SELECT f, b, cume_dist() OVER "
+       f"(ORDER BY b DESC) AS r FROM {_CORN})", [0.2, 0.4, 0.8, 0.8, 1.0]),
+    _c("NTILE", "Window", "SELECT list(r ORDER BY b DESC, f) FROM (SELECT f, b, ntile(2) OVER "
+       f"(ORDER BY b DESC, f) AS r FROM {_CORN})", [1, 1, 1, 2, 2]),
+    _c("NTILE (more buckets than rows)", "Window", "SELECT list(r ORDER BY f) FROM (SELECT f, ntile(7) OVER "
+       f"(ORDER BY f) AS r FROM {_CORN})", [1, 2, 3, 4, 5], page="ntile"),
+    _c("NTILE (partition)", "Window", "SELECT list(r ORDER BY s, f) FROM (SELECT f, s, ntile(2) OVER "
+       f"(PARTITION BY s ORDER BY f) AS r FROM {_CORN})", [1, 1, 2, 1, 2], page="ntile"),
     _c("DENSE_RANK", "Window",
        f"SELECT list(r ORDER BY b DESC, f) FROM (SELECT f, b, dense_rank() OVER (ORDER BY b DESC) AS r FROM {_CORN})",
        [1, 2, 3, 3, 4]),
@@ -1182,6 +1196,15 @@ CASES: tuple[Case, ...] = (
        "SELECT localtimestamp() = current_timestamp() AND date_part(timezone_hour, localtimestamp()) = 9", True),
     _c("SYSTIMESTAMP", "Context", "ALTER SESSION SET TIMEZONE = 'Asia/Tokyo'; "
        "SELECT systimestamp() = current_timestamp() AND date_part(timezone_hour, systimestamp()) = 9", True),
+    # WR-329: CURRENT_DATE, CURRENT_TIME and LOCALTIME are the date and time of CURRENT_TIMESTAMP in the
+    # session's zone, as their pages say
+    _c("CURRENT_DATE", "Context", "ALTER SESSION SET TIMEZONE = 'Pacific/Kiritimati'; "
+       "SELECT current_date() = current_timestamp()::DATE AND current_date() = convert_timezone('Pacific/Kiritimati', "
+       "sysdate())::DATE", True),
+    _c("CURRENT_TIME", "Context", "ALTER SESSION SET TIMEZONE = 'Asia/Tokyo'; "
+       "SELECT current_time() = current_timestamp()::TIME", True),
+    _c("LOCALTIME", "Context", "ALTER SESSION SET TIMEZONE = 'Asia/Tokyo'; SELECT localtime() = current_time()",
+       True),
     # SYSDATE is the time in UTC, as a TIMESTAMP_NTZ, whatever the session's zone
     _c("SYSDATE", "Context", "ALTER SESSION SET TIMEZONE = 'Asia/Tokyo'; "
        "SELECT sysdate() = convert_timezone('UTC', current_timestamp())::TIMESTAMP_NTZ", True),

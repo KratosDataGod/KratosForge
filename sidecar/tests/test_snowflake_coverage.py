@@ -111,3 +111,14 @@ def test_every_function_that_differs_says_why_it_stays(rows):
 def test_the_session_zone_functions_run_with_their_value_checks(rows, name):
     row = next(r for r in rows if r["name"] == name)
     assert row["status"] == "runs", row["note"]
+
+
+def test_only_random_is_left_not_checked(rows):
+    assert [r["name"] for r in rows if r["status"] == "not checked"] == ["RANDOM"]
+    assert set(snowflake_coverage.NOT_CHECKED) == {"RANDOM"}
+
+
+@pytest.mark.parametrize("name", ["CURRENT_USER", "CURRENT_ROLE", "CURRENT_DATABASE", "CURRENT_SCHEMA"])
+def test_the_session_names_are_refused_by_name(rows, name):
+    row = next(r for r in rows if r["name"] == name)
+    assert row["status"] == "refused" and row["note"].startswith(f"{name}: Snowflake account and session")

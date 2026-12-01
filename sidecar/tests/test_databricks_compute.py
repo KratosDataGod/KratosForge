@@ -308,3 +308,8 @@ def test_an_odd_reply_is_a_message_not_a_crash(body):
     result = run(Odd([], [warehouse(1)]))
     assert not result["parts"]["clusters"]["ok"] and "shape KratosForge doesn't know" in result["parts"]["clusters"]["error"]
     assert result["parts"]["warehouses"]["ok"]
+
+
+def test_an_unknown_state_is_cut_in_its_note():
+    rows = run(FakeWorkspace([cluster(1, "Z" * 5000)]))["parts"]["clusters"]["value"]
+    assert f"({'Z' * 64})" in rows[0]["state_note"] and len(rows[0]["state_note"]) < 200

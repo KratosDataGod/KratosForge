@@ -72,7 +72,7 @@ def _state_note(state: str, notes: dict[str, str]) -> str:
         return notes[state]
     if not state:
         return "Databricks gave no state. Check it in the Databricks UI."
-    return f"Databricks reported a state this version of KratosForge doesn't know ({state}). Check it in the Databricks UI."
+    return f"Databricks reported a state this version of KratosForge doesn't know ({state[:64]}). Check it in the Databricks UI."
 
 
 def _lines() -> list[tuple[int, int]]:

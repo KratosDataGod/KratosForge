@@ -1197,10 +1197,11 @@ CASES: tuple[Case, ...] = (
     _c("SYSTIMESTAMP", "Context", "ALTER SESSION SET TIMEZONE = 'Asia/Tokyo'; "
        "SELECT systimestamp() = current_timestamp() AND date_part(timezone_hour, systimestamp()) = 9", True),
     # WR-329: CURRENT_DATE, CURRENT_TIME and LOCALTIME are the date and time of CURRENT_TIMESTAMP in the
-    # session's zone, as their pages say
+    # session's zone, as their pages say. SYSDATE is UTC with no zone, so it is converted from UTC: the
+    # two-argument CONVERT_TIMEZONE would read it in the session's zone
     _c("CURRENT_DATE", "Context", "ALTER SESSION SET TIMEZONE = 'Pacific/Kiritimati'; "
-       "SELECT current_date() = current_timestamp()::DATE AND current_date() = convert_timezone('Pacific/Kiritimati', "
-       "sysdate())::DATE", True),
+       "SELECT current_date() = current_timestamp()::DATE AND current_date() = convert_timezone('UTC', "
+       "'Pacific/Kiritimati', sysdate())::DATE", True),
     _c("CURRENT_TIME", "Context", "ALTER SESSION SET TIMEZONE = 'Asia/Tokyo'; "
        "SELECT current_time() = current_timestamp()::TIME", True),
     _c("LOCALTIME", "Context", "ALTER SESSION SET TIMEZONE = 'Asia/Tokyo'; SELECT localtime() = current_time()",

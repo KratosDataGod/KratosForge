@@ -2236,12 +2236,17 @@ _GET_IGNORE_CASE: tuple[type[exp.Expression], ...] = tuple(
 _URL_PARTS = r"^([A-Za-z][A-Za-z0-9+.\-]*):(//([^/?#]*))?([^?#]*)(\?([^#]*))?(#(.*))?$"
 
 
+_URL_UNCLEAR = ("PARSE_URL stopped on this PC: the query of the URL repeats a name or has an empty part, and "
+                "Snowflake does not document the object it gives for that. Run the cell in Snowflake")
+
+
 def _parse_urls(statement: exp.Expression) -> None:
     """WR-331: PARSE_URL(url [, permissive]) as an OBJECT with Snowflake's keys: fragment, host (with any user
     and password, as Snowflake keeps them), parameters (the query's name=value pairs), path (no leading /),
     port (text), query and scheme, each JSON null when the URL has none. A URL with no scheme stops with
     Snowflake's "Error parsing URL: scheme not specified", or gives {"error": ...} with permissive 1. NULL in
-    either argument gives NULL. The URL is split once."""
+    either argument gives NULL. A query that repeats a name or has an empty part stops (or gives {"error": ...}
+    with permissive 1): Snowflake documents no result for it. The URL is split once."""
     from .sql import _with_args
     for parse in list(statement.find_all(exp.ParseUrl)):
         if parse.args.get("part_to_extract") is not None or parse.args.get("key") is not None:
@@ -2250,6 +2255,10 @@ def _parse_urls(statement: exp.Expression) -> None:
         query = ("CASE WHEN kf_u.q = '' THEN NULL ELSE to_json(map_from_entries(LIST_TRANSFORM("
                  "string_split(kf_u.query, '&'), LAMBDA kf_p: {'key': split_part(kf_p, '=', 1), 'value': CASE WHEN "
                  "contains(kf_p, '=') THEN substr(kf_p, strpos(kf_p, '=') + 1) END}))) END")
+        # a query that repeats a name (?tag=x&tag=y) or has an empty part (?a=1&&b=2, a bare ?) has no
+        # documented PARSE_URL result, so it stops rather than give an object Snowflake may not give
+        names = "list_transform(string_split(kf_u.query, '&'), kf_p -> split_part(kf_p, '=', 1))"
+        unclear = f"list_contains({names}, '') OR len(list_distinct({names})) <> len({names})"
         parts = ("json_object('fragment', CASE WHEN kf_u.f = '' THEN NULL ELSE kf_u.frag END, "
                  "'host', CASE WHEN kf_u.sl = '' THEN NULL ELSE regexp_replace(kf_u.auth, ':[0-9]+$', '') END, "
                  f"'parameters', {query}, 'path', regexp_replace(kf_u.path, '^/', ''), "
@@ -2259,7 +2268,9 @@ def _parse_urls(statement: exp.Expression) -> None:
                 "['s', 'sl', 'auth', 'path', 'q', 'query', 'f', 'frag'])], LAMBDA kf_u: CASE "
                 "WHEN fj_arg0 IS NULL OR fj_arg1 IS NULL THEN NULL WHEN kf_u.s = '' THEN CASE WHEN fj_arg1 = 1 "
                 "THEN json_object('error', 'scheme not specified') ELSE CAST(ERROR('Error parsing URL: scheme not "
-                f"specified') AS JSON) END ELSE {parts} END)[1]")
+                f"specified') AS JSON) END WHEN kf_u.q <> '' AND ({unclear}) THEN CASE WHEN fj_arg1 = 1 THEN "
+                f"json_object('error', '{_URL_UNCLEAR}') ELSE CAST(ERROR('{_URL_UNCLEAR}') AS JSON) END "
+                f"ELSE {parts} END)[1]")
         read = _with_args(body, [parse.this.copy(), permissive.copy()])
         read.type = exp.DataType.build("JSON")  # an OBJECT: a cast of it, or a : path, reads it as one
         parse.replace(read)
@@ -2640,6 +2651,11 @@ def _rewrite_json_text(statement: exp.Expression) -> None:
             if isinstance(other, exp.Literal) and other.is_string and _json_valued(side):
                 other.replace(exp.Anonymous(this="to_json", expressions=[other.copy()]))
                 break
+    for within in list(statement.find_all(exp.In)):  # v:h IN ('a', 'b') is v:h = 'a' OR v:h = 'b'
+        if _json_valued(within.this):
+            for item in within.expressions:
+                if isinstance(item, exp.Literal) and item.is_string:
+                    item.replace(exp.Anonymous(this="to_json", expressions=[item.copy()]))
 
 
 def _type_values(statement: exp.Expression, written: set[int] | None = None) -> bool:

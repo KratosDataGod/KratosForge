@@ -59,3 +59,29 @@ def test_reduce_with_an_accumulator_of_another_type_stops_loudly():
 def test_a_variant_compared_with_text_compares_its_string(code, want):
     """WR-331: DuckDB read the text as JSON, so '4345' matched no VARIANT string and 'w.c' stopped the query."""
     assert _value(code) == want
+
+
+@pytest.mark.parametrize("url", ["http://h.com/?a=1&a=2", "http://h.com/?tag=x&tag=y&b=1", "http://h.com/?a=1&&b=2",
+                                 "http://h.com/?a=1&", "http://h.com/?", "http://h.com/?=1"])
+def test_parse_url_stops_on_a_query_snowflake_documents_no_object_for(url):
+    """WR-331 review: a repeated name or an empty part stopped with DuckDB's "Map keys must be unique" or gave a ""
+    key. Snowflake's page shows no object for these, so it stops by name, or gives {"error": ...} with permissive."""
+    with pytest.raises(duckdb.Error, match="query of the URL repeats a name or has an empty part"):
+        _value(f"SELECT parse_url('{url}')")
+    assert "query of the URL" in _value(f"SELECT parse_url('{url}', 1):error::VARCHAR")
+
+
+@pytest.mark.parametrize("url, want", [("http://h.com/?a=1&b=2", '{"a":"1","b":"2"}'), ("http://h.com/?a", '{"a":null}'),
+                                       ("http://h.com/?a=&b=x=y", '{"a":"","b":"x=y"}'), ("http://h.com/", None)])
+def test_parse_url_reads_a_plain_query(url, want):
+    assert _value(f"SELECT parse_url('{url}'):parameters::VARCHAR") == want
+
+
+@pytest.mark.parametrize("code, want", [
+    ("""SELECT count(*) FROM (SELECT parse_json('{"h":"4345"}') v) WHERE v:h IN ('a', '4345')""", 1),
+    ("""SELECT count(*) FROM (SELECT parse_json('{"h":"w.c"}') v) WHERE v:h NOT IN ('w.c')""", 0),
+    ("""SELECT count(*) FROM (SELECT parse_json('{"h":4345}') v) WHERE v:h IN ('4345')""", 0),
+])
+def test_a_variant_in_a_list_of_text_compares_its_string(code, want):
+    """WR-331 review: v:h IN ('a', 'b') read each text as JSON and stopped on 'a'."""
+    assert _value(code) == want

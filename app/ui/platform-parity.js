@@ -17,7 +17,8 @@ function parityCell(status, attrs = {}) {
     "aria-label": attrs["aria-label"] || label, ...attrs }, PARITY_SHOW[status] || status);
 }
 
-async function renderParityTab(box) {
+// retry: the person pressed Try again, whose button the redraw removes, so focus moves to the new first control.
+async function renderParityTab(box, retry = false) {
   if (!parityView.data) {
     box.replaceChildren(loading("Reading parity.py…"));
     const data = await attempt(() => rpc("parity_matrix"), "Couldn't read the parity matrix");
@@ -25,12 +26,14 @@ async function renderParityTab(box) {
     if (!data) {
       box.replaceChildren(h("section", { class: "card pad platform-parity", "aria-label": "Platform parity" },
         h("p", { role: "alert" }, "Couldn't read the parity matrix. Reopen Settings, or restart KratosForge if it keeps failing."),
-        btn("Try again", "sync", () => renderParityTab(box), "tool outline")));
+        btn("Try again", "sync", () => renderParityTab(box, true), "tool outline")));
+      if (retry) box.querySelector("button")?.focus();
       return;
     }
     parityView.data = data;
   }
   paritySync(box);
+  if (retry) box.querySelector("button")?.focus();
 }
 
 function paritySync(box) {

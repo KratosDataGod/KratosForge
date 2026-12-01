@@ -847,7 +847,7 @@ The engine can list a workspace's clusters and SQL warehouses for the compute vi
 
 - **Read only.** It reads the Clusters API list and the SQL Warehouses API list, a page at a time, up
   to 1,000 of each. A longer list says it was cut. Nothing is started, stopped or changed, so it bills
-  no DBUs. Starting compute will always need your confirm first.
+  no DBUs. Starting compute will always ask you to confirm first.
 - **What each shows.** Its ID, name, state and what the state means for billing, its size (node type
   and workers, or the warehouse size), its auto-termination or auto-stop, and its runtime. Job
   clusters are left out, as discovery leaves them out.

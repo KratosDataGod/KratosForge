@@ -37,6 +37,7 @@ CLUSTERS = "/api/2.1/clusters/list"
 WAREHOUSES = "/api/2.0/sql/warehouses"
 LIST_CAP = 1000            # items read per list, across pages; more is reported as cut, never hidden
 CLUSTER_PAGE_SIZE = 100    # the Clusters API's largest page
+MAX_LIST_PAGES = 50        # pages read per list, kept or not; more is reported as cut
 PARTS = ("clusters", "warehouses")
 _LABELS = {"clusters": "clusters", "warehouses": "SQL warehouses"}
 
@@ -161,23 +162,24 @@ class Compute:
               keep: Callable[[Any], bool] = lambda _: True) -> tuple[list[Any], bool]:
         """Up to ``cap`` items of a paged list that ``keep`` accepts, and whether there were more. Items
         ``keep`` drops don't count toward the cap. Pages are followed with the API's next_page_token, and
-        paging.Pages stops a token sent twice."""
+        paging.Pages stops a token sent twice. At most MAX_LIST_PAGES pages are read."""
         items: list[Any] = []
         token = ""
         pages = Pages(f"{self.client.host}{path}")
-        while True:
+        for read in range(1, MAX_LIST_PAGES + 1):
             page = _object(self.client.get(path, params | ({"page_token": token} if token else {})), "a page of the list")
             found = page.get(key) or []
             if not isinstance(found, list):
                 raise OddReply(f"the {key} in a page aren't a list")
             items += [x for x in found if keep(x)]
             token = str(page.get("next_page_token") or "")
-            if len(items) >= self.cap or not token:
+            if len(items) >= self.cap or not token or read == MAX_LIST_PAGES:
                 return items[:self.cap], len(items) > self.cap or bool(token)
             try:
                 pages.follow(token)
             except PagingError as exc:
                 raise DatabricksError(str(exc)) from None
+        raise AssertionError("unreachable: the last page always returns")
 
     def _clusters(self) -> tuple[list[dict[str, Any]], bool]:
         found, cut = self._list(CLUSTERS, "clusters", {"page_size": str(CLUSTER_PAGE_SIZE)},
@@ -211,7 +213,7 @@ class Compute:
                                                      "Try again, or check the list in the Databricks UI."}
             else:
                 parts[name] = {"ok": True, "value": value, "truncated": cut,
-                               "note": (f"Only the first {self.cap:,} are shown. Narrow the list in Databricks to "
-                                        "see the rest.") if cut else ""}
+                               "note": (f"Not all are shown. KratosForge reads up to {self.cap:,} of them, from at most "
+                                        f"{MAX_LIST_PAGES} pages. Narrow the list in Databricks to see the rest.") if cut else ""}
         return {"schema": SCHEMA, "host": self.client.host, "signed_in": not signed_out, "cap": self.cap,
                 "parts": parts, "started": False}

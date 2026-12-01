@@ -22,9 +22,9 @@ the known differences in more detail.
 
 | Status | Functions |
 | --- | ---: |
-| Runs | 406 |
+| Runs | 408 |
 | Differs | 4 |
-| Refused | 96 |
+| Refused | 94 |
 | Fails | 0 |
 | Not checked | 1 |
 | **All** | **507** |
@@ -290,7 +290,7 @@ the known differences in more detail.
 | `ARRAY_SLICE` | Runs | 1 value check |
 | `ARRAY_SORT` | Runs | 3 value checks |
 | `ARRAY_TO_STRING` | Runs | 1 value check |
-| `ARRAY_UNION_AGG` | Refused | Not rewritten for DuckDB. ARRAY_UNION_AGG is not supported in DuckDB. |
+| `ARRAY_UNION_AGG` | Runs | 6 value checks |
 | `ARRAY_UNIQUE_AGG` | Runs | 1 value check |
 | `ARRAYS_OVERLAP` | Runs | 3 value checks |
 | `ARRAYS_TO_OBJECT` | Runs | 3 value checks |
@@ -309,7 +309,7 @@ the known differences in more detail.
 | `MAP_CONTAINS_KEY` | Runs | 1 value check |
 | `MAP_DELETE` | Runs | 1 value check |
 | `MAP_ENTRIES` | Runs | 2 value checks |
-| `MAP_INSERT` | Refused | Not rewritten for DuckDB. Argument 'update_flag' is not supported for expression 'MapInsert' when targeting KfDuckDB. |
+| `MAP_INSERT` | Runs | 5 value checks |
 | `MAP_KEYS` | Runs | 1 value check |
 | `MAP_PICK` | Runs | 1 value check |
 | `MAP_SIZE` | Runs | 1 value check |

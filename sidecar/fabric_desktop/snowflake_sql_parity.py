@@ -890,6 +890,39 @@ CASES: tuple[Case, ...] = (
     _c("ARRAY_MAX", "Semi-structured", "SELECT array_max([20, 0, NULL, 10, NULL])", 20),
     _c("ARRAY_MIN", "Semi-structured", "SELECT array_min([20, 0, NULL, 10, NULL])", 0),
     _c("ARRAY_REMOVE", "Semi-structured", "SELECT array_size(array_remove([5, 5], 5))", 0),
+    # WR-331: ARRAY_UNION_AGG's example from its page (1 twice, as one array holds it twice), and its NULL rules
+    _c("ARRAY_UNION_AGG", "Semi-structured",
+       "SELECT array_size(array_union_agg(a)) FROM (SELECT parse_json('[ 1, 1, 2]') a UNION ALL "
+       "SELECT parse_json('[ 1, 2, 3]'))", 4),
+    _c("ARRAY_UNION_AGG (values)", "Semi-structured",
+       "SELECT array_contains(3::VARIANT, array_union_agg(a)) AND array_contains(1::VARIANT, array_union_agg(a)) "
+       "FROM (SELECT parse_json('[ 1, 1, 2]') a UNION ALL SELECT parse_json('[ 1, 2, 3]'))", True,
+       page="array_union_agg"),
+    _c("ARRAY_UNION_AGG (NULLs)", "Semi-structured",
+       "SELECT array_size(array_union_agg(a)) FROM (SELECT [1, NULL, 1] a UNION ALL SELECT [2, NULL] UNION ALL "
+       "SELECT NULL)", 3, page="array_union_agg"),
+    _c("ARRAY_UNION_AGG (none)", "Semi-structured",
+       "SELECT array_size(array_union_agg(a)) FROM (SELECT NULL::ARRAY a)", 0, page="array_union_agg"),
+    _c("ARRAY_UNION_AGG (text)", "Semi-structured",
+       "SELECT array_size(array_union_agg(a)) FROM (SELECT ['x', 'y'] a UNION ALL SELECT ['y', 'y'])", 3,
+       page="array_union_agg"),
+    _c("ARRAY_UNION_AGG (window)", "Semi-structured",
+       "SELECT array_size(array_union_agg(a) OVER ()) FROM (SELECT parse_json('[ 1, 1, 2]') a UNION ALL "
+       "SELECT parse_json('[ 1, 2, 3]')) LIMIT 1", 4, page="array_union_agg"),
+    # WR-331: MAP_INSERT's examples from its page, and its rules for an existing key and a NULL key
+    _c("MAP_INSERT", "Semi-structured",
+       "SELECT to_json(map_insert({'a':1,'b':2}::MAP(VARCHAR,NUMBER),'c',3))", '{"a":1,"b":2,"c":3}'),
+    _c("MAP_INSERT (update)", "Semi-structured",
+       "SELECT to_json(map_insert({'k1':100}::MAP(VARCHAR,VARCHAR), 'k1', 'string-value', TRUE))",
+       '{"k1":"string-value"}', page="map_insert"),
+    _c("MAP_INSERT (update adds)", "Semi-structured",
+       "SELECT to_json(map_insert({'brand':'Acme','color':'red','size':'M'}::MAP(VARCHAR,VARCHAR), 'material', "
+       "'cotton', TRUE))", '{"brand":"Acme","color":"red","material":"cotton","size":"M"}', page="map_insert"),
+    _c("MAP_INSERT (NULL key)", "Semi-structured",
+       "SELECT map_size(map_insert({'k1':'x'}::MAP(VARCHAR,VARCHAR), NULL, 'v'))", 1, page="map_insert"),
+    _c("MAP_INSERT (key there)", "Semi-structured",
+       "SELECT map_insert({'k1':'x'}::MAP(VARCHAR,VARCHAR), 'k1', 'v')", Raises("MAP_INSERT found the key"),
+       page="map_insert"),
     _c("MAP_SIZE", "Semi-structured", "SELECT map_size({'a':1,'b':2,'c':3}::MAP(VARCHAR,NUMBER))", 3),
     _c("MAP_CONTAINS_KEY", "Semi-structured",
        "SELECT map_contains_key('k1',{'k1':'v1','k2':'v2','k3':'v3'}::MAP(VARCHAR,VARCHAR))", True),

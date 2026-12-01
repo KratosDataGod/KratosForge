@@ -1281,6 +1281,51 @@ def _variant_arrays(statement: exp.Expression) -> None:
             made.replace(exp.Cast(this=made.copy(), to=exp.DataType.build("VARIANT[]", dialect="duckdb")))
 
 
+_MAP_KEY_EXISTS = ("MAP_INSERT found the key already in the map; pass TRUE as updateFlag to replace its value, as "
+                   "Snowflake requires.")
+
+
+def _map_inserts(statement: exp.Expression) -> None:
+    """WR-331: MAP_INSERT(map, key, value [, updateFlag]) as Snowflake's page has it. A key already in the map
+    stops unless updateFlag is TRUE (DuckDB's MAP_CONCAT would replace it silently); a NULL key leaves the map as
+    it is; updateFlag TRUE replaces the value or adds the key. The map and key are worked out once."""
+    from .sql import _with_args
+    for insert in list(statement.find_all(exp.MapInsert)):
+        flag = insert.args.get("update_flag")
+        # the new entry joins the others (any old one for the key left out) and the map is built again, keys in
+        # order as Snowflake shows them; LIST_CONCAT finds the entries' common type (1 joins NUMBER's DECIMAL)
+        body = ("LIST_TRANSFORM([{'m': fj_arg0, 'k': fj_arg1}], LAMBDA kf_a: CASE WHEN kf_a.m IS NULL THEN NULL "
+                "WHEN kf_a.k IS NULL THEN kf_a.m "
+                "WHEN MAP_CONTAINS(kf_a.m, kf_a.k) AND NOT COALESCE(fj_arg2, FALSE) THEN "
+                f"ERROR('{_MAP_KEY_EXISTS}') ELSE MAP_FROM_ENTRIES(LIST_SORT(LIST_CONCAT(LIST_FILTER("
+                "MAP_ENTRIES(kf_a.m), LAMBDA kf_e: kf_e.key <> kf_a.k), [{'key': kf_a.k, 'value': fj_arg3}]))) END)[1]")
+        insert.replace(_with_args(body, [insert.this.copy(), insert.args["key"].copy(),
+                                         flag.copy() if flag is not None else exp.false(), insert.args["value"].copy()]))
+
+
+def _array_union_aggs(statement: exp.Expression) -> None:
+    """WR-331: ARRAY_UNION_AGG, as an aggregate or over a window: each value as many times as it is in the one
+    array that holds it most often (Snowflake's multiset union), NULLs (SQL or JSON) left out, [] when no array
+    has a value. The arrays are listed once and the union is made from that list."""
+    from .sql import _with_args
+    kind = getattr(exp, "ArrayUnionAgg", None)
+    if not isinstance(kind, type):
+        return
+    for agg in list(statement.find_all(cast(type[exp.Expression], kind))):
+        listed = _with_args("LIST(CAST(TO_JSON(fj_arg0) AS JSON[])) FILTER (WHERE fj_arg0 IS NOT NULL)",
+                            [agg.this.copy()])
+        target = _in_window(agg)
+        if target is not agg:  # the list is the window's, the union made outside it
+            agg.replace(listed)
+            listed = target.copy()
+        # a list of VARIANT values, as ARRAY_UNIQUE_AGG's is here; [] when no row has an array
+        union = ("(LIST_TRANSFORM([COALESCE(fj_arg0, [])], LAMBDA kf_l: FLATTEN(LIST_TRANSFORM(LIST_DISTINCT("
+                 "LIST_FILTER(FLATTEN(kf_l), LAMBDA kf_x: kf_x IS NOT NULL AND json_type(kf_x) <> 'NULL')), "
+                 "LAMBDA kf_d: LIST_TRANSFORM(RANGE(LIST_MAX(LIST_TRANSFORM(kf_l, LAMBDA kf_a: LEN(LIST_FILTER(kf_a, "
+                 "LAMBDA kf_y: kf_y = kf_d))))), LAMBDA kf_n: kf_d))))[1])")
+        target.replace(_with_args(union, [listed]))
+
+
 def _rewrite_arrays(statement: exp.Expression) -> None:
     """SFX-019: ARRAY_DISTINCT keeps each value's first place and one NULL where the first NULL was, as
     Snowflake's does (DuckDB's LIST_DISTINCT doesn't keep the order). ARRAY_FLATTEN of an array holding
@@ -1297,6 +1342,8 @@ def _rewrite_arrays(statement: exp.Expression) -> None:
             continue
         _put(flatten, "CASE WHEN LEN(LIST_FILTER(fj_arg0, LAMBDA kf_e: kf_e IS NULL)) > 0 THEN NULL "
                       "ELSE FLATTEN(fj_arg0) END", [flatten.this])
+    _map_inserts(statement)
+    _array_union_aggs(statement)
     # ARRAY_INSERT past the end: Snowflake fills the gap with empty elements; DuckDB's slices would close it
     for insert in list(statement.find_all(exp.ArrayInsert)):
         position = insert.args.get("position")

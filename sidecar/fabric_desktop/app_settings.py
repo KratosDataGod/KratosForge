@@ -89,6 +89,11 @@ Keys:
                      (replay.py), so a bundle never holds lakehouse data (default true)
     allowed_tenants  IT only: Microsoft Entra tenant ids people may sign in to; any other account is
                      signed out again (default: any)
+    sign_in_tenant   the organization sign-in goes to, as a tenant id or a domain like northwind.com:
+                     a guest (B2B) account working in the company that invited it. Empty (default):
+                     the account's own organization. Set by policy, it is fixed and Settings says IT
+                     chose it; it widens where sign-in goes, so only a policy source only administrators
+                     could have written sets it (LOOSENING)
     audit_retention_days  IT only: days the audit trails on this PC (the app's, external AI tools' and
                      an agent's) are kept; whole months older than this are deleted, each cleanup
                      recorded first. 0 (default) keeps them; otherwise at least 30
@@ -231,6 +236,14 @@ DEFAULTS.update({"motion_level": 1} | {key: True for key in MOTION_SWITCHES})
 TYPES.update({"motion_level": int} | {key: bool for key in MOTION_SWITCHES})
 USER_KEYS += ("motion_level", *MOTION_SWITCHES)
 
+# The organization sign-in goes to (auth.Authenticator, organizations.py): empty for the account's own.
+# People change it with Switch organization; IT can fix it in the policy file or Group Policy. It widens
+# where sign-in goes, so it is LOOSENING: a policy source the person could have written doesn't set it, and
+# their own choice stands.
+DEFAULTS["sign_in_tenant"] = ""
+TYPES["sign_in_tenant"] = str
+USER_KEYS += ("sign_in_tenant",)
+
 # Schedules on this PC that also run while signed out of Windows (local_schedules, signed_out_tasks).
 # Policy only: the person ticks it per schedule; IT can turn the choice off.
 DEFAULTS["allow_signed_out_schedules"] = True
@@ -271,9 +284,10 @@ USER_KEYS += ("ui_skin", "ui_color_mode")
 CHOICES.update({"editor_word_wrap": ("off", "notebooks", "sql", "both"), "editor_keys": ("default", "vim")})
 EDITOR_FONT_SIZES = (10, 24)  # in px; 0 is each editor's own size
 EDITOR_KEY_OVERRIDES_MAX = 100
-_EDITOR_KEY = re.compile(r"^(?:(?:Mod|Ctrl|Alt|Shift|Meta)-)*[A-Za-z0-9\[\]\\;',./`=\-]$|"
-                         r"^(?:(?:Mod|Ctrl|Alt|Shift|Meta)-)*(?:F\d{1,2}|Enter|Space|Backspace|Delete|Home|End|PageUp|"
-                         r"PageDown|ArrowUp|ArrowDown|ArrowLeft|ArrowRight|Insert)$")
+# One key, or two one after the other with a space between, as a notebook's command mode has (D D).
+_EDITOR_STROKE = (r"(?:(?:Mod|Ctrl|Alt|Shift|Meta)-)*(?:[A-Za-z0-9\[\]\\;',./`=\-]|F\d{1,2}|Enter|Space|Backspace|Delete|"
+                  r"Home|End|PageUp|PageDown|ArrowUp|ArrowDown|ArrowLeft|ArrowRight|Insert)")
+_EDITOR_KEY = re.compile(rf"^{_EDITOR_STROKE}(?: {_EDITOR_STROKE})?$")
 _EDITOR_COMMAND = re.compile(r"^[a-z][a-z0-9_]{0,39}$")
 DEFAULTS.update({"editor_word_wrap": "off", "editor_font_size": 0, "editor_keys": "default", "editor_key_overrides": {}})
 TYPES.update({"editor_word_wrap": str, "editor_font_size": int, "editor_keys": str, "editor_key_overrides": dict})
@@ -299,6 +313,9 @@ TYPES.update({"notebook_package_folder": str, "allow_pypi_packages": bool})
 # hash-pinned lock files, and the package index to fetch them from (empty: the default index).
 DEFAULTS.update({"allow_dbconnect_install": True, "dbconnect_index_url": ""})
 TYPES.update({"allow_dbconnect_install": bool, "dbconnect_index_url": str})
+# Snowpark on this PC (engines/snowpark_local.py): the same for Snowpark Python with local testing.
+DEFAULTS.update({"allow_snowpark_install": True, "snowpark_index_url": ""})
+TYPES.update({"allow_snowpark_install": bool, "snowpark_index_url": str})
 # Read by integrations/policy.py, which decides what each means; listed here so the policy file has
 # one list of settings.
 INTEGRATION_KEYS = ("integrations", "integrations_max_permissions", "integrations_http", "integrations_extensions",
@@ -310,15 +327,16 @@ SHELL_KEYS = ("fabric_view_sign_in_hosts", "register_link_scheme", "engine_downl
 APPSTUDIO_KEYS = ("appstudio_models", "appstudio_providers", "appstudio_hosts", "appstudio_sample_rows")
 POLICY_KEYS = (*DEFAULTS, *INTEGRATION_KEYS, *APPSTUDIO_KEYS, *SHELL_KEYS)
 # Settings that widen what KratosForge trusts or where it sends or fetches things: sign-in hosts, a
-# package source, the sign-in app, a telemetry or help-desk address, hosts App Studio and integrations
-# may call. Only a source the person using the PC couldn't change may set them (Chris, 2026-11-10):
-# from a policy file or Group Policy key they could change, or the last good copy in their own profile,
-# they are ignored and reported; that source's restrictions still apply, with a warning.
+# package source, the sign-in app, the organization sign-in goes to, a telemetry or help-desk address,
+# and the Platform workspaces whose functions run as the person (platform). Only a source the person
+# using the PC couldn't change may set them (Chris, 2026-11-10): from a policy file or Group Policy key
+# they could change, or the last good copy in their own profile, they are ignored and reported; that
+# source's restrictions still apply, with a warning.
 # audit_retention_days and receipt_retention_days: 0 keeps them, otherwise at least this many days.
 RETENTION_MIN_DAYS = 30
-LOOSENING = ("fabric_view_sign_in_hosts", "dbconnect_index_url", "notebook_package_folder", "client_id",
-             "telemetry_connection_string", "appstudio_hosts", "integrations_http", "support_url",
-             "audit_retention_days", "receipt_retention_days")
+LOOSENING = ("fabric_view_sign_in_hosts", "dbconnect_index_url", "snowpark_index_url", "notebook_package_folder",
+             "client_id", "telemetry_connection_string", "support_url", "audit_retention_days",
+             "receipt_retention_days", "sign_in_tenant", "platform")
 # No real tenant has the nil GUID, so allowed_tenants of just this lets no account sign in.
 NO_TENANT = "00000000-0000-0000-0000-000000000000"
 # The restrictions among DEFAULTS, and the value each takes when the policy file or that key can't
@@ -326,7 +344,7 @@ NO_TENANT = "00000000-0000-0000-0000-000000000000"
 RESTRICTED: dict[str, Any] = {"allow_fabric_runs": False, "allowed_tenants": [NO_TENANT], "show_preview": False,
                               "telemetry": False, "sql_warehouse_writes": False,
                               "wh_monitoring_views": False,
-                              "allow_dbconnect_install": False,
+                              "allow_dbconnect_install": False, "allow_snowpark_install": False,
                               "platform_presence": False,
                               "allow_replay_samples": False, "allow_optimize_lakehouse": False,
                               "allow_notebook_packages": False, "allow_pypi_packages": False,
@@ -343,13 +361,13 @@ RESTRICTED: dict[str, Any] = {"allow_fabric_runs": False, "allowed_tenants": [NO
 #   "neutral"    policy only, but neither widens trust nor takes anything away; the reason is given
 SHELL_LOOSENING = ("engine_download_url", "engine_folder")  # where the engine's code comes from
 POLICY_NEUTRAL: dict[str, str] = {
-    "platform": "where the platform catalog is; the person can choose their own in Settings > Platform",
     "local_retention_days": "how long local copies of tables are kept; they can be fetched again, and the person can delete them",
     "incident_sla": "targets an incident is measured against; changes no access",
 }
 POLICY_RESTRICTS = (*RESTRICTED, "auto_update", "register_link_scheme", "integrations",
-                    "integrations_max_permissions", "integrations_extensions", "integrations_editors",
-                    "receipt_redactions", "appstudio_models", "appstudio_providers", "appstudio_sample_rows")
+                    "integrations_max_permissions", "integrations_http", "integrations_extensions",
+                    "integrations_editors", "receipt_redactions", "appstudio_models", "appstudio_providers",
+                    "appstudio_hosts", "appstudio_sample_rows")
 
 
 def policy_effect(key: str) -> str:
@@ -670,6 +688,9 @@ def policy_problems() -> list[str]:
         elif key == "telemetry_connection_string" and value and not _telemetry_target(value):
             problems.append("telemetry_connection_string isn't an Application Insights connection string "
                             "(InstrumentationKey=...;IngestionEndpoint=https://...)")
+        elif key == "sign_in_tenant" and value and not _sign_in_tenant(value):
+            problems.append("sign_in_tenant must be a tenant id like 11111111-2222-3333-4444-555555555555 or a "
+                            "domain like northwind.com, so sign-in goes to the account's own organization")
         elif key == "allowed_tenants" and not all(isinstance(t, str) and valid_client_id(t) for t in value):
             problems.append("allowed_tenants must list tenant ids, like 11111111-2222-3333-4444-555555555555"
                             + ("; with other values in it, no account can sign in"
@@ -841,11 +862,21 @@ def _in_range(key: str, value: Any) -> bool:
         return value in CHOICES[key]
     if key == "ui_skin":
         return _skin_id(value)
+    if key == "sign_in_tenant":
+        return _sign_in_tenant(value)
     if key == "editor_font_size":
         return value == 0 or EDITOR_FONT_SIZES[0] <= value <= EDITOR_FONT_SIZES[1]
     if key == "editor_key_overrides":
         return _editor_keys_problem(value) is None
     return True
+
+
+def _sign_in_tenant(value: Any) -> bool:
+    from .organizations import normalize
+    try:
+        return isinstance(value, str) and bool(normalize(value))
+    except ValueError:
+        return False
 
 
 def _skin_id(value: Any) -> bool:
@@ -958,6 +989,9 @@ def save(changes: dict[str, Any]) -> dict[str, Any]:
             raise ValueError(f"channel must be one of {', '.join(CHANNELS)}")
         if key in CHOICES and new not in (None, "", *CHOICES[key]):
             raise ValueError(f"{key} must be one of {', '.join(CHOICES[key])}")
+        if key == "sign_in_tenant" and new not in (None, ""):
+            from .organizations import normalize
+            new = normalize(new)
         if key == "ui_skin" and new not in (None, "") and not _skin_id(new):
             raise ValueError("ui_skin must be a skin id: lower-case letters, digits or hyphens")
         if key in SQL_RANGES:
@@ -1002,7 +1036,7 @@ def _editor_keys_problem(value: Any) -> str | None:
     for command, key in value.items():
         if not isinstance(command, str) or not _EDITOR_COMMAND.fullmatch(command):
             return f"has a command name that isn't one: {str(command)[:40]!r}"
-        if not isinstance(key, str) or not _EDITOR_KEY.fullmatch(key):
+        if not isinstance(key, str) or len(key) > 64 or not _EDITOR_KEY.fullmatch(key):  # 64: no repeated-modifier walls
             return f"has a key for {command} that isn't one, such as Mod-Shift-f: {str(key)[:40]!r}"
     return None
 

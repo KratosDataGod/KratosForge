@@ -11,7 +11,11 @@ The store writes each receipt once. Writing the same receipt again is a no-op; w
 content under an id that exists is refused. Reading checks the content still matches its id.
 
 Exports (Markdown, HTML) are rendered from a receipt with redaction chosen at export time: the
-receipt itself keeps everything, the export leaves out what the person chose to hide.
+receipt itself keeps everything, the export leaves out what the person chose to hide. A secret value
+the engine remembers (secret_redaction.py: one a kernel read, inside the engine or in a process of
+its own) shows as
+``[REDACTED]`` anywhere in an export: in parameters, results, notes, limitations and every other
+text it shows, escaped or encoded forms included.
 """
 
 from __future__ import annotations
@@ -25,6 +29,8 @@ import os
 import re
 from pathlib import Path
 from typing import Any, Iterable
+
+from . import secret_redaction
 
 SCHEMA = "fabric-desktop/run-receipt@1"
 _ID = re.compile(r"^[0-9a-f]{64}$")
@@ -113,7 +119,13 @@ class ReceiptStore:
             raise LookupError(f"No receipt {rid[:12]}") from None
         if hashlib.sha256(data).hexdigest() != rid:
             raise ReceiptError(f"Receipt {rid[:12]} has been changed since it was written; it can't be trusted.")
-        return json.loads(data)
+        try:
+            body = json.loads(data)
+        except (ValueError, RecursionError):
+            body = None
+        if not isinstance(body, dict):  # named by its own hash, but not a receipt (written by hand or another program)
+            raise ReceiptError(f"Receipt {rid[:12]} isn't a receipt that can be read.")
+        return body
 
     def verify(self, body: dict[str, Any], rid: str) -> bool:
         """Whether ``body`` (from anywhere: an export, an email) is the receipt ``rid``."""
@@ -131,12 +143,17 @@ class ReceiptStore:
             except (ReceiptError, ValueError) as exc:
                 rows.append({"id": rid, "valid": False, "problem": str(exc), "created_at": ""})
                 continue
-            name = (r.get("notebook") or {}).get("name")
+            except OSError as exc:  # a folder named like a receipt, a file that can't be opened
+                rows.append({"id": rid, "valid": False, "problem": f"Receipt {rid[:12]} can't be read ({exc.strerror or 'error'}).",
+                             "created_at": ""})
+                continue
+            nb, check = r.get("notebook"), r.get("verification")
+            name = nb.get("name") if isinstance(nb, dict) else None
             if notebook and name != notebook:
                 continue
             rows.append({"id": rid, "valid": True, "kind": r.get("kind"), "created_at": r.get("created_at", ""),
-                         "notebook": name, "verdict": (r.get("verification") or {}).get("verdict")})
-        return sorted(rows, key=lambda x: x.get("created_at") or "", reverse=True)[:limit]
+                         "notebook": name, "verdict": check.get("verdict") if isinstance(check, dict) else None})
+        return sorted(rows, key=lambda x: str(x.get("created_at") or ""), reverse=True)[:limit]
 
 
 # ---- exports
@@ -194,7 +211,22 @@ def _fmt(v: Any) -> str:
 def to_markdown(receipt: dict[str, Any], rid: str, hide: Iterable[str] = ()) -> str:
     """A readable report of a receipt, for someone who wasn't there."""
     hide = sorted(set(hide))
-    r = redact(receipt, hide)
+    return secret_redaction.redact_all(_markdown(_masked(redact(receipt, hide)), rid, hide))
+
+
+def _masked(v: Any) -> Any:
+    """``v`` with every remembered secret value replaced in each text inside it, keys included, before
+    the report changes any of it (a table cell's "|", say)."""
+    if isinstance(v, str):
+        return secret_redaction.redact_all(v)
+    if isinstance(v, dict):
+        return {_masked(k): _masked(x) for k, x in v.items()}
+    if isinstance(v, list):
+        return [_masked(x) for x in v]
+    return v
+
+
+def _markdown(r: dict[str, Any], rid: str, hide: list[str]) -> str:
     nb = r.get("notebook") or {}
     v = r.get("verification") or {}
     lines = [f"# {nb.get('name') or 'Notebook'}: {r.get('kind', 'run')} receipt", "",
@@ -300,7 +332,8 @@ def to_html(receipt: dict[str, Any], rid: str, hide: Iterable[str] = ()) -> str:
             body.append(f"<p>{_inline(html.escape(line))}</p>")
     if in_table:
         body.append("</table>")
-    title = html.escape(((receipt.get("notebook") or {}).get("name") or "Notebook") + " receipt")
+    title = html.escape(secret_redaction.redact_all(((receipt.get("notebook") or {}).get("name") or "Notebook")
+                                                    + " receipt"))
     return ("<!doctype html><html><head><meta charset=\"utf-8\"><title>" + title + "</title><style>"
             "body{font-family:Segoe UI,system-ui,sans-serif;max-width:900px;margin:2em auto;padding:0 16px;color:#1b1b1b}"
             "table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:4px 8px;text-align:left}"

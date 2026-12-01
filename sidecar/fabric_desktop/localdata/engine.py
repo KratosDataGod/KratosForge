@@ -42,13 +42,14 @@ from urllib.parse import unquote
 import duckdb
 import pyarrow as pa
 
-from .. import delta_dml, delta_profile, delta_read, durable, sql_dialects
+from .. import delta_dml, delta_profile, delta_read, durable, maintenance, retrying, sql_dialects, win_paths
 from ..awake_timer import AwakeTimer
 from ..tmdl import _RESERVED as _DEVICE_NAMES  # Windows device names; a read of one waits on the device
 from . import delta, tsql, tsql_errors, tsql_merge
 from .discovery import Found, Source, discover
 from .projects import Project, ProjectStore
 from ..duckdb_rows import arrow_reader, first_row, for_arrow, keep_try_cast, one_row, run_through
+from ..jsonfile import damaged as damaged_file
 from ..redact import describe, one_line
 from ..sql import KfDuckDB, refuse_spark_hashes
 from .. import trees
@@ -696,7 +697,9 @@ class LocalEngine:
                 if table.format == "csv" and (above := _lines_above_the_rows(con, table.paths[0])):
                     issues.append({"path": table.paths[0], "problem": _lines_above_problem(above, table)})
             except Exception as exc:  # noqa: BLE001 - one unreadable file never stops the others
-                entry["status"], entry["error"] = "error", _short(exc)
+                from ..support_bundle import long_paths_enabled
+                entry["status"], entry["error"] = "error", (  # past Windows' 260 without long paths: named
+                    win_paths.read_too_long(table.paths, long_paths_enabled()) or _short(exc))
                 con.execute(f"DROP VIEW IF EXISTS {q(table.schema)}.{q(table.table)}")
             catalog[key] = entry
         for key in mine - keep:
@@ -1037,6 +1040,7 @@ class LocalEngine:
         at a version or time. T-SQL is translated first (tsql.py), and ``run`` gets what may differ."""
         steps: list[dict[str, Any]] = []
         n = 0
+        own = self._script_own()
         if dialect == "spark":
             from sqlglot import exp
             from sqlglot.errors import ParseError, TokenError
@@ -1048,12 +1052,13 @@ class LocalEngine:
                 refuse_spark_hashes(tree)  # DuckDB's hash isn't Spark's (EA-017)
                 found = delta.rewrite_tree(tree, n)
                 n += len(found)
-                change = self._own_change(delta_dml.parse_tree(tree))
+                change = self._own_change(delta_dml.parse_tree(tree), own)
                 if change is not None:
                     steps.append({"sql": "", "write": None, "change": change, "as_of": found,
                                   "kind": f"{change.kind} delta"})
                     continue
-                write = delta.parse_tree(tree, self._is_own)
+                write = delta.parse_tree(tree, own)
+                own.made(write)
                 text = "" if write else delta._duckdb(tree)
                 if write is None and not text.strip():
                     continue
@@ -1068,21 +1073,27 @@ class LocalEngine:
             texts, notes = tsql.translate(sql, self._column_types(con), _FunctionNames(lambda: self._function_names(con)))
             if run is not None:
                 run["translation"] = {"from": "tsql", "notes": notes, "fabric_check": _fabric_check(sql)}
-            return self._duckdb_steps(con, texts, n, tsql=True)
+            return self._duckdb_steps(con, texts, n, tsql=True, own=own)
         try:
             texts = [s.query for s in con.extract_statements(sql)]
         except duckdb.Error as exc:
             # DuckDB can't parse CREATE TABLE ... USING DELTA: split the script without it, and let it
             # report anything else that's wrong.
             texts = _split_script(sql)
-            if not any(delta.parse(t, self._is_own) or delta_dml.looks_like(t) for t in texts):
+            if not any(delta.parse(t, own) or delta_dml.looks_like(t) for t in texts):
                 raise ValueError(_short(exc)) from None
-        return self._duckdb_steps(con, texts, n)
+        return self._duckdb_steps(con, texts, n, own=own)
+
+    def _script_own(self) -> "_ScriptOwn":
+        """Which names are the project's Delta tables for a script: those already made, and those an earlier
+        statement of the same script makes, so CREATE ... USING DELTA then INSERT OVERWRITE reads as one."""
+        return _ScriptOwn(self._is_own, self._own_key)
 
     def _duckdb_steps(self, con: duckdb.DuckDBPyConnection, texts: list[str], n: int,
-                      tsql: bool = False) -> list[dict[str, Any]]:
+                      tsql: bool = False, own: "_ScriptOwn | None" = None) -> list[dict[str, Any]]:
         """Each statement as a step to run. ``tsql``: the statements came from T-SQL, so a MERGE on one of the
         project's Delta tables is checked for T-SQL's error 8672 rather than Delta's multiple-match rule."""
+        own = own or self._script_own()
         steps: list[dict[str, Any]] = []
         for text in texts:
             matched: delta_dml.Change | None = None
@@ -1094,13 +1105,16 @@ class LocalEngine:
                     parsed = delta_dml.parse(rewritten, "duckdb")
                 except ValueError:
                     # What delta-rs can't run (UPDATE ... FROM, DELETE ... USING) runs in DuckDB on a database table.
-                    if not self._database_table(_dml_target(rewritten)):
+                    # A T-SQL MERGE isn't one of those: delta_dml refuses the MERGE shapes a warehouse refuses
+                    # (tests/test_tsql_merge_dbtable.py), so it is refused on a database table as well rather than
+                    # run as DuckDB takes it (WR-259). A refusal there that a warehouse would run is a delta_dml gap.
+                    if not self._database_table(_dml_target(rewritten)) or (tsql and _kind(rewritten) == "merge"):
                         raise
                     parsed = None
                     joined = rewritten  # an UPDATE ... FROM is checked before it runs (_updated_once)
                 if parsed is not None:
                     parsed.tsql = tsql
-                change = self._own_change(parsed)
+                change = self._own_change(parsed, own)
                 if change is None and parsed is not None and parsed.kind == "merge" \
                         and any(w.match == "matched" for w in parsed.whens):
                     matched = parsed  # a MERGE on a database table: checked before it runs (_matched_once)
@@ -1111,7 +1125,8 @@ class LocalEngine:
                     steps.append({"sql": "", "write": None, "change": change, "as_of": found,
                                   "kind": f"{change.kind} delta"})
                     continue
-            write = delta.parse(text, self._is_own)
+            write = delta.parse(text, own)
+            own.made(write)
             if write is None and len(texts) > 1:
                 try:
                     con.extract_statements(text)
@@ -1134,12 +1149,13 @@ class LocalEngine:
         return target is not None and not self._is_own(*target) and \
             self.project.catalog.get(self._own_key(*target)) is None
 
-    def _own_change(self, change: "delta_dml.Change | None") -> "delta_dml.Change | None":
+    def _own_change(self, change: "delta_dml.Change | None",
+                    own: Any = None) -> "delta_dml.Change | None":
         """``change`` when it changes one of the project's Delta tables; None when it is ordinary SQL
         (a table people made in the database). A registered folder's Delta table is never changed."""
         if change is None:
             return None
-        if self._is_own(change.schema, change.table):
+        if (own or self._is_own)(change.schema, change.table):
             return change
         entry = self.project.catalog.get(self._own_key(change.schema, change.table))
         if entry is not None:
@@ -1248,6 +1264,8 @@ class LocalEngine:
         name = f"{schema + '.' if schema else ''}{table}"
         if entry is None:
             raise ValueError(f"{name} isn't a Delta table in {self.project.name}, so it has no versions.")
+        if not isinstance(entry, dict) or not isinstance(entry.get("folder") or "", str):  # a hand-edited project.json
+            raise damaged_file(f"{name}'s entry in {self.project.name}'s saved catalog (project.json) can't be read.")
         if entry.get("format") != "delta" or not entry.get("folder"):
             raise ValueError(f"{name} isn't a Delta table ({entry.get('format')}), so it has no versions.")
         return entry
@@ -1517,6 +1535,7 @@ class LocalEngine:
                     folder.mkdir(parents=True, exist_ok=True)
                     options: dict[str, Any] = {
                         "partition_by": partitions or None, "schema_mode": schema_mode,
+                        "post_commithook_properties": maintenance.WRITE_HOOKS,
                         "commit_properties": CommitProperties(custom_metadata={
                             "fabric_desktop.project": self.project.id, "fabric_desktop.query": query_id})}
                     if current is not None and w.mode == "overwrite":
@@ -1531,6 +1550,11 @@ class LocalEngine:
                     raise duckdb.InterruptException("cancelled") from None
                 if isinstance(exc, (ValueError, duckdb.Error, KeyboardInterrupt)):
                     raise
+                # OneDrive or a scanner held one of its files; said only when the log shows this write didn't commit
+                if (held := retrying.held_write_message(f"Writing {name}", exc)) and not (
+                        (folder / "_delta_log").is_dir()
+                        and _committed(folder, -1 if current is None else current.version(), query_id)):
+                    raise ValueError(held) from None
                 raise ValueError(f"Writing {name} failed, and nothing was committed: "
                                  f"{conform.error or _short(exc).split(' Detail: Python exception')[0]}") from None
         except BaseException:
@@ -1549,6 +1573,7 @@ class LocalEngine:
         # On disk before the write returns, as LocalStore's commits are: a power cut can't take the
         # data of a commit already made (durable.py).
         durable.sync_commits(str(folder), 0 if current is None else current.version() + 1, after.version())
+        maintenance.after_write(str(folder), None if current is None else current.version(), after)
         delta_profile.check_table(after, committed=True)
         out["version"] = after.version()
         entry = self._register_own(con, schema, w.table, folder)
@@ -1607,7 +1632,8 @@ class LocalEngine:
                     out.update(delta_dml.apply(c, DeltaTable(str(copy)), source, names, props, one_match_checked=True))
                     out["version"] = DeltaTable(str(copy)).version()  # what a real run would commit
                 return out
-            out.update(delta_dml.apply(c, current, source, names, props, one_match_checked=True))
+            out.update(delta_dml.apply(c, current, source, names, props, one_match_checked=True,
+                                       post_commithook_properties=maintenance.WRITE_HOOKS))
         except BaseException as exc:
             if state["cancelled"] or state["timed_out"]:
                 raise duckdb.InterruptException("cancelled") from None
@@ -1629,6 +1655,8 @@ class LocalEngine:
                 except Exception:  # noqa: BLE001 - the conflict is the error to show; the next read registers it
                     _log.warning("Couldn't read %s again after a write-write conflict", name, exc_info=True)
                 raise ValueError(_conflict(name)) from None
+            if not committed and (held := retrying.held_write_message(f"Changing {name}", exc)):
+                raise ValueError(held) from None
             raise ValueError(f"Changing {name} failed{'' if committed else ', and nothing was committed'}: "
                              f"{_short(exc).split(' Detail: Python exception')[0]}") from None
         finally:
@@ -1639,6 +1667,7 @@ class LocalEngine:
         after = DeltaTable(str(folder))
         if after.version() > before:
             durable.sync_commits(str(folder), before + 1, after.version())  # on disk before it returns
+            maintenance.after_write(str(folder), before, after)
         delta_profile.check_table(after, committed=True)
         out["version"] = after.version()
         registered = self._register_own(con, entry["schema"], entry["table"], folder)
@@ -2038,6 +2067,22 @@ _RENAME = re.compile(r"^\s*ALTER\s+(TABLE|VIEW)\b.*\bRENAME\b", re.IGNORECASE | 
 _ALTER = re.compile(r"^\s*ALTER\s+TABLE\s+(IF\s+EXISTS\s+)?(?P<name>[^\s;]+)\s+(ADD|DROP|ALTER)\b", re.IGNORECASE)
 _TRUNCATE = re.compile(r"^\s*TRUNCATE\s+(TABLE\s+)?(?P<name>[^\s;]+)\s*;?\s*", re.IGNORECASE)
 _DROP = re.compile(r"^\s*DROP\s+(TABLE|VIEW)\s+(IF\s+EXISTS\s+)?(?P<name>[^\s;]+)\s*;?\s*$", re.IGNORECASE)
+
+
+class _ScriptOwn:
+    """``is_own(schema, table)`` for one script: true for the project's Delta tables and for one an earlier
+    statement of the script creates (CREATE TABLE ... USING DELTA), which exists by the time the next runs."""
+
+    def __init__(self, is_own: Any, key: Any) -> None:
+        self._is_own, self._key = is_own, key
+        self._made: set[Any] = set()
+
+    def __call__(self, schema: str | None, table: str) -> bool:
+        return self._key(schema, table) in self._made or bool(self._is_own(schema, table))
+
+    def made(self, write: Any) -> None:
+        if write is not None and (write.mode == "create" or write.replace):
+            self._made.add(self._key(write.schema, write.table))
 
 
 def _split_script(sql: str) -> list[str]:

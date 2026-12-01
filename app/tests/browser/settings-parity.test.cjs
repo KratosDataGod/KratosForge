@@ -118,6 +118,22 @@ test("the tab has no serious axe findings", { skip: skip || (!axeSource && "axe-
   assert.deepStrictEqual(await axeFindings(page(), "#view .parity-tab"), []);
 });
 
+test("opening a cell's evidence is announced, since it opens many Tab stops below the matrix; closing it isn't", { skip }, async () => {
+  await openTab();
+  const said = () => page().evaluate(() => document.getElementById("announce").textContent);
+  await page().evaluate(() => { document.getElementById("announce").textContent = ""; });
+  await cellAt("Notebooks and Spark", "Verified runtime equivalence").focus();
+  await page().keyboard.press("Enter");
+  await page().waitForFunction(() => document.getElementById("announce").textContent !== "");
+  assert.strictEqual(await said(), "The evidence for Notebooks and Spark · Verified runtime equivalence is open below the matrix.");
+  assert.strictEqual(await page().evaluate(() => document.getElementById("announce").getAttribute("aria-live")), "polite");
+  await page().evaluate(() => { document.getElementById("announce").textContent = ""; });
+  await page().keyboard.press("Enter");
+  await page().locator(".parity-evidence").waitFor({ state: "detached" });
+  await page().waitForTimeout(150);
+  assert.strictEqual(await said(), "");
+});
+
 test("by keyboard: Tab reaches a cell, Enter and Space open and close its evidence, and the toggles work", { skip }, async () => {
   await openTab();
   await card().locator("button.seg", { hasText: "Microsoft Fabric" }).focus();

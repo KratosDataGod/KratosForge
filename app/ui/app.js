@@ -60,6 +60,17 @@ function btn(label, iconName, onClick, cls = "tool", attrs = {}) {
   return h("button", { class: cls, onclick: onClick, ...attrs }, iconName ? icon(iconName, 16) : null, label);
 }
 
+// Runs draw(), which rebuilds what is inside root, and gives the focus back to the same control when a
+// keyboard press had it there. A control is matched by its data-fkey, else its aria-label or text, so
+// give a control whose label changes on a redraw (a caret, "Checking…") a data-fkey.
+function keepFocus(root, draw) {
+  const had = root.contains(document.activeElement) ? document.activeElement : null;
+  const id = (b) => b.dataset.fkey || b.getAttribute("aria-label") || b.textContent;
+  const key = had && id(had);
+  draw();
+  if (key && !root.contains(document.activeElement)) [...root.querySelectorAll("button")].find((b) => id(b) === key)?.focus();
+}
+
 // A folder box with Browse… beside it (#971): the Windows folder dialog (pick_folder in the shell)
 // fills the box, which stays editable for pasting. A box policy locks gets no button. `name` says
 // which folder, for a page with more than one box. The box needs its own aria-label: inside a

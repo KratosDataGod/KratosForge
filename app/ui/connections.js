@@ -24,10 +24,10 @@ async function renderConnectionsTab(el) {
 }
 
 function cxDraw(el) {
-  el.replaceChildren(h("div", { class: "cx-page" }, cxCheckList(el), cxCheckResult(el),
+  keepFocus(el, () => el.replaceChildren(h("div", { class: "cx-page" }, cxCheckList(el), cxCheckResult(el),
     h("p", { class: "muted-text small" }, "A profile keeps references only: which CLI profile or connection signs in, and which compute and catalog to use. ",
       "Tokens stay with the Databricks and Snowflake CLIs."),
-    h("div", { class: "cx-cols" }, cxProfiles(el), cxAdd(el))));
+    h("div", { class: "cx-cols" }, cxProfiles(el), cxAdd(el)))));
 }
 
 function cxProfiles(el) {
@@ -271,11 +271,13 @@ function cxCheckList(el) {
           h("td", {}, CX_PLATFORM_LONG[r.platform]),
           h("td", {}, last ? [cxCheckPill(last.result), " ", h("span", { class: "small muted-text" }, cxWhen(last.at))] : h("span", { class: "pill-s neu" }, "Not checked")),
           h("td", { class: "cx-check-btn" }, btn(cx.running[r.key] ? "Checking…" : "Check", null, () => cxRunCheck(el, r), "tool outline small",
-            { disabled: cx.running[r.key] || null, "aria-label": `Check ${r.name}` })));
+            { "aria-disabled": cx.running[r.key] ? "true" : null, "aria-label": `Check ${r.name}`, "data-fkey": `check:${r.key}` })));
       })))));
 }
 
 async function cxRunCheck(el, row) {
+  // aria-disabled, not disabled, while a check runs, so a keyboard press keeps the focus on its button.
+  if (cx.running[row.key]) return;
   cx.running[row.key] = true;
   cxDraw(el);
   const result = await attempt(() => rpc("connection_check", { connection: row.key }), `Couldn't check ${row.name}`);
@@ -329,7 +331,8 @@ function cxCheckResult(el) {
   return h("section", { class: "card pad cx-result", "aria-label": `Check: ${row.name}` },
     h("div", { class: "row" }, h("h2", { class: "grow" }, `Check: ${row.name}`),
       h("span", { class: "muted-text small" }, `${CX_PLATFORM_LONG[r.platform]} · ${cxWhen(at)}`),
-      btn(cx.running[row.key] ? "Checking…" : "Check again", null, () => cxRunCheck(el, row), "tool outline small", { disabled: cx.running[row.key] || null })),
+      btn(cx.running[row.key] ? "Checking…" : "Check again", null, () => cxRunCheck(el, row), "tool outline small",
+        { "aria-disabled": cx.running[row.key] ? "true" : null, "data-fkey": `again:${row.key}` })),
     h("div", { class: `cx-status ${word[0]}`, role: "status" }, h("span", { class: `pill-s ${word[0]}` }, word[1]), h("span", {}, cxHeadline(r))),
     r.signed_in ? h("dl", { class: "cx-check-kv" },
       h("dt", {}, "Signed in as"), h("dd", {}, cxSignedInAs(r, row) || "·"),

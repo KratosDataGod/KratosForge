@@ -54,10 +54,7 @@ function paritySync(box) {
   const card = h("section", { class: "card pad platform-parity", "aria-label": "Platform parity" }, head, intro, h("div", { class: "parity-body" }, body));
   const evidence = parityView.mode === "levels" && parityView.sel ? parityEvidence(m, plat) : null;
   // Every pick redraws the tab, so the control that was picked by keyboard keeps the focus.
-  const had = box.contains(document.activeElement) ? document.activeElement : null;
-  const key = had && (had.getAttribute("aria-label") || had.textContent);
-  box.replaceChildren(...[card, evidence].filter(Boolean));
-  if (key) [...box.querySelectorAll("button")].find((b) => (b.getAttribute("aria-label") || b.textContent) === key)?.focus();
+  keepFocus(box, () => box.replaceChildren(...[card, evidence].filter(Boolean)));
 }
 
 function parityLevels(m, plat, box) {
@@ -70,7 +67,12 @@ function parityLevels(m, plat, box) {
         const status = a.levels[lv].status;
         return h("td", {}, parityCell(status, { class: `pill-s parity-cell ${PARITY_TONE[status]}${on ? " sel" : ""}`, "aria-pressed": String(on),
           "aria-label": `${a.label}, ${label}: ${status === "not_assessed" ? "Not assessed" : PARITY_SHOW[status]}`,
-          onclick: () => { parityView.sel = on ? null : [a.id, lv]; paritySync(box); } }));
+          onclick: () => {
+            parityView.sel = on ? null : [a.id, lv];
+            paritySync(box);
+            // The evidence opens below the matrix, many Tab stops away, so a screen reader hears where it went.
+            if (!on) announce(`The evidence for ${a.label} · ${label} is open below the matrix.`);
+          } }));
       })))))),
   h("div", { class: "parity-legend" }, PARITY_LEGEND.map(([s, text]) => h("span", {}, parityCell(s), " ", text)))];
 }

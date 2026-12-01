@@ -24,7 +24,10 @@ async function renderDatabricksCatalog() {
 }
 
 function ucDraw(body) {
-  if (!body.isConnected) return;
+  if (body.isConnected) keepFocus(body, () => ucDrawNow(body));
+}
+
+function ucDrawNow(body) {
   const conns = ucState.conns || [];
   const head = h("div", { class: "row wrap uc-head" }, dbxViews("databricks_catalog"),
     conns.length ? h("label", { class: "uc-inline" }, h("b", {}, "Workspace"), h("select", { "aria-label": "Workspace",
@@ -82,7 +85,7 @@ function ucTree(body) {
   if (cats.error) return h("p", { class: "small uc-error" }, cats.error);
   if (!cats.items.length) return h("p", { class: "muted-text small" }, "You can't see any catalog in this workspace. Ask a workspace admin for USE CATALOG on one.");
   const row = (depth, label, attrs = {}, count = null) => h("li", { class: `uc-node i${depth}${attrs.on ? " on" : ""}` },
-    attrs.onclick ? h("button", { type: "button", class: "uc-node-btn", onclick: attrs.onclick, "aria-expanded": attrs.expanded ?? null,
+    attrs.onclick ? h("button", { type: "button", class: "uc-node-btn", onclick: attrs.onclick, "aria-expanded": attrs.expanded ?? null, "data-fkey": attrs.fkey ?? null,
       "aria-current": attrs.on ? "true" : null }, label) : h("span", { class: "muted-text" }, label),
     count !== null ? h("span", { class: "uc-count" }, count) : null);
   const note = (depth, list) => (list?.note ? h("li", { class: `uc-node i${depth} small muted-text` }, list.note) : null);
@@ -91,7 +94,7 @@ function ucTree(body) {
     const open = !!ucState.open[cat.name];
     // A catalog that couldn't be read has nothing under it, so it shows shut even while picked.
     const shown = open && !ucState.lists[cat.name]?.error;
-    items.push(row(0, `${shown ? "▾" : "▸"} ${cat.name}`, { expanded: String(shown), on: ucState.notice?.key === cat.name,
+    items.push(row(0, `${shown ? "▾" : "▸"} ${cat.name}`, { expanded: String(shown), fkey: `c:${cat.name}`, on: ucState.notice?.key === cat.name,
       onclick: () => {
         ucState.open[cat.name] = !open;
         if (ucState.notice?.key === cat.name) ucState.notice = null;
@@ -108,7 +111,7 @@ function ucTree(body) {
     for (const sc of schemas.items) {
       const key = `${cat.name}/${sc.name}`;
       const scOpen = !!ucState.open[key];
-      items.push(row(1, `${scOpen ? "▾" : "▸"} ${sc.name}`, { expanded: String(scOpen), onclick: () => {
+      items.push(row(1, `${scOpen ? "▾" : "▸"} ${sc.name}`, { expanded: String(scOpen), fkey: `s:${key}`, onclick: () => {
         ucState.open[key] = !scOpen;
         if (!scOpen && !ucState.lists[`${key}/tables`]) {
           ucLoad(body, `${key}/tables`, { kind: "tables", catalog: cat.name, schema: sc.name });
@@ -126,7 +129,7 @@ function ucTree(body) {
         const groupKey = `${key}/${group}`;
         const shut = ucState.open[groupKey] === false;
         const found = list && !list.loading && !list.error ? list.items.filter(keep) : null;
-        items.push(row(2, `${shut ? "▸" : "▾"} ${label}`, { expanded: String(!shut), onclick: () => { ucState.open[groupKey] = shut; ucDraw(body); } },
+        items.push(row(2, `${shut ? "▸" : "▾"} ${label}`, { expanded: String(!shut), fkey: `g:${groupKey}`, onclick: () => { ucState.open[groupKey] = shut; ucDraw(body); } },
           found ? String(found.length) + (list.note ? "+" : "") : null));
         if (shut) continue;
         if (!list || list.loading) { items.push(row(3, "Reading…")); continue; }
@@ -134,7 +137,7 @@ function ucTree(body) {
         for (const t of found) {
           const pick = { catalog: cat.name, schema: sc.name, name: t.name, volume: group === "volumes", kind: t.kind, row: t };
           const on = ucState.pick?.catalog === cat.name && ucState.pick?.schema === sc.name && ucState.pick?.name === t.name && ucState.pick?.volume === pick.volume;
-          items.push(row(3, t.name, { on, onclick: () => ucOpen(body, pick) }));
+          items.push(row(3, t.name, { on, fkey: `t:${groupKey}/${t.name}`, onclick: () => ucOpen(body, pick) }));
         }
         items.push(note(3, group === "views" ? null : list));
       }

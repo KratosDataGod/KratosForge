@@ -439,7 +439,10 @@ _COMMANDS = {
 _ACCOUNT_FUNCTIONS = frozenset({
     "CURRENT_ACCOUNT", "CURRENT_ACCOUNT_NAME", "CURRENT_AVAILABLE_ROLES", "CURRENT_CLIENT", "CURRENT_IP_ADDRESS",
     "CURRENT_ORGANIZATION_NAME", "CURRENT_REGION", "CURRENT_ROLE_TYPE", "CURRENT_SECONDARY_ROLES", "CURRENT_SESSION",
-    "CURRENT_STATEMENT", "CURRENT_TRANSACTION", "CURRENT_WAREHOUSE", "LAST_QUERY_ID"})
+    "CURRENT_STATEMENT", "CURRENT_TRANSACTION", "CURRENT_WAREHOUSE", "LAST_QUERY_ID",
+    # WR-329: DuckDB would name its own session here ('duckdb', 'memory', 'main'), not Snowflake's user, role,
+    # database or schema (PUBLIC by default)
+    "CURRENT_USER", "CURRENT_ROLE", "CURRENT_DATABASE", "CURRENT_SCHEMA"})
 
 
 # Functions that build, merge or read a sketch or bitmap state in Snowflake's own format (SFN-016).
@@ -614,7 +617,7 @@ def _not_translatable(statement: exp.Expression) -> Note | None:
             return _refuse("SFN-075", "CURRENT_SCHEMAS", "It gives the schemas Snowflake's session searches, as "
                            "JSON text of database.schema names ([\"TEST_DB1.BILLING\", \"TEST_DB1.PUBLIC\"] in "
                            "Snowflake's example); DuckDB's gives a list of its own search path, with pg_catalog "
-                           "and the same schema more than once. CURRENT_DATABASE and CURRENT_SCHEMA run.",
+                           "and the same schema more than once.",
                            f"{_DOCS}/functions/current_schemas")
         if isinstance(node, exp.Rand) and node.this is not None:
             return _refuse("SFN-076", "RANDOM with a seed", "Snowflake's RANDOM(seed) gives the same series for a "
@@ -3770,7 +3773,9 @@ CATALOG = (
     ("SFN-014", "Runs only in Snowflake", ("Context functions about the Snowflake account, session or client: "
                 "CURRENT_ACCOUNT, CURRENT_ACCOUNT_NAME, CURRENT_AVAILABLE_ROLES, CURRENT_CLIENT, CURRENT_IP_ADDRESS, "
                 "CURRENT_ORGANIZATION_NAME, CURRENT_REGION, CURRENT_ROLE_TYPE, CURRENT_SECONDARY_ROLES, "
-                "CURRENT_SESSION, CURRENT_STATEMENT, CURRENT_TRANSACTION, CURRENT_WAREHOUSE and LAST_QUERY_ID.")),
+                "CURRENT_SESSION, CURRENT_STATEMENT, CURRENT_TRANSACTION, CURRENT_WAREHOUSE and LAST_QUERY_ID, and "
+                "CURRENT_USER, CURRENT_ROLE, CURRENT_DATABASE and CURRENT_SCHEMA, for which DuckDB would name its "
+                "own session.")),
     ("SFN-015", "Runs only in Snowflake", ("IS_TIMESTAMP_LTZ, IS_TIMESTAMP_TZ, AS_TIMESTAMP_LTZ and AS_TIMESTAMP_TZ: "
                 "DuckDB keeps one kind of timestamp with a time zone.")),
     ("SFN-016", "Runs only in Snowflake", ("Sketch and bitmap states in Snowflake's own format: HLL_ACCUMULATE, "

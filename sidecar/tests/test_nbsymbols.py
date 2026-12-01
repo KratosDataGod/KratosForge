@@ -97,8 +97,10 @@ def test_a_free_name_is_used_nowhere():
 def test_a_cell_with_an_expression_thousands_of_terms_long_is_read():
     """A long sum is a tree thousands deep: every use of the name in it is found (it used to raise
     RecursionError)."""
-    source = "y = 1\nx = " + " + ".join(["y"] * 5000) + "\n"
+    source = "y = 1\nx = " + " + ".join(["y"] * 2000) + "\n"  # 2000 terms: past Python's recursion limit, and under the ~3000 that json and the parser reach on Windows.
     found = find_symbol([code(source)], 0, 0, "y")
-    assert len(found["places"]) == 5001 and found["places"][0]["kind"] == "definition"
+    assert len(found["places"]) == 2001 and found["places"][0]["kind"] == "definition"
     last = found["places"][-1]
-    assert (last["cell"], last["line"], last["from"], last["kind"]) == (0, 2, 6 + 4 + 4 * 4999, "reference")
+    assert (last["cell"], last["line"], last["from"], last["kind"]) == (0, 2, 6 + 4 + 4 * 1999, "reference")
+    too_deep = find_symbol([code("x = " + " + ".join(["y"] * 20000))], 0, 0, "y")  # past what the parser builds
+    assert too_deep["places"] == [] and too_deep["skipped"] == [{"cell": 0, "why": "Python can't read it"}]

@@ -63,7 +63,7 @@ def test_a_definition_nested_past_the_limit_is_refused_with_the_limit():
     import pytest
     from fabric_desktop.orchestration import DefinitionError
     from fabric_desktop.pipeline_service import PipelineMixin
-    text = _with_value(_deep_value(2500))
+    text = _with_value(_deep_value(1000))  # 2000 levels: past Python's recursion limit, and under the ~3000 that json and the parser reach on Windows.
     with pytest.raises(DefinitionError) as caught:
         loads(text)
     assert caught.value.code == "too_deep"

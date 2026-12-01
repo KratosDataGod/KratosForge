@@ -69,7 +69,7 @@ def test_a_receipt_is_verified_only_when_it_still_hashes_to_its_id():
 
 
 def test_a_stored_receipt_nested_deeply_or_holding_nan_is_not_verified_rather_than_an_error():
-    deep = '{"a":' + "[" * 9000 + "]" * 9000 + "}"
+    deep = '{"a":' + "[" * 2000 + "]" * 2000 + "}"  # 2000 levels: past Python's recursion limit, and under the ~3000 that json and the parser reach on Windows.
     body = json.loads(deep)
     assert release.verified(deep, receipts.receipt_id(body))
     assert not release.verified(deep, "0" * 64)

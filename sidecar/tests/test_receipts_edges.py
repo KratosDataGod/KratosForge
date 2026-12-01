@@ -65,20 +65,21 @@ def test_canonical_checks_every_level_and_redaction_reaches_every_level():
 
 
 def test_a_receipt_nested_thousands_deep_is_stored_redacted_and_checked_without_overflowing(tmp_path):
+    # 2000 levels: past Python's recursion limit, and under the ~3000 that json and the parser reach on Windows.
     deep: object = "secret"
-    for _ in range(3000):
+    for _ in range(1000):
         deep = {"host": "h", "n": [deep]}
     body = receipts.new_receipt("proof", notebook={"name": "n", "parameters": {"p": deep}})
     store = receipts.ReceiptStore(tmp_path)
     rid = store.put(body)
     assert store.verify(store.get(rid), rid)
     out = receipts.redact(store.get(rid), ["machine"])["notebook"]["parameters"]["p"]
-    for _ in range(3000):
+    for _ in range(1000):
         assert out["host"] == "hidden"
         out = out["n"][0]
     assert out == "secret"
     bad = {"n": [float("inf")]}
-    for _ in range(3000):
+    for _ in range(1000):
         bad = {"n": [bad]}
     with pytest.raises(receipts.ReceiptError, match="NaN"):
         receipts.canonical(bad)

@@ -258,7 +258,7 @@ def _parse(source: str) -> tuple[ast.Module | None, str]:
         return None, "another language"
     try:
         return ast.parse(code), ""
-    except (SyntaxError, ValueError):
+    except (SyntaxError, ValueError, RecursionError, MemoryError):  # RecursionError: nested past what the parser builds
         return None, "Python can't read it"
 
 

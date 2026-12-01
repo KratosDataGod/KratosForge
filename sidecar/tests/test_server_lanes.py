@@ -197,10 +197,10 @@ def test_a_deeply_nested_result_with_nan_is_still_sent():
     RecursionError, so the shell got "Could not send the result"), and nesting past what JSON can write
     is cut off with a note in its place."""
     value: object = [float("nan"), "leaf"]
-    for _ in range(2500):
+    for _ in range(1000):  # 2000 levels: past Python's recursion limit, and under the ~3000 that json and the parser reach on Windows.
         value = {"a": [value]}
     text = server._reply_text({"id": 1, "result": value})
-    assert text.endswith('[null, "leaf"]' + "]}" * 2500 + "}") and json.loads(text)["id"] == 1
+    assert text.endswith('[null, "leaf"]' + "]}" * 1000 + "}") and json.loads(text)["id"] == 1
     value = "leaf"
     for _ in range(30000):
         value = [value]

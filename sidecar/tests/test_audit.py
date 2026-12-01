@@ -375,11 +375,12 @@ def test_a_deeply_nested_parameter_is_still_recorded(tmp_path):
 def test_a_protected_call_with_deeply_nested_parameters_is_recorded_before_it_runs_or_doesnt_run(tmp_path):
     """Prod-reaching and typed-name calls with parameters nested thousands deep: the "started" line is
     written before the call runs; when it can't be written (any error, recursion included), nothing runs."""
+    # 2000 levels: past Python's recursion limit, and under the ~3000 that json and the parser reach on Windows.
     deep: object = "v1"
-    for _ in range(4000):
+    for _ in range(1000):
         deep = {"a": [deep]}
     prod: object = "prod"
-    for _ in range(4000):
+    for _ in range(2000):
         prod = [prod]
     class Runs(Guarded):
         def meta_run(self, names=None, env="dev"):  # fails closed only when it reaches prod

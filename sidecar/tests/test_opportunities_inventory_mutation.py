@@ -110,8 +110,9 @@ def test_definitions_nested_too_deeply_are_not_read_rather_than_raising():
     import json
 
     from fabric_desktop.opportunities import inventory
+    # 2000 levels: past Python's recursion limit, and under the ~3000 that json and the parser reach on Windows.
     deep: object = {"type": "x"}
-    for _ in range(2500):
+    for _ in range(1000):
         deep = {"a": [deep]}
     pipe = {"definition": {"parts": [{"path": "pipeline-content.json", "payloadType": "InlineBase64",
                                       "payload": base64.b64encode(json.dumps({"properties": {"activities": [

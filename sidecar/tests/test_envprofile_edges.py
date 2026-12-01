@@ -86,7 +86,7 @@ def test_imports_keep_the_first_line_and_optional_only_where_every_import_is_opt
 
 def test_imports_read_a_cell_with_an_expression_thousands_of_terms_long():
     """A long sum or string concatenation is a tree thousands deep; it used to raise RecursionError."""
-    source = "import os\nx = " + " + ".join(["1"] * 5000) + "\ntry:\n    import yaml\nexcept ImportError:\n    pass\n"
-    out = envprofile.imports(source)
+    source = "import os\nx = " + " + ".join(["1"] * 2000) + "\ntry:\n    import yaml\nexcept ImportError:\n    pass\n"
+    out = envprofile.imports(source)  # 2000 terms: past Python's recursion limit, and under the ~3000 that json and the parser reach on Windows.
     assert out["parsed"] and out["modules"] == [{"module": "os", "line": 1, "optional": False},
                                                 {"module": "yaml", "line": 4, "optional": True}]

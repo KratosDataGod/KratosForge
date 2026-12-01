@@ -268,12 +268,14 @@ def analyze(source: str) -> dict[str, Any]:
             elif magic.name == "fs" and re.match(r"\s*(cp|mv|rm|mkdirs|put)\b", magic.rest):
                 out["effects"].append({"line": line, "text": "changes files with %fs"})
         try:
-            tree = ast.parse(code)
+            tree: ast.Module | None = ast.parse(code)
         except SyntaxError as exc:
             out["parsed"] = False
             out["dynamic"].append({"line": exc.lineno or 1, "text": f"doesn't parse: {exc.msg}"})
             return out
-        if _deeper_than(tree, MAX_DEPTH):
+        except RecursionError:  # deeper than the parser builds (about 3000 levels on Windows): past MAX_DEPTH too
+            tree = None
+        if tree is None or _deeper_than(tree, MAX_DEPTH):
             out["parsed"] = False
             out["dynamic"].append({"line": 1, "text": f"is nested more than {MAX_DEPTH} levels deep, so it isn't read"})
             return out

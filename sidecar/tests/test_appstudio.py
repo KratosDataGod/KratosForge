@@ -405,7 +405,8 @@ def test_secret_problems_name_each_place_in_order():
 def test_secret_problems_read_a_file_nested_thousands_deep():
     """A project file line nested past Python's recursion limit is checked rather than raising
     RecursionError; one past what json reads is checked as text, as a torn line is."""
-    line = '{"a": [' * 2500 + '{"token": "hunter2"}' + "]}" * 2500  # pragma: allowlist secret
+    # 2000 levels: past Python's recursion limit, and under the ~3000 that json reaches on Windows.
+    line = '{"a": [' * 1000 + '{"token": "hunter2"}' + "]}" * 1000  # pragma: allowlist secret
     [problem] = project.text_problems(line, "history.jsonl")
     assert problem.startswith("history.jsonl line 1.a[0].") and problem.endswith(".token looks like it holds a secret. "
                                                                                   "Projects never keep keys, tokens or passwords.")

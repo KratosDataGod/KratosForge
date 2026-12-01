@@ -462,6 +462,21 @@ _STRINGS = {
     "try_url_decode": "__kf_url_decode(_a, true)",
 }
 _ZSTD = ("zstd_compress", "zstd_decompress", "try_zstd_decompress")
+
+
+def _zstd(name: str, args: list[exp.Expression]) -> exp.Expression:
+    """zstd_compress(value [, level [, streaming_mode]]), zstd_decompress and try_zstd_decompress (WR-330), through
+    databricks_bytes.zstd: the value's bytes in and out as hex, text as its UTF-8 bytes."""
+    compress = name == "zstd_compress"
+    _arity(name, args, 1, 3 if compress else 1)
+    level = args[1] if len(args) > 1 else exp.Literal.number(3)
+    streaming = args[2] if len(args) > 2 else exp.false()
+    if isinstance(streaming, exp.Boolean) and streaming.this:  # as written; a column's is refused as it's read
+        raise _refusal(name, "with streaming_mode true Databricks writes its own stream frame, whose bytes this PC "
+                             "doesn't make.", "leave streaming_mode false: zstd_decompress reads either frame")
+    operation = {"zstd_compress": "compress", "zstd_decompress": "decompress"}.get(name, "try_decompress")
+    return _template(f"unhex(__kf_zstd('{operation}', hex(_a), CAST(_b AS INTEGER), CAST(_c AS BOOLEAN)))",
+                     a=args[0], b=level, c=streaming)
 _INTEGERS = (exp.DataType.Type.TINYINT, exp.DataType.Type.SMALLINT, exp.DataType.Type.INT, exp.DataType.Type.BIGINT)
 
 
@@ -548,8 +563,31 @@ def _explode(node: exp.Anonymous) -> exp.Expression:
 _XML = ("from_xml", "to_xml", "schema_of_xml")
 
 
-# Element-wise aggregates over vectors: DuckDB has no aggregate that sums lists element by element.
+# vector_sum and vector_avg (WR-330), element by element over the group's vectors, in DOUBLE as the other vector
+# functions here, given back as ARRAY<FLOAT>. As Databricks documents: a NULL vector, or one with a NULL element,
+# is left out; NULL when none is left; [] when every vector is empty; VECTOR_DIMENSION_MISMATCH when two differ
+# in length. The group's vectors are listed once (kf_l) and the CASE reads that list.
 _VECTOR_AGGREGATES = {"vector_sum", "vector_avg"}
+_VECTOR_LIST = ("list_filter(list(CAST(_v AS DOUBLE[])){filter}, __kf_x -> __kf_x IS NOT NULL "
+                "AND len(list_filter(__kf_x, __kf_e -> __kf_e IS NOT NULL)) = len(__kf_x))")
+_VECTOR_AGGREGATE = (
+    "list_transform([{vectors}], __kf_l -> CASE WHEN len(__kf_l) = 0 THEN NULL "
+    "WHEN len(list_distinct(list_transform(__kf_l, __kf_x -> len(__kf_x)))) > 1 THEN CAST(error("
+    "'[VECTOR_DIMENSION_MISMATCH] {name}() got vectors of different lengths in one group; every vector it adds "
+    "must have the same number of elements.') AS FLOAT[]) "
+    "ELSE CAST(list_transform(range(len(__kf_l[1])), __kf_i -> list_sum(list_transform(__kf_l, "
+    "__kf_x -> __kf_x[__kf_i + 1])){mean}) AS FLOAT[]) END)[1]")
+
+
+def _vector_aggregate(node: exp.Anonymous, condition: exp.Expression | None = None) -> exp.Expression:
+    name, args = node.name.lower(), list(node.expressions)
+    _arity(name, args, 1, 1)
+    if isinstance(node.parent, exp.Window) or isinstance(node.parent, exp.Filter) and condition is None:
+        raise _refusal(name, "this PC runs it as a plain aggregate, or with FILTER, but not over a window.",
+                       "aggregate in a subquery and join it back")
+    vectors = _VECTOR_LIST.format(filter=" FILTER (WHERE _c)" if condition is not None else "")
+    sql = _VECTOR_AGGREGATE.format(vectors=vectors, name=name, mean=" / len(__kf_l)" if name == "vector_avg" else "")
+    return _template(sql, v=args[0], **({"c": condition} if condition is not None else {}))
 
 
 def _arity(name: str, args: list[exp.Expression], low: int, high: int) -> None:
@@ -596,8 +634,7 @@ def _function(node: exp.Anonymous) -> exp.Expression:
     if name == "bit_reverse":
         return _bit_reverse(args)
     if name in _ZSTD:
-        raise _refusal(name, "this PC has no Zstandard codec.", "use base64 or hex for text that has to "
-                                                                "travel as bytes")
+        return _zstd(name, args)
     if name == "try_parse_json":
         _arity(name, args, 1, 1)
         return _parse_json(args[0], safe=True)
@@ -638,8 +675,7 @@ def _function(node: exp.Anonymous) -> exp.Expression:
         raise _refusal(name, "this PC has no XML reader that infers and converts values the way Databricks' "
                              "XML source does.", "use from_json and to_json for data you can keep as JSON")
     if name in _VECTOR_AGGREGATES:
-        raise _refusal(name, "DuckDB has no aggregate that adds vectors element by element.",
-                       "posexplode the vectors and GROUP BY the position")
+        return _vector_aggregate(node)
     return node
 
 
@@ -687,6 +723,13 @@ def rewrite(statement: exp.Expression) -> exp.Expression:
     for node in list(statement.find_all(exp.Anonymous)):  # table and window functions first: they replace their parent
         if node.name.lower() == "counter_diff" and isinstance(node.parent, exp.Window):
             node.parent.replace(_counter_diff(node))
+        elif (node.name.lower() in _VECTOR_AGGREGATES and isinstance(node.parent, exp.Filter)
+              and node.parent.this is node and isinstance(node.parent.expression, exp.Where)):
+            filtered = node.parent
+            aggregate = _vector_aggregate(node, filtered.expression.this)
+            if filtered is statement:
+                return aggregate
+            filtered.replace(aggregate)
         elif node.name.lower() in _EXPLODE and isinstance(node.parent, (exp.Table, exp.Lateral)):
             rows = exp.Subquery(this=_explode(node))
             if isinstance(node.parent, exp.Table):

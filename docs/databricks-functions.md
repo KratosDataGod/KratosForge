@@ -31,9 +31,9 @@ lists more checks and the differences known in more detail.
 
 | Status | Functions |
 | --- | ---: |
-| Runs | 482 |
+| Runs | 490 |
 | Differs | 1 |
-| Refused | 106 |
+| Refused | 98 |
 | Fails | 0 |
 | Not checked | 0 |
 | **All** | **589** |
@@ -409,8 +409,8 @@ lists more checks and the differences known in more detail.
 
 | Function | Status | Example | Note |
 | --- | --- | --- | --- |
-| `aes_decrypt` | Refused | `SELECT aes_decrypt(unhex('83F16B2AA704794132802D248E6BFD4E380078182D1544813898AC97E709B28A94'), '0000111122223333')` | aes_decrypt() can't run on this PC the way it runs in Databricks, so nothing ran: AES isn't available in the engine on this PC. Run the cell on a Databricks SQL |
-| `aes_encrypt` | Refused | `SELECT base64(aes_encrypt('Spark SQL', '1234567890abcdef', 'ECB', 'PKCS'))` | aes_encrypt() can't run on this PC the way it runs in Databricks, so nothing ran: AES isn't available in the engine on this PC. Run the cell on a Databricks SQL |
+| `aes_decrypt` | Runs | `SELECT aes_decrypt(unhex('83F16B2AA704794132802D248E6BFD4E380078182D1544813898AC97E709B28A94'), '0000111122223333')` |  |
+| `aes_encrypt` | Runs | `SELECT base64(aes_encrypt('Spark SQL', '1234567890abcdef', 'ECB', 'PKCS'))` |  |
 | `assert_true` | Runs | `SELECT assert_true(0 < 1)` |  |
 | `bitmap_bit_position` | Runs | `SELECT bitmap_bit_position(1)` |  |
 | `bitmap_bucket_number` | Runs | `SELECT bitmap_bucket_number(123)` |  |
@@ -430,7 +430,7 @@ lists more checks and the differences known in more detail.
 | `raise_error` | Runs | `SELECT raise_error('custom error message')` | stops with the message; Databricks' error class is USER_RAISED_EXCEPTION |
 | `reflect` | Refused | `SELECT reflect('java.util.UUID', 'fromString', 'a5cf6c42-0c85-418f-af6c-3e4e5b1328f2')` | reflect() can't run on this PC the way it runs in Databricks, so nothing ran: it calls a Java method by reflection, and this PC runs no Java. Run the cell on a  |
 | `spark_partition_id` | Refused | `SELECT spark_partition_id()` | spark_partition_id() can't run on this PC the way it runs in Databricks, so nothing ran: this PC doesn't split a query's rows into Spark partitions, so there is |
-| `try_aes_decrypt` | Refused | `SELECT try_aes_decrypt(unhex('6E7CA17BBB468D3084B5744BCA729FB7B2B7BCB8E4472847D02670489D95FA97DBBA7D3210'), '0000111122223333', 'GCM')` | try_aes_decrypt() can't run on this PC the way it runs in Databricks, so nothing ran: AES isn't available in the engine on this PC. Run the cell on a Databricks |
+| `try_aes_decrypt` | Runs | `SELECT try_aes_decrypt(unhex('6E7CA17BBB468D3084B5744BCA729FB7B2B7BCB8E4472847D02670489D95FA97DBBA7D3210'), '0000111122223333', 'GCM')` |  |
 | `typeof` | Runs | `SELECT typeof(1)` |  |
 | `user` | Refused | `SELECT user()` | user() can't run on this PC the way it runs in Databricks, so nothing ran: in Databricks it names the signed-in user, and here it would name DuckDB. Run the cel |
 | `uuid` | Runs | `SELECT length(uuid()), uuid() RLIKE '^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$', uuid() = uuid()` |  |
@@ -743,10 +743,10 @@ lists more checks and the differences known in more detail.
 | `make_valid_utf8` | Runs | `SELECT make_valid_utf8(x'61C262')` |  |
 | `try_url_decode` | Runs | `SELECT try_url_decode('http%3A%2F%2Fspark.apache.org%2Fpath%3Fquery%3D1')` | url_decode and try_url_decode follow java.net.URLDecoder: a bad % escape stops url_decode |
 | `try_validate_utf8` | Runs | `SELECT try_validate_utf8(x'61C262')` |  |
-| `try_zstd_decompress` | Refused |  | try_zstd_decompress() can't run on this PC the way it runs in Databricks, so nothing ran: this PC has no Zstandard codec. Run the cell on a Databricks SQL wareh |
+| `try_zstd_decompress` | Runs | `SELECT try_zstd_decompress('invalid input')` |  |
 | `validate_utf8` | Runs | `SELECT validate_utf8(x'61')` |  |
-| `zstd_compress` | Refused |  | zstd_compress() can't run on this PC the way it runs in Databricks, so nothing ran: this PC has no Zstandard codec. Run the cell on a Databricks SQL warehouse,  |
-| `zstd_decompress` | Refused |  | zstd_decompress() can't run on this PC the way it runs in Databricks, so nothing ran: this PC has no Zstandard codec. Run the cell on a Databricks SQL warehouse |
+| `zstd_compress` | Runs | `SELECT base64(zstd_compress(repeat('Apache Spark ', 10)))` | with streaming_mode true it is refused: Databricks' stream frame has other bytes |
+| `zstd_decompress` | Runs | `SELECT string(zstd_decompress(unbase64('KLUv/SCCpQAAaEFwYWNoZSBTcGFyayABABLS+QU=')))` |  |
 
 ## Databricks only: VARIANT and JSON
 
@@ -766,13 +766,13 @@ lists more checks and the differences known in more detail.
 
 | Function | Status | Example | Note |
 | --- | --- | --- | --- |
-| `vector_avg` | Refused |  | vector_avg() can't run on this PC the way it runs in Databricks, so nothing ran: DuckDB has no aggregate that adds vectors element by element. Run the cell on a |
+| `vector_avg` | Runs | `SELECT category, vector_avg(embedding) FROM VALUES ('A', array(2.0f, 4.0f, 6.0f)), ('A', array(4.0f, 8.0f, 12.0f)), ('B', array(1.0f, 2.0f, 3.0f)), ('B', array(3.0f, 6.0f, 9.0f)) AS vector_data(category, embedding) GROUP BY category` | worked out in DOUBLE, given back as ARRAY<FLOAT>; an ARRAY<DOUBLE> runs here, where Databricks stops |
 | `vector_cosine_similarity` | Runs | `SELECT vector_cosine_similarity(array(1.0f, 2.0f, 3.0f), array(4.0f, 5.0f, 6.0f))` | DOUBLE here, FLOAT in Databricks (the documented digits are DOUBLE's) |
 | `vector_inner_product` | Runs | `SELECT vector_inner_product(array(1.0f, 2.0f, 3.0f), array(4.0f, 5.0f, 6.0f))` | DOUBLE here, FLOAT in Databricks (the documented digits are DOUBLE's) |
 | `vector_l2_distance` | Runs | `SELECT vector_l2_distance(array(1.0f, 2.0f, 3.0f), array(4.0f, 5.0f, 6.0f))` | DOUBLE here, FLOAT in Databricks (the documented digits are DOUBLE's) |
 | `vector_norm` | Runs | `SELECT vector_norm(array(3.0f, 4.0f), 2.0f)` | DOUBLE here, FLOAT in Databricks (the documented digits are DOUBLE's) |
 | `vector_normalize` | Runs | `SELECT vector_normalize(array(3.0f, 4.0f), 2.0f)` | ARRAY<DOUBLE> here, ARRAY<FLOAT> in Databricks (the documented digits are DOUBLE's) |
-| `vector_sum` | Refused |  | vector_sum() can't run on this PC the way it runs in Databricks, so nothing ran: DuckDB has no aggregate that adds vectors element by element. Run the cell on a |
+| `vector_sum` | Runs | `SELECT category, vector_sum(embedding) FROM VALUES ('A', array(1.0f, 2.0f, 3.0f)), ('A', array(4.0f, 5.0f, 6.0f)), ('B', array(1.0f, 1.0f, 1.0f)), ('B', array(4.0f, 2.0f, 4.0f)) AS vector_data(category, embedding) GROUP BY category` | worked out in DOUBLE, given back as ARRAY<FLOAT>; an ARRAY<DOUBLE> runs here, where Databricks stops |
 
 ## Databricks only: XML
 

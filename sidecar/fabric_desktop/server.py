@@ -452,12 +452,15 @@ def _finite(value: Any, limit: int | None = None) -> Any:
     if not isinstance(value, (dict, list, tuple)):
         return leaf(value)
     top: dict[str, Any] | list[Any] = {} if isinstance(value, dict) else []
-    stack: list[tuple[Iterator[tuple[Any, Any]], dict[str, Any] | list[Any], int]] = [
-        (iter(value.items()) if isinstance(value, dict) else enumerate(value), top, 1)]
+    stack: list[tuple[Iterator[tuple[Any, Any]], dict[str, Any] | list[Any], int, int]] = [
+        (iter(value.items()) if isinstance(value, dict) else enumerate(value), top, 1, id(value))]
+    open_ids = {id(value)}  # the containers being copied, from the top down to here
     while stack:
-        items, out, level = stack[-1]
+        items, out, level, _ = stack[-1]
         for k, v in items:
             if isinstance(v, (dict, list, tuple)):
+                if id(v) in open_ids:  # as json.dumps says of a value that holds itself
+                    raise ValueError("Circular reference detected")
                 child: Any = TOO_DEEP if limit is not None and level >= limit else {} if isinstance(v, dict) else []
             else:
                 child = leaf(v)
@@ -466,10 +469,11 @@ def _finite(value: Any, limit: int | None = None) -> Any:
             else:
                 out.append(child)
             if isinstance(child, (dict, list)):
-                stack.append((iter(v.items()) if isinstance(v, dict) else enumerate(v), child, level + 1))
+                stack.append((iter(v.items()) if isinstance(v, dict) else enumerate(v), child, level + 1, id(v)))
+                open_ids.add(id(v))
                 break
         else:
-            stack.pop()
+            open_ids.discard(stack.pop()[3])
     return top
 
 

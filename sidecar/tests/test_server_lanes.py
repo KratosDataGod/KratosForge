@@ -300,3 +300,10 @@ def test_stop_reaches_a_cell_while_an_expression_it_evaluates_hangs(kind):
         if kind == "process":
             kernel.close()
     assert not engine.is_alive()
+
+
+def test_a_reply_that_contains_itself_is_refused_rather_than_walked_forever():
+    reply = {"id": 1, "result": {}}
+    reply["result"]["self"] = reply
+    with pytest.raises(ValueError, match="Circular"):
+        server._reply_text(reply)

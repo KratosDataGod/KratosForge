@@ -47,21 +47,24 @@ class ReceiptError(Exception):
 
 def canonical(body: dict[str, Any]) -> bytes:
     """The bytes a receipt is hashed over: sorted keys, no whitespace, UTF-8, no NaN or infinity."""
-    stack: list[Iterator[tuple[Any, Any]]] = [iter([("", body)])]  # a stack, so a body nested thousands deep is checked too
+    # A stack, so a body nested thousands deep is checked too. Each entry keeps the id of the container it walks,
+    # so a container that holds itself is refused rather than walked forever.
+    stack: list[tuple[Iterator[tuple[Any, Any]], int]] = [(iter([("", body)]), 0)]
+    open_ids: set[int] = set()
     while stack:
-        for k, v in stack[-1]:
+        for k, v in stack[-1][0]:
             if not isinstance(k, str):
                 raise ReceiptError("Receipt keys must be text.")
             if isinstance(v, float) and not math.isfinite(v):
                 raise ReceiptError("A receipt can't hold NaN or infinity; record them as null with a note.")
-            if isinstance(v, dict):
-                stack.append(iter(v.items()))
-                break
-            if isinstance(v, (list, tuple)):
-                stack.append(("", x) for x in v)
+            if isinstance(v, (dict, list, tuple)):
+                if id(v) in open_ids:
+                    raise ReceiptError("A receipt can't hold a value that contains itself.")
+                open_ids.add(id(v))
+                stack.append((iter(v.items()) if isinstance(v, dict) else (("", x) for x in v), id(v)))
                 break
         else:
-            stack.pop()
+            open_ids.discard(stack.pop()[1])
     try:
         text = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
     except RecursionError:

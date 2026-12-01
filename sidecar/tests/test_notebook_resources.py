@@ -292,7 +292,8 @@ def test_the_rewrite_changes_only_leading_builtin_text_anywhere_in_a_cell(tmp_pa
         "def f(p='R/builtin/k'):",
         "    return [q for q in ('R/builtin/l',) if q != 'R/builtin/m']",
     ])
-    assert ast.unparse(tree) == want.replace("R/builtin", (tmp_path / "builtin").as_posix())
+    # Compared as syntax trees: ast.unparse quotes f-strings differently from one Python version to the next.
+    assert ast.dump(ast.parse(ast.unparse(tree))) == ast.dump(ast.parse(want.replace("R/builtin", (tmp_path / "builtin").as_posix())))
 
 
 def test_a_cell_with_an_expression_thousands_of_terms_long_runs_with_resources(kernel, tmp_path):

@@ -87,3 +87,10 @@ def test_a_receipt_nested_thousands_deep_is_stored_redacted_and_checked_without_
         too_deep = [too_deep]
     with pytest.raises(receipts.ReceiptError, match="nested too deeply"):
         receipts.canonical({"x": too_deep})
+
+
+def test_a_body_that_contains_itself_is_refused_rather_than_walked_forever():
+    body = {"a": []}
+    body["a"].append(body)
+    with pytest.raises(ReceiptError, match="contains itself"):
+        receipts.canonical(body)

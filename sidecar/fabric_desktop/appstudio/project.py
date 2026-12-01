@@ -109,9 +109,27 @@ def text_problems(text: str, where: str) -> list[str]:
 
 _TOO_DEEP = ("The specification can't be used because it nests too deeply. Keep each value a few levels "
              "deep, as App Studio writes them.")
+# How deep a specification may nest. App Studio writes a few levels; the secret scan reads any depth, but other
+# readers of a specification recurse, so one nested past this is refused by name (_TOO_DEEP), as one past
+# Python's recursion limit always was.
+MAX_SPEC_DEPTH = 200
+
+
+def _nests_past(value: Any, limit: int) -> bool:
+    """Whether ``value`` holds a dict or list more than ``limit`` levels deep. Walked with a stack."""
+    stack: list[tuple[Any, int]] = [(value, 0)]
+    while stack:
+        node, depth = stack.pop()
+        if isinstance(node, (dict, list)):
+            if depth >= limit:
+                return True
+            stack.extend((v, depth + 1) for v in (node.values() if isinstance(node, dict) else node))
+    return False
 
 
 def _guard(spec: dict[str, Any]) -> dict[str, Any]:
+    if _nests_past(spec, MAX_SPEC_DEPTH):  # first: the checks below may recurse
+        raise SpecError([_TOO_DEEP])
     specs.check(spec)
     try:
         leaks = secret_problems(spec)
@@ -209,6 +227,8 @@ def open_project(path: str | os.PathLike[str]) -> dict[str, Any]:
     meta = _meta(folder)
     spec = read_json(_file(folder, SPEC), None)
     try:
+        if isinstance(spec, dict) and _nests_past(spec, MAX_SPEC_DEPTH):
+            raise RecursionError
         problems = specs.validate(spec) + (secret_problems(spec) if isinstance(spec, dict) else [])
     except RecursionError:
         problems = [_TOO_DEEP]

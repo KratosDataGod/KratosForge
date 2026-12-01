@@ -2,6 +2,8 @@
 
 from types import SimpleNamespace
 
+import tomllib
+
 import pytest
 
 from fabric_desktop import agent_config
@@ -81,4 +83,9 @@ def test_a_file_with_a_dotted_key_thousands_of_parts_long_is_checked(tmp_path):
     path.write_text("x." + ".".join(["a"] * 5000) + ".token = 1\n", encoding="utf-8")
     with pytest.raises(agent_config.ConfigError) as caught:
         agent_config.load(path)
-    assert any(e.startswith("x.a.a.") and ".token: secrets don't go in agent.toml" in e for e in caught.value.errors)
+    try:  # newer tomllib (3.13.x) refuses a key of more than 1000 parts itself, so the file never parses
+        tomllib.loads(path.read_text(encoding="utf-8"))
+    except RecursionError:
+        assert caught.value.errors == ["not valid TOML: it is nested too deeply to read"]
+    else:
+        assert any(e.startswith("x.a.a.") and ".token: secrets don't go in agent.toml" in e for e in caught.value.errors)

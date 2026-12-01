@@ -202,3 +202,104 @@ test("Change keys moves a notebook command-mode key from B to N, refuses clashes
   await page().keyboard.press("d");
   await page().waitForFunction(() => state.notebook.cells.length === 1);
 });
+
+// Three cells, the first selected in command mode, with these command-mode keys saved as a settings file or a
+// policy would set them (save_app_settings, not the dialog, so nothing checks them for clashes first).
+async function commandModeWith(overrides) {
+  await save({ editor_key_overrides: overrides });
+  await page().evaluate(() => {
+    loadIntoState({ name: "Keys", cells: [{ type: "code", cell_id: "c1", source: "a = 1", meta: {} },
+      { type: "code", cell_id: "c2", source: "b = 2", meta: {} }, { type: "code", cell_id: "c3", source: "c = 3", meta: {} }] });
+    go("notebook");
+    clearSelection();  // nbselect.js: no cells left selected from the test before
+  });
+  await page().locator(".cell .cm-content").first().waitFor();
+  await page().waitForFunction(() => {
+    const cell = state.notebook.cells[0];
+    if (state.selected !== cell.id) selectCell(cell);
+    const on = !!document.activeElement?.closest?.(`[data-cell="${cell.id}"]`) && !document.activeElement.closest(".cm-editor");
+    if (!on) enterCommandMode(cell);
+    return on;
+  }, null, { polling: 50 });
+}
+const sources = () => page().evaluate(() => state.notebook.cells.map((c) => c.source));
+const twoSelected = async () => {
+  await page().keyboard.press("Shift+J");
+  await page().waitForFunction(() => nbSel.ids.size === 2);
+};
+
+test("a changed command-mode key is only that command's: the default it now matches does nothing else", { skip }, async () => {
+  // A as Insert a cell below, from a settings file: A adds below, and Insert a cell above (still A by default) doesn't run.
+  await commandModeWith({ nb_insert_below: "a" });
+  await page().keyboard.press("a");
+  await page().waitForFunction(() => state.notebook.cells.length === 4);
+  assert.deepStrictEqual(await sources(), ["a = 1", "", "b = 2", "c = 3"], "the cell went below, not above");
+  await save({ editor_key_overrides: null });
+});
+
+test("a changed two-key command needs its second key within 600 ms, and deletes several selected cells at once", { skip }, async () => {
+  await commandModeWith({ nb_delete: "q q" });
+  await page().keyboard.press("q");
+  await page().waitForTimeout(700);
+  await page().keyboard.press("q");
+  await page().waitForTimeout(100);
+  assert.strictEqual((await sources()).length, 3, "Q, a pause, then Q deletes nothing");
+  await page().waitForTimeout(700);
+  await twoSelected();
+  await page().keyboard.press("q");
+  await page().keyboard.press("q");
+  await page().waitForFunction(() => state.notebook.cells.length === 1);
+  assert.deepStrictEqual(await sources(), ["c = 3"], "one Q Q deletes both selected cells");
+  await save({ editor_key_overrides: null });
+});
+
+test("with Copy moved off C, Ctrl+C still copies the selected cells", { skip }, async () => {
+  await commandModeWith({ nb_copy: "w" });
+  await twoSelected();
+  await page().evaluate(() => { cellClipboard = null; });
+  await page().keyboard.press("Control+c");
+  assert.deepStrictEqual(await page().evaluate(() => [cellClipboard].flat().filter(Boolean).map((c) => c.source)), ["a = 1", "b = 2"]);
+  await save({ editor_key_overrides: null });
+});
+
+test("the first key of a changed two-key command waits, even where it is another command's default", { skip }, async () => {
+  // A Q as Delete, from a settings file: A is Insert a cell above's default, but here it only starts A Q.
+  await commandModeWith({ nb_delete: "a q" });
+  const prevented = () => page().evaluate(() => {
+    const e = new KeyboardEvent("keydown", { key: "a", code: "KeyA", bubbles: true, cancelable: true });
+    document.activeElement.dispatchEvent(e);
+    return e.defaultPrevented;
+  });
+  assert.strictEqual(await prevented(), true, "the app takes A while it waits for Q");
+  assert.strictEqual((await sources()).length, 3, "A added no cell");
+  await page().keyboard.press("q");
+  await page().waitForFunction(() => state.notebook.cells.length === 2);
+  await save({ editor_key_overrides: null });
+});
+
+test("Change keys refuses Delete for a command-mode command, takes Enter for Edit, and keeps a first key past a blur", { skip }, async () => {
+  await commandModeWith(null);
+  const dialog = await openKeys();
+  await dialog.getByPlaceholder("Find a command").fill("insert a cell below");
+  await dialog.getByRole("button", { name: "Change the key for Insert a cell below" }).click();
+  await page().keyboard.press("Delete");
+  await dialog.getByText("Delete deletes the selected cells, so it can't be used here.").waitFor();
+  await page().keyboard.press("Escape");
+
+  await dialog.getByPlaceholder("Find a command").fill("edit the selected cell");
+  await dialog.getByRole("button", { name: "Change the key for Edit the selected cell" }).click();
+  await page().keyboard.press("Enter");  // its own key: taken (it stays the default), not refused as reserved
+  await dialog.locator(".editor-key-capture").waitFor({ state: "detached", timeout: 5000 });
+  assert.doesNotMatch(await dialog.innerText(), /can't be used here/);
+  assert.strictEqual(await page().evaluate(() => state.settings.editor_key_overrides.value?.nb_edit), undefined);
+
+  // A first key, then focus moves away: the first key is still taken on its own when the wait ends.
+  await dialog.getByPlaceholder("Find a command").fill("delete the cell");
+  await dialog.getByRole("button", { name: "Change the key for Delete the cell or the selected cells" }).click();
+  await page().keyboard.press("q");
+  await page().evaluate(() => document.activeElement.blur());
+  await page().waitForFunction(() => state.settings.editor_key_overrides.value?.nb_delete === "q", null, { timeout: 5000 });
+  await dialog.getByRole("button", { name: "Reset all" }).click();
+  await page().waitForFunction(() => !Object.keys(state.settings.editor_key_overrides.value || {}).length);
+  await dialog.getByRole("button", { name: "Done" }).click();
+});

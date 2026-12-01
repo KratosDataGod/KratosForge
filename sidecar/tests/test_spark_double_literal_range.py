@@ -51,3 +51,42 @@ def test_a_double_literal_inside_its_range_and_other_numbers_answer_as_before(sp
 def test_text_and_names_that_look_like_a_huge_number_are_left_alone(spark):
     row = spark.sql("SELECT '1e400' AS s, `1e400` FROM VALUES (7) t(`1e400`)").collect()[0]
     assert (row.s, row["1e400"]) == ("1e400", 7)
+
+
+@pytest.mark.parametrize("digits", [100_000])
+def test_a_long_number_with_no_exponent_is_checked_in_linear_time(digits):
+    from fabric_desktop import sql
+    from sqlglot import exp
+    statement = exp.select(exp.Literal.number("1" * digits))
+    started = time.monotonic()
+    sql._no_out_of_range_doubles(statement)
+    assert time.monotonic() - started < 1
+
+
+@pytest.mark.parametrize("exponent, refused", [
+    ("+" + "9" * 30, True), ("9" * 5000, True), ("-" + "9" * 5000, False), ("-" + "9" * 30, False),
+    ("0" * 5000 + "400", True), ("-" + "0" * 5000 + "400", False),
+])
+def test_a_long_exponent_is_refused_when_positive_and_inside_the_range_when_negative(exponent, refused):
+    from fabric_desktop import sql
+    from sqlglot import exp
+    statement = exp.select(exp.Literal.number(f"1e{exponent}"))
+    if refused:
+        with pytest.raises(ValueError, match="INVALID_NUMERIC_LITERAL_RANGE"):
+            sql._no_out_of_range_doubles(statement)
+    else:
+        sql._no_out_of_range_doubles(statement)
+
+
+@pytest.mark.parametrize("text, negative", [("1" * 50_000 + "e400", False), ("1" * 50_000 + "e400", True),
+                                            ("1e" + "9" * 5000, False)])
+def test_the_message_shows_at_most_the_start_of_a_long_literal(text, negative):
+    from fabric_desktop import sql
+    from sqlglot import exp
+    number = exp.Literal.number(text)
+    statement = exp.select(exp.Neg(this=number) if negative else number)
+    with pytest.raises(ValueError) as caught:
+        sql._no_out_of_range_doubles(statement)
+    message = str(caught.value)
+    assert len(message) <= 300
+    assert f"Numeric literal {'-' if negative else ''}{text[:40]}… is outside" in message

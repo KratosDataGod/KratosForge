@@ -477,6 +477,19 @@ def pytest_make_parametrize_id(config, val, argname):
     return f"{start}...{len(val)}chars-{hashlib.sha256(raw).hexdigest()[:10]}"
 
 
+# A strict xfail pins a known bug or gap, and the PR that fixes it removes the marker. Its reason names the
+# story or issue that will fix it, or the one that records why it stays (WR-123, PB-045, EA-016 or #1234),
+# so a pinned bug is never orphaned.
+STORY_REF = re.compile(r"\b(?:WR|PB|EA)-\d+\b|#\d+\b")
+
+
+def unnamed_strict_xfail(mark, strict_default: bool) -> bool:
+    """True for an xfail mark that is strict but whose reason names no story or issue."""
+    if mark.name != "xfail" or not mark.kwargs.get("strict", strict_default):
+        return False
+    return not STORY_REF.search(str(mark.kwargs.get("reason", "")))
+
+
 def pytest_collection_modifyitems(session, config, items):
     long = [item.nodeid for item in items
             if hasattr(item, "callspec") and len(item.callspec.id) > TEST_ID_LIMIT]
@@ -484,6 +497,14 @@ def pytest_collection_modifyitems(session, config, items):
         shown = "\n".join(f"  {nodeid[:300]}" for nodeid in long[:20])
         raise pytest.UsageError(f"{len(long)} test id(s) are over {TEST_ID_LIMIT} characters; give the "
                                 f"parametrize call short ids= (tests/conftest.py TEST_ID_LIMIT):\n{shown}")
+    strict = bool(config.getini("xfail_strict"))
+    unnamed = [item.nodeid for item in items
+               if any(unnamed_strict_xfail(mark, strict) for mark in item.iter_markers("xfail"))]
+    if unnamed:
+        shown = "\n".join(f"  {nodeid[:300]}" for nodeid in unnamed)
+        raise pytest.UsageError(f"{len(unnamed)} strict xfail(s) name no story or issue; put the WR-, PB- or "
+                                f"EA- id, or the #issue, that will fix it in the reason (tests/conftest.py "
+                                f"STORY_REF):\n{shown}")
 
 
 @pytest.fixture
@@ -519,3 +540,27 @@ def sleep_jump(monkeypatch):
         offset[0] += seconds
     yield jump
     active[0] = False
+
+
+_SETTRACE, _SETPROFILE = sys.settrace, sys.setprofile
+
+
+@pytest.fixture(autouse=True)
+def _tracer_and_profiler_kept(monkeypatch):
+    """A test that calls sys.settrace or sys.setprofile puts back what was there. Turning it off instead
+    takes coverage's tracer off this worker, and every later test on it goes unmeasured. The tracer is put
+    back after every test, since Python also drops it when deep recursion runs out of stack (the SQL depth
+    fuzz does that); only a test that changed it itself and left it changed fails."""
+    before = sys.gettrace(), sys.getprofile()
+    called: list[str] = []
+    monkeypatch.setattr(sys, "settrace", lambda f: called.append("settrace") or _SETTRACE(f))
+    monkeypatch.setattr(sys, "setprofile", lambda f: called.append("setprofile") or _SETPROFILE(f))
+    yield
+    after = sys.gettrace(), sys.getprofile()
+    if after != before:
+        _SETTRACE(before[0])
+        _SETPROFILE(before[1])
+        if called:
+            pytest.fail(f"this test called sys.{' and sys.'.join(sorted(set(called)))} and left sys.gettrace(), "
+                        f"sys.getprofile() as {after!r}, not {before!r}: save them first and put them back",
+                        pytrace=False)

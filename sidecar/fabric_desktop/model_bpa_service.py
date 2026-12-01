@@ -152,6 +152,32 @@ class ModelBpaMixin:
         return self._optimize_share_analysis(  # type: ignore[attr-defined]
             rows, "this model's best practices check", approve=approve, confirm=confirm)
 
+    def model_bpa_share_preview(self, env: str = "test", layer: str | None = None,
+                                name: str | None = None) -> dict[str, Any]:
+        """What sharing the model's last check would add (findings, recommendations, items, workspaces),
+        the engine's own sentence saying so (``text``), the ``confirm`` that shares exactly those rows,
+        the lakehouse and this PC's access to it, the check's ``request_id``, and how many of the findings
+        are ``errors`` and ``warnings``.
+        Writes nothing: it is model_bpa_share's ask, returned instead of raised, for the Share dialog.
+        A check with no Error or Warning findings has nothing to share, and no ``confirm``."""
+        from . import model_bpa_share
+
+        status = self.model_bpa_status(env, layer, name)
+        rows = model_bpa_share.analysis_rows(status)
+        active = self.optimize_registry.active() or {}  # type: ignore[attr-defined]
+        where = {"lakehouse": active.get("lakehouse_name") or "", "connected": bool(self.central_lakehouse()),  # type: ignore[attr-defined]
+                 "access": active.get("access") or "", "request_id": str((status.get("last") or {}).get("request_id") or ""),
+                 "errors": sum(f["severity"] == "high" for f in rows["findings"]),
+                 "warnings": sum(f["severity"] == "medium" for f in rows["findings"])}
+        try:
+            out = self._optimize_share_analysis(rows, "this model's best practices check")  # type: ignore[attr-defined]
+        except PermissionError as ask:
+            would = getattr(ask, "would", None)
+            if would is None:
+                raise
+            return dict(would) | where | {"text": str(getattr(ask, "what", "") or ask)}
+        return out | where | {"text": ""}
+
     def model_bpa_risk(self, env: str = "test", layer: str | None = None, name: str | None = None,
                        refresh: bool = False) -> dict[str, Any]:
         """The risk check for checking this model in Fabric: capacity, policy and earlier checks. Read only."""

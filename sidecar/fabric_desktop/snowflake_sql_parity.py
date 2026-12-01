@@ -1158,6 +1158,33 @@ CASES: tuple[Case, ...] = (
        page="regexp_substr_all"),
     _c("REGEXP_EXTRACT_ALL", "Regular expressions", "SELECT regexp_extract_all('a1_a2a3_a4A5a6', 'a[[:digit:]]')",
        ["a1", "a2", "a3", "a4", "a6"], page="regexp_substr_all"),
+    # WR-328: TIMESTAMP_LTZ and the clock in a session whose zone is set, as Snowflake's TIMEZONE parameter sets it.
+    # The clock's value can't be compared, so these check what each page documents about it: its zone, or that
+    # it is a synonym of CURRENT_TIMESTAMP. data-types-datetime gives '2024-01-02 16:00:00 +00:00' in an
+    # America/Los_Angeles session as hour 8.
+    _c("TO_TIMESTAMP_LTZ", "Date and time", "ALTER SESSION SET TIMEZONE = 'America/Los_Angeles'; "
+       "SELECT hour(to_timestamp_ltz('2024-01-02 16:00:00 +00:00'))", 8, page="to_timestamp"),
+    _c("TO_TIMESTAMP_LTZ (no offset)", "Date and time", "ALTER SESSION SET TIMEZONE = 'America/Los_Angeles'; "
+       "SELECT hour(to_timestamp_ltz('2024-01-01 16:00:00'))", 16, page="to_timestamp"),
+    _c("TO_TIMESTAMP_LTZ (to TIME)", "Date and time", "ALTER SESSION SET TIMEZONE = 'Asia/Tokyo'; "
+       "SELECT to_timestamp_ltz('2024-01-02 16:00:00 +00:00')::TIME", dt.time(1, 0), page="to_timestamp"),
+    _c("TRY_TO_TIMESTAMP_LTZ", "Conversion", "ALTER SESSION SET TIMEZONE = 'America/Los_Angeles'; "
+       "SELECT hour(try_to_timestamp_ltz('2024-01-02 16:00:00 +00:00'))", 8, page="try_to_timestamp"),
+    _c("TRY_TO_TIMESTAMP_LTZ (not a timestamp)", "Conversion", "SELECT try_to_timestamp_ltz('Invalid')", None,
+       page="try_to_timestamp"),
+    _c("CURRENT_TIMESTAMP", "Context", "ALTER SESSION SET TIMEZONE = 'Asia/Tokyo'; "
+       "SELECT date_part(timezone_hour, current_timestamp())", 9),
+    _c("CURRENT_TIMESTAMP (to TIME)", "Context", "SELECT current_time() = current_timestamp()::TIME", True,
+       page="current_timestamp"),
+    _c("GETDATE", "Context", "ALTER SESSION SET TIMEZONE = 'Asia/Tokyo'; "
+       "SELECT getdate() = current_timestamp() AND date_part(timezone_hour, getdate()) = 9", True),
+    _c("LOCALTIMESTAMP", "Context", "ALTER SESSION SET TIMEZONE = 'Asia/Tokyo'; "
+       "SELECT localtimestamp() = current_timestamp() AND date_part(timezone_hour, localtimestamp()) = 9", True),
+    _c("SYSTIMESTAMP", "Context", "ALTER SESSION SET TIMEZONE = 'Asia/Tokyo'; "
+       "SELECT systimestamp() = current_timestamp() AND date_part(timezone_hour, systimestamp()) = 9", True),
+    # SYSDATE is the time in UTC, as a TIMESTAMP_NTZ, whatever the session's zone
+    _c("SYSDATE", "Context", "ALTER SESSION SET TIMEZONE = 'Asia/Tokyo'; "
+       "SELECT sysdate() = convert_timezone('UTC', current_timestamp())::TIMESTAMP_NTZ", True),
     _c("TIMESTAMP_LTZ_FROM_PARTS", "Date and time", "ALTER SESSION SET TIMEZONE='America/New_York'; "
        "SELECT date_part(epoch_second, timestamp_ltz_from_parts(2013, 4, 5, 12, 00, 00))", 1365177600,
        page="timestamp_from_parts"),

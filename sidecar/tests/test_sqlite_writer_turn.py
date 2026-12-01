@@ -140,3 +140,53 @@ def test_every_change_to_the_integrations_store_takes_its_turn(tmp_path):
 def _tx_write(store: IntegrationStore) -> None:
     with store._tx() as db:
         db.execute("select 1")
+
+
+def test_callers_that_give_up_on_a_holder_that_never_lets_go_dont_pile_up(tmp_path):
+    """A hung process holding the lock costs this process one waiting thread and handle, however many
+    callers give up on it; the next caller after it lets go gets the lock at once."""
+    path = _file(tmp_path)
+    outside = open(str(path) + ".lock", "a+b")  # another handle: excluded like another process
+    assert sqlitefile._lock_file(outside, wait=False)
+    before = sum(t.name == "sqlite-writer-turn" for t in threading.enumerate())
+    try:
+        for _ in range(20):
+            with pytest.raises(sqlite3.OperationalError, match="database is locked"):
+                with sqlitefile.writer_lock(path, timeout=0.02):
+                    pass
+        assert sum(t.name == "sqlite-writer-turn" for t in threading.enumerate()) - before == 1
+        assert len(sqlitefile._lines) == 1
+    finally:
+        sqlitefile._unlock_file(outside)
+        outside.close()
+    with sqlitefile.writer_lock(path, timeout=5):
+        pass
+    deadline = time.monotonic() + 5
+    while sqlitefile._lines and time.monotonic() < deadline:  # the waiting thread ends once no one is in line
+        time.sleep(0.01)
+    assert not sqlitefile._lines
+
+
+def test_many_threads_all_get_their_turn_in_one_process(tmp_path):
+    path = _file(tmp_path)
+    errors: list[BaseException] = []
+
+    def write(i: int) -> None:
+        try:
+            for _ in range(5):
+                _change(path, f"w{i}", 10, turns=True)
+        except BaseException as exc:  # noqa: BLE001 - checked below
+            errors.append(exc)
+
+    threads = [threading.Thread(target=write, args=(i,)) for i in range(8)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(30)
+    assert not errors
+    db = _db(path, 5)
+    try:
+        assert db.execute("select count(*) from t").fetchone()[0] == 40
+    finally:
+        db.close()
+    assert not sqlitefile._lines or all(not line.turns for line in sqlitefile._lines.values())

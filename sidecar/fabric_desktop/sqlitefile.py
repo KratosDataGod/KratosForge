@@ -30,6 +30,7 @@ import os
 import sqlite3
 import sys
 import threading
+from collections import deque
 from contextlib import contextmanager
 from pathlib import Path
 from typing import IO, Callable, Iterator
@@ -112,6 +113,60 @@ def _unlock_file(f: IO[bytes]) -> None:
         fcntl.flock(f.fileno(), fcntl.LOCK_UN)
 
 
+class _Turn:
+    """One caller waiting in line for a lock file: told when the lock is theirs, or why it can't be."""
+
+    def __init__(self) -> None:
+        self.ready = threading.Event()
+        self.done = threading.Event()
+        self.given = False
+        self.failed: BaseException | None = None
+
+
+class _Line:
+    """The callers in this process waiting for one lock file, and the one thread that waits in the OS
+    for them. A caller that gives up only leaves the line, so a holder that never lets go (a hung
+    process) costs one thread and one handle here, however many callers give up meanwhile."""
+
+    def __init__(self, key: str, f: IO[bytes]) -> None:
+        self.key, self.f = key, f
+        self.turns: deque[_Turn] = deque()
+
+    def run(self) -> None:
+        while True:
+            try:
+                _lock_file(self.f, wait=True)
+            except BaseException as exc:  # noqa: BLE001 - handed to every caller in line, who raise it
+                with _lines_lock:
+                    for turn in self.turns:
+                        turn.failed = exc
+                        turn.ready.set()
+                    self.turns.clear()
+                    self._end()
+                return
+            with _lines_lock:
+                if not self.turns:  # all who were waiting gave up
+                    _unlock_file(self.f)
+                    self._end()
+                    return
+                turn = self.turns.popleft()
+                turn.given = True
+                turn.ready.set()
+            turn.done.wait()  # the caller has had its turn and let the OS lock go
+            with _lines_lock:
+                if not self.turns:
+                    self._end()
+                    return
+
+    def _end(self) -> None:  # under _lines_lock
+        del _lines[self.key]
+        self.f.close()
+
+
+_lines: dict[str, _Line] = {}
+_lines_lock = threading.Lock()
+
+
 @contextmanager
 def writer_lock(path: Path, timeout: float = 30) -> Iterator[None]:
     """The store's writers, in every process and thread, change ``path`` one at a time, in turn, through
@@ -122,49 +177,61 @@ def writer_lock(path: Path, timeout: float = 30) -> Iterator[None]:
     waiting runs out its whole timeout ("database is locked"): another process's writes, and other
     threads', were starved. The OS wakes the next waiter when the lock is let go instead. The wait is
     bounded as SQLite's was: after ``timeout`` seconds it is the same OperationalError, "database is
-    locked". A process that ends lets its lock go."""
-    f = open(Path(str(path) + ".lock"), "a+b")  # closed below, or by the waiting thread
-    try:
-        held = _lock_file(f, wait=False)
-    except BaseException:
-        f.close()
-        raise
-    if not held:
-        # The OS's own wait can't be given a time limit, so a thread waits in it and hands the lock
-        # over; if the caller has given up by then, the thread lets it go at once.
-        handover = threading.Lock()
-        got, gave_up = threading.Event(), [False]
-        failed: list[BaseException] = []
+    locked". A process that ends lets its lock go.
 
-        def wait_in_os() -> None:
+    The OS's own wait can't be given a time limit, so in each process one thread (``_Line``) waits in
+    it for every caller in line there, in the order they came, and the callers wait on it with theirs."""
+    lock_path = Path(str(path) + ".lock")
+    key = os.path.abspath(lock_path)
+    with _lines_lock:
+        line = _lines.get(key)
+        if line is None:
+            f = open(lock_path, "a+b")
             try:
-                _lock_file(f, wait=True)
-            except BaseException as exc:  # noqa: BLE001 - handed to the caller, who raises it
-                failed.append(exc)
-            with handover:
-                if gave_up[0]:
-                    if not failed:
-                        _unlock_file(f)
-                    f.close()
-                    return
-                got.set()
-
-        threading.Thread(target=wait_in_os, name="sqlite-writer-turn", daemon=True).start()
-        got.wait(timeout)
-        with handover:
-            if not got.is_set():
-                gave_up[0] = True
-                raise sqlite3.OperationalError("database is locked")
-        if failed:
-            f.close()
-            raise failed[0]
+                held = _lock_file(f, wait=False)
+            except BaseException:
+                f.close()
+                raise
+            if not held:
+                line = _lines[key] = _Line(key, f)
+                threading.Thread(target=line.run, name="sqlite-writer-turn", daemon=True).start()
+        if line is not None:  # someone has it: get in line behind those already waiting here
+            turn = _Turn()
+            line.turns.append(turn)
+    if line is None:
+        try:
+            yield
+        finally:
+            try:
+                _unlock_file(f)
+            finally:
+                f.close()
+        return
+    try:
+        turn.ready.wait(timeout)
+    except BaseException:  # interrupted while in line: leave it, or let go a turn just given
+        with _lines_lock:
+            if turn in line.turns:
+                line.turns.remove(turn)
+        if turn.given:
+            try:
+                _unlock_file(line.f)
+            finally:
+                turn.done.set()
+        raise
+    with _lines_lock:
+        if not turn.given and turn.failed is None:  # out of time: leave the line
+            line.turns.remove(turn)
+            turn.failed = sqlite3.OperationalError("database is locked")
+    if turn.failed is not None:
+        raise turn.failed
     try:
         yield
     finally:
         try:
-            _unlock_file(f)
+            _unlock_file(line.f)
         finally:
-            f.close()
+            turn.done.set()
 
 
 def busy_message(exc: BaseException) -> str | None:

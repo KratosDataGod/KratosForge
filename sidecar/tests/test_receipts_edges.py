@@ -95,3 +95,9 @@ def test_a_body_that_contains_itself_is_refused_rather_than_walked_forever():
     body["a"].append(body)
     with pytest.raises(ReceiptError, match="contains itself"):
         receipts.canonical(body)
+
+
+def test_a_body_that_holds_the_same_value_twice_side_by_side_is_written_whole():
+    shared = {"k": [1]}
+    assert receipts.canonical({"a": shared, "b": shared, "c": [shared, shared]}) == receipts.canonical(
+        {"a": {"k": [1]}, "b": {"k": [1]}, "c": [{"k": [1]}, {"k": [1]}]})

@@ -290,3 +290,12 @@ def test_walk_reads_values_nested_thousands_deep():
     loop.append(loop)
     with pytest.raises(ValueError, match="contains itself"):
         redact.walk(loop)
+
+
+def test_the_same_value_twice_side_by_side_is_copied_not_taken_for_one_that_contains_itself():
+    """Replies reuse one dict or list in several places; only a value inside itself is refused."""
+    from fabric_desktop.redact import rebuild
+    shared = {"k": [1]}
+    value = {"a": shared, "b": shared, "c": [shared, shared], "d": 2}
+    out = rebuild(value, lambda v: v)
+    assert out == value and list(out) == ["a", "b", "c", "d"] and out["a"] is not shared

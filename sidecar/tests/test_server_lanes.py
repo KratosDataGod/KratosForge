@@ -307,3 +307,9 @@ def test_a_reply_that_contains_itself_is_refused_rather_than_walked_forever():
     reply["result"]["self"] = reply
     with pytest.raises(ValueError, match="Circular"):
         server._reply_text(reply)
+
+
+def test_a_reply_that_holds_the_same_value_twice_side_by_side_is_sent_whole():
+    shared = {"k": [1]}
+    text = server._reply_text({"id": 1, "result": {"a": shared, "b": shared, "c": [shared, shared], "n": float("nan")}})
+    assert json.loads(text)["result"] == {"a": shared, "b": shared, "c": [shared, shared], "n": None}

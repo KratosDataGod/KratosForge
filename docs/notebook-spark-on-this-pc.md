@@ -13,7 +13,7 @@ In a notebook on this PC, `spark` is DuckDB's PySpark-compatible API wired to th
 
 ## Memory and spilling
 
-When the session starts, its DuckDB connection gets a memory limit from the memory this PC has free: half of the smaller of 80% of the PC's memory and three quarters of what is free. A query bigger than that spills to a folder in this PC's temp folder (`kratosforge-local\spark-<process>-<n>`, or `KratosForge\Temp` in your profile when the temp folder is in OneDrive), never to the notebook's folder. DuckDB removes the folder when the session closes; one a killed notebook left is removed when the next session starts. `toPandas()`, `collect()` and pandas UDFs hold their whole result in memory and don't spill.
+When the session starts, its DuckDB connection gets a memory limit from the memory this PC has free. It's half of the smaller of 80% of the PC's memory and three quarters of what is free. A query bigger than that spills to a folder in this PC's temp folder (`kratosforge-local\spark-<process>-<n>`, or `KratosForge\Temp` in your profile when the temp folder is in OneDrive), never to the notebook's folder. DuckDB removes the folder when the session closes; one a killed notebook left is removed when the next session starts. `toPandas()`, `collect()` and pandas UDFs hold their whole result in memory and don't spill.
 
 ## `spark.sparkContext`
 

@@ -195,9 +195,14 @@ test("when the matrix can't be read, the tab says so with a next step, offers Tr
     assert.match(await broken.page.locator('.page.settings [role="tab"][aria-selected="true"]').textContent(), /^General/);
     await broken.page.locator('.page.settings [role="tab"]', { hasText: "Platform parity" }).click();
     await box.locator('[role="alert"]').waitFor();
+    // A failed Try again keeps the keyboard on the new Try again button.
+    await box.locator("button", { hasText: "Try again" }).press("Enter");
+    await broken.page.waitForFunction(() => document.activeElement?.textContent === "Try again" && document.activeElement.closest(".parity-tab"));
     fail = false;
-    await box.locator("button", { hasText: "Try again" }).click();
+    await box.locator("button", { hasText: "Try again" }).press("Enter");
     await broken.page.locator(".parity-matrix").waitFor({ timeout: 15000 });
+    // The pressed button is gone, so focus moves to the tab's first control, the first platform.
+    await broken.page.waitForFunction(() => document.activeElement?.closest(".parity-tab") && document.activeElement.getAttribute("aria-pressed") === "true");
   } finally {
     await broken.close();
   }

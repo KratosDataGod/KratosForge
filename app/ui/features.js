@@ -140,6 +140,7 @@ const PREVIEW_FEATURES = {
   kfEnvironment: "KratosForge Environment",
   platformParity: "Platform parity",
   ucVolumes: "Unity Catalog volumes on this PC",
+  ucCatalog: "Unity Catalog in Workspaces",
 };
 
 function previewShown() {

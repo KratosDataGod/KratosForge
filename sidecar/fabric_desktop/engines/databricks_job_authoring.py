@@ -543,7 +543,13 @@ _HINTS = {
 
 class JobAuthoring:
     """Job writes on one workspace. ``client`` (databricks_sql.Client) reads; ``sender`` writes. Both
-    must be for the same workspace host."""
+    must be for the same workspace host.
+
+    The single-use record of confirms (``_spent``) lives on this instance. An RPC that wires this up
+    must keep one instance per workspace for the life of the process (or move the spent set to module
+    scope); building a new one per call would let one confirm be used again within its 120 seconds.
+    It must also build the RemoteAuthorization only from the app's own confirm flow, never from fields
+    the caller sends, and keep create and run out of audit.READ_ONLY."""
 
     def __init__(self, client: Client, sender: Sender, now: Callable[[], dt.datetime] | None = None):
         if client.host != sender.host:

@@ -40,6 +40,9 @@ PLATFORM_PART = ".platform"
 FORMATS = ("pipeline_content", "item_definition", "git_folder")
 MAX_BYTES = 20 * 1024 * 1024
 MAX_DEPTH = 40  # containers inside containers; Fabric's own limits are far lower
+# Levels of JSON objects and arrays: forty containers take about 200, and every pass over a definition
+# (the expression scan, checks, evaluation) recurses once per level, so text nested deeper is refused.
+MAX_NESTING = 500
 
 # Where control activities keep the activities they contain. A Switch keeps one list per case.
 CHILD_LISTS = ("ifTrueActivities", "ifFalseActivities", "activities", "defaultActivities")
@@ -239,7 +242,7 @@ def _parse(text: str, what: str, duplicates: list[str]) -> Any:
     if len(text.encode("utf-8", "surrogatepass")) > MAX_BYTES:
         raise DefinitionError(f"{what} is larger than {MAX_BYTES // (1024 * 1024)} MB.", "too_large")
     try:
-        return json.loads(text, object_pairs_hook=_object_pairs(duplicates))
+        data = json.loads(text, object_pairs_hook=_object_pairs(duplicates))
     except json.JSONDecodeError as exc:
         raise DefinitionError(f"{what} isn't valid JSON: {exc.msg} at line {exc.lineno}, column {exc.colno}.",
                               "invalid_json", hint="Check for a missing comma, quote or bracket near that place.") from None
@@ -248,6 +251,24 @@ def _parse(text: str, what: str, duplicates: list[str]) -> Any:
     except ValueError:  # a number past Python's 4300-digit limit
         raise DefinitionError(f"{what} can't be read because it holds a number too long to be a value. "
                               "Shorten or remove that number, then import it again.", "invalid_json") from None
+    if _nested_past(data, MAX_NESTING):
+        raise DefinitionError(f"{what} is nested more than {MAX_NESTING} levels deep.", "too_deep",
+                              hint="A pipeline definition is far shallower; check the file is the pipeline's own.")
+    return data
+
+
+def _nested_past(value: Any, limit: int) -> bool:
+    """Whether ``value`` has objects or arrays more than ``limit`` levels deep (read with a stack, not recursion)."""
+    stack = [(value, 1)]
+    while stack:
+        value, level = stack.pop()
+        children = value.values() if isinstance(value, dict) else value if isinstance(value, list) else None
+        if children is None:
+            continue
+        if level > limit:
+            return True
+        stack.extend((child, level + 1) for child in children)
+    return False
 
 
 def _platform(text: str) -> Any:

@@ -80,7 +80,7 @@ METHODS = {"engine_catalog", "engine_connections", "engine_prepare", "engine_sel
            "databricks_sync_pairs", "databricks_sync_pair_save", "databricks_sync_pair_remove", "databricks_sync_compare",
            "databricks_sync_push", "databricks_sync_pull",
            "databricks_bundle_targets", "databricks_bundle_validate", "databricks_bundle_plan", "databricks_bundle_deploy",
-            "snowflake_check", "connection_check", "snowflake_query_credits", "snowpark_api_check",
+            "snowflake_check", "connection_check", "databricks_catalog", "databricks_catalog_item", "snowflake_query_credits", "snowpark_api_check",
            "snowflake_objects", "snowflake_object", "snowflake_history", "snowflake_credits"}
 # Answered at once even while a cell or a session start runs (server.QUICK).
 QUICK = {"engine_state", "engine_poll_cell", "engine_cancel"}
@@ -301,6 +301,44 @@ class EnginesMixin:
                     "parts": {}, "suggested": {"warehouse_id": "", "cluster_id": ""},
                     "error": redact.secrets(str(exc))}
         return redact.walk(databricks_discovery.Discovery(client, catalogs=bool(catalogs)).run())
+
+    def _catalog_browser(self, connection: str) -> Any:
+        from .engines import databricks_catalog
+        conn, _, _ = self._connection(connection)
+        if not conn.get("host"):
+            raise ValueError("That connection isn't a Databricks workspace connection.")
+        return databricks_catalog.Browser(self._discovery_client(conn))
+
+    def databricks_catalog(self, connection: str, kind: str = "catalogs", catalog: str = "", schema: str = "") -> dict[str, Any]:
+        """Workspaces > Databricks > Catalog (DBX-002): the workspace's catalogs, a catalog's schemas, or a
+        schema's tables (views included) or volumes, from the Unity Catalog API with your sign-in. Every
+        request is a GET: nothing starts and nothing bills DBUs. ``connection`` is a key from engine_connections."""
+        from .engines import databricks_auth, databricks_catalog
+        if kind not in ("catalogs", "schemas", "tables", "volumes"):
+            raise ValueError("kind is catalogs, schemas, tables or volumes.")
+        try:
+            browser = self._catalog_browser(connection)
+        except databricks_auth.DatabricksAuthError as exc:
+            return {"schema": databricks_catalog.SCHEMA, "where": databricks_catalog.WORKSPACE, "ok": False,
+                    "signed_in": False, "status": None, "error": redact.secrets(str(exc))}
+        out = (browser.catalogs() if kind == "catalogs" else browser.schemas(catalog) if kind == "schemas"
+               else browser.tables(catalog, schema) if kind == "tables" else browser.volumes(catalog, schema))
+        return redact.walk(out)
+
+    def databricks_catalog_item(self, connection: str, catalog: str, schema: str, name: str,
+                                volume: bool = False) -> dict[str, Any]:
+        """One table's or view's owner, location and columns, or one volume's owner, path and top-level
+        files, read with GETs only (DBX-002)."""
+        from .engines import databricks_auth, databricks_catalog
+        try:
+            browser = self._catalog_browser(connection)
+        except databricks_auth.DatabricksAuthError as exc:
+            return {"schema": databricks_catalog.SCHEMA, "where": databricks_catalog.WORKSPACE, "ok": False,
+                    "signed_in": False, "status": None, "error": redact.secrets(str(exc))}
+        if volume:
+            return redact.walk(browser.volume(catalog, schema, name))
+        parts = (databricks_catalog.check_part(p, w) for p, w in ((catalog, "catalog"), (schema, "schema"), (name, "table")))
+        return redact.walk(browser.columns(".".join(databricks_catalog.quote_part(p) for p in parts)))
 
     def snowflake_check(self, connection: str) -> dict[str, Any]:
         """Check a Snowflake connection (a ``profile:<id>:<connection>`` key) field by field: sign-in,

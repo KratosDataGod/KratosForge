@@ -1,6 +1,6 @@
 """Unity Catalog browser, engine side (Preview; tested against fakes, not a live workspace).
 
-DBX-002's first increment. There is no screen yet. Every request is a GET on the Unity Catalog API
+DBX-002. Workspaces > Databricks > Catalog (Preview) shows it. Every request is a GET on the Unity Catalog API
 the SQL engine already reads (databricks_sql.DatabricksSqlSession.catalog), so nothing here starts a
 warehouse or a cluster, changes an object, or bills DBUs:
 
@@ -9,6 +9,8 @@ warehouse or a cluster, changes an object, or bills DBUs:
     GET /api/2.1/unity-catalog/tables?catalog_name=&schema_name=        tables and views (table_type)
     GET /api/2.1/unity-catalog/tables/{full_name}                       one table's columns
     GET /api/2.1/unity-catalog/volumes?catalog_name=&schema_name=       volumes in a schema
+    GET /api/2.1/unity-catalog/volumes/{full_name}                      one volume's owner and path
+    GET /api/2.0/fs/directories/Volumes/{catalog}/{schema}/{volume}     the files at a volume's top
 
 Requests go through databricks_sql.Client.get, so they carry its sign-in, its retries
 (retrying.send_remote) and its refusal messages, which never quote a token. Client.list stops
@@ -29,6 +31,7 @@ side by side, so a listing is never mistaken for, merged with, or cached as a lo
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Any, Callable
 from urllib.parse import quote
 
@@ -43,6 +46,8 @@ CATALOGS = f"{UC}/catalogs"
 SCHEMAS = f"{UC}/schemas"
 TABLES = f"{UC}/tables"
 VOLUMES = f"{UC}/volumes"
+DIRECTORIES = "/api/2.0/fs/directories"
+FILES_CAP = 200   # entries shown at a volume's top; more is reported as cut
 LIST_CAP = 1000   # items read per list, across pages; more is reported as cut, never hidden
 # The largest page each list API documents (max_results). The page asked for is the smaller of this and the cap.
 PAGE_MAX = {CATALOGS: 1000, SCHEMAS: 1000, TABLES: 50, VOLUMES: 10_000}
@@ -316,6 +321,45 @@ class Browser:
             table_type = _text(t.get("table_type"))
             value = self._row(full.dotted, name=full.name, catalog=full.catalog, schema=full.schema,
                               kind=table_kind(table_type), table_type=table_type, sql=full.sql,
-                              columns=sorted(rows, key=lambda r: r["position"]))
+                              format=_text(t.get("data_source_format")), owner=_text(t.get("owner")),
+                              location=_text(t.get("storage_location"), 2000), updated_at=_when(t.get("updated_at")),
+                              comment=_text(t.get("comment")), columns=sorted(rows, key=lambda r: r["position"]))
             return value, False
         return self._read(f"the columns of {_text(name)}", read)
+
+    def volume(self, catalog: str, schema: str, name: str) -> dict[str, Any]:
+        """One volume's type, owner and path, and the files and folders at its top (up to FILES_CAP),
+        from the Volumes API and the Files API's directory listing. Both are GETs: nothing is copied."""
+        def read() -> tuple[dict[str, Any], bool]:
+            cat, sch, vol = (check_part(p, w) for p, w in ((catalog, "catalog"), (schema, "schema"), (name, "volume")))
+            parts = [quote(p, safe="") for p in (cat, sch, vol)]
+            v = _object(self.client.get(f"{VOLUMES}/{'.'.join(parts)}"), "the volume")
+            listing = _object(self.client.get(f"{DIRECTORIES}/Volumes/{'/'.join(parts)}",
+                                              {"page_size": str(FILES_CAP)}), "the volume's files")
+            found = listing.get("contents") or []
+            if not isinstance(found, list):
+                raise OddReply("the volume's files aren't a list")
+            files = []
+            for f in (_object(x, "a file") for x in found[:FILES_CAP]):
+                size = f.get("file_size")
+                files.append({"name": _text(f.get("name") or str(f.get("path") or "").rsplit("/", 1)[-1], NAME_MAX),
+                              "folder": f.get("is_directory") is True,
+                              "size": size if isinstance(size, int) and not isinstance(size, bool) and size >= 0 else None,
+                              "modified": _when(f.get("last_modified"))})
+            files.sort(key=lambda f: (not f["folder"], f["name"]))
+            cut = len(found) > FILES_CAP or bool(listing.get("next_page_token"))
+            value = self._named(v | {"name": v.get("name") or vol}, cat, sch, "volume", volume_type=_text(v.get("volume_type")),
+                                owner=_text(v.get("owner")), location=_text(v.get("storage_location"), 2000),
+                                path=f"/Volumes/{cat}/{sch}/{vol}", files=files)
+            return value, cut
+        return self._read(f"the volume {_text(catalog)}.{_text(schema)}.{_text(name)}", read)
+
+
+def _when(value: Any) -> str:
+    """Epoch milliseconds (as the Unity Catalog and Files APIs give a time) as an ISO time in UTC, or ""."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
+        return ""
+    try:
+        return datetime.fromtimestamp(value / 1000, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    except (OverflowError, OSError, ValueError):
+        return ""

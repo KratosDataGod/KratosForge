@@ -550,8 +550,10 @@ def sleep_jump(monkeypatch):
 # check until it is torn down, and its own teardown must put it back.
 _STATE_IGNORED_ENV = {"PYTEST_CURRENT_TEST"}
 # Modules that set process-wide variables when first imported (Polars its allocator's, onelake delta-rs's
-# upload limits), imported here so that a test that happens to import one first isn't counted as changing them.
+# upload limits, notebook matplotlib's MPLBACKEND), imported here so that a test that happens to import one
+# first isn't counted as changing them.
 import polars  # noqa: E402, F401
+import fabric_desktop.notebook  # noqa: E402, F401
 import fabric_desktop.onelake  # noqa: E402, F401
 
 

@@ -119,7 +119,7 @@ def test_the_cap_stops_paging_and_says_the_list_was_cut():
     result = run(ws, cap=3)
     part = result["parts"]["clusters"]
     assert [c["id"] for c in part["value"]] == ["c-0", "c-1", "c-2"] and part["truncated"]
-    assert "first 3" in part["note"]
+    assert "up to 3 of them" in part["note"]
     assert len([1 for _, p, _ in ws.calls if p == comp.CLUSTERS]) == 2, "no page is read past the cap"
     assert not result["parts"]["warehouses"]["truncated"] and len(result["parts"]["warehouses"]["value"]) == 3
 
@@ -319,3 +319,11 @@ def test_job_clusters_do_not_count_toward_the_cap():
     found = [cluster(i, cluster_source="JOB") for i in range(5)] + [cluster(i) for i in range(5, 8)]
     part = run(FakeWorkspace(found, [], per_page=2), cap=3)["parts"]["clusters"]
     assert [c["id"] for c in part["value"]] == ["c-5", "c-6", "c-7"] and not part["truncated"]
+
+
+def test_a_list_of_mostly_job_clusters_stops_after_the_page_limit_and_says_it_was_cut(monkeypatch):
+    monkeypatch.setattr(comp, "MAX_LIST_PAGES", 3)
+    ws = FakeWorkspace([cluster(i, cluster_source="JOB") for i in range(20)] + [cluster(99)], [], per_page=2)
+    part = run(ws)["parts"]["clusters"]
+    assert part["value"] == [] and part["truncated"] and "at most 3 pages" in part["note"]
+    assert len([1 for _, p, _ in ws.calls if p == comp.CLUSTERS]) == 3

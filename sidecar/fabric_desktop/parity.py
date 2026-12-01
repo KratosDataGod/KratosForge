@@ -221,7 +221,12 @@ AREAS: tuple[Area, ...] = (
                   note="No Unity Catalog on this PC: a notebook's tables are the attached lakehouse's. catalog.schema.table, "
                        "USE CATALOG, USE SCHEMA and backticked names read or write the table they name there, or are "
                        "refused by name (another catalog or schema); none resolves to another table. spark.catalog's calls answer "
-                       "about the lakehouse and temp views, or are refused by name.")),
+                       "about the lakehouse and temp views, or are refused by name."),
+       cloud_api=Cell("partial", ("test_databricks_catalog.py",),
+                      note="Catalogs, schemas, tables and views (told apart by table_type), volumes and a table's "
+                           "columns are listed read-only from the Unity Catalog API (Preview, engine only, no screen "
+                           "yet), a page at a time up to a cap, and a cut list says so. A workspace name is never "
+                           "taken for this PC's. Against fakes, no live run yet.")),
     _skinned("databricks", "jobs", "Jobs and Lakeflow pipelines",
        workflow=Cell("partial", ("test_skins.py", "test_databricks_runs_service.py"),
                      note="The skin names Monitor \"Jobs and pipelines\" and puts it where Databricks does; "
@@ -309,7 +314,7 @@ PLANS: dict[tuple[str, str], Plan] = {
     ("databricks", "connect"): _p("A", "P0", "cloud", "DBX-001", "PAR-003", owner="Databricks and Snowflake parity"),
     ("databricks", "sql"): _p("B", "P0", "hybrid", "DBX-001", "PAR-002", owner="Databricks and Snowflake parity"),
     ("databricks", "notebooks"): _p("C", "P1", "hybrid", "DBX-001", owner="Databricks and Snowflake parity"),
-    ("databricks", "unity"): _p("D", "P1", "simulated", "DBX-002", owner="Platform parity"),
+    ("databricks", "unity"): _p("D", "P1", "hybrid", "DBX-002", owner="Platform parity"),
     ("databricks", "jobs"): _p("E", "P1", "cloud", "DBX-003", "DBX-004", owner="Platform parity"),
     ("databricks", "compute"): _p("C", "P2", "none", "DBX-005", owner="Platform parity"),
     ("databricks", "bundles"): _p("F", "P1", "cloud", "DBX-001", owner="Databricks and Snowflake parity"),

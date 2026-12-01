@@ -357,18 +357,17 @@ test("Take the warehouse's version says when it was skipped or the file holds an
   world.write = () => ({ changed: [{ kind: "view", name: "dbo.vw_Sales", path: "dbo/Views/vw_Sales.sql", replaced: "no" }] });
   await cmp.getByRole("button", { name: "Take the warehouse's version" }).click();
   await replace.getByRole("button", { name: "Replace" }).click();
-  await toastSays(/^dbo\/Views\/vw_Sales\.sql already holds another script, so dbo\.vw_Sales wasn't written\. Open the file to see what's there\.$/);
+  await cmp.locator(".wh-cmp-actions [role=alert]").getByText(/^dbo\/Views\/vw_Sales\.sql already holds another script, so dbo\.vw_Sales wasn't written\. Open the file to see what's there\.$/).waitFor();
   assert.deepStrictEqual(calls("wh_project_write"), [{ repo: REPO, folder: MINE.folder, replace: true,
     objects: [{ kind: "view", schema: "dbo", name: "vw_Sales", text: VIEW_W }] }]);
 
   await cmp.getByRole("button", { name: /dbo\.syn_Old/ }).click();
   world.write = () => ({ skipped: [{ kind: "synonym", name: "dbo.syn_Old", why: "It isn't a table, view, procedure, function or schema with a name." }] });
   await cmp.getByRole("button", { name: "Take the warehouse's version" }).click();
-  await toastSays(/^Could not write dbo\.syn_Old: It isn't a table, view, procedure, function or schema with a name\.$/);
+  await cmp.locator(".wh-cmp-actions [role=alert]").getByText(/^dbo\.syn_Old wasn't written\. It isn't a table, view, procedure, function or schema with a name\.$/).waitFor();
   world.write = () => ({});
-  await page().evaluate(() => toastClose());  // the error toast stays until closed
   await cmp.getByRole("button", { name: "Take the warehouse's version" }).click();
-  await toastSays(/^Could not write dbo\.syn_Old: it was skipped$/);
+  await cmp.locator(".wh-cmp-actions [role=alert]").getByText(/^dbo\.syn_Old wasn't written\. It was skipped\.$/).waitFor();
   assert.deepStrictEqual(app.errors, []);
 });
 

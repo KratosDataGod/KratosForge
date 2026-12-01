@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import copy
 import datetime as dt
+import json
 
 import pytest
 import requests
@@ -426,3 +427,34 @@ def test_a_job_with_no_schedule_says_it_runs_only_when_started():
 def test_trigger_and_continuous_are_checked_strictly(change, words):
     out = ja.validate_job(_bad(**change))
     assert out["ok"] is False and any(words in p for p in out["problems"]), out["problems"]
+
+
+def _with_repo(repo):
+    spec = copy.deepcopy(GOOD)
+    spec["tasks"][4]["libraries"] = [{"pypi": {"package": "pyyaml", "repo": repo}}]
+    return spec
+
+
+def test_a_pypi_repo_must_be_an_https_address():
+    assert ja.problems(_with_repo("https://pypi.contoso.com/simple")) == []
+    for repo in ("http://pypi.contoso.com/simple", "file:///etc", "", 7, {"a": "b"}, "https://x\n", "x" * 2001):
+        found = ja.problems(_with_repo(repo))
+        assert any("pypi repo" in p for p in found), repo
+
+
+def test_a_deeply_nested_pypi_repo_is_refused_without_a_crash():
+    deep: dict = {}
+    for _ in range(100_000):
+        deep = {"x": deep}
+    spec = _with_repo(deep)
+    assert any("pypi repo" in p for p in ja.problems(spec))
+    plan = ja.plan_create(spec)
+    assert not plan["ok"] and not plan["sent"]
+
+
+def test_a_spec_over_the_size_cap_is_refused_and_one_under_it_is_not(monkeypatch):
+    monkeypatch.setattr(ja, "MAX_BODY", len(json.dumps(GOOD)))
+    assert ja.problems(GOOD) == []
+    spec = copy.deepcopy(GOOD)
+    spec["name"] += "x"
+    assert any("larger than" in p for p in ja.problems(spec))

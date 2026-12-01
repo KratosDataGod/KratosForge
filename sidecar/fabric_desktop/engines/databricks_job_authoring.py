@@ -42,6 +42,7 @@ own one-line message and a next step are shown.
 
 from __future__ import annotations
 
+import json
 import copy
 import datetime as dt
 import re
@@ -72,6 +73,7 @@ MAX_TAGS = 25                 # Jobs API: at most 25 tags on a job
 MAX_CONCURRENT = 1000         # Jobs API: max_concurrent_runs can't exceed 1000
 MAX_ENVIRONMENTS = 10         # Jobs API: environments holds at most 10
 MAX_NAME = 4096
+MAX_BODY = 4_000_000          # bytes of JSON; far above any real job spec
 
 _KEY = re.compile(r"^[\w\-]{1,100}$", re.ASCII)       # task_key, job_cluster_key, environment_key
 _JOB_ID = re.compile(r"^[0-9]{1,19}$")
@@ -229,6 +231,8 @@ def _libraries(value: Any, where: str, out: list[str]) -> None:
         if "pypi" in lib and (p := _obj(lib["pypi"], f"{here} pypi", out)) is not None:
             _unknown(f"{here} pypi", p, ("package", "repo"), out)
             _text(p.get("package"), f"{here} pypi package", out, 200)
+            if "repo" in p and not _text(p["repo"], f"{here} pypi repo", out, 2000).startswith("https://"):
+                out.append(f"{here} pypi repo must be an https:// address of a package index. Fix the address.")
 
 
 def _task(task: dict[str, Any], i: int, clusters: set[str], environments: set[str], out: list[str]) -> str:
@@ -466,6 +470,9 @@ def problems(spec: Any) -> list[str]:
         _strings(spec["tags"], "tags", out)
         if isinstance(spec["tags"], dict) and len(spec["tags"]) > MAX_TAGS:
             out.append(f"A job takes at most {MAX_TAGS} tags. Remove some.")
+    if not out and len(json.dumps(spec)) > MAX_BODY:
+        out.append(f"The job spec is larger than {MAX_BODY // 1_000_000} MB. Make it smaller, "
+                   "for example with fewer or shorter parameters.")
     return out
 
 

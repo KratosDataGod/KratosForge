@@ -18,6 +18,8 @@ before(async () => {
   app = await openApp({ viewport: { width: 1280, height: 1000 }, engine: ["app_settings", "parity_matrix"], mocks: { readiness_check: () => [] } });
   await page().waitForFunction(() => typeof go === "function" && typeof renderParityTab === "function" && !!document.querySelector(".rail-item"));
   app.errors.length = 0;
+  app.matrix = await page().evaluate(() => rpc("parity_matrix"));
+  app.errors.length = 0;
 });
 after(async () => { if (app) await app.close(); });
 
@@ -114,6 +116,91 @@ test("the tab has no serious axe findings", { skip: skip || (!axeSource && "axe-
   await openTab();
   await cellAt("Sign-in and connections", "Cloud API integration").click();
   assert.deepStrictEqual(await axeFindings(page(), "#view .parity-tab"), []);
+});
+
+test("by keyboard: Tab reaches a cell, Enter and Space open and close its evidence, and the toggles work", { skip }, async () => {
+  await openTab();
+  await card().locator("button.seg", { hasText: "Microsoft Fabric" }).focus();
+  const label = () => page().evaluate(() => document.activeElement?.getAttribute("aria-label") || "");
+  for (let i = 0; i < 12 && !/^Sign-in and connections, /.test(await label()); i++) await page().keyboard.press("Tab");
+  assert.match(await label(), /^Sign-in and connections, Visual familiarity: /, "Tab reaches the first cell");
+  await page().keyboard.press("Enter");
+  await page().locator(".parity-evidence").waitFor();
+  assert.match(await page().locator(".parity-evidence h2").textContent(), /^Sign-in and connections · Visual familiarity$/);
+  assert.strictEqual(await cellAt("Sign-in and connections", "Visual familiarity").getAttribute("aria-pressed"), "true");
+  assert.match(await label(), /^Sign-in and connections, Visual familiarity: /, "the focus stays on the cell after it opens");
+  await page().keyboard.press("Space");
+  assert.strictEqual(await page().locator(".parity-evidence").count(), 0);
+  assert.strictEqual(await cellAt("Sign-in and connections", "Visual familiarity").getAttribute("aria-pressed"), "false");
+  // The Levels/Plan toggle and the platform picker, by keyboard.
+  await card().locator("button.seg", { hasText: "Plan" }).focus();
+  await page().keyboard.press("Enter");
+  await page().locator(".parity-plan").waitFor();
+  assert.strictEqual(await card().locator("button.seg", { hasText: "Plan" }).getAttribute("aria-pressed"), "true");
+  assert.strictEqual(await page().evaluate(() => document.activeElement?.textContent), "Plan");
+  await page().keyboard.press("Shift+Tab");
+  await page().keyboard.press("Space");
+  await page().locator(".parity-matrix").waitFor();
+  assert.strictEqual(await card().locator("button.seg", { hasText: "Levels" }).getAttribute("aria-pressed"), "true");
+  await card().locator("button.seg", { hasText: "Microsoft Fabric" }).focus();
+  await page().keyboard.press("Tab");
+  await page().keyboard.press("Enter");
+  assert.match(await card().textContent(), /How close KratosForge comes to Azure Databricks/);
+  assert.strictEqual(await card().locator("button.seg", { hasText: "Azure Databricks" }).getAttribute("aria-pressed"), "true");
+  assert.strictEqual(await page().evaluate(() => document.activeElement?.textContent), "Azure Databricks");
+});
+
+// A window 960 px wide, and 200% (a 1440 x 940 window at twice the size is 720 x 470 of page): the page
+// never scrolls sideways, the six-column matrix scrolls inside its own box, and the evidence fits.
+for (const [name, size] of [["960 px", { width: 960, height: 800 }], ["200%", { width: 720, height: 470 }]]) {
+  test(`at ${name}, the matrix scrolls in its own box and the evidence panel fits the window`, { skip }, async () => {
+    await page().setViewportSize(size);
+    try {
+      await openTab();
+      await cellAt("Notebooks and Spark", "Verified runtime equivalence").scrollIntoViewIfNeeded();
+      await cellAt("Notebooks and Spark", "Verified runtime equivalence").click();
+      await page().locator(".parity-evidence").waitFor();
+      const m = await page().evaluate(() => {
+        const view = document.querySelector("#view");
+        const wrap = document.querySelector(".parity-tab .table-wrap");
+        const ev = document.querySelector(".parity-evidence").getBoundingClientRect();
+        const box = view.getBoundingClientRect();
+        return { page: view.scrollWidth - view.clientWidth, doc: document.documentElement.scrollWidth - window.innerWidth,
+          wrapScrolls: getComputedStyle(wrap).overflowX, evLeft: ev.left, evRight: ev.right, viewLeft: box.left, viewRight: box.right };
+      });
+      assert.ok(m.page <= 1 && m.doc <= 1, `the page scrolls sideways: ${JSON.stringify(m)}`);
+      assert.match(m.wrapScrolls, /auto|scroll/);
+      assert.ok(m.evLeft >= m.viewLeft - 1 && m.evRight <= m.viewRight + 1, `the evidence panel is cut off: ${JSON.stringify(m)}`);
+      assert.match(await page().locator(".parity-evidence").textContent(), /10 Spark SQL queries/);
+    } finally {
+      await page().setViewportSize({ width: 1280, height: 1000 });
+    }
+  });
+}
+
+test("when the matrix can't be read, the tab says so with a next step, offers Try again, and Settings still works", { skip }, async () => {
+  let fail = true;
+  const broken = await openApp({ viewport: { width: 1280, height: 1000 }, engine: ["app_settings"],
+    mocks: { readiness_check: () => [], parity_matrix: () => { if (fail) throw new Error("the engine stopped"); return app.matrix; } } });
+  try {
+    await broken.page.waitForFunction(() => typeof go === "function" && typeof renderParityTab === "function" && !!document.querySelector(".rail-item"));
+    await broken.page.evaluate(() => { state.settingsTab = "parity"; go("settings"); });
+    const box = broken.page.locator(".parity-tab");
+    await box.locator('[role="alert"]').waitFor({ timeout: 15000 });
+    assert.strictEqual(await box.locator('[role="alert"]').textContent(),
+      "Couldn't read the parity matrix. Reopen Settings, or restart KratosForge if it keeps failing.");
+    assert.doesNotMatch(await box.textContent(), /Reading parity\.py/);
+    // The other tabs still open.
+    await broken.page.locator('.page.settings [role="tab"]', { hasText: "General" }).click();
+    assert.match(await broken.page.locator('.page.settings [role="tab"][aria-selected="true"]').textContent(), /^General/);
+    await broken.page.locator('.page.settings [role="tab"]', { hasText: "Platform parity" }).click();
+    await box.locator('[role="alert"]').waitFor();
+    fail = false;
+    await box.locator("button", { hasText: "Try again" }).click();
+    await broken.page.locator(".parity-matrix").waitFor({ timeout: 15000 });
+  } finally {
+    await broken.close();
+  }
 });
 
 test("only parity_matrix and settings were read; no platform call", { skip }, async () => {

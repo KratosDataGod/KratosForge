@@ -650,10 +650,19 @@ def _typeof_argument(node: exp.Expression) -> bool:
     return isinstance(parent, exp.Typeof)
 
 
+def _offset_in_range(offset: str) -> bool:
+    """An offset of at most 14 hours and 59 minutes ('+05:30', '-1200'), as a real UTC offset is."""
+    digits = offset[1:].replace(":", "")
+    return int(digits[:2]) <= 14 and int(digits[2:]) <= 59
+
+
 def _offset_unspaced(value: exp.Expression) -> None:
-    """Text with an offset after a space ('2024-01-02 16:00:00 +00:00') written as DuckDB reads it, with no space."""
+    """Text with an offset after a space ('2024-01-02 16:00:00 +00:00') written as DuckDB reads it, with no space.
+    An offset out of range ('+99:99') is left as written, so it stops (or gives NULL in a TRY_) as before: without
+    the space DuckDB would read it as a shift of days."""
     for literal in value.find_all(exp.Literal):
-        if literal.is_string and _SPACED_OFFSET_TEXT.search(literal.name):
+        found = _SPACED_OFFSET_TEXT.search(literal.name) if literal.is_string else None
+        if found and _offset_in_range(found.group(1)):
             literal.set("this", _SPACED_OFFSET_TEXT.sub(r"\1", literal.name))
 
 

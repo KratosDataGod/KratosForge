@@ -61,10 +61,23 @@ FABRIC_STATES = {"NotStarted": "queued", "InProgress": "running", "Completed": "
                  "Cancelled": "cancelled", "Deduped": "cancelled"}
 
 
+# A path's folders, up to its last separator on the line: a drive (C:\\ or C:/, or drive-relative D:dir\\),
+# a UNC share (\\\\host),
+# a file:// URL or an absolute POSIX path. Greedy on purpose: folder names with spaces ("Acme Payroll")
+# go too, and text between two paths on one line goes with them rather than risk a folder name.
+_PATH = re.compile(r"""(?:file:/{2,3}|[A-Za-z]:[\\/]|(?<![A-Za-z0-9])[A-Za-z]:(?=[^\s"'<>|:\\/]+[\\/])|\\\\|(?<![\w.])/(?=[^\s/]+/))[^"'<>|\r\n]*[\\/]""")
+
+
+def _no_paths(text: str) -> str:
+    """``text`` with every path cut to its file name (security design section 6)."""
+    return _PATH.sub("", text)
+
+
 def _text(value: Any, limit: int) -> str:
-    """Text for the phone: printable, credential-shaped parts removed, cut to ``limit``."""
+    """Text for the phone: printable, credential-shaped parts removed, paths cut to their file
+    name, cut to ``limit``."""
     text = value if isinstance(value, str) else ""
-    return user_paths(redact_secrets("".join(c for c in text if c.isprintable())))[:limit]
+    return _no_paths(user_paths(redact_secrets("".join(c for c in text if c.isprintable()))))[:limit]
 
 
 def _when(value: Any) -> float | None:

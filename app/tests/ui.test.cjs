@@ -7248,3 +7248,19 @@ test("an empty line next to deleted lines keeps its breakpoint", () => {
     assert.deepStrictEqual(ctx.toasts, []);
   }
 });
+
+// MC-006: the pairing QR code (qr.js) matches python-qrcode's matrix for the same text and mask, for
+// versions 1, 5, 8 and 12 (single and two-group blocks, version information); with its own mask choice
+// it still fits the text.
+test("qr.js draws the same QR matrix as python-qrcode", () => {
+  const ctx = { TextEncoder };
+  vm.createContext(ctx);
+  vm.runInContext(`${fs.readFileSync(path.join(ui, "qr.js"), "utf8")}; this.qrMatrix = qrMatrix;`, ctx);
+  const golden = JSON.parse(fs.readFileSync(path.join(__dirname, "qr-golden.json"), "utf8"));
+  for (const g of golden) {
+    const rows = ctx.qrMatrix(g.text, g.mask).map((r) => r.map((v) => (v ? "1" : "0")).join(""));
+    assert.strictEqual(rows.join("\n"), g.rows.join("\n"), `version ${g.version}: ${g.text.slice(0, 20)}`);
+    assert.strictEqual(ctx.qrMatrix(g.text).length, g.version * 4 + 17);
+  }
+  assert.throws(() => ctx.qrMatrix("x".repeat(700)), /Too much text/);
+});

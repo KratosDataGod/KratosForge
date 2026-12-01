@@ -6430,6 +6430,7 @@ test("every feature the docs call Preview has a Preview id, or the docs say why 
     sqlHistory: ["Result history and pinned results"], sqlFiles: [".sql files on this PC"],
     semanticView: ["Semantic View files", "Publish the view in Fabric"], ossie: ["Ossie file to TMDL"],
     kfEnvironment: ["KratosForge Environment"], deltaPerTable: ["Each table's own choice"], ucVolumes: ["Unity Catalog volumes on this PC"],
+    platformParity: ["Platform parity in Settings"],
   };
   // A "(Preview)" heading with no id, and the words in its own page that say why.
   const NO_ID = {

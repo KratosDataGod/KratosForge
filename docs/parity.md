@@ -122,6 +122,19 @@ Notes:
 Areas marked · are the parity backlog: each gets assessed against the platform's current
 documentation before it is built, and a new status lands with its tests.
 
+## Platform parity in Settings (Preview)
+
+**Settings > Platform parity** shows the tables on this page in the app, one platform at a time:
+**Microsoft Fabric**, **Azure Databricks** or **Snowflake**. They come from `parity.py` in the build
+you run, so the app and this page always agree, and reading them calls no platform.
+
+- **Levels** shows each area's five levels as plain pills: · (not assessed yet), Missing, Partial,
+  Built and Verified. Select a cell to see its evidence under the table: the note, the test files
+  that back it, and the recorded live run, if there is one. Verified appears only with a recorded
+  live run. Select the cell again to close it.
+- **Plan** shows each area's family, priority, where its work runs today (**Runs**), the backlog
+  items that move it next and the workstream that owns it. A plan never raises a status.
+
 ## What's next, and who owns it
 
 The three-platform parity program ([assessment](product/platform-parity-assessment.md),

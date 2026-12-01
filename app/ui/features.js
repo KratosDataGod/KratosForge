@@ -138,6 +138,7 @@ const PREVIEW_FEATURES = {
   appStudio: "App Studio",
   embedStudio: "Embed Studio (Power BI)",
   kfEnvironment: "KratosForge Environment",
+  platformParity: "Platform parity",
   ucVolumes: "Unity Catalog volumes on this PC",
 };
 

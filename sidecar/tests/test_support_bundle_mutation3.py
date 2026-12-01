@@ -22,6 +22,7 @@ def test_about_json_is_indented_by_two(tmp_path, pc):  # noqa: F811
 
 def test_a_failed_write_whose_file_is_already_gone_raises_its_own_error(tmp_path, pc, monkeypatch):  # noqa: F811
     def broken(handle, *args, **kwargs):
+        handle.close()  # Windows can't delete a file that is still open
         Path(handle.name).unlink()
         raise OSError("disk full")
 

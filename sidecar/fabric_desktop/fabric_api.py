@@ -11,7 +11,7 @@ from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
 import requests
 from urllib3.util import parse_url
 
-from . import b64, http_session, redact
+from . import b64, claims, http_session, redact
 from .onelake import error_code
 from .paging import Pages, PagingError
 from .retrying import SAFE_METHODS, PollTimedOut, poll_until, send_with_retry
@@ -344,7 +344,8 @@ def _check_fabric_runs_allowed(what: str) -> None:
     from . import app_settings
     if not app_settings.value("allow_fabric_runs"):
         raise FabricError(f"Your organization doesn't allow {what} from KratosForge, so it wasn't "
-                          "started. Run it on this PC instead, or ask your IT team.", POLICY_BLOCKED)
+                          f"started. Run it on this PC instead, or ask IT to change allow_fabric_runs in "
+                          f"{app_settings.policy_source('allow_fabric_runs')}.", POLICY_BLOCKED)
 
 
 _COOLDOWN_SECONDS = re.compile(r"wait (\d{1,4}) second", re.IGNORECASE)
@@ -395,8 +396,9 @@ class FabricClient:
             raise _unsure(method, url, exc) from exc
         if resp.status_code == 401:
             # Fabric refused the token before reading the request, so even a write is safe to send
-            # again: once, and only with a token that is actually new.
-            fresh = self._refresh()
+            # again: once, and only with a token that is actually new (asked for with Fabric's claims
+            # challenge, when it sent one: claims.py).
+            fresh = claims.renew(self._refresh, resp)
             if fresh != token:
                 close = getattr(resp, "close", None)
                 if callable(close):

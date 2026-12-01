@@ -213,7 +213,7 @@ class Compute:
                                                      "Try again, or check the list in the Databricks UI."}
             else:
                 parts[name] = {"ok": True, "value": value, "truncated": cut,
-                               "note": (f"Not all are shown: KratosForge reads up to {self.cap:,} of them, from at most "
+                               "note": (f"Not all are shown. KratosForge reads up to {self.cap:,} of them, from at most "
                                         f"{MAX_LIST_PAGES} pages. Narrow the list in Databricks to see the rest.") if cut else ""}
         return {"schema": SCHEMA, "host": self.client.host, "signed_in": not signed_out, "cap": self.cap,
                 "parts": parts, "started": False}

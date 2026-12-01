@@ -64,3 +64,39 @@ def test_only_the_most_alike_pairs_are_listed_and_the_rest_are_counted(monkeypat
     assert len(near) == 2  # 3 pairs found
     assert near[-1]["evidence"][-1]["kind"] == "more_pairs" and near[-1]["evidence"][-1]["detail"]["left"] == 1
     assert near[-1]["evidence"][-1]["text"] == "1 more near-identical pair wasn't listed, because only the 2 most alike are."
+
+
+def _copies(n: int) -> list[tuple]:
+    """n copies of one 9-cell template, each with one cell of its own."""
+    return [(f"c{i:02d}", "Notebook", f"c{i:02d}", _nb(BASE[:9] + [f"print({i})"]), None) for i in range(n)]
+
+
+def test_fifty_template_copies_are_still_pairs():
+    near = _near(_run(_copies(50)))  # each template cell is in 50 notebooks: not common
+    assert len(near) == analyzers.NEAR_MAX and all(len(o["artifacts"]) == 2 for o in near)
+    more = [e for o in near for e in o["evidence"] if e["kind"] == "more_pairs"]
+    assert [e["detail"]["left"] for e in more] == [1225 - analyzers.NEAR_MAX]  # 50 * 49 / 2 pairs
+
+
+def test_past_fifty_template_copies_are_one_group_not_silence():
+    near = _near(_run(_copies(51)))  # each template cell is in 51 notebooks: common, so pairs can't find them
+    assert len(near) == 1
+    o = near[0]
+    assert o["title"] == "51 notebooks are mostly the same code" and len(o["artifacts"]) == 51
+    assert o["current"] == "51 notebooks share the same 9 code cells, and the rest differ."
+    ev = o["evidence"][0]
+    assert ev["kind"] == "near_identical_code" and ev["text"] == (
+        "9 code cells are the same in all 51 notebooks once comments, spacing and docstrings are set aside. "
+        "51 of them also have cells of their own.")
+    assert ev["detail"]["only"][0] == [10]
+    assert o["affects"] == [] and o["impact"]["basis"] == "maintenance" and o["confidence"] == "medium"
+
+
+def test_identical_template_copies_are_left_to_the_duplicate_rule():
+    same = [(f"c{i:02d}", "Notebook", f"c{i:02d}", _nb(BASE[:9]), None) for i in range(51)]
+    assert _near(_run(same)) == []
+
+
+def test_a_group_has_the_same_id_whatever_order_it_is_read_in():
+    copies = _copies(51)
+    assert _near(_run(copies))[0]["id"] == _near(_run(list(reversed(copies))))[0]["id"]

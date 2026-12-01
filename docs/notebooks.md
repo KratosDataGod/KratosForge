@@ -333,6 +333,7 @@ A bundle also lists what it can't promise: cells that hadn't run, ran in a diffe
 - Hide a cell's code or output from its toolbar or the **View** tab.
 - **Scroll output** in a code cell's **...** menu keeps that cell's output to a fixed height and scrolls it (click the output or Tab to it, then use the arrow keys, Page Up or Page Down). It's saved as the cell's `scrolled` metadata, as JupyterLab saves it, so the cell opens the same way there.
 - **Command mode** (press **Esc**): **A** and **B** add a cell above or below, **DD** deletes, **Z** undoes a delete, **M** and **Y** switch between Markdown and code, **C**, **X** and **V** copy, cut and paste cells, **O** hides output, **Shift+L** toggles line numbers, **Tab** moves on to the next cell (a cell's buttons come just before its editor in Tab order, so Tab from the cell above reaches them), and **Enter** goes back to editing.
+  To change these keys, use **Settings > Editor > Change keys...**. The rows marked *Notebooks, command mode* take a letter on its own or two keys one after the other, such as **DD**. They refuse a key another command-mode row or the app already uses, such as Up, Down, Esc, Tab or the run keys.
 
 The ribbon has four tabs:
 

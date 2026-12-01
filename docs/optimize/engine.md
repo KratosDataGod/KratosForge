@@ -37,6 +37,7 @@ opportunity cites (a Copy activity's source settings, a cell and line number).
 | OE-DUP-NB | Notebooks on the same default lakehouse with the same code once comments, docstrings, spacing, quote style and SQL keyword case are set aside (string literals keep their case), compared by Python syntax tree, cell by cell | Eliminate the copies' runs | Proven; High when run history is missing |
 | OE-DUP-NB-SUSPECT | The same code with no default lakehouse in the definitions: which data each reads isn't known | Check, then consolidate; nothing is marked to remove and no saving is claimed | Medium |
 | OE-DUP-NB-PARAM | The same code on different default lakehouses: not duplicate processing, but duplicate maintenance | Consolidate into one parameterized notebook | Proven (no capacity is claimed) |
+| OE-NEAR-NB | Two notebooks share at least 80% of their code cells (compared as above, 3 cells or more) but aren't identical. The evidence lists which cells differ. Cells found in more than 50 notebooks don't make a pair; notebooks made of at least 80% such cells (many copies of one template) are reported once as a group instead ("N notebooks are mostly the same code"). At most 200 pairs and 200 groups are listed, most alike and largest first | Compare the differing cells, then keep one or make one parameterized notebook | Medium (no capacity saving is claimed, because the code doesn't show what the difference does) |
 | OE-DUP-COPY | Copy activities in different pipelines with the same source and the same sink | Eliminate one | High; Medium when the source uses expressions |
 | OE-REPEAT-EXTRACT | Copy activities with the same source and different sinks | Consolidate: land once, share (shortcut) | Medium |
 | OE-FULL-REFRESH | Workloads that run on a schedule and rewrite whole tables: an overwrite with no replaceWhere (rule NB007), INSERT OVERWRITE without a partition, CREATE OR REPLACE TABLE ... AS SELECT, a Copy whose table action is Overwrite | Optimize in place (incremental) | Medium |
@@ -83,6 +84,11 @@ Returns `workloads`, `opportunities` (ranked: counted first, then by confidence,
 and `next_action` (the top opportunity's next step, or what to fix when nothing could be read). When
 nothing is found it says that isn't proof there is nothing.
 
+A definition left unread by the assessment's own limits carries `limit` in `coverage.not_read`: `budget`
+(the read budget ran out) or `cap` (past the first 300 notebooks and pipelines in a workspace). If every
+unread definition is a limit, `next_action` is `read_limit`: it says why, and that it isn't about access.
+Only definitions that failed to read get `fix_access`, which asks you to check your access to them.
+
 `demo=True` runs a **demonstration fixture**: a made-up workspace, runs and usage file, labelled as a
 fixture on the result and on every opportunity. It makes no Fabric call. It shows how the engine works;
 nothing in it is a finding or a saving.
@@ -123,6 +129,6 @@ off and the line says why. The demonstration fixture has no Share.
 
 ## Not done yet
 
-A background job with progress and Stop for large capacities, near-duplicate notebooks, duplicate tables and semantic models, SQL and Spark analyzers,
+A background job with progress and Stop for large capacities, duplicate tables and semantic models, SQL and Spark analyzers,
 local execution classes and the network model, the capacity planner and the savings ledger. See the
 backlog in [engine-plan.md](engine-plan.md).

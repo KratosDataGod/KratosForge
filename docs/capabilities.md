@@ -52,3 +52,16 @@ Known differences:
 - **Run a Python cell, Snowpark (this PC, simulated):** Snowpark Python, simulated by Snowflake's local testing framework, where session is a local testing session with no Snowflake account. Only some functions are implemented, and session.sql is refused.
 - **Run a PySpark cell, Python (this PC):** spark is DuckDB's PySpark-compatible API on this PC, not Apache Spark. Common DataFrame and spark.sql code runs; RDDs, UDF registration and Spark configuration don't.
 <!-- END GENERATED: capabilities -->
+
+## Can it run here?
+
+The table says which engines can do something. Whether it can run for you right now also depends on your
+connection, and `availability()` in `sidecar/fabric_desktop/availability.py` answers that from the same
+engine descriptors. Given a capability, the connection (or none) and where you asked it to run (this PC,
+Fabric, Databricks or Snowflake), it says whether it can run, on which engine, and if not, why and what to
+do next. For example, a Databricks connection with no SQL warehouse can't run Databricks SQL until you add
+the warehouse, and a Python cell has no engine in Snowflake in this version yet.
+
+When you ask for a cloud platform, the answer is never an engine on this PC. If an engine on this PC can
+stand in, it is offered separately and labelled "Simulated on this PC, not the platform's runtime", so
+running it instead is always your choice.

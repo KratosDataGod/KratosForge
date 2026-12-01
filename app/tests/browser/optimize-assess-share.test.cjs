@@ -169,3 +169,34 @@ test("with no central lakehouse, Share is off and the line beside it says where 
   status = connected;
   assert.deepStrictEqual(app.errors, []);
 });
+
+test("at the narrowest window the share line and the dialog fit without sideways scrolling", { skip }, async () => {
+  await page().setViewportSize({ width: 960, height: 600 }); // tauri.conf.json minWidth and minHeight
+  try {
+    share = () => ({ ...WOULD, shared: 0, queued: 6, error: "timed out" });
+    await real();
+    await page().waitForFunction(() => !document.querySelector(".assess-share-acts button").disabled);
+    const fits = () => page().evaluate(() => {
+      const over = (el) => el && el.scrollWidth > el.clientWidth + 1;
+      const line = document.querySelector(".assess-share-line");
+      const r = line.getBoundingClientRect();
+      return { page: document.documentElement.scrollWidth <= innerWidth, line: !over(line) && r.right <= innerWidth,
+        dialog: !over(document.querySelector(".dialog")) };
+    });
+    await shareBtn().click();
+    await page().locator(".dialog").waitFor();
+    assert.deepStrictEqual(await fits(), { page: true, line: true, dialog: true });
+    await shot("assess-share-narrow-dialog");
+    await page().locator(".dialog").getByRole("button", { name: "Share 6 findings" }).click();
+    await page().waitForSelector(".assess-share-state.wait");
+    const after = await page().evaluate(() => {
+      const line = document.querySelector(".assess-share-line");
+      return { page: document.documentElement.scrollWidth <= innerWidth, line: line.scrollWidth <= line.clientWidth + 1 };
+    });
+    assert.deepStrictEqual(after, { page: true, line: true });
+    await shot("assess-share-narrow-waiting");
+  } finally {
+    share = () => ({ ...WOULD, shared: 6, queued: 0 });
+    await page().setViewportSize({ width: 1440, height: 940 });
+  }
+});

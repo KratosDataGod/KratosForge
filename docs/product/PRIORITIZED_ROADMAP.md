@@ -256,7 +256,7 @@ are sequenced by those programs; the order here is what the master product view 
 | [PB-115](PRODUCT_BACKLOG.md#pb-115) | Run the Fabric Best Practice Analyzer live | 3 | 1 | 4 | 3 | 4 | 3 | 3 | 3.0 | 3.0 | 1.8 | none | M | Medium | PB-112 | Best Practice Analyzer |
 | [PB-116](PRODUCT_BACKLOG.md#pb-116) | Fabric Spark interactive sessions (Livy) as a Preview engine | 4 | 1 | 3 | 3 | 4 | 3 | 3 | 3.0 | 3.0 | 1.8 | none | M | Medium | none | Fabric and Databricks unified development |
 
-### P3 (28 items)
+### P3 (29 items)
 
 | Id | Item | Dev | CU | Ent | Diff | Align | Cplx | Risk | Benefit | Cost | Score | Mandatory | Effort | Confidence | Depends on | Owner |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- | --- | --- | --- |
@@ -286,6 +286,7 @@ are sequenced by those programs; the order here is what the master product view 
 | [PB-140](PRODUCT_BACKLOG.md#pb-140) | Three-platform parity: Fabric, Databricks and Snowflake | 4 | 1 | 5 | 4 | 5 | 5 | 4 | 3.8 | 4.5 | 1.14 | none | XL | Low | none | Three-platform parity |
 | [PB-139](PRODUCT_BACKLOG.md#pb-139) | Central control plane: the KratosForge Environment | 3 | 2 | 5 | 4 | 5 | 5 | 4 | 3.75 | 4.5 | 1.12 | none | XL | Low | none | Central control plane |
 | [PB-134](PRODUCT_BACKLOG.md#pb-134) | Developer classes and mastery | 3 | 1 | 3 | 4 | 3 | 5 | 3 | 2.75 | 4.0 | 1.1 | none | L | Medium | none | Build developer class and mastery system |
+| [PB-141](PRODUCT_BACKLOG.md#pb-141) | Mobile companion PoC: see and run local work from a phone | 3 | 1 | 3 | 4 | 3 | 4 | 4 | 2.75 | 4.0 | 1.1 | none | L | Low | none | Mobile companion |
 | [PB-127](PRODUCT_BACKLOG.md#pb-127) | Fabric App Studio | 3 | 2 | 3 | 5 | 4 | 5 | 4 | 3.25 | 4.5 | 0.97 | none | L | Medium | none | Fabric App Studio (AS) |
 | [PB-045](PRODUCT_BACKLOG.md#pb-045) | Shared queue for several workers | 2 | 3 | 4 | 3 | 3 | 5 | 4 | 3.0 | 4.5 | 0.9 | none | L | Low | PB-003 | Workload management |
 <!-- END GENERATED: ranking -->

@@ -55,3 +55,8 @@ def test_a_call_to_round_still_does(text, monkeypatch):
     monkeypatch.setattr(spark_decimals, "_targets", lambda statement: seen.append(statement) or [])
     spark_decimal_columns([text], [("x", "INTEGER")])
     assert seen
+
+
+def test_one_past_the_limit_is_left_as_it_is():
+    # _chain(n) holds n targets (n - 1 additions and the round): MAX_NESTED_TARGETS is the last count rewritten
+    assert spark_decimal_columns([_chain(MAX_NESTED_TARGETS + 1)], [("x", "INT")]) == [None]

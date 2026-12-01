@@ -90,3 +90,10 @@ def test_the_message_shows_at_most_the_start_of_a_long_literal(text, negative):
     message = str(caught.value)
     assert len(message) <= 300
     assert f"Numeric literal {'-' if negative else ''}{text[:40]}… is outside" in message
+
+
+def test_an_exponent_s_leading_zeros_dont_count_toward_its_length():
+    from sqlglot import exp
+
+    from fabric_desktop import sql
+    sql._no_out_of_range_doubles(exp.select(exp.Literal.number("1e" + "0" * 20 + "1")))  # 1e1, well in range

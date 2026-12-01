@@ -80,7 +80,7 @@ METHODS = {"engine_catalog", "engine_connections", "engine_prepare", "engine_sel
            "databricks_sync_pairs", "databricks_sync_pair_save", "databricks_sync_pair_remove", "databricks_sync_compare",
            "databricks_sync_push", "databricks_sync_pull",
            "databricks_bundle_targets", "databricks_bundle_validate", "databricks_bundle_plan", "databricks_bundle_deploy",
-            "snowflake_check", "snowflake_query_credits", "snowpark_api_check",
+            "snowflake_check", "connection_check", "snowflake_query_credits", "snowpark_api_check",
            "snowflake_objects", "snowflake_object", "snowflake_history", "snowflake_credits"}
 # Answered at once even while a cell or a session start runs (server.QUICK).
 QUICK = {"engine_state", "engine_poll_cell", "engine_cancel"}
@@ -436,6 +436,34 @@ class EnginesMixin:
         snowflake_credits.statement(days)   # refuses a number of days it doesn't offer
         return self._snowflake_read(connection, bool(confirmed), lambda conn, authorization, client:
                                     snowflake_credits.warehouse_credits(conn, authorization, days=days, client=client))
+
+    def connection_check(self, connection: str) -> dict[str, Any]:
+        """Settings > Connections' Check (PAR-003, Preview): one connection's check in the shared result
+        (connection_check.py). ``connection`` is ``fabric`` for this PC's own Fabric sign-in, or a key
+        from engine_profiles' connections (``profile:<id>:<connection>``). Reads only: no job starts, no
+        warehouse resumes and no sign-in window opens."""
+        from . import connection_check as cc
+        if connection == "fabric":
+            account = self._saved_account()  # type: ignore[attr-defined]
+            user = account.get("username")
+            fabric = self._quiet_fabric() if user else None  # type: ignore[attr-defined]
+            if user and fabric is None:
+                user = None  # the saved sign-in has expired: the check says to sign in again
+            return cc.check_fabric(user, account.get("realm"),
+                                   fabric.list_workspaces if fabric else list).as_dict()
+        conn, _, _ = self._connection(connection)
+        platform = conn.get("platform")
+        if platform == "snowflake":
+            return cc.check_snowflake(conn).as_dict()
+        if platform == "databricks":
+            from .engines import databricks_auth
+            try:
+                client = self._discovery_client(conn)
+            except databricks_auth.DatabricksAuthError as exc:
+                return cc.from_databricks({"host": str(conn.get("host") or ""), "signed_in": False, "parts": {},
+                                           "error": str(exc)}).as_dict()
+            return cc.check_databricks(conn, client).as_dict()
+        raise ValueError("Only Fabric, Databricks and Snowflake connections can be checked.")
 
     def _runs_reader(self, connection: str) -> Any:
         from .engines import databricks_jobs

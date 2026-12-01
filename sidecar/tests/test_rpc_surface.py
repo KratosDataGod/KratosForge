@@ -42,8 +42,8 @@ NO_UI_CALLER: dict[str, str] = {
     # CP-010: export configuration. Its buttons aren't in the approved Environment mockup yet.
     "cp_export": "CP-010 export configuration engine call; its button waits on a mockup",
     "cp_connect_file": "CP-010 export configuration engine call; its button waits on a mockup",
-    # SF-002: the Check button in Settings > Connections waits on its mockup.
-    "snowflake_check": "SF-002 engine call; the Snowflake connection's Check button waits on its mockup",
+    # SF-002: Settings > Connections checks a connection through connection_check (PAR-003).
+    "snowflake_check": "SF-002 engine call; Settings > Connections checks through connection_check (PAR-003), which calls the same check",
     # SF-007: the Snowpark API compatibility check of a cell (Preview); no screen is part of SF-007.
     "snowpark_api_check": "SF-007 engine call; the Snowpark API compatibility check has no screen yet (docs/engines.md)",
     # Best practices check (semantic-link-labs in Fabric).

@@ -8,15 +8,17 @@ to a file on the way.
 from __future__ import annotations
 
 import base64
+import functools
 import io
 import os
 import sys
 import tempfile
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
-from fabric_desktop import receipts, secret_redaction
+from fabric_desktop import kernel_proc, receipts, secret_redaction
 from fabric_desktop.kernel_proc import ProcessKernel
 from fabric_desktop.secret_redaction import REDACTED
 
@@ -68,14 +70,16 @@ def _clean(monkeypatch):
 
 
 @pytest.fixture
-def kernel(tmp_path, monkeypatch, capfd):
-    # capfd first: its capture file is made in the usual temp folder, not the one below, where on
-    # Windows it would stay open and locked while the test reads that folder's files.
+def kernel(tmp_path, monkeypatch):
     script = tmp_path / "bootstrap.py"
     script.write_text(BOOTSTRAP, encoding="utf-8")
     temp = tmp_path / "temp"
     temp.mkdir()
-    monkeypatch.setattr(tempfile, "tempdir", str(temp))  # the kernel's overflow folder
+    # The kernel's overflow folder. Only the kernel's own mkdtemp is pointed here, not tempfile.tempdir:
+    # pytest's capfd makes a new capture file at each test phase in the usual temp folder, and on
+    # Windows that file stays open and locked while the test reads this folder's files.
+    mkdtemp = functools.partial(tempfile.mkdtemp, dir=str(temp))
+    monkeypatch.setattr(kernel_proc, "tempfile", SimpleNamespace(mkdtemp=mkdtemp))
 
     def env() -> dict[str, str]:
         return dict(os.environ, PYTHONPATH=SIDECAR, PYTHONUNBUFFERED="1", TMPDIR=str(temp),

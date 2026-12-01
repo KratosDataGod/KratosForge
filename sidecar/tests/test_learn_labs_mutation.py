@@ -13,6 +13,7 @@ import duckdb
 import pytest
 
 from fabric_desktop.learn import labs
+from tests.module_time import own_time
 
 MODULE = "LM-01"
 
@@ -45,7 +46,7 @@ def test_a_run_gives_at_most_a_thousand_rows_and_at_least_one(lab):
 
 def test_a_run_reports_its_time_in_milliseconds(lab, monkeypatch):
     ticks = iter([10.0, 12.0])
-    monkeypatch.setattr(labs.time, "perf_counter", lambda: next(ticks))
+    monkeypatch.setattr(own_time(monkeypatch, labs), "perf_counter", lambda: next(ticks))
     assert labs.run(lab, MODULE, "SELECT 1")["ms"] == 2000
 
 

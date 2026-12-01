@@ -33,6 +33,7 @@ docs/sql-compatibility.md (LOC-005).
 from __future__ import annotations
 
 import logging
+import re
 from typing import Any, cast
 
 from sqlglot import exp
@@ -53,6 +54,29 @@ _ROUNDING = (exp.Round, exp.Ceil, exp.Floor)
 # sql.parse writes pmod and bround out as a CASE (its template names the function in the node's meta);
 # the CASE as a whole takes Spark's type for the function: Remainder's for pmod, RoundBase's for bround.
 _WRITTEN = ("PMOD", "BROUND")
+_ROUND_CALL = re.compile(r"\bB?ROUND\s*\(", re.I)  # round( or bround(, not a column named "around"
+
+
+# Each rewritten operation nests its operands a few brackets deeper (a whole-number + is written out as
+# Java's wrap-around), and sqlglot writes SQL by recursion, so about 35 rewrites inside one another can't be
+# written at all (sql_dialects.TOO_DEEP), after work that grows with the square of the chain. Past this many,
+# the rewrite isn't tried: the statement keeps DuckDB's types, and that is logged.
+MAX_NESTED_TARGETS = 30
+
+
+def _too_nested(targets: list[Any]) -> bool:
+    """Whether more than MAX_NESTED_TARGETS of ``targets`` sit inside one another anywhere."""
+    ids = {id(t) for t in targets}
+    for node in targets:
+        depth, parent = 1, node.parent
+        while parent is not None:
+            depth += id(parent) in ids
+            if depth > MAX_NESTED_TARGETS:
+                log.info("Spark decimal types not applied: more than %d operations inside one another",
+                         MAX_NESTED_TARGETS)
+                return True
+            parent = parent.parent
+    return False
 
 
 def _targets(statement: exp.Expr) -> list[Any]:
@@ -251,7 +275,7 @@ def spark_decimal_types(statement: exp.Expr, conn: Any, ansi: bool = False) -> e
     bound to the connection's views already. A statement whose types can't be worked out is returned
     as it was."""
     targets = _targets(statement)
-    if not targets:
+    if not targets or _too_nested(targets):
         return statement
     try:
         schema = _schema(conn)
@@ -287,7 +311,7 @@ def spark_decimal_columns(expressions: list[str], columns: list[tuple[str, str]]
     types can't be worked out are None too, and keep DuckDB's types (logged)."""
     unchanged: list[tuple[str, str | None] | None] = [None] * len(expressions)
     # round and bround of a double (_double_round), which may be a literal or a cast in a frame with no double
-    rounds = any("ROUND" in e.upper() for e in expressions)
+    rounds = any(_ROUND_CALL.search(e) for e in expressions)
     if not expressions or not (rounds or any(t.upper().startswith("DECIMAL") for _, t in columns)):
         return unchanged  # Spark's rules only change an expression with a decimal operand, or a double's round
     from sqlglot import parse_one
@@ -299,7 +323,7 @@ def spark_decimal_columns(expressions: list[str], columns: list[tuple[str, str]]
             return unchanged
         before = [duckdb_sql(p) for p in statement.expressions]
         targets = _targets(statement)
-        if not targets:
+        if not targets or _too_nested(targets):
             return unchanged
         frame: dict[str, str] = {}
         for name, kind in columns:

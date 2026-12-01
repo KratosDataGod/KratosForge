@@ -249,6 +249,28 @@ test("Report a problem takes out secrets, emails, user names and ids (same cases
   }
 });
 
+test("Report a problem reads long dotted or dashed text once, not once per word (as the engine's rules do)", () => {
+  // Eight rules restarted from every word of a long run, so 50,000 characters took over ten seconds.
+  // Read once, eight times the text takes about eight times as long; restarted, about sixty-four.
+  const src = fs.readFileSync(path.join(ui, "settings.js"), "utf8");
+  const ctx = {};
+  vm.runInNewContext(`${src.match(/function redactReport\([\s\S]*?\n}\n/)[0]}; this.redactReport = redactReport;`, ctx);
+  const quickest = (text) => {
+    let best = Infinity;
+    for (let i = 0; i < 5; i++) {
+      const started = process.hrtime.bigint();
+      ctx.redactReport(text);
+      best = Math.min(best, Number(process.hrtime.bigint() - started));
+    }
+    return best;
+  };
+  for (const unit of ["a.", "a-", "-a", "a", "aB", "x_token-", "sk-", "a.onmicrosoft."]) {
+    const small = quickest(unit.repeat(Math.ceil(2000 / unit.length)));
+    const large = quickest(unit.repeat(Math.ceil(16000 / unit.length)));
+    assert.ok(large / Math.max(small, 200000) < 30, `${unit}: ${small} ns, then ${large} ns for 8x the text`);
+  }
+});
+
 test("Save support bundle sits after Report a problem and lists every file, missing logs included (PB-062)", () => {
   const src = fs.readFileSync(path.join(ui, "settings.js"), "utf8");
   const help = src.slice(src.indexOf('h("h2", {}, "Help and about")'));
@@ -1563,7 +1585,7 @@ test("Optimize is a rail page in Fabric's old slot, and the rail stays within it
   assert.ok(!rails.includes("Fabric"), "Fabric is a Workspaces tab, not a rail page");
   assert.ok(rails.length <= 8, rails.join(", "));
   const app = fs.readFileSync(path.join(ui, "app.js"), "utf8");
-  assert.match(app, /also: \["workspace", "lakehouse", "query", "fabric", "databricks_sync", "databricks_volumes", "snowflake_objects", "powerbi", "embedstudio"\]/);  // Databricks (sync, volumes), Snowflake and Power BI are Workspaces tabs too
+  assert.match(app, /also: \["workspace", "lakehouse", "query", "fabric", "databricks_sync", "databricks_volumes", "databricks_catalog", "snowflake_objects", "powerbi", "embedstudio"\]/);  // Databricks (sync, volumes, catalog), Snowflake and Power BI are Workspaces tabs too
   assert.match(app, /label: "Fabric portal"/);  // still found with Ctrl+K
   const opt = fs.readFileSync(path.join(ui, "optimize.js"), "utf8");
   assert.match(opt, /id: "optimize", preview: true/);
@@ -6425,11 +6447,11 @@ test("every feature the docs call Preview has a Preview id, or the docs say why 
       "Snowflake objects and query history", "Snowflake warehouse credits", "Snowpark API compatibility check",
       "Snowpark on this PC", "One answer from every connection check", "Snowflake tasks, streams and dynamic tables",
       "Snowflake in Workspaces, Monitor and Optimize > Cost", "Snowflake stages, file formats and COPY INTO",
-      "Unity Catalog browser"],
+      "Unity Catalog browser", "Unity Catalog in Workspaces"],
     embedStudio: ["Embed Studio"], sqlStatements: ["Several statements in one run"], sqlParams: ["Query parameters"], sqlCompare: ["Compare data"],
     sqlHistory: ["Result history and pinned results"], sqlFiles: [".sql files on this PC"],
     semanticView: ["Semantic View files", "Publish the view in Fabric"], ossie: ["Ossie file to TMDL"],
-    kfEnvironment: ["KratosForge Environment"], deltaPerTable: ["Each table's own choice"], ucVolumes: ["Unity Catalog volumes on this PC"],
+    kfEnvironment: ["KratosForge Environment"], deltaPerTable: ["Each table's own choice"], ucVolumes: ["Unity Catalog volumes on this PC"], ucCatalog: ["Unity Catalog in Workspaces"],
     platformParity: ["Platform parity in Settings"],
   };
   // A "(Preview)" heading with no id, and the words in its own page that say why.

@@ -15,6 +15,7 @@ import requests
 
 from fabric_desktop import leases
 from fabric_desktop.leases import Leases, LocalBackend, OneLakeBackend, Stored
+from tests.module_time import own_time
 
 
 # --------------------------------------------------------------------------- a folder on this PC
@@ -178,7 +179,7 @@ def test_a_lease_that_isnt_there_reads_as_none_and_a_refused_read_is_an_error():
 
 
 def test_a_read_without_dates_counts_from_this_pcs_clock(monkeypatch):
-    monkeypatch.setattr(leases.time, "time", lambda: 1234.0)
+    monkeypatch.setattr(own_time(monkeypatch, leases), "time", lambda: 1234.0)
     b, _, _ = backend(Resp(200, {"ETag": "e"}, b"{}"),
                       Resp(200, {"ETag": "e", "Last-Modified": "Fri, 06 Nov 2026 10:00:00 GMT", "Date": "soon"}, b"{}"))
     assert b.read("t") == Stored(b"{}", "e", 1234.0)

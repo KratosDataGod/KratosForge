@@ -17,13 +17,23 @@ function parityCell(status, attrs = {}) {
     "aria-label": attrs["aria-label"] || label, ...attrs }, PARITY_SHOW[status] || status);
 }
 
-async function renderParityTab(box) {
+// retry: the person pressed Try again, whose button the redraw removes, so focus moves to the new first control.
+async function renderParityTab(box, retry = false) {
   if (!parityView.data) {
     box.replaceChildren(loading("Reading parity.py…"));
-    parityView.data = await attempt(() => rpc("parity_matrix"), "Couldn't read the parity matrix");
-    if (!parityView.data || !box.isConnected) return;
+    const data = await attempt(() => rpc("parity_matrix"), "Couldn't read the parity matrix");
+    if (!box.isConnected) return;
+    if (!data) {
+      box.replaceChildren(h("section", { class: "card pad platform-parity", "aria-label": "Platform parity" },
+        h("p", { role: "alert" }, "Couldn't read the parity matrix. Reopen Settings, or restart KratosForge if it keeps failing."),
+        btn("Try again", "sync", () => renderParityTab(box, true), "tool outline")));
+      if (retry) box.querySelector("button")?.focus();
+      return;
+    }
+    parityView.data = data;
   }
   paritySync(box);
+  if (retry) box.querySelector("button")?.focus();
 }
 
 function paritySync(box) {
@@ -43,7 +53,11 @@ function paritySync(box) {
   const body = parityView.mode === "plan" ? parityPlan(m, plat) : parityLevels(m, plat, box);
   const card = h("section", { class: "card pad platform-parity", "aria-label": "Platform parity" }, head, intro, h("div", { class: "parity-body" }, body));
   const evidence = parityView.mode === "levels" && parityView.sel ? parityEvidence(m, plat) : null;
+  // Every pick redraws the tab, so the control that was picked by keyboard keeps the focus.
+  const had = box.contains(document.activeElement) ? document.activeElement : null;
+  const key = had && (had.getAttribute("aria-label") || had.textContent);
   box.replaceChildren(...[card, evidence].filter(Boolean));
+  if (key) [...box.querySelectorAll("button")].find((b) => (b.getAttribute("aria-label") || b.textContent) === key)?.focus();
 }
 
 function parityLevels(m, plat, box) {

@@ -2232,6 +2232,39 @@ _GET_IGNORE_CASE: tuple[type[exp.Expression], ...] = tuple(
     t for t in (getattr(exp, "GetIgnoreCase", None),) if isinstance(t, type))
 
 
+# scheme ":" ["//" authority] path ["?" query] ["#" fragment], as PARSE_URL splits a URL
+_URL_PARTS = r"^([A-Za-z][A-Za-z0-9+.\-]*):(//([^/?#]*))?([^?#]*)(\?([^#]*))?(#(.*))?$"
+
+
+def _parse_urls(statement: exp.Expression) -> None:
+    """WR-331: PARSE_URL(url [, permissive]) as an OBJECT with Snowflake's keys: fragment, host (with any user
+    and password, as Snowflake keeps them), parameters (the query's name=value pairs), path (no leading /),
+    port (text), query and scheme, each JSON null when the URL has none. A URL with no scheme stops with
+    Snowflake's "Error parsing URL: scheme not specified", or gives {"error": ...} with permissive 1. NULL in
+    either argument gives NULL. The URL is split once."""
+    from .sql import _with_args
+    for parse in list(statement.find_all(exp.ParseUrl)):
+        if parse.args.get("part_to_extract") is not None or parse.args.get("key") is not None:
+            continue  # another dialect's PARSE_URL(url, part); Snowflake's has no such form
+        permissive = parse.args.get("permissive") or exp.Literal.number(0)
+        query = ("CASE WHEN kf_u.q = '' THEN NULL ELSE to_json(map_from_entries(LIST_TRANSFORM("
+                 "string_split(kf_u.query, '&'), LAMBDA kf_p: {'key': split_part(kf_p, '=', 1), 'value': CASE WHEN "
+                 "contains(kf_p, '=') THEN substr(kf_p, strpos(kf_p, '=') + 1) END}))) END")
+        parts = ("json_object('fragment', CASE WHEN kf_u.f = '' THEN NULL ELSE kf_u.frag END, "
+                 "'host', CASE WHEN kf_u.sl = '' THEN NULL ELSE regexp_replace(kf_u.auth, ':[0-9]+$', '') END, "
+                 f"'parameters', {query}, 'path', regexp_replace(kf_u.path, '^/', ''), "
+                 "'port', CASE WHEN kf_u.sl = '' THEN NULL ELSE nullif(regexp_extract(kf_u.auth, ':([0-9]+)$', 1), '') END, "
+                 "'query', CASE WHEN kf_u.q = '' THEN NULL ELSE kf_u.query END, 'scheme', kf_u.s)")
+        body = (f"LIST_TRANSFORM([regexp_extract(CAST(fj_arg0 AS VARCHAR), '{_URL_PARTS}', "
+                "['s', 'sl', 'auth', 'path', 'q', 'query', 'f', 'frag'])], LAMBDA kf_u: CASE "
+                "WHEN fj_arg0 IS NULL OR fj_arg1 IS NULL THEN NULL WHEN kf_u.s = '' THEN CASE WHEN fj_arg1 = 1 "
+                "THEN json_object('error', 'scheme not specified') ELSE CAST(ERROR('Error parsing URL: scheme not "
+                f"specified') AS JSON) END ELSE {parts} END)[1]")
+        read = _with_args(body, [parse.this.copy(), permissive.copy()])
+        read.type = exp.DataType.build("JSON")  # an OBJECT: a cast of it, or a : path, reads it as one
+        parse.replace(read)
+
+
 def _rewrite_objects(statement: exp.Expression) -> None:
     """SFX-016: OBJECT_DELETE, OBJECT_PICK, OBJECT_INSERT, OBJECT_AGG, TO_OBJECT and ARRAYS_TO_OBJECT on
     DuckDB JSON, through a MAP of JSON values, with Snowflake's NULL rules: OBJECT_INSERT and
@@ -2239,6 +2272,7 @@ def _rewrite_objects(statement: exp.Expression) -> None:
     kept); an existing key in OBJECT_INSERT without updateFlag, a repeated key in OBJECT_AGG and arrays of
     unequal length stop with an error. Inner calls are rewritten first, so an outer one takes them as
     they now are."""
+    _parse_urls(statement)
     found = [n for n in statement.find_all(exp.ObjectInsert, exp.ObjectAgg, exp.Anonymous, *_GET_IGNORE_CASE)
              if not isinstance(n, exp.Anonymous) or str(n.this).upper() in _OBJECT_FUNCTIONS]
     for node in sorted(found, key=lambda n: -n.depth):

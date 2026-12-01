@@ -22,9 +22,9 @@ the known differences in more detail.
 
 | Status | Functions |
 | --- | ---: |
-| Runs | 408 |
+| Runs | 409 |
 | Differs | 4 |
-| Refused | 94 |
+| Refused | 93 |
 | Fails | 0 |
 | Not checked | 1 |
 | **All** | **507** |
@@ -46,7 +46,7 @@ the known differences in more detail.
 | `LTRIM` | Runs | 1 value check |
 | `OCTET_LENGTH` | Runs | 3 value checks |
 | `PARSE_IP` | Refused | Not rewritten for DuckDB. PARSE_IP is not supported in DuckDB. |
-| `PARSE_URL` | Refused | Not rewritten for DuckDB. PARSE_URL is not supported in DuckDB. |
+| `PARSE_URL` | Runs | 7 value checks |
 | `REPEAT` | Runs | 1 value check |
 | `REVERSE` | Runs | 1 value check |
 | `RPAD` | Runs | 3 value checks |

@@ -890,6 +890,25 @@ CASES: tuple[Case, ...] = (
     _c("ARRAY_MAX", "Semi-structured", "SELECT array_max([20, 0, NULL, 10, NULL])", 20),
     _c("ARRAY_MIN", "Semi-structured", "SELECT array_min([20, 0, NULL, 10, NULL])", 0),
     _c("ARRAY_REMOVE", "Semi-structured", "SELECT array_size(array_remove([5, 5], 5))", 0),
+    # WR-331: PARSE_URL's examples from its page, read a key at a time
+    _c("PARSE_URL", "String", "SELECT parse_url('http://USER:PASS@EXAMPLE.INT:4345/HELLO.PHP?USER=1'):host::VARCHAR",
+       "USER:PASS@EXAMPLE.INT"),
+    _c("PARSE_URL (port, path, query)", "String",
+       "SELECT parse_url(u):port::VARCHAR || ' ' || parse_url(u):path::VARCHAR || ' ' || parse_url(u):query::VARCHAR "
+       "|| ' ' || parse_url(u):parameters:USER::VARCHAR || ' ' || parse_url(u):scheme::VARCHAR "
+       "FROM (SELECT 'http://USER:PASS@EXAMPLE.INT:4345/HELLO.PHP?USER=1' u)", "4345 HELLO.PHP USER=1 1 http",
+       page="parse_url"),
+    _c("PARSE_URL (mailto)", "String",
+       "SELECT parse_url('mailto:abc@xyz.com'):path::VARCHAR || ' ' || is_null_value(parse_url('mailto:abc@xyz.com'):host)",
+       "abc@xyz.com true", page="parse_url"),
+    _c("PARSE_URL (empty path)", "String", "SELECT parse_url('https://www.snowflake.com/'):path::VARCHAR", "",
+       page="parse_url"),
+    _c("PARSE_URL (NULL)", "String", "SELECT parse_url(NULL)", None, page="parse_url"),
+    _c("PARSE_URL (no scheme)", "String", "SELECT parse_url('example.int/hello.php?user=12#nofragment', 0)",
+       Raises("Error parsing URL: scheme not specified"), page="parse_url"),
+    _c("PARSE_URL (permissive)", "String",
+       "SELECT parse_url('example.int/hello.php?user=12#nofragment', 1):error::VARCHAR", "scheme not specified",
+       page="parse_url"),
     # WR-331: ARRAY_UNION_AGG's example from its page (1 twice, as one array holds it twice), and its NULL rules
     _c("ARRAY_UNION_AGG", "Semi-structured",
        "SELECT array_size(array_union_agg(a)) FROM (SELECT parse_json('[ 1, 1, 2]') a UNION ALL "

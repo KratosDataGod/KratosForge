@@ -200,7 +200,7 @@ Checked row by row against `main` at `be5ef81` on 2026-11-28: each PR below is o
 | EA-021 | Merged | #1581, #1584, #1589 |
 | EA-022 | Merged | #1590, #1592, #1593 |
 | EA-023 | Merged | #1580 |
-| EA-024 | Merged; not yet checked on Windows (an updated build whose engine never answers should go back to the previous build). Needs a Windows PC | #1596 |
+| EA-024 | Merged; not yet checked on Windows (an updated build whose engine never answers should go back to the previous build). Needs a Windows PC; steps: [update rollback check](../release-management/update-rollback-check.md) | #1596 |
 | EA-025 | Merged | #1613, #1614, #1615 |
 | EA-026 | Withdrawn: already covered by `test_server_lanes.py` | |
 | EA-027 | Merged: bugbear (B) and blind-except (BLE) are on, each reviewed broad handler marked with its reason | #1597, #2341 |

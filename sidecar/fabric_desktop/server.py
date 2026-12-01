@@ -29,7 +29,7 @@ METHODS = {"environment", "readiness_check", "readiness_write_test", "sign_in", 
            "catalog", "catalog_tables", "endorsements", "set_favorite", "list_items", "workspace_marks", "set_workspace_mark", "item_pins", "set_item_pin",
            "notebook_details", "notebook_batch_start", "notebook_batch", "notebook_batch_stop", "notebook_batch_fabric",
            "list_tables", "list_files", "history",
-           "start_cell", "poll_cell", "interrupt_cell", "debug_cell", "kernel_variables", "kernel_variable_detail", "kernel_complete", "kernel_inspect", "notebook_syntax", "notebook_symbol", "notebook_format", "notebook_practices", "notebook_practice_rules", "notebook_plotly_js", "notebook_frame_page", "notebook_frame_profile", "notebook_frame_query_profile", "notebook_frame_chart", "notebook_frame_wrangle", "notebook_ipywidget_event", "notebook_frame_download", "restart_kernel", "save_sql", "table_columns", "cached_schemas", "sql_format", "sql_function_help", "sql_analyze", "sql_practices", "sql_practice_rules", "sql_compat_export", "sql_diagram_export", "sql_start", "sql_status", "sql_page", "sql_column_stats", "sql_pin", "sql_file_info", "sql_file_read", "sql_file_write", "sql_cancel", "sql_export", "sql_export_status", "sql_export_cancel", "list_notebooks", "new_notebook", "open_notebook",
+           "start_cell", "poll_cell", "interrupt_cell", "debug_cell", "kernel_variables", "kernel_variable_detail", "kernel_complete", "kernel_inspect", "notebook_syntax", "notebook_symbol", "notebook_format", "notebook_practices", "notebook_practice_rules", "notebook_plotly_js", "notebook_frame_page", "notebook_frame_profile", "notebook_frame_query_profile", "notebook_frame_chart", "notebook_frame_wrangle", "notebook_ipywidget_event", "notebook_frame_download", "restart_kernel", "save_sql", "table_columns", "cached_schemas", "sql_format", "sql_function_help", "sql_analyze", "sql_practices", "sql_practice_rules", "sql_compat_export", "sql_diagram_export", "sql_start", "sql_status", "sql_page", "sql_column_stats", "sql_pin", "sql_file_info", "sql_file_read", "sql_file_write", "sql_cancel", "sql_export", "sql_export_status", "sql_export_cancel", "sql_compare", "sql_compare_export", "list_notebooks", "new_notebook", "open_notebook",
            "save_notebook", "notebook_inputs", "notebook_inputs_set", "notebook_onelake_writes_set", "rename_notebook", "publish_notebook",
            "platform_status", "platform_setup", "platform_join", "platform_forget", "platform_keys_setup", "platform_keys_join", "platform_share_keys", "platform_cancel_share_keys", "platform_domains",
            "platform_save_domain", "platform_create_domain", "platform_delete_domain", "platform_import_fabric_domains", "mesh_workspace_domains", "mesh_map", "mesh_home", "platform_glossary", "platform_save_term", "platform_audit",
@@ -66,7 +66,7 @@ METHODS = {"environment", "readiness_check", "readiness_write_test", "sign_in", 
            "meta_table_history", "meta_restore", "cost_report", "set_cost_settings", "capacity_health",
            "usage_preview", "usage_import", "usage_import_delete",
            "risk_check", "meta_risk_gate", "risk_settings", "set_risk_settings", "risk_acknowledge",
-           "model_bpa_status", "model_bpa_risk", "model_bpa_check",
+           "model_bpa_status", "model_bpa_risk", "model_bpa_check", "model_bpa_share", "model_bpa_share_preview",
            "create_shortcut", "delete_shortcut", "shortcut_connections",
            "shortcut_center", "shortcut_export", "shortcut_check", "shortcut_readers", "shortcut_access", "shortcut_rules",
            "shortcut_save_rules", "shortcut_preflight", "shortcut_changes", "shortcut_repoint", "shortcut_undo",
@@ -136,6 +136,11 @@ from .optimize_service import METHODS as OPTIMIZE_METHODS  # noqa: E402
 
 METHODS |= OPTIMIZE_METHODS
 
+# Switch organization: a guest signing in to the company that invited them (organizations_service.py).
+from .organizations_service import METHODS as ORGANIZATION_METHODS  # noqa: E402
+
+METHODS |= ORGANIZATION_METHODS
+
 # The optimization engine's assessment (opportunities_service.py, engine only).
 from .opportunities_service import METHODS as OPPORTUNITY_METHODS  # noqa: E402
 
@@ -166,6 +171,11 @@ METHODS |= ENGINE_METHODS
 from .databricks_volumes_service import METHODS as DATABRICKS_VOLUME_METHODS  # noqa: E402
 
 METHODS |= DATABRICKS_VOLUME_METHODS
+
+# Optimize > Cost and savings: Compare platforms for one workload (compare_service.py, Preview).
+from .compare_service import METHODS as COMPARE_METHODS  # noqa: E402
+
+METHODS |= COMPARE_METHODS
 
 # OneLake > Access across every workspace: the access cache (access_cache_service.py).
 from .access_cache_service import METHODS as ACCESS_CACHE_METHODS  # noqa: E402
@@ -310,6 +320,9 @@ QUICK = frozenset({
     "wizard_preview", "wizard_templates",
     "engine_state", "engine_poll_cell", "engine_cancel",
 })
+# Quick, but on a lane of their own: an Evaluate waits up to debugger.EVAL_SECONDS for its answer,
+# and Stop (interrupt_cell) and the cell's output (poll_cell) must not wait behind it.
+DEBUG = frozenset({"debug_cell"})
 
 
 def handle(service: Service, line: str) -> dict:
@@ -439,7 +452,7 @@ def _reply_text(reply: dict[str, Any]) -> str:
 
 
 def serve(service: Service | None = None, stdin: IO[str] = sys.stdin, stdout: IO[str] = sys.stdout) -> None:
-    """Hands each request to its lane (QUICK, or everything else in order). Replies can come back
+    """Hands each request to its lane (DEBUG, the rest of QUICK, or everything else in order). Replies can come back
     in a different order from the requests: each carries its request's id, which the shell matches."""
     service = service or Service()
     write = threading.Lock()  # one whole reply line at a time
@@ -454,14 +467,15 @@ def serve(service: Service | None = None, stdin: IO[str] = sys.stdin, stdout: IO
             stdout.write(text + "\n")
             stdout.flush()
 
-    lanes: dict[str, queue.Queue] = {"quick": queue.Queue(), "ordered": queue.Queue()}
+    lanes: dict[str, queue.Queue] = {"quick": queue.Queue(), "debug": queue.Queue(), "ordered": queue.Queue()}
     workers = [threading.Thread(target=_lane, args=(q, answer), daemon=True, name=f"rpc-{name}")
                for name, q in lanes.items()]
     for worker in workers:
         worker.start()
     for line in stdin:
         if line.strip():
-            lanes["quick" if _method(line) in QUICK else "ordered"].put(line)
+            method = _method(line)
+            lanes["debug" if method in DEBUG else "quick" if method in QUICK else "ordered"].put(line)
     for q in lanes.values():
         q.put(None)  # finish what was asked, then stop
     for worker in workers:
@@ -511,7 +525,7 @@ def _log_file() -> IO[str]:
 
 class _SafeFormatter(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
-        return secret_redaction.redact(secrets(super().format(record)))
+        return secrets(secret_redaction.redact_all(super().format(record)))
 
 
 # The engine's stderr, which the shell keeps in sidecar.log (secret_redaction.RedactedStream).
@@ -554,8 +568,13 @@ def main() -> None:
     _report_native_crashes(sys.stderr)
     sys.stderr = _RedactedStream(sys.stderr)
     sys.stdout = sys.stderr
-    rpc_in = _rpc_stdin(sys.stdin)
-    sys.stdin = open(devnull, encoding="utf-8")  # noqa: SIM115 - a cell's pdb or sys.stdin.read gets nothing, never the app's requests
+    # The same for requests: a private handle on fd 0, then fd 0 is the null device, so a cell's pdb,
+    # sys.stdin, sys.__stdin__ or os.read(0) gets nothing, never the app's requests (as kernel_host does).
+    rpc_in = _rpc_stdin(os.fdopen(os.dup(sys.stdin.fileno()), "r", encoding="utf-8"))
+    null = os.open(devnull, os.O_RDONLY)
+    os.dup2(null, sys.stdin.fileno())
+    os.close(null)
+    sys.stdin = open(devnull, encoding="utf-8")  # noqa: SIM115 - kept open for the engine's life
     _log_to_stderr()
     from . import data_format
     try:

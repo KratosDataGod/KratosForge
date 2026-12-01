@@ -83,6 +83,11 @@ Returns `workloads`, `opportunities` (ranked: counted first, then by confidence,
 and `next_action` (the top opportunity's next step, or what to fix when nothing could be read). When
 nothing is found it says that isn't proof there is nothing.
 
+A definition left unread by the assessment's own limits carries `limit` in `coverage.not_read`: `budget`
+(the read budget ran out) or `cap` (past the first 300 notebooks and pipelines in a workspace). If every
+unread definition is a limit, `next_action` is `read_limit`: it says why, and that it isn't about access.
+Only definitions that failed to read get `fix_access`, which asks you to check your access to them.
+
 `demo=True` runs a **demonstration fixture**: a made-up workspace, runs and usage file, labelled as a
 fixture on the result and on every opportunity. It makes no Fabric call. It shows how the engine works;
 nothing in it is a finding or a saving.
@@ -112,10 +117,17 @@ are rebuilt from what this PC kept, never taken from the app.
   is shared.
 - A demonstration fixture is never shared.
 
-The Share button in Assessment > Opportunities comes next, after its mockup.
+In the app (Preview), **Share with your team...** sits on the Opportunities header of Assessment. It
+calls `optimization_share_preview(share_id)`, which writes nothing and returns the ask instead of raising
+it: the counts, the engine's own sentence (`text`), the `confirm`, and the lakehouse. The dialog shows that
+sentence word for word, and **Share** sends back that `confirm` unchanged. If the findings changed, the
+engine asks again and the dialog says so. The line under the header says what happened: shared, waiting
+on this PC because the lakehouse couldn't be reached, refused (nothing shared), or that the assessment
+must be made again after a restart. With no central lakehouse, or read-only access to it, the button is
+off and the line says why. The demonstration fixture has no Share.
 
 ## Not done yet
 
-A background job with progress and Stop for large capacities, the Share button in Assessment > Opportunities, near-duplicate notebooks, duplicate tables and semantic models, SQL and Spark analyzers,
+A background job with progress and Stop for large capacities, near-duplicate notebooks, duplicate tables and semantic models, SQL and Spark analyzers,
 local execution classes and the network model, the capacity planner and the savings ledger. See the
 backlog in [engine-plan.md](engine-plan.md).

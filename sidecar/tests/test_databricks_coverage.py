@@ -291,6 +291,39 @@ def test_a_time_databricks_stops_on_or_this_pc_cant_read_stops(code, match):
         _one(code)
 
 
+
+# A whole-number count multiplied up to microseconds stays in range for the whole day, written as a
+# literal or read from an INT, BIGINT, DECIMAL or DOUBLE column (an INT32 multiply overflowed from 2,148).
+@pytest.mark.parametrize(("code", "want"), [
+    ("SELECT time_from_seconds(2147)", "time:00:35:47"), ("SELECT time_from_seconds(2148)", "time:00:35:48"),
+    ("SELECT time_from_seconds(3600)", "time:01:00:00"), ("SELECT time_from_seconds(86399)", "time:23:59:59"),
+    ("SELECT time_from_seconds(86399.999999)", "time:23:59:59.999999"),
+    ("SELECT time_from_seconds(0.0000009)", "time:00:00:00"),
+    ("SELECT time_from_seconds(n) FROM VALUES (CAST(3600 AS INT)) AS v(n)", "time:01:00:00"),
+    ("SELECT time_from_seconds(n) FROM VALUES (CAST(3600 AS SMALLINT)) AS v(n)", "time:01:00:00"),
+    ("SELECT time_from_seconds(n) FROM VALUES (CAST(3600 AS BIGINT)) AS v(n)", "time:01:00:00"),
+    ("SELECT time_from_seconds(n) FROM VALUES (CAST(3600.25 AS DECIMAL(10, 2))) AS v(n)", "time:01:00:00.250000"),
+    ("SELECT time_from_seconds(n) FROM VALUES (CAST(3600.5 AS DOUBLE)) AS v(n)", "time:01:00:00.500000"),
+    ("SELECT time_from_millis(86399999)", "time:23:59:59.999000"),
+    ("SELECT time_from_millis(n) FROM VALUES (CAST(3600000 AS INT)) AS v(n)", "time:01:00:00"),
+    ("SELECT time_from_micros(86399999999)", "time:23:59:59.999999"),
+    ("SELECT time_from_seconds(NULL)", None),
+    # try_make_interval's seconds go to microseconds the same way (an overflow there was a silent NULL)
+    ("SELECT try_make_interval(0, 0, 0, 0, 0, 0, 3600)", "interval:3600.0"),
+    ("SELECT try_make_interval(0, 0, 0, 0, 0, 0, 2148)", "interval:2148.0"),
+    ("SELECT try_make_interval(0, 0, 0, 0, 0, 0, -3600)", "interval:-3600.0"),
+])
+def test_a_time_from_a_count_across_the_whole_day(code, want):
+    assert _one(code) == [[want]]
+
+
+@pytest.mark.parametrize("code", ["SELECT time_from_seconds(-1)", "SELECT time_from_seconds(-0.5)",
+                                  "SELECT time_from_millis(-1)", "SELECT time_from_micros(-1)",
+                                  "SELECT time_from_millis(86400000)", "SELECT time_from_micros(86400000000)"])
+def test_a_count_outside_the_day_stops(code):
+    with pytest.raises(Exception, match="0 to under"):
+        _one(code)
+
 # Every example in Databricks' reference for its IP address functions, with the value it shows
 @pytest.mark.parametrize(("code", "want"), [
     ("SELECT hex(ip_as_binary('192.168.1.1'))", 'C0A80101'),

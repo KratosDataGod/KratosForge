@@ -320,15 +320,17 @@ def _template_groups(keyed: list[tuple[dict[str, Any], list[str], Counter[str]]]
             by_set[held].append(i)
     order = lambda ids: (-len(ids), sorted(keyed[i][0]["item_id"] for i in ids))  # noqa: E731
     many = sorted(((held, ids) for held, ids in by_set.items() if len(ids) >= 2), key=lambda g: order(g[1]))
+    longest = [max(len(keyed[j][1]) for j in ids) for _, ids in many[:NEAR_MAX]]
     alone = sorted((ids[0] for ids in by_set.values() if len(ids) == 1), key=lambda i: keyed[i][0]["item_id"])
     for i in alone:
         keys = keyed[i][1]
         held = frozenset(k for k in keys if k in common)
         for n, (in_all, ids) in enumerate(many[:NEAR_MAX]):  # past these, groups are only counted
             shared = in_all & held
-            longest = max(len(keys), *(len(keyed[j][1]) for j in ids))
-            if len(shared) >= NEAR_MIN_CELLS and len(shared) / longest >= NEAR_SHARE:
-                many[n] = (shared, ids + [i])
+            if len(shared) >= NEAR_MIN_CELLS and len(shared) / max(len(keys), longest[n]) >= NEAR_SHARE:
+                ids.append(i)
+                many[n] = (shared, ids)
+                longest[n] = max(len(keys), longest[n])
                 break
     groups = [(held, ids) for held, ids in many
               if len({tuple(keyed[i][1]) for i in ids}) > 1]  # all identical: duplicate_notebooks

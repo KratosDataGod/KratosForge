@@ -75,10 +75,21 @@ def test_the_wrong_number_of_arguments_stops(code):
 def test_a_value_that_decompresses_past_the_limit_stops(monkeypatch):
     monkeypatch.setattr(databricks_bytes, "_ZSTD_MOST", 100)
     compressed = databricks_bytes.zstd("compress", ("x" * 101).encode().hex(), 3, False)
-    with pytest.raises(ValueError, match="more than 1 GiB"):
+    with pytest.raises(ValueError, match="more than 64 MiB"):
         databricks_bytes.zstd("decompress", compressed, 3, False)
     assert databricks_bytes.zstd("decompress", databricks_bytes.zstd("compress", "00" * 100, 3, False), 3,
                                  False) == "00" * 100
+
+
+def test_a_bomb_past_the_real_limit_stops():
+    """Security QC: 64 MiB of zeros compresses to a few KB; one byte more than the limit stops with the message."""
+    import pyarrow as pa
+    bomb = bytes(pa.Codec("zstd", 19).compress(b"\0" * (databricks_bytes._ZSTD_MOST + 1), asbytes=True))
+    assert len(bomb) < 64 << 10
+    with pytest.raises(ValueError, match="more than 64 MiB"):
+        databricks_bytes.zstd("decompress", bomb.hex(), 3, False)
+    with pytest.raises(ValueError, match="more than 64 MiB"):
+        databricks_bytes.zstd("try_decompress", bomb.hex(), 3, False)
 
 
 # vector_sum's and vector_avg's pages show results for a vector_data table they don't list; these tables give

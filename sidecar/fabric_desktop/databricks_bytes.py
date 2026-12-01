@@ -33,7 +33,7 @@ _HMAC = {"SHA224": "sha224", "SHA256": "sha256", "SHA384": "sha384", "SHA512": "
 _WIDTH = {"TINYINT": 8, "SMALLINT": 16, "INTEGER": 32, "BIGINT": 64}
 
 _ZSTD_LEVELS = range(1, 23)  # Databricks' zstd_compress takes levels 1 to 22
-_ZSTD_MOST = 1 << 30  # bytes one decompressed value may take here
+_ZSTD_MOST = 64 << 20  # bytes one decompressed value may take here (its hex text is twice that)
 
 
 def url_decode(text: str | None, safe: bool) -> str | None:
@@ -120,7 +120,7 @@ def zstd(operation: str | None, hex_value: str | None, level: int | None, stream
         raise ValueError("[INVALID_PARAMETER_VALUE.ZSTD_DECOMPRESS_INPUT] zstd_decompress() got bytes that aren't "
                          "a Zstandard frame; try_zstd_decompress gives NULL for them.") from None
     if len(out) > _ZSTD_MOST:
-        raise ValueError("zstd_decompress() stopped: the value decompresses to more than 1 GiB, more than this PC "
+        raise ValueError("zstd_decompress() stopped: the value decompresses to more than 64 MiB, more than this PC "
                          "reads into one value.")
     return bytes(out).hex()
 

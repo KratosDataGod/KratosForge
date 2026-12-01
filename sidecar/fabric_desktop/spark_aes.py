@@ -27,10 +27,16 @@ class AesError(ValueError):
     """A Spark error class for aes_encrypt or aes_decrypt; try_aes_decrypt gives NULL for it."""
 
 
+def _cut(text: str) -> str:
+    """A mode or padding as an error repeats it: both can be column values, so a long one is cut."""
+    return text if len(text) <= 20 else text[:20] + "…"
+
+
 def _mode(mode: str, padding: str) -> str:
     mode, padding = mode.upper(), padding.upper()
     if mode not in _PADDING or padding not in ("DEFAULT", _PADDING[mode]):
-        raise AesError(f"[UNSUPPORTED_FEATURE.AES_MODE] AES-{mode} with the padding {padding} isn't supported: "
+        raise AesError(f"[UNSUPPORTED_FEATURE.AES_MODE] AES-{_cut(mode)} with the padding {_cut(padding)} isn't "
+                       "supported: "
                        "use ECB or CBC with PKCS, or GCM with NONE (DEFAULT picks the right one).")
     return mode
 

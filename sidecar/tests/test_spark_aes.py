@@ -156,3 +156,11 @@ def test_without_cryptography_the_other_functions_still_register(monkeypatch):
     spark_hash.register(con)
     names = {row[0] for row in con.execute("SELECT function_name FROM duckdb_functions()").fetchall()}
     assert "__kf_aes" not in names and any(n.startswith("__kf_") for n in names)
+
+
+def test_a_long_mode_or_padding_is_cut_in_the_error():
+    """Security QC: both can be column values, so the AES_MODE error repeats at most 20 characters of each."""
+    with pytest.raises(spark_aes.AesError) as caught:
+        spark_aes.encrypt(b"x", b"k" * 16, "M" * 5000, "P" * 5000)
+    message = str(caught.value)
+    assert "AES_MODE" in message and "M" * 21 not in message and "P" * 21 not in message and len(message) < 200

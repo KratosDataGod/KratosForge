@@ -6419,7 +6419,7 @@ test("every feature the docs call Preview has a Preview id, or the docs say why 
     updateBanner: ["A new build while the app is open"], vscode: ["VS Code and KratosForge"],
     learn: ["Learn", "Writing a Learn lesson", "Decision patterns"], academy: ["Academy"],
     engines: ["Engines and connection profiles", "Databricks SQL warehouse", "Snowflake SQL warehouse", "Databricks Connect", "Fabric Spark", "Engine picker",
-      "Databricks workspace discovery", "Connection profiles in Settings",
+      "Databricks workspace discovery", "Databricks compute", "Connection profiles in Settings",
       "Databricks jobs and Lakeflow in Monitor", "Databricks job authoring", "Databricks DBUs in Optimize > Cost", "Compare platforms for one workload",
       "Databricks workspace sync", "Databricks Asset Bundles in Source control", "Checking a Snowflake connection",
       "Snowflake objects and query history", "Snowflake warehouse credits", "Snowpark API compatibility check",
@@ -6430,6 +6430,7 @@ test("every feature the docs call Preview has a Preview id, or the docs say why 
     sqlHistory: ["Result history and pinned results"], sqlFiles: [".sql files on this PC"],
     semanticView: ["Semantic View files", "Publish the view in Fabric"], ossie: ["Ossie file to TMDL"],
     kfEnvironment: ["KratosForge Environment"], deltaPerTable: ["Each table's own choice"], ucVolumes: ["Unity Catalog volumes on this PC"],
+    platformParity: ["Platform parity in Settings"],
   };
   // A "(Preview)" heading with no id, and the words in its own page that say why.
   const NO_ID = {

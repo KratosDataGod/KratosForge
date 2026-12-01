@@ -235,7 +235,7 @@ Snowflake's regular expressions follow "most of the POSIX ERE (Extended Regular 
 | `\<` and `\>` (word start and end) | Not in POSIX ERE (a GNU extension) | The characters `<` and `>` | Refused by name (SFN-031). Use `\b` |
 | `\Z` | Not listed | Not supported | Refused by name (SFN-031). Use `\z` |
 | `\C` | Not listed | Any one byte, which can split a character | Refused by name (SFN-031). Use `.` |
-| REGEXP_COUNT, REGEXP_INSTR, REGEXP_SUBSTR_ALL, and REGEXP_SUBSTR with an occurrence, with a pattern that can match empty text at `^`, `$`, `\b` or `\B` | Each empty match counts once: `REGEXP_COUNT('one two', '\\b')` is 4 | DuckDB 1.x counts some of them twice (6); DuckDB 2.0 counts them once | Refused by name with DuckDB 1.x (SFN-031), unless the pattern can only match at the start. Runs with DuckDB 2.0 |
+| REGEXP_COUNT, REGEXP_INSTR, REGEXP_SUBSTR_ALL, and REGEXP_SUBSTR with an occurrence, with a pattern that can match empty text at `^`, `$`, `\b` or `\B` | Each empty match counts once, so `REGEXP_COUNT('one two', '\\b')` is 4 | DuckDB 1.x counts some of them twice (6); DuckDB 2.0 counts them once | Refused by name with DuckDB 1.x (SFN-031), unless the pattern can only match at the start. Runs with DuckDB 2.0 |
 
 These can still differ, and aren't refused, because Snowflake's page doesn't say how it reads them:
 
@@ -449,6 +449,11 @@ test runs them again, so the table changes when an upgrade fixes or breaks one.
 [Databricks SQL functions on this PC](databricks-functions.md) lists every built-in Databricks SQL
 shares with Spark 3.5 the same way, each run through a Databricks SQL cell's translation and kept
 current by CI.
+
+`current_user()`, `user()`, `session_user()` and `version()` are refused by name in a Databricks SQL cell, as in a
+Spark SQL or Snowflake cell, because on Databricks they name the signed-in user and the Spark build, and DuckDB would name
+itself. `user` written without brackets, where no column has that name, still gives `duckdb`. `current_catalog()`
+gives `main`, the session's catalog here, as in a workspace whose default catalog is main.
 
 Translated Spark SQL and Databricks SQL run with the session time zone set to UTC, the default for Spark sessions in Fabric and Databricks, so a timestamp reads the same here as there whatever this PC's time zone. DuckDB SQL cells keep the session's own zone.
 
@@ -814,6 +819,25 @@ warehouse and a cluster to try first.
   it couldn't sign in. Use `--no-catalogs` to leave the catalogs out.
 
 It's tested against fakes of those APIs, not yet against a live workspace.
+
+### Databricks compute (Preview)
+
+The engine can list a workspace's clusters and SQL warehouses for the compute views to come
+(`engines/databricks_compute.py`). There is no screen or command for it yet.
+
+- **Read only.** It reads the Clusters API list and the SQL Warehouses API list, a page at a time, up
+  to 1,000 of each. A longer list says it was cut. Nothing is started, stopped or changed, so it bills
+  no DBUs. Starting compute will always need your confirm first.
+- **What each shows.** Its ID, name, state and what the state means for billing, its size (node type
+  and workers, or the warehouse size), its auto-termination or auto-stop, and its runtime. Job
+  clusters are left out, as discovery leaves them out.
+- **Databricks Connect, by runtime.** Each cluster gets one verdict from the same rule Databricks
+  Connect uses here (runtime lines 16.4 and 17.3 in this version): compatible, needs a newer runtime
+  (with the lowest line that works), or unknown when the runtime can't be read (a custom image, a
+  missing version) or is newer than this version knows. It never guesses. An access mode without
+  Unity Catalog is a separate note. A SQL warehouse runs SQL, not Databricks Connect.
+- **Refusals say what to do.** A refused sign-in or a missing permission gives Databricks' own reason
+  and the next step, and never the token. A list you can't read doesn't hide the other one.
 
 ## Connection profiles in Settings (Preview)
 
@@ -1229,9 +1253,18 @@ check above. Each one also answers in the same shape, so every platform says the
 
 Everything else stays as the platform has it: the Snowflake account, role and warehouse, the
 Databricks workspace address, the Fabric tenant. An expired or refused sign-in on any platform names
-that platform's reason and what to do, and a result never holds a token or a secret. There's no
-screen for this yet, so for now it's part of the engine (`fabric_desktop/connection_check.py`).
-It's tested against fakes of each platform, not against a live account.
+that platform's reason and what to do, and a result never holds a token or a secret. The engine part
+is `fabric_desktop/connection_check.py`. It's tested against fakes of each platform, not against a
+live account.
+
+**Settings > Connections** lists every connection you can check: **Your sign-in** (Fabric), then each
+Databricks and Snowflake connection in your profiles. **Check** on a row reads who you are and what you
+may do. It starts no job, resumes no warehouse and uses no compute. **Last check** shows **Ready**, the
+number of problems, or **Couldn't check** when the sign-in was refused, and when it ran. The result
+underneath shows **Signed in as**, **Scope** and **You may**, then each problem in the platform's own
+words with its fix, such as asking for `USAGE` in Snowflake or `CAN USE` in Databricks. **Check again**
+runs it once more. Results stay until KratosForge closes. **Add connection...** goes to
+[Add a connection](#connection-profiles-in-settings-preview).
 
 Profiles that use only Fabric and Databricks are still saved in the format older versions of
 KratosForge read, so a profile shared with someone who hasn't updated still opens for them. A

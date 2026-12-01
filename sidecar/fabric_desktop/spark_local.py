@@ -34,7 +34,7 @@ from duckdb.experimental.spark.sql.dataframe import DataFrame
 from duckdb.experimental.spark.sql.column import Column as _Column
 from duckdb.experimental.spark.sql.session import SparkSession
 
-from . import lakehouse, spark_api, spark_compat, spark_infer, sql as _sql, spark_replace_where, sql_dialects
+from . import free_memory, lakehouse, spark_api, spark_compat, spark_infer, sql as _sql, spark_replace_where, sql_dialects
 from .delta_dml import _LEADING_COMMENTS as delta_dml_comments
 from .duckdb_rows import keep_try_cast
 from . import spark_hash, spark_time_zone
@@ -1373,6 +1373,8 @@ class LocalSparkSession(SparkSession):
         # The running query's progress, for the line under a running cell (progress()); never printed.
         self.conn.execute("SET enable_progress_bar = true")
         self.conn.execute("SET enable_progress_bar_print = false")
+        # Held to what this PC has free, spilling outside OneDrive rather than to .tmp in the notebook's folder.
+        self.memory_limit = free_memory.bound(self.conn, free_memory.new_spill_folder("spark"))
         self._views: dict[str, str] = {}
         self._snapshot: lakehouse.Attached | None = None
         self._frames: weakref.WeakSet[DataFrame] = weakref.WeakSet()  # this session's DataFrames still in use
@@ -2266,20 +2268,21 @@ class LocalMergeBuilder:
         self._evolve = True
         return self
 
-    def _names_resolve(self, text: str, source_alias: str) -> None:
+    def _names_resolve(self, text: str, source_alias: str, columns: set[str]) -> None:
         """As delta-spark: a column the merge qualifies with a name that is neither the table's (its name or
-        alias) nor the source's alias doesn't resolve. A source with no df.alias(...) has no name to qualify by."""
+        alias) nor the source's alias doesn't resolve. A source with no df.alias(...) has no name to qualify by.
+        A first part that names one of either side's ``columns`` is a struct's field (info.zip), not a qualifier."""
         import sqlglot
         from sqlglot import exp
 
         table = self._table._alias or self._table._name.split(".")[-1].strip("`")
-        known = {table.lower()} | ({source_alias.lower()} if source_alias else set())
+        known = {table.lower()} | ({source_alias.lower()} if source_alias else set()) | columns
         try:
             tree = sqlglot.parse_one(text, read="spark")
         except sqlglot.errors.ParseError:
             return  # spark.sql names the problem
         for col in tree.find_all(exp.Column):
-            if col.table and col.table.lower() not in known:
+            if col.table and col.parts[0].name.lower() not in known:
                 from duckdb.experimental.spark.errors import AnalysisException
                 raise AnalysisException(
                     f"[DELTA_MERGE_UNRESOLVED_EXPRESSION] Cannot resolve {col.sql(dialect='spark')} in the merge: "
@@ -2302,7 +2305,12 @@ class LocalMergeBuilder:
         how = "MERGE WITH SCHEMA EVOLUTION INTO" if self._evolve else "MERGE INTO"
         text = (f"{how} {target} USING {view}" + (f" AS `{source_alias}`" if source_alias else "")
                 + f" ON {self._on} " + " ".join(self._clauses))
-        self._names_resolve(text, source_alias)
+        columns = {c.lower() for c in relation.columns}
+        try:
+            columns |= {c.lower() for c in spark.table(self._table._name).columns}
+        except Exception:  # noqa: BLE001  # silent-ok: a missing table is named by spark.sql below
+            pass
+        self._names_resolve(text, source_alias, columns)
         relation.create_view(view, replace=True)
         try:
             return spark.sql(text)

@@ -701,7 +701,7 @@ A repository's **Fabric workspace** tab shows how a Fabric workspace's own Git c
 
 ## Settings
 
-Open Settings from the gear at the bottom of the left rail, or from the account menu. Settings has tabs: **General**, below; **Connections** (Preview), for Databricks and Snowflake connection profiles; **Environment** (Preview), the [KratosForge Environment](#kratosforge-environment-preview) this PC uses; and **Integrations** (Preview), which connects [external AI tools](#external-ai-tools).
+Open Settings from the gear at the bottom of the left rail, or from the account menu. Settings has tabs: **General**, below; **Connections** (Preview), for Databricks and Snowflake connection profiles; **Environment** (Preview), the [KratosForge Environment](#kratosforge-environment-preview) this PC uses; **Integrations** (Preview), which connects [external AI tools](#external-ai-tools); and **Platform parity** (Preview), how close KratosForge comes to Fabric, Databricks and Snowflake ([Platform parity in Settings](parity.md#platform-parity-in-settings-preview)).
 
 | Section | What's there |
 | --- | --- |

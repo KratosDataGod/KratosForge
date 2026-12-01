@@ -22,6 +22,7 @@ const { playwright, openApp, startupReads, axeSource, axeFindings } = require(".
 
 let app;
 const skip = !playwright && "Playwright is not installed";
+const noAxe = skip || (!axeSource && "axe-core is not installed");  // the cases that run axe
 const page = () => app.page;
 const READS = ["replay_check", "replay_bundles_list", "replay_bundle_preview"];
 const WRITES = ["replay_bundle_save", "replay_bundle_open", "replay_start", "replay_result", "replay_delete_outputs",
@@ -167,7 +168,7 @@ async function openFailed() {
   }, { cells: CELLS, lakehouse: LAKEHOUSE, error: ERROR });
 }
 
-test("opening a replay notebook shows the check, sends no write, has no serious axe findings", { skip }, async () => {
+test("opening a replay notebook shows the check, sends no write, has no serious axe findings", { skip: noAxe }, async () => {
   await openReplay();
   const text = await banner().innerText();
   assert.match(text, /Replay of Daily sales, failed at cell 2/);
@@ -186,7 +187,7 @@ test("opening a replay notebook shows the check, sends no write, has no serious 
   assert.deepStrictEqual(app.errors, []);
 });
 
-test("Save replay bundle shows the preview and sends exactly the boxes ticked", { skip }, async () => {
+test("Save replay bundle shows the preview and sends exactly the boxes ticked", { skip: noAxe }, async () => {
   await openFailed();
   await page().locator("[data-cell] .replay-offer").getByRole("button", { name: "Save replay bundle" }).click();
   const d = dialog("Save a replay bundle");
@@ -229,7 +230,7 @@ test("Save replay bundle with the defaults sends IDs on, sample off", { skip }, 
   assert.deepStrictEqual(saves.map((p) => [p.include_ids, p.include_sample]), [[true, false]]);
 });
 
-test("Open replay bundle sends exactly the bundle picked and opens its notebook", { skip }, async () => {
+test("Open replay bundle sends exactly the bundle picked and opens its notebook", { skip: noAxe }, async () => {
   await page().evaluate(() => go("create"));
   await page().getByRole("button", { name: /Open replay bundle/ }).click();
   const d = dialog("Open a replay bundle");

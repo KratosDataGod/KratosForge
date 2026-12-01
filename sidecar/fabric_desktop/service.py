@@ -508,6 +508,12 @@ class Service(NotebookBatchMixin, TrustMixin, AccessCacheMixin, LocalWritesMixin
         from . import skins
         return skins.listing()
 
+    def parity_matrix(self) -> dict[str, Any]:
+        """Settings > Platform parity (Preview, PAR-004): every area's five levels and its plan, straight
+        from parity.py in this build. Reading it changes nothing and calls no platform."""
+        from . import parity
+        return parity.matrix()
+
     def app_settings(self) -> dict[str, Any]:
         return {**app_settings.load(), "policy_file": str(app_settings.policy_path()),
                 "policy_problems": app_settings.policy_problems(), "policy_record": self.policy_record()}

@@ -8,6 +8,7 @@ const assert = require("node:assert");
 const { playwright, openApp, sqlRunMocks, axeSource, axeFindings } = require("./harness.cjs");
 
 const skip = !playwright && "Playwright is not installed";
+const noAxe = skip || (!axeSource && "axe-core is not installed");  // the cases that run axe
 let app;
 const page = () => app.page;
 const LH = { workspace_id: "ws1", lakehouse_id: "lh1", name: "Sales" };
@@ -72,7 +73,7 @@ const starts = () => app.calls.filter((c) => c.method === "sql_start").map((c) =
 const sideNote = (letter) => dialog().locator(".sql-compare-pick").filter({ has: page().getByLabel(`${letter} is a`) }).locator(".muted-text");
 const compares = () => app.calls.filter((c) => c.method === "sql_compare").map((c) => c.params);
 
-test("Compare data runs A and B once as reads, then a key, tile and tolerance compare the same results again", { skip }, async () => {
+test("Compare data runs A and B once as reads, then a key, tile and tolerance compare the same results again", { skip: noAxe }, async () => {
   await openPage();
   await page().getByRole("button", { name: "Compare data" }).click();
   const d = dialog();
@@ -195,7 +196,7 @@ async function openWarehouse() {
 }
 const confirms = () => page().evaluate(() => window.compareConfirms);
 
-test("on a warehouse, Compare data asks once, runs A and B in Fabric as reads, and a re-compare runs nothing", { skip }, async () => {
+test("on a warehouse, Compare data asks once, runs A and B in Fabric as reads, and a re-compare runs nothing", { skip: noAxe }, async () => {
   await openWarehouse();
   await page().locator(".wh-explorer").getByRole("button", { name: "Compare data" }).click();
   const d = dialog();

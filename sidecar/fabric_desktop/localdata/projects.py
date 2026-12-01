@@ -19,7 +19,6 @@ import json
 import logging
 import os
 import re
-import tempfile
 import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -43,7 +42,7 @@ _MEMORY = re.compile(r"^\s*\d+(\.\d+)?\s*(B|KB|MB|GB|TB|KiB|MiB|GiB|TiB|%)\s*$",
 
 @dataclass
 class Settings:
-    memory_limit: str = ""        # DuckDB's memory_limit ("4GB", "60%"); empty: DuckDB's default (80% of RAM)
+    memory_limit: str = ""        # DuckDB's memory_limit ("4GB", "60%"); empty: set from free memory (free_memory.local_duckdb_mb)
     threads: int = 0              # 0: one per core
     timeout_seconds: int = 0      # 0: no time limit; a query that runs longer is cancelled
     max_temp_size: str = ""       # how much DuckDB may spill to tmp/; empty: DuckDB's default
@@ -92,7 +91,7 @@ class Project:
         if known_folders.in_onedrive(self.root):
             # named by the folder, not the id project.json gives, so an edited id can't point anywhere else
             key = hashlib.sha256(os.path.normcase(os.path.abspath(self.root)).encode("utf-8")).hexdigest()[:16]
-            return Path(tempfile.gettempdir()) / "kratosforge-local" / key / "tmp"
+            return known_folders.spill_folder(key, "tmp")
         return self.root / "tmp"
 
     def source(self, path: str) -> Source | None:

@@ -838,11 +838,11 @@ def native(b, tmp_path, monkeypatch):
                             "polarsx": _mod("polarsx", read_csv=pl.read_csv), "pandas.gone": None,
                             "pyarrowx": _mod("pyarrowx", LocalFileSystem=LocalFileSystem),
                             "fsspec.like": _mod("fsspec.like", FileSystem=FileSystem)})
-    monkeypatch.setattr(importlib, "import_module", import_module)
-    monkeypatch.delitem(sys.modules, "deltalake.query", raising=False)
-    b["sys"] = SimpleNamespace(modules=modules, platform=sys.platform, audit=lambda *a: None)
-    duck = b["_wrap_native"](str(work))
-    monkeypatch.undo()
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(importlib, "import_module", import_module)
+        mp.delitem(sys.modules, "deltalake.query", raising=False)
+        b["sys"] = SimpleNamespace(modules=modules, platform=sys.platform, audit=lambda *a: None)
+        duck = b["_wrap_native"](str(work))
     return SimpleNamespace(duck=duck, log=log, work=work, out=tmp_path / "out", pl=pl, pl_sub=pl_sub, dl=dl, pq=pq, ds=ds, fs=fs,
                            pa_fs_inner=pa_fs_inner, pa=pa, pa_lib=pa_lib, pd=pd, db=db, default=default,
                            modules=modules, originals=SimpleNamespace(read_csv=os_file and mods["polars"].read_csv,

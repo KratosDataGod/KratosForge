@@ -87,7 +87,7 @@ def test_past_fifty_template_copies_are_one_group_not_silence():
     ev = o["evidence"][0]
     assert ev["kind"] == "near_identical_code" and ev["text"] == (
         "9 code cells are the same in all 51 notebooks once comments, spacing and docstrings are set aside. "
-        "51 of them also have cells of their own.")
+        "All 51 also have cells of their own.")
     assert ev["detail"]["only"][0] == [10]
     assert o["affects"] == [] and o["impact"]["basis"] == "maintenance" and o["confidence"] == "medium"
 
@@ -120,11 +120,12 @@ def test_a_copy_missing_a_template_cell_joins_the_group_and_is_named_as_leaving_
     items = _copies(60) + [("x", "Notebook", "x", _nb(BASE[1:9] + ["print('x1')", "print('x2')"]), None)]
     (o,) = _near(_run(items))  # x holds 8 of the 9 template cells plus 2 of its own: 8 of 10
     assert len(o["artifacts"]) == 61 and "x" in [a["item_id"] for a in o["artifacts"]]
-    assert o["current"] == "61 notebooks are copies of the same 9 code cells. Some leave a few of those cells out, and the rest differ."
+    assert o["current"] == ("61 notebooks are copies of the same 9 code cells, though some leave a few of them "
+                            "out. Their other cells differ.")
     ev = o["evidence"][0]
     assert ev["text"] == ("Each of the 61 notebooks holds at least 80% of the same 9 code cells once comments, spacing "
                           "and docstrings are set aside. 1 of them leaves some of those cells out. "
-                          "61 of them also have cells of their own.")
+                          "All 61 also have cells of their own.")
     x = ev["detail"]["items"].index("x")
     assert ev["detail"]["only"][x] == [9, 10] and ev["detail"]["missing"][x] == 1
 
@@ -149,3 +150,10 @@ def test_a_copy_too_far_from_the_template_stays_out_of_the_group():
     items = _copies(60) + [("x", "Notebook", "x", _nb(BASE[2:9] + ["print('x1')", "print('x2')"]), None)]
     (o,) = _near(_run(items))  # 7 of 10 is under the share
     assert len(o["artifacts"]) == 60 and o["current"].startswith("60 notebooks share the same 9 code cells")
+
+
+def test_group_evidence_counts_some_but_not_all_notebooks_with_cells_of_their_own():
+    items = [(f"c{i:02d}", "Notebook", f"c{i:02d}", _nb(BASE[:9]), None) for i in range(50)]
+    items += [(f"o{i}", "Notebook", f"o{i}", _nb(BASE[:9] + [f"print('own{i}')"]), None) for i in range(2)]
+    (o,) = _near(_run(items))
+    assert o["evidence"][0]["text"].endswith("set aside. 2 of them also have cells of their own.")

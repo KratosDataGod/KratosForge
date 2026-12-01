@@ -393,6 +393,7 @@ def _near_group(members: list[tuple[dict[str, Any], list[str], Counter[str]]], h
     missing = {i: len(held - set(keys)) for i, keys in keys_of.items()}
     without = sum(1 for w in ws if missing[w["item_id"]])
     own_text = ("1 of them also has cells of its own." if with_own == 1 else
+                f"All {with_own} also have cells of their own." if with_own == len(ws) else
                 f"{with_own} of them also have cells of their own." if with_own else "")
     lakehouses = {w.get("default_lakehouse") for w in ws}
     same_lh = len(lakehouses) == 1 and None not in lakehouses
@@ -423,8 +424,8 @@ def _near_group(members: list[tuple[dict[str, Any], list[str], Counter[str]]], h
         rule="OE-NEAR-NB", category="duplicate_processing", action="consolidate",
         title=f"{len(ws)} notebooks are mostly the same code",
         artifacts=[model.artifact(w, "change") for w in ws],
-        current=(f"{len(ws)} notebooks are copies of the same {len(held)} code cells. Some leave a few of those "
-                 "cells out, and the rest differ." if without else
+        current=(f"{len(ws)} notebooks are copies of the same {len(held)} code cells, though some leave a few of "
+                 "them out. Their other cells differ." if without else
                  f"{len(ws)} notebooks share the same {len(held)} code cells, and the rest differ."),
         problem="Mostly copied code is changed and tested once per copy, and the copies drift apart.",
         evidence=ev,

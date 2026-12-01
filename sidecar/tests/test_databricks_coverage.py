@@ -102,7 +102,7 @@ def test_a_databricks_function_with_no_check_is_probed(rows):
     assert status["iff"] == "runs"  # Databricks' own example, value checked
     notes = {r["name"]: r["note"] for r in rows}
     assert status["vector_norm"] == "runs" and "FLOAT in Databricks" in notes["vector_norm"]  # its listed note
-    assert status["vector_avg"] == "refused"  # no element-wise aggregate here, said by name
+    assert status["vector_avg"] == "runs"  # element by element over the group (WR-330)
     assert status["from_xml"] == "refused"  # no XML reader here, said by name
     assert [name for name, s in status.items() if s == "fails"] == []  # every function runs, differs, or is refused
 
@@ -187,7 +187,7 @@ def test_a_vector_that_is_null_or_holds_a_null_gives_null():
     ("SELECT vector_norm(array(3.0f), -1.0)", r"INVALID_VECTOR_NORM_DEGREE\), not -1.0\."),
     ("SELECT vector_normalize(array(3.0f), -float('inf'))", "INVALID_VECTOR_NORM_DEGREE"),
     ("SELECT vector_norm(array(3.0f), d) FROM VALUES (2.0) AS t(d)", "isn't a constant"),
-    ("SELECT vector_sum(e) FROM VALUES (array(1.0f)) AS t(e)", "element by element"),
+    ("SELECT vector_sum(e) OVER () FROM VALUES (array(1.0f)) AS t(e)", "not over a window"),
     ("SELECT zeroifnull(1, 2)", "takes 1 argument"),
 ])
 def test_what_databricks_would_stop_on_or_this_pc_cant_match_stops_by_name(code, match):
@@ -526,12 +526,10 @@ def test_bad_string_input_stops_with_databricks_error_class(code, error):
 
 
 @pytest.mark.parametrize("code", [
-    "SELECT zstd_compress('Apache Spark')",
-    "SELECT zstd_decompress(x'DEADBEEF')",
-    "SELECT try_zstd_decompress(x'DEADBEEF')",
+    "SELECT zstd_compress('Apache Spark', 3, true)",  # zstd_compress without streaming_mode runs (WR-330)
     "SELECT 'Café' = 'cafe' COLLATE UNICODE_CI",
 ])
-def test_zstd_and_icu_collations_are_refused_by_name(code):
+def test_zstd_streaming_and_icu_collations_are_refused_by_name(code):
     with pytest.raises(ValueError, match="can't run on this PC the way it runs in Databricks"):
         _one(code)
 

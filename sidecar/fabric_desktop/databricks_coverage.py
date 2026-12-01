@@ -108,6 +108,24 @@ _REF = "docs.databricks.com/aws/en/sql/language-manual/functions/"
 DATABRICKS_CHECKS: dict[str, dict[str, Any]] = {
     "aes_encrypt": {"example": "SELECT base64(aes_encrypt('Spark SQL', '1234567890abcdef', 'ECB', 'PKCS'))",
                     "value": [["3lmwu+Mw0H3fi5NDvcu9lg=="]]},
+    "try_zstd_decompress": {"example": "SELECT try_zstd_decompress('invalid input')", "value": [[None]]},
+    # the reference's vector_avg data isn't given: this table gives its per-category and overall centroids
+    "vector_avg": {"example": ("SELECT category, vector_avg(embedding) FROM VALUES ('A', array(2.0f, 4.0f, 6.0f)), "
+                               "('A', array(4.0f, 8.0f, 12.0f)), ('B', array(1.0f, 2.0f, 3.0f)), "
+                               "('B', array(3.0f, 6.0f, 9.0f)) AS vector_data(category, embedding) GROUP BY category"),
+                   "value": [["A", ["float:3", "float:6", "float:9"]], ["B", ["float:2", "float:4", "float:6"]]],
+                   "note": "worked out in DOUBLE, given back as ARRAY<FLOAT>; an ARRAY<DOUBLE> runs here, where Databricks stops"},
+    # nor is vector_sum's: this table gives its per-category and overall sums
+    "vector_sum": {"example": ("SELECT category, vector_sum(embedding) FROM VALUES ('A', array(1.0f, 2.0f, 3.0f)), "
+                               "('A', array(4.0f, 5.0f, 6.0f)), ('B', array(1.0f, 1.0f, 1.0f)), "
+                               "('B', array(4.0f, 2.0f, 4.0f)) AS vector_data(category, embedding) GROUP BY category"),
+                   "value": [["A", ["float:5", "float:7", "float:9"]], ["B", ["float:5", "float:3", "float:5"]]],
+                   "note": "worked out in DOUBLE, given back as ARRAY<FLOAT>; an ARRAY<DOUBLE> runs here, where Databricks stops"},
+    "zstd_compress": {"example": "SELECT base64(zstd_compress(repeat('Apache Spark ', 10)))",
+                      "value": [["KLUv/SCCpQAAaEFwYWNoZSBTcGFyayABABLS+QU="]],
+                      "note": "with streaming_mode true it is refused: Databricks' stream frame has other bytes"},
+    "zstd_decompress": {"example": "SELECT string(zstd_decompress(unbase64('KLUv/SCCpQAAaEFwYWNoZSBTcGFyayABABLS+QU=')))",
+                        "value": [["Apache Spark " * 10]]},
     "cube": {"example": ("SELECT name, age, count(*) FROM VALUES (2, 'Alice'), (5, 'Bob') people(age, name) "
                          "GROUP BY cube(name, age)"),
              "value": [["Bob", 5, 1], ["Alice", 2, 1], ["Alice", None, 1], [None, 2, 1], [None, None, 2],

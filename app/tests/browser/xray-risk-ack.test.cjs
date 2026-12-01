@@ -17,6 +17,7 @@ const { playwright, openApp, startupReads, axeSource, axeFindings } = require(".
 
 let app;
 const skip = !playwright && "Playwright is not installed";
+const noAxe = skip || (!axeSource && "axe-core is not installed");  // the cases that run axe
 const page = () => app.page;
 const READS = ["xray", "xray_optimize_check"];
 const WRITES = ["xray_optimize", "risk_acknowledge"];
@@ -123,7 +124,7 @@ async function openOptimize() {
 const dialog = () => page().locator("#dialog-root .dialog");
 const dialogButton = (name) => dialog().locator(".dialog-actions").getByRole("button", { name, exact: true });
 
-test("Opening Optimize past warnings and cancelling reads only, and axe finds nothing serious", { skip }, async () => {
+test("Opening Optimize past warnings and cancelling reads only, and axe finds nothing serious", { skip: noAxe }, async () => {
   risk = RISK.warning;
   const from = await openOptimize();
   assert.match(await dialog().innerText(), /fabcapdev was paused when last read/);

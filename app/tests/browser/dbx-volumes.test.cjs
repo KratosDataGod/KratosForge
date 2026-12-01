@@ -251,7 +251,7 @@ const toastText = () => page().locator("#toast").textContent();
 const engineCalls = () => app.calls.filter((c) => c.method.startsWith("databricks_")).map((c) => c.method);
 async function settle() { for (let i = 0; i < 10; i++) await page().evaluate(() => new Promise((r) => requestAnimationFrame(r))); }
 
-test("a read that fails says so with Try again, and Try again reads it again", { skip }, async () => {
+test("a read that fails says so with Try again, and Try again reads it again", { skip: noAxe }, async () => {
   reset();
   world.fail.databricks_volume_files = "PermissionError: [WinError 5] Access is denied: 'C:\\\\Users\\\\you\\\\AppData\\\\Local\\\\FabricDesktop\\\\volumes\\\\main\\\\sales\\\\landing'";
   await page().evaluate(() => { dbxVol.volume = "sales.landing"; });

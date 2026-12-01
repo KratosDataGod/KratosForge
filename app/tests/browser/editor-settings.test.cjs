@@ -6,6 +6,7 @@ const assert = require("node:assert");
 const { playwright, openApp, axeSource, axeFindings } = require("./harness.cjs");
 
 const skip = !playwright && "Playwright is not installed";
+const noAxe = skip || (!axeSource && "axe-core is not installed");  // the cases that run axe
 let app;
 const page = () => app.page;
 const save = (changes) => page().evaluate((changes) => saveSettings(changes), changes);
@@ -83,7 +84,7 @@ test("Vim edits a cell modally, Esc in normal mode still leaves the cell, and it
   assert.strictEqual(await page().evaluate(() => !!CM.getCM(editors.get(state.notebook.cells[0].id))), false);
 });
 
-test("Change keys moves Format to a new key, refuses a reserved key or another command's, and resets", { skip }, async () => {
+test("Change keys moves Format to a new key, refuses a reserved key or another command's, and resets", { skip: noAxe }, async () => {
   await page().evaluate(() => go("settings"));
   await page().locator(".editor-settings").getByRole("button", { name: "Change keys..." }).click();
   const dialog = page().getByRole("dialog", { name: "Change keys" });
@@ -139,7 +140,7 @@ const openKeys = async () => {
   return page().getByRole("dialog", { name: "Change keys" });
 };
 
-test("Change keys moves a notebook command-mode key from B to N, refuses clashes, and resets", { skip }, async () => {
+test("Change keys moves a notebook command-mode key from B to N, refuses clashes, and resets", { skip: noAxe }, async () => {
   await commandMode();
   await page().keyboard.press("b");
   assert.strictEqual(await cellCount(), 3, "B adds a cell below by default");

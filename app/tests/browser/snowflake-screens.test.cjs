@@ -245,7 +245,7 @@ test("4c: after the confirm, your queries newest first, a failed one flagged", {
   await shot("4c-history-list.png");
 });
 
-test("4d: a failed query shows Snowflake's own error and the query", { skip }, async () => {
+test("4d: a failed query shows Snowflake's own error and the query", { skip: noAxe }, async () => {
   await shown().locator(".sf-queries tbody tr.flag").click();
   const q = shown().locator(".sf-query");
   await q.waitFor();
@@ -313,7 +313,7 @@ test("Don't ask again skips the confirm for that warehouse on this PC, only whil
   assert.deepStrictEqual(await noAsk(), ["contoso-xy12345/ANALYTICS_WH"], "kept once");  // pragma: allowlist secret
 });
 
-test("4e: Ask again before reading undoes Don't ask again for that warehouse", { skip }, async () => {
+test("4e: Ask again before reading undoes Don't ask again for that warehouse", { skip: noAxe }, async () => {
   const card = shown().locator(".sf-history-card");
   const undo = card.getByRole("button", { name: "Ask again before reading" });
   assert.deepStrictEqual(await card.locator(".row button").allTextContents(), ["Read again...", "Ask again before reading"]);
@@ -380,7 +380,7 @@ test("5b: Read credits... asks first, naming what it reads", { skip }, async () 
   assert.deepStrictEqual(calls("snowflake_credits"), [{ connection: "profile:team:analytics", days: 30 }]);
 });
 
-test("5c: after the confirm, credits per warehouse per day, Measured, and never money", { skip }, async () => {
+test("5c: after the confirm, credits per warehouse per day, Measured, and never money", { skip: noAxe }, async () => {
   await shown().locator(".sf-credits").getByRole("button", { name: "Read credits..." }).click();
   await dialog().getByRole("button", { name: "Read credits" }).click();
   const card = shown().locator(".sf-credits");

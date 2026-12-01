@@ -202,3 +202,22 @@ def test_a_kept_reason_names_examples_that_exist_and_every_other_example_is_stil
     assert spark_api_coverage.check(method, None) == ("differs", spark_api_coverage.KEPT[("DataFrame", "foreach")][0])
     answers = iter([({}, ""), ({"value": 3}, "")])  # the kept example matching too: the method runs
     assert spark_api_coverage.check(method, None) == ("runs", "")
+
+
+def test_a_kept_example_that_stops_shows_as_it_would_unless_it_is_refused_with_the_named_words(monkeypatch):
+    method = {"class": "DataFrame", "name": "foreach", "examples": [{"source": "df.foreach(func)", "outcome": {}}]}
+    monkeypatch.setattr(spark_api_coverage, "_run", lambda kernel, source: (None, "TypeError: boom"))
+    assert spark_api_coverage.check(method, None) == ("fails", "`df.foreach(func)`: TypeError: boom")
+
+    drop = '_ = spark.sql("DROP TABLE tab2")'
+    method = {"class": "DataFrame", "name": "write", "examples": [{"source": drop, "outcome": {}}]}
+    refused = "ValueError: " + spark_api_coverage.KEPT_REFUSALS[drop] + " Run the cell in Fabric."
+    monkeypatch.setattr(spark_api_coverage, "_run", lambda kernel, source: (None, refused))
+    assert spark_api_coverage.check(method, None) == ("differs", spark_api_coverage.KEPT[("DataFrame", "write")][0])
+    monkeypatch.setattr(spark_api_coverage, "_run", lambda kernel, source: (None, "IO Error: disk full"))
+    assert spark_api_coverage.check(method, None)[0] == "fails"
+
+
+def test_each_named_refusal_is_a_kept_example():
+    kept = {source for _, sources in spark_api_coverage.KEPT.values() for source in sources}
+    assert set(spark_api_coverage.KEPT_REFUSALS) <= kept

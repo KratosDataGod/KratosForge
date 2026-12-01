@@ -365,8 +365,9 @@ WRITTEN: dict[tuple[str, str], list[dict[str, Any]]] = {
 
 
 # Why a method that differs from Spark on its documented examples stays as it is on this PC: the reason,
-# and each example (by its source) whose difference it covers. Every other example is still compared, so
-# a difference the reason doesn't cover shows as it would without one. A Differs row shows the reason as
+# and each example (by its source) whose difference it covers. A covered example must run to the end,
+# unless the entry names the words it is refused with here. Every other example is still compared, so a
+# difference the reason doesn't cover (an error included) shows as it would without one. A Differs row shows the reason as
 # its note; the tests fail when a method listed here stops differing, and when a method differs with no
 # reason listed.
 _SAMPLED = ("A seed picks the same rows on every run on this PC, by a hash of each row and the seed. Spark's "
@@ -378,6 +379,7 @@ _DROPPED = (" The example's DROP TABLE is refused on this PC: it removes the tab
 _FOREACH = ("Runs in the notebook's own process, so what the function prints shows under the cell. In Spark it "
             "runs on the executors and prints to their logs.")
 _SAMPLE_BY = ('sampled.groupBy("key").count().orderBy("key").show()',)
+_DROP_REFUSED = "DROP TABLE removes {} from the lakehouse, which runs in Fabric."
 KEPT: dict[tuple[str, str], tuple[str, tuple[str, ...]]] = {
     ("DataFrame", "foreach"): (_FOREACH, ("df.foreach(func)",)),
     ("DataFrame", "foreachPartition"): (_FOREACH, ("df.foreachPartition(func)",)),
@@ -391,6 +393,11 @@ KEPT: dict[tuple[str, str], tuple[str, tuple[str, ...]]] = {
     ("DataFrameWriter", "insertInto"): (_WRITE_NOTE + _DROPPED, (
         'df.write.saveAsTable("tblA")', 'df.selectExpr("age AS col1", "name AS col2").write.insertInto("tblA")',
         '_ = spark.sql("DROP TABLE tblA")')),
+}
+# The words a covered example is refused with on this PC, by its source: any other error still shows.
+KEPT_REFUSALS: dict[str, str] = {
+    '_ = spark.sql("DROP TABLE tab2")': _DROP_REFUSED.format("tab2"),
+    '_ = spark.sql("DROP TABLE tblA")': _DROP_REFUSED.format("tblA"),
 }
 
 
@@ -478,7 +485,8 @@ def check(method: dict[str, Any], kernel: Any) -> tuple[str, str]:
     for example in examples:
         got, error = _run(kernel, example["source"])
         want = example.get("outcome")
-        if example["source"] in kept_sources:
+        if example["source"] in kept_sources and (got is not None or (
+                example["source"] in KEPT_REFUSALS and KEPT_REFUSALS[example["source"]] in error)):
             kept = kept or got != want
             continue
         if want is None:  # Spark stopped on this one, as its documentation shows: so must this PC

@@ -139,3 +139,31 @@ def test_a_bad_name_part_is_refused_by_name_before_any_request(parts: tuple[Any,
     with pytest.raises(uc.BadName, match="name"):
         Svc(ws).databricks_catalog_item("cli:dev", *parts)
     assert ws.calls == []
+
+
+class Recorder:
+    """A client stub for Browser: records each GET path and answers a volume and its listing."""
+
+    host = HOST
+
+    def __init__(self, files: list[dict[str, Any]] | None = None) -> None:
+        self.paths: list[str] = []
+        self.files = files or []
+
+    def get(self, path: str, params: Any = None) -> dict[str, Any]:
+        self.paths.append(path)
+        return {"contents": self.files} if path.startswith(uc.DIRECTORIES) else {"name": "v", "owner": "o"}
+
+
+def test_a_volume_name_with_query_or_fragment_characters_stays_in_the_path() -> None:
+    rec = Recorder()
+    out = uc.Browser(rec).volume("main", "sales", "a?x=1#b")
+    assert out["ok"], out
+    assert rec.paths == [f"{uc.VOLUMES}/main.sales.a%3Fx%3D1%23b", f"{uc.DIRECTORIES}/Volumes/main/sales/a%3Fx%3D1%23b"]
+
+
+@pytest.mark.parametrize(("size", "when"), [(True, True), (-1, -1), ("12", "12"), (1.5, 10**20), (None, 0)])
+def test_odd_sizes_and_times_show_blank(size: Any, when: Any) -> None:
+    rec = Recorder([{"name": "f", "is_directory": False, "file_size": size, "last_modified": when}])
+    files = uc.Browser(rec).volume("main", "sales", "landing")["value"]["files"]
+    assert files == [{"name": "f", "folder": False, "size": None, "modified": ""}]

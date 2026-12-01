@@ -10,6 +10,7 @@ check again, so this page changes when a function is fixed or breaks.
 
 - **Runs**: every value check for it gives the value Snowflake documents.
 - **Differs**: runs, with a known difference (a value check differs, or the translation labels it).
+  The note says why it stays.
 - **Refused**: stops with a message saying it runs only in Snowflake, so nothing runs with another answer.
 - **Fails**: stops with an error, usually because DuckDB has no function of that name. Run it in Snowflake.
 - **Not checked**: DuckDB runs it, but no check compares its value with Snowflake's yet. Check
@@ -21,8 +22,8 @@ the known differences in more detail.
 
 | Status | Functions |
 | --- | ---: |
-| Runs | 391 |
-| Differs | 11 |
+| Runs | 398 |
+| Differs | 4 |
 | Refused | 94 |
 | Fails | 0 |
 | Not checked | 11 |
@@ -217,7 +218,7 @@ the known differences in more detail.
 | `TO_TIME` | Runs | 1 value check |
 | `TIME` | Runs | 2 value checks |
 | `TO_TIMESTAMP` | Runs | 5 value checks |
-| `TO_TIMESTAMP_LTZ` | Differs | SFD-004 Local time zone is this PC's |
+| `TO_TIMESTAMP_LTZ` | Runs | 3 value checks; labelled SFD-004 Local time zone is this PC's |
 | `TO_TIMESTAMP_NTZ` | Runs | 2 value checks |
 | `TO_TIMESTAMP_TZ` | Runs | 4 value checks |
 | `CONVERT_TIMEZONE` | Runs | 2 value checks |
@@ -247,7 +248,7 @@ the known differences in more detail.
 | `TRY_TO_DATE` | Runs | 4 value checks |
 | `TRY_TO_TIME` | Runs | 2 value checks |
 | `TRY_TO_TIMESTAMP` | Runs | 2 value checks |
-| `TRY_TO_TIMESTAMP_LTZ` | Differs | SFD-004 Local time zone is this PC's |
+| `TRY_TO_TIMESTAMP_LTZ` | Runs | 2 value checks; labelled SFD-004 Local time zone is this PC's |
 | `TRY_TO_TIMESTAMP_NTZ` | Runs | 2 value checks |
 | `TRY_TO_TIMESTAMP_TZ` | Runs | 2 value checks |
 | `TO_ARRAY` | Runs | 1 value check |
@@ -375,7 +376,7 @@ the known differences in more detail.
 | `PERCENTILE_DISC` | Runs | 2 value checks |
 | `STDDEV` | Runs | 1 value check |
 | `STDDEV_SAMP` | Runs | 1 value check |
-| `STDDEV_POP` | Differs | STDDEV_POP: Snowflake's reference shows 3.265986375; the square root of 32/3 is 3.265986324 (SFD-013). |
+| `STDDEV_POP` | Differs | STDDEV_POP: Snowflake's reference shows 3.265986375; the square root of 32/3 is 3.265986324 (SFD-013); it stays: the reference's digits differ from the exact value, and no Snowflake account was used to learn how Snowflake rounds them. |
 | `SUM` | Runs | 1 value check |
 | `VAR_POP` | Runs | 2 value checks |
 | `VAR_SAMP` | Runs | 2 value checks |
@@ -398,7 +399,7 @@ the known differences in more detail.
 | `REGR_SXY` | Runs | 1 value check |
 | `REGR_SYY` | Runs | 1 value check |
 | `KURTOSIS` | Runs | 2 value checks |
-| `SKEW` | Differs | SKEW: Snowflake's reference shows 0.05240788515; the exact sample skewness is 0.05240784322 (SFD-013). |
+| `SKEW` | Differs | SKEW: Snowflake's reference shows 0.05240788515; the exact sample skewness is 0.05240784322 (SFD-013); it stays: the reference's digits differ from the exact value, and no Snowflake account was used to learn how Snowflake rounds them. |
 | `GROUPING` | Runs | 2 value checks |
 | `GROUPING_ID` | Runs | 1 value check |
 
@@ -413,7 +414,7 @@ the known differences in more detail.
 | `HLL_ESTIMATE` | Refused | HLL_ESTIMATE: Snowflake sketch and bitmap states. It builds, merges or reads a sketch or bitmap in Snowflake's own format, which DuckDB can't make or read. HLL, DATASKETCHES_HLL, APPROX_COUNT_DISTINCT and APPROX_PERCENTILE run here; COUNT(DISTINCT ...) gives what BITMAP_COUNT(BITMAP_CONSTRUCT_AGG(...)) counts. |
 | `HLL_EXPORT` | Refused | HLL_EXPORT: Snowflake sketch and bitmap states. It builds, merges or reads a sketch or bitmap in Snowflake's own format, which DuckDB can't make or read. HLL, DATASKETCHES_HLL, APPROX_COUNT_DISTINCT and APPROX_PERCENTILE run here; COUNT(DISTINCT ...) gives what BITMAP_COUNT(BITMAP_CONSTRUCT_AGG(...)) counts. |
 | `HLL_IMPORT` | Refused | HLL_IMPORT: Snowflake sketch and bitmap states. It builds, merges or reads a sketch or bitmap in Snowflake's own format, which DuckDB can't make or read. HLL, DATASKETCHES_HLL, APPROX_COUNT_DISTINCT and APPROX_PERCENTILE run here; COUNT(DISTINCT ...) gives what BITMAP_COUNT(BITMAP_CONSTRUCT_AGG(...)) counts. |
-| `DATASKETCHES_HLL` | Differs | DATASKETCHES_HLL (docs example): SFD-010: DuckDB's estimate is 4.0, where Snowflake's sketch gives 4.00000003. |
+| `DATASKETCHES_HLL` | Differs | DATASKETCHES_HLL (docs example): SFD-010: DuckDB's estimate is 4.0, where Snowflake's sketch gives 4.00000003; it stays: Snowflake's estimator isn't documented closely enough to give its digits here; use an exact function where the answer must match. |
 | `DATASKETCHES_HLL_ACCUMULATE` | Refused | DATASKETCHES_HLL_ACCUMULATE: Snowflake sketch and bitmap states. It builds, merges or reads a sketch or bitmap in Snowflake's own format, which DuckDB can't make or read. HLL, DATASKETCHES_HLL, APPROX_COUNT_DISTINCT and APPROX_PERCENTILE run here; COUNT(DISTINCT ...) gives what BITMAP_COUNT(BITMAP_CONSTRUCT_AGG(...)) counts. |
 | `DATASKETCHES_HLL_COMBINE` | Refused | DATASKETCHES_HLL_COMBINE: Snowflake sketch and bitmap states. It builds, merges or reads a sketch or bitmap in Snowflake's own format, which DuckDB can't make or read. HLL, DATASKETCHES_HLL, APPROX_COUNT_DISTINCT and APPROX_PERCENTILE run here; COUNT(DISTINCT ...) gives what BITMAP_COUNT(BITMAP_CONSTRUCT_AGG(...)) counts. |
 | `DATASKETCHES_HLL_ESTIMATE` | Refused | DATASKETCHES_HLL_ESTIMATE: Snowflake sketch and bitmap states. It builds, merges or reads a sketch or bitmap in Snowflake's own format, which DuckDB can't make or read. HLL, DATASKETCHES_HLL, APPROX_COUNT_DISTINCT and APPROX_PERCENTILE run here; COUNT(DISTINCT ...) gives what BITMAP_COUNT(BITMAP_CONSTRUCT_AGG(...)) counts. |
@@ -425,7 +426,7 @@ the known differences in more detail.
 | `APPROX_TOP_K_ACCUMULATE` | Refused | APPROX_TOP_K_ACCUMULATE: Snowflake sketch and bitmap states. It builds, merges or reads a sketch or bitmap in Snowflake's own format, which DuckDB can't make or read. HLL, DATASKETCHES_HLL, APPROX_COUNT_DISTINCT and APPROX_PERCENTILE run here; COUNT(DISTINCT ...) gives what BITMAP_COUNT(BITMAP_CONSTRUCT_AGG(...)) counts. |
 | `APPROX_TOP_K_COMBINE` | Refused | APPROX_TOP_K_COMBINE: Snowflake sketch and bitmap states. It builds, merges or reads a sketch or bitmap in Snowflake's own format, which DuckDB can't make or read. HLL, DATASKETCHES_HLL, APPROX_COUNT_DISTINCT and APPROX_PERCENTILE run here; COUNT(DISTINCT ...) gives what BITMAP_COUNT(BITMAP_CONSTRUCT_AGG(...)) counts. |
 | `APPROX_TOP_K_ESTIMATE` | Refused | APPROX_TOP_K_ESTIMATE: Snowflake sketch and bitmap states. It builds, merges or reads a sketch or bitmap in Snowflake's own format, which DuckDB can't make or read. HLL, DATASKETCHES_HLL, APPROX_COUNT_DISTINCT and APPROX_PERCENTILE run here; COUNT(DISTINCT ...) gives what BITMAP_COUNT(BITMAP_CONSTRUCT_AGG(...)) counts. |
-| `APPROX_PERCENTILE` | Differs | APPROX_PERCENTILE (docs example, 0.1): SFD-010: DuckDB's approx_quantile gives 1.0. |
+| `APPROX_PERCENTILE` | Differs | APPROX_PERCENTILE (docs example, 0.1): SFD-010: DuckDB's approx_quantile gives 1.0; it stays: Snowflake's estimator isn't documented closely enough to give its digits here; use an exact function where the answer must match. |
 | `APPROX_PERCENTILE_ACCUMULATE` | Refused | APPROX_PERCENTILE_ACCUMULATE: Snowflake sketch and bitmap states. It builds, merges or reads a sketch or bitmap in Snowflake's own format, which DuckDB can't make or read. HLL, DATASKETCHES_HLL, APPROX_COUNT_DISTINCT and APPROX_PERCENTILE run here; COUNT(DISTINCT ...) gives what BITMAP_COUNT(BITMAP_CONSTRUCT_AGG(...)) counts. |
 | `APPROX_PERCENTILE_COMBINE` | Refused | APPROX_PERCENTILE_COMBINE: Snowflake sketch and bitmap states. It builds, merges or reads a sketch or bitmap in Snowflake's own format, which DuckDB can't make or read. HLL, DATASKETCHES_HLL, APPROX_COUNT_DISTINCT and APPROX_PERCENTILE run here; COUNT(DISTINCT ...) gives what BITMAP_COUNT(BITMAP_CONSTRUCT_AGG(...)) counts. |
 | `APPROX_PERCENTILE_ESTIMATE` | Refused | APPROX_PERCENTILE_ESTIMATE: Snowflake sketch and bitmap states. It builds, merges or reads a sketch or bitmap in Snowflake's own format, which DuckDB can't make or read. HLL, DATASKETCHES_HLL, APPROX_COUNT_DISTINCT and APPROX_PERCENTILE run here; COUNT(DISTINCT ...) gives what BITMAP_COUNT(BITMAP_CONSTRUCT_AGG(...)) counts. |
@@ -503,7 +504,7 @@ the known differences in more detail.
 | `CURRENT_IP_ADDRESS` | Refused | CURRENT_IP_ADDRESS: Snowflake account and session. It reads the Snowflake account, session or client running the query; this PC has none. |
 | `CURRENT_REGION` | Refused | CURRENT_REGION: Snowflake account and session. It reads the Snowflake account, session or client running the query; this PC has none. |
 | `CURRENT_TIME` | Not checked | its value is the clock's, so there's no documented value to compare |
-| `CURRENT_TIMESTAMP` | Differs | SFD-004 Local time zone is this PC's |
+| `CURRENT_TIMESTAMP` | Runs | 2 value checks; labelled SFD-004 Local time zone is this PC's |
 | `CURRENT_VERSION` | Refused | CURRENT_VERSION. It gives the version of Snowflake running the query (10.15.100 in Snowflake's example); this PC runs DuckDB, whose own version would come back in its place. |
 | `CURRENT_ACCOUNT` | Refused | CURRENT_ACCOUNT: Snowflake account and session. It reads the Snowflake account, session or client running the query; this PC has none. |
 | `CURRENT_ACCOUNT_NAME` | Refused | CURRENT_ACCOUNT_NAME: Snowflake account and session. It reads the Snowflake account, session or client running the query; this PC has none. |
@@ -520,11 +521,11 @@ the known differences in more detail.
 | `CURRENT_SCHEMA` | Not checked | its value names the session's user, role, database or schema: Snowflake's examples show their own account's, and here it is this PC's DuckDB session's |
 | `CURRENT_SCHEMAS` | Refused | CURRENT_SCHEMAS. It gives the schemas Snowflake's session searches, as JSON text of database.schema names (["TEST_DB1.BILLING", "TEST_DB1.PUBLIC"] in Snowflake's example); DuckDB's gives a list of its own search path, with pg_catalog and the same schema more than once. CURRENT_DATABASE and CURRENT_SCHEMA run. |
 | `CURRENT_WAREHOUSE` | Refused | CURRENT_WAREHOUSE: Snowflake account and session. It reads the Snowflake account, session or client running the query; this PC has none. |
-| `GETDATE` | Differs | SFD-004 Local time zone is this PC's |
+| `GETDATE` | Runs | 1 value check; labelled SFD-004 Local time zone is this PC's |
 | `LOCALTIME` | Not checked | its value is the clock's, so there's no documented value to compare |
-| `LOCALTIMESTAMP` | Differs | SFD-004 Local time zone is this PC's |
-| `SYSDATE` | Differs | SFD-004 Local time zone is this PC's |
-| `SYSTIMESTAMP` | Differs | SFD-004 Local time zone is this PC's |
+| `LOCALTIMESTAMP` | Runs | 1 value check; labelled SFD-004 Local time zone is this PC's |
+| `SYSDATE` | Runs | 1 value check; labelled SFD-004 Local time zone is this PC's |
+| `SYSTIMESTAMP` | Runs | 1 value check; labelled SFD-004 Local time zone is this PC's |
 | `LAST_QUERY_ID` | Refused | LAST_QUERY_ID: Snowflake account and session. It reads the Snowflake account, session or client running the query; this PC has none. |
 | `RANDOM` | Not checked | its values are random; RANDOM with a seed is refused (SFN-076) |
 | `UNIFORM` | Runs | 1 value check |

@@ -679,8 +679,26 @@ def _function(node: exp.Anonymous) -> exp.Expression:
     return node
 
 
+# Databricks' session functions this PC refuses by name, as a Spark SQL cell (sql._SESSION_REFUSED) and a
+# Snowflake one do: DuckDB would answer for itself ('duckdb', its own version), not the workspace
+_USER_REFUSED = "in Databricks it names the signed-in user, and here it would name DuckDB"
+_SESSION_REFUSED = {
+    "current_user": _USER_REFUSED, "user": _USER_REFUSED, "session_user": _USER_REFUSED,
+    "version": "in Databricks it gives the Spark version and git revision, and here it would give DuckDB's version",
+}
+
+
+def _refuse_session_functions(statement: exp.Expression) -> None:
+    for node in statement.find_all(exp.CurrentUser, exp.SessionUser, exp.Anonymous):
+        name = ("current_user" if isinstance(node, exp.CurrentUser) else "session_user"
+                if isinstance(node, exp.SessionUser) else node.name.lower())
+        if name in _SESSION_REFUSED:
+            raise _refusal(name, _SESSION_REFUSED[name] + ".")
+
+
 def rewrite(statement: exp.Expression) -> exp.Expression:
     """``statement`` with Databricks' own functions written for DuckDB, or ValueError for one this PC refuses."""
+    _refuse_session_functions(statement)
     # current_timezone() is the session's zone (DuckDB's TimeZone setting, UTC unless the cell sets another);
     # DuckDB has no function of that name
     for zone in list(statement.find_all(exp.CurrentTimezone)):

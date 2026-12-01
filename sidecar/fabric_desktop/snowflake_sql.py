@@ -141,8 +141,11 @@ SFD_DIV = _n("SFD-003", "Division returns DOUBLE",
              "Round or cast the result where scale matters; use DIV0 where a zero divisor is expected.",
              f"{_DOCS}/operators-arithmetic")
 SFD_LTZ = _n("SFD-004", "Local time zone is this PC's",
-             "TIMESTAMP_LTZ and CURRENT_TIMESTAMP use this PC's time zone here, not Snowflake's TIMEZONE parameter.",
-             "Set the same time zone, or compare in UTC.", f"{_DOCS}/parameters#timezone")
+             "TIMESTAMP_LTZ and CURRENT_TIMESTAMP use the session's time zone. ALTER SESSION SET TIMEZONE sets it "
+             "here as in Snowflake; until a cell sets it, it is this PC's zone, where Snowflake uses the account's "
+             "TIMEZONE parameter (America/Los_Angeles unless the account changes it). SYSDATE is UTC in both.",
+             "Set the same time zone with ALTER SESSION SET TIMEZONE, or compare in UTC.",
+             f"{_DOCS}/parameters#timezone")
 SFD_DATE = _n("SFD-006", "Date arithmetic on a DATE returns a TIMESTAMP",
               "DATEADD and TIMESTAMPADD by a date unit (day and longer), and DATE_TRUNC, of a value whose type "
               "isn't known here keep a DATE as a DATE in Snowflake; here the result is a TIMESTAMP at "
@@ -644,11 +647,40 @@ def _typeof_argument(node: exp.Expression) -> bool:
     return isinstance(parent, exp.Typeof)
 
 
+def _offset_in_range(offset: str) -> bool:
+    """An offset of at most 14 hours and 59 minutes ('+05:30', '-1200'), as a real UTC offset is."""
+    digits = offset[1:].replace(":", "")
+    return int(digits[:2]) <= 14 and int(digits[2:]) <= 59
+
+
 def _offset_unspaced(value: exp.Expression) -> None:
-    """Text with an offset after a space ('2024-01-02 16:00:00 +00:00') written as DuckDB reads it, with no space."""
+    """Text with an offset after a space ('2024-01-02 16:00:00 +00:00') written as DuckDB reads it, with no space.
+    An offset out of range ('+99:99') is left as written, so it stops (or gives NULL in a TRY_) as before: without
+    the space DuckDB would read it as a shift of days."""
     for literal in value.find_all(exp.Literal):
-        if literal.is_string and _SPACED_OFFSET_TEXT.search(literal.name):
+        found = _SPACED_OFFSET_TEXT.search(literal.name) if literal.is_string else None
+        if found and _offset_in_range(found.group(1)):
             literal.set("this", _SPACED_OFFSET_TEXT.sub(r"\1", literal.name))
+
+
+def _ltz_text_unspaced(statement: exp.Expression) -> None:
+    """TO_TIMESTAMP_LTZ, TRY_TO_TIMESTAMP_LTZ or ::TIMESTAMP_LTZ of text with an offset after a space
+    ('2024-01-02 16:00:00 +00:00'): Snowflake reads the offset and keeps the instant, as DuckDB does once the
+    space is gone. DuckDB stopped on it, taking the offset for a time zone name."""
+    for node in statement.find_all(exp.Cast, exp.TryCast):
+        if node.to.is_type(exp.DataType.Type.TIMESTAMPLTZ) and isinstance(node.this, exp.Literal) \
+                and node.this.is_string:
+            _offset_unspaced(node.this)
+    # a TIMESTAMP_LTZ cast to TIME is its wall time in the session's zone, as Snowflake gives it; DuckDB has no
+    # TIMESTAMPTZ to TIME cast, but its TIMESTAMPTZ to TIMESTAMP cast is that wall time
+    for node in list(statement.find_all(exp.Cast, exp.TryCast)):
+        value = node.this
+        local = (isinstance(value, exp.CurrentTimestamp) and not value.args.get("sysdate")) or (
+            isinstance(value, (exp.Cast, exp.TryCast)) and value.to.is_type(exp.DataType.Type.TIMESTAMPLTZ))
+        if node.to.is_type(exp.DataType.Type.TIME) and local:
+            value.replace(exp.cast(value.copy(), exp.DataType.Type.TIMESTAMPNTZ))
+
+
 _SPACED_OFFSET = _refuse("SFN-013", "TIMESTAMP_TZ text with an offset", "DuckDB can't read an offset written "
                          "after a space ('2026-01-01 10:00:00 +05:00'): it takes it for a time zone name.",
                          f"{_DOCS}/data-types-datetime")
@@ -1703,7 +1735,7 @@ def _json_of_variant_lists(statement: exp.Expression) -> None:
 _REGEXP_PARAMETERS = {exp.RegexpLike: "flag", exp.RegexpReplace: "modifiers", exp.RegexpExtract: "parameters",
                       exp.RegexpExtractAll: "parameters"}
 _QUANTIFIER = re.compile(r"\{\d+(,\d*)?\}")
-_NO_LOWER = re.compile(r"\{,\d+\}")
+_NO_LOWER = re.compile(r"\{,\d*\}")
 
 
 def _rewrite_regexp_patterns(statement: exp.Expression) -> None:
@@ -1824,7 +1856,7 @@ def _unsupported_regex(pattern: str) -> tuple[str, str] | None:
             return (("a quantifier right after another ('a**', 'a*+', 'a{2}{3}'), which RE2, the engine that runs it "
                      "here, can't read"), "Put the first one in a group, as (a*)*, or write one quantifier.")
         if c == "{" and (no_low := _NO_LOWER.match(pattern, i)):
-            return ((f"a repeat with no lower bound ('{no_low.group()}'), which POSIX doesn't define and RE2 reads as "
+            return ((f"a repeat with no lower bound ('{_shown_pattern(no_low.group(), 20)}'), which POSIX doesn't define and RE2 reads as "
                      "the characters themselves"), "Write the lower bound, as {0,3}, or \\{ for a brace.")
         if pattern.startswith(("(?=", "(?!", "(?<=", "(?<!"), i):
             return (("a lookahead or lookbehind ('(?=', '(?!', '(?<=', '(?<!'), which RE2, the engine that runs it here, "
@@ -3504,7 +3536,9 @@ def _differences(statement: exp.Expression) -> list[Note]:
                    for side in (d.this, d.expression)) and _fixed(d) is None
            for d in statement.find_all(exp.Div)):  # SFX-035 gives a NUMBER where both sides' types are shown
         notes.append(SFD_DIV)
-    if exp.DataType.Type.TIMESTAMPLTZ in types or any(statement.find_all(exp.CurrentTimestamp)):
+    # SYSDATE is UTC in Snowflake and here, whatever the session's zone, so it isn't labelled
+    if exp.DataType.Type.TIMESTAMPLTZ in types or any(not t.args.get("sysdate")
+                                                       for t in statement.find_all(exp.CurrentTimestamp)):
         notes.append(SFD_LTZ)
     if any(str(getattr(n.args.get("unit"), "name", "") or "").upper() in _DATE_UNITS and _may_be_date(n.this)
            and not _date_trunc_of_a_date(n)
@@ -3858,6 +3892,7 @@ def _statement(n: int, statement: exp.Expression, tables: Tables | None = None) 
         _mark_result_names(tree)
         if _rewrite_zoned_writes(tree, tables or {}) and SFD_TZ not in notes:
             notes.append(SFD_TZ)
+        _ltz_text_unspaced(tree)
         _mark_offsets_and_json(tree)
         _variant_text(tree)
         _rewrite_flatten(tree)

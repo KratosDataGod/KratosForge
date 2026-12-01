@@ -96,3 +96,18 @@ def test_the_docs_page_is_up_to_date(rows):
 def test_the_docs_link_the_list():
     assert "snowflake-functions.md" in (ROOT / "docs" / "engines.md").read_text(encoding="utf-8")
     assert re.search(r'=\s*"snowflake-functions\.md"', (ROOT / "zensical.toml").read_text(encoding="utf-8"))
+
+
+def test_every_function_that_differs_says_why_it_stays(rows):
+    differs = {r["name"] for r in rows if r["status"] == "differs"}
+    assert differs == set(snowflake_coverage.STAYS), "give Snowflake's value, refuse it by name, or add a STAYS reason"
+    for r in rows:
+        if r["status"] == "differs":
+            assert r["note"].endswith(snowflake_coverage.STAYS[r["name"]] + ".")
+
+
+@pytest.mark.parametrize("name", ["TO_TIMESTAMP_LTZ", "TRY_TO_TIMESTAMP_LTZ", "CURRENT_TIMESTAMP", "GETDATE",
+                                  "LOCALTIMESTAMP", "SYSTIMESTAMP", "SYSDATE"])
+def test_the_session_zone_functions_run_with_their_value_checks(rows, name):
+    row = next(r for r in rows if r["name"] == name)
+    assert row["status"] == "runs", row["note"]

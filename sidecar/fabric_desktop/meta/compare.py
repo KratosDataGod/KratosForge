@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Any
 import polars as pl
 import pyarrow as pa
 
-from .. import side_by_side
+from .. import free_memory, side_by_side
 from ..verify import DEFAULTS
 from .project import SCD2_COLUMNS, SYSTEM_COLUMNS, Entity
 from ..duckdb_rows import one_row
@@ -155,6 +155,7 @@ def _summary(data: pads.Dataset, columns: list[str], numbers: set[str], totals: 
         con = duckdb.connect()
         try:
             con.execute("SET TimeZone = 'UTC'")
+            free_memory.bound(con, free_memory.new_spill_folder("meta"))
             con.register("t", reader)
             got = one_row(con.execute(f"SELECT count(*), {', '.join([row_hash] + sums)} FROM t"))
         finally:

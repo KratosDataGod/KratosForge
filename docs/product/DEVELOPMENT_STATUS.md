@@ -3,10 +3,17 @@
 The state of development at the end of the last product management cycle. It's replaced each
 cycle, and the history is in Git. The counts come from `python docs/product/tools/product_data.py summary`.
 
-**Product check of 2026-11-30 23:42 UTC, main ba0bcac7.** Covers the PRs merged from #135 to #3505.
+**Product check of 2026-12-01 11:42 UTC, main ef315da8.** Covers the PRs merged from #135 to #3534.
 
 ## Summary
 
+- Morning check, 2026-12-01: 37 PRs merged after ba0bcac7. 3 were product data or docs, and the other 34 were
+  linked. The mobile companion PoC merged behind its developer flag (#3491): pairing, the LAN listener and relay, the
+  Settings tab and the phone screens, with no cloud resources. Enterprise hardening WR-420 to WR-428 have all merged,
+  so PB-124's remaining EA work is EA-024 (the rollback check script from #3502, run on Chris's PC) and EA-030 (the
+  Narrator pass). Settings > Platform parity shipped in Preview from the approved mockup (#3532, PAR-004), and the
+  Databricks engine can list Unity Catalog objects and validate, create and start jobs (#3499, #3513). Notebook
+  command-mode keys can be rebound (#3511). No item changed state.
 - Evening check, 2026-11-30: 15 PRs merged after e034465c. 2 were product data or the weekly review, and the other 13
   were linked. Secret values show masked in every view (#3485, WR-422), and logs and receipts mask remembered secrets in
   long lines and encoded forms (#3486, WR-424). EA-016 closed as a documented limitation (#3484). The accessibility audit

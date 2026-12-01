@@ -41,8 +41,9 @@ def test_every_function_marked_as_running_has_a_value_check_that_passes(rows):
 
 def test_a_refusal_a_difference_and_a_failure_are_told_apart(rows):
     status = {r["name"]: r["status"] for r in rows}
-    assert status["abs"] == "runs" and status["rand"] == "runs" and status["version"] == "differs"
+    assert status["abs"] == "runs" and status["rand"] == "runs" and status["current_catalog"] == "differs"
     assert status["hll_sketch_agg"] == "refused" and status["xpath"] == "refused"  # refused by name
+    assert status["version"] == "refused"  # Databricks gives its Spark build; DuckDB would give its own
     assert status["bitmap_count"] == "runs"  # X '1010' reads in Databricks SQL as in Spark SQL
     assert status["named_struct"] == "runs" and status["map_entries"] == "runs"  # a struct isn't a map
     assert status["schema_of_json"] == "runs"  # Databricks' own value, with `col` quoted
@@ -98,7 +99,7 @@ def test_databricks_own_functions_are_listed_once_and_not_spark_ones():
 
 def test_a_databricks_function_with_no_check_is_probed(rows):
     status = {r["name"]: r["status"] for r in rows}
-    assert status["session_user"] == "differs"  # checked from Databricks' reference: DuckDB's user, not the signed-in one
+    assert status["session_user"] == "refused"  # Databricks names the signed-in user; DuckDB would name itself
     assert status["iff"] == "runs"  # Databricks' own example, value checked
     notes = {r["name"]: r["note"] for r in rows}
     assert status["vector_norm"] == "runs" and "FLOAT in Databricks" in notes["vector_norm"]  # its listed note

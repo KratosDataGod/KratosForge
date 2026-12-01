@@ -32,8 +32,8 @@ lists more checks and the differences known in more detail.
 | Status | Functions |
 | --- | ---: |
 | Runs | 490 |
-| Differs | 5 |
-| Refused | 94 |
+| Differs | 1 |
+| Refused | 98 |
 | Fails | 0 |
 | Not checked | 0 |
 | **All** | **589** |
@@ -418,7 +418,7 @@ lists more checks and the differences known in more detail.
 | `current_catalog` | Differs | `SELECT current_catalog()` | 'main' here, the session's catalog, as in a workspace with Unity Catalog; spark_catalog in Databricks' reference, a workspace without it |
 | `current_database` | Runs | `SELECT current_database()` |  |
 | `current_schema` | Runs | `SELECT current_schema()` |  |
-| `current_user` | Differs | `SELECT current_user()` | 'duckdb' here, the engine's name; the signed-in user in Databricks (user1 in its reference) |
+| `current_user` | Refused | `SELECT current_user()` | current_user() can't run on this PC the way it runs in Databricks, so nothing ran: in Databricks it names the signed-in user, and here it would name DuckDB. Run |
 | `equal_null` | Runs | `SELECT equal_null(3, 3)` |  |
 | `hll_sketch_estimate` | Refused | `SELECT hll_sketch_estimate(hll_sketch_agg(col)) FROM VALUES (1), (1), (2), (2), (3) tab(col)` | hll_sketch_agg() can't run on this PC the way it runs in Databricks, so nothing ran: it builds a DataSketches or count-min sketch whose bytes this PC can't make |
 | `hll_union` | Refused | `SELECT hll_sketch_estimate(hll_union(hll_sketch_agg(col1), hll_sketch_agg(col2))) FROM VALUES (1, 4), (1, 4), (2, 5), (2, 5), (3, 6) tab(col1, col2)` | hll_sketch_agg() can't run on this PC the way it runs in Databricks, so nothing ran: it builds a DataSketches or count-min sketch whose bytes this PC can't make |
@@ -432,9 +432,9 @@ lists more checks and the differences known in more detail.
 | `spark_partition_id` | Refused | `SELECT spark_partition_id()` | spark_partition_id() can't run on this PC the way it runs in Databricks, so nothing ran: this PC doesn't split a query's rows into Spark partitions, so there is |
 | `try_aes_decrypt` | Runs | `SELECT try_aes_decrypt(unhex('6E7CA17BBB468D3084B5744BCA729FB7B2B7BCB8E4472847D02670489D95FA97DBBA7D3210'), '0000111122223333', 'GCM')` |  |
 | `typeof` | Runs | `SELECT typeof(1)` |  |
-| `user` | Differs | `SELECT user()` | 'duckdb' here, the engine's name; the signed-in user in Databricks (user1 in its reference) |
+| `user` | Refused | `SELECT user()` | user() can't run on this PC the way it runs in Databricks, so nothing ran: in Databricks it names the signed-in user, and here it would name DuckDB. Run the cel |
 | `uuid` | Runs | `SELECT length(uuid()), uuid() RLIKE '^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$', uuid() = uuid()` |  |
-| `version` | Differs | `SELECT version()` | DuckDB's version here (v1.5.6); Databricks gives Apache Spark's and its git revision |
+| `version` | Refused | `SELECT version()` | version() can't run on this PC the way it runs in Databricks, so nothing ran: in Databricks it gives the Spark version and git revision, and here it would give  |
 
 ## Operators and other
 
@@ -726,7 +726,7 @@ lists more checks and the differences known in more detail.
 | Function | Status | Example | Note |
 | --- | --- | --- | --- |
 | `randstr` | Refused | `SELECT randstr(10, 0), randstr(10, 0) FROM VALUES(1), (2), (3)` | randstr() can't run on this PC the way it runs in Databricks, so nothing ran: with a seed Databricks gives its own series of values, from its own random generat |
-| `session_user` | Differs | `SELECT session_user()` | 'duckdb' here, the engine's name; the signed-in user in Databricks (user1 in its reference) |
+| `session_user` | Refused | `SELECT session_user()` | session_user() can't run on this PC the way it runs in Databricks, so nothing ran: in Databricks it names the signed-in user, and here it would name DuckDB. Run |
 | `uniform` | Refused | `SELECT uniform(10, 20, 0), uniform(10, 20, 0) FROM range(10)` | uniform() can't run on this PC the way it runs in Databricks, so nothing ran: with a seed Databricks gives its own series of values, from its own random generat |
 
 ## Databricks only: string and binary

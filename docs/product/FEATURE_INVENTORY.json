@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
   "assessed": {
-    "commit": "e034465c3a4fd232aedb19546c756ec11c6a9cb3",
+    "commit": "ba0bcac763f92ff3c79b55d58c61a6b1bbc005f8",
     "date": "2026-11-30",
     "method": [
       "Read the source of sidecar/fabric_desktop, app/ui, app/src-tauri and .github/workflows",
@@ -90,7 +90,8 @@
       "Product check 2026-11-28 23:42 at 42631cfc54fbc73cb1b4069d4f6233911bb084cf: 11 PRs merged after be5ef815; 1 was a product data, docs audit, operations or plan PR and the other 10 were linked by title; other rows were not re-read.",
       "Product check 2026-11-29 11:42 at 26c78c04d8672438de788d0ff1aafc944e594769: 30 PRs merged after 42631cfc; 2 were product data, docs audit, operations or plan PRs and the other 28 were linked by title; other rows were not re-read.",
       "Product check 2026-11-29 23:42 at c8511f1bbe106e0706391d667b7fc986ea4690d4: 23 PRs merged after 26c78c04; 1 was a product data, docs audit, operations or plan PR and the other 22 were linked by title; other rows were not re-read.",
-      "Product check 2026-11-30 11:42 at e034465c3a4fd232aedb19546c756ec11c6a9cb3: 18 PRs merged after c8511f1b; 1 was a product data, docs audit, operations or plan PR and the other 17 were linked by title; other rows were not re-read."
+      "Product check 2026-11-30 11:42 at e034465c3a4fd232aedb19546c756ec11c6a9cb3: 18 PRs merged after c8511f1b; 1 was a product data, docs audit, operations or plan PR and the other 17 were linked by title; other rows were not re-read.",
+      "Product check 2026-11-30 23:42 at ba0bcac763f92ff3c79b55d58c61a6b1bbc005f8: 15 PRs merged after e034465c; 2 were product data, docs audit, operations or plan PRs and the other 13 were linked by title; other rows were not re-read."
     ],
     "test_run": "At b7b04cc: sidecar 656 passed, 2 skipped; UI 23 passed. At 9715e28: sidecar 1405 passed, 2 skipped (428 s); UI 51 passed; browser tests not run (Playwright not installed); Rust not run (build fails on Linux, and CI has no cargo test). At be3e45b: sidecar 3926 passed, 74 skipped (1,066 s, Linux, Python 3.13); UI 285 browser tests passed (Playwright, Chromium); ui.test.cjs passed At 524e6a3: CI run 2235 on main passed every job (engine pytest, ui.test.cjs, browser tests in headless Chromium, cargo test); here, ui.test.cjs passed 284 of 284 (Linux, Node 22). At bb084c6 (2026-10-26): CI on main runs the merged PRs' tests; not re-run here."
   },
@@ -361,7 +362,9 @@
         3405,
         3406,
         3443,
-        3450
+        3450,
+        3485,
+        3486
       ]
     },
     {
@@ -748,7 +751,9 @@
         1937,
         2286,
         3364,
-        3378
+        3378,
+        3439,
+        3488
       ],
       "workstream": "Enterprise readiness (FD-139)",
       "next_action": "Fix the automated audit's findings (#905), then run the Narrator and keyboard pass on Windows (PB-063 part 2).",
@@ -1086,6 +1091,16 @@
           "kind": "report",
           "ref": "docs/platforms.md#live-runs",
           "note": "2026-10-29 KUDP comparison on a Trial capacity test workspace: sign-in, workspace and lakehouse listing, 10 Spark SQL queries in one Fabric Spark session compared with DuckDB (8 match; 2 differ, one fixed by #1144)"
+        },
+        {
+          "kind": "code",
+          "ref": "sidecar/fabric_desktop/claims.py",
+          "note": "Continuous access evaluation for sign-in, behind Preview (#2417) on main at ba0bcac7"
+        },
+        {
+          "kind": "test",
+          "ref": "sidecar/tests/test_continuous_access.py",
+          "note": "Claims challenges and Preview gating (#2417) on main at ba0bcac7"
         }
       ],
       "source": [
@@ -4563,7 +4578,8 @@
         748,
         788,
         1755,
-        3343
+        3343,
+        3495
       ]
     },
     {
@@ -8803,7 +8819,9 @@
         3469,
         3471,
         3476,
-        3479
+        3479,
+        3490,
+        3493
       ],
       "workstream": "Fabric and Databricks unified development",
       "next_action": "Screens after a mockup; never install databricks-connect into the engine (ADR-004).",
@@ -9178,7 +9196,8 @@
         2422,
         2481,
         2531,
-        2923
+        2923,
+        3413
       ],
       "workstream": "Bring VS Code developers to KratosForge",
       "limitations": [
@@ -9390,7 +9409,8 @@
         3360,
         3404,
         3428,
-        3436
+        3436,
+        3505
       ],
       "backlog": [
         "PB-119",

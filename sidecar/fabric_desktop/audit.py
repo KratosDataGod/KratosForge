@@ -71,7 +71,7 @@ sql_templates_list sql_queries_list wh_projects_list wh_project_files wh_project
 fabric_item_support fabric_git_links fabric_git_check fabric_git_overview fabric_git_status git_branches git_capacity_diff git_commit_detail git_locations git_compare git_diff git_file_at git_info git_log git_notebook_info git_op_status git_platform_diff git_settings git_status git_vscode_plan side_by_side_writes side_by_side_cores
 local_delta_history local_explain local_query_status local_transform_plan local_transform_runs
 pipeline_compatibility pipeline_export pipeline_import
-usage_preview
+usage_preview companion_status
 risk_check meta_risk_gate risk_settings meta_optimize_check
 model_bpa_status model_bpa_risk model_bpa_share_preview
 incidents_board incidents_for_me incident_sla_policy incidents_history incident_impact
@@ -153,6 +153,8 @@ FAIL_CLOSED = frozenset({"meta_promote", "meta_rollback", "meta_restore", "xray_
                          # permission off this PC's Python, which only narrows access, and the next exercise
                          # grants it again.)
                          "platform_revoke", "platform_remove_admin", "integrations_revoke_client",
+                         # a paired phone removed (Settings > Mobile companion, a developer preview)
+                         "companion_remove",
                          # an access review's confirmation that projects still need a product's data: it
                          # keeps their access, and takes no go-ahead parameter to be read (WR-410)
                          "platform_confirm_access"})
@@ -165,7 +167,9 @@ GUARD_PARAMS = frozenset({
     # a go-ahead to replace what is already there: a Fabric item changed since it was published from
     # here, a report or model of that name, files of a warehouse project, a file picked on Save as,
     # a saved engine connection (named by its id)
-    "replace", "replace_fabric_changes", "overwrite"})
+    "replace", "replace_fabric_changes", "overwrite",
+    # a schedule allowed to be started from a paired phone (companion_allow): it widens what a phone may do
+    "allowed"})
 NOT_GUARD_PARAMS = frozenset({"expect"})        # the version a tab opened, not a go-ahead
 _PROD_PARAMS = ("env", "envs", "target")
 

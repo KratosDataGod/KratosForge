@@ -11,9 +11,11 @@ The cases fuzzing found are kept below by name: each crashed or ran for minutes 
 
 from __future__ import annotations
 
+import contextlib
 import gc
 import random
 import re
+import sys
 import time
 
 import duckdb
@@ -53,7 +55,34 @@ PIECES = ["(", ")", "'", '"', "`", ";", "--", "/*", "*/", "\x00", "\x1b", "\\", 
 # What a query may be refused with: a ValueError says why (sql.parse, duckdb_sql, the engine), a PermissionError
 # that only reads may run, and DuckDB's own errors name what it couldn't bind or run.
 REFUSALS = (ValueError, PermissionError, duckdb.Error)
-SLOW = 5.0  # seconds one query may take
+SLOW = 5.0  # seconds of CPU time a deep query may take
+CALLS = 10_000_000  # Python calls one fuzz query may make
+
+
+class _TooMuchWork(BaseException):
+    """Stops a read that made more calls than its bound (a BaseException, so no `except Exception` keeps it)."""
+
+
+class _Counted:
+    calls = 0
+
+
+@contextlib.contextmanager
+def _counting(bound: int):
+    """Counts the Python calls made inside the block; past ``bound`` the work is stopped with _TooMuchWork.
+    The count stays past the bound if the code inside catches the stop, so assert on it afterwards."""
+    counted, previous = _Counted(), sys.getprofile()
+
+    def profile(frame, event, arg):
+        if event == "call":
+            counted.calls += 1
+            if counted.calls > bound:
+                raise _TooMuchWork(f"more than {bound} calls")
+    sys.setprofile(profile)
+    try:
+        yield counted
+    finally:
+        sys.setprofile(previous)
 
 
 def mutate(r: random.Random, text: str) -> str:
@@ -82,16 +111,20 @@ def _cases(seed: int, n: int) -> list[str]:
 
 
 def _read_or_refused(call, query: str) -> None:
-    start = time.monotonic()
+    # Counted, not timed (a wall-clock limit failed on busy CI runners with nothing changed): a query that runs
+    # away is stopped at the bound rather than left to run.
     try:
-        call(query)
+        with _counting(CALLS) as counted:
+            call(query)
+    except _TooMuchWork:
+        pytest.fail(f"more than {CALLS} calls: {query!r}")
     except REFUSALS:
         pass
     except RuntimeError as exc:  # a table name that isn't on this PC: sql.run looks for it in the lakehouse
         assert str(exc).startswith("No lakehouse is attached"), (query, exc)
     except Exception as exc:  # noqa: BLE001 - the point of the test
         pytest.fail(f"{type(exc).__name__}: {exc} for {query!r}")
-    assert time.monotonic() - start < SLOW, f"took {time.monotonic() - start:.1f}s: {query!r}"
+    assert counted.calls <= CALLS, f"more than {CALLS} calls: {query!r}"
 
 
 def _translate(query: str) -> None:

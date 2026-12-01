@@ -542,6 +542,87 @@ def sleep_jump(monkeypatch):
     active[0] = False
 
 
+# A test leaves the process as it found it: working folder, environment variables and time zone. A test that
+# changes one and doesn't put it back changes every later test on the same worker, so a failure shows up in
+# another test, on another run order. Compared after every fixture's teardown (monkeypatch puts its changes
+# back in its own), against the state before the test's setup. A module, class or session fixture may hold a
+# change for all its tests (a module's own LOCALAPPDATA, say): what it changed in its setup is left out of the
+# check until it is torn down, and its own teardown must put it back.
+_STATE_IGNORED_ENV = {"PYTEST_CURRENT_TEST"}
+# Modules that set process-wide variables when first imported (Polars its allocator's, onelake delta-rs's
+# upload limits), imported here so that a test that happens to import one first isn't counted as changing them.
+import polars  # noqa: E402, F401
+import fabric_desktop.onelake  # noqa: E402, F401
+
+
+def _process_state() -> dict:
+    env = {k: v for k, v in os.environ.items() if k not in _STATE_IGNORED_ENV}
+    return {"cwd": os.getcwd(), "env": env, "tz": (time.tzname, time.timezone, time.altzone)}
+
+
+def _changed(before: dict, after: dict) -> set[str]:
+    """What differs: "cwd", "tz", or "env:NAME" for each environment variable."""
+    names = set(before["env"]) | set(after["env"])
+    return ({"cwd"} if before["cwd"] != after["cwd"] else set()) | ({"tz"} if before["tz"] != after["tz"] else set()) \
+        | {f"env:{k}" for k in names if before["env"].get(k) != after["env"].get(k)}
+
+
+def _state_changes(before: dict, after: dict, held: set[str] = frozenset()) -> list[str]:
+    changed = _changed(before, after) - held
+    changes = []
+    if "cwd" in changed:
+        changes.append(f"the working folder ({before['cwd']!r} -> {after['cwd']!r})")
+    env = sorted(k[4:] for k in changed if k.startswith("env:"))
+    if env:
+        changes.append(f"environment variables {', '.join(env)}")
+    if "tz" in changed:
+        changes.append(f"the time zone ({'/'.join(before['tz'][0])} -> {'/'.join(after['tz'][0])})")
+    return changes
+
+
+_HELD: dict[int, set[str]] = {}  # a wider-scoped fixture (by id) -> what its setup changed, until its teardown
+_RELEASED: set[str] = set()  # what wider-scoped fixtures torn down in this test's teardown had held
+
+
+@pytest.hookimpl(wrapper=True)
+def pytest_fixture_setup(fixturedef, request):
+    if fixturedef.scope == "function":
+        return (yield)
+    before = _process_state()
+    try:
+        return (yield)
+    finally:
+        held = _changed(before, _process_state())
+        if held:
+            _HELD[id(fixturedef)] = held
+
+
+def pytest_fixture_post_finalizer(fixturedef, request):
+    _RELEASED.update(_HELD.pop(id(fixturedef), ()))
+
+
+@pytest.hookimpl(wrapper=True, tryfirst=True)
+def pytest_runtest_setup(item):
+    item.stash[_STATE_KEY] = _process_state()
+    return (yield)
+
+
+@pytest.hookimpl(wrapper=True, tryfirst=True)
+def pytest_runtest_teardown(item, nextitem):
+    _RELEASED.clear()
+    result = yield
+    before = item.stash.get(_STATE_KEY, None)
+    if before is not None:
+        held = _RELEASED.union(*_HELD.values())
+        changes = _state_changes(before, _process_state(), held)
+        if changes:
+            raise AssertionError(f"this test left {' and '.join(changes)} changed: put back what it changed "
+                                 "(monkeypatch.setenv, monkeypatch.chdir, or save and restore)")
+    return result
+
+
+_STATE_KEY = pytest.StashKey[dict]()
+
 _SETTRACE, _SETPROFILE = sys.settrace, sys.setprofile
 
 

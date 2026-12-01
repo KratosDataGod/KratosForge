@@ -309,35 +309,38 @@ def near_duplicate_notebooks(workloads: list[dict[str, Any]], ctx: Context) -> l
 def _template_groups(keyed: list[tuple[dict[str, Any], list[str], Counter[str]]],
                      common: set[str]) -> tuple[list[dict[str, Any]], dict[int, int]]:
     """Notebooks whose cells are mostly common cells (each in more than NEAR_COMMON notebooks) are
-    copies of one template, which pairs can't find: group them by the common cells they hold and
-    report each group once. A notebook whose set is its own (say a copy missing one template cell)
-    joins the largest group it still mostly matches, if the cells all members share stay mostly the
-    same. Returns the findings and, for each grouped notebook, its group."""
+    copies of a template, which pairs can't find: report each template's copies once. The set of
+    common cells the most notebooks hold is the first template. A notebook joins the first template
+    that is at least NEAR_SHARE of its cells and of which it holds at least NEAR_SHARE, so a copy
+    missing a cell or two still counts, whatever order the copies are read in; one that joins none
+    starts a template of its own. Returns the findings and, for each grouped notebook, its group."""
     by_set: dict[frozenset[str], list[int]] = defaultdict(list)
     for i, (_, keys, _) in enumerate(keyed):
         held = frozenset(k for k in keys if k in common)
         if len(held) >= NEAR_MIN_CELLS and sum(k in held for k in keys) / len(keys) >= NEAR_SHARE:
             by_set[held].append(i)
     order = lambda ids: (-len(ids), sorted(keyed[i][0]["item_id"] for i in ids))  # noqa: E731
-    many = sorted(((held, ids) for held, ids in by_set.items() if len(ids) >= 2), key=lambda g: order(g[1]))
-    longest = [max(len(keyed[j][1]) for j in ids) for _, ids in many[:NEAR_MAX]]
-    alone = sorted((ids[0] for ids in by_set.values() if len(ids) == 1), key=lambda i: keyed[i][0]["item_id"])
-    for i in alone:
-        keys = keyed[i][1]
-        held = frozenset(k for k in keys if k in common)
-        for n, (in_all, ids) in enumerate(many[:NEAR_MAX]):  # past these, groups are only counted
-            shared = in_all & held
-            if len(shared) >= NEAR_MIN_CELLS and len(shared) / max(len(keys), longest[n]) >= NEAR_SHARE:
-                ids.append(i)
-                many[n] = (shared, ids)
-                longest[n] = max(len(keys), longest[n])
-                break
-    groups = [(held, ids) for held, ids in many
-              if len({tuple(keyed[i][1]) for i in ids}) > 1]  # all identical: duplicate_notebooks
+    templates: list[tuple[frozenset[str], list[int]]] = []
+    by_use = sorted(by_set.items(), key=lambda g: (-len(g[1]), -len(g[0]), sorted(keyed[i][0]["item_id"] for i in g[1])))
+    for held, ids in by_use:
+        left_over = []
+        for i in ids:
+            keys = keyed[i][1]
+            for core, members in templates[:NEAR_MAX]:  # past these, groups are only counted
+                same = len(core & held)
+                if same >= NEAR_MIN_CELLS and same / max(len(keys), len(core)) >= NEAR_SHARE:
+                    members.append(i)
+                    break
+            else:
+                left_over.append(i)
+        if left_over:
+            templates.append((held, left_over))
+    groups = [(core, ids) for core, ids in templates
+              if len(ids) >= 2 and len({tuple(keyed[i][1]) for i in ids}) > 1]  # all identical: duplicate_notebooks
     groups.sort(key=lambda g: order(g[1]))
     grouped = {i: n for n, (_, ids) in enumerate(groups) for i in ids}
-    return [_near_group([keyed[i] for i in ids], held, left=len(groups) - NEAR_MAX if n == NEAR_MAX - 1 else 0)
-            for n, (held, ids) in enumerate(groups[:NEAR_MAX])], grouped
+    return [_near_group([keyed[i] for i in ids], core, left=len(groups) - NEAR_MAX if n == NEAR_MAX - 1 else 0)
+            for n, (core, ids) in enumerate(groups[:NEAR_MAX])], grouped
 
 
 def _near(wa: dict[str, Any], ka: list[str], wb: dict[str, Any], kb: list[str], shared: int, *, left: int) -> dict[str, Any]:
@@ -387,16 +390,25 @@ def _near_group(members: list[tuple[dict[str, Any], list[str], Counter[str]]], h
     keys_of = {w["item_id"]: keys for w, keys, _ in members}
     own = {i: [n + 1 for n, k in enumerate(keys) if k not in held] for i, keys in keys_of.items()}
     with_own = sum(1 for w in ws if own[w["item_id"]])
+    missing = {i: len(held - set(keys)) for i, keys in keys_of.items()}
+    without = sum(1 for w in ws if missing[w["item_id"]])
+    own_text = ("1 of them also has cells of its own." if with_own == 1 else
+                f"{with_own} of them also have cells of their own." if with_own else "")
     lakehouses = {w.get("default_lakehouse") for w in ws}
     same_lh = len(lakehouses) == 1 and None not in lakehouses
-    ev = [model.evidence("near_identical_code", f"{len(held)} code cells are the same in all {len(ws)} notebooks "
-                         "once comments, spacing and docstrings are set aside. "
-                         + ("1 of them also has cells of its own." if with_own == 1 else
-                            f"{with_own} of them also have cells of their own." if with_own else
-                            "Some hold those cells in another order or more than once."),
+    if without:
+        code = " ".join(t for t in (
+            (f"Each of the {len(ws)} notebooks holds at least {NEAR_SHARE:.0%} of the same {len(held)} code cells "
+             "once comments, spacing and docstrings are set aside."),
+            ("1 of them leaves some of those cells out." if without == 1 else
+             f"{without} of them leave some of those cells out."), own_text) if t)
+    else:
+        code = (f"{len(held)} code cells are the same in all {len(ws)} notebooks once comments, spacing and "
+                "docstrings are set aside. " + (own_text or "Some hold those cells in another order or more than once."))
+    ev = [model.evidence("near_identical_code", code,
                          INVENTORY, items=[w["item_id"] for w in ws], shared=len(held),
                          cells=[len(keys_of[w["item_id"]]) for w in ws],
-                         only=[own[w["item_id"]] for w in ws]),
+                         only=[own[w["item_id"]] for w in ws], missing=[missing[w["item_id"]] for w in ws]),
           model.evidence("same_lakehouse" if same_lh else "lakehouses",
                          "They all have the same default lakehouse" if same_lh else
                          "Their default lakehouses differ or aren't set, so they may process different data",
@@ -411,7 +423,9 @@ def _near_group(members: list[tuple[dict[str, Any], list[str], Counter[str]]], h
         rule="OE-NEAR-NB", category="duplicate_processing", action="consolidate",
         title=f"{len(ws)} notebooks are mostly the same code",
         artifacts=[model.artifact(w, "change") for w in ws],
-        current=f"{len(ws)} notebooks share the same {len(held)} code cells, and the rest differ.",
+        current=(f"{len(ws)} notebooks are copies of the same {len(held)} code cells. Some leave a few of those "
+                 "cells out, and the rest differ." if without else
+                 f"{len(ws)} notebooks share the same {len(held)} code cells, and the rest differ."),
         problem="Mostly copied code is changed and tested once per copy, and the copies drift apart.",
         evidence=ev,
         recommendation=("Compare the cells that differ. If they differ on purpose, for example in a filter, a table "

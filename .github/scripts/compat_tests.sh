@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The engine tests again on other versions of two packages pyproject allows, run from sidecar/ after
-# the pinned install (ci.yml's sidecar job on Linux, and compat-nightly.yml):
+# the pinned install (ci.yml's sidecar-compat job, and compat-nightly.yml):
 #   sqlglot  the SQL tests on the oldest and newest sqlglot of pyproject's range (#1252)
 #   duckdb   the whole engine suite on the next DuckDB major (#1341)
 # Each version goes into its own folder ahead of the pinned one on PYTHONPATH; nothing else changes.

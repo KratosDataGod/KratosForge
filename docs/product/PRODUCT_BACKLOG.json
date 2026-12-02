@@ -2976,7 +2976,8 @@
         "A stopped batched load removes the files it wrote, or leaves them for VACUUM when another writer committed (#950) on main at 188d5a93. The run dialog (criterion 1) is still to build: meta_preflight has no caller in app/ui",
         "A stopped local Delta write's leftover files are reported and removed (#2063); each local Delta commit is flushed to disk before the write returns (#2145); the next run records a run that stopped after its commit (#2144) on main at 56e3826b",
         "The files a run that ended mid-write left are listed as a dry run (#2434); DuckDB spill files a killed engine left are removed (#2486) on main at 47416473",
-        "Compact cleans up what a first load that stopped before committing left (#3497, Preview) on main at ef315da8"
+        "Compact cleans up what a first load that stopped before committing left (#3497, Preview) on main at ef315da8",
+        "Local DuckDB runs take their memory limit from free memory and spill outside OneDrive (#3521, WR-152) on main at e19d5e2d"
       ],
       "features": [
         "FEAT-META-06"
@@ -3021,7 +3022,8 @@
         2145,
         2434,
         2486,
-        3497
+        3497,
+        3521
       ],
       "issues": [
         915
@@ -4708,7 +4710,8 @@
         "Mutation batches 475 and 526 to 538 (#3465, #3458); five fixes for odd agent records (#3434); test fixes for main (#3459, #3472, #3473) on main at c8511f1b",
         "Mutation batches 501 to 519, 523, 524 and 539 to 550 (#3416, #3467, #3474); debugger, kernel and Variables tests on Python 3.13 in CI, advisory (#3466); soak test fixes (#3470, #3477) on main at e034465c",
         "13 sidecar modules to 97-100% coverage, tests only (#3481); Snowflake filter test waits for the prefixed call (#3492); every strict xfail names the story or issue that will fix it (#3487, WR-612) on main at ba0bcac7",
-        "Mutation: 22 more modules scored (#3508); tests count work instead of timing it (#3501, #3516, WR-615); tests that change the working folder, environment or time zone fail (#3506, WR-618); test isolation and wait fixes (#3500, #3518, #3523, #3529, #3534); disabled primary buttons look disabled and UX follow-ups (#3525, #3510) on main at ef315da8"
+        "Mutation: 22 more modules scored (#3508); tests count work instead of timing it (#3501, #3516, WR-615); tests that change the working folder, environment or time zone fail (#3506, WR-618); test isolation and wait fixes (#3500, #3518, #3523, #3529, #3534); disabled primary buttons look disabled and UX follow-ups (#3525, #3510) on main at ef315da8",
+        "Test hardening WR-621 to WR-629: scoped patches, own fake clocks and thread counts, deep input read with a stack or refused by name, slow text patterns read once, a faster notebook check (#3535, #3536, #3541, #3542, #3548, #3549, #3551, #3553, #3555); pinned limits (#3554) on main at e19d5e2d"
       ],
       "features": [
         "FEAT-SHL-09",
@@ -5393,7 +5396,17 @@
         3523,
         3525,
         3529,
-        3534
+        3534,
+        3535,
+        3536,
+        3541,
+        3542,
+        3548,
+        3549,
+        3551,
+        3553,
+        3554,
+        3555
       ],
       "issues": [
         910,
@@ -5577,7 +5590,8 @@
         "Scroll output keeps a cell's output to a fixed height (#3433); more than one cursor in a cell (#3432); find and replace at its edges (#3427, WR-138) on main at 26c78c04",
         "One-click Format button on code cells and %%tsql formatting (#2578, FEAT-NB-20); N23 and N49 Preview-exit work with edge tests and UX's mockup departures (#3457); every Spark DataFrame method checked, 24 Not checked to 0, and cogroup runs (#3451) on main at c8511f1b",
         "Code cells underline undefined names and best-practice findings (#3463); paste or drop an image into a Markdown cell (#3462) on main at e034465c",
-        "Command-mode keys rebindable in Settings > Editor (#3511, N19); notebook magics fuzzed at their edges (#3435, WR-139); Spark decimals and round() give Spark's answers (#3496) on main at ef315da8"
+        "Command-mode keys rebindable in Settings > Editor (#3511, N19); notebook magics fuzzed at their edges (#3435, WR-139); Spark decimals and round() give Spark's answers (#3496) on main at ef315da8",
+        "Spark set operations widen inner values before an outer cast (#3552, WR-148); out-of-range double literals refused as in Spark (#3550, WR-147); type rewrite handles deep nesting (#3538, WR-146); same-line refusal checks run in linear time (#3546) on main at e19d5e2d"
       ],
       "features": [
         "FEAT-NB-04",
@@ -5872,7 +5886,11 @@
         3462,
         3463,
         3496,
-        3511
+        3511,
+        3538,
+        3546,
+        3550,
+        3552
       ]
     },
     {
@@ -7212,7 +7230,12 @@
         3489,
         3490,
         3498,
-        3519
+        3519,
+        3531,
+        3533,
+        3544,
+        3545,
+        3556
       ],
       "problem": "Each engine claimed its own capabilities, and nothing said how far each platform was really proven.",
       "capability": "A conformance check every engine adapter passes, one manifest per platform with support levels from evidence, SQL portability per statement, and comparing one query on two engines.",
@@ -7248,7 +7271,8 @@
         "T-SQL integer sizes, text + NULL and built-ins refused by name (#3440, WR-276) on main at c8511f1b",
         "Databricks SQL time_from_seconds no longer overflows (#3469, WR-323); UC Volumes on this PC tested for failed reads, refused downloads and failed or cut-short uploads (#3468) on main at e034465c",
         "Databricks bundles warn about unknown keys in clusters and dashboards on this PC (#3490) on main at ba0bcac7",
-        "Snowflake SQL regex constructs RE2 reads differently are named and refused (#3489, #3519, WR-324, WR-326); integers widened before multiplying in three translators (#3498, WR-325) on main at ef315da8"
+        "Snowflake SQL regex constructs RE2 reads differently are named and refused (#3489, #3519, WR-324, WR-326); integers widened before multiplying in three translators (#3498, WR-325) on main at ef315da8",
+        "Databricks SQL aes_encrypt, aes_decrypt, try_aes_decrypt, zstd and vector_sum/avg run as in Databricks (#3556, WR-330); session functions refused by name (#3533, WR-327); Snowflake functions marked Differs or Not checked get value checks or are refused by name (#3544, #3545, WR-328, WR-329); RE2 {,} refused (#3531) on main at e19d5e2d"
       ],
       "features": [
         "FEAT-EXT-05",
@@ -8822,7 +8846,8 @@
         "Snowflake tasks, streams and dynamic tables checked on this PC (#3418, SF-008, validation only, Preview) on main at c8511f1b",
         "Parity cases run read-only on Snowflake and Databricks SQL warehouses (#3479, PAR-002, Preview, tested against fakes); Snowflake stages, file formats and COPY INTO checked on this PC (#3476, SF-009, Preview); Snowflake screens in Workspaces, Monitor and Optimize > Cost (#3471, Preview) on main at e034465c",
         "One registry answer for where an action can run (#3493, PAR-005, library only) on main at ba0bcac7",
-        "Settings > Platform parity (#3532, PAR-004, Preview, from the approved mockup); Unity Catalog objects listed read-only (#3499, DBX-002, engine side); Databricks jobs validated, created paused and started (#3513, DBX-003, engine side, Preview) on main at ef315da8"
+        "Settings > Platform parity (#3532, PAR-004, Preview, from the approved mockup); Unity Catalog objects listed read-only (#3499, DBX-002, engine side); Databricks jobs validated, created paused and started (#3513, DBX-003, engine side, Preview) on main at ef315da8",
+        "Settings > Connections > Check (#3537, PAR-003, Preview, from the approved mockup); Workspaces > Databricks > Catalog (#3543, DBX-002, Preview); clusters and SQL warehouses listed with a Databricks Connect verdict (#3515, DBX-005, engine side, read only); Platform parity Preview-exit tests for an unreadable matrix, focus and narrow windows (#3540) and follow-ups (#3547) on main at e19d5e2d"
       ],
       "features": [
         "FEAT-EXT-05"
@@ -8871,7 +8896,12 @@
         3493,
         3499,
         3513,
-        3532
+        3515,
+        3532,
+        3537,
+        3540,
+        3543,
+        3547
       ],
       "computed": {
         "benefit": 3.8,

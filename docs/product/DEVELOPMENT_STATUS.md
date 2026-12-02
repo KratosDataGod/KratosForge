@@ -3,10 +3,16 @@
 The state of development at the end of the last product management cycle. It's replaced each
 cycle, and the history is in Git. The counts come from `python docs/product/tools/product_data.py summary`.
 
-**Product check of 2026-12-01 11:42 UTC, main ef315da8.** Covers the PRs merged from #135 to #3534.
+**Product check of 2026-12-01 23:42 UTC, main e19d5e2d.** Covers the PRs merged from #135 to #3556.
 
 ## Summary
 
+- Evening check, 2026-12-01: 26 PRs merged after ef315da8. 1 was product data, and the other 25 were linked. Settings
+  > Connections > Check (#3537, PAR-003) and Workspaces > Databricks > Catalog (#3543, DBX-002) shipped in Preview, and
+  the engine lists Databricks clusters and SQL warehouses with a Databricks Connect verdict (#3515, DBX-005). The
+  Platform parity page gained its Preview-exit tests (#3540). Local DuckDB runs now size their memory limit from free
+  memory and spill outside OneDrive (#3521). Databricks and Snowflake SQL functions marked Differs or Not checked now
+  match or are refused by name (#3544, #3545, #3556). No item changed state.
 - Morning check, 2026-12-01: 37 PRs merged after ba0bcac7. 3 were product data or docs, and the other 34 were
   linked. The mobile companion PoC merged behind its developer flag (#3491): pairing, the LAN listener and relay, the
   Settings tab and the phone screens, with no cloud resources. Enterprise hardening WR-420 to WR-428 have all merged,

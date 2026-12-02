@@ -240,6 +240,7 @@ def test_closing_stdin_mid_frame_ends_the_process_cleanly(stdio):
     stdio.write(b'{"jsonrpc":"2.0","id":"cut","method":"tools/li')
     started = time.monotonic()
     assert stdio.close(timeout=10) == 0
+    # wall clock: waits on a stdio process
     assert time.monotonic() - started < 5
     err = stdio.err_text()
     assert "Traceback" not in err and "Error" not in err, err
@@ -393,6 +394,7 @@ def test_mcp_over_http_with_a_wrong_content_type_is_a_400(api, caplog):
 def test_a_body_shorter_than_its_content_length_times_out_with_a_408(api, caplog, path):
     started = time.monotonic()
     status, fields, out, closed = exchange(api, head(api, "POST", path, 500, extra=MCP_ACCEPT, keep_alive=True) + b'{"argu')
+    # wall clock: waits on a socket and the server's deadline
     assert time.monotonic() - started < 3  # BODY_SECONDS is 0.5 here, and the server closes at once
     err = api_error(status, fields, out, "timeout")
     assert status == 408 and err["retryable"] is True

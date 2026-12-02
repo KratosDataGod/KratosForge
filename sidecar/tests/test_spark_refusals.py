@@ -202,7 +202,7 @@ def test_the_on_one_line_checks_give_the_regex_s_answer_in_linear_time():
             got = check.search(text)
             assert (got and got.group()) == (want and want.group()), (check.pattern, text)
     for text in (".read" * 20000, ".write" * 20000, "readStream " * 10000, ".jdbc(" * 20000, ".read" * 20000 + ".jdbc("):
-        started = time.perf_counter()
+        started = time.thread_time()
         for check in checks:
             check.search(text)
-        assert time.perf_counter() - started < 1.0, text[:20]
+        assert time.thread_time() - started < 1.0, text[:20]

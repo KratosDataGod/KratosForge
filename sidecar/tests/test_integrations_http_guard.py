@@ -353,6 +353,7 @@ def test_a_connection_that_sends_nothing_or_a_byte_at_a_time_is_closed(monkeypat
                 break
             time.sleep(0.05)
         assert cut_off or _closed_within(trickle, 5) is not None
+        # wall clock: waits on a socket and the server's deadline
         assert time.monotonic() - start < 5
         assert _closed_within(silent, 5) is not None
         silent.close()

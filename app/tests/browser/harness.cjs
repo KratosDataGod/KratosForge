@@ -93,6 +93,15 @@ async function openApp({ mocks = {}, engine = [], storage = {}, viewport = { wid
   const calls = [];
   mocks = { environment: () => ({ python: "Python 3 (test)", user: null }), ...mocks };
   const real = engine.length ? startEngine() : null;
+  // Wait here for the engine to start (Python and its imports, seconds on a busy runner), so that time
+  // isn't counted against the first test's own waits. Any method answers once it is up; this one is unknown.
+  if (real) {
+    let timer;
+    const up = await Promise.race([real.call("test_harness_engine_started", {}),
+      new Promise((resolve) => { timer = setTimeout(resolve, 120000); })]);
+    clearTimeout(timer);
+    if (!up) { real.stop(); throw new Error("The engine didn't start in 120 s"); }
+  }
   await page.exposeFunction("__fdCall", async (method, params) => {
     calls.push({ method, params });
     if (real && engine.includes(method)) {

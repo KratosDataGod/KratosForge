@@ -57,9 +57,6 @@ before(async () => {
     },
   });
   await page().waitForFunction(() => typeof go === "function" && typeof renderConnectionsTab === "function" && !!document.querySelector(".rail-item"));
-  // The first answer from the real engine waits for it to start (Python and its imports), which on a busy
-  // runner took longer than openTab's wait for the list in the first test. Start it here instead.
-  assert.ok(!(await page().evaluate(() => window.__fdCall("app_settings", {}))).error, "the engine answered");
   app.errors.length = 0;
 });
 after(async () => { if (app) await app.close(); });

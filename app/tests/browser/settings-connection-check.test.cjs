@@ -169,6 +169,49 @@ test("the Check card and its result have no serious axe findings", { skip: skip 
   assert.deepStrictEqual(await axeFindings(page(), "#view .cx-result"), []);
 });
 
+test("by keyboard: Check keeps the focus on its row's button while it runs and after, and so does Check again", { skip }, async () => {
+  let release;
+  world["profile:team:analytics"] = new Promise((r) => { release = () => r(SF_OK); });
+  await openTab();
+  const b = row("analytics").getByRole("button", { name: "Check analytics" });
+  await b.focus();
+  await page().keyboard.press("Enter");
+  await page().waitForFunction(() => document.activeElement?.textContent === "Checking…");
+  assert.strictEqual(await page().evaluate(() => document.activeElement.getAttribute("aria-label")), "Check analytics");
+  assert.strictEqual(await b.getAttribute("aria-disabled"), "true");
+  await page().keyboard.press("Enter");   // a second press while it runs starts nothing
+  release();
+  await page().locator(".cx-result h2", { hasText: "Check: analytics" }).waitFor();
+  assert.strictEqual(app.calls.filter((c) => c.method === "connection_check").length, 1);
+  assert.strictEqual(await page().evaluate(() => document.activeElement.getAttribute("aria-label")), "Check analytics");
+  assert.strictEqual(await b.getAttribute("aria-disabled"), null);
+  await page().locator(".cx-result button", { hasText: "Check again" }).focus();
+  await page().keyboard.press("Enter");
+  await page().waitForFunction(() => document.activeElement?.textContent === "Check again" && !document.activeElement.getAttribute("aria-disabled"));
+  assert.strictEqual(app.calls.filter((c) => c.method === "connection_check").length, 2);
+});
+
+// A window 960 px wide, and 200% (a 1440 x 940 window at twice the size is 720 x 470 of page): the page never
+// scrolls sideways, and the list and a result with problems fit the window.
+for (const [name, size] of [["960 px", { width: 960, height: 800 }], ["200%", { width: 720, height: 470 }]]) {
+  test(`at ${name}, the list and the result fit the window`, { skip }, async () => {
+    await page().setViewportSize(size);
+    try {
+      await openTab();
+      await check("dev");
+      const m = await page().evaluate(() => {
+        const view = document.querySelector("#view").getBoundingClientRect();
+        const fits = (sel) => { const r = document.querySelector(sel).getBoundingClientRect(); return r.left >= view.left - 1 && r.right <= view.right + 1; };
+        const btns = [...document.querySelectorAll(".cx-check-list button, .cx-result button")].every((b) => b.getBoundingClientRect().right <= view.right + 1);
+        return { doc: document.documentElement.scrollWidth - window.innerWidth, list: fits(".cx-checks"), result: fits(".cx-result"), btns };
+      });
+      assert.deepStrictEqual(m, { doc: 0, list: true, result: true, btns: true });
+    } finally {
+      await page().setViewportSize({ width: 1280, height: 1000 });
+    }
+  });
+}
+
 test("no page errors", { skip }, () => {
   assert.deepStrictEqual(app.errors, []);
 });

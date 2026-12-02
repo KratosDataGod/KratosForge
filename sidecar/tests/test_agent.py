@@ -19,7 +19,7 @@ from fabric_desktop.meta import LocalStore
 from fabric_desktop.meta.templates import init_project
 from fabric_desktop.retrying import is_retryable
 from fabric_desktop.runtime import Runtime
-from tests.module_time import own_time
+from tests.module_time import own_module, own_time
 
 
 class Clock:
@@ -520,7 +520,7 @@ def test_a_lease_change_windows_keeps_refusing_leaves_the_lease_and_no_temporary
     def refused(src, dst):
         raise PermissionError("[WinError 32] The process cannot access the file")
     with pytest.MonkeyPatch.context() as mp:
-        mp.setattr(leases.os, "replace", refused)
+        mp.setattr(own_module(mp, leases, "os"), "replace", refused)
         mp.setattr(own_time(mp, leases), "sleep", lambda s: None)
         with pytest.raises(PermissionError):
             backend.replace("LH_Silver/dbo.orders", b"agent-a renewed", etag)

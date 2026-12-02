@@ -17,7 +17,6 @@ import pytest
 
 from fabric_desktop import support_bundle
 from fabric_desktop.localdata import LocalData
-from fabric_desktop.localdata import discovery
 from fabric_desktop.localdata import engine as engine_mod
 
 PROFILE = ("Users", "Jöhn O'Brien 日本", "OneDrive - Contoso Ünited")
@@ -44,7 +43,8 @@ def windows_without_long_paths(monkeypatch):
                 raise duckdb.IOException(f'IO Error: No files found that match the pattern "{p}"')
         return real_select(found)
 
-    monkeypatch.setattr(discovery.os, "scandir", scandir)
+    # The engine and pathlib list folders through os.scandir too: the whole process sees this one
+    monkeypatch.setattr(os, "scandir", scandir)
     monkeypatch.setattr(engine_mod, "file_select", file_select)
     monkeypatch.setattr(support_bundle, "long_paths_enabled", lambda: False)
 

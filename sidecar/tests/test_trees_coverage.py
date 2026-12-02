@@ -9,7 +9,7 @@ import os
 import pytest
 
 from fabric_desktop import trees
-from tests.module_time import own_time
+from tests.module_time import own_module, own_time
 
 
 def test_only_os_refusals_count_as_busy():
@@ -35,7 +35,7 @@ def test_a_chmod_windows_refuses_still_waits_and_retries(tmp_path, monkeypatch):
         chmods.append(path)
         raise PermissionError(13, "still open elsewhere")
 
-    monkeypatch.setattr(trees.os, "chmod", refuse_chmod)
+    monkeypatch.setattr(own_module(monkeypatch, trees, "os"), "chmod", refuse_chmod)
     monkeypatch.setattr(own_time(monkeypatch, trees), "sleep", lambda s: None)
     trees._clear_and_retry(os.unlink, str(target), PermissionError(13, "busy"))
     assert chmods == [str(target)]

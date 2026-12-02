@@ -3,10 +3,14 @@
 The state of development at the end of the last product management cycle. It's replaced each
 cycle, and the history is in Git. The counts come from `python docs/product/tools/product_data.py summary`.
 
-**Product check of 2026-12-01 23:42 UTC, main e19d5e2d.** Covers the PRs merged from #135 to #3556.
+**Product check of 2026-12-02 11:42 UTC, main d5980e9d.** Covers the PRs merged from #135 to #3569.
 
 ## Summary
 
+- Morning check, 2026-12-02: 13 PRs merged after e19d5e2d. 1 was product data, and the other 12 were linked. The
+  new parity screens got keyboard focus and announced evidence (#3563) and Narrator checklist rows (#3562). More
+  Snowflake functions run as in Snowflake (#3557, #3568), and local Spark matches Spark 3.5 for ceil, floor, explain,
+  csv nullValue and applyInPandas (#3559, #3565, #3569). No item changed state.
 - Evening check, 2026-12-01: 26 PRs merged after ef315da8. 1 was product data, and the other 25 were linked. Settings
   > Connections > Check (#3537, PAR-003) and Workspaces > Databricks > Catalog (#3543, DBX-002) shipped in Preview, and
   the engine lists Databricks clusters and SQL warehouses with a Databricks Connect verdict (#3515, DBX-005). The

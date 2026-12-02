@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated": "2026-12-01",
+  "updated": "2026-12-02",
   "scoring": {
     "benefit_weights": {
       "developer_value": 0.25,
@@ -2741,7 +2741,8 @@
         "Accessibility at 200% zoom and in a Windows contrast theme (#2286) on main at 2bf8ea1b",
         "Accessibility audit of Profile > Skill trees at 200% and in a contrast theme (#3364); the audit checks every tab of every rail page (#3378) on main at 3b422564",
         "The accessibility audit opens every tab and sub-tab on every page (#3439); the Narrator checklist has one table per rail page with every tab (#3488, WR-511); the Windows Narrator pass itself is still open on main at ba0bcac7",
-        "Enter or Space on a tab keeps focus on it (#3504, WR-511) on main at ef315da8"
+        "Enter or Space on a tab keeps focus on it (#3504, WR-511) on main at ef315da8",
+        "Narrator checklist rows for Platform parity, Connections Check and Databricks Catalog (#3562) on main at d5980e9d"
       ],
       "features": [
         "FEAT-SHL-07",
@@ -2811,7 +2812,8 @@
         3378,
         3439,
         3488,
-        3504
+        3504,
+        3562
       ],
       "issues": [
         880,
@@ -4711,7 +4713,8 @@
         "Mutation batches 501 to 519, 523, 524 and 539 to 550 (#3416, #3467, #3474); debugger, kernel and Variables tests on Python 3.13 in CI, advisory (#3466); soak test fixes (#3470, #3477) on main at e034465c",
         "13 sidecar modules to 97-100% coverage, tests only (#3481); Snowflake filter test waits for the prefixed call (#3492); every strict xfail names the story or issue that will fix it (#3487, WR-612) on main at ba0bcac7",
         "Mutation: 22 more modules scored (#3508); tests count work instead of timing it (#3501, #3516, WR-615); tests that change the working folder, environment or time zone fail (#3506, WR-618); test isolation and wait fixes (#3500, #3518, #3523, #3529, #3534); disabled primary buttons look disabled and UX follow-ups (#3525, #3510) on main at ef315da8",
-        "Test hardening WR-621 to WR-629: scoped patches, own fake clocks and thread counts, deep input read with a stack or refused by name, slow text patterns read once, a faster notebook check (#3535, #3536, #3541, #3542, #3548, #3549, #3551, #3553, #3555); pinned limits (#3554) on main at e19d5e2d"
+        "Test hardening WR-621 to WR-629: scoped patches, own fake clocks and thread counts, deep input read with a stack or refused by name, slow text patterns read once, a faster notebook check (#3535, #3536, #3541, #3542, #3548, #3549, #3551, #3553, #3555); pinned limits (#3554) on main at e19d5e2d",
+        "Test hardening WR-630 to WR-633: integrations store writers take turns, sleep faked per module, a midnight-safe history test, browser tests wait for the engine (#3558, #3560, #3564, #3566) on main at d5980e9d"
       ],
       "features": [
         "FEAT-SHL-09",
@@ -5406,7 +5409,11 @@
         3551,
         3553,
         3554,
-        3555
+        3555,
+        3558,
+        3560,
+        3564,
+        3566
       ],
       "issues": [
         910,
@@ -5591,7 +5598,8 @@
         "One-click Format button on code cells and %%tsql formatting (#2578, FEAT-NB-20); N23 and N49 Preview-exit work with edge tests and UX's mockup departures (#3457); every Spark DataFrame method checked, 24 Not checked to 0, and cogroup runs (#3451) on main at c8511f1b",
         "Code cells underline undefined names and best-practice findings (#3463); paste or drop an image into a Markdown cell (#3462) on main at e034465c",
         "Command-mode keys rebindable in Settings > Editor (#3511, N19); notebook magics fuzzed at their edges (#3435, WR-139); Spark decimals and round() give Spark's answers (#3496) on main at ef315da8",
-        "Spark set operations widen inner values before an outer cast (#3552, WR-148); out-of-range double literals refused as in Spark (#3550, WR-147); type rewrite handles deep nesting (#3538, WR-146); same-line refusal checks run in linear time (#3546) on main at e19d5e2d"
+        "Spark set operations widen inner values before an outer cast (#3552, WR-148); out-of-range double literals refused as in Spark (#3550, WR-147); type rewrite handles deep nesting (#3538, WR-146); same-line refusal checks run in linear time (#3546) on main at e19d5e2d",
+        "Local Spark ceil and floor typed as Spark 3.5 (#3569, WR-156, WR-157); csv nullValue on write and applyInPandas on an expression (#3565, WR-155); explain prints Spark's plan headings and each differing DataFrame method records why (#3559, WR-153) on main at d5980e9d"
       ],
       "features": [
         "FEAT-NB-04",
@@ -5890,7 +5898,10 @@
         3538,
         3546,
         3550,
-        3552
+        3552,
+        3559,
+        3565,
+        3569
       ]
     },
     {
@@ -7235,7 +7246,10 @@
         3533,
         3544,
         3545,
-        3556
+        3556,
+        3557,
+        3567,
+        3568
       ],
       "problem": "Each engine claimed its own capabilities, and nothing said how far each platform was really proven.",
       "capability": "A conformance check every engine adapter passes, one manifest per platform with support levels from evidence, SQL portability per statement, and comparing one query on two engines.",
@@ -7272,7 +7286,8 @@
         "Databricks SQL time_from_seconds no longer overflows (#3469, WR-323); UC Volumes on this PC tested for failed reads, refused downloads and failed or cut-short uploads (#3468) on main at e034465c",
         "Databricks bundles warn about unknown keys in clusters and dashboards on this PC (#3490) on main at ba0bcac7",
         "Snowflake SQL regex constructs RE2 reads differently are named and refused (#3489, #3519, WR-324, WR-326); integers widened before multiplying in three translators (#3498, WR-325) on main at ef315da8",
-        "Databricks SQL aes_encrypt, aes_decrypt, try_aes_decrypt, zstd and vector_sum/avg run as in Databricks (#3556, WR-330); session functions refused by name (#3533, WR-327); Snowflake functions marked Differs or Not checked get value checks or are refused by name (#3544, #3545, WR-328, WR-329); RE2 {,} refused (#3531) on main at e19d5e2d"
+        "Databricks SQL aes_encrypt, aes_decrypt, try_aes_decrypt, zstd and vector_sum/avg run as in Databricks (#3556, WR-330); session functions refused by name (#3533, WR-327); Snowflake functions marked Differs or Not checked get value checks or are refused by name (#3544, #3545, WR-328, WR-329); RE2 {,} refused (#3531) on main at e19d5e2d",
+        "Snowflake REDUCE, GET_IGNORE_CASE, MAP_INSERT, ARRAY_UNION_AGG, PARSE_URL, PARSE_IP and DECOMPRESS_* run as in Snowflake (#3557, #3568, WR-331, WR-333); ARRAY_UNION_AGG in linear time (#3567, WR-332) on main at d5980e9d"
       ],
       "features": [
         "FEAT-EXT-05",
@@ -8847,7 +8862,8 @@
         "Parity cases run read-only on Snowflake and Databricks SQL warehouses (#3479, PAR-002, Preview, tested against fakes); Snowflake stages, file formats and COPY INTO checked on this PC (#3476, SF-009, Preview); Snowflake screens in Workspaces, Monitor and Optimize > Cost (#3471, Preview) on main at e034465c",
         "One registry answer for where an action can run (#3493, PAR-005, library only) on main at ba0bcac7",
         "Settings > Platform parity (#3532, PAR-004, Preview, from the approved mockup); Unity Catalog objects listed read-only (#3499, DBX-002, engine side); Databricks jobs validated, created paused and started (#3513, DBX-003, engine side, Preview) on main at ef315da8",
-        "Settings > Connections > Check (#3537, PAR-003, Preview, from the approved mockup); Workspaces > Databricks > Catalog (#3543, DBX-002, Preview); clusters and SQL warehouses listed with a Databricks Connect verdict (#3515, DBX-005, engine side, read only); Platform parity Preview-exit tests for an unreadable matrix, focus and narrow windows (#3540) and follow-ups (#3547) on main at e19d5e2d"
+        "Settings > Connections > Check (#3537, PAR-003, Preview, from the approved mockup); Workspaces > Databricks > Catalog (#3543, DBX-002, Preview); clusters and SQL warehouses listed with a Databricks Connect verdict (#3515, DBX-005, engine side, read only); Platform parity Preview-exit tests for an unreadable matrix, focus and narrow windows (#3540) and follow-ups (#3547) on main at e19d5e2d",
+        "Keyboard focus on Check and the Catalog tree, with announced evidence (#3563, Preview-exit gaps) on main at d5980e9d"
       ],
       "features": [
         "FEAT-EXT-05"
@@ -8901,7 +8917,8 @@
         3537,
         3540,
         3543,
-        3547
+        3547,
+        3563
       ],
       "computed": {
         "benefit": 3.8,

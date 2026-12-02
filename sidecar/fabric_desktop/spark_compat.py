@@ -2489,14 +2489,15 @@ _INT_CAST_NAMES = {"tinyint": ("TINYINT", "TINYINT"), "byte": ("TINYINT", "TINYI
 _INT_CAST_TYPES = {"ByteType": "tinyint", "ShortType": "smallint", "IntegerType": "int", "LongType": "bigint"}
 
 
-_DECIMAL_CAST_NAME = re.compile(r"\s*(?:decimal|dec|numeric)\s*(?:\(\s*(\d+)\s*(?:,\s*(\d+)\s*)?\))?\s*", re.I)
+# Read on the stripped text, with possessive runs: blanks can't be split between two runs (linear time)
+_DECIMAL_CAST_NAME = re.compile(r"(?:decimal|dec|numeric)\s*+(?:\(\s*+(\d++)\s*+(?:,\s*+(\d++)\s*+)?\))?", re.I)
 
 
 def _decimal_cast_target(data_type: Any) -> tuple[int, int] | None:
     """(precision, scale) when Column.cast's type is a decimal: "decimal", "decimal(p)", "decimal(p, s)" or a
     DecimalType (decimal(10, 0) when not given, as in Spark)."""
     if isinstance(data_type, str):
-        found = _DECIMAL_CAST_NAME.fullmatch(data_type)
+        found = _DECIMAL_CAST_NAME.fullmatch(data_type.strip())
         if found is None:
             return None
         precision, scale = int(found.group(1) or 10), int(found.group(2) or 0)

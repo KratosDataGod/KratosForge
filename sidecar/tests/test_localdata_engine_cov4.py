@@ -11,6 +11,7 @@ from deltalake import write_deltalake
 
 from fabric_desktop.localdata import LocalData
 from fabric_desktop.localdata import engine as eng
+from tests.module_time import own_time
 
 
 # Pure helpers
@@ -143,7 +144,7 @@ def test_an_invalidated_database_is_seen_on_the_cursor_or_its_query():
 
 
 def test_release_retries_an_interrupt_and_stops_on_a_broken_connection(monkeypatch):
-    monkeypatch.setattr(eng.time, "sleep", lambda s: None)
+    monkeypatch.setattr(own_time(monkeypatch, eng), "sleep", lambda s: None)
     con = Con(errors=[duckdb.InterruptException("late"), duckdb.InterruptException("late")])
     eng._release(con)
     assert con.ran == ["SELECT 1"] * 3
@@ -175,7 +176,7 @@ def local(tmp_path):
 def test_interrupting_stops_once_nothing_cancelled_runs(local, monkeypatch):
     e = local.engine(local.create("Stop")["id"])
     e.execute("SELECT 1")
-    monkeypatch.setattr(eng.time, "sleep", lambda s: e._running.clear())
+    monkeypatch.setattr(own_time(monkeypatch, eng), "sleep", lambda s: e._running.clear())
     e._con = Con()
     e._running["q1"] = {"cancelled": True}
     e._interrupt_until_stopped("q1")

@@ -11,6 +11,7 @@ import tempfile
 import pytest
 
 from fabric_desktop import jsonfile
+from tests.module_time import own_time
 
 
 def windows_error(cls, winerror, text="refused"):
@@ -21,7 +22,7 @@ def windows_error(cls, winerror, text="refused"):
 
 @pytest.fixture(autouse=True)
 def no_waits(monkeypatch):
-    monkeypatch.setattr(jsonfile.time, "sleep", lambda s: None)
+    monkeypatch.setattr(own_time(monkeypatch, jsonfile), "sleep", lambda s: None)
 
 
 def test_a_folder_windows_wont_let_the_app_write_in_is_named(monkeypatch, tmp_path):

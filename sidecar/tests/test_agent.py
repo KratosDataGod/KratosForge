@@ -19,6 +19,7 @@ from fabric_desktop.meta import LocalStore
 from fabric_desktop.meta.templates import init_project
 from fabric_desktop.retrying import is_retryable
 from fabric_desktop.runtime import Runtime
+from tests.module_time import own_time
 
 
 class Clock:
@@ -520,7 +521,7 @@ def test_a_lease_change_windows_keeps_refusing_leaves_the_lease_and_no_temporary
         raise PermissionError("[WinError 32] The process cannot access the file")
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(leases.os, "replace", refused)
-        mp.setattr(leases.time, "sleep", lambda s: None)
+        mp.setattr(own_time(mp, leases), "sleep", lambda s: None)
         with pytest.raises(PermissionError):
             backend.replace("LH_Silver/dbo.orders", b"agent-a renewed", etag)
     assert not [p.name for p in (tmp_path / "leases").rglob("*.tmp")]
@@ -950,7 +951,7 @@ def test_a_lost_commit_race_merges_again_and_succeeds(setup, monkeypatch):
             raise CommitFailedError("another writer committed version 1 first")
         return real(lakehouse, schema, table, df, mode, metadata, **kw)
     monkeypatch.setattr(store, "write", flaky)
-    monkeypatch.setattr("fabric_desktop.meta.engine.time.sleep", lambda s: None)
+    monkeypatch.setattr(own_time(monkeypatch, "fabric_desktop.meta.engine"), "sleep", lambda s: None)
     res = Engine(project, store).run("bronze.orders")
     assert res.status == "ok" and calls.count("orders") == 2
 
@@ -991,7 +992,7 @@ def test_a_writer_that_commits_in_between_is_never_overwritten(setup, monkeypatc
         return v
     monkeypatch.setattr(store, "schema_at", read_then_other_writer_commits)
     monkeypatch.setattr(store, "write", write)
-    monkeypatch.setattr("fabric_desktop.meta.engine.time.sleep", lambda s: None)
+    monkeypatch.setattr(own_time(monkeypatch, "fabric_desktop.meta.engine"), "sleep", lambda s: None)
     res = Engine(project, store).run("bronze.orders")
     assert res.status == "ok", res.message
     # The stale commit was refused; the merge made again read the other writer's version.

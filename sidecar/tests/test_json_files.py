@@ -12,6 +12,7 @@ from fabric_desktop import agent_config, jsonfile
 from fabric_desktop.local_schedules import LocalSchedules
 from fabric_desktop.meta.templates import init_project
 from fabric_desktop.runtime import Runtime
+from tests.module_time import own_time
 
 SETTINGS = {"platform": {"workspace_id": "ws-1"}, "costs": {"currency": "USD"}, "alerts": {"on_failure": True}}
 SCHEDULES = {"engine": "C:/engine/pythonw.exe", "schedules": [
@@ -148,7 +149,7 @@ def test_replace_waits_out_a_reader_holding_the_file(tmp_path, monkeypatch):
 
     waits = []
     monkeypatch.setattr(jsonfile.os, "replace", busy_twice)
-    monkeypatch.setattr(jsonfile.time, "sleep", waits.append)
+    monkeypatch.setattr(own_time(monkeypatch, jsonfile), "sleep", waits.append)
     jsonfile.write_json(tmp_path / "s.json", {"a": 1})
     assert waits == [0.05, 0.1]
     assert len(calls) == 3 and json.loads((tmp_path / "s.json").read_text(encoding="utf-8")) == {"a": 1}
@@ -161,7 +162,7 @@ def test_replace_gives_up_after_bounded_retries(tmp_path, monkeypatch):
 
     waits = []
     monkeypatch.setattr(jsonfile.os, "replace", always_busy)
-    monkeypatch.setattr(jsonfile.time, "sleep", waits.append)
+    monkeypatch.setattr(own_time(monkeypatch, jsonfile), "sleep", waits.append)
     with pytest.raises(PermissionError):
         jsonfile.write_json(tmp_path / "s.json", {"a": 1})
     assert waits == [0.05, 0.1, 0.2, 0.4, 0.8]  # about 1.5 s, as retrying.local_retry
@@ -269,7 +270,7 @@ def busy_reads(monkeypatch, path, times):
         return real(self, *a, **k)
 
     monkeypatch.setattr(Path, "read_text", read_text)
-    monkeypatch.setattr(jsonfile.time, "sleep", waits.append)
+    monkeypatch.setattr(own_time(monkeypatch, jsonfile), "sleep", waits.append)
     return waits
 
 

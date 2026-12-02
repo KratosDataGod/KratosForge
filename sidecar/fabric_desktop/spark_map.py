@@ -163,9 +163,11 @@ def _keyed(gd: Any, what: str) -> tuple[Any, list[str], list[str]]:
         keys.append(hidden)
     if not added:
         return gd._df.relation.df(), keys, []  # pandas, with DuckDB's own conversion of each type
-    import duckdb
-    rel = gd._df.relation.select(duckdb.StarExpression(), *(e.alias(h) for h, e in added))
-    return rel.df(), keys, [h for h, _ in added]
+    from duckdb.experimental.spark.sql.column import Column
+    # through DataFrame.select, so the key has the type Spark gives it: ceil(df.v / 2) is a bigint, not
+    # DuckDB's double (the function's key is (1, 1), not (1, 1.0))
+    frame = gd._df.select("*", *(Column(e).alias(h) for h, e in added))
+    return frame.relation.df(), keys, [h for h, _ in added]
 
 
 class CogroupedData:

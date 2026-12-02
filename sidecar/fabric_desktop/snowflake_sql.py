@@ -2695,6 +2695,11 @@ def _rewrite_json_text(statement: exp.Expression) -> None:
             part = between.args.get(key)
             if isinstance(part, (exp.JSONExtract, exp.JSONExtractScalar)):
                 part.replace(exp.Paren(this=part.copy()))
+    # ARRAY_AGG(v:a) is written with FILTER (WHERE j -> '$.a' IS NOT NULL), which DuckDB reads as j -> ('$.a' IS NOT
+    # NULL) and stops; the path is put in brackets there too
+    for agg in list(statement.find_all(exp.ArrayAgg)):
+        if isinstance(agg.this, (exp.JSONExtract, exp.JSONExtractScalar)):
+            agg.this.replace(exp.Paren(this=agg.this.copy()))
     for within in list(statement.find_all(exp.In)):  # v:h IN ('a', 'b') is v:h = 'a' OR v:h = 'b'
         if _json_valued(within.this):
             for item in within.expressions:
@@ -2848,6 +2853,16 @@ def _variant_orderings(statement: exp.Expression) -> None:
             if _json_valued(chosen.unalias()) or _is_json(ordered.this):  # typed from the item it names
                 ordered.set("this", exp.column(chosen.alias) if chosen.alias else chosen.unalias().copy())
                 ordered.this.type = exp.DataType.build("JSON")
+        if isinstance(holder, exp.Select) and isinstance(ordered.this, exp.Column) and not ordered.this.table:
+            named = next((item for item in holder.expressions if isinstance(item, exp.Alias)
+                          and item.alias.lower() == ordered.this.name.lower()), None)
+            if named is not None and _json_valued(named.this):  # ORDER BY x, for SELECT v:a AS x
+                ordered.set("this", named.this.copy())
+        if isinstance(holder, (exp.Subquery, exp.Union, exp.Intersect, exp.Except)) and order is not None \
+                and _orders_a_variant_output(holder, ordered.this):
+            raise _Untranslatable(_refuse("SFX-087", "ORDER BY a VARIANT of a query in brackets or of UNION",
+                                          "only a query's own ORDER BY and WITHIN GROUP are rewritten.",
+                                          f"{_DOCS}/constructs/order-by"))
         if order is None or not _json_valued(ordered.this):
             continue
         if holder is not None and not isinstance(holder, (exp.Select, exp.Window, exp.WithinGroup)):
@@ -2863,9 +2878,12 @@ def _variant_orderings(statement: exp.Expression) -> None:
         value = ordered.this
         group = (f"(CASE WHEN {_variant_kind('fj_arg0')} IN ('i', 'n') THEN 'n' "
                  f"ELSE {_variant_kind('fj_arg0')} END)")
-        keys = [_with_args("TRY_CAST(fj_arg0 AS DOUBLE)", [value.copy()]),
-                _with_args(f"(fj_arg0 ->> {_ROOT})", [value.copy()]),
-                _with_args("TRY_CAST(fj_arg0 AS BOOLEAN)", [value.copy()])]
+        # each key only for its own kind: a VARIANT string "10" sorts as text, not as the number 10
+        keys = [_with_args("CASE WHEN json_type(fj_arg0) IN ('BIGINT', 'UBIGINT', 'HUGEINT', 'DOUBLE') "
+                           "THEN TRY_CAST(fj_arg0 AS DOUBLE) END", [value.copy()]),
+                _with_args(f"CASE WHEN json_type(fj_arg0) = 'VARCHAR' THEN (fj_arg0 ->> {_ROOT}) END", [value.copy()]),
+                _with_args("CASE WHEN json_type(fj_arg0) = 'BOOLEAN' THEN TRY_CAST(fj_arg0 AS BOOLEAN) END",
+                           [value.copy()])]
         position = order.expressions.index(ordered)
         flags = {"desc": ordered.args.get("desc"), "nulls_first": ordered.args.get("nulls_first")}
         replacement = [exp.Ordered(this=key, **flags) for key in keys]
@@ -2880,6 +2898,24 @@ def _variant_orderings(statement: exp.Expression) -> None:
                                f"{_stop_sql(_MIXED)} END", [value.copy()])
             # NULL on every row unless the values mix types, so it doesn't change the order
             order.set("expressions", [exp.Ordered(this=guard), *order.expressions])
+
+
+def _orders_a_variant_output(holder: exp.Expression, key: exp.Expression) -> bool:
+    """Whether ``key`` (a position or a name), ordering a query in brackets or a UNION, names a VARIANT output of
+    its first SELECT."""
+    first = holder.this
+    while isinstance(first, (exp.Subquery, exp.Union, exp.Intersect, exp.Except)):
+        first = first.this
+    if not isinstance(first, exp.Select):
+        return False
+    items = first.expressions
+    if isinstance(key, exp.Literal) and not key.is_string and key.name.isdigit():
+        picked = items[int(key.name) - 1] if 0 < int(key.name) <= len(items) else None
+    elif isinstance(key, exp.Column):
+        picked = next((item for item in items if item.alias_or_name.lower() == key.name.lower()), None)
+    else:
+        return _json_valued(key)
+    return picked is not None and _json_valued(picked.unalias())
 
 
 def _compare_zero(order: exp.Expression, operator: str) -> exp.Expression:

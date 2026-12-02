@@ -172,3 +172,34 @@ def test_order_by_a_variant_where_it_isnt_rewritten_is_refused_by_name(code, say
 
 def test_order_by_a_typed_column_is_unchanged():
     assert _value(f"SELECT n FROM {V} ORDER BY n DESC LIMIT 2") == [(5,), (4,)]
+
+
+TS = "(SELECT parse_json(x) v FROM VALUES ('{\"a\":\"10\"}'), ('{\"a\":\"9\"}'), ('{\"a\":\"100\"}') AS t(x))"
+NS = "(SELECT parse_json(x) v FROM VALUES ('{\"a\":10}'), ('{\"a\":9}'), ('{\"a\":100}') AS t(x))"
+
+
+def test_order_by_variant_strings_that_look_like_numbers_sorts_them_as_text():
+    assert _value(f"SELECT v:a::string FROM {TS} ORDER BY v:a") == [("10",), ("100",), ("9",)]
+    assert _value(f"SELECT v:a::string FROM {TS} ORDER BY v:a DESC") == [("9",), ("100",), ("10",)]
+
+
+def test_order_by_an_alias_of_a_variant_sorts_by_value():
+    assert _value(f"SELECT v:a AS x FROM {NS} ORDER BY x") == [("9",), ("10",), ("100",)]
+
+
+@pytest.mark.parametrize("code", [
+    f"(SELECT v:a FROM {NS}) ORDER BY 1",
+    f"SELECT v:a FROM {NS} UNION SELECT v:a FROM {NS} ORDER BY 1",
+    f"SELECT v:a AS x FROM {NS} UNION ALL SELECT v:a FROM {NS} ORDER BY x",
+])
+def test_order_by_a_variant_of_a_bracketed_query_or_union_is_refused_by_name(code):
+    translation = sf.translate(code)
+    assert not translation.runnable and translation.statements[0].notes[0].id == "SFX-087"
+
+
+def test_array_agg_of_a_variant_path_runs_and_orders_by_value():
+    """ARRAY_AGG(v:a) is written with a FILTER that DuckDB read as v -> ('$.a' IS NOT NULL) and stopped."""
+    def listed(code: str) -> str:
+        return str(_value(code)[0][0]).replace(" ", "")
+    assert listed(f"SELECT array_agg(v:a)::string FROM {NS}") == "[10,9,100]"
+    assert listed(f"SELECT array_agg(v:a) WITHIN GROUP (ORDER BY v:a)::string FROM {NS}") == "[9,10,100]"

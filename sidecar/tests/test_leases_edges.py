@@ -15,7 +15,7 @@ import requests
 
 from fabric_desktop import leases
 from fabric_desktop.leases import Leases, LocalBackend, OneLakeBackend, Stored
-from tests.module_time import own_time
+from tests.module_time import own_module, own_time
 
 
 # --------------------------------------------------------------------------- a folder on this PC
@@ -23,7 +23,7 @@ from tests.module_time import own_time
 def test_a_folder_without_hard_links_creates_the_lease_in_place_and_once(tmp_path, monkeypatch):
     def no_links(src, dst):
         raise OSError(1, "Operation not permitted")
-    monkeypatch.setattr(leases.os, "link", no_links)
+    monkeypatch.setattr(own_module(monkeypatch, leases, "os"), "link", no_links)
     backend = LocalBackend(tmp_path)
     etag = backend.create("ws/t", b"first")
     assert etag == LocalBackend._etag(b"first") and backend.read("ws/t").data == b"first"

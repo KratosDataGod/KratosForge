@@ -57,7 +57,8 @@ def test_a_refusal_a_difference_and_a_failure_are_told_apart(rows):
     assert status["SKEW"] == "differs" and status["LATERAL FLATTEN"] == "runs"  # SFD-013; SFX-001 checks
     # a refusal only the run can tell (a stored JSON number with a fraction, SFN-072) is a refusal too
     assert status["TYPEOF"] == "refused" and status["IS_DECIMAL"] == "refused"
-    assert status["CREATE STREAM"] == "refused" and status["PARSE_IP"] == "refused"  # PARSE_URL runs (WR-331)
+    assert status["CREATE STREAM"] == "refused" and status["SEARCH_IP"] == "refused"  # PARSE_IP runs (WR-333)
+    assert status["PARSE_IP"] == status["DECOMPRESS_BINARY"] == status["DECOMPRESS_STRING"] == "runs"
     assert status["TO_DECFLOAT"] == "refused" and status["GROUPING"] == "runs"  # SFN-018; probes need groups
     assert status["CONDITIONAL_CHANGE_EVENT"] == "runs" and status["INTERPOLATE_LINEAR"] == "runs"  # SFX-018
     assert status["SOUNDEX_P123"] == "runs" and status["PARSE_XML"] == "refused"  # SFX-015, SFN-017

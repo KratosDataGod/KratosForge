@@ -9,6 +9,7 @@ from types import SimpleNamespace
 import pytest
 
 from fabric_desktop.academy import workspace as ws
+from tests.module_time import own_module
 
 
 def test_the_caps_are_what_the_docs_say():
@@ -43,7 +44,7 @@ def test_on_windows_a_file_swapped_between_the_two_looks_counts_as_linked(tmp_pa
     monkeypatch.setattr(ws, "_WINDOWS", True)
     real = os.fstat
     with monkeypatch.context() as m:  # os.fstat is the process's own: undo it before pytest reads its output files
-        m.setattr(ws.os, "fstat", lambda fd: SimpleNamespace(st_ino=st.st_ino + 1, st_dev=st.st_dev,
+        m.setattr(own_module(m, ws, "os"), "fstat", lambda fd: SimpleNamespace(st_ino=st.st_ino + 1, st_dev=st.st_dev,
                                                              st_nlink=real(fd).st_nlink))
         got = ws.links(f, st)
     assert got == 2
@@ -55,7 +56,7 @@ def test_on_windows_the_same_file_gives_its_own_link_count(tmp_path, monkeypatch
     st = os.lstat(f)
     monkeypatch.setattr(ws, "_WINDOWS", True)
     with monkeypatch.context() as m:  # os.fstat is the process's own: undo it before pytest reads its output files
-        m.setattr(ws.os, "fstat", lambda fd: SimpleNamespace(st_ino=st.st_ino, st_dev=st.st_dev, st_nlink=1))
+        m.setattr(own_module(m, ws, "os"), "fstat", lambda fd: SimpleNamespace(st_ino=st.st_ino, st_dev=st.st_dev, st_nlink=1))
         got = ws.links(f, st)
     assert got == 1
 
@@ -120,7 +121,7 @@ def test_on_windows_a_file_that_cant_be_opened_is_refused(tmp_path, monkeypatch)
 
     def denied(*_a, **_k):
         raise PermissionError(13, "Access is denied")
-    monkeypatch.setattr(ws.os, "open", denied)
+    monkeypatch.setattr(own_module(monkeypatch, ws, "os"), "open", denied)
     with pytest.raises(ws.Refused, match="a.csv can't be read: Access is denied"):
         ws.links(f, st)
 

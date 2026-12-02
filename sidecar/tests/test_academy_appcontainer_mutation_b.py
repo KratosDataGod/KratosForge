@@ -17,6 +17,7 @@ from fabric_desktop import auth
 from fabric_desktop.academy import acl
 from fabric_desktop.academy import appcontainer as ac
 from fabric_desktop.academy import workspace as ws
+from tests.module_time import own_module
 
 
 def _done(code=0):
@@ -203,14 +204,14 @@ def test_a_reinstalled_interpreter_is_granted_again(granting, monkeypatch):
 
 
 def test_a_plain_path_is_absolute_text_icacls_cant_read_as_an_option(monkeypatch):
-    monkeypatch.setattr(ac.os.path, "isabs", ntpath.isabs)
+    monkeypatch.setattr(own_module(monkeypatch, ac, "os.path"), "isabs", ntpath.isabs)
     assert ac._plain_path("C:\\Python")
     assert not ac._plain_path("/x") and not ac._plain_path("-x") and not ac._plain_path("C:\\a\0b")
     assert not ac._plain_path(5) and not ac._plain_path("rel")
 
 
 def test_granted_count_counts_plain_paths_that_are_there(monkeypatch, tmp_path):
-    monkeypatch.setattr(ac.os.path, "isabs", ntpath.isabs)
+    monkeypatch.setattr(own_module(monkeypatch, ac, "os.path"), "isabs", ntpath.isabs)
     monkeypatch.chdir(tmp_path)
     Path("C:\\here").write_text("", encoding="utf-8")   # a file of that name, here
     record = tmp_path / "academy" / ac.GRANTS_FILE

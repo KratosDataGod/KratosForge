@@ -144,6 +144,9 @@ def _recover_call(node: exp.Expr, tokens: list[Any], at: dict[int, int], text: s
     first = _position(node)
     if first is None:
         return
+    left = node.this if isinstance(node, exp.Binary) else None
+    if isinstance(left, exp.Func) and _position(left) == first:
+        return  # the word names the call on the left (ceil(m, 1) + 1 is no ceil), named on its own
     found = _call_before(text, first)
     if not found or found[1].lower() in ("cast", "try_cast", "in", "over", "filter", "exists", "when", "then",
                                                 "else", "and", "or", "not", "select", "where", "on", "as", "by"):
@@ -572,7 +575,7 @@ class _Printer:
             if given <= len(shown) < given + len(tail):
                 shown += tail[len(shown) - given:]
         name = _RENAMED.get(name, name)
-        if name in _UPPER:
+        if name in _UPPER and not (name in ("ceil", "floor") and len(shown) == 2):  # RoundCeil names ceil(x, 1)
             name = name.upper()
         return f"{name}({', '.join(shown)})"
 

@@ -14,6 +14,7 @@ import pytest
 
 from fabric_desktop import sql_worker
 from tests.test_sql_worker_inprocess import fresh, job, said  # noqa: F401 - fresh is an autouse fixture
+from tests.module_time import own_module
 
 
 def _clock(*values):
@@ -71,7 +72,7 @@ def main_with(monkeypatch, capsys):
         monkeypatch.setattr(sql_worker, "_statement_now", statement_now)
         monkeypatch.setattr(sql_worker, "_take_stdin", lambda: io.StringIO(json.dumps(job_) + "\n"))
         monkeypatch.setattr(sql_worker, "threading", types.SimpleNamespace(Thread=Thread))
-        monkeypatch.setattr(sql_worker.os, "_exit", exit_)
+        monkeypatch.setattr(own_module(monkeypatch, sql_worker, "os"), "_exit", exit_)
         monkeypatch.setattr(sql_worker, "run", fails)
         with pytest.raises(SystemExit):
             sql_worker.main()

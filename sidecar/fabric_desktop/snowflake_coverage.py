@@ -82,6 +82,8 @@ def _try(sql: str, setup: bool = False) -> tuple[str, str]:
     if not translation.runnable:
         return "refused", translation.first_refusal().removeprefix("Statement 1 runs only in Snowflake: ")
     con = duckdb.connect()
+    from . import snowflake_udf
+    snowflake_udf.register(con)  # PARSE_IP and DECOMPRESS_*, as a Snowflake SQL cell's session has them
     try:
         if setup:
             con.execute(_TABLES)

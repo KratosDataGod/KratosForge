@@ -474,6 +474,25 @@ def java_double_text(x: str) -> str:
             f"WHEN ABS({x}) >= 0.001 AND ABS({x}) < 10000000 THEN {plain} ELSE {sci} END END)")
 
 
+def java_decimal_text(a: str, plain: bool) -> str:
+    """DuckDB SQL for a DECIMAL ``a`` as Spark writes it as text (WR-159, WR-160). With ``plain`` (ANSI on,
+    and try_cast) it is Java's BigDecimal.toPlainString: a 0 before the point ('0.5', '-0.0000006'), where
+    DuckDB wrote '.5' for a decimal with no whole digits. Otherwise (ANSI off, Spark's default) it is
+    BigDecimal.toString, which writes a value whose first digit sits more than 6 places after the point
+    with an exponent: -0.0000006 as DECIMAL(7,7) is '-6E-7', and 0 as DECIMAL(38,18) is '0E-18'. ``a`` is
+    written several times, so callers pass a column, a literal or a lambda's name. No lambdas, so the SQL
+    reads back through sqlglot."""
+    duck = f"CAST({a} AS VARCHAR)"
+    text = f"regexp_replace({duck}, '^(-?)[.]', '\\10.')"
+    if plain:
+        return text
+    digits = f"ltrim(regexp_replace({duck}, '[^0-9]', '', 'g'), '0')"  # the unscaled value; '' for 0
+    # Java's adjusted exponent: the place of the first digit, the scale being the digits after DuckDB's point
+    power = f"(GREATEST(length({digits}), 1) - 1 - length(split_part({duck}, '.', 2)))"
+    return (f"(CASE WHEN {power} >= -6 THEN {text} ELSE regexp_extract({duck}, '^-') || CASE WHEN {digits} = '' "
+            f"THEN '0' ELSE regexp_replace({digits}, '^(.)(.)', '\\1.\\2') END || 'E' || CAST({power} AS VARCHAR) END)")
+
+
 def java_value_text(a: str) -> str:
     """DuckDB SQL for Java's String.valueOf of a value, as Spark writes one as text, ready to run (its
     lambdas written as this DuckDB reads them)."""
@@ -492,6 +511,7 @@ def _java_text(a: str, refuse_nested: bool = False) -> str:
               if refuse_nested else "")
     return (f"(CASE WHEN TYPEOF({a}) = 'DOUBLE' THEN {java_double_text(f'TRY_CAST({a} AS DOUBLE)')} "
             f"WHEN TYPEOF({a}) = 'FLOAT' THEN {java_double_text(f'TRY_CAST({a} AS FLOAT)')} "
+            f"WHEN TYPEOF({a}) LIKE 'DECIMAL(%' THEN {java_decimal_text(a, plain=False)} "
             f"{nested}ELSE CAST({a} AS VARCHAR) END)")
 
 
@@ -510,6 +530,7 @@ def spark_text_arg(a: str, fn: str, bind: bool = False) -> str:
              f"a binary, array, map or struct argument isn''t read as Spark reads it, so nothing ran. Cast it to "
              f"string first, or run the cell in Fabric.') AS VARCHAR) "
              f"WHEN {kind} = 'TIMESTAMP WITH TIME ZONE' THEN CAST(CAST(kf_t AS TIMESTAMP) AS VARCHAR) "
+             f"WHEN {kind} LIKE 'DECIMAL(%' THEN {java_decimal_text('kf_t', plain=_ANSI.get())} "
              f"ELSE {_java_text('kf_t')} END")
     if bind:
         return (f"(LIST_TRANSFORM([{a}], lambda kf_t: CASE WHEN {kind} = 'VARCHAR' THEN CAST(kf_t AS VARCHAR) "
@@ -590,6 +611,23 @@ def _text_this(fn: str) -> Callable[..., exp.Expression | None]:
             node.set("this", _text_of(arg, fn))
         return None
     return build
+
+
+def _like_text(node: exp.Expression, args: list[exp.Expression]) -> None:
+    """LIKE, ILIKE and RLIKE on a decimal read its text as Spark writes it (WR-160): with ANSI off
+    CAST(-0.0000006 AS DECIMAL(7,7)) LIKE '-6E%' is true, where DuckDB stopped with a binder error. Any other
+    type keeps DuckDB's text of it. No lambdas: a lambda in a MERGE condition stopped DuckDB with an internal
+    error, so the value is written out: only a column or literal, or a cast or negation of one, so nothing
+    is evaluated twice. Anything else is left as it is."""
+    arg = node.args.get("this")
+    if isinstance(arg, exp.Expression) and isinstance(arg.unnest(), exp.Literal) and arg.unnest().is_string:
+        return None
+    plain = (*_CHEAP, exp.Cast, exp.TryCast, exp.Neg, exp.Paren, exp.DataType, exp.DataTypeParam, exp.Identifier)
+    if isinstance(arg, exp.Expression) and all(isinstance(n, plain) for n in arg.walk()) and not _is_text(arg):
+        node.set("this", _with_args(f"(CASE WHEN TYPEOF(fj_arg0) LIKE 'DECIMAL(%' THEN "
+                                    f"{java_decimal_text('fj_arg0', plain=_ANSI.get())} "
+                                    "ELSE CAST(fj_arg0 AS VARCHAR) END)", [arg]))
+    return None
 
 
 def _initcap(node: exp.Expression, args: list[exp.Expression]) -> exp.Expression | None:
@@ -1541,6 +1579,7 @@ def _typed() -> list[tuple[type, Callable[..., exp.Expression | None]]]:
             ("Trim", "trim"), ("Ascii", "ascii"), ("Length", "length"),
             ("Translate", "translate"), ("RegexpReplace", "regexp_replace"), ("Left", "left"), ("Right", "right"),
             ("Repeat", "repeat"), ("Pad", "lpad"), ("Substring", "substring"))),
+        *((name, _like_text) for name in ("Like", "ILike", "RegexpLike")),
         ("RegexpSplit", _split),
         ("Upper", _upper),
         ("Lower", _lower),

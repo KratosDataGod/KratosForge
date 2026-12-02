@@ -193,6 +193,14 @@ def spark_fixes(statement: exp.Expression, databricks: bool = False) -> exp.Expr
     ``databricks``: schema_of_json writes every field name in backticks, as Databricks documents it;
     Apache Spark 3.5 (Fabric) quotes only names that need it. timestampdiff counts whole units
     (_spark_timestampdiff)."""
+    token = spark_builtins_sql._ANSI.set(databricks)  # Databricks SQL runs with ANSI on (a decimal's text)
+    try:
+        return _spark_fixes(statement, databricks)
+    finally:
+        spark_builtins_sql._ANSI.reset(token)
+
+
+def _spark_fixes(statement: exp.Expression, databricks: bool) -> exp.Expression:
     statement = spark_branch_types.mark(spark_builtins_sql.mark(statement))
     _no_reserved_names(statement)  # on the SQL as written, before any rewrite adds its own kf_ names
     _no_out_of_range_doubles(statement)
@@ -1509,11 +1517,12 @@ _INTERVAL_TEXT = ("'An interval cast to string isn''t written here as Spark writ
                   "TO SECOND), so nothing ran on this PC. Write its parts with extract(), or run the cell in Fabric.'")
 
 
-def spark_text_cast(value: str, difference: bool = False) -> str:
+def spark_text_cast(value: str, difference: bool = False, plain: bool | None = None) -> str:
     """CAST(value AS STRING) as Spark writes it: a timestamp as the session zone's wall time with no
     offset ('2026-01-02 03:04:05', where DuckDB writes '+00' after it), a double or float as Java
-    writes it ('1.0E20', where DuckDB writes '1e+20'), a decimal with a 0 before its point ('0.5' and '-0.0000006',
-    where DuckDB writes '.5' and '-.0000006' for a decimal with no whole digits, WR-159), and binary as its UTF-8 text (bytes that aren't UTF-8
+    writes it ('1.0E20', where DuckDB writes '1e+20'), a decimal as Java's BigDecimal writes it
+    (spark_builtins_sql.java_decimal_text: '0.5' where DuckDB writes '.5', and '-6E-7' with ANSI off; ``plain``,
+    by default with ANSI on, writes '-0.0000006'; WR-159), and binary as its UTF-8 text (bytes that aren't UTF-8
     are refused). With ``difference`` (``value`` is a subtraction), an interval is refused by name (WR-258):
     Spark writes the difference of two timestamps as INTERVAL '0 00:00:00.2' DAY TO SECOND, which DuckDB's
     interval doesn't carry, and DuckDB wrote 00:00:00.2. Every other type casts as DuckDB casts it."""
@@ -1522,7 +1531,8 @@ def spark_text_cast(value: str, difference: bool = False) -> str:
             f"regexp_replace(CAST({value} AS VARCHAR), '[+-][0-9][0-9](:[0-9][0-9])?$', '') "
             f"WHEN typeof({value}) = 'DOUBLE' THEN {java(f'TRY_CAST({value} AS DOUBLE)')} "
             f"WHEN typeof({value}) = 'FLOAT' THEN {java(f'TRY_CAST({value} AS FLOAT)')} "
-            f"WHEN typeof({value}) LIKE 'DECIMAL(%' THEN regexp_replace(CAST({value} AS VARCHAR), '^(-?)[.]', '\\10.') "
+            f"WHEN typeof({value}) LIKE 'DECIMAL(%' THEN "
+            f"{spark_builtins_sql.java_decimal_text(value, spark_builtins_sql._ANSI.get() if plain is None else plain)} "
             + (f"WHEN typeof({value}) = 'INTERVAL' THEN CAST(ERROR({_INTERVAL_TEXT}) AS VARCHAR) " if difference else "")
             + f"WHEN typeof({value}) = 'BLOB' THEN (LIST_TRANSFORM([TRY_CAST({value} AS BLOB)], lambda kf_bin: CASE WHEN kf_bin "
             f"IS NULL THEN NULL ELSE COALESCE(TRY(DECODE(kf_bin)), ERROR({_NOT_UTF8})) END))[1] "
@@ -1685,7 +1695,9 @@ def spark_integer_casts(statement: exp.Expression) -> exp.Expression:
             _timestamp_seconds(node)
             continue
         elif kind in _TEXT_CASTS and not (isinstance(source, exp.Literal) and source.is_string) and not node.to.expressions:
-            write = functools.partial(spark_text_cast, difference=isinstance(source.unnest(), exp.Sub))
+            # try_cast writes a decimal plainly (Spark's Cast.ansiEnabled is true for it), as ANSI on does
+            write = functools.partial(spark_text_cast, difference=isinstance(source.unnest(), exp.Sub),
+                                      plain=spark_builtins_sql._ANSI.get() or mode == "try")
         elif kind in _BINARY_CASTS and not (isinstance(source, exp.Literal) and source.is_string):
             write = functools.partial(spark_binary_cast)
         else:

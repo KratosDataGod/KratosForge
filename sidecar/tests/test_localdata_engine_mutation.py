@@ -17,6 +17,7 @@ from deltalake import DeltaTable
 from fabric_desktop import delta_profile, durable
 from fabric_desktop.localdata import LocalData
 from fabric_desktop.localdata import engine as eng
+from tests.module_time import own_module
 
 
 @pytest.fixture
@@ -172,7 +173,7 @@ def test_spill_leftovers_skip_folders_and_links(tmp_path, caplog):
 def test_room_for_data_file_paths_counts_64_and_three_per_partition(monkeypatch):
     import fabric_desktop.support_bundle as sb
     monkeypatch.setattr(sb, "long_paths_enabled", lambda: False)
-    monkeypatch.setattr(eng.os.path, "abspath", lambda p: str(p))
+    monkeypatch.setattr(own_module(monkeypatch, eng, "os.path"), "abspath", lambda p: str(p))
     base = "/" + "a" * 189  # 190 characters, + 64, + 5 for the partition "ab": 259
     eng._check_path_room("t", Path(base), ["ab"])
     with pytest.raises(ValueError, match="about 260 characters"):

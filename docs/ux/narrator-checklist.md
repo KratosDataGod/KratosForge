@@ -122,7 +122,7 @@ On one page, also press **Space** on the tab you're on (row 2.6.3). Focus should
 | 2.11.2 | Tab to the tabs, then Right through them | "Settings" tab list, then "General" 1 of 5, "Connections Preview" 2 of 5, "Environment Preview" 3 of 5, "Integrations Preview" 4 of 5, "Platform parity Preview" 5 of 5. Each is read as a tab, selected | |
 | 2.11.3 | On "General", Tab through the settings | Each switch or box reads its own label | |
 | 2.11.4 | On "Connections Preview", Tab to a row's "Check" and press Enter | "Check dev, button", then the result is read once, for example "Ready, with problems. Signed in, but two things this connection names can't be used." Focus stays on that Check button | |
-| 2.11.5 | On "Platform parity Preview", Tab to a cell and press Enter | The cell by its area, level and status, for example "Notebooks and Spark, Verified runtime equivalence: Partial, toggle button, pressed". Focus stays on it, and the evidence under the table is read | |
+| 2.11.5 | On "Platform parity Preview", Tab to a cell and press Enter | The cell by its area, level and status, for example "Notebooks and Spark, Verified runtime equivalence: Partial, toggle button, pressed". Focus stays on it, and Narrator then says "The evidence for Notebooks and Spark, Verified runtime equivalence, is open below the matrix." | |
 
 ## 3. Dialogs (6 minutes)
 

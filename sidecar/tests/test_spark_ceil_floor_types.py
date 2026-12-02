@@ -148,3 +148,48 @@ def test_an_operator_after_a_call_spark_names_by_its_operands_is_named_whole(spa
     # sqlglot keeps no place for ceil(d, 1) or mod(i, 3): the word before the first argument is theirs, not the +'s
     out = spark.sql("SELECT ceil(d, 1) + 1, mod(i, 3) + 1, 1 + floor(m, 1), ceil(d) * 2 FROM t")
     assert out.columns == ["(ceil(d, 1) + 1)", "(mod(i, 3) + 1)", "(1 + floor(m, 1))", "(CEIL(d) * 2)"]
+
+
+@pytest.fixture
+def widest(spark):
+    nines = "9" * 38
+    spark.sql(f"SELECT * FROM VALUES (CAST('{nines[:-1]}1' AS DECIMAL(38,0)), 1), (CAST('-{nines[:-1]}1' AS DECIMAL(38,0)), 2), "
+              f"(CAST('{nines[:-1]}0' AS DECIMAL(38,0)), 3), (CAST('5' AS DECIMAL(38,0)), 4), "
+              f"(CAST('-5' AS DECIMAL(38,0)), 5) AS w(x, k)").createOrReplaceTempView("w")
+    return nines
+
+
+def _rounded(spark, expression, rows):
+    out = spark.sql(f"SELECT {expression} FROM w WHERE k IN ({', '.join(map(str, rows))}) ORDER BY k")
+    assert out.dtypes[0][1] == "decimal(38,0)"
+    return [r[0] for r in out.collect()]
+
+
+@pytest.mark.parametrize(("expression", "fine", "past"), [
+    ("ceil(x, -1)", [2, 3, 4, 5], 1), ("floor(x, -1)", [1, 3, 4, 5], 2), ("ceil(x, -37)", [2, 5], 1),
+    ("floor(x, -37)", [1, 4], 2), ("ceil(x, -38)", [2, 5], 4), ("floor(x, -38)", [1, 3, 4], 5),
+])
+def test_ceil_and_floor_past_38_digits_stop_with_sparks_error(spark, widest, expression, fine, past):
+    # Spark's type is capped at decimal(38, 0) and RoundBase's Decimal(value, 38, 0) throws, ANSI on or off
+    _rounded(spark, expression, fine)
+    with pytest.raises(Exception, match=r"\[DECIMAL_PRECISION_EXCEEDS_MAX_PRECISION\] Decimal precision 39 exceeds max "
+                                        r"precision 38\."):
+        _rounded(spark, expression, [past])
+
+
+def test_ceil_and_floor_short_of_38_digits_are_the_nearest_multiple(spark, widest):
+    nines = widest
+    assert _rounded(spark, "ceil(x, -1)", [2, 3, 4, 5]) == [Decimal(f"-{nines[:-1]}0"), Decimal(f"{nines[:-1]}0"),
+                                                             Decimal("10"), Decimal("0")]
+    assert _rounded(spark, "floor(x, -1)", [1, 4, 5]) == [Decimal(f"{nines[:-1]}0"), Decimal("0"), Decimal("-10")]
+    assert _rounded(spark, "floor(x, -37)", [1, 4]) == [Decimal("9" + "0" * 37), Decimal("0")]
+    assert _rounded(spark, "ceil(x, -38)", [2, 5]) == [Decimal("0"), Decimal("0")]
+    assert _rounded(spark, "floor(x, -40)", [1, 3]) == [Decimal("0"), Decimal("0")]
+
+
+def test_ceil_past_38_digits_names_the_precision_it_needs(spark, widest):
+    with pytest.raises(Exception, match=r"Decimal precision 41 exceeds max precision 38\."):
+        _rounded(spark, "ceil(x, -40)", [4])
+    with pytest.raises(Exception, match=r"Decimal precision 41 exceeds max precision 38\."):
+        spark.sql("SELECT floor(CAST(-1.5 AS DECIMAL(10,2)), -40)").collect()
+    assert spark.sql("SELECT ceil(CAST(-1.5 AS DECIMAL(10,2)), -40)").collect()[0][0] == Decimal("0")

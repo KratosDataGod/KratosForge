@@ -725,9 +725,12 @@ def _rounding(node: exp.Expr, typed: dict[int, tuple[int, int] | tuple[str, int]
     scale = max(0, min(s, places))
     precision = min(MAX, max(p - s + 1, 1 - places) + scale)
     if isinstance(node, (exp.Ceil, exp.Floor)) and not plain:
-        text = _ceil_floor("CEIL" if isinstance(node, exp.Ceil) else "FLOOR", p, s, places)
+        fn = "CEIL" if isinstance(node, exp.Ceil) else "FLOOR"
+        text = "0" if places <= -MAX else _ceil_floor(fn, p, s, places)
         if text is None:
             return None
+        if p - s + 1 > MAX or places <= -MAX:
+            text = _past_38_digits(fn, places, text)
         return _with_args(f"CAST({text} AS DECIMAL({precision}, {scale}))", [operand]), node, (precision, scale)
     return _with_args(f"CAST(fj_arg0 AS DECIMAL({precision}, {scale}))", [node]), node, (precision, scale)
 
@@ -843,6 +846,18 @@ def _ceil_floor(fn: str, p: int, s: int, places: int) -> str | None:
         up = f"CAST('{_unit(-places)}' AS DECIMAL({1 - places}, {-places}))"
         down = f"CAST('1{'0' * -places}' AS DECIMAL({1 - places}, 0))"
     return f"{fn}(CAST(fj_arg0 AS DECIMAL(38, {s})) * {up}) * {down}"
+
+
+def _past_38_digits(fn: str, places: int, text: str) -> str:
+    """``text``, ceil or floor to ``places`` below 0 where Spark's type is capped at 38 digits, stopping
+    with Spark's error where the result needs more: RoundBase builds it with Decimal(value, 38, 0), which
+    throws, with ANSI on or off. Only a value past the last multiple of 10 ** -places below 10 ** 38 rounds
+    up (ceil) or down (floor) that far; the result is then 10 ** 38, or 10 ** -places when that is larger."""
+    last = f"CAST('{'9' * (MAX + places)}{'0' * -places}' AS DECIMAL({MAX}, 0))" if places > -MAX else "0"
+    past = f"fj_arg0 > {last}" if fn == "CEIL" else f"fj_arg0 < -{last}"
+    message = (f"[DECIMAL_PRECISION_EXCEEDS_MAX_PRECISION] Decimal precision {max(MAX + 1, 1 - places)} exceeds "
+               f"max precision {MAX}.")
+    return f"(CASE WHEN {past} THEN ERROR('{message}') ELSE {text} END)"
 
 
 def _ceil_floor_by_remainder(fn: str, places: int) -> str | None:

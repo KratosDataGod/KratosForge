@@ -91,3 +91,56 @@ def test_min_or_max_of_a_variant_over_a_window_or_filter_is_refused_by_name(code
 def test_a_cast_side_or_a_typed_column_is_left_to_its_type():
     assert _value(f"SELECT o:a::INT > 5, o:s::VARCHAR > 'a' FROM {O}") == [(True, True)]
     assert _value("SELECT count(*) FROM (SELECT 10 n) WHERE n > 9") == [(1,)]
+
+
+V = "(SELECT parse_json(x) v, n FROM VALUES ('10', 1), ('9', 2), ('100', 3), (NULL, 4), ('9.5', 5) AS t(x, n))"
+
+
+@pytest.mark.parametrize("order, want", [
+    ("v", [2, 5, 1, 3, 4]),  # SQL NULL last, as Snowflake's default for ASC
+    ("v DESC", [4, 3, 1, 5, 2]),  # and first for DESC
+    ("v DESC NULLS LAST", [3, 1, 5, 2, 4]),
+    ("v NULLS FIRST", [4, 2, 5, 1, 3]),
+])
+def test_order_by_a_variant_orders_numbers_as_numbers(order, want):
+    assert [r[0] for r in _value(f"SELECT n FROM {V} ORDER BY {order}")] == want
+
+
+def test_order_by_a_position_or_an_alias_of_a_variant_too():
+    assert _value(f"SELECT v FROM {V} ORDER BY 1 LIMIT 3") == [("9",), ("9.5",), ("10",)]
+    assert _value(f"SELECT v AS w FROM {V} ORDER BY w DESC LIMIT 1") == [(None,)]
+
+
+def test_order_by_a_variant_string_and_boolean():
+    rows = "('\"b\"'), ('\"a\"'), ('\"B\"')"
+    assert _value(f"SELECT v FROM (SELECT parse_json(x) v FROM VALUES {rows} AS t(x)) ORDER BY v") == [
+        ('"B"',), ('"a"',), ('"b"',)]
+    assert _value("SELECT v FROM (SELECT parse_json(x) v FROM VALUES ('true'), ('false') AS t(x)) ORDER BY v") == [
+        ("false",), ("true",)]
+
+
+def test_listagg_within_group_orders_by_a_variant_as_numbers():
+    assert _value(f"SELECT listagg(n, ',') WITHIN GROUP (ORDER BY v) FROM {V}") == [("2,5,1,3,4",)]
+
+
+@pytest.mark.parametrize("code", [
+    "SELECT v FROM (SELECT parse_json(x) v FROM VALUES ('1'), ('\"a\"') AS t(x)) ORDER BY v",
+    "SELECT listagg(x, ',') WITHIN GROUP (ORDER BY v) FROM (SELECT parse_json(x) v, x FROM VALUES ('1'), ('\"a\"') AS t(x))",
+    "SELECT v FROM (SELECT parse_json(x) v FROM VALUES ('[1]'), ('[2]') AS t(x)) ORDER BY v",
+])
+def test_order_by_variants_of_different_types_stops_by_name(code):
+    with pytest.raises(duckdb.Error, match="SFN-086"):
+        _value(code)
+
+
+@pytest.mark.parametrize("code, says", [
+    (f"SELECT row_number() OVER (ORDER BY v) FROM {V}", "ORDER BY a VARIANT in a window"),
+    (f"SELECT DISTINCT v FROM {V} ORDER BY v", "ORDER BY a VARIANT with SELECT DISTINCT"),
+])
+def test_order_by_a_variant_where_it_isnt_rewritten_is_refused_by_name(code, says):
+    translation = sf.translate(code)
+    assert not translation.runnable and says in translation.first_refusal()
+
+
+def test_order_by_a_typed_column_is_unchanged():
+    assert _value(f"SELECT n FROM {V} ORDER BY n DESC LIMIT 2") == [(5,), (4,)]

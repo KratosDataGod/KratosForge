@@ -2678,6 +2678,7 @@ def _rewrite_json_text(statement: exp.Expression) -> None:
     are cast as before."""
     _variant_comparisons(statement)  # first, so a cast of GREATEST's or MAX's VARIANT is read as one (WR-334)
     _variant_extremes(statement)
+    _variant_orderings(statement)
     for node in list(statement.find_all(exp.Cast)):
         if node.to.this in _TEXT_TYPES and _json_valued(node.this):
             node.replace(_json_text(node.this, node.to))
@@ -2818,6 +2819,57 @@ def _variant_extremes(statement: exp.Expression) -> None:
             agg.replace(exp.Paren(this=out))
 
 
+def _variant_orderings(statement: exp.Expression) -> None:
+    """WR-334: ORDER BY a VARIANT orders numbers as numbers and strings by their text, as Snowflake does, where
+    DuckDB ordered the JSON text (10, 100, 9). The value becomes three keys (its number, its text, its boolean) with
+    the same direction and NULLS placement. Values of different types, or arrays and objects, stop by name
+    (SFN-086): a window over the query's rows checks it, or, in WITHIN GROUP, a count over the group. ORDER BY a
+    VARIANT inside OVER (...) is refused by name, and so is one in SELECT DISTINCT, where DuckDB orders only by
+    the select list."""
+    from .sql import _with_args
+    for ordered in list(statement.find_all(exp.Ordered)):
+        order = ordered.parent
+        holder = order.parent if isinstance(order, exp.Order) else None
+        if (isinstance(holder, exp.Select) and isinstance(ordered.this, exp.Literal) and not ordered.this.is_string
+                and ordered.this.name.isdigit() and 0 < int(ordered.this.name) <= len(holder.expressions)):
+            chosen = holder.expressions[int(ordered.this.name) - 1]  # ORDER BY 1: the first select item
+            if _json_valued(chosen.unalias()) or _is_json(ordered.this):  # typed from the item it names
+                ordered.set("this", exp.column(chosen.alias) if chosen.alias else chosen.unalias().copy())
+                ordered.this.type = exp.DataType.build("JSON")
+        if order is None or not _json_valued(ordered.this):
+            continue
+        if holder is not None and not isinstance(holder, (exp.Select, exp.Window, exp.WithinGroup)):
+            holder = ordered.find_ancestor(exp.WithinGroup, exp.AggFunc, exp.Select)  # LISTAGG's own ORDER BY
+        if isinstance(order, exp.Window) or isinstance(holder, exp.Window):
+            raise _Untranslatable(_refuse("SFX-087", "ORDER BY a VARIANT in a window",
+                                          "only ORDER BY of a query or of WITHIN GROUP is rewritten.",
+                                          f"{_DOCS}/constructs/order-by"))
+        if isinstance(holder, exp.Select) and holder.args.get("distinct"):
+            raise _Untranslatable(_refuse("SFX-087", "ORDER BY a VARIANT with SELECT DISTINCT",
+                                          "DuckDB orders a DISTINCT query only by its select list.",
+                                          f"{_DOCS}/constructs/order-by"))
+        value = ordered.this
+        group = (f"(CASE WHEN {_variant_kind('fj_arg0')} IN ('i', 'n') THEN 'n' "
+                 f"ELSE {_variant_kind('fj_arg0')} END)")
+        keys = [_with_args("TRY_CAST(fj_arg0 AS DOUBLE)", [value.copy()]),
+                _with_args(f"(fj_arg0 ->> {_ROOT})", [value.copy()]),
+                _with_args("TRY_CAST(fj_arg0 AS BOOLEAN)", [value.copy()])]
+        position = order.expressions.index(ordered)
+        flags = {"desc": ordered.args.get("desc"), "nulls_first": ordered.args.get("nulls_first")}
+        replacement = [exp.Ordered(this=key, **flags) for key in keys]
+        order.set("expressions", order.expressions[:position] + replacement + order.expressions[position + 1:])
+        if isinstance(holder, (exp.WithinGroup, exp.AggFunc)):
+            guard = _with_args(f"count(DISTINCT {group}) > 1 OR max({group}) = 'c'", [value.copy()])
+            checked = exp.Case(ifs=[exp.If(this=guard, true=exp.maybe_parse(_stop_sql(_MIXED)))])
+            holder.replace(checked)
+            checked.set("default", holder)  # the aggregate itself, so a second VARIANT key in it is still found
+        elif isinstance(holder, exp.Select):
+            guard = _with_args(f"CASE WHEN count(DISTINCT {group}) OVER () > 1 OR max({group}) OVER () = 'c' THEN "
+                               f"{_stop_sql(_MIXED)} END", [value.copy()])
+            # NULL on every row unless the values mix types, so it doesn't change the order
+            order.set("expressions", [exp.Ordered(this=guard), *order.expressions])
+
+
 def _compare_zero(order: exp.Expression, operator: str) -> exp.Expression:
     zero = exp.Literal.number(0)
     return cast(exp.Expression, {"=": exp.EQ, "<>": exp.NEQ, "<": exp.LT, "<=": exp.LTE, ">": exp.GT, ">=": exp.GTE}[operator](
@@ -2837,7 +2889,7 @@ def _type_values(statement: exp.Expression, written: set[int] | None = None) -> 
     True when a [...] is on a value whose type isn't known (a table's column): SFD-009. A string key
     raises it only under a cast to text, since v['a'] alone is right on JSON and on a MAP. Only the
     [...] the user wrote count (``written``, their ids), not ones an earlier rewrite made."""
-    kinds = (exp.Bracket, exp.Cast, exp.ToChar, exp.Max, exp.Min)  # MIN and MAX of a VARIANT column (WR-334)
+    kinds = (exp.Bracket, exp.Cast, exp.ToChar, exp.Max, exp.Min, exp.Ordered)  # VARIANT MIN, MAX, ORDER BY
     mine = [n for n in statement.find_all(*kinds)]
     if not mine:
         return False

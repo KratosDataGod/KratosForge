@@ -2279,6 +2279,44 @@ def _parse_urls(statement: exp.Expression) -> None:
         parse.replace(read)
 
 
+def _udf_functions(statement: exp.Expression) -> None:
+    """WR-333: PARSE_IP of INET and DECOMPRESS_BINARY / DECOMPRESS_STRING of SNAPPY, through snowflake_udf's DuckDB
+    functions (the session registers them). The type and a written method are checked here: CIDR, and ZLIB, ZSTD
+    and BZ2 (whose bytes Snowflake doesn't document), are refused by name before anything runs; a method read from
+    a column is checked on each row."""
+    from .snowflake_udf import method_runs
+    from .sql import _with_args
+    for parse in list(statement.find_all(exp.ParseIp)):
+        kind = parse.args.get("type")
+        if not (isinstance(kind, exp.Literal) and kind.is_string):
+            raise _object_refusal("PARSE_IP", "Write PARSE_IP's type as the text 'INET'.")
+        if kind.name.strip().upper() == "CIDR":
+            raise _object_refusal("PARSE_IP", ("PARSE_IP of CIDR: Snowflake's page shows no CIDR example, so how it "
+                                               "reads host bits there isn't known. PARSE_IP(x, 'INET') runs."))
+        if kind.name.strip().upper() != "INET":
+            raise _object_refusal("PARSE_IP", "PARSE_IP takes the type 'INET' or 'CIDR'.")
+        permissive = parse.args.get("permissive") or exp.Literal.number(0)
+        read = _with_args("CAST(__kf_sf_parse_ip(CAST(fj_arg0 AS VARCHAR), CAST(fj_arg1 AS INTEGER)) AS JSON)",
+                          [parse.this.copy(), permissive.copy()])
+        read.type = exp.DataType.build("JSON")  # an OBJECT: a cast of it, or a : path, reads it as one
+        parse.replace(read)
+    for kind_name, as_text in (("DecompressBinary", "false"), ("DecompressString", "true")):
+        node_type = getattr(exp, kind_name, None)
+        if not isinstance(node_type, type):
+            continue
+        name = "DECOMPRESS_BINARY" if as_text == "false" else "DECOMPRESS_STRING"
+        for call in list(statement.find_all(cast(type[exp.Expression], node_type))):
+            method = call.args.get("method")
+            if method is None:
+                raise _object_refusal(name, f"{name} takes the compressed value and its method.")
+            if isinstance(method, exp.Literal) and method.is_string and not method_runs(method.name):
+                raise _object_refusal(name, (f"{name} runs only SNAPPY on this PC: Snowflake doesn't document the "
+                                             "bytes of ZLIB, ZSTD or BZ2, and other names aren't COMPRESS methods."))
+            body = f"__kf_sf_decompress(hex(fj_arg0), CAST(fj_arg1 AS VARCHAR), {as_text})"
+            call.replace(_with_args(body if as_text == "true" else f"unhex({body})",
+                                    [call.this.copy(), method.copy()]))
+
+
 def _rewrite_objects(statement: exp.Expression) -> None:
     """SFX-016: OBJECT_DELETE, OBJECT_PICK, OBJECT_INSERT, OBJECT_AGG, TO_OBJECT and ARRAYS_TO_OBJECT on
     DuckDB JSON, through a MAP of JSON values, with Snowflake's NULL rules: OBJECT_INSERT and
@@ -2287,6 +2325,7 @@ def _rewrite_objects(statement: exp.Expression) -> None:
     unequal length stop with an error. Inner calls are rewritten first, so an outer one takes them as
     they now are."""
     _parse_urls(statement)
+    _udf_functions(statement)
     found = [n for n in statement.find_all(exp.ObjectInsert, exp.ObjectAgg, exp.Anonymous, *_GET_IGNORE_CASE)
              if not isinstance(n, exp.Anonymous) or str(n.this).upper() in _OBJECT_FUNCTIONS]
     for node in sorted(found, key=lambda n: -n.depth):
@@ -2654,6 +2693,13 @@ def _rewrite_json_text(statement: exp.Expression) -> None:
             if isinstance(other, exp.Literal) and other.is_string and _json_valued(side):
                 other.replace(exp.Anonymous(this="to_json", expressions=[other.copy()]))
                 break
+    # WR-333: v:a BETWEEN v:b AND v:c (PARSE_IP's range lookups) became j -> '$.a' BETWEEN j -> '$.b' AND ..., which
+    # DuckDB doesn't parse; each path is put in brackets
+    for between in list(statement.find_all(exp.Between)):
+        for key in ("this", "low", "high"):
+            part = between.args.get(key)
+            if isinstance(part, (exp.JSONExtract, exp.JSONExtractScalar)):
+                part.replace(exp.Paren(this=part.copy()))
     for within in list(statement.find_all(exp.In)):  # v:h IN ('a', 'b') is v:h = 'a' OR v:h = 'b'
         if _json_valued(within.this):
             for item in within.expressions:

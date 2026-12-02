@@ -140,6 +140,7 @@ def test_ten_thousand_nodes_export_in_time_and_every_event_validates(tmp_path, s
     out = openlineage.run_events(project, runs_for(project), "dev")
     took = time.perf_counter() - t0
     # measured about 0.5 s on a dev container; the bound only catches a blow-up (quadratic or worse)
+    # wall clock: Polars parses the derive expressions natively
     assert took < 15, f"run_events took {took:.1f} s for {len(out['events'])} events"
     assert len(out["events"]) == len(project.entities) and out["left_out"] == []
     validate_all(spec, out["events"])
@@ -192,6 +193,7 @@ def test_a_chain_longer_than_the_recursion_limit(tmp_path, spec):
     assert [(f["name"], f["field"]) for f in last] == [("LH_Bronze.dbo.e0", "a")]
     validate_all(spec, [long])
     took = time.perf_counter() - t0
+    # wall clock: Polars parses the derive expressions natively
     assert took < 15, f"{took:.1f} s"  # measured about 1 s
 
 

@@ -156,7 +156,7 @@ def test_an_approved_call_whose_start_line_cant_be_written_doesnt_run():
      r"didn't run\. The disk is full \((.+ )?[\d.]+ (bytes|KB|MB|GB) free\)\. Free some space, then try again\.$"),
     (lambda tmp: OSError("disk is full"), r"didn't run\. The disk is full\. Free some space, then try again\.$"),
     (lambda tmp: sqlite3.OperationalError("database is locked"),
-     (r"didn't run: its audit file stayed busy with another change for too long\. Try again in a moment\. "
+     (r"didn't run\. Its audit file stayed busy with another change for too long\. Try again in a moment\. "
       r"If it keeps happening, a scheduled run or the agent")),
     (lambda tmp: PermissionError(13, "Access is denied"),
      r"didn't run\. Check that KratosForge can write to its data folder, then try again\.$"),

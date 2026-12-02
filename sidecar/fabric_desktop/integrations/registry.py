@@ -207,7 +207,7 @@ def _not_recorded(exc: BaseException) -> str:
         where = disk_full.free_space(name) if isinstance(name, str) else ""
         return f"{first} The disk is full{f' ({where})' if where else ''}. Free some space, then try again."
     if sqlitefile.busy_message(exc) is not None:
-        return (f"{first[:-1]}: its audit file stayed busy with another change for too long. Try again in a moment. "
+        return (f"{first} Its audit file stayed busy with another change for too long. Try again in a moment. "
                 "If it keeps happening, a scheduled run or the agent may be in the middle of a long change, "
                 "or antivirus or backup software may be holding the file.")
     return f"{first} Check that KratosForge can write to its data folder, then try again."

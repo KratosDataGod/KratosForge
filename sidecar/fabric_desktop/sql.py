@@ -1512,7 +1512,8 @@ _INTERVAL_TEXT = ("'An interval cast to string isn''t written here as Spark writ
 def spark_text_cast(value: str, difference: bool = False) -> str:
     """CAST(value AS STRING) as Spark writes it: a timestamp as the session zone's wall time with no
     offset ('2026-01-02 03:04:05', where DuckDB writes '+00' after it), a double or float as Java
-    writes it ('1.0E20', where DuckDB writes '1e+20'), and binary as its UTF-8 text (bytes that aren't UTF-8
+    writes it ('1.0E20', where DuckDB writes '1e+20'), a decimal with a 0 before its point ('0.5' and '-0.0000006',
+    where DuckDB writes '.5' and '-.0000006' for a decimal with no whole digits, WR-159), and binary as its UTF-8 text (bytes that aren't UTF-8
     are refused). With ``difference`` (``value`` is a subtraction), an interval is refused by name (WR-258):
     Spark writes the difference of two timestamps as INTERVAL '0 00:00:00.2' DAY TO SECOND, which DuckDB's
     interval doesn't carry, and DuckDB wrote 00:00:00.2. Every other type casts as DuckDB casts it."""
@@ -1521,6 +1522,7 @@ def spark_text_cast(value: str, difference: bool = False) -> str:
             f"regexp_replace(CAST({value} AS VARCHAR), '[+-][0-9][0-9](:[0-9][0-9])?$', '') "
             f"WHEN typeof({value}) = 'DOUBLE' THEN {java(f'TRY_CAST({value} AS DOUBLE)')} "
             f"WHEN typeof({value}) = 'FLOAT' THEN {java(f'TRY_CAST({value} AS FLOAT)')} "
+            f"WHEN typeof({value}) LIKE 'DECIMAL(%' THEN regexp_replace(CAST({value} AS VARCHAR), '^(-?)[.]', '\\10.') "
             + (f"WHEN typeof({value}) = 'INTERVAL' THEN CAST(ERROR({_INTERVAL_TEXT}) AS VARCHAR) " if difference else "")
             + f"WHEN typeof({value}) = 'BLOB' THEN (LIST_TRANSFORM([TRY_CAST({value} AS BLOB)], lambda kf_bin: CASE WHEN kf_bin "
             f"IS NULL THEN NULL ELSE COALESCE(TRY(DECODE(kf_bin)), ERROR({_NOT_UTF8})) END))[1] "

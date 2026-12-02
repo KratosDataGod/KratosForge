@@ -1452,8 +1452,8 @@ def spark_decimal_cast(value: str, precision: int, scale: int, mode: str) -> str
 
 def _decimal_target(to: exp.DataType) -> tuple[int, int] | None:
     """(precision, scale) of a DECIMAL cast's type, as Spark reads DECIMAL, DECIMAL(p) and DECIMAL(p, s)."""
-    params = [p.this.this if isinstance(p.this, exp.Literal) else None for p in to.expressions]
-    if len(params) > 2 or not all(isinstance(p, str) and p.isdigit() for p in params):
+    params = [str(p.this.this) if isinstance(p.this, exp.Literal) else "" for p in to.expressions]
+    if len(params) > 2 or not all(p.isdigit() for p in params):
         return None
     precision, scale = (int(params[0]) if params else 10), (int(params[1]) if len(params) == 2 else 0)
     return (precision, scale) if 0 < precision <= 38 and scale <= precision else None

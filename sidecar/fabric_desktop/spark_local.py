@@ -211,9 +211,10 @@ def _clear_output(path: str) -> None:
 
 
 def write_files(rel: Any, path: str, fmt: str, partition_by: list[str], header: bool = False,
-                sep: str = ",") -> None:
+                sep: str = ",", null_value: str = "") -> None:
     """``rel`` written into the folder ``path`` as Spark writes it: part-00000-<uuid>-c000 files (one
-    folder per value, name=value/, for each partitionBy column) and an empty _SUCCESS file."""
+    folder per value, name=value/, for each partitionBy column) and an empty _SUCCESS file. A csv file
+    writes a null as ``null_value`` (Spark's nullValue option, empty by default)."""
     import uuid
     columns = list(rel.columns)
     missing = [c for c in partition_by if c not in columns]
@@ -232,11 +233,20 @@ def write_files(rel: Any, path: str, fmt: str, partition_by: list[str], header: 
                "csv": f"FORMAT csv, HEADER {str(header).lower()}, DELIMITER {_quoted_text(sep)}",
                "text": "FORMAT csv, HEADER false, QUOTE '', ESCAPE '', DELIMITER chr(1)"}[fmt]
     view = f"_kf_write_{uuid.uuid4().hex}"
+
+    def written(names: list[str]) -> str:
+        """The columns as written. A nullValue is put in each null as text, since DuckDB's NULLSTR would
+        also stop it quoting an empty string, which Spark writes as \"\"; a value as text is what its csv
+        writer gives anyway."""
+        if fmt != "csv" or not null_value:
+            return "*" if names == columns else ", ".join(_sql_name(c) for c in names) or "*"
+        return ", ".join(f"COALESCE(CAST({_sql_name(c)} AS VARCHAR), {_quoted_text(null_value)}) AS {_sql_name(c)}"
+                         for c in names)
     conn = _session.conn if _session is not None else duckdb.default_connection()
     rel.create_view(view, replace=True)  # on the connection the DataFrame reads from: spark's
     try:
         if partition_by:
-            keep = ", ".join(_sql_name(c) for c in columns if c not in partition_by) or "*"
+            keep = written([c for c in columns if c not in partition_by])
             names = ", ".join(_sql_name(c) for c in partition_by)
             texts = ", ".join(f"CAST({_sql_name(c)} AS VARCHAR)" for c in partition_by)
             for values in conn.execute(f"SELECT DISTINCT {names}, {texts} FROM {view}").fetchall():
@@ -250,7 +260,7 @@ def write_files(rel: Any, path: str, fmt: str, partition_by: list[str], header: 
                              list(raw))
         else:
             target = os.path.join(path, stem + _FILE_FORMATS[fmt])
-            conn.execute(f"COPY (SELECT * FROM {view}) TO {_quoted_text(target)} ({options})")
+            conn.execute(f"COPY (SELECT {written(columns)} FROM {view}) TO {_quoted_text(target)} ({options})")
     finally:
         conn.execute(f"DROP VIEW IF EXISTS {view}")
     open(os.path.join(path, "_SUCCESS"), "wb").close()  # noqa: SIM115
@@ -486,12 +496,13 @@ class LakehouseWriter:
                                       "Parquet here (df.write.parquet), or run the cell in Fabric.")
         if fmt not in _FILE_FORMATS:
             raise ValueError(f"Can't write format {fmt!r} to {path} on this PC. Use parquet, csv, json or text.")
-        allowed = ("header", "sep", "delimiter") if fmt == "csv" else ()
+        allowed = ("header", "sep", "delimiter", "nullvalue") if fmt == "csv" else ()
         self._check_options(allowed, f"{fmt} files")
         if self._folder_mode(path):
             write_files(self._df.relation, path, fmt, getattr(self, "_partition_by", None) or [],
                         header=_true(self._options.get("header", False)),
-                        sep=str(self._options.get("sep") or self._options.get("delimiter") or ","))
+                        sep=str(self._options.get("sep") or self._options.get("delimiter") or ","),
+                        null_value=str(self._options.get("nullvalue") or ""))
         return None
 
     def parquet(self, path: str, mode: str | None = None, partitionBy: Any = None, **options: Any) -> None:  # noqa: N803

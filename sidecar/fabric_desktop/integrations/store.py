@@ -125,7 +125,9 @@ class IntegrationStore:
 
     @contextmanager
     def _tx(self) -> Iterator[sqlite3.Connection]:
-        with self._db() as db:
+        # Every change to the file comes through here, so the app's threads, the AI tools' stdio
+        # process and the CLI take turns (sqlitefile.writer_lock) rather than starve each other.
+        with sqlitefile.writer_lock(self.path), self._db() as db:
             db.execute("begin immediate")
             try:
                 yield db

@@ -2918,8 +2918,9 @@ def _variant_orderings(statement: exp.Expression) -> None:
 def _write_null_filter(agg: exp.ArrayAgg) -> None:
     """ARRAY_AGG leaves out NULLs in Snowflake, so sqlglot writes FILTER (WHERE x IS NOT NULL) for DuckDB, but it
     does so by writing the whole aggregate's SQL again, at every level of a nest of them: 5 nested ARRAY_AGG ...
-    WITHIN GROUP took minutes to write. The FILTER is put in the tree here instead, once, and sqlglot's is turned
-    off. Only a value that reads a column gets one, as sqlglot does."""
+    WITHIN GROUP took minutes to write. A FILTER also repeats the value, so a value holding a subquery with the
+    next ARRAY_AGG doubled per level. The NULLs are taken out of the list afterwards instead, with the value
+    written once, and sqlglot's FILTER is turned off. Only a value that reads a column, as sqlglot does."""
     if not agg.args.get("nulls_excluded"):
         return
     value = agg.this.this if isinstance(agg.this, exp.Order) else agg.this
@@ -2930,15 +2931,14 @@ def _write_null_filter(agg: exp.ArrayAgg) -> None:
     agg.set("nulls_excluded", None)
     if not value.find(exp.Column):
         return
-    kept = exp.Not(this=exp.Is(this=value.copy(), expression=exp.Null()))
-    holder: exp.Expression = agg.parent if isinstance(agg.parent, exp.WithinGroup) else agg
-    if isinstance(holder.parent, exp.Filter):
-        where = holder.parent.expression
-        where.set("this", exp.and_(where.this, kept))
-    else:
-        filtered = exp.Filter(expression=exp.Where(this=kept))
-        holder.replace(filtered)
-        filtered.set("this", holder)  # the node itself, not a copy: a copy would leave a nested ARRAY_AGG in it unseen
+    whole: exp.Expression = agg  # with its WITHIN GROUP, FILTER and OVER
+    while isinstance(whole.parent, (exp.WithinGroup, exp.Filter, exp.Window)) and whole.parent.this is whole:
+        whole = whole.parent
+    from .sql import _with_args
+    spot = exp.null()
+    kept = _with_args("list_filter(fj_arg0, __sf_e -> __sf_e IS NOT NULL)", [spot], copy=False)
+    whole.replace(kept)
+    spot.replace(whole)  # the node itself, not a copy: a copy would leave a nested ARRAY_AGG unseen
 
 
 def _orders_a_variant_output(holder: exp.Expression, key: exp.Expression) -> bool:

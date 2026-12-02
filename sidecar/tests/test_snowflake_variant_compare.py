@@ -242,3 +242,23 @@ def test_an_aggregate_inside_an_aggregate_is_refused_by_name_at_once():
 ])
 def test_an_aggregate_over_a_window_or_in_a_subquery_still_runs(code):
     assert sf.translate(code).runnable
+
+
+def test_array_agg_of_a_subquery_nest_is_written_once_per_level():
+    """ARRAY_AGG's NULL filter wrote its value twice, so a value holding a subquery with the next ARRAY_AGG
+    doubled per level: 14 levels wrote over a megabyte. NULLs are now taken out of the list afterwards."""
+    import time
+    table = "(SELECT parse_json(x) v FROM VALUES ('1'), ('2') AS t(x))"
+    inner = "v"
+    for _ in range(14):
+        inner = f"(SELECT ARRAY_AGG({inner}) WITHIN GROUP (ORDER BY v) FROM {table})"
+    start = time.process_time()
+    translation = sf.translate(f"SELECT {inner}")
+    assert time.process_time() - start < 5
+    assert translation.runnable and len(translation.duckdb_sql) < 40_000
+
+
+def test_array_agg_leaves_out_nulls_and_gives_an_empty_array_for_only_nulls():
+    assert _value("SELECT ARRAY_AGG(x) WITHIN GROUP (ORDER BY x DESC) FROM VALUES (1), (NULL), (3) AS t(x)") \
+        == _value("SELECT ARRAY_CONSTRUCT(3, 1)")
+    assert _value("SELECT ARRAY_AGG(x) FROM VALUES (NULL), (NULL) AS t(x)") == _value("SELECT ARRAY_CONSTRUCT()")

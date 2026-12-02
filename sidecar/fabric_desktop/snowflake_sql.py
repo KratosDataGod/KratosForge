@@ -1281,6 +1281,51 @@ def _variant_arrays(statement: exp.Expression) -> None:
             made.replace(exp.Cast(this=made.copy(), to=exp.DataType.build("VARIANT[]", dialect="duckdb")))
 
 
+_MAP_KEY_EXISTS = ("MAP_INSERT found the key already in the map; pass TRUE as updateFlag to replace its value, as "
+                   "Snowflake requires.")
+
+
+def _map_inserts(statement: exp.Expression) -> None:
+    """WR-331: MAP_INSERT(map, key, value [, updateFlag]) as Snowflake's page has it. A key already in the map
+    stops unless updateFlag is TRUE (DuckDB's MAP_CONCAT would replace it silently); a NULL key leaves the map as
+    it is; updateFlag TRUE replaces the value or adds the key. The map and key are worked out once."""
+    from .sql import _with_args
+    for insert in list(statement.find_all(exp.MapInsert)):
+        flag = insert.args.get("update_flag")
+        # the new entry joins the others (any old one for the key left out) and the map is built again, keys in
+        # order as Snowflake shows them; LIST_CONCAT finds the entries' common type (1 joins NUMBER's DECIMAL)
+        body = ("LIST_TRANSFORM([{'m': fj_arg0, 'k': fj_arg1}], LAMBDA kf_a: CASE WHEN kf_a.m IS NULL THEN NULL "
+                "WHEN kf_a.k IS NULL THEN kf_a.m "
+                "WHEN MAP_CONTAINS(kf_a.m, kf_a.k) AND NOT COALESCE(fj_arg2, FALSE) THEN "
+                f"ERROR('{_MAP_KEY_EXISTS}') ELSE MAP_FROM_ENTRIES(LIST_SORT(LIST_CONCAT(LIST_FILTER("
+                "MAP_ENTRIES(kf_a.m), LAMBDA kf_e: kf_e.key <> kf_a.k), [{'key': kf_a.k, 'value': fj_arg3}]))) END)[1]")
+        insert.replace(_with_args(body, [insert.this.copy(), insert.args["key"].copy(),
+                                         flag.copy() if flag is not None else exp.false(), insert.args["value"].copy()]))
+
+
+def _array_union_aggs(statement: exp.Expression) -> None:
+    """WR-331: ARRAY_UNION_AGG, as an aggregate or over a window: each value as many times as it is in the one
+    array that holds it most often (Snowflake's multiset union), NULLs (SQL or JSON) left out, [] when no array
+    has a value. The arrays are listed once and the union is made from that list."""
+    from .sql import _with_args
+    kind = getattr(exp, "ArrayUnionAgg", None)
+    if not isinstance(kind, type):
+        return
+    for agg in list(statement.find_all(cast(type[exp.Expression], kind))):
+        listed = _with_args("LIST(CAST(TO_JSON(fj_arg0) AS JSON[])) FILTER (WHERE fj_arg0 IS NOT NULL)",
+                            [agg.this.copy()])
+        target = _in_window(agg)
+        if target is not agg:  # the list is the window's, the union made outside it
+            agg.replace(listed)
+            listed = target.copy()
+        # a list of VARIANT values, as ARRAY_UNIQUE_AGG's is here; [] when no row has an array
+        union = ("(LIST_TRANSFORM([COALESCE(fj_arg0, [])], LAMBDA kf_l: FLATTEN(LIST_TRANSFORM(LIST_DISTINCT("
+                 "LIST_FILTER(FLATTEN(kf_l), LAMBDA kf_x: kf_x IS NOT NULL AND json_type(kf_x) <> 'NULL')), "
+                 "LAMBDA kf_d: LIST_TRANSFORM(RANGE(LIST_MAX(LIST_TRANSFORM(kf_l, LAMBDA kf_a: LEN(LIST_FILTER(kf_a, "
+                 "LAMBDA kf_y: kf_y = kf_d))))), LAMBDA kf_n: kf_d))))[1])")
+        target.replace(_with_args(union, [listed]))
+
+
 def _rewrite_arrays(statement: exp.Expression) -> None:
     """SFX-019: ARRAY_DISTINCT keeps each value's first place and one NULL where the first NULL was, as
     Snowflake's does (DuckDB's LIST_DISTINCT doesn't keep the order). ARRAY_FLATTEN of an array holding
@@ -1297,6 +1342,8 @@ def _rewrite_arrays(statement: exp.Expression) -> None:
             continue
         _put(flatten, "CASE WHEN LEN(LIST_FILTER(fj_arg0, LAMBDA kf_e: kf_e IS NULL)) > 0 THEN NULL "
                       "ELSE FLATTEN(fj_arg0) END", [flatten.this])
+    _map_inserts(statement)
+    _array_union_aggs(statement)
     # ARRAY_INSERT past the end: Snowflake fills the gap with empty elements; DuckDB's slices would close it
     for insert in list(statement.find_all(exp.ArrayInsert)):
         position = insert.args.get("position")
@@ -2124,9 +2171,11 @@ def _object_agg(agg: exp.ObjectAgg) -> None:
     _put(target, _object("fj_arg0"), [listed])
 
 
-def _object_function(node: exp.Anonymous) -> None:
-    name = str(node.this).upper()
-    args = list(node.expressions)
+def _object_function(node: exp.Expr) -> None:
+    if isinstance(node, _GET_IGNORE_CASE):  # sqlglot's own node for it
+        name, args = "GET_IGNORE_CASE", [node.this, node.expression]
+    else:
+        name, args = str(node.this).upper(), list(node.expressions)
     if name == "OBJECTAGG":
         raise _object_refusal("OBJECT_AGG", "Write OBJECT_AGG; the OBJECTAGG spelling isn't rewritten.")
     if name in ("OBJECT_DELETE", "OBJECT_PICK"):
@@ -2157,9 +2206,74 @@ def _object_function(node: exp.Anonymous) -> None:
         _put(node, _bind(["k", "v"], f"CASE WHEN {ks} IS NULL OR {vs} IS NULL THEN NULL WHEN len({ks}) <> len({vs}) "
                                      "THEN error('Key array and value array had unequal lengths in ARRAYS_TO_OBJECT') "
                                      f"ELSE {_object(entries)} END"), args)
+    elif name == "GET_IGNORE_CASE":
+        # WR-331: the value of the key that matches exactly, or else of the first that matches ignoring case
+        # (Snowflake returns one of those, with no promise which); NULL for a NULL, a missing key, or a value
+        # that isn't an OBJECT. A MAP's GET_IGNORE_CASE isn't rewritten: DuckDB stops on it, saying so.
+        if len(args) != 2:
+            raise _object_refusal(name, "GET_IGNORE_CASE takes an object and a key.")
+        value, key = "CAST(__sf_a.o AS JSON)", "CAST(__sf_a.k AS VARCHAR)"
+        keys = f"json_keys({value})"
+        found = (f"CASE WHEN list_contains({keys}, {key}) THEN {key} "
+                 f"ELSE list_filter({keys}, __sf_x -> lower(__sf_x) = lower({key}))[1] END")
+        # read by JSON pointer, with ~ and / escaped, so any key is read as a key and a JSON null stays one
+        pointer = f"'/' || replace(replace({found}, '~', '~0'), '/', '~1')"
+        from .sql import _with_args
+        read = _with_args(_bind(["o", "k"], f"CASE WHEN {value} IS NULL OR __sf_a.k IS NULL OR json_type({value}) <> "
+                                            f"'OBJECT' OR ({found}) IS NULL THEN NULL "
+                                            f"ELSE json_extract({value}, {pointer}) END"), args)
+        read.type = exp.DataType.build("JSON")  # a VARIANT, so a cast of it to text is read as GET's is
+        node.replace(read)
 
 
-_OBJECT_FUNCTIONS = ("OBJECT_DELETE", "OBJECT_PICK", "TO_OBJECT", "ARRAYS_TO_OBJECT", "OBJECTAGG")
+_OBJECT_FUNCTIONS = ("OBJECT_DELETE", "OBJECT_PICK", "TO_OBJECT", "ARRAYS_TO_OBJECT", "OBJECTAGG", "GET_IGNORE_CASE")
+# sqlglot reads GET_IGNORE_CASE as its own node where it has one, and as an Anonymous call where it doesn't
+_GET_IGNORE_CASE: tuple[type[exp.Expression], ...] = tuple(
+    t for t in (getattr(exp, "GetIgnoreCase", None),) if isinstance(t, type))
+
+
+# scheme ":" ["//" authority] path ["?" query] ["#" fragment], as PARSE_URL splits a URL
+_URL_PARTS = r"^([A-Za-z][A-Za-z0-9+.\-]*):(//([^/?#]*))?([^?#]*)(\?([^#]*))?(#(.*))?$"
+
+
+_URL_UNCLEAR = ("PARSE_URL stopped on this PC: the query of the URL repeats a name or has an empty part, and "
+                "Snowflake does not document the object it gives for that. Run the cell in Snowflake")
+
+
+def _parse_urls(statement: exp.Expression) -> None:
+    """WR-331: PARSE_URL(url [, permissive]) as an OBJECT with Snowflake's keys: fragment, host (with any user
+    and password, as Snowflake keeps them), parameters (the query's name=value pairs), path (no leading /),
+    port (text), query and scheme, each JSON null when the URL has none. A URL with no scheme stops with
+    Snowflake's "Error parsing URL: scheme not specified", or gives {"error": ...} with permissive 1. NULL in
+    either argument gives NULL. A query that repeats a name or has an empty part stops (or gives {"error": ...}
+    with permissive 1): Snowflake documents no result for it. The URL is split once."""
+    from .sql import _with_args
+    for parse in list(statement.find_all(exp.ParseUrl)):
+        if parse.args.get("part_to_extract") is not None or parse.args.get("key") is not None:
+            continue  # another dialect's PARSE_URL(url, part); Snowflake's has no such form
+        permissive = parse.args.get("permissive") or exp.Literal.number(0)
+        query = ("CASE WHEN kf_u.q = '' THEN NULL ELSE to_json(map_from_entries(LIST_TRANSFORM("
+                 "string_split(kf_u.query, '&'), LAMBDA kf_p: {'key': split_part(kf_p, '=', 1), 'value': CASE WHEN "
+                 "contains(kf_p, '=') THEN substr(kf_p, strpos(kf_p, '=') + 1) END}))) END")
+        # a query that repeats a name (?tag=x&tag=y) or has an empty part (?a=1&&b=2, a bare ?) has no
+        # documented PARSE_URL result, so it stops rather than give an object Snowflake may not give
+        names = "list_transform(string_split(kf_u.query, '&'), kf_p -> split_part(kf_p, '=', 1))"
+        unclear = f"list_contains({names}, '') OR len(list_distinct({names})) <> len({names})"
+        parts = ("json_object('fragment', CASE WHEN kf_u.f = '' THEN NULL ELSE kf_u.frag END, "
+                 "'host', CASE WHEN kf_u.sl = '' THEN NULL ELSE regexp_replace(kf_u.auth, ':[0-9]+$', '') END, "
+                 f"'parameters', {query}, 'path', regexp_replace(kf_u.path, '^/', ''), "
+                 "'port', CASE WHEN kf_u.sl = '' THEN NULL ELSE nullif(regexp_extract(kf_u.auth, ':([0-9]+)$', 1), '') END, "
+                 "'query', CASE WHEN kf_u.q = '' THEN NULL ELSE kf_u.query END, 'scheme', kf_u.s)")
+        body = (f"LIST_TRANSFORM([regexp_extract(CAST(fj_arg0 AS VARCHAR), '{_URL_PARTS}', "
+                "['s', 'sl', 'auth', 'path', 'q', 'query', 'f', 'frag'])], LAMBDA kf_u: CASE "
+                "WHEN fj_arg0 IS NULL OR fj_arg1 IS NULL THEN NULL WHEN kf_u.s = '' THEN CASE WHEN fj_arg1 = 1 "
+                "THEN json_object('error', 'scheme not specified') ELSE CAST(ERROR('Error parsing URL: scheme not "
+                f"specified') AS JSON) END WHEN kf_u.q <> '' AND ({unclear}) THEN CASE WHEN fj_arg1 = 1 THEN "
+                f"json_object('error', '{_URL_UNCLEAR}') ELSE CAST(ERROR('{_URL_UNCLEAR}') AS JSON) END "
+                f"ELSE {parts} END)[1]")
+        read = _with_args(body, [parse.this.copy(), permissive.copy()])
+        read.type = exp.DataType.build("JSON")  # an OBJECT: a cast of it, or a : path, reads it as one
+        parse.replace(read)
 
 
 def _rewrite_objects(statement: exp.Expression) -> None:
@@ -2169,14 +2283,15 @@ def _rewrite_objects(statement: exp.Expression) -> None:
     kept); an existing key in OBJECT_INSERT without updateFlag, a repeated key in OBJECT_AGG and arrays of
     unequal length stop with an error. Inner calls are rewritten first, so an outer one takes them as
     they now are."""
-    found = [n for n in statement.find_all(exp.ObjectInsert, exp.ObjectAgg, exp.Anonymous)
+    _parse_urls(statement)
+    found = [n for n in statement.find_all(exp.ObjectInsert, exp.ObjectAgg, exp.Anonymous, *_GET_IGNORE_CASE)
              if not isinstance(n, exp.Anonymous) or str(n.this).upper() in _OBJECT_FUNCTIONS]
     for node in sorted(found, key=lambda n: -n.depth):
         if isinstance(node, exp.ObjectInsert):
             _object_insert(node)
         elif isinstance(node, exp.ObjectAgg):
             _object_agg(node)
-        elif isinstance(node, exp.Anonymous):
+        elif isinstance(node, (exp.Anonymous, *_GET_IGNORE_CASE)):
             _object_function(node)
 
 
@@ -2528,6 +2643,19 @@ def _rewrite_json_text(statement: exp.Expression) -> None:
     for to_char in list(statement.find_all(exp.ToChar)):
         if to_char.args.get("format") is None and _json_valued(to_char.this):
             to_char.replace(_json_text(to_char.this, exp.DataType.build("VARCHAR")))
+    # WR-331: v:host = 'www.snowflake.com' compares a VARIANT with text, and Snowflake compares the VARIANT's
+    # string with it. DuckDB read the text as JSON instead: '4345' as the number 4345 (no row matched the
+    # VARIANT string "4345") and 'w.c' not at all (it stopped). The text is made a JSON string to compare.
+    for compare in list(statement.find_all(exp.EQ, exp.NEQ)):
+        for side, other in ((compare.this, compare.expression), (compare.expression, compare.this)):
+            if isinstance(other, exp.Literal) and other.is_string and _json_valued(side):
+                other.replace(exp.Anonymous(this="to_json", expressions=[other.copy()]))
+                break
+    for within in list(statement.find_all(exp.In)):  # v:h IN ('a', 'b') is v:h = 'a' OR v:h = 'b'
+        if _json_valued(within.this):
+            for item in within.expressions:
+                if isinstance(item, exp.Literal) and item.is_string:
+                    item.replace(exp.Anonymous(this="to_json", expressions=[item.copy()]))
 
 
 def _type_values(statement: exp.Expression, written: set[int] | None = None) -> bool:

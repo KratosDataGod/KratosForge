@@ -15,6 +15,7 @@ import pytest
 from deltalake import write_deltalake
 
 from fabric_desktop import lakehouse, sql_worker
+from tests.module_time import own_module
 
 
 @pytest.fixture(autouse=True)
@@ -136,7 +137,7 @@ def test_ending_now_on_windows_terminates_without_the_shutdown_code(monkeypatch)
 
     monkeypatch.setattr(ctypes, "windll", type("W", (), {"kernel32": Kernel32})(), raising=False)
     monkeypatch.setattr(sql_worker.sys, "platform", "win32")
-    monkeypatch.setattr(sql_worker.os, "_exit", lambda code: calls.append(("exit", code)))
+    monkeypatch.setattr(own_module(monkeypatch, sql_worker, "os"), "_exit", lambda code: calls.append(("exit", code)))
     sql_worker._end_now(3)
     assert calls == [("me", 3), ("exit", 3)]
 
@@ -152,7 +153,7 @@ def main_with(monkeypatch):
 
         def exit_(code):
             raise Exited(code)
-        monkeypatch.setattr(sql_worker.os, "_exit", exit_)
+        monkeypatch.setattr(own_module(monkeypatch, sql_worker, "os"), "_exit", exit_)
         monkeypatch.setattr(sql_worker, "_listen", lambda: None)
     return start
 

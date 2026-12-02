@@ -73,3 +73,12 @@ def test_an_unnamed_distinct_path_keeps_its_name():
     con = databricks_coverage.connect()
     before = con.sql(sql.duckdb_sql(_databricks(f"SELECT s:a FROM {S}")[-1])).columns
     assert con.sql(sql.duckdb_sql(_databricks(f"SELECT DISTINCT s:a FROM {S}")[-1])).columns == before
+
+
+def test_many_unnamed_paths_on_one_variant_are_one_check():
+    """SELECT DISTINCT of 300 paths on v tests v once, where one test per path nested too deep to read."""
+    outputs = ", ".join(f"v:k{i}" for i in range(300))
+    with pytest.raises(duckdb.Error, match="SELECT DISTINCT can't group a VARIANT value"):
+        rows(f"SELECT DISTINCT {outputs} FROM {V}")
+    strings = ", ".join(f"s:k{i}" for i in range(300))
+    assert len(rows(f"SELECT DISTINCT {strings} FROM {S}")) == 1

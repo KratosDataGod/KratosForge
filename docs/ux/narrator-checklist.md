@@ -54,8 +54,9 @@ On one page, also press **Space** on the tab you're on (row 2.6.3). Focus should
 | 2.3.1 | Enter on "Workspaces" in the rail | "Workspaces, heading level 1" | |
 | 2.3.2 | Tab to the tabs, then Right through them | "Workspaces views" tab list, then "Your workspaces" 1 of 5, "Fabric portal" 2 of 5, "Power BI Preview" 3 of 5, "Databricks Preview" 4 of 5, "Snowflake Preview" 5 of 5. Each is read as a tab, selected | |
 | 2.3.3 | Right to "Fabric portal" | Fabric opens in a window of its own, and focus stays on "Fabric portal, tab, selected, 2 of 5" | |
-| 2.3.4 | On "Databricks Preview", Tab once | "Databricks views", then "Synced folders, tab, selected, 1 of 2". Right reads "Volumes on this PC Preview, tab, selected, 2 of 2" | |
-| 2.3.5 | Back on "Your workspaces", in the table | A row's buttons read "Show items", "Pin to the top" and "Add to favorites" | |
+| 2.3.4 | On "Databricks Preview", Tab once | "Databricks views", then the view you used last. Right through them reads "Catalog Preview" 1 of 3, "Synced folders" 2 of 3 and "Volumes on this PC Preview" 3 of 3, each as a tab, selected | |
+| 2.3.5 | On "Catalog Preview", Tab into the tree and press Enter on a catalog | "main, button, expanded". Focus stays on it, and Tab moves on to its schemas | |
+| 2.3.6 | Back on "Your workspaces", in the table | A row's buttons read "Show items", "Pin to the top" and "Add to favorites" | |
 
 ### 2.4 OneLake
 
@@ -118,8 +119,10 @@ On one page, also press **Space** on the tab you're on (row 2.6.3). Focus should
 | # | Do | Expect | Result |
 |---|---|---|---|
 | 2.11.1 | Enter on "Settings" in the rail | "Settings, heading level 1" | |
-| 2.11.2 | Tab to the tabs, then Right through them | "Settings" tab list, then "General" 1 of 4, "Connections Preview" 2 of 4, "Environment Preview" 3 of 4, "Integrations Preview" 4 of 4. Each is read as a tab, selected | |
+| 2.11.2 | Tab to the tabs, then Right through them | "Settings" tab list, then "General" 1 of 5, "Connections Preview" 2 of 5, "Environment Preview" 3 of 5, "Integrations Preview" 4 of 5, "Platform parity Preview" 5 of 5. Each is read as a tab, selected | |
 | 2.11.3 | On "General", Tab through the settings | Each switch or box reads its own label | |
+| 2.11.4 | On "Connections Preview", Tab to a row's "Check" and press Enter | "Check dev, button", then the result is read once, for example "Ready, with problems. Signed in, but two things this connection names can't be used." Focus stays on that Check button | |
+| 2.11.5 | On "Platform parity Preview", Tab to a cell and press Enter | The cell by its area, level and status, for example "Notebooks and Spark, Verified runtime equivalence: Partial, toggle button, pressed". Focus stays on it, and Narrator then says "The evidence for Notebooks and Spark, Verified runtime equivalence, is open below the matrix." | |
 
 ## 3. Dialogs (6 minutes)
 

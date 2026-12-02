@@ -93,6 +93,34 @@ def test_a_cast_side_or_a_typed_column_is_left_to_its_type():
     assert _value("SELECT count(*) FROM (SELECT 10 n) WHERE n > 9") == [(1,)]
 
 
+def _nest(k: int, name: str) -> str:
+    e = "parse_json('1')"
+    for _ in range(k):
+        e = f"{name}({e}, parse_json('2'), parse_json('3'))"
+    return e
+
+
+@pytest.mark.parametrize("code, want", [
+    (f"SELECT {_nest(12, 'greatest')}::int", [(3,)]),
+    (f"SELECT {_nest(12, 'least')}::int", [(1,)]),
+    (f"SELECT {_nest(12, 'greatest')} > 2", [(True,)]),
+    (f"SELECT max({_nest(12, 'greatest')})::int FROM (SELECT 1)", [(3,)]),
+    (f"SELECT {_nest(12, 'greatest')} BETWEEN 1 AND 3", [(True,)]),
+    ("SELECT greatest(" + ", ".join(f"parse_json('{i}')" for i in range(100)) + ")::int", [(99,)]),
+])
+def test_a_deep_or_wide_greatest_stays_small(code, want):
+    """Each level adds a fixed amount: an outer GREATEST took copies of its inner calls before they were rewritten,
+    which a later rewrite repeated at every level (12 levels in MAX were tens of MB), and a flat call nested one
+    comparison per argument, hitting the depth cap at 100."""
+    import time
+    start = time.process_time()
+    translation = sf.translate(code)
+    assert time.process_time() - start < 5
+    assert translation.runnable, translation.first_refusal()
+    assert len(translation.duckdb_sql) < 200_000
+    assert duckdb.connect().execute(translation.duckdb_sql).fetchall() == want
+
+
 V = "(SELECT parse_json(x) v, n FROM VALUES ('10', 1), ('9', 2), ('100', 3), (NULL, 4), ('9.5', 5) AS t(x, n))"
 
 

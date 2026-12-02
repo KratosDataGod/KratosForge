@@ -9,6 +9,7 @@ import sys
 import pytest
 
 from fabric_desktop import policy_trust as pt
+from tests.module_time import own_module
 
 ALLOWED, DENIED, INHERIT_ONLY = pt.ACCESS_ALLOWED, pt.ACCESS_DENIED, pt.INHERIT_ONLY
 
@@ -63,7 +64,7 @@ def test_off_windows_only_root_may_own_and_write(tmp_path, monkeypatch):
     file.write_text("{}")
     modes = {str(tmp_path): 0o40755, str(file): 0o100644}
     owners = {str(tmp_path): 0, str(file): 0}
-    monkeypatch.setattr(pt.os, "stat", lambda p: os.stat_result((modes[str(p)], 0, 0, 1, owners[str(p)], 0, 2, 0, 0, 0)))
+    monkeypatch.setattr(own_module(monkeypatch, pt, "os"), "stat", lambda p: os.stat_result((modes[str(p)], 0, 0, 1, owners[str(p)], 0, 2, 0, 0, 0)))
     assert pt.admin_only(file) is None
     modes[str(file)] = 0o100664
     assert "someone other than root" in pt.admin_only(file)

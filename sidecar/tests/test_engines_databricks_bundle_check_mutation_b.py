@@ -8,6 +8,7 @@ from pathlib import Path
 
 from fabric_desktop.engines import databricks_bundle_check as check
 from fabric_desktop.engines.databricks_bundle_check import validate
+from tests.module_time import own_module
 
 
 def write(root: Path, files: dict[str, str]) -> Path:
@@ -116,7 +117,7 @@ def test_a_path_on_another_drive_is_shown_whole(monkeypatch):
     def other_drive(path, start=None):
         raise ValueError("path is on mount 'D:', start on mount 'C:'")
 
-    monkeypatch.setattr(check.os.path, "relpath", other_drive)
+    monkeypatch.setattr(own_module(monkeypatch, check, "os.path"), "relpath", other_drive)
     assert check._rel(Path("/elsewhere/x.yml"), Path("/bundle")) == "/elsewhere/x.yml"
 
 

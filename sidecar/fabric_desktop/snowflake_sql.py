@@ -1306,7 +1306,7 @@ def _map_inserts(statement: exp.Expression) -> None:
 def _array_union_aggs(statement: exp.Expression) -> None:
     """WR-331: ARRAY_UNION_AGG, as an aggregate or over a window: each value as many times as it is in the one
     array that holds it most often (Snowflake's multiset union), NULLs (SQL or JSON) left out, [] when no array
-    has a value. The arrays are listed once and the union is made from that list."""
+    has a value. The arrays are listed once and the union is made from that list, in time linear in its elements."""
     from .sql import _with_args
     kind = getattr(exp, "ArrayUnionAgg", None)
     if not isinstance(kind, type):
@@ -1319,10 +1319,13 @@ def _array_union_aggs(statement: exp.Expression) -> None:
             agg.replace(listed)
             listed = target.copy()
         # a list of VARIANT values, as ARRAY_UNIQUE_AGG's is here; [] when no row has an array
-        union = ("(LIST_TRANSFORM([COALESCE(fj_arg0, [])], LAMBDA kf_l: FLATTEN(LIST_TRANSFORM(LIST_DISTINCT("
-                 "LIST_FILTER(FLATTEN(kf_l), LAMBDA kf_x: kf_x IS NOT NULL AND json_type(kf_x) <> 'NULL')), "
-                 "LAMBDA kf_d: LIST_TRANSFORM(RANGE(LIST_MAX(LIST_TRANSFORM(kf_l, LAMBDA kf_a: LEN(LIST_FILTER(kf_a, "
-                 "LAMBDA kf_y: kf_y = kf_d))))), LAMBDA kf_n: kf_d))))[1])")
+        # WR-332: the multiset union is the distinct (value, n) pairs, n = 1..its count in one array, so each
+        # array's values are counted once (LIST_HISTOGRAM) and the pairs deduplicated by hash: work grows with
+        # the number of elements, not with distinct values times elements
+        union = ("LIST_TRANSFORM(LIST_DISTINCT(FLATTEN(LIST_TRANSFORM(COALESCE(fj_arg0, []), LAMBDA kf_a: "
+                 "FLATTEN(LIST_TRANSFORM(COALESCE(MAP_ENTRIES(LIST_HISTOGRAM(LIST_FILTER(kf_a, LAMBDA kf_x: "
+                 "kf_x IS NOT NULL AND json_type(kf_x) <> 'NULL'))), []), LAMBDA kf_e: LIST_TRANSFORM("
+                 "RANGE(CAST(kf_e.value AS BIGINT)), LAMBDA kf_n: {'v': kf_e.key, 'n': kf_n})))))), LAMBDA kf_p: kf_p.v)")
         target.replace(_with_args(union, [listed]))
 
 

@@ -70,11 +70,12 @@ def test_spark_s_message_names_the_sum_overflow_on_duckdb_1(conn):
 
 
 def test_a_frame_without_decimals_is_left_alone_unless_a_double_is_rounded():
-    # Spark's decimal rules change only an expression with a decimal operand, or a double's round: a
-    # frame with a double but no round, or a round but no double, is left to the DataFrame API as it is.
+    # Spark's decimal rules change only an expression with a decimal operand, or a double's round, ceil or
+    # floor: a frame with a double but none of them, or a round but no double, is left to the DataFrame API.
     from fabric_desktop.spark_decimals import spark_decimal_columns
     columns = [("f", "DOUBLE"), ("n", "INTEGER"), ("m", "BIGINT")]
-    assert spark_decimal_columns(["n // m", "n * m", "ceil(f)"], columns) == [None, None, None]
+    assert spark_decimal_columns(["n // m", "n * m", "sqrt(f)"], columns) == [None, None, None]
+    assert spark_decimal_columns(["ceil(f)"], columns)[0] is not None  # Spark's is a BIGINT
     assert spark_decimal_columns(["round(n, 1)"], [("n", "INTEGER")]) == [None]
 
 

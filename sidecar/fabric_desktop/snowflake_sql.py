@@ -905,6 +905,20 @@ def _nano_refusal(what: str) -> _Untranslatable:
                                    f"{_DOCS}/data-types-datetime"))
 
 
+def _refuse_nested_aggregates(statement: exp.Expression) -> None:
+    """An aggregate called inside another (ARRAY_AGG(ARRAY_AGG(x))) is refused by name before anything is
+    rewritten: Snowflake and DuckDB both refuse it, and each level would copy the one inside. An aggregate
+    over an aggregate's window (SUM(SUM(x)) OVER ()) runs, and one in a subquery is that query's own."""
+    for inner in statement.find_all(exp.AggFunc):
+        node = inner.parent
+        while node is not None and not isinstance(node, (exp.Select, exp.Subquery, exp.SetOperation)):
+            if isinstance(node, exp.AggFunc) and not isinstance(node.parent, exp.Window):
+                raise _Untranslatable(_refuse("SFX-000", "Not rewritten for DuckDB", (
+                    f"{_function_name(inner)} inside {_function_name(node)}: an aggregate can't be called inside "
+                    "another one. Aggregate in a subquery first, then aggregate its result.")))
+            node = node.parent
+
+
 def _whole_microseconds(nanos: exp.Expression | None) -> bool:
     """``nanos`` is written in the query as a whole number of microseconds (a multiple of 1000)."""
     if isinstance(nanos, exp.Neg):
@@ -4323,6 +4337,7 @@ def _statement(n: int, statement: exp.Expression, tables: Tables | None = None) 
     written = {id(b) for b in brackets}
     try:
         _refuse_nanoseconds(tree)
+        _refuse_nested_aggregates(tree)
         as_text = list(tree.find_all(*_TEXT_NODES))
         _mark_result_names(tree)
         if _rewrite_zoned_writes(tree, tables or {}) and SFD_TZ not in notes:

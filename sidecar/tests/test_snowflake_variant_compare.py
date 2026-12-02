@@ -218,3 +218,27 @@ def test_nested_array_agg_within_group_translates_in_linear_time():
     assert time.process_time() - start < 5
     assert translation.runnable and len(translation.duckdb_sql) < 20_000
     assert duckdb.connect().execute(translation.duckdb_sql).fetchall() == [("2",)]
+
+
+def test_an_aggregate_inside_an_aggregate_is_refused_by_name_at_once():
+    """ARRAY_AGG(ARRAY_AGG(...)) nested 12 deep: Snowflake refuses an aggregate inside another, and rewriting
+    each level copied the one inside, so it took a minute and wrote megabytes before it was refused."""
+    import time
+    inner = "x"
+    for _ in range(12):
+        inner = f"ARRAY_AGG({inner}) WITHIN GROUP (ORDER BY x)"
+    start = time.process_time()
+    translation = sf.translate(f"SELECT {inner} FROM (SELECT parse_json('1') x)")
+    assert time.process_time() - start < 2
+    assert not translation.runnable
+    note = translation.statements[0].notes[0]
+    assert note.id == "SFX-000" and "ARRAY_AGG inside ARRAY_AGG" in note.reason
+
+
+@pytest.mark.parametrize("code", [
+    "SELECT SUM(SUM(n)) OVER () FROM (SELECT 1 n) GROUP BY n",
+    "SELECT ARRAY_AGG(m) FROM (SELECT MAX(n) m FROM (SELECT 1 n))",
+    "SELECT MAX(n) FROM (SELECT 1 n) HAVING COUNT(*) > (SELECT COUNT(*) FROM (SELECT 1 n))",
+])
+def test_an_aggregate_over_a_window_or_in_a_subquery_still_runs(code):
+    assert sf.translate(code).runnable

@@ -1516,6 +1516,10 @@ _NOT_UTF8 = ("'A cast of binary to string can''t run on this PC the way it runs 
 _INTERVAL_TEXT = ("'An interval cast to string isn''t written here as Spark writes it (INTERVAL ''0 00:00:00.2'' DAY "
                   "TO SECOND), so nothing ran on this PC. Write its parts with extract(), or run the cell in Fabric.'")
 
+_NESTED_DECIMAL_TEXT = ("'A cast to string of an array, map or struct holding a decimal isn''t written here as Spark "
+                        "writes it (its type couldn''t be worked out), so nothing ran on this PC. Register the "
+                        "DataFrame as a temp view and cast it in spark.sql, or run the cell in Fabric.'")
+
 
 def spark_text_cast(value: str, difference: bool = False, plain: bool | None = None) -> str:
     """CAST(value AS STRING) as Spark writes it: a timestamp as the session zone's wall time with no
@@ -1525,7 +1529,9 @@ def spark_text_cast(value: str, difference: bool = False, plain: bool | None = N
     by default with ANSI on, writes '-0.0000006'; WR-159), and binary as its UTF-8 text (bytes that aren't UTF-8
     are refused). With ``difference`` (``value`` is a subtraction), an interval is refused by name (WR-258):
     Spark writes the difference of two timestamps as INTERVAL '0 00:00:00.2' DAY TO SECOND, which DuckDB's
-    interval doesn't carry, and DuckDB wrote 00:00:00.2. Every other type casts as DuckDB casts it."""
+    interval doesn't carry, and DuckDB wrote 00:00:00.2. An array, map or struct holding a decimal is written by
+    spark_complex_types from its type; one it couldn't type is refused by name (WR-163). Every other type casts as
+    DuckDB casts it."""
     java = spark_builtins_sql.java_double_text
     return (f"CASE WHEN typeof({value}) = 'TIMESTAMP WITH TIME ZONE' THEN "
             f"regexp_replace(CAST({value} AS VARCHAR), '[+-][0-9][0-9](:[0-9][0-9])?$', '') "
@@ -1534,6 +1540,8 @@ def spark_text_cast(value: str, difference: bool = False, plain: bool | None = N
             f"WHEN typeof({value}) LIKE 'DECIMAL(%)' THEN "
             f"{spark_builtins_sql.java_decimal_text(value, spark_builtins_sql._ANSI.get() if plain is None else plain)} "
             + (f"WHEN typeof({value}) = 'INTERVAL' THEN CAST(ERROR({_INTERVAL_TEXT}) AS VARCHAR) " if difference else "")
+            # one spark_complex_types couldn't type (WR-163): only an array, map or struct holds a decimal
+            + f"WHEN typeof({value}) LIKE '%DECIMAL(%' THEN CAST(ERROR({_NESTED_DECIMAL_TEXT}) AS VARCHAR) "
             + f"WHEN typeof({value}) = 'BLOB' THEN (LIST_TRANSFORM([TRY_CAST({value} AS BLOB)], lambda kf_bin: CASE WHEN kf_bin "
             f"IS NULL THEN NULL ELSE COALESCE(TRY(DECODE(kf_bin)), ERROR({_NOT_UTF8})) END))[1] "
             f"ELSE CAST({value} AS VARCHAR) END")
@@ -1696,8 +1704,8 @@ def spark_integer_casts(statement: exp.Expression) -> exp.Expression:
             continue
         elif kind in _TEXT_CASTS and not (isinstance(source, exp.Literal) and source.is_string) and not node.to.expressions:
             # try_cast writes a decimal plainly (Spark's Cast.ansiEnabled is true for it), as ANSI on does
-            write = functools.partial(spark_text_cast, difference=isinstance(source.unnest(), exp.Sub),
-                                      plain=spark_builtins_sql._ANSI.get() or mode == "try")
+            plain = spark_builtins_sql._ANSI.get() or mode == "try"
+            write = functools.partial(spark_text_cast, difference=isinstance(source.unnest(), exp.Sub), plain=plain)
         elif kind in _BINARY_CASTS and not (isinstance(source, exp.Literal) and source.is_string):
             write = functools.partial(spark_binary_cast)
         else:
@@ -1712,6 +1720,8 @@ def spark_integer_casts(statement: exp.Expression) -> exp.Expression:
         replacement = exp.paren(_with_args(text, [source], copy=False), copy=False)
         replacement.type = exp.DataType.build("TIMESTAMPTZ") if _to_timestamp_call(node) else node.to.copy()
         replacement.meta[spark_complex.TYPED] = True  # for spark_complex_types: the cast's own type
+        if kind in _TEXT_CASTS and write.func is spark_text_cast:  # an array, map or struct: written by its type
+            spark_complex.mark_text(replacement, source, plain=bool(write.keywords["plain"]))
         done.add(id(replacement))
         if node is statement:
             return replacement
@@ -2608,7 +2618,7 @@ written from its argument's type as Spark writes it (spark_json), and a shift of
     statement = cast(exp.Expression, spark_text_compare.spark_text_comparisons(statement, con))
     statement = cast(exp.Expression, spark_text_compare.spark_concat_decimals(statement, con))
     statement = cast(exp.Expression, spark_decimals.spark_decimal_types(statement, con))
-    return cast(exp.Expression, spark_complex.spark_complex_types(statement, con, kinds=("to_json", "int_shift")))
+    return cast(exp.Expression, spark_complex.spark_complex_types(statement, con, kinds=("to_json", "int_shift", "text")))
 
 
 def _execute(query: str, dialect: str, sandbox: bool) -> tuple[duckdb.DuckDBPyConnection, Any]:

@@ -491,11 +491,11 @@ class DuckDBSession(_SqlSession):
 
     def _spark_types(self, statement: Any, dialect: str) -> Any:
         """Spark SQL's to_json, written from its argument's type as Spark writes it (spark_json), and a shift of
-        an int typed int, as in Spark. Databricks SQL keeps DuckDB's to_json, as listed in docs/sql-compatibility.md."""
-        if dialect == "databricks":
-            return statement
+        an int typed int, as in Spark. Databricks SQL keeps DuckDB's to_json, as listed in docs/sql-compatibility.md.
+        In both, an array, map or struct holding a decimal cast to STRING is written as Spark writes it (WR-163)."""
         from ..spark_complex import spark_complex_types
-        return spark_complex_types(statement, self._con, kinds=("to_json", "int_shift"))
+        return spark_complex_types(statement, self._con,
+                                   kinds=("text",) if dialect == "databricks" else ("to_json", "int_shift", "text"))
 
     def _run(self, request: CellRequest) -> tuple[pa.Table | None, int]:
         try:

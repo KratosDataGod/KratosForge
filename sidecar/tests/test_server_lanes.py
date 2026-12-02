@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from fabric_desktop import server
+from tests.module_time import own_time
 
 
 class Engine:
@@ -159,7 +160,7 @@ def test_a_save_refused_for_a_moment_is_tried_again(tmp_path, monkeypatch):
         real(src, dst)
 
     monkeypatch.setattr(notebook.os, "replace", flaky)
-    monkeypatch.setattr(notebook.time, "sleep", lambda _s: None)
+    monkeypatch.setattr(own_time(monkeypatch, "fabric_desktop.jsonfile"), "sleep", lambda _s: None)  # waits out the refused replace
     store.save("nb", [{"type": "code", "source": "1"}], None)
     assert len(calls) == 3 and store.load("nb")["cells"][0]["source"] == "1"
     assert not list(tmp_path.rglob("*.tmp"))
@@ -175,7 +176,7 @@ def test_a_save_that_stays_refused_reports_it_and_leaves_no_temp_file(tmp_path, 
         raise PermissionError(13, "Access is denied")
 
     monkeypatch.setattr(notebook.os, "replace", refused)
-    monkeypatch.setattr(notebook.time, "sleep", lambda _s: None)
+    monkeypatch.setattr(own_time(monkeypatch, "fabric_desktop.jsonfile"), "sleep", lambda _s: None)  # waits out the refused replace
     with pytest.raises(PermissionError):
         store.save("nb", [{"type": "code", "source": "1"}], None)
     assert not list(tmp_path.rglob("*.tmp"))

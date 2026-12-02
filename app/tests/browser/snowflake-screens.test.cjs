@@ -40,7 +40,8 @@ const ABOUT = { account: "contoso-xy12345", role: "ANALYST", database: "SALES_DB
 const WH = { name: "ANALYTICS_WH", state: "suspended", size: "X-Small", auto_suspend: 600 };
 let wh = WH;   // what SHOW WAREHOUSES says, in the needs_confirm answer
 const at = (mins) => new Date(Date.now() - mins * 60000).toISOString();
-const QUERIES = [
+// Built when a read is answered, so the times are minutes before that read, not before the file loaded.
+const QUERIES = () => [
   { query_id: "01b2c3d4-0000-aaaa-0000-000000000001", status: "success", text: "SELECT ORDER_DATE, SUM(AMOUNT) FROM ORDERS GROUP BY 1", duration_ms: 2400,
     warehouse: "ANALYTICS_WH", warehouse_size: "X-Small", rows: 731, role: "ANALYST", database: "SALES_DB", schema: "PUBLIC", started: at(3), error_code: "", error: "" },
   { query_id: "01b2c3d4-0000-aaaa-0000-000000000002", status: "failed_with_error", text: "SELECT * FROM CUSTOMER WHERE REGION = 'EMEA'", duration_ms: 200,
@@ -70,7 +71,7 @@ before(async () => {
       databricks_billing_last: () => ({}),
       snowflake_objects: objects,
       snowflake_object: object,
-      snowflake_history: (p) => (p.confirmed ? { ...ABOUT, schema: "snowflake-history@1", ok: true, warehouse: "ANALYTICS_WH", hours: p.hours, queries: QUERIES,
+      snowflake_history: (p) => (p.confirmed ? { ...ABOUT, schema: "snowflake-history@1", ok: true, warehouse: "ANALYTICS_WH", hours: p.hours, queries: QUERIES(),
         read_at: new Date().toISOString() } : { ...ABOUT, needs_confirm: true, warehouse: wh }),
       snowflake_credits: (p) => (p.confirmed ? { ...ABOUT, ok: true, warehouse: "ANALYTICS_WH", days: 30, unit: "snowflake_credits",
         source: "SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_METERING_HISTORY", latency_hours: 3, cloud_services_latency_hours: 6, rows: CREDIT_ROWS, more: false, dropped: 0,
@@ -253,7 +254,12 @@ test("4d: a failed query shows Snowflake's own error and the query", { skip: noA
   assert.strictEqual(await q.locator(".row .pill-s").textContent(), "Failed");
   const kv = await q.locator("dl dt, dl dd").allTextContents();
   assert.strictEqual(kv[0], "Started");
-  assert.match(kv[1], /^Today \d\d:\d\d( [AP]M)?, 0\.2 s$/);
+  // It started 7 minutes before the read: just after midnight that was yesterday, written as its date.
+  if (/^Today /.test(kv[1])) assert.match(kv[1], /^Today \d\d:\d\d( [AP]M)?, 0\.2 s$/);
+  else {
+    assert.ok(await shown().evaluate(() => Date.now() - new Date().setHours(0, 0, 0, 0) < 30 * 60000), `${kv[1]}: not today, but it isn't just after midnight`);
+    assert.match(kv[1], /^[A-Z][a-z]{2} \d{1,2}, \d{4}, \d{1,2}:\d\d( [AP]M)?, 0\.2 s$/);
+  }
   assert.deepStrictEqual(kv.slice(2), ["Warehouse", "ANALYTICS_WH (X-Small)", "Role", "ANALYST", "Database", "SALES_DB.PUBLIC"]);
   assert.deepStrictEqual(await q.locator("h3").allTextContents(), ["Snowflake's error", "Query"]);
   assert.deepStrictEqual(await q.locator("pre").allTextContents(),

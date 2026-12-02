@@ -236,7 +236,7 @@ def serving(tmp_path, monkeypatch):
 def test_serve_listens_on_loopback_only_says_so_and_stops_with_its_parent(serving, monkeypatch):
     alive = iter([True, False])
     monkeypatch.setattr(http_server, "_parent_alive", lambda pid: next(alive, False))
-    monkeypatch.setattr(http_server.time, "sleep", lambda s: None)
+    monkeypatch.setattr(own_time(monkeypatch, http_server), "sleep", lambda s: None)
     assert http_server.serve(47999, parent_pid=12345) == 0
     assert Server.seen["host"] == "127.0.0.1" and Server.seen["port"] == 47999 and Server.seen["server_header"] is False
     assert Server.seen["state"]["port"] == 47999 and Server.seen["state"]["pid"] == os.getpid()

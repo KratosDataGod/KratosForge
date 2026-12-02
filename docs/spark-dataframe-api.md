@@ -20,8 +20,8 @@ input. [Spark functions](spark-functions.md) lists the SQL functions the same wa
 
 | Status | Methods |
 | --- | ---: |
-| Runs | 154 |
-| Differs | 10 |
+| Runs | 155 |
+| Differs | 9 |
 | Refused | 23 |
 | Fails | 0 |
 | Not checked | 0 |
@@ -59,12 +59,12 @@ input. [Spark functions](spark-functions.md) lists the SQL functions the same wa
 | `dropna` | Runs |  |
 | `dtypes` | Runs |  |
 | `exceptAll` | Runs |  |
-| `explain` | Differs | `[line for line in plan.getvalue().splitlines() if line.st...`: {"value": []} here, {"value": ["== Parsed Logical Plan ==", "== Analyzed Logical Plan ==", in Spark |
+| `explain` | Runs |  |
 | `fillna` | Runs |  |
 | `filter` | Runs |  |
 | `first` | Runs |  |
-| `foreach` | Differs | `df.foreach(func)`: {"printed": "Tom\nAlice\nBob"} here, {} in Spark |
-| `foreachPartition` | Differs | `df.foreachPartition(func)`: {"printed": "Tom\nAlice\nBob"} here, {} in Spark |
+| `foreach` | Differs | Runs in the notebook's own process, so what the function prints shows under the cell. In Spark it runs on the executors and prints to their logs. |
+| `foreachPartition` | Differs | Runs in the notebook's own process, so what the function prints shows under the cell. In Spark it runs on the executors and prints to their logs. |
 | `freqItems` | Runs |  |
 | `groupBy` | Runs |  |
 | `groupby` | Runs |  |
@@ -89,7 +89,7 @@ input. [Spark functions](spark-functions.md) lists the SQL functions the same wa
 | `pandas_api` | Refused | `print(df.pandas_api())`: NotImplementedError: pandas-on-Spark (pandas_api) runs in Fabric. On this PC use toPandas() for a pandas DataFrame. |
 | `persist` | Runs |  |
 | `printSchema` | Runs |  |
-| `randomSplit` | Differs | `splits[0].count()`: {"value": 2} here, {"value": 1} in Spark |
+| `randomSplit` | Differs | A seed picks the same rows on every run on this PC, by a hash of each row and the seed. Spark's rows for a seed depend on how its cluster splits the data, so the rows and counts differ. |
 | `rdd` | Refused | `type(df.rdd)`: NotImplementedError: RDDs run in Fabric. On this PC, use DataFrame methods, SQL, toPandas(), or foreach, foreachPartition and mapInPandas, which run here. |
 | `registerTempTable` | Runs |  |
 | `repartition` | Refused | `df.repartition(10).rdd.getNumPartitions()`: NotImplementedError: RDDs run in Fabric. On this PC, use DataFrame methods, SQL, toPandas(), or foreach, foreachPartition and mapInPandas, which run here. |
@@ -98,7 +98,7 @@ input. [Spark functions](spark-functions.md) lists the SQL functions the same wa
 | `rollup` | Runs |  |
 | `sameSemantics` | Runs |  |
 | `sample` | Runs |  |
-| `sampleBy` | Differs | `sampled.groupBy("key").count().orderBy("key").show()`: {"printed": "+---+-----+\n\|key\|count\|\n+---+-----+\n\|  0\|    7\|\n\|  1\| here, {"printed": "+---+-----+\n\|key\|count\|\n+---+-----+\n\|  0\|    3\|\n\|  1\| in Spark |
+| `sampleBy` | Differs | A seed picks the same rows on every run on this PC, by a hash of each row and the seed. Spark's rows for a seed depend on how its cluster splits the data, so the rows and counts differ. |
 | `schema` | Runs |  |
 | `select` | Runs |  |
 | `selectExpr` | Runs |  |
@@ -134,9 +134,9 @@ input. [Spark functions](spark-functions.md) lists the SQL functions the same wa
 | `withColumnsRenamed` | Runs |  |
 | `withMetadata` | Runs |  |
 | `withWatermark` | Runs |  |
-| `write` | Differs | `df.write.saveAsTable("tab2")`: {"printed": "Wrote 2 rows to dbo.tab2 (Delta version 0). New table: re here, {} in Spark |
-| `writeStream` | Differs | `query = df.writeStream.toTable("streamed", checkpointLoca...`: {"printed": "Wrote 2 rows to dbo.streamed (Delta version 0). New table here, {} in Spark |
-| `writeTo` | Differs | `df.writeTo("written_to").create()`: {"printed": "Wrote 3 rows to dbo.written_to (Delta version 0). New tab here, {} in Spark |
+| `write` | Differs | Prints which table it wrote and the Delta version it made, so a write on this PC can be seen; Spark prints nothing. The table written is the same. The example's DROP TABLE is refused on this PC: it removes the table from the lakehouse, which runs in Fabric. |
+| `writeStream` | Differs | Prints which table it wrote and the Delta version it made, so a write on this PC can be seen; Spark prints nothing. The table written is the same. |
+| `writeTo` | Differs | Prints which table it wrote and the Delta version it made, so a write on this PC can be seen; Spark prints nothing. The table written is the same. |
 
 ## Column
 
@@ -216,7 +216,7 @@ input. [Spark functions](spark-functions.md) lists the SQL functions the same wa
 | `bucketBy` | Refused | `spark.createDataFrame([ (100, "Hyukjin Kwon"), (120, "Hyu...`: ValueError: Delta tables have no buckets, so this PC refuses bucketBy as Fabric does ("Operation not allowed: Bucketing is not supported for Delta tables"). Lea |
 | `csv` | Runs |  |
 | `format` | Runs |  |
-| `insertInto` | Differs | `df.write.saveAsTable("tblA")`: {"printed": "Wrote 3 rows to dbo.tblA (Delta version 0). New table: re here, {} in Spark |
+| `insertInto` | Differs | Prints which table it wrote and the Delta version it made, so a write on this PC can be seen; Spark prints nothing. The table written is the same. The example's DROP TABLE is refused on this PC: it removes the table from the lakehouse, which runs in Fabric. |
 | `jdbc` | Refused | `df.write.jdbc(url, "people")`: NotImplementedError: JDBC runs in Fabric, because this PC's Spark has no Java database drivers. Read or write the database table in Fabric, or copy it into the  |
 | `json` | Runs |  |
 | `mode` | Runs |  |
@@ -247,4 +247,4 @@ input. [Spark functions](spark-functions.md) lists the SQL functions the same wa
 | `cov` | Runs |  |
 | `crosstab` | Runs |  |
 | `freqItems` | Runs |  |
-| `sampleBy` | Differs | `sampled.groupBy("key").count().orderBy("key").show()`: {"printed": "+---+-----+\n\|key\|count\|\n+---+-----+\n\|  0\|    7\|\n\|  1\| here, {"printed": "+---+-----+\n\|key\|count\|\n+---+-----+\n\|  0\|    3\|\n\|  1\| in Spark |
+| `sampleBy` | Differs | A seed picks the same rows on every run on this PC, by a hash of each row and the seed. Spark's rows for a seed depend on how its cluster splits the data, so the rows and counts differ. |

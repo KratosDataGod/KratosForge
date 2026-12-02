@@ -22,9 +22,9 @@ the known differences in more detail.
 
 | Status | Functions |
 | --- | ---: |
-| Runs | 404 |
+| Runs | 409 |
 | Differs | 4 |
-| Refused | 98 |
+| Refused | 93 |
 | Fails | 0 |
 | Not checked | 1 |
 | **All** | **507** |
@@ -46,7 +46,7 @@ the known differences in more detail.
 | `LTRIM` | Runs | 1 value check |
 | `OCTET_LENGTH` | Runs | 3 value checks |
 | `PARSE_IP` | Refused | Not rewritten for DuckDB. PARSE_IP is not supported in DuckDB. |
-| `PARSE_URL` | Refused | Not rewritten for DuckDB. PARSE_URL is not supported in DuckDB. |
+| `PARSE_URL` | Runs | 9 value checks |
 | `REPEAT` | Runs | 1 value check |
 | `REVERSE` | Runs | 1 value check |
 | `RPAD` | Runs | 3 value checks |
@@ -290,7 +290,7 @@ the known differences in more detail.
 | `ARRAY_SLICE` | Runs | 1 value check |
 | `ARRAY_SORT` | Runs | 3 value checks |
 | `ARRAY_TO_STRING` | Runs | 1 value check |
-| `ARRAY_UNION_AGG` | Refused | Not rewritten for DuckDB. ARRAY_UNION_AGG is not supported in DuckDB. |
+| `ARRAY_UNION_AGG` | Runs | 6 value checks |
 | `ARRAY_UNIQUE_AGG` | Runs | 1 value check |
 | `ARRAYS_OVERLAP` | Runs | 3 value checks |
 | `ARRAYS_TO_OBJECT` | Runs | 3 value checks |
@@ -303,18 +303,18 @@ the known differences in more detail.
 | `OBJECT_PICK` | Runs | 2 value checks |
 | `OBJECT_KEYS` | Runs | 1 value check |
 | `FILTER` | Runs | 2 value checks |
-| `REDUCE` | Refused | Not rewritten for DuckDB. Argument 'finish' is not supported for expression 'Reduce' when targeting KfDuckDB. |
+| `REDUCE` | Runs | 9 value checks |
 | `TRANSFORM` | Runs | 2 value checks |
 | `MAP_CAT` | Runs | 2 value checks |
 | `MAP_CONTAINS_KEY` | Runs | 1 value check |
 | `MAP_DELETE` | Runs | 1 value check |
 | `MAP_ENTRIES` | Runs | 2 value checks |
-| `MAP_INSERT` | Refused | Not rewritten for DuckDB. Argument 'update_flag' is not supported for expression 'MapInsert' when targeting KfDuckDB. |
+| `MAP_INSERT` | Runs | 5 value checks |
 | `MAP_KEYS` | Runs | 1 value check |
 | `MAP_PICK` | Runs | 1 value check |
 | `MAP_SIZE` | Runs | 1 value check |
 | `GET` | Runs | 1 value check |
-| `GET_IGNORE_CASE` | Refused | Not rewritten for DuckDB. DuckDB does not support the GET_IGNORE_CASE() function. |
+| `GET_IGNORE_CASE` | Runs | 3 value checks |
 | `GET_PATH` | Runs | 1 value check |
 | `XMLGET` | Refused | XMLGET: a Snowflake feature DuckDB lacks. DuckDB has no XML type. |
 | `AS_ARRAY` | Runs | 1 value check |

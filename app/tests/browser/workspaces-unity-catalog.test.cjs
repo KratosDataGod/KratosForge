@@ -41,6 +41,7 @@ const LANDING = { name: "landing", kind: "volume", volume_type: "MANAGED", owner
     { name: "orders_2026-11-23.parquet", folder: false, size: 212 * 1024 * 1024, modified: today(5, 40) }] };
 
 let app;
+let world = {};   // a test's changes to the fakes: noConns, noCatalogs, itemFails
 const page = () => app.page;
 
 before(async () => {
@@ -50,11 +51,13 @@ before(async () => {
     engine: ["app_settings"],
     mocks: {
       readiness_check: () => [],
-      engine_connections: () => ({ connections: [{ key: "cli:dev", label: "dev (Databricks CLI)", source: "cli", host: HOST, warehouse_id: "",
+      engine_connections: () => (world.noConns ? { connections: [] } : { connections: [{ key: "cli:dev", label: "dev (Databricks CLI)", source: "cli", host: HOST, warehouse_id: "",
         cluster_id: "", catalog: "", schema: "", remote_compute: "ask" }] }),
       databricks_sync_pairs: () => ({ pairs: [] }),
-      databricks_catalog: list,
-      databricks_catalog_item: (p) => part(p.volume ? LANDING : ORDERS),
+      databricks_catalog: (p) => (world.noCatalogs && p.kind === "catalogs" ? part([]) : list(p)),
+      databricks_catalog_item: (p) => (world.itemFails ? { schema: "databricks-catalog@1", where: "workspace", host: HOST, started: false, ok: false,
+        signed_in: true, status: 500, error: `Couldn't read ${p.catalog}.${p.schema}.${p.name}. Databricks answered HTTP 500. Try again in a minute.` }
+        : part(p.volume ? LANDING : ORDERS)),
     },
   });
   await page().waitForFunction(() => typeof go === "function" && typeof renderDatabricksCatalog === "function" && !!document.querySelector(".rail-item"));
@@ -153,6 +156,114 @@ test("Synced folders and back; the tab remembers the last view", { skip }, async
   await page().locator(".dbx-views [role=\"tab\"]", { hasText: "Catalog" }).click();
   await page().locator(".uc-tree").waitFor();
 });
+
+test("by keyboard: Enter on a tree node keeps the focus on that node as the tree redraws", { skip }, async () => {
+  await openCatalog();
+  const focused = () => page().evaluate(() => document.activeElement?.dataset.fkey || "");
+  await node("main").focus();
+  await page().keyboard.press("Enter");
+  await node("sales").waitFor();
+  assert.strictEqual(await focused(), "c:main");
+  assert.strictEqual(await node("main").getAttribute("aria-expanded"), "true");
+  await page().keyboard.press("Tab");   // default
+  await page().keyboard.press("Tab");   // sales
+  await page().keyboard.press("Enter");
+  await node("orders").waitFor();
+  assert.strictEqual(await focused(), "s:main/sales");
+  await node("orders").focus();
+  await page().keyboard.press("Enter");
+  await page().locator(".uc-detail table").waitFor();
+  assert.strictEqual(await focused(), "t:main/sales/tables/orders");
+  await node("Views").focus();
+  await page().keyboard.press("Enter");
+  assert.strictEqual(await node("Views").getAttribute("aria-expanded"), "false");
+  assert.strictEqual(await focused(), "g:main/sales/views");
+});
+
+test("keepFocus: a redraw keeps the Workspace select focused, and never guesses between two controls with the same label", { skip }, async () => {
+  await openCatalog();
+  await page().locator('select[aria-label="Workspace"]').focus();
+  await page().evaluate(() => ucDraw(document.querySelector(".uc-catalog")));
+  assert.strictEqual(await page().evaluate(() => document.activeElement.getAttribute("aria-label")), "Workspace");
+  const out = await page().evaluate(() => {
+    const root = document.createElement("div");
+    document.body.append(root);
+    const draw = () => root.replaceChildren(h("button", {}, "Remove"), h("button", {}, "Remove"));
+    draw();
+    root.querySelector("button").focus();
+    keepFocus(root, draw);
+    const kept = root.contains(document.activeElement);
+    root.remove();
+    return kept;
+  });
+  assert.strictEqual(out, false);
+});
+
+test("Not set up: with no Databricks connection, it says where to add one", { skip }, async () => {
+  world = { noConns: true };
+  try {
+    await page().evaluate(() => { dbxLastView = "databricks_catalog"; Object.assign(ucState, { conns: null, open: {}, lists: {}, pick: null, detail: null, notice: null }); go("workspaces"); });
+    await page().locator('.subtabs [role="tab"]', { hasText: "Databricks" }).click();
+    const d = page().locator(".uc-detail");
+    await d.locator(".uc-status").waitFor();
+    assert.strictEqual(await d.locator(".uc-status").textContent(),
+      "Not set upThere's no Databricks workspace connection on this PC yet. Add one in Settings > Connections.");
+    assert.deepStrictEqual(await d.locator("button").allTextContents(), ["Open Connections"]);
+    assert.strictEqual(await page().locator(".uc-tree").count(), 0);
+  } finally { world = {}; }
+});
+
+test("a workspace with no catalog you can see says whom to ask", { skip }, async () => {
+  world = { noCatalogs: true };
+  try {
+    await page().evaluate(() => { dbxLastView = "databricks_catalog"; Object.assign(ucState, { conns: null, open: {}, lists: {}, pick: null, detail: null, notice: null }); go("workspaces"); });
+    await page().locator('.subtabs [role="tab"]', { hasText: "Databricks" }).click();
+    const p = page().locator(".uc-tree-card p");
+    await p.waitFor();
+    assert.strictEqual(await p.textContent(), "You can't see any catalog in this workspace. Ask a workspace admin for USE CATALOG on one.");
+  } finally { world = {}; }
+});
+
+test("a table or volume that can't be read says so, in the engine's words, and the tree stays", { skip }, async () => {
+  await openCatalog();
+  await node("main").click();
+  await node("sales").click();
+  world = { itemFails: true };
+  try {
+    for (const [name, full] of [["orders", "main.sales.orders"], ["landing", "main.sales.landing"]]) {
+      await node(name).click();
+      const d = page().locator(".uc-detail");
+      await d.locator(".uc-status").waitFor();
+      assert.strictEqual(await d.locator("h2").textContent(), full);
+      assert.strictEqual(await d.locator(".uc-status").textContent(), `Not read${`Couldn't read ${full}. Databricks answered HTTP 500. Try again in a minute.`}`);
+      assert.ok(await node("customers").isVisible());
+    }
+  } finally { world = {}; }
+});
+
+// A window 960 px wide, and 200% (a 1440 x 940 window at twice the size is 720 x 470 of page): the page never
+// scrolls sideways, and the switcher, tree and a table's detail fit the window.
+for (const [name, size] of [["960 px", { width: 960, height: 800 }], ["200%", { width: 720, height: 470 }]]) {
+  test(`at ${name}, the view switcher, tree and table detail fit the window`, { skip }, async () => {
+    await page().setViewportSize(size);
+    try {
+      await openCatalog();
+      await node("main").click();
+      await node("sales").click();
+      await node("orders").click();
+      await page().locator(".uc-detail table").waitFor();
+      const m = await page().evaluate(() => {
+        const view = document.querySelector("#view").getBoundingClientRect();
+        const fits = (sel) => [...document.querySelectorAll(sel)].every((el) => { const r = el.getBoundingClientRect(); return r.left >= view.left - 1 && r.right <= view.right + 1; });
+        return { doc: document.documentElement.scrollWidth - window.innerWidth, views: fits(".dbx-views [role=tab]"), tree: fits(".uc-tree-card"),
+          detail: fits(".uc-detail"), btns: fits(".uc-detail button") };
+      });
+      assert.deepStrictEqual(m, { doc: 0, views: true, tree: true, detail: true, btns: true });
+    } finally {
+      await page().setViewportSize({ width: 1280, height: 1000 });
+    }
+  });
+}
 
 test("only reads: the only Databricks calls are the catalog's and the synced folders list", { skip }, () => {
   const dbx = new Set(app.calls.map((c) => c.method).filter((m) => /databricks|engine_/.test(m)));

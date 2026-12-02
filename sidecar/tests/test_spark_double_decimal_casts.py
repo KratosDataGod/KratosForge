@@ -96,3 +96,14 @@ def test_databricks_sql_casts_a_double_through_its_text():
         with pytest.raises(duckdb.Error, match=r"\[NUMERIC_VALUE_OUT_OF_RANGE\] " + shown.replace(".", r"\.") +
                            r" cannot be represented as Decimal\(3, 1\)"):
             _databricks_rows(f"SELECT CAST({value} AS DECIMAL(3,1))")
+
+
+def test_ceil_and_floor_to_places_read_a_double_or_text_as_spark_casts_it(spark):
+    # RoundCeil and RoundFloor take a decimal: Spark casts a double to decimal(30, 15) and text to
+    # decimal(38, 18) with its Cast, so through Double.toString and Java's BigDecimal
+    out = spark.sql("SELECT ceil(1.0049999999999999D, 2), floor(-1.005D, 2), ceil('6E-7', 7), floor('6e-7', 2), "
+                    "ceil(x, 1), floor(0.1F, 9), ceil(' 1.5E3 ', 0), floor('abc', 1) FROM VALUES (2.675D) AS t(x)")
+    assert [t for _, t in out.dtypes] == ["decimal(18,2)", "decimal(18,2)", "decimal(28,7)", "decimal(23,2)",
+                                          "decimal(17,1)", "decimal(15,7)", "decimal(21,0)", "decimal(22,1)"]
+    assert tuple(out.collect()[0]) == (Decimal("1.01"), Decimal("-1.01"), Decimal("0.0000006"), Decimal("0.00"),
+                                       Decimal("2.7"), Decimal("0.1000000"), Decimal("1500"), None)

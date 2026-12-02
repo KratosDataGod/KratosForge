@@ -1,0 +1,93 @@
+"""WR-334: VARIANT values compare as Snowflake compares them: numbers as numbers, strings by their text, false
+before true, JSON null equal to itself. DuckDB compared their JSON text, so 10 < 9 was true and MAX of 10, 9 and 100
+was 9, a silent wrong answer. Snowflake documents no order between types, so a comparison that mixes them stops by
+name (SFN-086); = and <> call them unequal."""
+
+from __future__ import annotations
+
+import duckdb
+import pytest
+
+from fabric_desktop import snowflake_sql as sf
+
+O = ("(SELECT parse_json('{\"a\":10,\"b\":9,\"c\":100,\"f\":9.5,\"g\":10.0,\"big\":9007199254740993,"
+     "\"big2\":9007199254740992,\"s\":\"b\",\"t\":\"a\",\"e\":\"\\u00e9\",\"x\":true,\"y\":false,\"n\":null,"
+     "\"m\":null,\"arr\":[1],\"arr2\":[1],\"obj\":{\"k\":1}}') o)")
+
+
+def _value(code: str):
+    translation = sf.translate(code)
+    assert translation.runnable, translation.first_refusal()
+    return duckdb.connect().execute(translation.duckdb_sql).fetchall()
+
+
+@pytest.mark.parametrize("condition, want", [
+    ("o:a < o:b", False), ("o:a > o:b", True), ("o:c > o:a", True), ("o:a <= o:g", True), ("o:a = o:g", True),
+    ("o:a <> o:g", False), ("o:f < o:a", True), ("o:big > o:big2", True), ("o:big = o:big2", False),
+    ("o:a > 5", True), ("o:a > 9.5", True), ("o:a < -1", False), ("o:a = 10", True), ("o:a = 10.0", True),
+    ("o:s > o:t", True), ("o:s = 'b'", True), ("o:e = 'é'", True), ("o:s < 'c'", True),
+    ("o:x > o:y", True), ("o:x = true", True), ("o:n = o:m", True), ("o:n < o:m", False),
+    ("o:arr = o:arr2", True), ("o:arr <> o:obj", True),
+    ("o:a = o:s", False), ("o:a <> 's'", True), ("o:a = '10'", False),  # different types are unequal
+    ("o:a BETWEEN 9 AND 11", True), ("o:c BETWEEN o:b AND o:a", False), ("o:s BETWEEN 'a' AND 'c'", True),
+    ("o:missing > 1", None), ("o:missing = o:a", None),  # SQL NULL
+])
+def test_variants_compare_as_in_snowflake(condition, want):
+    assert _value(f"SELECT {condition} FROM {O}") == [(want,)]
+
+
+@pytest.mark.parametrize("condition", ["o:a < o:s", "o:a > '5'", "o:x > 1", "o:n < 1", "o:arr < o:arr2",
+                                       "o:obj > o:obj", "o:a BETWEEN 1 AND 'z'", "greatest(o:a, o:s)"])
+def test_an_order_between_types_snowflake_doesnt_document_stops_by_name(condition):
+    with pytest.raises(duckdb.Error, match="SFN-086 VARIANT values of different types compared"):
+        _value(f"SELECT {condition} FROM {O}")
+
+
+@pytest.mark.parametrize("code, want", [
+    (f"SELECT greatest(o:a, o:b, o:c)::INT, least(o:a, o:b, o:c)::INT FROM {O}", (100, 9)),
+    (f"SELECT greatest(o:a, o:f)::FLOAT, least(o:a, 9.75)::FLOAT FROM {O}", (10.0, 9.75)),
+    (f"SELECT greatest(o:s, o:t)::VARCHAR, least(o:x, o:y)::BOOLEAN FROM {O}", ("b", False)),
+    (f"SELECT greatest(o:a, o:missing), least(o:missing, o:b) FROM {O}", (None, None)),
+])
+def test_greatest_and_least_pick_as_snowflake_does(code, want):
+    assert _value(code) == [want]
+
+
+T = "FROM (SELECT parse_json(x) v, g FROM VALUES {} AS t(x, g))"
+
+
+@pytest.mark.parametrize("rows, want", [
+    ("('10', 1), ('9', 1), ('100', 1), (NULL, 1)", ("100", "9")),
+    ("('9.5', 1), ('10', 1), ('-1', 1)", ("10", "-1")),
+    ("('\"b\"', 1), ('\"a\"', 1), ('\"B\"', 1)", ('"b"', '"B"')),
+    ("('true', 1), ('false', 1)", ("true", "false")),
+    ("('null', 1), ('null', 1)", ("null", "null")),
+    ("(NULL, 1)", (None, None)),
+])
+def test_min_and_max_pick_as_snowflake_does(rows, want):
+    assert _value(f"SELECT max(v), min(v) {T.format(rows)}") == [want]
+
+
+def test_min_and_max_work_per_group():
+    rows = "('10', 1), ('9', 1), ('\"x\"', 2), ('\"y\"', 2)"
+    assert _value(f"SELECT g, max(v) {T.format(rows)} GROUP BY g ORDER BY g") == [(1, "10"), (2, '"y"')]
+
+
+@pytest.mark.parametrize("rows", ["('1', 1), ('\"a\"', 1)", "('1', 1), ('null', 1)", "('[1]', 1), ('[2]', 1)"])
+def test_min_or_max_of_a_group_that_mixes_types_stops_by_name(rows):
+    with pytest.raises(duckdb.Error, match="SFN-086"):
+        _value(f"SELECT max(v) {T.format(rows)}")
+
+
+@pytest.mark.parametrize("code", [
+    "SELECT max(v) OVER () FROM (SELECT parse_json('1') v)",
+    "SELECT max(v) FILTER (WHERE true) FROM (SELECT parse_json('1') v)",
+])
+def test_min_or_max_of_a_variant_over_a_window_or_filter_is_refused_by_name(code):
+    translation = sf.translate(code)
+    assert not translation.runnable and "MAX of a VARIANT over a window or with FILTER" in translation.first_refusal()
+
+
+def test_a_cast_side_or_a_typed_column_is_left_to_its_type():
+    assert _value(f"SELECT o:a::INT > 5, o:s::VARCHAR > 'a' FROM {O}") == [(True, True)]
+    assert _value("SELECT count(*) FROM (SELECT 10 n) WHERE n > 9") == [(1,)]

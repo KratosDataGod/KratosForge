@@ -2513,13 +2513,34 @@ class KfDuckDB(DuckDB):
         def ordered_sql(self, expression: exp.Ordered) -> str:
             """sqlglot leaves out an ascending sort's NULLS LAST, as DuckDB's own default; the Spark
             session's default puts NULLs first, so ``ORDER BY g NULLS LAST`` would sort them first."""
+            # the sort key is written once, in place of a stand-in: writing it here and again in super() doubled
+            # the work at every level of a nest of ORDER BYs (5 nested ARRAY_AGG ... WITHIN GROUP took minutes)
+            this = expression.this
+            if this is None:
+                return super().ordered_sql(expression)
+            expression.set("this", exp.var(_ORDERED_STAND_IN))
+            try:
+                sql = super().ordered_sql(expression)
+            finally:
+                expression.set("this", this)
+            if not (expression.args.get("desc") or expression.args.get("nulls_first") is not False):
+                head = _ORDERED_STAND_IN + (" ASC" if expression.args.get("desc") is False else "")
+                if sql.startswith(head) and not sql[len(head):].startswith(" NULLS"):
+                    sql = f"{head} NULLS LAST{sql[len(head):]}"
+            if sql.count(_ORDERED_STAND_IN) != 1:  # super() read the key itself: write it its own way
+                return super().ordered_sql(expression) if expression.args.get("desc") or \
+                    expression.args.get("nulls_first") is not False else self._ordered_nulls_last(expression)
+            return sql.replace(_ORDERED_STAND_IN, self.sql(this), 1)
+
+        def _ordered_nulls_last(self, expression: exp.Ordered) -> str:
             sql = super().ordered_sql(expression)
-            if expression.args.get("desc") or expression.args.get("nulls_first") is not False:
-                return sql
             head = self.sql(expression, "this") + (" ASC" if expression.args.get("desc") is False else "")
             if sql.startswith(head) and not sql[len(head):].startswith(" NULLS"):
                 sql = f"{head} NULLS LAST{sql[len(head):]}"
             return sql
+
+
+_ORDERED_STAND_IN = "kf_ordered_key_9f3a"  # a name no query writes, stood in for an ORDER BY key while it is written
 
 
 def duckdb_sql(statement: exp.Expr) -> str:

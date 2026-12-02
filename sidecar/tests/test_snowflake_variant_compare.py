@@ -203,3 +203,18 @@ def test_array_agg_of_a_variant_path_runs_and_orders_by_value():
         return str(_value(code)[0][0]).replace(" ", "")
     assert listed(f"SELECT array_agg(v:a)::string FROM {NS}") == "[10,9,100]"
     assert listed(f"SELECT array_agg(v:a) WITHIN GROUP (ORDER BY v:a)::string FROM {NS}") == "[9,10,100]"
+
+
+def test_nested_array_agg_within_group_translates_in_linear_time():
+    """Each level wrote its sort keys twice (sql.py's ordered_sql) and sqlglot wrote the ARRAY_AGG again for its
+    NULL filter, so 5 nested levels took minutes to translate."""
+    import time
+    table = "(SELECT parse_json(x) v FROM VALUES ('{\"a\":1,\"b\":2}'), ('{\"a\":0,\"b\":5}') AS t(x))"
+    inner = "v:a"
+    for _ in range(8):
+        inner = f"(SELECT ARRAY_AGG(v:b) WITHIN GROUP (ORDER BY {inner})[0] FROM {table})"
+    start = time.process_time()
+    translation = sf.translate(f"SELECT {inner}")
+    assert time.process_time() - start < 5
+    assert translation.runnable and len(translation.duckdb_sql) < 20_000
+    assert duckdb.connect().execute(translation.duckdb_sql).fetchall() == [("2",)]

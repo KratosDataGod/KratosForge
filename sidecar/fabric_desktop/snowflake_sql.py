@@ -2697,9 +2697,10 @@ def _rewrite_json_text(statement: exp.Expression) -> None:
                 part.replace(exp.Paren(this=part.copy()))
     # ARRAY_AGG(v:a) is written with FILTER (WHERE j -> '$.a' IS NOT NULL), which DuckDB reads as j -> ('$.a' IS NOT
     # NULL) and stops; the path is put in brackets there too
-    for agg in list(statement.find_all(exp.ArrayAgg)):
+    for agg in reversed(list(statement.find_all(exp.ArrayAgg))):
         if isinstance(agg.this, (exp.JSONExtract, exp.JSONExtractScalar)):
             agg.this.replace(exp.Paren(this=agg.this.copy()))
+        _write_null_filter(agg)
     for within in list(statement.find_all(exp.In)):  # v:h IN ('a', 'b') is v:h = 'a' OR v:h = 'b'
         if _json_valued(within.this):
             for item in within.expressions:
@@ -2844,7 +2845,7 @@ def _variant_orderings(statement: exp.Expression) -> None:
     VARIANT inside OVER (...) is refused by name, and so is one in SELECT DISTINCT, where DuckDB orders only by
     the select list."""
     from .sql import _with_args
-    for ordered in list(statement.find_all(exp.Ordered)):
+    for ordered in reversed(list(statement.find_all(exp.Ordered))):  # innermost first, as _variant_comparisons
         order = ordered.parent
         holder = order.parent if isinstance(order, exp.Order) else None
         if (isinstance(holder, exp.Select) and isinstance(ordered.this, exp.Literal) and not ordered.this.is_string
@@ -2898,6 +2899,32 @@ def _variant_orderings(statement: exp.Expression) -> None:
                                f"{_stop_sql(_MIXED)} END", [value.copy()])
             # NULL on every row unless the values mix types, so it doesn't change the order
             order.set("expressions", [exp.Ordered(this=guard), *order.expressions])
+
+
+def _write_null_filter(agg: exp.ArrayAgg) -> None:
+    """ARRAY_AGG leaves out NULLs in Snowflake, so sqlglot writes FILTER (WHERE x IS NOT NULL) for DuckDB, but it
+    does so by writing the whole aggregate's SQL again, at every level of a nest of them: 5 nested ARRAY_AGG ...
+    WITHIN GROUP took minutes to write. The FILTER is put in the tree here instead, once, and sqlglot's is turned
+    off. Only a value that reads a column gets one, as sqlglot does."""
+    if not agg.args.get("nulls_excluded"):
+        return
+    value = agg.this.this if isinstance(agg.this, exp.Order) else agg.this
+    if isinstance(value, exp.Distinct):
+        if len(value.expressions) != 1:
+            return  # left to sqlglot
+        value = value.expressions[0]
+    agg.set("nulls_excluded", None)
+    if not value.find(exp.Column):
+        return
+    kept = exp.Not(this=exp.Is(this=value.copy(), expression=exp.Null()))
+    holder: exp.Expression = agg.parent if isinstance(agg.parent, exp.WithinGroup) else agg
+    if isinstance(holder.parent, exp.Filter):
+        where = holder.parent.expression
+        where.set("this", exp.and_(where.this, kept))
+    else:
+        filtered = exp.Filter(expression=exp.Where(this=kept))
+        holder.replace(filtered)
+        filtered.set("this", holder)  # the node itself, not a copy: a copy would leave a nested ARRAY_AGG in it unseen
 
 
 def _orders_a_variant_output(holder: exp.Expression, key: exp.Expression) -> bool:

@@ -918,6 +918,56 @@ CASES: tuple[Case, ...] = (
     _c("PARSE_URL (permissive)", "String",
        "SELECT parse_url('example.int/hello.php?user=12#nofragment', 1):error::VARCHAR", "scheme not specified",
        page="parse_url"),
+    # WR-333: PARSE_IP's examples from its page (each object as the page shows it), and its range lookups
+    _c("PARSE_IP", "String", "SELECT to_json(parse_ip('192.168.242.188/24', 'INET'))",
+       '{"family":4,"host":"192.168.242.188","ip_fields":[3232297660,0,0,0],"ip_type":"inet","ipv4":3232297660,'
+       '"ipv4_range_end":3232297727,"ipv4_range_start":3232297472,"netmask_prefix_length":24,'
+       '"snowflake$type":"ip_address"}'),
+    _c("PARSE_IP (second row)", "String",
+       "SELECT parse_ip(column1, 'INET'):ipv4::VARCHAR || ' ' || parse_ip(column1, 'INET'):ipv4_range_start::VARCHAR "
+       "|| ' ' || parse_ip(column1, 'INET'):ipv4_range_end::VARCHAR FROM VALUES ('192.168.243.189/24')",
+       "3232297917 3232297728 3232297983", page="parse_ip"),
+    _c("PARSE_IP (IPv6)", "String", "SELECT to_json(parse_ip('fe80::20c:29ff:fe2c:429/64', 'INET'))",
+       '{"family":6,"hex_ipv6":"FE80000000000000020C29FFFE2C0429","hex_ipv6_range_end":'
+       '"FE80000000000000FFFFFFFFFFFFFFFF","hex_ipv6_range_start":"FE800000000000000000000000000000",'
+       '"host":"fe80::20c:29ff:fe2c:429","ip_fields":[4269801472,0,34351615,4264297513],"ip_type":"inet",'
+       '"netmask_prefix_length":64,"snowflake$type":"ip_address"}', page="parse_ip"),
+    _c("PARSE_IP (IPv4 lookup)", "String",
+       "WITH lookup AS (SELECT column1 AS tag, parse_ip(column2, 'INET') AS obj FROM VALUES ('San Francisco', "
+       "'192.168.242.0/24'), ('New York', '192.168.243.0/24')), entries AS (SELECT parse_ip(column1, 'INET') AS ipv4 "
+       "FROM VALUES ('192.168.242.188/24'), ('192.168.243.189/24')) SELECT listagg(lookup.tag || ' ' || "
+       "entries.ipv4:host::VARCHAR, ',') FROM lookup, entries WHERE lookup.tag = 'San Francisco' AND "
+       "entries.ipv4:ipv4 BETWEEN lookup.obj:ipv4_range_start AND lookup.obj:ipv4_range_end",
+       "San Francisco 192.168.242.188", page="parse_ip"),
+    _c("PARSE_IP (IPv6 lookup)", "String",
+       "WITH lookup AS (SELECT column1 AS tag, parse_ip(column2, 'INET') AS obj FROM VALUES "
+       "('west', 'fe80:12:20c:29ff::/64'), ('east', 'fe80:12:1:29ff::/64')), entries AS (SELECT parse_ip(column1, "
+       "'INET') AS obj FROM VALUES ('fe80:12:20c:29ff:fe2c:430:370:2/64'), ('fe80:12:20c:29ff:fe2c:430:370:00F0/64'), "
+       "('fe80:12:20c:29ff:fe2c:430:370:0F00/64'), ('fe80:12:20c:29ff:fe2c:430:370:F000/64'), "
+       "('fe80:12:20c:29ff:fe2c:430:370:FFFF/64'), ('fe80:12:1:29ff:fe2c:430:370:FFFF/64'), "
+       "('fe80:12:1:29ff:fe2c:430:370:F000/64'), ('fe80:12:1:29ff:fe2c:430:370:0F00/64'), "
+       "('fe80:12:1:29ff:fe2c:430:370:00F0/64'), ('fe80:12:1:29ff:fe2c:430:370:2/64')) "
+       "SELECT listagg(entries.obj:host::VARCHAR, ',') WITHIN GROUP (ORDER BY entries.obj:hex_ipv6::VARCHAR DESC) "
+       "FROM lookup, entries WHERE lookup.tag = 'east' AND entries.obj:hex_ipv6 BETWEEN "
+       "lookup.obj:hex_ipv6_range_start AND lookup.obj:hex_ipv6_range_end",
+       "fe80:12:1:29ff:fe2c:430:370:FFFF,fe80:12:1:29ff:fe2c:430:370:F000,fe80:12:1:29ff:fe2c:430:370:0F00,"
+       "fe80:12:1:29ff:fe2c:430:370:00F0,fe80:12:1:29ff:fe2c:430:370:2", page="parse_ip"),
+    _c("PARSE_IP (no mask)", "String",
+       "SELECT parse_ip('10.0.0.1', 'inet'):ipv4::VARCHAR || ' ' || "
+       "(parse_ip('10.0.0.1', 'inet'):netmask_prefix_length IS NULL)", "167772161 true", page="parse_ip"),
+    _c("PARSE_IP (permissive)", "String", "SELECT parse_ip('not an address', 'INET', 1):error IS NOT NULL", True,
+       page="parse_ip"),
+    _c("PARSE_IP (NULL)", "String", "SELECT parse_ip(NULL, 'INET')", None, page="parse_ip"),
+    # WR-333: DECOMPRESS_BINARY's and DECOMPRESS_STRING's examples from their pages (SNAPPY, the bytes shown)
+    _c("DECOMPRESS_BINARY", "String",
+       "SELECT decompress_binary(to_binary('0920536E6F77666C616B65', 'HEX'), 'SNAPPY')", b"Snowflake"),
+    _c("DECOMPRESS_STRING", "String",
+       "SELECT decompress_string(to_binary('0920536E6F77666C616B65', 'HEX'), 'SNAPPY')", "Snowflake"),
+    _c("DECOMPRESS_STRING (method case, level)", "String",
+       "SELECT decompress_string(to_binary('0920536E6F77666C616B65', 'HEX'), 'snappy(3)')", "Snowflake",
+       page="decompress_string"),
+    _c("DECOMPRESS_BINARY (NULL)", "String", "SELECT decompress_binary(NULL, 'SNAPPY')", None,
+       page="decompress_binary"),
     # WR-331: ARRAY_UNION_AGG's example from its page (1 twice, as one array holds it twice), and its NULL rules
     _c("ARRAY_UNION_AGG", "Semi-structured",
        "SELECT array_size(array_union_agg(a)) FROM (SELECT parse_json('[ 1, 1, 2]') a UNION ALL "
@@ -1443,6 +1493,8 @@ def run(case: Case, con: Any = None) -> tuple[str, Any]:
     if not translation.runnable:
         return "untranslated", translation.first_refusal()
     con = con or duckdb.connect()
+    from . import snowflake_udf
+    snowflake_udf.register(con)  # PARSE_IP and DECOMPRESS_*, as a Snowflake SQL cell's session has them
     try:
         row = first_row(con.execute(translation.duckdb_sql))
     except duckdb.Error as exc:

@@ -74,11 +74,12 @@ df = spark.createDataFrame([(1, 1.0), (1, 2.0), (2, 3.0), (2, 5.0), (2, 10.0)], 
 def test_apply_in_pandas_by_a_column_and_an_expression_matches_spark_s_example(kernel):
     text = run(kernel, SETUP + """seen = []
 def sum_func(key, pdf):
-    seen.append(list(pdf.columns))
+    seen.append(list(pdf.columns) + [type(k).__name__ for k in key])
     return pd.DataFrame([key + (pdf.v.sum(),)])
 out = df.groupby(df.id, ceil(df.v / 2)).applyInPandas(sum_func, schema="id long, `ceil(v / 2)` long, v double")
 print(sorted(tuple(r) for r in out.collect()), {tuple(c) for c in seen})""")
-    assert text == "[(1, 1, 3.0), (2, 2, 3.0), (2, 3, 5.0), (2, 5, 10.0)] {('id', 'v')}"
+    # ceil of a double is a bigint in Spark, so the key the function gets holds int64s, not (1, 1.0)
+    assert text == "[(1, 1, 3.0), (2, 2, 3.0), (2, 3, 5.0), (2, 5, 10.0)] {('id', 'v', 'int64', 'int64')}"
 
 
 def test_cogroup_by_an_expression_pairs_each_side_s_groups(kernel):

@@ -1306,7 +1306,7 @@ def _map_inserts(statement: exp.Expression) -> None:
 def _array_union_aggs(statement: exp.Expression) -> None:
     """WR-331: ARRAY_UNION_AGG, as an aggregate or over a window: each value as many times as it is in the one
     array that holds it most often (Snowflake's multiset union), NULLs (SQL or JSON) left out, [] when no array
-    has a value. The arrays are listed once and the union is made from that list."""
+    has a value. The arrays are listed once and the union is made from that list, in time linear in its elements."""
     from .sql import _with_args
     kind = getattr(exp, "ArrayUnionAgg", None)
     if not isinstance(kind, type):
@@ -1319,10 +1319,13 @@ def _array_union_aggs(statement: exp.Expression) -> None:
             agg.replace(listed)
             listed = target.copy()
         # a list of VARIANT values, as ARRAY_UNIQUE_AGG's is here; [] when no row has an array
-        union = ("(LIST_TRANSFORM([COALESCE(fj_arg0, [])], LAMBDA kf_l: FLATTEN(LIST_TRANSFORM(LIST_DISTINCT("
-                 "LIST_FILTER(FLATTEN(kf_l), LAMBDA kf_x: kf_x IS NOT NULL AND json_type(kf_x) <> 'NULL')), "
-                 "LAMBDA kf_d: LIST_TRANSFORM(RANGE(LIST_MAX(LIST_TRANSFORM(kf_l, LAMBDA kf_a: LEN(LIST_FILTER(kf_a, "
-                 "LAMBDA kf_y: kf_y = kf_d))))), LAMBDA kf_n: kf_d))))[1])")
+        # WR-332: the multiset union is the distinct (value, n) pairs, n = 1..its count in one array, so each
+        # array's values are counted once (LIST_HISTOGRAM) and the pairs deduplicated by hash: work grows with
+        # the number of elements, not with distinct values times elements
+        union = ("LIST_TRANSFORM(LIST_DISTINCT(FLATTEN(LIST_TRANSFORM(COALESCE(fj_arg0, []), LAMBDA kf_a: "
+                 "FLATTEN(LIST_TRANSFORM(COALESCE(MAP_ENTRIES(LIST_HISTOGRAM(LIST_FILTER(kf_a, LAMBDA kf_x: "
+                 "kf_x IS NOT NULL AND json_type(kf_x) <> 'NULL'))), []), LAMBDA kf_e: LIST_TRANSFORM("
+                 "RANGE(CAST(kf_e.value AS BIGINT)), LAMBDA kf_n: {'v': kf_e.key, 'n': kf_n})))))), LAMBDA kf_p: kf_p.v)")
         target.replace(_with_args(union, [listed]))
 
 
@@ -2276,6 +2279,44 @@ def _parse_urls(statement: exp.Expression) -> None:
         parse.replace(read)
 
 
+def _udf_functions(statement: exp.Expression) -> None:
+    """WR-333: PARSE_IP of INET and DECOMPRESS_BINARY / DECOMPRESS_STRING of SNAPPY, through snowflake_udf's DuckDB
+    functions (the session registers them). The type and a written method are checked here: CIDR, and ZLIB, ZSTD
+    and BZ2 (whose bytes Snowflake doesn't document), are refused by name before anything runs; a method read from
+    a column is checked on each row."""
+    from .snowflake_udf import method_runs
+    from .sql import _with_args
+    for parse in list(statement.find_all(exp.ParseIp)):
+        kind = parse.args.get("type")
+        if not (isinstance(kind, exp.Literal) and kind.is_string):
+            raise _object_refusal("PARSE_IP", "Write PARSE_IP's type as the text 'INET'.")
+        if kind.name.strip().upper() == "CIDR":
+            raise _object_refusal("PARSE_IP", ("PARSE_IP of CIDR: Snowflake's page shows no CIDR example, so how it "
+                                               "reads host bits there isn't known. PARSE_IP(x, 'INET') runs."))
+        if kind.name.strip().upper() != "INET":
+            raise _object_refusal("PARSE_IP", "PARSE_IP takes the type 'INET' or 'CIDR'.")
+        permissive = parse.args.get("permissive") or exp.Literal.number(0)
+        read = _with_args("CAST(__kf_sf_parse_ip(CAST(fj_arg0 AS VARCHAR), CAST(fj_arg1 AS INTEGER)) AS JSON)",
+                          [parse.this.copy(), permissive.copy()])
+        read.type = exp.DataType.build("JSON")  # an OBJECT: a cast of it, or a : path, reads it as one
+        parse.replace(read)
+    for kind_name, as_text in (("DecompressBinary", "false"), ("DecompressString", "true")):
+        node_type = getattr(exp, kind_name, None)
+        if not isinstance(node_type, type):
+            continue
+        name = "DECOMPRESS_BINARY" if as_text == "false" else "DECOMPRESS_STRING"
+        for call in list(statement.find_all(cast(type[exp.Expression], node_type))):
+            method = call.args.get("method")
+            if method is None:
+                raise _object_refusal(name, f"{name} takes the compressed value and its method.")
+            if isinstance(method, exp.Literal) and method.is_string and not method_runs(method.name):
+                raise _object_refusal(name, (f"{name} runs only SNAPPY on this PC: Snowflake doesn't document the "
+                                             "bytes of ZLIB, ZSTD or BZ2, and other names aren't COMPRESS methods."))
+            body = f"__kf_sf_decompress(hex(fj_arg0), CAST(fj_arg1 AS VARCHAR), {as_text})"
+            call.replace(_with_args(body if as_text == "true" else f"unhex({body})",
+                                    [call.this.copy(), method.copy()]))
+
+
 def _rewrite_objects(statement: exp.Expression) -> None:
     """SFX-016: OBJECT_DELETE, OBJECT_PICK, OBJECT_INSERT, OBJECT_AGG, TO_OBJECT and ARRAYS_TO_OBJECT on
     DuckDB JSON, through a MAP of JSON values, with Snowflake's NULL rules: OBJECT_INSERT and
@@ -2284,6 +2325,7 @@ def _rewrite_objects(statement: exp.Expression) -> None:
     unequal length stop with an error. Inner calls are rewritten first, so an outer one takes them as
     they now are."""
     _parse_urls(statement)
+    _udf_functions(statement)
     found = [n for n in statement.find_all(exp.ObjectInsert, exp.ObjectAgg, exp.Anonymous, *_GET_IGNORE_CASE)
              if not isinstance(n, exp.Anonymous) or str(n.this).upper() in _OBJECT_FUNCTIONS]
     for node in sorted(found, key=lambda n: -n.depth):
@@ -2651,6 +2693,13 @@ def _rewrite_json_text(statement: exp.Expression) -> None:
             if isinstance(other, exp.Literal) and other.is_string and _json_valued(side):
                 other.replace(exp.Anonymous(this="to_json", expressions=[other.copy()]))
                 break
+    # WR-333: v:a BETWEEN v:b AND v:c (PARSE_IP's range lookups) became j -> '$.a' BETWEEN j -> '$.b' AND ..., which
+    # DuckDB doesn't parse; each path is put in brackets
+    for between in list(statement.find_all(exp.Between)):
+        for key in ("this", "low", "high"):
+            part = between.args.get(key)
+            if isinstance(part, (exp.JSONExtract, exp.JSONExtractScalar)):
+                part.replace(exp.Paren(this=part.copy()))
     for within in list(statement.find_all(exp.In)):  # v:h IN ('a', 'b') is v:h = 'a' OR v:h = 'b'
         if _json_valued(within.this):
             for item in within.expressions:

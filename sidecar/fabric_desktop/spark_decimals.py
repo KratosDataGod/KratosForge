@@ -54,7 +54,8 @@ _ROUNDING = (exp.Round, exp.Ceil, exp.Floor)
 # sql.parse writes pmod and bround out as a CASE (its template names the function in the node's meta);
 # the CASE as a whole takes Spark's type for the function: Remainder's for pmod, RoundBase's for bround.
 _WRITTEN = ("PMOD", "BROUND")
-_ROUND_CALL = re.compile(r"\bB?ROUND\s*\(", re.I)  # round( or bround(, not a column named "around"
+# round, bround, ceil and floor calls (a double's round and ceil are Spark's), not a column named "around"
+_ROUND_CALL = re.compile(r"\b(?:B?ROUND|CEIL(?:ING)?|FLOOR)\s*\(", re.I)
 
 
 # Each rewritten operation nests its operands a few brackets deeper (a whole-number + is written out as
@@ -321,6 +322,7 @@ def spark_decimal_columns(expressions: list[str], columns: list[tuple[str, str]]
         statement = parse_one(f"SELECT {', '.join(expressions)} FROM {_FRAME}", read="duckdb")
         if not isinstance(statement, exp.Select) or len(statement.expressions) != len(expressions):
             return unchanged
+        _read_places_calls(statement)
         before = [duckdb_sql(p) for p in statement.expressions]
         targets = _targets(statement)
         if not targets or _too_nested(targets):
@@ -346,6 +348,29 @@ def spark_decimal_columns(expressions: list[str], columns: list[tuple[str, str]]
         log.info("Spark decimal types not applied: %s: %s", type(exc).__name__, exc)
         return unchanged
     return out
+
+
+def _read_places_calls(statement: exp.Expr) -> None:
+    """Spark's ceil(x, n) and floor(x, n) where F.expr wrote them for DuckDB (sqlglot's ROUND(CEIL(x *
+    POWER(10, n)) / POWER(10, n), n): DuckDB has no ceil to places) put back as the call they are, so
+    _rounding types them as Spark does."""
+    for node in list(statement.find_all(exp.Round)):
+        places = node.args.get("decimals")
+        divide = node.this.unnest()
+        if not isinstance(divide, exp.Div) or not _power_of_ten(divide.expression, places):
+            continue
+        call = divide.this
+        if not isinstance(call, (exp.Ceil, exp.Floor)) or call.args.get("decimals") is not None:
+            continue
+        times = call.this.unnest()
+        if isinstance(times, exp.Mul) and _power_of_ten(times.expression, places):
+            node.replace(type(call)(this=times.this, decimals=places))
+
+
+def _power_of_ten(node: exp.Expr, places: exp.Expr | None) -> bool:
+    """``node`` is POWER(10, places) (never so for no places)."""
+    return (isinstance(node, exp.Pow) and isinstance(node.this, exp.Literal) and not node.this.is_string
+            and node.this.this == "10" and node.expression == places)
 
 
 def _retype(statement: exp.Expr, targets: list[Any], schema: MappingSchema, ansi: bool = False) -> exp.Expr:
@@ -664,13 +689,20 @@ def _rounding(node: exp.Expr, typed: dict[int, tuple[int, int] | tuple[str, int]
     if not operands or operands[0] is None:
         return None
     operand = operands[0]
-    if _is_text(operand, annotated):
+    to_places = isinstance(node, (exp.Ceil, exp.Floor)) and node.args.get("decimals") is not None
+    widened = _implicit_decimal(operand, typed, annotated) if to_places else None
+    if widened is not None:
+        # ceil and floor to some places are RoundCeil and RoundFloor, which take a decimal: Spark casts a number
+        # to its decimal (DecimalType.forType) and text to decimal(38, 18) (ImplicitTypeCasts), NULL when it
+        # doesn't fit (ANSI off). DuckDB has no ceil(x, places), so ceil(d, 1) of a double stopped.
+        operand = exp.TryCast(this=operand.copy(), to=exp.DataType.build(f"DECIMAL({widened[0]}, {widened[1]})"))
+    elif _is_text(operand, annotated):
         # Spark casts text to a double for round, bround, ceil and floor (ImplicitTypeCasts); with ANSI off text
         # that isn't a number is NULL. DuckDB has no ROUND of a VARCHAR, so round('0.285', 2) stopped.
         operand = exp.TryCast(this=operand.copy(), to=exp.DataType.build("DOUBLE"))
         operand.type = exp.DataType.build("DOUBLE")
         annotated[id(operand)] = operand
-    found = _decimal(operand, typed, annotated)
+    found = widened or _decimal(operand, typed, annotated)
     if (isinstance(node, (exp.Ceil, exp.Floor)) and node.args.get("decimals") is None and found is None
             and _is_double(operand, annotated)):  # sqlglot types 0.1 as a DOUBLE: _decimal reads it as Spark's decimal
         # Spark's ceil and floor of a double are a BIGINT (math.ceil(d).toLong: NaN is 0, past the range the
@@ -693,11 +725,37 @@ def _rounding(node: exp.Expr, typed: dict[int, tuple[int, int] | tuple[str, int]
     scale = max(0, min(s, places))
     precision = min(MAX, max(p - s + 1, 1 - places) + scale)
     if isinstance(node, (exp.Ceil, exp.Floor)) and not plain:
-        text = _ceil_floor("CEIL" if isinstance(node, exp.Ceil) else "FLOOR", p, s, places)
+        fn = "CEIL" if isinstance(node, exp.Ceil) else "FLOOR"
+        text = "0" if places <= -MAX else _ceil_floor(fn, p, s, places)
         if text is None:
             return None
+        if p - s + 1 > MAX or places <= -MAX:
+            text = _past_38_digits(fn, places, text)
         return _with_args(f"CAST({text} AS DECIMAL({precision}, {scale}))", [operand]), node, (precision, scale)
     return _with_args(f"CAST(fj_arg0 AS DECIMAL({precision}, {scale}))", [node]), node, (precision, scale)
+
+
+# Spark's DecimalType.forType for each whole-number size (_INTEGERS' digits) and for FLOAT and DOUBLE.
+_FOR_TYPE = {3: (3, 0), 5: (5, 0), 10: (10, 0), 20: (20, 0),
+             exp.DataType.Type.FLOAT: (14, 7), exp.DataType.Type.DOUBLE: (30, 15)}
+
+
+def _implicit_decimal(node: exp.Expr, typed: dict[int, tuple[int, int] | tuple[str, int]],
+                      annotated: dict[int, exp.Expr]) -> tuple[int, int] | None:
+    """The decimal Spark casts ``node`` to where a function takes a decimal (ImplicitTypeCasts): text to
+    decimal(38, 18), a number to DecimalType.forType of its type; None for a decimal (it stays as it is)."""
+    if _is_text(node, annotated):
+        return (38, 18)
+    bare = node
+    while isinstance(bare, (exp.Paren, exp.Neg)):
+        bare = bare.this
+    found = _decimal(node, typed, annotated)
+    if isinstance(bare, exp.Literal) and found is not None and found[0] == "int":
+        value = int(bare.this)  # a whole-number literal is an INT, or a BIGINT past an INT; longer, a decimal
+        return (10, 0) if value < 2 ** 31 else (20, 0) if value < 2 ** 63 else (found[1], 0)
+    if found is not None:
+        return _FOR_TYPE.get(found[1]) if found[0] == "int" else None
+    return _FOR_TYPE.get(_float_kind(node, annotated))
 
 
 def _is_text(node: exp.Expr, annotated: dict[int, exp.Expr]) -> bool:
@@ -779,15 +837,40 @@ def _ceil_floor(fn: str, p: int, s: int, places: int) -> str | None:
         return "fj_arg0"
     if places >= 0:
         if p + places > MAX:
-            return None  # the value moved left by ``places`` digits wouldn't fit DECIMAL(38)
+            return _ceil_floor_by_remainder(fn, places)  # the value moved left wouldn't fit DECIMAL(38)
         up = f"CAST('1{'0' * places}' AS DECIMAL({places + 1}, 0))"
         down = f"CAST('{_unit(places)}' AS DECIMAL({places + 1}, {places}))"
     else:
         if s - places > MAX:
-            return None
+            return _ceil_floor_by_remainder(fn, places)
         up = f"CAST('{_unit(-places)}' AS DECIMAL({1 - places}, {-places}))"
         down = f"CAST('1{'0' * -places}' AS DECIMAL({1 - places}, 0))"
     return f"{fn}(CAST(fj_arg0 AS DECIMAL(38, {s})) * {up}) * {down}"
+
+
+def _past_38_digits(fn: str, places: int, text: str) -> str:
+    """``text``, ceil or floor to ``places`` below 0 where Spark's type is capped at 38 digits, stopping
+    with Spark's error where the result needs more: RoundBase builds it with Decimal(value, 38, 0), which
+    throws, with ANSI on or off. Only a value past the last multiple of 10 ** -places below 10 ** 38 rounds
+    up (ceil) or down (floor) that far; the result is then 10 ** 38, or 10 ** -places when that is larger."""
+    last = f"CAST('{'9' * (MAX + places)}{'0' * -places}' AS DECIMAL({MAX}, 0))" if places > -MAX else "0"
+    past = f"fj_arg0 > {last}" if fn == "CEIL" else f"fj_arg0 < -{last}"
+    message = (f"[DECIMAL_PRECISION_EXCEEDS_MAX_PRECISION] Decimal precision {max(MAX + 1, 1 - places)} exceeds "
+               f"max precision {MAX}.")
+    return f"(CASE WHEN {past} THEN ERROR('{message}') ELSE {text} END)"
+
+
+def _ceil_floor_by_remainder(fn: str, places: int) -> str | None:
+    """ceil or floor to ``places`` of a decimal too wide to move by them: the value less its remainder
+    (DuckDB's decimal % is exact and takes the value's sign), one unit up for ceil when that was positive
+    or down for floor when negative; with ``places`` fraction digits, so the whole part has the room."""
+    if places < 1 - MAX:
+        return None  # a unit of 10 ** 38 or more isn't a DECIMAL(38)
+    unit = (f"CAST('{_unit(places)}' AS DECIMAL({places + 1}, {places}))" if places >= 0
+            else f"CAST('1{'0' * -places}' AS DECIMAL({1 - places}, 0))")
+    step = "> 0 THEN " if fn == "CEIL" else "< 0 THEN -"
+    return (f"(CAST(fj_arg0 - fj_arg0 % {unit} AS DECIMAL(38, {max(places, 0)})) + "
+            f"CASE WHEN fj_arg0 % {unit} {step}{unit} ELSE 0 END)")
 
 
 def _unit(places: int) -> str:

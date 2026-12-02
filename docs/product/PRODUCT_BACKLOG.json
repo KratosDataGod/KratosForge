@@ -4714,7 +4714,8 @@
         "13 sidecar modules to 97-100% coverage, tests only (#3481); Snowflake filter test waits for the prefixed call (#3492); every strict xfail names the story or issue that will fix it (#3487, WR-612) on main at ba0bcac7",
         "Mutation: 22 more modules scored (#3508); tests count work instead of timing it (#3501, #3516, WR-615); tests that change the working folder, environment or time zone fail (#3506, WR-618); test isolation and wait fixes (#3500, #3518, #3523, #3529, #3534); disabled primary buttons look disabled and UX follow-ups (#3525, #3510) on main at ef315da8",
         "Test hardening WR-621 to WR-629: scoped patches, own fake clocks and thread counts, deep input read with a stack or refused by name, slow text patterns read once, a faster notebook check (#3535, #3536, #3541, #3542, #3548, #3549, #3551, #3553, #3555); pinned limits (#3554) on main at e19d5e2d",
-        "Test hardening WR-630 to WR-633: integrations store writers take turns, sleep faked per module, a midnight-safe history test, browser tests wait for the engine (#3558, #3560, #3564, #3566) on main at d5980e9d"
+        "Test hardening WR-630 to WR-633: integrations store writers take turns, sleep faked per module, a midnight-safe history test, browser tests wait for the engine (#3558, #3560, #3564, #3566) on main at d5980e9d",
+        "Test hardening WR-634 to WR-640: os faked per module, thread CPU time bounds, scoped batch thread counts, grant-run failures explained, a call that couldn't record its start says why (#3572, #3574, #3578); sqlglot-range and next-DuckDB suites run as their own CI jobs (#3577, WR-640) on main at 9ef36fe6"
       ],
       "features": [
         "FEAT-SHL-09",
@@ -5413,7 +5414,11 @@
         3558,
         3560,
         3564,
-        3566
+        3566,
+        3572,
+        3574,
+        3577,
+        3578
       ],
       "issues": [
         910,
@@ -5599,7 +5604,8 @@
         "Code cells underline undefined names and best-practice findings (#3463); paste or drop an image into a Markdown cell (#3462) on main at e034465c",
         "Command-mode keys rebindable in Settings > Editor (#3511, N19); notebook magics fuzzed at their edges (#3435, WR-139); Spark decimals and round() give Spark's answers (#3496) on main at ef315da8",
         "Spark set operations widen inner values before an outer cast (#3552, WR-148); out-of-range double literals refused as in Spark (#3550, WR-147); type rewrite handles deep nesting (#3538, WR-146); same-line refusal checks run in linear time (#3546) on main at e19d5e2d",
-        "Local Spark ceil and floor typed as Spark 3.5 (#3569, WR-156, WR-157); csv nullValue on write and applyInPandas on an expression (#3565, WR-155); explain prints Spark's plan headings and each differing DataFrame method records why (#3559, WR-153) on main at d5980e9d"
+        "Local Spark ceil and floor typed as Spark 3.5 (#3569, WR-156, WR-157); csv nullValue on write and applyInPandas on an expression (#3565, WR-155); explain prints Spark's plan headings and each differing DataFrame method records why (#3559, WR-153) on main at d5980e9d",
+        "Decimal text written and exponent text read as Spark does in casts and text functions (#3570, #3571, WR-158 to WR-160) on main at 9ef36fe6"
       ],
       "features": [
         "FEAT-NB-04",
@@ -5901,7 +5907,9 @@
         3552,
         3559,
         3565,
-        3569
+        3569,
+        3570,
+        3571
       ]
     },
     {
@@ -7249,7 +7257,9 @@
         3556,
         3557,
         3567,
-        3568
+        3568,
+        3573,
+        3575
       ],
       "problem": "Each engine claimed its own capabilities, and nothing said how far each platform was really proven.",
       "capability": "A conformance check every engine adapter passes, one manifest per platform with support levels from evidence, SQL portability per statement, and comparing one query on two engines.",
@@ -7287,7 +7297,8 @@
         "Databricks bundles warn about unknown keys in clusters and dashboards on this PC (#3490) on main at ba0bcac7",
         "Snowflake SQL regex constructs RE2 reads differently are named and refused (#3489, #3519, WR-324, WR-326); integers widened before multiplying in three translators (#3498, WR-325) on main at ef315da8",
         "Databricks SQL aes_encrypt, aes_decrypt, try_aes_decrypt, zstd and vector_sum/avg run as in Databricks (#3556, WR-330); session functions refused by name (#3533, WR-327); Snowflake functions marked Differs or Not checked get value checks or are refused by name (#3544, #3545, WR-328, WR-329); RE2 {,} refused (#3531) on main at e19d5e2d",
-        "Snowflake REDUCE, GET_IGNORE_CASE, MAP_INSERT, ARRAY_UNION_AGG, PARSE_URL, PARSE_IP and DECOMPRESS_* run as in Snowflake (#3557, #3568, WR-331, WR-333); ARRAY_UNION_AGG in linear time (#3567, WR-332) on main at d5980e9d"
+        "Snowflake REDUCE, GET_IGNORE_CASE, MAP_INSERT, ARRAY_UNION_AGG, PARSE_URL, PARSE_IP and DECOMPRESS_* run as in Snowflake (#3557, #3568, WR-331, WR-333); ARRAY_UNION_AGG in linear time (#3567, WR-332) on main at d5980e9d",
+        "Snowflake compares VARIANT values by value (#3575, WR-334a); Databricks no longer orders a VARIANT by name (#3573, WR-335) on main at 9ef36fe6"
       ],
       "features": [
         "FEAT-EXT-05",

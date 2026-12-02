@@ -52,6 +52,7 @@ def test_a_name_that_doesnt_resolve_says_the_pc_couldnt_reach_the_server(no_prox
     started = time.monotonic()
     with pytest.raises(requests.exceptions.ConnectionError) as caught:
         http_session.new().get("https://kratosforge-offline-test.invalid/v1", timeout=10)
+    # wall clock: waits on the network
     assert time.monotonic() - started < 10
     assert net_trust.explain(caught.value) == net_trust.OFFLINE_HINT
 
@@ -87,6 +88,7 @@ def test_the_update_check_offline_says_it_couldnt_reach_github(updater, no_proxy
     monkeypatch.setattr(updater, "release_url", lambda tag="": "https://kratosforge-offline-test.invalid/releases")
     started = time.monotonic()
     info = updater.latest_release()
+    # wall clock: waits on the network
     assert time.monotonic() - started < 15  # 5 s per try at most, and a name that doesn't resolve fails at once
     assert info["commit"] is None and info["error"].startswith(updater.OFFLINE_HINT), info
 
@@ -137,6 +139,7 @@ def test_a_notebook_environment_install_offline_says_so(tmp_path, no_proxy, monk
     started = time.monotonic()
     job = wait(env, env.start("A", ["kratosforge-offline-test-pkg==1.0"]), timeout=120)
     assert job["state"] == "failed", job["log"]
+    # wall clock: waits on a pip process and the network
     assert time.monotonic() - started < 90
     last = job["log"].rstrip().splitlines()[-1]
     assert last.startswith("pip couldn't reach the package index from this PC") and "notebook_package_folder" in last

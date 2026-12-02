@@ -1388,6 +1388,102 @@ def spark_integer_cast(value: str, duck_type: str, spark_type: str, mode: str) -
             f"AS {duck_type}) ELSE {cast_}({value} AS {duck_type}) END")
 
 
+# Text written with an exponent (6E-7, -1.50e3), as Java's BigDecimal reads it: sign, whole digits, fraction
+# digits and the power of ten, spaces around it trimmed.
+_EXPONENT_NUMBER = r"^\s*([+-]?)([0-9]*)\.?([0-9]*)[eE]([+-]?[0-9]+)\s*$"
+_EXPONENT_PARTS = "['sign', 'whole', 'fraction', 'power']"
+# Any number Java's BigDecimal reads: digits with a point anywhere (5., .5), then an optional exponent.
+_ANY_NUMBER = r"^\s*[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?\s*$"
+# Java's BigDecimal keeps its scale (minus the power of ten) in an int; past it, the text can't be read
+_SCALE_PAST_INT = "NOT ({power} BETWEEN -2147483647 AND 2147483648)"
+
+
+def _plain_digits(parts: str, scale: int) -> str:
+    """DuckDB SQL for the number ``parts`` (a struct from _EXPONENT_PARTS) as plain digits, which DuckDB's
+    cast reads exactly. NULL with no digits, a power past an INT or a scale past one (Java's BigDecimal stops:
+    '1e-2147483648'), or more than 38 whole digits (Spark's fromString gives NULL past 38, counting a zero's
+    as precision minus scale: '0e39' has 40). A value whose first digit comes after ``scale`` + 1 places rounds
+    to 0, half up, so it is written as 0, which keeps the zeros written to at most 39."""
+    digits = f"ltrim({parts}.whole || {parts}.fraction, '0')"
+    power = f"(TRY_CAST({parts}.power AS INTEGER) - length({parts}.fraction))"
+    after = f"(-{power})"  # digits after the point
+    return (f"CASE WHEN {parts}.whole || {parts}.fraction = '' OR {power} IS NULL OR {_SCALE_PAST_INT.format(power=power)} "
+            f"THEN NULL WHEN {digits} = '' THEN CASE WHEN {power} > 37 THEN NULL ELSE '0' END "
+            f"WHEN length({digits}) + {power} > 38 THEN NULL "
+            f"WHEN {power} >= 0 THEN {parts}.sign || {digits} || repeat('0', LEAST({power}, 38)) "
+            f"WHEN {after} - length({digits}) > {scale} THEN '0' "
+            f"WHEN {after} >= length({digits}) THEN {parts}.sign || '0.' "
+            f"|| repeat('0', LEAST({after} - length({digits}), 39)) || {digits} "
+            f"ELSE {parts}.sign || left({digits}, length({digits}) - {after}) || '.' || right({digits}, {after}) END")
+
+
+def spark_decimal_cast(value: str, precision: int, scale: int, mode: str) -> str:
+    """DuckDB SQL casting ``value`` to DECIMAL(precision, scale) as Spark does (WR-158). Text with an
+    exponent is read exactly, as Java's BigDecimal reads it, then rounded half up: DuckDB's own cast gave
+    NULL for '6E-7' as DECIMAL(7,7) and 0.01 for '6e-7' as DECIMAL(10,2), where Spark gives 0.0000006 and
+    0.00. Text that doesn't fit is NULL ("legacy", "try"); with "ansi" (Databricks SQL's CAST) it stops with
+    Spark's NUMERIC_VALUE_OUT_OF_RANGE, and text that isn't a number with CAST_INVALID_INPUT. Any other
+    value is DuckDB's own cast. ``value`` is written several times: callers pass a column, a literal or a
+    lambda's name."""
+    text = f"CAST({value} AS VARCHAR)"
+    duck = f"DECIMAL({precision}, {scale})"
+    plain = (f"(LIST_TRANSFORM([regexp_extract({text}, '{_EXPONENT_NUMBER}', {_EXPONENT_PARTS})], "
+             f"lambda kf_e: CASE WHEN regexp_matches({text}, '{_EXPONENT_NUMBER}') THEN {_plain_digits('kf_e', scale)} "
+             f"ELSE {text} END))[1]")
+    if mode == "ansi":
+        shown = f"left({text}, 200)"
+        # Spark shows the value it read as Java's toPlainString: no '+', no leading zeros, 0 before a point
+        plain_shown = (r"regexp_replace(regexp_replace(regexp_replace(trim(kf_n.p), '^\+', ''), "
+                       r"'^(-?)0+([0-9])', '\1\2'), '^(-?)\.', '\10.')")
+        out_of_range = ("'[NUMERIC_VALUE_OUT_OF_RANGE] ' || left(" + plain_shown + ", 200) || ' cannot be represented "
+                        f"as Decimal({precision}, {scale}). If necessary set \"spark.sql.ansi.enabled\" to \"false\" to "
+                        "bypass this error, and return NULL instead.'")
+        too_long = ("'[NUMERIC_OUT_OF_SUPPORTED_RANGE] The value ' || " + shown + " || ' cannot be interpreted as a "
+                    "numeric since it has more than 38 digits.'")
+        malformed = ("'[CAST_INVALID_INPUT] The value ''' || " + shown + " || ''' of the type \"STRING\" cannot be "
+                     f"cast to \"DECIMAL({precision},{scale})\" because it is malformed. Use try_cast to tolerate "
+                     "malformed input and return NULL instead.'")
+        exponent = f"regexp_matches({text}, '{_EXPONENT_NUMBER}')"
+        power = f"TRY_CAST(regexp_extract({text}, '{_EXPONENT_NUMBER}', 4) AS INTEGER)"
+        fraction = f"length(regexp_extract({text}, '{_EXPONENT_NUMBER}', 3))"
+        whole = rf"ltrim(regexp_extract({text}, '^\s*[+-]?([0-9]*)', 1), '0')"
+        # fromStringANSI: Java's BigDecimal can't read it (a power or scale past an INT too) -> CAST_INVALID_INPUT; more than
+        # 38 whole digits -> NUMERIC_OUT_OF_SUPPORTED_RANGE; read but not fitting the type -> NUMERIC_VALUE_OUT_OF_RANGE
+        read = (f"(LIST_TRANSFORM([{{'p': {plain}, 'n': TRY_CAST({plain} AS {duck})}}], lambda kf_n: CASE "
+                f"WHEN kf_n.n IS NOT NULL THEN kf_n.n "
+                f"WHEN NOT regexp_matches({text}, '{_ANY_NUMBER}') OR ({exponent} AND ({power} IS NULL OR "
+                f"{_SCALE_PAST_INT.format(power=f'({power} - {fraction})')})) "
+                f"THEN ERROR({malformed}) "
+                f"WHEN kf_n.p IS NULL OR (NOT {exponent} AND length({whole}) > 38) THEN ERROR({too_long}) "
+                f"ELSE ERROR({out_of_range}) END))[1]")
+        other = f"CAST({value} AS {duck})"
+    else:
+        read = f"TRY_CAST({plain} AS {duck})"
+        other = f"TRY_CAST({value} AS {duck})"
+    return f"CASE WHEN typeof({value}) = 'VARCHAR' THEN {read} ELSE {other} END"
+
+
+def _decimal_target(to: exp.DataType) -> tuple[int, int] | None:
+    """(precision, scale) of a DECIMAL cast's type, as Spark reads DECIMAL, DECIMAL(p) and DECIMAL(p, s)."""
+    params = [str(p.this.this) if isinstance(p.this, exp.Literal) else "" for p in to.expressions]
+    if len(params) > 2 or not all(p.isdigit() for p in params):
+        return None
+    precision, scale = (int(params[0]) if params else 10), (int(params[1]) if len(params) == 2 else 0)
+    return (precision, scale) if 0 < precision <= 38 and scale <= precision else None
+
+
+def _may_be_text(node: exp.Expr) -> bool:
+    """Not plainly a number: a number literal, or a cast to anything but text, can't be text."""
+    node = node.unnest()
+    if isinstance(node, exp.Literal):
+        return node.is_string
+    if isinstance(node, exp.Neg):
+        return False
+    if isinstance(node, (exp.Cast, exp.TryCast)) and isinstance(node.to, exp.DataType):
+        return node.to.this in _TEXT_CASTS
+    return True
+
+
 _WIDTHS = {"TINYINT": 8, "SMALLINT": 16, "INTEGER": 32, "BIGINT": 64}
 
 
@@ -1688,6 +1784,8 @@ def spark_integer_casts(statement: exp.Expression) -> exp.Expression:
         elif kind in _INT_CASTS and not _whole_number(source):
             write = functools.partial(spark_integer_cast, duck_type=_INT_CASTS[kind][0],
                                       spark_type=_INT_CASTS[kind][1], mode=mode)
+        elif kind == exp.DataType.Type.DECIMAL and (target := _decimal_target(node.to)) and _may_be_text(source):
+            write = functools.partial(spark_decimal_cast, precision=target[0], scale=target[1], mode=mode)
         elif kind in _TIMESTAMP_CASTS and not (isinstance(source, exp.Literal) and source.is_string):
             to = "TIMESTAMPTZ" if _to_timestamp_call(node) else duckdb_sql(node.to)
             write = functools.partial(spark_timestamp_cast, duck_type=to, mode=mode)

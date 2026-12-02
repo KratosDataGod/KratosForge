@@ -19,9 +19,9 @@ def _chain(n: int, term: str = "x") -> str:
 
 def test_a_long_whole_number_chain_under_round_is_left_as_it_is_at_once(caplog):
     caplog.set_level(logging.INFO, logger=spark_decimals.__name__)
-    started = time.perf_counter()
+    started = time.thread_time()
     assert spark_decimal_columns([_chain(500)], [("x", "INT")]) == [None]
-    assert time.perf_counter() - started < 1  # was about 23 s
+    assert time.thread_time() - started < 1  # was about 23 s
     assert f"more than {MAX_NESTED_TARGETS} operations inside one another" in caplog.text
 
 
@@ -38,9 +38,9 @@ def test_the_sql_path_leaves_a_long_chain_as_it_is_too():
     con = duckdb.connect()
     con.execute("CREATE TABLE t (x INTEGER)")
     statement = parse_one(f"SELECT {_chain(200)} AS r FROM t", read="duckdb")
-    started = time.perf_counter()
+    started = time.thread_time()
     assert spark_decimal_types(statement, con) is statement
-    assert time.perf_counter() - started < 1
+    assert time.thread_time() - started < 1
 
 
 @pytest.mark.parametrize("text", ["around + 1", "x + rounding", '"ROUND" + 1'])

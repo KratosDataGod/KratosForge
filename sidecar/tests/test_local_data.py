@@ -224,6 +224,7 @@ def test_timeout_stops_a_query(local):
     started = time.monotonic()
     with pytest.raises(TimeoutError, match="longer than 0.5 seconds"):
         e.execute(SLOW, timeout=0.5)
+    # wall clock: waits on a DuckDB query time limit
     assert time.monotonic() - started < 10
     assert e.execute("SELECT 1")["rows"] == [[1]]  # the engine still works
 

@@ -22,12 +22,12 @@ the known differences in more detail.
 
 | Status | Functions |
 | --- | ---: |
-| Runs | 412 |
+| Runs | 414 |
 | Differs | 4 |
 | Refused | 90 |
 | Fails | 0 |
 | Not checked | 1 |
-| **All** | **507** |
+| **All** | **509** |
 
 ## String and binary
 
@@ -366,10 +366,10 @@ the known differences in more detail.
 | `COVAR_POP` | Runs | 1 value check |
 | `COVAR_SAMP` | Runs | 1 value check |
 | `LISTAGG` | Runs | 1 value check |
-| `MAX` | Runs | 1 value check |
+| `MAX` | Runs | 2 value checks |
 | `MAX_BY` | Runs | 2 value checks |
 | `MEDIAN` | Runs | 1 value check |
-| `MIN` | Runs | 1 value check |
+| `MIN` | Runs | 2 value checks |
 | `MIN_BY` | Runs | 2 value checks |
 | `MODE` | Runs | 2 value checks |
 | `PERCENTILE_CONT` | Runs | 2 value checks |
@@ -469,9 +469,9 @@ the known differences in more detail.
 | `COALESCE` | Runs | 1 value check |
 | `DECODE` | Runs | 2 value checks |
 | `EQUAL_NULL` | Runs | 1 value check |
-| `GREATEST` | Runs | 2 value checks |
+| `GREATEST` | Runs | 3 value checks |
 | `GREATEST_IGNORE_NULLS` | Runs | 2 value checks |
-| `LEAST` | Runs | 1 value check |
+| `LEAST` | Runs | 2 value checks |
 | `LEAST_IGNORE_NULLS` | Runs | 2 value checks |
 | `IFF` | Runs | 1 value check |
 | `IFNULL` | Runs | 1 value check |
@@ -540,7 +540,9 @@ the known differences in more detail.
 | `%` | Runs |  | 1 value check |
 | `::` | Runs |  | 1 value check |
 | `CASE` | Runs |  | 2 value checks |
-| `BETWEEN` | Runs |  | 2 value checks |
+| `BETWEEN` | Runs |  | 3 value checks |
+| `=` | Runs |  | 1 value check |
+| `<` | Runs |  | 1 value check |
 | `LIKE` | Runs |  | 3 value checks |
 | `ILIKE` | Runs |  | 2 value checks |
 | `LIKE ANY` | Runs |  | 1 value check |

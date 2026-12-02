@@ -49,3 +49,27 @@ def test_grouping_a_variant_stops_by_name(code, what):
 ])
 def test_a_typed_value_or_anything_else_groups_as_before(code, want):
     assert rows(code) == want
+
+
+S = "(SELECT x AS s, n FROM VALUES ('{\"a\":\"p\"}', 1), ('{\"a\":\"p\"}', 2), ('{\"a\":\"q\"}', 3) AS t(x, n))"
+
+
+@pytest.mark.parametrize(("code", "count"), [
+    (f"SELECT DISTINCT s:a FROM {S}", 2),
+    (f"SELECT s:a FROM {S} UNION SELECT s:a FROM {S}", 2),
+    (f"SELECT s:a, count(*) FROM {S} GROUP BY s:a", 2),
+    (f"SELECT n FROM {S} ORDER BY s:a DESC", 3),
+    (f"SELECT max(s:a) FROM {S}", 1),
+])
+def test_a_path_on_a_string_column_isnt_a_variant_and_runs(code, count):
+    """In Databricks, s:a on a STRING column is a STRING, which groups and orders as text: only a path on a VARIANT
+    stops."""
+    assert len(rows(code)) == count
+
+
+def test_an_unnamed_distinct_path_keeps_its_name():
+    from fabric_desktop import sql
+    from fabric_desktop.engines.local_sql import _databricks
+    con = databricks_coverage.connect()
+    before = con.sql(sql.duckdb_sql(_databricks(f"SELECT s:a FROM {S}")[-1])).columns
+    assert con.sql(sql.duckdb_sql(_databricks(f"SELECT DISTINCT s:a FROM {S}")[-1])).columns == before

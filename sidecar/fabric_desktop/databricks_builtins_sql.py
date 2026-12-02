@@ -709,12 +709,22 @@ _VARIANT_GROUP = ("{what} can't group a VARIANT value on this PC, as it can't in
                   "variant_get(v, '$.a', 'int').")
 
 
+def _is_variant_test(value: exp.Expression, aggregate: bool = False) -> exp.Expression:
+    """typeof(...) = 'JSON' for ``value``, read off the value a : path or [...] starts from: v:a is a VARIANT only when
+    v is (on a STRING column, Databricks' v:a is a STRING, which orders and groups as text). ``aggregate``: the
+    value under any_value, for a HAVING."""
+    root = value
+    while isinstance(root, (exp.JSONExtract, exp.JSONExtractScalar, exp.Bracket, exp.Dot, exp.Paren)):
+        root = root.this
+    checked: exp.Expression = exp.AnyValue(this=root.copy()) if aggregate else exp.Paren(this=root.copy())
+    return exp.EQ(this=exp.Anonymous(this="typeof", expressions=[checked]), expression=exp.Literal.string("JSON"))
+
+
 def _no_variant(value: exp.Expression, what: str, template: str = _VARIANT_ORDER) -> exp.Expression:
     """``value`` as it is, but a stop by name on the first row when it is a VARIANT (DuckDB JSON): typeof is known
     when the query is planned, so any other value is passed through unchanged."""
     message = exp.Literal.string(template.format(what=what))
-    return exp.Case(ifs=[exp.If(this=exp.EQ(this=exp.Anonymous(this="typeof", expressions=[exp.Paren(this=value.copy())]),
-                                            expression=exp.Literal.string("JSON")),
+    return exp.Case(ifs=[exp.If(this=_is_variant_test(value),
                                 true=exp.Anonymous(this="error", expressions=[message]))],
                     default=value.copy())
 
@@ -796,9 +806,7 @@ def _refuse_variant_grouping(statement: exp.Expression) -> None:
             value = output.this if isinstance(output, exp.Alias) else key
             # a stop in HAVING, on any_value of the grouped value: a stop in the key itself would no longer match the
             # select list, and DuckDB doesn't match typeof(v -> '$.a') in HAVING to the key v -> '$.a'
-            checks.append(exp.Case(ifs=[exp.If(this=exp.EQ(this=exp.Anonymous(this="typeof", expressions=[
-                                                                exp.AnyValue(this=value.copy())]),
-                                                            expression=exp.Literal.string("JSON")),
+            checks.append(exp.Case(ifs=[exp.If(this=_is_variant_test(value, aggregate=True),
                                                true=exp.Anonymous(this="error", expressions=[
                                                    exp.Literal.string(_VARIANT_GROUP.format(what="GROUP BY"))]))],
                                    default=exp.true()))
@@ -828,8 +836,15 @@ def _guard_outputs(select: exp.Select, what: str) -> None:
             continue
         if isinstance(item, exp.Alias):
             value.replace(_no_variant(value, what, _VARIANT_GROUP))
-        else:
+        elif isinstance(item, exp.Column):
             item.replace(exp.alias_(_no_variant(item, what, _VARIANT_GROUP), item.alias_or_name, quoted=True))
+        else:
+            # an unnamed v:a keeps the name it would have: the stop goes in WHERE, on the same row-level value
+            check = exp.Case(ifs=[exp.If(this=_is_variant_test(item),
+                                         true=exp.Anonymous(this="error", expressions=[
+                                             exp.Literal.string(_VARIANT_GROUP.format(what=what))]))],
+                             default=exp.true())
+            select.where(check, copy=False)
 
 
 def _output_named(select: exp.Select, key: exp.Expression) -> exp.Expression | None:

@@ -125,7 +125,7 @@ test("opening a cell's evidence is announced, since it opens many Tab stops belo
   await cellAt("Notebooks and Spark", "Verified runtime equivalence").focus();
   await page().keyboard.press("Enter");
   await page().waitForFunction(() => document.getElementById("announce").textContent !== "");
-  assert.strictEqual(await said(), "The evidence for Notebooks and Spark · Verified runtime equivalence is open below the matrix.");
+  assert.strictEqual(await said(), "The evidence for Notebooks and Spark, Verified runtime equivalence, is open below the matrix.");
   assert.strictEqual(await page().evaluate(() => document.getElementById("announce").getAttribute("aria-live")), "polite");
   await page().evaluate(() => { document.getElementById("announce").textContent = ""; });
   await page().keyboard.press("Enter");

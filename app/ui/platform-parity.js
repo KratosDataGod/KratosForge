@@ -71,7 +71,7 @@ function parityLevels(m, plat, box) {
             parityView.sel = on ? null : [a.id, lv];
             paritySync(box);
             // The evidence opens below the matrix, many Tab stops away, so a screen reader hears where it went.
-            if (!on) announce(`The evidence for ${a.label} · ${label} is open below the matrix.`);
+            if (!on) announce(`The evidence for ${a.label}, ${label}, is open below the matrix.`);
           } }));
       })))))),
   h("div", { class: "parity-legend" }, PARITY_LEGEND.map(([s, text]) => h("span", {}, parityCell(s), " ", text)))];

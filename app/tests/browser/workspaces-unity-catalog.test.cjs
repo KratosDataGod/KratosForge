@@ -180,6 +180,25 @@ test("by keyboard: Enter on a tree node keeps the focus on that node as the tree
   assert.strictEqual(await focused(), "g:main/sales/views");
 });
 
+test("keepFocus: a redraw keeps the Workspace select focused, and never guesses between two controls with the same label", { skip }, async () => {
+  await openCatalog();
+  await page().locator('select[aria-label="Workspace"]').focus();
+  await page().evaluate(() => ucDraw(document.querySelector(".uc-catalog")));
+  assert.strictEqual(await page().evaluate(() => document.activeElement.getAttribute("aria-label")), "Workspace");
+  const out = await page().evaluate(() => {
+    const root = document.createElement("div");
+    document.body.append(root);
+    const draw = () => root.replaceChildren(h("button", {}, "Remove"), h("button", {}, "Remove"));
+    draw();
+    root.querySelector("button").focus();
+    keepFocus(root, draw);
+    const kept = root.contains(document.activeElement);
+    root.remove();
+    return kept;
+  });
+  assert.strictEqual(out, false);
+});
+
 test("Not set up: with no Databricks connection, it says where to add one", { skip }, async () => {
   world = { noConns: true };
   try {

@@ -450,6 +450,7 @@ def test_a_check_that_hangs_shows_as_not_finished_and_doesnt_hold_up_the_list(sv
         tables = {t["entity"]: t for t in svc.meta_data_health_list()["tables"]}
     finally:
         release.set()
+    # wall clock: waits on a blocked check thread
     assert time.monotonic() - start < 20  # well under the 30 s hang, with room for a slow CI runner
     hung = tables["gold.dim_customer"]
     assert hung["state"] == "error" and "didn't finish within 0.5 s" in hung["why"] and "alerts" not in hung

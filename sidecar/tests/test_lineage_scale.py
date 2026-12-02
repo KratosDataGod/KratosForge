@@ -151,6 +151,7 @@ def test_ten_thousand_nodes_export_in_time_and_every_event_validates(tmp_path, s
     up = lineage.upstream(project, last, "d5")
     down = lineage.downstream(project, "bronze.b0", "c0")
     impact = change_impact.column_impact(project, "bronze.b0", "c0", "drop")
+    # wall clock: Polars parses natively
     assert time.perf_counter() - t0 < 10
     assert up[-1]["inputs"][0]["origin"] == "files" and len({(s["entity"], s["column"]) for s in up}) == len(up)
     assert ("silver.s0", "d5") in {(d["entity"], d["column"]) for d in down}

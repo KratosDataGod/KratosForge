@@ -43,6 +43,7 @@ def _serve(requests: list[dict], engine: Engine) -> list[dict]:
     stdout = io.StringIO()
     started = time.monotonic()
     server.serve(engine, stdin=stdin, stdout=stdout)
+    # wall clock: waits on the server's lane threads
     assert time.monotonic() - started < 10
     return [json.loads(line) for line in stdout.getvalue().splitlines()]
 
@@ -289,6 +290,7 @@ def test_stop_reaches_a_cell_while_an_expression_it_evaluates_hangs(kind):
         pipe.send(4, "interrupt_cell")
         assert "result" in pipe.reply(3, 2), pipe.replies[3]
         assert pipe.reply(4, 2)["result"]["interrupted"] is True
+        # wall clock: waits on the server process
         assert time.monotonic() - sent < 2
         deadline = time.monotonic() + 15
         while (snap := kernel.poll(-1, 0.3))["status"] == "running":

@@ -82,3 +82,17 @@ def test_many_unnamed_paths_on_one_variant_are_one_check():
         rows(f"SELECT DISTINCT {outputs} FROM {V}")
     strings = ", ".join(f"s:k{i}" for i in range(300))
     assert len(rows(f"SELECT DISTINCT {strings} FROM {S}")) == 1
+
+
+def test_many_unnamed_paths_on_different_roots_stay_flat():
+    """300 unnamed paths on 300 different columns are one flat CASE in WHERE, not 300 nested ANDs."""
+    columns = ", ".join(f"x AS c{i}" for i in range(300))
+    table = f"(SELECT {columns} FROM VALUES ('{{\"a\":\"p\"}}'), ('{{\"a\":\"p\"}}') AS t(x))"
+    outputs = ", ".join(f"c{i}:a" for i in range(300))
+    assert len(rows(f"SELECT DISTINCT {outputs} FROM {table}")) == 1
+
+
+@pytest.mark.parametrize("root", ["max(s)", "max(s) OVER ()"])
+def test_a_path_on_an_aggregate_or_window_runs(root):
+    """max(s):a has no row-level value for WHERE: DISTINCT of it runs as it does without the VARIANT stops."""
+    assert rows(f"SELECT DISTINCT {root}:a FROM {S}") == rows(f"SELECT {root}:a FROM {S} LIMIT 1")

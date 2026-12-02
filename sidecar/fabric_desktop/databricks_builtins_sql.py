@@ -830,7 +830,7 @@ def _refuse_variant_grouping(statement: exp.Expression) -> None:
 
 def _guard_outputs(select: exp.Select, what: str) -> None:
     """Each output of ``select`` that can be a VARIANT, with the stop of ``_no_variant`` and its own name kept."""
-    tested: set[str] = set()  # WHERE tests each value a path starts from once: 300 paths on v are one test
+    tested: dict[str, exp.Expression] = {}  # WHERE tests each value a path starts from once: 300 paths on v are one test
     for item in list(select.expressions):
         value = item.this if isinstance(item, exp.Alias) else item
         if isinstance(value, exp.Star) or not _maybe_variant(value):
@@ -840,16 +840,16 @@ def _guard_outputs(select: exp.Select, what: str) -> None:
         elif isinstance(item, exp.Column):
             item.replace(exp.alias_(_no_variant(item, what, _VARIANT_GROUP), item.alias_or_name, quoted=True))
         else:
-            # an unnamed v:a keeps the name it would have: the stop goes in WHERE, on the same row-level value
+            # an unnamed v:a keeps the name it would have: the stop goes in WHERE, on the same row-level value.
+            # A path on an aggregate or a window (max(s):a) has no row-level value, and WHERE can't hold one
             test = _is_variant_test(item)
-            if test.sql() in tested:
-                continue
-            tested.add(test.sql())
-            check = exp.Case(ifs=[exp.If(this=test,
-                                         true=exp.Anonymous(this="error", expressions=[
-                                             exp.Literal.string(_VARIANT_GROUP.format(what=what))]))],
-                             default=exp.true())
-            select.where(check, copy=False)
+            if not test.find(exp.AggFunc, exp.Window):
+                tested.setdefault(test.sql(), test)
+    if tested:
+        # one flat CASE for every test: a chain of ANDs nests as deep as there are roots
+        stop = exp.Anonymous(this="error", expressions=[exp.Literal.string(_VARIANT_GROUP.format(what=what))])
+        check = exp.Case(ifs=[exp.If(this=test, true=stop.copy()) for test in tested.values()], default=exp.true())
+        select.where(check, copy=False)
 
 
 def _output_named(select: exp.Select, key: exp.Expression) -> exp.Expression | None:

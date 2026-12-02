@@ -709,6 +709,11 @@ _VARIANT_GROUP = ("{what} can't group a VARIANT value on this PC, as it can't in
                   "variant_get(v, '$.a', 'int').")
 
 
+_VARIANT_COMPARE = ("{what} can't compare a VARIANT value on this PC, as it can't in Databricks, which doesn't "
+                    "compare, group or order VARIANT values. Cast the value to a type first, as v:a::int or "
+                    "variant_get(v, '$.a', 'int').")
+
+
 def _no_variant(value: exp.Expression, what: str, template: str = _VARIANT_ORDER) -> exp.Expression:
     """``value`` as it is, but a stop by name on the first row when it is a VARIANT (DuckDB JSON): typeof is known
     when the query is planned, so any other value is passed through unchanged."""
@@ -786,10 +791,10 @@ def _refuse_variant_grouping(statement: exp.Expression) -> None:
         if not isinstance(select, exp.Select):
             continue
         checks = []
-        for key in group.expressions:
+        for key in _group_keys(group):
             if key.is_int and 0 < int(key.name) <= len(select.expressions):  # GROUP BY 1: the first output
-                output: exp.Expression | None = select.expressions[int(key.name) - 1]
-                key = output.this if isinstance(output, exp.Alias) else output
+                picked = select.expressions[int(key.name) - 1]
+                key = picked.this if isinstance(picked, exp.Alias) else picked
             if not _maybe_variant(key):
                 continue
             output = _output_named(select, key)
@@ -806,6 +811,12 @@ def _refuse_variant_grouping(statement: exp.Expression) -> None:
             having = select.args.get("having")
             condition = exp.and_(*checks, *([having.this] if having else []))
             select.set("having", exp.Having(this=condition))
+    for distinct in list(statement.find_all(exp.Distinct)):  # count(DISTINCT v) and other DISTINCT aggregates
+        if isinstance(distinct.parent, exp.AggFunc):
+            what = f"{distinct.parent.sql_name().lower()}(DISTINCT)"
+            for part in list(distinct.expressions):
+                if _maybe_variant(part):
+                    part.replace(_no_variant(part, what, _VARIANT_GROUP))
     for select in list(statement.find_all(exp.Select)):
         if select.args.get("distinct") and not select.args["distinct"].args.get("on"):
             _guard_outputs(select, "SELECT DISTINCT")
@@ -818,6 +829,40 @@ def _refuse_variant_grouping(statement: exp.Expression) -> None:
                 side = side.this
             if isinstance(side, exp.Select):
                 _guard_outputs(side, what)
+
+
+def _group_keys(group: exp.Group) -> list[exp.Expression]:
+    """Every key ``group`` groups by: its own, and those in ROLLUP, CUBE and GROUPING SETS, out of their brackets."""
+    keys: list[exp.Expression] = []
+    pending = list(group.expressions) + [part for name in ("rollup", "cube", "grouping_sets")
+                                         for part in (group.args.get(name) or [])]
+    while pending:
+        key = pending.pop(0)
+        if isinstance(key, (exp.Rollup, exp.Cube, exp.GroupingSets, exp.Tuple)):
+            pending[:0] = key.expressions
+        elif isinstance(key, exp.Paren):
+            pending.insert(0, key.this)
+        else:
+            keys.append(key)
+    return keys
+
+
+def _refuse_variant_equality(statement: exp.Expression) -> None:
+    """WR-338: =, <>, <=> and IN of a VARIANT stop by name, as in Databricks, where DuckDB compared JSON as its text
+    (parse_json('10') = parse_json('10.0') was false). UPDATE's and SET's = assigns, and is left as it is."""
+    names = {exp.EQ: "=", exp.NEQ: "<>", exp.NullSafeEQ: "<=>"}
+    for kind, what in names.items():
+        for compare in list(statement.find_all(kind)):
+            if isinstance(compare.parent, (exp.Update, exp.SetItem)):
+                continue
+            for side in ("this", "expression"):
+                part = compare.args.get(side)
+                if part is not None and _maybe_variant(part):
+                    part.replace(_no_variant(part, what, _VARIANT_COMPARE))
+    for in_ in list(statement.find_all(exp.In)):
+        for part in [in_.this, *in_.expressions]:
+            if part is not None and _maybe_variant(part):
+                part.replace(_no_variant(part, "IN", _VARIANT_COMPARE))
 
 
 def _guard_outputs(select: exp.Select, what: str) -> None:
@@ -846,6 +891,7 @@ def rewrite(statement: exp.Expression) -> exp.Expression:
     _refuse_session_functions(statement)
     _refuse_variant_ordering(statement)
     _refuse_variant_grouping(statement)
+    _refuse_variant_equality(statement)
     # current_timezone() is the session's zone (DuckDB's TimeZone setting, UTC unless the cell sets another);
     # DuckDB has no function of that name
     for zone in list(statement.find_all(exp.CurrentTimezone)):

@@ -35,6 +35,28 @@ def _named_for_one_module_but_shared_os(target: ast.expr) -> bool:
     return False
 
 
+def _patched(node: ast.AST) -> tuple[ast.expr, list[ast.expr]] | None:
+    """(what is patched, the name and value after it) for ``monkeypatch.setattr(target, name, value)``
+    (by position or keyword), ``mock.patch("pkg.mod.attr")`` and ``mock.patch.object(target, name)``;
+    None for any other node."""
+    if not isinstance(node, ast.Call):
+        return None
+    func, kw = node.func, {k.arg: k.value for k in node.keywords if k.arg}
+    if isinstance(func, ast.Attribute) and func.attr == "setattr" or isinstance(func, ast.Attribute) and \
+            func.attr == "object" and _is_patch(func.value):
+        first = node.args[0] if node.args else kw.get("target")
+        rest = list(node.args[1:]) or [v for k, v in kw.items() if k in ("name", "attribute")]
+        return (first, rest) if first is not None else None
+    if _is_patch(func):
+        first = node.args[0] if node.args else kw.get("target")
+        return (first, []) if first is not None else None
+    return None
+
+
+def _is_patch(func: ast.expr) -> bool:
+    return isinstance(func, ast.Name) and func.id == "patch" or isinstance(func, ast.Attribute) and func.attr == "patch"
+
+
 def _shared_clock_patches(path: Path) -> list[tuple[int, str]]:
     """(line, the function it is in) for each fake clock or sleep set on the shared time module, and each
     fake set on the shared os through a module's name."""
@@ -46,10 +68,10 @@ def _shared_clock_patches(path: Path) -> list[tuple[int, str]]:
                 where[id(node)] = fn.name
     found = []
     for node in ast.walk(tree):
-        if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "setattr"
-                and node.args):
+        patched = _patched(node)
+        if patched is None:
             continue
-        target, rest = node.args[0], node.args[1:]
+        target, rest = patched
         on_time = (isinstance(target, ast.Name) and target.id == "time") or (
             isinstance(target, ast.Attribute) and target.attr == "time")
         named = isinstance(target, ast.Constant) and isinstance(target.value, str) and \
@@ -85,8 +107,15 @@ def test_the_check_sees_each_way_of_writing_it(tmp_path):
         "    monkeypatch.setattr(os, 'replace', None)\n"
         "    monkeypatch.setattr(os.path, 'exists', None)\n"
         "    monkeypatch.setattr('os.replace', None)\n"
-        "    monkeypatch.setattr(own_module(monkeypatch, mod, 'os.path'), 'exists', None)\n", encoding="utf-8")
-    assert _shared_clock_patches(sample) == [(n, "test_a") for n in (2, 3, 4, 5, 8, 9, 10)]
+        "    monkeypatch.setattr(own_module(monkeypatch, mod, 'os.path'), 'exists', None)\n"
+        "    monkeypatch.setattr(target=mod.os, name='replace', value=None)\n"
+        "    mock.patch('pkg.mod.time.monotonic')\n"
+        "    patch.object(mod.os, 'replace')\n"
+        "    mock.patch.object(mod.time, 'sleep')\n"
+        "    mock.patch('pkg.mod.os.path.exists')\n"
+        "    mock.patch('os.replace')\n"
+        "    mock.patch.object(os, 'replace')\n", encoding="utf-8")
+    assert _shared_clock_patches(sample) == [(n, "test_a") for n in (2, 3, 4, 5, 8, 9, 10, 15, 16, 17, 18, 19)]
 
 
 def test_a_clock_set_through_own_time_is_that_modules_alone(monkeypatch):

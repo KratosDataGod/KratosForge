@@ -10,6 +10,7 @@ import pytest
 
 from fabric_desktop import notebook_resources as nr
 from fabric_desktop.notebook_resources import Resources
+from tests.module_time import own_module
 
 
 def test_a_name_longer_than_the_limit_is_refused():
@@ -26,7 +27,7 @@ def test_paths_on_another_drive_are_never_within(monkeypatch):
     def other_drive(paths):
         raise ValueError("Paths don't have the same drive")
 
-    monkeypatch.setattr(nr.os.path, "commonpath", other_drive)
+    monkeypatch.setattr(own_module(monkeypatch, nr, "os.path"), "commonpath", other_drive)
     assert nr._within("D:/x", "C:/notebooks") is False
 
 
@@ -85,7 +86,7 @@ def test_a_rename_that_fails_frees_the_reserved_name(tmp_path, monkeypatch):
 def test_a_case_only_rename_that_fails_removes_nothing(tmp_path, monkeypatch):
     res = Resources(tmp_path / "Sales.resources")
     res.add("regions.csv", b"x")
-    monkeypatch.setattr(nr.os.path, "normcase", str.lower)  # as Windows compares names
+    monkeypatch.setattr(own_module(monkeypatch, nr, "os.path"), "normcase", str.lower)  # as Windows compares names
 
     def locked(src, dest):
         raise PermissionError("in use by another program")

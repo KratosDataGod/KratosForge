@@ -20,7 +20,7 @@ from fabric_desktop.integrations.registry import Capability, Registry, schema
 from fabric_desktop.integrations.store import IntegrationStore
 
 from test_integrations_http import IN_PROCESS, this_account
-from tests.module_time import own_time
+from tests.module_time import own_module, own_time
 
 PORT = 47615
 
@@ -376,7 +376,7 @@ def test_on_windows_the_parent_is_alive_only_while_it_is_still_active(handle, co
     k = Kernel32(handle, code)
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(ctypes, "windll", type("W", (), {"kernel32": k})(), raising=False)
-        mp.setattr(http_server.os, "name", "nt")
+        mp.setattr(own_module(mp, http_server, "os"), "name", "nt")
         result = http_server._parent_alive(4242)
     assert result is alive
     assert k.closed == ([7] if handle else [])

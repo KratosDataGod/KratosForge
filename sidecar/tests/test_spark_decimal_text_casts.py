@@ -144,3 +144,32 @@ def test_a_long_run_of_blanks_in_a_cast_type_is_read_in_linear_time():
         assert _decimal_cast_target(text) is None
     assert time.perf_counter() - start < 0.5
     assert _decimal_cast_target("  DECIMAL ( 7 , 2 )  ") == (7, 2) and _decimal_cast_target("numeric") == (10, 0)
+
+
+def test_zero_and_scale_edges_as_java_reads_them(spark):
+    # 0e39: precision 1 minus scale -39 is 40 whole digits, past fromString's 38; 1e-2147483648: Java's
+    # BigDecimal stops with "Scale out of range" (its scale is an int), so Spark gives NULL
+    texts = ["0e39", "0.0e38", "0e0", "-0E-5", "1e-2147483648", "1.5e-2147483647", "1e-2147483647", "1e2147483647",
+             "0e2147483648"]
+    rows = ", ".join(f"({i}, '{t}')" for i, t in enumerate(texts))
+    out = spark.sql(f"SELECT CAST(s AS DECIMAL(5,0)) FROM VALUES {rows} AS t(i, s) ORDER BY i").collect()
+    assert [r[0] for r in out] == [None, Decimal("0"), Decimal("0"), Decimal("0"), None, None, Decimal("0"), None, None]
+    row = spark.sql("SELECT CAST('1e-20' AS DECIMAL(38,30)), CAST('-1.5e-29' AS DECIMAL(38,30)), "
+                    "CAST('5e-31' AS DECIMAL(38,30)), CAST('4.9e-31' AS DECIMAL(38,30))").collect()[0]
+    assert tuple(row) == (Decimal("1E-20").quantize(Decimal("1E-30")), Decimal("-15E-30"), Decimal("1E-30"),
+                          Decimal("0E-30"))
+
+
+def test_a_column_that_isnt_text_keeps_duckdbs_cast(spark):
+    row = spark.sql("SELECT CAST(b AS DECIMAL(3,1)), CAST(n AS DECIMAL(3,1)) FROM VALUES (true, 7) AS t(b, n)").collect()[0]
+    assert tuple(row) == (Decimal("1.0"), Decimal("7.0"))
+
+
+def test_databricks_sql_stops_on_zero_and_scale_edges():
+    with pytest.raises(duckdb.Error, match=r"\[NUMERIC_OUT_OF_SUPPORTED_RANGE\] The value 0e39 cannot"):
+        _databricks_rows("SELECT CAST('0e39' AS DECIMAL(3,1))")
+    for text in ("1e-2147483648", "1.5e-2147483647"):
+        with pytest.raises(duckdb.Error, match=rf"\[CAST_INVALID_INPUT\] The value '{text}' of the type"):
+            _databricks_rows(f"SELECT CAST('{text}' AS DECIMAL(3,1))")
+    assert _databricks_rows("SELECT CAST('0e0' AS DECIMAL(3,1)), CAST('1e-2147483647' AS DECIMAL(3,1)), "
+                            "CAST('0.0e38' AS DECIMAL(3,1))") == [(Decimal("0.0"), Decimal("0.0"), Decimal("0.0"))]

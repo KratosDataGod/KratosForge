@@ -1386,18 +1386,21 @@ _EXPONENT_NUMBER = r"^\s*([+-]?)([0-9]*)\.?([0-9]*)[eE]([+-]?[0-9]+)\s*$"
 _EXPONENT_PARTS = "['sign', 'whole', 'fraction', 'power']"
 # Any number Java's BigDecimal reads: digits with a point anywhere (5., .5), then an optional exponent.
 _ANY_NUMBER = r"^\s*[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?\s*$"
+# Java's BigDecimal keeps its scale (minus the power of ten) in an int; past it, the text can't be read
+_SCALE_PAST_INT = "NOT ({power} BETWEEN -2147483647 AND 2147483648)"
 
 
 def _plain_digits(parts: str, scale: int) -> str:
     """DuckDB SQL for the number ``parts`` (a struct from _EXPONENT_PARTS) as plain digits, which DuckDB's
-    cast reads exactly. NULL with no digits, a power past an INT, or more than 38 whole digits (Spark's
-    fromString gives NULL past 38). A value whose first digit comes after ``scale`` + 1 places rounds to 0,
-    half up, so it is written as 0, which keeps the zeros written to at most 39."""
+    cast reads exactly. NULL with no digits, a power past an INT or a scale past one (Java's BigDecimal stops:
+    '1e-2147483648'), or more than 38 whole digits (Spark's fromString gives NULL past 38, counting a zero's
+    as precision minus scale: '0e39' has 40). A value whose first digit comes after ``scale`` + 1 places rounds
+    to 0, half up, so it is written as 0, which keeps the zeros written to at most 39."""
     digits = f"ltrim({parts}.whole || {parts}.fraction, '0')"
     power = f"(TRY_CAST({parts}.power AS INTEGER) - length({parts}.fraction))"
     after = f"(-{power})"  # digits after the point
-    return (f"CASE WHEN {parts}.whole || {parts}.fraction = '' OR {power} IS NULL THEN NULL "
-            f"WHEN {digits} = '' THEN '0' "
+    return (f"CASE WHEN {parts}.whole || {parts}.fraction = '' OR {power} IS NULL OR {_SCALE_PAST_INT.format(power=power)} "
+            f"THEN NULL WHEN {digits} = '' THEN CASE WHEN {power} > 37 THEN NULL ELSE '0' END "
             f"WHEN length({digits}) + {power} > 38 THEN NULL "
             f"WHEN {power} >= 0 THEN {parts}.sign || {digits} || repeat('0', LEAST({power}, 38)) "
             f"WHEN {after} - length({digits}) > {scale} THEN '0' "
@@ -1434,12 +1437,14 @@ def spark_decimal_cast(value: str, precision: int, scale: int, mode: str) -> str
                      "malformed input and return NULL instead.'")
         exponent = f"regexp_matches({text}, '{_EXPONENT_NUMBER}')"
         power = f"TRY_CAST(regexp_extract({text}, '{_EXPONENT_NUMBER}', 4) AS INTEGER)"
+        fraction = f"length(regexp_extract({text}, '{_EXPONENT_NUMBER}', 3))"
         whole = rf"ltrim(regexp_extract({text}, '^\s*[+-]?([0-9]*)', 1), '0')"
-        # fromStringANSI: Java's BigDecimal can't read it (a power past an INT too) -> CAST_INVALID_INPUT; more than
+        # fromStringANSI: Java's BigDecimal can't read it (a power or scale past an INT too) -> CAST_INVALID_INPUT; more than
         # 38 whole digits -> NUMERIC_OUT_OF_SUPPORTED_RANGE; read but not fitting the type -> NUMERIC_VALUE_OUT_OF_RANGE
         read = (f"(LIST_TRANSFORM([{{'p': {plain}, 'n': TRY_CAST({plain} AS {duck})}}], lambda kf_n: CASE "
                 f"WHEN kf_n.n IS NOT NULL THEN kf_n.n "
-                f"WHEN NOT regexp_matches({text}, '{_ANY_NUMBER}') OR ({exponent} AND {power} IS NULL) "
+                f"WHEN NOT regexp_matches({text}, '{_ANY_NUMBER}') OR ({exponent} AND ({power} IS NULL OR "
+                f"{_SCALE_PAST_INT.format(power=f'({power} - {fraction})')})) "
                 f"THEN ERROR({malformed}) "
                 f"WHEN kf_n.p IS NULL OR (NOT {exponent} AND length({whole}) > 38) THEN ERROR({too_long}) "
                 f"ELSE ERROR({out_of_range}) END))[1]")

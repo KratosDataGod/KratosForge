@@ -6,6 +6,9 @@ arguments (an engine that isn't running, a bind that fails or tries to set an in
 from __future__ import annotations
 
 import dataclasses
+import errno
+import re
+import sqlite3
 
 import pytest
 
@@ -146,6 +149,41 @@ def test_an_approved_call_whose_start_line_cant_be_written_doesnt_run():
         reg.invoke(None, "ext_hello", {"who": "x"}, ctx())
     assert ran == []
 
+
+
+@pytest.mark.parametrize("cause, says", [
+    (lambda tmp: OSError(errno.ENOSPC, "No space left on device", str(tmp / "audit.sqlite")),
+     r"didn't run\. The disk is full \((.+ )?[\d.]+ (bytes|KB|MB|GB) free\)\. Free some space, then try again\.$"),
+    (lambda tmp: OSError("disk is full"), r"didn't run\. The disk is full\. Free some space, then try again\.$"),
+    (lambda tmp: sqlite3.OperationalError("database is locked"),
+     (r"didn't run: its audit file stayed busy with another change for too long\. Try again in a moment\. "
+      r"If it keeps happening, a scheduled run or the agent")),
+    (lambda tmp: PermissionError(13, "Access is denied"),
+     r"didn't run\. Check that KratosForge can write to its data folder, then try again\.$"),
+], ids=["disk-full-with-file", "disk-full", "audit-file-busy", "anything-else"])
+def test_a_call_that_cant_record_its_start_says_why_by_the_real_cause(tmp_path, cause, says):
+    """A full disk, the audit file held past its wait, or anything else: the message names the one it was
+    (it used to send everyone to free disk space)."""
+    reg, ran = Registry(), []
+
+    class Approver:
+        def check(self, capability, arguments, ctx, bind=None, workspaces=None):
+            ctx.decision = "approved"
+
+        def availability(self, capability, ctx):
+            return "available", ""
+
+    def refused(*a, stage="", **kw):
+        if stage == "started":
+            raise cause(tmp_path)
+
+    reg.authorizer = Approver()
+    reg.audit = refused
+    reg.register(cap(handler=lambda svc, ctx, who: ran.append(who) or {"text": "x"}))
+    with pytest.raises(IntegrationError) as err:
+        reg.invoke(None, "ext_hello", {"who": "x"}, ctx())
+    assert err.value.code == "internal" and ran == []
+    assert re.search(r"^KratosForge couldn't record the call, so it " + says, err.value.message), err.value.message
 
 class Binder:
     """An authorizer that binds, as the approving one does."""

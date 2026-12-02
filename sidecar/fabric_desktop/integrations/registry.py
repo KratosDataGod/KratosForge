@@ -32,6 +32,7 @@ from typing import Any, Callable, Iterable, Protocol
 
 from urllib.parse import quote, unquote
 
+from .. import disk_full, sqlitefile
 from ..redact import describe
 from . import scope
 from .core import CallContext, IntegrationError, error_from, redact_result, redact_secrets, redacted, run_call, validate
@@ -190,6 +191,26 @@ def _execution_of(cap: Any, result: Any, arguments: Any) -> str:
             return value
     return ""
 
+
+
+def _not_recorded(exc: BaseException) -> str:
+    """Why a call that couldn't write its "started" audit line didn't run, by the real cause: a full
+    disk, the audit file held past the wait for it, or anything else."""
+    first = "KratosForge couldn't record the call, so it didn't run."
+    if disk_full.is_disk_full(exc):
+        e: BaseException | None = exc
+        name = None
+        for _ in range(20):  # the file the disk refused, for its drive's free space
+            if e is None or name is not None:
+                break
+            name, e = getattr(e, "filename", None), e.__cause__ or e.__context__
+        where = disk_full.free_space(name) if isinstance(name, str) else ""
+        return f"{first} The disk is full{f' ({where})' if where else ''}. Free some space, then try again."
+    if sqlitefile.busy_message(exc) is not None:
+        return (f"{first[:-1]}: its audit file stayed busy with another change for too long. Try again in a moment. "
+                "If it keeps happening, a scheduled run or the agent may be in the middle of a long change, "
+                "or antivirus or backup software may be holding the file.")
+    return f"{first} Check that KratosForge can write to its data folder, then try again."
 
 class Registry:
     def __init__(self, authorizer: Authorizer | None = None):
@@ -396,8 +417,7 @@ class Registry:
         except Exception as exc:  # noqa: BLE001 - a full disk mustn't fail a finished call; say so on stderr
             print(f"audit: could not record {cap_id}: {type(exc).__name__}: {exc}", file=sys.stderr)
             if stage == "started":  # approved work never runs without its line
-                raise IntegrationError("internal", "KratosForge couldn't record the call, so it didn't run. "
-                                       "Check there is free space for its data folder, then try again.") from exc
+                raise IntegrationError("internal", _not_recorded(exc)) from exc
 
     def _invoke(self, service: Any, cap: Capability | None, cap_id: str, arguments: dict[str, Any] | None,
                 ctx: CallContext) -> Any:

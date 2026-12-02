@@ -12,7 +12,7 @@ import pytest
 
 from fabric_desktop import schedule_service as ss
 from test_schedule_locks_and_lists import lock_file, svc  # noqa: F401 - svc is a fixture
-from tests.module_time import own_time
+from tests.module_time import own_module, own_time
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="os.kill(pid, 0) is the POSIX check; Windows asks OpenProcess")
@@ -22,7 +22,7 @@ def test_a_pid_of_zero_counts_as_running_without_asking_the_system(monkeypatch):
     def kill(pid, sig):
         asked.append(pid)
         raise ProcessLookupError(3, "No such process")
-    monkeypatch.setattr(ss.os, "kill", kill)
+    monkeypatch.setattr(own_module(monkeypatch, ss, "os"), "kill", kill)
     monkeypatch.setattr(ss, "process_identity", lambda pid: None)
     assert ss._pid_alive(0) is True and asked == []
     assert ss._pid_alive(999999) is False and asked == [999999]  # the stand-in answers "ended"

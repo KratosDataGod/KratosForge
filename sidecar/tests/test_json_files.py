@@ -12,7 +12,7 @@ from fabric_desktop import agent_config, jsonfile
 from fabric_desktop.local_schedules import LocalSchedules
 from fabric_desktop.meta.templates import init_project
 from fabric_desktop.runtime import Runtime
-from tests.module_time import own_time
+from tests.module_time import own_module, own_time
 
 SETTINGS = {"platform": {"workspace_id": "ws-1"}, "costs": {"currency": "USD"}, "alerts": {"on_failure": True}}
 SCHEDULES = {"engine": "C:/engine/pythonw.exe", "schedules": [
@@ -148,7 +148,7 @@ def test_replace_waits_out_a_reader_holding_the_file(tmp_path, monkeypatch):
         real_replace(src, dst)
 
     waits = []
-    monkeypatch.setattr(jsonfile.os, "replace", busy_twice)
+    monkeypatch.setattr(own_module(monkeypatch, jsonfile, "os"), "replace", busy_twice)
     monkeypatch.setattr(own_time(monkeypatch, jsonfile), "sleep", waits.append)
     jsonfile.write_json(tmp_path / "s.json", {"a": 1})
     assert waits == [0.05, 0.1]
@@ -161,7 +161,7 @@ def test_replace_gives_up_after_bounded_retries(tmp_path, monkeypatch):
         raise PermissionError(13, "The process cannot access the file")
 
     waits = []
-    monkeypatch.setattr(jsonfile.os, "replace", always_busy)
+    monkeypatch.setattr(own_module(monkeypatch, jsonfile, "os"), "replace", always_busy)
     monkeypatch.setattr(own_time(monkeypatch, jsonfile), "sleep", waits.append)
     with pytest.raises(PermissionError):
         jsonfile.write_json(tmp_path / "s.json", {"a": 1})

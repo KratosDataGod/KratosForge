@@ -22,6 +22,7 @@ from deltalake import write_deltalake
 
 from fabric_desktop import app_settings, sql, sql_exec, sql_policy, sql_view
 from fabric_desktop.measure import RunMeter
+from tests.module_time import own_module
 
 SLOW = "SELECT sum(a.range * b.range) FROM range(200000000) a, range(1000) b"
 
@@ -329,7 +330,7 @@ def test_when_the_engine_goes_the_worker_ends_without_library_shutdown(monkeypat
                                      TerminateProcess=lambda handle, code: calls.append(("terminate", handle, code)))
     import ctypes
     monkeypatch.setattr(ctypes, "windll", types.SimpleNamespace(kernel32=kernel32), raising=False)
-    monkeypatch.setattr(sql_worker.os, "_exit", exit_)
+    monkeypatch.setattr(own_module(monkeypatch, sql_worker, "os"), "_exit", exit_)
     monkeypatch.setattr(sql_worker, "_engine", io.StringIO('{"value": 1}\n'))
     monkeypatch.setattr(sql_worker.sys, "platform", "win32")
     with pytest.raises(Stop):

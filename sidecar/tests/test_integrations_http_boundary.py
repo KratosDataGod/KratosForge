@@ -8,7 +8,7 @@ import types
 
 from fabric_desktop.integrations import http_server
 from fabric_desktop.integrations.core import IntegrationError
-from tests.module_time import own_time
+from tests.module_time import own_module, own_time
 
 
 def test_a_refusal_exactly_refused_every_seconds_later_gets_its_own_line(monkeypatch):
@@ -27,6 +27,6 @@ def test_a_refusal_exactly_refused_every_seconds_later_gets_its_own_line(monkeyp
 def test_a_parent_process_id_of_0_is_no_parent_to_watch(monkeypatch):
     def gone(pid, signal):
         raise ProcessLookupError(pid)
-    monkeypatch.setattr(http_server.os, "kill", gone)
+    monkeypatch.setattr(own_module(monkeypatch, http_server, "os"), "kill", gone)
     assert http_server._parent_alive(0) is True
     assert http_server._parent_alive(-1) is True

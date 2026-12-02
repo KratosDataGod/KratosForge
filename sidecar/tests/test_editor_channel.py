@@ -267,6 +267,7 @@ def test_a_refused_requests_body_sent_slowly_doesnt_hold_the_answer(paired, monk
             sock.sendall(b" ")
             time.sleep(0.15)
         answer = sock.recv(65536)  # without the deadline it comes only after the 5 s idle timeout
+        # wall clock: waits on a socket and the server's deadline
         assert answer.startswith(b"HTTP/1.0 401 ") and time.monotonic() - start < 3
 
 
@@ -548,12 +549,14 @@ def test_malformed_requests_are_refused_cleanly_and_the_channel_keeps_serving(pa
         started = time.monotonic()
         reply = _raw(port, data)
         assert _status(reply) in want, (name, reply[:200])
+        # wall clock: waits on a socket and the server's deadline
         assert time.monotonic() - started < 10, name
         if b"application/json" in reply:
             json.loads(reply.split(b"\r\n\r\n", 1)[1])  # a refusal the extension can read
     # Truncated: a body shorter than its Content-Length is closed after the idle timeout, not held.
     started = time.monotonic()
     reply = _raw(port, post(b'{"path": "x"', length=500), half_close=True)
+    # wall clock: waits on a socket and the server's deadline
     assert time.monotonic() - started < 10 and (reply == b"" or _status(reply) in {400, 403, 408, 500}), reply[:200]
     # Random bytes after a valid start: never a crash, always an answer or a close.
     rng = random.Random(7)

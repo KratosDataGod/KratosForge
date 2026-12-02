@@ -140,6 +140,7 @@ def test_cancel_keeps_variables_and_stop_ends_only_the_process(kernel):
     time.sleep(0.3)
     started = time.monotonic()
     assert kernel.stop() == {"stopped": True}
+    # wall clock: waits on a kernel process
     assert time.monotonic() - started < 10
     snap = kernel.poll(-1, 0)
     assert snap["status"] == "cancelled" and STOPPED_TEXT in text(snap)

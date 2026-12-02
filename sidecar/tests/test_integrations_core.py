@@ -135,6 +135,7 @@ def test_run_call_times_out_and_tells_the_handler_to_stop():
     with pytest.raises(IntegrationError) as err:
         run_call(slow, c)
     assert err.value.code == "timeout" and err.value.retryable
+    # wall clock: waits on the call's time limit
     assert time.monotonic() - started < 2
     assert stopped.wait(1)
 

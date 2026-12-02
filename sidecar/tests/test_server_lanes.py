@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from fabric_desktop import server
-from tests.module_time import own_time
+from tests.module_time import own_module, own_time
 
 
 class Engine:
@@ -43,6 +43,7 @@ def _serve(requests: list[dict], engine: Engine) -> list[dict]:
     stdout = io.StringIO()
     started = time.monotonic()
     server.serve(engine, stdin=stdin, stdout=stdout)
+    # wall clock: waits on the server's lane threads
     assert time.monotonic() - started < 10
     return [json.loads(line) for line in stdout.getvalue().splitlines()]
 
@@ -159,7 +160,7 @@ def test_a_save_refused_for_a_moment_is_tried_again(tmp_path, monkeypatch):
             raise PermissionError(13, "Access is denied")
         real(src, dst)
 
-    monkeypatch.setattr(notebook.os, "replace", flaky)
+    monkeypatch.setattr(own_module(monkeypatch, "fabric_desktop.jsonfile", "os"), "replace", flaky)
     monkeypatch.setattr(own_time(monkeypatch, "fabric_desktop.jsonfile"), "sleep", lambda _s: None)  # waits out the refused replace
     store.save("nb", [{"type": "code", "source": "1"}], None)
     assert len(calls) == 3 and store.load("nb")["cells"][0]["source"] == "1"
@@ -175,7 +176,7 @@ def test_a_save_that_stays_refused_reports_it_and_leaves_no_temp_file(tmp_path, 
     def refused(src, dst):
         raise PermissionError(13, "Access is denied")
 
-    monkeypatch.setattr(notebook.os, "replace", refused)
+    monkeypatch.setattr(own_module(monkeypatch, "fabric_desktop.jsonfile", "os"), "replace", refused)
     monkeypatch.setattr(own_time(monkeypatch, "fabric_desktop.jsonfile"), "sleep", lambda _s: None)  # waits out the refused replace
     with pytest.raises(PermissionError):
         store.save("nb", [{"type": "code", "source": "1"}], None)
@@ -289,6 +290,7 @@ def test_stop_reaches_a_cell_while_an_expression_it_evaluates_hangs(kind):
         pipe.send(4, "interrupt_cell")
         assert "result" in pipe.reply(3, 2), pipe.replies[3]
         assert pipe.reply(4, 2)["result"]["interrupted"] is True
+        # wall clock: waits on the server process
         assert time.monotonic() - sent < 2
         deadline = time.monotonic() + 15
         while (snap := kernel.poll(-1, 0.3))["status"] == "running":

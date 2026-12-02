@@ -17,7 +17,7 @@ import time
 import pytest
 
 from fabric_desktop import file_locks, jsonfile
-from tests.module_time import own_time
+from tests.module_time import own_module, own_time
 
 
 def _locked(winerror: int = 32) -> PermissionError:
@@ -69,7 +69,7 @@ def test_a_replace_still_refused_after_the_wait_says_which_file_and_keeps_the_ca
 
     def held(a, b):
         raise _locked()
-    monkeypatch.setattr(jsonfile.os, "replace", held)
+    monkeypatch.setattr(own_module(monkeypatch, jsonfile, "os"), "replace", held)
     with pytest.raises(PermissionError) as caught:
         jsonfile.replace(tmp_path / "new", tmp_path / "sales.csv")
     # Only the message: no "[WinError 32]" before it and no path after it, as a toast or dialog shows it.
@@ -86,7 +86,7 @@ def test_a_refusal_windows_doesnt_code_as_a_held_file_is_raised_as_it_was(tmp_pa
 
     def busy(a, b):
         raise original
-    monkeypatch.setattr(jsonfile.os, "replace", busy)
+    monkeypatch.setattr(own_module(monkeypatch, jsonfile, "os"), "replace", busy)
     with pytest.raises(PermissionError) as caught:
         jsonfile.replace(tmp_path / "a", tmp_path / "b")
     assert caught.value is original
@@ -155,7 +155,7 @@ def test_a_file_windows_security_blocks_is_refused_at_once_and_names_it(tmp_path
 
     def blocked(a, b):
         raise virus
-    monkeypatch.setattr(jsonfile.os, "replace", blocked)
+    monkeypatch.setattr(own_module(monkeypatch, jsonfile, "os"), "replace", blocked)
     with pytest.raises(OSError) as caught:
         jsonfile.write_text(tmp_path / "sales.csv", "id\n1\n")
     assert str(caught.value) == ("sales.csv couldn't be saved because Windows Security blocked it. Check "

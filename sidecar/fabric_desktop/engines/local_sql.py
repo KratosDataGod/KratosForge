@@ -428,6 +428,8 @@ class DuckDBSession(_SqlSession):
         databricks_ip.register(self._con)  # Databricks SQL's IP address functions (databricks_builtins_sql)
         databricks_bytes.register(self._con)  # its byte-level string functions
         databricks_variant.register(self._con)  # and its VARIANT ones
+        from .. import snowflake_udf
+        snowflake_udf.register(self._con)  # PARSE_IP and DECOMPRESS_* in Snowflake SQL cells (WR-333)
         from .. import spark_hash
         spark_hash.register(self._con)  # sha2 at 224, 384 and 512 bits
         from .. import databricks_volumes

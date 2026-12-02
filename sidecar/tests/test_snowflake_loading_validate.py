@@ -550,9 +550,9 @@ def test_an_address_query_string_is_hidden_and_repeated_schemes_stay_fast():
 def test_a_statement_with_too_many_credentials_isnt_read_and_hides_them_all():
     import time
     many = "CREATE STAGE s URL = 's3://b/' CREDENTIALS = (" + " ".join(f"AWS_KEY_ID = 'k{i:06d}'" for i in range(40000)) + ")"
-    start = time.perf_counter()
+    start = time.process_time()  # this process's CPU, so another suite sharing the CPU doesn't count
     result = one(many)
-    assert time.perf_counter() - start < 5
+    assert time.process_time() - start < 5
     assert result.text == f"CREATE STAGE s URL = 's3://b/' CREDENTIALS = (AWS_KEY_ID '{REMOVED}'" and "k000001" not in json.dumps(result.to_dict())
     assert any(f"more than {slv.MAX_SECRETS} credentials" in m for m in errors(result)) and any("holds AWS_KEY_ID" in m for m in errors(result))
     at_cap = "CREATE STAGE s URL = 's3://b/' CREDENTIALS = (" + " ".join(f"AWS_KEY_ID = 'k{i:06d}'" for i in range(50)) + ")"

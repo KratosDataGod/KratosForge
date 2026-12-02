@@ -430,6 +430,7 @@ def test_breakpoint_in_an_expression_evaluated_while_paused_doesnt_pause_again(k
     assert paused(kernel)["line"] == 4
     started = time.monotonic()
     assert kernel.debug("eval", "f()")["value"] == "7"
+    # wall clock: waits on the kernel thread
     assert time.monotonic() - started < 5
     p = paused(kernel)
     assert p["line"] == 4 and len(p["stack"]) == 1

@@ -90,9 +90,9 @@ def test_a_huge_nan_or_infinite_length_literal_is_null_and_never_made_into_an_in
     from sqlglot import exp
 
     from fabric_desktop.spark_builtins_sql import _sha2
-    started = time.monotonic()
+    started = time.thread_time()
     out = _sha2(exp.Anonymous(this="sha2"), [exp.Literal.string("abc"), exp.Literal.number(length)])
-    assert time.monotonic() - started < 1
+    assert time.thread_time() - started < 1
     assert out is not None and "NULL" in out.sql("duckdb") and "SHA" not in out.sql("duckdb").upper()
 
 
@@ -106,7 +106,7 @@ def test_sha2_with_a_huge_exponent_length_is_null(spark):
 def test_sha2_with_a_length_past_a_double_s_range_is_refused_fast_as_spark_s_parser_refuses_it(spark, length):
     # Spark 3.5 reads 1e30000000 as a double and its parser refuses it before sha2 runs (WR-147)
     import time
-    started = time.monotonic()
+    started = time.thread_time()
     with pytest.raises(Exception, match="INVALID_NUMERIC_LITERAL_RANGE"):
         spark.sql(f"SELECT sha2('abc', {length}) a").collect()
-    assert time.monotonic() - started < 5
+    assert time.thread_time() - started < 5

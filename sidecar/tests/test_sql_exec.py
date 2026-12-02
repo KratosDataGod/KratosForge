@@ -716,6 +716,7 @@ def test_local_stop_interrupts_a_long_query(local_runs):
     started = time.monotonic()
     assert local_runs.cancel(run["id"])["state"] in ("cancelling", "cancelled")
     status = wait(local_runs, run["id"], seconds=20)
+    # wall clock: waits on DuckDB on another thread
     assert status["state"] == "cancelled" and time.monotonic() - started < 15
     assert not local_runs._get(run["id"]).folder.exists()
     # the project still answers

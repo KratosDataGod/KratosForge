@@ -1126,9 +1126,9 @@ def test_an_alias_bomb_is_refused_quickly_with_its_line(tmp_path):
     lines += [f"a{i}: &a{i} [{', '.join([f'*a{i - 1}'] * 9)}]\n" for i in range(1, 10)]
     write(tmp_path, {"databricks.yml": "".join(lines)})
     assert len("".join(lines)) < 1000
-    started = time.monotonic()
+    started = time.thread_time()
     findings = validate(tmp_path)
-    assert time.monotonic() - started < 1
+    assert time.thread_time() - started < 1
     assert [(f.severity, f.line, f.column) for f in findings] == [(ERROR, 3, 5)]
     assert findings[0].message == ("YAML anchors and aliases (&name, *name) aren't read here. Write the values out "
                                    "in full.")

@@ -968,6 +968,20 @@ CASES: tuple[Case, ...] = (
        page="decompress_string"),
     _c("DECOMPRESS_BINARY (NULL)", "String", "SELECT decompress_binary(NULL, 'SNAPPY')", None,
        page="decompress_binary"),
+    # WR-334: VARIANT values compare as their values: numbers as numbers, strings by text (DuckDB compared JSON text)
+    _c("< (VARIANT numbers)", "Operators",
+       "SELECT parse_json('{\"a\":10,\"b\":9}'):a < parse_json('{\"a\":10,\"b\":9}'):b", False,
+       page="../operators-comparison"),
+    _c("= (VARIANT 10 and 10.0)", "Operators", "SELECT parse_json('10') = parse_json('10.0')", True,
+       page="../operators-comparison"),
+    _c("BETWEEN (VARIANT)", "Operators", "SELECT parse_json('10') BETWEEN 9 AND 11", True, page="between"),
+    _c("MAX (VARIANT)", "Aggregate", "SELECT max(v)::INT FROM (SELECT parse_json(x) v FROM VALUES ('10'), ('9'), "
+       "('100') AS t(x))", 100, page="max"),
+    _c("MIN (VARIANT)", "Aggregate", "SELECT min(v)::VARCHAR FROM (SELECT parse_json(x) v FROM VALUES ('\"b\"'), "
+       "('\"a\"') AS t(x))", "a", page="min"),
+    _c("GREATEST (VARIANT)", "Conditional", "SELECT greatest(parse_json('10'), parse_json('9'))::INT", 10,
+       page="greatest"),
+    _c("LEAST (VARIANT)", "Conditional", "SELECT least(parse_json('10'), parse_json('9'))::INT", 9, page="least"),
     # WR-331: ARRAY_UNION_AGG's example from its page (1 twice, as one array holds it twice), and its NULL rules
     _c("ARRAY_UNION_AGG", "Semi-structured",
        "SELECT array_size(array_union_agg(a)) FROM (SELECT parse_json('[ 1, 1, 2]') a UNION ALL "

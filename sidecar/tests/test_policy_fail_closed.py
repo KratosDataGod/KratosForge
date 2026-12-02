@@ -11,7 +11,7 @@ from fabric_desktop.fabric_api import POLICY_BLOCKED, FabricClient, FabricError
 from fabric_desktop.integrations import policy as integrations_policy
 from fabric_desktop.integrations.registry import PERMISSIONS
 from fabric_desktop.receipts import REDACTIONS
-from tests.module_time import own_time
+from tests.module_time import own_module, own_time
 
 HOME = "11111111-2222-3333-4444-555555555555"
 AWAY = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
@@ -176,11 +176,11 @@ def test_a_policy_file_people_can_change_is_reported(files, monkeypatch):
 def test_user_can_change_checks_write_access(files, monkeypatch, tmp_path):
     monkeypatch.setattr(app_settings, "user_can_change", USER_CAN_CHANGE)  # the real check, not conftest's
     monkeypatch.setattr(app_settings.sys, "platform", "linux")
-    monkeypatch.setattr(app_settings.os, "geteuid", lambda: 1000, raising=False)
+    monkeypatch.setattr(own_module(monkeypatch, app_settings, "os"), "geteuid", lambda: 1000, raising=False)
     files({})
     assert USER_CAN_CHANGE(files.path)  # the test account wrote it
     assert not USER_CAN_CHANGE(tmp_path / "missing.json")
-    monkeypatch.setattr(app_settings.os, "geteuid", lambda: 0, raising=False)
+    monkeypatch.setattr(own_module(monkeypatch, app_settings, "os"), "geteuid", lambda: 0, raising=False)
     assert not USER_CAN_CHANGE(files.path)  # an administrator can change it anyway
 
 
@@ -195,8 +195,8 @@ def test_owning_the_folder_counts_even_when_the_file_is_read_only(files, monkeyp
     os.chown(files.path.parent, 1000, 1000)
     os.chmod(files.path.parent, 0o755)
     monkeypatch.setattr(app_settings.sys, "platform", "linux")
-    monkeypatch.setattr(app_settings.os, "geteuid", lambda: 1000)
-    monkeypatch.setattr(app_settings.os, "access", lambda path, mode: False)  # root can open anything
+    monkeypatch.setattr(own_module(monkeypatch, app_settings, "os"), "geteuid", lambda: 1000)
+    monkeypatch.setattr(own_module(monkeypatch, app_settings, "os"), "access", lambda path, mode: False)  # root can open anything
     assert USER_CAN_CHANGE(files.path)
     os.chown(files.path.parent, 0, 0)
     assert not USER_CAN_CHANGE(files.path)  # IT's folder and file: nothing to change

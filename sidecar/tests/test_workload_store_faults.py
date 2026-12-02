@@ -17,6 +17,7 @@ from fabric_desktop.leases import LocalBackend
 from fabric_desktop.workloads.incidents import KEY, IncidentLog
 from fabric_desktop.workloads.notify import Outbox
 from fabric_desktop.workloads.store import ManagementStore
+from tests.module_time import own_module
 
 SIGNAL = {"kind": "run_failed", "workload": "silver.orders", "title": "silver.orders failed",
           "evidence_id": "r1", "detail": "boom"}
@@ -180,7 +181,7 @@ def test_a_crash_between_writing_the_copy_and_renaming_it_keeps_the_old_list(log
     def crash(src, dst):
         raise KeyboardInterrupt  # the process stops before the rename
     with pytest.MonkeyPatch.context() as mp:
-        mp.setattr(leases.os, "replace", crash)
+        mp.setattr(own_module(mp, leases, "os"), "replace", crash)
         with pytest.raises(KeyboardInterrupt):
             log.sync([SIGNAL, _signal(2)], evaluated=True, by="test")
     assert _file(log).read_bytes() == before and not list(_file(log).parent.glob("*.tmp"))

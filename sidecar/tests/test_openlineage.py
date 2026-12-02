@@ -621,9 +621,9 @@ def test_secrets_with_a_prefixed_key_or_in_a_driver_query_are_removed(value):
 
 def test_a_long_value_is_cleaned_in_linear_time():
     import time
-    start = time.perf_counter()
+    start = time.thread_time()
     openlineage.safe_origin("a_" * 5000)  # redact.py has slow patterns of its own on longer text
-    assert time.perf_counter() - start < 1.0
+    assert time.thread_time() - start < 1.0
 
 
 def test_own_sources_trace_own_columns_in_order_once_each():

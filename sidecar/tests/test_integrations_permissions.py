@@ -249,6 +249,7 @@ def test_cancel_while_waiting_for_approval(store):
     started = time.monotonic()
     with pytest.raises(IntegrationError) as err:
         reg.invoke(None, "ext_run", {"code": "x"}, c)
+    # wall clock: waits on a timer thread
     assert err.value.code == "cancelled" and time.monotonic() - started < 3
 
 

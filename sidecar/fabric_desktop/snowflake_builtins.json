@@ -1805,6 +1805,16 @@
   "probe": "SELECT 2 BETWEEN 1 AND 3"
  },
  {
+  "name": "=",
+  "group": "Operators",
+  "probe": "SELECT 2 = 2"
+ },
+ {
+  "name": "<",
+  "group": "Operators",
+  "probe": "SELECT 1 < 2"
+ },
+ {
   "name": "LIKE",
   "group": "Operators",
   "probe": "SELECT 'abc' LIKE 'a%'"

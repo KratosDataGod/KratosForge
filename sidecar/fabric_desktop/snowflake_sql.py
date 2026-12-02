@@ -2679,20 +2679,14 @@ def _rewrite_json_text(statement: exp.Expression) -> None:
     """SFX-012: v:a::string is the string itself in Snowflake ('Pine'), where DuckDB's cast of JSON to text
     keeps the JSON quotes ('"Pine"'), and JSON null cast to text is SQL NULL. Numbers, objects and arrays
     are cast as before."""
+    _variant_comparisons(statement)  # first, so a cast of GREATEST's or MAX's VARIANT is read as one (WR-334)
+    _variant_extremes(statement)
     for node in list(statement.find_all(exp.Cast)):
         if node.to.this in _TEXT_TYPES and _json_valued(node.this):
             node.replace(_json_text(node.this, node.to))
     for to_char in list(statement.find_all(exp.ToChar)):
         if to_char.args.get("format") is None and _json_valued(to_char.this):
             to_char.replace(_json_text(to_char.this, exp.DataType.build("VARCHAR")))
-    # WR-331: v:host = 'www.snowflake.com' compares a VARIANT with text, and Snowflake compares the VARIANT's
-    # string with it. DuckDB read the text as JSON instead: '4345' as the number 4345 (no row matched the
-    # VARIANT string "4345") and 'w.c' not at all (it stopped). The text is made a JSON string to compare.
-    for compare in list(statement.find_all(exp.EQ, exp.NEQ)):
-        for side, other in ((compare.this, compare.expression), (compare.expression, compare.this)):
-            if isinstance(other, exp.Literal) and other.is_string and _json_valued(side):
-                other.replace(exp.Anonymous(this="to_json", expressions=[other.copy()]))
-                break
     # WR-333: v:a BETWEEN v:b AND v:c (PARSE_IP's range lookups) became j -> '$.a' BETWEEN j -> '$.b' AND ..., which
     # DuckDB doesn't parse; each path is put in brackets
     for between in list(statement.find_all(exp.Between)):
@@ -2705,6 +2699,141 @@ def _rewrite_json_text(statement: exp.Expression) -> None:
             for item in within.expressions:
                 if isinstance(item, exp.Literal) and item.is_string:
                     item.replace(exp.Anonymous(this="to_json", expressions=[item.copy()]))
+
+
+# WR-334: what a VARIANT value is, for comparing it: a number, a string, a boolean, JSON null or an array/object
+def _variant_kind(value: str) -> str:
+    return (f"CASE json_type({value}) WHEN 'BIGINT' THEN 'i' WHEN 'UBIGINT' THEN 'i' WHEN 'HUGEINT' THEN 'i' "
+            f"WHEN 'DOUBLE' THEN 'n' WHEN 'VARCHAR' THEN 's' WHEN 'BOOLEAN' THEN 'b' WHEN 'NULL' THEN 'z' "
+            "WHEN 'ARRAY' THEN 'c' WHEN 'OBJECT' THEN 'c' END")  # SQL NULL has no kind
+
+
+_MIXED = _refuse("SFN-086", "VARIANT values of different types compared", (
+    "Snowflake documents no order between a VARIANT number, string, boolean, null, array or object, so <, >, "
+    "BETWEEN, GREATEST, LEAST, MIN and MAX of VARIANT values of different types (or of arrays and objects) "
+    "stop here. Cast both sides to one type to compare them (v:a::NUMBER > 5)."))
+
+
+def _variant_order(a: str, b: str, equality: bool) -> str:
+    """-1, 0 or 1 as VARIANT ``a`` is below, equal to or above ``b``, Snowflake-style (WR-334): numbers as numbers
+    (10 > 9, 10 = 10.0), strings by their text, booleans false before true, JSON null equal to itself; NULL when
+    either is SQL NULL. Values of different kinds, or arrays and objects, stop by name (SFN-086); for = and <>
+    (``equality``) they are unequal, and arrays or objects equal when their JSON is."""
+    ka, kb = "__sf_k.x", "__sf_k.y"  # each kind worked out once, as _bind does for the values
+    def sign(x: str, y: str) -> str:
+        return f"(CASE WHEN {x} < {y} THEN -1 WHEN {x} > {y} THEN 1 ELSE 0 END)"
+    other = (f"CASE WHEN CAST({a} AS VARCHAR) = CAST({b} AS VARCHAR) THEN 0 ELSE 1 END" if equality
+             else f"CAST({_stop_sql(_MIXED)} AS INTEGER)")
+    return (f"list_extract(list_transform([{{'x': {_variant_kind(a)}, 'y': {_variant_kind(b)}}}], __sf_k -> "
+            f"CASE WHEN {a} IS NULL OR {b} IS NULL THEN NULL "
+            f"WHEN {ka} IN ('i', 'n') AND {kb} IN ('i', 'n') THEN CASE WHEN {ka} = 'i' AND {kb} = 'i' "
+            f"THEN {sign(f'CAST({a} AS HUGEINT)', f'CAST({b} AS HUGEINT)')} "
+            f"ELSE {sign(f'CAST({a} AS DOUBLE)', f'CAST({b} AS DOUBLE)')} END "
+            f"WHEN {ka} <> {kb} OR {ka} = 'c' THEN {other} "
+            f"WHEN {ka} = 's' THEN {sign(f'({a} ->> {_ROOT})', f'({b} ->> {_ROOT})')} "
+            f"WHEN {ka} = 'b' THEN {sign(f'CAST({a} AS BOOLEAN)', f'CAST({b} AS BOOLEAN)')} "
+            "ELSE 0 END), 1)")  # two JSON nulls
+
+
+_ROOT = "'$'"
+_COMPARISONS: dict[type[exp.Expression], str] = {exp.EQ: "=", exp.NEQ: "<>", exp.LT: "<", exp.LTE: "<=",
+                                                   exp.GT: ">", exp.GTE: ">="}
+
+
+def _as_variant(node: exp.Expression) -> exp.Expression | None:
+    """``node`` as a VARIANT to compare, or None when it isn't one: a VARIANT itself, or a number, text or boolean
+    literal, which Snowflake makes a VARIANT to compare with one."""
+    if _json_valued(node):
+        return node  # the caller puts it in place of the call it came from, so it isn't copied
+    if isinstance(node, exp.Literal) or isinstance(node, exp.Boolean):
+        return exp.Anonymous(this="to_json", expressions=[node.copy()])
+    if isinstance(node, exp.Neg) and isinstance(node.this, exp.Literal) and not node.this.is_string:
+        return exp.Anonymous(this="to_json", expressions=[node.copy()])
+    return None
+
+
+def _variant_comparisons(statement: exp.Expression) -> None:
+    """WR-334: =, <>, <, <=, >, >=, BETWEEN, GREATEST and LEAST of VARIANT values compare them as Snowflake does
+    (_variant_order), where DuckDB compared their JSON text (10 < 9) or stopped on a cast. A side that isn't a
+    VARIANT must be a literal for this (v:a > 5, v:h = 'x'); a column of another type is left to DuckDB's cast."""
+    from .sql import _with_args
+    # innermost first (find_all goes outside in): an outer call then takes its inner calls already rewritten, where it
+    # took copies of them that a later rewrite of GREATEST repeated at every level
+    for compare in reversed(list(statement.find_all(*_COMPARISONS))):
+        left, right = compare.this, compare.expression
+        if not (_json_valued(left) or _json_valued(right)):
+            continue
+        a, b = _as_variant(left), _as_variant(right)
+        if a is None or b is None:
+            continue
+        sides: list[exp.Expression] = [a, b]
+        equality = isinstance(compare, (exp.EQ, exp.NEQ))
+        order = _with_args(_bind(["a", "b"], _variant_order("__sf_a.a", "__sf_a.b", equality)), sides,
+                           copy=False)
+        compare.replace(exp.Paren(this=_compare_zero(order, _COMPARISONS[type(compare)])))
+    for between in reversed(list(statement.find_all(exp.Between))):
+        parts = [between.this, between.args.get("low"), between.args.get("high")]
+        if not any(p is not None and _json_valued(p) for p in parts):
+            continue
+        a, low, high = (_as_variant(p) if p is not None else None for p in parts)
+        if a is None or low is None or high is None:
+            continue
+        body = (f"({_variant_order('__sf_a.a', '__sf_a.l', False)}) >= 0 AND "
+                f"({_variant_order('__sf_a.a', '__sf_a.h', False)}) <= 0")
+        between.replace(exp.Paren(this=_with_args(_bind(["a", "l", "h"], body), [a, low, high], copy=False)))
+    for call in reversed(list(statement.find_all(exp.Greatest, exp.Least))):
+        keep = ">=" if isinstance(call, exp.Greatest) else "<="
+        values = [call.this, *call.expressions]
+        if not any(_json_valued(v) for v in values):
+            continue
+        variants = [v for v in (_as_variant(v) for v in values) if v is not None]
+        if len(variants) != len(values):
+            continue
+        # one list of the values, folded left to right with one comparison (a nest of one per value grew with the
+        # count and hit the depth cap at 100); GREATEST and LEAST are NULL when any argument is
+        pick = (f"CASE WHEN {_bind_list_has_null('__sf_a.l')} THEN NULL ELSE list_reduce(__sf_a.l, "
+                f"(__sf_p, __sf_q) -> CASE WHEN ({_variant_order('__sf_p', '__sf_q', False)}) {keep} 0 "
+                "THEN __sf_p ELSE __sf_q END) END")
+        best = _with_args(_bind(["l"], pick), [exp.Array(expressions=variants)], copy=False)
+        best.type = exp.DataType.build("JSON")
+        call.replace(best)
+
+
+def _bind_list_has_null(values: str) -> str:
+    return f"len(list_filter({values}, __sf_x -> __sf_x IS NULL)) > 0"
+
+
+def _variant_extremes(statement: exp.Expression) -> None:
+    """WR-334: MIN and MAX of VARIANT values pick the least or greatest as _variant_order does (numbers as numbers,
+    strings by text, false before true), where DuckDB picked by JSON text (MAX of 10, 9 and 100 was 9). A group
+    that mixes types, or holds arrays or objects, stops by name (SFN-086); SQL NULLs are left out as before."""
+    for kind, pick in ((exp.Max, "arg_max"), (exp.Min, "arg_min")):
+        for agg in list(statement.find_all(kind)):
+            if agg.expressions or not _json_valued(agg.this):
+                continue  # MAX(a, b) is GREATEST's spelling in some dialects; not a VARIANT aggregate
+            if isinstance(agg.parent, (exp.Window, exp.Filter)):
+                raise _Untranslatable(_refuse("SFX-087", f"{kind.__name__.upper()} of a VARIANT over a window or "
+                                              "with FILTER", "only the plain aggregate is rewritten.",
+                                              f"{_DOCS}/functions/{kind.__name__.lower()}"))
+            # one sort key per row, made once from the value: its kind and its value as a number, text and boolean.
+            # Each row's key is read 4 times below; reading the value itself at every use made a nest of GREATEST
+            # inside MAX many times larger. In one group all keys are of one kind, so the key orders them.
+            kinds = f"CASE WHEN {_variant_kind('__sf_x')} IN ('i', 'n') THEN 'n' ELSE {_variant_kind('__sf_x')} END"
+            key = (f"list_extract(list_transform([fj_arg0], __sf_x -> CASE WHEN __sf_x IS NULL THEN NULL ELSE "
+                   f"{{'g': {kinds}, 'd': TRY_CAST(__sf_x AS DOUBLE), 's': __sf_x ->> {_ROOT}, "
+                   "'b': TRY_CAST(__sf_x AS BOOLEAN), 'v': __sf_x} END), 1)")
+            body = (f"CASE WHEN count(DISTINCT ({key}).g) > 1 OR max(({key}).g) = 'c' "
+                    f"THEN CAST({_stop_sql(_MIXED)} AS JSON) ELSE {pick}(({key}).v, {key}) END")
+            from .sql import _with_args
+            out = _with_args(body, [agg.this], copy=False)
+            out.type = exp.DataType.build("JSON")
+            agg.replace(exp.Paren(this=out))
+
+
+def _compare_zero(order: exp.Expression, operator: str) -> exp.Expression:
+    zero = exp.Literal.number(0)
+    return cast(exp.Expression, {"=": exp.EQ, "<>": exp.NEQ, "<": exp.LT, "<=": exp.LTE, ">": exp.GT, ">=": exp.GTE}[operator](
+        this=exp.Paren(this=order), expression=zero))
 
 
 def _type_values(statement: exp.Expression, written: set[int] | None = None) -> bool:
@@ -2720,7 +2849,7 @@ def _type_values(statement: exp.Expression, written: set[int] | None = None) -> 
     True when a [...] is on a value whose type isn't known (a table's column): SFD-009. A string key
     raises it only under a cast to text, since v['a'] alone is right on JSON and on a MAP. Only the
     [...] the user wrote count (``written``, their ids), not ones an earlier rewrite made."""
-    kinds = (exp.Bracket, exp.Cast, exp.ToChar)
+    kinds = (exp.Bracket, exp.Cast, exp.ToChar, exp.Max, exp.Min)  # MIN and MAX of a VARIANT column (WR-334)
     mine = [n for n in statement.find_all(*kinds)]
     if not mine:
         return False
@@ -3917,6 +4046,12 @@ CATALOG = (
                 "SFN-025, which refused it, is retired.")),
     ("SFX-076", "Rewritten", ("CURRENT_TIME(p) and LOCALTIME(p), with p a whole number from 0 to 9, give the time "
                 "cut to p digits after the second; DuckDB keeps 6, so 6 to 9 keep them all.")),
+    ("SFX-087", "Rewritten", ("=, <>, <, >, BETWEEN, GREATEST, LEAST, MIN and MAX of VARIANT values "
+                "compare numbers as numbers (10 > 9, 10 = 10.0), strings by their text and booleans false before "
+                "true; DuckDB compared their JSON text. Values of different types stop (SFN-086), but = and <> "
+                "call them unequal. Two arrays or objects are equal when their JSON text is, so an object's keys "
+                "count in the order they're written. A whole number past 2^53 compared with a decimal is compared "
+                "as a DOUBLE.")),
     ("SFX-086", "Rewritten", ("$1, $2, ... read a column of the FROM clause by its position (SELECT $1, $2 FROM "
                 "VALUES (1, 'one')), in the SELECT list, WHERE and ON. A bare $1 in the SELECT list is named $1, "
                 "as in Snowflake.")),
@@ -4029,6 +4164,9 @@ CATALOG = (
     ("SFN-085", "Runs only in Snowflake", ("$1 in ORDER BY, GROUP BY, HAVING or QUALIFY, where DuckDB reads a "
                 "column position as the SELECT list's, not the FROM clause's (SFX-086). Also t.$1, the position "
                 "of one named table's column, which DuckDB has no way to write.")),
+    ("SFN-086", "Runs only in Snowflake", ("<, >, BETWEEN, GREATEST, LEAST, MIN or MAX of VARIANT values "
+                "of different types, or of arrays and objects: Snowflake documents no order between them (SFX-087), "
+                "so the query stops on the first such pair.")),
     ("SFN-099", "Runs only in Snowflake", "Any other Snowflake command sqlglot can't read as a statement."),
 )
 

@@ -228,14 +228,14 @@ def test_ten_megabytes_with_fifty_values_goes_through_quickly(monkeypatch):
     out = io.StringIO()
     stream = RedactedStream(out)
     written = 0
-    started = time.perf_counter()
+    started = time.thread_time()
     while written < 10 * 1024 * 1024:
         for piece in _chunks(rng, block, 8192):
             stream.write(piece)
         written += len(block)
     stream.write(_filler(rng, 3 * HOLD))  # and one very long line
     stream.flush()
-    elapsed = time.perf_counter() - started
+    elapsed = time.thread_time() - started
     assert elapsed < 5, elapsed
     shown = out.getvalue()
     assert not [v for v in values if v in shown]

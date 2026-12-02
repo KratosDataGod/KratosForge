@@ -105,6 +105,7 @@ def test_a_writer_that_cant_get_its_turn_in_time_is_told_the_file_is_locked(tmp_
     with pytest.raises(sqlite3.OperationalError, match="database is locked"):
         with sqlitefile.writer_lock(path, timeout=0.3):
             pass
+    # wall clock: waits on a lock another thread holds
     assert time.monotonic() - started < 5
     release.set()
     holder.join()

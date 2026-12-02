@@ -143,6 +143,7 @@ def test_a_slow_upgrade_is_cut(monkeypatch: pytest.MonkeyPatch, running: lst.Lis
     s.sendall(upgrade()[:20])
     started = time.monotonic()
     assert read_until_closed(s).startswith(b"HTTP/1.1 400")
+    # wall clock: waits on a socket and the server's deadline
     assert time.monotonic() - started < 2
 
 
@@ -151,6 +152,7 @@ def test_silence_before_the_first_message_is_cut(monkeypatch: pytest.MonkeyPatch
     s = handshake(running.port)
     started = time.monotonic()
     assert read_until_closed(s) == b""
+    # wall clock: waits on a socket and the server's deadline
     assert time.monotonic() - started < 2
 
 
@@ -166,6 +168,7 @@ def test_the_handshake_must_finish_within_pre_auth(monkeypatch: pytest.MonkeyPat
         except (OSError, IndexError):
             break
         time.sleep(0.1)
+    # wall clock: waits on a socket and the server's deadline
     assert time.monotonic() - started < 1.5
     assert read_until_closed(s) == b""
 

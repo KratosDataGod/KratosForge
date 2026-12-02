@@ -77,9 +77,11 @@ def call(reg, svc, cap_id, tmp: Path, codes=CLEAN, **args):
         assert err.code != "internal", f"{cap_id}: {err.message}"
         assert "Traceback" not in text and "<unknown>" not in text and "\x1b[" not in text, text
         assert not any(p in text or p.replace("\\", "\\\\") in text for p in _places(tmp)), text
+        # wall clock: the call's own time limit, which runs on the wall clock
         assert took < SECONDS + 2, f"{cap_id} took {took:.1f}s"
         return err
     took = time.monotonic() - started
+    # wall clock: the call's own time limit, which runs on the wall clock
     assert took < SECONDS + 2, f"{cap_id} took {took:.1f}s"
     assert validate(reg.get(cap_id).output_schema, out) is not None  # never a garbled result shown as good
     json.dumps(out)

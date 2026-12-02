@@ -143,10 +143,10 @@ def test_a_backup_of_many_files_is_checked_in_linear_time(tmp_path):
     """Duplicate names were found with a list count and a set rebuilt per entry: 8,000 files took 4 s."""
     files = [(f"app/notebooks/n{i}.ipynb", b"") for i in range(12_000)]
     zp = _backup(tmp_path / "b.zip", files)
-    start = time.perf_counter()
+    start = time.thread_time()
     manifest, problems = backup.validate(zp)
     assert problems == [] and len(manifest["files"]) == 12_000
-    assert time.perf_counter() - start < 4
+    assert time.thread_time() - start < 4
 
 
 @pytest.mark.parametrize("extra", [

@@ -148,6 +148,11 @@ def _decimal(node: exp.Expr, typed: dict[int, tuple[int, int] | tuple[str, int]]
     )  # a rewrite that keeps its type, as a Spark cast's
     if isinstance(given, exp.DataType) and given.this in _INTEGERS:
         return ("int", _INTEGERS[given.this])
+    if isinstance(given, exp.DataType) and given.this == exp.DataType.Type.DECIMAL:
+        # a Spark cast to a decimal (sql.spark_decimal_cast): its type, not sqlglot's reading of the CASE
+        params = [str(p.this.this) for p in given.expressions if isinstance(p.this, exp.Literal)]
+        if len(params) == 2 == len(given.expressions) and all(p.isdigit() for p in params):
+            return int(params[0]), int(params[1])
     while isinstance(node, exp.Paren) or _zero_guard(node):
         node = node.this if isinstance(node, exp.Paren) else node.args["default"]
     if id(node) in typed:

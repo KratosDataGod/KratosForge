@@ -2606,6 +2606,7 @@ written from its argument's type as Spark writes it (spark_json), and a shift of
     from . import spark_text_compare
     statement = cast(exp.Expression, spark_branch_types.spark_branch_types(statement, con))
     statement = cast(exp.Expression, spark_text_compare.spark_text_comparisons(statement, con))
+    statement = cast(exp.Expression, spark_text_compare.spark_concat_decimals(statement, con))
     statement = cast(exp.Expression, spark_decimals.spark_decimal_types(statement, con))
     return cast(exp.Expression, spark_complex.spark_complex_types(statement, con, kinds=("to_json", "int_shift")))
 

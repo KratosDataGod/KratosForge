@@ -300,40 +300,102 @@ _FRAME = "kf_frame"
 def spark_text_comparison_columns(expressions: list[str], columns: list[tuple[str, str]]
                                   ) -> list[tuple[str, str | None] | None]:
     """The DataFrame API's side: each DuckDB SQL expression over a frame whose columns are ``columns``
-    (name, DuckDB type), with its comparisons of text with a number as Spark makes them, or None when that
+    (name, DuckDB type), with its comparisons of text with a number as Spark makes them and its decimals joined
+    by concat written as Spark writes them (spark_concat_decimals), or None when that
     changes nothing (or its types can't be worked out), as (DuckDB SQL, its ``AS`` name or None)."""
     unchanged: list[tuple[str, str | None] | None] = [None] * len(expressions)
-    if not expressions or not any(k in e.upper() for e in expressions for k in ("=", "<", ">", " IN ", "BETWEEN", "CASE", " DISTINCT FROM ")):
+    if not expressions or not any(k in e.upper() for e in expressions
+                                  for k in ("=", "<", ">", " IN ", "BETWEEN", "CASE", " DISTINCT FROM ", "CONCAT", "||")):
         return unchanged
-    from sqlglot import parse_one
-
-    from .sql import duckdb_sql
     try:
-        statement = parse_one(f"SELECT {', '.join(expressions)} FROM {_FRAME}", read="duckdb")
-        if not isinstance(statement, exp.Select) or len(statement.expressions) != len(expressions):
-            return unchanged
-        # A column taken from the frame (df.t, df["t"]) is named with the frame's relation: the frame takes that
-        # name so the column is typed, as F.col("t") is. Columns of two relations (after a join) are left untyped,
-        # and so is a struct's field (s.a), whose qualifier is one of the frame's columns.
-        tables = {c.table for c in statement.find_all(exp.Column) if c.table}
-        if len(tables) == 1 and not {t.lower() for t in tables} & {name.lower() for name, _ in columns}:
-            statement.set("from_", exp.From(this=exp.alias_(exp.to_table(_FRAME), tables.pop(), table=True, quoted=True)))
-        before = [duckdb_sql(p) for p in statement.expressions]
-        frame: dict[str, str] = {}
-        for name, kind in columns:
-            frame.setdefault(name.lower(), kind)
-        schema = MappingSchema({_FRAME: frame}, dialect="duckdb", normalize=False)
-        root = spark_text_comparisons(statement, None, schema)
-        if not isinstance(root, exp.Select):
-            return unchanged
-        out = unchanged.copy()
-        for i, (projection, was) in enumerate(zip(root.expressions, before, strict=True)):
-            if duckdb_sql(projection) != was:
-                named = isinstance(projection, exp.Alias)
-                out[i] = (duckdb_sql(projection.this if named else projection), projection.alias if named else None)
-        return out
+        return _comparison_columns(expressions, columns)
     except Refused:
         raise
     except Exception as exc:  # noqa: BLE001 - a fix of comparisons only: the column runs as it was; logged
-        log.info("Spark text comparisons not applied: %s: %s", type(exc).__name__, exc)
+        if len(expressions) == 1:
+            log.info("Spark text comparisons not applied: %s: %s", type(exc).__name__, exc)
+            return unchanged
+    # One column sqlglot can't read back (a DuckDB lambda another fix wrote) leaves the others still fixed.
+    return [spark_text_comparison_columns([e], columns)[0] for e in expressions]
+
+
+def _comparison_columns(expressions: list[str], columns: list[tuple[str, str]]
+                        ) -> list[tuple[str, str | None] | None]:
+    from sqlglot import parse_one
+
+    from .sql import duckdb_sql
+    unchanged: list[tuple[str, str | None] | None] = [None] * len(expressions)
+    statement = parse_one(f"SELECT {', '.join(expressions)} FROM {_FRAME}", read="duckdb")
+    if not isinstance(statement, exp.Select) or len(statement.expressions) != len(expressions):
         return unchanged
+    # A column taken from the frame (df.t, df["t"]) is named with the frame's relation: the frame takes that
+    # name so the column is typed, as F.col("t") is. Columns of two relations (after a join) are left untyped,
+    # and so is a struct's field (s.a), whose qualifier is one of the frame's columns.
+    tables = {c.table for c in statement.find_all(exp.Column) if c.table}
+    if len(tables) == 1 and not {t.lower() for t in tables} & {name.lower() for name, _ in columns}:
+        statement.set("from_", exp.From(this=exp.alias_(exp.to_table(_FRAME), tables.pop(), table=True, quoted=True)))
+    before = [duckdb_sql(p) for p in statement.expressions]
+    frame: dict[str, str] = {}
+    for name, kind in columns:
+        frame.setdefault(name.lower(), kind)
+    schema = MappingSchema({_FRAME: frame}, dialect="duckdb", normalize=False)
+    root = spark_concat_decimals(spark_text_comparisons(statement, None, schema), None, schema)
+    if not isinstance(root, exp.Select):
+        return unchanged
+    out = unchanged.copy()
+    for i, (projection, was) in enumerate(zip(root.expressions, before, strict=True)):
+        if duckdb_sql(projection) != was:
+            named = isinstance(projection, exp.Alias)
+            out[i] = (duckdb_sql(projection.this if named else projection), projection.alias if named else None)
+    return out
+
+
+_CONCAT_KEY = "kf_concat_part"
+
+
+def spark_concat_decimals(statement: exp.Expr, conn: Any, schema: MappingSchema | None = None) -> exp.Expr:
+    """``statement`` with each decimal joined by concat(...) or || written as Spark writes a decimal as text
+    (WR-161): concat(d, d) of a DECIMAL(1,1) 0.5 is '0.50.5', where DuckDB wrote '.5.5', and a value whose first
+    digit is past 6 places is Java's '6E-7'. A join with a string literal in it is already written so
+    (sql._spark_concat_text); one of columns alone may join arrays, so its parts' types are read here, against
+    the connection's tables (or ``schema``). A part sqlglot can't type is left as it is."""
+    joins = [n for n in statement.walk() if isinstance(n, (exp.Concat, exp.DPipe))]
+    if not joins:
+        return statement
+    parts = [p for n in joins for p in ([n.this, n.expression] if isinstance(n, exp.DPipe) else n.expressions)
+             if isinstance(p, exp.Expr)]
+    if not parts:
+        return statement
+    try:
+        if schema is None:
+            from .spark_decimals import _schema
+            schema = _schema(conn)
+        for mark, part in enumerate(parts):
+            part.meta[_CONCAT_KEY] = mark
+        copy = qualify(statement.copy(), schema=schema, dialect="spark", validate_qualify_columns=False,
+                       quote_identifiers=False, identify=False)
+        annotate_types(copy, schema=schema, dialect="spark")
+        by_mark = {n.meta[_CONCAT_KEY]: n for n in copy.walk() if _CONCAT_KEY in n.meta}
+        copies = {id(p): by_mark[i] for i, p in enumerate(parts) if i in by_mark}
+    except Exception as exc:  # noqa: BLE001 - a fix of decimal text only: an untyped statement runs as it was; logged
+        log.info("Spark decimal text in concat not applied: %s: %s", type(exc).__name__, exc)
+        return statement
+    finally:
+        for part in parts:
+            part.meta.pop(_CONCAT_KEY, None)
+    if any(i.name.lower() == _LAMBDA for i in statement.find_all(exp.Identifier)):
+        return statement
+    from .spark_builtins_sql import java_decimal_text
+    root = statement
+    for part in parts:
+        kind = _kind(part, copies)
+        if kind is None or kind.this != _T.DECIMAL:
+            continue
+        # typed again when it runs: the decimal rules after this pass may type an operation differently
+        new = _bound(f"CASE WHEN TYPEOF({_LAMBDA}) LIKE 'DECIMAL(%)' THEN {java_decimal_text(_LAMBDA, plain=False)} "
+                     f"ELSE CAST({_LAMBDA} AS VARCHAR) END", part)
+        if part is root:
+            root = new
+        else:
+            part.replace(new)
+    return root

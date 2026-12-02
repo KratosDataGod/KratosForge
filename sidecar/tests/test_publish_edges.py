@@ -15,6 +15,7 @@ from deltalake import DeltaTable
 from fabric_desktop import publish as P
 from fabric_desktop.jobs import Job, Target
 from fabric_desktop.onelake import TableRef
+from tests.module_time import own_time
 
 
 class Ref:
@@ -238,7 +239,7 @@ def test_a_refused_token_first_doesnt_use_up_a_jobs_tries_for_a_dropped_upload(t
     lake = tmp_path / "lake" / "orders"
     monkeypatch.setattr(P, "resolve_target", lambda j, fabric: Ref(lake))
     waits: list[float] = []
-    monkeypatch.setattr(P.time, "sleep", waits.append)
+    monkeypatch.setattr(own_time(monkeypatch, P), "sleep", waits.append)
     tries = []
 
     def refused_then_dropping(*a, **k):

@@ -154,6 +154,10 @@ def _c(function: str, group: str, sql: str, expected: Any, outcome: str = "same"
     return Case(function, group, sql, expected, outcome, _FN + (page or function.split(" ")[0].lower()), note)
 
 
+# PARSE_URL's example table
+_URLS = ("(SELECT * FROM VALUES (1, 'mailto:abc@xyz.com'), (2, 'https://www.snowflake.com/'), "
+         "(3, 'http://USER:PASS@EXAMPLE.INT:4345/HELLO.PHP?USER=1'), (4, NULL) AS t(id, sample_url))")
+
 CASES: tuple[Case, ...] = (
     _c("IFF", "Conditional", "SELECT iff(TRUE, 'a', 'b')", "a"),
     _c("NVL", "Conditional", "SELECT nvl(NULL, 'x')", "x"),
@@ -377,6 +381,26 @@ CASES: tuple[Case, ...] = (
     _c("FILTER (objects)", "Semi-structured",
        "SELECT array_size(filter([{'name': 'Pat', 'value': 50}, {'name': 'Terry', 'value': 75}, "
        "{'name': 'Dana', 'value': 25}], a -> a:value >= 50))", 2, page="filter"),
+    # WR-331: REDUCE's examples from its page, where the accumulator has the elements' type (DuckDB 1.5 can't
+    # keep an accumulator of another type: an ARRAY or text over numbers stops with its error)
+    _c("REDUCE", "Semi-structured", "SELECT reduce([1, 2, 3], 0, (acc, val) -> acc + val)", 6),
+    _c("REDUCE (plus 10)", "Semi-structured", "SELECT reduce([1, 2, 3], 10, (acc, val) -> acc + val)", 16,
+       page="reduce"),
+    _c("REDUCE (squares)", "Semi-structured", "SELECT reduce([1, 2, 3], 0, (acc, val) -> acc + val * val)", 14,
+       page="reduce"),
+    _c("REDUCE (skip NULL)", "Semi-structured",
+       "SELECT reduce([1, NULL, 2, NULL, 3, 4], 0, (acc, val) -> acc + zeroifnull(val))", 10, page="reduce"),
+    _c("REDUCE (text)", "Semi-structured", "SELECT reduce(['a', 'b', 'c'], '', (acc, val) -> acc || ' ' || val)",
+       " a b c", page="reduce"),
+    _c("REDUCE (IFF)", "Semi-structured",
+       "SELECT reduce([5, 10, 15], 0, (acc, val) -> iff(val < 7, acc + val * val, acc + val))", 50, page="reduce"),
+    _c("REDUCE (column)", "Semi-structured",
+       "SELECT sum(reduce(col1, 10, (acc, val) -> (acc + col2) + val)) FROM VALUES ([1, 2, 3], 0), ([1, 2, 3], 10) "
+       "AS t(col1, col2)", 62, page="reduce"),
+    _c("REDUCE (empty)", "Semi-structured", "SELECT reduce([], 5, (acc, val) -> acc + val)", 5, page="reduce"),
+    _c("REDUCE (NULL)", "Semi-structured",
+       "SELECT coalesce(reduce(NULL, 5, (acc, val) -> acc + val), reduce([1, 2], NULL, (acc, val) -> acc + val), "
+       "reduce([1, 2], 0, (acc, val) -> NULL), -1)", -1, page="reduce"),
     _c("TRANSFORM", "Semi-structured", "SELECT transform([1, 2, 3], a INT -> a * 2)", [2, 4, 6]),
     _c("TRANSFORM (objects)", "Semi-structured",
        "SELECT transform([{'name': 'Pat', 'value': 50}, {'name': 'Terry', 'value': 75}], "
@@ -870,6 +894,63 @@ CASES: tuple[Case, ...] = (
     _c("ARRAY_MAX", "Semi-structured", "SELECT array_max([20, 0, NULL, 10, NULL])", 20),
     _c("ARRAY_MIN", "Semi-structured", "SELECT array_min([20, 0, NULL, 10, NULL])", 0),
     _c("ARRAY_REMOVE", "Semi-structured", "SELECT array_size(array_remove([5, 5], 5))", 0),
+    # WR-331: PARSE_URL's examples from its page, read a key at a time
+    _c("PARSE_URL", "String", "SELECT parse_url('http://USER:PASS@EXAMPLE.INT:4345/HELLO.PHP?USER=1'):host::VARCHAR",
+       "USER:PASS@EXAMPLE.INT"),
+    _c("PARSE_URL (port, path, query)", "String",
+       "SELECT parse_url(u):port::VARCHAR || ' ' || parse_url(u):path::VARCHAR || ' ' || parse_url(u):query::VARCHAR "
+       "|| ' ' || parse_url(u):parameters:USER::VARCHAR || ' ' || parse_url(u):scheme::VARCHAR "
+       "FROM (SELECT 'http://USER:PASS@EXAMPLE.INT:4345/HELLO.PHP?USER=1' u)", "4345 HELLO.PHP USER=1 1 http",
+       page="parse_url"),
+    _c("PARSE_URL (mailto)", "String",
+       "SELECT parse_url('mailto:abc@xyz.com'):path::VARCHAR || ' ' || is_null_value(parse_url('mailto:abc@xyz.com'):host)",
+       "abc@xyz.com true", page="parse_url"),
+    _c("PARSE_URL (empty path)", "String", "SELECT parse_url('https://www.snowflake.com/'):path::VARCHAR", "",
+       page="parse_url"),
+    _c("PARSE_URL (NULL)", "String", "SELECT parse_url(NULL)", None, page="parse_url"),
+    _c("PARSE_URL (WHERE port)", "String",
+       f"SELECT listagg(id, ',') FROM {_URLS} WHERE parse_url(sample_url):port = '4345'", "3", page="parse_url"),
+    _c("PARSE_URL (WHERE host)", "String",
+       f"SELECT listagg(id, ',') FROM {_URLS} WHERE parse_url(sample_url):host = 'www.snowflake.com'", "2",
+       page="parse_url"),
+    _c("PARSE_URL (no scheme)", "String", "SELECT parse_url('example.int/hello.php?user=12#nofragment', 0)",
+       Raises("Error parsing URL: scheme not specified"), page="parse_url"),
+    _c("PARSE_URL (permissive)", "String",
+       "SELECT parse_url('example.int/hello.php?user=12#nofragment', 1):error::VARCHAR", "scheme not specified",
+       page="parse_url"),
+    # WR-331: ARRAY_UNION_AGG's example from its page (1 twice, as one array holds it twice), and its NULL rules
+    _c("ARRAY_UNION_AGG", "Semi-structured",
+       "SELECT array_size(array_union_agg(a)) FROM (SELECT parse_json('[ 1, 1, 2]') a UNION ALL "
+       "SELECT parse_json('[ 1, 2, 3]'))", 4),
+    _c("ARRAY_UNION_AGG (values)", "Semi-structured",
+       "SELECT array_contains(3::VARIANT, array_union_agg(a)) AND array_contains(1::VARIANT, array_union_agg(a)) "
+       "FROM (SELECT parse_json('[ 1, 1, 2]') a UNION ALL SELECT parse_json('[ 1, 2, 3]'))", True,
+       page="array_union_agg"),
+    _c("ARRAY_UNION_AGG (NULLs)", "Semi-structured",
+       "SELECT array_size(array_union_agg(a)) FROM (SELECT [1, NULL, 1] a UNION ALL SELECT [2, NULL] UNION ALL "
+       "SELECT NULL)", 3, page="array_union_agg"),
+    _c("ARRAY_UNION_AGG (none)", "Semi-structured",
+       "SELECT array_size(array_union_agg(a)) FROM (SELECT NULL::ARRAY a)", 0, page="array_union_agg"),
+    _c("ARRAY_UNION_AGG (text)", "Semi-structured",
+       "SELECT array_size(array_union_agg(a)) FROM (SELECT ['x', 'y'] a UNION ALL SELECT ['y', 'y'])", 3,
+       page="array_union_agg"),
+    _c("ARRAY_UNION_AGG (window)", "Semi-structured",
+       "SELECT array_size(array_union_agg(a) OVER ()) FROM (SELECT parse_json('[ 1, 1, 2]') a UNION ALL "
+       "SELECT parse_json('[ 1, 2, 3]')) LIMIT 1", 4, page="array_union_agg"),
+    # WR-331: MAP_INSERT's examples from its page, and its rules for an existing key and a NULL key
+    _c("MAP_INSERT", "Semi-structured",
+       "SELECT to_json(map_insert({'a':1,'b':2}::MAP(VARCHAR,NUMBER),'c',3))", '{"a":1,"b":2,"c":3}'),
+    _c("MAP_INSERT (update)", "Semi-structured",
+       "SELECT to_json(map_insert({'k1':100}::MAP(VARCHAR,VARCHAR), 'k1', 'string-value', TRUE))",
+       '{"k1":"string-value"}', page="map_insert"),
+    _c("MAP_INSERT (update adds)", "Semi-structured",
+       "SELECT to_json(map_insert({'brand':'Acme','color':'red','size':'M'}::MAP(VARCHAR,VARCHAR), 'material', "
+       "'cotton', TRUE))", '{"brand":"Acme","color":"red","material":"cotton","size":"M"}', page="map_insert"),
+    _c("MAP_INSERT (NULL key)", "Semi-structured",
+       "SELECT map_size(map_insert({'k1':'x'}::MAP(VARCHAR,VARCHAR), NULL, 'v'))", 1, page="map_insert"),
+    _c("MAP_INSERT (key there)", "Semi-structured",
+       "SELECT map_insert({'k1':'x'}::MAP(VARCHAR,VARCHAR), 'k1', 'v')", Raises("MAP_INSERT found the key"),
+       page="map_insert"),
     _c("MAP_SIZE", "Semi-structured", "SELECT map_size({'a':1,'b':2,'c':3}::MAP(VARCHAR,NUMBER))", 3),
     _c("MAP_CONTAINS_KEY", "Semi-structured",
        "SELECT map_contains_key('k1',{'k1':'v1','k2':'v2','k3':'v3'}::MAP(VARCHAR,VARCHAR))", True),
@@ -1131,6 +1212,15 @@ CASES: tuple[Case, ...] = (
     _c("OBJECT_CONSTRUCT_KEEP_NULL", "Semi-structured",
        "SELECT to_json(object_construct_keep_null('key_1','one','key_2',NULL))", '{"key_1":"one","key_2":null}'),
     _c("GET", "Semi-structured", "SELECT get(object_construct('Ukraine', 'Kyiv'), 'Ukraine')::VARCHAR", "Kyiv"),
+    # WR-331: an exact match first (the page's example), or else one that matches ignoring case
+    _c("GET_IGNORE_CASE", "Semi-structured",
+       "SELECT get_ignore_case(to_object(parse_json('{\"aa\":1, \"aA\":2, \"Aa\":3, \"AA\":4}')), 'aA')::INT", 2),
+    _c("GET_IGNORE_CASE (case)", "Semi-structured",
+       "SELECT get_ignore_case(object_construct('Ukraine', 'Kyiv'), 'UKRAINE')::VARCHAR", "Kyiv",
+       page="get_ignore_case"),
+    _c("GET_IGNORE_CASE (missing)", "Semi-structured",
+       "SELECT coalesce(get_ignore_case(object_construct('a', 1), 'b')::INT, get_ignore_case(NULL, 'a')::INT, -1)",
+       -1, page="get_ignore_case"),
     _c("GET_PATH", "Semi-structured",
        "SELECT get_path(parse_json('{\"array2\": [{\"id3\": \"value_b3\"}]}'), 'array2[0].id3')::VARCHAR", "value_b3"),
     _c("STRIP_NULL_VALUE", "Semi-structured", "SELECT strip_null_value(parse_json('{\"c\": null}'):c)", None),

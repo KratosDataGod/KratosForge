@@ -13,6 +13,7 @@ from deltalake import write_deltalake
 
 from fabric_desktop.localdata import LocalData
 from fabric_desktop.localdata import engine as eng
+from tests.module_time import own_time
 
 
 @pytest.fixture
@@ -97,7 +98,7 @@ def test_a_connection_duckdb_invalidated_is_seen_as_such():
 
 
 def test_releasing_waits_out_a_late_interrupt_and_leaves_a_broken_connection(monkeypatch):
-    monkeypatch.setattr(eng.time, "sleep", lambda s: None)
+    monkeypatch.setattr(own_time(monkeypatch, eng), "sleep", lambda s: None)
     calls = []
 
     def through(con, query):

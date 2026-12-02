@@ -9,6 +9,7 @@ import os
 import pytest
 
 from fabric_desktop import trees
+from tests.module_time import own_time
 
 
 def test_only_os_refusals_count_as_busy():
@@ -35,7 +36,7 @@ def test_a_chmod_windows_refuses_still_waits_and_retries(tmp_path, monkeypatch):
         raise PermissionError(13, "still open elsewhere")
 
     monkeypatch.setattr(trees.os, "chmod", refuse_chmod)
-    monkeypatch.setattr(trees.time, "sleep", lambda s: None)
+    monkeypatch.setattr(own_time(monkeypatch, trees), "sleep", lambda s: None)
     trees._clear_and_retry(os.unlink, str(target), PermissionError(13, "busy"))
     assert chmods == [str(target)]
     assert not target.exists()
@@ -53,7 +54,7 @@ def test_a_file_gone_between_tries_counts_as_removed(tmp_path, monkeypatch):
         os.unlink(p)
         raise FileNotFoundError(errno.ENOENT, "gone", p)
 
-    monkeypatch.setattr(trees.time, "sleep", waits.append)
+    monkeypatch.setattr(own_time(monkeypatch, trees), "sleep", waits.append)
     trees._clear_and_retry(unlink, str(target), PermissionError(13, "busy"))
     assert len(tries) == 2 and waits == [0.05]
     assert not target.exists()
@@ -68,7 +69,7 @@ def test_a_retry_failing_some_other_way_is_raised_at_once(tmp_path, monkeypatch)
     def unlink(p):
         raise disk
 
-    monkeypatch.setattr(trees.time, "sleep", waits.append)
+    monkeypatch.setattr(own_time(monkeypatch, trees), "sleep", waits.append)
     with pytest.raises(OSError) as caught:
         trees._clear_and_retry(unlink, str(target), PermissionError(13, "busy"))
     assert caught.value is disk

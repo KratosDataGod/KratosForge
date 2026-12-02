@@ -10,6 +10,7 @@ import requests
 
 from fabric_desktop import prove_service as ps
 from fabric_desktop.onelake import DFS_HOST
+from tests.module_time import own_time
 
 REF = {"workspace_id": "ws-1", "lakehouse_id": "lh-1", "name": "LH_Gold"}
 
@@ -283,7 +284,7 @@ def test_verify_again_needs_a_finished_proof_and_a_table_both_sides_wrote(tmp_pa
 
 
 def test_a_record_that_keeps_changing_is_reported_busy(monkeypatch):
-    monkeypatch.setattr(ps.time, "sleep", lambda s: None)
+    monkeypatch.setattr(own_time(monkeypatch, ps), "sleep", lambda s: None)
 
     class Changing(dict):
         def items(self):

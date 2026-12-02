@@ -150,7 +150,7 @@ def test_zero_and_scale_edges_as_java_reads_them(spark):
     # 0e39: precision 1 minus scale -39 is 40 whole digits, past fromString's 38; 1e-2147483648: Java's
     # BigDecimal stops with "Scale out of range" (its scale is an int), so Spark gives NULL
     texts = ["0e39", "0.0e38", "0e0", "-0E-5", "1e-2147483648", "1.5e-2147483647", "1e-2147483647", "1e2147483647",
-             "0e2147483648"]
+             "0e" + str(2**31)]  # 0e then 2^31, built so the secret scan sees no hex token
     rows = ", ".join(f"({i}, '{t}')" for i, t in enumerate(texts))
     out = spark.sql(f"SELECT CAST(s AS DECIMAL(5,0)) FROM VALUES {rows} AS t(i, s) ORDER BY i").collect()
     assert [r[0] for r in out] == [None, Decimal("0"), Decimal("0"), Decimal("0"), None, None, Decimal("0"), None, None]

@@ -28,6 +28,11 @@ function startEngine() {
   });
   const waiting = new Map();
   let next = 1;
+  proc.on("exit", (code, signal) => {  // nothing more will answer: settle every call still waiting
+    for (const done of waiting.values()) done({ exited: code ?? signal, error: "the engine stopped" });
+    waiting.clear();
+  });
+  proc.stdin.on("error", () => {});  // a write to an engine that has stopped: the exit above answers it
   readline.createInterface({ input: proc.stdout }).on("line", (line) => {
     const reply = JSON.parse(line);
     const done = waiting.get(reply.id);
@@ -87,21 +92,25 @@ async function serveWithCsp(page) {
 // delivers an event to the page's listeners, as the shell's emit does.
 async function openApp({ mocks = {}, engine = [], storage = {}, viewport = { width: 1440, height: 940 }, holdCheck = false,
   csp = false, search = "", video = null, scale = 1 } = {}) {
-  const browser = await playwright.chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
-  const page = await browser.newPage(video ? { viewport, deviceScaleFactor: scale, recordVideo: { dir: video, size: viewport } }
-    : { viewport, deviceScaleFactor: scale });
-  const calls = [];
-  mocks = { environment: () => ({ python: "Python 3 (test)", user: null }), ...mocks };
+  // Start the engine and wait for it (Python and its imports, seconds on a busy runner) before the browser
+  // opens, so that time isn't counted against the first test's own waits, and a failure leaves no browser
+  // open. Any method answers once it is up; this one is unknown, so the engine only refuses it.
   const real = engine.length ? startEngine() : null;
-  // Wait here for the engine to start (Python and its imports, seconds on a busy runner), so that time
-  // isn't counted against the first test's own waits. Any method answers once it is up; this one is unknown.
   if (real) {
     let timer;
     const up = await Promise.race([real.call("test_harness_engine_started", {}),
       new Promise((resolve) => { timer = setTimeout(resolve, 120000); })]);
     clearTimeout(timer);
-    if (!up) { real.stop(); throw new Error("The engine didn't start in 120 s"); }
+    if (!up || "exited" in up) {
+      real.stop();
+      throw new Error(up ? `The engine stopped as it started (exit code ${up.exited})` : "The engine didn't start in 120 s");
+    }
   }
+  const browser = await playwright.chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
+  const page = await browser.newPage(video ? { viewport, deviceScaleFactor: scale, recordVideo: { dir: video, size: viewport } }
+    : { viewport, deviceScaleFactor: scale });
+  const calls = [];
+  mocks = { environment: () => ({ python: "Python 3 (test)", user: null }), ...mocks };
   await page.exposeFunction("__fdCall", async (method, params) => {
     calls.push({ method, params });
     if (real && engine.includes(method)) {

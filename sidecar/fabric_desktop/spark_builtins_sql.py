@@ -511,7 +511,7 @@ def _java_text(a: str, refuse_nested: bool = False) -> str:
               if refuse_nested else "")
     return (f"(CASE WHEN TYPEOF({a}) = 'DOUBLE' THEN {java_double_text(f'TRY_CAST({a} AS DOUBLE)')} "
             f"WHEN TYPEOF({a}) = 'FLOAT' THEN {java_double_text(f'TRY_CAST({a} AS FLOAT)')} "
-            f"WHEN TYPEOF({a}) LIKE 'DECIMAL(%' THEN {java_decimal_text(a, plain=False)} "
+            f"WHEN TYPEOF({a}) LIKE 'DECIMAL(%)' THEN {java_decimal_text(a, plain=False)} "
             f"{nested}ELSE CAST({a} AS VARCHAR) END)")
 
 
@@ -530,7 +530,7 @@ def spark_text_arg(a: str, fn: str, bind: bool = False) -> str:
              f"a binary, array, map or struct argument isn''t read as Spark reads it, so nothing ran. Cast it to "
              f"string first, or run the cell in Fabric.') AS VARCHAR) "
              f"WHEN {kind} = 'TIMESTAMP WITH TIME ZONE' THEN CAST(CAST(kf_t AS TIMESTAMP) AS VARCHAR) "
-             f"WHEN {kind} LIKE 'DECIMAL(%' THEN {java_decimal_text('kf_t', plain=_ANSI.get())} "
+             f"WHEN {kind} LIKE 'DECIMAL(%)' THEN {java_decimal_text('kf_t', plain=_ANSI.get())} "
              f"ELSE {_java_text('kf_t')} END")
     if bind:
         return (f"(LIST_TRANSFORM([{a}], lambda kf_t: CASE WHEN {kind} = 'VARCHAR' THEN CAST(kf_t AS VARCHAR) "
@@ -613,19 +613,34 @@ def _text_this(fn: str) -> Callable[..., exp.Expression | None]:
     return build
 
 
+# Types whose DuckDB text isn't Spark's (a double: 1e+20 against 1.0E20; a timestamp's offset) or that Spark's
+# LIKE doesn't take: LIKE refuses them by name. Text, whole numbers, booleans and dates read DuckDB's text.
+_LIKE_REFUSED = ("(TYPEOF(fj_arg0) IN ('DOUBLE', 'FLOAT', 'BLOB', 'INTERVAL') OR TYPEOF(fj_arg0) LIKE 'TIMESTAMP%' "
+                 "OR TYPEOF(fj_arg0) LIKE 'TIME%' OR TYPEOF(fj_arg0) LIKE '%]' OR TYPEOF(fj_arg0) LIKE 'STRUCT(%' "
+                 "OR TYPEOF(fj_arg0) LIKE 'MAP(%' OR TYPEOF(fj_arg0) LIKE 'UNION(%')")
+
+
 def _like_text(node: exp.Expression, args: list[exp.Expression]) -> None:
     """LIKE, ILIKE and RLIKE on a decimal read its text as Spark writes it (WR-160): with ANSI off
-    CAST(-0.0000006 AS DECIMAL(7,7)) LIKE '-6E%' is true, where DuckDB stopped with a binder error. Any other
-    type keeps DuckDB's text of it. No lambdas: a lambda in a MERGE condition stopped DuckDB with an internal
-    error, so the value is written out: only a column or literal, or a cast or negation of one, so nothing
-    is evaluated twice. Anything else is left as it is."""
+    CAST(-0.0000006 AS DECIMAL(7,7)) LIKE '-6E%' is true, where DuckDB stopped with a binder error. Text, a
+    whole number, a boolean and a date read DuckDB's text of them, which is Spark's; a double, timestamp,
+    binary, array, map or struct is refused by name (_LIKE_REFUSED), as DuckDB refused it before, since its
+    text here isn't Spark's or Spark doesn't take it. No lambdas: a lambda in a MERGE condition stopped DuckDB with an
+    internal error, so the value is written out: only a column or literal, or a cast or negation of one, so
+    nothing is evaluated twice. Anything else is left as it is."""
     arg = node.args.get("this")
-    if isinstance(arg, exp.Expression) and isinstance(arg.unnest(), exp.Literal) and arg.unnest().is_string:
+    if isinstance(arg, exp.Expression) and (isinstance(arg.unnest(), exp.Null) or (
+            isinstance(arg.unnest(), exp.Literal) and arg.unnest().is_string)):
         return None
     plain = (*_CHEAP, exp.Cast, exp.TryCast, exp.Neg, exp.Paren, exp.DataType, exp.DataTypeParam, exp.Identifier)
     if isinstance(arg, exp.Expression) and all(isinstance(n, plain) for n in arg.walk()) and not _is_text(arg):
-        node.set("this", _with_args(f"(CASE WHEN TYPEOF(fj_arg0) LIKE 'DECIMAL(%' THEN "
+        name = "ilike" if isinstance(node, exp.ILike) else "rlike" if isinstance(node, exp.RegexpLike) else "like"
+        refused = (f"'{name} can''t read this value here as Spark reads it as text (a double, timestamp, binary, "
+                   "array, map or struct), so nothing ran on this PC. Cast it to string first, or run the cell in "
+                   "Fabric.'")
+        node.set("this", _with_args(f"(CASE WHEN TYPEOF(fj_arg0) LIKE 'DECIMAL(%)' THEN "
                                     f"{java_decimal_text('fj_arg0', plain=_ANSI.get())} "
+                                    f"WHEN {_LIKE_REFUSED} THEN CAST(ERROR({refused}) AS VARCHAR) "
                                     "ELSE CAST(fj_arg0 AS VARCHAR) END)", [arg]))
     return None
 

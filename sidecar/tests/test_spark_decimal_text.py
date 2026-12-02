@@ -97,3 +97,28 @@ def test_databricks_sql_writes_plain_text():
     # the lane's setting doesn't stay behind: Spark SQL after it writes Java's text again
     spark = Kernel().namespace["spark"]
     assert spark.sql(f"SELECT CAST({d} AS STRING)").collect()[0][0] == "-6E-7"
+
+
+def test_an_array_of_decimals_isnt_read_as_one_decimal(spark):
+    # TYPEOF of an array of decimals is 'DECIMAL(7,7)[]': only a scalar decimal is written as Java's text, so an
+    # array keeps its own handling (a refusal by name in format_string and upper). Its cast to STRING is still
+    # DuckDB's list text, not Spark's [-6E-7]; it is never read as one decimal ('6E-8')
+    text = spark.sql("SELECT CAST(array(CAST(-0.0000006 AS DECIMAL(7,7))) AS STRING)").collect()[0][0]
+    assert text.startswith("[") and text.endswith("]") and "E" not in text
+    with pytest.raises(Exception, match="array, map or struct"):
+        spark.sql("SELECT format_string('%s', array(CAST(12.5 AS DECIMAL(3,1))))").collect()
+    with pytest.raises(Exception, match="array, map or struct"):
+        spark.sql("SELECT upper(array(CAST(0.5 AS DECIMAL(1,1))))").collect()
+
+
+def test_like_reads_spark_s_text_or_refuses_by_name(spark):
+    spark.sql("SELECT 12 i, DATE'2026-01-02' dt, true b, CAST(NULL AS INT) n, 1.5D x, array(1, 2) a, "
+              "named_struct('a', 1) st, TIMESTAMP'2026-01-02 03:04:05' ts").createOrReplaceTempView("k")
+    row = spark.sql("SELECT i LIKE '1%', dt LIKE '2026-01%', b ILIKE 'T%', n LIKE '%', NULL LIKE '%', i RLIKE '^12$' "
+                    "FROM k").collect()[0]
+    assert tuple(row) == (True, True, True, None, None, True)
+    # a double's text here isn't Java's (1e+20 against 1.0E20), and Spark doesn't take an array or struct: by name
+    for subject, name in (("x", "like"), ("a", "like"), ("st", "ilike"), ("ts", "rlike"), ("CAST(1e20 AS DOUBLE)", "like")):
+        operator = {"like": "LIKE", "ilike": "ILIKE", "rlike": "RLIKE"}[name]
+        with pytest.raises(Exception, match=rf"{name} can't read this value here as Spark reads it as text"):
+            spark.sql(f"SELECT {subject} {operator} '%' FROM k").collect()

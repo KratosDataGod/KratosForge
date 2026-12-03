@@ -113,15 +113,18 @@ _FORMS = threading.Lock()
 
 
 def _forms(value: Any) -> set[str]:
-    """How a secret prints: itself, the inside of its repr, and its UTF-8 bytes' repr (print(b))."""
+    """How a secret prints: itself, the inside of its repr, its UTF-8 bytes' repr (print(b)) and the inside
+    of a JSON string (json.dumps, with and without \\u escapes)."""
     if isinstance(value, (bytes, bytearray)):
         data = bytes(value)
         text = data.decode("utf-8", errors="ignore")
-        forms = {repr(data)[2:-1], text, repr(text)[1:-1]}
+        forms = {repr(data)[2:-1]}
     elif isinstance(value, str):
-        forms = {value, repr(value)[1:-1], repr(value.encode("utf-8", errors="surrogatepass"))[2:-1]}
+        text = value
+        forms = {repr(value.encode("utf-8", errors="surrogatepass"))[2:-1]}
     else:
         return set()
+    forms |= {text, repr(text)[1:-1], json.dumps(text)[1:-1], json.dumps(text, ensure_ascii=False)[1:-1]}
     return {f for f in forms if len(f) >= MIN_CHARS}
 
 
@@ -312,7 +315,9 @@ class Worker:
                             "traceback": traceback.format_exception_only(type(exc), exc)})
         finally:
             self.running = False
-        send({"op": "result", "id": cid, "status": status, "outputs": _mask(outputs)})
+        if _secret_forms:  # every leaf as the text send() would write (a Row, bytes, a Decimal), then masked
+            outputs = _mask(json.loads(json.dumps(outputs, default=str)))
+        send({"op": "result", "id": cid, "status": status, "outputs": outputs})
 
     def interrupt(self) -> None:
         if self._interrupt is not None and self.running:

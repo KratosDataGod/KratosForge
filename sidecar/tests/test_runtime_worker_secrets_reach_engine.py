@@ -137,6 +137,28 @@ def test_a_value_past_the_engines_count_is_still_masked_in_the_output(session, m
     assert not secret_redaction.active()  # past its count the engine drops it; the worker masked it
 
 
+def test_a_value_inside_something_that_isnt_text_is_masked_as_it_is_sent(folder):
+    command = rt.worker_command(sys.executable, folder, "databricks-connect")
+    long = "made-up-long-" + "Z7" * (secret_redaction.WIRE_CHARS // 2)
+    s = DbxSession(SessionConfig("nb"), command, dict(os.environ, WR429_MADE_UP_VALUE=long), start_seconds=60,
+                   cwd=str(folder))
+    code = (READ + "v = u.get('s', 'k')\n"
+            "class Row:\n    def __str__(self): return 'Row(key=' + v + ')'\n"
+            "class Frame:\n    columns = ['a']\n    schema = None\n"
+            "    def limit(self, n): return self\n"
+            "    def toPandas(self):\n"
+            "        import pandas\n"
+            "        return pandas.DataFrame({'a': [Row(), v.encode()]})\n"
+            "display(Frame())")
+    try:
+        r = s.execute(CellRequest(code))
+        assert r.status == "ok", r.outputs
+        assert long not in json.dumps(r.outputs), "a non-text value carried the secret out"
+        assert r.outputs[0]["rows"] == [[f"Row(key={REDACTED})"], [f"b'{REDACTED}'"]]
+    finally:
+        s.close()
+
+
 def test_a_runtime_without_the_sdk_starts_and_runs_as_before(folder):
     for name in ("dbutils.py", "__init__.py"):
         (folder / "databricks" / "sdk" / name).unlink()
@@ -246,7 +268,8 @@ def masks(monkeypatch):
 @pytest.mark.parametrize("value", ["made-up-é\u2028-value", b"made-up-\xff-bytes", bytearray(b"made-up-bytes")])
 def test_the_worker_masks_each_way_a_value_prints(masks, value):
     masks._remember(value)
-    printed = [str(value), repr(value), str(value.encode()) if isinstance(value, str) else bytes(value).decode("utf-8", "ignore")]
+    text = value if isinstance(value, str) else bytes(value).decode("utf-8", "ignore")
+    printed = [str(value), repr(value), str(text.encode()), text, json.dumps(text), json.dumps({"k": text})]
     out = masks._mask({"text": printed, "nested": [{"evalue": repr(value)}], "n": 5, "t": (repr(value),)})
     assert all(REDACTED in p for p in out["text"]), out
     assert REDACTED in out["nested"][0]["evalue"] and out["n"] == 5 and REDACTED in out["t"][0]

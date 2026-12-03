@@ -26,7 +26,7 @@ from sqlglot.tokens import TokenType
 
 from . import (spark_aggregates, spark_branch_types, spark_builtins_sql, spark_complex, spark_datetime, spark_decimals,
                spark_hash, spark_sql_names, spark_strings, spark_time_zone, spark_windows, sql_dialects)
-from .duckdb_rows import arrow_reader, for_arrow, keep_try_cast, run_through
+from .duckdb_rows import arrow_reader, duckdb_major, for_arrow, keep_try_cast, run_through
 
 # sqlglot logs a warning when it reads a statement as a bare command ('SHOW TABLES' ...). With no
 # handler of its own, Python prints that to stderr, so it showed in a notebook cell's output.
@@ -2699,11 +2699,57 @@ class KfDuckDB(DuckDB):
 _ORDERED_STAND_IN = "kf_ordered_key_9f3a"  # a name no query writes, stood in for an ORDER BY key while it is written
 
 
+def _is_error(node: exp.Expr) -> bool:
+    return isinstance(node, exp.Anonymous) and str(node.this).upper() == "ERROR"
+
+
+def _stopping_keys(window: exp.Window) -> list[exp.Expr]:
+    function = window.this
+    while isinstance(function, (exp.IgnoreNulls, exp.RespectNulls, exp.Filter)):
+        function = function.this
+    if not isinstance(function, exp.Func):  # a WINDOW clause's named window
+        return []
+    order = window.args.get("order")
+    keys = [*(window.args.get("partition_by") or []), *(o.this for o in (order.expressions if order else []))]
+    return [key for key in keys if any(_is_error(node) for node in key.find_all(exp.Anonymous))]
+
+
+def _window_keys_without_error(statement: exp.Expr) -> exp.Expr:
+    """DuckDB 2.0 binds no volatile PARTITION BY or ORDER BY key of a window, and ERROR() is volatile, so an ANSI
+    cast in a key (rank() OVER (ORDER BY CAST(x AS INT))) failed to bind there. Each key keeps its value with the
+    ERROR()s as NULL, and a count of the keys as written, over the same partitions, still stops on every row a
+    key stops on, as Spark does when it sorts. A window named in a WINDOW clause is left as it is."""
+    if not any(_stopping_keys(window) for window in statement.find_all(exp.Window)):
+        return statement
+    statement = statement.copy()
+    for window in list(statement.find_all(exp.Window)):
+        stopping = _stopping_keys(window)
+        if not stopping:
+            continue
+        checks = [key.copy() for key in stopping]
+        for key in stopping:
+            for node in [n for n in key.find_all(exp.Anonymous) if _is_error(n)]:
+                node.replace(exp.Null())
+        # One count over the window's own partitions (so a filter on them still runs first, as in Spark) reads
+        # every key as written through HASH, which reads all its arguments: a count per key, each with a copy of
+        # the partitions, grew the SQL with the square of the keys. A count is never below 0; the comparison keeps
+        # DuckDB from dropping a count whose keys it would otherwise not read.
+        partition = [key.copy() for key in window.args.get("partition_by") or []]
+        count = exp.Window(this=exp.Count(this=exp.Anonymous(this="HASH", expressions=checks)), partition_by=partition)
+        never = exp.LT(this=count, expression=exp.Literal.number(0))
+        replacement = exp.Case(ifs=[exp.If(this=never, true=exp.Null())])
+        window.replace(exp.Paren(this=replacement))
+        replacement.set("default", window)
+    return statement
+
+
 def duckdb_sql(statement: exp.Expr) -> str:
     """``statement`` as DuckDB SQL. sqlglot leaves out what DuckDB has no way to say (such as
     array_sort's comparator) and only logs it, so the query would answer differently from Fabric;
     here that is a ValueError instead, and nothing runs (#1253)."""
     try:
+        if duckdb_major() >= 2:  # DuckDB 1.5 binds a volatile key, and sorts by the key as written
+            statement = _window_keys_without_error(statement)
         return statement.sql(KfDuckDB, unsupported_level=sqlglot.ErrorLevel.RAISE)
     except RecursionError:
         raise ValueError(sql_dialects.TOO_DEEP) from None

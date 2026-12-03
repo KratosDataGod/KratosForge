@@ -1010,18 +1010,11 @@ def mark_variant_sets(statement: exp.Expression) -> exp.Expression:
         window_keys = [("over_partition_by", key) for key in window.args.get("partition_by") or []]
         window_keys += [("over_order_by", ordered.this) for ordered in (order.expressions if order else [])
                         if isinstance(ordered, exp.Ordered)]
-        select = window.find_ancestor(exp.Select)
-        aliases = {item.alias.lower(): item.this for item in (select.expressions if select else [])
-                   if isinstance(item, exp.Alias)}
         for what, key in window_keys:
-            # a key naming one of the query's outputs (rank() OVER (ORDER BY s) for sum(x) AS s) is that output
-            tested = key
-            if isinstance(key, exp.Column) and not key.table and key.name.lower() in aliases:
-                tested = aliases[key.name.lower()]
-            if _maybe_variant(tested):
+            if _maybe_variant(key):
                 wrapper = exp.Anonymous(this=f"{_VARIANT_SET}element_{what}", expressions=[])
                 key.replace(wrapper)
-                wrapper.set("expressions", [key] if tested is key else [key, tested.copy()])
+                wrapper.set("expressions", [key])
     for node in nodes:
         if id(node) in inner:
             continue
@@ -1061,7 +1054,7 @@ def _refuse_variant_sets(statement: exp.Expression) -> None:
     JSON text. typeof is known when the query is planned, so a typed argument costs nothing when it runs."""
     for check in reversed(list(statement.find_all(exp.Anonymous))):
         label = check.name.lower()
-        if label.startswith(f"{_VARIANT_SET}element_") and len(check.expressions) in (1, 2):
+        if label.startswith(f"{_VARIANT_SET}element_") and len(check.expressions) == 1:
             # an aggregate's value, or a window's key
             name = label[len(f"{_VARIANT_SET}element_"):]
             name = {"over_partition_by": "OVER (PARTITION BY)", "over_order_by": "OVER (ORDER BY)"}.get(name, name)
@@ -1072,21 +1065,15 @@ def _refuse_variant_sets(statement: exp.Expression) -> None:
                 check.replace(_no_variant(value, name, template) if _maybe_variant(value) else value)
                 continue
             # DuckDB 2 refuses a window key with a side effect (the stop) even on a typed value, so the key stays
-            # as it is and its query's rows are checked: WHERE (HAVING for an aggregate's key) sees each row the
-            # window then orders or partitions
-            tested = check.expressions[-1]  # the output a key names, or the key
+            # as it is and its query's QUALIFY checks it: QUALIFY reads a name as the window does (a FROM column
+            # before an output of the same name), sees aggregates and windows, and each row the window orders
             check.replace(value)
             select = value.find_ancestor(exp.Select)
             if select is None:
                 continue
-            row_check = exp.Case(ifs=[exp.If(this=_is_variant_test(tested), true=exp.Anonymous(
+            row_check = exp.Case(ifs=[exp.If(this=_is_variant_test(value), true=exp.Anonymous(
                 this="error", expressions=[exp.Literal.string(template.format(what=name))]))], default=exp.true())
-            if tested.find(exp.Window):
-                select.qualify(row_check, copy=False)
-            elif tested.find(exp.AggFunc):
-                select.having(row_check, copy=False)
-            else:
-                select.where(row_check, copy=False)
+            select.qualify(row_check, copy=False)
             continue
         if check.name.lower() != _VARIANT_CHECK or len(check.expressions) < 2:
             continue

@@ -176,6 +176,10 @@ W = "(SELECT parse_json(x) v, n FROM VALUES ('10', 1), ('9', 2), ('100', 3) AS t
     (f"SELECT n, sum(n) OVER (ORDER BY v:a DESC) FROM {W}", "OVER (ORDER BY)", "order"),
     (f"SELECT n, v AS w, rank() OVER (ORDER BY w) FROM {W}", "OVER (ORDER BY)", "order"),
     (f"SELECT n, max(v) AS w, rank() OVER (ORDER BY w) FROM {W} GROUP BY n", "max()", "order"),
+    # review: a window key names the FROM column before an output of the same name, as in Databricks
+    (f"SELECT n AS v, rank() OVER (ORDER BY v) FROM {W}", "OVER (ORDER BY)", "order"),
+    (f"SELECT n, v::int AS v, rank() OVER (ORDER BY v) FROM {W}", "OVER (ORDER BY)", "order"),
+    (f"SELECT n, try_cast(v AS INT) AS v, rank() OVER (ORDER BY v) FROM {W}", "OVER (ORDER BY)", "order"),
     (f"SELECT n, row_number() OVER (PARTITION BY v ORDER BY n) FROM {W}", "OVER (PARTITION BY)", "group"),
 ])
 def test_ordering_variants_stops_by_name(code, what, does):
@@ -194,6 +198,10 @@ def test_ordering_variants_stops_by_name(code, what, does):
     (f"SELECT n, sum(n) s, rank() OVER (ORDER BY s) FROM {W} GROUP BY n ORDER BY n", [[1, 1, 1], [2, 2, 2], [3, 3, 3]]),
     (f"SELECT n, count(*) FILTER (WHERE n > 1) c, rank() OVER (ORDER BY c) FROM {W} GROUP BY n ORDER BY n",
      [[1, 0, 1], [2, 1, 2], [3, 1, 2]]),
+    (f"SELECT v AS n, rank() OVER (ORDER BY n) FROM {W} QUALIFY rank() OVER (ORDER BY n) = 3", [['100', 3]]),
+    (f"SELECT n AS v2, v AS n, rank() OVER (ORDER BY n) FROM {W} QUALIFY rank() OVER (ORDER BY n) = 3",
+     [[3, '100', 3]]),
+    (f"SELECT n, rank() OVER (PARTITION BY n ORDER BY n) FROM {W} WHERE n > 5", []),
 ])
 def test_ordering_typed_values_runs_as_before(code, want):
     assert rows(code) == want

@@ -46,7 +46,7 @@ As found at the baseline (`b75dcf5`, 2026-11-02). Rows marked FIXED were re-chec
 | Table write: append or overwrite with a different column kind | refused | refused | OK | |
 | `lakehouse.write_table` append with a narrower or different kind | value converted silently (confirmed) | refused | FIXED (#1576, #1600) | EA-001 |
 | `cache()` and `persist()` with nondeterministic columns | recomputed, so values change | materialised once | RISK (documented as no-op) | |
-| Cancel: `spark.sql` / `duckdb.sql` / own `duckdb.connect()` / Polars | stops / stops / runs to the end / runs to the end | stops | FIXED for `duckdb.connect()` (#1624). Polars still runs to the end, and engines.md says so | EA-016 |
+| Cancel: `spark.sql` / `duckdb.sql` / own `duckdb.connect()` / Polars | stops / stops / runs to the end / runs to the end | stops | FIXED for `duckdb.connect()` (#1624). Polars still runs to the end, and engines.md says so: accepted as a documented limitation (2026-11-29) | EA-016 |
 
 ## Where the docs and the code disagreed at the baseline
 

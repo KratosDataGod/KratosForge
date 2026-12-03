@@ -1,5 +1,6 @@
 """Snowflake whole-number casts, MONTHS_BETWEEN, ROUND's rounding modes, NULLs in ARRAY_CAT, ARRAY_AGG and
-LISTAGG, and math edges Snowflake's pages leave open (WR-279: SFX-080 to SFX-083, SFN-080 to SFN-084).
+LISTAGG, and math edges Snowflake's pages leave open (WR-279: SFX-080 to SFX-083, SFN-081 to SFN-084;
+a whole number past 64 bits stops by SFN-036).
 
 Each expected answer is taken from the Snowflake SQL reference page cited beside it. Each case runs through
 snowflake_sql.translate and DuckDB, as a Snowflake cell does here, on both DuckDB versions this PC runs.
@@ -85,8 +86,8 @@ CASES: list[tuple[str, object]] = [
 
 # Stopped by name where the query runs: (expression, rule id).
 STOPS = [
-    ("TRY_CAST('99999999999999999999' AS INT)", "SFN-080"),
-    ("CAST(1e19 AS BIGINT)", "SFN-080"),
+    ("TRY_CAST('99999999999999999999' AS INT)", "SFN-036"),
+    ("CAST(1e19 AS BIGINT)", "SFN-036"),
     ("ROUND(2.5::FLOAT, 0, 'HALF_TO_EVEN')", "SFN-081"),
     ("ROUND(2.5::FLOAT, 0, 'HALF_AWAY_FROM_ZERO')", "SFN-081"),
     ("REGR_SLOPE(y, x) FROM (VALUES (1, 1)) AS t(y, x)", "SFN-082"),
@@ -176,5 +177,5 @@ def test_a_call_another_rule_writes_is_left_alone() -> None:
 
 def test_the_rules_are_in_the_catalog() -> None:
     ids = {row[0] for row in sf.CATALOG}
-    assert {"SFX-080", "SFX-081", "SFX-082", "SFX-083", "SFN-080", "SFN-081", "SFN-082", "SFN-083", "SFN-084"} <= ids
-    assert sf.RULES_VERSION >= "2026.11.28" and NUMERIC.startswith("https://docs.snowflake.com/")
+    assert {"SFX-080", "SFX-081", "SFX-082", "SFX-083", "SFN-036", "SFN-081", "SFN-082", "SFN-083", "SFN-084"} <= ids
+    assert sf.RULES_VERSION >= "2026.12.03" and NUMERIC.startswith("https://docs.snowflake.com/")

@@ -202,3 +202,15 @@ def test_parse_of_text_dotnet_may_read_another_way_stops_by_name(engine, sql, sa
 ])
 def test_parse_that_isnt_carried_is_refused_by_name(engine, sql, says):
     assert says in refused(engine, sql)
+
+
+# WR-325: a percent format multiplies by 100 wide, as .NET's FORMAT does; an int's 30000000 * 100 was multiplied
+# in INT32 and stopped with error 8115.
+@pytest.mark.parametrize(("sql", "want"), [
+    ("FORMAT(30000000, '0%')", "3000000000%"), ("FORMAT(-30000000, '0%')", "-3000000000%"),
+    ("FORMAT(21474837, '0%')", "2147483700%"), ("FORMAT(CAST(30000000 AS BIGINT), '0.0%')", "3000000000.0%"),
+    ("FORMAT(25, '0%')", "2500%"), ("FORMAT(0.25, '0.0%')", "25.0%"),
+    ("FORMAT(CAST(12345678.125 AS DECIMAL(38, 3)), '0.0%')", "1234567812.5%"),
+])
+def test_a_percent_of_a_large_int_is_not_an_overflow(engine, sql, want):
+    assert one(engine, sql) == want

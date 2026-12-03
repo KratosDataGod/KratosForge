@@ -19,6 +19,7 @@ def _chain(n: int, term: str = "x") -> str:
 
 def test_a_long_whole_number_chain_under_round_is_left_as_it_is_at_once(caplog):
     caplog.set_level(logging.INFO, logger=spark_decimals.__name__)
+    spark_decimal_columns([_chain(3)], [("x", "INT")])  # first-call imports and caches stay out of the bound
     started = time.thread_time()
     assert spark_decimal_columns([_chain(500)], [("x", "INT")]) == [None]
     assert time.thread_time() - started < 1  # was about 23 s

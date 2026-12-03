@@ -83,6 +83,28 @@ def worker_threads():
     return sum(t.name == "AnyIO worker thread" for t in threading.enumerate())
 
 
+def _pooled(t):
+    """An AnyIO worker waiting idle in a running event loop's pool. anyio keeps one worker per call that was
+    in flight at once and hands it the loop's next to_thread call, stopping it once it has been idle 10 s and
+    another call comes, or when the loop ends. On Windows the server's peer check runs on a worker for every
+    request, so a burst of requests grows the pool to the burst's size (main CI 12-03: 8 workers, 5 after
+    warm-up, every one idle on the one live loop). Such a worker is reused, not leaked; one that is still
+    running a call, or whose loop has closed, is held. Attributes anyio doesn't have count as held."""
+    pool = getattr(t, "idle_workers", None)
+    loop = getattr(t, "loop", None)
+    return (t.name == "AnyIO worker thread" and pool is not None and loop is not None
+            and t in pool and not getattr(t, "stopping", True) and not loop.is_closed())
+
+
+def pooled_workers():
+    return sum(_pooled(t) for t in threading.enumerate())
+
+
+def held_workers():
+    """AnyIO workers running a call, stopping, or left by a closed loop: what a leak looks like."""
+    return worker_threads() - pooled_workers()
+
+
 def thread_count():
     """Threads started from Python. A thread Python didn't start (a native library's own pool) shows in
     threading.enumerate() as a Dummy once it runs any Python, and stays listed: one that an earlier test's
@@ -149,14 +171,17 @@ class Usage:
     def __init__(self):
         assert settle(lambda: not call_threads()), call_threads()
         self.threads, self.workers, self.fds = thread_count(), worker_threads(), open_fds()
+        self.pooled = pooled_workers()
         self.os_threads = os_threads()
         self.log = [("warm-up", self.threads, self.workers, self.fds)]
 
     def check(self, phase, before_calls=frozenset()):
         assert settle(lambda: not (call_threads() - before_calls)), f"{phase}: handler threads left running"
-        assert settle(lambda: thread_count() <= self.threads + THREAD_SLACK), \
-            f"{phase}: {thread_count()} threads, {self.threads} after warm-up: {sorted(t.name for t in threading.enumerate() if not isinstance(t, threading._DummyThread))}"
-        assert worker_threads() <= self.workers + THREAD_SLACK, (phase, worker_threads(), self.workers)
+        # Idle pooled workers are left out of both counts (see _pooled); anyio's thread limit bounds the pool.
+        assert settle(lambda: thread_count() - pooled_workers() <= self.threads - self.pooled + THREAD_SLACK), \
+            f"{phase}: {thread_count()} threads ({pooled_workers()} idle workers), {self.threads} ({self.pooled}) after warm-up: {sorted(t.name for t in threading.enumerate() if not isinstance(t, threading._DummyThread))}"
+        assert settle(lambda: held_workers() <= self.workers - self.pooled + THREAD_SLACK), \
+            (phase, "held workers", held_workers(), self.workers - self.pooled)
         if self.os_threads is not None:  # None: Windows without psutil, as open_fds
             assert settle(lambda: os_threads() <= self.os_threads + OS_THREAD_SLACK), \
                 f"{phase}: {os_threads()} OS threads, {self.os_threads} after warm-up"

@@ -92,6 +92,7 @@ def test_without_sleep_it_fires_on_time():
     started = time.perf_counter()
     AwakeTimer(0.3, fired.set).start()
     assert fired.wait(5)
+    # wall clock: waits on a timer thread
     assert 0.25 <= time.perf_counter() - started < 3
 
 

@@ -18,6 +18,9 @@ AFTER = 5
 @pytest.fixture
 def local(tmp_path, monkeypatch):
     monkeypatch.setattr(engine_mod, "RECYCLE_AFTER", AFTER)
+    # Without a project limit, each open sets memory_limit from what is free then (WR-152); held still here,
+    # so the state a reopen makes again can be compared with the state before it.
+    monkeypatch.setattr(engine_mod.free_memory, "available", lambda: 4 << 30)
     local = LocalData(tmp_path / "app" / "local-data")
     yield local
     local.close_all()

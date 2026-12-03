@@ -11,6 +11,7 @@ import os
 import subprocess
 import sys
 import textwrap
+import threading
 import time
 from pathlib import Path
 
@@ -429,6 +430,7 @@ def test_breakpoint_in_an_expression_evaluated_while_paused_doesnt_pause_again(k
     assert paused(kernel)["line"] == 4
     started = time.monotonic()
     assert kernel.debug("eval", "f()")["value"] == "7"
+    # wall clock: waits on the kernel thread
     assert time.monotonic() - started < 5
     p = paused(kernel)
     assert p["line"] == 4 and len(p["stack"]) == 1
@@ -465,6 +467,27 @@ def test_breakpoint_in_a_capture_cell_pauses_there_under_the_debugger(kernel):
     snap = finished(kernel)
     assert snap["status"] == "ok" and "Pdb" not in text(snap)
     untraced(kernel)
+
+
+def test_a_debugged_cell_puts_back_the_trace_hook_its_thread_had(kernel):
+    # A coverage or profiling tool's hook, set for new threads, is the cell thread's again after a
+    # debugged cell (a watch after the cell sees it), not None.
+    if not isinstance(kernel, Kernel):
+        pytest.skip("the hook is set in this process; the process kernel's cell threads are its own")
+
+    def tool(frame, event, arg):
+        return None
+
+    before = threading.gettrace()
+    threading.settrace(tool)
+    try:
+        kernel.start("x = 1\ny = 2", breakpoints=[2], watches=["__import__('sys').gettrace().__name__"])
+        assert paused(kernel)["line"] == 2
+        kernel.debug("continue")
+        snap = finished(kernel)
+    finally:
+        threading.settrace(before)  # type: ignore[arg-type]
+    assert snap["watches"][0]["value"] == "'tool'", snap["watches"]
 
 
 def test_pdb_in_a_kernel_process_ends_the_cell_instead_of_waiting_for_input(kernel):

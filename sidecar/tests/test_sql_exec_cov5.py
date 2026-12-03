@@ -17,6 +17,7 @@ import pytest
 
 from fabric_desktop import sql_exec as se
 from fabric_desktop import warehouse
+from tests.module_time import own_module
 
 LIMITS = {"sql_page_rows": 1000, "sql_time_limit_minutes": 0, "sql_memory_limit_percent": 60, "sql_max_concurrent": 2,
           "sql_result_retention_hours": 24, "sql_temp_dir": "", "sql_time_limit_by_policy": False}
@@ -48,9 +49,9 @@ class Proc:
 
 
 def test_threads_share_the_cores_and_a_change_says_what_a_stop_kept(monkeypatch):
-    monkeypatch.setattr(se.os, "cpu_count", lambda: 8)
+    monkeypatch.setattr(own_module(monkeypatch, se, "os"), "cpu_count", lambda: 8)
     assert se.run_threads({"sql_max_concurrent": 3}) == 2
-    monkeypatch.setattr(se.os, "cpu_count", lambda: None)
+    monkeypatch.setattr(own_module(monkeypatch, se, "os"), "cpu_count", lambda: None)
     assert se.run_threads({"sql_max_concurrent": 4}) == 1
     assert se._change_kept(False, True) == ""
     assert "may or may not have been kept" in se._change_kept(True, True)

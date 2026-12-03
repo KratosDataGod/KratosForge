@@ -704,12 +704,27 @@ _VARIANT_ORDER = ("{what} can't order a VARIANT value on this PC, as it can't in
                   "variant_get(v, '$.a', 'int').")
 
 
-def _no_variant(value: exp.Expression, what: str) -> exp.Expression:
+_VARIANT_GROUP = ("{what} can't group a VARIANT value on this PC, as it can't in Databricks, which doesn't compare, "
+                  "group or order VARIANT values. Cast the value to a type first, as v:a::int or "
+                  "variant_get(v, '$.a', 'int').")
+
+
+def _is_variant_test(value: exp.Expression, aggregate: bool = False) -> exp.Expression:
+    """typeof(...) = 'JSON' for ``value``, read off the value a : path or [...] starts from: v:a is a VARIANT only when
+    v is (on a STRING column, Databricks' v:a is a STRING, which orders and groups as text). ``aggregate``: the
+    value under any_value, for a HAVING."""
+    root = value
+    while isinstance(root, (exp.JSONExtract, exp.JSONExtractScalar, exp.Bracket, exp.Dot, exp.Paren)):
+        root = root.this
+    checked: exp.Expression = exp.AnyValue(this=root.copy()) if aggregate else exp.Paren(this=root.copy())
+    return exp.EQ(this=exp.Anonymous(this="typeof", expressions=[checked]), expression=exp.Literal.string("JSON"))
+
+
+def _no_variant(value: exp.Expression, what: str, template: str = _VARIANT_ORDER) -> exp.Expression:
     """``value`` as it is, but a stop by name on the first row when it is a VARIANT (DuckDB JSON): typeof is known
     when the query is planned, so any other value is passed through unchanged."""
-    message = exp.Literal.string(_VARIANT_ORDER.format(what=what))
-    return exp.Case(ifs=[exp.If(this=exp.EQ(this=exp.Anonymous(this="typeof", expressions=[value.copy()]),
-                                            expression=exp.Literal.string("JSON")),
+    message = exp.Literal.string(template.format(what=what))
+    return exp.Case(ifs=[exp.If(this=_is_variant_test(value),
                                 true=exp.Anonymous(this="error", expressions=[message]))],
                     default=value.copy())
 
@@ -773,6 +788,70 @@ def _refuse_variant_ordering(statement: exp.Expression) -> None:
                 output.replace(exp.alias_(_no_variant(output, "ORDER BY"), output.alias_or_name, quoted=True))
 
 
+def _refuse_variant_grouping(statement: exp.Expression) -> None:
+    """WR-336: GROUP BY, SELECT DISTINCT, UNION (not UNION ALL), INTERSECT and EXCEPT of a VARIANT stop by name, as
+    in Databricks, where DuckDB grouped JSON by its text (10 and 10.0 were two groups)."""
+    for group in list(statement.find_all(exp.Group)):
+        select = group.parent
+        if not isinstance(select, exp.Select):
+            continue
+        checks = []
+        for key in group.expressions:
+            if key.is_int and 0 < int(key.name) <= len(select.expressions):  # GROUP BY 1: the first output
+                output: exp.Expression | None = select.expressions[int(key.name) - 1]
+                key = output.this if isinstance(output, exp.Alias) else output
+            if not _maybe_variant(key):
+                continue
+            output = _output_named(select, key)
+            value = output.this if isinstance(output, exp.Alias) else key
+            # a stop in HAVING, on any_value of the grouped value: a stop in the key itself would no longer match the
+            # select list, and DuckDB doesn't match typeof(v -> '$.a') in HAVING to the key v -> '$.a'
+            checks.append(exp.Case(ifs=[exp.If(this=_is_variant_test(value, aggregate=True),
+                                               true=exp.Anonymous(this="error", expressions=[
+                                                   exp.Literal.string(_VARIANT_GROUP.format(what="GROUP BY"))]))],
+                                   default=exp.true()))
+        if checks:
+            having = select.args.get("having")
+            condition = exp.and_(*checks, *([having.this] if having else []))
+            select.set("having", exp.Having(this=condition))
+    for select in list(statement.find_all(exp.Select)):
+        if select.args.get("distinct") and not select.args["distinct"].args.get("on"):
+            _guard_outputs(select, "SELECT DISTINCT")
+    for operation in list(statement.find_all(exp.Union, exp.Intersect, exp.Except)):
+        if isinstance(operation, exp.Union) and not operation.args.get("distinct"):
+            continue  # UNION ALL keeps every row: nothing is compared
+        what = {exp.Union: "UNION", exp.Intersect: "INTERSECT", exp.Except: "EXCEPT"}[type(operation)]
+        for side in (operation.this, operation.expression):
+            while isinstance(side, exp.Subquery):
+                side = side.this
+            if isinstance(side, exp.Select):
+                _guard_outputs(side, what)
+
+
+def _guard_outputs(select: exp.Select, what: str) -> None:
+    """Each output of ``select`` that can be a VARIANT, with the stop of ``_no_variant`` and its own name kept."""
+    tested: dict[str, exp.Expression] = {}  # WHERE tests each value a path starts from once: 300 paths on v are one test
+    for item in list(select.expressions):
+        value = item.this if isinstance(item, exp.Alias) else item
+        if isinstance(value, exp.Star) or not _maybe_variant(value):
+            continue
+        if isinstance(item, exp.Alias):
+            value.replace(_no_variant(value, what, _VARIANT_GROUP))
+        elif isinstance(item, exp.Column):
+            item.replace(exp.alias_(_no_variant(item, what, _VARIANT_GROUP), item.alias_or_name, quoted=True))
+        else:
+            # an unnamed v:a keeps the name it would have: the stop goes in WHERE, on the same row-level value.
+            # A path on an aggregate or a window (max(s):a) has no row-level value, and WHERE can't hold one
+            test = _is_variant_test(item)
+            if not test.find(exp.AggFunc, exp.Window):
+                tested.setdefault(test.sql(), test)
+    if tested:
+        # one flat CASE for every test: a chain of ANDs nests as deep as there are roots
+        stop = exp.Anonymous(this="error", expressions=[exp.Literal.string(_VARIANT_GROUP.format(what=what))])
+        check = exp.Case(ifs=[exp.If(this=test, true=stop.copy()) for test in tested.values()], default=exp.true())
+        select.where(check, copy=False)
+
+
 def _output_named(select: exp.Select, key: exp.Expression) -> exp.Expression | None:
     """The select item an ORDER BY key names, as ORDER BY id names "... AS id": DuckDB 2 doesn't take a key with
     a side effect (the stop) that names an output, so the stop goes on the output itself."""
@@ -786,6 +865,7 @@ def rewrite(statement: exp.Expression) -> exp.Expression:
     """``statement`` with Databricks' own functions written for DuckDB, or ValueError for one this PC refuses."""
     _refuse_session_functions(statement)
     _refuse_variant_ordering(statement)
+    _refuse_variant_grouping(statement)
     # current_timezone() is the session's zone (DuckDB's TimeZone setting, UTC unless the cell sets another);
     # DuckDB has no function of that name
     for zone in list(statement.find_all(exp.CurrentTimezone)):

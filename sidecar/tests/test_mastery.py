@@ -659,9 +659,14 @@ def test_the_next_step_names_your_own_notebook_work_only_where_it_counts():
     fixes = {"evidence": {"rules": ["NB020"]}}
     both = {"evidence": {"events": ["validate.pass", "fix.checked"]}}
     plain = {"evidence": {"learn": ["LM-01"]}}
-    assert levels.next_step(validate, 2) == "Pass a hands-on exercise on this PC, or get one of your own notebooks to pass Validate."
-    assert levels.next_step(fixes, 0).endswith("or check a fix with Compare.")
-    assert levels.next_step(both, 1).endswith("pass Validate or check a fix with Compare.")
+    assert levels.next_step(validate, 2) == "Pass a hands-on exercise on this PC or get one of your own notebooks to pass Validate."
+    assert levels.next_step(fixes, 2) == "Pass a hands-on exercise on this PC or check a fix with Compare."
+    assert levels.next_step(both, 0) == ("Finish one of its lessons, pass one of its exercises, get one of your own "
+                                         "notebooks to pass Validate or check a fix with Compare.")
+    assert levels.next_step(both, 1) == ("Finish a lesson that teaches it, pass a hands-on exercise, get one of your own "
+                                         "notebooks to pass Validate or check a fix with Compare.")
+    assert levels.next_step(both, 2) == ("Pass a hands-on exercise on this PC, get one of your own notebooks to pass "
+                                         "Validate or check a fix with Compare.")
     assert levels.next_step(plain, 2) == levels.NEXT_STEP[2]
     assert levels.next_step(validate, 3) == levels.NEXT_STEP[3]     # Adept needs lessons or exercises either way
     assert levels.next_step({}, 0) == levels.NEXT_STEP[0]

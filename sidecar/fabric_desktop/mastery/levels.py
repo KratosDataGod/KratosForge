@@ -58,11 +58,11 @@ NEXT_STEP = (
     "Grandmaster needs reviewer verification, which KratosForge doesn't offer yet.",
     "",
 )
-# The same steps for a skill your own notebooks can show (rules v2): {own} is _own_work()'s wording.
-OWN_WORK_STEP = (
-    "Finish one of its lessons, pass one of its exercises, or {own}.",
-    "Finish a lesson that teaches it, pass a hands-on exercise, or {own}.",
-    "Pass a hands-on exercise on this PC, or {own}.",
+# The same steps for a skill your own notebooks can show (rules v2): _own_work()'s ways join this list.
+OWN_WORK_STEP: tuple[tuple[str, ...], ...] = (
+    ("Finish one of its lessons", "pass one of its exercises"),
+    ("Finish a lesson that teaches it", "pass a hands-on exercise"),
+    ("Pass a hands-on exercise on this PC",),
 )
 UNLOCK_LEVEL = 2          # every prerequisite at Apprentice or higher opens a talent
 MASTERED_LEVEL = 4        # a talent shows as mastered from Adept
@@ -167,18 +167,20 @@ def ceiling(skill: dict[str, Any], rows: list[dict[str, Any]] | None = None) -> 
     return 6, "Grandmaster needs reviewer verification, which KratosForge doesn't offer yet."
 
 
-def _own_work(ev: dict[str, Any]) -> str:
-    """How your own notebooks can show the skill, which reaches Journeyman (rules v2), or "" if they can't."""
+def _own_work(ev: dict[str, Any]) -> list[str]:
+    """The ways your own notebooks can show the skill, which reach Journeyman (rules v2); none if they can't."""
     events = set(ev.get("events") or [])
-    ways = (["get one of your own notebooks to pass Validate"] if "validate.pass" in events else []) + \
+    return (["get one of your own notebooks to pass Validate"] if "validate.pass" in events else []) + \
            (["check a fix with Compare"] if ev.get("rules") or "fix.checked" in events else [])
-    return " or ".join(ways)
 
 
 def next_step(skill: dict[str, Any], lv: int) -> str:
     """What the next level needs for this skill, from level ``lv`` (the Skill trees tab shows it)."""
     own = _own_work(skill.get("evidence") or {})
-    return OWN_WORK_STEP[lv].format(own=own) if own and lv < len(OWN_WORK_STEP) else NEXT_STEP[lv]
+    if not own or lv >= len(OWN_WORK_STEP):
+        return NEXT_STEP[lv]
+    steps = [*OWN_WORK_STEP[lv], *own]
+    return f"{', '.join(steps[:-1])} or {steps[-1]}."
 
 
 def reach(skill: dict[str, Any], sources: dict[str, dict[str, set[str]]] | None = None) -> tuple[int, str]:

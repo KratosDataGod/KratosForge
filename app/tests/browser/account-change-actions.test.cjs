@@ -52,6 +52,11 @@ before(async () => {
       workloads_list: () => ({ rows: [], scanning: true }),
       list_lakehouses: () => [],
       cp_discover: async () => { const ws = mine(); if (hold) await hold.promise; return { namespaces: [{ id: ws.id, display_name: ws.displayName }] }; },
+      workload_act: () => ({ ok: true }),
+      organization_status: () => ({ setting: "", fixed: false, current: null, user: "chris@contoso.com", tenant, home_tenant: CONTOSO,
+        home_domain: "contoso.com", guest: tenant !== CONTOSO, recent: [{ tenant_id: NORTHWIND, domain: "northwind.com", name: "Northwind" }] }),
+      organization_switch: async (p) => { if (hold) await hold.promise; tenant = p.tenant || CONTOSO;
+        return { user: "chris@contoso.com", tenant, guest: tenant !== CONTOSO, current: { tenant_id: tenant, domain: "northwind.com", name: "Northwind" } }; },
     },
   });
   await page().waitForFunction(() => typeof go === "function" && typeof renderDfCopyJobs === "function" && !!document.querySelector(".rail-item"));
@@ -156,6 +161,44 @@ test("the Home page drawn for one organization isn't reused for another", { skip
   const a = await page().evaluate(() => homeKey());
   await signInTo(NORTHWIND);
   assert.notStrictEqual(await page().evaluate(() => homeKey()), a);
+});
+
+test("a Run in Fabric confirm open when the account changes closes, and nothing runs in the last organization", { skip }, async () => {
+  await signInTo(CONTOSO);
+  await page().evaluate(() => { plPage.area = "copyjobs"; go("pipelines"); });
+  await page().selectOption('.df-ws select[aria-label="Workspace"]', { label: "Contoso sales" });
+  await page().locator(".df-flow-row", { hasText: "cj_contoso" }).click();
+  await page().locator(".df-detail-head button", { hasText: "Run in Fabric" }).click();
+  const confirm = page().getByRole("dialog");
+  await confirm.getByRole("button", { name: "Run in Fabric" }).waitFor();
+
+  const from = app.calls.length;
+  await signInTo(NORTHWIND);
+  assert.strictEqual(await page().locator("#dialog-root").evaluate((r) => r.childElementCount), 0, "the confirm is gone");
+  assert.deepStrictEqual(calls(from, "workload_act"), [], "nothing is started for Contoso");
+});
+
+test("while Switch organization signs in, a dialog that can't be dismissed covers the page", { skip }, async () => {
+  await signInTo(CONTOSO);
+  await page().evaluate(() => go("home"));
+  let release;
+  hold = { promise: new Promise((r) => { release = r; }) };
+  const from = app.calls.length;
+  await page().evaluate(() => { switchOrganizationDialog(); });
+  const pick = page().getByRole("dialog").getByRole("radio").nth(1);
+  await pick.check();
+  await page().locator(".org-go").click();
+  while (!calls(from, "organization_switch").length) await page().waitForTimeout(20);
+  const wait = page().getByRole("dialog", { name: "Signing in to Northwind" });
+  await wait.waitFor();
+  await page().keyboard.press("Escape");
+  await page().mouse.click(5, 5);
+  assert.strictEqual(await wait.count(), 1, "Escape and a click outside leave it open");
+  assert.strictEqual(await wait.getByRole("button", { name: "Close" }).count(), 0);
+  release();
+  hold = null;
+  await wait.waitFor({ state: "detached" });
+  assert.strictEqual(await page().evaluate(() => state.tenant), NORTHWIND);
 });
 
 test("no page errors", { skip }, () => {

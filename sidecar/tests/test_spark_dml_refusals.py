@@ -4,16 +4,20 @@ Each test names the exact reason and checks the Delta table afterwards: same ver
 refusals Spark makes too (duplicate matches, subqueries, clauses that can't be) are compared with real
 Spark in test_spark_dml_parity.py; these are the ones only this PC makes: another lakehouse, Preview
 off, a temp view, RESTORE outside the app, a managed table, schema evolution Fabric couldn't read, more
-than one statement in a call, and shapes the engine reads but can't run.
+than one statement in a call, and shapes the engine reads but can't run. The duplicate-match refusal is
+checked on Spark's own column-mapped and deletion-vector tables too.
 """
 
 from __future__ import annotations
+
+import shutil
+from pathlib import Path
 
 import pyarrow as pa
 import pytest
 from deltalake import DeltaTable, write_deltalake
 
-from fabric_desktop import lakehouse, onelake
+from fabric_desktop import delta_read, lakehouse, onelake
 from fabric_desktop import publish as publish_mod
 from fabric_desktop.notebook import Kernel
 
@@ -84,6 +88,64 @@ def test_two_source_rows_for_one_table_row_through_the_merge_builder(lake):
             "DeltaTable.forName(spark, 'sales').alias('t').merge(spark.table('dup').alias('s'), 't.id = s.id')"
             ".whenMatchedUpdate(set={'amount': 's.amount'}).execute()", MULTIPLE.format("source key 1"))
 
+
+# Spark's own tables (tests/fixtures/delta_spark): column mapping by name, deletion vectors, and both.
+SPARK_FIXTURES = Path(__file__).parent / "fixtures" / "delta_spark"
+VALUE = {"cm_name": "total", "dv": "amount", "dv_cm": "total"}
+
+
+def spark_table(lake, name):
+    folder = lake / "dbo" / name
+    folder.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(SPARK_FIXTURES / name, folder)
+    return folder
+
+
+def spark_state(folder):
+    table = DeltaTable(str(folder))
+    return table.version(), sorted(delta_read.arrow(table).to_pylist(), key=lambda r: r["id"])
+
+
+@pytest.mark.parametrize("name", ["cm_name", "dv", "dv_cm"])
+@pytest.mark.parametrize("api", [False, True], ids=["sql", "builder"])
+def test_two_source_rows_for_one_row_of_a_column_mapped_or_deletion_vector_table(lake, name, api):
+    """The one-match check reads the table through delta_read, so a column-mapped table's key isn't NULL
+    and the refusal names the row, as Spark's DELTA_MULTIPLE_SOURCE_ROW_MATCHING_TARGET_ROW_IN_MERGE does."""
+    folder = spark_table(lake, name)
+    before = spark_state(folder)
+    assert 1 in {r["id"] for r in before[1]}
+    value = VALUE[name]
+    merge = (f"DeltaTable.forName(spark, 'dbo.{name}').alias('t').merge(spark.table('dup').alias('s'), 't.id = s.id')"
+             f".whenMatchedUpdate(set={{'{value}': 's.v'}}).execute()" if api else
+             f"spark.sql('MERGE INTO dbo.{name} t USING dup s ON t.id = s.id WHEN MATCHED THEN UPDATE SET t.{value} = s.v')")
+    out = Kernel().run("spark.createDataFrame([(1, 5), (1, 6)], 'id BIGINT, v INT').createOrReplaceTempView('dup')\n"
+                       "from delta.tables import DeltaTable\n" + merge)
+    errors = [o for o in out["outputs"] if o.get("type") == "error"]
+    assert out["status"] == "error" and errors, out
+    assert errors[-1]["evalue"].startswith(
+        "[DELTA_MULTIPLE_SOURCE_ROW_MATCHING_TARGET_ROW_IN_MERGE] More than one source row matches the same row "
+        f"of dbo.{name} (source key 1), so which one changes it is undefined."), errors[-1]["evalue"]
+    assert spark_state(folder) == before
+
+
+@pytest.mark.parametrize("name, gone", [("dv", 3), ("dv_cm", 2)])
+def test_two_source_rows_for_a_row_spark_deleted_with_a_deletion_vector_insert_both(lake, name, gone):
+    """A row a deletion vector removed isn't a row of the table, so two source rows with its key match
+    nothing: no refusal, and WHEN NOT MATCHED inserts both, in one commit."""
+    folder = spark_table(lake, name)
+    version, rows = spark_state(folder)
+    assert gone not in {r["id"] for r in rows}
+    value = VALUE[name]
+    out = Kernel().run(
+        f"spark.createDataFrame([({gone}, 5, 'x', 'a'), ({gone}, 6, 'y', 'a')], "
+        f"'id BIGINT, {value} INT, label STRING, p STRING').createOrReplaceTempView('dup')\n"
+        f"spark.sql('MERGE INTO dbo.{name} t USING dup s ON t.id = s.id WHEN MATCHED THEN UPDATE SET t.{value} = s.{value} "
+        f"WHEN NOT MATCHED THEN INSERT *')")
+    assert out["status"] == "ok", out
+    after_version, after = spark_state(folder)
+    assert after_version == version + 1
+    assert sorted(r[value] for r in after if r["id"] == gone) == [5, 6]
+    assert [r for r in after if r["id"] != gone] == rows
 
 # ---- a table outside the attached lakehouse
 

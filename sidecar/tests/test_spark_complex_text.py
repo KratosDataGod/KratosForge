@@ -73,9 +73,9 @@ def test_a_lambda_s_cast_is_duckdb_s_as_before(spark):
 def test_the_cast_s_text_is_found_past_quotes(text):
     spans: list[str] = []
     out = spark_text_compare._frame_text_calls(text, spans)
-    assert out.count("kf_frame_text(") == 1 and len(spans) == 1 and spans[0] in text
-    assert out.replace(f"kf_frame_text({'a' if 'main.list_value(a)' in text else chr(34) + 'a)' + chr(34)}, 0)",
-                       spans[0]) == text
+    value = "a" if "main.list_value(a)" in text else '"a)"'
+    assert out.count("kf_frame_text(") == 1 and len(spans) == 1
+    assert out.replace(f"kf_frame_text({value}, 0)", f"{spark_text_compare._TEXT_HEAD}{value}{spans[0]}") == text
 
 
 def test_duckdb_2_s_text_of_the_cast_is_found():
@@ -86,6 +86,36 @@ def test_duckdb_2_s_text_of_the_cast_is_found():
     assert [value.sql() for _, value in found] == ['"a"']
 
 
-def test_other_list_transforms_are_left_as_they_are():
-    text = "list_transform(main.list_value(a), (lambda x: x))[1]"
+@pytest.mark.parametrize("text", ["list_transform(main.list_value(a), (lambda x: x))[1]",
+                                  "list_transform(main.list_value(a), (lambda kf_text: x))[2]"])
+def test_other_list_transforms_are_left_as_they_are(text):
     assert spark_text_compare._frame_text_calls(text, []) == text
+
+
+def test_text_that_reads_like_the_stand_in_or_the_cast_is_left_as_it_is():
+    columns = [("d", "DECIMAL(1,1)"), ("s", "VARCHAR")]
+    cast = "list_transform(main.list_value('a'' ) payload'), (lambda kf_text: CAST(kf_text AS VARCHAR)))[1]"
+    # a literal naming the stand-in: nothing is changed, so nothing is put back into it
+    assert spark_text_compare.spark_text_comparison_columns(["concat('kf_frame_text_0', d)", cast], columns) \
+        == [None, None]
+    # the cast's head inside a string literal or a quoted name is text, not a cast
+    for quoted in ("'list_transform(main.list_value(a), (lambda kf_text: x))[1]'",
+                   '"list_transform(main.list_value(a), (lambda kf_text: x))[1]"'):
+        spans: list[str] = []
+        assert spark_text_compare._frame_text_calls(quoted, spans) == quoted and spans == []
+
+
+def test_a_cast_beside_a_changed_column_is_put_back_where_it_was():
+    columns = [("d", "DECIMAL(1,1)"), ("s", "VARCHAR")]
+    cast = "list_transform(main.list_value(s), (lambda kf_text: CAST(kf_text AS VARCHAR)))[1]"
+    out = spark_text_compare.spark_text_comparison_columns([f"concat(d, {cast}, 'x')"], columns)
+    assert out[0] is not None and cast in out[0][0] and "kf_frame_text" not in out[0][0]
+
+
+def test_a_frame_s_scalar_cast_beside_another_fix_runs(spark):
+    from pyspark.sql import functions as F
+    df = spark.sql("SELECT CAST(0.5 AS DECIMAL(1,1)) d, 7 i, array(1, NULL) a")
+    row = df.select(F.concat(F.col("d"), F.col("i").cast("string"), F.col("a").cast("string")).alias("c"),
+                    F.when(F.col("i").cast("string") == F.col("i"), "same").alias("w"),
+                    F.col("a").cast("string").cast("string").alias("twice")).collect()[0]
+    assert tuple(row) == ("0.57[1, null]", "same", "[1, null]")

@@ -13,6 +13,7 @@ comparisons whose two sides sqlglot can type are rewritten; any other statement 
 from __future__ import annotations
 
 import logging
+import re
 from typing import Any, cast
 
 from sqlglot import exp
@@ -344,27 +345,53 @@ def _closing(text: str, at: int) -> int:
     return -1
 
 
+def _unquoted_starts(text: str, head: str) -> list[int]:
+    """Where ``head`` starts in DuckDB SQL ``text`` outside quoted text (a string literal or quoted name)."""
+    found, quote, i = [], "", 0
+    while i < len(text):
+        c = text[i]
+        if quote:
+            quote = "" if c == quote else quote  # a doubled quote closes and opens again
+        elif c in "'\"":
+            quote = c
+        elif text.startswith(head, i):
+            found.append(i)
+            i += len(head)
+            continue
+        i += 1
+    return found
+
+
 def _frame_text_calls(text: str, spans: list[str]) -> str:
-    """``text`` with each Column.cast("string") spark_compat wrote as kf_frame_text(value, n), its text in spans[n]."""
+    """``text`` with each Column.cast("string") spark_compat wrote as kf_frame_text(value, n), the text after its
+    value in spans[n]; a cast inside the value is one too."""
     out, at = [], 0
-    while (start := text.find(_TEXT_HEAD, at)) >= 0:
+    for start in _unquoted_starts(text, _TEXT_HEAD):
+        if start < at:  # inside a cast already taken
+            continue
         value_end = _closing(text, start + len(_TEXT_HEAD))
         call_end = _closing(text, start + len("list_transform("))
         if value_end < 0 or call_end < 0 or not text.startswith(_TEXT_LAMBDA, value_end) \
                 or not text.startswith("[1]", call_end + 1):
-            out.append(text[at:start + len(_TEXT_HEAD)])
-            at = start + len(_TEXT_HEAD)
             continue
-        spans.append(text[start:call_end + 4])
-        out.append(f"{text[at:start]}{_FRAME_TEXT}({text[start + len(_TEXT_HEAD):value_end]}, {len(spans) - 1})")
+        value = _frame_text_calls(text[start + len(_TEXT_HEAD):value_end], spans)
+        spans.append(text[value_end:call_end + 4])
+        out.append(f"{text[at:start]}{_FRAME_TEXT}({value}, {len(spans) - 1})")
         at = call_end + 4
     return "".join(out) + text[at:]
+
+
+def _depth(node: exp.Expr) -> int:
+    depth = 0
+    while node.parent is not None:
+        node, depth = node.parent, depth + 1
+    return depth
 
 
 def _frame_text_lambdas(statement: exp.Expr) -> list[tuple[exp.Expr, exp.Expr]]:
     """Each Column.cast("string") in ``statement`` as DuckDB 2 writes it back, as spark_compat wrote it:
     (LIST_TRANSFORM([value], lambda kf_text: ...))[1], with its value."""
-    found = []
+    found: list[tuple[exp.Expr, exp.Expr]] = []
     for node in statement.find_all(exp.Lambda):
         call, names = node.parent, node.expressions
         if (len(names) == 1 and names[0].name == "kf_text" and isinstance(call, exp.Transform)
@@ -381,6 +408,8 @@ def _comparison_columns(expressions: list[str], columns: list[tuple[str, str]]
     from .sql import duckdb_sql
     unchanged: list[tuple[str, str | None] | None] = [None] * len(expressions)
     spans: list[str] = []
+    if any(_FRAME_TEXT in e.lower() for e in expressions):  # a name of the user's would read as a stand-in
+        return unchanged
     if any(_TEXT_HEAD in e for e in expressions):
         expressions = [_frame_text_calls(e, spans) for e in expressions]
     statement = parse_one(f"SELECT {', '.join(expressions)} FROM {_FRAME}", read="duckdb")
@@ -402,18 +431,23 @@ def _comparison_columns(expressions: list[str], columns: list[tuple[str, str]]
         return unchanged
     calls = [n for n in root.find_all(exp.Anonymous) if n.name.lower() == _FRAME_TEXT and len(n.expressions) == 2]
     casts = [(c, c.expressions[0]) for c in calls] + _frame_text_lambdas(root)
+    restored: dict[int, str] = {}
     if casts:
         from .spark_complex import frame_text_casts
-        for call, written in zip(calls, frame_text_casts(root, schema, casts), strict=False):
-            if not written:  # the text it stood for, put back below
-                call.replace(exp.column(f"{_FRAME_TEXT}_{int(call.expressions[1].name)}"))
+        kept = [c for c, written in zip(calls, frame_text_casts(root, schema, casts), strict=False) if not written]
+        # The cast as spark_compat wrote it, around its value as now written (a cast inside it fixed too), put back
+        # below in place of a name found nowhere else; the innermost first, so an outer one holds its name.
+        for call in sorted(kept, key=lambda c: -_depth(c)):
+            n = int(call.expressions[1].name)
+            restored[n] = f"{_TEXT_HEAD}{duckdb_sql(call.expressions[0])}{spans[n]}"
+            call.replace(exp.column(f"{_FRAME_TEXT}_{n}_"))
     out = unchanged.copy()
     for i, (projection, was) in enumerate(zip(root.expressions, before, strict=True)):
         if duckdb_sql(projection) != was:
             named = isinstance(projection, exp.Alias)
             text = duckdb_sql(projection.this if named else projection)
-            for n in reversed(range(len(spans))):  # kf_frame_text_10 before kf_frame_text_1
-                text = text.replace(f"{_FRAME_TEXT}_{n}", spans[n])
+            while re.search(rf"{_FRAME_TEXT}_[0-9]+_", text):  # an outer cast's text holds an inner one's name
+                text = re.sub(rf"{_FRAME_TEXT}_([0-9]+)_", lambda m: restored[int(m.group(1))], text)
             out[i] = (text, projection.alias if named else None)
     return out
 

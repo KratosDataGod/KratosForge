@@ -131,7 +131,7 @@ def compute_cluster(c: dict[str, Any]) -> dict[str, Any]:
     access = [] if mode in CONNECT_MODES else [
         (f"Its access mode ({mode or 'not set'}) has no Unity Catalog, and Databricks Connect needs Dedicated or "
          "Standard access mode. Change the access mode in Databricks, or pick another cluster.")]
-    return row | {"kind": "cluster", "state_note": _state_note(row["state"], CLUSTER_STATES),
+    return row | {"kind": "cluster", "state_note": _state_note(row["state"], CLUSTER_STATES), "access_ok": not access,
                   "node_type": _text(c.get("node_type_id")), "driver_node_type": _text(c.get("driver_node_type_id")),
                   "workers": _workers(c), "connect": connect_verdict(row["spark_version"]),
                   "notes": row["notes"] + access}

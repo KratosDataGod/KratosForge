@@ -4050,6 +4050,13 @@ tr.fg-conflict { background: var(--danger-soft); }
 .uc-error { color: var(--danger); }
 .uc-status { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; align-items: start; padding: 10px 12px; border-radius: var(--r-md); background: var(--hover); font-size: 13px; }
 .uc-status.wrn { background: var(--warn-soft); }
+/* Workspaces > Databricks > Compute (dbx-compute.js, Preview, DBX-005): the catalog's cards, banner and status boxes */
+.uc-status.pass { background: var(--ok-soft); }
+.uc-status.info { background: var(--info-soft); }
+.cmp-table td { vertical-align: middle; }
+.cmp-name { font-weight: 600; flex: 0 1 auto; }
+.cmp-note { margin: 0; font-size: 13px; }
+.cmp-foot { margin: 0; }
 
 /* Zoomed to 200% the tabs of a page wrap to a second row rather than scroll, so none is out of sight (story 1681). */
 @media (max-width: 860px) {

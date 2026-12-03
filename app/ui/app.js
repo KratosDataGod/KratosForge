@@ -3152,9 +3152,9 @@ registerFeature({
   ],
 });
 registerFeature({
-  id: "workspaces", rail: { label: "Workspaces", icon: "workspaces", order: 30, also: ["workspace", "lakehouse", "query", "fabric", "databricks_sync", "databricks_volumes", "databricks_catalog", "snowflake_objects", "powerbi", "embedstudio"] },
+  id: "workspaces", rail: { label: "Workspaces", icon: "workspaces", order: 30, also: ["workspace", "lakehouse", "query", "fabric", "databricks_sync", "databricks_volumes", "databricks_catalog", "databricks_compute", "snowflake_objects", "powerbi", "embedstudio"] },
   views: { workspaces: renderWorkspaces, workspace: renderWorkspace, lakehouse: renderLakehouse, query: renderQuery,
-    databricks_sync: () => renderDatabricksSync(), databricks_catalog: () => renderDatabricksCatalog(), snowflake_objects: () => renderSnowflakeObjects() },
+    databricks_sync: () => renderDatabricksSync(), databricks_catalog: () => renderDatabricksCatalog(), databricks_compute: () => renderDatabricksCompute(), snowflake_objects: () => renderSnowflakeObjects() },
 });
 registerFeature({
   id: "onelake", rail: { label: "OneLake", icon: "onelake", order: 40 }, views: { onelake: renderOneLake },

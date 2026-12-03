@@ -232,10 +232,12 @@ read-only Monitor.
 
 Develop, validate, deploy and monitor Lakeflow declarative pipelines, building on bundles.
 
-### DBX-005 Compute (P2)
+### DBX-005 Compute (P2) **Built, read only** (engine #3515; Workspaces > Databricks > Compute, Preview)
 
 Show clusters and warehouses with state, runtime version and its compatibility with Databricks Connect.
-Read-only first; never start compute without a confirm.
+Read-only first; never start compute without a confirm. The engine lists them (#3515), and Workspaces >
+Databricks > Compute shows them from the approved mockup (ux/dbx-compute-jobs, screens 1a to 1e). Starting
+or stopping compute is not built and needs its own mockup and go.
 
 ### DBX-006 DBU cost intelligence (P1)
 

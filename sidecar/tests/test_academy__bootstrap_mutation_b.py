@@ -340,14 +340,147 @@ def test_a_refused_call_names_what_it_refused(b):
         b["_refused"]("pyarrow.fs.x")(1, k=2)
 
 
+# --------------------------------------------------------------------------- the library hook
+
+def stand_in(b, hooks, modules=None):
+    """A stand-in sys whose audit reaches ``hooks`` as _install's audit hooks would. _through takes its
+    audit when the bootstrap is loaded, so it is pointed at the same one."""
+    def audit(event, *args):
+        for h in list(hooks):
+            h(event, args)
+    b["sys"] = SimpleNamespace(modules={} if modules is None else modules, platform=sys.platform, audit=audit)
+    b["_through"].__defaults__ = (audit,)
+    return audit
+
+
+def holder():
+    """What _wrap_native's ``held`` does: keeps each function and gives back its number."""
+    kept = []
+
+    def held(fn):
+        kept.append(fn)
+        return len(kept) - 1
+    return kept, held
+
+
+def holds_none_of(fn, kept):
+    """``fn`` reaches none of ``kept``: not as ``__wrapped__``, a closure cell or a default."""
+    fn = getattr(fn, "__func__", fn)
+    reach = [getattr(fn, "__wrapped__", None), *(fn.__defaults__ or ()), *(fn.__kwdefaults__ or {}).values(),
+             *(c.cell_contents for c in fn.__closure__ or ())]
+    return not any(r is k for r in reach for k in kept) and not hasattr(fn, "__wrapped__")
+
+
+def test_the_library_hook_runs_what_it_holds_by_number(b):
+    hooks, seen = [], []
+
+    def peek(*a, **k):
+        seen.append(sys._getframe(1).f_locals.get("_o", "missing"))
+        return a, k
+    hooks.append(b["_library_hook"]((peek, lambda: "second")))
+    stand_in(b, hooks)
+    assert b["_through"](0, [1, 2], {"x": 3}) == ((1, 2), {"x": 3})
+    assert b["_through"](1, (), {}) == "second" and b["_through"](0, (), {}) == ((), {})
+    assert seen == [None, None]   # the hook let go of what it holds before the call began
+
+
+def test_the_library_hook_refuses_a_number_it_doesnt_hold(b):
+    hooks = []
+    hooks.append(b["_library_hook"]((lambda: 1,)))
+    stand_in(b, hooks)
+    for index in (1, 2, -1):
+        with pytest.raises(PermissionError, match=r"^An Academy exercise can't call that\.$"):
+            b["_through"](index, (), {})
+
+
+def test_the_library_hook_answers_only_its_own_well_formed_event(b):
+    called = []
+    h = b["_library_hook"]((lambda *a: called.append(a),))
+    for event, args in (("academy.duckdb.connect", (0, (), {}, [])), ("academy.library.call", (0, (), {})),
+                        ("academy.library.call", (0, (), {}, [], 1)), ("academy.library.call", (True, (), {}, [])),
+                        ("academy.library.call", (0.0, (), {}, [])), ("academy.library.call", (0, [], {}, [])),
+                        ("academy.library.call", (0, (), [], [])), ("academy.library.call", (0, (), {}, ())),
+                        ("academy.library.call", (0, (), {}, [None]))):
+        box = args[3] if len(args) > 3 else None
+        before = list(box) if isinstance(box, list) else box
+        assert h(event, args) is None and called == []
+        assert box == before
+    box = []
+    h("academy.library.call", (0, (5,), {}, box))
+    assert called == [(5,)] and box == [(False, None)]
+
+
+def test_a_call_with_no_answer_or_two_is_refused(b):
+    hooks = []
+    stand_in(b, hooks)
+    with pytest.raises(PermissionError, match=r"^An Academy exercise can't call that here\.$"):
+        b["_through"](0, (), {})
+    hooks.append(b["_library_hook"]((lambda: 1,)))
+    hooks.append(lambda event, args: args[3].append((False, 2)))
+    with pytest.raises(PermissionError, match="can't call that here"):
+        b["_through"](0, (), {})
+
+
+def test_the_library_hook_hands_back_an_error_without_its_frames(b):
+    hooks = []
+
+    def fails():
+        try:
+            raise KeyError("first")
+        except KeyError as exc:
+            raise ValueError("then") from exc
+
+    def group():
+        raise ExceptionGroup("several", [OSError("one"), TypeError("two")])
+    hooks.append(b["_library_hook"]((fails, group)))
+    stand_in(b, hooks)
+    with pytest.raises(ValueError, match="^then$") as err:
+        b["_through"](0, (), {})
+    tb, names = err.value.__traceback__, []
+    while tb is not None:
+        names.append(tb.tb_frame.f_code.co_name)
+        tb = tb.tb_next
+    assert names[-1] == "_through" and "hook" not in names
+    assert isinstance(err.value.__cause__, KeyError) and err.value.__cause__.__traceback__ is None
+    assert err.value.__context__ is err.value.__cause__
+    with pytest.raises(ExceptionGroup) as grouped:
+        b["_through"](1, (), {})
+    assert [type(e) for e in grouped.value.exceptions] == [OSError, TypeError]
+    assert all(e.__traceback__ is None for e in grouped.value.exceptions)
+
+
+def test_a_bare_error_follows_a_loop_of_errors_once(b):
+    first, second = ValueError("a"), KeyError("b")
+    for e in (first, second):
+        try:
+            raise e
+        except Exception:  # noqa: BLE001 - each gets a traceback
+            pass
+    first.__context__, second.__cause__ = second, first
+    assert b["_bare_error"](first) is first
+    assert first.__traceback__ is None and second.__traceback__ is None
+
+
 def test_a_guarded_class_checks_its_table_and_refuses_storage_options(b):
-    made, checked = [], []
+    made, checked, hooks = [], [], []
+    kept, held = holder()
 
     class Table:
         def __init__(self, table_uri, version=None, **kw):
+            """Opens the table."""
             made.append((table_uri, version, kw))
 
-    b["_guard_init"](Table, lambda v, what: checked.append((v, what)), "a Delta table")
+    original = Table.__init__
+    stand_in(b, hooks)
+    b["_guard_init"](Table, lambda v, what: checked.append((v, what)), "a Delta table", held)
+    assert kept == [original] and Table.__init__ is not original and holds_none_of(Table.__init__, kept)
+    assert (Table.__init__.__name__, Table.__init__.__qualname__, Table.__init__.__doc__) == (
+        "__init__", original.__qualname__, "Opens the table.")
+    with pytest.raises(PermissionError, match="can't call that here"):
+        Table("t")   # the original runs only from the library hook
+    assert made == [] and checked == [("t", "a Delta table")]
+    checked.clear()
+    hooks.append(b["_library_hook"](tuple(kept)))
     Table("t", 3, without_files=True)
     Table("u", storage_options={})
     assert made == [("t", 3, {"without_files": True}), ("u", None, {"storage_options": {}})]
@@ -378,13 +511,12 @@ def locked_settings(ran, work="/w/it''s"):
                     "SET memory_limit = '1GB'", "SET lock_configuration = true"]
 
 
-def lock(b, db, work, guard, hooked=True):
+def lock(b, db, work, check, hooked=True):
     """_lock_duckdb with a stand-in sys whose audit reaches the connect hook it hands back, as _install's
-    second audit hook does."""
+    DuckDB audit hook does."""
     hooks = []
-    b["sys"] = SimpleNamespace(modules={}, platform=sys.platform,
-                               audit=lambda event, *args: [h(event, args) for h in hooks])
-    duck = b["_lock_duckdb"](db, work, guard)
+    stand_in(b, hooks)
+    duck = b["_lock_duckdb"](db, work, check)
     if duck is not None and hooked:
         hooks.append(b["_duckdb_hook"](*duck))
     return duck
@@ -405,11 +537,13 @@ def test_every_duckdb_connection_is_locked_to_the_workspace(b):
     db, opened = _db(lambda: default)
     checked = []
 
-    def guard(fn, what):
-        return lambda v: checked.append((v, what)) or fn(v)
+    def check(v, what):
+        checked.append((v, what))
+        if "outside" in v:
+            raise PermissionError("outside the folder")
 
     work = os.path.abspath(os.path.join(os.sep, "w", "it's"))
-    lock(b, db, work, guard)
+    lock(b, db, work, check)
     assert locked_settings(default.ran, work.replace("'", "''"))
     for database in (":memory:", "", None, ":memory:named"):
         db.connect(database)
@@ -423,12 +557,16 @@ def test_every_duckdb_connection_is_locked_to_the_workspace(b):
     assert all(locked_settings(con.ran, work.replace("'", "''")) for *_, con in opened)
     db.connect()
     assert opened[-1][0] == ":memory:"
+    count = len(opened)
+    with pytest.raises(PermissionError, match="^outside the folder$"):
+        db.connect("outside.duckdb")
+    assert len(opened) == count and checked[-1] == ("outside.duckdb", "a DuckDB database")
     assert db.sql("x") == "x"   # the default connection was locked, so module calls stay
 
 
 def test_a_duckdb_connection_comes_only_from_the_hook(b):
     db, opened = _db(lambda: Con())
-    lock(b, db, "/w", lambda fn, what: fn, hooked=False)
+    lock(b, db, "/w", lambda v, what: None, hooked=False)
     with pytest.raises(PermissionError, match="can't open a DuckDB connection here"):
         db.connect()
     assert opened == []
@@ -438,7 +576,7 @@ def test_a_duckdb_connection_comes_only_from_the_hook(b):
 
 def test_the_hook_hands_back_its_refusal(b):
     db, opened = _db(lambda: Con())
-    lock(b, db, "/w", lambda fn, what: fn)
+    lock(b, db, "/w", lambda v, what: None)
     with pytest.raises(PermissionError, match="can't give DuckDB the setting 'extension_directory'"):
         db.connect(config={"extension_directory": "/elsewhere"})
     assert opened == []
@@ -447,13 +585,13 @@ def test_the_hook_hands_back_its_refusal(b):
 def test_a_default_connection_that_is_an_attribute_is_locked_too(b):
     default = Con()
     db, _ = _db(default)
-    lock(b, db, "/w/it's", lambda fn, what: fn)
+    lock(b, db, "/w/it's", lambda v, what: None)
     assert locked_settings(default.ran)
 
 
 def test_without_a_locked_default_connection_duckdbs_module_calls_are_refused(b):
     db, _ = _db(lambda: Con(fail=True))
-    assert lock(b, db, "/w", lambda fn, what: fn) is None
+    assert lock(b, db, "/w", lambda v, what: None) is None
     for name in ("sql", "cursor", "connect"):   # connect too: there is no locked hook to open one
         with pytest.raises(PermissionError, match=rf"^An Academy exercise can't use duckdb\.{name}\.$"):
             getattr(db, name)()
@@ -496,13 +634,25 @@ def delta(monkeypatch):
     return SimpleNamespace(query=query, internal=internal, top=top, ran=ran, Py=Py, QueryBuilder=QueryBuilder)
 
 
+def lock_query_builder(b):
+    """_lock_query_builder with what it holds kept by the library hook, as _wrap_native and _install do."""
+    hooks = []
+    kept, held = holder()
+    stand_in(b, hooks)
+    b["_lock_query_builder"](held)
+    hooks.append(b["_library_hook"](tuple(kept)))
+    return kept
+
+
 def test_the_query_builder_runs_one_select_only(b, delta):
-    b["_lock_query_builder"]()
+    kept = lock_query_builder(b)
+    assert len(kept) == 3 and not any(isinstance(k, (delta.Py, type)) for k in kept)
     qb = delta.QueryBuilder({"datafusion.execution.batch_size": 10})
-    assert delta.ran == [("config", {"datafusion.execution.batch_size": 10})]
+    assert delta.ran == [("config", {"datafusion.execution.batch_size": "10"})]   # handed on as text
     for sql in ("SELECT 1", " with t as (select 1) select * from t; ", "select 'drop table x' -- copy\n",
                 "SELECT /* insert */ 2", "SELECT 'a;b'"):
-        assert qb.execute(sql) == "outer rows"
+        assert qb.execute(sql) == "rows"
+    assert [r[0] for r in delta.ran[1:]] == ["inner"] * 5   # QueryBuilder's own execute is never reached
     assert [r[1] for r in delta.ran[1:]] == ["SELECT 1", " with t as (select 1) select * from t; ",
                                              "select 'drop table x' -- copy\n", "SELECT /* insert */ 2", "SELECT 'a;b'"]
     for sql in ("SELECT 1; SELECT 2", "COPY t TO 'x'", "CREATE EXTERNAL TABLE t LOCATION 'x'", "selectx 1",
@@ -511,13 +661,21 @@ def test_the_query_builder_runs_one_select_only(b, delta):
         with pytest.raises(PermissionError, match=r"runs one SELECT \(or WITH \.\.\. SELECT\)"):
             qb.execute(sql)
     assert _inner_is_checked(qb, delta)
+    count = len(delta.ran)
+    with pytest.raises(PermissionError, match="runs one SELECT"):
+        b["_through"](2, (1, "drop table t"), {})   # what the hook runs checks the statement again
+    assert len(delta.ran) == count
 
 
 def _inner_is_checked(qb, delta):
-    """The native builder is reached only through register and execute, and its execute is checked too."""
+    """The native builder is reached only through register and execute, and its execute is checked too.
+    The object the QueryBuilder holds keeps only its builder's number."""
     inner = qb._query_builder
     assert not hasattr(inner, "__dict__")
-    assert inner.register("t", "dt") == "registered" and delta.ran[-1] == ("register", "t", "dt")
+    for name in ("register", "execute"):
+        cells = [c.cell_contents for c in getattr(type(inner), name).__closure__ or ()]
+        assert not any(isinstance(c, delta.Py) for c in cells)
+    assert inner.register(table_name=7, delta_table="dt") is None and delta.ran[-1] == ("register", "7", "dt")
     assert inner.execute("select 1") == "rows" and delta.ran[-1] == ("inner", "select 1")
     with pytest.raises(PermissionError, match="runs one SELECT"):
         inner.execute("drop table t")
@@ -525,16 +683,20 @@ def _inner_is_checked(qb, delta):
 
 
 def test_the_query_builder_takes_execution_settings_only(b, delta):
-    b["_lock_query_builder"]()
-    delta.QueryBuilder()
-    delta.QueryBuilder({})
+    lock_query_builder(b)
+    first, second = delta.QueryBuilder(), delta.QueryBuilder({})
+    assert delta.ran == [("config", None), ("config", {})]
+    assert (first._query_builder.execute("select 1"), second._query_builder.execute("select 2")) == ("rows", "rows")
     with pytest.raises(PermissionError, match="^An Academy exercise can set only datafusion.execution settings.$"):
         delta.QueryBuilder({"datafusion.execution.x": 1, "datafusion.catalog.location": "s3://x"})
+    with pytest.raises(PermissionError, match="can set only datafusion.execution settings"):
+        b["_through"](0, ({"datafusion.catalog.location": "x"},), {})   # checked again where it is made
+    assert len(delta.ran) == 4
 
 
 def test_the_native_query_builder_is_refused_where_it_is_reachable(b, delta):
     keep = delta.top.PyQueryBuilder
-    b["_lock_query_builder"]()
+    lock_query_builder(b)
     for mod in (delta.query, delta.internal):
         with pytest.raises(PermissionError, match="can't use deltalake's PyQueryBuilder; use deltalake.QueryBuilder"):
             mod.PyQueryBuilder({})
@@ -543,11 +705,11 @@ def test_the_native_query_builder_is_refused_where_it_is_reachable(b, delta):
 
 def test_without_deltalakes_query_module_or_builders_nothing_is_changed(b, delta, monkeypatch):
     monkeypatch.delattr(delta.query, "PyQueryBuilder")
-    b["_lock_query_builder"]()
+    assert lock_query_builder(b) == []
     assert delta.internal.PyQueryBuilder is delta.Py and delta.query.QueryBuilder.execute(None, "drop") == "outer rows"
     monkeypatch.setattr(delta.query, "PyQueryBuilder", delta.Py, raising=False)
     monkeypatch.delattr(delta.query, "QueryBuilder")
-    b["_lock_query_builder"]()
+    assert lock_query_builder(b) == []
     assert delta.internal.PyQueryBuilder is delta.Py
 
 
@@ -609,8 +771,8 @@ def main_env(b, tmp_path, monkeypatch, no_exit):
     end = object()
     b["_ender"] = lambda: (rec.steps.append("ender"), (end, 55))[1]
     b["_guard_imports"] = lambda blocked: rec.steps.append(("guard", blocked))
-    rec.duck = object()
-    b["_wrap_native"] = lambda w, real: (rec.steps.append(("wrap", w, real)), rec.duck)[1]
+    rec.held, rec.duck = (object(), object()), object()
+    b["_wrap_native"] = lambda w, real: (rec.steps.append(("wrap", w, real)), (rec.held, rec.duck))[1]
     b["_install"] = lambda *a: rec.steps.append(("install", *a))
     b["__builtins__"] = dict(vars(__builtins__) if isinstance(__builtins__, types.ModuleType) else __builtins__,
                              RAN=rec.ran)
@@ -638,7 +800,7 @@ def test_main_runs_the_steps_in_order_then_the_learners_script(main_env, b):
     assert rec.steps[0] == "ender" and rec.steps[1] == ("guard", frozenset({"msal"}))
     assert rec.steps[2] == ("wrap", str(rec.work), os.path.realpath)
     assert rec.steps[3] == ("install", N(str(rec.work)), (N(libs),), (N(str(rec.tmp)),), frozenset({"msal"}),
-                            (N(libs),), os.path.realpath, 55, rec.duck)
+                            (N(libs),), os.path.realpath, 55, rec.held, rec.duck)
     script = os.path.join(str(rec.work), "s.py")
     assert rec.ran == [("__main__", script, rec.end)]
     assert rec.sys.path == [libs, "first"] and rec.sys.argv == [script]
@@ -759,7 +921,8 @@ def _rec(log, name):
 
 @pytest.fixture
 def native(b, tmp_path, monkeypatch):
-    """Stand-in Polars, deltalake, pyarrow, pandas and DuckDB, wrapped by _wrap_native over a stand-in sys."""
+    """Stand-in Polars, deltalake, pyarrow, pandas and DuckDB, wrapped by _wrap_native over a stand-in sys
+    whose audit reaches the DuckDB and library hooks built from what it returns, as _install adds them."""
     log = []
     work = tmp_path / "w"
     work.mkdir()
@@ -838,12 +1001,17 @@ def native(b, tmp_path, monkeypatch):
                             "polarsx": _mod("polarsx", read_csv=pl.read_csv), "pandas.gone": None,
                             "pyarrowx": _mod("pyarrowx", LocalFileSystem=LocalFileSystem),
                             "fsspec.like": _mod("fsspec.like", FileSystem=FileSystem)})
+    before = SimpleNamespace(read_csv=pl.read_csv, write_csv=DataFrame.write_csv, write_deltalake=dl.write_deltalake,
+                             table_init=DeltaTable.__init__, os_file=os_file, from_uri=FileSystem.from_uri,
+                             move=LocalFileSystem.move, pd_read_csv=pd.read_csv)
+    hooks = []
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(importlib, "import_module", import_module)
         mp.delitem(sys.modules, "deltalake.query", raising=False)
-        b["sys"] = SimpleNamespace(modules=modules, platform=sys.platform, audit=lambda *a: None)
-        duck = b["_wrap_native"](str(work))
-    return SimpleNamespace(duck=duck, log=log, work=work, out=tmp_path / "out", pl=pl, pl_sub=pl_sub, dl=dl, pq=pq, ds=ds, fs=fs,
+        stand_in(b, hooks, modules)
+        held, duck = b["_wrap_native"](str(work))
+    hooks += [b["_duckdb_hook"](*duck), b["_library_hook"](held)]
+    return SimpleNamespace(duck=duck, held=held, before=before, log=log, work=work, out=tmp_path / "out", pl=pl, pl_sub=pl_sub, dl=dl, pq=pq, ds=ds, fs=fs,
                            pa_fs_inner=pa_fs_inner, pa=pa, pa_lib=pa_lib, pd=pd, db=db, default=default,
                            modules=modules, originals=SimpleNamespace(read_csv=os_file and mods["polars"].read_csv,
                                                                        LocalFileSystem=LocalFileSystem,
@@ -863,6 +1031,9 @@ def test_polars_reads_are_checked_and_other_functions_left_alone(native):
             n.pl.read_csv(bad)
     assert n.pl.read_csv([str(n.work / "a"), b"b"]) == "read_csv" and n.pl.read_csv(io.BytesIO(b"")) == "read_csv"
     assert n.pl.col("../../x") == "col" and n.pl.read_csv.__name__ == "read_csv"
+    assert n.pl.read_csv is not n.before.read_csv and n.before.read_csv in n.held
+    assert holds_none_of(n.pl.read_csv, n.held) and holds_none_of(n.pl.DataFrame.write_csv, n.held)
+    assert n.pl.col not in n.held
     assert isinstance(n.pl.read_Thing, type) and "wrapper" not in repr(n.pl.read_Thing)
 
 
@@ -915,6 +1086,9 @@ def test_delta_writes_and_tables_are_checked(native):
     with pytest.raises(PermissionError, match=OUTSIDE.format("a Delta table")):
         n.dl.DeltaTable(str(n.out))
     assert ("DeltaTable", "t") in n.log
+    assert n.dl.write_deltalake("t", None) == "write_deltalake" and n.log[-1] == ("write_deltalake", ("t", None), {})
+    assert {n.before.write_deltalake, n.before.table_init} <= set(n.held)
+    assert holds_none_of(n.dl.write_deltalake, n.held) and holds_none_of(n.dl.DeltaTable.__init__, n.held)
 
 
 def test_pyarrow_files_are_checked(native):
@@ -948,6 +1122,7 @@ def test_pyarrows_local_file_system_checks_every_path(native):
         with pytest.raises(PermissionError, match="a pyarrow file"):
             call()
     assert local.get_file_info(SimpleNamespace(base_dir="in")) == "info"
+    assert n.before.move in n.held and holds_none_of(type(local).move, n.held)
     assert local.open_input_stream.__name__ == "open_input_stream" and not hasattr(local, "delete_file")
     with pytest.raises(PermissionError, match="can't use pyarrow.fs delete_root_dir_contents"):
         local.delete_root_dir_contents()
@@ -958,6 +1133,7 @@ def test_pyarrows_file_system_from_uri_is_checked_and_its_local_one_too(native):
     fs, path = n.fs.FileSystem.from_uri("local-x")
     assert isinstance(fs, n.fs.LocalFileSystem) and path == "local-x"
     assert n.fs.LocalFileSystem.from_uri("remote-y") == ("remote-fs", "remote-y")
+    assert n.before.from_uri in n.held and holds_none_of(n.fs.FileSystem.from_uri, n.held)
     with pytest.raises(PermissionError, match="a pyarrow file"):
         n.fs.FileSystem.from_uri("s3://x")
     assert isinstance(n.originals.LocalFileSystem(), n.fs.FileSystem) and not isinstance(1, n.fs.FileSystem)
@@ -981,6 +1157,7 @@ def test_pyarrows_own_file_openers_are_checked_where_pyarrow_lib_holds_them(nati
             fn(str(n.out))
     assert n.pa_lib.OSFile is n.pa.OSFile and not callable(n.pa_lib.memory_map)
     assert n.pa.OSFile("in") == "OSFile"
+    assert n.before.os_file in n.held and holds_none_of(n.pa.OSFile, n.held)
 
 
 def test_pandas_reads_and_writes_are_checked(native):
@@ -990,6 +1167,7 @@ def test_pandas_reads_and_writes_are_checked(native):
     with pytest.raises(PermissionError, match=OUTSIDE.format("a pandas write")):
         n.pd.DataFrame().to_parquet(str(n.out))
     assert n.pd.read_sql(str(n.out)) == "read_sql"
+    assert n.pd.read_csv("in.csv") == "pd_read_csv" and n.before.pd_read_csv in n.held
 
 
 def test_duckdb_is_locked_to_the_workspace(native):

@@ -107,3 +107,28 @@ def test_ceil_and_floor_to_places_read_a_double_or_text_as_spark_casts_it(spark)
                                           "decimal(17,1)", "decimal(15,7)", "decimal(21,0)", "decimal(22,1)"]
     assert tuple(out.collect()[0]) == (Decimal("1.01"), Decimal("-1.01"), Decimal("0.0000006"), Decimal("0.00"),
                                        Decimal("2.7"), Decimal("0.1000000"), Decimal("1500"), None)
+
+
+def test_an_exponent_literal_is_a_double(spark):
+    # 1.005E0 is a DOUBLE in Spark: read through its text, 1.01, where DuckDB's cast of the binary value gave 1.00
+    row = spark.sql("SELECT CAST(1.005E0 AS DECIMAL(10,2)), CAST(-1.005E0 AS DECIMAL(10,2))").collect()[0]
+    assert tuple(row) == (Decimal("1.01"), Decimal("-1.01"))
+
+
+def test_ceil_and_floor_round_a_double_s_text_at_the_15th_place(spark):
+    # ceil and floor to places cast a double to DECIMAL(30,15) first, through its text: 7.5060835597637805 half up
+    # is 7.506083559763781 and 8.57164048519689 is 8.571640485196890, where DuckDB's cast of the binary values
+    # gave 7.506083559763780 and 8.571640485196889
+    spark.createDataFrame([(7.5060835597637805, 8.57164048519689)], "x double, y double").createOrReplaceTempView("e")
+    row = spark.sql("SELECT ceil(x, 15), floor(-x, 15), ceil(y, 15), floor(-y, 15), ceil(8.57164048519689D, 15) "
+                    "FROM e").collect()[0]
+    assert tuple(row) == (Decimal("7.506083559763781"), Decimal("-7.506083559763781"), Decimal("8.571640485196890"),
+                          Decimal("-8.571640485196890"), Decimal("8.571640485196890"))
+
+
+def test_a_long_literal_is_bound_once(spark):
+    # the cast names its value many times: a long text literal is read through one lambda argument, not copied
+    from fabric_desktop import sql
+    text = "1" * 50_000
+    rewritten = sql.duckdb_sql(sql.parse(f"SELECT CAST('{text}' AS DECIMAL(10,2)) AS v", "spark")[0])
+    assert rewritten.count(text) == 1

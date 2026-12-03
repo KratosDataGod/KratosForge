@@ -1824,7 +1824,8 @@ def spark_integer_casts(statement: exp.Expression) -> exp.Expression:
             write = functools.partial(spark_binary_cast)
         else:
             continue
-        if isinstance(source, (exp.Column, exp.Literal)):
+        # a decimal cast names its value some 20 to 32 times: a literal (which may be long text) is bound once too
+        if isinstance(source, exp.Column) or (isinstance(source, exp.Literal) and write.func is not spark_decimal_cast):
             text = write("fj_arg0")
         else:
             # Read once through a lambda argument, so nested casts don't multiply the SQL with each level

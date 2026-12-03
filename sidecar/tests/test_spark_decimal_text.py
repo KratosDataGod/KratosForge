@@ -101,10 +101,10 @@ def test_databricks_sql_writes_plain_text():
 
 def test_an_array_of_decimals_isnt_read_as_one_decimal(spark):
     # TYPEOF of an array of decimals is 'DECIMAL(7,7)[]': only a scalar decimal is written as Java's text, so an
-    # array keeps its own handling (a refusal by name in format_string and upper). Its cast to STRING is still
-    # DuckDB's list text, not Spark's [-6E-7]; it is never read as one decimal ('6E-8')
+    # array keeps its own handling (a refusal by name in format_string and upper). Its cast to STRING is written
+    # from its type (WR-163), Spark's [-6E-7]; it is never read as one decimal ('6E-8')
     text = spark.sql("SELECT CAST(array(CAST(-0.0000006 AS DECIMAL(7,7))) AS STRING)").collect()[0][0]
-    assert text.startswith("[") and text.endswith("]") and "E" not in text
+    assert text == "[-6E-7]"
     with pytest.raises(Exception, match="array, map or struct"):
         spark.sql("SELECT format_string('%s', array(CAST(12.5 AS DECIMAL(3,1))))").collect()
     with pytest.raises(Exception, match="array, map or struct"):

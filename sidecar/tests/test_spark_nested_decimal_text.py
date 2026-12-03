@@ -77,15 +77,14 @@ def test_a_temp_view_column_is_typed(spark):
 
 
 def test_an_untyped_cast_is_refused_by_name(spark):
-    frame = spark.createDataFrame([([Decimal("0.5")],)], "a array<decimal(1,1)>")
-    with pytest.raises(Exception, match="array, map or struct holding a decimal"):
-        frame.select(frame.a.cast("string")).collect()
     from pyspark.sql import functions as F
-    # a higher-order function's result isn't typed here either
+    # a higher-order function's result isn't typed here
     for value in ("map_filter(map('k', h), (k, v) -> true)", "filter(array(h), x -> true)"):
         with pytest.raises(Exception, match="array, map or struct holding a decimal"):
             spark.sql(f"SELECT CAST({value} AS STRING) FROM t").collect()
-    # with no decimal inside, the cast is DuckDB's, as before
+    # a DataFrame's Column.cast is typed from the frame (WR-165)
+    frame = spark.createDataFrame([([Decimal("0.5")],)], "a array<decimal(1,1)>")
+    assert frame.select(frame.a.cast("string")).collect()[0][0] == "[0.5]"
     assert frame.select(F.array(F.lit(1)).cast("string")).collect()[0][0] == "[1]"
 
 

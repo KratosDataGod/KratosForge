@@ -67,10 +67,11 @@ def run(example: str, con: Any) -> list[Any]:
     """``example``'s rows as a Databricks SQL cell gets them here, compared as spark_coverage does."""
     from . import sql
     from .engines.local_sql import _databricks
+    from .databricks_builtins_sql import string_paths
     statements = _databricks(example)
     for statement in statements[:-1]:
-        con.execute(sql.duckdb_sql(statement))
-    relation = con.sql(sql.duckdb_sql(statements[-1]))
+        con.execute(sql.duckdb_sql(string_paths(statement, con)))
+    relation = con.sql(sql.duckdb_sql(string_paths(statements[-1], con)))
     kinds = relation.types
     rows = [[canonical(v, k) for v, k in zip(row, kinds, strict=True)] for row in relation.fetchall()]
     if any(name in example for name in spark_coverage.ORDER_FREE):

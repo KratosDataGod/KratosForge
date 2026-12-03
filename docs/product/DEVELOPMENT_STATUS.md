@@ -3,10 +3,15 @@
 The state of development at the end of the last product management cycle. It's replaced each
 cycle, and the history is in Git. The counts come from `python docs/product/tools/product_data.py summary`.
 
-**Product check of 2026-12-02 23:42 UTC, main 9ef36fe6.** Covers the PRs merged from #135 to #3578.
+**Product check of 2026-12-03 11:42 UTC, main be20c203.** Covers the PRs merged from #135 to #3592.
 
 ## Summary
 
+- Morning check, 2026-12-03: 14 PRs merged after 9ef36fe6. 1 was product data, and the other 13 were linked. Most
+  were VARIANT parity: Snowflake sorts and flattens VARIANT values as Snowflake does, and Databricks refuses grouping or
+  comparing a VARIANT by name (#3579 to #3592, WR-334b to WR-341). Local Spark writes decimal text as Spark does in
+  concat, casts and nested values (#3583, #3584, #3588), and change impact reads each check once (#3591). No item
+  changed state.
 - Evening check, 2026-12-02: 9 PRs merged after d5980e9d. 1 was product data, and the other 8 were linked. Local
   Spark reads and writes decimal text as Spark does (#3570, #3571), and VARIANT comparison and ordering match Snowflake
   and Databricks (#3573, #3575). The rest was test and CI hardening, including separate sqlglot-range and next-DuckDB

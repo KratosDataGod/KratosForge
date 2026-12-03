@@ -152,3 +152,12 @@ def test_a_window_naming_another_is_left_as_it_is():
     statement = sqlglot.parse_one("SELECT rank() OVER v FROM t WINDOW w AS (ORDER BY CASE WHEN x THEN ERROR('b') END), "
                                   "v AS (w)", read="duckdb")
     assert "OVER v" in sql._window_keys_without_error(statement).sql("duckdb")
+
+
+@pytest.mark.parametrize(("value", "frame", "want"), [
+    ("sum(CAST(x AS INT))", "ROWS BETWEEN 1 PRECEDING AND CURRENT ROW", [[1], [3], [5], [7]]),
+    ("count(*)", "RANGE BETWEEN 1 PRECEDING AND CURRENT ROW", [[1], [2], [2], [2]]),
+])
+def test_a_named_window_s_frame_is_kept(value, frame, want):
+    assert rows(f"SELECT {value} OVER w FROM VALUES ('1'), ('2'), ('3'), ('4') AS t(x) "
+                f"WINDOW w AS (ORDER BY CAST(x AS INT) {frame}) ORDER BY CAST(x AS INT)") == want

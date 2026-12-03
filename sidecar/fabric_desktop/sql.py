@@ -2717,8 +2717,8 @@ def _stopping_keys(window: exp.Window, named: bool = False) -> list[exp.Expr]:
 
 def _inline_named_windows(select: exp.Select) -> None:
     """Each window of ``select`` naming one of its WINDOW clause's windows with a key holding an ERROR() (WINDOW w
-    AS (ORDER BY CAST(x AS INT))) with that window's PARTITION BY and ORDER BY written in it, and its own frame
-    kept; the clause's window dropped once nothing names it. A clause window naming another is left as it is."""
+    AS (ORDER BY CAST(x AS INT))) with that window's PARTITION BY, ORDER BY and frame written in it (a frame of
+    its own kept); the clause's window dropped once nothing names it. A clause window naming another is left as it is."""
     named = {str(d.this.name).lower(): d for d in select.args.get("windows") or []
              if isinstance(d.this, exp.Identifier) and not d.args.get("alias") and _stopping_keys(d, named=True)}
     if not named:
@@ -2729,12 +2729,15 @@ def _inline_named_windows(select: exp.Select) -> None:
                 or isinstance(window.this, exp.Identifier) or not isinstance(alias, exp.Identifier) \
                 or (spec := named.get(alias.name.lower())) is None:
             continue
-        if window.args.get("partition_by") or (window.args.get("order") and spec.args.get("order")):
+        if window.args.get("partition_by") or (window.args.get("order") and spec.args.get("order")) \
+                or (window.args.get("spec") and spec.args.get("spec")):
             continue  # SQL refuses both; DuckDB says so as it binds
         window.set("alias", None)
         window.set("partition_by", [k.copy() for k in spec.args.get("partition_by") or []] or None)
         if spec.args.get("order"):
             window.set("order", spec.args["order"].copy())
+        if spec.args.get("spec"):
+            window.set("spec", spec.args["spec"].copy())
     still = {str(w.args["alias"].name).lower() for w in select.find_all(exp.Window)
              if w.parent_select is select and isinstance(w.args.get("alias"), exp.Identifier)
              and not isinstance(w.this, exp.Identifier)}

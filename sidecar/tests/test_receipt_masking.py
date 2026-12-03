@@ -10,7 +10,6 @@ from __future__ import annotations
 import html
 import json
 import random
-import re
 import string
 from urllib.parse import quote
 
@@ -29,6 +28,7 @@ SECOND = "J5K6V7Y8"  # pragma: allowlist secret (made up)
 @pytest.fixture(autouse=True)
 def _clean():
     secret_redaction.forget_all()
+    _EXPORTED_IDS.clear()
     yield
     secret_redaction.forget_all()
 
@@ -39,12 +39,18 @@ def _parts(value: str) -> set[str]:
 
 # A receipt id is a SHA-256 in hex, different each run (it covers the creation time). An escaped value's
 # pure-hex parts ("0e95" of "\u00e95") can turn up in it by chance (main CI 12-03), and a hash holds no
-# value, so the id is left out of the scan.
-_RECEIPT_ID = re.compile(r"(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])")
+# value, so the scan leaves out the exact id _exports exported, in its own place in the heading line only.
+_EXPORTED_IDS: list[str] = []
+
+
+def _id_places(rid: str) -> tuple[str, ...]:
+    return (f"Receipt `{rid}`,", f"Receipt <code>{rid}</code>,")
 
 
 def _assert_masked(out: str, *values: str) -> None:
-    out = _RECEIPT_ID.sub("<receipt id>", out)
+    for rid in _EXPORTED_IDS:
+        for place in _id_places(rid):
+            out = out.replace(place, place.replace(rid, "<receipt id>"), 1)
     for value in values:
         shown = [p for p in _parts(value) if p in out]
         assert not shown, (value, sorted(shown, key=len)[-3:])
@@ -66,8 +72,9 @@ def _receipt(text: str) -> dict:
     )
 
 
-def _exports(body: dict) -> tuple[str, str]:
-    rid = receipts.receipt_id(body)
+def _exports(body: dict, rid: str | None = None) -> tuple[str, str]:
+    rid = rid or receipts.receipt_id(body)
+    _EXPORTED_IDS.append(rid)
     return receipts.to_markdown(body, rid), receipts.to_html(body, rid)
 
 
@@ -100,6 +107,24 @@ def test_a_non_ascii_value_is_masked_in_the_parameters_json_and_everywhere_else(
     for out in (md, page, html.unescape(page)):
         _assert_masked(out, ACCENTED, json.dumps(ACCENTED)[1:-1])
     assert '"token": "[REDACTED]"' in md
+
+
+def test_the_scan_leaves_out_only_the_receipt_id_in_its_own_place():
+    # main CI 12-03: an id holding "0e95", a pure-hex part of the escaped value, is not a leak
+    secret_redaction.remember(ACCENTED)
+    escaped = json.dumps(ACCENTED)[1:-1]
+    rid = "3a1c" * 10 + "de0e9582" + "3a1c" * 4
+    md, page = _exports(_receipt(ACCENTED), rid)
+    for out in (md, page, html.unescape(page)):
+        _assert_masked(out, ACCENTED, escaped)
+    # the same part anywhere else is still caught: right after the id, in another 64-hex field, or
+    # in the id's text outside its own place
+    for leaked in (md.replace(f"`{rid}`,", f"`{rid}`,0e95", 1),
+                   page.replace(f"<code>{rid}</code>,", f"<code>{rid}</code>,0e95", 1),
+                   md + f"\n- File `/f/x` SHA-256 `{rid}`",
+                   md.replace("# Sales", f"# Sales {rid}", 1)):
+        with pytest.raises(AssertionError, match="0e95"):
+            _assert_masked(leaked, escaped)
 
 
 def test_encoded_forms_of_a_value_in_free_text_are_masked():

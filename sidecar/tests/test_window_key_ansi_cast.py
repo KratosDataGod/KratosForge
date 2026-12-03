@@ -5,11 +5,14 @@ sorts, whatever LIMIT or QUALIFY keeps."""
 
 from __future__ import annotations
 
+import time
+
 import duckdb
 import pytest
 import sqlglot
 
 from fabric_desktop import databricks_coverage, sql
+from fabric_desktop.engines.local_sql import _databricks
 
 T = "FROM VALUES ('1'), ('2'), ('2') AS t(x)"
 BAD = "FROM VALUES ('1'), ('a') AS t(x)"
@@ -27,6 +30,8 @@ def rows(code: str) -> list:
      [["1", 1], ["2", 1], ["2", 1]]),
     (f"SELECT sum(CAST(x AS INT)) OVER (ORDER BY CAST(x AS DECIMAL(5, 1))) {T}", [[1], [5], [5]]),
     (f"SELECT x {T} QUALIFY rank() OVER (ORDER BY CAST(x AS INT)) = 1", [["1"]]),
+    (f"SELECT first_value(x) IGNORE NULLS OVER (ORDER BY CAST(x AS INT) DESC) {T}", [["2"], ["2"], ["2"]]),
+    (f"SELECT count(x) FILTER (WHERE x = '2') OVER (ORDER BY CAST(x AS INT)) {T}", [[0], [2], [2]]),
     (f"SELECT x {T} ORDER BY rank() OVER (ORDER BY CAST(x AS INT)) DESC LIMIT 1", [["2"]]),
     (f"SELECT x, row_number() OVER (ORDER BY CAST(x AS INT), x) {T} ORDER BY 2 LIMIT 1", [["1", 1]]),
 ])
@@ -44,6 +49,8 @@ def test_a_cast_window_key_binds(code, want):
     # in a partition whose rows QUALIFY drops afterwards
     ("SELECT p, x FROM VALUES ('a', '1'), ('b', 'x') AS t(p, x) "
      "QUALIFY x = '1' AND rank() OVER (PARTITION BY p ORDER BY CAST(x AS INT)) = 1"),
+    f"SELECT first_value(x) IGNORE NULLS OVER (ORDER BY CAST(x AS INT)) {BAD}",
+    f"SELECT count(x) FILTER (WHERE x = '1') OVER (PARTITION BY CAST(x AS INT)) {BAD}",
     # inside a subquery and a CTE
     f"SELECT x FROM (SELECT x, rank() OVER (ORDER BY CAST(x AS INT)) r {BAD}) WHERE x = '1'",
     f"WITH c AS (SELECT x, rank() OVER (ORDER BY CAST(x AS INT)) r {BAD}) SELECT x FROM c WHERE x = '1' LIMIT 1",
@@ -67,9 +74,9 @@ def test_only_the_key_s_error_turns_to_null(monkeypatch):
         "FROM t", read="duckdb")
     written = sql.duckdb_sql(statement)
     assert written.count("ERROR('a')") == 1 and written.count("ERROR('b')") == 1  # once, in the count
-    assert "COUNT(CASE WHEN x THEN ERROR('b') END) OVER (PARTITION BY p) < 0" in written
+    assert "COUNT(HASH(CASE WHEN x THEN ERROR('b') END)) OVER (PARTITION BY p) < 0" in written
     assert "ORDER BY CASE WHEN x THEN NULL END" in written
-    assert "ERROR" in statement.sql("duckdb")  # the caller's statement is not changed
+    assert "ERROR('b')" in statement.sql("duckdb")  # the caller's statement is not changed
 
 
 def test_a_named_window_is_left_as_it_is():
@@ -83,3 +90,17 @@ def test_a_filter_on_the_partition_key_runs_before_the_window():
     drops is never sorted (main ran this the same way on DuckDB 1.5)."""
     assert rows("SELECT p, x FROM VALUES ('a', '1'), ('b', 'x') AS t(p, x) "
                 "QUALIFY p = 'a' AND rank() OVER (PARTITION BY p ORDER BY CAST(x AS INT)) = 1") == [["a", "1"]]
+
+
+def test_many_stopping_keys_grow_the_sql_in_line():
+    """Each stopping key is written twice (as the key, and in the count), and the partitions twice, not once per
+    key."""
+    keys = ", ".join(f"CAST(s AS INT) + {i}" for i in range(50))
+    code = f"SELECT rank() OVER (PARTITION BY {keys} ORDER BY {keys}) FROM VALUES ('1') AS t(s)"
+    statement = _databricks(code)[-1]
+    before = len(statement.sql("duckdb"))
+    started = time.thread_time()
+    written = sql._window_keys_without_error(statement).sql("duckdb")
+    assert time.thread_time() - started < 10
+    assert len(written) < 2.5 * before
+    assert rows(code) == [[1]]

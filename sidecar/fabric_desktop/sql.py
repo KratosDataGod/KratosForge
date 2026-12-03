@@ -2696,7 +2696,10 @@ def _is_error(node: exp.Expr) -> bool:
 
 
 def _stopping_keys(window: exp.Window) -> list[exp.Expr]:
-    if not isinstance(window.this, exp.Func):  # a WINDOW clause's named window
+    function = window.this
+    while isinstance(function, (exp.IgnoreNulls, exp.RespectNulls, exp.Filter)):
+        function = function.this
+    if not isinstance(function, exp.Func):  # a WINDOW clause's named window
         return []
     order = window.args.get("order")
     keys = [*(window.args.get("partition_by") or []), *(o.this for o in (order.expressions if order else []))]
@@ -2706,7 +2709,7 @@ def _stopping_keys(window: exp.Window) -> list[exp.Expr]:
 def _window_keys_without_error(statement: exp.Expr) -> exp.Expr:
     """DuckDB 2.0 binds no volatile PARTITION BY or ORDER BY key of a window, and ERROR() is volatile, so an ANSI
     cast in a key (rank() OVER (ORDER BY CAST(x AS INT))) failed to bind there. Each key keeps its value with the
-    ERROR()s as NULL, and a count of the key as written, over the same partitions, still stops on every row the
+    ERROR()s as NULL, and a count of the keys as written, over the same partitions, still stops on every row a
     key stops on, as Spark does when it sorts. A window named in a WINDOW clause is left as it is."""
     if not any(_stopping_keys(window) for window in statement.find_all(exp.Window)):
         return statement
@@ -2719,12 +2722,16 @@ def _window_keys_without_error(statement: exp.Expr) -> exp.Expr:
         for key in stopping:
             for node in [n for n in key.find_all(exp.Anonymous) if _is_error(n)]:
                 node.replace(exp.Null())
+        # One count over the window's own partitions (so a filter on them still runs first, as in Spark) reads
+        # every key as written through HASH, which reads all its arguments: a count per key, each with a copy of
+        # the partitions, grew the SQL with the square of the keys. A count is never below 0; the comparison keeps
+        # DuckDB from dropping a count whose keys it would otherwise not read.
         partition = [key.copy() for key in window.args.get("partition_by") or []]
-        # a count is never below 0; the comparison keeps DuckDB from dropping the count, whose key it reads
-        never = exp.or_(*(exp.LT(this=exp.Window(this=exp.Count(this=check), partition_by=[p.copy() for p in partition]),
-                                 expression=exp.Literal.number(0)) for check in checks))
-        replacement = exp.Case(ifs=[exp.If(this=never, true=exp.Null())], default=window.copy())
+        count = exp.Window(this=exp.Count(this=exp.Anonymous(this="HASH", expressions=checks)), partition_by=partition)
+        never = exp.LT(this=count, expression=exp.Literal.number(0))
+        replacement = exp.Case(ifs=[exp.If(this=never, true=exp.Null())])
         window.replace(exp.Paren(this=replacement))
+        replacement.set("default", window)
     return statement
 
 

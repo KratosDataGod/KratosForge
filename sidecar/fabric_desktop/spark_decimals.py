@@ -149,6 +149,11 @@ def _decimal(node: exp.Expr, typed: dict[int, tuple[int, int] | tuple[str, int]]
     )  # a rewrite that keeps its type, as a Spark cast's
     if isinstance(given, exp.DataType) and given.this in _INTEGERS:
         return ("int", _INTEGERS[given.this])
+    if isinstance(given, exp.DataType) and given.this == exp.DataType.Type.DECIMAL:
+        # a Spark cast to a decimal (sql.spark_decimal_cast): its type, not sqlglot's reading of the CASE
+        params = [str(p.this.this) for p in given.expressions if isinstance(p.this, exp.Literal)]
+        if len(params) == 2 == len(given.expressions) and all(p.isdigit() for p in params):
+            return int(params[0]), int(params[1])
     while isinstance(node, exp.Paren) or _zero_guard(node):
         node = node.this if isinstance(node, exp.Paren) else node.args["default"]
     if id(node) in typed:
@@ -695,7 +700,17 @@ def _rounding(node: exp.Expr, typed: dict[int, tuple[int, int] | tuple[str, int]
         # ceil and floor to some places are RoundCeil and RoundFloor, which take a decimal: Spark casts a number
         # to its decimal (DecimalType.forType) and text to decimal(38, 18) (ImplicitTypeCasts), NULL when it
         # doesn't fit (ANSI off). DuckDB has no ceil(x, places), so ceil(d, 1) of a double stopped.
-        operand = exp.TryCast(this=operand.copy(), to=exp.DataType.build(f"DECIMAL({widened[0]}, {widened[1]})"))
+        to = exp.DataType.build(f"DECIMAL({widened[0]}, {widened[1]})")
+        if _is_text(operand, annotated) or _float_kind(operand, annotated):
+            # text and a double are read as Spark's Cast reads them (sql.spark_decimal_cast, WR-158 and WR-162):
+            # ceil(1.005D, 2) reads 1.005, not the binary 1.00499...; the operand is read once, through a lambda
+            from .sql import spark_decimal_cast
+            operand = _with_args(f"(LIST_TRANSFORM([fj_arg0], lambda kf_rc: "
+                                 f"{spark_decimal_cast('kf_rc', widened[0], widened[1], 'legacy')}))[1]", [operand])
+            operand.type = to
+            annotated[id(operand)] = operand
+        else:
+            operand = exp.TryCast(this=operand.copy(), to=to)
     elif _is_text(operand, annotated):
         # Spark casts text to a double for round, bround, ceil and floor (ImplicitTypeCasts); with ANSI off text
         # that isn't a number is NULL. DuckDB has no ROUND of a VARCHAR, so round('0.285', 2) stopped.

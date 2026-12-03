@@ -1332,6 +1332,66 @@ def _written_columns(statement: exp.Expression) -> tuple[exp.Table, list[set[str
     return None
 
 
+_STRING_PATH = "kf_string_path"
+
+
+def string_paths(statement: exp.Expression, con: Any) -> exp.Expression:
+    """WR-339: a : path on a STRING column reads as Databricks reads it, as a STRING: s:a of {"a":"p"} is p, an
+    object or array is its JSON text, and a JSON null is NULL. DuckDB's -> gave JSON ("p", in quotes). On a
+    VARIANT the path stays JSON. Which root is a STRING is known only from the session's tables, so the statement
+    is typed against them (as spark_decimals does); a path whose root can't be typed stays as it was."""
+    paths = [path for path in statement.find_all(exp.JSONExtract) if path.args.get("variant_extract")]
+    if not paths:
+        return statement
+    for i, path in enumerate(paths):
+        path.meta[_STRING_PATH] = i
+    text: set[int] = set()
+    try:
+        from sqlglot.optimizer.annotate_types import annotate_types
+        from sqlglot.optimizer.qualify import qualify
+
+        from .spark_decimals import _schema
+        schema = _schema(con)
+        typed = qualify(statement.copy(), schema=schema, dialect="spark", validate_qualify_columns=False,
+                        quote_identifiers=False, identify=False)
+        annotate_types(typed, schema=schema, dialect="spark")
+        for path in typed.find_all(exp.JSONExtract):
+            mark = path.meta.get(_STRING_PATH)
+            kind = path.this.type
+            if mark is not None and kind is not None and kind.is_type(*exp.DataType.TEXT_TYPES):
+                text.add(mark)
+    except Exception as exc:  # noqa: BLE001  # silent-ok: a path that can't be typed keeps its JSON reading; logged
+        import logging
+        logging.getLogger(__name__).info("Databricks STRING paths not typed: %s: %s", type(exc).__name__, exc)
+    finally:
+        for path in paths:
+            path.meta.pop(_STRING_PATH, None)
+    if not text:
+        return statement
+    names = _output_names_now(statement, con)
+    for i in sorted(text):
+        path = paths[i]
+        path.replace(exp.JSONExtractScalar(this=path.this, expression=path.expression))
+    if names:  # an unnamed s:a keeps the name it had: ->> in place of -> would change it
+        for item, name in zip(list(statement.expressions), names, strict=True):
+            if not isinstance(item, exp.Alias) and item.find(exp.JSONExtractScalar) and name != item.alias_or_name:
+                item.replace(exp.alias_(item, name, quoted=True))
+    return statement
+
+
+def _output_names_now(statement: exp.Expression, con: Any) -> list[str] | None:
+    """The names DuckDB gives ``statement``'s outputs as it is written now, for a SELECT with no *; else None."""
+    if not isinstance(statement, exp.Select) or any(isinstance(item, exp.Star) or item.find(exp.Star)
+                                                     for item in statement.expressions):
+        return None
+    from . import sql
+    try:
+        names = list(con.sql(sql.duckdb_sql(statement.copy())).columns)
+    except Exception:  # noqa: BLE001  # silent-ok: the query's own error comes when it runs
+        return None
+    return names if len(names) == len(statement.expressions) else None
+
+
 def table_writes(statements: list[exp.Expression], con: Any) -> list[exp.Expression]:
     """``statements`` checked against the identity and generated columns of the tables they write, from the
     session (``con``) and from the cell's own CREATE TABLEs, before anything runs. Databricks refuses a value

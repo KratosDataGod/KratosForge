@@ -755,7 +755,8 @@ def _flattened(source: exp.Expression, path: str, outer: bool) -> exp.Expression
     # the columns are named in upper case, as Snowflake names them (SFX-073)
     return _with_args(f"(SELECT CASE WHEN {array} THEN NULL ELSE __sf_e.key END AS \"KEY\", "
                       f"CASE WHEN {array} THEN '{path}[' || __sf_e.key || ']' ELSE {field} END AS \"PATH\", "
-                      f"CASE WHEN {array} THEN CAST(__sf_e.key AS INT) END AS \"INDEX\", __sf_e.value AS \"VALUE\", "
+                      f"CASE WHEN {array} THEN CAST(__sf_e.key AS INT) END AS \"INDEX\", "
+                      "CAST(__sf_e.value AS JSON) AS \"VALUE\", "
                       f"CAST(fj_arg0 AS JSON) AS \"THIS\" FROM json_each(CAST(fj_arg0 AS JSON)) AS __sf_e WHERE {compound}"
                       + (f" UNION ALL SELECT NULL, '{path}', NULL, NULL, CAST(fj_arg0 AS JSON) WHERE NOT {compound} "
                          "OR NOT EXISTS (SELECT 1 FROM json_each(CAST(fj_arg0 AS JSON)))" if outer else "") + ")",
@@ -2920,7 +2921,8 @@ def _write_null_filter(agg: exp.ArrayAgg) -> None:
     does so by writing the whole aggregate's SQL again, at every level of a nest of them: 5 nested ARRAY_AGG ...
     WITHIN GROUP took minutes to write. A FILTER also repeats the value, so a value holding a subquery with the
     next ARRAY_AGG doubled per level. The NULLs are taken out of the list afterwards instead, with the value
-    written once, and sqlglot's FILTER is turned off. Only a value that reads a column, as sqlglot does."""
+    written once, and sqlglot's FILTER is turned off. Only a value that reads a column, as sqlglot does. No rows
+    at all give an empty array, as in Snowflake."""
     if not agg.args.get("nulls_excluded"):
         return
     value = agg.this.this if isinstance(agg.this, exp.Order) else agg.this
@@ -2929,14 +2931,15 @@ def _write_null_filter(agg: exp.ArrayAgg) -> None:
             return  # left to sqlglot
         value = value.expressions[0]
     agg.set("nulls_excluded", None)
-    if not value.find(exp.Column):
-        return
     whole: exp.Expression = agg  # with its WITHIN GROUP, FILTER and OVER
     while isinstance(whole.parent, (exp.WithinGroup, exp.Filter, exp.Window)) and whole.parent.this is whole:
         whole = whole.parent
+    # WR-340: no rows (or none in the window's frame) give an empty array in Snowflake, where DuckDB's gives NULL
+    template = ("coalesce(list_filter(fj_arg0, __sf_e -> __sf_e IS NOT NULL), [])" if value.find(exp.Column)
+                else "coalesce(fj_arg0, [])")
     from .sql import _with_args
     spot = exp.null()
-    kept = _with_args("list_filter(fj_arg0, __sf_e -> __sf_e IS NOT NULL)", [spot], copy=False)
+    kept = _with_args(template, [spot], copy=False)
     whole.replace(kept)
     spot.replace(whole)  # the node itself, not a copy: a copy would leave a nested ARRAY_AGG unseen
 

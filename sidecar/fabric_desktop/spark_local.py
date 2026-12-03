@@ -41,7 +41,7 @@ from . import spark_hash, spark_time_zone
 from .spark_complex import spark_complex_types
 from .spark_decimals import spark_decimal_types
 from .spark_branch_types import spark_branch_types
-from .spark_text_compare import spark_text_comparisons
+from .spark_text_compare import spark_concat_decimals, spark_text_comparisons
 from . import trees
 
 
@@ -1694,7 +1694,8 @@ class LocalSparkSession(SparkSession):
                 query = statement.expression.copy()
                 self._bind(query)
                 data = self.conn.sql(_sql.duckdb_sql(_using_star(spark_complex_types(spark_decimal_types(
-                    spark_text_comparisons(spark_branch_types(query, self.conn), self.conn), self.conn), self.conn),
+                    spark_concat_decimals(spark_text_comparisons(spark_branch_types(query, self.conn), self.conn),
+                                          self.conn), self.conn), self.conn),
                     self.conn)))
                 insert = isinstance(statement, exp.Insert)
                 mode = "append" if insert and not statement.args.get("overwrite") else "overwrite"
@@ -1726,8 +1727,8 @@ class LocalSparkSession(SparkSession):
                     print(lakehouse.write_table(arrow, name, mode=mode))
                 return None
         self._bind(statement)
-        statement = _using_star(spark_complex_types(spark_decimal_types(spark_text_comparisons(
-            spark_branch_types(statement, self.conn), self.conn), self.conn), self.conn), self.conn)
+        statement = _using_star(spark_complex_types(spark_decimal_types(spark_concat_decimals(spark_text_comparisons(
+            spark_branch_types(statement, self.conn), self.conn), self.conn), self.conn), self.conn), self.conn)
         text = _sql.duckdb_sql(statement)
         if isinstance(statement, (exp.Query, exp.Select, exp.Describe, exp.Show)) or text.upper().startswith(("SELECT", "WITH", "FROM", "VALUES", "DESCRIBE", "SHOW")):
             return DataFrame(self.conn.sql(text), self)

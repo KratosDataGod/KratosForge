@@ -177,7 +177,7 @@ def test_a_chain_longer_than_the_recursion_limit(tmp_path, spec):
     (12 s for 1,500 derives in a row). Both walk with a stack now, upstream once per table."""
     depth = sys.getrecursionlimit() + 500
     project = chain_project(tmp_path / "deep", depth)
-    t0 = time.perf_counter()
+    t0 = time.thread_time()
     up = lineage.upstream(project, f"bronze.e{depth - 1}", "a")
     assert [s["entity"] for s in up] == [f"bronze.e{i}" for i in reversed(range(depth))]
     up = lineage.upstream(project, "silver.long", f"x{depth - 1}")
@@ -192,9 +192,11 @@ def test_a_chain_longer_than_the_recursion_limit(tmp_path, spec):
     last = long["outputs"][0]["facets"]["columnLineage"]["fields"][f"x{depth - 1}"]["inputFields"]
     assert [(f["name"], f["field"]) for f in last] == [("LH_Bronze.dbo.e0", "a")]
     validate_all(spec, [long])
-    took = time.perf_counter() - t0
-    # wall clock: Polars parses the derive expressions natively
-    assert took < 15, f"{took:.1f} s"  # measured about 1 s
+    took = time.thread_time() - t0
+    # Thread CPU time: all of it runs on this thread, Polars' parsing of the derives included (thread CPU time
+    # measured equal to wall time). WR-643: change impact looked up checks and readers of every entity for each
+    # column the change reached, quadratic on this chain (about 3.6 s here, over 15 s on a busy runner).
+    assert took < 15, f"{took:.1f} s"  # measured about 1.5 s
 
 
 # ---- 5. determinism --------------------------------------------------------------------------------------

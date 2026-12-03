@@ -1423,6 +1423,132 @@ def _written_columns(statement: exp.Expression) -> tuple[exp.Table, list[set[str
     return None
 
 
+_TYPED_STOP = "kf_typed_stop"
+
+
+def _stop_root(case: exp.Expression) -> exp.Column | None:
+    """The column a VARIANT stop (CASE WHEN typeof((c)) = 'JSON' THEN error(...) ELSE ... END) tests, else None."""
+    if not isinstance(case, exp.Case) or len(case.args.get("ifs") or []) != 1:
+        return None
+    test = case.args["ifs"][0]
+    stop, compare = test.args.get("true"), test.this
+    if not (isinstance(stop, exp.Anonymous) and stop.name.lower() == "error" and isinstance(compare, exp.EQ)
+            and isinstance(compare.expression, exp.Literal) and compare.expression.is_string
+            and compare.expression.name == "JSON"):
+        return None
+    typeof = compare.this
+    if isinstance(typeof, exp.Typeof):
+        checked = typeof.this
+    elif isinstance(typeof, exp.Anonymous) and typeof.name.lower() == "typeof" and len(typeof.expressions) == 1:
+        checked = typeof.expressions[0]
+    else:
+        return None
+    while isinstance(checked, exp.Paren):
+        checked = checked.this
+    return checked if type(checked) is exp.Column else None
+
+
+_EVERY_TABLE = "*"
+
+
+def cell_tables(statements: list[exp.Expression]) -> set[str]:
+    """The names (lower case) of the tables and views ``statements`` create, replace, alter or drop: the session's
+    types for them hold only until that statement runs. Every table (*) when one is USE or SET, which can move
+    the schema a bare name reads."""
+    names: set[str] = set()
+    for statement in statements:
+        if isinstance(statement, (exp.Use, exp.Set)):
+            return {_EVERY_TABLE}  # a bare name may read another schema's table once it has run
+        for kind in (exp.Create, exp.Alter, exp.Drop):
+            for node in statement.find_all(kind):
+                target = node.this
+                while isinstance(target, exp.Schema):
+                    target = target.this
+                if isinstance(target, exp.Table):
+                    names.add(target.name.lower())
+    return names
+
+
+def _typing_columns(con: Any) -> tuple[dict[tuple[str, str, str], dict[str, str]], tuple[str, str]]:
+    """The session's columns by (database, schema, table), lower case, with each one's DuckDB type; and the current
+    (database, schema)."""
+    columns: dict[tuple[str, str, str], dict[str, str]] = {}
+    for database, schema, table, column, kind in con.execute(
+            "SELECT database_name, schema_name, table_name, column_name, data_type FROM duckdb_columns() "
+            "WHERE NOT internal").fetchall():
+        columns.setdefault((database.lower(), schema.lower(), table.lower()), {})[column.lower()] = kind
+    database, schema = con.execute("SELECT current_database(), current_schema()").fetchall()[0]
+    return columns, (str(database).lower(), str(schema).lower())
+
+
+def _column_type(columns: dict[tuple[str, str, str], dict[str, str]], here: tuple[str, str], table: exp.Table,
+                 column: str) -> exp.DataType | None:
+    """The type of ``column`` of ``table`` as the session has it, read by the table's whole name (a bare name is
+    the current schema's, or a temp table's); None when that is more than one table, or none."""
+    name, schema, database = table.name.lower(), table.db.lower(), table.catalog.lower()
+    found = [key for key in columns if key[2] == name
+             and (key[0] == database if database else key[0] in (here[0], "temp") if not schema else True)
+             and (key[1] == schema if schema else (key[0], key[1]) in (here, ("temp", "main")))]
+    if len(found) != 1 or column.lower() not in columns[found[0]]:
+        return None
+    try:
+        return exp.DataType.build(columns[found[0]][column.lower()], dialect="duckdb")
+    except Exception:  # noqa: BLE001  # silent-ok: a type sqlglot can't read keeps the stop
+        return None
+
+
+def typed_stops(statement: exp.Expression, con: Any, changed: set[str] | frozenset[str] = frozenset()) -> exp.Expression:
+    """WR-344: a VARIANT stop on a column the session's tables give a type other than VARIANT (DuckDB JSON) is
+    taken out, as it can never stop there: CASE WHEN typeof((a.id)) = 'JSON' THEN error(...) ELSE a.id END is
+    a.id. error() is volatile, so with the stop in place DuckDB 2.0 couldn't decorrelate a NOT EXISTS (or EXISTS,
+    IN) on b.id = a.id, and ran it row by row. Only a column read straight from a table is typed; one from a CTE,
+    a subquery, a function or a lambda keeps its stop, as does any statement that can't be typed, and a column of
+    a table in ``changed`` (one the cell itself creates, replaces, alters or drops: see cell_tables)."""
+    # a lambda's own variable (x in filter(arr, x -> x = 1)) is never one of a scope's columns, so it keeps its stop
+    stops = [case for case in statement.find_all(exp.Case) if _stop_root(case) is not None]
+    if not stops or _EVERY_TABLE in changed:
+        return statement
+    for i, case in enumerate(stops):
+        cast(exp.Column, _stop_root(case)).meta[_TYPED_STOP] = i
+    typed: set[int] = set()
+    try:
+        from sqlglot.optimizer.qualify import qualify
+        from sqlglot.optimizer.scope import traverse_scope
+
+        from .spark_decimals import _schema
+        schema = _schema(con)
+        columns, here = _typing_columns(con)
+        copy = qualify(statement.copy(), schema=schema, dialect="duckdb", validate_qualify_columns=False,
+                       quote_identifiers=False, identify=False)
+        for scope in traverse_scope(copy):
+            for column in scope.columns:
+                mark = column.meta.get(_TYPED_STOP)
+                if mark is None or not column.table:
+                    continue
+                outer: Any = scope
+                while outer is not None and column.table not in outer.sources:
+                    outer = outer.parent
+                source = outer.sources[column.table] if outer is not None else None
+                if not isinstance(source, exp.Table) or source.name.lower() in changed:
+                    continue
+                kind = _column_type(columns, here, source, column.name)
+                if kind is not None and not kind.is_type(exp.DataType.Type.UNKNOWN, exp.DataType.Type.JSON, exp.DataType.Type.VARIANT,
+                                    exp.DataType.Type.NULL):
+                    typed.add(mark)
+    except Exception as exc:  # noqa: BLE001  # silent-ok: a stop that can't be typed stays, as before; logged
+        import logging
+        logging.getLogger(__name__).info("Databricks VARIANT stops not typed: %s: %s", type(exc).__name__, exc)
+    finally:
+        for case in stops:
+            root = _stop_root(case)
+            if root is not None:
+                root.meta.pop(_TYPED_STOP, None)
+    for i in sorted(typed):
+        default = stops[i].args.get("default")
+        stops[i].replace(default.copy() if default is not None else exp.null())
+    return statement
+
+
 _STRING_PATH = "kf_string_path"
 
 

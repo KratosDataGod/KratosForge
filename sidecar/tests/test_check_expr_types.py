@@ -80,19 +80,19 @@ def repo(tmp_path):
 def test_a_number_compared_with_text_is_refused_by_name(proj):
     errs = with_check(proj, "amount > 'abc'").errors()
     assert errs == [("silver.orders: [[check]] rule compares or combines values of different types (amount is a "
-                     "number); compare a column with a value of its own type, like amount > 0")]
+                     "number). Compare a column with a value of its own type, like amount > 0")]
 
 
 def test_text_compared_with_a_number_is_refused(proj):
     errs = with_check(proj, "status > 1").errors()
     assert errs == [("silver.orders: [[check]] rule compares or combines values of different types (status is "
-                     "text); compare a column with a value of its own type, like status = 'some value'")]
+                     "text). Compare a column with a value of its own type, like status = 'some value'")]
 
 
 def test_a_date_compared_with_text_is_refused_and_told_how_to_write_a_date(proj):
     errs = with_check(proj, "order_date > '2026-01-01'").errors()
     assert errs == [("silver.orders: [[check]] rule compares or combines values of different types (order_date is "
-                     "a date); compare a column with a value of its own type, like order_date > date '2026-01-01'")]
+                     "a date). Compare a column with a value of its own type, like order_date > date '2026-01-01'")]
     proj.edit("silver.orders", "order_date > '2026-01-01'", "order_date > date '2026-01-01'")
     assert proj.errors() == []
 
@@ -100,13 +100,13 @@ def test_a_date_compared_with_text_is_refused_and_told_how_to_write_a_date(proj)
 def test_two_columns_of_different_types_are_both_named(proj):
     errs = with_check(proj, "amount + status > 0").errors()
     assert errs == [("silver.orders: [[check]] rule compares or combines values of different types (amount is a "
-                     "number, status is text); compare a column with a value of its own type, like amount > 0")]
+                     "number, status is text). Compare a column with a value of its own type, like amount > 0")]
 
 
 def test_an_in_list_of_the_wrong_type_is_refused(proj):
     assert with_check(proj, "amount in ('a', 'b')").errors() == [
-        ("silver.orders: [[check]] rule compares or combines values of different types (amount is a number); "
-        "compare a column with a value of its own type, like amount > 0")]
+        ("silver.orders: [[check]] rule compares or combines values of different types (amount is a number). "
+        "Compare a column with a value of its own type, like amount > 0")]
 
 
 # ---- a check that doesn't give true or false
@@ -114,41 +114,41 @@ def test_an_in_list_of_the_wrong_type_is_refused(proj):
 
 def test_a_number_is_not_true_or_false(proj):
     assert with_check(proj, "amount + 1").errors() == [
-        "silver.orders: [[check]] rule gives a number, not true or false; compare it, like amount + 1 > 0"]
+        "silver.orders: [[check]] rule gives a number, not true or false. Compare it, like amount + 1 > 0"]
 
 
 def test_a_whole_number_is_refused_too_though_the_run_would_not_stop_on_it(proj):
     # ~ on a whole number is a bitwise not, so this one wouldn't even fail cleanly
     assert with_check(proj, "order_id + 1").errors() == [
-        "silver.orders: [[check]] rule gives a number, not true or false; compare it, like order_id + 1 > 0"]
+        "silver.orders: [[check]] rule gives a number, not true or false. Compare it, like order_id + 1 > 0"]
 
 
 def test_a_text_column_alone_is_not_true_or_false(proj):
     assert with_check(proj, "status").errors() == [
-        "silver.orders: [[check]] rule gives text, not true or false; compare it, like status = 'some value'"]
+        "silver.orders: [[check]] rule gives text, not true or false. Compare it, like status = 'some value'"]
 
 
 def test_a_date_column_alone_is_not_true_or_false(proj):
     assert with_check(proj, "order_date").errors() == [
-        "silver.orders: [[check]] rule gives a date, not true or false; compare it, like order_date > date '2026-01-01'"]
+        "silver.orders: [[check]] rule gives a date, not true or false. Compare it, like order_date > date '2026-01-01'"]
 
 
 def test_a_check_without_a_name_is_named_by_its_expression(proj):
     proj.edit("silver.orders", SAMPLE_CHECK, 'expr = "amount * 2"')
     assert proj.errors() == [
-        "silver.orders: [[check]] 'amount * 2' gives a number, not true or false; compare it, like amount * 2 > 0"]
+        "silver.orders: [[check]] 'amount * 2' gives a number, not true or false. Compare it, like amount * 2 > 0"]
 
 
 def test_a_long_expression_is_compared_by_its_first_column_in_the_example(proj):
     expr = "coalesce(amount, discount, amount, discount, 0) * 100"
     assert with_check(proj, expr).errors() == [
-        "silver.orders: [[check]] rule gives a number, not true or false; compare it, like amount > 0"]
+        "silver.orders: [[check]] rule gives a number, not true or false. Compare it, like amount > 0"]
 
 
 def test_a_check_on_a_bronze_entity_reads_its_contract_types_too(proj):
     # A check runs after the output contract has cast every column, so even a file source's types are known.
     assert with_check(proj, "amount - 1", entity="bronze.orders").errors() == [
-        "bronze.orders: [[check]] rule gives a number, not true or false; compare it, like amount - 1 > 0"]
+        "bronze.orders: [[check]] rule gives a number, not true or false. Compare it, like amount - 1 > 0"]
 
 
 # ---- checks that are fine
@@ -222,14 +222,14 @@ def test_a_check_the_gate_passes_runs(repo):
 def test_a_derive_that_combines_a_number_with_text_is_refused(proj):
     assert with_derive(proj, "amount - 'x'").errors() == [
         ("silver.orders: [[derive]] net_amount compares or combines values of different types (amount is a "
-        "number); compare a column with a value of its own type, like amount > 0")]
+        "number). Compare a column with a value of its own type, like amount > 0")]
 
 
 def test_a_derive_whose_result_cant_be_stored_as_its_contract_type_is_refused(proj):
     proj.edit("silver.orders", 'net_amount = "float64"', 'net_amount = "bool"')
     assert with_derive(proj, "order_date").errors() == [
-        ("silver.orders: [[derive]] net_amount gives a date, which can't be stored as bool (its contract type); "
-        "change the expression, or the contract type of net_amount")]
+        ("silver.orders: [[derive]] net_amount gives a date, which can't be stored as its contract type bool. "
+        "Change the expression or the contract type of net_amount")]
 
 
 def test_the_run_fails_on_a_derive_the_gate_refuses(repo, monkeypatch):
@@ -268,15 +268,15 @@ def test_a_derive_the_gate_passes_runs(repo):
 def test_a_derive_from_an_earlier_derive_knows_its_type(proj):
     proj.edit("silver.orders", SAMPLE_DERIVE, 'expr = "status"\n\n[[derive]]\ncolumn = "flag"\nexpr = "net_amount > 0"')
     assert proj.errors() == [
-        ("silver.orders: [[derive]] flag compares or combines values of different types (net_amount is text); "
-        "compare a column with a value of its own type, like net_amount = 'some value'")]
+        ("silver.orders: [[derive]] flag compares or combines values of different types (net_amount is text). "
+        "Compare a column with a value of its own type, like net_amount = 'some value'")]
 
 
 def test_a_renamed_source_column_keeps_its_type(proj):
     proj.edit("gold.fact_sales", '[source]\nentity = "silver.orders"', '[source]\nentity = "silver.orders"\n'
               'rename = { status = "state" }\n\n[[derive]]\ncolumn = "net_amount"\nexpr = "state + 1"')
-    assert ("gold.fact_sales: [[derive]] net_amount compares or combines values of different types (state is text); "
-            "compare a column with a value of its own type, like state = 'some value'") in proj.errors()
+    assert ("gold.fact_sales: [[derive]] net_amount compares or combines values of different types (state is text). "
+            "Compare a column with a value of its own type, like state = 'some value'") in proj.errors()
 
 
 # ---- columns whose types aren't known: today's behaviour
@@ -312,7 +312,7 @@ def test_a_check_on_a_column_a_hook_adds_is_not_type_checked(proj):
 
 def test_a_check_on_a_derived_column_with_a_contract_type_is_type_checked(proj):
     assert with_check(proj, "net_amount").errors() == [
-        "silver.orders: [[check]] rule gives a number, not true or false; compare it, like net_amount > 0"]
+        "silver.orders: [[check]] rule gives a number, not true or false. Compare it, like net_amount > 0"]
 
 
 # ---- safe: unchanged parse messages, no values, quick on the largest expressions
@@ -335,7 +335,7 @@ def test_messages_never_hold_polars_error_text_or_the_expression_s_values(proj):
 
 def test_a_bad_regular_expression_is_refused(proj):
     assert with_check(proj, "regexp_like(status, '[')").errors() == [
-        "silver.orders: [[check]] rule has a pattern that isn't a valid regular expression; fix the pattern"]
+        "silver.orders: [[check]] rule has a pattern that isn't a valid regular expression. Fix the pattern"]
 
 
 @pytest.mark.parametrize("expr, refused", [

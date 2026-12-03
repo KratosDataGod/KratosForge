@@ -685,7 +685,7 @@ def _mixed_types(expr: str, types: dict[str, pl.DataType]) -> str:
     roots = list(dict.fromkeys(sql_expr(expr).meta.root_names()))
     said = f" ({', '.join(f'{c} is {_kind(types[c])}' for c in roots[:4])})" if roots else ""
     like = f", like {_compared(roots[0], types[roots[0]])}" if roots else ""
-    return f"compares or combines values of different types{said}; compare a column with a value of its own type{like}"
+    return f"compares or combines values of different types{said}. Compare a column with a value of its own type{like}"
 
 
 def check_expr_type(expr: str, types: dict[str, pl.DataType]) -> str | None:
@@ -697,12 +697,12 @@ def check_expr_type(expr: str, types: dict[str, pl.DataType]) -> str | None:
     if got == "types":
         return _mixed_types(expr, types)
     if got == "pattern":
-        return "has a pattern that isn't a valid regular expression; fix the pattern"
+        return "has a pattern that isn't a valid regular expression. Fix the pattern"
     assert isinstance(got, pl.DataType)
     roots = sql_expr(expr).meta.root_names()
     text = expr.strip()
     like = _compared(text, got) if len(text) <= 40 or not roots else _compared(roots[0], types[roots[0]])
-    return f"gives {_kind(got)}, not true or false; compare it, like {like}"
+    return f"gives {_kind(got)}, not true or false. Compare it, like {like}"
 
 
 def _stores_as(got: pl.DataType, target: pl.DataType) -> bool:
@@ -1108,7 +1108,7 @@ def validate(project: Project, today: dt.date | None = None) -> list[str]:
             elif (isinstance(got, pl.DataType) and col in contract_types and not rewritten and col not in looked_up
                   and not _stores_as(got, contract_types[col])):
                 errors.append(f"{e.name}: [[derive]] {col} gives {_kind(got)}, which can't be stored as "
-                              f"{e.columns[col]} (its contract type); change the expression, or the contract "
+                              f"its contract type {e.columns[col]}. Change the expression or the contract "
                               f"type of {col}")
             if isinstance(got, pl.DataType):
                 typed[col] = got

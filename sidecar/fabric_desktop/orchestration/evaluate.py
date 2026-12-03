@@ -129,9 +129,9 @@ def expression(text: str, scope: Scope) -> Any:
     return value
 
 
-# Function calls and [ ] inside one another in one expression. A real pipeline nests a few; the limit
-# keeps a pasted or generated one far from Python's own stack limit.
-MAX_NESTING = 100
+# Calls and brackets inside one another in one expression; the parser recurses once (twice for a
+# bracket) per level, so deeper text is refused rather than running out of Python's stack.
+MAX_NESTING = 200
 
 
 class _Parser:
@@ -152,10 +152,9 @@ class _Parser:
 
     def value(self) -> Any:
         self.depth += 1
+        if self.depth > MAX_NESTING:
+            raise ExpressionError(f"the expression is nested more than {MAX_NESTING} levels deep")
         try:
-            if self.depth > MAX_NESTING:
-                raise ExpressionError(f"the expression isn't evaluated because it nests more than {MAX_NESTING} calls "
-                                      "inside one another. Split it over a few variables")
             return self._value()
         finally:
             self.depth -= 1

@@ -29,7 +29,7 @@ Only the normalizations a case names apply, from the closed list ``NORMALIZATION
 (a decimal's scale, a NULL where a value was expected, row order) is a difference.
 
 A record says how it was made: ``evidence_level`` is "local" for these runs ("fake" for a run against a
-fake API, "live" for a run on the platform). ``can_verify`` is the only gate a parity cell may use to
+fake API, "live" for a run on the platform; parity_remote.py makes both). ``can_verify`` is the only gate a parity cell may use to
 call an area Verified, and it accepts only a matching live run on a platform.
 """
 
@@ -377,14 +377,23 @@ def versions() -> dict[str, str]:
 def run_one(case: dict[str, Any], dialect: str) -> dict[str, Any]:
     """The run record of ``case`` in ``dialect`` on this PC."""
     from .engines.local_sql import DUCKDB
-    expect = case["dialects"][dialect]
     status, got = _on_tsql(case) if dialect == "tsql" else _on_duckdb(case, dialect)
     record: dict[str, Any] = {
         "schema": SCHEMA, "platform": "local", "location": "this_pc", "evidence_level": "local",
         "engine": {"id": DUCKDB.id, "dialect": dialect,
                    "translation": "localdata/tsql.py" if dialect == "tsql" else
                    "none" if dialect == "duckdb" else "engines/local_sql.py"},
-        "versions": versions(), "case": case["id"], "title": case["title"],
+        "versions": versions()}
+    return outcome(record, case, dialect, status, got)
+
+
+def outcome(record: dict[str, Any], case: dict[str, Any], dialect: str, status: str, got: Any) -> dict[str, Any]:
+    """``record`` (where and how the case ran) completed with the case, the expected and actual answers and
+    the outcome. ``status`` and ``got`` are ("ok", table), ("failed", reason) for the statement failing,
+    ("refused", reason), or ("error", reason) for anything else going wrong."""
+    expect = case["dialects"][dialect]
+    record = record | {
+        "case": case["id"], "title": case["title"],
         "date": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
         "expected": {"schema": [list(c) for c in expect["schema"]],
                      "rows": [[_json(v) for v in r] for r in expect["rows"]], "normalize": expect["normalize"],

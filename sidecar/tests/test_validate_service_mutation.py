@@ -14,6 +14,7 @@ from test_validate_service_edges import LH, OK, RID, Bare, Kernel, cell, record,
 
 from fabric_desktop import jsonfile, known_folders, lakehouse
 from fabric_desktop import validate_service as vs
+from tests.module_time import own_time
 
 
 @pytest.fixture(autouse=True)
@@ -192,13 +193,13 @@ def test_a_finished_cell_with_no_time_keeps_none(tmp_path):
 
 def test_the_runs_time_is_the_seconds_between_start_and_end_to_the_millisecond(tmp_path, monkeypatch):
     ticks = iter([100.0])
-    monkeypatch.setattr(vs.time, "monotonic", lambda: next(ticks, 101.23456))
+    monkeypatch.setattr(own_time(monkeypatch, vs), "monotonic", lambda: next(ticks, 101.23456))
     rec = run(Bare(tmp_path, Kernel([OK])), [cell("x = 1")])
     assert rec["run"]["seconds"] == 1.235
 
 
 def test_a_run_that_took_no_time_says_zero_seconds(tmp_path, monkeypatch):
-    monkeypatch.setattr(vs.time, "monotonic", lambda: 50.0)
+    monkeypatch.setattr(own_time(monkeypatch, vs), "monotonic", lambda: 50.0)
     rec = run(Bare(tmp_path, Kernel([OK])), [cell("x = 1")])
     assert rec["run"]["seconds"] == 0.0
     assert rec["summary"].startswith("Every code cell ran from the top in a fresh kernel on this PC, in 0.0 s.")

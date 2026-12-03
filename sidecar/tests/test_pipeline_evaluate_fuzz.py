@@ -123,7 +123,7 @@ def test_a_value_out_of_range_stops_with_an_expression_error(text):
 @pytest.mark.parametrize("text", ["@" + "concat(" * 5000 + "'a'" + ")" * 5000,
                                   "@" + "createarray(" * 2000 + ")" * 2000])
 def test_deep_nesting_stops_with_an_expression_error(text):
-    with pytest.raises(ev.ExpressionError, match="nests more than 100"):
+    with pytest.raises(ev.ExpressionError, match=f"nested more than {ev.MAX_NESTING} levels deep"):
         ev.evaluate(text, _scope())
     assert ev.evaluate("@" + "concat(" * 90 + "'a'" + ")" * 90, _scope()) == "a"
 

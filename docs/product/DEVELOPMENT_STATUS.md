@@ -3,10 +3,83 @@
 The state of development at the end of the last product management cycle. It's replaced each
 cycle, and the history is in Git. The counts come from `python docs/product/tools/product_data.py summary`.
 
-**Product check of 2026-11-26 11:42 UTC, main 046f9d3e.** Covers the PRs merged from #135 to #3351.
+**Product check of 2026-12-03 11:42 UTC, main be20c203.** Covers the PRs merged from #135 to #3592.
 
 ## Summary
 
+- Morning check, 2026-12-03: 14 PRs merged after 9ef36fe6. 1 was product data, and the other 13 were linked. Most
+  were VARIANT parity: Snowflake sorts and flattens VARIANT values as Snowflake does, and Databricks refuses grouping or
+  comparing a VARIANT by name (#3579 to #3592, WR-334b to WR-341). Local Spark writes decimal text as Spark does in
+  concat, casts and nested values (#3583, #3584, #3588), and change impact reads each check once (#3591). No item
+  changed state.
+- Evening check, 2026-12-02: 9 PRs merged after d5980e9d. 1 was product data, and the other 8 were linked. Local
+  Spark reads and writes decimal text as Spark does (#3570, #3571), and VARIANT comparison and ordering match Snowflake
+  and Databricks (#3573, #3575). The rest was test and CI hardening, including separate sqlglot-range and next-DuckDB
+  CI jobs (#3577). No item changed state.
+- Morning check, 2026-12-02: 13 PRs merged after e19d5e2d. 1 was product data, and the other 12 were linked. The
+  new parity screens got keyboard focus and announced evidence (#3563) and Narrator checklist rows (#3562). More
+  Snowflake functions run as in Snowflake (#3557, #3568), and local Spark matches Spark 3.5 for ceil, floor, explain,
+  csv nullValue and applyInPandas (#3559, #3565, #3569). No item changed state.
+- Evening check, 2026-12-01: 26 PRs merged after ef315da8. 1 was product data, and the other 25 were linked. Settings
+  > Connections > Check (#3537, PAR-003) and Workspaces > Databricks > Catalog (#3543, DBX-002) shipped in Preview, and
+  the engine lists Databricks clusters and SQL warehouses with a Databricks Connect verdict (#3515, DBX-005). The
+  Platform parity page gained its Preview-exit tests (#3540). Local DuckDB runs now size their memory limit from free
+  memory and spill outside OneDrive (#3521). Databricks and Snowflake SQL functions marked Differs or Not checked now
+  match or are refused by name (#3544, #3545, #3556). No item changed state.
+- Morning check, 2026-12-01: 37 PRs merged after ba0bcac7. 3 were product data or docs, and the other 34 were
+  linked. The mobile companion PoC merged behind its developer flag (#3491): pairing, the LAN listener and relay, the
+  Settings tab and the phone screens, with no cloud resources. Enterprise hardening WR-420 to WR-428 have all merged,
+  so PB-124's remaining EA work is EA-024 (the rollback check script from #3502, run on Chris's PC) and EA-030 (the
+  Narrator pass). Settings > Platform parity shipped in Preview from the approved mockup (#3532, PAR-004), and the
+  Databricks engine can list Unity Catalog objects and validate, create and start jobs (#3499, #3513). Notebook
+  command-mode keys can be rebound (#3511). No item changed state.
+- Evening check, 2026-11-30: 15 PRs merged after e034465c. 2 were product data or the weekly review, and the other 13
+  were linked. Secret values show masked in every view (#3485, WR-422), and logs and receipts mask remembered secrets in
+  long lines and encoded forms (#3486, WR-424). EA-016 closed as a documented limitation (#3484). The accessibility audit
+  now opens every tab and sub-tab (#3439), and the Narrator checklist has a table per rail page (#3488), so PB-063 waits
+  only on the Windows Narrator pass. PAR-005 gives one registry answer for where an action can run (#3493, library
+  only). FEAT-AUTH-01 now cites the continuous access evaluation code and tests (#2417). No item changed state.
+- Morning check, 2026-11-30: 18 PRs merged after c8511f1b. 1 was product data, and the other 17 were linked. Parity
+  cases now run read-only on Snowflake and Databricks SQL warehouses (#3479, PAR-002), Snowflake stages and COPY INTO
+  are checked on this PC (#3476, SF-009), and Snowflake shows in Workspaces, Monitor and Optimize > Cost (#3471), all in
+  Preview under PB-140. Sign-in handles continuous access evaluation behind Preview (#2417). Profile > Ranks shows
+  tiers, shields and the next step (#2245), and the Best practices card can be shared with a team (#3475, Preview).
+  Notebook code cells underline undefined names (#3463), and Markdown cells take pasted images (#3462). The OSSIE metric
+  registry engine slice merged (#3442). No item changed state.
+- Evening check, 2026-11-29: 23 PRs merged after 26c78c04. 1 was product data, and the other 22 were linked. Guest
+  accounts can sign in to the organization that invited them (#2419, Preview), and sign_in_tenant is in LOOSENING, so
+  the limit recorded when PB-061 was accepted is now met. Notebooks gained a Format button on each code cell and
+  %%tsql formatting (#2578, FEAT-NB-20), and N23 and N49 had their Preview-exit work (#3457). MERGE works on
+  deletion-vector and column-mapped tables (PB-015). Snowflake tasks, streams and dynamic tables can be checked on this
+  PC (SF-008, Preview, PB-140). No item changed state.
+- Morning check, 2026-11-29: 31 PRs merged after 42631cfc. 2 were product data (#3403) and the first mobile companion
+  story (MC-001), and the other 29 were linked. New PB-141 (In progress, P3) and FEAT-EXT-07 record the mobile companion PoC,
+  which Chris approved by card on 2026-11-28 at $0, with MC-001 (#3408) as its first story. Home has one status strip and Getting
+  started folds away once you have a notebook (PB-102). Notebook cells gained multiple cursors and Scroll output
+  (PB-103). Windows hardening rounds 7 and 8 and a wider fuzz landed (PB-124). The KratosForge Environment gained its
+  export configuration engine (PB-139), and Academy gained the Readiness dashboard (PB-128). No item changed state.
+- Evening check, 2026-11-28: 11 PRs merged after be5ef815. 1 was a docs check of editor parity, and the other 10 were
+  linked. The debugger change reverted on 11-27 is back with its fix (#3412, PB-103). A person's own settings can never
+  loosen an organization's policy (WR-421, PB-124). Excellence findings show change templates as proposals, and trends
+  across snapshots are in the engine (PB-138). Skill trees zoom, pan and fit (PB-134). No item changed state.
+- Morning check, 2026-11-28: 3 PRs merged after f679a9ca, all linked. The KratosForge Environment's Adopt step links
+  the Prod Platform database, and the CP-012 live-run runbook and the CP-015 inventory engine landed (PB-139). A model's
+  last best-practice check now appears in Optimize > Opportunities (PB-115). No item changed state.
+- Evening check, 2026-11-27: 22 PRs merged after 3b422564, all linked. Five Previews shipped from approved work: the
+  SLA report under Reports (PB-105), Compare data on the SQL page (S34, PB-106), sharing an Optimize assessment
+  (OE-004, PB-104), comparing one workload's cost across Fabric, Databricks and Snowflake (PB-137), and Snowflake
+  warehouse credits (SF-006, engine only, PB-140). Academy gained eight exercises and a diagnostic from Home (PB-128).
+  Role filters and members are withheld from the AI tools' Ossie export (PB-110). No item changed state.
+- Morning check, 2026-11-27: 32 PRs merged after 7b43ff88. 1 was the mobile companion docs, and the other 31 were
+  linked. On this PC only one OPTIMIZE, VACUUM or RESTORE of a table runs at a time, so overlapping compactions no
+  longer double rows, and time travel survives Delta log cleanup (PB-099). Snowflake gained object listing, query
+  history and a simulated Snowpark on this PC, all in Preview (SF-004, 005 and 007, PB-140). The accessibility audit
+  now checks every tab of every rail page (PB-063). One debugger hardening change (#3357) was reverted by #3395 after
+  intermittent browser test failures on main. No item changed state.
+- Evening check, 2026-11-26: 8 PRs merged after 046f9d3e. 1 was product data, and the other 7 were linked. Cell code
+  can no longer read the app's request stream (hardening round 9, PB-103). A T-SQL MERGE INSERT with no VALUES is
+  refused (PB-106). Three-platform parity gained 21 cases, including expected errors (PAR-002, PB-140). The support
+  bundle is listed as saved from Settings (PB-062). No item changed state.
 - Morning check, 2026-11-26: 7 PRs merged after 9ea9dfde. 1 was product data, and the other 6 were linked. Ossie
   work dominated (PB-110). The Direct Lake model builder now writes through the one TMDL writer (OSSIE-007a), and
   Ossie gained a fixture corpus, a converter-upgrade check, large-model scale tests, stricter writers and speed-ups.
@@ -342,9 +415,9 @@ cycle, and the history is in Git. The counts come from `python docs/product/tool
     Databricks calls (#1191).
 - PB-027 and PB-096 moved to In review. PB-061 is In progress: the keys FD-105 lists are still to
   decide. PB-015 stays In progress for its live Prove run.
-- Inventory: 143 features. 121 are Implemented, 13 Partially Implemented, 3 Implemented but Not Exposed, 2 Missing and 4 Planned.
-  3 are Verified, 129 Partially Verified and 11 Unverified. Fabric sign-in, listing and Spark SQL now have one recorded live run.
-- Backlog: 128 items (7 P0, 33 P1, 60 P2, 28 P3). 13 are Proposed, 34 In progress, 2 In review and 79 Accepted.
+- Inventory: 144 features. 122 are Implemented, 12 Partially Implemented, 4 Implemented but Not Exposed, 2 Missing and 4 Planned.
+  3 are Verified, 129 Partially Verified and 12 Unverified. Fabric sign-in, listing and Spark SQL now have one recorded live run.
+- Backlog: 129 items (7 P0, 33 P1, 60 P2, 29 P3). 13 are Proposed, 35 In progress, 2 In review and 79 Accepted.
 - PB-125 (Learn ranks and profile pictures) and PB-126 (Learn curriculum content batches) are new and Proposed, from the
   product owner's ask of 2026-11-02; they build once the rank ladder is approved.
 - PB-124 (new, In progress, P0 like PB-101): the enterprise audit's EA remediation backlog (docs/audits/), tracked as its own item.

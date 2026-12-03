@@ -201,4 +201,4 @@ def test_a_zip_with_deeply_nested_json_is_imported_or_refused(tmp_path, name):
     try:
         pj.import_(_zip({**files, name: b"[" * 100_000}), tmp_path / "in")
     except pj.ProjectError as exc:
-        assert name == pj.SPEC and "isn't valid JSON" in str(exc)
+        assert name == pj.SPEC and "nests too deeply" in str(exc)

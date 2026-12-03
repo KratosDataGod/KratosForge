@@ -45,12 +45,32 @@ def _raises(node: exp.Expression) -> bool:
         for f in node.find_all(exp.Anonymous))
 
 
+# Templates up to this long are kept read (about 0.5 MB of tree for upper()'s 4.6 KB), at most _KEEP_TEMPLATES
+# of them. A longer one is one whose size follows the query (elt's WHENs, to_csv's fields): it is read each
+# time, so a wide call doesn't keep its tree for the life of the engine.
+_KEEP_TEMPLATE_CHARS = 6144
+_KEEP_TEMPLATES = 64
+
+
+@functools.lru_cache(maxsize=_KEEP_TEMPLATES)
+def _kept_template(template: str) -> exp.Expression:
+    return cast(exp.Expression, sqlglot.parse_one(template, read="duckdb"))
+
+
+def _read_template(template: str) -> exp.Expression:
+    """A template read as DuckDB SQL, once if it is short: _with_args uses a copy. upper() reads a CASE over
+    every character whose upper case is longer, so a select of many upper() calls read it again for each
+    (WR-642)."""
+    if len(template) > _KEEP_TEMPLATE_CHARS:
+        return cast(exp.Expression, sqlglot.parse_one(template, read="duckdb"))
+    return _kept_template(template)
+
+
 def _with_args(template: str | exp.Expression, args: list[exp.Expression]) -> exp.Expression:
     """``template`` read as DuckDB SQL (or already read: a copy is used), with the arguments in place
     of fj_arg0, fj_arg1, ... (as sql._with_args). Lambda names in templates start with kf_, which a
     query can't use. A big argument read more than once is read once (_BIND_ABOVE)."""
-    tree = (template.copy() if isinstance(template, exp.Expression)
-            else cast(exp.Expression, sqlglot.parse_one(template, read="duckdb")))
+    tree = (template if isinstance(template, exp.Expression) else _read_template(template)).copy()
     places: dict[int, list[exp.Column]] = {}
     for column in list(tree.find_all(exp.Column)):
         if column.name.startswith("fj_arg") and not column.table:

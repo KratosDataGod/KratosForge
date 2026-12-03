@@ -737,6 +737,18 @@ def _no_variant(value: exp.Expression, what: str, template: str = _VARIANT_ORDER
 _VARIANT_MAKERS = ("parse_json", "try_parse_json", "variant_get", "try_variant_get", "to_variant_object")
 
 
+def _lambda_variable(node: exp.Expression) -> bool:
+    """Whether ``node`` names a variable of a lambda it sits in (x in x -> x + 1), not a column."""
+    if not isinstance(node, (exp.Column, exp.Identifier)) or (isinstance(node, exp.Column) and node.table):
+        return False
+    lambda_ = node.find_ancestor(exp.Lambda)
+    while lambda_ is not None:
+        if node.name in {v.name for v in lambda_.expressions}:
+            return True
+        lambda_ = lambda_.find_ancestor(exp.Lambda)
+    return False
+
+
 def _maybe_variant(node: exp.Expression) -> bool:
     """Whether ``node`` can be a VARIANT: a column (not a lambda's own variable), a : path or [...] on one,
     parse_json and the other functions that give one, or a cast to VARIANT. Anything else (a literal, a
@@ -746,9 +758,15 @@ def _maybe_variant(node: exp.Expression) -> bool:
     if isinstance(node, exp.Column):
         if node.name.upper() == "ALL" and not node.this.args.get("quoted"):
             return False  # ORDER BY ALL
-        lambda_ = node.find_ancestor(exp.Lambda)
-        return not (lambda_ is not None and node.name in {v.name for v in lambda_.expressions})
-    if isinstance(node, (exp.JSONExtract, exp.JSONExtractScalar, exp.Bracket, exp.Dot, exp.ParseJSON)):
+        return not _lambda_variable(node)
+    if isinstance(node, (exp.JSONExtract, exp.JSONExtractScalar, exp.Bracket, exp.Dot)):
+        root = node.this
+        while isinstance(root, (exp.JSONExtract, exp.JSONExtractScalar, exp.Bracket, exp.Dot, exp.Paren)):
+            root = root.this
+        # a path on a lambda's own variable is left as written, as the variable is: from_json's own rewrite
+        # reads its JSON through one (fj_j -> '$.a')
+        return not _lambda_variable(root)
+    if isinstance(node, exp.ParseJSON):
         return True
     if isinstance(node, exp.Cast):
         return node.to.this == exp.DataType.Type.VARIANT

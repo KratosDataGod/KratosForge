@@ -45,11 +45,25 @@ def _raises(node: exp.Expression) -> bool:
         for f in node.find_all(exp.Anonymous))
 
 
-@functools.lru_cache(maxsize=512)
-def _read_template(template: str) -> exp.Expression:
-    """A template read as DuckDB SQL, once: _with_args uses a copy. upper() reads a CASE over every character
-    whose upper case is longer, so a select of many upper() calls read it again for each (WR-642)."""
+# Templates up to this long are kept read (about 0.5 MB of tree for upper()'s 4.6 KB), at most _KEEP_TEMPLATES
+# of them. A longer one is one whose size follows the query (elt's WHENs, to_csv's fields): it is read each
+# time, so a wide call doesn't keep its tree for the life of the engine.
+_KEEP_TEMPLATE_CHARS = 6144
+_KEEP_TEMPLATES = 64
+
+
+@functools.lru_cache(maxsize=_KEEP_TEMPLATES)
+def _kept_template(template: str) -> exp.Expression:
     return cast(exp.Expression, sqlglot.parse_one(template, read="duckdb"))
+
+
+def _read_template(template: str) -> exp.Expression:
+    """A template read as DuckDB SQL, once if it is short: _with_args uses a copy. upper() reads a CASE over
+    every character whose upper case is longer, so a select of many upper() calls read it again for each
+    (WR-642)."""
+    if len(template) > _KEEP_TEMPLATE_CHARS:
+        return cast(exp.Expression, sqlglot.parse_one(template, read="duckdb"))
+    return _kept_template(template)
 
 
 def _with_args(template: str | exp.Expression, args: list[exp.Expression]) -> exp.Expression:

@@ -2,8 +2,11 @@
 
 Naming each selected expression as Spark does found the statement's tables again for every column, so a
 select of 2,000 expressions took quadratic time: 18 s for 2,000 Databricks ``s:k`` paths (15 KB) and 15 s
-for 2,000 Spark ``c + 1``, by thread CPU time. The tables are now found once per statement; measured warm
-in a Linux container, those read in about 0.7 s and 0.5 s.
+for 2,000 Spark ``c + 1``, by thread CPU time. The tables are now found once per statement.
+
+The test compares 2,000 columns with 500 in the same run, so it holds on any machine (WR-654): a fixed
+6 s bound failed at 6.5 s on a loaded Windows runner, where Linux takes about 0.85 s. Four times the width
+took 3.3 to 5.5 times as long after the fix, and 14 to 15.5 times before it.
 """
 
 from __future__ import annotations
@@ -20,19 +23,27 @@ def wide(n: int, item: str) -> str:
     return "SELECT " + ", ".join(item.format(i=i) for i in range(n)) + " FROM t"
 
 
+def took(read, text: str) -> float:
+    """The least thread CPU time of 3 reads, so a burst of load in one read doesn't count."""
+    best = float("inf")
+    for _ in range(3):
+        started = time.thread_time()
+        statements = read(text)
+        best = min(best, time.thread_time() - started)
+    assert len(statements) == 1
+    return best
+
+
 @pytest.mark.parametrize(("read", "item"), [
     (local_sql._databricks, "s:k{i}"),
     (sql.parse, "c{i} + 1"),
 ])
 def test_a_wide_select_reads_in_time_linear_in_its_width(read, item):
     read(wide(10, item))  # imports and caches are not the bound's
-    started = time.thread_time()
-    statements = read(wide(2000, item))
-    took = time.thread_time() - started
-    assert len(statements) == 1 and len(statements[0].expressions) == 2000
-    # The bound catches a pass per column over the whole statement (over 20 s before), not noise.
-    assert took < 6, f"2,000 columns took {took:.1f} s"
-
+    assert len(read(wide(2000, item))[0].expressions) == 2000
+    narrow, broad = took(read, wide(500, item)), took(read, wide(2000, item))
+    # Linear is 4 times as long; a pass per column over the whole statement is 16.
+    assert broad < 8 * narrow, f"2,000 columns took {broad:.2f} s, {broad / narrow:.1f} times 500's {narrow:.2f} s"
 
 
 def test_a_wide_call_does_not_keep_its_template_read():

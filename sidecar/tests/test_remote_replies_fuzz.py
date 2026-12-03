@@ -28,6 +28,7 @@ from fabric_desktop import onelake
 from fabric_desktop.onelake import FileStore, TableCatalog
 from test_notebook_runs import _fabric, svc  # noqa: F401 - svc is a fixture
 from fabric_desktop.service import Service
+from tests.module_time import own_time
 
 API = fabric_api.API
 SEEDS = range(150)
@@ -95,7 +96,7 @@ def fabric(answer, poll_timeout: float = 30) -> FabricClient:
 
 @pytest.fixture(autouse=True)
 def _real_clock(monkeypatch):
-    monkeypatch.setattr(fabric_api.time, "monotonic", fabric_api.time.monotonic)
+    monkeypatch.setattr(own_time(monkeypatch, fabric_api), "monotonic", fabric_api.time.monotonic)
 
 
 # ---------------------------------------------------------------- Fabric REST

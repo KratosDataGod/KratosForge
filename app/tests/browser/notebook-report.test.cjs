@@ -7,6 +7,7 @@ const fs = require("node:fs");
 const { playwright, openApp, axeSource, axeFindings } = require("./harness.cjs");
 
 const skip = !playwright && "Playwright is not installed";
+const noAxe = skip || (!axeSource && "axe-core is not installed");  // the cases that run axe
 const REPORT = ["notebook_report_open", "notebook_report_page", "notebook_report_export"];
 let main, win;
 const NB = { name: "Weekly sales review", cells: [
@@ -53,7 +54,7 @@ test("Share > Open as report sends the notebook without running anything and ope
   assert.strictEqual(main.calls.filter((c) => c.method === "notebook_report_open").at(-1).params.stale, true);
 });
 
-test("the report's window shows the outputs without the code, then the out-of-date note, and exports the page", { skip }, async () => {
+test("the report's window shows the outputs without the code, then the out-of-date note, and exports the page", { skip: noAxe }, async () => {
   const p = win.page;
   await p.getByText("There's no report to show.", { exact: false }).waitFor();
   const sent = main.calls.filter((c) => c.method === "notebook_report_open");

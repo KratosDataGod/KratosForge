@@ -112,6 +112,7 @@ def test_the_kernel_process_dying_while_a_step_runs_ends_the_session_in_time():
         snap = ended_in_time(k)
         assert snap["status"] == "error"
         assert any("stopped" in (o.get("evalue") or "") for o in snap["outputs"] if o.get("type") == "error"), snap
+        # wall clock: waits on a kernel process
         assert time.monotonic() - started < 10
         assert proc.wait(5) is not None
         with pytest.raises((KernelGone, RuntimeError)):
@@ -133,4 +134,5 @@ def test_closing_the_kernel_process_while_a_step_runs_leaves_no_process():
     started = time.monotonic()
     k.close()
     assert proc.wait(15) is not None
+    # wall clock: waits on a kernel process
     assert time.monotonic() - started < 15

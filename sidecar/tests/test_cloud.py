@@ -17,6 +17,7 @@ from fabric_desktop.meta.store import OneLakeStore
 from fabric_desktop.profiling import profile
 from fabric_desktop.service import Service
 from test_fabric_api import Resp, client
+from tests.module_time import own_time
 
 LH = {"workspace_id": "ws1", "lakehouse_id": "lh1", "name": "Sales", "workspace_name": "Dev"}
 
@@ -458,7 +459,7 @@ def test_monitors_refresh_stops_asking_fabric_when_it_is_unreachable_or_slow(tmp
             return {"status": "Completed"}
     asked.clear()
     clock = iter(range(0, 1000, 20))
-    monkeypatch.setattr(cloud_service.time, "monotonic", lambda: next(clock))
+    monkeypatch.setattr(own_time(monkeypatch, cloud_service), "monotonic", lambda: next(clock))
     monkeypatch.setattr(s, "_quiet_fabric", lambda: Slow())
     runs = s.fabric_runs()
     # 20 s in, one asked; 40 s in, past the 30 s budget: no new request starts.

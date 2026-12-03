@@ -31,6 +31,7 @@ from fabric_desktop.meta import store as store_mod
 from fabric_desktop.meta.store import APPEND_RACE_ATTEMPTS, LocalStore
 from tests.test_spark_writer import lake  # noqa: F401 - a fixture
 from tests.test_zorder_hardening import allowed, events, ids  # noqa: F401 - allowed is a fixture
+from tests.module_time import own_time
 
 STAGED = ("Generic LocalFileSystem error\n  \x1b[31m\u21b3\x1b[0m Unable to open file D:\\a\\_temp\\t\\dbo\\events"
           "\\_delta_log\\00000000000000000031.json#1\n  \x1b[31m\u21b3\x1b[0m Access is denied. (os error 5)\n")
@@ -80,7 +81,7 @@ def frame(start: int, n: int = 5) -> pl.DataFrame:
 
 @pytest.fixture
 def store(tmp_path, monkeypatch):
-    monkeypatch.setattr(store_mod.time, "sleep", lambda _s: None)
+    monkeypatch.setattr(own_time(monkeypatch, store_mod), "sleep", lambda _s: None)
     s = LocalStore(tmp_path, "dev")
     s.write("LH_Bronze", "dbo", "events", frame(0), mode="append")
     return s
@@ -137,7 +138,7 @@ def test_any_other_write_failure_is_left_as_it_is(store, monkeypatch):
 
 @pytest.fixture
 def no_wait(monkeypatch):
-    monkeypatch.setattr(retrying.time, "sleep", lambda _s: None)
+    monkeypatch.setattr(own_time(monkeypatch, retrying), "sleep", lambda _s: None)
 
 
 def small_table(path) -> str:

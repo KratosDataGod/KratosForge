@@ -217,11 +217,55 @@ test("while a cell is running, the whole-notebook question is asked instead, sin
   }
 });
 
+test("while the whole-notebook question is already open, a later save doesn't stack the chooser over it", { skip }, async () => {
+  await startClean();
+  await page().evaluate(() => { state.notebook.cells[0].status = "running"; });
+  try {
+    saveOutside((cells) => { cells[2].source = ["# Clean\ndf = df.dropna().drop_duplicates()"]; });
+    await editHere("cells[2].source = '# Clean\\ndf = df.dropna(subset=[\"order_id\"])';");
+    const old = page().getByRole("dialog", { name: OLD });
+    await old.waitFor();
+    await page().evaluate(() => { state.notebook.cells[0].status = "idle"; });  // the cell ends; the question stays open
+    saveOutside((cells) => { cells[1].source = ["# Parameters\nday = 9"]; });
+    await editHere("cells[3].source = '# Join regions\\ndf = join(df, how=\"left\")';");
+    await page().waitForTimeout(300);
+    assert.strictEqual(await page().getByRole("dialog").count(), 1);
+    assert.strictEqual(await page().getByRole("dialog", { name: CHOOSER }).count(), 0);
+    assert.ok(await old.isVisible(), "the open question is left as it is");
+    assert.strictEqual(onDisk()[1], "# Parameters\nday = 9");  // nothing saved over either VS Code save
+  } finally {
+    await page().evaluate(() => { state.notebook.cells[0].status = "idle"; closeDialog(); });
+  }
+});
+
+test("at 960 px wide the two sides stay side by side, with nothing scrolling sideways", { skip }, async () => {
+  await startClean();
+  await page().setViewportSize({ width: 960, height: 900 });
+  try {
+    const dialog = await bothEdited();
+    await page().waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"));  // the dialog has settled
+    const [here, there] = await dialog.locator(".sync-conf").first().locator(".sync-side").all();
+    const a = await here.boundingBox();
+    const b = await there.boundingBox();
+    assert.ok(Math.abs(a.y - b.y) < 1 && b.x >= a.x + a.width - 1, JSON.stringify({ a, b }));
+    assert.ok(await page().evaluate(() => {
+      const box = document.querySelector(".dialog");
+      return box.scrollWidth <= box.clientWidth + 1 && document.documentElement.scrollWidth <= window.innerWidth;
+    }), "no sideways scroll");
+    assert.deepStrictEqual(await axeFindings(page(), ".dialog"), []);
+    if (SHOTS) await page().screenshot({ path: path.join(SHOTS, "notebook-sync-merge-960.png") });
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+  } finally {
+    await page().setViewportSize({ width: 1440, height: 900 });
+  }
+});
+
 test("in a narrow window the two sides stack, with mine on top, and nothing scrolls sideways", { skip }, async () => {
   await startClean();
   await page().setViewportSize({ width: 600, height: 900 });
   try {
     const dialog = await bothEdited();
+    await page().waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"));  // the dialog has settled
     const [here, there] = await dialog.locator(".sync-conf").first().locator(".sync-side").all();
     const a = await here.boundingBox();
     const b = await there.boundingBox();

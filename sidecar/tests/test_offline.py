@@ -8,6 +8,7 @@ refuses the connection.
 
 from __future__ import annotations
 
+import contextlib
 import socket
 import sys
 import time
@@ -40,10 +41,13 @@ def no_proxy(monkeypatch):
     monkeypatch.setattr(requests.sessions, "get_environ_proxies", lambda *a, **k: {})
 
 
-def closed_port() -> int:
+@contextlib.contextmanager
+def refusing_port():
+    """A local port that refuses connections: bound and never listening, and held for the whole block, so
+    another test (another xdist worker) can't start listening on it in between."""
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+        yield s.getsockname()[1]
 
 
 # --- the engine's HTTPS (requests: Fabric, OneLake, Graph, telemetry) -------------------------------
@@ -58,8 +62,10 @@ def test_a_name_that_doesnt_resolve_says_the_pc_couldnt_reach_the_server(no_prox
 
 
 def test_a_refused_connection_says_the_same_not_that_it_timed_out(no_proxy):
-    with pytest.raises(requests.exceptions.ConnectionError) as caught:
-        http_session.new().get(f"https://127.0.0.1:{closed_port()}/v1", timeout=10)
+    # A short connect limit: if a firewall drops the connection instead of refusing it, this fails
+    # quickly as a timeout (TIMEOUT_HINT below) rather than waiting.
+    with refusing_port() as port, pytest.raises(requests.exceptions.ConnectionError) as caught:
+        http_session.new().get(f"https://127.0.0.1:{port}/v1", timeout=(5, 10))
     assert net_trust.explain(caught.value) == net_trust.OFFLINE_HINT
 
 

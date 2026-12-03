@@ -537,6 +537,7 @@ _EXISTS = ("(LIST_TRANSFORM([LIST_TRANSFORM({0}, {1})], kf_t -> CASE WHEN kf_t I
 _DISTINCT = ("CASE WHEN TYPEOF({0}) IN ('DOUBLE[]', 'FLOAT[]') THEN LIST_FILTER({0}, (kf_v, kf_i) -> "
              "LIST_POSITION(LIST_TRANSFORM({0}, kf_w -> CAST(kf_w AS VARCHAR)), CAST(kf_v AS VARCHAR)) = kf_i) "
              "ELSE LIST_FILTER({0}, (kf_v, kf_i) -> LIST_POSITION({0}, kf_v) = kf_i) END")
+_ARRAY_SETS = ("ARRAY_UNION",)  # anonymous templates that name an array argument more than once
 # array_intersect and array_except: first-seen order of the first array, each value once, NULL included.
 _INTERSECT = ("CASE WHEN ({0}) IS NULL OR ({1}) IS NULL THEN NULL ELSE LIST_FILTER({0}, (kf_v, kf_i) -> "
               "LIST_POSITION({0}, kf_v) = kf_i AND LIST_POSITION({1}, kf_v) IS NOT NULL) END")
@@ -717,6 +718,13 @@ def _from_template(template: str, args: list[exp.Expression]) -> exp.Expression:
     return _with_args(template.format(*(f"fj_arg{i}" for i in range(len(args)))), args)
 
 
+def _from_template_once(template: str, args: list[exp.Expression]) -> exp.Expression:
+    """_from_template, with an argument the template names more than once (and that isn't a column or a
+    literal) read once, through a lambda (spark_builtins_sql._read_once). array_distinct names its array five
+    times, so array_distinct(array_distinct(...)) wrote its innermost argument 5^depth times (WR-644)."""
+    return spark_builtins_sql._read_once(template.format(*(f"fj_arg{i}" for i in range(len(args)))), args)
+
+
 # sqlglot 30.24 folded SortArray into ArraySort, which then carries asc and nulls_first itself.
 _SORTS = tuple(c for c in (getattr(exp, "SortArray", None), exp.ArraySort) if c is not None)
 
@@ -772,11 +780,11 @@ def _spark_functions(databricks: bool, statement: exp.Expression) -> exp.Express
         elif isinstance(node, exp.Quantile) and not isinstance(node, exp.ApproxQuantile):
             node.replace(exp.Anonymous(this="QUANTILE_CONT", expressions=[node.this, node.args["quantile"]]))
         elif isinstance(node, exp.ArrayDistinct):
-            node.replace(_from_template(_DISTINCT, [node.this]))
+            node.replace(_from_template_once(_DISTINCT, [node.this]))
         elif isinstance(node, exp.ArrayIntersect) and len(node.expressions) == 2:
-            node.replace(_from_template(_INTERSECT, list(node.expressions)))
+            node.replace(_from_template_once(_INTERSECT, list(node.expressions)))
         elif isinstance(node, exp.ArrayExcept):
-            node.replace(_from_template(_EXCEPT, [node.this, node.expression]))
+            node.replace(_from_template_once(_EXCEPT, [node.this, node.expression]))
         elif isinstance(node, (exp.LastDay, exp.NextDay)):
             node.set("this", exp.cast(node.this, exp.DataType.Type.DATE))
         elif isinstance(node, exp.Soundex):
@@ -822,7 +830,7 @@ def _spark_functions(databricks: bool, statement: exp.Expression) -> exp.Express
                                      expressions=[e.copy() for e in args[1].expressions])
                 node.replace(exp.Not(this=exp.paren(_from_template(_EXISTS, [args[0], negated]))))
             elif name in _ANON_TEMPLATES and len(args) == _arity(_ANON_TEMPLATES[name]):
-                written = _from_template(_ANON_TEMPLATES[name], args)
+                written = (_from_template_once if name in _ARRAY_SETS else _from_template)(_ANON_TEMPLATES[name], args)
                 written.meta[SPARK_FUNCTION] = name  # spark_decimals types pmod by Spark's Remainder rule
                 node.replace(written)
     return statement

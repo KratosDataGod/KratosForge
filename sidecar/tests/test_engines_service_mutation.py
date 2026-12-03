@@ -45,9 +45,9 @@ def test_a_connection_view_keeps_its_sign_in_and_falls_back_to_the_database():
     view = es._connection_view("p1", {"id": "c1", "platform": "databricks", "catalog": "main",
                                       "credential": {"method": "cli-profile", "profile": "dev"}})
     assert (view["key"], view["method"], view["cli"], view["catalog"]) == ("profile:p1:c1", "cli-profile", "dev", "main")
-    snow = es._connection_view("p1", {"id": "c2", "platform": "snowflake", "database": "SALES",
+    snow = es._connection_view("p1", {"id": "c2", "platform": "snowflake", "database": "SALES", "user": "CHRIS",
                                       "credential": {"method": "oauth-local", "connection": "sf"}})
-    assert (snow["key"], snow["catalog"], snow["cli"]) == ("", "SALES", "sf")
+    assert (snow["key"], snow["catalog"], snow["cli"], snow["user"]) == ("", "SALES", "sf", "CHRIS")
 
 
 def test_a_saved_connection_is_listed_as_profile_name_and_label(tmp_path):

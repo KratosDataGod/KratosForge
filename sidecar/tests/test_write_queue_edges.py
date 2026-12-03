@@ -12,17 +12,18 @@ import pyarrow as pa
 import pytest
 
 from fabric_desktop import write_queue as wq
+from tests.module_time import own_module
 
 
 def no_sysconf(monkeypatch):
     def refuse(name):
         raise ValueError(name)
-    monkeypatch.setattr(wq.os, "sysconf", refuse, raising=False)
+    monkeypatch.setattr(own_module(monkeypatch, wq, "os"), "sysconf", refuse, raising=False)
 
 
 def test_memory_cap_is_a_quarter_of_memory_at_least_one_gb(monkeypatch):
     sizes = {"SC_PAGE_SIZE": 4096, "SC_PHYS_PAGES": 16 * (1 << 30) // 4096}
-    monkeypatch.setattr(wq.os, "sysconf", lambda n: sizes[n], raising=False)
+    monkeypatch.setattr(own_module(monkeypatch, wq, "os"), "sysconf", lambda n: sizes[n], raising=False)
     assert wq._memory_cap() == 4 << 30
     sizes["SC_PHYS_PAGES"] = (1 << 30) // 4096  # 1 GB of memory: never less than 1 GB
     assert wq._memory_cap() == 1 << 30

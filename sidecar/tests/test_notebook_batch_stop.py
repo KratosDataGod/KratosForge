@@ -94,6 +94,7 @@ def test_stop_ends_a_hung_notebook_and_the_process_its_cell_started(svc, tmp_pat
         child = _read_pid(pid_file)
         svc.notebook_batch_stop(batch["id"])
         runner.join(30)
+        # wall clock: waits on a runner thread and processes
         assert got and time.monotonic() - t0 < 30
         assert (got[0]["status"], got[0]["message"]) == ("stopped", nbs.STOPPED)
         assert _until(lambda: _gone(child))

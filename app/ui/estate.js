@@ -239,8 +239,11 @@ function measureFigure(title, m, cur) {
     measureValue(m, cur), " ", measureBadge(m));
 }
 
-function measureDialog(title, m, cur) {
-  const [label, , why] = MEASURE_KIND[m?.classification] || MEASURE_KIND.unknown;
+// `extra` (Compare platforms, platform-compare.js): the figure as shown, why it has its badge, its own
+// unit, runs counted, how runs were matched, the money at a scenario and the closing note.
+function measureDialog(title, m, cur, extra = {}) {
+  const [label, , kindWhy] = MEASURE_KIND[m?.classification] || MEASURE_KIND.unknown;
+  const why = extra.why || kindWhy;
   const list = (items) => items && items.length ? h("ul", { class: "text" }, items.map((x) => h("li", {}, x))) : null;
   const methods = m.methods || (m.method ? [m.method] : []);
   const sources = m.sources || (m.source ? [m.source] : []);
@@ -248,17 +251,19 @@ function measureDialog(title, m, cur) {
   const period = m.period && (m.period.start || m.period.end)
     ? `${dateTimeText(m.period.start, { empty: "?" })} to ${dateTimeText(m.period.end, { empty: "now" })}` : "";
   showDialog(title, h("div", { class: "scroll" },
-    h("p", { class: "text" }, h("b", {}, measureValue(m, cur)), " ", measureBadge(m), " ", why),
+    h("p", { class: "text" }, h("b", {}, extra.value || measureValue(m, cur)), " ", measureBadge(m), " ", why),
     h("table", { class: "list compact" }, h("tbody", {},
       row("Classification", label),
-      row("Unit", { cu_hours: "CU hours (capacity use)", cu_seconds: "CU-seconds (capacity use)", percent: "Percent of a capacity over the period", currency: m.metric === "billed_cost" ? `Money (${m.currency}), as billed` : `Money (${m.currency || cur}), a price applied to CU use` }[m.unit]),
+      row("Unit", extra.unit || { cu_hours: "CU hours (capacity use)", cu_seconds: "CU-seconds (capacity use)", percent: "Percent of a capacity over the period", currency: m.metric === "billed_cost" ? `Money (${m.currency}), as billed` : `Money (${m.currency || cur}), a price applied to CU use` }[m.unit]),
       row("Worked out as", methods.join("; ")),
-      row("Source", sources.join(", ")),
+      row("Source", extra.source || sources.join(", ")),
       row("Period", period),
-      row("Runs counted", m.parts !== undefined ? `${m.parts - (m.unknown_parts || 0)} of ${m.parts}` : ""),
+      row("Runs counted", extra.runs || (m.parts !== undefined ? `${m.parts - (m.unknown_parts || 0)} of ${m.parts}` : "")),
+      row("Matched by", extra.matched || ""),
       row("Not known", m.reason || ""))),
     m.assumptions?.length ? [h("p", { class: "text" }, h("b", {}, "Assumptions")), list(m.assumptions)] : null,
-    h("p", { class: "muted-text small" }, String(m.metric || "").startsWith("billed_")
+    extra.money || null,
+    extra.note ? h("p", { class: "muted-text small" }, extra.note) : h("p", { class: "muted-text small" }, String(m.metric || "").startsWith("billed_")
       ? "Azure Cost Management bills a capacity per meter and day, for the whole capacity: it can't be split into single runs."
       : "Fabric's Capacity Metrics app has the CU your capacity recorded. A price is not a charge: on a reserved or already-running capacity the invoice doesn't change with each run.")),
   [btn("Close", null, closeDialog, "tool outline")]);
@@ -540,7 +545,9 @@ async function costSettingsDialog(cfg) {
 
 async function onelakeCatalog() {
   if (catalogPage.data) return catalogPage.data;
+  const who = workspacesWho();  // app.js: an answer for an account that has since changed isn't kept
   const data = await attempt(() => rpc("catalog", { all_types: true }), "Could not list the catalog");
+  if (workspacesWho() !== who) return null;
   if (data) { catalogPage.data = data; state.workspaces = data.workspaces; }
   return data;
 }
@@ -587,7 +594,12 @@ async function renderAccess() {
   if (!state.user) return;
   if (view === "all") { renderAccessAll(allSlot); return; }
   if (view === "tables") { drawLakehouseAccess(lhSlot); return; }
-  if (!ap.data) ap.data = await attempt(() => rpc("access_review", { extra: ap.extra }), "Could not read workspace roles");
+  if (!ap.data) {
+    const who = workspacesWho();  // app.js
+    const read = await attempt(() => rpc("access_review", { extra: ap.extra }), "Could not read workspace roles");
+    if (workspacesWho() !== who) return;
+    ap.data = read;
+  }
   if (state.view !== "onelake" || catalogPage.tab !== "access") return;
   if (!ap.data) { fill(people, h("p", { class: "muted-text" }, "Couldn't read the workspace roles. Details are in Activity (the bell).")); return; }
   fill(people, ...accessTable(ap.data));
@@ -681,7 +693,7 @@ async function drawLakehouseAccess(slot) {
 
 function lakehouseAccessBody(a, lh, redraw) {
   const names = Object.fromEntries(a.people.map((p) => [p.id, p.name]));
-  const pathLabel = (p) => (p === "*" ? "Everything" : p.replace(/^\/Tables\//, "").replace(/\//g, ".").replace(/^\/Files/, "Files"));
+  const pathLabel = (p) => (p === "*" ? "Everything" : p.replace(/^\/Tables\//, "").replace(/^\/Files/, "Files").replace(/\//g, "."));
   const who = h("div", {});
   const tableSel = h("select", { "aria-label": "Table" }, h("option", { value: "" }, "Pick a table"), a.tables.map((t) => h("option", { value: t }, pathLabel(t))));
   tableSel.addEventListener("change", async () => {

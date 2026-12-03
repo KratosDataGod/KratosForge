@@ -17,7 +17,7 @@ The UI has the same rules in ``app/ui/settings.js`` (``redactReport``); both are
 from __future__ import annotations
 
 import re
-from typing import Any
+from typing import Any, Callable, Iterator
 from urllib.parse import quote, urlsplit
 
 REMOVED = "[removed]"
@@ -108,8 +108,12 @@ _SECRET_KEYS = ("password", "passwd", "passphrase", "secret", "token", "apikey",
                 "authorization")
 # A guest's sign-in name carries "#EXT#" before the "@" (name_home.com#EXT#@tenant.onmicrosoft.com).
 # A run of name characters with no address after it is skipped whole (the second branch), so a
-# long run is read once, not again from every character in it.
-_EMAIL = re.compile(r"([A-Za-z0-9._%+\-#]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)+)|[A-Za-z0-9._%+\-#]+")
+# long run is read once, not again from every character in it. A name or domain may be in any script
+# (王@contoso.cn, josé@bücher.de), with its combining marks, so a character is anything but a
+# separator; an apostrophe counts between letters (o'brien@x.ie) but not as a quote around the address.
+_EMAIL_CHAR = r"(?:[^\s@\"'<>()\[\]{},;:\\/|=&?!*`^$~\x00-\x1f]|(?<=[^\W_])'(?=[^\W_]))"
+_DOMAIN_LABEL = r"[^\s@\"'<>()\[\]{},;:\\/|=&?!*`^$~\x00-\x1f._%+#]+"
+_EMAIL = re.compile(rf"({_EMAIL_CHAR}+@{_DOMAIN_LABEL}(?:\.{_DOMAIN_LABEL})+)|{_EMAIL_CHAR}+")
 # The tenant's own domain, and the organization's name on a OneDrive for Business folder, name the company.
 # Tried only where a suffix lies within a host name's length (253, as DNS allows), so long
 # dotted or dashed text without one is not read again from every word in it.
@@ -121,7 +125,7 @@ _SHAREPOINT_HOST = re.compile(r"(?i)\b(?=[a-z0-9\-]{0,253}\.sharepoint\.(?:com|u
 _SHAREPOINT_SITE = re.compile(r"(?im)(\.sharepoint\.(?:com|us|de|cn)/(?:sites|teams)/)"
                               r"[^/\s\"'<>?#]+(?:(?: [^/\s\"'<>?#]+)+(?=[/\"'<>?#\r]|$))?")
 # a OneDrive web address names its owner: /personal/ann_contoso_com/
-_ONEDRIVE_PERSONAL = re.compile(r"(?i)(/personal/)[a-z0-9][a-z0-9_.\-]*")
+_ONEDRIVE_PERSONAL = re.compile(r"(?i)(/personal/)[^/\\\s\"'<>?#&]+")  # the owner's name in any script
 # A name runs to the next separator or quote, but an apostrophe followed by a letter or a digit is part
 # of it (O'Brien, ann'2, and o''brien as SQL text quotes it), where one before a space, a comma or the end closes a quoted path.
 _NAME_RUN = r"(?:[^\\/\"'<>\r\n]|'{1,2}(?=[^\W_]))+"
@@ -168,16 +172,62 @@ def walk(value: Any, *, stringify: bool = False) -> Any:
     secret (secret_key) blanked; dicts, lists and tuples are walked (a tuple comes back as a list).
     Numbers, flags and None stay. Anything else stays as it is, or with ``stringify`` becomes its
     str() with secrets removed, for a writer that would print it anyway (json default=str)."""
-    if isinstance(value, str):
-        return secrets(value)
-    if isinstance(value, dict):
-        return {k: REMOVED if secret_key(k) and isinstance(v, str) else walk(v, stringify=stringify)
-                for k, v in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [walk(v, stringify=stringify) for v in value]
-    if not stringify or isinstance(value, (int, float, bool)) or value is None:
-        return value
-    return secrets(str(value))
+    def leaf(v: Any) -> Any:
+        if isinstance(v, str):
+            return secrets(v)
+        if not stringify or isinstance(v, (int, float, bool)) or v is None:
+            return v
+        return secrets(str(v))
+
+    return rebuild(value, leaf, field=lambda k, v: REMOVED if secret_key(k) and isinstance(v, str) else KEEP)
+
+
+KEEP: Any = object()  # what a ``field`` rule of rebuild() gives for a field it leaves to the walk
+
+
+def rebuild(value: Any, leaf: Callable[[Any], Any], *, keep_tuples: bool = False,
+            field: Callable[[Any, Any], Any] | None = None) -> Any:
+    """A copy of ``value`` with ``leaf`` applied to everything in it that isn't a dict, list or tuple.
+    Dicts keep their key order; a tuple becomes a list, or stays a tuple with ``keep_tuples``.
+    ``field(key, value)``, when given, can replace a dict's value outright (anything but KEEP).
+    Walked with a stack rather than recursion, so a value nested thousands deep (a remote reply,
+    a notebook output) is copied too; one that contains itself is a ValueError."""
+    if not isinstance(value, (dict, list, tuple)):
+        return leaf(value)
+    top: list[Any] = [None]
+    stack: list[tuple[Any, Iterator[tuple[Any, Any]], Any, Any, Any]] = []
+    open_ids: set[int] = set()
+
+    def push(src: Any, parent: Any, slot: Any) -> None:
+        if id(src) in open_ids:
+            raise ValueError("The value contains itself, so it can't be copied.")
+        open_ids.add(id(src))
+        items = iter(src.items()) if isinstance(src, dict) else enumerate(src)
+        stack.append((src, items, {} if isinstance(src, dict) else [], parent, slot))
+
+    push(value, top, 0)
+    while stack:
+        src, items, out, parent, slot = stack[-1]
+        for k, v in items:
+            got = field(k, v) if field is not None and isinstance(out, dict) else KEEP
+            if got is KEEP and isinstance(v, (dict, list, tuple)):
+                if isinstance(out, dict):
+                    out[k] = None  # its place, so the keys keep their order; filled in when it is done
+                    push(v, out, k)
+                else:
+                    out.append(None)
+                    push(v, out, len(out) - 1)
+                break
+            got = leaf(v) if got is KEEP else got
+            if isinstance(out, dict):
+                out[k] = got
+            else:
+                out.append(got)
+        else:
+            stack.pop()
+            open_ids.discard(id(src))
+            parent[slot] = tuple(out) if keep_tuples and isinstance(src, tuple) else out
+    return top[0]
 
 
 def for_support(text: str) -> str:
@@ -190,9 +240,13 @@ def for_support(text: str) -> str:
     text = _SHAREPOINT_SITE.sub(r"\1[site]", text)
     text = _ONEDRIVE_PERSONAL.sub(r"\1[user]", text)
     text = _ONEDRIVE_ORG.sub(r"\1[organization]", text)
-    text = _WIN_USER_PATH.sub(r"\1[user]", text)
-    text = _UNIX_USER_PATH.sub(r"\1[user]", text)
+    text = user_paths(text)
     return _GUID.sub("[id]", text)
+
+
+def user_paths(text: str) -> str:
+    """``text`` with the user name in home folder paths replaced (C:\\Users\\[user]\\..., /home/[user]/...)."""
+    return _UNIX_USER_PATH.sub(r"\1[user]", _WIN_USER_PATH.sub(r"\1[user]", text))
 
 
 DESCRIBE_MAX = 1000  # characters of an exception's message that describe keeps

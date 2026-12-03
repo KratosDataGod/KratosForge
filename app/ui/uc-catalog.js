@@ -5,7 +5,7 @@
 // are billed. It's the workspace's catalog, never this PC's: a banner says so, and nothing here is cached
 // or merged with a local table. Catalog, Synced folders (dbx-sync.js) and Volumes on this PC (dbx-volumes.js) share the Databricks tab.
 
-const ucState = { conns: null, connection: "", open: {}, lists: {}, pick: null, detail: null, notice: null };
+const ucState = { conns: null, connection: "", who: "", open: {}, lists: {}, pick: null, detail: null, notice: null };
 
 const ucHostShort = (host) => String(host || "").replace(/^https?:\/\//, "").replace(/\.azuredatabricks\.net\/?$/, "").replace(/\/$/, "");
 const ucConnName = (c) => String(c.key || "").split(":").pop() || c.label || c.key;
@@ -13,14 +13,26 @@ const ucConnName = (c) => String(c.key || "").split(":").pop() || c.label || c.k
 async function renderDatabricksCatalog() {
   const body = h("div", { class: "uc-catalog" }, loading("Reading Databricks connections…"));
   setView(h("div", { class: "page" }, h("h1", {}, "Workspaces"), workspacesTabs("databricks_sync"), body));
-  if (!ucState.conns) {
-    const data = await rpc("engine_connections").catch(() => ({ connections: [] }));
-    ucState.conns = (data.connections || []).filter((c) => c.host);
-  }
+  // Read on each visit, so a connection Settings pointed at another workspace is seen.
+  const data = await rpc("engine_connections").catch(() => ({ connections: [] }));
+  ucState.conns = (data.connections || []).filter((c) => c.host);
   if (state.view !== "databricks_catalog") return;
-  if (!ucState.conns.some((c) => c.key === ucState.connection)) ucState.connection = ucState.conns[0]?.key || "";
+  ucUse(ucState.conns.some((c) => c.key === ucState.connection) ? ucState.connection : ucState.conns[0]?.key || "");
   ucDraw(body);
   if (ucState.connection && !ucState.lists[""]) ucLoad(body, "", { kind: "catalogs" });
+}
+
+// The tree belongs to the workspace and sign-in it was read with. Settings can point a connection at
+// another workspace under the same key, so a change of either drops it, and a late answer for the last
+// one isn't kept.
+const ucWho = (key) => {
+  const c = (ucState.conns || []).find((x) => x.key === key);
+  return JSON.stringify([key, c?.host || "", c?.method || "", c?.cli || ""]);
+};
+function ucUse(key) {
+  const who = ucWho(key);
+  if (who === ucState.who) return;
+  Object.assign(ucState, { connection: key, who, open: {}, lists: {}, pick: null, detail: null, notice: null });
 }
 
 function ucDraw(body) {
@@ -31,7 +43,7 @@ function ucDrawNow(body) {
   const conns = ucState.conns || [];
   const head = h("div", { class: "row wrap uc-head" }, dbxViews("databricks_catalog"),
     conns.length ? h("label", { class: "uc-inline" }, h("b", {}, "Workspace"), h("select", { "aria-label": "Workspace",
-      onchange: (e) => { ucState.connection = e.target.value; ucReload(body); } },
+      onchange: (e) => { ucUse(e.target.value); ucReload(body); } },
     conns.map((c) => h("option", { value: c.key, selected: c.key === ucState.connection }, `${ucConnName(c)} (${ucHostShort(c.host)})`)))) : null,
     conns.length ? btn("Refresh", null, () => ucReload(body), "tool outline small") : null);
   if (!conns.length) {
@@ -70,10 +82,10 @@ function ucRefusal(out, params) {
 async function ucLoad(body, key, params) {
   ucState.lists[key] = { loading: true, items: [] };
   ucDraw(body);
-  const conn = ucState.connection;
+  const conn = ucState.connection, who = ucState.who;
   const out = await rpc("databricks_catalog", { connection: conn, ...params })
     .catch((err) => ({ ok: false, error: friendlyError(err).text }));
-  if (conn !== ucState.connection) return;
+  if (who !== ucState.who) return;
   ucState.lists[key] = out.ok ? { items: out.value || [], note: out.note || "" } : { items: [], error: ucRefusal(out, params), status: out.status };
   if (!out.ok && params.kind === "schemas") Object.assign(ucState, { notice: { key, tone: "wrn", pill: out.status === 403 ? "No access" : "Not read", text: ucRefusal(out, params) }, pick: null, detail: null });
   ucDraw(body);
@@ -151,10 +163,10 @@ function ucTree(body) {
 async function ucOpen(body, pick) {
   Object.assign(ucState, { pick, detail: null, notice: null });
   ucDraw(body);
-  const conn = ucState.connection;
+  const conn = ucState.connection, who = ucState.who;
   const out = await rpc("databricks_catalog_item", { connection: conn, catalog: pick.catalog, schema: pick.schema, name: pick.name, volume: pick.volume })
     .catch((err) => ({ ok: false, error: friendlyError(err).text }));
-  if (conn !== ucState.connection || ucState.pick !== pick) return;
+  if (who !== ucState.who || ucState.pick !== pick) return;
   ucState.detail = out;
   ucDraw(body);
 }

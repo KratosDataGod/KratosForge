@@ -545,7 +545,9 @@ async function costSettingsDialog(cfg) {
 
 async function onelakeCatalog() {
   if (catalogPage.data) return catalogPage.data;
+  const who = workspacesWho();  // app.js: an answer for an account that has since changed isn't kept
   const data = await attempt(() => rpc("catalog", { all_types: true }), "Could not list the catalog");
+  if (workspacesWho() !== who) return null;
   if (data) { catalogPage.data = data; state.workspaces = data.workspaces; }
   return data;
 }
@@ -592,7 +594,12 @@ async function renderAccess() {
   if (!state.user) return;
   if (view === "all") { renderAccessAll(allSlot); return; }
   if (view === "tables") { drawLakehouseAccess(lhSlot); return; }
-  if (!ap.data) ap.data = await attempt(() => rpc("access_review", { extra: ap.extra }), "Could not read workspace roles");
+  if (!ap.data) {
+    const who = workspacesWho();  // app.js
+    const read = await attempt(() => rpc("access_review", { extra: ap.extra }), "Could not read workspace roles");
+    if (workspacesWho() !== who) return;
+    ap.data = read;
+  }
   if (state.view !== "onelake" || catalogPage.tab !== "access") return;
   if (!ap.data) { fill(people, h("p", { class: "muted-text" }, "Couldn't read the workspace roles. Details are in Activity (the bell).")); return; }
   fill(people, ...accessTable(ap.data));

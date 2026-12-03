@@ -42,6 +42,9 @@ const LANDING = { name: "landing", kind: "volume", volume_type: "MANAGED", owner
 
 let app;
 let world = {};   // a test's changes to the fakes: noConns, noCatalogs, itemFails
+// The same connection after Settings pointed it at another workspace.
+const OTHER = "https://adb-9999999999999999.9.azuredatabricks.net";
+const moved = (p) => (p.kind === "catalogs" ? part([named("prod_lake", { kind: "catalog" })], { host: OTHER }) : part([named("bronze")], { host: OTHER }));
 const page = () => app.page;
 
 before(async () => {
@@ -51,10 +54,10 @@ before(async () => {
     engine: ["app_settings"],
     mocks: {
       readiness_check: () => [],
-      engine_connections: () => (world.noConns ? { connections: [] } : { connections: [{ key: "cli:dev", label: "dev (Databricks CLI)", source: "cli", host: HOST, warehouse_id: "",
+      engine_connections: () => (world.noConns ? { connections: [] } : { connections: [{ key: "cli:dev", label: "dev (Databricks CLI)", source: "cli", host: world.host || HOST, warehouse_id: "",
         cluster_id: "", catalog: "", schema: "", remote_compute: "ask" }] }),
       databricks_sync_pairs: () => ({ pairs: [] }),
-      databricks_catalog: (p) => (world.noCatalogs && p.kind === "catalogs" ? part([]) : list(p)),
+      databricks_catalog: (p) => (world.host ? moved(p) : world.noCatalogs && p.kind === "catalogs" ? part([]) : list(p)),
       databricks_catalog_item: (p) => (world.itemFails ? { schema: "databricks-catalog@1", where: "workspace", host: HOST, started: false, ok: false,
         signed_in: true, status: 500, error: `Couldn't read ${p.catalog}.${p.schema}.${p.name}. Databricks answered HTTP 500. Try again in a minute.` }
         : part(p.volume ? LANDING : ORDERS)),
@@ -264,6 +267,25 @@ for (const [name, size] of [["960 px", { width: 960, height: 800 }], ["200%", { 
     }
   });
 }
+
+test("a connection Settings points at another workspace under the same name reloads the catalog, and sends none of the old names", { skip }, async () => {
+  await openCatalog();
+  await node("main").click();
+  await node("sales").waitFor();
+  world.host = OTHER;
+  const from = app.calls.length;
+  await page().evaluate(() => go("home"));
+  await page().evaluate(() => go("workspaces"));
+  await page().locator('.subtabs [role="tab"]', { hasText: "Databricks" }).click();
+  await node("prod_lake").waitFor({ timeout: 10000 });
+  assert.doesNotMatch(await page().locator(".uc-tree").textContent(), /main|finance|sales/);
+  assert.strictEqual(await page().locator('select[aria-label="Workspace"] option:checked').textContent(), "dev (adb-9999999999999999.9)");
+  await node("prod_lake").click();
+  await node("bronze").waitFor();
+  const sent = app.calls.slice(from).filter((c) => c.method.startsWith("databricks_catalog")).map((c) => c.params);
+  assert.ok(sent.every((p) => !["main", "finance", "system"].includes(p.catalog)), "none of the old workspace's names is sent");
+  delete world.host;
+});
 
 test("only reads: the only Databricks calls are the catalog's and the synced folders list", { skip }, () => {
   const dbx = new Set(app.calls.map((c) => c.method).filter((m) => /databricks|engine_/.test(m)));

@@ -82,6 +82,7 @@ async function signOut() {
   if (!(await attempt(() => rpc("sign_out"), "Sign-out failed"))) return;
   await invoke("fabric_view_sign_out").catch(() => {});
   Object.assign(state, { user: null, tenant: null, guest: false, organization: "", workspaces: null, openWorkspace: null });
+  workspacesForAccount();  // app.js
   try { localStorage.removeItem("fd.ready.write"); } catch { /* */ }
   toast("Signed out");
   go("home");
@@ -102,6 +103,7 @@ function setSignedIn(result) {
   state.tenant = result.tenant;
   state.guest = !!result.guest;
   state.organization = result.organization || "";
+  workspacesForAccount();  // app.js: the last account's item lists go
 }
 
 async function switchOrganizationDialog() {

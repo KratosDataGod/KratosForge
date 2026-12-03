@@ -135,18 +135,24 @@ def test_lowering_a_control_the_profile_makes_critical_needs_a_reason_when_appli
                                                       "reason": "Accepted"}]
 
 
-# ---- patterns: no catastrophic backtracking
+# ---- patterns: RE2 is linear, so any valid RE2 pattern is accepted
 
 
-@pytest.mark.parametrize("pattern", ["(a+)+$", "^(a*)*b$", "((ab)*c)*", "(x+x+)+y", "(?:a{2,})+", "(a?)*",
-                                     "^([a-z]+)*$", "(\\d+\\.)+", "(a|aa)(b+){2,}(c+)+"])
-def test_redos_patterns_are_rejected_quickly(pattern):
-    p = pack(naming={"workspace": {"pattern": pattern}},
-             applicability={"FEA-SEC-003": {"workspaces": [pattern]}})
+@pytest.mark.parametrize("pattern", ["^[a-z]+(-[a-z0-9]+)*$", "^(dev|test|prod)(-[a-z0-9]+)+$", "(a+)+$",
+                                     "^(a*)*b$", "(\\d+\\.)+"])
+def test_repeated_groups_are_accepted_and_match_in_linear_time(pattern):
+    assert pp.pattern_problems(pattern, "x") == []
+    pp.matches("^a$", "a")  # the matcher's first use opens its connection; time only the match
     start = time.perf_counter()
-    got = problems(p)
+    pp.matches(pattern, "a" * 200 + "!")
     assert time.perf_counter() - start < 1.0
-    assert sum("nested quantifiers" in x for x in got) == 2, got
+
+
+def test_a_pack_with_too_many_workspace_patterns_is_refused_once():
+    ids = [c.id for c in REG.controls() if c.scope != "capacity"][:6]
+    app = {cid: {"workspaces": [f"^w{cid[-3:]}{j}$" for j in range(20)]} for cid in ids}
+    got = problems(pack(applicability=app))
+    assert sum(f"over {pp.MAX_PACK_PATTERNS} workspace patterns" in x for x in got) == 1, got
 
 
 def test_a_long_pattern_is_rejected_before_it_is_scanned():
@@ -164,7 +170,7 @@ def test_ordinary_patterns_pass(pattern):
 
 
 def test_matching_is_linear_even_for_an_ambiguous_alternation():
-    # (a|a)* has no nested quantifier, so it is accepted; RE2 matches it without backtracking
+    # RE2 matches an ambiguous alternation without backtracking
     assert pp.pattern_problems("^(a|a)*$", "x") == []
     pp.matches("^a$", "a")  # the matcher's first use opens its connection; time only the match
     start = time.perf_counter()

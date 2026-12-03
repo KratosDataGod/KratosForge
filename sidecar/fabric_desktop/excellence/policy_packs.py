@@ -30,10 +30,10 @@ Every rule is optional. What each one does when the pack is applied to a profile
   a control is never left out on a guess.
 
 Patterns are built on the governance checks registry's matcher (governance_checks._full_match): RE2,
-which matches in time linear in the name, so no pattern can backtrack. On top of that a pack is
-refused when a pattern is over :data:`MAX_PATTERN` characters, nests a repeating quantifier inside a
-repeated group (``(a+)+``, the classic catastrophic-backtracking shape), or isn't valid RE2 (lookarounds
-and backreferences aren't). A pattern matches the whole name.
+which matches in time linear in the name, so no pattern can backtrack, and ``(a+)+`` or
+``[a-z]+(-[a-z0-9]+)*`` is as safe as any other. A pack is refused when a pattern is over
+:data:`MAX_PATTERN` characters, it has over :data:`MAX_PACK_PATTERNS` workspace patterns, or a pattern
+isn't valid RE2 (lookarounds and backreferences aren't). A pattern matches the whole name.
 
 :func:`fingerprint` is the SHA-256 of the pack's canonical JSON; :func:`diff` is the audit trail between
 two versions. Everything here is pure: nothing reads Fabric, files or the network, and nothing given
@@ -63,12 +63,12 @@ RANK = {s: i for i, s in enumerate(("informational", "low", "medium", "high", "c
 MAX_PATTERN = 200
 MAX_NAME = 256          # governance_checks.MAX_NAME: a longer name isn't checked
 MAX_PATTERNS = 20       # per list
+MAX_PACK_PATTERNS = 100  # workspace patterns in the whole pack, so validating them stays quick
 MAX_TEXT = 500          # names, owners, reasons
 MAX_BYTES = 256 * 1024  # a pack's JSON text
 MAX_VALUES = 20_000     # values (and keys) in a pack given as an object, so one bigger than MAX_BYTES can't slip in
 _ID = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,63}$")
 _VERSION = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
-_BOUNDED = re.compile(r"\{(\d+)(,(\d*))?\}")
 
 
 class PolicyPackError(ValueError):
@@ -82,97 +82,13 @@ class PolicyPackError(ValueError):
 # ---------------------------------------------------------------------------------------------- patterns
 
 
-def _repeats(quant: str) -> bool:
-    """Whether a quantifier can repeat its atom (``*``, ``+``, ``{n,}``, ``{n,m}`` with m > 1)."""
-    if quant in ("*", "+"):
-        return True
-    m = _BOUNDED.fullmatch(quant)
-    if not m or quant == "?":
-        return False
-    if m.group(2) is None:
-        return int(m.group(1)) > 1
-    return m.group(3) == "" or int(m.group(3)) > 1
-
-
-def _variable(quant: str) -> bool:
-    """Whether a quantifier matches a varying number of times (everything but ``{n}`` and ``{n,n}``)."""
-    m = _BOUNDED.fullmatch(quant)
-    if not m:
-        return True
-    return m.group(2) is not None and m.group(3) != m.group(1)
-
-
-def nested_quantifier(pattern: str) -> bool:
-    """Whether ``pattern`` repeats a group that itself holds a variable quantifier, like ``(a+)+``,
-    ``(a?)*`` or ``((ab)*c){2,}``. A static scan, linear in the pattern: escapes and character classes are skipped."""
-    stack = [False]  # per open group: whether it holds a quantifier that matches a varying number of times
-    prev: tuple[str, bool] | None = None  # the atom just before: ("group", held one) or ("atom", False)
-    i, n = 0, len(pattern)
-    while i < n:
-        ch = pattern[i]
-        if ch == "\\":
-            i += 2
-            prev = ("atom", False)
-            continue
-        if ch == "[":
-            i += 1
-            if i < n and pattern[i] == "^":
-                i += 1
-            if i < n and pattern[i] == "]":
-                i += 1
-            while i < n and pattern[i] != "]":
-                i += 2 if pattern[i] == "\\" else 1
-            i += 1
-            prev = ("atom", False)
-            continue
-        if ch == "(":
-            stack.append(False)
-            i += 1
-            if i < n and pattern[i] == "?":  # (?:  (?i)  (?P<name>  -- the flags aren't a quantifier
-                i += 1
-                while i < n and pattern[i] not in ":)>":
-                    i += 1
-                if i < n and pattern[i] in ":>":
-                    i += 1
-            prev = None
-            continue
-        if ch == ")":
-            inner = stack.pop() if len(stack) > 1 else False
-            stack[-1] = stack[-1] or inner
-            prev = ("group", inner)
-            i += 1
-            continue
-        quant = ""
-        if ch in "*+?":
-            quant = ch
-        elif ch == "{":
-            m = _BOUNDED.match(pattern, i)
-            quant = m.group(0) if m else ""
-        if quant:
-            if _repeats(quant) and prev is not None and prev[0] == "group" and prev[1]:
-                return True
-            if _variable(quant):
-                stack[-1] = True
-            i += len(quant)
-            if i < n and pattern[i] in "?+":  # lazy or possessive suffix
-                i += 1
-            prev = ("quantified", False)
-            continue
-        prev = ("atom", False)
-        i += 1
-    return False
-
-
 def pattern_problems(pattern: Any, where: str) -> list[str]:
     """Why ``pattern`` can't be used; empty when it can. Fast whatever the pattern: the length is
-    checked first, the scan is linear, and RE2 only compiles it against an empty name."""
+    checked first, and RE2 only compiles it against an empty name."""
     if not isinstance(pattern, str) or not pattern:
         return [f"{where}: a pattern is a non-empty string"]
     if len(pattern) > MAX_PATTERN:
         return [f"{where}: the pattern is {len(pattern)} characters, over {MAX_PATTERN}"]
-    if nested_quantifier(pattern):
-        return [(f"{where}: the pattern repeats a group that repeats ({pattern}); nested quantifiers can "
-                "backtrack catastrophically, so they aren't accepted")]
     try:
         _full_match(pattern, "")
     except ValueError as exc:
@@ -385,6 +301,7 @@ def validate(pack: Any, registry: ct.Registry | None = None) -> list[str]:
     if not isinstance(app, dict):
         out.append("rules.applicability: an object of control id to {item_types, workspaces}")
         app = {}
+    n_patterns = 0
     for cid, scope in app.items():
         where = f"rules.applicability.{cid}"
         c = control(cid, where)
@@ -402,6 +319,11 @@ def validate(pack: Any, registry: ct.Registry | None = None) -> list[str]:
                            "that, not widen it")
         if "workspaces" in scope:
             for j, p in enumerate(_string_list(scope["workspaces"], f"{where}.workspaces", out)):
+                n_patterns += 1
+                if n_patterns == MAX_PACK_PATTERNS + 1:
+                    out.append(f"rules.applicability: over {MAX_PACK_PATTERNS} workspace patterns in the pack")
+                if n_patterns > MAX_PACK_PATTERNS:
+                    continue
                 out += pattern_problems(p, f"{where}.workspaces[{j}]")
         if cid in off:
             out.append(f"{where}: {cid} is disabled; scoping it too is ambiguous")
@@ -604,12 +526,12 @@ def out_of_scope(profile: pf.Profile, control_id: str, subj: dict[str, Any], ws:
     tag = f"policy pack {pack.get('id')}@{pack.get('version')}"
     types = scope.get("item_types")
     if types and subj.get("type") == "item" and subj.get("item_type") not in types:
-        return f"Out of scope in {tag}: it applies only to {', '.join(types)} items."
+        return f"Out of scope in {tag}. It applies only to {', '.join(types)} items."
     patterns = scope.get("workspaces")
     if patterns and ws.get("type") == "workspace":
         name = _known_name(ws)
         if name is not None and not any(matches(p, name) for p in patterns):
-            return f"Out of scope in {tag}: the workspace name {name} matches none of its workspace patterns."
+            return f"Out of scope in {tag}. The workspace name {name} matches none of its workspace patterns."
     return None
 
 
@@ -630,7 +552,7 @@ def effects(profile: pf.Profile, outcomes: list[dict[str, Any]]) -> dict[str, An
             "out_of_scope": [{"control_id": k, "outcomes": v} for k, v in sorted(scoped.items())],
             "severity_overrides": copy.deepcopy(pack["severity_overrides"]),
             "weights_changed": pack["weights"] is not None,
-            "note": "Controls this pack turns off or puts out of scope are not applicable: they are left out of "
+            "note": "Controls this pack turns off or puts out of scope aren't applicable. They're left out of "
                     "the score, never passed. Compare with an assessment without the pack to see the difference."}
 
 

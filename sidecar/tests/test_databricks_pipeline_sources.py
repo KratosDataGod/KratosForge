@@ -249,9 +249,9 @@ def test_many_statements_are_scanned_in_linear_time():
     import time
 
     found = ps.Sources()
-    started = time.monotonic()
+    started = time.thread_time()
     ps._sql(";\n" * 200_000 + "CREATE STREAMING TABLE last AS SELECT * FROM src;", "f.sql", found)
-    assert time.monotonic() - started < 3
+    assert time.thread_time() - started < 3
     assert [(d.name, d.line) for d in found.datasets] == [("last", 200_001)]
 
 
@@ -259,9 +259,9 @@ def test_flow_heads_without_into_are_scanned_in_linear_time():
     import time
 
     found = ps.Sources()
-    started = time.monotonic()
+    started = time.thread_time()
     ps._sql("CREATE FLOW x " * 15_000, "f.sql", found)
-    assert time.monotonic() - started < 3
+    assert time.thread_time() - started < 3
     assert found.flows == []
 
 

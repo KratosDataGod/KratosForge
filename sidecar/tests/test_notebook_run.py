@@ -26,6 +26,7 @@ def test_run_stops_at_its_timeout_and_the_kernel_keeps_going(tmp_path):
     out = k.run("try:\n    notebookutils.notebook.run('slow', 1)\nexcept TimeoutError as e:\n    msg = str(e)\nmsg")
     assert out["status"] == "ok", out
     assert "didn't finish within 1 seconds" in out["outputs"][-1]["text"]
+    # wall clock: waits on a sleeping child notebook
     assert time.monotonic() - started < 5
     assert k.run("1 + 1")["outputs"][-1]["text"] == "2"
 
@@ -92,6 +93,7 @@ def test_a_retry_after_the_dag_ran_out_of_time_doesnt_run_unlimited(tmp_path):
                 "except RuntimeError as e:\n"
                 "    res = e.results\n"
                 "res['s']['exception']")
+    # wall clock: waits on a sleeping child notebook
     assert time.monotonic() - started < 6, out
     assert "timeoutInSeconds (1) ran out" in out["outputs"][-1]["text"], out
 

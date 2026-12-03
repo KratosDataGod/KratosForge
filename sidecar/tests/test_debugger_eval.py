@@ -97,6 +97,7 @@ def test_a_hanging_expression_answers_pending_and_stop_ends_the_cell(kernel, han
     assert wait(kernel)["paused"]["line"] == 5
     started = time.monotonic()
     assert kernel.debug("eval", hang) == {"pending": True}
+    # wall clock: waits on the kernel thread
     assert time.monotonic() - started < debugger.EVAL_SECONDS + 3
     assert kernel.interrupt()["interrupted"] is True
     assert ended_in_time(kernel)["status"] == "cancelled"
@@ -113,6 +114,7 @@ def test_an_expression_asked_behind_a_hanging_one_answers_pending_at_once(kernel
     assert kernel.debug("eval", "sum(1 for _ in iter(int, 1))") == {"pending": True}
     started = time.monotonic()
     assert kernel.debug("eval", "len(items)") == {"pending": True}
+    # wall clock: waits on the kernel thread
     assert time.monotonic() - started < 2
     assert kernel.interrupt()["interrupted"] is True
     assert ended_in_time(kernel)["status"] == "cancelled"

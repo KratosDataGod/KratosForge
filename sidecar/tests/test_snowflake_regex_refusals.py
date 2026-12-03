@@ -40,12 +40,12 @@ def test_a_long_pattern_of_unclosed_classes_reads_in_linear_time():
     """'[' then '[:' over and over, with no ':]' to close any: each one was searched for to the end of the pattern,
     so 200 KB took seconds to translate. It is read once now. Spark's path refuses it before its own scan."""
     pattern = "[" + "[:" * 100_000
-    started = time.perf_counter()
+    started = time.thread_time()
     sf.translate(f"SELECT REGEXP_LIKE(x, '{pattern}') FROM t")
     assert sf._unsupported_regex(pattern) is None
     with pytest.raises(ValueError, match="class inside a class"):
         java_pattern(pattern, "regexp_replace")
-    assert time.perf_counter() - started < 2.0
+    assert time.thread_time() - started < 2.0
 
 
 # WR-324: POSIX reads [[.x.]] and [[=x=]] as the bracket [x]; RE2 has neither and read [.x then a literal ], so
@@ -75,7 +75,7 @@ def test_dots_and_equals_that_open_nothing_are_not_refused(pattern):
 
 
 def test_a_long_pattern_of_unclosed_collating_openers_reads_in_linear_time():
-    started = time.perf_counter()
+    started = time.thread_time()
     assert sf._unsupported_regex("[" + "[." * 100_000) is None
     assert sf._unsupported_regex("[" + "[=" * 100_000) is None
-    assert time.perf_counter() - started < 2.0
+    assert time.thread_time() - started < 2.0

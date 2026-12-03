@@ -665,6 +665,7 @@ def test_saving_a_sample_while_offline_fails_fast_and_saves_nothing(tmp_path, mo
     seen = _unreachable(monkeypatch, f"http://127.0.0.1:{port}")
     start = time.monotonic()
     out = _save_sample(s, cells)
+    # wall clock: waits on the network
     assert time.monotonic() - start < 30, "it should fail within the short limits"
     assert out["error"].startswith("ConnectionError: Couldn't reach OneLake to read the sample.")
     assert seen["retry_timeout"] == "60s"
@@ -701,6 +702,7 @@ def test_a_sample_read_from_a_endpoint_that_never_answers_stops_at_its_time_limi
         _unreachable(monkeypatch, f"http://127.0.0.1:{server.getsockname()[1]}")
         start = time.monotonic()
         out = _save_sample(s, cells)
+        # wall clock: waits on a socket timeout
         assert time.monotonic() - start < 30
         assert out["error"].startswith("ConnectionError: Couldn't reach OneLake")
     finally:

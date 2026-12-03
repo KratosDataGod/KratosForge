@@ -714,12 +714,22 @@ _VARIANT_COMPARE = ("{what} can't compare a VARIANT value on this PC, as it can'
                     "variant_get(v, '$.a', 'int').")
 
 
+def _is_variant_test(value: exp.Expression, aggregate: bool = False) -> exp.Expression:
+    """typeof(...) = 'JSON' for ``value``, read off the value a : path or [...] starts from: v:a is a VARIANT only when
+    v is (on a STRING column, Databricks' v:a is a STRING, which orders and groups as text). ``aggregate``: the
+    value under any_value, for a HAVING."""
+    root = value
+    while isinstance(root, (exp.JSONExtract, exp.JSONExtractScalar, exp.Bracket, exp.Dot, exp.Paren)):
+        root = root.this
+    checked: exp.Expression = exp.AnyValue(this=root.copy()) if aggregate else exp.Paren(this=root.copy())
+    return exp.EQ(this=exp.Anonymous(this="typeof", expressions=[checked]), expression=exp.Literal.string("JSON"))
+
+
 def _no_variant(value: exp.Expression, what: str, template: str = _VARIANT_ORDER) -> exp.Expression:
     """``value`` as it is, but a stop by name on the first row when it is a VARIANT (DuckDB JSON): typeof is known
     when the query is planned, so any other value is passed through unchanged."""
     message = exp.Literal.string(template.format(what=what))
-    return exp.Case(ifs=[exp.If(this=exp.EQ(this=exp.Anonymous(this="typeof", expressions=[exp.Paren(this=value.copy())]),
-                                            expression=exp.Literal.string("JSON")),
+    return exp.Case(ifs=[exp.If(this=_is_variant_test(value),
                                 true=exp.Anonymous(this="error", expressions=[message]))],
                     default=value.copy())
 
@@ -801,9 +811,7 @@ def _refuse_variant_grouping(statement: exp.Expression) -> None:
             value = output.this if isinstance(output, exp.Alias) else key
             # a stop in HAVING, on any_value of the grouped value: a stop in the key itself would no longer match the
             # select list, and DuckDB doesn't match typeof(v -> '$.a') in HAVING to the key v -> '$.a'
-            checks.append(exp.Case(ifs=[exp.If(this=exp.EQ(this=exp.Anonymous(this="typeof", expressions=[
-                                                                exp.AnyValue(this=value.copy())]),
-                                                            expression=exp.Literal.string("JSON")),
+            checks.append(exp.Case(ifs=[exp.If(this=_is_variant_test(value, aggregate=True),
                                                true=exp.Anonymous(this="error", expressions=[
                                                    exp.Literal.string(_VARIANT_GROUP.format(what="GROUP BY"))]))],
                                    default=exp.true()))
@@ -867,14 +875,29 @@ def _refuse_variant_equality(statement: exp.Expression) -> None:
 
 def _guard_outputs(select: exp.Select, what: str) -> None:
     """Each output of ``select`` that can be a VARIANT, with the stop of ``_no_variant`` and its own name kept."""
+    # each value a path starts from is tested once (300 paths on v are one test), in the clause that can read it:
+    # WHERE a row's value, HAVING an aggregate's (max(v):a), QUALIFY a window's (max(v) OVER ():a)
+    tested: dict[str, dict[str, exp.Expression]] = {"where": {}, "having": {}, "qualify": {}}
     for item in list(select.expressions):
         value = item.this if isinstance(item, exp.Alias) else item
         if isinstance(value, exp.Star) or not _maybe_variant(value):
             continue
         if isinstance(item, exp.Alias):
             value.replace(_no_variant(value, what, _VARIANT_GROUP))
-        else:
+        elif isinstance(item, exp.Column):
             item.replace(exp.alias_(_no_variant(item, what, _VARIANT_GROUP), item.alias_or_name, quoted=True))
+        else:
+            # an unnamed v:a keeps the name it would have: the stop goes in a clause, on the same value
+            test = _is_variant_test(item)
+            clause = "qualify" if test.find(exp.Window) else "having" if test.find(exp.AggFunc) else "where"
+            tested[clause].setdefault(test.sql(), test)
+    stop = exp.Anonymous(this="error", expressions=[exp.Literal.string(_VARIANT_GROUP.format(what=what))])
+    for clause, tests in tested.items():
+        if not tests:
+            continue
+        # one flat CASE for every test: a chain of ANDs nests as deep as there are roots
+        check = exp.Case(ifs=[exp.If(this=test, true=stop.copy()) for test in tests.values()], default=exp.true())
+        getattr(select, clause)(check, copy=False)
 
 
 def _output_named(select: exp.Select, key: exp.Expression) -> exp.Expression | None:

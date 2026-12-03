@@ -11,7 +11,7 @@ import tempfile
 import pytest
 
 from fabric_desktop import jsonfile
-from tests.module_time import own_time
+from tests.module_time import own_module, own_time
 
 
 def windows_error(cls, winerror, text="refused"):
@@ -49,7 +49,7 @@ def test_windows_security_stopping_the_swap_is_said_at_once_and_the_temp_file_go
     def blocked(src, dst):
         calls.append(dst)
         raise windows_error(OSError, 225, "Operation did not complete successfully because the file contains a virus")
-    monkeypatch.setattr(jsonfile.os, "replace", blocked)
+    monkeypatch.setattr(own_module(monkeypatch, jsonfile, "os"), "replace", blocked)
     target = tmp_path / "settings.json"
     with pytest.raises(OSError, match="Windows Security blocked it"):
         jsonfile.write_text(target, "{}")
@@ -63,7 +63,7 @@ def test_a_permission_error_is_retried_then_explained(monkeypatch, tmp_path):
     def held(src, dst):
         calls.append(dst)
         raise windows_error(PermissionError, 225)
-    monkeypatch.setattr(jsonfile.os, "replace", held)
+    monkeypatch.setattr(own_module(monkeypatch, jsonfile, "os"), "replace", held)
     with pytest.raises(PermissionError, match="Windows Security blocked it"):
         jsonfile.replace(tmp_path / "a", tmp_path / "b")
     assert len(calls) == jsonfile.REPLACE_ATTEMPTS
@@ -128,7 +128,7 @@ def test_a_settings_file_that_isnt_an_object_is_set_aside_and_reads_empty(tmp_pa
 def test_one_that_isnt_an_object_and_cant_be_moved_is_left_and_logged(monkeypatch, tmp_path, caplog):
     path = tmp_path / "settings.json"
     path.write_text("[1]")
-    monkeypatch.setattr(jsonfile.os, "replace", lambda s, d: (_ for _ in ()).throw(PermissionError(13, "in use")))
+    monkeypatch.setattr(own_module(monkeypatch, jsonfile, "os"), "replace", lambda s, d: (_ for _ in ()).throw(PermissionError(13, "in use")))
     with caplog.at_level(logging.WARNING, logger=jsonfile.__name__):
         assert jsonfile.read_object(path) == {}
     assert path.read_text() == "[1]"

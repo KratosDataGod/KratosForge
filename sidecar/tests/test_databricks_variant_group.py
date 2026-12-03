@@ -49,3 +49,61 @@ def test_grouping_a_variant_stops_by_name(code, what):
 ])
 def test_a_typed_value_or_anything_else_groups_as_before(code, want):
     assert rows(code) == want
+
+
+S = "(SELECT x AS s, n FROM VALUES ('{\"a\":\"p\"}', 1), ('{\"a\":\"p\"}', 2), ('{\"a\":\"q\"}', 3) AS t(x, n))"
+
+
+@pytest.mark.parametrize(("code", "count"), [
+    (f"SELECT DISTINCT s:a FROM {S}", 2),
+    (f"SELECT s:a FROM {S} UNION SELECT s:a FROM {S}", 2),
+    (f"SELECT s:a, count(*) FROM {S} GROUP BY s:a", 2),
+    (f"SELECT n FROM {S} ORDER BY s:a DESC", 3),
+    (f"SELECT max(s:a) FROM {S}", 1),
+])
+def test_a_path_on_a_string_column_isnt_a_variant_and_runs(code, count):
+    """In Databricks, s:a on a STRING column is a STRING, which groups and orders as text: only a path on a VARIANT
+    stops."""
+    assert len(rows(code)) == count
+
+
+def test_an_unnamed_distinct_path_keeps_its_name():
+    from fabric_desktop import sql
+    from fabric_desktop.engines.local_sql import _databricks
+    con = databricks_coverage.connect()
+    before = con.sql(sql.duckdb_sql(_databricks(f"SELECT s:a FROM {S}")[-1])).columns
+    assert con.sql(sql.duckdb_sql(_databricks(f"SELECT DISTINCT s:a FROM {S}")[-1])).columns == before
+
+
+def test_many_unnamed_paths_on_one_variant_are_one_check():
+    """SELECT DISTINCT of 300 paths on v tests v once, where one test per path nested too deep to read."""
+    outputs = ", ".join(f"v:k{i}" for i in range(300))
+    with pytest.raises(duckdb.Error, match="SELECT DISTINCT can't group a VARIANT value"):
+        rows(f"SELECT DISTINCT {outputs} FROM {V}")
+    strings = ", ".join(f"s:k{i}" for i in range(300))
+    assert len(rows(f"SELECT DISTINCT {strings} FROM {S}")) == 1
+
+
+def test_many_unnamed_paths_on_different_roots_stay_flat():
+    """300 unnamed paths on 300 different columns are one flat CASE in WHERE, not 300 nested ANDs."""
+    columns = ", ".join(f"x AS c{i}" for i in range(300))
+    table = f"(SELECT {columns} FROM VALUES ('{{\"a\":\"p\"}}'), ('{{\"a\":\"p\"}}') AS t(x))"
+    outputs = ", ".join(f"c{i}:a" for i in range(300))
+    assert len(rows(f"SELECT DISTINCT {outputs} FROM {table}")) == 1
+
+
+@pytest.mark.parametrize("root", ["max(s)", "max(s) OVER ()"])
+def test_a_path_on_an_aggregate_or_window_runs(root):
+    """max(s):a has no row-level value for WHERE: DISTINCT of it runs as it does without the VARIANT stops."""
+    assert rows(f"SELECT DISTINCT {root}:a FROM {S}") == rows(f"SELECT {root}:a FROM {S} LIMIT 1")
+
+
+@pytest.mark.parametrize("code, what", [
+    (f"SELECT DISTINCT any_value(v):a FROM {V}", "SELECT DISTINCT"),
+    (f"SELECT DISTINCT first_value(v) OVER (ORDER BY n):a FROM {V}", "SELECT DISTINCT"),
+    (f"SELECT any_value(v):a FROM {V} UNION SELECT any_value(v):a FROM {V}", "UNION"),
+])
+def test_a_path_on_an_aggregate_or_window_of_a_variant_stops(code, what):
+    """any_value(v):a is a VARIANT with no row-level value: HAVING or QUALIFY tests it, where WHERE can't."""
+    with pytest.raises(duckdb.Error, match=f"{what} can't group a VARIANT value"):
+        rows(code)

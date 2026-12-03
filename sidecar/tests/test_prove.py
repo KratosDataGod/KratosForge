@@ -525,6 +525,7 @@ def test_cancel_that_lands_while_a_cell_is_starting_stops_it(svc, monkeypatch):
     has_id.set()
     out = wait(svc, started["id"])
     assert cancelled == [{"cancelled": True}]
+    # wall clock: waits on the kernel
     assert out["state"] == "cancelled" and time.monotonic() - began < 15, out["pc"]  # the cell alone takes 20 s
     assert out["pc"]["cells"]["2"]["status"] != "ok" and svc.fake.saved == []
 

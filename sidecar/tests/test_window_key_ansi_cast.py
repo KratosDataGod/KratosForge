@@ -252,3 +252,19 @@ def test_a_chain_is_written_out_for_duckdb_1(monkeypatch, dialect):
 def test_a_window_clause_with_no_chain_is_not_copied():
     statement = sqlglot.parse_one("SELECT rank() OVER w FROM t WINDOW w AS (ORDER BY g)", read="duckdb")
     assert sql._window_chains_resolved(statement) is statement
+
+
+# WR-176: DuckDB 2.0 refused a window naming one written after it, with no cast anywhere; Spark takes any order
+@pytest.mark.parametrize(("code", "want"), [
+    (f"SELECT x, sum(g) OVER w2 {P} WINDOW w2 AS (w1 ORDER BY g), {P1} ORDER BY x", [["1", 2], ["2", 2], ["3", 2]]),
+    (f"SELECT x, sum(g) OVER (w2 {F}) {P} WINDOW w2 AS (w1 ORDER BY g), {P1} ORDER BY x", [["1", 2], ["2", 1], ["3", 2]]),
+    (f"SELECT x, sum(g) OVER w1 {P} WINDOW w1 AS (w0 ORDER BY g), w0 AS (PARTITION BY x > '1') ORDER BY x",
+     [["1", 2], ["2", 2], ["3", 2]]),
+])
+def test_a_chain_listed_child_first_binds(code, want, tmp_path, monkeypatch):
+    # a notebook's spark.sql: on the Databricks path every key holds a VARIANT stop, so the chain was written out
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setenv("HOME", str(tmp_path))
+    from fabric_desktop.notebook import Kernel
+    assert [list(row) for row in Kernel().namespace["spark"].sql(code).collect()] == want
+    assert rows(code) == want

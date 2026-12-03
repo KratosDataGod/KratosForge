@@ -2756,7 +2756,9 @@ def _window_chains_resolved(statement: exp.Expr) -> exp.Expr:
     """DuckDB 1.5 loses a WINDOW clause window's PARTITION BY when a window adds a frame to a window that names it
     (WINDOW w1 AS (PARTITION BY p), w2 AS (w1 ORDER BY g) and OVER (w2 ROWS ...)), and an ANSI cast in that
     PARTITION BY with it: each clause window naming another has it written in, so every window names at most a
-    plain one, which DuckDB 1.5 reads right (WR-170)."""
+    plain one, which DuckDB 1.5 reads right (WR-170). DuckDB 2.0 refuses a window naming one written after it
+    (WINDOW w2 AS (w1 ORDER BY g), w1 AS (...)), which Spark takes in any order: written in, none names another
+    (WR-176)."""
     if not any(isinstance(d.this, exp.Identifier) and isinstance(d.args.get("alias"), exp.Identifier)
                for select in statement.find_all(exp.Select) for d in select.args.get("windows") or []):
         return statement
@@ -2830,10 +2832,9 @@ def duckdb_sql(statement: exp.Expr) -> str:
     array_sort's comparator) and only logs it, so the query would answer differently from Fabric;
     here that is a ValueError instead, and nothing runs (#1253)."""
     try:
+        statement = _window_chains_resolved(statement)
         if duckdb_major() >= 2:  # DuckDB 1.5 binds a volatile key, and sorts by the key as written
             statement = _window_keys_without_error(statement)
-        else:
-            statement = _window_chains_resolved(statement)
         return statement.sql(KfDuckDB, unsupported_level=sqlglot.ErrorLevel.RAISE)
     except RecursionError:
         raise ValueError(sql_dialects.TOO_DEEP) from None

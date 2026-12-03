@@ -714,6 +714,10 @@ _VARIANT_COMPARE = ("{what} can't compare a VARIANT value on this PC, as it can'
                     "variant_get(v, '$.a', 'int').")
 
 
+# typeof of a VARIANT here: JSON, or DuckDB's own VARIANT in a table made before WR-345
+_VARIANT_KINDS = ("JSON", "VARIANT")
+
+
 def _is_variant_test(value: exp.Expression, aggregate: bool = False) -> exp.Expression:
     """typeof(...) = 'JSON' for ``value``, read off the value a : path or [...] starts from: v:a is a VARIANT only when
     v is (on a STRING column, Databricks' v:a is a STRING, which orders and groups as text). ``aggregate``: the
@@ -722,7 +726,8 @@ def _is_variant_test(value: exp.Expression, aggregate: bool = False) -> exp.Expr
     while isinstance(root, (exp.JSONExtract, exp.JSONExtractScalar, exp.Bracket, exp.Dot, exp.Paren)):
         root = root.this
     checked: exp.Expression = exp.AnyValue(this=root.copy()) if aggregate else exp.Paren(this=root.copy())
-    return exp.EQ(this=exp.Anonymous(this="typeof", expressions=[checked]), expression=exp.Literal.string("JSON"))
+    return exp.In(this=exp.Anonymous(this="typeof", expressions=[checked]), expressions=[
+        exp.Literal.string(kind) for kind in _VARIANT_KINDS])
 
 
 def _no_variant(value: exp.Expression, what: str, template: str = _VARIANT_ORDER) -> exp.Expression:
@@ -777,7 +782,7 @@ def _maybe_variant(node: exp.Expression) -> bool:
     if isinstance(node, exp.ParseJSON):
         return True
     if isinstance(node, exp.Cast):
-        return node.to.this == exp.DataType.Type.VARIANT
+        return node.to.this in (exp.DataType.Type.VARIANT, exp.DataType.Type.JSON)
     return isinstance(node, exp.Anonymous) and node.name.lower() in _VARIANT_MAKERS
 
 
@@ -1090,8 +1095,8 @@ def _refuse_variant_sets(statement: exp.Expression) -> None:
             if kind == "element":
                 test = _is_variant_test(value)
             else:
-                test = exp.EQ(this=exp.Anonymous(this="typeof", expressions=[exp.Paren(this=value)]),
-                              expression=exp.Literal.string("JSON[]"))
+                test = exp.In(this=exp.Anonymous(this="typeof", expressions=[exp.Paren(this=value)]),
+                              expressions=[exp.Literal.string(f"{kind}[]") for kind in _VARIANT_KINDS])
             stop = exp.Anonymous(this="error", expressions=[exp.Literal.string(template.format(what=name))])
             ifs.append(exp.If(this=test, true=stop))
         once = {i.sql(): i for i in ifs}  # array_union(array_union(a, a), a): a is checked once
@@ -1134,8 +1139,35 @@ def _output_named(select: exp.Select, key: exp.Expression) -> exp.Expression | N
                  if not isinstance(item, exp.Star) and item.alias_or_name.lower() == key.name.lower()), None)
 
 
+def _variants_as_json(statement: exp.Expression) -> None:
+    """WR-345: a VARIANT type in ``statement`` (a column's in CREATE TABLE or ALTER TABLE ... ADD COLUMN, or a
+    cast's) is DuckDB JSON, as every VARIANT on this PC is: DuckDB's own VARIANT type, which the type name gave,
+    has typeof VARIANT, so none of this PC's VARIANT stops saw it (a table's v = v compared, its ORDER BY v
+    ordered), and v:a or variant_get couldn't read it. CAST(x AS VARIANT) is to_json(x) as JSON: the string 'a'
+    is the VARIANT string "a", as in Databricks, not a JSON text to read. A cast to an array or map of VARIANTs
+    is to_json(x) cast to that type, so each element is a VARIANT of its own value (array('1') is ["1"], not [1]);
+    a cast to a struct that holds one stops by name, as DuckDB would match its fields by name, not by place."""
+    for cast_ in list(statement.find_all(exp.Cast, exp.TryCast)):
+        to = cast_.args.get("to")
+        if not isinstance(to, exp.DataType) or not any(part.this == exp.DataType.Type.VARIANT
+                                                       for part in to.find_all(exp.DataType)):
+            continue
+        for struct in to.find_all(exp.DataType):
+            if struct.this == exp.DataType.Type.STRUCT and any(
+                    part.this == exp.DataType.Type.VARIANT for part in struct.find_all(exp.DataType)):
+                raise _statement_refusal(
+                    f"CAST to {to.sql('databricks')}", "this PC can't cast a struct's fields to VARIANT one by one "
+                    "in order", "make the struct with each field cast on its own, as "
+                    "named_struct('a', CAST(x AS VARIANT))")
+        cast_.set("this", exp.Anonymous(this="to_json", expressions=[cast_.this]))
+    for kind in list(statement.find_all(exp.DataType)):
+        if kind.this == exp.DataType.Type.VARIANT:
+            kind.replace(exp.DataType.build("JSON"))
+
+
 def rewrite(statement: exp.Expression) -> exp.Expression:
     """``statement`` with Databricks' own functions written for DuckDB, or ValueError for one this PC refuses."""
+    _variants_as_json(statement)
     _refuse_session_functions(statement)
     _refuse_variant_ordering(statement)
     _refuse_variant_grouping(statement)
@@ -1476,14 +1508,15 @@ _TYPED_STOP = "kf_typed_stop"
 
 
 def _stop_root(case: exp.Expression) -> exp.Column | None:
-    """The column a VARIANT stop (CASE WHEN typeof((c)) = 'JSON' THEN error(...) ELSE ... END) tests, else None."""
+    """The column a VARIANT stop (CASE WHEN typeof((c)) IN ('JSON', 'VARIANT') THEN error(...) ELSE ... END) tests,
+    else None."""
     if not isinstance(case, exp.Case) or len(case.args.get("ifs") or []) != 1:
         return None
     test = case.args["ifs"][0]
     stop, compare = test.args.get("true"), test.this
-    if not (isinstance(stop, exp.Anonymous) and stop.name.lower() == "error" and isinstance(compare, exp.EQ)
-            and isinstance(compare.expression, exp.Literal) and compare.expression.is_string
-            and compare.expression.name == "JSON"):
+    if not (isinstance(stop, exp.Anonymous) and stop.name.lower() == "error" and isinstance(compare, exp.In)
+            and [kind.name for kind in compare.expressions if isinstance(kind, exp.Literal) and kind.is_string]
+            == list(_VARIANT_KINDS)):
         return None
     typeof = compare.this
     if isinstance(typeof, exp.Typeof):

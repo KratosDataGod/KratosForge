@@ -421,7 +421,8 @@ def _factorial(node: exp.Expression, args: list[exp.Expression]) -> exp.Expressi
 _TYPE_NAMES = [("TINYINT", "tinyint"), ("SMALLINT", "smallint"), ("BIGINT", "bigint"), ("HUGEINT", "bigint"),
                ("INTEGER", "int"), ("VARCHAR", "string"), ("DOUBLE", "double"), ("FLOAT", "float"),
                ("BOOLEAN", "boolean"), ("TIMESTAMP WITH TIME ZONE", "timestamp"), ("TIMESTAMP", "timestamp_ntz"),
-               ("DATE", "date"), ("BLOB", "binary"), ("\"NULL\"", "void"), ("NULL", "void")]
+               ("DATE", "date"), ("BLOB", "binary"), ("\"NULL\"", "void"), ("NULL", "void"),
+               ("JSON", "variant"), ("VARIANT", "variant")]  # a VARIANT is DuckDB JSON here (WR-345)
 
 
 def _typeof(node: exp.Expression, args: list[exp.Expression]) -> exp.Expression | None:

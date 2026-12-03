@@ -633,14 +633,15 @@ def _save_sample(s, cells):
         "name": "events", "cells": cells, "failed": 3, "lakehouse_ref": LH, "include_sample": True}}))
 
 
-def _unreachable(monkeypatch, endpoint):
-    """delta-rs's real DeltaTable, sent to ``endpoint`` instead of OneLake, with the options the save chose."""
+def _unreachable(monkeypatch, endpoint, **overrides):
+    """delta-rs's real DeltaTable, sent to ``endpoint`` instead of OneLake, with the options the save chose
+    (recorded before ``overrides`` replace any)."""
     import deltalake
     real, seen = deltalake.DeltaTable, {}
 
     def opened(uri, version=None, storage_options=None):
         seen.update(storage_options)
-        return real(uri, version=version, storage_options=storage_options | {
+        return real(uri, version=version, storage_options=storage_options | overrides | {
             "azure_storage_endpoint": endpoint, "azure_allow_http": "true"})
     monkeypatch.setattr(deltalake, "DeltaTable", opened)
     return seen
@@ -659,12 +660,14 @@ def test_saving_a_sample_while_offline_fails_fast_and_saves_nothing(tmp_path, mo
     import time
     s = service(tmp_path, monkeypatch)
     cells = failing_notebook(s, tmp_path)
-    with socket.socket() as free:  # a port nothing listens on: connections are refused, as offline
-        free.bind(("127.0.0.1", 0))
-        port = free.getsockname()[1]
-    seen = _unreachable(monkeypatch, f"http://127.0.0.1:{port}")
-    start = time.monotonic()
-    out = _save_sample(s, cells)
+    # A port bound and never listening, held until the save is done: connections are refused, as offline,
+    # and another test can't start listening on it in between. A short connect limit: if a firewall drops
+    # the connection instead of refusing it, the save fails quickly rather than at the limits under test.
+    with socket.socket() as refusing:
+        refusing.bind(("127.0.0.1", 0))
+        seen = _unreachable(monkeypatch, f"http://127.0.0.1:{refusing.getsockname()[1]}", connect_timeout="3s")
+        start = time.monotonic()
+        out = _save_sample(s, cells)
     # wall clock: waits on the network
     assert time.monotonic() - start < 30, "it should fail within the short limits"
     assert out["error"].startswith("ConnectionError: Couldn't reach OneLake to read the sample.")

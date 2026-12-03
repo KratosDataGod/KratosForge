@@ -306,6 +306,16 @@ def free_port():
         return s.getsockname()[1]
 
 
+def port_taken(port):
+    """Whether something else holds ``port`` on the loopback address now."""
+    with socket.socket() as s:
+        try:
+            s.bind(("127.0.0.1", port))
+        except OSError:
+            return True
+    return False
+
+
 @pytest.fixture
 def live(store):
     # Bind here and hand the socket to uvicorn, so no other test can take the port before it serves.
@@ -443,11 +453,19 @@ def test_engine_starts_and_stops_the_child_process(tmp_path, monkeypatch):
     # 32,767 characters and the child couldn't start.
     monkeypatch.setenv("PYTHONPATH", str(Path(fabric_desktop.__file__).resolve().parent.parent))
     svc = Service(root=tmp_path / "FabricDesktop")
-    port = free_port()
     svc.integrations_set_enabled(True)
     added = svc.integrations_add_client("Script", "http", transport="http")
     try:
-        status = svc.integrations_set_http(True, port=port)["http"]
+        # The child binds the port itself, so another test (another xdist worker) can take it between
+        # free_port() and the child's bind: then try another port. Any other failure is raised.
+        for attempt in range(3):
+            port = free_port()
+            try:
+                status = svc.integrations_set_http(True, port=port)["http"]
+                break
+            except RuntimeError:
+                if attempt == 2 or not port_taken(port):
+                    raise
         assert status["running"] and status["listening"] and status["port"] == port
         r = httpx2.post(f"http://127.0.0.1:{port}/api/v1/capabilities/fabric_desktop_list_capabilities/invoke",
                         headers=auth(added["token"]), timeout=20)

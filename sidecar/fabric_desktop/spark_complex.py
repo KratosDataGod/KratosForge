@@ -23,7 +23,7 @@ on this PC"). A to_json whose argument can't be typed is refused by name, not wr
 from __future__ import annotations
 
 import logging
-from typing import Any, cast
+from typing import Any, Callable, cast
 
 from sqlglot import exp
 
@@ -262,7 +262,7 @@ def spark_complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] |
             new.set("this", node)  # the node itself, not a copy: shifts inside it, still to fix, stay in the statement
         elif kind == "typeof" and (name := spark_json.type_name(dtype)) is not None:
             node.replace(exp.Literal.string(name))
-        elif kind == "text" and _holds_decimal(dtype):
+        elif kind == "text" and dtype.is_type(*_COMPLEX):
             _complex_text(node, value, dtype, plain)
     for node, json_type in reversed(json_types):
         _to_json(node, json_type)
@@ -325,19 +325,13 @@ _PLAIN = "kf_complex_plain"  # a "text" mark's cast writes a decimal plainly (AN
 _COMPLEX = (exp.DataType.Type.ARRAY, exp.DataType.Type.MAP, exp.DataType.Type.STRUCT)
 
 
-def mark_text(node: exp.Expr, arg: exp.Expr, plain: bool) -> None:
+def mark_text(node: exp.Expr, arg: exp.Expr, plain: bool | None) -> None:
     """``node`` is a cast of ``arg`` to STRING (sql.spark_text_cast); ``plain``: it writes a decimal plainly."""
     _mark(node, "text", arg)
     node.meta[_PLAIN] = plain
 
 
-def _holds_decimal(dtype: exp.DataType) -> bool:
-    """``dtype`` is an array, map or struct with a decimal somewhere inside it."""
-    return dtype.is_type(*_COMPLEX) and any(isinstance(n, exp.DataType) and n.this == exp.DataType.Type.DECIMAL
-                                            for n in dtype.walk())
-
-
-def _text_sql(v: str, dtype: exp.DataType, plain: bool, depth: int = 0) -> str:
+def _text_sql(v: str, dtype: exp.DataType, plain: bool | None, depth: int = 0) -> str:
     """DuckDB SQL writing ``v`` of ``dtype`` as Spark 3.5's CAST(... AS STRING) writes it (ToStringBase, with
     spark.sql.legacy.castComplexTypesToString.enabled off): an array as [a, b], a map as {k -> v}, a struct as
     {a, b} (its values only), a NULL inside one as null, and each value inside as it is cast on its own
@@ -371,15 +365,52 @@ def _text_sql(v: str, dtype: exp.DataType, plain: bool, depth: int = 0) -> str:
     return f"CASE WHEN {v} IS NULL THEN NULL ELSE {body} END"
 
 
-def _complex_text(node: exp.Expr, value: exp.Expr, dtype: exp.DataType, plain: bool) -> None:
-    """The text cast ``node`` of ``value`` (an array, map or struct holding a decimal; WR-163) written as Spark
-    writes it (_text_sql). The value is read once, through a one-element list, as _to_json reads it."""
+def _complex_text(node: exp.Expr, value: exp.Expr, dtype: exp.DataType, plain: bool | None) -> None:
+    """The text cast ``node`` of ``value`` (an array, map or struct; WR-163, WR-165) written as Spark writes it
+    (_text_sql). The value is read once, through a one-element list, as _to_json reads it."""
     body = _text_sql("kf_once.kf_a", dtype, plain)
     new = _parse(f"(LIST_TRANSFORM([{{'kf_a': kf_text_value}}], kf_once -> {body}))[1]")
     slot = next(c for c in new.find_all(exp.Column) if c.name == "kf_text_value")
     value.pop()
     slot.replace(value)
     node.replace(new)
+
+
+def frame_text_casts(statement: exp.Expr, schema: Any, casts: list[tuple[exp.Expr, exp.Expr]],
+                     text: Callable[[exp.Expr], bool] = lambda node: False) -> list[bool]:
+    """In ``statement`` (a DataFrame's columns over a frame of ``schema``), each of ``casts`` (a Column.cast("string")
+    node and its value, which spark_compat writes without the value's type) of an array, map or struct written as
+    Spark writes it (_text_sql, WR-165), its type read from the frame. Which were written; a value sqlglot can't
+    type is left as it is. A node ``text`` picks (a stand-in for a cast) is typed as text."""
+    from sqlglot.optimizer.annotate_types import annotate_types
+    from sqlglot.optimizer.qualify import qualify
+    for i, (_, value) in enumerate(casts):
+        value.meta[_ARG] = i
+    stand_ins = [node for node in statement.walk() if text(node)]
+    for node in stand_ins:
+        node.meta[_KEY] = "kf_stand_in"
+    try:
+        copy = statement.copy()
+        for node in [n for n in copy.walk() if n.meta.get(_KEY) == "kf_stand_in"]:
+            wrapper = exp.Cast(to=exp.DataType.build("VARCHAR"))
+            node.replace(wrapper)
+            wrapper.set("this", node)
+        copy = qualify(copy, schema=schema, dialect="duckdb", validate_qualify_columns=False,
+                       quote_identifiers=False, identify=False)
+        annotate_types(copy, schema=schema, dialect="duckdb")
+        types = {n.meta[_ARG]: n.type for n in copy.walk() if _ARG in n.meta}
+    finally:
+        for _, value in casts:
+            value.meta.pop(_ARG, None)
+        for node in stand_ins:
+            node.meta.pop(_KEY, None)
+    written = []
+    for i, (node, value) in enumerate(casts):
+        dtype = types.get(i)
+        written.append(isinstance(dtype, exp.DataType) and dtype.is_type(*_COMPLEX))
+        if written[-1]:
+            _complex_text(node, value, cast(exp.DataType, dtype), None)
+    return written
 
 
 def _unmark(statement: exp.Expr) -> exp.Expr:

@@ -1657,9 +1657,9 @@ def spark_text_cast(value: str, difference: bool = False, plain: bool | None = N
     by default with ANSI on, writes '-0.0000006'; WR-159), and binary as its UTF-8 text (bytes that aren't UTF-8
     are refused). With ``difference`` (``value`` is a subtraction), an interval is refused by name (WR-258):
     Spark writes the difference of two timestamps as INTERVAL '0 00:00:00.2' DAY TO SECOND, which DuckDB's
-    interval doesn't carry, and DuckDB wrote 00:00:00.2. An array, map or struct holding a decimal is written by
-    spark_complex_types from its type; one it couldn't type is refused by name (WR-163). Every other type casts as
-    DuckDB casts it."""
+    interval doesn't carry, and DuckDB wrote 00:00:00.2. An array, map or struct is written by spark_complex_types
+    from its type (WR-163, WR-165); one holding a decimal that it couldn't type is refused by name, and any other
+    is DuckDB's text. Every other type casts as DuckDB casts it."""
     java = spark_builtins_sql.java_double_text
     return (f"CASE WHEN typeof({value}) = 'TIMESTAMP WITH TIME ZONE' THEN "
             f"regexp_replace(CAST({value} AS VARCHAR), '[+-][0-9][0-9](:[0-9][0-9])?$', '') "

@@ -174,6 +174,8 @@ W = "(SELECT parse_json(x) v, n FROM VALUES ('10', 1), ('9', 2), ('100', 3) AS t
     (f"SELECT array_min(collect_list(v)) FROM {W}", "array_min", "order"),
     (f"SELECT n, rank() OVER (ORDER BY v) FROM {W}", "OVER (ORDER BY)", "order"),
     (f"SELECT n, sum(n) OVER (ORDER BY v:a DESC) FROM {W}", "OVER (ORDER BY)", "order"),
+    (f"SELECT n, v AS w, rank() OVER (ORDER BY w) FROM {W}", "OVER (ORDER BY)", "order"),
+    (f"SELECT n, max(v) AS w, rank() OVER (ORDER BY w) FROM {W} GROUP BY n", "max()", "order"),
     (f"SELECT n, row_number() OVER (PARTITION BY v ORDER BY n) FROM {W}", "OVER (PARTITION BY)", "group"),
 ])
 def test_ordering_variants_stops_by_name(code, what, does):
@@ -188,6 +190,10 @@ def test_ordering_variants_stops_by_name(code, what, does):
     (f"SELECT n, rank() OVER (ORDER BY variant_get(v, '$', 'int')) FROM {W}", [[1, 2], [2, 1], [3, 3]]),
     (f"SELECT n, row_number() OVER (PARTITION BY try_cast(v AS INT) ORDER BY n) FROM {W}", [[1, 1], [2, 1], [3, 1]]),
     ("SELECT array_sort(array(3, 1, 2), (l, r) -> r - l)", [[[3, 2, 1]]]),
+    # review: a key naming an aggregate output stays in the grouped query, not in its WHERE
+    (f"SELECT n, sum(n) s, rank() OVER (ORDER BY s) FROM {W} GROUP BY n ORDER BY n", [[1, 1, 1], [2, 2, 2], [3, 3, 3]]),
+    (f"SELECT n, count(*) FILTER (WHERE n > 1) c, rank() OVER (ORDER BY c) FROM {W} GROUP BY n ORDER BY n",
+     [[1, 0, 1], [2, 1, 2], [3, 1, 2]]),
 ])
 def test_ordering_typed_values_runs_as_before(code, want):
     assert rows(code) == want

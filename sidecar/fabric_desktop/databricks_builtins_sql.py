@@ -914,11 +914,13 @@ _SET_FUNCTIONS: dict[type[exp.Expression], tuple[str, tuple[str, ...], str | Non
     # WR-343: and those that order them
     exp.ArgMax: ("max_by", (), "expression"),
     exp.ArgMin: ("min_by", (), "expression"),
-    exp.SortArray: ("sort_array", ("this",), None),
     exp.ArraySort: ("array_sort", ("this",), None),
     exp.ArrayMax: ("array_max", ("this",), None),
     exp.ArrayMin: ("array_min", ("this",), None),
 }
+# sort_array: its own expression in sqlglot 30.23, an ArraySort with nulls_first (or asc) in 30.27 (_set_parts)
+_SORT_ARRAY: tuple[type[exp.Expression], ...] = tuple(k for k in [getattr(exp, "SortArray", None)] if k is not None)
+_SET_FUNCTIONS.update({kind: ("sort_array", ("this",), None) for kind in _SORT_ARRAY})
 _SET_ORDERS = {"max_by", "min_by", "sort_array", "array_sort", "array_max", "array_min", "OVER (ORDER BY)"}
 _SET_AGGREGATES = (exp.ArrayUniqueAgg, exp.ArgMax, exp.ArgMin)
 _SET_ANONYMOUS = {"array_union", "arrays_overlap"}
@@ -933,7 +935,7 @@ def _checked_set(part: exp.Expression) -> bool:
         part = part.this
     if isinstance(part, exp.Anonymous):
         return part.name.lower() == "array_union"
-    return (isinstance(part, (exp.ArrayDistinct, exp.ArrayExcept, exp.ArrayIntersect, exp.ArrayRemove, exp.SortArray))
+    return (isinstance(part, (exp.ArrayDistinct, exp.ArrayExcept, exp.ArrayIntersect, exp.ArrayRemove, *_SORT_ARRAY))
             or isinstance(part, exp.ArraySort) and part.args.get("expression") is None)
 
 
@@ -948,6 +950,10 @@ def _set_parts(node: exp.Expression) -> tuple[str, list[exp.Expression], exp.Exp
     if isinstance(node, exp.ArraySort) and node.args.get("expression") is not None:
         return None  # the person's own comparator orders it, and a VARIANT compared there stops (WR-341)
     name, keys, key = _SET_FUNCTIONS[type(node)]
+    nulls_first = node.args.get("nulls_first")
+    if isinstance(node, exp.ArraySort) and (node.args.get("asc") is not None or (
+            isinstance(nulls_first, exp.Boolean) and nulls_first.this is True)):
+        name = "sort_array"  # sqlglot 30.27 reads sort_array(x) as an ArraySort that puts NULLs first
     arrays: list[exp.Expression] = []
     for k in keys:
         held = node.args.get(k)
@@ -1004,11 +1010,18 @@ def mark_variant_sets(statement: exp.Expression) -> exp.Expression:
         window_keys = [("over_partition_by", key) for key in window.args.get("partition_by") or []]
         window_keys += [("over_order_by", ordered.this) for ordered in (order.expressions if order else [])
                         if isinstance(ordered, exp.Ordered)]
+        select = window.find_ancestor(exp.Select)
+        aliases = {item.alias.lower(): item.this for item in (select.expressions if select else [])
+                   if isinstance(item, exp.Alias)}
         for what, key in window_keys:
-            if _maybe_variant(key):
+            # a key naming one of the query's outputs (rank() OVER (ORDER BY s) for sum(x) AS s) is that output
+            tested = key
+            if isinstance(key, exp.Column) and not key.table and key.name.lower() in aliases:
+                tested = aliases[key.name.lower()]
+            if _maybe_variant(tested):
                 wrapper = exp.Anonymous(this=f"{_VARIANT_SET}element_{what}", expressions=[])
                 key.replace(wrapper)
-                wrapper.set("expressions", [key])
+                wrapper.set("expressions", [key] if tested is key else [key, tested.copy()])
     for node in nodes:
         if id(node) in inner:
             continue
@@ -1048,7 +1061,7 @@ def _refuse_variant_sets(statement: exp.Expression) -> None:
     JSON text. typeof is known when the query is planned, so a typed argument costs nothing when it runs."""
     for check in reversed(list(statement.find_all(exp.Anonymous))):
         label = check.name.lower()
-        if label.startswith(f"{_VARIANT_SET}element_") and len(check.expressions) == 1:
+        if label.startswith(f"{_VARIANT_SET}element_") and len(check.expressions) in (1, 2):
             # an aggregate's value, or a window's key
             name = label[len(f"{_VARIANT_SET}element_"):]
             name = {"over_partition_by": "OVER (PARTITION BY)", "over_order_by": "OVER (ORDER BY)"}.get(name, name)
@@ -1061,13 +1074,16 @@ def _refuse_variant_sets(statement: exp.Expression) -> None:
             # DuckDB 2 refuses a window key with a side effect (the stop) even on a typed value, so the key stays
             # as it is and its query's rows are checked: WHERE (HAVING for an aggregate's key) sees each row the
             # window then orders or partitions
+            tested = check.expressions[-1]  # the output a key names, or the key
             check.replace(value)
             select = value.find_ancestor(exp.Select)
             if select is None:
                 continue
-            row_check = exp.Case(ifs=[exp.If(this=_is_variant_test(value), true=exp.Anonymous(
+            row_check = exp.Case(ifs=[exp.If(this=_is_variant_test(tested), true=exp.Anonymous(
                 this="error", expressions=[exp.Literal.string(template.format(what=name))]))], default=exp.true())
-            if value.find(exp.AggFunc):
+            if tested.find(exp.Window):
+                select.qualify(row_check, copy=False)
+            elif tested.find(exp.AggFunc):
                 select.having(row_check, copy=False)
             else:
                 select.where(row_check, copy=False)

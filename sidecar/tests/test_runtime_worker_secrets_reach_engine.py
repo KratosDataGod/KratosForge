@@ -115,6 +115,28 @@ def test_a_later_cell_that_prints_the_value_without_reading_it_again_is_masked(s
     assert r.outputs == [{"type": "text", "text": f"'{REDACTED}'"}]
 
 
+def test_a_value_longer_than_the_engine_takes_is_still_masked_in_the_output(folder):
+    command = rt.worker_command(sys.executable, folder, "databricks-connect")
+    long = "made-up-long-" + "Z7" * (secret_redaction.WIRE_CHARS // 2)
+    s = DbxSession(SessionConfig("nb"), command, dict(os.environ, WR429_MADE_UP_VALUE=long), start_seconds=60,
+                   cwd=str(folder))
+    try:
+        r = s.execute(CellRequest(READ + "v = u.get('s', 'k')\nprint(v)\nraise ValueError(v)"))
+        assert r.status == "error"
+        assert long not in json.dumps(r.outputs) and long[:4096] not in json.dumps(r.outputs)
+        assert r.outputs[0]["text"] == REDACTED + "\n" and r.outputs[-1]["evalue"] == REDACTED
+        assert not secret_redaction.active()  # the engine takes nothing that long; the worker masked it
+    finally:
+        s.close()
+
+
+def test_a_value_past_the_engines_count_is_still_masked_in_the_output(session, monkeypatch):
+    monkeypatch.setattr(secret_redaction, "_wired", secret_redaction.WIRE_VALUES)
+    r = session.execute(CellRequest(READ + "v = u.get('s', 'k')\nv"))
+    assert r.outputs == [{"type": "text", "text": f"'{REDACTED}'"}]
+    assert not secret_redaction.active()  # past its count the engine drops it; the worker masked it
+
+
 def test_a_runtime_without_the_sdk_starts_and_runs_as_before(folder):
     for name in ("dbutils.py", "__init__.py"):
         (folder / "databricks" / "sdk" / name).unlink()
@@ -209,8 +231,38 @@ def test_the_message_is_the_engines_wire_shape(wire, value):
     assert wire.getvalue().startswith('{"secret"')  # the engine's reader skips an over-long line by this
 
 
-def test_the_worker_and_the_engine_agree_on_the_longest_value():
+def test_the_worker_and_the_engine_agree_on_the_longest_value_the_mark_and_the_shortest_form():
     assert runtime_worker.SECRET_CHARS == secret_redaction.WIRE_CHARS
+    assert runtime_worker.REDACTED == secret_redaction.REDACTED
+    assert runtime_worker.MIN_CHARS == secret_redaction.MIN_CHARS
+
+
+@pytest.fixture
+def masks(monkeypatch):
+    monkeypatch.setattr(runtime_worker, "_secret_forms", [])
+    return runtime_worker
+
+
+@pytest.mark.parametrize("value", ["made-up-é\u2028-value", b"made-up-\xff-bytes", bytearray(b"made-up-bytes")])
+def test_the_worker_masks_each_way_a_value_prints(masks, value):
+    masks._remember(value)
+    printed = [str(value), repr(value), str(value.encode()) if isinstance(value, str) else bytes(value).decode("utf-8", "ignore")]
+    out = masks._mask({"text": printed, "nested": [{"evalue": repr(value)}], "n": 5, "t": (repr(value),)})
+    assert all(REDACTED in p for p in out["text"]), out
+    assert REDACTED in out["nested"][0]["evalue"] and out["n"] == 5 and REDACTED in out["t"][0]
+
+
+def test_the_worker_masks_the_longest_value_first_and_ignores_short_or_unknown_ones(masks):
+    masks._remember("made-up")
+    masks._remember("made-up-longer")
+    masks._remember("abc")  # shorter than MIN_CHARS, as in the engine
+    masks._remember(7)
+    assert masks._mask("made-up-longer made-up abc") == f"{REDACTED} {REDACTED} abc"
+
+
+def test_with_nothing_read_the_output_is_returned_as_is(masks):
+    out = {"text": "made-up"}
+    assert masks._mask(out) is out
 
 
 # ---- the engine's reader

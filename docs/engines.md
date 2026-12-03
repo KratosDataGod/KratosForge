@@ -1095,7 +1095,8 @@ the rest of the cell's Python runs on this PC.
 - **Secrets stay masked.** A value a cell reads with `dbutils.secrets.get` or `getBytes` (through
   `WorkspaceClient().dbutils` or `databricks.sdk.runtime`) shows as [REDACTED] in that cell's output and
   later ones, as in a Databricks notebook, and is masked in the engine's log, receipt exports and support
-  bundles too. Values longer than 64 KB, and those after the first 1,000, are masked only in the output.
+  bundles too. Values longer than 64 KB, and those after the first 1,000, are masked in the cells'
+  output but not in the engine's log and exports.
   A value read another way, such as the SDK's `secrets.get_secret`, isn't masked.
 - **Limits:** Spark Connect has no RDDs or SparkContext. Results show the first rows only, because
   counting them all would run another Spark job. Cancel stops the session's Spark jobs, not plain

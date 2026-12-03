@@ -102,9 +102,60 @@ def _version(distribution: str) -> str:
 
 
 # The longest value sent to the engine as a secret (secret_redaction.WIRE_CHARS: characters, or bytes);
-# the engine takes nothing longer. This file imports nothing from KratosForge, so a test checks they match.
+# the engine takes nothing longer. This file imports nothing from KratosForge, so tests check that these
+# match secret_redaction's.
 SECRET_CHARS = 64 * 1024
+REDACTED = "[REDACTED]"
+MIN_CHARS = 4
 _in_get = threading.local()
+_secret_forms: list[str] = []  # every form a read secret prints as, longest first; masked in this worker's outputs
+_FORMS = threading.Lock()
+
+
+def _forms(value: Any) -> set[str]:
+    """How a secret prints: itself, the inside of its repr, and its UTF-8 bytes' repr (print(b))."""
+    if isinstance(value, (bytes, bytearray)):
+        data = bytes(value)
+        text = data.decode("utf-8", errors="ignore")
+        forms = {repr(data)[2:-1], text, repr(text)[1:-1]}
+    elif isinstance(value, str):
+        forms = {value, repr(value)[1:-1], repr(value.encode("utf-8", errors="surrogatepass"))[2:-1]}
+    else:
+        return set()
+    return {f for f in forms if len(f) >= MIN_CHARS}
+
+
+def _remember(value: Any) -> None:
+    """Mask ``value`` in this worker's outputs from now on, whatever its length and however many there are:
+    the engine also masks what it is sent (_send_secret), but takes only so many, and none over SECRET_CHARS."""
+    forms = _forms(value)
+    with _FORMS:
+        new = forms - set(_secret_forms)
+        if new:
+            _secret_forms[:] = sorted({*_secret_forms, *new}, key=len, reverse=True)
+
+
+def _mask(value: Any) -> Any:
+    """``value`` (an output: text, or dicts and lists of them) with every read secret replaced."""
+    forms = _secret_forms
+    if not forms:
+        return value
+    if isinstance(value, str):
+        for form in forms:
+            if form in value:
+                value = value.replace(form, REDACTED)
+        return value
+    if isinstance(value, dict):
+        return {k: _mask(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_mask(v) for v in value]
+    return value
+
+
+def _read_secret(value: Any) -> None:
+    """A secret a cell just read: masked here, and sent to the engine."""
+    _remember(value)
+    _send_secret(value)
 
 
 def _send_secret(value: Any) -> None:
@@ -133,13 +184,13 @@ def _report_secrets() -> None:
             value = get(self, scope, key)
         finally:
             _in_get.on = False
-        _send_secret(value)
+        _read_secret(value)
         return value
 
     def get_secret_bytes(self: Any, scope: str, key: str) -> Any:
         value = get_bytes(self, scope, key)
         if not getattr(_in_get, "on", False):
-            _send_secret(value)
+            _read_secret(value)
         return value
 
     _SecretsUtil.get, _SecretsUtil.getBytes = get_secret, get_secret_bytes
@@ -261,7 +312,7 @@ class Worker:
                             "traceback": traceback.format_exception_only(type(exc), exc)})
         finally:
             self.running = False
-        send({"op": "result", "id": cid, "status": status, "outputs": outputs})
+        send({"op": "result", "id": cid, "status": status, "outputs": _mask(outputs)})
 
     def interrupt(self) -> None:
         if self._interrupt is not None and self.running:

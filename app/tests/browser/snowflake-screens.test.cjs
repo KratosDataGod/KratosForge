@@ -19,7 +19,12 @@ const PROFILES = () => ({ active: "default", profiles: [{ id: "team", name: "Tea
 
 const page = (items, next = "") => ({ ok: true, schema: "snowflake-objects@1", role: "ANALYST", items: items.map((name) => (typeof name === "string" ? { name } : name)), next, limit: 200 });
 const NO_USAGE = "Database FINANCE_DB doesn't exist, or role ANALYST can't see it. Check the name, or ask for USAGE on the database for your role.";
+let held = null;  // while an array, snowflake_objects answers wait here until released
 function objects(p) {
+  if (held) return new Promise((answer) => held.push(() => answer(objectsNow(p))));
+  return objectsNow(p);
+}
+function objectsNow(p) {
   if (p.kind === "databases") return page(["SALES_DB", "FINANCE_DB", "SNOWFLAKE_SAMPLE_DATA"]);
   if (p.kind === "schemas") return p.database === "FINANCE_DB" ? { ok: false, error: NO_USAGE, items: [] } : page(["PUBLIC", "STAGING"]);
   if (p.kind === "tables") return page(["ORDERS", "CUSTOMERS"], "CUSTOMERS");
@@ -161,6 +166,28 @@ test("the filter is the engine's prefix, for tables and views", { skip }, async 
   for (const end = Date.now() + 10000; !prefixed() && Date.now() < end;) await shown().waitForTimeout(50);
   assert.ok(prefixed(), "the tables call carries the filter as its prefix");
   assert.ok(calls("snowflake_objects").filter((p) => p.kind === "schemas").every((p) => p.prefix === ""));
+});
+
+test("a page redraw while the databases are read still shows them, and keeps what's typed in the filter", { skip }, async () => {
+  // The databases answer waits until the app has drawn the page again, so it arrives for a page that
+  // isn't on screen any more (CI 11-30 and 12-01: Reading databases… stayed, or the typed filter was lost).
+  held = [];
+  await shown().evaluate(() => { sfState.conns = null; Object.assign(sfState, { open: {}, lists: {}, pick: null, detail: null, notice: null, filter: "" }); go("snowflake_objects"); });
+  while (!held.length) await shown().waitForTimeout(20);
+  await shown().evaluate(() => render());
+  const release = held;
+  held = null;
+  release.forEach((answer) => answer());
+  await node("SALES_DB").waitFor();
+  await shown().locator('input[aria-label="Filter"]').fill("CU");
+  await shown().evaluate(() => render());
+  assert.strictEqual(await shown().locator('input[aria-label="Filter"]').inputValue(), "CU", "the typed filter is still there");
+  await shown().locator('input[aria-label="Filter"]').press("Enter");
+  await node("SALES_DB").click();
+  await node("PUBLIC").click();
+  await node("CUSTOMERS").waitFor();
+  assert.ok(calls("snowflake_objects").some((p) => p.kind === "tables" && p.prefix === "CU"));
+  assert.deepStrictEqual(app.errors, []);
 });
 
 test("3d: no Snowflake connection says so and opens Connections", { skip }, async () => {

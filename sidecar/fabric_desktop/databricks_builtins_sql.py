@@ -1264,6 +1264,108 @@ def _written_columns(statement: exp.Expression) -> tuple[exp.Table, list[set[str
     return None
 
 
+_TYPED_STOP = "kf_typed_stop"
+
+
+def _stop_root(case: exp.Expression) -> exp.Column | None:
+    """The column a VARIANT stop (CASE WHEN typeof((c)) = 'JSON' THEN error(...) ELSE ... END) tests, else None."""
+    if not isinstance(case, exp.Case) or len(case.args.get("ifs") or []) != 1:
+        return None
+    test = case.args["ifs"][0]
+    stop, compare = test.args.get("true"), test.this
+    if not (isinstance(stop, exp.Anonymous) and stop.name.lower() == "error" and isinstance(compare, exp.EQ)
+            and isinstance(compare.expression, exp.Literal) and compare.expression.is_string
+            and compare.expression.name == "JSON"):
+        return None
+    typeof = compare.this
+    if isinstance(typeof, exp.Typeof):
+        checked = typeof.this
+    elif isinstance(typeof, exp.Anonymous) and typeof.name.lower() == "typeof" and len(typeof.expressions) == 1:
+        checked = typeof.expressions[0]
+    else:
+        return None
+    while isinstance(checked, exp.Paren):
+        checked = checked.this
+    return checked if type(checked) is exp.Column else None
+
+
+def _in_lambda(column: exp.Column) -> bool:
+    """Whether ``column`` names a variable of a lambda it is inside (x in filter(arr, x -> x = 1))."""
+    lambda_ = column.find_ancestor(exp.Lambda)
+    while lambda_ is not None:
+        if column.name.lower() in {v.name.lower() for v in lambda_.expressions}:
+            return True
+        lambda_ = lambda_.find_ancestor(exp.Lambda)
+    return False
+
+
+def cell_tables(statements: list[exp.Expression]) -> set[str]:
+    """The names (lower case) of the tables and views ``statements`` create, replace, alter or drop: the session's
+    types for them hold only until that statement runs."""
+    names: set[str] = set()
+    for statement in statements:
+        for kind in (exp.Create, exp.Alter, exp.Drop):
+            for node in statement.find_all(kind):
+                target = node.this
+                while isinstance(target, exp.Schema):
+                    target = target.this
+                if isinstance(target, exp.Table):
+                    names.add(target.name.lower())
+    return names
+
+
+def typed_stops(statement: exp.Expression, con: Any, changed: set[str] | frozenset[str] = frozenset()) -> exp.Expression:
+    """WR-344: a VARIANT stop on a column the session's tables give a type other than VARIANT (DuckDB JSON) is
+    taken out, as it can never stop there: CASE WHEN typeof((a.id)) = 'JSON' THEN error(...) ELSE a.id END is
+    a.id. error() is volatile, so with the stop in place DuckDB 2.0 couldn't decorrelate a NOT EXISTS (or EXISTS,
+    IN) on b.id = a.id, and ran it row by row. Only a column read straight from a table is typed; one from a CTE,
+    a subquery, a function or a lambda keeps its stop, as does any statement that can't be typed, and a column of
+    a table in ``changed`` (one the cell itself creates, replaces, alters or drops: see cell_tables)."""
+    stops = [case for case in statement.find_all(exp.Case)
+             if (root := _stop_root(case)) is not None and not _in_lambda(root)]
+    if not stops:
+        return statement
+    for i, case in enumerate(stops):
+        cast(exp.Column, _stop_root(case)).meta[_TYPED_STOP] = i
+    typed: set[int] = set()
+    try:
+        from sqlglot.optimizer.qualify import qualify
+        from sqlglot.optimizer.scope import traverse_scope
+
+        from .spark_decimals import _schema
+        schema = _schema(con)
+        copy = qualify(statement.copy(), schema=schema, dialect="duckdb", validate_qualify_columns=False,
+                       quote_identifiers=False, identify=False)
+        for scope in traverse_scope(copy):
+            for column in scope.columns:
+                mark = column.meta.get(_TYPED_STOP)
+                if mark is None or not column.table:
+                    continue
+                outer: Any = scope
+                while outer is not None and column.table not in outer.sources:
+                    outer = outer.parent
+                source = outer.sources[column.table] if outer is not None else None
+                if (not isinstance(source, exp.Table) or source.name.lower() in changed
+                        or not schema.has_column(source, column.name)):
+                    continue
+                kind = schema.get_column_type(source, column.name)
+                if not kind.is_type(exp.DataType.Type.UNKNOWN, exp.DataType.Type.JSON, exp.DataType.Type.VARIANT,
+                                    exp.DataType.Type.NULL):
+                    typed.add(mark)
+    except Exception as exc:  # noqa: BLE001  # silent-ok: a stop that can't be typed stays, as before; logged
+        import logging
+        logging.getLogger(__name__).info("Databricks VARIANT stops not typed: %s: %s", type(exc).__name__, exc)
+    finally:
+        for case in stops:
+            root = _stop_root(case)
+            if root is not None:
+                root.meta.pop(_TYPED_STOP, None)
+    for i in sorted(typed):
+        default = stops[i].args.get("default")
+        stops[i].replace(default.copy() if default is not None else exp.null())
+    return statement
+
+
 def table_writes(statements: list[exp.Expression], con: Any) -> list[exp.Expression]:
     """``statements`` checked against the identity and generated columns of the tables they write, from the
     session (``con``) and from the cell's own CREATE TABLEs, before anything runs. Databricks refuses a value

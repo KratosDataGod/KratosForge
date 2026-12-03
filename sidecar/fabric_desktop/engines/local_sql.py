@@ -468,6 +468,9 @@ class DuckDBSession(_SqlSession):
             except ValueError as exc:
                 raise Unsupported(str(exc)) from None
             statements = self._read_volumes(statements)
+            from ..databricks_builtins_sql import cell_tables, typed_stops
+            changed = cell_tables(statements)  # WR-344: the session's types for these hold only until the cell runs
+            statements = [typed_stops(s, self._con, changed) for s in statements]
         try:
             # Spark's (and Databricks') decimal result types, from the session's tables as they are now: a
             # table the same cell creates isn't there yet, so a statement reading it keeps DuckDB's types

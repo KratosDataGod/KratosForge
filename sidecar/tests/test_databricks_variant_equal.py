@@ -53,3 +53,27 @@ def test_update_set_assigns_as_before():
     con = databricks_coverage.connect()
     assert databricks_coverage.run("CREATE TABLE kf_u AS SELECT 1 AS a, 2 AS b; "
                                    "UPDATE kf_u SET a = 5 WHERE b = 2; SELECT a FROM kf_u", con) == [[5]]
+
+
+A = "(SELECT array(parse_json('{\"a\":1}'), parse_json('{\"a\":1.0}')) arr)"
+
+
+@pytest.mark.parametrize(("code", "what"), [
+    (f"SELECT filter(arr, x -> x:a = 1) FROM {A}", "="),
+    (f"SELECT filter(arr, x -> x = parse_json('{{\"a\":1}}')) FROM {A}", "="),
+    (f"SELECT exists(arr, x -> x:a <> 1) FROM {A}", "<>"),
+    (f"SELECT transform(arr, x -> x:a IN (1, 2)) FROM {A}", "IN"),
+])
+def test_comparing_a_variant_in_a_lambda_of_the_query_stops_by_name(code, what):
+    """WR-341: x in filter(arr, x -> x:a = 1) holds the array's VARIANTs, which DuckDB compared as JSON text."""
+    with pytest.raises(duckdb.Error, match=re.escape(what) + " can't compare a VARIANT value on this PC"):
+        rows(code)
+
+
+@pytest.mark.parametrize(("code", "want"), [
+    ("SELECT filter(array(1, 2, 3), x -> x = 2)", [[[2]]]),
+    (f"SELECT filter(arr, x -> x:a::int = 1) FROM {A}", [[['{"a":1}', '{"a":1}']]]),  # both, by value
+    ("SELECT from_json('{\"a\":\"1,000.5\"}', 'a DECIMAL(10,1)').a", [["decimal:1000.5"]]),
+])
+def test_a_typed_lambda_or_this_pcs_own_runs_as_before(code, want):
+    assert rows(code) == want

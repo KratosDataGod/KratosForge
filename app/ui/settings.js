@@ -178,7 +178,7 @@ async function switchOrganizationDialog() {
     // Sign-in can wait on a window for a while. Until it answers, a dialog that can't be dismissed covers
     // the page, so nothing is started in the organization being left.
     const wait = showDialog(`Signing in to ${t.name}`,
-      h("p", { class: "text" }, "Finish signing in in the window that opened. This closes when the sign-in is done."),
+      h("p", { class: "text" }, "Finish signing in using the window that opened. If you can't see it, it may be behind KratosForge. This closes when you're signed in or close that window."),
       [], null, { dismiss: false });
     let result;
     try {

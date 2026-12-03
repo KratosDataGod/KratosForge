@@ -16,7 +16,8 @@ const WS_B = { id: "22222222-aaaa-bbbb-cccc-00000000000b", displayName: "Northwi
 const CJ_A = "c0c0c0c0-0000-0000-0000-00000000000a";
 const DF_A = "d0d0d0d0-0000-0000-0000-00000000000a";
 let tenant = CONTOSO;
-let hold = null;  // while set, cp_discover waits for it before answering
+let hold = null;  // while set, cp_discover and organization_switch wait for it before answering
+let refuse = false;  // while set, organization_switch fails, as when the sign-in window is closed
 const mine = () => (tenant === CONTOSO ? WS_A : WS_B);
 const lake = (item) => ({ type: "LakehouseTable", connection_type: "Lakehouse", connection_id: "", workspace_id: WS_A.id, item_id: item,
   root_folder: "Tables", database: "" });
@@ -55,7 +56,7 @@ before(async () => {
       workload_act: () => ({ ok: true }),
       organization_status: () => ({ setting: "", fixed: false, current: null, user: "chris@contoso.com", tenant, home_tenant: CONTOSO,
         home_domain: "contoso.com", guest: tenant !== CONTOSO, recent: [{ tenant_id: NORTHWIND, domain: "northwind.com", name: "Northwind" }] }),
-      organization_switch: async (p) => { if (hold) await hold.promise; tenant = p.tenant || CONTOSO;
+      organization_switch: async (p) => { if (hold) await hold.promise; if (refuse) throw new Error("The sign-in window was closed"); tenant = p.tenant || CONTOSO;
         return { user: "chris@contoso.com", tenant, guest: tenant !== CONTOSO, current: { tenant_id: tenant, domain: "northwind.com", name: "Northwind" } }; },
     },
   });
@@ -199,6 +200,27 @@ test("while Switch organization signs in, a dialog that can't be dismissed cover
   hold = null;
   await wait.waitFor({ state: "detached" });
   assert.strictEqual(await page().evaluate(() => state.tenant), NORTHWIND);
+});
+
+test("a sign-in that ends without signing in closes the wait, and the organization stays", { skip }, async () => {
+  await signInTo(CONTOSO);
+  await page().evaluate(() => go("home"));
+  let release;
+  hold = { promise: new Promise((r) => { release = r; }) };
+  refuse = true;
+  const from = app.calls.length;
+  await page().evaluate(() => { switchOrganizationDialog(); });
+  await page().getByRole("dialog").getByRole("radio").nth(1).check();
+  await page().locator(".org-go").click();
+  while (!calls(from, "organization_switch").length) await page().waitForTimeout(20);
+  const wait = page().getByRole("dialog", { name: "Signing in to Northwind" });
+  await wait.waitFor();
+  release();
+  hold = null;
+  await wait.waitFor({ state: "detached" });
+  refuse = false;
+  assert.strictEqual(await page().locator("#dialog-root").evaluate((r) => r.childElementCount), 0, "nothing covers the page");
+  assert.strictEqual(await page().evaluate(() => state.tenant), CONTOSO);
 });
 
 test("no page errors", { skip }, () => {

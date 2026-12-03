@@ -2730,7 +2730,7 @@ def _inline_named_windows(select: exp.Select) -> None:
                 or (spec := named.get(alias.name.lower())) is None:
             continue
         if window.args.get("partition_by") or (window.args.get("order") and spec.args.get("order")) \
-                or (window.args.get("spec") and spec.args.get("spec")):
+                or ((window.args.get("spec") or window.args.get("order")) and spec.args.get("spec")):
             continue  # SQL refuses both; DuckDB says so as it binds
         window.set("alias", None)
         window.set("partition_by", [k.copy() for k in spec.args.get("partition_by") or []] or None)

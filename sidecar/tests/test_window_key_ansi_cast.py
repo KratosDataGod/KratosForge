@@ -161,3 +161,10 @@ def test_a_window_naming_another_is_left_as_it_is():
 def test_a_named_window_s_frame_is_kept(value, frame, want):
     assert rows(f"SELECT {value} OVER w FROM VALUES ('1'), ('2'), ('3'), ('4') AS t(x) "
                 f"WINDOW w AS (ORDER BY CAST(x AS INT) {frame}) ORDER BY CAST(x AS INT)") == want
+
+
+@pytest.mark.parametrize("own", ["ROWS BETWEEN 2 PRECEDING AND CURRENT ROW", "ORDER BY x"])
+def test_a_framed_named_window_with_more_of_its_own_is_refused(own):
+    with pytest.raises(duckdb.Error):
+        rows(f"SELECT count(*) OVER (w {own}) FROM VALUES ('1'), ('2') AS t(x) "
+             "WINDOW w AS (PARTITION BY CAST(x AS INT) ROWS BETWEEN 1 PRECEDING AND CURRENT ROW)")

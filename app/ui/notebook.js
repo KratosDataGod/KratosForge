@@ -120,13 +120,49 @@ function editorSlot(cell, index) {
 function observeNear(root) {
   nearObserver?.disconnect();
   nearObserver = null;
+  nearRoot = root;
+  waitingNear.clear();
   const slots = nearSlots;
   nearSlots = [];
   if (!slots.length) return;
   if (typeof IntersectionObserver !== "function") { slots.forEach((s) => s.attach()); return; }
-  nearObserver = new IntersectionObserver((entries) => entries.forEach((e) => (e.isIntersecting ? e.target.attach() : e.target.park())),
-    { root, rootMargin: NEAR_MARGIN });
+  nearObserver = new IntersectionObserver((entries) => entries.forEach((e) => {
+    if (e.isIntersecting) attachSoon(e.target);
+    else { waitingNear.delete(e.target); e.target.park(); }
+  }), { root, rootMargin: NEAR_MARGIN });
   slots.forEach((s) => nearObserver.observe(s));
+}
+
+// Slots that came near put their editor in one per frame, the one nearest the screen first (WR-641).
+// Each editor put in makes CodeMirror read the page's layout two or three times, and a fast scroll (a
+// scrollbar drag, Ctrl+End) brought several near in one frame, so frames ran past 50 ms. A person scrolling
+// brings at most about one near per frame, so the editors keep up; after a jump the ones on screen come
+// first and the rest follow, showing their code as plain text until then. editors.get(id) still puts a
+// waiting cell's editor in at once.
+const waitingNear = new Set();
+let nearRoot = null;
+let nearFrame = 0;
+function attachSoon(slot) {
+  waitingNear.add(slot);
+  if (!nearFrame) nearFrame = requestAnimationFrame(attachNearest);
+}
+
+function attachNearest() {
+  nearFrame = 0;
+  if (!waitingNear.size) return;
+  const view = nearRoot?.getBoundingClientRect();
+  let best = null;
+  let bestGap = Infinity;
+  for (const slot of waitingNear) {
+    if (!slot.isConnected) { waitingNear.delete(slot); continue; }  // drawn again since
+    const r = slot.getBoundingClientRect();
+    const gap = view ? Math.max(0, view.top - r.bottom, r.top - view.bottom) : 0;
+    if (gap < bestGap) { best = slot; bestGap = gap; }
+  }
+  if (!best) return;
+  waitingNear.delete(best);
+  best.attach();
+  if (waitingNear.size) nearFrame = requestAnimationFrame(attachNearest);
 }
 
 // A cell drawn again on its own (updateCell) in a long notebook: its slot follows the screen too.

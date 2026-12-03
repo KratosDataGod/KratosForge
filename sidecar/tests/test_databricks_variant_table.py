@@ -124,3 +124,44 @@ def test_an_array_of_variants_column_is_one_of_json():
             == [("JSON[]",)]
     finally:
         session.close()
+
+
+@pytest.mark.parametrize(("code", "want"), [
+    # each element is a VARIANT of its own value: the string '1' is "1", not the number 1, and 'a' isn't JSON text
+    ("SELECT to_json(CAST(array('1', '2') AS ARRAY<VARIANT>))", [['["1","2"]']]),
+    ("SELECT to_json(CAST(array('a', 'b') AS ARRAY<VARIANT>))", [['["a","b"]']]),
+    ("SELECT to_json(try_cast(array('true') AS ARRAY<VARIANT>))", [['["true"]']]),
+    ("SELECT to_json(CAST(array(array('t')) AS ARRAY<ARRAY<VARIANT>>))", [['[["t"]]']]),
+    ("SELECT to_json(CAST(map('k', '[1]') AS MAP<STRING, VARIANT>))", [['{"k":"[1]"}']]),
+    ("SELECT to_json(CAST(array(1, NULL) AS ARRAY<VARIANT>))", [['[1,null]']]),
+    ("SELECT to_json(CAST(array(parse_json('{\"a\": 1}')) AS ARRAY<VARIANT>))", [['[{"a":1}]']]),
+    ("SELECT typeof(CAST(array('1') AS ARRAY<VARIANT>))", [["array<variant>"]]),
+])
+def test_a_cast_to_an_array_or_map_of_variants_holds_each_value(code, want):
+    session = _session()
+    try:
+        assert _run(session, code) == want
+    finally:
+        session.close()
+
+
+@pytest.mark.parametrize("code", [
+    "SELECT CAST(named_struct('x', 'true') AS STRUCT<x: VARIANT>)",
+    "SELECT try_cast(named_struct('x', 'true') AS STRUCT<x: VARIANT>)",
+    "SELECT CAST(array(named_struct('a', 1)) AS ARRAY<STRUCT<a: VARIANT>>)",
+    "SELECT CAST(map('k', named_struct('a', '1')) AS MAP<STRING, STRUCT<a: VARIANT>>)",
+])
+def test_a_cast_to_a_struct_that_holds_a_variant_stops_by_name(code):
+    session = _session()
+    try:
+        assert "can't cast a struct's fields to VARIANT one by one in order" in _run(session, code)
+    finally:
+        session.close()
+
+
+def test_a_struct_made_of_variants_is_read_field_by_field():
+    session = _session()
+    try:
+        assert _run(session, "SELECT to_json(named_struct('x', CAST('true' AS VARIANT)))") == [['{"x":"true"}']]
+    finally:
+        session.close()

@@ -1095,14 +1095,25 @@ def _variants_as_json(statement: exp.Expression) -> None:
     cast's) is DuckDB JSON, as every VARIANT on this PC is: DuckDB's own VARIANT type, which the type name gave,
     has typeof VARIANT, so none of this PC's VARIANT stops saw it (a table's v = v compared, its ORDER BY v
     ordered), and v:a or variant_get couldn't read it. CAST(x AS VARIANT) is to_json(x) as JSON: the string 'a'
-    is the VARIANT string "a", as in Databricks, not a JSON text to read."""
-    for kind in list(statement.find_all(exp.DataType)):
-        if kind.this != exp.DataType.Type.VARIANT:
+    is the VARIANT string "a", as in Databricks, not a JSON text to read. A cast to an array or map of VARIANTs
+    is to_json(x) cast to that type, so each element is a VARIANT of its own value (array('1') is ["1"], not [1]);
+    a cast to a struct that holds one stops by name, as DuckDB would match its fields by name, not by place."""
+    for cast_ in list(statement.find_all(exp.Cast, exp.TryCast)):
+        to = cast_.args.get("to")
+        if not isinstance(to, exp.DataType) or not any(part.this == exp.DataType.Type.VARIANT
+                                                       for part in to.find_all(exp.DataType)):
             continue
-        cast_ = kind.parent
-        if isinstance(cast_, (exp.Cast, exp.TryCast)) and cast_.args.get("to") is kind:
-            cast_.set("this", exp.Anonymous(this="to_json", expressions=[cast_.this]))
-        kind.replace(exp.DataType.build("JSON"))
+        for struct in to.find_all(exp.DataType):
+            if struct.this == exp.DataType.Type.STRUCT and any(
+                    part.this == exp.DataType.Type.VARIANT for part in struct.find_all(exp.DataType)):
+                raise _statement_refusal(
+                    f"CAST to {to.sql('databricks')}", "this PC can't cast a struct's fields to VARIANT one by one "
+                    "in order", "make the struct with each field cast on its own, as "
+                    "named_struct('a', CAST(x AS VARIANT))")
+        cast_.set("this", exp.Anonymous(this="to_json", expressions=[cast_.this]))
+    for kind in list(statement.find_all(exp.DataType)):
+        if kind.this == exp.DataType.Type.VARIANT:
+            kind.replace(exp.DataType.build("JSON"))
 
 
 def rewrite(statement: exp.Expression) -> exp.Expression:

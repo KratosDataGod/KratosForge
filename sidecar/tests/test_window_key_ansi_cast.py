@@ -148,10 +148,11 @@ def test_a_named_window_is_written_out_where_it_is_named(monkeypatch):
     assert "OVER v" in written and "WINDOW w AS" in statement.sql("duckdb")  # the caller's statement is kept
 
 
-def test_a_window_naming_another_is_left_as_it_is():
+def test_a_window_naming_another_is_written_out_too():
     statement = sqlglot.parse_one("SELECT rank() OVER v FROM t WINDOW w AS (ORDER BY CASE WHEN x THEN ERROR('b') END), "
                                   "v AS (w)", read="duckdb")
-    assert "OVER v" in sql._window_keys_without_error(statement).sql("duckdb")
+    written = sql._window_keys_without_error(statement).sql("duckdb")
+    assert "OVER v" not in written and "WINDOW" not in written and "ORDER BY CASE WHEN x THEN NULL END" in written
 
 
 @pytest.mark.parametrize(("value", "frame", "want"), [
@@ -168,3 +169,34 @@ def test_a_framed_named_window_with_more_of_its_own_is_refused(own):
     with pytest.raises(duckdb.Error):
         rows(f"SELECT count(*) OVER (w {own}) FROM VALUES ('1'), ('2') AS t(x) "
              "WINDOW w AS (PARTITION BY CAST(x AS INT) ROWS BETWEEN 1 PRECEDING AND CURRENT ROW)")
+
+
+C = "FROM VALUES ('a', '1', 2), ('a', '2', 1), ('b', '3', 1) AS t(p, x, g)"
+W1 = "w1 AS (PARTITION BY CAST(x AS INT) > 1)"
+
+
+@pytest.mark.parametrize(("code", "want"), [
+    (f"SELECT x, rank() OVER w2 {C} WINDOW {W1}, w2 AS (w1 ORDER BY g) ORDER BY x", [["1", 1], ["2", 1], ["3", 1]]),
+    (f"SELECT x, rank() OVER w2 {C} WINDOW w2 AS (w1 ORDER BY g), {W1} ORDER BY x", [["1", 1], ["2", 1], ["3", 1]]),
+    # DuckDB 1.5 drops w1's partition where a window naming w2 adds a frame (1, 3 is its answer for x = '1')
+    pytest.param(f"SELECT x, sum(g) OVER w3 {C} WINDOW {W1}, w2 AS (w1 ORDER BY g), w3 AS (w2 ROWS BETWEEN 1 "
+                 "PRECEDING AND CURRENT ROW) ORDER BY x", [["1", 2], ["2", 1], ["3", 2]],
+                 marks=pytest.mark.xfail(int(duckdb.__version__.split(".")[0]) < 2, strict=True,
+                                         reason="WR-170: DuckDB 1.5 loses a chained window's partition")),
+    (f"SELECT x, rank() OVER w1, rank() OVER (w2) {C} WINDOW {W1}, w2 AS (w1 ORDER BY g) ORDER BY x",
+     [["1", 1, 1], ["2", 1, 1], ["3", 1, 1]]),
+])
+def test_a_chain_of_named_windows_binds(code, want):
+    assert rows(code) == want
+
+
+def test_a_chain_s_malformed_key_still_stops():
+    with pytest.raises(duckdb.Error, match=r"\[CAST_INVALID_INPUT\] The value 'a'"):
+        rows(f"SELECT rank() OVER w2 {BAD} WINDOW w1 AS (PARTITION BY CAST(x AS INT)), w2 AS (w1 ORDER BY x)")
+
+
+def test_a_chain_sql_refuses_keeps_the_window_it_names():
+    # an ORDER BY over one already ordered: DuckDB's own refusal, not a missing w1
+    with pytest.raises(duckdb.Error) as raised:
+        rows(f"SELECT rank() OVER w2 {T} {N.replace('w AS', 'w1 AS')}, w2 AS (w1 ORDER BY x)")
+    assert "does not exist" not in str(raised.value)

@@ -2715,32 +2715,51 @@ def _stopping_keys(window: exp.Window, named: bool = False) -> list[exp.Expr]:
     return [key for key in keys if any(_is_error(node) for node in key.find_all(exp.Anonymous))]
 
 
+def _write_in(window: exp.Window, base: exp.Window) -> bool:
+    """``base``'s PARTITION BY, ORDER BY and frame written into ``window``, which names it (its own ORDER BY or
+    frame kept); False, with ``window`` left as it is, where SQL refuses the pair and DuckDB says so as it binds."""
+    if window.args.get("partition_by") or (window.args.get("order") and base.args.get("order")) \
+            or ((window.args.get("spec") or window.args.get("order")) and base.args.get("spec")):
+        return False
+    window.set("alias", None)
+    window.set("partition_by", [k.copy() for k in base.args.get("partition_by") or []] or None)
+    if base.args.get("order"):
+        window.set("order", base.args["order"].copy())
+    if base.args.get("spec"):
+        window.set("spec", base.args["spec"].copy())
+    return True
+
+
 def _inline_named_windows(select: exp.Select) -> None:
     """Each window of ``select`` naming one of its WINDOW clause's windows with a key holding an ERROR() (WINDOW w
     AS (ORDER BY CAST(x AS INT))) with that window's PARTITION BY, ORDER BY and frame written in it (a frame of
-    its own kept); the clause's window dropped once nothing names it. A clause window naming another is left as it is."""
-    named = {str(d.this.name).lower(): d for d in select.args.get("windows") or []
-             if isinstance(d.this, exp.Identifier) and not d.args.get("alias") and _stopping_keys(d, named=True)}
+    its own kept); the clause's window dropped once nothing names it. A clause window naming such a window (w2 AS
+    (w1 ORDER BY g)) has it written in first (WR-168)."""
+    definitions = [d for d in select.args.get("windows") or [] if isinstance(d.this, exp.Identifier)]
+    named = {str(d.this.name).lower(): d for d in definitions
+             if not d.args.get("alias") and _stopping_keys(d, named=True)}
     if not named:
         return
+    for _ in definitions:  # a chain w3 AS (w2), w2 AS (w1) resolves in as many rounds as it is long
+        grew = False
+        for definition in definitions:
+            alias = definition.args.get("alias")
+            base = named.get(alias.name.lower()) if isinstance(alias, exp.Identifier) else None
+            if base is not None and base is not definition and _write_in(definition, base):
+                named[str(definition.this.name).lower()] = definition
+                grew = True
+        if not grew:
+            break
     for window in list(select.find_all(exp.Window)):
         alias = window.args.get("alias")
         if window.parent_select is not select or not isinstance(window.this, exp.Expr) \
                 or isinstance(window.this, exp.Identifier) or not isinstance(alias, exp.Identifier) \
-                or (spec := named.get(alias.name.lower())) is None:
+                or (base := named.get(alias.name.lower())) is None:
             continue
-        if window.args.get("partition_by") or (window.args.get("order") and spec.args.get("order")) \
-                or ((window.args.get("spec") or window.args.get("order")) and spec.args.get("spec")):
-            continue  # SQL refuses both; DuckDB says so as it binds
-        window.set("alias", None)
-        window.set("partition_by", [k.copy() for k in spec.args.get("partition_by") or []] or None)
-        if spec.args.get("order"):
-            window.set("order", spec.args["order"].copy())
-        if spec.args.get("spec"):
-            window.set("spec", spec.args["spec"].copy())
+        _write_in(window, base)
+    # named by a window of the select, or by a clause window left as it is
     still = {str(w.args["alias"].name).lower() for w in select.find_all(exp.Window)
-             if w.parent_select is select and isinstance(w.args.get("alias"), exp.Identifier)
-             and not isinstance(w.this, exp.Identifier)}
+             if w.parent_select is select and isinstance(w.args.get("alias"), exp.Identifier)}
     kept = [d for d in select.args.get("windows") or [] if str(d.this.name).lower() not in named
             or str(d.this.name).lower() in still]
     select.set("windows", kept or None)

@@ -737,8 +737,8 @@ def _derive_types(project: Project, e: Entity) -> dict[str, pl.DataType]:
     types = {mapping.get(c, c): t for c, t in _known_types(project.entities[ups[0]].columns).items()
              if named.count(mapping.get(c, c)) == 1}
     for r in e.spec.get("clean", []):
-        if isinstance(r, dict) and set(r) - {"column", "trim", "case"}:
-            types.pop(r.get("column"), None)
+        if isinstance(r, dict) and set(r) - {"column", "trim", "case"} and isinstance(r.get("column"), str):
+            types.pop(r["column"], None)
     for c in set(e.key_columns) | e.mode_columns():
         types.pop(c, None)
     return types

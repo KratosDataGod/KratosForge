@@ -10,6 +10,7 @@ from __future__ import annotations
 import html
 import json
 import random
+import re
 import string
 from urllib.parse import quote
 
@@ -36,7 +37,14 @@ def _parts(value: str) -> set[str]:
     return {value[i:j] for i in range(len(value)) for j in range(i + MIN_CHARS, len(value) + 1)}
 
 
+# A receipt id is a SHA-256 in hex, different each run (it covers the creation time). An escaped value's
+# pure-hex parts ("0e95" of "\u00e95") can turn up in it by chance (main CI 12-03), and a hash holds no
+# value, so the id is left out of the scan.
+_RECEIPT_ID = re.compile(r"(?<![0-9a-f])[0-9a-f]{64}(?![0-9a-f])")
+
+
 def _assert_masked(out: str, *values: str) -> None:
+    out = _RECEIPT_ID.sub("<receipt id>", out)
     for value in values:
         shown = [p for p in _parts(value) if p in out]
         assert not shown, (value, sorted(shown, key=len)[-3:])

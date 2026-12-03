@@ -81,12 +81,6 @@ def test_only_the_key_s_error_turns_to_null(monkeypatch):
     assert "COUNT(" not in statement.sql("duckdb")  # the caller's statement is not changed
 
 
-def test_a_named_window_is_left_as_it_is():
-    statement = sqlglot.parse_one(
-        "SELECT rank() OVER w FROM t WINDOW w AS (ORDER BY CASE WHEN x THEN ERROR('b') END)", read="duckdb")
-    assert sql._window_keys_without_error(statement) is statement
-
-
 def test_a_filter_on_the_partition_key_runs_before_the_window():
     """Spark and DuckDB both push a filter on a window's PARTITION BY columns below it, so a partition the filter
     drops is never sorted (main ran this the same way on DuckDB 1.5)."""
@@ -106,3 +100,55 @@ def test_many_stopping_keys_grow_the_sql_in_line():
     assert time.thread_time() - started < 10
     assert len(written) < 2.5 * before
     assert rows(code) == [[1]]
+
+
+N = "WINDOW w AS (ORDER BY CAST(x AS INT))"
+
+
+@pytest.mark.parametrize(("code", "want"), [
+    (f"SELECT rank() OVER w {T} {N}", [[1], [2], [2]]),
+    (f"SELECT rank() OVER (w) {T} {N}", [[1], [2], [2]]),
+    (f"SELECT first_value(x) IGNORE NULLS OVER w, count(x) FILTER (WHERE x = '2') OVER w {T} {N}",
+     [["1", 0], ["1", 2], ["1", 2]]),
+    (f"SELECT x, sum(CAST(x AS INT)) OVER (w ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) {T} {N}",
+     [["1", 1], ["2", 3], ["2", 4]]),
+    (f"SELECT rank() OVER (w ORDER BY CAST(x AS INT)) {T} WINDOW w AS (PARTITION BY CAST(x AS BIGINT))",
+     [[1], [1], [1]]),
+    (f"SELECT x {T} QUALIFY rank() OVER w = 1 {N}", [["1"]]),
+    (f"SELECT 1 {T} {N} LIMIT 1", [[1]]),  # named by nothing
+    (f"SELECT rank() OVER w, x {T} WINDOW w AS (ORDER BY x)", [[1, "1"], [2, "2"], [2, "2"]]),  # nothing to fix
+])
+def test_a_named_window_s_cast_key_binds(code, want):
+    assert rows(code) == want
+
+
+@pytest.mark.parametrize("code", [
+    f"SELECT rank() OVER w {BAD} {N}",
+    # the malformed row would sort last
+    f"SELECT x, rank() OVER w FROM VALUES ('1'), ('2'), ('9a') AS t(x) {N} ORDER BY x LIMIT 1",
+    # in a partition whose rows QUALIFY drops afterwards
+    ("SELECT p, x FROM VALUES ('a', '1'), ('b', 'x') AS t(p, x) QUALIFY x = '1' AND rank() OVER w = 1 "
+     "WINDOW w AS (PARTITION BY p ORDER BY CAST(x AS INT))"),
+    # inside a subquery and a CTE
+    f"SELECT x FROM (SELECT x, rank() OVER w r {BAD} {N}) WHERE x = '1'",
+    f"WITH c AS (SELECT x, rank() OVER w r {BAD} {N}) SELECT x FROM c WHERE x = '1' LIMIT 1",
+])
+def test_a_named_window_s_malformed_key_still_stops(code):
+    with pytest.raises(duckdb.Error, match=r"\[CAST_INVALID_INPUT\] The value '(a|x|9a)'"):
+        rows(code)
+
+
+def test_a_named_window_is_written_out_where_it_is_named(monkeypatch):
+    monkeypatch.setattr(sql, "duckdb_major", lambda: 2)
+    statement = sqlglot.parse_one("SELECT rank() OVER w, lag(x) OVER v FROM t WINDOW w AS (PARTITION BY p ORDER BY "
+                                  "CASE WHEN x THEN ERROR('b') END), v AS (ORDER BY y)", read="duckdb")
+    written = sql.duckdb_sql(statement)
+    assert "RANK() OVER (PARTITION BY p ORDER BY CASE WHEN x THEN NULL END" in written
+    assert "WINDOW v AS (ORDER BY y" in written and "w AS" not in written  # the other is kept
+    assert "OVER v" in written and "WINDOW w AS" in statement.sql("duckdb")  # the caller's statement is kept
+
+
+def test_a_window_naming_another_is_left_as_it_is():
+    statement = sqlglot.parse_one("SELECT rank() OVER v FROM t WINDOW w AS (ORDER BY CASE WHEN x THEN ERROR('b') END), "
+                                  "v AS (w)", read="duckdb")
+    assert "OVER v" in sql._window_keys_without_error(statement).sql("duckdb")

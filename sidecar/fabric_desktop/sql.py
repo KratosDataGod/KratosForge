@@ -2703,25 +2703,57 @@ def _is_error(node: exp.Expr) -> bool:
     return isinstance(node, exp.Anonymous) and str(node.this).upper() == "ERROR"
 
 
-def _stopping_keys(window: exp.Window) -> list[exp.Expr]:
+def _stopping_keys(window: exp.Window, named: bool = False) -> list[exp.Expr]:
+    """``window``'s PARTITION BY and ORDER BY keys holding an ERROR(); ``named``: of a WINDOW clause's window."""
     function = window.this
     while isinstance(function, (exp.IgnoreNulls, exp.RespectNulls, exp.Filter)):
         function = function.this
-    if not isinstance(function, exp.Func):  # a WINDOW clause's named window
+    if isinstance(function, exp.Func) == named:  # a WINDOW clause's window has a name in place of a function
         return []
     order = window.args.get("order")
     keys = [*(window.args.get("partition_by") or []), *(o.this for o in (order.expressions if order else []))]
     return [key for key in keys if any(_is_error(node) for node in key.find_all(exp.Anonymous))]
 
 
+def _inline_named_windows(select: exp.Select) -> None:
+    """Each window of ``select`` naming one of its WINDOW clause's windows with a key holding an ERROR() (WINDOW w
+    AS (ORDER BY CAST(x AS INT))) with that window's PARTITION BY and ORDER BY written in it, and its own frame
+    kept; the clause's window dropped once nothing names it. A clause window naming another is left as it is."""
+    named = {str(d.this.name).lower(): d for d in select.args.get("windows") or []
+             if isinstance(d.this, exp.Identifier) and not d.args.get("alias") and _stopping_keys(d, named=True)}
+    if not named:
+        return
+    for window in list(select.find_all(exp.Window)):
+        alias = window.args.get("alias")
+        if window.parent_select is not select or not isinstance(window.this, exp.Expr) \
+                or isinstance(window.this, exp.Identifier) or not isinstance(alias, exp.Identifier) \
+                or (spec := named.get(alias.name.lower())) is None:
+            continue
+        if window.args.get("partition_by") or (window.args.get("order") and spec.args.get("order")):
+            continue  # SQL refuses both; DuckDB says so as it binds
+        window.set("alias", None)
+        window.set("partition_by", [k.copy() for k in spec.args.get("partition_by") or []] or None)
+        if spec.args.get("order"):
+            window.set("order", spec.args["order"].copy())
+    still = {str(w.args["alias"].name).lower() for w in select.find_all(exp.Window)
+             if w.parent_select is select and isinstance(w.args.get("alias"), exp.Identifier)
+             and not isinstance(w.this, exp.Identifier)}
+    kept = [d for d in select.args.get("windows") or [] if str(d.this.name).lower() not in named
+            or str(d.this.name).lower() in still]
+    select.set("windows", kept or None)
+
+
 def _window_keys_without_error(statement: exp.Expr) -> exp.Expr:
     """DuckDB 2.0 binds no volatile PARTITION BY or ORDER BY key of a window, and ERROR() is volatile, so an ANSI
     cast in a key (rank() OVER (ORDER BY CAST(x AS INT))) failed to bind there. Each key keeps its value with the
     ERROR()s as NULL, and a count of the keys as written, over the same partitions, still stops on every row a
-    key stops on, as Spark does when it sorts. A window named in a WINDOW clause is left as it is."""
-    if not any(_stopping_keys(window) for window in statement.find_all(exp.Window)):
+    key stops on, as Spark does when it sorts. A window named in a WINDOW clause with such a key is first written
+    out in each window that names it (WR-167)."""
+    if not any(_stopping_keys(window) or _stopping_keys(window, named=True) for window in statement.find_all(exp.Window)):
         return statement
     statement = statement.copy()
+    for select in list(statement.find_all(exp.Select)):
+        _inline_named_windows(select)
     for window in list(statement.find_all(exp.Window)):
         stopping = _stopping_keys(window)
         if not stopping:

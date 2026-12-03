@@ -19,7 +19,6 @@ import json
 import logging
 import os
 import re
-import tempfile
 import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -28,6 +27,7 @@ from typing import Any
 from .discovery import Source
 from .. import jsonfile, win_paths
 from ..redact import describe
+from ..tmdl import _RESERVED as _DEVICE_NAMES
 
 _log = logging.getLogger(__name__)
 
@@ -42,7 +42,7 @@ _MEMORY = re.compile(r"^\s*\d+(\.\d+)?\s*(B|KB|MB|GB|TB|KiB|MiB|GiB|TiB|%)\s*$",
 
 @dataclass
 class Settings:
-    memory_limit: str = ""        # DuckDB's memory_limit ("4GB", "60%"); empty: DuckDB's default (80% of RAM)
+    memory_limit: str = ""        # DuckDB's memory_limit ("4GB", "60%"); empty: set from free memory (free_memory.local_duckdb_mb)
     threads: int = 0              # 0: one per core
     timeout_seconds: int = 0      # 0: no time limit; a query that runs longer is cancelled
     max_temp_size: str = ""       # how much DuckDB may spill to tmp/; empty: DuckDB's default
@@ -91,7 +91,7 @@ class Project:
         if known_folders.in_onedrive(self.root):
             # named by the folder, not the id project.json gives, so an edited id can't point anywhere else
             key = hashlib.sha256(os.path.normcase(os.path.abspath(self.root)).encode("utf-8")).hexdigest()[:16]
-            return Path(tempfile.gettempdir()) / "kratosforge-local" / key / "tmp"
+            return known_folders.spill_folder(key, "tmp")
         return self.root / "tmp"
 
     def source(self, path: str) -> Source | None:
@@ -224,7 +224,7 @@ class ProjectStore:
             # and the file is left as it is for the person to fix (nothing here writes it back).
             what = f"{exc.args[0]!r} is missing" if isinstance(exc, KeyError) and exc.args else (
                 "it is nested too deeply" if isinstance(exc, RecursionError) else str(exc))
-            raise ValueError(f"{path} isn't a local data project file that can be read: {what}") from None
+            raise jsonfile.damaged(f"{path} isn't a local data project file that can be read: {what}") from None
 
     def save(self, project: Project) -> None:
         data = asdict(project)
@@ -242,9 +242,16 @@ class ProjectStore:
         if any(p.name.lower() == name.lower() for p in self.list()):
             raise ValueError(f"There is already a local data project called {name!r}.")
         base = _SLUG_BAD.sub("-", name.lower()).strip("-") or "project"
+        if base.upper() in _DEVICE_NAMES:  # a folder called nul or com1 is the device on Windows, not a folder
+            base = f"{base}-project"
         pid, n = base, 2
         while pid in index:
             pid, n = f"{base}-{n}", n + 1
+        device = next((part for part in Path(folder).parts
+                       if part.split(".")[0].upper().rstrip(" ") in _DEVICE_NAMES), None) if folder else None
+        if device is not None:  # checked before any path call, which would turn it into the device itself
+            raise ValueError(f"{folder} can't hold a project, because Windows reads {device!r} as a device, "
+                             "not a folder. Pick another folder.")
         target = Path(folder).expanduser() if folder else self.root / pid
         from .. import known_folders
         if (refusal := known_folders.onedrive_refusal(target, "a local data project")):

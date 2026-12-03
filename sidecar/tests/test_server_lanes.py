@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from fabric_desktop import server
+from tests.module_time import own_module, own_time
 
 
 class Engine:
@@ -42,6 +43,7 @@ def _serve(requests: list[dict], engine: Engine) -> list[dict]:
     stdout = io.StringIO()
     started = time.monotonic()
     server.serve(engine, stdin=stdin, stdout=stdout)
+    # wall clock: waits on the server's lane threads
     assert time.monotonic() - started < 10
     return [json.loads(line) for line in stdout.getvalue().splitlines()]
 
@@ -158,8 +160,8 @@ def test_a_save_refused_for_a_moment_is_tried_again(tmp_path, monkeypatch):
             raise PermissionError(13, "Access is denied")
         real(src, dst)
 
-    monkeypatch.setattr(notebook.os, "replace", flaky)
-    monkeypatch.setattr(notebook.time, "sleep", lambda _s: None)
+    monkeypatch.setattr(own_module(monkeypatch, "fabric_desktop.jsonfile", "os"), "replace", flaky)
+    monkeypatch.setattr(own_time(monkeypatch, "fabric_desktop.jsonfile"), "sleep", lambda _s: None)  # waits out the refused replace
     store.save("nb", [{"type": "code", "source": "1"}], None)
     assert len(calls) == 3 and store.load("nb")["cells"][0]["source"] == "1"
     assert not list(tmp_path.rglob("*.tmp"))
@@ -174,11 +176,40 @@ def test_a_save_that_stays_refused_reports_it_and_leaves_no_temp_file(tmp_path, 
     def refused(src, dst):
         raise PermissionError(13, "Access is denied")
 
-    monkeypatch.setattr(notebook.os, "replace", refused)
-    monkeypatch.setattr(notebook.time, "sleep", lambda _s: None)
+    monkeypatch.setattr(own_module(monkeypatch, "fabric_desktop.jsonfile", "os"), "replace", refused)
+    monkeypatch.setattr(own_time(monkeypatch, "fabric_desktop.jsonfile"), "sleep", lambda _s: None)  # waits out the refused replace
     with pytest.raises(PermissionError):
         store.save("nb", [{"type": "code", "source": "1"}], None)
     assert not list(tmp_path.rglob("*.tmp"))
+
+
+def test_a_reply_with_nan_has_null_in_its_place_and_keeps_everything_else():
+    class Obj:
+        def __str__(self):
+            return "obj"
+
+    reply = {"id": 1, "result": {"b": [1.5, float("nan"), (float("inf"), "x")], "a": {"o": Obj(), "n": None, 2: True}}}
+    assert server._reply_text(reply) == ('{"id": 1, "result": {"b": [1.5, null, [null, "x"]], '
+                                         '"a": {"o": "obj", "n": null, "2": true}}}')
+    assert server._reply_text({"id": 2, "result": [1, "a"]}) == '{"id": 2, "result": [1, "a"]}'
+
+
+def test_a_deeply_nested_result_with_nan_is_still_sent():
+    """The user's own result, nested thousands deep, goes out: NaN in it becomes null (that used to raise
+    RecursionError, so the shell got "Could not send the result"), and nesting past what JSON can write
+    is cut off with a note in its place."""
+    value: object = [float("nan"), "leaf"]
+    for _ in range(1000):  # 2000 levels: past Python's recursion limit, and under the ~3000 that json and the parser reach on Windows.
+        value = {"a": [value]}
+    text = server._reply_text({"id": 1, "result": value})
+    assert text.endswith('[null, "leaf"]' + "]}" * 1000 + "}") and json.loads(text)["id"] == 1
+    value = "leaf"
+    for _ in range(30000):
+        value = [value]
+    got = json.loads(server._reply_text({"id": 2, "result": value}))
+    for _ in range(server.MAX_REPLY_DEPTH):
+        got = got["result"] if isinstance(got, dict) else got[0]
+    assert got == server.TOO_DEEP
 
 
 class _Lines:
@@ -259,6 +290,7 @@ def test_stop_reaches_a_cell_while_an_expression_it_evaluates_hangs(kind):
         pipe.send(4, "interrupt_cell")
         assert "result" in pipe.reply(3, 2), pipe.replies[3]
         assert pipe.reply(4, 2)["result"]["interrupted"] is True
+        # wall clock: waits on the server process
         assert time.monotonic() - sent < 2
         deadline = time.monotonic() + 15
         while (snap := kernel.poll(-1, 0.3))["status"] == "running":
@@ -271,3 +303,16 @@ def test_stop_reaches_a_cell_while_an_expression_it_evaluates_hangs(kind):
         if kind == "process":
             kernel.close()
     assert not engine.is_alive()
+
+
+def test_a_reply_that_contains_itself_is_refused_rather_than_walked_forever():
+    reply = {"id": 1, "result": {}}
+    reply["result"]["self"] = reply
+    with pytest.raises(ValueError, match="Circular"):
+        server._reply_text(reply)
+
+
+def test_a_reply_that_holds_the_same_value_twice_side_by_side_is_sent_whole():
+    shared = {"k": [1]}
+    text = server._reply_text({"id": 1, "result": {"a": shared, "b": shared, "c": [shared, shared], "n": float("nan")}})
+    assert json.loads(text)["result"] == {"a": shared, "b": shared, "c": [shared, shared], "n": None}

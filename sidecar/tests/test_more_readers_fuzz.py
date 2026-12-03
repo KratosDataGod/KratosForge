@@ -192,10 +192,10 @@ def test_a_long_name_is_refused_as_too_long_however_the_pc_reports_it(tmp_path, 
     data.mkdir()
     long_name = "app/" + "n" * 256
     zp = _backup_zip(tmp_path / "b.zip", [("app/a.txt", b"new"), (long_name, b"x")])
-    monkeypatch.setattr(Path, "exists", lambda self, **_: False)
-    with pytest.raises(backup.BackupError, match="its path is too long for this PC"):
-        backup.restore(zp, data, apply=False)
-    monkeypatch.undo()
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(Path, "exists", lambda self, **_: False)
+        with pytest.raises(backup.BackupError, match="its path is too long for this PC"):
+            backup.restore(zp, data, apply=False)
     dest = data / ("n" * 250)
     restoring = str(dest) + ".restoring"
     refused = backup._unwritable("app/" + "n" * 250, dest, OSError(errno.EINVAL, "Invalid argument", restoring))

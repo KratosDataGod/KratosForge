@@ -60,6 +60,7 @@ async function pbiLoadItems(workspaces, redraw) {
   const wp = workspacesPage;
   const todo = workspaces.filter((w) => !wp.items[w.id]);
   const load = ++pbiPage.load;  // a later load (Refresh) retires this one's readers
+  const who = wp.who;  // and so does another account (app.js workspacesForAccount)
   pbiPage.reading = todo.length;
   let next = 0;
   const reader = async () => {
@@ -67,7 +68,7 @@ async function pbiLoadItems(workspaces, redraw) {
       const w = todo[next++];
       let items = null;
       try { items = (await rpc("list_items", { workspace_id: w.id })) || []; } catch { /* counted below */ }
-      if (load !== pbiPage.load) return;
+      if (load !== pbiPage.load || wp.who !== who) return;
       if (items) { wp.items[w.id] = items; pbiPage.failed.delete(w.id); } else pbiPage.failed.add(w.id);
       pbiPage.reading--;
       redraw();

@@ -65,14 +65,15 @@ function previewLayout(main, onChange) {
 
 async function loadPreview(t) {
   const key = previewKey(t);
-  if (itemPreview.cache.has(key)) return itemPreview.cache.get(key);
+  const cache = itemPreview.cache;  // a new account gets a new cache (app.js workspacesForAccount); a late answer stays in the old one
+  if (cache.has(key)) return cache.get(key);
   let call = null;
   if (t.kind === "table") call = rpc("preview_table", { lakehouse_ref: t.ref, table: `${t.schema}.${t.table}` });
   else if (t.kind === "file") call = rpc("preview_file", { lakehouse_ref: t.ref, path: t.path, size: t.size || 0 });
   else if (t.item.type === "Notebook") call = rpc("preview_notebook", { workspace_id: t.item.workspace_id, item_id: t.item.item_id });
   if (!call) return null;
   const result = await call.then((data) => ({ data }), (err) => ({ error: friendlyError(err).text }));
-  if (result.data) itemPreview.cache.set(key, result);
+  if (result.data) cache.set(key, result);
   return result;
 }
 

@@ -208,6 +208,8 @@ test("an Academy exercise and a finished drill read as what was done, and the dr
   assert.match(text[0], /Academy dp-700\/E37 · exercise version \d/);
   assert.match(text[1], /Finished DP-700 drill: 1\.1\.1/);
   assert.match(text[1], /1\.5 of 2 answered questions right\. Counts as Knowledge in Readiness for DP-700 objective 1\.1\.1\./);
+  assert.match(text[1], /Academy DP-700 · study guide /);
+  assert.doesNotMatch(text[1], /x1/, "never the session id");
   for (const t of text) assert.doesNotMatch(t, /notebook|Clean run|sandboxed/);
 });
 

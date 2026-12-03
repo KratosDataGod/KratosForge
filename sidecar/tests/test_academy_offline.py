@@ -60,3 +60,15 @@ def test_no_saved_sign_in_is_the_signed_out_profile(offline, monkeypatch):
     svc, built = offline
     monkeypatch.setattr(service.Service, "_saved_account", lambda self: {})
     assert svc._profile_path() == progress.path_for(svc.root, None) and not built
+
+
+def test_once_signed_in_the_profile_still_follows_the_account_the_app_shows(offline):
+    # The saved sign-in and the built client could name different accounts if the cache held two; the profile
+    # follows the saved one, as the account button does, so rows never split between two profiles.
+    svc, built = offline
+
+    class Built:
+        def signed_in_user(self):
+            return "someone-else@contoso.example"
+    svc._auth = Built()
+    assert svc._profile_path() == progress.path_for(svc.root, USER)

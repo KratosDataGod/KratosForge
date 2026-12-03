@@ -164,14 +164,14 @@ function profileAcademyRow(r) {
   const d = r.detail || {};
   const code = String(d.certification || "").toUpperCase();
   const objs = d.objectives || [];
-  const counts = `${code} objective${objs.length === 1 ? "" : "s"} ${objs.join(", ")}`;
+  const counts = `${code} objective${objs.length === 1 ? "" : "s"} ${andList(objs)}`;
   if (r.type === "academy.assessment") {
     const per = Object.values(d.per_objective || {});
     const answered = per.reduce((n, o) => n + (o.answered || 0), 0);
     const right = per.reduce((n, o) => n + (o.correct || 0), 0);
     return [`Finished ${r.artifact.title || "an Academy exam"}`,
       `${Math.round(right * 100) / 100} of ${answered} answered question${answered === 1 ? "" : "s"} right. Counts as Knowledge in Readiness for ${counts}.`,
-      `Academy ${r.ref.id} · study guide ${d.certification_version || r.ref.revision}`];
+      `Academy ${code} · study guide ${d.certification_version || r.ref.revision}`];
   }
   return [`Passed Academy exercise ${r.artifact.name}${r.artifact.title ? ` · ${r.artifact.title}` : ""}`,
     `Every check passed on this PC. Evidence for ${counts}.`,

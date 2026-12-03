@@ -910,7 +910,15 @@ _SET_FUNCTIONS: dict[type[exp.Expression], tuple[str, tuple[str, ...], str | Non
     exp.ArrayExcept: ("array_except", ("this", "expression"), None),
     exp.ArrayIntersect: ("array_intersect", ("expressions",), None),
     exp.ArrayUniqueAgg: ("collect_set", (), "this"),
+    # WR-343: and those that order them
+    exp.ArgMax: ("max_by", (), "expression"),
+    exp.ArgMin: ("min_by", (), "expression"),
+    exp.SortArray: ("sort_array", ("this",), None),
+    exp.ArraySort: ("array_sort", ("this",), None),
+    exp.ArrayMax: ("array_max", ("this",), None),
+    exp.ArrayMin: ("array_min", ("this",), None),
 }
+_SET_ORDERS = {"max_by", "min_by", "sort_array", "array_sort", "array_max", "array_min", "OVER (ORDER BY)"}
 _SET_ANONYMOUS = {"array_union", "arrays_overlap"}
 _SET_GROUPS = {"collect_set", "array_distinct", "array_union", "array_except", "array_intersect", "arrays_overlap"}
 
@@ -919,7 +927,20 @@ def mark_variant_sets(statement: exp.Expression) -> exp.Expression:
     """Before Spark's own rewrites, which write these functions over again (some through their SQL text, so a
     mark in the tree wouldn't last): each argument holding a set's elements is put in __kf_vset_<kind>_<name>(...),
     which ``_refuse_variant_sets`` turns into its stop once the rewrites are done."""
-    for node in list(statement.find_all(*_SET_FUNCTIONS, exp.Anonymous)):
+    for node in list(statement.find_all(*_SET_FUNCTIONS, exp.Anonymous, exp.Window)):
+        if isinstance(node, exp.Window):  # a window's PARTITION BY groups by its keys, and its ORDER BY orders by them
+            order = node.args.get("order")
+            window_keys = [("over_partition_by", key) for key in node.args.get("partition_by") or []]
+            window_keys += [("over_order_by", ordered.this) for ordered in (order.expressions if order else [])
+                     if isinstance(ordered, exp.Ordered)]
+            for what, key in window_keys:
+                if _maybe_variant(key):
+                    wrapper = exp.Anonymous(this=f"{_VARIANT_SET}element_{what}", expressions=[])
+                    key.replace(wrapper)
+                    wrapper.set("expressions", [key])
+            continue
+        if isinstance(node, exp.ArraySort) and node.args.get("expression") is not None:
+            continue  # the person's own comparator orders it, and a VARIANT compared there stops (WR-341)
         if isinstance(node, exp.Anonymous):
             if node.name.lower() not in _SET_ANONYMOUS:
                 continue
@@ -947,8 +968,25 @@ def _refuse_variant_sets(statement: exp.Expression) -> None:
         if not label.startswith(_VARIANT_SET) or len(call.expressions) != 1:
             continue
         kind, _, name = label[len(_VARIANT_SET):].partition("_")
+        name = {"over_partition_by": "OVER (PARTITION BY)", "over_order_by": "OVER (ORDER BY)"}.get(name, name)
         part = call.expressions[0]
-        template = _VARIANT_GROUP if name in _SET_GROUPS else _VARIANT_COMPARE
+        template = (_VARIANT_ORDER if name in _SET_ORDERS else
+                    _VARIANT_GROUP if name in _SET_GROUPS or name.startswith("OVER") else _VARIANT_COMPARE)
+        if name.startswith("OVER"):
+            # DuckDB 2 refuses a window key with a side effect (the stop) even on a typed value, so the key stays as
+            # it is and its query's rows are checked: WHERE (HAVING for an aggregate's key) sees each row the
+            # window then orders or partitions
+            call.replace(part)
+            select = part.find_ancestor(exp.Select)
+            if select is None:
+                continue
+            check = exp.Case(ifs=[exp.If(this=_is_variant_test(part), true=exp.Anonymous(
+                this="error", expressions=[exp.Literal.string(template.format(what=name))]))], default=exp.true())
+            if part.find(exp.AggFunc):
+                select.having(check, copy=False)
+            else:
+                select.where(check, copy=False)
+            continue
         if kind == "element":
             call.replace(_no_variant(part, name, template) if _maybe_variant(part) else part)
             continue

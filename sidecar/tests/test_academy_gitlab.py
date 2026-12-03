@@ -467,6 +467,7 @@ def test_a_command_that_runs_out_of_time_takes_what_it_started_with_it(tmp_path)
     began = time.monotonic()
     out = gitlab.sandbox.contained([sys.executable, "-c", parent], tmp_path, _plain_env(), timeout=1.5,
                                    memory_limit=gitlab.MEMORY_LIMIT, cpu_limit=30, processes=4)
+    # wall clock: the sandbox runs a child process
     assert out["timed_out"] and time.monotonic() - began < 20
     time.sleep(4)
     assert not (tmp_path / "late").exists()

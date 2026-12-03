@@ -7,6 +7,7 @@ const assert = require("node:assert");
 const { playwright, openApp, axeSource, axeFindings } = require("./harness.cjs");
 
 const skip = !playwright && "Playwright is not installed";
+const noAxe = skip || (!axeSource && "axe-core is not installed");  // the cases that run axe
 let app;
 const page = () => app.page;
 const RUNS = /^(start_cell|poll_cell|debug_cell|engine_start_cell|engine_poll_cell|run_notebook_fabric_step|notebook_vorder_cell|sql_start|restart_kernel)$/;
@@ -120,7 +121,7 @@ test("arrows and Page keys move, the count is announced politely, and Esc goes b
   await page().getByRole("button", { name: "‹ Previous" }).click();
   assert.strictEqual(await page().locator(".nbp-count").innerText(), "1 / 3");
   assert.strictEqual(await page().locator(".nbp-dots").getAttribute("aria-hidden"), "true");
-  assert.match(await page().locator(".nbp-bottom").innerText(), /← → to move · Esc to leave/);
+  assert.match(await page().locator(".nbp-bottom").innerText(), /← → to move · S for slides · Esc to leave/);
 
   // Tab stays inside while presenting.
   for (let i = 0; i < 12; i++) {
@@ -132,7 +133,7 @@ test("arrows and Page keys move, the count is announced politely, and Esc goes b
   assert.strictEqual(await page().evaluate(() => document.activeElement?.dataset?.cell), String(from));
 });
 
-test("S shows the numbered slides with the current one marked; a marked cell says it starts a slide", { skip }, async () => {
+test("S shows the numbered slides with the current one marked; a marked cell says it starts a slide", { skip: noAxe }, async () => {
   const nb = structuredClone(NB);
   nb.cells[2].meta = { slide_start: true };
   await load(nb);

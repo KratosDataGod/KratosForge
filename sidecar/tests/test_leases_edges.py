@@ -15,6 +15,7 @@ import requests
 
 from fabric_desktop import leases
 from fabric_desktop.leases import Leases, LocalBackend, OneLakeBackend, Stored
+from tests.module_time import own_module, own_time
 
 
 # --------------------------------------------------------------------------- a folder on this PC
@@ -22,7 +23,7 @@ from fabric_desktop.leases import Leases, LocalBackend, OneLakeBackend, Stored
 def test_a_folder_without_hard_links_creates_the_lease_in_place_and_once(tmp_path, monkeypatch):
     def no_links(src, dst):
         raise OSError(1, "Operation not permitted")
-    monkeypatch.setattr(leases.os, "link", no_links)
+    monkeypatch.setattr(own_module(monkeypatch, leases, "os"), "link", no_links)
     backend = LocalBackend(tmp_path)
     etag = backend.create("ws/t", b"first")
     assert etag == LocalBackend._etag(b"first") and backend.read("ws/t").data == b"first"
@@ -41,7 +42,7 @@ def test_a_read_windows_refuses_for_a_moment_is_tried_again(tmp_path, monkeypatc
             raise PermissionError(13, "being replaced")
         return real(self)
     monkeypatch.setattr(leases.Path, "read_bytes", read_bytes)
-    monkeypatch.setattr(leases.time, "sleep", lambda s: None)
+    monkeypatch.setattr(own_time(monkeypatch, leases), "sleep", lambda s: None)
     assert backend.read("t").data == b"x"
 
 
@@ -52,7 +53,7 @@ def test_a_read_windows_keeps_refusing_is_an_error(tmp_path, monkeypatch):
     def read_bytes(self):
         raise PermissionError(13, "being replaced")
     monkeypatch.setattr(leases.Path, "read_bytes", read_bytes)
-    monkeypatch.setattr(leases.time, "sleep", lambda s: None)
+    monkeypatch.setattr(own_time(monkeypatch, leases), "sleep", lambda s: None)
     with pytest.raises(PermissionError):
         backend.read("t")
 
@@ -178,7 +179,7 @@ def test_a_lease_that_isnt_there_reads_as_none_and_a_refused_read_is_an_error():
 
 
 def test_a_read_without_dates_counts_from_this_pcs_clock(monkeypatch):
-    monkeypatch.setattr(leases.time, "time", lambda: 1234.0)
+    monkeypatch.setattr(own_time(monkeypatch, leases), "time", lambda: 1234.0)
     b, _, _ = backend(Resp(200, {"ETag": "e"}, b"{}"),
                       Resp(200, {"ETag": "e", "Last-Modified": "Fri, 06 Nov 2026 10:00:00 GMT", "Date": "soon"}, b"{}"))
     assert b.read("t") == Stored(b"{}", "e", 1234.0)

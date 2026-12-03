@@ -531,6 +531,7 @@ def test_a_pattern_that_backtracks_in_python_still_matches_at_once(pattern):
     import time
     start = time.monotonic()
     f = gc.naming_check(entity("gold." + "a" * 40 + "!"), on("naming.table_name", pattern=pattern))
+    # wall clock: DuckDB runs the pattern on its own threads
     assert time.monotonic() - start < 2
     assert len(f) == 1 and "doesn't match" in f[0]["description"] and "outcome" not in f[0]
     assert gc.naming_check(entity("gold." + "a" * 40), on("naming.table_name", pattern=pattern)) == []

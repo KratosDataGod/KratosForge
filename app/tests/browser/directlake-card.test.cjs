@@ -1,6 +1,7 @@
 // Direct Lake fallback risk on the Semantic model tab (docs/direct-lake-check.md), in each state of the approved
 // mockup (docs: direct-lake-fallback-predictor): F32 with a mix of risks, F64 picked after the check, a model set to
-// Direct Lake only, no OneLake sign-in, and a narrow window. It starts on the workspace's capacity, checks only when
+// Direct Lake only, no OneLake sign-in, and a narrow window; and two the mockup doesn't draw: one table whose Delta
+// log can't be read, and a check that fails outright. It starts on the workspace's capacity, checks only when
 // asked, judges another capacity without reading again, and writes nothing. The check's replies are the engine's
 // own output for the mockup's numbers (directlake-risk.json, kept equal by test_model_directlake_predict.py).
 const { test, after } = require("node:test");
@@ -25,7 +26,7 @@ async function open(reply, calls, width = 1280) {
     meta_model_plan: () => PLAN,
     meta_model_ossie_models: () => ({ env: "test", models: [{ id: "m1", name: "Sales" }, { id: "m2", name: "Finance KPIs" }] }),
     meta_model_directlake_setup: (p) => { calls.push(["setup", p]); return { env: "test", sku: "F32", capacity_sku: "F32", skus: ["F2", "F32", "F64", "P1"] }; },
-    meta_model_directlake_check: (p) => { calls.push(["check", p]); return reply; },
+    meta_model_directlake_check: (p) => { calls.push(["check", p]); return typeof reply === "function" ? reply(p) : reply; },
     meta_build_model: (p) => { calls.push(["build", p]); return null; },
   } });
   apps.push(app);
@@ -175,6 +176,7 @@ test("Not checked: without a OneLake sign-in the tables say Not read, with the n
   const r = await rows(card);
   assert.deepStrictEqual(r[0], ["fact_sales", "Not checked", "Not read", "Not read", "Not read"]);
   assert.ok(r.every((x) => x[1] === "Not checked"), "a table that wasn't read is never called within limits");
+  assert.match(await card.locator(".dl-verdict").innerText(), /Smallest capacity within limits: not known until every table is read\./);
   assert.strictEqual(await card.locator(".dl-toggle[aria-expanded='true']").count(), 0, "nothing starts open");
   assert.doesNotMatch(await card.innerText(), /Select a table to see each check/);
   await card.locator(".dl-toggle:has-text('dim_date')").click();
@@ -216,6 +218,88 @@ test("The other checks keep their own list, with fixes that open where the chang
   assert.match(others[0], /^Would fail.*Key not unique.*Open the table/s);
   assert.match(others[1], /Column missing.*Update model/s);
   await card.locator(".dl-others button:has-text('Update model')").click();
+  assert.deepStrictEqual(errors, []);
+});
+
+test("Every table read and no capacity fits: the capacity line says none", { skip }, async () => {
+  const reply = structuredClone(STATES.f32);
+  Object.assign(reply.prediction.skus, { smallest_today: "", smallest_horizon: "" });  // as the engine says it (test_model_directlake_unreadable.py)
+  const { card, errors } = await open(reply, []);
+  await check(card);
+  assert.match(await card.locator(".dl-verdict").innerText(), /Smallest capacity within limits: none today, none in 90 days at the current rate\./);
+  assert.deepStrictEqual(errors, []);
+});
+
+test("One table's Delta log can't be read: that table is Not checked with the next step, the others keep their verdicts", { skip }, async () => {
+  const calls = [];
+  const { page, card, errors } = await open(STATES.partial, calls);
+  await check(card);
+  assert.strictEqual(await card.locator(".dl-banner").count(), 0, "it isn't a sign-in problem");
+  assert.strictEqual(await card.locator(".dl-verdict > div").innerText(),
+    "Not checked 1 table wasn't read, so the model can't be judged against F32's limits.");
+  assert.match(await card.locator(".dl-verdict").innerText(), /Smallest capacity within limits: not known until every table is read\./);
+  assert.doesNotMatch(await card.locator(".dl-verdict").innerText(), /none today/, "an unread table isn't a capacity that doesn't fit");
+  const tiles = (await card.locator(".dl-tile").allInnerTexts()).map((x) => x.replace(/\s+/g, " ").trim());
+  assert.deepStrictEqual(tiles.slice(0, 3), ["Will fall back 0 tables", "Might fall back 0 tables, near a limit", "Within limits 3 tables"]);
+  assert.deepStrictEqual(await rows(card), [
+    ["fact_sales", "Not checked", "Not read", "Not read", "Not read"],
+    ["dim_customer", "Within limits", "8 million of 300 million", "12 of 1,000", "14 of 1,000"],
+    ["dim_product", "Within limits", "48,000 of 300 million", "3 of 1,000", "3 of 1,000"],
+    ["dim_date", "Within limits", "7,305 of 300 million", "1 of 1,000", "1 of 1,000"]]);
+  assert.strictEqual(await card.locator(".dl-toggle[aria-expanded='true']").count(), 0, "nothing starts open");
+  await card.locator(".dl-toggle:has-text('fact_sales')").click();
+  assert.strictEqual((await card.locator("#dl-detail-0").innerText()).replace(/\s+/g, " ").trim(),
+    "Not read Its Delta log or Parquet footers couldn't be read. Check again, and if it still fails, Table health shows why.");
+  await card.locator(".dl-unseen summary").click();
+  assert.match(await card.locator(".dl-unseen").innerText(), /1 table that couldn't be read: fact_sales\./);
+  await card.locator("select[aria-label='Capacity limits']").selectOption("F64");
+  assert.match(await card.locator(".dl-verdict").innerText(), /^Not checked 1 table wasn't read, so the model can't be judged against F64's limits\./,
+    "another capacity can't judge it either");
+  await shot(page, "6-one-table-unread");
+  assert.deepStrictEqual(errors, []);
+});
+
+test("The check fails outright: a plain error on the card with Retry, the picks kept, and no verdict from before", { skip }, async () => {
+  const calls = [];
+  let fail = false;
+  const { page, card, errors } = await open(() => {
+    if (fail) throw new Error("TimeoutError: Fabric didn't answer in time.");
+    return STATES.f32;
+  }, calls);
+  await check(card);  // an earlier check that worked
+  await card.locator("select[aria-label='Capacity limits']").selectOption("F64");
+  await card.locator("label:has-text('relationship keys') input").check();
+  fail = true;
+  await card.locator("button:has-text('Check now')").click();
+  const panel = card.locator(".dl-result .error-panel");
+  await panel.waitFor();
+  assert.strictEqual(await panel.getAttribute("role"), "alert");
+  assert.strictEqual(await panel.locator(".error-panel-label").innerText(), "Couldn't check the model");
+  assert.strictEqual(await panel.locator(".error-panel-text").innerText(), "Fabric didn't answer in time.");
+  assert.strictEqual(await panel.locator(".error-panel-hint").innerText(), "Try again. If it keeps failing, copy the details into Report a problem.");
+  assert.doesNotMatch(await panel.locator(".error-panel-text").innerText(), /TimeoutError/, "no exception name");
+  assert.strictEqual(await card.locator(".dl-verdict, .dl-tile, .dl-risk").count(), 0, "no verdict from the earlier check");
+  assert.ok(await card.locator("button:has-text('Check now')").isEnabled(), "Check now works again");
+  assert.strictEqual(await card.locator("select[aria-label='Model to check']").inputValue(), "Sales");
+  assert.strictEqual(await card.locator("select[aria-label='Capacity limits']").inputValue(), "F64");
+  assert.ok(await card.locator("label:has-text('relationship keys') input").isChecked());
+  const setting = card.locator("select[aria-label='Fallback setting']");
+  assert.deepStrictEqual(await setting.locator("option").allTextContents(), ["Read from the model when you check"],
+    "the setting from the earlier check isn't shown");
+  assert.ok(await setting.isDisabled());
+  await card.locator("select[aria-label='Capacity limits']").selectOption("F32");
+  assert.strictEqual(await card.locator(".dl-verdict").count(), 0, "picking another capacity doesn't bring the old verdict back");
+  assert.ok(await panel.isVisible(), "the error stays until the next check");
+  await shot(page, "7-check-failed");
+
+  fail = false;
+  await panel.getByRole("button", { name: "Retry" }).click();
+  await card.locator(".dl-risk").waitFor();
+  assert.strictEqual(await card.locator(".error-panel").count(), 0);
+  const checks = calls.filter(([n]) => n === "check").map(([, p]) => p);
+  assert.strictEqual(checks.length, 3);
+  assert.deepStrictEqual(checks[1], { env: "test", name: "Sales", sku: "F64", keys: true }, "the failed check had the picks");
+  assert.deepStrictEqual(checks[2], { env: "test", name: "Sales", sku: "F32", keys: true }, "Retry checks the picks as they are now");
   assert.deepStrictEqual(errors, []);
 });
 

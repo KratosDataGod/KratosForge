@@ -11,6 +11,7 @@ import sys
 import pytest
 
 from fabric_desktop.localdata import discovery as D
+from tests.module_time import own_module
 
 links = pytest.mark.skipif(sys.platform == "win32", reason="symbolic links need extra rights on Windows")
 
@@ -163,7 +164,7 @@ def test_a_file_that_cant_be_read_says_why_in_words(tmp_path, monkeypatch):
         def __exit__(self, *a):
             self._it.close()
 
-    monkeypatch.setattr(D.os, "scandir", Listing)
+    monkeypatch.setattr(own_module(monkeypatch, D, "os"), "scandir", Listing)
     found, issues = tables(tmp_path)
     assert found == {}
     assert [(i.path, i.problem) for i in issues] == [(str(tmp_path / "orders.csv"), "Can't read the file: Permission denied")]

@@ -3,8 +3,9 @@ in the audit's characterization folder): statements that stop with DuckDB's own 
 answer, or of the "can't be run on the local engine" message.
 
 Each expected value is SQL Server's documented answer, UNVERIFIED on a Fabric Warehouse (no tenant
-calls). Each case is xfail(strict=True): the PR that maps or refuses a function removes its marker, and
-a case that starts passing without that fails the run. The guard test below is not xfail: a loud gap
+calls). REFUSED is empty since ISNUMERIC was mapped (WR-265, WR-737). A case added to it goes in with
+@pytest.mark.xfail(strict=True) and its story id on test_a_refused_function_would_give_tsqls_answer, and the
+PR that maps it removes the marker. The guard test below is not xfail: a loud gap
 may stop with an error, but it must never give a wrong answer.
 """
 
@@ -84,6 +85,14 @@ MAPPED = [  # decimals come back as text, as the engine sends them
     ("JSON_QUERY of a scalar, lax", "SELECT JSON_QUERY('{" + DQ + "a" + DQ + ": 1}', '$.a')", None),
     ("JSON_OBJECT keeps NULL", "SELECT JSON_OBJECT('name':'value', 'type':NULL)", '{"name":"value","type":null}'),
     ("JSON_ARRAY leaves NULL out", "SELECT JSON_ARRAY('a', 1, 'b', NULL)", '["a",1,"b"]'),
+    # WR-276: functions/nchar-transact-sql (example A: 248 is 'ø'; 0 to 1114111, NULL outside) and
+    # functions/string-escape-transact-sql (example A, with its tabs and new line written as CHAR)
+    ("NCHAR", "SELECT NCHAR(65)", "A"),
+    ("NCHAR of a Latin letter", "SELECT NCHAR(248)", "\u00f8"),
+    ("NCHAR of a supplementary character", "SELECT NCHAR(143743)", "\U0002317f"),
+    ("NCHAR out of range", "SELECT NCHAR(1114112)", None),
+    ("STRING_ESCAPE json", "SELECT STRING_ESCAPE('\\' + CHAR(9) + '/' + CHAR(10) + '\\\\' + CHAR(9) + '" + DQ + "' + CHAR(9), "
+     "'json')", "\\\\\\t\\/\\n\\\\\\\\\\t\\" + DQ + "\\t"),
     # WR-265: ISNUMERIC with SQL Server's rules (more in test_tsql_isnumeric.py)
     ("ISNUMERIC of a number", "SELECT ISNUMERIC('12.5')", 1),
     ("ISNUMERIC of text", "SELECT ISNUMERIC('x')", 0),
@@ -108,7 +117,6 @@ def test_a_mapped_function_gives_tsqls_answer(engine, sql, want):
 
 
 @pytest.mark.parametrize("sql, want", [(s, w) for _, s, w in REFUSED], ids=[c for c, _, _ in REFUSED])
-@pytest.mark.xfail(strict=True, reason="T-SQL loud gap: refused on the local engine for now")
 def test_a_refused_function_would_give_tsqls_answer(engine, sql, want):
     assert _same(first(engine, sql), want)
 
@@ -268,6 +276,11 @@ REFUSED_IN_THE_DOCS = {
     "SMALLMONEY": "SELECT CAST(1 AS SMALLMONEY)",
     "ISDATE": "SELECT ISDATE('2024-01-01')",
     "CHECKSUM": "SELECT CHECKSUM('a')",
+    "DIFFERENCE": "SELECT DIFFERENCE('a', 'b')",
+    "FORMATMESSAGE": "SELECT FORMATMESSAGE('x %s', 'y')",
+    "TODATETIMEOFFSET": "SELECT TODATETIMEOFFSET(SYSUTCDATETIME(), '+01:00')",
+    "CURRENT_TIMEZONE": "SELECT CURRENT_TIMEZONE()",
+    "JARO_WINKLER_SIMILARITY": "SELECT JARO_WINKLER_SIMILARITY('Colour', 'Color')",
     "HASHBYTES": "SELECT HASHBYTES('SHA2_256', 'a')",
     "CURRENT_USER": "SELECT CURRENT_USER",
     "USER": "SELECT USER",
@@ -280,6 +293,8 @@ REFUSED_IN_THE_DOCS = {
     "REGEXP_SUBSTR": "SELECT REGEXP_SUBSTR('abc', 'b')",
     "GET_BIT": "SELECT GET_BIT(3, 0)",
     "SET_BIT": "SELECT SET_BIT(0, 1)",
+    "STRING_AGG": "SELECT STRING_AGG(CAST(id AS VARCHAR(5)), CAST(boxes AS VARCHAR(5))) FROM dbo.orders",  # WR-270
+    "ROUND": "SELECT ROUND(CAST(id AS DECIMAL(5, 2)), boxes) FROM dbo.orders",
     "DECLARE": "DECLARE @n INT = 1",
     "@x": "SELECT @x",
     "@@ROWCOUNT": "SELECT @@ROWCOUNT",

@@ -302,3 +302,44 @@ def test_a_frame_past_the_limit_ends_the_connection(monkeypatch: pytest.MonkeyPa
         assert await p.closed()
 
     relayed(body)
+
+
+def test_an_oversized_frame_is_refused_from_its_header_before_its_body_comes() -> None:
+    async def body(relay: R.Relay, port: int) -> None:
+        pc, phone = PCKey(), PhoneKey()
+        link, _ = await pc.connect(port, [phone.hash])
+        p, _ = await phone.connect(port, pc.id)
+        await link.recv()
+        head = ws.client_frame(ws.OP_BINARY, b"x" * (R.MAX_FRAME + 1))[:14]  # the header and mask, no body
+        p.writer.write(head)
+        await p.writer.drain()
+        assert await p.closed()  # well before IDLE: nothing waits for the body
+
+    relayed(body)
+
+
+def test_a_phone_that_stops_reading_never_holds_up_another_and_is_dropped() -> None:
+    async def body(relay: R.Relay, port: int) -> None:
+        pc, slow, quick = PCKey(), PhoneKey(), PhoneKey()
+        link, _ = await pc.connect(port, [slow.hash, quick.hash])
+        s, _ = await slow.connect(port, pc.id)
+        slow_ch = int.from_bytes((await link.recv())[1:9], "big")
+        q, _ = await quick.connect(port, pc.id)
+        quick_ch = int.from_bytes((await link.recv())[1:9], "big")
+        big = b"y" * 60000
+        for _ in range(600):  # ~36 MB: far more than the slow phone's socket buffers and queue hold
+            await link.send(R.pc_frame(R.DATA, slow_ch, big))
+        await link.send(R.pc_frame(R.DATA, quick_ch, b"for the quick phone"))
+        assert await q.recv(timeout=3) == b"for the quick phone"
+        assert await link.recv(timeout=10) == R.pc_frame(R.CLOSE, slow_ch)  # fell too far behind: dropped
+
+    relayed(body)
+
+
+@pytest.mark.parametrize("host", ["0.0.0.0", "::", "8.8.8.8", "2001:4860:4860::8888"])  # noqa: S104 - checks they are refused
+def test_the_poc_relay_wont_listen_on_every_address_or_a_public_one(host: str, monkeypatch: pytest.MonkeyPatch,
+                                                                     capsys: pytest.CaptureFixture[str]) -> None:
+    monkeypatch.setattr("sys.argv", ["relay", "--host", host])
+    with pytest.raises(SystemExit):
+        R.main()
+    assert "address" in capsys.readouterr().err

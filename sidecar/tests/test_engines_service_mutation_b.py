@@ -1,5 +1,5 @@
 """Snowflake query credits from the engine picker (EnginesMixin.snowflake_query_credits): paths the
-batch 583 mutation run showed no test pinned (docs/quality/mutation-testing.md). Fakes only: no
+batch 583 mutation run showed no test pinned (docs/quality/mutation/batch-583.md). Fakes only: no
 Snowflake account, nothing leaves this PC."""
 
 from __future__ import annotations

@@ -1,5 +1,5 @@
 """The list of local data projects: paths the batch 580 mutation run showed no test pinned
-(docs/quality/mutation-testing.md). Everything is in tmp_path."""
+(docs/quality/mutation/batch-580.md). Everything is in tmp_path."""
 
 from __future__ import annotations
 

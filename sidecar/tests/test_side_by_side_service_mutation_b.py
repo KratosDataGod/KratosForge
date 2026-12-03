@@ -1,4 +1,4 @@
-"""Mutation-testing kills for side_by_side_service.py (docs/quality/mutation-testing.md, batch 599): which
+"""Mutation-testing kills for side_by_side_service.py (docs/quality/mutation/batch-599.md): which
 Fabric notebook kind a run publishes, which saved lines count as side-by-side runs, the Fabric run's
 elapsed seconds and the rounding of this PC's split."""
 

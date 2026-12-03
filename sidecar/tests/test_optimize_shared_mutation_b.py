@@ -1,4 +1,4 @@
-"""Mutation-testing kills for optimize/shared.py (docs/quality/mutation-testing.md, batch 593): the schema
+"""Mutation-testing kills for optimize/shared.py (docs/quality/mutation/batch-593.md): the schema
 version a write uses, found from the lakehouse."""
 
 from __future__ import annotations

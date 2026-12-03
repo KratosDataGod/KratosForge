@@ -1,5 +1,5 @@
 """OneLake names, ids, listings, uploads and refusals that the batch 595 mutation run showed no test
-in its set pinned (docs/quality/mutation-testing.md). A fake HTTP session: nothing leaves this PC."""
+in its set pinned (docs/quality/mutation/batch-595.md). A fake HTTP session: nothing leaves this PC."""
 
 from __future__ import annotations
 

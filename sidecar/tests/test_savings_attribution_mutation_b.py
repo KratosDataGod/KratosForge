@@ -1,4 +1,4 @@
-"""Mutation-testing kills for savings/attribution.py (docs/quality/mutation-testing.md, batch 596): a
+"""Mutation-testing kills for savings/attribution.py (docs/quality/mutation/batch-596.md): a
 figure exactly at the baseline is shown as it is, not floored below it."""
 
 from __future__ import annotations

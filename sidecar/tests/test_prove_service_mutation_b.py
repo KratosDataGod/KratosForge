@@ -1,4 +1,4 @@
-"""Mutation-testing kills for prove_service.py (docs/quality/mutation-testing.md, batch 584): which saved
+"""Mutation-testing kills for prove_service.py (docs/quality/mutation/batch-584.md): which saved
 lines count as proofs."""
 
 from __future__ import annotations

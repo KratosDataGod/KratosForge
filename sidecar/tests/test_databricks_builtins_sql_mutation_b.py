@@ -1,5 +1,5 @@
 """Databricks SQL on this PC (databricks_builtins_sql): cases the batch 577 mutation run showed no test in
-its set pinned (docs/quality/mutation-testing.md). Each runs in a DuckDB session of its own."""
+its set pinned (docs/quality/mutation/batch-577.md). Each runs in a DuckDB session of its own."""
 
 from __future__ import annotations
 

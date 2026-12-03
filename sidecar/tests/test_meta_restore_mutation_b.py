@@ -1,5 +1,5 @@
 """meta/restore.py: the edge case the batch 592 mutation run showed no test pinned
-(docs/quality/mutation-testing.md). A stand-in table, no Delta files."""
+(docs/quality/mutation/batch-592.md). A stand-in table, no Delta files."""
 
 from __future__ import annotations
 

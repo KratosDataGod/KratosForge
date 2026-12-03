@@ -1,4 +1,4 @@
-"""Mutation batch 588 (docs/quality/mutation-testing.md): xray_service.py's VACUUM days when a commit is dated
+"""Mutation batch 588 (docs/quality/mutation/batch-588.md): xray_service.py's VACUUM days when a commit is dated
 out of step: refused past the bound, raised with a reason inside it, and kept as asked otherwise."""
 
 from __future__ import annotations

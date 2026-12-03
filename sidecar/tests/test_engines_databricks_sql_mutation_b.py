@@ -1,5 +1,5 @@
 """Databricks SQL reply checks that the batch 598 mutation run showed no test in its set pinned
-(docs/quality/mutation-testing.md). No warehouse: the checks are called on hand-made replies."""
+(docs/quality/mutation/batch-598.md). No warehouse: the checks are called on hand-made replies."""
 
 from __future__ import annotations
 

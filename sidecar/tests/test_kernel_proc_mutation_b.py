@@ -1,4 +1,4 @@
-"""Mutation-testing kills for kernel_proc.py (docs/quality/mutation-testing.md, batch 578): renamed
+"""Mutation-testing kills for kernel_proc.py (docs/quality/mutation/batch-578.md): renamed
 guests, requests that hand back the process's answer, the reader reaping its own tree, the guard flag
 sent with the lakehouse, a debugged cell's time limit, another notebook's poll, and ps without /proc."""
 

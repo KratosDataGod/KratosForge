@@ -1,4 +1,4 @@
-"""Mutation batch 582 (docs/quality/mutation-testing.md): tmdl.py's nesting limit, the refusals of input that
+"""Mutation batch 582 (docs/quality/mutation/batch-582.md): tmdl.py's nesting limit, the refusals of input that
 isn't a model, a column reference with an empty side, a culture with no translations, and file names."""
 
 from __future__ import annotations

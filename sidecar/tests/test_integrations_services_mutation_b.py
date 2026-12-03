@@ -1,4 +1,4 @@
-"""Mutation batch 591 (docs/quality/mutation-testing.md): integrations/services.py's local data projects,
+"""Mutation batch 591 (docs/quality/mutation/batch-591.md): integrations/services.py's local data projects,
 the default page sizes, lineage arguments, a metadata project that can't be read or isn't open, notebook
 cell numbers and the wait for an execution. The engine is a stand-in."""
 

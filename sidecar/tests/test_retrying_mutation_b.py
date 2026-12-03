@@ -1,4 +1,4 @@
-"""Mutation batch 594 (docs/quality/mutation-testing.md): the Windows held-file and staged-commit helpers
+"""Mutation batch 594 (docs/quality/mutation/batch-594.md): the Windows held-file and staged-commit helpers
 in retrying.py, each pinned by what it returns or raises."""
 
 from __future__ import annotations
@@ -7,6 +7,7 @@ import pytest
 from deltalake.exceptions import CommitFailedError
 
 from fabric_desktop import file_locks, retrying
+from tests.module_time import own_time
 
 HELD = ("Generic LocalFileSystem error: Unable to open file C:\\t\\part-0.parquet: The process cannot access "
         "the file because it is being used by another process. (os error 32)")
@@ -79,7 +80,7 @@ def _failing(n: int, exc: Exception, calls: list):
 
 
 def test_local_commit_returns_the_answer_and_tries_six_times(monkeypatch):
-    monkeypatch.setattr(retrying.time, "sleep", lambda s: None)
+    monkeypatch.setattr(own_time(monkeypatch, retrying), "sleep", lambda s: None)
     calls: list = []
     assert retrying.local_commit(_failing(5, OSError(STAGED), calls), "t") == "done"
     assert len(calls) == 6
@@ -91,7 +92,7 @@ def test_local_commit_returns_the_answer_and_tries_six_times(monkeypatch):
 
 
 def test_local_commit_raises_another_os_error_as_it_is(monkeypatch):
-    monkeypatch.setattr(retrying.time, "sleep", lambda s: None)
+    monkeypatch.setattr(own_time(monkeypatch, retrying), "sleep", lambda s: None)
     calls: list = []
     err = OSError("disk full")
     with pytest.raises(OSError) as info:

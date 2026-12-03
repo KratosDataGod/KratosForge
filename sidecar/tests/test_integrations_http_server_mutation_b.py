@@ -1,4 +1,4 @@
-"""Mutation-testing kills for integrations/http_server.py (docs/quality/mutation-testing.md, batch 581):
+"""Mutation-testing kills for integrations/http_server.py (docs/quality/mutation/batch-581.md):
 where the per-tool maps are pruned, which parent process ids are followed, and which
 setting serve names when the organization turned the local API off."""
 
@@ -13,6 +13,7 @@ import pytest
 from fabric_desktop.integrations import http_server, peer
 from fabric_desktop.integrations.core import IntegrationError
 from fabric_desktop.integrations.store import IntegrationStore
+from tests.module_time import own_module
 
 
 def test_the_rate_limiter_prunes_once_it_holds_more_than_256_tools():
@@ -36,7 +37,7 @@ def test_a_parent_of_id_1_is_checked_like_any_other(monkeypatch):
         asked.append((pid, sig))
         raise ProcessLookupError(pid)
 
-    monkeypatch.setattr(http_server.os, "kill", gone)
+    monkeypatch.setattr(own_module(monkeypatch, http_server, "os"), "kill", gone)
     assert http_server._parent_alive(1) is False
     assert asked == [(1, 0)]
     assert http_server._parent_alive(0) is True

@@ -1,4 +1,4 @@
-"""Mutation batch 600 (docs/quality/mutation-testing.md): shortcut_service.py's request and change times,
+"""Mutation batch 600 (docs/quality/mutation/batch-600.md): shortcut_service.py's request and change times,
 the roles read for a shortcut, whose roles are asked for a target that isn't in OneLake, a stored health
 detail, an unknown target kind, export notes, undo of a change it can't name, a 409 without a code, and an
 environment's copy found by its name. Fabric and the platform are the fakes from test_shortcut_center."""

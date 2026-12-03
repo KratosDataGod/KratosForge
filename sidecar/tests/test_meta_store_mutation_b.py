@@ -1,4 +1,4 @@
-"""Mutation batch 579 (docs/quality/mutation-testing.md): meta/store.py's held-file message for a local write,
+"""Mutation batch 579 (docs/quality/mutation/batch-579.md): meta/store.py's held-file message for a local write,
 said only when the log shows no new commit, and any other failure raised as it was."""
 
 from __future__ import annotations

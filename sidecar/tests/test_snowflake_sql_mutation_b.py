@@ -1,4 +1,4 @@
-"""Mutation batch 576 (docs/quality/mutation-testing.md): snowflake_sql.py paths the re-score showed no test in
+"""Mutation batch 576 (docs/quality/mutation/batch-576.md): snowflake_sql.py paths the re-score showed no test in
 its set checked. Each expected value is what Snowflake gives, or the refusal this PC gives where it can't."""
 
 from __future__ import annotations

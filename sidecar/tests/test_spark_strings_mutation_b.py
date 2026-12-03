@@ -1,5 +1,5 @@
 """Spark SQL strings and regular expressions: cases the batch 586 mutation run showed no test pinned
-(docs/quality/mutation-testing.md). Not run on Spark for this change: an expected value is what this PC
+(docs/quality/mutation/batch-586.md). Not run on Spark for this change: an expected value is what this PC
 gives today, where Java's reading is plain (a number cast to text, a pattern that matches empty text at
 every position), and a refusal is pinned by its words."""
 

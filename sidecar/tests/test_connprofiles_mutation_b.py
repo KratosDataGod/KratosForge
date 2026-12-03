@@ -1,4 +1,4 @@
-"""Mutation batch 597 (docs/quality/mutation-testing.md): connprofiles.py's nesting limit is exactly 32 levels,
+"""Mutation batch 597 (docs/quality/mutation/batch-597.md): connprofiles.py's nesting limit is exactly 32 levels,
 counted from the top of the profile, and a few levels deep is fine."""
 
 from __future__ import annotations

@@ -1,5 +1,5 @@
 """Platform prices (``price_native``, ``rate_for``) that the batch 589 mutation run showed no test
-pinned (docs/quality/mutation-testing.md). Pure: no I/O."""
+pinned (docs/quality/mutation/batch-589.md). Pure: no I/O."""
 
 from __future__ import annotations
 

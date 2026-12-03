@@ -20,6 +20,7 @@ from fabric_desktop.integrations.registry import Capability, Registry, schema
 from fabric_desktop.integrations.store import IntegrationStore
 
 from test_integrations_http import IN_PROCESS, this_account
+from tests.module_time import own_module, own_time
 
 PORT = 47615
 
@@ -332,7 +333,7 @@ def test_a_live_parent_keeps_the_server_running_and_no_parent_pid_means_follow_n
             WatchedServer.asked_twice.set()
         return True
     monkeypatch.setattr(http_server, "_parent_alive", alive)
-    monkeypatch.setattr(http_server.time, "sleep", lambda s: None)
+    monkeypatch.setattr(own_time(monkeypatch, http_server), "sleep", lambda s: None)
     assert http_server.serve(PORT) == 0
     assert WatchedServer.kept_going is True and asked[:2] == [0, 0]
 
@@ -371,12 +372,12 @@ class Kernel32:
 
 
 @pytest.mark.parametrize("handle,code,alive", [(0, 259, False), (7, 259, True), (7, 0, False)])
-def test_on_windows_the_parent_is_alive_only_while_it_is_still_active(monkeypatch, handle, code, alive):
+def test_on_windows_the_parent_is_alive_only_while_it_is_still_active(handle, code, alive):
     k = Kernel32(handle, code)
-    monkeypatch.setattr(ctypes, "windll", type("W", (), {"kernel32": k})(), raising=False)
-    monkeypatch.setattr(http_server.os, "name", "nt")
-    result = http_server._parent_alive(4242)
-    monkeypatch.undo()
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(ctypes, "windll", type("W", (), {"kernel32": k})(), raising=False)
+        mp.setattr(own_module(mp, http_server, "os"), "name", "nt")
+        result = http_server._parent_alive(4242)
     assert result is alive
     assert k.closed == ([7] if handle else [])
     assert k.opened == (0x1000, False, 4242)

@@ -82,6 +82,7 @@ async function signOut() {
   if (!(await attempt(() => rpc("sign_out"), "Sign-out failed"))) return;
   await invoke("fabric_view_sign_out").catch(() => {});
   Object.assign(state, { user: null, tenant: null, guest: false, organization: "", workspaces: null, openWorkspace: null });
+  workspacesForAccount();  // app.js
   try { localStorage.removeItem("fd.ready.write"); } catch { /* */ }
   toast("Signed out");
   go("home");
@@ -102,6 +103,7 @@ function setSignedIn(result) {
   state.tenant = result.tenant;
   state.guest = !!result.guest;
   state.organization = result.organization || "";
+  workspacesForAccount();  // app.js: the last account's item lists go
 }
 
 async function switchOrganizationDialog() {
@@ -249,8 +251,8 @@ function redactReport(text, level = "support") {
     .replace(/(--(?:password|passwd|pwd)\s+)(?:"[^"\n]*"?|'[^'\n]*'?|[^\s"']+)/gi, "$1[removed]")
     .replace(/(\b(?:set-)?cookie\s*:(?![ \t]*\[removed\])[ \t]*)[^\r\n]+/gi, "$1[removed]")
     .replace(/([?&#]code=)[^&\s"'<>#]+/gi, "$1[removed]")
-    .replace(/(\b[a-z][a-z0-9+.\-]*:\/\/)[^/\s:@"'<>]+:[^@/\s"'<>]+@/gi, "$1[removed]@")
-    .replace(/\b(?!(?:abfss?|wasbs?):\/\/[^/\s:@"'<>]+@(?:onelake\.(?:dfs|blob)\.fabric\.microsoft\.com(?=[/:?#\s"'<>]|$)|[a-z0-9\-]+\.(?:dfs|blob)\.core\.windows\.net(?=[/:?#\s"'<>]|$)))([a-z][a-z0-9+.\-]*:\/\/)[^/\s:@"'<>]+@/gi, "$1[removed]@")
+    .replace(/(?<=[a-z0-9+.\-])(:\/\/)[^/\s:@"'<>]+:[^@/\s"'<>]+@/gi, "$1[removed]@")
+    .replace(/(?<=[a-z0-9+.\-])(?!(?:(?<=(?<![a-z0-9+.\-])abfs)|(?<=(?<![a-z0-9+.\-])abfss)|(?<=(?<![a-z0-9+.\-])wasb)|(?<=(?<![a-z0-9+.\-])wasbs)):\/\/[^/\s:@"'<>]+@(?:onelake\.(?:dfs|blob)\.fabric\.microsoft\.com(?=[/:?#\s"'<>]|$)|[a-z0-9\-]+\.(?:dfs|blob)\.core\.windows\.net(?=[/:?#\s"'<>]|$)))(:\/\/)[^/\s:@"'<>]+@/gi, "$1[removed]@")
     .replace(/https:\/\/(?:[A-Za-z0-9.\-]+\.webhook\.office\.com\/|outlook\.office(?:365)?\.com\/webhook(?:b2)?\/)[^\s"'<>]+/gi, "[removed]")
     .replace(/\/webhook(?:b2)?\/[^\s"'<>/]+@[^\s"'<>/]+\/IncomingWebhook\/[^\s"'<>]+/gi, "[removed]")
     .replace(/\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{50,})\b/g, "[removed]")
@@ -266,18 +268,18 @@ function redactReport(text, level = "support") {
     .replace(/(\b(?:ocp-apim-)?subscription[_-]?key"?\s*[=:]\s*"?)[^\s"'&;,]+/gi, "$1[removed]")
     .replace(/("(?:client_secret|(?:set-)?cookie|password|passwd|(?:[a-z0-9]+[_-])*passphrase|pwd|accountkey|sharedaccesskey|(?:[a-z0-9]+[_-])*token|api[_-]?key|secret(?:[_-]?key)?)"\s*:\s*")(?:(?:[^"\\]|\\.)*(?=")|(?:[^"\\\n]|\\.)*)/gi, "$1[removed]")
     .replace(/('(?:client_secret|(?:set-)?cookie|password|passwd|(?:[a-z0-9]+[_-])*passphrase|pwd|accountkey|sharedaccesskey|(?:[a-z0-9]+[_-])*token|api[_-]?key|secret(?:[_-]?key)?)'\s*:\s*')(?:(?:[^'\\]|\\.)*(?=')|(?:[^'\\\n]|\\.)*)/gi, "$1[removed]")
-    .replace(/\b((?:client_secret|password|passwd|(?:[a-z0-9]+[_-])*passphrase|pwd|accountkey|sharedaccesskey|(?:[a-z0-9]+[_-])*token|api[_-]?key|secret(?:[_-]?key)?)\s*[=:]\s*")(?:(?:[^"\\]|\\.)*(?=")|(?:[^"\\\n]|\\.)*)/gi, "$1[removed]")
-    .replace(/\b((?:client_secret|password|passwd|(?:[a-z0-9]+[_-])*passphrase|pwd|accountkey|sharedaccesskey|(?:[a-z0-9]+[_-])*token|api[_-]?key|secret(?:[_-]?key)?)\s*[=:]\s*')(?:(?:[^'\\]|\\.)*(?=')|(?:[^'\\\n]|\\.)*)/gi, "$1[removed]")
+    .replace(/((?:\b|(?<=_)(?=passphrase|token))(?:client_secret|password|passwd|passphrase|pwd|accountkey|sharedaccesskey|token|api[_-]?key|secret(?:[_-]?key)?)\s*[=:]\s*")(?:(?:[^"\\]|\\.)*(?=")|(?:[^"\\\n]|\\.)*)/gi, "$1[removed]")
+    .replace(/((?:\b|(?<=_)(?=passphrase|token))(?:client_secret|password|passwd|passphrase|pwd|accountkey|sharedaccesskey|token|api[_-]?key|secret(?:[_-]?key)?)\s*[=:]\s*')(?:(?:[^'\\]|\\.)*(?=')|(?:[^'\\\n]|\\.)*)/gi, "$1[removed]")
     .replace(/\bxox[abposr]-[A-Za-z0-9\-]{10,}\b/g, "[removed]")
-    .replace(/\b(client_secret|password|passwd|(?:[a-z0-9]+[_-])*passphrase|pwd|accountkey|sharedaccesskey|(?:[a-z0-9]+[_-])*token|api[_-]?key|secret(?:[_-]?key)?)("?\s*[=:]\s*"?)[^\s"'&;,]+/gi, "$1$2[removed]");
+    .replace(/(?:\b|(?<=_)(?=passphrase|token))(client_secret|password|passwd|passphrase|pwd|accountkey|sharedaccesskey|token|api[_-]?key|secret(?:[_-]?key)?)("?\s*[=:]\s*"?)[^\s"'&;,]+/gi, "$1$2[removed]");
   if (level !== "support") return out;
   return out
     // As the engine's _EMAIL: a name or domain in any script, an apostrophe only between letters, and a run
     // with no address after it skipped whole. Whitespace is Python's \s (\x85 is one, BOM is not).
     .replace(/((?:[^\x00-\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000@"'<>()\[\]{},;:\\/|=&?!*`^$~]|(?<=[\p{L}\p{N}])'(?=[\p{L}\p{N}]))+@[^\x00-\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000@"'<>()\[\]{},;:\\/|=&?!*`^$~._%+#]+(?:\.[^\x00-\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000@"'<>()\[\]{},;:\\/|=&?!*`^$~._%+#]+)+)|(?:[^\x00-\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000@"'<>()\[\]{},;:\\/|=&?!*`^$~]|(?<=[\p{L}\p{N}])'(?=[\p{L}\p{N}]))+/gu, (m, address) => (address ? "[email]" : m))
-    .replace(/\b[a-z0-9][a-z0-9\-]*(?:\.[a-z0-9][a-z0-9\-]*)*(\.onmicrosoft\.(?:com|us|de|cn))\b/gi, "[tenant]$1")
+    .replace(/\b(?=[a-z0-9.\-]{0,253}\.onmicrosoft\.(?:com|us|de|cn)\b)[a-z0-9][a-z0-9\-]*(?:\.[a-z0-9][a-z0-9\-]*)*(\.onmicrosoft\.(?:com|us|de|cn))\b/gi, "[tenant]$1")
     .replace(/(OneDrive - )([^\\/"'<>:\r\n]+)/g, "$1[organization]")
-    .replace(/\b[a-z0-9][a-z0-9\-]*?(-my|-admin)?(\.sharepoint\.(?:com|us|de|cn))\b/gi, "[tenant]$1$2")
+    .replace(/\b(?=[a-z0-9\-]{0,253}\.sharepoint\.(?:com|us|de|cn)\b)[a-z0-9][a-z0-9\-]*?(-my|-admin)?(\.sharepoint\.(?:com|us|de|cn))\b/gi, "[tenant]$1$2")
     .replace(/(\.sharepoint\.(?:com|us|de|cn)\/(?:sites|teams)\/)[^\/\s"'<>?#]+(?:(?: [^\/\s"'<>?#]+)+(?=[\/"'<>?#\r]|$))?/gim, "$1[site]")
     .replace(/(\/personal\/)[^\/\\\t-\r\x1c-\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000"'<>?#&]+/giu, "$1[user]")
     .replace(new RegExp(`([a-z]:${slash}(?:users|documents and settings)${slash})([^\\\\/"'<>\\r\\n]+)`, "gi"), "$1[user]")
@@ -1086,8 +1088,9 @@ async function renderSettings() {
   // Integrations (external AI tools, integrations.js) is a tab: the left rail is full.
   // Connections (connections.js) is a tab too: Databricks and Snowflake connection profiles.
   // Environment (kf-environment.js) is the KratosForge Environment this PC uses (CP-010).
+  // Platform parity (platform-parity.js, PAR-004) is a tab as well: the rail stays at 8.
   const tabIds = [["general", "General"], ["connections", "Connections"], ["environment", "Environment"], ["integrations", "Integrations"],
-    companion?.available ? ["companion", "Mobile companion"] : null].filter(Boolean);
+    ["parity", "Platform parity"], companion?.available ? ["companion", "Mobile companion"] : null].filter(Boolean);
   const tab = previewShown() && tabIds.some(([id]) => id !== "general" && id === state.settingsTab) ? state.settingsTab : "general";
   const tabs = previewShown() ? h("div", { class: "subtabs", role: "tablist", "aria-label": "Settings" },
     tabIds.map(([id, label]) =>
@@ -1096,6 +1099,7 @@ async function renderSettings() {
   const integrations = h("div", { class: "integrations" });
   const connections = h("div", { class: "connections" });
   const environment = h("div", { class: "kf-environment" });
+  const parity = h("div", { class: "parity-tab" });
   const companionBox = h("div", { class: "companion" });
   // The platform is set up in one place, Platform > Settings (UX-009); Settings only points there.
   const platform = previewShown() ? h("section", { class: "card pad platform-link" },
@@ -1106,7 +1110,7 @@ async function renderSettings() {
   if (state.view !== "settings") return;
   setView(settingsPageView(pageIntro("How KratosForge signs in, updates and talks to you. ", learnMore("settings")),
     tabs, tab === "integrations" ? integrations : tab === "connections" ? connections : tab === "environment" ? environment
-      : tab === "companion" ? companionBox : [account, updates, display, editor, previews, usage, platform, notify, about, advanced].filter(Boolean)));
+      : tab === "parity" ? parity : tab === "companion" ? companionBox : [account, updates, display, editor, previews, usage, platform, notify, about, advanced].filter(Boolean)));
   if (tab === "integrations") {
     renderIntegrationsTab(integrations);
     return;
@@ -1117,6 +1121,10 @@ async function renderSettings() {
   }
   if (tab === "environment") {
     renderEnvironmentTab(environment);
+    return;
+  }
+  if (tab === "parity") {
+    renderParityTab(parity);
     return;
   }
   if (tab === "companion") {

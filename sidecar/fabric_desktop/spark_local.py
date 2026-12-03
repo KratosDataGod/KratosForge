@@ -34,14 +34,14 @@ from duckdb.experimental.spark.sql.dataframe import DataFrame
 from duckdb.experimental.spark.sql.column import Column as _Column
 from duckdb.experimental.spark.sql.session import SparkSession
 
-from . import lakehouse, spark_api, spark_compat, spark_infer, sql as _sql, spark_replace_where, sql_dialects
+from . import free_memory, lakehouse, spark_api, spark_compat, spark_infer, sql as _sql, spark_replace_where, sql_dialects
 from .delta_dml import _LEADING_COMMENTS as delta_dml_comments
 from .duckdb_rows import keep_try_cast
 from . import spark_hash, spark_time_zone
 from .spark_complex import spark_complex_types
 from .spark_decimals import spark_decimal_types
 from .spark_branch_types import spark_branch_types
-from .spark_text_compare import spark_text_comparisons
+from .spark_text_compare import spark_concat_decimals, spark_text_comparisons
 from . import trees
 
 
@@ -211,9 +211,10 @@ def _clear_output(path: str) -> None:
 
 
 def write_files(rel: Any, path: str, fmt: str, partition_by: list[str], header: bool = False,
-                sep: str = ",") -> None:
+                sep: str = ",", null_value: str = "") -> None:
     """``rel`` written into the folder ``path`` as Spark writes it: part-00000-<uuid>-c000 files (one
-    folder per value, name=value/, for each partitionBy column) and an empty _SUCCESS file."""
+    folder per value, name=value/, for each partitionBy column) and an empty _SUCCESS file. A csv file
+    writes a null as ``null_value`` (Spark's nullValue option, empty by default)."""
     import uuid
     columns = list(rel.columns)
     missing = [c for c in partition_by if c not in columns]
@@ -232,11 +233,20 @@ def write_files(rel: Any, path: str, fmt: str, partition_by: list[str], header: 
                "csv": f"FORMAT csv, HEADER {str(header).lower()}, DELIMITER {_quoted_text(sep)}",
                "text": "FORMAT csv, HEADER false, QUOTE '', ESCAPE '', DELIMITER chr(1)"}[fmt]
     view = f"_kf_write_{uuid.uuid4().hex}"
+
+    def written(names: list[str]) -> str:
+        """The columns as written. A nullValue is put in each null as text, since DuckDB's NULLSTR would
+        also stop it quoting an empty string, which Spark writes as \"\"; a value as text is what its csv
+        writer gives anyway."""
+        if fmt != "csv" or not null_value:
+            return "*" if names == columns else ", ".join(_sql_name(c) for c in names) or "*"
+        return ", ".join(f"COALESCE(CAST({_sql_name(c)} AS VARCHAR), {_quoted_text(null_value)}) AS {_sql_name(c)}"
+                         for c in names)
     conn = _session.conn if _session is not None else duckdb.default_connection()
     rel.create_view(view, replace=True)  # on the connection the DataFrame reads from: spark's
     try:
         if partition_by:
-            keep = ", ".join(_sql_name(c) for c in columns if c not in partition_by) or "*"
+            keep = written([c for c in columns if c not in partition_by])
             names = ", ".join(_sql_name(c) for c in partition_by)
             texts = ", ".join(f"CAST({_sql_name(c)} AS VARCHAR)" for c in partition_by)
             for values in conn.execute(f"SELECT DISTINCT {names}, {texts} FROM {view}").fetchall():
@@ -250,7 +260,7 @@ def write_files(rel: Any, path: str, fmt: str, partition_by: list[str], header: 
                              list(raw))
         else:
             target = os.path.join(path, stem + _FILE_FORMATS[fmt])
-            conn.execute(f"COPY (SELECT * FROM {view}) TO {_quoted_text(target)} ({options})")
+            conn.execute(f"COPY (SELECT {written(columns)} FROM {view}) TO {_quoted_text(target)} ({options})")
     finally:
         conn.execute(f"DROP VIEW IF EXISTS {view}")
     open(os.path.join(path, "_SUCCESS"), "wb").close()  # noqa: SIM115
@@ -486,12 +496,13 @@ class LakehouseWriter:
                                       "Parquet here (df.write.parquet), or run the cell in Fabric.")
         if fmt not in _FILE_FORMATS:
             raise ValueError(f"Can't write format {fmt!r} to {path} on this PC. Use parquet, csv, json or text.")
-        allowed = ("header", "sep", "delimiter") if fmt == "csv" else ()
+        allowed = ("header", "sep", "delimiter", "nullvalue") if fmt == "csv" else ()
         self._check_options(allowed, f"{fmt} files")
         if self._folder_mode(path):
             write_files(self._df.relation, path, fmt, getattr(self, "_partition_by", None) or [],
                         header=_true(self._options.get("header", False)),
-                        sep=str(self._options.get("sep") or self._options.get("delimiter") or ","))
+                        sep=str(self._options.get("sep") or self._options.get("delimiter") or ","),
+                        null_value=str(self._options.get("nullvalue") or ""))
         return None
 
     def parquet(self, path: str, mode: str | None = None, partitionBy: Any = None, **options: Any) -> None:  # noqa: N803
@@ -607,7 +618,9 @@ def _session_setting_pieces(query: str) -> list[str]:
 
 
 _SCHEMA_EVOLUTION = re.compile(r"\s*MERGE\s+WITH\s+SCHEMA\s+EVOLUTION\b", re.I)
-_SCHEMA_EVOLUTION_WORDS = re.compile(r"\s+WITH\s+SCHEMA\s+EVOLUTION\b", re.I)
+# (?<!\s): tried where blanks start, not again inside them, so a long run of blanks is read once; a match
+# inside a run would also start at the run's start, which is tried first.
+_SCHEMA_EVOLUTION_WORDS = re.compile(r"(?<!\s)\s+WITH\s+SCHEMA\s+EVOLUTION\b", re.I)
 
 
 def change_runs_here(query: str, lakehouse_name: str | None = None) -> bool:
@@ -655,19 +668,47 @@ CHECKED_REFUSALS = {
 }
 
 _IN_FABRIC_TEXT = "{}, which runs in Fabric (this PC's Spark refuses it)"
+
+
+class _OnOneLine:
+    """``first``, then ``last`` later on the same line, found in time linear in the text, where the regex
+    ``first[^\\n]*?last`` takes time quadratic in a long line holding ``first`` many times. ``search`` gives
+    that regex's match, from the first ``first`` before a ``last`` on its line."""
+
+    def __init__(self, first: str, last: str) -> None:
+        self._first, self._last = re.compile(first), re.compile(last)
+        self.pattern = f"(?:{first})[^\\n]*?(?:{last})"
+        self._whole = re.compile(self.pattern)
+
+    def search(self, text: str) -> "re.Match[str] | None":
+        checked, seen = 0, 0  # how far ``first`` was looked for on this line, and how far the text was read
+        for end in self._last.finditer(text):
+            newline = text.rfind("\n", seen, end.start())  # only the text since the last ``last``: linear
+            seen = end.end()
+            if newline >= 0:
+                checked = newline + 1
+            found = self._first.search(text, checked, end.start())
+            if found is not None:
+                return self._whole.match(text, found.start())
+            checked = max(checked, end.start() - 64)  # ``first`` is short: one that ends in this ``last`` is rechecked
+        return None
+
+
 # Code this PC's Spark refuses, as (pattern on a Python cell's text, reason).
-REFUSED_CODE: list[tuple[re.Pattern[str], str]] = [
+REFUSED_CODE: list[tuple["re.Pattern[str] | _OnOneLine", str]] = [
     (re.compile(r"""\bDeltaTable\.forPath\(\s*[^,()]+,\s*[rRuU]?["'](?![^"']*Tables/)"""),
      "opens DeltaTable.forPath outside the lakehouse's Tables/, which this PC's Spark refuses (use DeltaTable.forName)"),
-    (re.compile(r"""\.write\b[^\n]*?\.(?:orc\(|format\(\s*["']orc["']\s*\))"""),
+    (_OnOneLine(r"\.write\b", r"""\.(?:orc\(|format\(\s*["']orc["']\s*\))"""),
      "writes an ORC file, which this PC's Spark refuses (write Parquet, or run the cell in Fabric)"),
     (re.compile(r"\binput_file_name\s*\("),
      "calls input_file_name(), which this PC's Spark refuses: it doesn't track the file each row came from"),
-    (re.compile(r"\.(?:read|write)\b[^\n]*?\.jdbc\("),
+    (_OnOneLine(r"\.(?:read|write)\b", r"\.jdbc\("),
      "reads or writes a database over JDBC, which this PC's Spark refuses because it has no Java database drivers"),
     # Refused by name in spark_stream.py and spark_df_more.py.
     # withWatermark on a batch DataFrame runs (Spark drops it); a stream's is refused when it runs.
-    (re.compile(r"\.dropDuplicatesWithinWatermark\s*\(|\breadStream\b[^\n]*?\.withWatermark\s*\("),
+    (re.compile(r"\.dropDuplicatesWithinWatermark\s*\("),
+     "sets an event-time watermark, which this PC's Spark refuses because its streams keep no state between batches"),
+    (_OnOneLine(r"\breadStream\b", r"\.withWatermark\s*\("),
      "sets an event-time watermark, which this PC's Spark refuses because its streams keep no state between batches"),
     (re.compile(r"\.(?:pandas_api|to_pandas_on_spark|to_koalas)\s*\("),
      "makes a pandas-on-Spark DataFrame, which this PC's Spark refuses (use toPandas())"),
@@ -1200,7 +1241,8 @@ class LakehouseReader:
 
     def _empty(self, exc: "_NoDataFiles") -> DataFrame:
         """A folder with no data files read with a schema: no rows, with the schema's columns, as in Spark.
-        Without a schema there is nothing to infer, so the error stands."""
+        Without a schema there is nothing to infer, so the error stands. Only a single path reads this way:
+        a read of several paths where one is an empty folder still raises."""
         schema = getattr(self, "_schema", None)
         if schema is None:
             raise exc
@@ -1373,6 +1415,8 @@ class LocalSparkSession(SparkSession):
         # The running query's progress, for the line under a running cell (progress()); never printed.
         self.conn.execute("SET enable_progress_bar = true")
         self.conn.execute("SET enable_progress_bar_print = false")
+        # Held to what this PC has free, spilling outside OneDrive rather than to .tmp in the notebook's folder.
+        self.memory_limit = free_memory.bound(self.conn, free_memory.new_spill_folder("spark"))
         self._views: dict[str, str] = {}
         self._snapshot: lakehouse.Attached | None = None
         self._frames: weakref.WeakSet[DataFrame] = weakref.WeakSet()  # this session's DataFrames still in use
@@ -1650,7 +1694,8 @@ class LocalSparkSession(SparkSession):
                 query = statement.expression.copy()
                 self._bind(query)
                 data = self.conn.sql(_sql.duckdb_sql(_using_star(spark_complex_types(spark_decimal_types(
-                    spark_text_comparisons(spark_branch_types(query, self.conn), self.conn), self.conn), self.conn),
+                    spark_concat_decimals(spark_text_comparisons(spark_branch_types(query, self.conn), self.conn),
+                                          self.conn), self.conn), self.conn),
                     self.conn)))
                 insert = isinstance(statement, exp.Insert)
                 mode = "append" if insert and not statement.args.get("overwrite") else "overwrite"
@@ -1682,8 +1727,8 @@ class LocalSparkSession(SparkSession):
                     print(lakehouse.write_table(arrow, name, mode=mode))
                 return None
         self._bind(statement)
-        statement = _using_star(spark_complex_types(spark_decimal_types(spark_text_comparisons(
-            spark_branch_types(statement, self.conn), self.conn), self.conn), self.conn), self.conn)
+        statement = _using_star(spark_complex_types(spark_decimal_types(spark_concat_decimals(spark_text_comparisons(
+            spark_branch_types(statement, self.conn), self.conn), self.conn), self.conn), self.conn), self.conn)
         text = _sql.duckdb_sql(statement)
         if isinstance(statement, (exp.Query, exp.Select, exp.Describe, exp.Show)) or text.upper().startswith(("SELECT", "WITH", "FROM", "VALUES", "DESCRIBE", "SHOW")):
             return DataFrame(self.conn.sql(text), self)
@@ -1984,8 +2029,9 @@ def _ddl_type(text: str) -> Any:
                      "struct<...>.")
 
 
-_NOT_NULL = re.compile(r"\s+NOT\s+NULL\s*$", re.I)
-_COMMENT = re.compile(r"\s+COMMENT\s+(?:'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\")\s*$", re.I | re.S)
+# Where blanks start only (?<!\s), as _SCHEMA_EVOLUTION_WORDS.
+_NOT_NULL = re.compile(r"(?<!\s)\s+NOT\s+NULL\s*$", re.I)
+_COMMENT = re.compile(r"(?<!\s)\s+COMMENT\s+(?:'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\")\s*$", re.I | re.S)
 
 
 class _NoDataFiles(ValueError):
@@ -2266,20 +2312,21 @@ class LocalMergeBuilder:
         self._evolve = True
         return self
 
-    def _names_resolve(self, text: str, source_alias: str) -> None:
+    def _names_resolve(self, text: str, source_alias: str, columns: set[str]) -> None:
         """As delta-spark: a column the merge qualifies with a name that is neither the table's (its name or
-        alias) nor the source's alias doesn't resolve. A source with no df.alias(...) has no name to qualify by."""
+        alias) nor the source's alias doesn't resolve. A source with no df.alias(...) has no name to qualify by.
+        A first part that names one of either side's ``columns`` is a struct's field (info.zip), not a qualifier."""
         import sqlglot
         from sqlglot import exp
 
         table = self._table._alias or self._table._name.split(".")[-1].strip("`")
-        known = {table.lower()} | ({source_alias.lower()} if source_alias else set())
+        known = {table.lower()} | ({source_alias.lower()} if source_alias else set()) | columns
         try:
             tree = sqlglot.parse_one(text, read="spark")
         except sqlglot.errors.ParseError:
             return  # spark.sql names the problem
         for col in tree.find_all(exp.Column):
-            if col.table and col.table.lower() not in known:
+            if col.table and col.parts[0].name.lower() not in known:
                 from duckdb.experimental.spark.errors import AnalysisException
                 raise AnalysisException(
                     f"[DELTA_MERGE_UNRESOLVED_EXPRESSION] Cannot resolve {col.sql(dialect='spark')} in the merge: "
@@ -2302,7 +2349,12 @@ class LocalMergeBuilder:
         how = "MERGE WITH SCHEMA EVOLUTION INTO" if self._evolve else "MERGE INTO"
         text = (f"{how} {target} USING {view}" + (f" AS `{source_alias}`" if source_alias else "")
                 + f" ON {self._on} " + " ".join(self._clauses))
-        self._names_resolve(text, source_alias)
+        columns = {c.lower() for c in relation.columns}
+        try:
+            columns |= {c.lower() for c in spark.table(self._table._name).columns}
+        except Exception:  # noqa: BLE001  # silent-ok: a missing table is named by spark.sql below
+            pass
+        self._names_resolve(text, source_alias, columns)
         relation.create_view(view, replace=True)
         try:
             return spark.sql(text)

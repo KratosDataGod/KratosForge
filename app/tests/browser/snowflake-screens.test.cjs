@@ -13,13 +13,24 @@ const noAxe = skip || (!axeSource && "axe-core is not installed");
 const SHOTS = process.env.SCREENSHOT_DIR;
 const conn = (x) => ({ label: "", key: "", host: "", account: "", method: "", cli: "", warehouse_id: "", cluster_id: "", catalog: "", schema: "", role: "", ...x });
 const SF = conn({ id: "analytics", platform: "snowflake", account: "contoso-xy12345", method: "keypair", role: "ANALYST", warehouse_id: "ANALYTICS_WH", catalog: "SALES_DB" });
+// A second account, for the cases where the connection changes on another page.
+const FIN = conn({ id: "finance", platform: "snowflake", account: "fabrikam-ab98765", method: "keypair", role: "AUDITOR", warehouse_id: "FIN_WH", catalog: "FIN_DB" });
+const A = "profile:team:analytics", B = "profile:team:finance";
 let profiles = [SF];
 const PROFILES = () => ({ active: "default", profiles: [{ id: "team", name: "Team", kind: "hybrid", active: true, problems: [], connections: profiles }],
   databricks_cli: { path: "", found: false, profiles: [] }, snowflake_cli: { path: "", found: false, default: null, connections: [] } });
 
 const page = (items, next = "") => ({ ok: true, schema: "snowflake-objects@1", role: "ANALYST", items: items.map((name) => (typeof name === "string" ? { name } : name)), next, limit: 200 });
 const NO_USAGE = "Database FINANCE_DB doesn't exist, or role ANALYST can't see it. Check the name, or ask for USAGE on the database for your role.";
+let movedA = false;  // Settings pointed analytics at another account, under the same key
+let held = null;  // while an array, snowflake_objects answers wait here until released
 function objects(p) {
+  if (held) return new Promise((answer) => held.push(() => answer(objectsNow(p))));
+  return objectsNow(p);
+}
+function objectsNow(p) {
+  if (p.connection === A && movedA) return p.kind === "databases" ? page(["NORTH_DB"]) : page(["RAW"]);
+  if (p.connection === B) return p.kind === "databases" ? page(["FIN_DB", "AUDIT_DB"]) : page(["LEDGER"]);
   if (p.kind === "databases") return page(["SALES_DB", "FINANCE_DB", "SNOWFLAKE_SAMPLE_DATA"]);
   if (p.kind === "schemas") return p.database === "FINANCE_DB" ? { ok: false, error: NO_USAGE, items: [] } : page(["PUBLIC", "STAGING"]);
   if (p.kind === "tables") return page(["ORDERS", "CUSTOMERS"], "CUSTOMERS");
@@ -40,7 +51,8 @@ const ABOUT = { account: "contoso-xy12345", role: "ANALYST", database: "SALES_DB
 const WH = { name: "ANALYTICS_WH", state: "suspended", size: "X-Small", auto_suspend: 600 };
 let wh = WH;   // what SHOW WAREHOUSES says, in the needs_confirm answer
 const at = (mins) => new Date(Date.now() - mins * 60000).toISOString();
-const QUERIES = [
+// Built when a read is answered, so the times are minutes before that read, not before the file loaded.
+const QUERIES = () => [
   { query_id: "01b2c3d4-0000-aaaa-0000-000000000001", status: "success", text: "SELECT ORDER_DATE, SUM(AMOUNT) FROM ORDERS GROUP BY 1", duration_ms: 2400,
     warehouse: "ANALYTICS_WH", warehouse_size: "X-Small", rows: 731, role: "ANALYST", database: "SALES_DB", schema: "PUBLIC", started: at(3), error_code: "", error: "" },
   { query_id: "01b2c3d4-0000-aaaa-0000-000000000002", status: "failed_with_error", text: "SELECT * FROM CUSTOMER WHERE REGION = 'EMEA'", duration_ms: 200,
@@ -70,7 +82,7 @@ before(async () => {
       databricks_billing_last: () => ({}),
       snowflake_objects: objects,
       snowflake_object: object,
-      snowflake_history: (p) => (p.confirmed ? { ...ABOUT, schema: "snowflake-history@1", ok: true, warehouse: "ANALYTICS_WH", hours: p.hours, queries: QUERIES,
+      snowflake_history: (p) => (p.confirmed ? { ...ABOUT, schema: "snowflake-history@1", ok: true, warehouse: "ANALYTICS_WH", hours: p.hours, queries: QUERIES(),
         read_at: new Date().toISOString() } : { ...ABOUT, needs_confirm: true, warehouse: wh }),
       snowflake_credits: (p) => (p.confirmed ? { ...ABOUT, ok: true, warehouse: "ANALYTICS_WH", days: 30, unit: "snowflake_credits",
         source: "SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_METERING_HISTORY", latency_hours: 3, cloud_services_latency_hours: 6, rows: CREDIT_ROWS, more: false, dropped: 0,
@@ -162,6 +174,28 @@ test("the filter is the engine's prefix, for tables and views", { skip }, async 
   assert.ok(calls("snowflake_objects").filter((p) => p.kind === "schemas").every((p) => p.prefix === ""));
 });
 
+test("a page redraw while the databases are read still shows them, and keeps what's typed in the filter", { skip }, async () => {
+  // The databases answer waits until the app has drawn the page again, so it arrives for a page that
+  // isn't on screen any more (CI 11-30 and 12-01: Reading databases… stayed, or the typed filter was lost).
+  held = [];
+  await shown().evaluate(() => { sfState.conns = null; Object.assign(sfState, { open: {}, lists: {}, pick: null, detail: null, notice: null, filter: "" }); go("snowflake_objects"); });
+  while (!held.length) await shown().waitForTimeout(20);
+  await shown().evaluate(() => render());
+  const release = held;
+  held = null;
+  release.forEach((answer) => answer());
+  await node("SALES_DB").waitFor();
+  await shown().locator('input[aria-label="Filter"]').fill("CU");
+  await shown().evaluate(() => render());
+  assert.strictEqual(await shown().locator('input[aria-label="Filter"]').inputValue(), "CU", "the typed filter is still there");
+  await shown().locator('input[aria-label="Filter"]').press("Enter");
+  await node("SALES_DB").click();
+  await node("PUBLIC").click();
+  await node("CUSTOMERS").waitFor();
+  assert.ok(calls("snowflake_objects").some((p) => p.kind === "tables" && p.prefix === "CU"));
+  assert.deepStrictEqual(app.errors, []);
+});
+
 test("3d: no Snowflake connection says so and opens Connections", { skip }, async () => {
   profiles = [];
   await openObjects();
@@ -245,7 +279,7 @@ test("4c: after the confirm, your queries newest first, a failed one flagged", {
   await shot("4c-history-list.png");
 });
 
-test("4d: a failed query shows Snowflake's own error and the query", { skip }, async () => {
+test("4d: a failed query shows Snowflake's own error and the query", { skip: noAxe }, async () => {
   await shown().locator(".sf-queries tbody tr.flag").click();
   const q = shown().locator(".sf-query");
   await q.waitFor();
@@ -253,7 +287,12 @@ test("4d: a failed query shows Snowflake's own error and the query", { skip }, a
   assert.strictEqual(await q.locator(".row .pill-s").textContent(), "Failed");
   const kv = await q.locator("dl dt, dl dd").allTextContents();
   assert.strictEqual(kv[0], "Started");
-  assert.match(kv[1], /^Today \d\d:\d\d( [AP]M)?, 0\.2 s$/);
+  // It started 7 minutes before the read: just after midnight that was yesterday, written as its date.
+  if (/^Today /.test(kv[1])) assert.match(kv[1], /^Today \d\d:\d\d( [AP]M)?, 0\.2 s$/);
+  else {
+    assert.ok(await shown().evaluate(() => Date.now() - new Date().setHours(0, 0, 0, 0) < 30 * 60000), `${kv[1]}: not today, but it isn't just after midnight`);
+    assert.match(kv[1], /^[A-Z][a-z]{2} \d{1,2}, \d{4}, \d{1,2}:\d\d( [AP]M)?, 0\.2 s$/);
+  }
   assert.deepStrictEqual(kv.slice(2), ["Warehouse", "ANALYTICS_WH (X-Small)", "Role", "ANALYST", "Database", "SALES_DB.PUBLIC"]);
   assert.deepStrictEqual(await q.locator("h3").allTextContents(), ["Snowflake's error", "Query"]);
   assert.deepStrictEqual(await q.locator("pre").allTextContents(),
@@ -313,7 +352,7 @@ test("Don't ask again skips the confirm for that warehouse on this PC, only whil
   assert.deepStrictEqual(await noAsk(), ["contoso-xy12345/ANALYTICS_WH"], "kept once");  // pragma: allowlist secret
 });
 
-test("4e: Ask again before reading undoes Don't ask again for that warehouse", { skip }, async () => {
+test("4e: Ask again before reading undoes Don't ask again for that warehouse", { skip: noAxe }, async () => {
   const card = shown().locator(".sf-history-card");
   const undo = card.getByRole("button", { name: "Ask again before reading" });
   assert.deepStrictEqual(await card.locator(".row button").allTextContents(), ["Read again...", "Ask again before reading"]);
@@ -380,7 +419,7 @@ test("5b: Read credits... asks first, naming what it reads", { skip }, async () 
   assert.deepStrictEqual(calls("snowflake_credits"), [{ connection: "profile:team:analytics", days: 30 }]);
 });
 
-test("5c: after the confirm, credits per warehouse per day, Measured, and never money", { skip }, async () => {
+test("5c: after the confirm, credits per warehouse per day, Measured, and never money", { skip: noAxe }, async () => {
   await shown().locator(".sf-credits").getByRole("button", { name: "Read credits..." }).click();
   await dialog().getByRole("button", { name: "Read credits" }).click();
   const card = shown().locator(".sf-credits");
@@ -407,6 +446,81 @@ test("credits always ask, even with Don't ask again ticked and the warehouse run
   assert.deepStrictEqual(calls("snowflake_credits"), [{ connection: "profile:team:analytics", days: 30 }]);
   wh = WH;
   await shown().evaluate((k) => localStorage.removeItem(k), NOASK);
+});
+
+// ---------- one connection shared by Workspaces, Monitor and Cost ----------
+
+// The tree on Workspaces > Snowflake is read with A, SALES_DB open; the connection then changes on another page.
+async function treeOnA() {
+  profiles = [SF, FIN];
+  await shown().evaluate((a) => { sfState.conns = null; sfUse(a); }, A);
+  await openObjects();
+  await node("SALES_DB").click();
+  await node("PUBLIC").waitFor();
+}
+async function treeIsB() {
+  await shown().evaluate(() => go("snowflake_objects"));
+  await node("FIN_DB").waitFor({ timeout: 10000 });
+  assert.doesNotMatch(await shown().locator(".sf-tree").textContent(), /SALES_DB|FINANCE_DB|PUBLIC/, "nothing of A's tree is drawn under B");
+  await node("FIN_DB").click();
+  await node("LEDGER").waitFor();
+  const sent = calls("snowflake_objects");
+  assert.ok(sent.length && sent.every((p) => p.connection === B), "every read after the change is on B");
+  assert.ok(sent.every((p) => !["SALES_DB", "FINANCE_DB", "SNOWFLAKE_SAMPLE_DATA"].includes(p.database)), "none of A's names goes to B");
+  assert.ok(sent.some((p) => p.kind === "schemas" && p.database === "FIN_DB"));
+}
+async function backToA() {
+  profiles = [SF];
+  await shown().evaluate((a) => { sfState.conns = null; sfUse(a); }, A);
+}
+
+test("a connection changed on Monitor reloads the Workspaces tree for it, and sends none of the last account's names", { skip }, async () => {
+  await treeOnA();
+  await openHistory();
+  app.calls.length = 0;
+  await shown().locator('select[aria-label="Snowflake connection"]').selectOption(B);
+  await treeIsB();
+  await backToA();
+});
+
+test("a connection changed on Cost reloads the Workspaces tree, and drops the last account's credits and history", { skip }, async () => {
+  await treeOnA();
+  await openHistory();
+  await shown().locator(".sf-history-card").getByRole("button", { name: "Read history..." }).click();
+  await dialog().getByRole("button", { name: "Read history" }).click();
+  await shown().locator(".sf-queries").waitFor();
+  await openCredits();
+  await shown().locator(".sf-credits").getByRole("button", { name: "Read credits..." }).click();
+  await dialog().getByRole("button", { name: "Read credits" }).click();
+  await shown().locator(".sf-credits table").waitFor();
+  app.calls.length = 0;
+  await shown().locator('.sf-credits select[aria-label="Connection"]').selectOption(B);
+  assert.strictEqual(await shown().locator(".sf-credits table").count(), 0, "A's credits aren't shown for B");
+  assert.strictEqual(await shown().locator(".sf-credits").getByRole("button", { name: "Read credits..." }).count(), 1);
+  await treeIsB();
+  await shown().evaluate(() => { monitorPage.panel = "snowflake"; go("monitor"); });
+  await shown().locator(".sf-history-card").waitFor();
+  assert.strictEqual(await shown().locator(".sf-queries").count(), 0, "A's history isn't shown for B");
+  assert.strictEqual(await shown().locator('select[aria-label="Snowflake connection"] option:checked').getAttribute("value"), B);
+  await backToA();
+});
+
+test("a connection Settings points at another account under the same name reloads the tree, and sends none of the old names", { skip }, async () => {
+  await treeOnA();
+  // Settings > Connections: analytics now signs in to another account as another user.
+  profiles = [{ ...SF, account: "northwind-zz11111", user: "DANA" }, FIN];
+  movedA = true;
+  app.calls.length = 0;
+  await shown().evaluate(() => go("snowflake_objects"));
+  await node("NORTH_DB").waitFor({ timeout: 10000 });
+  assert.doesNotMatch(await shown().locator(".sf-tree").textContent(), /SALES_DB|FINANCE_DB|PUBLIC/);
+  await node("NORTH_DB").click();
+  await node("RAW").waitFor();
+  const sent = calls("snowflake_objects");
+  assert.ok(sent.every((p) => !["SALES_DB", "FINANCE_DB", "SNOWFLAKE_SAMPLE_DATA"].includes(p.database)), "none of the old account's names is sent");
+  assert.strictEqual(await shown().locator('select[aria-label="Connection"] option:checked').textContent(), "analytics (northwind-zz11111)");
+  movedA = false;
+  await backToA();
 });
 
 test("no page errors", { skip }, () => {

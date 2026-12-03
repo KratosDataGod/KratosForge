@@ -32,7 +32,9 @@ from .repo import Repository, _folder
 from .secrets import redact
 
 KEEP = 50  # finished operations remembered for the page
-_PROGRESS = re.compile(r"(?P<phase>[A-Za-z][A-Za-z ]+):\s+(?P<pct>\d{1,3})%")
+# Tried where a run of letters and spaces starts, not from each letter in it, each of which read the rest of
+# the run again; the phase is the same (from the run's first letter).
+_PROGRESS = re.compile(r"(?<![A-Za-z ]) *+(?P<phase>[A-Za-z][A-Za-z ]+):\s+(?P<pct>\d{1,3})%")
 
 
 

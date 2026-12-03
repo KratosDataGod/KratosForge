@@ -21,8 +21,9 @@ def test_a_sample_duckdb_stops_by_name_is_refused_with_the_reason_after_the_erro
 def test_only_a_function_not_checked_without_a_note_gets_the_reason_it_has_no_check(monkeypatch):
     monkeypatch.setattr(sc, "load", lambda: [{"name": n, "group": "Window"} for n in ("CUME_DIST", "NTILE", "RANDOM", "ABS")])
     monkeypatch.setattr(snowflake_sql_parity, "CASES", [])
-    answers = {"CUME_DIST": ("not checked", ""), "NTILE": ("runs", ""), "RANDOM": ("not checked", "its own note"),
+    # RANDOM is the one listed in NOT_CHECKED (WR-329 gave the others value checks)
+    answers = {"RANDOM": ("not checked", ""), "NTILE": ("runs", ""), "CUME_DIST": ("not checked", "its own note"),
                "ABS": ("not checked", "")}
     monkeypatch.setattr(sc, "check", lambda function, cases: answers[function["name"]])
     assert [(r["status"], r["note"]) for r in sc.coverage()] == [
-        ("not checked", sc.NOT_CHECKED["CUME_DIST"]), ("runs", ""), ("not checked", "its own note"), ("not checked", "")]
+        ("not checked", "its own note"), ("runs", ""), ("not checked", sc.NOT_CHECKED["RANDOM"]), ("not checked", "")]

@@ -700,10 +700,13 @@ class Store:
 
     # ---- files
 
-    def read_files(self, lakehouse: str, pattern: str,
-                   entries: list[dict[str, Any]] | None = None) -> tuple[pl.DataFrame | None, list[str]]:
-        """Every file matching ``pattern`` as one frame, or only ``entries`` (from list_files)."""
+    def read_files(self, lakehouse: str, pattern: str, entries: list[dict[str, Any]] | None = None,
+                   before_read: Callable[[list[Path]], None] | None = None) -> tuple[pl.DataFrame | None, list[str]]:
+        """Every file matching ``pattern`` as one frame, or only ``entries`` (from list_files).
+        ``before_read`` is given the local paths before any is read, and may raise to stop the read."""
         paths = self.fetch_files(lakehouse, entries) if entries is not None else self.file_paths(lakehouse, pattern)
+        if before_read is not None:
+            before_read(paths)
         frames = []
         for p in paths:
             suffix = p.suffix.lower()

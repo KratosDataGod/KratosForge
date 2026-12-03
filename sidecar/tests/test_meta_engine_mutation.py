@@ -516,7 +516,7 @@ def test_the_last_good_run_is_this_entity_s_newest_ok_one():
 def test_files_listed_that_read_as_nothing_stop_the_run():
     files = [{"path": "crm/a.csv", "size": 3, "modified": "2026-11-11T08:00:00"}]
     store = SimpleNamespace(env="dev", list_files=lambda where, pattern: files,
-                            read_files=lambda where, pattern, todo: (None, []))
+                            read_files=lambda where, pattern, todo, before_read=None: (None, []))
     ent = entity(mode="full", spec={"source": {"files": "crm/*.csv"}})
     with pytest.raises(CheckStop, match=r"^no files match crm/\*.csv in LH_Silver/Files$"):
         bare(project=project(), store=store)._read(ent, RunResult("r", ent.name, "ok"), False)

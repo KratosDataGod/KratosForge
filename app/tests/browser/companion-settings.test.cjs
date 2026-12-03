@@ -5,9 +5,10 @@
 // axe covers dialogs: companion.js:companionAsk
 const { test, before, after, beforeEach } = require("node:test");
 const assert = require("node:assert");
-const { playwright, openApp, axeFindings } = require("./harness.cjs");
+const { playwright, openApp, axeSource, axeFindings } = require("./harness.cjs");
 
 const skip = !playwright && "Playwright is not installed";
+const noAxe = skip || (!axeSource && "axe-core is not installed");  // the cases that run axe
 const NOW = Math.floor(Date.now() / 1000);
 const QR = "kfpair:1?id=pr_0123456789abcdef&pc=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&k=BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB&x=1790000000&a=192.168.1.20%3A50123";
 
@@ -88,7 +89,7 @@ test("without the developer flag there is no Mobile companion tab", { skip }, as
   assert.match(await page().locator('.page.settings [role="tab"][aria-selected="true"]').textContent(), /^General/);
 });
 
-test("off: one switch, Pair a phone can't be used, phones listed", { skip }, async () => {
+test("off: one switch, Pair a phone can't be used, phones listed", { skip: noAxe }, async () => {
   await openTab();
   assert.match(await page().locator('.page.settings [role="tab"][aria-selected="true"]').textContent(), /^Mobile companion/);
   const text = await box().textContent();
@@ -100,7 +101,7 @@ test("off: one switch, Pair a phone can't be used, phones listed", { skip }, asy
   assert.deepStrictEqual(await axeFindings(page(), "#view .companion"), []);
 });
 
-test("turning it on, pairing draws the QR code in the page, and Cancel takes it away", { skip }, async () => {
+test("turning it on, pairing draws the QR code in the page, and Cancel takes it away", { skip: noAxe }, async () => {
   await openTab();
   await box().getByRole("checkbox", { name: "Let phones connect to this PC" }).check();
   assert.deepStrictEqual((await waitCall("companion_set_on")).params, { on: true });
@@ -119,7 +120,7 @@ test("turning it on, pairing draws the QR code in the page, and Cancel takes it 
   assert.strictEqual(await qr.count(), 0);
 });
 
-test("a phone waiting to pair opens the Allow dialog with its code, Monitor only chosen", { skip }, async () => {
+test("a phone waiting to pair opens the Allow dialog with its code, Monitor only chosen", { skip: noAxe }, async () => {
   world.on = true;
   world.waiting = [{ id: "pr_0123456789abcdef", name: "Pixel 8", platform: "android", code: "482913", expires_in: 100 }];
   await openTab();

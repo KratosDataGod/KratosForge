@@ -249,10 +249,16 @@ def column_impact(project: Project, name: str, column: str, change: str, new_nam
         if how == "source" and change != "rename":
             carried.add((ent, col))
 
-    # 2. Checks in other entities that look the column up (exists_in).
+    # 2. Checks in other entities that look the column up (exists_in). Gathered once: looked up for every
+    # column the change reaches, a scan of every entity each time took quadratic time on a long chain.
+    looked_up: dict[Any, list[tuple[str, dict[str, Any]]]] = {}
+    for other in names:
+        for c in project.entities[other].spec.get("check", []):
+            if isinstance(c, dict) and isinstance(c.get("exists_in"), str):
+                looked_up.setdefault(c["exists_in"], []).append((other, c))
+
     def exists_in(target: tuple[str, str]) -> list[tuple[str, dict[str, Any]]]:
-        return [(other, c) for other in names for c in project.entities[other].spec.get("check", [])
-                if isinstance(c, dict) and c.get("exists_in") == f"{target[0]}.{target[1]}"]
+        return looked_up.get(f"{target[0]}.{target[1]}", [])
 
     for other, c in exists_in((name, column)):
         items.add("table", other, "breaks" if gone else "check",
@@ -317,11 +323,13 @@ def column_impact(project: Project, name: str, column: str, change: str, new_nam
     # Expressions that can't be read for their columns (COLUMNS('^a.*$'), or one that doesn't parse) may use
     # any column of what they read: never left out as safe.
     noted: set[tuple[str, str]] = set()
+    readers: dict[str, list[str]] = {}  # entity -> the entities that read it, in name order: gathered once
+    for other in names:
+        for src in dict.fromkeys(project.entities[other].sources()):
+            readers.setdefault(src, []).append(other)
     for ent, col in [(name, column), *reached]:
         named = {(o, c) for o, c, _ in reads.get((ent, col), [])}
-        for other in names:
-            if other != ent and ent not in project.entities[other].sources():
-                continue
+        for other in sorted({ent, *readers.get(ent, [])}):
             for own, rec in every[other].items():
                 if rec["how"] == "derived" and rec["label"] == "unknown" and (other, own) != (ent, col) \
                         and (other, own) not in named and (other, own) not in noted:

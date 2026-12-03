@@ -80,7 +80,7 @@ METHODS = {"engine_catalog", "engine_connections", "engine_prepare", "engine_sel
            "databricks_sync_pairs", "databricks_sync_pair_save", "databricks_sync_pair_remove", "databricks_sync_compare",
            "databricks_sync_push", "databricks_sync_pull",
            "databricks_bundle_targets", "databricks_bundle_validate", "databricks_bundle_plan", "databricks_bundle_deploy",
-            "snowflake_check", "snowflake_query_credits", "snowpark_api_check",
+            "snowflake_check", "connection_check", "databricks_catalog", "databricks_catalog_item", "snowflake_query_credits", "snowpark_api_check",
            "snowflake_objects", "snowflake_object", "snowflake_history", "snowflake_credits"}
 # Answered at once even while a cell or a session start runs (server.QUICK).
 QUICK = {"engine_state", "engine_poll_cell", "engine_cancel"}
@@ -128,7 +128,7 @@ def _connection_view(profile_id: str, c: dict[str, Any]) -> dict[str, Any]:
             "cli": cred.get("profile") or cred.get("connection") or "",
             "warehouse_id": compute.get("warehouse_id", "") or c.get("warehouse", ""),
             "cluster_id": compute.get("cluster_id", ""), "catalog": c.get("catalog", "") or c.get("database", ""),
-            "schema": c.get("schema", ""), "role": c.get("role", "")}
+            "schema": c.get("schema", ""), "role": c.get("role", ""), "user": c.get("user", "")}
 
 
 def _kind_for(conns: list[dict[str, Any]]) -> str:
@@ -302,6 +302,44 @@ class EnginesMixin:
                     "error": redact.secrets(str(exc))}
         return redact.walk(databricks_discovery.Discovery(client, catalogs=bool(catalogs)).run())
 
+    def _catalog_browser(self, connection: str) -> Any:
+        from .engines import databricks_catalog
+        conn, _, _ = self._connection(connection)
+        if not conn.get("host"):
+            raise ValueError("That connection isn't a Databricks workspace connection.")
+        return databricks_catalog.Browser(self._discovery_client(conn))
+
+    def databricks_catalog(self, connection: str, kind: str = "catalogs", catalog: str = "", schema: str = "") -> dict[str, Any]:
+        """Workspaces > Databricks > Catalog (DBX-002): the workspace's catalogs, a catalog's schemas, or a
+        schema's tables (views included) or volumes, from the Unity Catalog API with your sign-in. Every
+        request is a GET: nothing starts and nothing bills DBUs. ``connection`` is a key from engine_connections."""
+        from .engines import databricks_auth, databricks_catalog
+        if kind not in ("catalogs", "schemas", "tables", "volumes"):
+            raise ValueError("kind is catalogs, schemas, tables or volumes.")
+        try:
+            browser = self._catalog_browser(connection)
+        except databricks_auth.DatabricksAuthError as exc:
+            return {"schema": databricks_catalog.SCHEMA, "where": databricks_catalog.WORKSPACE, "ok": False,
+                    "signed_in": False, "status": None, "error": redact.secrets(str(exc))}
+        out = (browser.catalogs() if kind == "catalogs" else browser.schemas(catalog) if kind == "schemas"
+               else browser.tables(catalog, schema) if kind == "tables" else browser.volumes(catalog, schema))
+        return redact.walk(out)
+
+    def databricks_catalog_item(self, connection: str, catalog: str, schema: str, name: str,
+                                volume: bool = False) -> dict[str, Any]:
+        """One table's or view's owner, location and columns, or one volume's owner, path and top-level
+        files, read with GETs only (DBX-002)."""
+        from .engines import databricks_auth, databricks_catalog
+        try:
+            browser = self._catalog_browser(connection)
+        except databricks_auth.DatabricksAuthError as exc:
+            return {"schema": databricks_catalog.SCHEMA, "where": databricks_catalog.WORKSPACE, "ok": False,
+                    "signed_in": False, "status": None, "error": redact.secrets(str(exc))}
+        if volume:
+            return redact.walk(browser.volume(catalog, schema, name))
+        parts = (databricks_catalog.check_part(p, w) for p, w in ((catalog, "catalog"), (schema, "schema"), (name, "table")))
+        return redact.walk(browser.columns(".".join(databricks_catalog.quote_part(p) for p in parts)))
+
     def snowflake_check(self, connection: str) -> dict[str, Any]:
         """Check a Snowflake connection (a ``profile:<id>:<connection>`` key) field by field: sign-in,
         role, database, schema, warehouse. Metadata only: no warehouse is resumed."""
@@ -436,6 +474,34 @@ class EnginesMixin:
         snowflake_credits.statement(days)   # refuses a number of days it doesn't offer
         return self._snowflake_read(connection, bool(confirmed), lambda conn, authorization, client:
                                     snowflake_credits.warehouse_credits(conn, authorization, days=days, client=client))
+
+    def connection_check(self, connection: str) -> dict[str, Any]:
+        """Settings > Connections' Check (PAR-003, Preview): one connection's check in the shared result
+        (connection_check.py). ``connection`` is ``fabric`` for this PC's own Fabric sign-in, or a key
+        from engine_profiles' connections (``profile:<id>:<connection>``). Reads only: no job starts, no
+        warehouse resumes and no sign-in window opens."""
+        from . import connection_check as cc
+        if connection == "fabric":
+            account = self._saved_account()  # type: ignore[attr-defined]
+            user = account.get("username")
+            fabric = self._quiet_fabric() if user else None  # type: ignore[attr-defined]
+            if user and fabric is None:
+                user = None  # the saved sign-in has expired: the check says to sign in again
+            return cc.check_fabric(user, account.get("realm"),
+                                   fabric.list_workspaces if fabric else list).as_dict()
+        conn, _, _ = self._connection(connection)
+        platform = conn.get("platform")
+        if platform == "snowflake":
+            return cc.check_snowflake(conn).as_dict()
+        if platform == "databricks":
+            from .engines import databricks_auth
+            try:
+                client = self._discovery_client(conn)
+            except databricks_auth.DatabricksAuthError as exc:
+                return cc.from_databricks({"host": str(conn.get("host") or ""), "signed_in": False, "parts": {},
+                                           "error": str(exc)}).as_dict()
+            return cc.check_databricks(conn, client).as_dict()
+        raise ValueError("Only Fabric, Databricks and Snowflake connections can be checked.")
 
     def _runs_reader(self, connection: str) -> Any:
         from .engines import databricks_jobs

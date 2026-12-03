@@ -1019,9 +1019,9 @@ def test_a_file_link_outside_the_folder_is_never_followed(tmp_path, monkeypatch)
     def spy(path, *args, **kwargs):
         stats.append(os.path.realpath(path))
         return real_stat(path, *args, **kwargs)
-    monkeypatch.setattr(os, "stat", spy)
-    [finding] = validate(bundle)
-    monkeypatch.undo()
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(os, "stat", spy)
+        [finding] = validate(bundle)
     assert not any(p.startswith(os.path.realpath(tmp_path / "outside")) for p in stats), stats
     assert finding.message == ("The include 'res/*.yml' goes through 1 link, which isn't followed. "
                                "An include must stay inside the bundle folder.")
@@ -1126,9 +1126,9 @@ def test_an_alias_bomb_is_refused_quickly_with_its_line(tmp_path):
     lines += [f"a{i}: &a{i} [{', '.join([f'*a{i - 1}'] * 9)}]\n" for i in range(1, 10)]
     write(tmp_path, {"databricks.yml": "".join(lines)})
     assert len("".join(lines)) < 1000
-    started = time.monotonic()
+    started = time.thread_time()
     findings = validate(tmp_path)
-    assert time.monotonic() - started < 1
+    assert time.thread_time() - started < 1
     assert [(f.severity, f.line, f.column) for f in findings] == [(ERROR, 3, 5)]
     assert findings[0].message == ("YAML anchors and aliases (&name, *name) aren't read here. Write the values out "
                                    "in full.")

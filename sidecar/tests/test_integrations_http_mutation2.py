@@ -23,6 +23,7 @@ from fabric_desktop.integrations.store import IntegrationStore
 from fabric_desktop.redact import REMOVED
 
 from test_integrations_http import IN_PROCESS, this_account
+from tests.module_time import own_time
 
 PORT = 47615
 HOST = {"host": f"127.0.0.1:{PORT}"}
@@ -231,7 +232,7 @@ def test_a_refused_mcp_request_is_on_the_mcp_http_channel(store):
 def test_refusals_are_recorded_once_per_reason_and_caller_every_ten_seconds(store, monkeypatch):
     assert http_server.REFUSED_EVERY == 10.0
     now = [1000.0]
-    monkeypatch.setattr(http_server.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(own_time(monkeypatch, http_server), "monotonic", lambda: now[0])
     lines = Lines()
     guard = http_server.Guard(Inner(), store, PORT, registry=_registry(lines), same_user=lambda a, b: True)
     web = HOST | {"origin": "https://x"}

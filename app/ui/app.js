@@ -60,6 +60,20 @@ function btn(label, iconName, onClick, cls = "tool", attrs = {}) {
   return h("button", { class: cls, onclick: onClick, ...attrs }, iconName ? icon(iconName, 16) : null, label);
 }
 
+// Runs draw(), which rebuilds what is inside root, and gives the focus back to the same control when a
+// keyboard press had it there. A control (a button, select or input) is matched by its data-fkey, else its
+// aria-label or text, and only when exactly one matches. Give a control whose label changes on a redraw
+// (a caret, "Checking…") or repeats (two "Remove" buttons) a data-fkey.
+function keepFocus(root, draw) {
+  const had = root.contains(document.activeElement) ? document.activeElement : null;
+  const id = (el) => el.dataset.fkey || el.getAttribute("aria-label") || el.textContent;
+  const key = had && id(had);
+  draw();
+  if (!key || root.contains(document.activeElement)) return;
+  const same = [...root.querySelectorAll("button, select, input, textarea")].filter((el) => el.tagName === had.tagName && id(el) === key);
+  if (same.length === 1) same[0].focus();
+}
+
 // A folder box with Browse… beside it (#971): the Windows folder dialog (pick_folder in the shell)
 // fills the box, which stays editable for pasting. A box policy locks gets no button. `name` says
 // which folder, for a page with more than one box. The box needs its own aria-label: inside a
@@ -465,8 +479,12 @@ async function loadWorkspaces() {
   if (!(await ensureSignedIn())) return [];
   if (!state.workspaces) {
     // Listing workspaces only reads, so the error toast offers Retry; it fills the list and redraws (UX-011).
-    const again = async () => { state.workspaces = await rpc("list_workspaces"); render(); };
-    state.workspaces = (await attempt(() => rpc("list_workspaces"), "Could not list workspaces", { retry: again })) || null;
+    // A list read for an account that has since changed (Settings > Switch organization) isn't kept.
+    const who = workspacesWho();
+    const again = async () => { const list = await rpc("list_workspaces"); if (workspacesWho() === who) { state.workspaces = list; render(); } };
+    const list = (await attempt(() => rpc("list_workspaces"), "Could not list workspaces", { retry: again })) || null;
+    if (workspacesWho() !== who) return [];
+    state.workspaces = list;
   }
   return state.workspaces || [];
 }
@@ -1442,7 +1460,23 @@ new MutationObserver(placeFabricView).observe(document.getElementById("dialog-ro
 
 // Favorites and pins are kept on this PC; pins sit at the top in the order they were pinned.
 // drawn: how many item rows each open workspace has drawn so far (ITEM_ROWS_STEP more as you scroll).
-const workspacesPage = { marks: null, filter: "all", open: new Set(), items: {}, drawn: {} };
+const workspacesPage = { marks: null, filter: "all", open: new Set(), items: {}, drawn: {}, who: "" };
+
+// What's read from Fabric belongs to the account that read it: the workspace list, each workspace's items
+// (Workspaces > Fabric and > Power BI), the OneLake catalog and its workspace roles. Settings can sign
+// out, sign someone else in or switch organization, so when the account changes they go, with the item
+// preview and what it read, and a read that was still out for the last account is dropped. Stars, pins and
+// layers are this PC's and stay.
+const workspacesWho = () => JSON.stringify([state.user || "", state.tenant || ""]);
+function workspacesForAccount() {
+  const who = workspacesWho();
+  if (workspacesPage.who === who) return;
+  Object.assign(workspacesPage, { who, open: new Set(), items: {}, drawn: {} });
+  Object.assign(catalogPage, { data: null, tables: null, open: new Set() });
+  Object.assign(accessPage, { extra: [], data: null, lakehouse: null, lh: null });  // estate.js
+  Object.assign(itemPreview, { target: null, parent: null, cache: new Map() });  // item-preview.js: cells, rows, file text
+  Object.assign(state, { workspaces: null, endorsements: null });
+}
 const ITEM_ROWS_STEP = 200;
 
 async function renderWorkspaces() {
@@ -1483,7 +1517,9 @@ async function renderWorkspaces() {
     wp.open.add(ws.id);
     draw();
     if (!wp.items[ws.id]) {
+      const who = wp.who;
       const items = await attempt(() => rpc("list_items", { workspace_id: ws.id }), `Could not list the items in ${ws.displayName}`);
+      if (wp.who !== who) return;
       wp.items[ws.id] = items || [];
       if (here()) draw();
     }
@@ -1610,7 +1646,7 @@ function workspacesTabs(active) {
     // is Preview too: a connection's databases, schemas, tables and views.
     (previewShown() ? [...tabs, ["databricks_sync", "Databricks"], ["snowflake_objects", "Snowflake"]] : tabs).map(([view, label]) =>
       h("button", { class: `tab${active === view ? " active" : ""}`, role: "tab", "aria-selected": active === view ? "true" : "false",
-        onclick: () => go(view) }, label, ["databricks_sync", "powerbi", "snowflake_objects"].includes(view) ? previewTag() : null)));
+        onclick: () => go(view === "databricks_sync" ? dbxLastView : view) }, label, ["databricks_sync", "powerbi", "snowflake_objects"].includes(view) ? previewTag() : null)));
 }
 
 // Opening a warehouse or SQL analytics endpoint by its name: the Warehouse page unless Settings says
@@ -2083,8 +2119,9 @@ async function renderOneLake() {
     cp.envWs = envWorkspaces(p.environments);
     draw();
   }).catch(() => {});
+  const who = workspacesWho();
   const data = await attempt(() => rpc("catalog", { all_types: true }), "Could not list the catalog");
-  if (!data || !here()) return;
+  if (!data || !here() || workspacesWho() !== who) return;
   cp.data = data;
   cp.tables = null;
   state.workspaces = data.workspaces;
@@ -3115,9 +3152,9 @@ registerFeature({
   ],
 });
 registerFeature({
-  id: "workspaces", rail: { label: "Workspaces", icon: "workspaces", order: 30, also: ["workspace", "lakehouse", "query", "fabric", "databricks_sync", "databricks_volumes", "snowflake_objects", "powerbi", "embedstudio"] },
+  id: "workspaces", rail: { label: "Workspaces", icon: "workspaces", order: 30, also: ["workspace", "lakehouse", "query", "fabric", "databricks_sync", "databricks_volumes", "databricks_catalog", "snowflake_objects", "powerbi", "embedstudio"] },
   views: { workspaces: renderWorkspaces, workspace: renderWorkspace, lakehouse: renderLakehouse, query: renderQuery,
-    databricks_sync: () => renderDatabricksSync(), snowflake_objects: () => renderSnowflakeObjects() },
+    databricks_sync: () => renderDatabricksSync(), databricks_catalog: () => renderDatabricksCatalog(), snowflake_objects: () => renderSnowflakeObjects() },
 });
 registerFeature({
   id: "onelake", rail: { label: "OneLake", icon: "onelake", order: 40 }, views: { onelake: renderOneLake },

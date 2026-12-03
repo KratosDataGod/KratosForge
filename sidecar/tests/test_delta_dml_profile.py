@@ -163,7 +163,7 @@ def assert_passes_profile(folder: Path, before: tuple, operation: str) -> None:
     version, protocol, config = before
     table = DeltaTable(str(folder))
     assert table.version() == version + 1
-    assert table.history(1)[0]["operation"] == operation
+    assert list(table.history(1))[0]["operation"] == operation
     assert P.DEFAULT_PROFILE is P.MODERN
     assert P.problems(table) == []
     P.check_table(table)  # the default profile and readers: the SQL analytics endpoint and Direct Lake

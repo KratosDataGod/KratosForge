@@ -18,6 +18,7 @@ from fabric_desktop import widgets as W
 from fabric_desktop.localdata import discovery as D
 from fabric_desktop.meta import mesh
 from fabric_desktop.meta.templates import init_project
+from tests.module_time import own_time
 
 
 class _Resp:
@@ -139,7 +140,7 @@ class _Entry:
 
 
 def test_a_file_exactly_at_the_age_limit_is_not_yet_older(monkeypatch):
-    monkeypatch.setattr(maintenance.time, "time", lambda: 100_000.0)
+    monkeypatch.setattr(own_time(monkeypatch, maintenance), "time", lambda: 100_000.0)
     assert maintenance._older_than(_Entry(100_000.0 - 2 * 3600), 2) is False
     assert maintenance._older_than(_Entry(100_000.0 - 2 * 3600 - 0.5), 2) is True
 

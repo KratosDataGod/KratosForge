@@ -235,7 +235,7 @@ test("no pricing scenario: native units only, no money and no comparison", { ski
   await shot("4-no-scenario.png");
 });
 
-test("how this was worked out: the measure dialog with the unit, matched by, assumptions and the money", { skip }, async () => {
+test("how this was worked out: the measure dialog with the unit, matched by, assumptions and the money", { skip: noAxe }, async () => {
   await show("three");
   await card("snowflake").locator(".measure-fig").click();
   const dialog = page().locator("#dialog-root .dialog");
@@ -254,7 +254,7 @@ test("how this was worked out: the measure dialog with the unit, matched by, ass
   await dialog.waitFor({ state: "detached" });
 });
 
-test("Prices keeps a scenario with a DBU and a credit rate, and the section uses it", { skip }, async () => {
+test("Prices keeps a scenario with a DBU and a credit rate, and the section uses it", { skip: noAxe }, async () => {
   // axe covers dialogs: platform-compare.js:pcmpPricesDialog
   await section().getByRole("button", { name: "Prices" }).click();
   const dialog = page().locator("#dialog-root .dialog");

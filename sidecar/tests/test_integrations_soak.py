@@ -59,6 +59,7 @@ except ImportError:  # not a dependency: /proc stands in on Linux, and the rest 
 
 THREAD_SLACK = 2       # threads more than after warm-up, once settled
 STDIO_POOL = 40        # anyio's default thread limit, which the stdio server's to_thread calls share
+OS_THREAD_SLACK = 16   # live OS threads more than after warm-up: a few strays from other libraries, not one per call
 FD_SLACK = 5           # open descriptors (handles) more than after warm-up
 RSS_SLACK_MB = 30      # the stdio process's memory growth after warm-up
 SETTLE_SECONDS = 8.0   # how long finished calls get to let their threads and sockets go
@@ -82,8 +83,44 @@ def worker_threads():
     return sum(t.name == "AnyIO worker thread" for t in threading.enumerate())
 
 
+def _pooled(t):
+    """An AnyIO worker waiting idle in a running event loop's pool. anyio keeps one worker per call that was
+    in flight at once and hands it the loop's next to_thread call, stopping it once it has been idle 10 s and
+    another call comes, or when the loop ends. On Windows the server's peer check runs on a worker for every
+    request, so a burst of requests grows the pool to the burst's size (main CI 12-03: 8 workers, 5 after
+    warm-up, every one idle on the one live loop). Such a worker is reused, not leaked; one that is still
+    running a call, or whose loop has closed, is held. Attributes anyio doesn't have count as held."""
+    pool = getattr(t, "idle_workers", None)
+    loop = getattr(t, "loop", None)
+    return (t.name == "AnyIO worker thread" and pool is not None and loop is not None
+            and t in pool and not getattr(t, "stopping", True) and not loop.is_closed())
+
+
+def pooled_workers():
+    return sum(_pooled(t) for t in threading.enumerate())
+
+
+def held_workers():
+    """AnyIO workers running a call, stopping, or left by a closed loop: what a leak looks like."""
+    return worker_threads() - pooled_workers()
+
+
 def thread_count():
-    return threading.active_count()
+    """Threads started from Python. A thread Python didn't start (a native library's own pool) shows in
+    threading.enumerate() as a Dummy once it runs any Python, and stays listed: one that an earlier test's
+    library ran during this test isn't the server's to have leaked (main CI 11-30: 6 new Dummy threads
+    took 37 to 40)."""
+    return sum(not isinstance(t, threading._DummyThread) for t in threading.enumerate())
+
+
+def os_threads():
+    """This process's live OS threads, Python-started or not (a native thread leaked per call shows here and
+    not in thread_count), or None where that can't be counted."""
+    if psutil is not None:
+        return psutil.Process().num_threads()
+    if os.path.isdir("/proc/self/task"):  # Linux
+        return len(os.listdir("/proc/self/task"))
+    return None
 
 
 def open_fds():
@@ -134,13 +171,20 @@ class Usage:
     def __init__(self):
         assert settle(lambda: not call_threads()), call_threads()
         self.threads, self.workers, self.fds = thread_count(), worker_threads(), open_fds()
+        self.pooled = pooled_workers()
+        self.os_threads = os_threads()
         self.log = [("warm-up", self.threads, self.workers, self.fds)]
 
     def check(self, phase, before_calls=frozenset()):
         assert settle(lambda: not (call_threads() - before_calls)), f"{phase}: handler threads left running"
-        assert settle(lambda: thread_count() <= self.threads + THREAD_SLACK), \
-            f"{phase}: {thread_count()} threads, {self.threads} after warm-up: {sorted(t.name for t in threading.enumerate())}"
-        assert worker_threads() <= self.workers + THREAD_SLACK, (phase, worker_threads(), self.workers)
+        # Idle pooled workers are left out of both counts (see _pooled); anyio's thread limit bounds the pool.
+        assert settle(lambda: thread_count() - pooled_workers() <= self.threads - self.pooled + THREAD_SLACK), \
+            f"{phase}: {thread_count()} threads ({pooled_workers()} idle workers), {self.threads} ({self.pooled}) after warm-up: {sorted(t.name for t in threading.enumerate() if not isinstance(t, threading._DummyThread))}"
+        assert settle(lambda: held_workers() <= self.workers - self.pooled + THREAD_SLACK), \
+            (phase, "held workers", held_workers(), self.workers - self.pooled)
+        if self.os_threads is not None:  # None: Windows without psutil, as open_fds
+            assert settle(lambda: os_threads() <= self.os_threads + OS_THREAD_SLACK), \
+                f"{phase}: {os_threads()} OS threads, {self.os_threads} after warm-up"
         fds = open_fds()
         if self.fds is not None:  # None: Windows without psutil, see open_fds
             assert settle(lambda: open_fds() <= self.fds + FD_SLACK), f"{phase}: {open_fds()} open, {self.fds} after warm-up"
@@ -700,3 +744,44 @@ def test_thousands_of_audited_calls_keep_the_store_usable_and_the_chain_whole(ap
     assert len(audit.recent(1000)) == 1000
     assert store.client(env["client"]["id"])["name"] == "Conformance"
     assert store.add_client("After the soak", "other-mcp")[0]["id"]
+
+
+def test_a_thread_python_didnt_start_isnt_counted_as_left_running():
+    import _thread
+    before = thread_count()
+    seen, done = threading.Event(), threading.Event()
+
+    def native():  # as a library's own thread: started outside threading, it shows as a Dummy once it runs Python
+        threading.current_thread()
+        seen.set()
+        done.wait(10)
+
+    _thread.start_new_thread(native, ())
+    try:
+        assert seen.wait(10)
+        assert any(isinstance(t, threading._DummyThread) for t in threading.enumerate())
+        assert thread_count() == before
+    finally:
+        done.set()
+
+
+def test_native_threads_left_running_still_fail_the_check():
+    import _thread
+    if os_threads() is None:
+        pytest.skip("live OS threads can't be counted here (Windows without psutil)")
+    usage = Usage()
+    started, done = threading.Semaphore(0), threading.Event()
+
+    def native():  # never touches threading, so it isn't even a Dummy: only the OS count sees it
+        started.release()
+        done.wait(10)
+
+    for _ in range(OS_THREAD_SLACK + 34):
+        _thread.start_new_thread(native, ())
+    try:
+        for _ in range(OS_THREAD_SLACK + 34):
+            assert started.acquire(timeout=10)
+        with pytest.raises(AssertionError, match="OS threads"):
+            usage.check("native threads left running")
+    finally:
+        done.set()

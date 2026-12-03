@@ -151,3 +151,13 @@ def test_a_reference_that_isnt_text_doesnt_name_an_id():
     sp["interactions"][0]["to"] = "True"
     sp["filters"][0]["pages"] = [True]
     assert specs.validate(sp) == ["filters[0].pages[0] must name a page in this specification."]
+
+
+def test_a_spec_is_too_deep_from_the_level_past_the_limit():
+    def nest(levels):
+        value: object = 1
+        for _ in range(levels):
+            value = [value]
+        return value
+    assert not project._nests_past(nest(project.MAX_SPEC_DEPTH), project.MAX_SPEC_DEPTH)
+    assert project._nests_past(nest(project.MAX_SPEC_DEPTH + 1), project.MAX_SPEC_DEPTH)

@@ -10,6 +10,7 @@ import sys
 import pytest
 
 from fabric_desktop import auth, dpapi
+from tests.module_time import own_time
 
 OWN_APP = "11111111-2222-3333-4444-555555555555"
 ACCOUNT = {"home_account_id": "oid.tid", "username": "ana@contoso.com"}
@@ -84,7 +85,7 @@ def test_a_blocked_sign_in_is_tried_again_after_a_while(tmp_path, monkeypatch):
     app = FakeApp(silent=MFA, interactive=refused("AADSTS53000", "Device is not in required device state."))
     a = authenticator(tmp_path, app)
     now = [1000.0]
-    monkeypatch.setattr(auth.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(own_time(monkeypatch, auth), "monotonic", lambda: now[0])
     for _ in range(2):
         with pytest.raises(auth.SignInError):
             a.fabric_token()

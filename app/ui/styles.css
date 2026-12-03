@@ -3478,6 +3478,20 @@ table.bundle-files .num { text-align: right; white-space: nowrap; color: inherit
 .cx-warn { color: var(--danger); }
 .cx-problems, .cx-part-error { color: var(--danger); }
 .cx-empty pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--canvas); padding: 8px; border-radius: var(--r-sm); }
+/* Settings > Connections: Check (connections.js, Preview, PAR-003) */
+.cx-checks-note { margin: 4px 0 0; }
+.cx-check-list td { vertical-align: top; }
+.cx-check-list .cx-check-btn { text-align: right; }
+.cx-check-list .mono { overflow-wrap: anywhere; }
+.cx-status { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; align-items: center; padding: 10px 12px; margin-top: 12px; border-radius: var(--r-md); }
+.cx-status.pass { background: var(--ok-soft); }
+.cx-status.wrn { background: var(--warn-soft); }
+.cx-status.fail { background: var(--danger-soft); }
+.cx-check-kv { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 6px 14px; margin: 10px 0 0; font-size: 13px; }
+.cx-check-kv dt { color: var(--muted); }
+.cx-check-kv dd { margin: 0; overflow-wrap: anywhere; }
+.cx-result h3 { margin: 14px 0 6px; font-size: 13px; }
+.cx-prob { display: flex; flex-direction: column; gap: 2px; border: 1px solid var(--border); border-radius: var(--r-md); padding: 10px 12px; margin-top: 8px; background: var(--surface); }
 /* Settings > Environment (kf-environment.js, Preview, CP-010) */
 .kfe-page { display: flex; flex-direction: column; gap: 12px; }
 .kfe-title { margin: 0; }
@@ -3494,6 +3508,24 @@ table.bundle-files .num { text-align: right; white-space: nowrap; color: inherit
 .kfe-status.pass { background: var(--ok-soft); }
 .kfe-status.wrn { background: var(--warn-soft); }
 .kfe-status.fail { background: var(--danger-soft); }
+/* Settings > Platform parity (platform-parity.js, Preview, PAR-004): plain pills, Monitor's colors */
+.platform-parity .parity-intro { margin: 8px 0 0; }
+.parity-head .seg { display: inline-flex; align-items: center; min-height: 30px; font-size: 13px; }
+.parity-body { margin-top: 12px; }
+.platform-parity .table-wrap { overflow-x: auto; }
+.parity-matrix th, .parity-matrix td { text-align: center; vertical-align: top; }
+.parity-matrix th:first-child, .parity-matrix td:first-child { text-align: left; }
+.pill-s.parity-cell { min-width: 68px; margin: 0; text-align: center; border: 1px solid transparent; font-family: inherit; }
+.pill-s.parity-cell.na { background: var(--surface); color: var(--muted); border-color: var(--border); font-weight: 400; }
+button.pill-s.parity-cell { cursor: pointer; }
+button.pill-s.parity-cell.sel { box-shadow: 0 0 0 2px var(--accent); }
+.parity-legend { display: flex; flex-wrap: wrap; gap: 6px 10px; margin-top: 10px; font-size: 12px; color: var(--muted); }
+.parity-evidence h3 { margin: 14px 0 6px; font-size: 13px; }
+.parity-evidence > p { margin: 8px 0 0; }
+.parity-tests { margin: 0; padding-left: 18px; }
+.parity-ev { background: var(--canvas); border: 1px solid var(--border); border-radius: var(--r-md); padding: 10px 12px; margin: 4px 0 8px; }
+.parity-plan td { vertical-align: top; }
+.parity-plan td.mono { font-family: var(--mono, monospace); font-size: 12.5px; }
 .kfe-status.info { background: var(--info-soft); }
 .kfe-status .kfe-waiting { grid-column: 2; }
 .kfe-table { width: 100%; border-collapse: collapse; font-size: 13px; }
@@ -3992,6 +4024,32 @@ tr.fg-conflict { background: var(--danger-soft); }
 .dbx-vol-empty b { display: block; color: var(--text); margin-bottom: 4px; }
 .dbx-vol-list .dbx-vol-empty { padding: 16px 4px; }
 .dbx-vol-form { display: flex; flex-direction: column; gap: 8px; }
+
+/* Workspaces > Databricks > Catalog (uc-catalog.js, Preview, DBX-002) */
+.uc-catalog { display: flex; flex-direction: column; gap: 10px; }
+.uc-head { flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 4px; }
+.uc-inline { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.uc-banner { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; align-items: start; padding: 10px 12px; border-radius: var(--r-md); background: var(--info-soft); font-size: 13px; }
+.uc-split { display: flex; flex-direction: column; gap: 14px; }
+.uc-tree-card { padding: 10px; }
+.uc-tree { list-style: none; margin: 0; padding: 0; font-size: 13px; }
+.uc-node { display: flex; gap: 6px; align-items: center; padding: 3px 6px; border-radius: var(--r-sm); }
+.uc-node.i1 { padding-left: 20px; } .uc-node.i2 { padding-left: 34px; } .uc-node.i3 { padding-left: 48px; }
+.uc-node.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.uc-node-btn { all: unset; cursor: pointer; flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.uc-node-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+.uc-count { margin-left: auto; font-size: 11px; color: var(--text-2); }
+.uc-detail { display: flex; flex-direction: column; gap: 8px; }
+.uc-detail h2 { margin: 0; overflow-wrap: anywhere; }
+.uc-detail h3 { margin: 8px 0 0; font-size: 13.5px; }
+.uc-detail .table-wrap { overflow-x: auto; }
+.uc-kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 16px; margin: 4px 0 0; font-size: 13px; }
+.uc-kv dt { color: var(--text-2); }
+.uc-kv dd { margin: 0; overflow-wrap: anywhere; }
+.uc-btns { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
+.uc-error { color: var(--danger); }
+.uc-status { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; align-items: start; padding: 10px 12px; border-radius: var(--r-md); background: var(--hover); font-size: 13px; }
+.uc-status.wrn { background: var(--warn-soft); }
 
 /* Zoomed to 200% the tabs of a page wrap to a second row rather than scroll, so none is out of sight (story 1681). */
 @media (max-width: 860px) {

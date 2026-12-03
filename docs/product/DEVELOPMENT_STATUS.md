@@ -3,10 +3,36 @@
 The state of development at the end of the last product management cycle. It's replaced each
 cycle, and the history is in Git. The counts come from `python docs/product/tools/product_data.py summary`.
 
-**Product check of 2026-11-30 23:42 UTC, main ba0bcac7.** Covers the PRs merged from #135 to #3505.
+**Product check of 2026-12-03 11:42 UTC, main be20c203.** Covers the PRs merged from #135 to #3592.
 
 ## Summary
 
+- Morning check, 2026-12-03: 14 PRs merged after 9ef36fe6. 1 was product data, and the other 13 were linked. Most
+  were VARIANT parity: Snowflake sorts and flattens VARIANT values as Snowflake does, and Databricks refuses grouping or
+  comparing a VARIANT by name (#3579 to #3592, WR-334b to WR-341). Local Spark writes decimal text as Spark does in
+  concat, casts and nested values (#3583, #3584, #3588), and change impact reads each check once (#3591). No item
+  changed state.
+- Evening check, 2026-12-02: 9 PRs merged after d5980e9d. 1 was product data, and the other 8 were linked. Local
+  Spark reads and writes decimal text as Spark does (#3570, #3571), and VARIANT comparison and ordering match Snowflake
+  and Databricks (#3573, #3575). The rest was test and CI hardening, including separate sqlglot-range and next-DuckDB
+  CI jobs (#3577). No item changed state.
+- Morning check, 2026-12-02: 13 PRs merged after e19d5e2d. 1 was product data, and the other 12 were linked. The
+  new parity screens got keyboard focus and announced evidence (#3563) and Narrator checklist rows (#3562). More
+  Snowflake functions run as in Snowflake (#3557, #3568), and local Spark matches Spark 3.5 for ceil, floor, explain,
+  csv nullValue and applyInPandas (#3559, #3565, #3569). No item changed state.
+- Evening check, 2026-12-01: 26 PRs merged after ef315da8. 1 was product data, and the other 25 were linked. Settings
+  > Connections > Check (#3537, PAR-003) and Workspaces > Databricks > Catalog (#3543, DBX-002) shipped in Preview, and
+  the engine lists Databricks clusters and SQL warehouses with a Databricks Connect verdict (#3515, DBX-005). The
+  Platform parity page gained its Preview-exit tests (#3540). Local DuckDB runs now size their memory limit from free
+  memory and spill outside OneDrive (#3521). Databricks and Snowflake SQL functions marked Differs or Not checked now
+  match or are refused by name (#3544, #3545, #3556). No item changed state.
+- Morning check, 2026-12-01: 37 PRs merged after ba0bcac7. 3 were product data or docs, and the other 34 were
+  linked. The mobile companion PoC merged behind its developer flag (#3491): pairing, the LAN listener and relay, the
+  Settings tab and the phone screens, with no cloud resources. Enterprise hardening WR-420 to WR-428 have all merged,
+  so PB-124's remaining EA work is EA-024 (the rollback check script from #3502, run on Chris's PC) and EA-030 (the
+  Narrator pass). Settings > Platform parity shipped in Preview from the approved mockup (#3532, PAR-004), and the
+  Databricks engine can list Unity Catalog objects and validate, create and start jobs (#3499, #3513). Notebook
+  command-mode keys can be rebound (#3511). No item changed state.
 - Evening check, 2026-11-30: 15 PRs merged after e034465c. 2 were product data or the weekly review, and the other 13
   were linked. Secret values show masked in every view (#3485, WR-422), and logs and receipts mask remembered secrets in
   long lines and encoded forms (#3486, WR-424). EA-016 closed as a documented limitation (#3484). The accessibility audit

@@ -140,6 +140,7 @@ def test_ten_thousand_nodes_export_in_time_and_every_event_validates(tmp_path, s
     out = openlineage.run_events(project, runs_for(project), "dev")
     took = time.perf_counter() - t0
     # measured about 0.5 s on a dev container; the bound only catches a blow-up (quadratic or worse)
+    # wall clock: Polars parses the derive expressions natively
     assert took < 15, f"run_events took {took:.1f} s for {len(out['events'])} events"
     assert len(out["events"]) == len(project.entities) and out["left_out"] == []
     validate_all(spec, out["events"])
@@ -151,6 +152,7 @@ def test_ten_thousand_nodes_export_in_time_and_every_event_validates(tmp_path, s
     up = lineage.upstream(project, last, "d5")
     down = lineage.downstream(project, "bronze.b0", "c0")
     impact = change_impact.column_impact(project, "bronze.b0", "c0", "drop")
+    # wall clock: Polars parses natively
     assert time.perf_counter() - t0 < 10
     assert up[-1]["inputs"][0]["origin"] == "files" and len({(s["entity"], s["column"]) for s in up}) == len(up)
     assert ("silver.s0", "d5") in {(d["entity"], d["column"]) for d in down}
@@ -175,7 +177,7 @@ def test_a_chain_longer_than_the_recursion_limit(tmp_path, spec):
     (12 s for 1,500 derives in a row). Both walk with a stack now, upstream once per table."""
     depth = sys.getrecursionlimit() + 500
     project = chain_project(tmp_path / "deep", depth)
-    t0 = time.perf_counter()
+    t0 = time.thread_time()
     up = lineage.upstream(project, f"bronze.e{depth - 1}", "a")
     assert [s["entity"] for s in up] == [f"bronze.e{i}" for i in reversed(range(depth))]
     up = lineage.upstream(project, "silver.long", f"x{depth - 1}")
@@ -190,8 +192,11 @@ def test_a_chain_longer_than_the_recursion_limit(tmp_path, spec):
     last = long["outputs"][0]["facets"]["columnLineage"]["fields"][f"x{depth - 1}"]["inputFields"]
     assert [(f["name"], f["field"]) for f in last] == [("LH_Bronze.dbo.e0", "a")]
     validate_all(spec, [long])
-    took = time.perf_counter() - t0
-    assert took < 15, f"{took:.1f} s"  # measured about 1 s
+    took = time.thread_time() - t0
+    # Thread CPU time: all of it runs on this thread, Polars' parsing of the derives included (thread CPU time
+    # measured equal to wall time). WR-643: change impact looked up checks and readers of every entity for each
+    # column the change reached, quadratic on this chain (about 3.6 s here, over 15 s on a busy runner).
+    assert took < 15, f"{took:.1f} s"  # measured about 1.5 s
 
 
 # ---- 5. determinism --------------------------------------------------------------------------------------

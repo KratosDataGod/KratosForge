@@ -10,6 +10,7 @@ const { playwright, openApp, axeSource, axeFindings } = require("./harness.cjs")
 
 const SHOTS = process.env.SCREENSHOT_DIR;
 const skip = !playwright && "Playwright is not installed";
+const noAxe = skip || (!axeSource && "axe-core is not installed");  // the cases that run axe
 const LH = "lh_optimization";
 const TEXT = `Adds 6 findings and 6 recommendations from this assessment to ${LH}, about 11 items in 1 workspace: their names and ids, `
   + "what was found and why, and the evidence and impact figures, with anything that looks like a secret removed. No code or data, "
@@ -62,7 +63,7 @@ test("the demonstration fixture has no Share", { skip }, async () => {
   assert.ok(!app.calls.some((c) => c.method.startsWith("optimization_share")));
 });
 
-test("Share asks first: the dialog shows the engine's own words and sends back its confirm", { skip }, async () => {
+test("Share asks first: the dialog shows the engine's own words and sends back its confirm", { skip: noAxe }, async () => {
   await real();
   await page().waitForFunction(() => !document.querySelector(".assess-share-acts button").disabled);
   assert.equal(await shareBtn().textContent(), "Share with your team...");
@@ -152,7 +153,7 @@ test("waiting, refused and after a restart each say what happened", { skip }, as
   preview = () => WOULD;
 });
 
-test("with no central lakehouse, Share is off and the line beside it says where to set one up", { skip }, async () => {
+test("with no central lakehouse, Share is off and the line beside it says where to set one up", { skip: noAxe }, async () => {
   status = { allowed: true, active: null, connections: [] };
   await real();
   await page().waitForSelector("#assess-share-why");

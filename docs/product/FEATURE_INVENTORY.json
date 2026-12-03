@@ -1,8 +1,8 @@
 {
   "schema_version": "1.0",
   "assessed": {
-    "commit": "ba0bcac763f92ff3c79b55d58c61a6b1bbc005f8",
-    "date": "2026-11-30",
+    "commit": "be20c20336638c9419a887545988bfcf1f24254f",
+    "date": "2026-12-03",
     "method": [
       "Read the source of sidecar/fabric_desktop, app/ui, app/src-tauri and .github/workflows",
       "Ran the sidecar test suite (pytest) on Linux, Python 3.13",
@@ -91,7 +91,12 @@
       "Product check 2026-11-29 11:42 at 26c78c04d8672438de788d0ff1aafc944e594769: 30 PRs merged after 42631cfc; 2 were product data, docs audit, operations or plan PRs and the other 28 were linked by title; other rows were not re-read.",
       "Product check 2026-11-29 23:42 at c8511f1bbe106e0706391d667b7fc986ea4690d4: 23 PRs merged after 26c78c04; 1 was a product data, docs audit, operations or plan PR and the other 22 were linked by title; other rows were not re-read.",
       "Product check 2026-11-30 11:42 at e034465c3a4fd232aedb19546c756ec11c6a9cb3: 18 PRs merged after c8511f1b; 1 was a product data, docs audit, operations or plan PR and the other 17 were linked by title; other rows were not re-read.",
-      "Product check 2026-11-30 23:42 at ba0bcac763f92ff3c79b55d58c61a6b1bbc005f8: 15 PRs merged after e034465c; 2 were product data, docs audit, operations or plan PRs and the other 13 were linked by title; other rows were not re-read."
+      "Product check 2026-11-30 23:42 at ba0bcac763f92ff3c79b55d58c61a6b1bbc005f8: 15 PRs merged after e034465c; 2 were product data, docs audit, operations or plan PRs and the other 13 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-01 11:42 at ef315da82b30fd0cc98a6d16040ec835e8a5cf66: 37 PRs merged after ba0bcac7; 3 were product data, docs audit, operations or plan PRs and the other 34 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-01 23:42 at e19d5e2db8d9c70f91ca69535fde4f0ca8e388ab: 26 PRs merged after ef315da8; 1 was a product data, docs audit, operations or plan PR and the other 25 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-02 11:42 at d5980e9d3d6b8af35b561183bfc87069652f7803: 13 PRs merged after e19d5e2d; 1 was a product data, docs audit, operations or plan PR and the other 12 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-02 23:42 at 9ef36fe6a5fa318629d9fbdb2738e492350d723e: 9 PRs merged after d5980e9d; 1 was a product data, docs audit, operations or plan PR and the other 8 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-03 11:42 at be20c20336638c9419a887545988bfcf1f24254f: 14 PRs merged after 9ef36fe6; 1 was a product data, docs audit, operations or plan PR and the other 13 were linked by title; other rows were not re-read."
     ],
     "test_run": "At b7b04cc: sidecar 656 passed, 2 skipped; UI 23 passed. At 9715e28: sidecar 1405 passed, 2 skipped (428 s); UI 51 passed; browser tests not run (Playwright not installed); Rust not run (build fails on Linux, and CI has no cargo test). At be3e45b: sidecar 3926 passed, 74 skipped (1,066 s, Linux, Python 3.13); UI 285 browser tests passed (Playwright, Chromium); ui.test.cjs passed At 524e6a3: CI run 2235 on main passed every job (engine pytest, ui.test.cjs, browser tests in headless Chromium, cargo test); here, ui.test.cjs passed 284 of 284 (Linux, Node 22). At bb084c6 (2026-10-26): CI on main runs the merged PRs' tests; not re-run here."
   },
@@ -364,7 +369,12 @@
         3443,
         3450,
         3485,
-        3486
+        3486,
+        3502,
+        3503,
+        3517,
+        3520,
+        3526
       ]
     },
     {
@@ -753,7 +763,9 @@
         3364,
         3378,
         3439,
-        3488
+        3488,
+        3504,
+        3562
       ],
       "workstream": "Enterprise readiness (FD-139)",
       "next_action": "Fix the automated audit's findings (#905), then run the Narrator and keyboard pass on Windows (PB-063 part 2).",
@@ -2888,11 +2900,28 @@
         3427,
         3432,
         3433,
+        3435,
         3451,
         3457,
         3462,
         3463,
-        3464
+        3464,
+        3496,
+        3511,
+        3528,
+        3538,
+        3546,
+        3550,
+        3552,
+        3559,
+        3565,
+        3569,
+        3570,
+        3571,
+        3583,
+        3584,
+        3586,
+        3588
       ]
     },
     {
@@ -4204,7 +4233,9 @@
         2144,
         2145,
         2434,
-        2486
+        2486,
+        3497,
+        3521
       ],
       "workstream": "Staged roadmap (FD-114)",
       "next_action": "Build the run dialog (mockup first) and vacuum orphan files after a stopped batch (FD-114).",
@@ -4756,7 +4787,8 @@
         2949,
         3156,
         3221,
-        3402
+        3402,
+        3591
       ],
       "workstream": "Staged roadmap (FD-128)",
       "next_action": "Implementation review of PR #124.",
@@ -8440,7 +8472,11 @@
         3417,
         3425,
         3448,
-        3475
+        3475,
+        3494,
+        3514,
+        3524,
+        3530
       ],
       "workstream": "Optimize central lakehouse (PB-104)",
       "next_action": "Blocked only by a live tenant run (WR-502, 2026-11-09): Optimize's central lakehouse set up on a tenant.",
@@ -8820,8 +8856,37 @@
         3471,
         3476,
         3479,
+        3489,
         3490,
-        3493
+        3493,
+        3498,
+        3499,
+        3513,
+        3515,
+        3519,
+        3531,
+        3532,
+        3533,
+        3537,
+        3540,
+        3543,
+        3544,
+        3545,
+        3547,
+        3556,
+        3557,
+        3563,
+        3567,
+        3568,
+        3573,
+        3575,
+        3579,
+        3580,
+        3582,
+        3585,
+        3587,
+        3590,
+        3592
       ],
       "workstream": "Fabric and Databricks unified development",
       "next_action": "Screens after a mockup; never install databricks-connect into the engine (ADR-004).",
@@ -9410,7 +9475,8 @@
         3404,
         3428,
         3436,
-        3505
+        3505,
+        3507
       ],
       "backlog": [
         "PB-119",
@@ -9452,7 +9518,7 @@
     {
       "id": "FEAT-EXT-07",
       "name": "Mobile companion",
-      "description": "A phone companion that shows what is running and what ran on this PC, paired over an encrypted channel; the PoC is read and run only, with no cloud relay.",
+      "description": "A phone companion that shows what is running and what ran on this PC and can start allowed runs, paired over an encrypted (Noise) channel on the LAN, with a LAN-only relay PoC and no cloud resources.",
       "pillar": "Local development",
       "category": "Extensibility, APIs, CLI, and MCP",
       "status": "Implemented but Not Exposed",
@@ -9465,31 +9531,42 @@
         }
       ],
       "source": [
-        "sidecar/fabric_desktop/companion/feed.py"
+        "sidecar/fabric_desktop/companion/",
+        "sidecar/fabric_desktop/companion_service.py",
+        "app/ui/companion.js",
+        "mobile/"
       ],
       "tests": [
-        "sidecar/tests/test_companion_feed.py"
+        "sidecar/tests/test_companion_feed.py",
+        "sidecar/tests/test_companion_channel.py",
+        "sidecar/tests/test_companion_listener.py",
+        "sidecar/tests/test_companion_noise.py",
+        "sidecar/tests/test_companion_golden.py",
+        "sidecar/tests/test_companion_netprofile.py",
+        "app/tests/browser/companion-settings.test.cjs"
       ],
       "docs": [
         "docs/product/mobile-companion-plan.md",
         "docs/product/mobile-companion-backlog.md"
       ],
       "ui": {
-        "surface": "None yet (engine only; the phone app and pairing come in MC-002 onwards)",
+        "surface": "Settings > Mobile companion tab, shown only when the engine's developer flag is on; phone screens in Expo Go",
         "preview": false
       },
       "limitations": [
-        "Engine only: no phone app, pairing or listener yet",
-        "No cloud relay; any cloud cost needs the product owner's go"
+        "Behind an off-by-default developer flag (#3491): Chris's PC and phone only",
+        "Relay runs on the LAN only; any cloud relay or cost needs the product owner's go",
+        "Not yet tried on Windows with a real phone"
       ],
       "workstream": "Mobile companion",
-      "next_action": "MC-002 pairing protocol and MC-003 listener for the $0 PoC (PB-141).",
+      "next_action": "Chris's own PoC trial on his PC and phone; then decide on the cloud relay (needs his go).",
       "backlog": [
         "PB-141"
       ],
       "prs": [
         3194,
-        3408
+        3408,
+        3491
       ]
     }
   ]

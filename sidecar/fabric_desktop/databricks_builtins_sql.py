@@ -737,9 +737,17 @@ def _no_variant(value: exp.Expression, what: str, template: str = _VARIANT_ORDER
 _VARIANT_MAKERS = ("parse_json", "try_parse_json", "variant_get", "try_variant_get", "to_variant_object")
 
 
+# the names this PC's own rewrites give their lambdas' variables (from_json's fj_j, kf_x, __kf_i, __sf_e)
+_WRITTEN_LAMBDA = re.compile(r"(?:_*kf_|fj_|__sf_)\w*", re.IGNORECASE)
+
+
 def _lambda_variable(node: exp.Expression) -> bool:
-    """Whether ``node`` names a variable of a lambda it sits in (x in x -> x + 1), not a column."""
+    """Whether ``node`` names a variable of a lambda one of this PC's rewrites wrote (fj_j in from_json's), which
+    holds what that rewrite put there, never a VARIANT of the person's. WR-341: a variable of the person's own
+    lambda (x in filter(arr, x -> x:a = 1)) can hold one, and is checked as a column is."""
     if not isinstance(node, (exp.Column, exp.Identifier)) or (isinstance(node, exp.Column) and node.table):
+        return False
+    if not _WRITTEN_LAMBDA.fullmatch(node.name):
         return False
     lambda_ = node.find_ancestor(exp.Lambda)
     while lambda_ is not None:

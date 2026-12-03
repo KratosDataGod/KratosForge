@@ -264,6 +264,23 @@ def test_array_agg_leaves_out_nulls_and_gives_an_empty_array_for_only_nulls():
     assert _value("SELECT ARRAY_AGG(x) FROM VALUES (NULL), (NULL) AS t(x)") == _value("SELECT ARRAY_CONSTRUCT()")
 
 
+@pytest.mark.parametrize("code", [
+    "SELECT ARRAY_AGG(x) FROM VALUES (1), (2) AS t(x) WHERE x > 5",
+    "SELECT ARRAY_AGG(1) FROM VALUES (1), (2) AS t(x) WHERE x > 5",
+    "SELECT ARRAY_AGG(x) WITHIN GROUP (ORDER BY x) FROM VALUES (1), (2) AS t(x) WHERE x > 5",
+    "SELECT ARRAY_AGG(DISTINCT x) FROM VALUES (1), (2) AS t(x) WHERE x > 5",
+    "SELECT ARRAY_AGG(PARSE_JSON(x):a) FROM VALUES ('{\"a\":1}') AS t(x) WHERE false",
+])
+def test_array_agg_of_no_rows_is_an_empty_array(code):
+    """WR-340: Snowflake's ARRAY_AGG of no rows is an empty array; DuckDB's array_agg gave NULL."""
+    assert _value(code) == _value("SELECT ARRAY_CONSTRUCT()")
+
+
+def test_array_agg_over_an_empty_window_frame_is_an_empty_array():
+    code = "SELECT ARRAY_AGG(x) OVER (ORDER BY x ROWS BETWEEN 5 PRECEDING AND 4 PRECEDING) FROM VALUES (1), (2) AS t(x)"
+    assert _value(code) == _value("SELECT ARRAY_CONSTRUCT() UNION ALL SELECT ARRAY_CONSTRUCT()")
+
+
 # WR-337: FLATTEN's VALUE is a VARIANT, as Snowflake documents ("VALUE: The value of the element of the flattened
 # array/object"); json_each's value column wasn't typed, so MAX and ORDER BY of it went by the JSON text
 F = "TABLE(FLATTEN(INPUT => PARSE_JSON('[10, 9, 100]'))) f"

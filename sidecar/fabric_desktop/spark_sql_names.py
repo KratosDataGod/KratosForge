@@ -248,12 +248,15 @@ def kept(node: exp.Expr) -> dict[str, Any]:
     return {k: v for k, v in node.meta.items() if k.startswith("fd_spark_")}
 
 
-def column_name(column: exp.Expression, scope: exp.Expression | None = None) -> str | None:
+def column_name(column: exp.Expression, scope: exp.Expression | None = None,
+                qualifiers: set[str] | None = None) -> str | None:
     """Spark's name for ``column``, a selected expression without AS; None for one it names otherwise (a
-    column, a star, a generator that makes more than one column)."""
+    column, a star, a generator that makes more than one column). ``qualifiers`` (``qualifiers_of(scope)``)
+    lets a caller naming every column of a statement find its tables once, not once per column."""
     if isinstance(column, (exp.Alias, exp.Column, exp.Star)):
         return None
-    qualifiers = _qualifiers(scope if scope is not None else column.root())
+    if qualifiers is None:
+        qualifiers = qualifiers_of(scope if scope is not None else column.root())
     if column.meta.get(_NAME) in ("window", "session_window"):  # TimeWindowing names the struct it makes
         return str(column.meta[_NAME])
     if isinstance(column, (exp.Cast, exp.TryCast)) and not _typed_literal(column) and isinstance(column.this, exp.Column):
@@ -277,7 +280,8 @@ class _Unknown(Exception):
     """An expression this module can't name as Spark does."""
 
 
-def _qualifiers(root: exp.Expr) -> set[str]:
+def qualifiers_of(root: exp.Expr) -> set[str]:
+    """The table, alias and subquery names a column under ``root`` may be qualified by."""
     out = set()
     for table in root.find_all(exp.Table):
         out.add(table.name.lower())

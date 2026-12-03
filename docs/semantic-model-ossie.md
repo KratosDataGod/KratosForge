@@ -625,6 +625,30 @@ A row is governed only when the caller passes its (source, table, name) in `gove
 and nothing is inferred governed. No row or report holds expression text, row-level security filter text or role
 members: an expression is its length and keyed fingerprint, and other text is cut to 80 characters.
 
+## Semantic findings for Optimize (engine only)
+
+`semantic_share.analysis_rows(models, checked_at=...)` (OSSIE-009a; `sidecar/fabric_desktop/semantic_share.py`)
+turns the metric registry's results into the input of the shared Optimize lakehouse's `record_analysis`: one run,
+every model as an item, and one finding and one recommendation for each model a problem touches. Each model is
+given with its workspace id, item id, display name and definition. It reads only what it's given and writes
+nothing. There's no engine method or screen yet, and the Optimize lakehouse's own consent step stays in front of
+any write.
+
+| Rule | Found when | Severity | Recommendation |
+| --- | --- | --- | --- |
+| `semantic.metric-conflict` | One metric name has expressions that don't agree, as `conflicts` decides | High when a governed definition is among them, else medium | Consolidate on one definition, confidence high |
+| `semantic.duplicate-measure` | One expression is under two or more names, in one model or across models. Inferred | Low | Consolidate if they mean the same thing, confidence medium for an L2 match and low for text only |
+| `semantic.duplicate-table` | One table name has the same column names in two or more models. Inferred from names only | Low | Keep one copy if they load the same data, confidence low |
+
+A finding's fingerprint is the rule, the model and the target (the metric name, the names that share an
+expression, or the table), so a finding someone dismissed stays dismissed when a later check finds it again.
+Recording the same check twice adds nothing. No finding claims a saving or an effort: impact is "not estimated",
+as for every finding that hasn't been measured. The evidence holds no expression text. An expression is its length
+and keyed fingerprint, and a conflict's evidence is L2's change lines, which name functions, tables and columns.
+Display names and other free text go through the same secret redaction as the other shared analyses. A check
+takes at most 200 models, needs a finish time with its time zone, and refuses a model with no workspace or item id
+or a model listed twice.
+
 ## Fixture corpus
 
 `sidecar/tests/fixtures/ossie_corpus/` holds small synthetic files that every converter and reader

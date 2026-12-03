@@ -468,6 +468,8 @@ class DuckDBSession(_SqlSession):
             except ValueError as exc:
                 raise Unsupported(str(exc)) from None
             statements = self._read_volumes(statements)
+            from ..databricks_builtins_sql import string_paths
+            statements = [string_paths(s, self._con) for s in statements]  # WR-339: s:a on a STRING is a STRING
         try:
             # Spark's (and Databricks') decimal result types, from the session's tables as they are now: a
             # table the same cell creates isn't there yet, so a statement reading it keeps DuckDB's types

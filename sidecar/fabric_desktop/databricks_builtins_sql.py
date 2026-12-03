@@ -709,6 +709,11 @@ _VARIANT_GROUP = ("{what} can't group a VARIANT value on this PC, as it can't in
                   "variant_get(v, '$.a', 'int').")
 
 
+_VARIANT_COMPARE = ("{what} can't compare a VARIANT value on this PC, as it can't in Databricks, which doesn't "
+                    "compare, group or order VARIANT values. Cast the value to a type first, as v:a::int or "
+                    "variant_get(v, '$.a', 'int').")
+
+
 def _is_variant_test(value: exp.Expression, aggregate: bool = False) -> exp.Expression:
     """typeof(...) = 'JSON' for ``value``, read off the value a : path or [...] starts from: v:a is a VARIANT only when
     v is (on a STRING column, Databricks' v:a is a STRING, which orders and groups as text). ``aggregate``: the
@@ -732,6 +737,18 @@ def _no_variant(value: exp.Expression, what: str, template: str = _VARIANT_ORDER
 _VARIANT_MAKERS = ("parse_json", "try_parse_json", "variant_get", "try_variant_get", "to_variant_object")
 
 
+def _lambda_variable(node: exp.Expression) -> bool:
+    """Whether ``node`` names a variable of a lambda it sits in (x in x -> x + 1), not a column."""
+    if not isinstance(node, (exp.Column, exp.Identifier)) or (isinstance(node, exp.Column) and node.table):
+        return False
+    lambda_ = node.find_ancestor(exp.Lambda)
+    while lambda_ is not None:
+        if node.name in {v.name for v in lambda_.expressions}:
+            return True
+        lambda_ = lambda_.find_ancestor(exp.Lambda)
+    return False
+
+
 def _maybe_variant(node: exp.Expression) -> bool:
     """Whether ``node`` can be a VARIANT: a column (not a lambda's own variable), a : path or [...] on one,
     parse_json and the other functions that give one, or a cast to VARIANT. Anything else (a literal, a
@@ -741,9 +758,15 @@ def _maybe_variant(node: exp.Expression) -> bool:
     if isinstance(node, exp.Column):
         if node.name.upper() == "ALL" and not node.this.args.get("quoted"):
             return False  # ORDER BY ALL
-        lambda_ = node.find_ancestor(exp.Lambda)
-        return not (lambda_ is not None and node.name in {v.name for v in lambda_.expressions})
-    if isinstance(node, (exp.JSONExtract, exp.JSONExtractScalar, exp.Bracket, exp.Dot, exp.ParseJSON)):
+        return not _lambda_variable(node)
+    if isinstance(node, (exp.JSONExtract, exp.JSONExtractScalar, exp.Bracket, exp.Dot)):
+        root = node.this
+        while isinstance(root, (exp.JSONExtract, exp.JSONExtractScalar, exp.Bracket, exp.Dot, exp.Paren)):
+            root = root.this
+        # a path on a lambda's own variable is left as written, as the variable is: from_json's own rewrite
+        # reads its JSON through one (fj_j -> '$.a')
+        return not _lambda_variable(root)
+    if isinstance(node, exp.ParseJSON):
         return True
     if isinstance(node, exp.Cast):
         return node.to.this == exp.DataType.Type.VARIANT
@@ -796,10 +819,10 @@ def _refuse_variant_grouping(statement: exp.Expression) -> None:
         if not isinstance(select, exp.Select):
             continue
         checks = []
-        for key in group.expressions:
+        for key in _group_keys(group):
             if key.is_int and 0 < int(key.name) <= len(select.expressions):  # GROUP BY 1: the first output
-                output: exp.Expression | None = select.expressions[int(key.name) - 1]
-                key = output.this if isinstance(output, exp.Alias) else output
+                picked = select.expressions[int(key.name) - 1]
+                key = picked.this if isinstance(picked, exp.Alias) else picked
             if not _maybe_variant(key):
                 continue
             output = _output_named(select, key)
@@ -814,6 +837,12 @@ def _refuse_variant_grouping(statement: exp.Expression) -> None:
             having = select.args.get("having")
             condition = exp.and_(*checks, *([having.this] if having else []))
             select.set("having", exp.Having(this=condition))
+    for distinct in list(statement.find_all(exp.Distinct)):  # count(DISTINCT v) and other DISTINCT aggregates
+        if isinstance(distinct.parent, exp.AggFunc):
+            what = f"{distinct.parent.sql_name().lower()}(DISTINCT)"
+            for part in list(distinct.expressions):
+                if _maybe_variant(part):
+                    part.replace(_no_variant(part, what, _VARIANT_GROUP))
     for select in list(statement.find_all(exp.Select)):
         if select.args.get("distinct") and not select.args["distinct"].args.get("on"):
             _guard_outputs(select, "SELECT DISTINCT")
@@ -828,9 +857,45 @@ def _refuse_variant_grouping(statement: exp.Expression) -> None:
                 _guard_outputs(side, what)
 
 
+def _group_keys(group: exp.Group) -> list[exp.Expression]:
+    """Every key ``group`` groups by: its own, and those in ROLLUP, CUBE and GROUPING SETS, out of their brackets."""
+    keys: list[exp.Expression] = []
+    pending = list(group.expressions) + [part for name in ("rollup", "cube", "grouping_sets")
+                                         for part in (group.args.get(name) or [])]
+    while pending:
+        key = pending.pop(0)
+        if isinstance(key, (exp.Rollup, exp.Cube, exp.GroupingSets, exp.Tuple)):
+            pending[:0] = key.expressions
+        elif isinstance(key, exp.Paren):
+            pending.insert(0, key.this)
+        else:
+            keys.append(key)
+    return keys
+
+
+def _refuse_variant_equality(statement: exp.Expression) -> None:
+    """WR-338: =, <>, <=> and IN of a VARIANT stop by name, as in Databricks, where DuckDB compared JSON as its text
+    (parse_json('10') = parse_json('10.0') was false). UPDATE's and SET's = assigns, and is left as it is."""
+    names = {exp.EQ: "=", exp.NEQ: "<>", exp.NullSafeEQ: "<=>"}
+    for kind, what in names.items():
+        for compare in list(statement.find_all(kind)):
+            if isinstance(compare.parent, (exp.Update, exp.SetItem)):
+                continue
+            for side in ("this", "expression"):
+                part = compare.args.get(side)
+                if part is not None and _maybe_variant(part):
+                    part.replace(_no_variant(part, what, _VARIANT_COMPARE))
+    for in_ in list(statement.find_all(exp.In)):
+        for part in [in_.this, *in_.expressions]:
+            if part is not None and _maybe_variant(part):
+                part.replace(_no_variant(part, "IN", _VARIANT_COMPARE))
+
+
 def _guard_outputs(select: exp.Select, what: str) -> None:
     """Each output of ``select`` that can be a VARIANT, with the stop of ``_no_variant`` and its own name kept."""
-    tested: dict[str, exp.Expression] = {}  # WHERE tests each value a path starts from once: 300 paths on v are one test
+    # each value a path starts from is tested once (300 paths on v are one test), in the clause that can read it:
+    # WHERE a row's value, HAVING an aggregate's (max(v):a), QUALIFY a window's (max(v) OVER ():a)
+    tested: dict[str, dict[str, exp.Expression]] = {"where": {}, "having": {}, "qualify": {}}
     for item in list(select.expressions):
         value = item.this if isinstance(item, exp.Alias) else item
         if isinstance(value, exp.Star) or not _maybe_variant(value):
@@ -840,16 +905,17 @@ def _guard_outputs(select: exp.Select, what: str) -> None:
         elif isinstance(item, exp.Column):
             item.replace(exp.alias_(_no_variant(item, what, _VARIANT_GROUP), item.alias_or_name, quoted=True))
         else:
-            # an unnamed v:a keeps the name it would have: the stop goes in WHERE, on the same row-level value.
-            # A path on an aggregate or a window (max(s):a) has no row-level value, and WHERE can't hold one
+            # an unnamed v:a keeps the name it would have: the stop goes in a clause, on the same value
             test = _is_variant_test(item)
-            if not test.find(exp.AggFunc, exp.Window):
-                tested.setdefault(test.sql(), test)
-    if tested:
+            clause = "qualify" if test.find(exp.Window) else "having" if test.find(exp.AggFunc) else "where"
+            tested[clause].setdefault(test.sql(), test)
+    stop = exp.Anonymous(this="error", expressions=[exp.Literal.string(_VARIANT_GROUP.format(what=what))])
+    for clause, tests in tested.items():
+        if not tests:
+            continue
         # one flat CASE for every test: a chain of ANDs nests as deep as there are roots
-        stop = exp.Anonymous(this="error", expressions=[exp.Literal.string(_VARIANT_GROUP.format(what=what))])
-        check = exp.Case(ifs=[exp.If(this=test, true=stop.copy()) for test in tested.values()], default=exp.true())
-        select.where(check, copy=False)
+        check = exp.Case(ifs=[exp.If(this=test, true=stop.copy()) for test in tests.values()], default=exp.true())
+        getattr(select, clause)(check, copy=False)
 
 
 def _output_named(select: exp.Select, key: exp.Expression) -> exp.Expression | None:
@@ -866,6 +932,7 @@ def rewrite(statement: exp.Expression) -> exp.Expression:
     _refuse_session_functions(statement)
     _refuse_variant_ordering(statement)
     _refuse_variant_grouping(statement)
+    _refuse_variant_equality(statement)
     # current_timezone() is the session's zone (DuckDB's TimeZone setting, UTC unless the cell sets another);
     # DuckDB has no function of that name
     for zone in list(statement.find_all(exp.CurrentTimezone)):

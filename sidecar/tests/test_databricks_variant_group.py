@@ -96,3 +96,14 @@ def test_many_unnamed_paths_on_different_roots_stay_flat():
 def test_a_path_on_an_aggregate_or_window_runs(root):
     """max(s):a has no row-level value for WHERE: DISTINCT of it runs as it does without the VARIANT stops."""
     assert rows(f"SELECT DISTINCT {root}:a FROM {S}") == rows(f"SELECT {root}:a FROM {S} LIMIT 1")
+
+
+@pytest.mark.parametrize("code, what", [
+    (f"SELECT DISTINCT any_value(v):a FROM {V}", "SELECT DISTINCT"),
+    (f"SELECT DISTINCT first_value(v) OVER (ORDER BY n):a FROM {V}", "SELECT DISTINCT"),
+    (f"SELECT any_value(v):a FROM {V} UNION SELECT any_value(v):a FROM {V}", "UNION"),
+])
+def test_a_path_on_an_aggregate_or_window_of_a_variant_stops(code, what):
+    """any_value(v):a is a VARIANT with no row-level value: HAVING or QUALIFY tests it, where WHERE can't."""
+    with pytest.raises(duckdb.Error, match=f"{what} can't group a VARIANT value"):
+        rows(code)

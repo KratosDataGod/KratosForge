@@ -22,6 +22,8 @@ case "${1:-}" in
     # gets none of the engine's environment (academy/sandbox.py), so it only ever saw the pinned DuckDB.
     v=$(python tests/test_duckdb_version.py)
     python -m pip install --quiet --no-deps --force-reinstall "duckdb==$v"
+    # The run below is only worth its name if it imports that DuckDB.
+    python -c "import duckdb, sys; sys.exit(0 if duckdb.__version__ == '$v' else f'duckdb {duckdb.__version__}, not $v')"
     python -m pytest -q -n auto --dist loadfile --max-worker-restart 0 -p no:cacheprovider \
       --junitxml "$RUNNER_TEMP/junit-duckdb-$v.xml"
     ;;

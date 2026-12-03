@@ -57,15 +57,23 @@ def parse(text: str, stem: str = "") -> dict[str, Any]:
     return meta
 
 
+# Anything str.splitlines breaks on: a header value must stay on its own line in every editor.
+_LINE_BREAKS = frozenset("\n\r\x0b\x0c\x1c\x1d\x1e\x85\u2028\u2029")
+
+
+def _one_line(value: str) -> bool:
+    return not _LINE_BREAKS.intersection(value)
+
+
 def problem(meta: dict[str, Any]) -> str:
     title = str(meta.get("title") or "").strip()
     if not title:
         return "Give the query a name."
-    if len(title) > MAX_TITLE or "\n" in title:
+    if len(title) > MAX_TITLE or not _one_line(title):
         return f"Use a name of up to {MAX_TITLE} characters on one line."
     for key, label in (("warehouse", "warehouse name"), ("lakehouse", "lakehouse name"), ("description", "description")):
         value = str(meta.get(key) or "")
-        if len(value) > MAX_LINE or "\n" in value:
+        if len(value) > MAX_LINE or not _one_line(value):
             return f"Use a {label} of up to {MAX_LINE} characters on one line."
     lakehouse_id = str(meta.get("lakehouse_id") or "")
     if lakehouse_id and not _LAKEHOUSE_ID.fullmatch(lakehouse_id):

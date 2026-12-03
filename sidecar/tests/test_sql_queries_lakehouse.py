@@ -71,3 +71,10 @@ def test_the_t_sql_practice_checks_leave_out_lakehouse_queries():
     problems: list[str] = []
     assert [i["id"] for i in svc._gc_sql_items(problems)] == ["My queries/wh.sql"]
     assert problems == []
+
+
+@pytest.mark.parametrize("key", ["title", "warehouse", "lakehouse", "description"])
+@pytest.mark.parametrize("brk", ["\r", "\x0b", "\x0c", "\x85", "\u2028", "\u2029"])
+def test_every_header_value_stays_on_one_line(key, brk):
+    meta = {"title": "A", "sql": "SELECT 1", "lakehouse": "LH", "lakehouse_id": LH_ID, key: f"LH{brk}SELECT evil"}
+    assert "on one line" in sq.problem(meta)

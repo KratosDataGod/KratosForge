@@ -24,9 +24,11 @@ def _items(activities: list[dict], nb_jobs=None, pl_jobs=None) -> list[tuple]:
 
 def test_a_notebook_on_its_own_schedule_and_in_a_scheduled_pipeline_runs_twice():
     (o,) = _twice(_run(_items([_act()])))
-    assert o["title"] == "Load silver runs on its own schedule and from Nightly on a schedule"
-    assert o["current"] == ("Load silver ran 30 times on its own schedule in the last 30 days, and Nightly that runs "
-                            "it also ran on a schedule.")
+    assert o["title"] == "Load silver runs on its own schedule and from scheduled pipeline Nightly"
+    assert o["current"] == ("Load silver ran 30 times on its own schedule in the last 30 days, and Nightly, which runs "
+                            "it, also ran on a schedule.")
+    assert o["next_step"]["label"] == "Open the notebook and pipeline"
+    assert o["impact"]["run_seconds_per_month"]["reason"].endswith("between them, and that isn't measured yet.")
     assert (o["category"], o["action"], o["confidence"]) == ("scheduling", "eliminate", "medium")
     assert [a["role"] for a in o["artifacts"]] == ["change", "reads"] and o["affects"] == [NB]
     kinds = [e["kind"] for e in o["evidence"]]
@@ -72,7 +74,8 @@ def test_parameters_or_a_branch_lower_confidence_and_are_named():
 def test_two_pipelines_running_it_make_one_finding():
     items = _items([_act()]) + [("pl2", "DataPipeline", "Hourly", _pl("Hourly", [_act("Again")]), _daily(30, 60))]
     (o,) = _twice(_run(items))
-    assert o["title"] == "Load silver runs on its own schedule and from 2 pipelines on a schedule"
+    assert o["title"] == "Load silver runs on its own schedule and from 2 scheduled pipelines"
+    assert o["next_step"]["label"] == "Open the notebook and pipelines"
     assert o["current"].endswith("and 2 pipelines that run it also ran on a schedule.")
     assert [a["name"] for a in o["artifacts"]] == ["Load silver", "Hourly", "Nightly"]
 

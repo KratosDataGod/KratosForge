@@ -670,10 +670,12 @@ def _run_twice(n: dict[str, Any], runs: list[tuple[dict[str, Any], dict[str, Any
     by = pipelines[0]["name"] if len(pipelines) == 1 else f"{len(pipelines)} pipelines"
     return model.make(
         rule="OE-RUN-TWICE", category="scheduling", action="eliminate",
-        title=f"{n['name']} runs on its own schedule and from {by} on a schedule",
+        title=(f"{n['name']} runs on its own schedule and from scheduled pipeline {by}" if len(pipelines) == 1 else
+               f"{n['name']} runs on its own schedule and from {len(pipelines)} scheduled pipelines"),
         artifacts=[model.artifact(n, "change")] + [model.artifact(p, "reads") for p in pipelines],
         current=(f"{n['name']} ran {_times(n['runs']['scheduled'])} on its own schedule in the last {n['runs']['days']} "
-                 f"days, and {by} that run{'s' if len(pipelines) == 1 else ''} it also ran on a schedule."),
+                 + (f"days, and {by}, which runs it, also ran on a schedule." if len(pipelines) == 1 else
+                    f"days, and {by} that run it also ran on a schedule.")),
         problem="Two schedules run the same notebook, so the same data can be read and written twice.",
         evidence=ev,
         recommendation=("Keep one trigger. Remove the notebook's own schedule if the pipeline's run is enough, or take "
@@ -685,11 +687,11 @@ def _run_twice(n: dict[str, Any], runs: list[tuple[dict[str, Any], dict[str, Any
                     ("After removing one trigger, check that the notebook's output tables are still as fresh as "
                      "the people who use them need.")],
         rollback="Turn the removed schedule back on, or put the activity back in the pipeline.",
-        source="schedule analyzer (OE-011)", next_step=_open([n, *pipelines], "Open the notebook and pipelines"),
+        source="schedule analyzer (OE-011)", next_step=_open([n, *pipelines], "Open the notebook and pipeline" + ("s" if len(pipelines) > 1 else "")),
         affects=[n["item_id"]],  # only the notebook's runs would be removed, not the pipelines' other work
         impact=impact.avoidable([n], ctx.usage, ctx.now, price=ctx.price,
                                 partial_reason="Which of the runs are redundant depends on whether the data changed "
-                                               "between them; it isn't measured yet."))
+                                               "between them, and that isn't measured yet."))
 
 
 def _times(n: int) -> str:

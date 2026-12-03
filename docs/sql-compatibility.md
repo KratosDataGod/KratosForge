@@ -89,8 +89,7 @@ These cases still differ:
 | `abs(-2147483648)` or `-(-2147483648)` on an int, with ANSI off | Wraps around: -2147483648 | 2147483648, a `bigint` |
 | A notebook in Databricks Runtime 17.0 or later, which runs Spark SQL with ANSI mode on | A failed `CAST` or a division by zero stops | Gives NULL, as with ANSI mode off. The first use of `dbutils` in a session prints a note saying so, since which runtime a notebook is meant for isn't known here. Run it as Databricks SQL on the DuckDB engine, or on Databricks |
 | `pmod(x, 0)` in Databricks SQL | Stops with `[DIVIDE_BY_ZERO]` | NULL |
-| A decimal `sum` or `avg` whose running total passes about 1.7 × 10^38 | NULL with ANSI off, `[ARITHMETIC_OVERFLOW]` with ANSI on | Stops with DuckDB's "Overflow in HUGEINT addition" |
-| On DuckDB 2.0 (not yet the version this PC installs): a decimal `sum` or `avg` of a `decimal(38, s)` column past its type | NULL with ANSI off, `[ARITHMETIC_OVERFLOW]` with ANSI on | Stops with DuckDB's "Overflow in SUM of DECIMAL" |
+| On DuckDB 1.5, which this PC installs, or on DuckDB 2.0 for a column with precision under 28: a decimal `sum` or `avg` whose running total passes about 1.7 × 10^38 | NULL with ANSI off, `[ARITHMETIC_OVERFLOW]` with ANSI on | Stops with DuckDB's "Overflow in HUGEINT addition" |
 | On DuckDB 2.0: `pmod(x, 0)` in Databricks SQL | Stops with `[DIVIDE_BY_ZERO]` | Stops with DuckDB's own division-by-zero error |
 
 ## Decimal results on this PC (LOC-005)
@@ -379,6 +378,7 @@ Refused by name, and nothing runs:
 | `array_insert` that would pad the array with more than 10,000,000 NULLs | Spark pads up to its array limit, but that many would use up this PC's memory |
 | `format_string` and `printf` with `%s` of an array, map or struct | Spark writes them as text its own way (`[1,2]`) |
 | `substring`, `substr`, `left` and `right` of binary | Spark gives binary bytes back; this PC reads these functions' argument as text. Cast it to string first, or run the cell in Fabric |
+| `length`, `char_length` and `character_length` of binary | Spark counts the bytes; this PC reads the argument as text. Use `octet_length`, which counts a binary's bytes here as in Spark |
 
 ## Hashing and encoding on this PC (WR-119)
 
@@ -434,17 +434,18 @@ To get the same answer from both, cast the argument to `bigint` first.
 
 ## Session, reflection and error functions on this PC (WR-122)
 
-Spark SQL run on this PC answers as Spark does for `raise_error`, or refuses the function by name, with ANSI mode off as Fabric runs it. 42 queries were run in Apache Spark 3.5.3 and are checked against this PC in `sidecar/tests/test_spark_functions_values.py`. None has been compared with a Fabric run, so treat them as UNVERIFIED in Fabric.
+Spark SQL run on this PC answers as Spark does for `raise_error`, `aes_encrypt`, `aes_decrypt` and `try_aes_decrypt` (WR-330), or refuses the function by name, with ANSI mode off as Fabric runs it. 42 queries were run in Apache Spark 3.5.3 and are checked against this PC in `sidecar/tests/test_spark_functions_values.py`. None has been compared with a Fabric run, so treat them as UNVERIFIED in Fabric.
 
 | Function | On this PC, as in Spark |
 | --- | --- |
+| `aes_encrypt`, `aes_decrypt`, `try_aes_decrypt` | A key of 16, 24 or 32 bytes; ECB or CBC with PKCS padding, or GCM (the default) with none. GCM writes a 12-byte IV, the ciphertext and a 16-byte tag, CBC a 16-byte IV and the ciphertext. An IV that isn't given is random, so GCM and CBC give other bytes each run. Only GCM takes AAD, and ECB takes no IV. Another choice, or bytes that don't decrypt, stop with Spark's error class; `try_aes_decrypt` gives NULL wherever `aes_decrypt` stops |
 | `raise_error` | Stops the query only when a row reaches it, so a `CASE`, `if` or `coalesce` that doesn't reach it gives its other value. A NULL message stops it too. `typeof(raise_error(...))` is `void` |
 
 Refused by name, and nothing runs:
 
 | Case | Why |
 | --- | --- |
-| `aes_encrypt`, `aes_decrypt`, `try_aes_encrypt`, `try_aes_decrypt` | AES isn't available in the engine on this PC |
+| `try_aes_encrypt` | It isn't a Spark 3.5 function. Use `aes_encrypt` |
 | `java_method`, `reflect` | They call a Java method by reflection, and this PC runs no Java |
 | `input_file_name`, `input_file_block_start`, `input_file_block_length` | This PC doesn't track the file each row was read from. Spark gives `''`, `-1` and `-1` for a row that wasn't read from a file |
 | `sql_keywords()` | This PC doesn't have Spark's list of SQL keywords and which of them are reserved |
@@ -493,6 +494,8 @@ When a project runs a T-SQL `MERGE` on this PC, on a database table or on one of
 | `UPDATE SET t.v = ...` with the table's alias | Runs as `SET v = ...`. A column set twice in one clause, or named twice in an `INSERT`, is refused by name (SQL Server's error 264) |
 | `INSERT VALUES (...)` with no column list | A value for each of the table's columns, in order. A different number of values is refused by name |
 | `INSERT DEFAULT VALUES` | Refused by name, because a warehouse's `MERGE` doesn't take it |
+| A `MERGE` after `WITH`, with a CTE as its source | Checked as any other `MERGE`, error 8672 included, on a database table and a Delta table alike. A `MERGE` into a CTE, or one that reads a CTE outside `USING`, is refused by name |
+| A `MERGE` whose clauses a warehouse refuses, such as `WHEN NOT MATCHED BY SOURCE THEN INSERT` or a source without an alias | Refused by name on a database table too, and nothing changes |
 | A `MERGE` without a semicolon after it | Refused by name, as SQL Server's error 10713 does |
 
 What can still differ:
@@ -693,7 +696,7 @@ These cases can still differ. LOC-002 warns wherever a pattern is used:
 
 ## Rules
 
-Rule set **2026.10.3**, from Microsoft Learn and the Apache Spark 3.5 reference as they read on 2026-10-17. Each Microsoft page's "last updated" date is kept in `sidecar/fabric_desktop/sqlcompat/profiles.py`. DDL-007 (ALTER TABLE) is an error except ALTER COLUMN, which is a warning because it is in preview. 2026.10.3 stops reading T-SQL's `GRANT`, `DENY` or `REVOKE ... ON SCHEMA::name` (and the other securable classes after `ON`) as a Spark `::` cast, and `UPDATE STATISTICS` (with no `SET`) as an UPDATE without WHERE.
+Rule set **2026.11.1**, from Microsoft Learn and the Apache Spark 3.5 reference as they read on 2026-10-17 (the table constraints page on 2026-11-23). Each Microsoft page's "last updated" date is kept in `sidecar/fabric_desktop/sqlcompat/profiles.py`. DDL-007 (ALTER TABLE) is an error except ALTER COLUMN, which is a warning because it is in preview. 2026.10.3 stops reading T-SQL's `GRANT`, `DENY` or `REVOKE ... ON SCHEMA::name` (and the other securable classes after `ON`) as a Spark `::` cast, and `UPDATE STATISTICS` (with no `SET`) as an UPDATE without WHERE. 2026.11.1 makes DDL-012 an error on Warehouse and the SQL analytics endpoint, because Microsoft Learn says they don't support default constraints: it marks DEFAULT in CREATE TABLE and ALTER TABLE ... ADD (inline or as `CONSTRAINT name DEFAULT`), `INSERT ... DEFAULT VALUES`, DEFAULT in an `INSERT ... VALUES` row, and `UPDATE ... SET col = DEFAULT` (MERGE's INSERT and UPDATE too). DEFAULT for a procedure argument (`EXEC p @a = DEFAULT`) is left alone. CREATE INDEX, which DDL-012 used to mark as not checked, is now DDL-016.
 
 | Rule | Finding | Severity | Engines | Confidence | Source |
 | --- | --- | --- | --- | --- | --- |
@@ -729,10 +732,11 @@ Rule set **2026.10.3**, from Microsoft Learn and the Apache Spark 3.5 reference 
 | DDL-009 | More than 1,024 columns | error | Warehouse | high | [source](https://learn.microsoft.com/fabric/data-warehouse/tables) |
 | DDL-010 | Multi-column statistics aren't supported | error | Warehouse, Endpoint | high | [source](https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area) |
 | DDL-011 | CREATE USER isn't supported | error | Warehouse, Endpoint | high | [source](https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area) |
-| DDL-012 | Not checked: *name* | unverified | Warehouse | low | [source](https://learn.microsoft.com/fabric/data-warehouse/tables) |
+| DDL-012 | DEFAULT isn't supported | error | Warehouse, Endpoint | high | [source](https://learn.microsoft.com/fabric/data-warehouse/table-constraints) |
 | DDL-013 | External tables aren't supported | error | Warehouse, Endpoint | high | [source](https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area) |
 | DDL-014 | Column name '*name*' isn't allowed | error | SQL database | high | [source](https://learn.microsoft.com/fabric/database/sql/limitations) |
 | DDL-015 | Logins aren't supported | error | Warehouse, Endpoint, SQL database | high | [source](https://learn.microsoft.com/fabric/database/sql/limitations) |
+| DDL-016 | Not checked: *name* | unverified | Warehouse | low | [source](https://learn.microsoft.com/fabric/data-warehouse/tables) |
 | EP-001 | The SQL analytics endpoint can't change tables | error | Endpoint | high | [source](https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area) |
 | DB-001 | *name* isn't supported | error | SQL database | high | [source](https://learn.microsoft.com/fabric/database/sql/limitations) |
 | DML-001 | *name* isn't supported | error | Warehouse, Endpoint | high | [source](https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area) |
@@ -1002,8 +1006,9 @@ When a project runs T-SQL on this PC, these are checked against T-SQL's referenc
 | `/` and `%` on integers | Cut toward zero, and the remainder takes the dividend's sign: `-7 / 2` is `-3`, and `-7 % 2` is `-1` |
 | Dividing by zero | `/` and `%` stop with "Msg 8134, Level 16: Divide by zero error encountered.", for integers, decimals and floats. `NULL / 0` is `NULL` |
 | A result past `int` or `bigint` | An error, as in T-SQL, in its words: `Msg 8115, Level 16: Arithmetic overflow error converting expression to data type int.` `SUM` of an integer keeps an `int` (or a `bigint`), and a total past it stops the same way (see Local T-SQL errors) |
+| Integers of different sizes | The smaller type is converted to the larger first, as T-SQL's data type precedence says, so a `smallint` or `tinyint` with an `int` is an `int`: `CAST(32767 AS SMALLINT) + 1` is `32768`, and `CAST(255 AS TINYINT) + 1` is `256`. Two of the same type keep it, as in T-SQL, so `CAST(32767 AS SMALLINT) + CAST(1 AS SMALLINT)` stops with `Msg 8115` naming `smallint`. `-x` of a `tinyint` is a `smallint`: `-CAST(255 AS TINYINT)` is `-255` |
 | Text meets a number | The number's type wins: `'1' + 1` is `2` and `'' + 1` is `1`, while `'1.5' + 1` and `'x' + 1` stop with `Msg 245`, "Conversion failed when converting the varchar value 'x' to data type int." Two texts are concatenated (`'1' + '1'` is `'11'`). In a comparison with an integer or a float, the text is converted as a `CAST` would: `0 = ''` is true, and `2 = '1.5'` is a conversion error |
-| `NULL` in `+` and `CONCAT` | `+` with a `NULL` side is `NULL`, for text and numbers (`'a' + NULL`). `CONCAT` takes a `NULL` as `''` (`CONCAT('a', NULL)` is `'a'`, and `CONCAT(NULL, NULL)` is `''`), and `CONCAT_WS` skips it (`CONCAT_WS('-', 'a', NULL, 'b')` is `'a-b'`) |
+| `NULL` in `+` and `CONCAT` | `+` with a `NULL` side is `NULL`, for text and numbers (`'a' + NULL`, and a text column `+ NULL`, which is text, as `CONCAT_NULL_YIELDS_NULL ON` has it). `CONCAT` takes a `NULL` as `''` (`CONCAT('a', NULL)` is `'a'`, and `CONCAT(NULL, NULL)` is `''`), and `CONCAT_WS` skips it (`CONCAT_WS('-', 'a', NULL, 'b')` is `'a-b'`) |
 | `ISNULL(a, b)`, `COALESCE(a, b)` | `ISNULL` takes `a`'s type, so `b` is converted to it: `ISNULL(CAST(NULL AS VARCHAR(2)), 'abcd')` is `'ab'`, and `ISNULL(int_column, 2.7)` is `2`. A number too long for `a`'s text stops, as `CAST(12345 AS VARCHAR(2))` does here, rather than being cut to `'12'`. `COALESCE` takes the type that ranks highest: `2.7` and `'abcd'` |
 | Text in a `CASE`, `IIF`, `COALESCE`, `UNION`, `INTERSECT` or `EXCEPT` with an integer, `bit` or date | Converted to the type that ranks highest, as T-SQL's data type precedence says: `CASE WHEN c THEN 1 ELSE '2' END` is the int `2`, `'2.5'` or `'a'` there stops with "Conversion failed", and `SELECT 1 EXCEPT SELECT ' 1'` is empty. A `UNION` of an int column and a text column is an int column, sorted as numbers. Text with a decimal or a float is converted as DuckDB converts it, and a `UNION` whose first `SELECT` has an unnamed column that isn't a plain column keeps DuckDB's type |
 | `CAST`, `TRY_CAST` | A value that doesn't convert stops `CAST` and is `NULL` with `TRY_CAST`. A decimal or float to an integer is cut toward zero, and a decimal to a narrower decimal rounds |
@@ -1186,7 +1191,7 @@ Besides the hand-picked cases above, three tests generate queries from a fixed s
 
 - **Spark SQL** (`sidecar/tests/test_spark_differential.py` and `_more.py`): about 1,580 random scalar expressions over the functions this page lists (arithmetic, `div`, `pmod`, casts, text, dates, `LIKE`, three-valued logic), with NULLs mixed in. Each was run in Apache Spark 3.5.3 (local mode, UTC, ANSI mode off, as Fabric) by `sidecar/tools/capture_spark_differential.py`, and its answer is kept in `sidecar/tests/fixtures/spark_3_5_3_differential.json`. CI has no Spark, so the capture is run by hand and the fixture is checked in.
 - **T-SQL** (`sidecar/tests/test_tsql_rules_differential.py`): about 2,800 inputs for `SUBSTRING`, `LEFT`, `RIGHT`, `CHARINDEX`, `REPLICATE`, `SPACE`, `ASCII`, `UNICODE`, `CHAR`, `LEN`, integer `/` and `%`, `ROUND`, `CAST` to `int`, `=` and `<` with trailing spaces, `LIKE` with `[a-c]` ranges, `DATEDIFF`, `DATEADD`, `EOMONTH`, `DATEPART`, `CONCAT`, `CONCAT_WS`, `+`, text meeting an int in `CASE`, `IIF`, `COALESCE`, `UNION` and `EXCEPT`, `LEFT` and `RIGHT` with a `NULL` length, times below a second (`datetime2(n)` and `time(n)` rounded to `n` digits and written as text, `datetime` after `DATEADD` and in style 0, and `DATENAME`), `ISNULL`, a `NULL` (written, cast, or a column's) in each argument of the date and text functions, and `REGEXP_LIKE`, `REGEXP_REPLACE`, `REGEXP_COUNT` and `REGEXP_INSTR` with their `c`, `i`, `m` and `s` flags on text with line breaks, each with `'...'` and with `N'...'` text. The expected answer is a short model of the rule in T-SQL's reference. No warehouse was used. `SPACE` and `REPLICATE` of a negative count are `NULL` here, as SQL Server answers them (Microsoft's `SPACE` page says only "null string").
-- **Snowflake** (`sidecar/tests/test_snowflake_rules_differential.py`): about 1,700 inputs for `SUBSTR`, `LEFT`, `RIGHT`, `REPEAT`, `CONCAT`, `||`, `CONCAT_WS`, `MOD`, `DIV0`, `DIV0NULL`, `ROUND` (both modes), `DATEDIFF`, `DAYOFWEEK`, `DAYOFWEEKISO`, `DATE_TRUNC('week')`, `WEEKISO`, `LAST_DAY`, `POSITION`, `CHARINDEX`, `SPLIT_PART`, `LPAD`, `RPAD`, `ORDER BY`'s NULL order, window functions' default frames, a set operation of text and numbers, and `REGEXP_LIKE`, `REGEXP_SUBSTR`, `REGEXP_SUBSTR_ALL`, `REGEXP_COUNT` and `REGEXP_REPLACE` with the `c`, `i`, `m` and `s` parameters and with an empty pattern, modeled on Snowflake's SQL reference with the default session parameters. No Snowflake account was used.
+- **Snowflake** (`sidecar/tests/test_snowflake_rules_differential.py`): about 4,300 inputs for `SUBSTR`, `LEFT`, `RIGHT`, `REPEAT`, `CONCAT`, `||`, `CONCAT_WS`, `MOD`, `DIV0`, `DIV0NULL`, `ROUND` (both modes), `DATEDIFF`, `DAYOFWEEK`, `DAYOFWEEKISO`, `DATE_TRUNC('week')`, `WEEKISO`, `LAST_DAY`, `POSITION`, `CHARINDEX`, `SPLIT_PART`, `LPAD`, `RPAD`, `ORDER BY`'s NULL order, window functions' default frames, a set operation of text and numbers, and `REGEXP_LIKE`, `REGEXP_SUBSTR`, `REGEXP_SUBSTR_ALL`, `REGEXP_COUNT` and `REGEXP_REPLACE` with the `c`, `i`, `m` and `s` parameters and with an empty pattern, a `FLOAT` written as text, `TO_CHAR` with a number format, `TO_NUMBER` with a scale, text cast to `INT`, `NUMBER` `*`, `/`, `+` and `DIV0` scales, and `ROUND` and `TRUNC` with a negative scale, modeled on Snowflake's SQL reference with the default session parameters. No Snowflake account was used.
 
 A different answer, or an error where the target answers, fails these tests unless it is named in the test's `KNOWN` list. An entry that no case needs any more fails too, so each list is what still differs. Today they are:
 

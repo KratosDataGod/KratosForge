@@ -171,7 +171,7 @@ def test_refuses_what_it_cant_read():
 
 def test_a_long_dotted_reference_is_refused_fast():
     import time
-    start = time.monotonic()
+    start = time.thread_time()
     rel = "relationship r\n\tfromColumn: " + ".".join(["a"] * 400_000) + "'\n"
     with pytest.raises(ValueError, match="longer than 1,024"):
         tmdl.to_bim({"definition/relationships.tmdl": rel})
@@ -180,7 +180,7 @@ def test_a_long_dotted_reference_is_refused_fast():
     for bad in ("'open.col", "'t'col", "t.", ".c"):
         with pytest.raises(ValueError, match="not a column reference"):
             tmdl.column_ref(bad)
-    assert time.monotonic() - start < 2
+    assert time.thread_time() - start < 2
 
 
 def test_deep_nesting_is_refused_not_a_crash():

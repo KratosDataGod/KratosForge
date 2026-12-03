@@ -14,7 +14,9 @@ import ast
 import datetime as dt
 import json
 import re
-from collections.abc import Callable, Collection
+import threading
+from collections import OrderedDict
+from collections.abc import Callable, Collection, Iterable
 from typing import Any
 
 from . import magics
@@ -467,7 +469,7 @@ def _names(trees: list[ast.AST]) -> tuple[dict[str, str], dict[str, list[ast.exp
     for tree in trees:
         # One walk per tree: ast.walk visits an assignment before its target, so ``plain`` already
         # holds a target by the time the walk reaches it.
-        for node in ast.walk(tree):
+        for node in _walked(tree):
             if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store) and id(node) not in plain:
                 unseen.append(node.id)
             elif isinstance(node, ast.arg):
@@ -706,7 +708,7 @@ def _read_python(tree: ast.AST, utils: dict[str, str], values: dict[str, list[as
     Fabric only), ``unknown_local`` (the check can't tell for this PC) and ``unknown`` (it can't tell
     for either place). ``runs`` are the notebooks it runs by a literal name, as (line, name, how)."""
     out: dict[str, list[Any]] = {"fabric": [], "unknown_local": [], "unknown": [], "runs": []}
-    for node in ast.walk(tree):
+    for node in _walked(tree):
         line = getattr(node, "lineno", 1)
         if isinstance(node, ast.ImportFrom) and not node.level and node.module and node.module.split(".")[0] in _UTILS:
             if any(_UTILS_USE.match(f"{node.module}.{a.name}".replace("notebookutils.mssparkutils", "mssparkutils", 1))
@@ -822,6 +824,53 @@ def _snippet(source: str, match: re.Match[str] | None = None) -> str:
     return line if len(line) <= 60 else line[:57] + "..."
 
 
+# Each code cell's syntax tree, and the walk of it, kept by the cell's text: the check runs on every open and
+# save of a notebook, and most cells haven't changed since the last one. A tree holds about 100 times its
+# source in memory, so what's kept is bounded by source size, not by count: cells up to _PARSE_KEEP_CELL
+# characters, _PARSE_KEEP_TOTAL characters in all (about 50 MB of trees), least recently used out first.
+# A 2,000-cell notebook of about 430,000 characters fits. The check only reads the trees.
+_PARSE_KEEP_CELL = 20_000
+_PARSE_KEEP_TOTAL = 500_000
+_parsed: OrderedDict[str, tuple[ast.AST | SyntaxError, tuple[ast.AST, ...]]] = OrderedDict()
+_parsed_chars = 0
+_walks: dict[int, tuple[ast.AST, ...]] = {}  # by id() of a tree in _parsed, which keeps that tree alive
+_parsed_lock = threading.Lock()
+
+
+def _parse(code: str) -> ast.AST | SyntaxError:
+    """A cell's syntax tree, or why it can't be read, kept as the note above says."""
+    global _parsed_chars
+    with _parsed_lock:
+        if (kept := _parsed.get(code)) is not None:
+            _parsed.move_to_end(code)
+            return kept[0]
+    try:
+        tree: ast.AST | SyntaxError = ast.parse(code)
+    except (SyntaxError, ValueError) as exc:
+        tree = exc if isinstance(exc, SyntaxError) else SyntaxError(str(exc))
+    if len(code) > _PARSE_KEEP_CELL:
+        return tree
+    walk = tuple(ast.walk(tree)) if isinstance(tree, ast.AST) else ()
+    with _parsed_lock:
+        if code not in _parsed:
+            _parsed[code] = (tree, walk)
+            if isinstance(tree, ast.AST):
+                _walks[id(tree)] = walk
+            _parsed_chars += len(code)
+            while _parsed_chars > _PARSE_KEEP_TOTAL:
+                old, (old_tree, _) = _parsed.popitem(last=False)
+                _walks.pop(id(old_tree), None)
+                _parsed_chars -= len(old)
+        return _parsed[code][0] if code in _parsed else tree
+
+
+def _walked(tree: ast.AST) -> Iterable[ast.AST]:
+    """ast.walk(tree), in its order: the kept walk for a tree _parse kept, else a fresh one."""
+    with _parsed_lock:
+        walk = _walks.get(id(tree))
+    return walk if walk is not None else ast.walk(tree)
+
+
 def compute_check(cells: list[dict[str, Any]], lakehouse: dict[str, Any] | None,
                   load: Loader | None = None, _seen: tuple[str, ...] = (), *,
                   resources: str | None = None) -> dict[str, Any]:
@@ -847,10 +896,7 @@ def compute_check(cells: list[dict[str, Any]], lakehouse: dict[str, Any] | None,
     trees: dict[int, ast.AST | SyntaxError] = {}
     for n, c in enumerate(cells, 1):
         if c.get("type") != "markdown" and (code := _python(c.get("source", ""))) is not None and code.strip():
-            try:
-                trees[n] = ast.parse(code)
-            except (SyntaxError, ValueError) as exc:
-                trees[n] = exc if isinstance(exc, SyntaxError) else SyntaxError(str(exc))
+            trees[n] = _parse(code)
     utils, values = _names([t for t in trees.values() if isinstance(t, ast.AST)])
     sessions = _sessions(values)
     from . import spark_local

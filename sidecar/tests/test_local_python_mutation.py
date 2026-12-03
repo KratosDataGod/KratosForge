@@ -6,6 +6,7 @@ import pytest
 
 from fabric_desktop.engines import local_python as lp
 from fabric_desktop.engines.contract import CellRequest, SessionConfig, Unsupported
+from tests.module_time import own_time
 
 
 class Kernel:
@@ -42,7 +43,7 @@ def test_a_first_reply_with_a_version_polls_from_it():
 
 def test_a_cell_takes_the_time_between_its_start_and_its_end(monkeypatch):
     ticks = iter([10.0, 12.5])
-    monkeypatch.setattr(lp.time, "perf_counter", lambda: next(ticks))
+    monkeypatch.setattr(own_time(monkeypatch, lp), "perf_counter", lambda: next(ticks))
     r = lp.PythonSession(SessionConfig("nb"), Kernel({"status": "ok", "outputs": []})).execute(CellRequest("1"))
     assert r.seconds == 2.5 and r.engine == "local-python"
 

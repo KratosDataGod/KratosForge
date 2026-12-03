@@ -9,12 +9,12 @@ from __future__ import annotations
 
 import ast
 import os
-import time
 from pathlib import Path
 
 import pytest
 
 from fabric_desktop import jsonfile
+from tests.module_time import own_module, own_time
 
 PACKAGE = Path(__file__).resolve().parents[1] / "fabric_desktop"
 
@@ -59,8 +59,8 @@ def test_replace_tries_again_while_windows_refuses_it(tmp_path, monkeypatch):
             raise PermissionError(13, "The process cannot access the file because it is being used by another process")
         real(a, b)
 
-    monkeypatch.setattr(jsonfile.os, "replace", busy_twice)
-    monkeypatch.setattr(jsonfile.time, "sleep", waits.append)
+    monkeypatch.setattr(own_module(monkeypatch, jsonfile, "os"), "replace", busy_twice)
+    monkeypatch.setattr(own_time(monkeypatch, jsonfile), "sleep", waits.append)
     jsonfile.replace(src, dst)
     assert dst.read_text() == "new" and not src.exists()
     assert len(calls) == 3 and waits == [0.05, 0.1]
@@ -72,8 +72,8 @@ def test_replace_gives_up_with_the_error_after_about_one_and_a_half_seconds(tmp_
     def busy(a, b):
         raise PermissionError(13, "busy")
 
-    monkeypatch.setattr(jsonfile.os, "replace", busy)
-    monkeypatch.setattr(jsonfile.time, "sleep", waits.append)
+    monkeypatch.setattr(own_module(monkeypatch, jsonfile, "os"), "replace", busy)
+    monkeypatch.setattr(own_time(monkeypatch, jsonfile), "sleep", waits.append)
     with pytest.raises(PermissionError):
         jsonfile.replace(tmp_path / "a", tmp_path / "b")
     assert len(waits) == 5 and 1.5 <= sum(waits) <= 1.6
@@ -81,7 +81,7 @@ def test_replace_gives_up_with_the_error_after_about_one_and_a_half_seconds(tmp_
 
 def test_other_errors_are_not_waited_out(tmp_path, monkeypatch):
     waits = []
-    monkeypatch.setattr(jsonfile.time, "sleep", waits.append)
+    monkeypatch.setattr(own_time(monkeypatch, jsonfile), "sleep", waits.append)
     with pytest.raises(FileNotFoundError):
         jsonfile.replace(tmp_path / "missing", tmp_path / "b")
     assert waits == []
@@ -113,7 +113,7 @@ def test_a_notebook_save_waits_out_windows_refusing_the_swap(tmp_path, monkeypat
         real(a, b)
 
     monkeypatch.setattr(os, "replace", busy_twice)
-    monkeypatch.setattr(time, "sleep", waits.append)
+    monkeypatch.setattr(own_time(monkeypatch, jsonfile), "sleep", waits.append)
     notebook._write_atomic(target, "new")
     assert target.read_text() == "new" and len(calls) == 3 and len(waits) == 2
     assert [p.name for p in tmp_path.iterdir()] == ["nb.ipynb"]  # no temporary file left
@@ -152,7 +152,7 @@ def test_a_saved_sql_template_keeps_lf_and_is_on_disk_before_it_is_swapped_in(tm
 
 def test_unlink_waits_out_a_brief_hold_then_says_so(tmp_path, monkeypatch):
     from pathlib import Path
-    monkeypatch.setattr(jsonfile.time, "sleep", lambda s: None)
+    monkeypatch.setattr(own_time(monkeypatch, jsonfile), "sleep", lambda s: None)
     target, real, refused = tmp_path / "copy.json", Path.unlink, []
     target.write_text("{}")
 

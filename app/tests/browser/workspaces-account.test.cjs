@@ -17,7 +17,7 @@ const DANA = "dana@contoso.com";
 const HOME = "bbbbbbbb-1111-2222-3333-444444444444";
 const WS = { id: "11111111-aaaa-bbbb-cccc-000000000001", displayName: "Sales analytics", type: "Workspace" };
 let who = CHRIS;  // the account the engine has signed in
-let hold = null;  // while set, list_items and list_workspaces wait for it before answering
+let hold = null;  // while set, list_items, list_workspaces and preview_notebook wait for it before answering
 let tenant = HOME;
 const GUEST = "aaaaaaaa-1111-2222-3333-444444444444";
 const lake = (name, ws) => ({ item_id: `${name}-id`, lakehouse_id: `${name}-id`, name, workspace_id: ws.id, workspace_name: ws.displayName, type: "Lakehouse" });
@@ -30,7 +30,7 @@ const mocks = {
     : { workspaces: [WS], items: [lake("Contoso lake", WS)], favorites: [], skipped: [] }),
   catalog_tables: () => ({ pending: false, items: {} }),
   endorsements: () => ({ pending: false, items: {} }),
-  preview_notebook: () => ({ language: "python", cells: [{ type: "code", source: "chris_only = read_payroll()" }] }),
+  preview_notebook: async () => ({ ...(hold ? await hold.promise : {}), language: "python", cells: [{ type: "code", source: "chris_only = read_payroll()" }] }),
   workspace_marks: () => ({ favorites: [], pins: [] }),
   list_items: async () => {
     if (hold) await hold.promise;
@@ -123,6 +123,24 @@ test("the item preview, and the notebook cells it read, go when another account 
   assert.strictEqual(await page().locator(".preview-panel.open").count(), 0, "no preview is open for Dana");
   assert.doesNotMatch(await page().locator("#view").textContent(), /chris_only|Chris notebook/);
   assert.strictEqual(await page().evaluate(() => itemPreview.cache.size), 0, "what the preview read for Chris is gone");
+});
+
+test("a preview still being read when the account changes isn't kept for the next account", { skip }, async () => {
+  who = CHRIS;
+  await page().evaluate((u) => { setSignedIn({ user: u, tenant: "bbbbbbbb-1111-2222-3333-444444444444" }); go("workspaces"); }, CHRIS);
+  await list().waitFor();
+  if (!(await list().getByText("Chris notebook").count())) await list().getByRole("button", { name: "Show items" }).click();
+  let release;
+  hold = { promise: new Promise((r) => { release = r; }) };
+  const from = app.calls.length;
+  await list().locator("tr", { hasText: "Chris notebook" }).last().locator("td.ws-type").click();
+  while (!calls(from, "preview_notebook").length) await page().waitForTimeout(20);
+  who = DANA;
+  await page().evaluate((u) => setSignedIn({ user: u, tenant: "bbbbbbbb-1111-2222-3333-444444444444" }), DANA);
+  release();
+  hold = null;
+  await page().waitForTimeout(300);
+  assert.strictEqual(await page().evaluate(() => itemPreview.cache.size), 0, "Chris's cells don't land in Dana's cache");
 });
 
 test("a workspace list still being read when the organization changes isn't kept", { skip }, async () => {

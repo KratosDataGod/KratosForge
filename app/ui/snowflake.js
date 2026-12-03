@@ -30,8 +30,21 @@ async function sfConnections(force = false) {
     }
   }
   sfState.conns = conns;
-  if (!conns.some((c) => c.key === sfState.connection)) sfState.connection = conns[0]?.key || "";
+  if (!conns.some((c) => c.key === sfState.connection)) sfUse(conns[0]?.key || "");
   return conns;
+}
+
+// Every list and read on these screens belongs to the connection it came from. Workspaces, Monitor and
+// Cost each have a picker for the one shared connection, so changing it on any page drops what the
+// last connection read: the tree, the open item, the history and the credits. Otherwise the tree drew
+// one account's databases under another, and expanding one sent its names in a query on the new
+// connection.
+function sfUse(key) {
+  if (key === sfState.connection) return;
+  sfState.connection = key;
+  Object.assign(sfState, { open: {}, lists: {}, pick: null, detail: null, notice: null });
+  Object.assign(sfState.history, { read: null, error: "", query: null });
+  Object.assign(sfState.credits, { read: null, error: "" });
 }
 const sfConn = () => (sfState.conns || []).find((c) => c.key === sfState.connection);
 
@@ -76,7 +89,7 @@ function sfObjectsDraw(body) {
   const filter = h("input", { "aria-label": "Filter", placeholder: "Starts with (case sensitive)", value: sfState.filter, spellcheck: "false",
     onkeydown: (e) => { if (e.key === "Enter") { sfState.filter = e.target.value; sfReload(body); } } });
   const head = h("div", { class: "row wrap sf-head" },
-    h("label", { class: "sf-inline" }, h("b", {}, "Connection"), h("select", { "aria-label": "Connection", onchange: (e) => { sfState.connection = e.target.value; sfReload(body); } },
+    h("label", { class: "sf-inline" }, h("b", {}, "Connection"), h("select", { "aria-label": "Connection", onchange: (e) => { sfUse(e.target.value); sfReload(body); } },
       sfState.conns.map((c) => h("option", { value: c.key, selected: c.key === sfState.connection }, `${c.name}${c.account ? ` (${c.account})` : ""}`)))),
     conn.role ? h("span", { class: "muted-text small" }, `Role ${conn.role}`) : null,
     h("span", { class: "grow" }),
@@ -297,7 +310,7 @@ async function sfHistoryLoad(box) {
   if (!conns.length) { box.replaceChildren(sfNoConnection()); return; }
   if (conns.length > 1) {
     monitorSlots.views?.replaceChildren(h("select", { class: "group-select", "aria-label": "Snowflake connection",
-      onchange: (e) => { sfState.connection = e.target.value; Object.assign(sfState.history, { read: null, error: "", query: null }); render(); } },
+      onchange: (e) => { sfUse(e.target.value); render(); } },
     conns.map((c) => h("option", { value: c.key, selected: c.key === sfState.connection }, c.name))));
   }
   sfHistoryDraw(box);
@@ -399,8 +412,8 @@ async function sfHistoryRead(box) {
     sfHistoryDraw(box);
     const out = await attempt(() => rpc("snowflake_history", { ...params, confirmed: true, remembered }), "Couldn't read your query history");
     hs.reading = false;
-    if (out) sfHistoryDone(out);
-  } else sfHistoryDone(ask);
+    if (out && params.connection === sfState.connection) sfHistoryDone(out);
+  } else if (params.connection === sfState.connection) sfHistoryDone(ask);
   sfHistoryDraw(box);
 }
 
@@ -438,7 +451,7 @@ function sfCreditsDraw(box, conns = sfState.conns || []) {
   live.replaceChildren(
     h("div", { class: "row wrap" }, h("h2", { class: "grow" }, "Snowflake credits"), previewTag(),
       h("label", { class: "sf-inline" }, h("b", {}, "Connection"), h("select", { "aria-label": "Connection",
-        onchange: (e) => { sfState.connection = e.target.value; Object.assign(cs, { read: null, error: "" }); sfCreditsDraw(live); } },
+        onchange: (e) => { sfUse(e.target.value); sfCreditsDraw(live); } },
       conns.map((c) => h("option", { value: c.key, selected: c.key === sfState.connection }, c.name)))),
       btn(cs.reading ? "Reading…" : read ? "Read again..." : "Read credits...", null, () => sfCreditsRead(live), read ? "tool outline" : "tool primary",
         { disabled: cs.reading || null })),
@@ -477,7 +490,7 @@ async function sfCreditsRead(box) {
     sfCreditsDraw(box);
     const out = await attempt(() => rpc("snowflake_credits", { ...params, confirmed: true }), "Couldn't read Snowflake credits");
     cs.reading = false;
-    if (out) Object.assign(cs, out.ok ? { read: out, error: "" } : { error: out.error || "Credits weren't read." });
-  } else Object.assign(cs, ask.ok ? { read: ask, error: "" } : { error: ask.error || "Credits weren't read." });
+    if (out && params.connection === sfState.connection) Object.assign(cs, out.ok ? { read: out, error: "" } : { error: out.error || "Credits weren't read." });
+  } else if (params.connection === sfState.connection) Object.assign(cs, ask.ok ? { read: ask, error: "" } : { error: ask.error || "Credits weren't read." });
   sfCreditsDraw(box);
 }

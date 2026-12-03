@@ -1456,7 +1456,16 @@ new MutationObserver(placeFabricView).observe(document.getElementById("dialog-ro
 
 // Favorites and pins are kept on this PC; pins sit at the top in the order they were pinned.
 // drawn: how many item rows each open workspace has drawn so far (ITEM_ROWS_STEP more as you scroll).
-const workspacesPage = { marks: null, filter: "all", open: new Set(), items: {}, drawn: {} };
+const workspacesPage = { marks: null, filter: "all", open: new Set(), items: {}, drawn: {}, who: "" };
+
+// The item lists (Workspaces > Fabric and > Power BI) belong to the account that read them. Settings can
+// sign out, sign someone else in or switch organization, so when the account changes they go, and a
+// list that was still being read for the last account is dropped. Stars and pins are this PC's and stay.
+const workspacesWho = () => JSON.stringify([state.user || "", state.tenant || ""]);
+function workspacesForAccount() {
+  const who = workspacesWho();
+  if (workspacesPage.who !== who) Object.assign(workspacesPage, { who, open: new Set(), items: {}, drawn: {} });
+}
 const ITEM_ROWS_STEP = 200;
 
 async function renderWorkspaces() {
@@ -1497,7 +1506,9 @@ async function renderWorkspaces() {
     wp.open.add(ws.id);
     draw();
     if (!wp.items[ws.id]) {
+      const who = wp.who;
       const items = await attempt(() => rpc("list_items", { workspace_id: ws.id }), `Could not list the items in ${ws.displayName}`);
+      if (wp.who !== who) return;
       wp.items[ws.id] = items || [];
       if (here()) draw();
     }

@@ -755,7 +755,8 @@ def _flattened(source: exp.Expression, path: str, outer: bool) -> exp.Expression
     # the columns are named in upper case, as Snowflake names them (SFX-073)
     return _with_args(f"(SELECT CASE WHEN {array} THEN NULL ELSE __sf_e.key END AS \"KEY\", "
                       f"CASE WHEN {array} THEN '{path}[' || __sf_e.key || ']' ELSE {field} END AS \"PATH\", "
-                      f"CASE WHEN {array} THEN CAST(__sf_e.key AS INT) END AS \"INDEX\", __sf_e.value AS \"VALUE\", "
+                      f"CASE WHEN {array} THEN CAST(__sf_e.key AS INT) END AS \"INDEX\", "
+                      "CAST(__sf_e.value AS JSON) AS \"VALUE\", "
                       f"CAST(fj_arg0 AS JSON) AS \"THIS\" FROM json_each(CAST(fj_arg0 AS JSON)) AS __sf_e WHERE {compound}"
                       + (f" UNION ALL SELECT NULL, '{path}', NULL, NULL, CAST(fj_arg0 AS JSON) WHERE NOT {compound} "
                          "OR NOT EXISTS (SELECT 1 FROM json_each(CAST(fj_arg0 AS JSON)))" if outer else "") + ")",

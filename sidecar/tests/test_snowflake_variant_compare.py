@@ -279,3 +279,27 @@ def test_array_agg_of_no_rows_is_an_empty_array(code):
 def test_array_agg_over_an_empty_window_frame_is_an_empty_array():
     code = "SELECT ARRAY_AGG(x) OVER (ORDER BY x ROWS BETWEEN 5 PRECEDING AND 4 PRECEDING) FROM VALUES (1), (2) AS t(x)"
     assert _value(code) == _value("SELECT ARRAY_CONSTRUCT() UNION ALL SELECT ARRAY_CONSTRUCT()")
+
+
+# WR-337: FLATTEN's VALUE is a VARIANT, as Snowflake documents ("VALUE: The value of the element of the flattened
+# array/object"); json_each's value column wasn't typed, so MAX and ORDER BY of it went by the JSON text
+F = "TABLE(FLATTEN(INPUT => PARSE_JSON('[10, 9, 100]'))) f"
+
+
+@pytest.mark.parametrize("code, want", [
+    (f"SELECT max(f.value)::int FROM {F}", [(100,)]),
+    (f"SELECT min(f.value)::int FROM {F}", [(9,)]),
+    ("SELECT max(value)::int FROM TABLE(FLATTEN(INPUT => PARSE_JSON('[10, 9, 100]')))", [(100,)]),
+    (f"SELECT f.value::int FROM {F} ORDER BY f.value", [(9,), (10,), (100,)]),
+    (f"SELECT f.value::int FROM {F} WHERE f.value > 9 ORDER BY 1", [(10,), (100,)]),
+    ("SELECT f.value::int FROM (SELECT PARSE_JSON('[3, 1]') v) t, LATERAL FLATTEN(input => t.v) f ORDER BY f.value",
+     [(1,), (3,)]),
+    ("SELECT f.value::string FROM TABLE(FLATTEN(INPUT => PARSE_JSON('[\"a\"]'))) f", [("a",)]),
+])
+def test_flatten_value_is_a_variant(code, want):
+    assert _value(code) == want
+
+
+def test_max_of_flatten_values_of_different_types_stops_by_name():
+    with pytest.raises(duckdb.Error, match="SFN-086"):
+        _value("SELECT max(f.value) FROM TABLE(FLATTEN(INPUT => PARSE_JSON('[1, \"a\"]'))) f")

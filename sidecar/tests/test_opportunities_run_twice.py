@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from test_opportunities import WS, _daily, _nb, _pl, _run
+import datetime as dt
+
+from test_opportunities import NOW, WS, _daily, _nb, _pl, _run
 
 NB = "bbbbbbbb-0000-4000-8000-000000000001"
 CODE = ["df = spark.read.table('bronze')\ndf.write.mode('append').saveAsTable('silver')\n"]
@@ -17,8 +19,15 @@ def _twice(r: dict) -> list[dict]:
     return [o for o in r["opportunities"] if o["rule"] == "OE-RUN-TWICE"]
 
 
+def _later(jobs: list[dict], hours: int = 6) -> list[dict]:
+    """The same runs, started ``hours`` later: outside the pipeline's runs."""
+    def shift(t):
+        return (dt.datetime.fromisoformat(t) + dt.timedelta(hours=hours)).isoformat()
+    return [j | {"startTimeUtc": shift(j["startTimeUtc"]), "endTimeUtc": shift(j["endTimeUtc"])} for j in jobs]
+
+
 def _items(activities: list[dict], nb_jobs=None, pl_jobs=None) -> list[tuple]:
-    return [(NB, "Notebook", "Load silver", _nb(CODE), _daily(30, 600) if nb_jobs is None else nb_jobs),
+    return [(NB, "Notebook", "Load silver", _nb(CODE), _later(_daily(30, 600)) if nb_jobs is None else nb_jobs),
             ("pl1", "DataPipeline", "Nightly", _pl("Nightly", activities), _daily(30, 900) if pl_jobs is None else pl_jobs)]
 
 
@@ -40,7 +49,7 @@ def test_a_notebook_on_its_own_schedule_and_in_a_scheduled_pipeline_runs_twice()
 
 
 def test_no_finding_without_scheduled_runs_on_both_sides_or_an_unread_history():
-    assert _twice(_run(_items([_act()], nb_jobs=_daily(30, 600, invoke="Manual")))) == []
+    assert _twice(_run(_items([_act()], nb_jobs=_later(_daily(30, 600, invoke="Manual"))))) == []
     assert _twice(_run(_items([_act()], pl_jobs=_daily(30, 900, invoke="Manual")))) == []
     assert _twice(_run(_items([_act()], nb_jobs=[]))) == []
     items = _items([_act()])
@@ -81,5 +90,63 @@ def test_two_pipelines_running_it_make_one_finding():
 
 
 def test_once_is_said_as_once():
-    (o,) = _twice(_run(_items([_act()], nb_jobs=_daily(1, 600))))
+    (o,) = _twice(_run(_items([_act()], nb_jobs=_later(_daily(1, 600)))))
     assert o["evidence"][0]["text"] == "Load silver ran once on its own schedule in the last 30 days"
+
+
+def test_a_notebook_id_given_as_an_expression_object_doesnt_count():
+    expr = {"value": "@pipeline().parameters.nb", "type": "Expression"}
+    assert _twice(_run(_items([_act(tp={"notebookId": expr})]))) == []
+    assert _twice(_run(_items([_act(tp={"workspaceId": expr})]))) == []
+
+
+def _at(start, minutes: int) -> dict:
+    return {"invokeType": "Scheduled", "status": "Completed", "startTimeUtc": start.isoformat(),
+            "endTimeUtc": (start + dt.timedelta(minutes=minutes)).isoformat()}
+
+
+def test_notebook_runs_inside_a_pipeline_run_are_the_pipelines_not_its_own():
+    # each day the pipeline runs 02:00-02:30 and the notebook's "scheduled" run starts at 02:05: the
+    # pipeline started it, however Fabric labels it, so there's no second schedule
+    days = [NOW.replace(hour=2) - dt.timedelta(days=d) for d in range(1, 11)]
+    pl = [_at(d, 30) for d in days]
+    nb = [_at(d + dt.timedelta(minutes=5), 10) for d in days]
+    assert _twice(_run(_items([_act()], nb_jobs=nb, pl_jobs=pl))) == []
+    # add 3 runs at 14:00, outside every pipeline run: those are its own schedule's
+    nb += [_at(d.replace(hour=14), 10) for d in days[:3]]
+    (o,) = _twice(_run(_items([_act()], nb_jobs=nb, pl_jobs=pl)))
+    assert o["current"].startswith("Load silver ran 3 times on its own schedule in the last 30 days")
+    assert o["evidence"][1]["text"] == ("Another 10 of its scheduled runs started while a pipeline that runs it was "
+                                        "running, so they aren't counted as its own.")
+
+
+def test_a_pipeline_run_still_going_covers_a_notebook_run_after_its_start():
+    start = NOW - dt.timedelta(hours=1)
+    pl = [{"invokeType": "Scheduled", "status": "InProgress", "startTimeUtc": start.isoformat()}]
+    nb = [_at(start + dt.timedelta(minutes=10), 5)]
+    assert _twice(_run(_items([_act()], nb_jobs=nb, pl_jobs=pl))) == []
+
+
+def test_too_many_scheduled_runs_to_attribute_claims_nothing(monkeypatch):
+    from fabric_desktop.opportunities import inventory
+    monkeypatch.setattr(inventory, "SPANS_MAX", 5)
+    assert _twice(_run(_items([_act()]))) == []
+
+
+def test_run_times_used_to_attribute_runs_arent_kept_in_the_result():
+    r = _run(_items([_act()]))
+    assert all("scheduled_spans" not in w["runs"] for w in r["workloads"])
+
+
+def test_run_summary_keeps_scheduled_runs_times_in_order_and_none_past_the_cap(monkeypatch):
+    from fabric_desktop.opportunities import inventory
+    a, b = NOW - dt.timedelta(hours=5), NOW - dt.timedelta(hours=9)
+    jobs = [{"invokeType": "Scheduled", "status": "InProgress", "startTimeUtc": a.isoformat()},
+            {"invokeType": "Manual", "status": "Completed", "startTimeUtc": a.isoformat(), "endTimeUtc": NOW.isoformat()},
+            _at(b, 30)]
+    got = inventory.run_summary(jobs, NOW, 7)["scheduled_spans"]
+    assert got == [[b.isoformat(timespec="seconds"), (b + dt.timedelta(minutes=30)).isoformat(timespec="seconds")],
+                   [a.isoformat(timespec="seconds"), None]]
+    monkeypatch.setattr(inventory, "SPANS_MAX", 1)
+    assert inventory.run_summary(jobs, NOW, 7)["scheduled_spans"] is None
+    assert inventory.run_summary(None, NOW, 7)["scheduled_spans"] is None

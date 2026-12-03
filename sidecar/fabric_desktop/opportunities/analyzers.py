@@ -21,8 +21,10 @@ validation steps instead of being assumed.
 from __future__ import annotations
 
 import ast
+import bisect
 import datetime as dt
 import hashlib
+import itertools
 import json
 import re
 from collections import Counter, defaultdict
@@ -641,15 +643,43 @@ def notebooks_run_twice(workloads: list[dict[str, Any]], ctx: Context) -> list[d
     out = []
     for nb_id, runs in by_notebook.items():
         n = next(w for w in workloads if w["item_id"] == nb_id and w["type"] == "Notebook")
-        out.append(_run_twice(n, sorted(runs, key=lambda r: (r[0]["name"].lower(), r[0]["item_id"], r[1]["path"])), ctx))
+        runs.sort(key=lambda r: (r[0]["name"].lower(), r[0]["item_id"], r[1]["path"]))
+        own, during = _own_runs(n, list({p["item_id"]: p for p, _ in runs}.values()), ctx.now)
+        if own:
+            out.append(_run_twice(n, runs, own, during, ctx))
     return out
 
 
-def _run_twice(n: dict[str, Any], runs: list[tuple[dict[str, Any], dict[str, Any]]], ctx: Context) -> dict[str, Any]:
+def _own_runs(n: dict[str, Any], pipelines: list[dict[str, Any]], now: dt.datetime) -> tuple[int, int]:
+    """How many of the notebook's scheduled runs its own schedule started, and how many started while
+    a pipeline that runs it was running (which may be that pipeline's run, however Fabric labels it).
+    (0, 0) when the run times weren't kept, so nothing is claimed."""
+    spans = [n["runs"].get("scheduled_spans")] + [p["runs"].get("scheduled_spans") for p in pipelines]
+    if any(s is None for s in spans):
+        return 0, 0
+    busy = sorted((dt.datetime.fromisoformat(a), dt.datetime.fromisoformat(b) if b else now) for p in spans[1:] for a, b in p)
+    starts, ends = [a for a, _ in busy], list(itertools.accumulate((b for _, b in busy), max))
+    during = 0
+    for a, _ in spans[0]:
+        t = dt.datetime.fromisoformat(a)
+        k = bisect.bisect_right(starts, t)
+        if k and ends[k - 1] >= t:
+            during += 1
+    return len(spans[0]) - during, during
+
+
+def _run_twice(n: dict[str, Any], runs: list[tuple[dict[str, Any], dict[str, Any]]], own: int, during: int,
+               ctx: Context) -> dict[str, Any]:
     pipelines = list({p["item_id"]: p for p, _ in runs}.values())
-    ev = [model.evidence("own_schedule", f"{n['name']} ran {_times(n['runs']['scheduled'])} on its own schedule in the "
+    ev = [model.evidence("own_schedule", f"{n['name']} ran {_times(own)} on its own schedule in the "
                          f"last {n['runs']['days']} days", impact.JOB_HISTORY, item_id=n["item_id"],
-                         scheduled=n["runs"]["scheduled"])]
+                         scheduled=own, during_pipeline=during)]
+    if during:
+        ev.append(model.evidence("during_pipeline", (
+            "One more of its scheduled runs started while a pipeline that runs it was running, so it isn't counted "
+            "as its own." if during == 1 else
+            f"Another {during} of its scheduled runs started while a pipeline that runs it was running, so they "
+            "aren't counted as its own."), impact.JOB_HISTORY, item_id=n["item_id"], runs=during))
     unsure = False
     for p, a in runs:
         params = a["type_properties"].get("parameters")
@@ -673,7 +703,7 @@ def _run_twice(n: dict[str, Any], runs: list[tuple[dict[str, Any], dict[str, Any
         title=(f"{n['name']} runs on its own schedule and from scheduled pipeline {by}" if len(pipelines) == 1 else
                f"{n['name']} runs on its own schedule and from {len(pipelines)} scheduled pipelines"),
         artifacts=[model.artifact(n, "change")] + [model.artifact(p, "reads") for p in pipelines],
-        current=(f"{n['name']} ran {_times(n['runs']['scheduled'])} on its own schedule in the last {n['runs']['days']} "
+        current=(f"{n['name']} ran {_times(own)} on its own schedule in the last {n['runs']['days']} "
                  + (f"days, and {by}, which runs it, also ran on a schedule." if len(pipelines) == 1 else
                     f"days, and {by} that run it also ran on a schedule.")),
         problem="Two schedules run the same notebook, so the same data can be read and written twice.",

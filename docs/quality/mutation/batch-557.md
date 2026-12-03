@@ -30,3 +30,5 @@ No bugs were found.
 | `delta_dml.py` | 440 | back-cast `safe=False` to `safe=True` | Equivalent, as batch 2 said: the values already came through the safe cast to the table's type, so the cast back to their own type never refuses. |
 | `delta_dml.py` | 191 | `zip(columns, values, strict=True)` to `strict=False` | Equivalent, as batch 2 said of this zip (line 180 then): the check just above refuses columns and values of different lengths. |
 | `delta_dml.py` | 349 | `zip(target_names, when.values, strict=True)` to `strict=False` | Equivalent: the same; the check just above refuses `INSERT VALUES` that doesn't give one value for each column. |
+
+**Main changed after this run (2026-12-03):** #3464 changed `delta_dml.py` after the run. The score above is for the module at the run's `main`, as named on this page, and it was not run again on the new module. The new tests pass unchanged on today's main.

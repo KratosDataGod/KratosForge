@@ -31,3 +31,5 @@ No bugs were found.
 | `model_directlake_service.py` | 75, 78 | `return []` to `return None` for a commit file that is gone or too big | Equivalent: the one caller ends the history on any empty answer (`if not actions`), and `None` is empty too. |
 | `model_directlake_service.py` | 109 | `get_add_actions(flatten=True)` to `False` in the history | Equivalent: in deltalake 1.6.6 the path and record count are top-level columns either way (as batch 80 said of the same call in `table_stats`). |
 | `model_directlake_service.py` | 60 | `len(sample) < len(paths)` to `<=` (boundary) | Equivalent: when every file is read, the count scaled by the same number of files is the count itself (as batch 80 said). |
+
+**Main changed after this run (2026-12-03):** #3495 changed `model_directlake_service.py` after the run. The score above is for the module at the run's `main`, as named on this page, and it was not run again on the new module. The new tests pass unchanged on today's main.

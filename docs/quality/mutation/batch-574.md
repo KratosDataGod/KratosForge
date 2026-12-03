@@ -19,3 +19,5 @@ None survived, so no new tests were needed.
 ### Left
 
 None.
+
+**Main changed after this run (2026-12-03):** #3558, #3491 changed `integrations/store.py` after the run. The score above is for the module at the run's `main`, as named on this page, and it was not run again on the new module. The new tests pass unchanged on today's main.

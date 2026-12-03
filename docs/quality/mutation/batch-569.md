@@ -28,3 +28,5 @@ No bugs were found.
 | Module | Line | Mutant | Why it is left |
 | --- | --- | --- | --- |
 | `receipts.py` | 54 | `allow_nan=False` to `True` | Equivalent, as batch 96 said: the check before it already refuses NaN and infinity in every dict, list and tuple, and keys that aren't text. |
+
+**Main changed after this run (2026-12-03):** #3549, #3503, #3486 changed `receipts.py` after the run. The score above is for the module at the run's `main`, as named on this page, and it was not run again on the new module. The new tests pass unchanged on today's main.

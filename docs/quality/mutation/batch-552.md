@@ -36,3 +36,5 @@ No bugs were found.
 | `localdata/tsql_format.py` | 286 | the empty-format return dropped | Equivalent: unreachable, since an empty format is refused first and every format character adds a part (as batch 31 said, then line 192). |
 | `localdata/tsql_format.py` | 362, 369, 405, 595, 679 (5) | `safe=False` to `True` on `||`, and `copy=False` to `True` on a bracket | Equivalent: DuckDB writes `||` the same either way and a NULL is answered before (as batch 31 said); the copy only changes which object is used, not the SQL. |
 | `localdata/tsql_format.py` | 431 | `end < 0` to `end <= 0` (boundary) | Equivalent: `find` starts at `i + 1`, so it gives -1 or at least 1, never 0. |
+
+**Main changed after this run (2026-12-03):** #3498 changed `localdata/tsql_format.py` after the run. The score above is for the module at the run's `main`, as named on this page, and it was not run again on the new module. The new tests pass unchanged on today's main.

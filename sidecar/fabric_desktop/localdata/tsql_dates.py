@@ -193,9 +193,11 @@ def number_text(written: str) -> str | None:
     number as the query has it, a minus sign included."""
     try:
         days = Decimal(written)
-    except InvalidOperation:
+        if not days.is_finite() or abs(days) > 3_000_000:  # past datetime's range, and no huge exponent to scale
+            return None
+        ticks = int((days * _TICKS_A_DAY).to_integral_value(rounding=ROUND_HALF_UP))
+    except (InvalidOperation, ArithmeticError):
         return None
-    ticks = int((days * _TICKS_A_DAY).to_integral_value(rounding=ROUND_HALF_UP))
     whole, within = divmod(ticks, _TICKS_A_DAY)
     if not -53690 <= whole <= 2958463:  # 1753-01-01 to 9999-12-31, as days from 1900-01-01
         return None

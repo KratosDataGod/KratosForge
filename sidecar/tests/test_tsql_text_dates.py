@@ -183,3 +183,15 @@ def test_column_text_is_read_once() -> None:
     cols = {"dbo": {"t": {"s": "VARCHAR"}}}
     sql = tsql.translate("SELECT CAST(UPPER(LOWER(s)) AS DATE) FROM dbo.t", cols)[0][0]
     assert sql.count("LOWER(s)") == 1
+
+
+@pytest.mark.parametrize("sql", ["SELECT CAST(1e999999999 AS DATETIME)", "SELECT CAST(-1e999999999 AS DATETIME)"])
+def test_a_number_past_any_datetime_is_tsqls_overflow_not_pythons(sql: str) -> None:
+    with pytest.raises(ValueError, match="Arithmetic overflow error converting expression to data type datetime"):
+        tsql.translate(sql)
+
+
+def test_a_text_column_in_datepart_is_cast_to_a_timestamp_once() -> None:
+    cols = {"dbo": {"t": {"s": "VARCHAR"}}}
+    sql = tsql.translate("SELECT DATEPART(hour, s) FROM dbo.t", cols)[0][0]
+    assert "AS TIMESTAMP) AS TIMESTAMP)" not in sql

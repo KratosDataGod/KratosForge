@@ -1252,12 +1252,11 @@ def _typed(tree: exp.Expression, schema: Any) -> list[str]:
             value = node.args.get(key)
             if _is(info.args[key].type if info.args.get(key) is not None else None, _TEXT) \
                     and isinstance(value, exp.Expression) and not (isinstance(value, exp.Literal) and value.is_string):
-                if not (isinstance(value, exp.Cast) and value.to.is_type(exp.DataType.Type.TIMESTAMP)):
-                    # WR-275's _text_or_number_date has read it the way T-SQL reads date text already
-                    node.set(key, exp.cast(value, "TIMESTAMP"))
                 # WR-270: T-SQL reads a text column as a datetime here (data-type-conversion-database-engine);
-                # DuckDB had no overload for text, so even a NULL one stopped with a binder error.
-                node.set(key, exp.cast(value, "TIMESTAMP"))
+                # DuckDB had no overload for text, so even a NULL one stopped with a binder error. Skipped when
+                # WR-275's _text_or_number_date has already read it the way T-SQL reads date text.
+                if not (isinstance(value, exp.Cast) and value.to.is_type(exp.DataType.Type.TIMESTAMP)):
+                    node.set(key, exp.cast(value, "TIMESTAMP"))
             elif not isinstance(node, exp.Extract) and _is(info.this.type, {exp.DataType.Type.DATE}):
                 _stays_a_date(node)
         elif isinstance(node, exp.Add):
@@ -2200,7 +2199,8 @@ def _text_dates(tree: exp.Expression) -> None:
         if _number(source) is not None:
             if to.this not in _SECONDS_DATETIMES:
                 raise ValueError(f"{_NOT_YET}Explicit conversion from data type {_number_name(source, None)} to "
-                                 f"{_date_type_name(to)} is not allowed. T-SQL gives the same error.")
+                                 f"{_date_type_name(to)} is not allowed. T-SQL gives the same error. "
+                                 "For the date n days after 1900-01-01, use DATEADD(day, n, '1900-01-01').")
             literal = source.this if isinstance(source, exp.Neg) else source
             text = tsql_dates.number_text(("-" if isinstance(source, exp.Neg) else "") + literal.name)
             low, high = tsql_dates.RANGES[to.this]
@@ -2720,7 +2720,8 @@ def _text_or_number_date(node: exp.Expression, info: exp.Expression) -> bool:
             return False
         if to.this not in _SECONDS_DATETIMES:
             raise ValueError(f"{_NOT_YET}Explicit conversion from data type {_number_name(node.this, source)} to "
-                             f"{_date_type_name(to)} is not allowed. T-SQL gives the same error.")
+                             f"{_date_type_name(to)} is not allowed. T-SQL gives the same error. "
+                             "For the date n days after 1900-01-01, use DATEADD(day, n, '1900-01-01').")
         base = exp.cast(exp.Literal.string("1900-01-01"), "TIMESTAMP")
         node.set("this", exp.Add(this=base, expression=_whole_days(node.this, source)))
         mark = node.parent
@@ -2756,7 +2757,7 @@ def _text_or_number_date(node: exp.Expression, info: exp.Expression) -> bool:
                          "T-SQL gives the same error. Use DATEADD(day, n, x).")
     if clock == "":
         raise ValueError(f"{_NOT_YET}{node.sql('tsql')} adds a number to a date and time whose type here can't be "
-                         "told: T-SQL adds days to a datetime and refuses a datetime2. Use DATEADD(day, n, x).")
+                         "told. T-SQL adds days to a datetime and refuses a datetime2. Use DATEADD(day, n, x) instead.")
     days = _whole_days(number, kind)
     new: exp.Expression = exp.Add(this=stamp, expression=days) if isinstance(node, exp.Add) else \
         exp.Sub(this=stamp, expression=days)

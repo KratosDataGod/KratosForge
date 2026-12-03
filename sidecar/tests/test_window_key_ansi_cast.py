@@ -1,6 +1,6 @@
 """DuckDB 2.0 binds no volatile window key, and the ERROR() of an ANSI cast is volatile, so a Databricks cell with
 rank() OVER (ORDER BY CAST(x AS INT)) failed to bind there ("ORDER BY window expressions cannot be volatile") while
-DuckDB 1.5 ran it. The key now keeps its value, and a malformed value still stops the query as Spark does when it
+DuckDB 1.5 ran it. On DuckDB 2 the key now keeps its value, and a malformed value still stops the query as Spark does when it
 sorts, whatever LIMIT or QUALIFY keeps."""
 
 from __future__ import annotations
@@ -39,9 +39,17 @@ def test_a_cast_window_key_binds(code, want):
     f"SELECT count(*) OVER (PARTITION BY CAST(x AS INT)) {BAD}",
     f"SELECT x, rank() OVER (ORDER BY CAST(x AS INT)) {BAD} ORDER BY x LIMIT 1",
     f"SELECT x {BAD} QUALIFY x = '1' AND rank() OVER (ORDER BY CAST(x AS INT)) > 0",
+    # the malformed row would sort last: the count reads every row, not only those before it
+    "SELECT x, rank() OVER (ORDER BY CAST(x AS INT)) FROM VALUES ('1'), ('2'), ('9a') AS t(x) ORDER BY x LIMIT 1",
+    # in a partition whose rows QUALIFY drops afterwards
+    ("SELECT p, x FROM VALUES ('a', '1'), ('b', 'x') AS t(p, x) "
+     "QUALIFY x = '1' AND rank() OVER (PARTITION BY p ORDER BY CAST(x AS INT)) = 1"),
+    # inside a subquery and a CTE
+    f"SELECT x FROM (SELECT x, rank() OVER (ORDER BY CAST(x AS INT)) r {BAD}) WHERE x = '1'",
+    f"WITH c AS (SELECT x, rank() OVER (ORDER BY CAST(x AS INT)) r {BAD}) SELECT x FROM c WHERE x = '1' LIMIT 1",
 ])
 def test_a_malformed_key_still_stops(code):
-    with pytest.raises(duckdb.Error, match=r"\[CAST_INVALID_INPUT\] The value 'a'"):
+    with pytest.raises(duckdb.Error, match=r"\[CAST_INVALID_INPUT\] The value '(a|x|9a)'"):
         rows(code)
 
 
@@ -52,7 +60,8 @@ def test_a_try_cast_key_and_a_query_without_error_are_left_as_written():
     assert sql._window_keys_without_error(stopping) is stopping
 
 
-def test_only_the_key_s_error_turns_to_null():
+def test_only_the_key_s_error_turns_to_null(monkeypatch):
+    monkeypatch.setattr(sql, "duckdb_major", lambda: 2)
     statement = sqlglot.parse_one(
         "SELECT sum(CASE WHEN y THEN ERROR('a') END) OVER (PARTITION BY p ORDER BY CASE WHEN x THEN ERROR('b') END) "
         "FROM t", read="duckdb")
@@ -67,3 +76,10 @@ def test_a_named_window_is_left_as_it_is():
     statement = sqlglot.parse_one(
         "SELECT rank() OVER w FROM t WINDOW w AS (ORDER BY CASE WHEN x THEN ERROR('b') END)", read="duckdb")
     assert sql._window_keys_without_error(statement) is statement
+
+
+def test_a_filter_on_the_partition_key_runs_before_the_window():
+    """Spark and DuckDB both push a filter on a window's PARTITION BY columns below it, so a partition the filter
+    drops is never sorted (main ran this the same way on DuckDB 1.5)."""
+    assert rows("SELECT p, x FROM VALUES ('a', '1'), ('b', 'x') AS t(p, x) "
+                "QUALIFY p = 'a' AND rank() OVER (PARTITION BY p ORDER BY CAST(x AS INT)) = 1") == [["a", "1"]]

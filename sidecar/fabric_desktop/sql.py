@@ -26,7 +26,7 @@ from sqlglot.tokens import TokenType
 
 from . import (spark_aggregates, spark_branch_types, spark_builtins_sql, spark_complex, spark_datetime, spark_decimals,
                spark_hash, spark_sql_names, spark_strings, spark_time_zone, spark_windows, sql_dialects)
-from .duckdb_rows import arrow_reader, for_arrow, keep_try_cast, run_through
+from .duckdb_rows import arrow_reader, duckdb_major, for_arrow, keep_try_cast, run_through
 
 # sqlglot logs a warning when it reads a statement as a bare command ('SHOW TABLES' ...). With no
 # handler of its own, Python prints that to stderr, so it showed in a notebook cell's output.
@@ -2722,7 +2722,8 @@ def duckdb_sql(statement: exp.Expr) -> str:
     array_sort's comparator) and only logs it, so the query would answer differently from Fabric;
     here that is a ValueError instead, and nothing runs (#1253)."""
     try:
-        statement = _window_keys_without_error(statement)
+        if duckdb_major() >= 2:  # DuckDB 1.5 binds a volatile key, and sorts by the key as written
+            statement = _window_keys_without_error(statement)
         return statement.sql(KfDuckDB, unsupported_level=sqlglot.ErrorLevel.RAISE)
     except RecursionError:
         raise ValueError(sql_dialects.TOO_DEEP) from None

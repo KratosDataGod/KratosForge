@@ -156,3 +156,9 @@ def test_an_e_string_is_found_outside_quotes_only():
     assert spark_text_compare._has_e_string("concat(a, E'x')") and spark_text_compare._has_e_string("e'x'")
     assert not spark_text_compare._has_e_string("concat(a, 'E', 'e''')")  # a literal E, then a quote in one
     assert not spark_text_compare._has_e_string("concat(type'x', \"e'\")")
+
+
+def test_a_dollar_quoted_string_is_left_as_it_is():
+    columns = [("d", "DECIMAL(1,1)"), ("m", "MAP(VARCHAR, INTEGER)")]
+    text = "concat(d, $$" + CAST.format("m") + "$$)"
+    assert spark_text_compare.spark_text_comparison_columns([text], columns) == [None]

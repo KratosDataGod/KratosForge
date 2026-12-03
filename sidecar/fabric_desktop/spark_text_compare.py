@@ -410,15 +410,16 @@ def _comparison_columns(expressions: list[str], columns: list[tuple[str, str]]
 
     from .sql import duckdb_sql
     unchanged: list[tuple[str, str | None] | None] = [None] * len(expressions)
-    # A name of the user's would read as a stand-in; an E'...' string's backslashes aren't followed by the scan
-    if any(_FRAME_TEXT in e.lower() or _has_e_string(e) for e in expressions):
+    # A name of the user's would read as a stand-in; an E'...' string's backslashes and a dollar-quoted string (any
+    # $ outside quotes) aren't followed by the scan
+    if any(_FRAME_TEXT in e.lower() or _has_e_string(e) or any(c == "$" for _, c in _scan(e)) for e in expressions):
         return unchanged
     if any(_TEXT_HEAD in e for e in expressions):
         expressions = [_frame_text_calls(e) for e in expressions]
     statement = parse_one(f"SELECT {', '.join(expressions)} FROM {_FRAME}", read="duckdb")
     if not isinstance(statement, exp.Select) or len(statement.expressions) != len(expressions):
         return unchanged
-    if any(_FRAME_TEXT in str(n.this).lower() for n in statement.find_all(exp.Literal, exp.Identifier)):
+    if any(_FRAME_TEXT in str(n.this).lower() for n in statement.find_all(exp.Literal, exp.RawString, exp.Identifier)):
         return unchanged  # as read (an escape spelling it out), text names the stand-in
     # A column taken from the frame (df.t, df["t"]) is named with the frame's relation: the frame takes that
     # name so the column is typed, as F.col("t") is. Columns of two relations (after a join) are left untyped,

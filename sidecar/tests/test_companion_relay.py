@@ -339,7 +339,7 @@ def test_a_phone_that_stops_reading_never_holds_up_another_and_is_dropped() -> N
 @pytest.mark.parametrize(("host", "allowed"), [
     ("192.168.1.20", True), ("10.0.0.5", True), ("127.0.0.1", True), ("fd00::1", True), ("fe80::1", True),
     ("0.0.0.0", False), ("::", False), ("8.8.8.8", False), ("2001:4860:4860::8888", False),  # noqa: S104 - refused
-    ("::ffff:8.8.8.8", False), ("100.64.0.1", False), ("relay.example.com", False)])
+    ("::ffff:8.8.8.8", False), ("::ffff:192.168.1.20", True), ("100.64.0.1", False), ("relay.example.com", False)])
 def test_the_poc_relay_listens_only_on_one_private_address(host: str, allowed: bool) -> None:
     assert (R.host_problem(host) == "") is allowed
 

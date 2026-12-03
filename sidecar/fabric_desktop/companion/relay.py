@@ -386,6 +386,8 @@ def host_problem(host: str) -> str:
         ip = ipaddress.ip_address(host)
     except ValueError:
         return "give an IP address, not a name"
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        ip = ip.ipv4_mapped  # older 3.12 patches judge ::ffff:a.b.c.d by its IPv6 form
     if ip.is_unspecified:
         return "give the one address to listen on; the PoC never listens on every address"
     if not ip.is_private:

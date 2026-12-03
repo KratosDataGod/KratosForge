@@ -22,6 +22,7 @@ reach the session (``spark.interruptAll()``) while it runs.
 from __future__ import annotations
 
 import ast
+import base64
 import contextlib
 import io
 import json
@@ -100,10 +101,56 @@ def _version(distribution: str) -> str:
         return ""
 
 
+# The longest value sent to the engine as a secret (secret_redaction.WIRE_CHARS: characters, or bytes);
+# the engine takes nothing longer. This file imports nothing from KratosForge, so a test checks they match.
+SECRET_CHARS = 64 * 1024
+_in_get = threading.local()
+
+
+def _send_secret(value: Any) -> None:
+    """Tell the engine a secret value a cell read, before the cell's result, so the engine masks it in that
+    result, its log and exports (secret_redaction.remember_wire), as Databricks does in its own notebooks.
+    The same shape as secret_redaction.wire, first in the line: {"secret": {"text"} or {"bytes"}}."""
+    if isinstance(value, str) and 0 < len(value) <= SECRET_CHARS:
+        send({"secret": {"text": value}})
+    elif isinstance(value, (bytes, bytearray)) and 0 < len(value) <= SECRET_CHARS:
+        send({"secret": {"bytes": base64.b64encode(bytes(value)).decode("ascii")}})
+
+
+def _report_secrets() -> None:
+    """Make ``dbutils.secrets.get`` and ``getBytes`` (the Databricks SDK's, which a cell reaches through
+    ``WorkspaceClient().dbutils`` or ``databricks.sdk.runtime``) send each value they return to the
+    engine (_send_secret). get reads through getBytes in the SDK; the value is sent once, as text."""
+    try:
+        from databricks.sdk.dbutils import _SecretsUtil
+    except ImportError:  # silent-ok: this runtime has no SDK, so a cell can't read secrets through it
+        return
+    get, get_bytes = _SecretsUtil.get, _SecretsUtil.getBytes
+
+    def get_secret(self: Any, scope: str, key: str) -> Any:
+        _in_get.on = True
+        try:
+            value = get(self, scope, key)
+        finally:
+            _in_get.on = False
+        _send_secret(value)
+        return value
+
+    def get_secret_bytes(self: Any, scope: str, key: str) -> Any:
+        value = get_bytes(self, scope, key)
+        if not getattr(_in_get, "on", False):
+            _send_secret(value)
+        return value
+
+    _SecretsUtil.get, _SecretsUtil.getBytes = get_secret, get_secret_bytes
+
+
 def _start_databricks_connect() -> tuple[dict[str, Any], Callable[[], Any], str]:
-    """``spark`` as a Databricks session; interrupt stops its Spark jobs on the cluster."""
+    """``spark`` as a Databricks session; interrupt stops its Spark jobs on the cluster. A secret a cell
+    reads through dbutils.secrets is sent to the engine to be masked (_report_secrets)."""
     import databricks.connect as dbc
     from databricks.connect import DatabricksSession
+    _report_secrets()
     spark = DatabricksSession.builder.getOrCreate()
     # databricks.connect has no __version__; the installed distribution says
     client = _version("databricks-connect") or getattr(dbc, "__version__", "")

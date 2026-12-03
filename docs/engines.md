@@ -1092,6 +1092,11 @@ the rest of the cell's Python runs on this PC.
   needs the Databricks CLI on PATH; without it the session doesn't start. A service principal's
   secret is removed from the process once the session has signed in, but cells still run with that
   principal's rights in the workspace, so give it only the access the notebook needs.
+- **Secrets stay masked.** A value a cell reads with `dbutils.secrets.get` or `getBytes` (through
+  `WorkspaceClient().dbutils` or `databricks.sdk.runtime`) shows as [REDACTED] in that cell's output and
+  later ones, as in a Databricks notebook, and is masked in the engine's log, receipt exports and support
+  bundles too. Values longer than 64 KB, and those after the first 1,000, are masked only in the output.
+  A value read another way, such as the SDK's `secrets.get_secret`, isn't masked.
 - **Limits:** Spark Connect has no RDDs or SparkContext. Results show the first rows only, because
   counting them all would run another Spark job. Cancel stops the session's Spark jobs, not plain
   Python. Serverless compute isn't offered yet.

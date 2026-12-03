@@ -51,7 +51,7 @@ def test_a_typed_column_compares_with_no_stop(session, code, want):
     "SELECT id FROM a WHERE a.j = parse_json('10')",
     "WITH a AS (SELECT parse_json('1') AS id) SELECT * FROM a WHERE a.id = a.id",
     "SELECT * FROM (SELECT parse_json('1') AS id) AS a WHERE a.id = a.id",
-    "SELECT * FROM a WHERE exists(array(parse_json('1')), id -> id = id)",
+    "SELECT * FROM a WHERE exists(array(parse_json('{\"a\": 1}')), id -> id:a = 1)",
     "CREATE OR REPLACE TABLE b AS SELECT parse_json('1') AS id; SELECT * FROM b WHERE b.id = b.id",
 ])
 def test_a_variant_or_an_untyped_column_still_stops(session, code):

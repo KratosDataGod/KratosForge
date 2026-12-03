@@ -10,7 +10,7 @@
 // Connections come from Settings > Connections (engine_profiles). Results stay for this session.
 
 const sfState = {
-  conns: null, connection: "", filter: "",
+  conns: null, connection: "", filter: "", filterTyped: null,
   // Workspaces > Snowflake: the tree, keyed by "db" and "db/schema", and the object on the right.
   open: {}, lists: {}, pick: null, detail: null, notice: null,
   history: { hours: 24, read: null, error: "", reading: false, query: null },
@@ -71,9 +71,14 @@ function sfRole() {
 }
 
 function sfObjectsDraw(body) {
-  if (!body.isConnected) return;
+  // The app can redraw the page while a list is being read (the page is drawn again into a new body): the
+  // answer then goes to the page on screen now, not the one it was asked from, or it would never show.
+  if (!body.isConnected) body = state.view === "snowflake_objects" ? document.querySelector("#view .sf-objects") : null;
+  if (!body || !sfState.conns) return;
   const conn = sfConn();
-  const filter = h("input", { "aria-label": "Filter", placeholder: "Starts with (case sensitive)", value: sfState.filter, spellcheck: "false",
+  // What's typed in the filter but not applied yet survives a redraw too.
+  const filter = h("input", { "aria-label": "Filter", placeholder: "Starts with (case sensitive)", value: sfState.filterTyped ?? sfState.filter, spellcheck: "false",
+    oninput: (e) => { sfState.filterTyped = e.target.value; },
     onkeydown: (e) => { if (e.key === "Enter") { sfState.filter = e.target.value; sfReload(body); } } });
   const head = h("div", { class: "row wrap sf-head" },
     h("label", { class: "sf-inline" }, h("b", {}, "Connection"), h("select", { "aria-label": "Connection", onchange: (e) => { sfState.connection = e.target.value; sfReload(body); } },
@@ -88,7 +93,7 @@ function sfObjectsDraw(body) {
 }
 
 function sfReload(body) {
-  Object.assign(sfState, { open: {}, lists: {}, pick: null, detail: null, notice: null });
+  Object.assign(sfState, { open: {}, lists: {}, pick: null, detail: null, notice: null, filterTyped: null });
   sfObjectsDraw(body);
   sfLoad(body, "", { kind: "databases" });
 }

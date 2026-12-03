@@ -2680,11 +2680,49 @@ class KfDuckDB(DuckDB):
 _ORDERED_STAND_IN = "kf_ordered_key_9f3a"  # a name no query writes, stood in for an ORDER BY key while it is written
 
 
+def _is_error(node: exp.Expr) -> bool:
+    return isinstance(node, exp.Anonymous) and str(node.this).upper() == "ERROR"
+
+
+def _stopping_keys(window: exp.Window) -> list[exp.Expr]:
+    if not isinstance(window.this, exp.Func):  # a WINDOW clause's named window
+        return []
+    order = window.args.get("order")
+    keys = [*(window.args.get("partition_by") or []), *(o.this for o in (order.expressions if order else []))]
+    return [key for key in keys if any(_is_error(node) for node in key.find_all(exp.Anonymous))]
+
+
+def _window_keys_without_error(statement: exp.Expr) -> exp.Expr:
+    """DuckDB 2.0 binds no volatile PARTITION BY or ORDER BY key of a window, and ERROR() is volatile, so an ANSI
+    cast in a key (rank() OVER (ORDER BY CAST(x AS INT))) failed to bind there. Each key keeps its value with the
+    ERROR()s as NULL, and a count of the key as written, over the same partitions, still stops on every row the
+    key stops on, as Spark does when it sorts. A window named in a WINDOW clause is left as it is."""
+    if not any(_stopping_keys(window) for window in statement.find_all(exp.Window)):
+        return statement
+    statement = statement.copy()
+    for window in list(statement.find_all(exp.Window)):
+        stopping = _stopping_keys(window)
+        if not stopping:
+            continue
+        checks = [key.copy() for key in stopping]
+        for key in stopping:
+            for node in [n for n in key.find_all(exp.Anonymous) if _is_error(n)]:
+                node.replace(exp.Null())
+        partition = [key.copy() for key in window.args.get("partition_by") or []]
+        # a count is never below 0; the comparison keeps DuckDB from dropping the count, whose key it reads
+        never = exp.or_(*(exp.LT(this=exp.Window(this=exp.Count(this=check), partition_by=[p.copy() for p in partition]),
+                                 expression=exp.Literal.number(0)) for check in checks))
+        replacement = exp.Case(ifs=[exp.If(this=never, true=exp.Null())], default=window.copy())
+        window.replace(exp.Paren(this=replacement))
+    return statement
+
+
 def duckdb_sql(statement: exp.Expr) -> str:
     """``statement`` as DuckDB SQL. sqlglot leaves out what DuckDB has no way to say (such as
     array_sort's comparator) and only logs it, so the query would answer differently from Fabric;
     here that is a ValueError instead, and nothing runs (#1253)."""
     try:
+        statement = _window_keys_without_error(statement)
         return statement.sql(KfDuckDB, unsupported_level=sqlglot.ErrorLevel.RAISE)
     except RecursionError:
         raise ValueError(sql_dialects.TOO_DEEP) from None

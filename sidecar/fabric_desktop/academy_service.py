@@ -39,7 +39,7 @@ class AcademyMixin:
         """Every certification pack: its published objectives (word for word, with weights and gap
         records), coverage counts and its exercises (summaries; drafts say so)."""
         out = []
-        for pid in registry.pack_ids():
+        for pid in registry.learner_pack_ids():   # planned packs (objectives only) stay out of sight
             cert = registry.certification(pid)
             out.append({"pack": registry.pack(pid), "certification": cert, "coverage": registry.coverage(cert),
                         "exercises": [_summary(e) for e in exercises.exercises(pid)]})

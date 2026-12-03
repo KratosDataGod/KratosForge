@@ -93,6 +93,7 @@ class AcademyExamMixin:
         """The Assessments tab: the notice, the certification's domains and objectives with how many questions
         each has, the three ways to start, and this PC's unfinished and finished exams for the pack."""
         pid = str(pack)
+        registry.learner_pack(pid)
         cert = registry.certification(pid)
         bank = exam.load_bank(pid)
         counts: dict[str, int] = {}
@@ -124,6 +125,7 @@ class AcademyExamMixin:
         over every objective, or untimed. diagnostic: DIAGNOSTIC_PER_OBJECTIVE per objective in one domain, untimed. drill: every
         question for the objectives picked, untimed, with the answer after each one."""
         pid, kind = str(pack), str(kind)
+        registry.learner_pack(pid)
         cert = registry.certification(pid)
         bank = exam.load_bank(pid)
         known = {o["id"]: o for o in registry.objectives(cert)}

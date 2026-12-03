@@ -136,7 +136,7 @@ def pipeline_activities(definition: dict[str, Any], name: str) -> list[dict[str,
     """Every activity of a pipeline (nested ones too), with what the analyzers need."""
     imported = loads(json.dumps(definition), name_hint=name)
     return [{"name": a.name, "type": a.type, "inactive": a.inactive, "type_properties": a.type_properties,
-             "path": a.path, "policy": _policy(a.raw.get("policy")),
+             "path": a.path, "container": a.container, "policy": _policy(a.raw.get("policy")),
              "depends_on": [{"activity": d.activity, "conditions": list(d.conditions)} for d in a.depends_on]}
             for a in imported.pipeline.all_activities()]
 

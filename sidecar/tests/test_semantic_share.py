@@ -29,8 +29,8 @@ def _measures(bim: dict[str, Any]) -> list[dict[str, Any]]:
     return bim["model"]["tables"][0]["measures"]
 
 
-def _model(item: str, bim: Any, name: str | None = None, **extra: Any) -> dict[str, Any]:
-    return {"workspace_id": "w1", "item_id": item, "display_name": name or f"Model {item}", "definition": bim, **extra}
+def _model(item: str, bim: Any, name: str | None = None, ws: str = "w1", **extra: Any) -> dict[str, Any]:
+    return {"workspace_id": ws, "item_id": item, "display_name": name or f"Model {item}", "definition": bim, **extra}
 
 
 def _rules(rows: dict[str, Any]) -> list[tuple[str, str, str, str]]:
@@ -61,7 +61,7 @@ def test_the_same_metric_everywhere_is_no_finding():
 
 def test_a_governed_definition_in_a_conflict_makes_it_high():
     a, b = _conflicting()
-    rows = ss.analysis_rows([_model("a", a), _model("b", b)], checked_at=AT, governed=[("a", "orders", "order rows")])
+    rows = ss.analysis_rows([_model("a", a), _model("b", b)], checked_at=AT, governed=[("w1", "a", "orders", "order rows")])
     assert {r[3] for r in _rules(rows) if r[1] == ss.RULE_CONFLICT} == {"high"}
     assert "governed" in rows["findings"][0]["detail"]
     rec = rows["recommendations"][0]
@@ -70,7 +70,7 @@ def test_a_governed_definition_in_a_conflict_makes_it_high():
 
 def test_governed_is_only_what_is_passed():
     a, b = _conflicting()
-    rows = ss.analysis_rows([_model("a", a), _model("b", b)], checked_at=AT, governed=[("not listed", "orders", "x")])
+    rows = ss.analysis_rows([_model("a", a), _model("b", b)], checked_at=AT, governed=[("w2", "a", "orders", "order rows"), ("w1", "zz", "orders", "x")])
     assert {r[3] for r in _rules(rows) if r[1] == ss.RULE_CONFLICT} == {"medium"}
     metrics = json.loads(rows["findings"][0]["evidence"])["metrics"]
     assert {m["governance"] for m in metrics} == {"local"}
@@ -135,6 +135,34 @@ def test_two_models_with_one_name_keep_their_ids_apart():
     a, b = _conflicting()
     rows = ss.analysis_rows([_model("a", a, name="Sales"), _model("b", b, name="Sales")], checked_at=AT)
     assert json.loads(rows["run"]["scope"])["models"] == ["Sales [a]", "Sales [b]"]
+
+
+@pytest.mark.parametrize("names", [("Sales", "Sales", "Sales [a]"), ("Sales [a]", "Sales", "Sales"),
+                                   ("Sales", "sales", "SALES [A]")], ids=["late", "early", "case"])
+def test_names_that_look_like_labels_drop_no_model(names):
+    a, b = _conflicting()
+    models = [_model("a", a, name=names[0]), _model("b", b, name=names[1]), _model("c", _bim(), name=names[2])]
+    rows = ss.analysis_rows(models, checked_at=AT)
+    labels = json.loads(rows["run"]["scope"])["models"]
+    assert len({lb.casefold() for lb in labels}) == 3
+    assert {f["item_id"] for f in rows["findings"] if f["rule_id"] == ss.RULE_CONFLICT} == {"a", "b", "c"}
+
+
+def test_one_item_id_in_two_workspaces_stays_two_models():
+    a, b = _conflicting()
+    rows = ss.analysis_rows([_model("a", a, name="Sales", ws="w1"), _model("a", b, name="Sales", ws="w2")],
+                            checked_at=AT, governed=[("w2", "a", "orders", "order rows")])
+    conflict = [(f["workspace_id"], f["severity"]) for f in rows["findings"] if f["rule_id"] == ss.RULE_CONFLICT]
+    assert conflict == [("w1", "high"), ("w2", "high")]
+    metrics = json.loads(rows["findings"][0]["evidence"])["metrics"]
+    assert [m["governance"] for m in metrics if m["name"] == "order rows"] == ["local", "governed"]
+
+
+def test_the_run_id_ignores_model_order_and_how_the_time_is_written():
+    a, b = _conflicting()
+    one = ss.analysis_rows([_model("a", a), _model("b", b)], checked_at=AT)["run"]["run_id"]
+    two = ss.analysis_rows([_model("b", b), _model("a", a)], checked_at="2026-12-03T17:30:00-06:00")["run"]["run_id"]
+    assert one == two
 
 
 @pytest.mark.parametrize("checked_at", ["", "2026-12-03T23:30:00", "yesterday"], ids=["empty", "naive", "words"])

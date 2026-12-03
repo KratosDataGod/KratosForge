@@ -51,12 +51,23 @@ def _text(value: Any) -> str:
 
 
 def _labels(models: list[Mapping[str, Any]]) -> list[str]:
-    """One source label per model: its display name, with its item id added when two models share a name."""
+    """One source label per model, unique ignoring case: its display name, with its workspace and item ids added
+    when another model already has that label (a display name can look like another's label with an id)."""
     names = [mr._cut(str(m.get("display_name") or m.get("item_id") or "").strip() or "model") for m in models]
-    seen: dict[str, int] = {}
-    for n in names:
-        seen[n.casefold()] = seen.get(n.casefold(), 0) + 1
-    return [n if seen[n.casefold()] == 1 else f"{n} [{m['item_id']}]" for n, m in zip(names, models, strict=True)]
+    repeated = {n.casefold() for n in names if sum(o.casefold() == n.casefold() for o in names) > 1}
+    taken: set[str] = set()
+    out = []
+    for n, m in zip(names, models, strict=True):
+        label = n if n.casefold() not in repeated else f"{n} [{m['item_id']}]"
+        if label.casefold() in taken:
+            label = f"{n} [{m['workspace_id']}/{m['item_id']}]"
+        i = 2
+        base = label
+        while label.casefold() in taken:  # still taken: number it, so no model is ever dropped
+            label, i = f"{base} ({i})", i + 1
+        taken.add(label.casefold())
+        out.append(label)
+    return out
 
 
 def _checked(models: Iterable[Mapping[str, Any]], checked_at: str) -> list[Mapping[str, Any]]:
@@ -101,25 +112,27 @@ def _metric_evidence(r: dict[str, Any]) -> dict[str, Any]:
 
 
 def run_id(models: list[Mapping[str, Any]], checked_at: str, rows: list[dict[str, Any]]) -> str:
-    raw = json.dumps([[str(m["workspace_id"]), str(m["item_id"])] for m in models] + [str(checked_at)]
-                     + sorted(str(r["key"]) for r in rows), separators=(",", ":"))
+    """The same models (in any order) checked at the same instant (in any zone) with the same metric keys."""
+    instant = dt.datetime.fromisoformat(str(checked_at)).astimezone(dt.timezone.utc).isoformat()
+    raw = json.dumps([sorted([str(m["workspace_id"]), str(m["item_id"])] for m in models), instant,
+                      sorted(str(r["key"]) for r in rows)], separators=(",", ":"))
     return "sem-" + hashlib.sha256(raw.encode()).hexdigest()[:16]
 
 
 def analysis_rows(models: Iterable[Mapping[str, Any]], *, checked_at: str,
-                  governed: Iterable[tuple[str, str | None, str]] = ()) -> dict[str, Any]:
+                  governed: Iterable[tuple[str, str, str | None, str]] = ()) -> dict[str, Any]:
     """``record_analysis``'s arguments (run, artifacts, findings, recommendations) for one check of ``models``.
 
     Each model has ``workspace_id``, ``item_id``, ``display_name``, ``definition`` and, for a Semantic View, ``kind``.
-    ``governed`` holds the (item_id, table, name) of governed metrics; every other metric is local. A model that
+    ``governed`` holds the (workspace_id, item_id, table, name) of governed metrics; every other metric is local. A model that
     can't be read is a ValueError naming it."""
     models = _checked(models, checked_at)
     labels = _labels(models)
     by_label = dict(zip(labels, models, strict=True))
     definitions = {lb: m.get("definition") for lb, m in by_label.items()}
     kinds = {lb: str(m["kind"]) for lb, m in by_label.items() if m.get("kind")}
-    label_of = {str(m["item_id"]): lb for lb, m in by_label.items()}
-    governed_rows = [(label_of[str(i)], t, str(n)) for i, t, n in governed if str(i) in label_of]
+    label_of = {(str(m["workspace_id"]), str(m["item_id"])): lb for lb, m in by_label.items()}
+    governed_rows = [(label_of[(str(w), str(i))], t, str(n)) for w, i, t, n in governed if (str(w), str(i)) in label_of]
     rows = mr.metrics(definitions, kinds=kinds, governed=governed_rows)
 
     run = {"run_id": run_id(models, checked_at, rows), "started_at": checked_at, "finished_at": checked_at,

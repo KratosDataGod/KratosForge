@@ -642,7 +642,9 @@ any write.
 
 A finding's fingerprint is the rule, the model and the target (the metric name, the names that share an
 expression, or the table), so a finding someone dismissed stays dismissed when a later check finds it again.
-Recording the same check twice adds nothing. No finding claims a saving or an effort: impact is "not estimated",
+Recording the same check twice adds nothing, whatever order the models are in and however the time is written.
+Each model keeps its own label even when display names repeat or look like another model's label, and a governed
+metric is named by its workspace id, item id, table and name. No finding claims a saving or an effort: impact is "not estimated",
 as for every finding that hasn't been measured. The evidence holds no expression text. An expression is its length
 and keyed fingerprint, and a conflict's evidence is L2's change lines, which name functions, tables and columns.
 Display names and other free text go through the same secret redaction as the other shared analyses. A check

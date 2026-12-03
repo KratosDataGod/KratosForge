@@ -6,6 +6,7 @@ const { playwright, openApp, axeSource, axeFindings } = require("./harness.cjs")
 
 let app;
 const skip = !playwright && "Playwright is not installed";
+const noAxe = skip || (!axeSource && "axe-core is not installed");  // the cases that run axe
 const page = () => app.page;
 let canStatus = true;
 const hoursAgo = (n) => new Date(Date.now() - n * 36e5).toISOString();
@@ -37,7 +38,7 @@ const openProducts = async (status = true) => {
 
 const rows = () => page().$$eval(".product-status tbody tr", (trs) => trs.map((t) => [...t.children].map((td) => td.textContent.trim())));
 
-test("Status lists Red first, then Amber, Green and not checked, each with why and the latest update", { skip }, async () => {
+test("Status lists Red first, then Amber, Green and not checked, each with why and the latest update", { skip: noAxe }, async () => {
   canStatus = true;
   await openProducts(false);
   await page().waitForSelector('button.status-chip');

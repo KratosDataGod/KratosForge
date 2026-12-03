@@ -17,6 +17,7 @@ from fabric_desktop import jsonfile
 from fabric_desktop import side_by_side as sbs
 from fabric_desktop import side_by_side_service as sbss
 from fabric_desktop.side_by_side_service import OneLakeTables, SideBySideMixin
+from tests.module_time import own_time
 
 
 class Bare(SideBySideMixin):
@@ -58,7 +59,7 @@ def test_copy_tries_again_while_the_run_changes_the_record_then_says_busy(monkey
             raise RuntimeError("dictionary changed size during iteration")
         return real(obj, **kw)
 
-    monkeypatch.setattr(sbss.time, "sleep", lambda s: None)
+    monkeypatch.setattr(own_time(monkeypatch, sbss), "sleep", lambda s: None)
     monkeypatch.setattr(sbss.json, "dumps", flaky)
     assert sbss._copy({"id": "r1", "_kernel": object()}) == {"id": "r1"}
     assert len(tries) == 3

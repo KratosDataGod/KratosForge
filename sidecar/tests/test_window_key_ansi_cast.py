@@ -171,6 +171,9 @@ def test_a_framed_named_window_with_more_of_its_own_is_refused(own):
              "WINDOW w AS (PARTITION BY CAST(x AS INT) ROWS BETWEEN 1 PRECEDING AND CURRENT ROW)")
 
 
+# DuckDB 1.5 drops w1's partition where a window adds a frame to a window naming it
+LOSES_PARTITION = pytest.mark.xfail(int(duckdb.__version__.split(".")[0]) < 2, strict=True,
+                                    reason="WR-170: DuckDB 1.5 loses a chained window's partition")
 C = "FROM VALUES ('a', '1', 2), ('a', '2', 1), ('b', '3', 1) AS t(p, x, g)"
 W1 = "w1 AS (PARTITION BY CAST(x AS INT) > 1)"
 
@@ -178,16 +181,33 @@ W1 = "w1 AS (PARTITION BY CAST(x AS INT) > 1)"
 @pytest.mark.parametrize(("code", "want"), [
     (f"SELECT x, rank() OVER w2 {C} WINDOW {W1}, w2 AS (w1 ORDER BY g) ORDER BY x", [["1", 1], ["2", 1], ["3", 1]]),
     (f"SELECT x, rank() OVER w2 {C} WINDOW w2 AS (w1 ORDER BY g), {W1} ORDER BY x", [["1", 1], ["2", 1], ["3", 1]]),
-    # DuckDB 1.5 drops w1's partition where a window naming w2 adds a frame (1, 3 is its answer for x = '1')
     pytest.param(f"SELECT x, sum(g) OVER w3 {C} WINDOW {W1}, w2 AS (w1 ORDER BY g), w3 AS (w2 ROWS BETWEEN 1 "
                  "PRECEDING AND CURRENT ROW) ORDER BY x", [["1", 2], ["2", 1], ["3", 2]],
-                 marks=pytest.mark.xfail(int(duckdb.__version__.split(".")[0]) < 2, strict=True,
-                                         reason="WR-170: DuckDB 1.5 loses a chained window's partition")),
+                 marks=LOSES_PARTITION),
     (f"SELECT x, rank() OVER w1, rank() OVER (w2) {C} WINDOW {W1}, w2 AS (w1 ORDER BY g) ORDER BY x",
      [["1", 1, 1], ["2", 1, 1], ["3", 1, 1]]),
 ])
 def test_a_chain_of_named_windows_binds(code, want):
     assert rows(code) == want
+
+
+@pytest.mark.parametrize(("code", "want"), [
+    # listed child first, so it takes as many rounds as the chain is long
+    pytest.param(f"SELECT x, rank() OVER w3 {C} WINDOW w3 AS (w2 ROWS BETWEEN 1 PRECEDING AND CURRENT ROW), "
+                 f"w2 AS (w1 ORDER BY g), {W1} ORDER BY x", [["1", 1], ["2", 1], ["3", 1]], marks=LOSES_PARTITION),
+    # the cast in a middle step only
+    pytest.param(f"SELECT x, rank() OVER w3 {C} WINDOW w1 AS (PARTITION BY p), w2 AS (w1 ORDER BY CAST(x AS INT)), "
+                 "w3 AS (w2 ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) ORDER BY x", [["1", 1], ["2", 2], ["3", 1]],
+                 marks=LOSES_PARTITION),
+])
+def test_a_chain_resolves_whatever_its_order_and_wherever_its_cast(code, want):
+    assert rows(code) == want
+
+
+@pytest.mark.parametrize("clause", [f"{N}, w AS (ORDER BY x DESC)", "WINDOW w AS (ORDER BY x DESC), " + N[7:]])
+def test_a_window_name_given_twice_is_refused(clause):
+    with pytest.raises(duckdb.Error):
+        rows(f"SELECT rank() OVER w {T} {clause}")
 
 
 def test_a_chain_s_malformed_key_still_stops():

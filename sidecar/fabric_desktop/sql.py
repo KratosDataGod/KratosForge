@@ -2736,20 +2736,24 @@ def _inline_named_windows(select: exp.Select) -> None:
     its own kept); the clause's window dropped once nothing names it. A clause window naming such a window (w2 AS
     (w1 ORDER BY g)) has it written in first (WR-168)."""
     definitions = [d for d in select.args.get("windows") or [] if isinstance(d.this, exp.Identifier)]
-    named = {str(d.this.name).lower(): d for d in definitions
-             if not d.args.get("alias") and _stopping_keys(d, named=True)}
-    if not named:
-        return
+    names = [str(d.this.name).lower() for d in definitions]
+    if len(set(names)) < len(names):
+        return  # a name given twice: SQL refuses it, and DuckDB says so as it binds
+    plain = {str(d.this.name).lower(): d for d in definitions if not d.args.get("alias")}
     for _ in definitions:  # a chain w3 AS (w2), w2 AS (w1) resolves in as many rounds as it is long
         grew = False
         for definition in definitions:
             alias = definition.args.get("alias")
-            base = named.get(alias.name.lower()) if isinstance(alias, exp.Identifier) else None
+            base = plain.get(alias.name.lower()) if isinstance(alias, exp.Identifier) else None
             if base is not None and base is not definition and _write_in(definition, base):
-                named[str(definition.this.name).lower()] = definition
+                plain[str(definition.this.name).lower()] = definition
                 grew = True
         if not grew:
             break
+    # a key holding an ERROR() from any step of a chain (w2 AS (w1 ORDER BY CAST(x AS INT)))
+    named = {name: d for name, d in plain.items() if _stopping_keys(d, named=True)}
+    if not named:
+        return
     for window in list(select.find_all(exp.Window)):
         alias = window.args.get("alias")
         if window.parent_select is not select or not isinstance(window.this, exp.Expr) \

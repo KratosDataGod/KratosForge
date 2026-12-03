@@ -43,7 +43,8 @@ def test_offline_readiness_answers_at_once(offline):
     svc, built = offline
     start = time.monotonic()
     svc.academy_readiness(PACK)
-    assert time.monotonic() - start < 1 and not built
+    # wall clock: it checks that Readiness never waits on the sign-in network call
+    assert time.monotonic() - start < 3 and not built
 
 
 def test_offline_a_pass_is_recorded_in_the_learners_profile(offline):

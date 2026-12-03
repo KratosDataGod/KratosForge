@@ -911,7 +911,16 @@ _SET_FUNCTIONS: dict[type[exp.Expression], tuple[str, tuple[str, ...], str | Non
     exp.ArrayExcept: ("array_except", ("this", "expression"), None),
     exp.ArrayIntersect: ("array_intersect", ("expressions",), None),
     exp.ArrayUniqueAgg: ("collect_set", (), "this"),
+    # WR-343: and those that order them
+    exp.ArgMax: ("max_by", (), "expression"),
+    exp.ArgMin: ("min_by", (), "expression"),
+    exp.SortArray: ("sort_array", ("this",), None),
+    exp.ArraySort: ("array_sort", ("this",), None),
+    exp.ArrayMax: ("array_max", ("this",), None),
+    exp.ArrayMin: ("array_min", ("this",), None),
 }
+_SET_ORDERS = {"max_by", "min_by", "sort_array", "array_sort", "array_max", "array_min", "OVER (ORDER BY)"}
+_SET_AGGREGATES = (exp.ArrayUniqueAgg, exp.ArgMax, exp.ArgMin)
 _SET_ANONYMOUS = {"array_union", "arrays_overlap"}
 _SET_GROUPS = {"collect_set", "array_distinct", "array_union", "array_except", "array_intersect", "arrays_overlap"}
 
@@ -924,7 +933,8 @@ def _checked_set(part: exp.Expression) -> bool:
         part = part.this
     if isinstance(part, exp.Anonymous):
         return part.name.lower() == "array_union"
-    return isinstance(part, (exp.ArrayDistinct, exp.ArrayExcept, exp.ArrayIntersect, exp.ArrayRemove))
+    return (isinstance(part, (exp.ArrayDistinct, exp.ArrayExcept, exp.ArrayIntersect, exp.ArrayRemove, exp.SortArray))
+            or isinstance(part, exp.ArraySort) and part.args.get("expression") is None)
 
 
 def _set_parts(node: exp.Expression) -> tuple[str, list[exp.Expression], exp.Expression | None] | None:
@@ -935,6 +945,8 @@ def _set_parts(node: exp.Expression) -> tuple[str, list[exp.Expression], exp.Exp
         return node.name.lower(), list(node.expressions), None
     if type(node) not in _SET_FUNCTIONS:
         return None
+    if isinstance(node, exp.ArraySort) and node.args.get("expression") is not None:
+        return None  # the person's own comparator orders it, and a VARIANT compared there stops (WR-341)
     name, keys, key = _SET_FUNCTIONS[type(node)]
     arrays: list[exp.Expression] = []
     for k in keys:
@@ -973,7 +985,7 @@ def mark_variant_sets(statement: exp.Expression) -> exp.Expression:
     owned: dict[int, list[exp.Expression]] = {}  # a set function's, by id: those inside it checked with it
     inner: set[int] = set()
     for node in nodes:
-        if isinstance(node, exp.ArrayUniqueAgg):
+        if isinstance(node, _SET_AGGREGATES):
             continue
         # a set function anywhere inside another (array_union(slice(array_union(a, b), 1, 2), c)) is checked with
         # the outer one, unless a lambda, an aggregate, a window or a query comes between: their values can't be
@@ -981,18 +993,30 @@ def mark_variant_sets(statement: exp.Expression) -> exp.Expression:
         up = node.parent
         while up is not None and not isinstance(up, (exp.Lambda, exp.AggFunc, exp.Window, exp.Query,
                                                      exp.Subquery)):
-            if id(up) in ids and not isinstance(up, exp.ArrayUniqueAgg):
+            if id(up) in ids and not isinstance(up, _SET_AGGREGATES):
                 owned.setdefault(id(up), []).append(node)
                 inner.add(id(node))
                 break
             up = up.parent
+    for window in list(statement.find_all(exp.Window)):
+        # a window's PARTITION BY groups by its keys, and its ORDER BY orders by them (WR-343)
+        order = window.args.get("order")
+        window_keys = [("over_partition_by", key) for key in window.args.get("partition_by") or []]
+        window_keys += [("over_order_by", ordered.this) for ordered in (order.expressions if order else [])
+                        if isinstance(ordered, exp.Ordered)]
+        for what, key in window_keys:
+            if _maybe_variant(key):
+                wrapper = exp.Anonymous(this=f"{_VARIANT_SET}element_{what}", expressions=[])
+                key.replace(wrapper)
+                wrapper.set("expressions", [key])
     for node in nodes:
         if id(node) in inner:
             continue
-        if isinstance(node, exp.ArrayUniqueAgg):
-            # collect_set(v): an aggregate stays where it is (its list is sorted, ...); its value gets the stop
-            value = node.this
-            wrapper = exp.Anonymous(this=f"{_VARIANT_SET}element_collect_set", expressions=[])
+        if isinstance(node, _SET_AGGREGATES):
+            # collect_set(v), max_by(x, v): an aggregate stays where it is (its list is sorted, ...); its value gets
+            # the stop
+            name, _, value = cast(tuple, _set_parts(node))
+            wrapper = exp.Anonymous(this=f"{_VARIANT_SET}element_{name}", expressions=[])
             value.replace(wrapper)
             wrapper.set("expressions", [value])
             continue
@@ -1023,9 +1047,30 @@ def _refuse_variant_sets(statement: exp.Expression) -> None:
     argument that holds VARIANTs: an array of them (typeof JSON[]) or one (JSON), where DuckDB compared their
     JSON text. typeof is known when the query is planned, so a typed argument costs nothing when it runs."""
     for check in reversed(list(statement.find_all(exp.Anonymous))):
-        if check.name.lower() == f"{_VARIANT_SET}element_collect_set" and len(check.expressions) == 1:
+        label = check.name.lower()
+        if label.startswith(f"{_VARIANT_SET}element_") and len(check.expressions) == 1:
+            # an aggregate's value, or a window's key
+            name = label[len(f"{_VARIANT_SET}element_"):]
+            name = {"over_partition_by": "OVER (PARTITION BY)", "over_order_by": "OVER (ORDER BY)"}.get(name, name)
             value = check.expressions[0]
-            check.replace(_no_variant(value, "collect_set", _VARIANT_GROUP) if _maybe_variant(value) else value)
+            template = (_VARIANT_ORDER if name in _SET_ORDERS else
+                        _VARIANT_GROUP if name in _SET_GROUPS or name.startswith("OVER") else _VARIANT_COMPARE)
+            if not name.startswith("OVER"):
+                check.replace(_no_variant(value, name, template) if _maybe_variant(value) else value)
+                continue
+            # DuckDB 2 refuses a window key with a side effect (the stop) even on a typed value, so the key stays
+            # as it is and its query's rows are checked: WHERE (HAVING for an aggregate's key) sees each row the
+            # window then orders or partitions
+            check.replace(value)
+            select = value.find_ancestor(exp.Select)
+            if select is None:
+                continue
+            row_check = exp.Case(ifs=[exp.If(this=_is_variant_test(value), true=exp.Anonymous(
+                this="error", expressions=[exp.Literal.string(template.format(what=name))]))], default=exp.true())
+            if value.find(exp.AggFunc):
+                select.having(row_check, copy=False)
+            else:
+                select.where(row_check, copy=False)
             continue
         if check.name.lower() != _VARIANT_CHECK or len(check.expressions) < 2:
             continue
@@ -1037,7 +1082,8 @@ def _refuse_variant_sets(statement: exp.Expression) -> None:
                 continue
             kind, _, name = label[len(_VARIANT_SET):].partition("_")
             value = part.expressions[0]
-            template = _VARIANT_GROUP if name in _SET_GROUPS else _VARIANT_COMPARE
+            template = (_VARIANT_ORDER if name in _SET_ORDERS else
+                        _VARIANT_GROUP if name in _SET_GROUPS else _VARIANT_COMPARE)
             if kind == "element":
                 test = _is_variant_test(value)
             else:

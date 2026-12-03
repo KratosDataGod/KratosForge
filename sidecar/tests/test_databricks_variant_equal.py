@@ -116,7 +116,7 @@ def test_a_set_of_typed_values_runs_as_before(code, want):
 @pytest.mark.parametrize("shape", ["array_distinct({})", "array_union({}, a)", "array_except({}, b)",
                                    "array_intersect({}, a)", "array_remove({}, 2)",
                                    "array_union(slice({}, 1, 5), a)", "array_distinct(filter({}, x -> true))",
-                                   "array_except(concat({}, a), b)"])
+                                   "array_except(concat({}, a), b)", "sort_array(array_distinct({}))"])
 def test_nested_set_functions_grow_no_faster_than_without_their_stops(shape, monkeypatch):
     """WR-342 review: the stops sit outside the call, once for each argument, so a set function nested in another grows at the
     rate Spark's own rewrites give it, not faster. Written out in full (typeof(part) ... ELSE part), the query
@@ -159,3 +159,35 @@ def test_a_set_function_inside_another_still_stops(code):
     which can't be read outside it, is checked on its own."""
     with pytest.raises(duckdb.Error, match=r"array_\w+ can't (group|compare) a VARIANT value on this PC"):
         rows(code)
+
+
+W = "(SELECT parse_json(x) v, n FROM VALUES ('10', 1), ('9', 2), ('100', 3) AS t(x, n))"
+
+
+@pytest.mark.parametrize(("code", "what", "does"), [
+    (f"SELECT max_by(n, v) FROM {W}", "max_by", "order"),
+    (f"SELECT min_by(n, v) FROM {W}", "min_by", "order"),
+    (f"SELECT sort_array(collect_list(v)) FROM {W}", "sort_array", "order"),
+    (f"SELECT sort_array(collect_list(v), false) FROM {W}", "sort_array", "order"),
+    (f"SELECT array_sort(collect_list(v)) FROM {W}", "array_sort", "order"),
+    (f"SELECT array_max(collect_list(v)) FROM {W}", "array_max", "order"),
+    (f"SELECT array_min(collect_list(v)) FROM {W}", "array_min", "order"),
+    (f"SELECT n, rank() OVER (ORDER BY v) FROM {W}", "OVER (ORDER BY)", "order"),
+    (f"SELECT n, sum(n) OVER (ORDER BY v:a DESC) FROM {W}", "OVER (ORDER BY)", "order"),
+    (f"SELECT n, row_number() OVER (PARTITION BY v ORDER BY n) FROM {W}", "OVER (PARTITION BY)", "group"),
+])
+def test_ordering_variants_stops_by_name(code, what, does):
+    """WR-343: these order by a VARIANT (or an array of them), which DuckDB did by its JSON text: 10 < 100 < 9."""
+    with pytest.raises(duckdb.Error, match=re.escape(what) + f" can't {does} a VARIANT value on this PC"):
+        rows(code)
+
+
+@pytest.mark.parametrize(("code", "want"), [
+    (f"SELECT max_by(v, n), max_by(n, v::int) FROM {W}", [['100', 3]]),
+    (f"SELECT sort_array(collect_list(v::int)), array_max(collect_list(v::int)) FROM {W}", [[[9, 10, 100], 100]]),
+    (f"SELECT n, rank() OVER (ORDER BY variant_get(v, '$', 'int')) FROM {W}", [[1, 2], [2, 1], [3, 3]]),
+    (f"SELECT n, row_number() OVER (PARTITION BY try_cast(v AS INT) ORDER BY n) FROM {W}", [[1, 1], [2, 1], [3, 1]]),
+    ("SELECT array_sort(array(3, 1, 2), (l, r) -> r - l)", [[[3, 2, 1]]]),
+])
+def test_ordering_typed_values_runs_as_before(code, want):
+    assert rows(code) == want

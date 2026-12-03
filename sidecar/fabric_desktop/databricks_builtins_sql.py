@@ -737,9 +737,17 @@ def _no_variant(value: exp.Expression, what: str, template: str = _VARIANT_ORDER
 _VARIANT_MAKERS = ("parse_json", "try_parse_json", "variant_get", "try_variant_get", "to_variant_object")
 
 
+# the names this PC's own rewrites give their lambdas' variables (from_json's fj_j, kf_x, __kf_i, __sf_e)
+_WRITTEN_LAMBDA = re.compile(r"(?:_*kf_|fj_|__sf_)\w*", re.IGNORECASE)
+
+
 def _lambda_variable(node: exp.Expression) -> bool:
-    """Whether ``node`` names a variable of a lambda it sits in (x in x -> x + 1), not a column."""
+    """Whether ``node`` names a variable of a lambda one of this PC's rewrites wrote (fj_j in from_json's), which
+    holds what that rewrite put there, never a VARIANT of the person's. WR-341: a variable of the person's own
+    lambda (x in filter(arr, x -> x:a = 1)) can hold one, and is checked as a column is."""
     if not isinstance(node, (exp.Column, exp.Identifier)) or (isinstance(node, exp.Column) and node.table):
+        return False
+    if not _WRITTEN_LAMBDA.fullmatch(node.name):
         return False
     lambda_ = node.find_ancestor(exp.Lambda)
     while lambda_ is not None:
@@ -1364,6 +1372,66 @@ def typed_stops(statement: exp.Expression, con: Any, changed: set[str] | frozens
         default = stops[i].args.get("default")
         stops[i].replace(default.copy() if default is not None else exp.null())
     return statement
+
+
+_STRING_PATH = "kf_string_path"
+
+
+def string_paths(statement: exp.Expression, con: Any) -> exp.Expression:
+    """WR-339: a : path on a STRING column reads as Databricks reads it, as a STRING: s:a of {"a":"p"} is p, an
+    object or array is its JSON text, and a JSON null is NULL. DuckDB's -> gave JSON ("p", in quotes). On a
+    VARIANT the path stays JSON. Which root is a STRING is known only from the session's tables, so the statement
+    is typed against them (as spark_decimals does); a path whose root can't be typed stays as it was."""
+    paths = [path for path in statement.find_all(exp.JSONExtract) if path.args.get("variant_extract")]
+    if not paths:
+        return statement
+    for i, path in enumerate(paths):
+        path.meta[_STRING_PATH] = i
+    text: set[int] = set()
+    try:
+        from sqlglot.optimizer.annotate_types import annotate_types
+        from sqlglot.optimizer.qualify import qualify
+
+        from .spark_decimals import _schema
+        schema = _schema(con)
+        typed = qualify(statement.copy(), schema=schema, dialect="spark", validate_qualify_columns=False,
+                        quote_identifiers=False, identify=False)
+        annotate_types(typed, schema=schema, dialect="spark")
+        for path in typed.find_all(exp.JSONExtract):
+            mark = path.meta.get(_STRING_PATH)
+            kind = path.this.type
+            if mark is not None and kind is not None and kind.is_type(*exp.DataType.TEXT_TYPES):
+                text.add(mark)
+    except Exception as exc:  # noqa: BLE001  # silent-ok: a path that can't be typed keeps its JSON reading; logged
+        import logging
+        logging.getLogger(__name__).info("Databricks STRING paths not typed: %s: %s", type(exc).__name__, exc)
+    finally:
+        for path in paths:
+            path.meta.pop(_STRING_PATH, None)
+    if not text:
+        return statement
+    names = _output_names_now(statement, con)
+    for i in sorted(text):
+        path = paths[i]
+        path.replace(exp.JSONExtractScalar(this=path.this, expression=path.expression))
+    if names:  # an unnamed s:a keeps the name it had: ->> in place of -> would change it
+        for item, name in zip(list(statement.expressions), names, strict=True):
+            if not isinstance(item, exp.Alias) and item.find(exp.JSONExtractScalar) and name != item.alias_or_name:
+                item.replace(exp.alias_(item, name, quoted=True))
+    return statement
+
+
+def _output_names_now(statement: exp.Expression, con: Any) -> list[str] | None:
+    """The names DuckDB gives ``statement``'s outputs as it is written now, for a SELECT with no *; else None."""
+    if not isinstance(statement, exp.Select) or any(isinstance(item, exp.Star) or item.find(exp.Star)
+                                                     for item in statement.expressions):
+        return None
+    from . import sql
+    try:
+        names = list(con.sql(sql.duckdb_sql(statement.copy())).columns)
+    except Exception:  # noqa: BLE001  # silent-ok: the query's own error comes when it runs
+        return None
+    return names if len(names) == len(statement.expressions) else None
 
 
 def table_writes(statements: list[exp.Expression], con: Any) -> list[exp.Expression]:

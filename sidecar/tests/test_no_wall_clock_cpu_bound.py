@@ -65,6 +65,18 @@ def _bound(test: ast.AST, names: set[str], modules: set[str], functions: set[str
     return False
 
 
+def _own_nodes(scope: ast.AST):
+    """The nodes of ``scope``, leaving out the functions defined in it: each is a scope of its own, so a name
+    one function assigns the elapsed wall time to doesn't make another function's same name count."""
+    todo = list(ast.iter_child_nodes(scope))
+    while todo:
+        node = todo.pop()
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        yield node
+        todo.extend(ast.iter_child_nodes(node))
+
+
 def unmarked_wall_clock_bounds(source: str) -> list[int]:
     lines = source.splitlines()
     with warnings.catch_warnings():  # a test file's own invalid escapes are its business, not this check's
@@ -74,9 +86,10 @@ def unmarked_wall_clock_bounds(source: str) -> list[int]:
     found = set()
     scopes = [tree, *(n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)))]
     for scope in scopes:
-        names = {t.id for n in ast.walk(scope) if isinstance(n, ast.Assign)
+        own = list(_own_nodes(scope))
+        names = {t.id for n in own if isinstance(n, ast.Assign)
                  and _elapsed(n.value, set(), modules, functions) for t in n.targets if isinstance(t, ast.Name)}
-        for node in ast.walk(scope):
+        for node in own:
             if isinstance(node, ast.Assert) and _bound(node.test, names, modules, functions):
                 here = lines[node.lineno - 1]
                 above = lines[node.lineno - 2] if node.lineno > 1 else ""
@@ -121,5 +134,11 @@ def test_the_check_finds_each_form_and_accepts_the_marked_and_cpu_ones():
         "assert pc() - start < 2",  # 24
         "spent = time.thread_time() - start",
         "assert spent < 2",
+        "def a():",
+        "    took = time.monotonic() - start",
+        "    assert took < 2",  # 29
+        "def b():",
+        "    took = time.thread_time() - start",
+        "    assert took < 2",  # another function's took, on thread CPU time
     ])
-    assert unmarked_wall_clock_bounds(sample) == [4, 5, 6, 7, 8, 18, 19, 23, 24]
+    assert unmarked_wall_clock_bounds(sample) == [4, 5, 6, 7, 8, 18, 19, 23, 24, 29]

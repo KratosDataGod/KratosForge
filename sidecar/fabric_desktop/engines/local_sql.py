@@ -471,6 +471,8 @@ class DuckDBSession(_SqlSession):
             from ..databricks_builtins_sql import cell_tables, typed_stops
             changed = cell_tables(statements)  # WR-344: the session's types for these hold only until the cell runs
             statements = [typed_stops(s, self._con, changed) for s in statements]
+            from ..databricks_builtins_sql import string_paths
+            statements = [string_paths(s, self._con) for s in statements]  # WR-339: s:a on a STRING is a STRING
         try:
             # Spark's (and Databricks') decimal result types, from the session's tables as they are now: a
             # table the same cell creates isn't there yet, so a statement reading it keeps DuckDB's types

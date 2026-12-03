@@ -717,17 +717,53 @@ _VARIANT_COMPARE = ("{what} can't compare a VARIANT value on this PC, as it can'
 # typeof of a VARIANT here: JSON, or DuckDB's own VARIANT in a table made before WR-345
 _VARIANT_KINDS = ("JSON", "VARIANT")
 
+# WR-346: a VARIANT anywhere in a value's type (JSON[], STRUCT(a JSON, b INTEGER), MAP(VARCHAR, JSON)), read off
+# typeof with each quoted name taken out first, so a field named "JSON" or "a (JSON)" isn't taken for one
+_QUOTED_NAME = '"([^"]|"")*"'
+_HOLDS_VARIANT = "(^|[ (])(JSON|VARIANT)($|[),[])"
+
+
+def _variant_type_test(checked: exp.Expression) -> exp.Expression:
+    """Whether the type of ``checked`` is a VARIANT or holds one, known when the query is planned."""
+    names_out = exp.Anonymous(this="regexp_replace", expressions=[
+        exp.Anonymous(this="typeof", expressions=[checked]), exp.Literal.string(_QUOTED_NAME),
+        exp.Literal.string(""), exp.Literal.string("g")])
+    return exp.Anonymous(this="regexp_matches", expressions=[names_out, exp.Literal.string(_HOLDS_VARIANT)])
+
+
+def _call_args(node: exp.Expression, name: str, kind: type[exp.Expression], *args: str) -> list[Any] | None:
+    """The arguments of a call to ``name``, as written here (an Anonymous) or read back from SQL (``kind``, with
+    ``args``), else None."""
+    if isinstance(node, exp.Anonymous) and node.name.lower() == name:
+        return list(node.expressions)
+    if isinstance(node, kind):
+        return [node.args.get(arg) for arg in args]
+    return None
+
+
+def _tested(test: exp.Expression) -> exp.Expression | None:
+    """The value ``_variant_type_test`` tests in ``test``, else None."""
+    matches = _call_args(test, "regexp_matches", exp.RegexpLike, "this", "expression")
+    if not matches or len(matches) != 2 or not (isinstance(matches[1], exp.Literal) and matches[1].is_string
+                                                and matches[1].name == _HOLDS_VARIANT):
+        return None
+    replaced = _call_args(matches[0], "regexp_replace", exp.RegexpReplace, "this")
+    typeof = _call_args(replaced[0], "typeof", exp.Typeof, "this") if replaced else None
+    return typeof[0] if typeof and len(typeof) == 1 else None
+
 
 def _is_variant_test(value: exp.Expression, aggregate: bool = False) -> exp.Expression:
-    """typeof(...) = 'JSON' for ``value``, read off the value a : path or [...] starts from: v:a is a VARIANT only when
-    v is (on a STRING column, Databricks' v:a is a STRING, which orders and groups as text). ``aggregate``: the
-    value under any_value, for a HAVING."""
-    root = value
-    while isinstance(root, (exp.JSONExtract, exp.JSONExtractScalar, exp.Bracket, exp.Dot, exp.Paren)):
-        root = root.this
-    checked: exp.Expression = exp.AnyValue(this=root.copy()) if aggregate else exp.Paren(this=root.copy())
-    return exp.In(this=exp.Anonymous(this="typeof", expressions=[checked]), expressions=[
-        exp.Literal.string(kind) for kind in _VARIANT_KINDS])
+    """Whether ``value`` is a VARIANT or holds one (an array, struct or map of them). A : path is read off the value
+    it starts from: v:a is a VARIANT only when v is (on a STRING column, Databricks' v:a is a STRING, which orders
+    and groups as text, where DuckDB's typeof says JSON). ``aggregate``: the value under any_value, for a HAVING."""
+    checked, node = value, value
+    while isinstance(node, (exp.JSONExtract, exp.JSONExtractScalar, exp.Bracket, exp.Dot, exp.Paren)):
+        if isinstance(node, (exp.JSONExtract, exp.JSONExtractScalar)):
+            checked = node.this
+        node = node.this
+    while isinstance(checked, exp.Paren):
+        checked = checked.this
+    return _variant_type_test(exp.AnyValue(this=checked.copy()) if aggregate else exp.Paren(this=checked.copy()))
 
 
 def _no_variant(value: exp.Expression, what: str, template: str = _VARIANT_ORDER) -> exp.Expression:
@@ -781,9 +817,49 @@ def _maybe_variant(node: exp.Expression) -> bool:
         return not _lambda_variable(root)
     if isinstance(node, exp.ParseJSON):
         return True
-    if isinstance(node, exp.Cast):
-        return node.to.this in (exp.DataType.Type.VARIANT, exp.DataType.Type.JSON)
-    return isinstance(node, exp.Anonymous) and node.name.lower() in _VARIANT_MAKERS
+    if isinstance(node, exp.Cast):  # to VARIANT, or to an array, struct or map of one
+        return any(part.this in (exp.DataType.Type.VARIANT, exp.DataType.Type.JSON)
+                   for part in node.to.find_all(exp.DataType))
+    if isinstance(node, exp.Anonymous) and node.name.lower() in _VARIANT_MAKERS:
+        return True
+    # WR-346: a value that holds or passes on one of its arguments (array(v), named_struct('a', v), map('k', v),
+    # coalesce, CASE, if, slice, concat of arrays) can hold a VARIANT when that argument can. A stop already
+    # written is a CASE too, and is never checked twice
+    return _stop_root(node) is None and not _is_stop(node) and any(_maybe_variant(held) for held in _held(node))
+
+
+def _is_stop(node: exp.Expression) -> bool:
+    """Whether ``node`` is a stop ``_no_variant`` wrote (CASE WHEN <test> THEN error(...) ELSE value END)."""
+    return (isinstance(node, exp.Case) and len(node.args.get("ifs") or []) == 1
+            and _tested(node.args["ifs"][0].this) is not None)
+
+
+# the values that pass on the one they are given (each argument named): an array, struct or map made of it, a
+# pick among several, a part of an array
+_HELD: dict[type[exp.Expression], tuple[str, ...]] = {
+    exp.Array: ("expressions",), exp.Struct: ("expressions",), exp.VarMap: ("keys", "values"),
+    exp.Map: ("keys", "values"), exp.Coalesce: ("this", "expressions"), exp.Nullif: ("this",),
+    exp.If: ("true", "false"), exp.Nvl2: ("true", "false"), exp.Case: ("ifs", "default"),
+    exp.ArraySlice: ("this",), exp.Reverse: ("this",), exp.Concat: ("expressions",), exp.ArrayFilter: ("this",),
+    exp.ArrayDistinct: ("this",), exp.ArrayCompact: ("this",), exp.Flatten: ("this",),
+    exp.ArrayAppend: ("this", "expression"), exp.ArrayExcept: ("this",), exp.ArraysZip: ("expressions",),
+    exp.ArraySort: ("this",), exp.MapFromEntries: ("this",), exp.PropertyEQ: ("expression",),
+    exp.Alias: ("this",),
+}
+_HELD_CALLS = ("get", "map_values", "array_repeat", "array_prepend", "array_insert", "array_remove", "map_concat",
+               "try_element_at", "element_at", "map_from_arrays", "named_struct", "struct", "array", "map")
+
+
+def _held(node: exp.Expression) -> list[exp.Expression]:
+    """The arguments ``node`` passes on (see _HELD), else none."""
+    if isinstance(node, exp.Anonymous):
+        return list(node.expressions) if node.name.lower() in _HELD_CALLS else []
+    held: list[exp.Expression | None] = []
+    for name in _HELD.get(type(node), ()):
+        value = node.args.get(name)
+        for part in value if isinstance(value, list) else [value] if value is not None else []:
+            held.append(part.args.get("true") if isinstance(part, exp.If) and isinstance(node, exp.Case) else part)
+    return [part for part in held if part is not None]
 
 
 def _refuse_variant_ordering(statement: exp.Expression) -> None:
@@ -1095,8 +1171,7 @@ def _refuse_variant_sets(statement: exp.Expression) -> None:
             if kind == "element":
                 test = _is_variant_test(value)
             else:
-                test = exp.In(this=exp.Anonymous(this="typeof", expressions=[exp.Paren(this=value)]),
-                              expressions=[exp.Literal.string(f"{kind}[]") for kind in _VARIANT_KINDS])
+                test = _variant_type_test(exp.Paren(this=value))
             stop = exp.Anonymous(this="error", expressions=[exp.Literal.string(template.format(what=name))])
             ifs.append(exp.If(this=test, true=stop))
         once = {i.sql(): i for i in ifs}  # array_union(array_union(a, a), a): a is checked once
@@ -1508,23 +1583,15 @@ _TYPED_STOP = "kf_typed_stop"
 
 
 def _stop_root(case: exp.Expression) -> exp.Column | None:
-    """The column a VARIANT stop (CASE WHEN typeof((c)) IN ('JSON', 'VARIANT') THEN error(...) ELSE ... END) tests,
-    else None."""
+    """The column a VARIANT stop (CASE WHEN regexp_matches(regexp_replace(typeof((c)), ...), ...) THEN error(...)
+    ELSE ... END) tests, else None."""
     if not isinstance(case, exp.Case) or len(case.args.get("ifs") or []) != 1:
         return None
     test = case.args["ifs"][0]
-    stop, compare = test.args.get("true"), test.this
-    if not (isinstance(stop, exp.Anonymous) and stop.name.lower() == "error" and isinstance(compare, exp.In)
-            and [kind.name for kind in compare.expressions if isinstance(kind, exp.Literal) and kind.is_string]
-            == list(_VARIANT_KINDS)):
+    stop = test.args.get("true")
+    if not (isinstance(stop, exp.Anonymous) and stop.name.lower() == "error"):
         return None
-    typeof = compare.this
-    if isinstance(typeof, exp.Typeof):
-        checked = typeof.this
-    elif isinstance(typeof, exp.Anonymous) and typeof.name.lower() == "typeof" and len(typeof.expressions) == 1:
-        checked = typeof.expressions[0]
-    else:
-        return None
+    checked = _tested(test.this)
     while isinstance(checked, exp.Paren):
         checked = checked.this
     return checked if type(checked) is exp.Column else None
@@ -1614,8 +1681,11 @@ def typed_stops(statement: exp.Expression, con: Any, changed: set[str] | frozens
                 if not isinstance(source, exp.Table) or source.name.lower() in changed:
                     continue
                 kind = _column_type(columns, here, source, column.name)
-                if kind is not None and not kind.is_type(exp.DataType.Type.UNKNOWN, exp.DataType.Type.JSON, exp.DataType.Type.VARIANT,
-                                    exp.DataType.Type.NULL):
+                # WR-346: a VARIANT inside the type (VARIANT[], a struct of one) keeps the stop too
+                if kind is not None and not any(
+                        part.is_type(exp.DataType.Type.UNKNOWN, exp.DataType.Type.JSON, exp.DataType.Type.VARIANT,
+                                     exp.DataType.Type.NULL, exp.DataType.Type.USERDEFINED)
+                        for part in kind.find_all(exp.DataType)):
                     typed.add(mark)
     except Exception as exc:  # noqa: BLE001  # silent-ok: a stop that can't be typed stays, as before; logged
         import logging

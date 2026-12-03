@@ -53,6 +53,11 @@ STOPS = [
     ("SELECT n FROM t WHERE exists(l, x -> x = x)", "= can't compare"),
     ("SELECT n FROM t WHERE exists(l, x -> x <=> x)", "<=> can't compare"),
     ("SELECT filter(l, x -> x IN (x)) FROM t", "IN can't compare"),
+    # WR-349: array_sort's comparator compared its two VARIANTs as text (10 before 9)
+    (("SELECT array_sort(array(parse_json('10'), parse_json('9')), (a, b) -> CASE WHEN a < b THEN -1 WHEN a > b "
+      "THEN 1 ELSE 0 END)"), "< can't order"),
+    ("SELECT array_sort(array(parse_json('10'), parse_json('9')), (a, b) -> CASE WHEN a = b THEN 0 ELSE 1 END)",
+     "= can't compare"),
 ]
 
 
@@ -70,6 +75,9 @@ RUNS = [
     ("SELECT n FROM t ORDER BY lag(n) OVER (ORDER BY n) DESC NULLS LAST", [[3], [2], [1]]),
     ("SELECT g, count(*) FROM t GROUP BY g ORDER BY count(*) DESC, g", [[1, 2], [2, 1]]),
     ("SELECT size(transform(l, x -> x)) FROM t ORDER BY n", [[1], [1], [1]]),
+    ("SELECT to_json(array_sort(array(parse_json('10'), parse_json('9')), (a, b) -> a::int - b::int))", [["[9,10]"]]),
+    ("SELECT array_sort(array(3, 1, 2), (a, b) -> CASE WHEN a < b THEN 1 WHEN a > b THEN -1 ELSE 0 END)",
+     [["[3, 2, 1]"]]),
 ]
 
 

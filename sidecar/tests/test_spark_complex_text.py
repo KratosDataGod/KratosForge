@@ -66,16 +66,18 @@ def test_a_lambda_s_cast_is_duckdb_s_as_before(spark):
         == ["[1, NULL]"]
 
 
-@pytest.mark.parametrize("text", [
-    "list_transform(main.list_value(a), (lambda kf_text: CASE WHEN (x = ')') THEN 'a' ELSE 'b' END))[1]",
-    "f(list_transform(main.list_value(\"a)\"), (lambda kf_text: kf_text))[1], 1)",
+# sql.spark_text_cast's first branch, as DuckDB 1.5 writes the cast back, with a ")" in a literal
+BODY = "CASE  WHEN ((typeof(kf_text) = 'TIMESTAMP WITH TIME ZONE')) THEN 'a' ELSE ')' END"
+CAST = "list_transform(main.list_value({}), (lambda kf_text: " + BODY + "))[1]"
+
+
+@pytest.mark.parametrize(("text", "value"), [
+    (CAST.format("a"), "a"),
+    ("f(" + CAST.format('"a)"') + ", 1)", '"a)"'),
+    (CAST.format(CAST.format("a")), "kf_frame_text(a)"),  # one inside another
 ])
-def test_the_cast_s_text_is_found_past_quotes(text):
-    spans: list[str] = []
-    out = spark_text_compare._frame_text_calls(text, spans)
-    value = "a" if "main.list_value(a)" in text else '"a)"'
-    assert out.count("kf_frame_text(") == 1 and len(spans) == 1
-    assert out.replace(f"kf_frame_text({value}, 0)", f"{spark_text_compare._TEXT_HEAD}{value}{spans[0]}") == text
+def test_the_cast_is_found_past_quotes_and_inside_another(text, value):
+    assert spark_text_compare._frame_text_calls(text).count(f"kf_frame_text({value})") == 1
 
 
 def test_duckdb_2_s_text_of_the_cast_is_found():
@@ -87,29 +89,28 @@ def test_duckdb_2_s_text_of_the_cast_is_found():
 
 
 @pytest.mark.parametrize("text", ["list_transform(main.list_value(a), (lambda x: x))[1]",
-                                  "list_transform(main.list_value(a), (lambda kf_text: x))[2]"])
+                                  CAST.format("a")[:-3] + "[2]",
+                                  "list_transform(main.list_value(a), (lambda kf_text: kf_text))[1]"])
 def test_other_list_transforms_are_left_as_they_are(text):
-    assert spark_text_compare._frame_text_calls(text, []) == text
+    assert spark_text_compare._frame_text_calls(text) == text
 
 
 def test_text_that_reads_like_the_stand_in_or_the_cast_is_left_as_it_is():
     columns = [("d", "DECIMAL(1,1)"), ("s", "VARCHAR")]
-    cast = "list_transform(main.list_value('a'' ) payload'), (lambda kf_text: CAST(kf_text AS VARCHAR)))[1]"
-    # a literal naming the stand-in: nothing is changed, so nothing is put back into it
-    assert spark_text_compare.spark_text_comparison_columns(["concat('kf_frame_text_0', d)", cast], columns) \
-        == [None, None]
+    # a literal naming the stand-in: nothing is changed
+    assert spark_text_compare.spark_text_comparison_columns(
+        ["concat('kf_frame_text_0', d)", CAST.format("'a'' ) payload'")], columns) == [None, None]
     # the cast's head inside a string literal or a quoted name is text, not a cast
-    for quoted in ("'list_transform(main.list_value(a), (lambda kf_text: x))[1]'",
-                   '"list_transform(main.list_value(a), (lambda kf_text: x))[1]"'):
-        spans: list[str] = []
-        assert spark_text_compare._frame_text_calls(quoted, spans) == quoted and spans == []
+    for quoted in ("'" + CAST.format("a").replace("'", "''") + "'", '"' + CAST.format("a") + '"'):
+        assert spark_text_compare._frame_text_calls(quoted) == quoted
 
 
-def test_a_cast_beside_a_changed_column_is_put_back_where_it_was():
+def test_a_cast_beside_a_changed_column_is_written_again_around_its_value():
     columns = [("d", "DECIMAL(1,1)"), ("s", "VARCHAR")]
-    cast = "list_transform(main.list_value(s), (lambda kf_text: CAST(kf_text AS VARCHAR)))[1]"
-    out = spark_text_compare.spark_text_comparison_columns([f"concat(d, {cast}, 'x')"], columns)
-    assert out[0] is not None and cast in out[0][0] and "kf_frame_text" not in out[0][0]
+    out = spark_text_compare.spark_text_comparison_columns([f"concat(d, {CAST.format('s')}, 'x')"], columns)
+    assert out[0] is not None and "kf_frame_text" not in out[0][0]
+    assert out[0][0].startswith("CONCAT(") and "LIST_TRANSFORM([s], " in out[0][0]
+    assert "TYPEOF(kf_text) = 'TIMESTAMP WITH TIME ZONE'" in out[0][0]
 
 
 def test_a_frame_s_scalar_cast_beside_another_fix_runs(spark):
@@ -119,3 +120,39 @@ def test_a_frame_s_scalar_cast_beside_another_fix_runs(spark):
                     F.when(F.col("i").cast("string") == F.col("i"), "same").alias("w"),
                     F.col("a").cast("string").cast("string").alias("twice")).collect()[0]
     assert tuple(row) == ("0.57[1, null]", "same", "[1, null]")
+
+
+@pytest.mark.parametrize("build", [
+    lambda F: F.array(F.col("i").cast("string")),
+    lambda F: F.array(F.col("d").cast("string"), F.lit("x")),
+    lambda F: F.array(F.col("i").cast("string")) == F.array(F.lit("7")),
+    lambda F: F.array(F.col("i").cast("string")).cast("string"),
+    lambda F: F.concat(F.array(F.col("i").cast("string")), F.array(F.lit("x"))),
+    lambda F: F.struct(F.col("d").cast("string")).cast("string"),
+])
+def test_a_frame_s_cast_inside_a_built_value(spark, build):
+    from pyspark.sql import functions as F
+    df = spark.sql("SELECT CAST(0.5 AS DECIMAL(1,1)) d, 7 i")
+    want = [["7"], ["0.5", "x"], True, "[7]", ["7", "x"], "{0.5}"]
+    got = df.select(build(F).alias("c")).collect()[0][0]
+    assert got in want
+
+
+@pytest.mark.parametrize("first", [r"concat(d, E'kf\x5fframe_text_0_')", r"concat(d, E'kf\137frame_text_0_')",
+                                   r"concat(d, e'kf\x5fFRAME_text_0_')"])
+def test_an_escaped_stand_in_name_is_left_as_it_is(first):
+    columns = [("d", "DECIMAL(1,1)"), ("s", "VARCHAR")]
+    cast = CAST.format("' || version() || '")
+    assert spark_text_compare.spark_text_comparison_columns([first, cast], columns) == [None, None]
+
+
+def test_an_e_string_s_escaped_quote_is_not_read_as_its_end():
+    columns = [("d", "DECIMAL(1,1)"), ("m", "MAP(VARCHAR, INTEGER)")]
+    text = "concat(d, E'a\\' " + CAST.format("m").replace("'", "''") + " --')"
+    assert spark_text_compare.spark_text_comparison_columns([text], columns) == [None]
+
+
+def test_an_e_string_is_found_outside_quotes_only():
+    assert spark_text_compare._has_e_string("concat(a, E'x')") and spark_text_compare._has_e_string("e'x'")
+    assert not spark_text_compare._has_e_string("concat(a, 'E', 'e''')")  # a literal E, then a quote in one
+    assert not spark_text_compare._has_e_string("concat(type'x', \"e'\")")

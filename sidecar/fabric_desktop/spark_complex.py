@@ -23,7 +23,7 @@ on this PC"). A to_json whose argument can't be typed is refused by name, not wr
 from __future__ import annotations
 
 import logging
-from typing import Any, cast
+from typing import Any, Callable, cast
 
 from sqlglot import exp
 
@@ -376,23 +376,34 @@ def _complex_text(node: exp.Expr, value: exp.Expr, dtype: exp.DataType, plain: b
     node.replace(new)
 
 
-def frame_text_casts(statement: exp.Expr, schema: Any, casts: list[tuple[exp.Expr, exp.Expr]]) -> list[bool]:
+def frame_text_casts(statement: exp.Expr, schema: Any, casts: list[tuple[exp.Expr, exp.Expr]],
+                     text: Callable[[exp.Expr], bool] = lambda node: False) -> list[bool]:
     """In ``statement`` (a DataFrame's columns over a frame of ``schema``), each of ``casts`` (a Column.cast("string")
     node and its value, which spark_compat writes without the value's type) of an array, map or struct written as
     Spark writes it (_text_sql, WR-165), its type read from the frame. Which were written; a value sqlglot can't
-    type is left as it is."""
+    type is left as it is. A node ``text`` picks (a stand-in for a cast) is typed as text."""
     from sqlglot.optimizer.annotate_types import annotate_types
     from sqlglot.optimizer.qualify import qualify
     for i, (_, value) in enumerate(casts):
         value.meta[_ARG] = i
+    stand_ins = [node for node in statement.walk() if text(node)]
+    for node in stand_ins:
+        node.meta[_KEY] = "kf_stand_in"
     try:
-        copy = qualify(statement.copy(), schema=schema, dialect="duckdb", validate_qualify_columns=False,
+        copy = statement.copy()
+        for node in [n for n in copy.walk() if n.meta.get(_KEY) == "kf_stand_in"]:
+            wrapper = exp.Cast(to=exp.DataType.build("VARCHAR"))
+            node.replace(wrapper)
+            wrapper.set("this", node)
+        copy = qualify(copy, schema=schema, dialect="duckdb", validate_qualify_columns=False,
                        quote_identifiers=False, identify=False)
         annotate_types(copy, schema=schema, dialect="duckdb")
         types = {n.meta[_ARG]: n.type for n in copy.walk() if _ARG in n.meta}
     finally:
         for _, value in casts:
             value.meta.pop(_ARG, None)
+        for node in stand_ins:
+            node.meta.pop(_KEY, None)
     written = []
     for i, (node, value) in enumerate(casts):
         dtype = types.get(i)

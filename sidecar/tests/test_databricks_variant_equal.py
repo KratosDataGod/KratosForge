@@ -114,7 +114,9 @@ def test_a_set_of_typed_values_runs_as_before(code, want):
 
 
 @pytest.mark.parametrize("shape", ["array_distinct({})", "array_union({}, a)", "array_except({}, b)",
-                                   "array_intersect({}, a)", "array_remove({}, 2)"])
+                                   "array_intersect({}, a)", "array_remove({}, 2)",
+                                   "array_union(slice({}, 1, 5), a)", "array_distinct(filter({}, x -> true))",
+                                   "array_except(concat({}, a), b)"])
 def test_nested_set_functions_grow_no_faster_than_without_their_stops(shape, monkeypatch):
     """WR-342 review: the stops sit outside the call, once for each argument, so a set function nested in another grows at the
     rate Spark's own rewrites give it, not faster. Written out in full (typeof(part) ... ELSE part), the query
@@ -142,3 +144,18 @@ def test_nested_set_functions_grow_no_faster_than_without_their_stops(shape, mon
         assert stopped[1] < 1.1 * bare[1] + 5000
     finally:
         session.close()
+
+
+@pytest.mark.parametrize("code", [
+    f"SELECT array_union(slice(array_distinct(array(v)), 1, 2), array(1)) FROM {V}",
+    f"SELECT array_distinct(filter(array_union(array(v), array(v)), x -> true)) FROM {V}",
+    f"SELECT array_except(concat(array_distinct(array(1)), array(v)), array(2)) FROM {V}",
+    f"SELECT transform(array(array(v)), y -> array_distinct(y)) FROM {V}",
+    f"SELECT array_distinct(collect_list(array_distinct(array(v)))) FROM {V}",
+])
+def test_a_set_function_inside_another_still_stops(code):
+    """WR-342 review: a set function with another function between it and the outer one is checked with the outer
+    one (the stop names the outer one, which compares the same values); one inside a lambda or an aggregate,
+    which can't be read outside it, is checked on its own."""
+    with pytest.raises(duckdb.Error, match=r"array_\w+ can't (group|compare) a VARIANT value on this PC"):
+        rows(code)

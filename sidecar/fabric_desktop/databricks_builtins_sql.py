@@ -943,21 +943,49 @@ def _set_parts(node: exp.Expression) -> tuple[str, list[exp.Expression], exp.Exp
     return name, arrays, node.args.get(key) if key else None
 
 
+def _type_only(part: exp.Expression) -> exp.Expression:
+    """A copy of ``part`` for its type only (typeof), with each set function inside it that gives an array put as
+    the first array it reads, which holds the same elements: array_union(slice(array_union(a, b), 1, 2), c) is
+    checked as slice(a, 1, 2). That set function has its own check of all its arrays, and Spark's rewrites
+    write it several times over, so a whole copy in the check grew the query again at each level."""
+    copy = part.copy()
+    for node in reversed(list(copy.find_all(exp.Expression))):
+        if isinstance(node, exp.Anonymous) and node.name.lower() == _VARIANT_CHECK and node.expressions:
+            node = node.replace(node.expressions[0])
+        if _checked_set(node):
+            arrays = cast(tuple, _set_parts(node))[1]
+            if arrays:
+                replaced = node.replace(arrays[0])
+                if node is copy:
+                    copy = replaced
+    return copy
+
+
 def mark_variant_sets(statement: exp.Expression) -> exp.Expression:
     """Before Spark's own rewrites, which write these functions over again (some through their SQL text, so a
-    mark in the tree wouldn't last): each set function, with those nested in its arrays (array_distinct(
+    mark in the tree wouldn't last): each set function, with those nested in it (array_distinct(
     array_union(a, b))), is put in __kf_vset_check(call, __kf_vset_<kind>_<name>(argument), ...), one for each
     argument there that can hold VARIANTs, and ``_refuse_variant_sets`` turns that into its stops once the
     rewrites are done. The stops sit outside the call, so Spark's rewrites, which write a call's arguments
     several times over (and a nested call's at each level), don't write them over too."""
     nodes = [n for n in statement.find_all(*_SET_FUNCTIONS, exp.Anonymous) if _set_parts(n) is not None]
+    ids = {id(n) for n in nodes}
+    owned: dict[int, list[exp.Expression]] = {}  # a set function's, by id: those inside it checked with it
     inner: set[int] = set()
     for node in nodes:
-        for part in cast(tuple, _set_parts(node))[1]:
-            while isinstance(part, exp.Paren):
-                part = part.this
-            if _checked_set(part):
-                inner.add(id(part))  # an array a set function gives, read by another: checked with the outer one
+        if isinstance(node, exp.ArrayUniqueAgg):
+            continue
+        # a set function anywhere inside another (array_union(slice(array_union(a, b), 1, 2), c)) is checked with
+        # the outer one, unless a lambda, an aggregate, a window or a query comes between: their values can't be
+        # read outside them
+        up = node.parent
+        while up is not None and not isinstance(up, (exp.Lambda, exp.AggFunc, exp.Window, exp.Query,
+                                                     exp.Subquery)):
+            if id(up) in ids and not isinstance(up, exp.ArrayUniqueAgg):
+                owned.setdefault(id(up), []).append(node)
+                inner.add(id(node))
+                break
+            up = up.parent
     for node in nodes:
         if id(node) in inner:
             continue
@@ -972,15 +1000,14 @@ def mark_variant_sets(statement: exp.Expression) -> exp.Expression:
         pending = [node]
         while pending:
             call = pending.pop(0)
+            pending.extend(owned.get(id(call), []))
             name, arrays, element = cast(tuple, _set_parts(call))
             for part in arrays:
                 bare = part
                 while isinstance(bare, exp.Paren):
                     bare = bare.this
-                if id(bare) in inner:
-                    pending.append(bare)
-                else:
-                    checks.append(exp.Anonymous(this=f"{_VARIANT_SET}array_{name}", expressions=[part.copy()]))
+                if id(bare) not in inner:
+                    checks.append(exp.Anonymous(this=f"{_VARIANT_SET}array_{name}", expressions=[_type_only(part)]))
             if element is not None and _maybe_variant(element):
                 checks.append(exp.Anonymous(this=f"{_VARIANT_SET}element_{name}", expressions=[element.copy()]))
         if not checks:

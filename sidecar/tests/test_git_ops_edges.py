@@ -14,6 +14,7 @@ import pytest
 
 from fabric_desktop.git import cli, ops
 from fabric_desktop.git.cli import GitError
+from tests.module_time import own_module
 
 
 class Repo:
@@ -206,6 +207,7 @@ def test_a_cancel_pressed_before_git_started_still_stops_it(tmp_path, monkeypatc
     monkeypatch.setattr(ops.subprocess, "Popen", popen)
     began = time.monotonic()
     op = wait(o, o.push(Repo(tmp_path))["id"])
+    # wall clock: waits on a git process
     assert op["status"] == "cancelled" and time.monotonic() - began < 15  # stopped, not run to the end
 
 
@@ -281,7 +283,7 @@ def test_a_file_that_still_cant_be_removed_is_left_without_an_error(tmp_path, mo
 
     def chmod(path, mode):
         raise PermissionError(1, "not permitted")
-    monkeypatch.setattr(ops.os, "chmod", chmod)
+    monkeypatch.setattr(own_module(monkeypatch, ops, "os"), "chmod", chmod)
     ops._writable_then_retry(os.remove, str(target), PermissionError())
     assert target.exists()
 

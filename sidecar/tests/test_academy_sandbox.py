@@ -195,6 +195,7 @@ def test_the_time_limit_stops_it(lab: tuple[Path, Path]) -> None:
     started = time.monotonic()
     res = run(lab, "while True:\n    pass\n", time_limit=2)
     assert res["status"] == "time_limit"
+    # wall clock: the sandbox runs a child process
     assert time.monotonic() - started < 15
 
 

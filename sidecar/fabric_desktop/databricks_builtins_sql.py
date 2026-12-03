@@ -696,9 +696,176 @@ def _refuse_session_functions(statement: exp.Expression) -> None:
             raise _refusal(name, _SESSION_REFUSED[name] + ".")
 
 
+# WR-335: Databricks: "The VARIANT data type cannot be used for comparisons, grouping, ordering, and set
+# operations" (docs.databricks.com/aws/en/semi-structured/variant). A VARIANT is DuckDB JSON here, which DuckDB
+# orders by its text (10 < 9), so an ordering of one stops by name instead of answering
+_VARIANT_ORDER = ("{what} can't order a VARIANT value on this PC, as it can't in Databricks, which doesn't compare, "
+                  "group or order VARIANT values. Cast the value to a type first, as v:a::int or "
+                  "variant_get(v, '$.a', 'int').")
+
+
+_VARIANT_GROUP = ("{what} can't group a VARIANT value on this PC, as it can't in Databricks, which doesn't compare, "
+                  "group or order VARIANT values. Cast the value to a type first, as v:a::int or "
+                  "variant_get(v, '$.a', 'int').")
+
+
+def _is_variant_test(value: exp.Expression, aggregate: bool = False) -> exp.Expression:
+    """typeof(...) = 'JSON' for ``value``, read off the value a : path or [...] starts from: v:a is a VARIANT only when
+    v is (on a STRING column, Databricks' v:a is a STRING, which orders and groups as text). ``aggregate``: the
+    value under any_value, for a HAVING."""
+    root = value
+    while isinstance(root, (exp.JSONExtract, exp.JSONExtractScalar, exp.Bracket, exp.Dot, exp.Paren)):
+        root = root.this
+    checked: exp.Expression = exp.AnyValue(this=root.copy()) if aggregate else exp.Paren(this=root.copy())
+    return exp.EQ(this=exp.Anonymous(this="typeof", expressions=[checked]), expression=exp.Literal.string("JSON"))
+
+
+def _no_variant(value: exp.Expression, what: str, template: str = _VARIANT_ORDER) -> exp.Expression:
+    """``value`` as it is, but a stop by name on the first row when it is a VARIANT (DuckDB JSON): typeof is known
+    when the query is planned, so any other value is passed through unchanged."""
+    message = exp.Literal.string(template.format(what=what))
+    return exp.Case(ifs=[exp.If(this=_is_variant_test(value),
+                                true=exp.Anonymous(this="error", expressions=[message]))],
+                    default=value.copy())
+
+
+_VARIANT_MAKERS = ("parse_json", "try_parse_json", "variant_get", "try_variant_get", "to_variant_object")
+
+
+def _maybe_variant(node: exp.Expression) -> bool:
+    """Whether ``node`` can be a VARIANT: a column (not a lambda's own variable), a : path or [...] on one,
+    parse_json and the other functions that give one, or a cast to VARIANT. Anything else (a literal, a
+    function with a fixed type) is left as written."""
+    while isinstance(node, exp.Paren):
+        node = node.this
+    if isinstance(node, exp.Column):
+        if node.name.upper() == "ALL" and not node.this.args.get("quoted"):
+            return False  # ORDER BY ALL
+        lambda_ = node.find_ancestor(exp.Lambda)
+        return not (lambda_ is not None and node.name in {v.name for v in lambda_.expressions})
+    if isinstance(node, (exp.JSONExtract, exp.JSONExtractScalar, exp.Bracket, exp.Dot, exp.ParseJSON)):
+        return True
+    if isinstance(node, exp.Cast):
+        return node.to.this == exp.DataType.Type.VARIANT
+    return isinstance(node, exp.Anonymous) and node.name.lower() in _VARIANT_MAKERS
+
+
+def _refuse_variant_ordering(statement: exp.Expression) -> None:
+    """WR-335: <, <=, >, >=, BETWEEN, MIN, MAX, GREATEST, LEAST and ORDER BY of a VARIANT stop by name, where
+    DuckDB ordered its JSON text and gave a wrong answer (MAX of 10, 9 and 100 was 9)."""
+    names = {exp.LT: "<", exp.LTE: "<=", exp.GT: ">", exp.GTE: ">="}
+    for kind, what in names.items():
+        for compare in list(statement.find_all(kind)):
+            for side in ("this", "expression"):
+                part = compare.args.get(side)
+                if part is not None and _maybe_variant(part):
+                    part.replace(_no_variant(part, what))
+    for between in list(statement.find_all(exp.Between)):
+        for side in ("this", "low", "high"):
+            part = between.args.get(side)
+            if part is not None and _maybe_variant(part):
+                part.replace(_no_variant(part, "BETWEEN"))
+    for aggregate, what in ((exp.Max, "max()"), (exp.Min, "min()")):
+        for agg in list(statement.find_all(aggregate)):
+            if not agg.expressions and _maybe_variant(agg.this):
+                agg.this.replace(_no_variant(agg.this, what))
+    for pick, what in ((exp.Greatest, "greatest()"), (exp.Least, "least()")):
+        for call in list(statement.find_all(pick)):
+            for part in [call.this, *call.expressions]:
+                if _maybe_variant(part):
+                    part.replace(_no_variant(part, what))
+    for ordered in list(statement.find_all(exp.Ordered)):
+        holder = ordered.parent.parent if isinstance(ordered.parent, exp.Order) else None
+        # a query's own ORDER BY of a column or path; not DISTINCT's or a set operation's, which DuckDB takes only
+        # from the select list, nor a window's or an aggregate's
+        if isinstance(holder, exp.Select) and not holder.args.get("distinct") and _maybe_variant(ordered.this):
+            output = _output_named(holder, ordered.this)
+            if output is None:
+                ordered.this.replace(_no_variant(ordered.this, "ORDER BY"))
+            elif isinstance(output, exp.Alias):
+                output.this.replace(_no_variant(output.this, "ORDER BY"))
+            else:
+                output.replace(exp.alias_(_no_variant(output, "ORDER BY"), output.alias_or_name, quoted=True))
+
+
+def _refuse_variant_grouping(statement: exp.Expression) -> None:
+    """WR-336: GROUP BY, SELECT DISTINCT, UNION (not UNION ALL), INTERSECT and EXCEPT of a VARIANT stop by name, as
+    in Databricks, where DuckDB grouped JSON by its text (10 and 10.0 were two groups)."""
+    for group in list(statement.find_all(exp.Group)):
+        select = group.parent
+        if not isinstance(select, exp.Select):
+            continue
+        checks = []
+        for key in group.expressions:
+            if key.is_int and 0 < int(key.name) <= len(select.expressions):  # GROUP BY 1: the first output
+                output: exp.Expression | None = select.expressions[int(key.name) - 1]
+                key = output.this if isinstance(output, exp.Alias) else output
+            if not _maybe_variant(key):
+                continue
+            output = _output_named(select, key)
+            value = output.this if isinstance(output, exp.Alias) else key
+            # a stop in HAVING, on any_value of the grouped value: a stop in the key itself would no longer match the
+            # select list, and DuckDB doesn't match typeof(v -> '$.a') in HAVING to the key v -> '$.a'
+            checks.append(exp.Case(ifs=[exp.If(this=_is_variant_test(value, aggregate=True),
+                                               true=exp.Anonymous(this="error", expressions=[
+                                                   exp.Literal.string(_VARIANT_GROUP.format(what="GROUP BY"))]))],
+                                   default=exp.true()))
+        if checks:
+            having = select.args.get("having")
+            condition = exp.and_(*checks, *([having.this] if having else []))
+            select.set("having", exp.Having(this=condition))
+    for select in list(statement.find_all(exp.Select)):
+        if select.args.get("distinct") and not select.args["distinct"].args.get("on"):
+            _guard_outputs(select, "SELECT DISTINCT")
+    for operation in list(statement.find_all(exp.Union, exp.Intersect, exp.Except)):
+        if isinstance(operation, exp.Union) and not operation.args.get("distinct"):
+            continue  # UNION ALL keeps every row: nothing is compared
+        what = {exp.Union: "UNION", exp.Intersect: "INTERSECT", exp.Except: "EXCEPT"}[type(operation)]
+        for side in (operation.this, operation.expression):
+            while isinstance(side, exp.Subquery):
+                side = side.this
+            if isinstance(side, exp.Select):
+                _guard_outputs(side, what)
+
+
+def _guard_outputs(select: exp.Select, what: str) -> None:
+    """Each output of ``select`` that can be a VARIANT, with the stop of ``_no_variant`` and its own name kept."""
+    tested: dict[str, exp.Expression] = {}  # WHERE tests each value a path starts from once: 300 paths on v are one test
+    for item in list(select.expressions):
+        value = item.this if isinstance(item, exp.Alias) else item
+        if isinstance(value, exp.Star) or not _maybe_variant(value):
+            continue
+        if isinstance(item, exp.Alias):
+            value.replace(_no_variant(value, what, _VARIANT_GROUP))
+        elif isinstance(item, exp.Column):
+            item.replace(exp.alias_(_no_variant(item, what, _VARIANT_GROUP), item.alias_or_name, quoted=True))
+        else:
+            # an unnamed v:a keeps the name it would have: the stop goes in WHERE, on the same row-level value.
+            # A path on an aggregate or a window (max(s):a) has no row-level value, and WHERE can't hold one
+            test = _is_variant_test(item)
+            if not test.find(exp.AggFunc, exp.Window):
+                tested.setdefault(test.sql(), test)
+    if tested:
+        # one flat CASE for every test: a chain of ANDs nests as deep as there are roots
+        stop = exp.Anonymous(this="error", expressions=[exp.Literal.string(_VARIANT_GROUP.format(what=what))])
+        check = exp.Case(ifs=[exp.If(this=test, true=stop.copy()) for test in tested.values()], default=exp.true())
+        select.where(check, copy=False)
+
+
+def _output_named(select: exp.Select, key: exp.Expression) -> exp.Expression | None:
+    """The select item an ORDER BY key names, as ORDER BY id names "... AS id": DuckDB 2 doesn't take a key with
+    a side effect (the stop) that names an output, so the stop goes on the output itself."""
+    if not isinstance(key, exp.Column) or key.table:
+        return None
+    return next((item for item in select.expressions
+                 if not isinstance(item, exp.Star) and item.alias_or_name.lower() == key.name.lower()), None)
+
+
 def rewrite(statement: exp.Expression) -> exp.Expression:
     """``statement`` with Databricks' own functions written for DuckDB, or ValueError for one this PC refuses."""
     _refuse_session_functions(statement)
+    _refuse_variant_ordering(statement)
+    _refuse_variant_grouping(statement)
     # current_timezone() is the session's zone (DuckDB's TimeZone setting, UTC unless the cell sets another);
     # DuckDB has no function of that name
     for zone in list(statement.find_all(exp.CurrentTimezone)):

@@ -248,10 +248,10 @@ def test_long_text_is_redacted_in_linear_time(unit):
     import time
 
     text = unit * 20000
-    started = time.perf_counter()
+    started = time.thread_time()
     redact.for_support(text)
     redact.one_line(text)
-    assert time.perf_counter() - started < 3
+    assert time.thread_time() - started < 3
 
 
 def test_rules_that_start_later_still_find_what_they_did():

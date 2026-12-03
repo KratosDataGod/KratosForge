@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 
 from fabric_desktop import keyed_fingerprint as kf
+from tests.module_time import own_module
 
 
 def _fresh_module():
@@ -47,7 +48,7 @@ def test_the_key_file_is_made_readable_by_its_owner_only(tmp_path, monkeypatch):
     def recording_open(file, flags, mode=0o777, *args, **kwargs):
         modes.append(mode)
         return real_open(file, flags, mode, *args, **kwargs)
-    monkeypatch.setattr(kf.os, "open", recording_open)
+    monkeypatch.setattr(own_module(monkeypatch, kf, "os"), "open", recording_open)
     kf._create(tmp_path / "fingerprint.key")
     assert modes == [0o600]
 

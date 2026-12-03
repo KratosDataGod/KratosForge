@@ -11,6 +11,8 @@ import duckdb
 import pytest
 
 from fabric_desktop import databricks_coverage
+from fabric_desktop.engines import local_sql
+from fabric_desktop.engines.contract import CellRequest, SessionConfig
 
 V = "(SELECT parse_json(x) v, n FROM VALUES ('10', 1), ('10.0', 2), ('9', 3) AS t(x, n))"
 
@@ -77,3 +79,83 @@ def test_comparing_a_variant_in_a_lambda_of_the_query_stops_by_name(code, what):
 ])
 def test_a_typed_lambda_or_this_pcs_own_runs_as_before(code, want):
     assert rows(code) == want
+
+
+@pytest.mark.parametrize(("code", "what", "does"), [
+    (f"SELECT collect_set(v) FROM {V}", "collect_set", "group"),
+    (f"SELECT size(collect_set(v)) FROM {V}", "collect_set", "group"),
+    (f"SELECT array_contains(collect_list(v), parse_json('10')) FROM {V}", "array_contains", "compare"),
+    (f"SELECT array_contains(array(v), v) FROM {V}", "array_contains", "compare"),
+    (f"SELECT array_position(array(v), v) FROM {V}", "array_position", "compare"),
+    (f"SELECT array_remove(array(v), v) FROM {V}", "array_remove", "compare"),
+    (f"SELECT array_distinct(collect_list(v)) FROM {V}", "array_distinct", "group"),
+    (f"SELECT array_union(array(v), array(v)) FROM {V}", "array_union", "group"),
+    (f"SELECT array_except(array(v), array(v)) FROM {V}", "array_except", "group"),
+    (f"SELECT array_intersect(array(v), array(v)) FROM {V}", "array_intersect", "group"),
+    (f"SELECT arrays_overlap(array(v), array(v)) FROM {V}", "arrays_overlap", "group"),
+])
+def test_a_set_of_variants_stops_by_name(code, what, does):
+    """WR-342: these compare or group an array's elements, which DuckDB did by their JSON text."""
+    with pytest.raises(duckdb.Error, match=re.escape(what) + f" can't {does} a VARIANT value on this PC"):
+        rows(code)
+
+
+@pytest.mark.parametrize(("code", "want"), [
+    (f"SELECT sort_array(collect_set(n)) FROM {V}", [[[1, 2, 3]]]),
+    ("SELECT array_contains(array(1, 2, 3), 2), array_position(array('a', 'b'), 'b')", [[True, 2]]),
+    ("SELECT array_distinct(array(1, 1, 2)), array_union(array(1), array(2)), arrays_overlap(array(1), array(1))",
+     [[[1, 2], [1, 2], True]]),
+    ("SELECT array_except(array(1, 2), array(2)), array_intersect(array(1, 2), array(2)), array_remove(array(1, 2), 2)",
+     [[[1], [2], [1]]]),
+    (f"SELECT array_contains(collect_list(v::int), 10) FROM {V}", [[True]]),
+])
+def test_a_set_of_typed_values_runs_as_before(code, want):
+    assert rows(code) == want
+
+
+@pytest.mark.parametrize("shape", ["array_distinct({})", "array_union({}, a)", "array_except({}, b)",
+                                   "array_intersect({}, a)", "array_remove({}, 2)",
+                                   "array_union(slice({}, 1, 5), a)", "array_distinct(filter({}, x -> true))",
+                                   "array_except(concat({}, a), b)"])
+def test_nested_set_functions_grow_no_faster_than_without_their_stops(shape, monkeypatch):
+    """WR-342 review: the stops sit outside the call, once for each argument, so a set function nested in another grows at the
+    rate Spark's own rewrites give it, not faster. Written out in full (typeof(part) ... ELSE part), the query
+    doubled again at each level: array_distinct 5 deep was 18 MB."""
+    from fabric_desktop import databricks_builtins_sql
+    session = local_sql.DuckDBSession(SessionConfig("nb"))
+    try:
+        session.execute(CellRequest("CREATE TABLE t AS SELECT array(1, 2, 2) AS a, array(3) AS b", "sql",
+                                    "databricks"))
+
+        def query(depth):
+            inner = "a"
+            for _ in range(depth):
+                inner = shape.format(inner)
+            return f"SELECT {inner} FROM t"
+
+        def sizes():
+            return [len(session._sql(query(depth), "databricks")) for depth in (2, 5)]
+
+        stopped = sizes()
+        assert session._con.sql(session._sql(query(5), "databricks")).fetchall()
+        monkeypatch.setattr(databricks_builtins_sql, "mark_variant_sets", lambda statement: statement)
+        bare = sizes()
+        assert stopped[1] / bare[1] <= 1.2 * stopped[0] / bare[0] + 0.5
+        assert stopped[1] < 1.1 * bare[1] + 5000
+    finally:
+        session.close()
+
+
+@pytest.mark.parametrize("code", [
+    f"SELECT array_union(slice(array_distinct(array(v)), 1, 2), array(1)) FROM {V}",
+    f"SELECT array_distinct(filter(array_union(array(v), array(v)), x -> true)) FROM {V}",
+    f"SELECT array_except(concat(array_distinct(array(1)), array(v)), array(2)) FROM {V}",
+    f"SELECT transform(array(array(v)), y -> array_distinct(y)) FROM {V}",
+    f"SELECT array_distinct(collect_list(array_distinct(array(v)))) FROM {V}",
+])
+def test_a_set_function_inside_another_still_stops(code):
+    """WR-342 review: a set function with another function between it and the outer one is checked with the outer
+    one (the stop names the outer one, which compares the same values); one inside a lambda or an aggregate,
+    which can't be read outside it, is checked on its own."""
+    with pytest.raises(duckdb.Error, match=r"array_\w+ can't (group|compare) a VARIANT value on this PC"):
+        rows(code)

@@ -333,7 +333,8 @@ def _databricks_statements(code: str) -> list[Any]:
     # the Academy's learner package carries without them
     from .. import databricks_builtins_sql
     try:
-        rewritten = [databricks_builtins_sql.rewrite(sql.spark_fixes(s, databricks=True)) for s in statements]
+        rewritten = [databricks_builtins_sql.rewrite(sql.spark_fixes(databricks_builtins_sql.mark_variant_sets(s),
+                                                                     databricks=True)) for s in statements]
     except ParseError as exc:  # a rewrite reads its own SQL again, and sqlglot misread the query the first time
         raise ValueError(f"Could not read the query: {sql_dialects.parse_problem(exc)}") from None
     except ValueError as exc:  # a Spark refusal names Fabric: this cell runs as Databricks SQL
@@ -468,6 +469,9 @@ class DuckDBSession(_SqlSession):
             except ValueError as exc:
                 raise Unsupported(str(exc)) from None
             statements = self._read_volumes(statements)
+            from ..databricks_builtins_sql import cell_tables, typed_stops
+            changed = cell_tables(statements)  # WR-344: the session's types for these hold only until the cell runs
+            statements = [typed_stops(s, self._con, changed) for s in statements]
             from ..databricks_builtins_sql import string_paths
             statements = [string_paths(s, self._con) for s in statements]  # WR-339: s:a on a STRING is a STRING
         try:

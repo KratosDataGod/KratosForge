@@ -26,7 +26,7 @@ from sqlglot.tokens import TokenType
 
 from . import (spark_aggregates, spark_branch_types, spark_builtins_sql, spark_complex, spark_datetime, spark_decimals,
                spark_hash, spark_sql_names, spark_strings, spark_time_zone, spark_windows, sql_dialects)
-from .duckdb_rows import arrow_reader, for_arrow, keep_try_cast, run_through
+from .duckdb_rows import arrow_reader, duckdb_major, for_arrow, keep_try_cast, run_through
 
 # sqlglot logs a warning when it reads a statement as a bare command ('SHOW TABLES' ...). With no
 # handler of its own, Python prints that to stderr, so it showed in a notebook cell's output.
@@ -537,6 +537,7 @@ _EXISTS = ("(LIST_TRANSFORM([LIST_TRANSFORM({0}, {1})], kf_t -> CASE WHEN kf_t I
 _DISTINCT = ("CASE WHEN TYPEOF({0}) IN ('DOUBLE[]', 'FLOAT[]') THEN LIST_FILTER({0}, (kf_v, kf_i) -> "
              "LIST_POSITION(LIST_TRANSFORM({0}, kf_w -> CAST(kf_w AS VARCHAR)), CAST(kf_v AS VARCHAR)) = kf_i) "
              "ELSE LIST_FILTER({0}, (kf_v, kf_i) -> LIST_POSITION({0}, kf_v) = kf_i) END")
+_ARRAY_SETS = ("ARRAY_UNION",)  # anonymous templates that name an array argument more than once
 # array_intersect and array_except: first-seen order of the first array, each value once, NULL included.
 _INTERSECT = ("CASE WHEN ({0}) IS NULL OR ({1}) IS NULL THEN NULL ELSE LIST_FILTER({0}, (kf_v, kf_i) -> "
               "LIST_POSITION({0}, kf_v) = kf_i AND LIST_POSITION({1}, kf_v) IS NOT NULL) END")
@@ -717,6 +718,13 @@ def _from_template(template: str, args: list[exp.Expression]) -> exp.Expression:
     return _with_args(template.format(*(f"fj_arg{i}" for i in range(len(args)))), args)
 
 
+def _from_template_once(template: str, args: list[exp.Expression]) -> exp.Expression:
+    """_from_template, with an argument the template names more than once (and that isn't a column or a
+    literal) read once, through a lambda (spark_builtins_sql._read_once). array_distinct names its array five
+    times, so array_distinct(array_distinct(...)) wrote its innermost argument 5^depth times (WR-644)."""
+    return spark_builtins_sql._read_once(template.format(*(f"fj_arg{i}" for i in range(len(args)))), args)
+
+
 # sqlglot 30.24 folded SortArray into ArraySort, which then carries asc and nulls_first itself.
 _SORTS = tuple(c for c in (getattr(exp, "SortArray", None), exp.ArraySort) if c is not None)
 
@@ -772,11 +780,11 @@ def _spark_functions(databricks: bool, statement: exp.Expression) -> exp.Express
         elif isinstance(node, exp.Quantile) and not isinstance(node, exp.ApproxQuantile):
             node.replace(exp.Anonymous(this="QUANTILE_CONT", expressions=[node.this, node.args["quantile"]]))
         elif isinstance(node, exp.ArrayDistinct):
-            node.replace(_from_template(_DISTINCT, [node.this]))
+            node.replace(_from_template_once(_DISTINCT, [node.this]))
         elif isinstance(node, exp.ArrayIntersect) and len(node.expressions) == 2:
-            node.replace(_from_template(_INTERSECT, list(node.expressions)))
+            node.replace(_from_template_once(_INTERSECT, list(node.expressions)))
         elif isinstance(node, exp.ArrayExcept):
-            node.replace(_from_template(_EXCEPT, [node.this, node.expression]))
+            node.replace(_from_template_once(_EXCEPT, [node.this, node.expression]))
         elif isinstance(node, (exp.LastDay, exp.NextDay)):
             node.set("this", exp.cast(node.this, exp.DataType.Type.DATE))
         elif isinstance(node, exp.Soundex):
@@ -822,7 +830,7 @@ def _spark_functions(databricks: bool, statement: exp.Expression) -> exp.Express
                                      expressions=[e.copy() for e in args[1].expressions])
                 node.replace(exp.Not(this=exp.paren(_from_template(_EXISTS, [args[0], negated]))))
             elif name in _ANON_TEMPLATES and len(args) == _arity(_ANON_TEMPLATES[name]):
-                written = _from_template(_ANON_TEMPLATES[name], args)
+                written = (_from_template_once if name in _ARRAY_SETS else _from_template)(_ANON_TEMPLATES[name], args)
                 written.meta[SPARK_FUNCTION] = name  # spark_decimals types pmod by Spark's Remainder rule
                 node.replace(written)
     return statement
@@ -2691,11 +2699,57 @@ class KfDuckDB(DuckDB):
 _ORDERED_STAND_IN = "kf_ordered_key_9f3a"  # a name no query writes, stood in for an ORDER BY key while it is written
 
 
+def _is_error(node: exp.Expr) -> bool:
+    return isinstance(node, exp.Anonymous) and str(node.this).upper() == "ERROR"
+
+
+def _stopping_keys(window: exp.Window) -> list[exp.Expr]:
+    function = window.this
+    while isinstance(function, (exp.IgnoreNulls, exp.RespectNulls, exp.Filter)):
+        function = function.this
+    if not isinstance(function, exp.Func):  # a WINDOW clause's named window
+        return []
+    order = window.args.get("order")
+    keys = [*(window.args.get("partition_by") or []), *(o.this for o in (order.expressions if order else []))]
+    return [key for key in keys if any(_is_error(node) for node in key.find_all(exp.Anonymous))]
+
+
+def _window_keys_without_error(statement: exp.Expr) -> exp.Expr:
+    """DuckDB 2.0 binds no volatile PARTITION BY or ORDER BY key of a window, and ERROR() is volatile, so an ANSI
+    cast in a key (rank() OVER (ORDER BY CAST(x AS INT))) failed to bind there. Each key keeps its value with the
+    ERROR()s as NULL, and a count of the keys as written, over the same partitions, still stops on every row a
+    key stops on, as Spark does when it sorts. A window named in a WINDOW clause is left as it is."""
+    if not any(_stopping_keys(window) for window in statement.find_all(exp.Window)):
+        return statement
+    statement = statement.copy()
+    for window in list(statement.find_all(exp.Window)):
+        stopping = _stopping_keys(window)
+        if not stopping:
+            continue
+        checks = [key.copy() for key in stopping]
+        for key in stopping:
+            for node in [n for n in key.find_all(exp.Anonymous) if _is_error(n)]:
+                node.replace(exp.Null())
+        # One count over the window's own partitions (so a filter on them still runs first, as in Spark) reads
+        # every key as written through HASH, which reads all its arguments: a count per key, each with a copy of
+        # the partitions, grew the SQL with the square of the keys. A count is never below 0; the comparison keeps
+        # DuckDB from dropping a count whose keys it would otherwise not read.
+        partition = [key.copy() for key in window.args.get("partition_by") or []]
+        count = exp.Window(this=exp.Count(this=exp.Anonymous(this="HASH", expressions=checks)), partition_by=partition)
+        never = exp.LT(this=count, expression=exp.Literal.number(0))
+        replacement = exp.Case(ifs=[exp.If(this=never, true=exp.Null())])
+        window.replace(exp.Paren(this=replacement))
+        replacement.set("default", window)
+    return statement
+
+
 def duckdb_sql(statement: exp.Expr) -> str:
     """``statement`` as DuckDB SQL. sqlglot leaves out what DuckDB has no way to say (such as
     array_sort's comparator) and only logs it, so the query would answer differently from Fabric;
     here that is a ValueError instead, and nothing runs (#1253)."""
     try:
+        if duckdb_major() >= 2:  # DuckDB 1.5 binds a volatile key, and sorts by the key as written
+            statement = _window_keys_without_error(statement)
         return statement.sql(KfDuckDB, unsupported_level=sqlglot.ErrorLevel.RAISE)
     except RecursionError:
         raise ValueError(sql_dialects.TOO_DEEP) from None

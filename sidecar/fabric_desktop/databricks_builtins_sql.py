@@ -899,6 +899,156 @@ def _refuse_variant_equality(statement: exp.Expression) -> None:
                 part.replace(_no_variant(part, "IN", _VARIANT_COMPARE))
 
 
+_VARIANT_SET = "__kf_vset_"
+_VARIANT_CHECK = "__kf_vset_check"
+# WR-342: Databricks' functions that compare an array's elements, or group them as a set: each refuses a VARIANT
+# there, as = and GROUP BY do. (name, the arguments holding arrays, the argument holding one element)
+_SET_FUNCTIONS: dict[type[exp.Expression], tuple[str, tuple[str, ...], str | None]] = {
+    exp.ArrayContains: ("array_contains", ("this",), "expression"),
+    exp.ArrayPosition: ("array_position", ("this",), "expression"),
+    exp.ArrayRemove: ("array_remove", ("this",), "expression"),
+    exp.ArrayDistinct: ("array_distinct", ("this",), None),
+    exp.ArrayExcept: ("array_except", ("this", "expression"), None),
+    exp.ArrayIntersect: ("array_intersect", ("expressions",), None),
+    exp.ArrayUniqueAgg: ("collect_set", (), "this"),
+}
+_SET_ANONYMOUS = {"array_union", "arrays_overlap"}
+_SET_GROUPS = {"collect_set", "array_distinct", "array_union", "array_except", "array_intersect", "arrays_overlap"}
+
+
+def _checked_set(part: exp.Expression) -> bool:
+    """Whether ``part`` is the array a set function gives (array_distinct, array_union, ...): its elements come from
+    arrays that are checked themselves, so it is left as written, and a set function nested in another isn't
+    checked again at each level."""
+    while isinstance(part, exp.Paren):
+        part = part.this
+    if isinstance(part, exp.Anonymous):
+        return part.name.lower() == "array_union"
+    return isinstance(part, (exp.ArrayDistinct, exp.ArrayExcept, exp.ArrayIntersect, exp.ArrayRemove))
+
+
+def _set_parts(node: exp.Expression) -> tuple[str, list[exp.Expression], exp.Expression | None] | None:
+    """(name, the arguments holding arrays, the argument holding one element) of set function ``node``, else None."""
+    if isinstance(node, exp.Anonymous):
+        if node.name.lower() not in _SET_ANONYMOUS:
+            return None
+        return node.name.lower(), list(node.expressions), None
+    if type(node) not in _SET_FUNCTIONS:
+        return None
+    name, keys, key = _SET_FUNCTIONS[type(node)]
+    arrays: list[exp.Expression] = []
+    for k in keys:
+        held = node.args.get(k)
+        arrays.extend(held if isinstance(held, list) else [held] if held is not None else [])
+    return name, arrays, node.args.get(key) if key else None
+
+
+def _type_only(part: exp.Expression) -> exp.Expression:
+    """A copy of ``part`` for its type only (typeof), with each set function inside it that gives an array put as
+    the first array it reads, which holds the same elements: array_union(slice(array_union(a, b), 1, 2), c) is
+    checked as slice(a, 1, 2). That set function has its own check of all its arrays, and Spark's rewrites
+    write it several times over, so a whole copy in the check grew the query again at each level."""
+    copy = part.copy()
+    for node in reversed(list(copy.find_all(exp.Expression))):
+        if isinstance(node, exp.Anonymous) and node.name.lower() == _VARIANT_CHECK and node.expressions:
+            node = node.replace(node.expressions[0])
+        if _checked_set(node):
+            arrays = cast(tuple, _set_parts(node))[1]
+            if arrays:
+                replaced = node.replace(arrays[0])
+                if node is copy:
+                    copy = replaced
+    return copy
+
+
+def mark_variant_sets(statement: exp.Expression) -> exp.Expression:
+    """Before Spark's own rewrites, which write these functions over again (some through their SQL text, so a
+    mark in the tree wouldn't last): each set function, with those nested in it (array_distinct(
+    array_union(a, b))), is put in __kf_vset_check(call, __kf_vset_<kind>_<name>(argument), ...), one for each
+    argument there that can hold VARIANTs, and ``_refuse_variant_sets`` turns that into its stops once the
+    rewrites are done. The stops sit outside the call, so Spark's rewrites, which write a call's arguments
+    several times over (and a nested call's at each level), don't write them over too."""
+    nodes = [n for n in statement.find_all(*_SET_FUNCTIONS, exp.Anonymous) if _set_parts(n) is not None]
+    ids = {id(n) for n in nodes}
+    owned: dict[int, list[exp.Expression]] = {}  # a set function's, by id: those inside it checked with it
+    inner: set[int] = set()
+    for node in nodes:
+        if isinstance(node, exp.ArrayUniqueAgg):
+            continue
+        # a set function anywhere inside another (array_union(slice(array_union(a, b), 1, 2), c)) is checked with
+        # the outer one, unless a lambda, an aggregate, a window or a query comes between: their values can't be
+        # read outside them
+        up = node.parent
+        while up is not None and not isinstance(up, (exp.Lambda, exp.AggFunc, exp.Window, exp.Query,
+                                                     exp.Subquery)):
+            if id(up) in ids and not isinstance(up, exp.ArrayUniqueAgg):
+                owned.setdefault(id(up), []).append(node)
+                inner.add(id(node))
+                break
+            up = up.parent
+    for node in nodes:
+        if id(node) in inner:
+            continue
+        if isinstance(node, exp.ArrayUniqueAgg):
+            # collect_set(v): an aggregate stays where it is (its list is sorted, ...); its value gets the stop
+            value = node.this
+            wrapper = exp.Anonymous(this=f"{_VARIANT_SET}element_collect_set", expressions=[])
+            value.replace(wrapper)
+            wrapper.set("expressions", [value])
+            continue
+        checks: list[exp.Expression] = []
+        pending = [node]
+        while pending:
+            call = pending.pop(0)
+            pending.extend(owned.get(id(call), []))
+            name, arrays, element = cast(tuple, _set_parts(call))
+            for part in arrays:
+                bare = part
+                while isinstance(bare, exp.Paren):
+                    bare = bare.this
+                if id(bare) not in inner:
+                    checks.append(exp.Anonymous(this=f"{_VARIANT_SET}array_{name}", expressions=[_type_only(part)]))
+            if element is not None and _maybe_variant(element):
+                checks.append(exp.Anonymous(this=f"{_VARIANT_SET}element_{name}", expressions=[element.copy()]))
+        if not checks:
+            continue
+        wrapper = exp.Anonymous(this=_VARIANT_CHECK, expressions=[])
+        node.replace(wrapper)
+        wrapper.set("expressions", [node, *checks])
+    return statement
+
+
+def _refuse_variant_sets(statement: exp.Expression) -> None:
+    """Each __kf_vset_check call ``mark_variant_sets`` wrote, as its set function with a stop by name for each
+    argument that holds VARIANTs: an array of them (typeof JSON[]) or one (JSON), where DuckDB compared their
+    JSON text. typeof is known when the query is planned, so a typed argument costs nothing when it runs."""
+    for check in reversed(list(statement.find_all(exp.Anonymous))):
+        if check.name.lower() == f"{_VARIANT_SET}element_collect_set" and len(check.expressions) == 1:
+            value = check.expressions[0]
+            check.replace(_no_variant(value, "collect_set", _VARIANT_GROUP) if _maybe_variant(value) else value)
+            continue
+        if check.name.lower() != _VARIANT_CHECK or len(check.expressions) < 2:
+            continue
+        call, *parts = check.expressions
+        ifs = []
+        for part in parts:
+            label = part.name.lower() if isinstance(part, exp.Anonymous) else ""
+            if not label.startswith(_VARIANT_SET) or len(part.expressions) != 1:
+                continue
+            kind, _, name = label[len(_VARIANT_SET):].partition("_")
+            value = part.expressions[0]
+            template = _VARIANT_GROUP if name in _SET_GROUPS else _VARIANT_COMPARE
+            if kind == "element":
+                test = _is_variant_test(value)
+            else:
+                test = exp.EQ(this=exp.Anonymous(this="typeof", expressions=[exp.Paren(this=value)]),
+                              expression=exp.Literal.string("JSON[]"))
+            stop = exp.Anonymous(this="error", expressions=[exp.Literal.string(template.format(what=name))])
+            ifs.append(exp.If(this=test, true=stop))
+        once = {i.sql(): i for i in ifs}  # array_union(array_union(a, a), a): a is checked once
+        check.replace(exp.Case(ifs=list(once.values()), default=call) if ifs else call)
+
+
 def _guard_outputs(select: exp.Select, what: str) -> None:
     """Each output of ``select`` that can be a VARIANT, with the stop of ``_no_variant`` and its own name kept."""
     # each value a path starts from is tested once (300 paths on v are one test), in the clause that can read it:
@@ -941,6 +1091,7 @@ def rewrite(statement: exp.Expression) -> exp.Expression:
     _refuse_variant_ordering(statement)
     _refuse_variant_grouping(statement)
     _refuse_variant_equality(statement)
+    _refuse_variant_sets(statement)
     # current_timezone() is the session's zone (DuckDB's TimeZone setting, UTC unless the cell sets another);
     # DuckDB has no function of that name
     for zone in list(statement.find_all(exp.CurrentTimezone)):
@@ -1270,6 +1421,132 @@ def _written_columns(statement: exp.Expression) -> tuple[exp.Table, list[set[str
                               else {e.this.name.lower() for e in then.expressions if isinstance(e, exp.EQ)})
         return target, writes
     return None
+
+
+_TYPED_STOP = "kf_typed_stop"
+
+
+def _stop_root(case: exp.Expression) -> exp.Column | None:
+    """The column a VARIANT stop (CASE WHEN typeof((c)) = 'JSON' THEN error(...) ELSE ... END) tests, else None."""
+    if not isinstance(case, exp.Case) or len(case.args.get("ifs") or []) != 1:
+        return None
+    test = case.args["ifs"][0]
+    stop, compare = test.args.get("true"), test.this
+    if not (isinstance(stop, exp.Anonymous) and stop.name.lower() == "error" and isinstance(compare, exp.EQ)
+            and isinstance(compare.expression, exp.Literal) and compare.expression.is_string
+            and compare.expression.name == "JSON"):
+        return None
+    typeof = compare.this
+    if isinstance(typeof, exp.Typeof):
+        checked = typeof.this
+    elif isinstance(typeof, exp.Anonymous) and typeof.name.lower() == "typeof" and len(typeof.expressions) == 1:
+        checked = typeof.expressions[0]
+    else:
+        return None
+    while isinstance(checked, exp.Paren):
+        checked = checked.this
+    return checked if type(checked) is exp.Column else None
+
+
+_EVERY_TABLE = "*"
+
+
+def cell_tables(statements: list[exp.Expression]) -> set[str]:
+    """The names (lower case) of the tables and views ``statements`` create, replace, alter or drop: the session's
+    types for them hold only until that statement runs. Every table (*) when one is USE or SET, which can move
+    the schema a bare name reads."""
+    names: set[str] = set()
+    for statement in statements:
+        if isinstance(statement, (exp.Use, exp.Set)):
+            return {_EVERY_TABLE}  # a bare name may read another schema's table once it has run
+        for kind in (exp.Create, exp.Alter, exp.Drop):
+            for node in statement.find_all(kind):
+                target = node.this
+                while isinstance(target, exp.Schema):
+                    target = target.this
+                if isinstance(target, exp.Table):
+                    names.add(target.name.lower())
+    return names
+
+
+def _typing_columns(con: Any) -> tuple[dict[tuple[str, str, str], dict[str, str]], tuple[str, str]]:
+    """The session's columns by (database, schema, table), lower case, with each one's DuckDB type; and the current
+    (database, schema)."""
+    columns: dict[tuple[str, str, str], dict[str, str]] = {}
+    for database, schema, table, column, kind in con.execute(
+            "SELECT database_name, schema_name, table_name, column_name, data_type FROM duckdb_columns() "
+            "WHERE NOT internal").fetchall():
+        columns.setdefault((database.lower(), schema.lower(), table.lower()), {})[column.lower()] = kind
+    database, schema = con.execute("SELECT current_database(), current_schema()").fetchall()[0]
+    return columns, (str(database).lower(), str(schema).lower())
+
+
+def _column_type(columns: dict[tuple[str, str, str], dict[str, str]], here: tuple[str, str], table: exp.Table,
+                 column: str) -> exp.DataType | None:
+    """The type of ``column`` of ``table`` as the session has it, read by the table's whole name (a bare name is
+    the current schema's, or a temp table's); None when that is more than one table, or none."""
+    name, schema, database = table.name.lower(), table.db.lower(), table.catalog.lower()
+    found = [key for key in columns if key[2] == name
+             and (key[0] == database if database else key[0] in (here[0], "temp") if not schema else True)
+             and (key[1] == schema if schema else (key[0], key[1]) in (here, ("temp", "main")))]
+    if len(found) != 1 or column.lower() not in columns[found[0]]:
+        return None
+    try:
+        return exp.DataType.build(columns[found[0]][column.lower()], dialect="duckdb")
+    except Exception:  # noqa: BLE001  # silent-ok: a type sqlglot can't read keeps the stop
+        return None
+
+
+def typed_stops(statement: exp.Expression, con: Any, changed: set[str] | frozenset[str] = frozenset()) -> exp.Expression:
+    """WR-344: a VARIANT stop on a column the session's tables give a type other than VARIANT (DuckDB JSON) is
+    taken out, as it can never stop there: CASE WHEN typeof((a.id)) = 'JSON' THEN error(...) ELSE a.id END is
+    a.id. error() is volatile, so with the stop in place DuckDB 2.0 couldn't decorrelate a NOT EXISTS (or EXISTS,
+    IN) on b.id = a.id, and ran it row by row. Only a column read straight from a table is typed; one from a CTE,
+    a subquery, a function or a lambda keeps its stop, as does any statement that can't be typed, and a column of
+    a table in ``changed`` (one the cell itself creates, replaces, alters or drops: see cell_tables)."""
+    # a lambda's own variable (x in filter(arr, x -> x = 1)) is never one of a scope's columns, so it keeps its stop
+    stops = [case for case in statement.find_all(exp.Case) if _stop_root(case) is not None]
+    if not stops or _EVERY_TABLE in changed:
+        return statement
+    for i, case in enumerate(stops):
+        cast(exp.Column, _stop_root(case)).meta[_TYPED_STOP] = i
+    typed: set[int] = set()
+    try:
+        from sqlglot.optimizer.qualify import qualify
+        from sqlglot.optimizer.scope import traverse_scope
+
+        from .spark_decimals import _schema
+        schema = _schema(con)
+        columns, here = _typing_columns(con)
+        copy = qualify(statement.copy(), schema=schema, dialect="duckdb", validate_qualify_columns=False,
+                       quote_identifiers=False, identify=False)
+        for scope in traverse_scope(copy):
+            for column in scope.columns:
+                mark = column.meta.get(_TYPED_STOP)
+                if mark is None or not column.table:
+                    continue
+                outer: Any = scope
+                while outer is not None and column.table not in outer.sources:
+                    outer = outer.parent
+                source = outer.sources[column.table] if outer is not None else None
+                if not isinstance(source, exp.Table) or source.name.lower() in changed:
+                    continue
+                kind = _column_type(columns, here, source, column.name)
+                if kind is not None and not kind.is_type(exp.DataType.Type.UNKNOWN, exp.DataType.Type.JSON, exp.DataType.Type.VARIANT,
+                                    exp.DataType.Type.NULL):
+                    typed.add(mark)
+    except Exception as exc:  # noqa: BLE001  # silent-ok: a stop that can't be typed stays, as before; logged
+        import logging
+        logging.getLogger(__name__).info("Databricks VARIANT stops not typed: %s: %s", type(exc).__name__, exc)
+    finally:
+        for case in stops:
+            root = _stop_root(case)
+            if root is not None:
+                root.meta.pop(_TYPED_STOP, None)
+    for i in sorted(typed):
+        default = stops[i].args.get("default")
+        stops[i].replace(default.copy() if default is not None else exp.null())
+    return statement
 
 
 _STRING_PATH = "kf_string_path"

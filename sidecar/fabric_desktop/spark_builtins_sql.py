@@ -45,12 +45,18 @@ def _raises(node: exp.Expression) -> bool:
         for f in node.find_all(exp.Anonymous))
 
 
+@functools.lru_cache(maxsize=512)
+def _read_template(template: str) -> exp.Expression:
+    """A template read as DuckDB SQL, once: _with_args uses a copy. upper() reads a CASE over every character
+    whose upper case is longer, so a select of many upper() calls read it again for each (WR-642)."""
+    return cast(exp.Expression, sqlglot.parse_one(template, read="duckdb"))
+
+
 def _with_args(template: str | exp.Expression, args: list[exp.Expression]) -> exp.Expression:
     """``template`` read as DuckDB SQL (or already read: a copy is used), with the arguments in place
     of fj_arg0, fj_arg1, ... (as sql._with_args). Lambda names in templates start with kf_, which a
     query can't use. A big argument read more than once is read once (_BIND_ABOVE)."""
-    tree = (template.copy() if isinstance(template, exp.Expression)
-            else cast(exp.Expression, sqlglot.parse_one(template, read="duckdb")))
+    tree = (template if isinstance(template, exp.Expression) else _read_template(template)).copy()
     places: dict[int, list[exp.Column]] = {}
     for column in list(tree.find_all(exp.Column)):
         if column.name.startswith("fj_arg") and not column.table:

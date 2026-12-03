@@ -2304,11 +2304,12 @@ def _spark_names(statement: exp.Expression) -> exp.Expression:
     """Name each selected expression without AS as Spark names it ("upper(a)", "locate(b, s, 1)"), not after
     the DuckDB SQL it becomes (spark_sql_names); one that module can't name keeps the older rule: named
     by spark_name when this module rewrites it."""
+    qualifiers = spark_sql_names.qualifiers_of(statement)  # once: per column, a wide select took quadratic time
     for select in statement.find_all(exp.Select):
         for i, column in enumerate(select.expressions):
             if isinstance(column, (exp.Alias, exp.Column, exp.Star)):
                 continue
-            named = spark_sql_names.column_name(column, statement)
+            named = spark_sql_names.column_name(column, statement, qualifiers)
             if named is not None:
                 select.expressions[i] = exp.alias_(column, _no_nul(named), quoted=True)
                 select.expressions[i].parent = select

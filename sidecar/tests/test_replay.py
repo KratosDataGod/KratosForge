@@ -671,7 +671,7 @@ def test_saving_a_sample_while_offline_fails_fast_and_saves_nothing(tmp_path, mo
     # wall clock: waits on the network
     assert time.monotonic() - start < 30, "it should fail within the short limits"
     assert out["error"].startswith("ConnectionError: Couldn't reach OneLake to read the sample.")
-    assert seen["retry_timeout"] == "60s"
+    assert seen["retry_timeout"] == "60s" and seen["connect_timeout"] == "10s"  # the save's own, before the override
     assert not (tmp_path / "home" / "Downloads").exists() or not list((tmp_path / "home" / "Downloads").iterdir())
     # The next call isn't held up behind it.
     assert "bundle" in call(s, "replay_bundle_preview", name="events", cells=cells, failed=3, lakehouse_ref=LH)

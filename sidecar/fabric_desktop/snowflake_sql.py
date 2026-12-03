@@ -905,6 +905,20 @@ def _nano_refusal(what: str) -> _Untranslatable:
                                    f"{_DOCS}/data-types-datetime"))
 
 
+def _refuse_nested_aggregates(statement: exp.Expression) -> None:
+    """An aggregate called inside another (ARRAY_AGG(ARRAY_AGG(x))) is refused by name before anything is
+    rewritten: Snowflake and DuckDB both refuse it, and each level would copy the one inside. An aggregate
+    over an aggregate's window (SUM(SUM(x)) OVER ()) runs, and one in a subquery is that query's own."""
+    for inner in statement.find_all(exp.AggFunc):
+        node = inner.parent
+        while node is not None and not isinstance(node, (exp.Select, exp.Subquery, exp.SetOperation)):
+            if isinstance(node, exp.AggFunc) and not isinstance(node.parent, exp.Window):
+                raise _Untranslatable(_refuse("SFX-000", "Not rewritten for DuckDB", (
+                    f"{_function_name(inner)} inside {_function_name(node)}: an aggregate can't be called inside "
+                    "another one. Aggregate in a subquery first, then aggregate its result.")))
+            node = node.parent
+
+
 def _whole_microseconds(nanos: exp.Expression | None) -> bool:
     """``nanos`` is written in the query as a whole number of microseconds (a multiple of 1000)."""
     if isinstance(nanos, exp.Neg):
@@ -2681,6 +2695,7 @@ def _rewrite_json_text(statement: exp.Expression) -> None:
     are cast as before."""
     _variant_comparisons(statement)  # first, so a cast of GREATEST's or MAX's VARIANT is read as one (WR-334)
     _variant_extremes(statement)
+    _variant_orderings(statement)
     for node in list(statement.find_all(exp.Cast)):
         if node.to.this in _TEXT_TYPES and _json_valued(node.this):
             node.replace(_json_text(node.this, node.to))
@@ -2694,6 +2709,12 @@ def _rewrite_json_text(statement: exp.Expression) -> None:
             part = between.args.get(key)
             if isinstance(part, (exp.JSONExtract, exp.JSONExtractScalar)):
                 part.replace(exp.Paren(this=part.copy()))
+    # ARRAY_AGG(v:a) is written with FILTER (WHERE j -> '$.a' IS NOT NULL), which DuckDB reads as j -> ('$.a' IS NOT
+    # NULL) and stops; the path is put in brackets there too
+    for agg in reversed(list(statement.find_all(exp.ArrayAgg))):
+        if isinstance(agg.this, (exp.JSONExtract, exp.JSONExtractScalar)):
+            agg.this.replace(exp.Paren(this=agg.this.copy()))
+        _write_null_filter(agg)
     for within in list(statement.find_all(exp.In)):  # v:h IN ('a', 'b') is v:h = 'a' OR v:h = 'b'
         if _json_valued(within.this):
             for item in within.expressions:
@@ -2710,7 +2731,7 @@ def _variant_kind(value: str) -> str:
 
 _MIXED = _refuse("SFN-086", "VARIANT values of different types compared", (
     "Snowflake documents no order between a VARIANT number, string, boolean, null, array or object, so <, >, "
-    "BETWEEN, GREATEST, LEAST, MIN and MAX of VARIANT values of different types (or of arrays and objects) "
+    "BETWEEN, GREATEST, LEAST, MIN, MAX and ORDER BY of VARIANT values of different types (or of arrays and objects) "
     "stop here. Cast both sides to one type to compare them (v:a::NUMBER > 5)."))
 
 
@@ -2830,6 +2851,114 @@ def _variant_extremes(statement: exp.Expression) -> None:
             agg.replace(exp.Paren(this=out))
 
 
+def _variant_orderings(statement: exp.Expression) -> None:
+    """WR-334: ORDER BY a VARIANT orders numbers as numbers and strings by their text, as Snowflake does, where
+    DuckDB ordered the JSON text (10, 100, 9). The value becomes three keys (its number, its text, its boolean) with
+    the same direction and NULLS placement. Values of different types, or arrays and objects, stop by name
+    (SFN-086): a window over the query's rows checks it, or, in WITHIN GROUP, a count over the group. ORDER BY a
+    VARIANT inside OVER (...) is refused by name, and so is one in SELECT DISTINCT, where DuckDB orders only by
+    the select list."""
+    from .sql import _with_args
+    for ordered in reversed(list(statement.find_all(exp.Ordered))):  # innermost first, as _variant_comparisons
+        order = ordered.parent
+        holder = order.parent if isinstance(order, exp.Order) else None
+        if (isinstance(holder, exp.Select) and isinstance(ordered.this, exp.Literal) and not ordered.this.is_string
+                and ordered.this.name.isdigit() and 0 < int(ordered.this.name) <= len(holder.expressions)):
+            chosen = holder.expressions[int(ordered.this.name) - 1]  # ORDER BY 1: the first select item
+            if _json_valued(chosen.unalias()) or _is_json(ordered.this):  # typed from the item it names
+                ordered.set("this", exp.column(chosen.alias) if chosen.alias else chosen.unalias().copy())
+                ordered.this.type = exp.DataType.build("JSON")
+        if isinstance(holder, exp.Select) and isinstance(ordered.this, exp.Column) and not ordered.this.table:
+            named = next((item for item in holder.expressions if isinstance(item, exp.Alias)
+                          and item.alias.lower() == ordered.this.name.lower()), None)
+            if named is not None and _json_valued(named.this):  # ORDER BY x, for SELECT v:a AS x
+                ordered.set("this", named.this.copy())
+        if isinstance(holder, (exp.Subquery, exp.Union, exp.Intersect, exp.Except)) and order is not None \
+                and _orders_a_variant_output(holder, ordered.this):
+            raise _Untranslatable(_refuse("SFX-087", "ORDER BY a VARIANT of a query in brackets or of UNION",
+                                          "only a query's own ORDER BY and WITHIN GROUP are rewritten.",
+                                          f"{_DOCS}/constructs/order-by"))
+        if order is None or not _json_valued(ordered.this):
+            continue
+        if holder is not None and not isinstance(holder, (exp.Select, exp.Window, exp.WithinGroup)):
+            holder = ordered.find_ancestor(exp.WithinGroup, exp.AggFunc, exp.Select)  # LISTAGG's own ORDER BY
+        if isinstance(order, exp.Window) or isinstance(holder, exp.Window):
+            raise _Untranslatable(_refuse("SFX-087", "ORDER BY a VARIANT in a window",
+                                          "only ORDER BY of a query or of WITHIN GROUP is rewritten.",
+                                          f"{_DOCS}/constructs/order-by"))
+        if isinstance(holder, exp.Select) and holder.args.get("distinct"):
+            raise _Untranslatable(_refuse("SFX-087", "ORDER BY a VARIANT with SELECT DISTINCT",
+                                          "DuckDB orders a DISTINCT query only by its select list.",
+                                          f"{_DOCS}/constructs/order-by"))
+        value = ordered.this
+        group = (f"(CASE WHEN {_variant_kind('fj_arg0')} IN ('i', 'n') THEN 'n' "
+                 f"ELSE {_variant_kind('fj_arg0')} END)")
+        # each key only for its own kind: a VARIANT string "10" sorts as text, not as the number 10
+        keys = [_with_args("CASE WHEN json_type(fj_arg0) IN ('BIGINT', 'UBIGINT', 'HUGEINT', 'DOUBLE') "
+                           "THEN TRY_CAST(fj_arg0 AS DOUBLE) END", [value.copy()]),
+                _with_args(f"CASE WHEN json_type(fj_arg0) = 'VARCHAR' THEN (fj_arg0 ->> {_ROOT}) END", [value.copy()]),
+                _with_args("CASE WHEN json_type(fj_arg0) = 'BOOLEAN' THEN TRY_CAST(fj_arg0 AS BOOLEAN) END",
+                           [value.copy()])]
+        position = order.expressions.index(ordered)
+        flags = {"desc": ordered.args.get("desc"), "nulls_first": ordered.args.get("nulls_first")}
+        replacement = [exp.Ordered(this=key, **flags) for key in keys]
+        order.set("expressions", order.expressions[:position] + replacement + order.expressions[position + 1:])
+        if isinstance(holder, (exp.WithinGroup, exp.AggFunc)):
+            guard = _with_args(f"count(DISTINCT {group}) > 1 OR max({group}) = 'c'", [value.copy()])
+            checked = exp.Case(ifs=[exp.If(this=guard, true=exp.maybe_parse(_stop_sql(_MIXED)))])
+            holder.replace(checked)
+            checked.set("default", holder)  # the aggregate itself, so a second VARIANT key in it is still found
+        elif isinstance(holder, exp.Select):
+            guard = _with_args(f"CASE WHEN count(DISTINCT {group}) OVER () > 1 OR max({group}) OVER () = 'c' THEN "
+                               f"{_stop_sql(_MIXED)} END", [value.copy()])
+            # NULL on every row unless the values mix types, so it doesn't change the order
+            order.set("expressions", [exp.Ordered(this=guard), *order.expressions])
+
+
+def _write_null_filter(agg: exp.ArrayAgg) -> None:
+    """ARRAY_AGG leaves out NULLs in Snowflake, so sqlglot writes FILTER (WHERE x IS NOT NULL) for DuckDB, but it
+    does so by writing the whole aggregate's SQL again, at every level of a nest of them: 5 nested ARRAY_AGG ...
+    WITHIN GROUP took minutes to write. A FILTER also repeats the value, so a value holding a subquery with the
+    next ARRAY_AGG doubled per level. The NULLs are taken out of the list afterwards instead, with the value
+    written once, and sqlglot's FILTER is turned off. Only a value that reads a column, as sqlglot does."""
+    if not agg.args.get("nulls_excluded"):
+        return
+    value = agg.this.this if isinstance(agg.this, exp.Order) else agg.this
+    if isinstance(value, exp.Distinct):
+        if len(value.expressions) != 1:
+            return  # left to sqlglot
+        value = value.expressions[0]
+    agg.set("nulls_excluded", None)
+    if not value.find(exp.Column):
+        return
+    whole: exp.Expression = agg  # with its WITHIN GROUP, FILTER and OVER
+    while isinstance(whole.parent, (exp.WithinGroup, exp.Filter, exp.Window)) and whole.parent.this is whole:
+        whole = whole.parent
+    from .sql import _with_args
+    spot = exp.null()
+    kept = _with_args("list_filter(fj_arg0, __sf_e -> __sf_e IS NOT NULL)", [spot], copy=False)
+    whole.replace(kept)
+    spot.replace(whole)  # the node itself, not a copy: a copy would leave a nested ARRAY_AGG unseen
+
+
+def _orders_a_variant_output(holder: exp.Expression, key: exp.Expression) -> bool:
+    """Whether ``key`` (a position or a name), ordering a query in brackets or a UNION, names a VARIANT output of
+    its first SELECT."""
+    first = holder.this
+    while isinstance(first, (exp.Subquery, exp.Union, exp.Intersect, exp.Except)):
+        first = first.this
+    if not isinstance(first, exp.Select):
+        return False
+    items = first.expressions
+    if isinstance(key, exp.Literal) and not key.is_string and key.name.isdigit():
+        picked = items[int(key.name) - 1] if 0 < int(key.name) <= len(items) else None
+    elif isinstance(key, exp.Column):
+        picked = next((item for item in items if item.alias_or_name.lower() == key.name.lower()), None)
+    else:
+        return _json_valued(key)
+    return picked is not None and _json_valued(picked.unalias())
+
+
 def _compare_zero(order: exp.Expression, operator: str) -> exp.Expression:
     zero = exp.Literal.number(0)
     return cast(exp.Expression, {"=": exp.EQ, "<>": exp.NEQ, "<": exp.LT, "<=": exp.LTE, ">": exp.GT, ">=": exp.GTE}[operator](
@@ -2849,7 +2978,7 @@ def _type_values(statement: exp.Expression, written: set[int] | None = None) -> 
     True when a [...] is on a value whose type isn't known (a table's column): SFD-009. A string key
     raises it only under a cast to text, since v['a'] alone is right on JSON and on a MAP. Only the
     [...] the user wrote count (``written``, their ids), not ones an earlier rewrite made."""
-    kinds = (exp.Bracket, exp.Cast, exp.ToChar, exp.Max, exp.Min)  # MIN and MAX of a VARIANT column (WR-334)
+    kinds = (exp.Bracket, exp.Cast, exp.ToChar, exp.Max, exp.Min, exp.Ordered)  # VARIANT MIN, MAX, ORDER BY
     mine = [n for n in statement.find_all(*kinds)]
     if not mine:
         return False
@@ -4046,7 +4175,7 @@ CATALOG = (
                 "SFN-025, which refused it, is retired.")),
     ("SFX-076", "Rewritten", ("CURRENT_TIME(p) and LOCALTIME(p), with p a whole number from 0 to 9, give the time "
                 "cut to p digits after the second; DuckDB keeps 6, so 6 to 9 keep them all.")),
-    ("SFX-087", "Rewritten", ("=, <>, <, >, BETWEEN, GREATEST, LEAST, MIN and MAX of VARIANT values "
+    ("SFX-087", "Rewritten", ("=, <>, <, >, BETWEEN, GREATEST, LEAST, MIN, MAX and ORDER BY of VARIANT values "
                 "compare numbers as numbers (10 > 9, 10 = 10.0), strings by their text and booleans false before "
                 "true; DuckDB compared their JSON text. Values of different types stop (SFN-086), but = and <> "
                 "call them unequal. Two arrays or objects are equal when their JSON text is, so an object's keys "
@@ -4164,7 +4293,7 @@ CATALOG = (
     ("SFN-085", "Runs only in Snowflake", ("$1 in ORDER BY, GROUP BY, HAVING or QUALIFY, where DuckDB reads a "
                 "column position as the SELECT list's, not the FROM clause's (SFX-086). Also t.$1, the position "
                 "of one named table's column, which DuckDB has no way to write.")),
-    ("SFN-086", "Runs only in Snowflake", ("<, >, BETWEEN, GREATEST, LEAST, MIN or MAX of VARIANT values "
+    ("SFN-086", "Runs only in Snowflake", ("<, >, BETWEEN, GREATEST, LEAST, MIN, MAX or ORDER BY of VARIANT values "
                 "of different types, or of arrays and objects: Snowflake documents no order between them (SFX-087), "
                 "so the query stops on the first such pair.")),
     ("SFN-099", "Runs only in Snowflake", "Any other Snowflake command sqlglot can't read as a statement."),
@@ -4208,6 +4337,7 @@ def _statement(n: int, statement: exp.Expression, tables: Tables | None = None) 
     written = {id(b) for b in brackets}
     try:
         _refuse_nanoseconds(tree)
+        _refuse_nested_aggregates(tree)
         as_text = list(tree.find_all(*_TEXT_NODES))
         _mark_result_names(tree)
         if _rewrite_zoned_writes(tree, tables or {}) and SFD_TZ not in notes:

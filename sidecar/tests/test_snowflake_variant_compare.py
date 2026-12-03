@@ -119,3 +119,146 @@ def test_a_deep_or_wide_greatest_stays_small(code, want):
     assert translation.runnable, translation.first_refusal()
     assert len(translation.duckdb_sql) < 200_000
     assert duckdb.connect().execute(translation.duckdb_sql).fetchall() == want
+
+
+V = "(SELECT parse_json(x) v, n FROM VALUES ('10', 1), ('9', 2), ('100', 3), (NULL, 4), ('9.5', 5) AS t(x, n))"
+
+
+@pytest.mark.parametrize("order, want", [
+    ("v", [2, 5, 1, 3, 4]),  # SQL NULL last, as Snowflake's default for ASC
+    ("v DESC", [4, 3, 1, 5, 2]),  # and first for DESC
+    ("v DESC NULLS LAST", [3, 1, 5, 2, 4]),
+    ("v NULLS FIRST", [4, 2, 5, 1, 3]),
+])
+def test_order_by_a_variant_orders_numbers_as_numbers(order, want):
+    assert [r[0] for r in _value(f"SELECT n FROM {V} ORDER BY {order}")] == want
+
+
+def test_order_by_a_position_or_an_alias_of_a_variant_too():
+    assert _value(f"SELECT v FROM {V} ORDER BY 1 LIMIT 3") == [("9",), ("9.5",), ("10",)]
+    assert _value(f"SELECT v AS w FROM {V} ORDER BY w DESC LIMIT 1") == [(None,)]
+
+
+def test_order_by_a_variant_string_and_boolean():
+    rows = "('\"b\"'), ('\"a\"'), ('\"B\"')"
+    assert _value(f"SELECT v FROM (SELECT parse_json(x) v FROM VALUES {rows} AS t(x)) ORDER BY v") == [
+        ('"B"',), ('"a"',), ('"b"',)]
+    assert _value("SELECT v FROM (SELECT parse_json(x) v FROM VALUES ('true'), ('false') AS t(x)) ORDER BY v") == [
+        ("false",), ("true",)]
+
+
+def test_listagg_within_group_orders_by_a_variant_as_numbers():
+    assert _value(f"SELECT listagg(n, ',') WITHIN GROUP (ORDER BY v) FROM {V}") == [("2,5,1,3,4",)]
+
+
+@pytest.mark.parametrize("code", [
+    "SELECT v FROM (SELECT parse_json(x) v FROM VALUES ('1'), ('\"a\"') AS t(x)) ORDER BY v",
+    "SELECT listagg(x, ',') WITHIN GROUP (ORDER BY v) FROM (SELECT parse_json(x) v, x FROM VALUES ('1'), ('\"a\"') AS t(x))",
+    "SELECT v FROM (SELECT parse_json(x) v FROM VALUES ('[1]'), ('[2]') AS t(x)) ORDER BY v",
+])
+def test_order_by_variants_of_different_types_stops_by_name(code):
+    with pytest.raises(duckdb.Error, match="SFN-086"):
+        _value(code)
+
+
+@pytest.mark.parametrize("code, says", [
+    (f"SELECT row_number() OVER (ORDER BY v) FROM {V}", "ORDER BY a VARIANT in a window"),
+    (f"SELECT DISTINCT v FROM {V} ORDER BY v", "ORDER BY a VARIANT with SELECT DISTINCT"),
+])
+def test_order_by_a_variant_where_it_isnt_rewritten_is_refused_by_name(code, says):
+    translation = sf.translate(code)
+    assert not translation.runnable and says in translation.first_refusal()
+
+
+def test_order_by_a_typed_column_is_unchanged():
+    assert _value(f"SELECT n FROM {V} ORDER BY n DESC LIMIT 2") == [(5,), (4,)]
+
+
+TS = "(SELECT parse_json(x) v FROM VALUES ('{\"a\":\"10\"}'), ('{\"a\":\"9\"}'), ('{\"a\":\"100\"}') AS t(x))"
+NS = "(SELECT parse_json(x) v FROM VALUES ('{\"a\":10}'), ('{\"a\":9}'), ('{\"a\":100}') AS t(x))"
+
+
+def test_order_by_variant_strings_that_look_like_numbers_sorts_them_as_text():
+    assert _value(f"SELECT v:a::string FROM {TS} ORDER BY v:a") == [("10",), ("100",), ("9",)]
+    assert _value(f"SELECT v:a::string FROM {TS} ORDER BY v:a DESC") == [("9",), ("100",), ("10",)]
+
+
+def test_order_by_an_alias_of_a_variant_sorts_by_value():
+    assert _value(f"SELECT v:a AS x FROM {NS} ORDER BY x") == [("9",), ("10",), ("100",)]
+
+
+@pytest.mark.parametrize("code", [
+    f"(SELECT v:a FROM {NS}) ORDER BY 1",
+    f"SELECT v:a FROM {NS} UNION SELECT v:a FROM {NS} ORDER BY 1",
+    f"SELECT v:a AS x FROM {NS} UNION ALL SELECT v:a FROM {NS} ORDER BY x",
+])
+def test_order_by_a_variant_of_a_bracketed_query_or_union_is_refused_by_name(code):
+    translation = sf.translate(code)
+    assert not translation.runnable and translation.statements[0].notes[0].id == "SFX-087"
+
+
+def test_array_agg_of_a_variant_path_runs_and_orders_by_value():
+    """ARRAY_AGG(v:a) is written with a FILTER that DuckDB read as v -> ('$.a' IS NOT NULL) and stopped."""
+    def listed(code: str) -> str:
+        return str(_value(code)[0][0]).replace(" ", "")
+    assert listed(f"SELECT array_agg(v:a)::string FROM {NS}") == "[10,9,100]"
+    assert listed(f"SELECT array_agg(v:a) WITHIN GROUP (ORDER BY v:a)::string FROM {NS}") == "[9,10,100]"
+
+
+def test_nested_array_agg_within_group_translates_in_linear_time():
+    """Each level wrote its sort keys twice (sql.py's ordered_sql) and sqlglot wrote the ARRAY_AGG again for its
+    NULL filter, so 5 nested levels took minutes to translate."""
+    import time
+    table = "(SELECT parse_json(x) v FROM VALUES ('{\"a\":1,\"b\":2}'), ('{\"a\":0,\"b\":5}') AS t(x))"
+    inner = "v:a"
+    for _ in range(8):
+        inner = f"(SELECT ARRAY_AGG(v:b) WITHIN GROUP (ORDER BY {inner})[0] FROM {table})"
+    start = time.process_time()
+    translation = sf.translate(f"SELECT {inner}")
+    assert time.process_time() - start < 5
+    assert translation.runnable and len(translation.duckdb_sql) < 20_000
+    assert duckdb.connect().execute(translation.duckdb_sql).fetchall() == [("2",)]
+
+
+def test_an_aggregate_inside_an_aggregate_is_refused_by_name_at_once():
+    """ARRAY_AGG(ARRAY_AGG(...)) nested 12 deep: Snowflake refuses an aggregate inside another, and rewriting
+    each level copied the one inside, so it took a minute and wrote megabytes before it was refused."""
+    import time
+    inner = "x"
+    for _ in range(12):
+        inner = f"ARRAY_AGG({inner}) WITHIN GROUP (ORDER BY x)"
+    start = time.process_time()
+    translation = sf.translate(f"SELECT {inner} FROM (SELECT parse_json('1') x)")
+    assert time.process_time() - start < 2
+    assert not translation.runnable
+    note = translation.statements[0].notes[0]
+    assert note.id == "SFX-000" and "ARRAY_AGG inside ARRAY_AGG" in note.reason
+
+
+@pytest.mark.parametrize("code", [
+    "SELECT SUM(SUM(n)) OVER () FROM (SELECT 1 n) GROUP BY n",
+    "SELECT ARRAY_AGG(m) FROM (SELECT MAX(n) m FROM (SELECT 1 n))",
+    "SELECT MAX(n) FROM (SELECT 1 n) HAVING COUNT(*) > (SELECT COUNT(*) FROM (SELECT 1 n))",
+])
+def test_an_aggregate_over_a_window_or_in_a_subquery_still_runs(code):
+    assert sf.translate(code).runnable
+
+
+def test_array_agg_of_a_subquery_nest_is_written_once_per_level():
+    """ARRAY_AGG's NULL filter wrote its value twice, so a value holding a subquery with the next ARRAY_AGG
+    doubled per level: 14 levels wrote over a megabyte. NULLs are now taken out of the list afterwards."""
+    import time
+    table = "(SELECT parse_json(x) v FROM VALUES ('1'), ('2') AS t(x))"
+    inner = "v"
+    for _ in range(14):
+        inner = f"(SELECT ARRAY_AGG({inner}) WITHIN GROUP (ORDER BY v) FROM {table})"
+    start = time.process_time()
+    translation = sf.translate(f"SELECT {inner}")
+    assert time.process_time() - start < 5
+    assert translation.runnable and len(translation.duckdb_sql) < 40_000
+
+
+def test_array_agg_leaves_out_nulls_and_gives_an_empty_array_for_only_nulls():
+    assert _value("SELECT ARRAY_AGG(x) WITHIN GROUP (ORDER BY x DESC) FROM VALUES (1), (NULL), (3) AS t(x)") \
+        == _value("SELECT ARRAY_CONSTRUCT(3, 1)")
+    assert _value("SELECT ARRAY_AGG(x) FROM VALUES (NULL), (NULL) AS t(x)") == _value("SELECT ARRAY_CONSTRUCT()")

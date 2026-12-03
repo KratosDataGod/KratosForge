@@ -214,7 +214,7 @@ class AcademyExamMixin:
             row = progress.from_assessment(session, cert, _title(session, cert))
             self._progress_record(row)  # type: ignore[attr-defined]
             out["recorded"] = row is not None
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:  # noqa: BLE001 - recording in Profile must never change the exam's result; logged
             _log.warning("Could not record the finished exam in Profile: %s", describe(exc))
         return out
 

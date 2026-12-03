@@ -1290,11 +1290,11 @@ _BIGINT_MIN, _BIGINT_MAX = -2**63, 2**63 - 1
 _ROUND_MODE = _refuse(
     "SFN-081", "ROUND with this rounding mode", "Snowflake's ROUND takes 'HALF_AWAY_FROM_ZERO' or 'HALF_TO_EVEN', "
     "and only for a NUMBER. A mode written any other way, or given by a column, and 'HALF_TO_EVEN' with a scale "
-    "that isn't a whole number written in the query, aren't rewritten; a FLOAT with a rounding mode stops, as "
+    "that isn't a whole number written in the query, aren't rewritten. A FLOAT with a rounding mode stops, as "
     "Snowflake doesn't take one.", f"{_DOCS}/functions/round")
 _FLAT_SLOPE = _refuse(
     "SFN-082", "REGR_SLOPE when x doesn't vary", "Snowflake's page gives REGR_SLOPE as COVAR_POP(x, y) / "
-    "VAR_POP(x) and doesn't say what it gives when VAR_POP(x) is 0 (one pair, or every x the same); DuckDB "
+    "VAR_POP(x) and doesn't say what it gives when VAR_POP(x) is 0 (one pair, or every x the same). DuckDB "
     "gives NaN, so the query stops there. IFF(REGR_SXX(y, x) = 0, NULL, REGR_SLOPE(y, x)) gives NULL for it, "
     "as REGR_R2 and REGR_INTERCEPT do.", f"{_DOCS}/functions/regr_slope")
 _OUT_OF_DOMAIN = _refuse(
@@ -1362,7 +1362,7 @@ _MONTHS_BETWEEN = (
 
 def _round_mode(node: exp.Round) -> None:
     """SFX-082: ROUND(x, scale, 'HALF_TO_EVEN') of a NUMBER rounds a value exactly half way to the even
-    neighbour, in decimal arithmetic: DuckDB 1.x's ROUND_EVEN went through DOUBLE, so ROUND(1.005, 2,
+    neighbor, in decimal arithmetic: DuckDB 1.x's ROUND_EVEN went through DOUBLE, so ROUND(1.005, 2,
     'HALF_TO_EVEN') was 1.01. A FLOAT with a rounding mode stops, as Snowflake doesn't take one (SFN-081)."""
     from .sql import _bround
     mode = node.args.get("truncate")
@@ -4355,15 +4355,15 @@ CATALOG = (
                 "SFN-025, which refused it, is retired.")),
     ("SFX-076", "Rewritten", ("CURRENT_TIME(p) and LOCALTIME(p), with p a whole number from 0 to 9, give the time "
                 "cut to p digits after the second; DuckDB keeps 6, so 6 to 9 keep them all.")),
-    ("SFX-080", "Rewritten", ("INT, INTEGER, BIGINT, SMALLINT, TINYINT and BYTEINT are Snowflake's NUMBER(38, 0): a "
+    ("SFX-080", "Rewritten", ("INT, INTEGER, BIGINT, SMALLINT, TINYINT and BYTEINT are Snowflake's NUMBER(38, 0). A "
                 "cast to one rounds as a cast to NUMBER does, half away from zero (2.5::FLOAT::INT and "
                 "PARSE_JSON('2.5')::INT are 3, where DuckDB rounded a DOUBLE half to even), and a column or cast of one "
                 "is a 64-bit BIGINT, so 3000000000::INT and an INT column hold 3000000000. Past 64 bits it stops "
                 "(SFN-036).")),
     ("SFX-081", "Rewritten", ("MONTHS_BETWEEN counts the time of day in the fraction of a month, as Snowflake does "
-                "(a month is 31 days): it was worked out from the dates alone.")),
+                "(a month is 31 days). Before, it was worked out from the dates alone.")),
     ("SFX-082", "Rewritten", ("ROUND(x, scale, 'HALF_TO_EVEN') of a NUMBER rounds a value exactly half way to the even "
-                "neighbour in decimal arithmetic, on both DuckDB versions (DuckDB 1.x went through DOUBLE). A FLOAT "
+                "neighbor in decimal arithmetic, on both DuckDB versions (DuckDB 1.x went through DOUBLE). A FLOAT "
                 "with a rounding mode stops, as Snowflake doesn't take one (SFN-081).")),
     ("SFX-083", "Rewritten", ("ARRAY_CAT with a NULL argument is NULL, also when the first is written with "
                 "ARRAY_CONSTRUCT. ARRAY_AGG of no rows, or of only NULLs, is an empty array. LISTAGG with no delimiter "
@@ -4489,12 +4489,12 @@ CATALOG = (
                 "'HALF_TO_EVEN' as written there, or given by a column; 'HALF_TO_EVEN' with a scale that isn't a "
                 "whole number written in the query; and a FLOAT with a rounding mode, which Snowflake doesn't take "
                 "(the query stops at that row).")),
-    ("SFN-082", "Runs only in Snowflake", ("REGR_SLOPE where VAR_POP(x) is 0 (the query stops at that row): "
+    ("SFN-082", "Runs only in Snowflake", ("REGR_SLOPE where VAR_POP(x) is 0 (the query stops at that row). "
                 "Snowflake's page doesn't say what it gives, and DuckDB gives NaN.")),
     ("SFN-083", "Runs only in Snowflake", ("LN or LOG of 0 or a negative number, LOG to base 1, and SQRT of a "
-                "negative number (the query stops at that row): Snowflake's pages don't say what they give, and "
+                "negative number (the query stops at that row). Snowflake's pages don't say what they give, and "
                 "the two DuckDB versions give an error or -inf and NaN.")),
-    ("SFN-084", "Runs only in Snowflake", ("MOD or % by zero (the query stops at that row): Snowflake's page "
+    ("SFN-084", "Runs only in Snowflake", ("MOD or % by zero (the query stops at that row). Snowflake's page "
                 "doesn't say what it gives, and the two DuckDB versions give NULL or an error.")),
     ("SFN-085", "Runs only in Snowflake", ("$1 in ORDER BY, GROUP BY, HAVING or QUALIFY, where DuckDB reads a "
                 "column position as the SELECT list's, not the FROM clause's (SFX-086). Also t.$1, the position "

@@ -8,7 +8,7 @@ const { test, before, after } = require("node:test");
 const assert = require("node:assert");
 const fs = require("node:fs");
 const path = require("node:path");
-const { playwright, openApp, axeSource, axeFindings } = require("./harness.cjs");
+const { playwright, openApp, axeSource, axeFindings, animationsDone } = require("./harness.cjs");
 
 const SHOTS = process.env.SCREENSHOT_DIR;
 const skip = !playwright && "Playwright is not installed";
@@ -150,7 +150,7 @@ async function bothEdited(theirs = "df = df.dropna().drop_duplicates()") {
   return dialog;
 }
 
-test("VS Code saving the notebook again while the person picks shows it again, and no pick applies to what wasn't shown", { skip }, async () => {
+test("VS Code saving the notebook again while the person picks shows it again, and no pick applies to what wasn't shown", { skip: noAxe }, async () => {
   await startClean();
   let dialog = await bothEdited();
   saveOutside((cells) => { cells[2].source = ["# Clean\ndf = df.dropna(how=\"all\")"]; });  // saved again in VS Code
@@ -238,12 +238,12 @@ test("while the whole-notebook question is already open, a later save doesn't st
   }
 });
 
-test("at 960 px wide the two sides stay side by side, with nothing scrolling sideways", { skip }, async () => {
+test("at 960 px wide the two sides stay side by side, with nothing scrolling sideways", { skip: noAxe }, async () => {
   await startClean();
   await page().setViewportSize({ width: 960, height: 900 });
   try {
     const dialog = await bothEdited();
-    await page().waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"));  // the dialog has settled
+    await animationsDone(page());  // measured once the dialog has finished coming in
     const [here, there] = await dialog.locator(".sync-conf").first().locator(".sync-side").all();
     const a = await here.boundingBox();
     const b = await there.boundingBox();
@@ -260,12 +260,12 @@ test("at 960 px wide the two sides stay side by side, with nothing scrolling sid
   }
 });
 
-test("in a narrow window the two sides stack, with mine on top, and nothing scrolls sideways", { skip }, async () => {
+test("in a narrow window the two sides stack, with mine on top, and nothing scrolls sideways", { skip: noAxe }, async () => {
   await startClean();
   await page().setViewportSize({ width: 600, height: 900 });
   try {
     const dialog = await bothEdited();
-    await page().waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"));  // the dialog has settled
+    await animationsDone(page());  // measured once the dialog has finished coming in
     const [here, there] = await dialog.locator(".sync-conf").first().locator(".sync-side").all();
     const a = await here.boundingBox();
     const b = await there.boundingBox();

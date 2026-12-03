@@ -34,14 +34,14 @@ def test_a_test_gets_tmp_path_and_keeps_its_own_defaults(tmp_path):
     assert [t["status"] for t in result["tests"]] == ["passed", "passed"]
 
 
-def test_only_references_to_a_file_that_isnt_there_are_missing(tmp_path):
+def test_references_to_a_test_or_a_file_that_isnt_there_are_missing(tmp_path):
     refs = [("check", "a", {"test": "tests/test_a.py::test_one"}),
-            ("check", "b", {"test": "tests/test_a.py::test_gone"}),  # its file runs, so it isn't missing
+            ("check", "b", {"test": "tests/test_a.py::test_gone"}),  # its file runs, but it has no test_gone
             ("check", "c", {"test": "tests/test_a.py"}),
             ("check", "d", {"test": "tests/test_x.py::test_t"})]
     p = _project(tmp_path, refs)
     (tmp_path / "tests" / "test_a.py").write_text("def test_one():\n    pass\n", encoding="utf-8")
-    assert testing.run(p)["missing"] == ["tests/test_x.py::test_t"]
+    assert testing.run(p)["missing"] == ["tests/test_a.py::test_gone", "tests/test_x.py::test_t"]
 
 
 def test_old_project_test_modules_are_forgotten_before_a_file_is_loaded(tmp_path):

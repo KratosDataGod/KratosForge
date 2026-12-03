@@ -44,9 +44,11 @@ NOT_CALLED: dict[str, str] = {
     "raw.githubusercontent.com": _LINK,  # ossie_validate/ossie_profiles: where each vendored Ossie schema came from
     "spark.apache.org": _LINK,
     "www.apache.org": _LINK,  # licence text in vendored code
+    "noiseprotocol.org": _LINK,  # companion/noise.py: the specification its docstring cites
     "evil.example": _EXAMPLE,  # a docstring on how a lookalike host is refused
     "files.contoso.com": _EXAMPLE,  # engine_download_url
     "contoso.com": _EXAMPLE,  # orchestration/coverage.py: the reference's encodeUriComponent examples
+    "www.snowflake.com": _EXAMPLE,  # snowflake_sql_parity: PARSE_URL's documented example URLs, parsed as text
 }
 
 

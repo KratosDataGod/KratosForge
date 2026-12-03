@@ -25,6 +25,7 @@ import sys
 import threading
 import time
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import duckdb
@@ -523,3 +524,62 @@ def test_20000_project_runs_page_consistently(meta):
     assert {r["run_id"] for r in first["items"]}.isdisjoint(r["run_id"] for r in tail["items"])
     run = ok(call(reg, meta, "fabric_desktop_get_project_run", run_id=first["items"][0]["run_id"]))
     assert run["steps"]
+
+
+def test_only_the_last_two_notebooks_and_graphs_read_are_kept(tmp_path):
+    """A tool paging many notebooks keeps two of each (megabytes each), the latest read, not all of them."""
+    from fabric_desktop.integrations import services as services_mod
+
+    reads = []
+
+    class Notebooks:
+        def path(self, name):
+            return tmp_path / f"{name}.json"
+
+        def load(self, name):
+            reads.append(name)
+            return {"name": name}
+
+    svc = SimpleNamespace(notebooks=Notebooks())
+    for name in ("a", "b", "c"):
+        (tmp_path / f"{name}.json").write_text("{}")
+    for kind in ("notebook", "dependencies"):
+        reads.clear()
+        for name in ("a", "b", "c", "c", "b"):
+            services_mod._from_file(svc, name, kind, svc.notebooks.load)
+        assert reads == ["a", "b", "c"], (kind, reads)  # c and b were kept
+        kept = svc._integration_from_file[kind]
+        assert sorted(kept) == [str(tmp_path / "b.json"), str(tmp_path / "c.json")], (kind, sorted(kept))
+
+
+def test_calls_on_several_threads_share_what_is_kept_without_an_error(tmp_path):
+    """The HTTP transports run calls on several threads: trimming what is kept never fails one."""
+    from fabric_desktop.integrations import services as services_mod
+
+    class Notebooks:
+        def path(self, name):
+            return tmp_path / f"{name}.json"
+
+        def load(self, name):
+            return {"name": name}
+
+    svc = SimpleNamespace(notebooks=Notebooks())
+    names = [f"n{i}" for i in range(40)]
+    for name in names:
+        (tmp_path / f"{name}.json").write_text("{}")
+    errors, go = [], threading.Barrier(8)
+
+    def page(offset):
+        go.wait()
+        try:
+            for _ in range(50):
+                for name in names[offset::8]:
+                    assert services_mod._from_file(svc, name, "notebook", svc.notebooks.load) == {"name": name}
+        except Exception as exc:  # noqa: BLE001 - collected for the assert below
+            errors.append(repr(exc))
+
+    threads = [threading.Thread(target=page, args=(n,)) for n in range(8)]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    assert not errors, errors[:3]
+    assert len(svc._integration_from_file["notebook"]) <= services_mod._KEPT["notebook"]

@@ -19,6 +19,7 @@ import hashlib
 import json
 import logging
 import platform
+import threading
 from typing import Any
 
 from .. import __version__, notebook_cells
@@ -73,6 +74,7 @@ def _notebooks(svc: Any, ctx: CallContext) -> list[dict[str, Any]]:
 # What is kept of each kind, read from a saved notebook (_from_file): the workspaces of every notebook
 # (a few ids each), and the last few notebooks and dependency graphs read, which can be megabytes.
 _KEPT = {"workspaces": None, "notebook": 2, "dependencies": 2}
+_KEPT_LOCK = threading.Lock()  # calls on the HTTP transports run on several threads at once
 
 
 def _from_file(svc: Any, name: str, kind: str, make: Any) -> Any:
@@ -87,15 +89,17 @@ def _from_file(svc: Any, name: str, kind: str, make: Any) -> Any:
         return make(name)
     # The file's id too: the app saves a notebook to a new file swapped in (a new id, whatever the clock).
     key = (stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size, stat.st_ino)
-    kept = svc.__dict__.setdefault("_integration_from_file", {}).setdefault(kind, {})
-    got = kept.get(str(path))
+    with _KEPT_LOCK:
+        kept = svc.__dict__.setdefault("_integration_from_file", {}).setdefault(kind, {})
+        got = kept.get(str(path))
     if got is not None and got[0] == key:
         return got[1]
-    value = make(name)
-    kept.pop(str(path), None)
-    kept[str(path)] = (key, value)
-    while _KEPT[kind] is not None and len(kept) > _KEPT[kind]:
-        kept.pop(next(iter(kept)))  # the oldest read
+    value = make(name)  # outside the lock: reading one notebook never holds up another call
+    with _KEPT_LOCK:
+        kept.pop(str(path), None)
+        kept[str(path)] = (key, value)
+        while _KEPT[kind] is not None and len(kept) > _KEPT[kind]:
+            kept.pop(next(iter(kept)))  # the oldest read
     return value
 
 

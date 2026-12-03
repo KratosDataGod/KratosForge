@@ -900,6 +900,7 @@ def _refuse_variant_equality(statement: exp.Expression) -> None:
 
 
 _VARIANT_SET = "__kf_vset_"
+_VARIANT_CHECK = "__kf_vset_check"
 # WR-342: Databricks' functions that compare an array's elements, or group them as a set: each refuses a VARIANT
 # there, as = and GROUP BY do. (name, the arguments holding arrays, the argument holding one element)
 _SET_FUNCTIONS: dict[type[exp.Expression], tuple[str, tuple[str, ...], str | None]] = {
@@ -915,47 +916,110 @@ _SET_ANONYMOUS = {"array_union", "arrays_overlap"}
 _SET_GROUPS = {"collect_set", "array_distinct", "array_union", "array_except", "array_intersect", "arrays_overlap"}
 
 
+def _checked_set(part: exp.Expression) -> bool:
+    """Whether ``part`` is the array a set function gives (array_distinct, array_union, ...): its elements come from
+    arrays that are checked themselves, so it is left as written, and a set function nested in another isn't
+    checked again at each level."""
+    while isinstance(part, exp.Paren):
+        part = part.this
+    if isinstance(part, exp.Anonymous):
+        return part.name.lower() == "array_union"
+    return isinstance(part, (exp.ArrayDistinct, exp.ArrayExcept, exp.ArrayIntersect, exp.ArrayRemove))
+
+
+def _set_parts(node: exp.Expression) -> tuple[str, list[exp.Expression], exp.Expression | None] | None:
+    """(name, the arguments holding arrays, the argument holding one element) of set function ``node``, else None."""
+    if isinstance(node, exp.Anonymous):
+        if node.name.lower() not in _SET_ANONYMOUS:
+            return None
+        return node.name.lower(), list(node.expressions), None
+    if type(node) not in _SET_FUNCTIONS:
+        return None
+    name, keys, key = _SET_FUNCTIONS[type(node)]
+    arrays: list[exp.Expression] = []
+    for k in keys:
+        held = node.args.get(k)
+        arrays.extend(held if isinstance(held, list) else [held] if held is not None else [])
+    return name, arrays, node.args.get(key) if key else None
+
+
 def mark_variant_sets(statement: exp.Expression) -> exp.Expression:
     """Before Spark's own rewrites, which write these functions over again (some through their SQL text, so a
-    mark in the tree wouldn't last): each argument holding a set's elements is put in __kf_vset_<kind>_<name>(...),
-    which ``_refuse_variant_sets`` turns into its stop once the rewrites are done."""
-    for node in list(statement.find_all(*_SET_FUNCTIONS, exp.Anonymous)):
-        if isinstance(node, exp.Anonymous):
-            if node.name.lower() not in _SET_ANONYMOUS:
-                continue
-            name, arrays, element = node.name.lower(), list(node.expressions), None
-        else:
-            name, keys, key = _SET_FUNCTIONS[type(node)]
-            arrays = []
-            for k in keys:
-                held = node.args.get(k)
-                arrays.extend(held if isinstance(held, list) else [held] if held is not None else [])
-            element = node.args.get(key) if key else None
-        for kind, parts in (("array", arrays), ("element", [element] if element is not None else [])):
-            for part in parts:
-                wrapper = exp.Anonymous(this=f"{_VARIANT_SET}{kind}_{name}", expressions=[])
-                part.replace(wrapper)
-                wrapper.set("expressions", [part])
+    mark in the tree wouldn't last): each set function, with those nested in its arrays (array_distinct(
+    array_union(a, b))), is put in __kf_vset_check(call, __kf_vset_<kind>_<name>(argument), ...), one for each
+    argument there that can hold VARIANTs, and ``_refuse_variant_sets`` turns that into its stops once the
+    rewrites are done. The stops sit outside the call, so Spark's rewrites, which write a call's arguments
+    several times over (and a nested call's at each level), don't write them over too."""
+    nodes = [n for n in statement.find_all(*_SET_FUNCTIONS, exp.Anonymous) if _set_parts(n) is not None]
+    inner: set[int] = set()
+    for node in nodes:
+        for part in cast(tuple, _set_parts(node))[1]:
+            while isinstance(part, exp.Paren):
+                part = part.this
+            if _checked_set(part):
+                inner.add(id(part))  # an array a set function gives, read by another: checked with the outer one
+    for node in nodes:
+        if id(node) in inner:
+            continue
+        if isinstance(node, exp.ArrayUniqueAgg):
+            # collect_set(v): an aggregate stays where it is (its list is sorted, ...); its value gets the stop
+            value = node.this
+            wrapper = exp.Anonymous(this=f"{_VARIANT_SET}element_collect_set", expressions=[])
+            value.replace(wrapper)
+            wrapper.set("expressions", [value])
+            continue
+        checks: list[exp.Expression] = []
+        pending = [node]
+        while pending:
+            call = pending.pop(0)
+            name, arrays, element = cast(tuple, _set_parts(call))
+            for part in arrays:
+                bare = part
+                while isinstance(bare, exp.Paren):
+                    bare = bare.this
+                if id(bare) in inner:
+                    pending.append(bare)
+                else:
+                    checks.append(exp.Anonymous(this=f"{_VARIANT_SET}array_{name}", expressions=[part.copy()]))
+            if element is not None and _maybe_variant(element):
+                checks.append(exp.Anonymous(this=f"{_VARIANT_SET}element_{name}", expressions=[element.copy()]))
+        if not checks:
+            continue
+        wrapper = exp.Anonymous(this=_VARIANT_CHECK, expressions=[])
+        node.replace(wrapper)
+        wrapper.set("expressions", [node, *checks])
     return statement
 
 
 def _refuse_variant_sets(statement: exp.Expression) -> None:
-    """Each __kf_vset_ call ``mark_variant_sets`` wrote, as its argument with a stop by name when that holds
-    VARIANTs: an array of them (typeof JSON[]) or one (JSON), where DuckDB compared their JSON text."""
-    for call in reversed(list(statement.find_all(exp.Anonymous))):
-        label = call.name.lower()
-        if not label.startswith(_VARIANT_SET) or len(call.expressions) != 1:
+    """Each __kf_vset_check call ``mark_variant_sets`` wrote, as its set function with a stop by name for each
+    argument that holds VARIANTs: an array of them (typeof JSON[]) or one (JSON), where DuckDB compared their
+    JSON text. typeof is known when the query is planned, so a typed argument costs nothing when it runs."""
+    for check in reversed(list(statement.find_all(exp.Anonymous))):
+        if check.name.lower() == f"{_VARIANT_SET}element_collect_set" and len(check.expressions) == 1:
+            value = check.expressions[0]
+            check.replace(_no_variant(value, "collect_set", _VARIANT_GROUP) if _maybe_variant(value) else value)
             continue
-        kind, _, name = label[len(_VARIANT_SET):].partition("_")
-        part = call.expressions[0]
-        template = _VARIANT_GROUP if name in _SET_GROUPS else _VARIANT_COMPARE
-        if kind == "element":
-            call.replace(_no_variant(part, name, template) if _maybe_variant(part) else part)
+        if check.name.lower() != _VARIANT_CHECK or len(check.expressions) < 2:
             continue
-        test = exp.EQ(this=exp.Anonymous(this="typeof", expressions=[exp.Paren(this=part.copy())]),
-                      expression=exp.Literal.string("JSON[]"))
-        stop = exp.Anonymous(this="error", expressions=[exp.Literal.string(template.format(what=name))])
-        call.replace(exp.Case(ifs=[exp.If(this=test, true=stop)], default=part))
+        call, *parts = check.expressions
+        ifs = []
+        for part in parts:
+            label = part.name.lower() if isinstance(part, exp.Anonymous) else ""
+            if not label.startswith(_VARIANT_SET) or len(part.expressions) != 1:
+                continue
+            kind, _, name = label[len(_VARIANT_SET):].partition("_")
+            value = part.expressions[0]
+            template = _VARIANT_GROUP if name in _SET_GROUPS else _VARIANT_COMPARE
+            if kind == "element":
+                test = _is_variant_test(value)
+            else:
+                test = exp.EQ(this=exp.Anonymous(this="typeof", expressions=[exp.Paren(this=value)]),
+                              expression=exp.Literal.string("JSON[]"))
+            stop = exp.Anonymous(this="error", expressions=[exp.Literal.string(template.format(what=name))])
+            ifs.append(exp.If(this=test, true=stop))
+        once = {i.sql(): i for i in ifs}  # array_union(array_union(a, a), a): a is checked once
+        check.replace(exp.Case(ifs=list(once.values()), default=call) if ifs else call)
 
 
 def _guard_outputs(select: exp.Select, what: str) -> None:

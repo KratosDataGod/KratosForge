@@ -11,6 +11,8 @@ import duckdb
 import pytest
 
 from fabric_desktop import databricks_coverage
+from fabric_desktop.engines import local_sql
+from fabric_desktop.engines.contract import CellRequest, SessionConfig
 
 V = "(SELECT parse_json(x) v, n FROM VALUES ('10', 1), ('10.0', 2), ('9', 3) AS t(x, n))"
 
@@ -109,3 +111,34 @@ def test_a_set_of_variants_stops_by_name(code, what, does):
 ])
 def test_a_set_of_typed_values_runs_as_before(code, want):
     assert rows(code) == want
+
+
+@pytest.mark.parametrize("shape", ["array_distinct({})", "array_union({}, a)", "array_except({}, b)",
+                                   "array_intersect({}, a)", "array_remove({}, 2)"])
+def test_nested_set_functions_grow_no_faster_than_without_their_stops(shape, monkeypatch):
+    """WR-342 review: the stops sit outside the call, once for each argument, so a set function nested in another grows at the
+    rate Spark's own rewrites give it, not faster. Written out in full (typeof(part) ... ELSE part), the query
+    doubled again at each level: array_distinct 5 deep was 18 MB."""
+    from fabric_desktop import databricks_builtins_sql
+    session = local_sql.DuckDBSession(SessionConfig("nb"))
+    try:
+        session.execute(CellRequest("CREATE TABLE t AS SELECT array(1, 2, 2) AS a, array(3) AS b", "sql",
+                                    "databricks"))
+
+        def query(depth):
+            inner = "a"
+            for _ in range(depth):
+                inner = shape.format(inner)
+            return f"SELECT {inner} FROM t"
+
+        def sizes():
+            return [len(session._sql(query(depth), "databricks")) for depth in (2, 5)]
+
+        stopped = sizes()
+        assert session._con.sql(session._sql(query(5), "databricks")).fetchall()
+        monkeypatch.setattr(databricks_builtins_sql, "mark_variant_sets", lambda statement: statement)
+        bare = sizes()
+        assert stopped[1] / bare[1] <= 1.2 * stopped[0] / bare[0] + 0.5
+        assert stopped[1] < 1.1 * bare[1] + 5000
+    finally:
+        session.close()

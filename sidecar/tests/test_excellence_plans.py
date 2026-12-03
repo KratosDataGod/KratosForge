@@ -238,7 +238,10 @@ def test_fea_402_templates_are_carried_as_given():
     t = [{"kind": "sql", "text": "VACUUM t RETAIN 168 HOURS\n"}]
     p = plans.plan_for({**f, "templates": t}, r)
     assert p["proposed_change"]["templates"] == t
-    assert "templates" not in plans.plan_for(f, r)["proposed_change"]
+    # a scored finding now carries its own FEA-402 templates, and the plan carries them as they are
+    assert f["templates"] and plans.plan_for(f, r)["proposed_change"]["templates"] == f["templates"]
+    bare = {k: v for k, v in f.items() if k != "templates"}
+    assert "templates" not in plans.plan_for(bare, r)["proposed_change"]
 
 
 def test_benefit_is_the_findings_own_and_no_saving_is_made_up():

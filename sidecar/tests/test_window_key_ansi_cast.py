@@ -51,6 +51,8 @@ def test_a_cast_window_key_binds(code, want):
      "QUALIFY x = '1' AND rank() OVER (PARTITION BY p ORDER BY CAST(x AS INT)) = 1"),
     f"SELECT first_value(x) IGNORE NULLS OVER (ORDER BY CAST(x AS INT)) {BAD}",
     f"SELECT count(x) FILTER (WHERE x = '1') OVER (PARTITION BY CAST(x AS INT)) {BAD}",
+    # only the second of two keys is malformed
+    "SELECT rank() OVER (ORDER BY CAST(y AS INT), CAST(x AS INT)) FROM VALUES ('1', '1'), ('a', '2') AS t(x, y)",
     # inside a subquery and a CTE
     f"SELECT x FROM (SELECT x, rank() OVER (ORDER BY CAST(x AS INT)) r {BAD}) WHERE x = '1'",
     f"WITH c AS (SELECT x, rank() OVER (ORDER BY CAST(x AS INT)) r {BAD}) SELECT x FROM c WHERE x = '1' LIMIT 1",
@@ -76,7 +78,7 @@ def test_only_the_key_s_error_turns_to_null(monkeypatch):
     assert written.count("ERROR('a')") == 1 and written.count("ERROR('b')") == 1  # once, in the count
     assert "COUNT(HASH(CASE WHEN x THEN ERROR('b') END)) OVER (PARTITION BY p) < 0" in written
     assert "ORDER BY CASE WHEN x THEN NULL END" in written
-    assert "ERROR('b')" in statement.sql("duckdb")  # the caller's statement is not changed
+    assert "COUNT(" not in statement.sql("duckdb")  # the caller's statement is not changed
 
 
 def test_a_named_window_is_left_as_it_is():

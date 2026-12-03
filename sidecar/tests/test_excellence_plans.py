@@ -53,7 +53,7 @@ def test_every_registered_control_gets_a_plan(c):
     assert p["permissions"]["held"].startswith("Not checked")
     v = p["validation"]
     assert v["required_outcome"] == "pass" and v["control"] == c.rule
-    assert "passes" in v["steps"][-1] and "not evaluated" in v["steps"][-1] and "Only a pass" in v["steps"][-1]
+    assert "passes" in v["steps"][-1] and "Not evaluated" in v["steps"][-1] and "Only a pass" in v["steps"][-1]
     assert p["rollback"]["steps"] and p["risk"]["notes"][0] == plans.DISCLAIMER
     text = json.dumps(p).replace(plans.DISCLAIMER, "").lower()
     assert "safe" not in text and "is safe" not in text and "safe to" not in text
@@ -130,7 +130,7 @@ def test_a_real_assessment_gives_plans_for_its_scored_findings_only():
 def test_missing_graph_is_not_known_never_empty():
     p = plans.plan_for(*fail_result(REG.get("FEA-PERF-001")))
     b = p["blast_radius"]
-    assert b["known"] is False and b["count"] is None and b["listed"] == [] and "no dependency graph" in b["reason"]
+    assert b["known"] is False and b["count"] is None and b["listed"] == [] and "No dependency graph" in b["reason"]
     assert p["dependencies"]["known"] is False
     assert any("isn't known" in n for n in p["risk"]["notes"])
     for bad in ("not a graph", {"nodes": [{"id": "other"}], "edges": []}):
@@ -244,6 +244,44 @@ def test_fea_402_templates_are_carried_as_given():
     assert "templates" not in plans.plan_for(bare, r)["proposed_change"]
 
 
+def test_template_text_under_a_credential_name_is_removed_but_placeholders_stay():
+    f, r = fail_result(REG.get("FEA-DE-003"))
+    t = [{"kind": "sql", "text": "x", "params": {"password": "hunter2", "token": "<table>"}}]  # pragma: allowlist secret
+    got = plans.plan_for({**f, "templates": t}, r)["proposed_change"]["templates"]
+    assert got[0]["params"] == {"password": "[removed]", "token": "<table>"}
+    assert "hunter2" not in json.dumps(got)
+
+
+def test_deeply_nested_templates_are_dropped_without_raising():
+    f, r = fail_result(REG.get("FEA-DE-003"))
+    deep: object = "leaf"
+    for _ in range(5000):
+        deep = {"k": [deep]}
+    p = plans.plan_for({**f, "templates": [deep]}, r)
+    assert "templates" not in p["proposed_change"]
+    json.dumps(p)
+    ok: object = "leaf"
+    for _ in range(10):
+        ok = {"k": [ok]}
+    assert plans.plan_for({**f, "templates": [ok]}, r)["proposed_change"]["templates"] == [ok]
+
+
+def test_a_template_that_contains_itself_is_dropped():
+    f, r = fail_result(REG.get("FEA-DE-003"))
+    loop: dict = {"kind": "sql"}
+    loop["self"] = loop
+    assert "templates" not in plans.plan_for({**f, "templates": [loop]}, r)["proposed_change"]
+
+
+def test_a_duplicate_node_id_gives_the_same_plan_in_any_order():
+    g = chain(4)
+    dup = {**g["nodes"][1], "name": "other"}
+    f, r = fail_result(REG.get("FEA-PERF-001"))
+    a = plans.plan_for(f, r, graph={**g, "nodes": g["nodes"] + [dup]})
+    b = plans.plan_for(f, r, graph={**g, "nodes": [dup] + list(reversed(g["nodes"]))})
+    assert ev.canonical(a) == ev.canonical(b)
+
+
 def test_benefit_is_the_findings_own_and_no_saving_is_made_up():
     f, r = fail_result(REG.get("FEA-CAP-004"))
     p = plans.plan_for(f, r)
@@ -279,7 +317,7 @@ def test_plans_import_nothing_that_reads_or_changes_fabric():
             mods.add(("." * n.level) + (n.module or ""))
         elif isinstance(n, ast.Import):
             mods |= {a.name for a in n.names}
-    assert mods <= {"__future__", "hashlib", "json", "math", "collections", "typing", "..redact", ".", ".evidence"}
+    assert mods <= {"__future__", "hashlib", "json", "math", "re", "collections", "typing", "..redact", ".", ".evidence"}
     names = {a.name for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.level == 1 and not n.module for a in n.names}
     assert names <= {"controls", "catalog"}
 

@@ -30,10 +30,12 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import re
 from collections import deque
 from typing import Any
 
-from ..redact import one_line, secrets
+from ..redact import KEEP as _KEEP
+from ..redact import REMOVED, one_line, rebuild, secret_key, secrets
 from . import controls as ct
 from .evidence import canonical
 
@@ -42,11 +44,11 @@ MAX_TEXT = 256  # characters of any name or text taken from a finding, the evide
 MAX_LISTED = 50  # downstream or upstream resources listed; the counts are always whole
 MAX_NAMED = 20  # objects listed from a finding's detail
 MAX_SENTENCE = 1000  # what was discovered and the expected benefit: whole sentences, so a qualifier isn't cut
-NOT_SPECIFIC = ("No specific steps yet: KratosForge has no remediation plan for this control. Use the control's "
+NOT_SPECIFIC = ("No specific steps yet. KratosForge has no remediation plan for this control. Use the control's "
                 "guidance and references, and plan the change with the people who own the resource.")
-DISCLAIMER = ("A proposal only. Nothing here has been run or changed, and it doesn't say the change is safe: "
-              "check it with the resource's owner before you start.")
-_HELD = "Not checked. This plan doesn't look at what access you have; Fabric refuses the change without it."
+DISCLAIMER = ("A proposal only. Nothing here has been run or changed, and it doesn't say the change is safe. "
+              "Check it with the resource's owner before you start.")
+_HELD = "Not checked. This plan doesn't look at what access you have, and Fabric refuses the change without it."
 
 # ---- Microsoft Learn pages for the roles (to be re-checked under FEA-106 before plans leave Preview)
 
@@ -95,7 +97,7 @@ SPECIFIC: dict[str, dict[str, Any]] = {
                                            "who can manage it.")),
                       rollback=("Write down each Admin assignment (principal and role) before you change it.",)),
     "FEA-SEC-002": _p("Admin", "workspace", refs=(_ROLES, _ACCESS),
-                      notes=(_ACCESS_NOTE, ("A Member can change Contributor and Member assignments; changing an "
+                      notes=(_ACCESS_NOTE, ("A Member can change Contributor and Member assignments, but changing an "
                                            "Admin's role needs Admin, so Admin is listed.")),
                       rollback=("Write down each guest's role before you change it.",)),
     "FEA-SEC-003": _p("Admin", "workspace", refs=(_ROLES, _ACCESS),
@@ -109,25 +111,25 @@ SPECIFIC: dict[str, dict[str, Any]] = {
                       rollback=("Write down each individual assignment before you remove it.",)),
     "FEA-GOV-001": _p("Admin", "workspace", notes=("Changing the description changes no data and no access.",)),
     "FEA-CAP-001": _p("Azure Contributor (or Owner) on the capacity resource", "azure", refs=(_PAUSE,),
-                      also=(("To move the workspace instead: workspace Admin, and permission to assign workspaces "
+                      also=(("To move the workspace instead, you need workspace Admin and permission to assign workspaces "
                             "to the other capacity."),),
                       notes=("A running capacity is billed while it runs.", ("Resuming affects every workspace on "
                              "the capacity, not just this one."))),
     "FEA-CAP-002": _p(_CONTENT, "workspace", notes=("Pausing a schedule stops its output from updating.",
                                                     _SCHEDULE_NOTE)),
     "FEA-CAP-003": _p(_CONTENT, "workspace", notes=(("A less frequent refresh makes its data older between "
-                                                    "refreshes; check that with the people who read it."),)),
+                                                    "refreshes, so check that with the people who read it."),)),
     "FEA-CAP-004": _p("Azure Contributor (or Owner) on the capacity resource", "azure", refs=(_SCALE, _PAUSE),
                       notes=("Scaling down or pausing affects every workspace on the capacity, not just this one.",
-                             ("A smaller capacity can throttle work that fits today; capacity freed isn't money "
+                             ("A smaller capacity can throttle work that fits today. Capacity freed isn't money "
                              "saved until the capacity is resized, paused or retired."))),
     "FEA-PERF-001": _p(_CONTENT, "workspace", notes=(("Readers of the copy's tables read the kept notebook's tables "
-                                                     "after the change; their names or schemas may differ."),
+                                                     "after the change, and their names or schemas may differ."),
                                                      _SCHEDULE_NOTE)),
     "FEA-PERF-002": _p(_CONTENT, "workspace", notes=(("Consumers moved to the kept landing table see its refresh "
                                                      "timing, which may differ."),)),
     "FEA-DE-001": _p(_CONTENT, "workspace", refs=(_ROLES, _GIT),
-                     notes=("An incremental load can miss deletes and late rows the full load caught; test them.",)),
+                     notes=("An incremental load can miss deletes and late rows the full load caught. Test them.",)),
     "FEA-DE-002": _p(_CONTENT, "workspace", refs=(_ROLES, _GIT),
                      notes=(("Each copy's schedule and pipeline activity must call the kept notebook with its own "
                             "parameter value."),)),
@@ -140,7 +142,7 @@ SPECIFIC: dict[str, dict[str, Any]] = {
                                                        "activity fails."),)),
     "FEA-DEVOPS-003": _p("Admin", "workspace", refs=(_ROLES, _GIT_START, _GIT_PROCESS),
                          also=("Permission to read and write the branch in the Azure DevOps or GitHub repository.",),
-                         notes=(("The first sync copies one way: committing writes the workspace's items to the "
+                         notes=(("The first sync copies one way. Committing writes the workspace's items to the "
                                 "branch, and updating from the branch overwrites the workspace's items. Choose the "
                                 "direction on purpose."),)),
     "FEA-DEVOPS-004": _p(_CONTENT, "workspace", refs=(_ROLES, _GIT_PROCESS),
@@ -151,7 +153,7 @@ SPECIFIC: dict[str, dict[str, Any]] = {
                          also=("Permission to read the connected branch in the Git repository.",),
                          notes=(("Updating overwrites the workspace's version of each changed item, and removes "
                                 "items the branch no longer has."),
-                                ("An item changed in the workspace too is a conflict: resolve it before updating, "
+                                ("An item changed in the workspace too is a conflict. Resolve it before updating, "
                                  "or the workspace's change can be lost."))),
     "FEA-REL-004": _p(_CONTENT, "workspace", notes=(_RUN_AGAIN, ("A retried step runs its work again, including "
                                                    "any writes it made before it failed."))),
@@ -169,8 +171,8 @@ SPECIFIC: dict[str, dict[str, Any]] = {
                       also=("Permission to set secrets in the Azure Key Vault.",
                             "Whoever can rotate the secret at its source system."),
                       notes=("Rotating the secret breaks every other place that still uses the old value.",),
-                      rollback=("Rotation can't be undone: rolling back puts the code back, reading the new value.",)),
-    "FEA-ARCH-002": _p(_CONTENT, "workspace", notes=(("A new schema-enabled lakehouse is a move: every reader of the "
+                      rollback=("Rotation can't be undone. Rolling back restores the code, which still reads the new value.",)),
+    "FEA-ARCH-002": _p(_CONTENT, "workspace", notes=(("A new schema-enabled lakehouse is a move, so every reader of the "
                                                      "old lakehouse must be pointed at the new one."),)),
     "FEA-ARCH-003": _p(_CONTENT, "workspace", notes=("Deleting an item deletes its data and breaks whatever reads it.",),
                        rollback=("Make sure the item is in Git or another workspace before you delete it.",)),
@@ -179,22 +181,22 @@ SPECIFIC: dict[str, dict[str, Any]] = {
                        notes=(("Tables the notebook reads by name come from the new default lakehouse after the "
                               "change."),)),
     "FEA-PERF-003": _p(_CONTENT, "workspace", refs=(_ROLES, _MAINT),
-                       notes=(("Table maintenance uses capacity while it runs, so run it outside busy hours; it "
+                       notes=(("Table maintenance uses capacity while it runs, so run it outside busy hours. It "
                               "rewrites files and changes no rows."),
                               "A job that keeps writing many small batches makes small files again.")),
     "FEA-PERF-004": _p(_CONTENT, "workspace", refs=(_ROLES, _MAINT),
-                       notes=(("VACUUM can't be undone: files older than the retention are removed, and the table "
+                       notes=(("VACUUM can't be undone. Files older than the retention are removed, and the table "
                               "can't be restored to a version that needed them."),),
                        rollback=("Agree the days of history each table must keep before you vacuum it.",)),
     "FEA-PERF-005": _p(_CONTENT, "workspace", refs=(_ROLES, _INTEROP),
-                       notes=(("Readers move to the rewritten table: check its rows and columns match before "
+                       notes=(("Readers move to the rewritten table, so check its rows and columns match before "
                               "they do."),
                               "A job that turns the feature on again undoes the change on its next run.")),
     "FEA-WH-001": _p(_CONTENT, "workspace", refs=(_ROLES, _ENDPOINT),
-                     notes=(("T-SQL readers of the lakehouse stay unavailable until provisioning finishes; its Delta "
+                     notes=(("T-SQL readers of the lakehouse stay unavailable until provisioning finishes. Its Delta "
                             "tables and Spark are unaffected."),)),
     "FEA-WH-002": _p(_CONTENT, "workspace", refs=(_ROLES, _COLLATION),
-                     notes=(("Moving to another collation changes how text compares: a filter or join that relied on "
+                     notes=(("Moving to another collation changes how text compares, so a filter or join that relied on "
                             "case can return different rows."),
                             "Every reader of the old warehouse must be pointed at the new one.")),
     "FEA-SM-001": _p(_CONTENT, "workspace", refs=(_ROLES, _RLS),
@@ -202,7 +204,7 @@ SPECIFIC: dict[str, dict[str, Any]] = {
     "FEA-SM-003": _p(_CONTENT, "workspace", notes=(_REPUBLISH, ("With Direct Lake only, a query that would have "
                                                    "fallen back fails instead of running slowly."))),
     "FEA-SM-004": _p(_CONTENT, "workspace", notes=(_REPUBLISH, ("Changing a column's type can change its values "
-                                                   "(dates, decimals); check the measures that use it."))),
+                                                   "(dates, decimals). Check the measures that use it."))),
     "FEA-SM-005": _p(_CONTENT, "workspace", notes=(_REPUBLISH, ("A new key column has to be added to both tables, "
                                                    "usually upstream in the lakehouse."))),
     "FEA-SM-006": _p(_CONTENT, "workspace", notes=(_REPUBLISH, ("Reports that show the hidden column directly lose "
@@ -254,6 +256,10 @@ def _resource(r: Any) -> dict[str, Any]:
 # ---- the graph
 
 
+def _node_key(n: dict[str, Any]) -> str:
+    return json.dumps(n, sort_keys=True, default=str, ensure_ascii=True)
+
+
 def _graph(graph: Any) -> tuple[dict[str, dict[str, Any]], dict[str, set[str]], dict[str, set[str]], int]:
     """Nodes by id, the edges both ways, and how many malformed parts were skipped. ``edges`` are
     {"from", "to"}: ``to`` depends on ``from`` (data or a reference flows from ``from`` to ``to``). An
@@ -269,10 +275,15 @@ def _graph(graph: Any) -> tuple[dict[str, dict[str, Any]], dict[str, set[str]], 
     if raw_edges is not None and not isinstance(raw_edges, list):
         raw_edges, skipped = [], skipped + 1
     for n in raw_nodes or []:
-        if isinstance(n, dict) and isinstance(n.get("id"), str) and n["id"]:
-            nodes.setdefault(n["id"], n)
-        else:
+        if not (isinstance(n, dict) and isinstance(n.get("id"), str) and n["id"]):
             skipped += 1
+            continue
+        had = nodes.get(n["id"])
+        if had is None:
+            nodes[n["id"]] = n
+        elif had != n:  # one id listed twice, differently: keep the same one whatever the order, and count it
+            skipped += 1
+            nodes[n["id"]] = min(had, n, key=_node_key)
     for e in raw_edges or []:
         if not isinstance(e, dict):
             skipped += 1
@@ -326,16 +337,16 @@ def _radius(subject: dict[str, Any], graph: Any) -> tuple[dict[str, Any], dict[s
                 "cycle": None, "complete": False, "source": None}
 
     if graph is None:
-        why = ("Not known: no dependency graph was given. The assessment reads no lineage, so what depends on "
+        why = ("Not known. No dependency graph was given. The assessment reads no lineage, so what depends on "
                "this resource wasn't looked at.")
         return unknown(why), unknown(why)
     if not isinstance(graph, dict):
-        why = "Not known: the dependency graph given isn't one this plan can read."
+        why = "Not known. The dependency graph given isn't one this plan can read."
         return unknown(why), unknown(why)
     nodes, down, up, skipped = _graph(graph)
     sid = subject.get("id")
     if not isinstance(sid, str) or sid not in nodes:
-        why = "Not known: this resource isn't in the dependency graph given."
+        why = "Not known. This resource isn't in the dependency graph given."
         return unknown(why), unknown(why)
     complete = graph.get("complete") is True and not skipped
     source = _text(graph.get("source")) or None
@@ -392,28 +403,81 @@ def _evidence(finding: dict[str, Any], result: dict[str, Any]) -> list[dict[str,
     return sorted(out, key=lambda x: x["id"])
 
 
-def _clean(value: Any) -> Any:
-    """A JSON copy of ``value`` with credential-shaped text removed, lone surrogates and control
-    characters other than line breaks and tabs replaced, and NaN or infinity as None."""
+def _clean_leaf(value: Any) -> Any:
     if isinstance(value, str):
         value = value.encode("utf-8", "replace").decode("utf-8")
         return secrets("".join(c if c.isprintable() or c in "\n\t" else " " for c in value))
     if isinstance(value, float) and not math.isfinite(value):
         return None
-    if isinstance(value, list):
-        return [_clean(v) for v in value]
-    if isinstance(value, dict):
-        return {_clean(str(k)): _clean(v) for k, v in value.items()}
     return value
+
+
+_PLACEHOLDER = re.compile(r"<[A-Za-z0-9_. -]{1,80}>")
+
+
+def _clean(value: Any) -> Any:
+    """A copy of ``value`` with credential-shaped text removed, the text under a credential-named key
+    (password, secret, token...) blanked, lone surrogates and control characters other than line
+    breaks and tabs replaced, and NaN or infinity as None. Keys are cleaned the same way. A template
+    placeholder such as ``{"token": "<table>"}`` is a name to fill in, not a value, so it is kept.
+    Walked with a stack, so deep nesting can't raise RecursionError."""
+    def field(k: Any, v: Any) -> Any:
+        if secret_key(k) and isinstance(v, str) and not _PLACEHOLDER.fullmatch(v):
+            return REMOVED
+        return _KEEP
+
+    out = rebuild(value, _clean_leaf, field=field)
+    return _rekey(out)
+
+
+def _rekey(value: Any) -> Any:
+    """``value`` with every dict key cleaned like text (iteratively)."""
+    root: list[Any] = [value]
+    stack: list[tuple[Any, Any]] = [(root, 0)]
+    while stack:
+        parent, key = stack.pop()
+        v = parent[key]
+        if isinstance(v, dict):
+            fresh = {_clean_leaf(str(k)): x for k, x in v.items()}
+            parent[key] = fresh
+            stack.extend((fresh, k) for k in fresh)
+        elif isinstance(v, list):
+            stack.extend((v, i) for i in range(len(v)))
+    return root[0]
+
+
+MAX_TEMPLATE_DEPTH = 32
+
+
+def _too_deep(value: Any, limit: int = MAX_TEMPLATE_DEPTH) -> bool:
+    """True when ``value`` nests dicts or lists more than ``limit`` deep (checked with a stack). The
+    plan is JSON for the app, and JSON encoding recurses, so a deeper template is dropped."""
+    stack: list[tuple[Any, int]] = [(value, 0)]
+    seen = 0
+    while stack:
+        v, d = stack.pop()
+        if d > limit:
+            return True
+        seen += 1
+        if seen > 100_000:
+            return True
+        if isinstance(v, dict):
+            stack.extend((x, d + 1) for x in v.values())
+        elif isinstance(v, list):
+            stack.extend((x, d + 1) for x in v)
+    return False
 
 
 def _templates(finding: dict[str, Any]) -> list[Any] | None:
     """FEA-402's change templates on the finding, carried as given (a JSON copy, with nothing
     credential-shaped and no control characters but line breaks and tabs), shown as proposals."""
     t = finding.get("templates")
-    if not isinstance(t, list) or not t:
+    if not isinstance(t, list) or not t or _too_deep(t):
         return None
-    return _clean(json.loads(canonical(t)))
+    try:
+        return _clean(t)
+    except ValueError:  # a template that contains itself
+        return None
 
 
 def plan_for(finding: dict[str, Any], result: dict[str, Any], *, graph: dict[str, Any] | None = None,
@@ -448,7 +512,7 @@ def plan_for(finding: dict[str, Any], result: dict[str, Any], *, graph: dict[str
     if control is None:
         notes.append("This finding's rule isn't in the current catalog, so the plan has no specific steps.")
     elif control.version != version:
-        notes.append(f"The rule has changed since this finding ({rule} then, {control.rule} now): assess again "
+        notes.append(f"The rule has changed since this finding ({rule} then, {control.rule} now). Assess again "
                      "before planning a change.")
     if spec:
         notes += list(spec["notes"])
@@ -458,7 +522,7 @@ def plan_for(finding: dict[str, Any], result: dict[str, Any], *, graph: dict[str
         notes.append(f"{downstream['count']} resource{'s' if downstream['count'] != 1 else ''} depend on this one "
                      f"directly or indirectly{'' if downstream['complete'] else ' (at least)'}; each may be affected.")
     if downstream.get("cycle"):
-        notes.append("The graph has a cycle through this resource: a change can come back to it.")
+        notes.append("The graph has a cycle through this resource, so a change can come back to it.")
 
     if spec:
         permissions = {"known": True, "role": spec["role"], "where": spec["where"], "also": list(spec["also"]),
@@ -468,7 +532,7 @@ def plan_for(finding: dict[str, Any], result: dict[str, Any], *, graph: dict[str
         rollback_steps = list(spec["rollback"]) + [t["rollback"]]
     else:
         permissions = {"known": False, "role": None, "where": None, "also": [], "references": [dict(_ROLES)],
-                       "held": _HELD, "reason": "Not known: no specific plan for this control yet."}
+                       "held": _HELD, "reason": "Not known. There's no specific plan for this control yet."}
         change = {"specific": False, "summary": t.get("solution") or _text(finding.get("solution")), "steps": [],
                   "note": NOT_SPECIFIC}
         rollback_steps = [t["rollback"]] if t.get("rollback") else []
@@ -483,7 +547,7 @@ def plan_for(finding: dict[str, Any], result: dict[str, Any], *, graph: dict[str
     if downstream["known"] and downstream["count"]:
         validation.append("Check that the resources that depend on this one still run and give the same results.")
     validation.append(f"Assess again and check that {target} passes on {subject['name']}. Only a pass confirms "
-                      "the fix: not evaluated, not applicable or an error doesn't.")
+                      "the fix. Not evaluated, not applicable or an error doesn't.")
 
     plan = {
         "schema": SCHEMA, "engine_only": True, "executes": False, "fixture": bool(result.get("fixture")),

@@ -219,7 +219,7 @@ show templates yet.
 
 ## Remediation plans (engine only)
 
-**Engine only.** There is no screen, no engine call and no way to run a plan yet: FEA-401 builds the plan,
+**Engine only.** There is no screen, no engine call and no way to run a plan yet. FEA-401 builds the plan,
 later stories show it (FEA-408, FEA-409) and run approved changes through existing confirmed paths
 (FEA-405). `excellence/plans.py` turns one scored finding of an assessment into a plan:
 
@@ -228,8 +228,7 @@ later stories show it (FEA-408, FEA-409) and run approved changes through existi
 - **Affected resources**: the finding's resource, the evidence records it cites (kind and source), and the
   objects the finding names (activities, relationships, cells).
 - **Blast radius** and **dependencies**: what depends on the resource, and what it depends on, from a
-  dependency graph the caller hands in. Up to 50 are listed, nearest first; the count is always whole, a
-  cycle is reported and ends the walk. The assessment reads no lineage, and the app's own graphs are of
+  dependency graph the caller hands in. Up to 50 are listed, nearest first. The count is always whole, and a cycle is reported and ends the walk. The assessment reads no lineage, and the app's own graphs are of
   cells in one notebook and columns in a metadata project, not of items in a workspace. So without a
   graph, or when the resource isn't in it, the blast radius is **not known**, with the reason. It is never
   guessed, and an empty list never stands for "nothing depends on it". A graph that doesn't say it is

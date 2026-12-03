@@ -23,7 +23,7 @@ On the PC (a developer build of KratosForge):
    a **Mobile companion** tab. Without the variable the tab and every companion call are off.
 2. Optional: to try the relay, run one on your network
    (`python -m fabric_desktop.companion.relay --host <a private address on your network> --port 51516`;
-   it refuses public addresses, because the PoC relay has no TLS yet) and also set
+   it refuses public addresses, CGNAT/Tailscale 100.64.0.0/10 included, because the PoC relay has no TLS yet) and also set
    `KRATOSFORGE_COMPANION_RELAY=<that address>:51516` before starting KratosForge.
 3. In Settings > Mobile companion, turn on **Let phones connect to this PC**. The PC must be on a
    network Windows calls Private or Domain.

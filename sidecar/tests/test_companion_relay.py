@@ -310,10 +310,10 @@ def test_an_oversized_frame_is_refused_from_its_header_before_its_body_comes() -
         link, _ = await pc.connect(port, [phone.hash])
         p, _ = await phone.connect(port, pc.id)
         await link.recv()
-        head = ws.client_frame(ws.OP_BINARY, b"x" * (R.MAX_FRAME + 1))[:14]  # the header and mask, no body
+        head = ws.client_frame(ws.OP_BINARY, b"x" * (R.MAX_FRAME + 1))[:14]  # 2 + 8 length + 4 mask: no body
         p.writer.write(head)
         await p.writer.drain()
-        assert await p.closed()  # well before IDLE: nothing waits for the body
+        assert json.loads(await p.recv(timeout=1)) == {"t": "error", "code": "too_large"}  # from the header alone
 
     relayed(body)
 
@@ -336,10 +336,45 @@ def test_a_phone_that_stops_reading_never_holds_up_another_and_is_dropped() -> N
     relayed(body)
 
 
-@pytest.mark.parametrize("host", ["0.0.0.0", "::", "8.8.8.8", "2001:4860:4860::8888"])  # noqa: S104 - checks they are refused
-def test_the_poc_relay_wont_listen_on_every_address_or_a_public_one(host: str, monkeypatch: pytest.MonkeyPatch,
-                                                                     capsys: pytest.CaptureFixture[str]) -> None:
-    monkeypatch.setattr("sys.argv", ["relay", "--host", host])
-    with pytest.raises(SystemExit):
-        R.main()
-    assert "address" in capsys.readouterr().err
+@pytest.mark.parametrize(("host", "allowed"), [
+    ("192.168.1.20", True), ("10.0.0.5", True), ("127.0.0.1", True), ("fd00::1", True), ("fe80::1", True),
+    ("0.0.0.0", False), ("::", False), ("8.8.8.8", False), ("2001:4860:4860::8888", False),  # noqa: S104 - refused
+    ("::ffff:8.8.8.8", False), ("100.64.0.1", False), ("relay.example.com", False)])
+def test_the_poc_relay_listens_only_on_one_private_address(host: str, allowed: bool) -> None:
+    assert (R.host_problem(host) == "") is allowed
+
+
+def test_a_phone_queue_holds_phone_queue_frames_and_the_next_drops_the_phone() -> None:
+    class Line:
+        aborted = False
+
+        def abort(self) -> None:
+            self.aborted = True
+
+    assert R.PHONE_QUEUE * R.MAX_FRAME <= 4 * 1024 * 1024 + 64 * 9  # at most about 4 MB held for one phone
+
+    async def body() -> None:
+        line = Line()
+        phone = R.Phone(1, "h" * 64, line, None)  # type: ignore[arg-type]
+        for _ in range(R.PHONE_QUEUE):
+            phone.deliver(b"x")
+        assert not line.aborted and phone.outbox.qsize() == R.PHONE_QUEUE
+        phone.deliver(b"x")
+        assert line.aborted
+    asyncio.run(body())
+
+
+def test_a_phone_that_leaves_leaves_no_task_behind() -> None:
+    async def body(relay: R.Relay, port: int) -> None:
+        pc, phone = PCKey(), PhoneKey()
+        link, _ = await pc.connect(port, [phone.hash])
+        p, _ = await phone.connect(port, pc.id)
+        channel = int.from_bytes((await link.recv())[1:9], "big")
+        pumps = lambda: [t for t in asyncio.all_tasks() if "pump" in repr(t.get_coro())]  # noqa: E731
+        assert len(pumps()) == 1
+        p.close()
+        assert await link.recv() == R.pc_frame(R.CLOSE, channel)
+        await asyncio.sleep(0.05)
+        assert pumps() == []
+
+    relayed(body)

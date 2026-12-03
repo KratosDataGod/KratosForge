@@ -378,17 +378,30 @@ class Relay:
                     await pc.peer.send(pc_frame(CLOSE, channel))
 
 
+def host_problem(host: str) -> str:
+    """Why the PoC relay won't listen on ``host``, or "" when it may: one private (LAN) address only.
+    Python counts CGNAT (100.64.0.0/10, which Tailscale uses) as not private, so it is refused too."""
+    import ipaddress
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return "give an IP address, not a name"
+    if ip.is_unspecified:
+        return "give the one address to listen on; the PoC never listens on every address"
+    if not ip.is_private:
+        return ("the PoC relay listens only on a private (LAN) address: it has no TLS yet. "
+                "An internet-facing relay waits for wss (MC-201)")
+    return ""
+
+
 def main() -> None:  # pragma: no cover - a command line for the PoC
     parser = argparse.ArgumentParser(description="KratosForge companion relay (PoC): forwards ciphertext only.")
-    parser.add_argument("--host", required=True, help="the one address to listen on, never 0.0.0.0 in the PoC")
+    parser.add_argument("--host", required=True, help="one private address to listen on, never 0.0.0.0 in the PoC")
     parser.add_argument("--port", type=int, default=51516)
     args = parser.parse_args()
-    import ipaddress
-    if ipaddress.ip_address(args.host).is_unspecified:
-        parser.error("give the one address to listen on; the PoC never listens on every address")
-    if not ipaddress.ip_address(args.host).is_private:
-        parser.error("the PoC relay listens only on a private (LAN) address: it has no TLS yet. "
-                     "An internet-facing relay waits for wss (MC-201)")
+    problem = host_problem(args.host)
+    if problem:
+        parser.error(problem)
 
     async def run() -> None:
         relay = Relay()

@@ -17,6 +17,7 @@ import duckdb
 import pytest
 
 from fabric_desktop.academy import workspace as ws
+from tests.module_time import own_module
 
 MB = 1024 * 1024
 
@@ -57,7 +58,7 @@ def test_off_windows_the_link_count_comes_from_lstat_without_opening_the_file(wo
 
     def no_open(*a, **k):
         raise OSError(13, "not allowed")
-    monkeypatch.setattr(ws.os, "open", no_open)
+    monkeypatch.setattr(own_module(monkeypatch, ws, "os"), "open", no_open)
     assert ws.links(f, os.lstat(f)) == 1
 
 
@@ -72,7 +73,7 @@ def test_on_windows_the_link_count_is_read_through_a_read_only_handle(work, wind
     f.write_text("x", encoding="utf-8")
     flags = []
     real = os.open
-    windows.setattr(ws.os, "open", lambda p, fl, *a: flags.append(fl) or real(p, fl, *a))
+    windows.setattr(own_module(windows, ws, "os"), "open", lambda p, fl, *a: flags.append(fl) or real(p, fl, *a))
     assert ws.links(f, os.lstat(f)) == 1
     assert flags and flags[0] & (os.O_WRONLY | os.O_RDWR) == 0
 

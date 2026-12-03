@@ -102,3 +102,34 @@ test("a long notebook's cell drawn again on its own still gives its editor back 
   });
   assert.ok(out.plain, "the redrawn cell's editor was taken out of the page when it went far away");
 });
+
+test("after a jump the editors come back one per frame, the ones on screen first, until every near one is in", { skip }, async () => {
+  const out = await page().evaluate(async () => {
+    const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
+    const scroller = document.querySelector(".cells");
+    scroller.scrollTop = 0;
+    for (let i = 0; i < 60; i += 1) await frame();  // the top's editors are all in
+    const box = scroller.getBoundingClientRect();
+    const onScreen = (el) => { const r = el.getBoundingClientRect(); return r.bottom > box.top && r.top < box.bottom; };
+    const built = () => [...document.querySelectorAll(".cells .cell")].filter((c) => c.querySelector(".cm-editor"));
+    scroller.scrollTop = scroller.scrollHeight / 2;
+    const before = new Set(built());
+    let seen = new Set(before);
+    let most = 0;
+    let first = null;
+    for (let i = 0; i < 80; i += 1) {
+      await frame();
+      const now = built().filter((c) => !seen.has(c));
+      most = Math.max(most, now.length);
+      if (!first && now.length) first = now[0];
+      seen = new Set([...seen, ...now]);
+    }
+    const visible = [...document.querySelectorAll(".cells .cell")].filter(onScreen);
+    return { most, fresh: seen.size - before.size, firstOnScreen: !!first && onScreen(first),
+      visibleBuilt: visible.every((c) => c.querySelector(".cm-editor")), visible: visible.length };
+  });
+  assert.ok(out.fresh > out.visible, `${out.fresh} editors came back, ${out.visible} cells on screen`);
+  assert.ok(out.most <= 1, `${out.most} editors in one frame`);
+  assert.ok(out.firstOnScreen, "the first editor back is on screen");
+  assert.ok(out.visibleBuilt, "every cell on screen has its editor");
+});

@@ -23,6 +23,7 @@ from fabric_desktop.integrations.store import IntegrationStore
 from fabric_desktop.redact import REMOVED
 
 from test_integrations_http import IN_PROCESS, this_account
+from tests.module_time import own_time
 
 PORT = 47615
 HOST = {"host": f"127.0.0.1:{PORT}"}
@@ -231,7 +232,7 @@ def test_a_refused_mcp_request_is_on_the_mcp_http_channel(store):
 def test_refusals_are_recorded_once_per_reason_and_caller_every_ten_seconds(store, monkeypatch):
     assert http_server.REFUSED_EVERY == 10.0
     now = [1000.0]
-    monkeypatch.setattr(http_server.time, "monotonic", lambda: now[0])
+    monkeypatch.setattr(own_time(monkeypatch, http_server), "monotonic", lambda: now[0])
     lines = Lines()
     guard = http_server.Guard(Inner(), store, PORT, registry=_registry(lines), same_user=lambda a, b: True)
     web = HOST | {"origin": "https://x"}
@@ -505,6 +506,12 @@ class Transport:
     def is_closing(self):
         return self.closing
 
+    def can_write_eof(self):
+        return True
+
+    def write_eof(self):
+        self.eof = True
+
 
 def _bare_protocol():
     cls = http_server._protocol()
@@ -546,9 +553,32 @@ def test_a_malformed_request_line_is_a_400_in_the_apis_shape():
     p.conn.receive_data(b"GARBAGE\r\n\r\n")
     with pytest.raises(h11.RemoteProtocolError):
         p.conn.next_event()
+    later: list = []
+    p.loop = type("Loop", (), {"call_later": lambda self, delay, fn: later.append((delay, fn))})()
+    p._deadline = None
     p.send_400_response("illegal request line")
     head, _, body = p.transport.data.partition(b"\r\n\r\n")
     assert head.startswith(b"HTTP/1.1 400 Bad Request\r\n") and b"connection: close" in head
     assert json.loads(body) == {"ok": False, "error": {"code": "invalid_input", "retryable": False,
                                                        "message": "The request line or headers are malformed or too big."}}
+    # half-closed, not reset: the client reads the 400, then the end; it is closed after LINGER_SECONDS at most
+    assert p.transport.eof and not p.transport.closed
+    assert [delay for delay, _ in later] == [http_server.LINGER_SECONDS]
+    p.data_received(b"X-More: of the head\r\n")  # what still comes is dropped, never parsed
+    assert p.transport.data.count(b"HTTP/1.1") == 1 and not p.transport.closed
+    p._arm()  # nothing later swaps the linger back for the header deadline
+    assert len(later) == 1
+    later[0][1]()
+    assert p.transport.closed
+
+
+def test_a_client_that_ends_after_a_400_is_closed_at_once():
+    import h11
+    p = _bare_protocol()
+    p.conn, p.transport = h11.Connection(h11.SERVER), Transport()
+    p.loop = type("Loop", (), {"call_later": lambda self, delay, fn: None})()
+    p._deadline = None
+    p.send_400_response("illegal request line")
+    assert not p.transport.closed
+    p.eof_received()
     assert p.transport.closed

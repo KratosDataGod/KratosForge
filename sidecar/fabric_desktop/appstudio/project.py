@@ -25,7 +25,7 @@ import re
 import uuid
 import zipfile
 from pathlib import Path, PurePosixPath
-from typing import Any
+from typing import Any, Iterator
 
 from .. import redact
 from ..jsonfile import read_json, read_text, write_json, write_text
@@ -70,20 +70,26 @@ def folder_name(name: str) -> str:
 
 
 def secret_problems(value: Any, where: str = "") -> list[str]:
-    """Every place in ``value`` holding something that looks like a secret. Values are never repeated."""
+    """Every place in ``value`` holding something that looks like a secret, in order. Values are never
+    repeated. Walked with a stack rather than recursion, so a value nested thousands deep is checked too."""
     out: list[str] = []
-    if isinstance(value, dict):
-        for k, v in value.items():
-            here = f"{where}.{str(k)[:40]}" if where else str(k)[:40]
-            if redact.secret_key(k) and v not in (None, "", [], {}, False):
-                out.append(f"{here} looks like it holds a secret. Projects never keep keys, tokens or passwords.")
-                continue
-            out += secret_problems(v, here)
-    elif isinstance(value, list):
-        for i, v in enumerate(value):
-            out += secret_problems(v, f"{where}[{i}]")
-    elif isinstance(value, str) and (redact.secrets(value) != value or _MODEL_KEY.search(value)):
-        out.append(f"{where or 'value'} looks like a key, token or password. Projects never keep secrets.")
+    # Each entry: whether it is a dict's value, its key, the value, and its path.
+    stack: list[Iterator[tuple[bool, Any, Any, str]]] = [iter([(False, None, value, where)])]
+    while stack:
+        nxt = next(stack[-1], None)
+        if nxt is None:
+            stack.pop()
+            continue
+        keyed, k, value, where = nxt
+        if keyed and redact.secret_key(k) and value not in (None, "", [], {}, False):
+            out.append(f"{where} looks like it holds a secret. Projects never keep keys, tokens or passwords.")
+            continue
+        if isinstance(value, dict):
+            stack.append(iter([(True, k, v, f"{where}.{str(k)[:40]}" if where else str(k)[:40]) for k, v in value.items()]))
+        elif isinstance(value, list):
+            stack.append(iter([(False, None, v, f"{where}[{i}]") for i, v in enumerate(value)]))
+        elif isinstance(value, str) and (redact.secrets(value) != value or _MODEL_KEY.search(value)):
+            out.append(f"{where or 'value'} looks like a key, token or password. Projects never keep secrets.")
     return out
 
 
@@ -94,16 +100,41 @@ def text_problems(text: str, where: str) -> list[str]:
     for n, line in enumerate(text.splitlines(), 1):
         try:
             out += secret_problems(json.loads(line), f"{where} line {n}")
-        except ValueError:
+        except (ValueError, RecursionError):  # not JSON, or nested past what json reads: the text check below
             pass
     if not out and (redact.secrets(text) != text or _MODEL_KEY.search(text)):
         out.append(f"{where} holds something that looks like a key, token or password.")
     return out
 
 
+_TOO_DEEP = ("The specification can't be used because it nests too deeply. Keep each value a few levels "
+             "deep, as App Studio writes them.")
+# How deep a specification may nest. App Studio writes a few levels; the secret scan reads any depth, but other
+# readers of a specification recurse, so one nested past this is refused by name (_TOO_DEEP), as one past
+# Python's recursion limit always was.
+MAX_SPEC_DEPTH = 200
+
+
+def _nests_past(value: Any, limit: int) -> bool:
+    """Whether ``value`` holds a dict or list more than ``limit`` levels deep. Walked with a stack."""
+    stack: list[tuple[Any, int]] = [(value, 0)]
+    while stack:
+        node, depth = stack.pop()
+        if isinstance(node, (dict, list)):
+            if depth >= limit:
+                return True
+            stack.extend((v, depth + 1) for v in (node.values() if isinstance(node, dict) else node))
+    return False
+
+
 def _guard(spec: dict[str, Any]) -> dict[str, Any]:
+    if _nests_past(spec, MAX_SPEC_DEPTH):  # first: the checks below may recurse
+        raise SpecError([_TOO_DEEP])
     specs.check(spec)
-    leaks = secret_problems(spec)
+    try:
+        leaks = secret_problems(spec)
+    except RecursionError:
+        raise SpecError([_TOO_DEEP]) from None
     if leaks:
         raise SpecError(leaks)
     if len(json.dumps(spec)) > MAX_SPEC_BYTES:
@@ -195,7 +226,12 @@ def open_project(path: str | os.PathLike[str]) -> dict[str, Any]:
     folder = _dir(path)
     meta = _meta(folder)
     spec = read_json(_file(folder, SPEC), None)
-    problems = specs.validate(spec) + (secret_problems(spec) if isinstance(spec, dict) else [])
+    try:
+        if isinstance(spec, dict) and _nests_past(spec, MAX_SPEC_DEPTH):
+            raise RecursionError
+        problems = specs.validate(spec) + (secret_problems(spec) if isinstance(spec, dict) else [])
+    except RecursionError:
+        problems = [_TOO_DEEP]
     return {"path": str(folder), "meta": meta, "spec": spec, "valid": not problems, "problems": problems,
             "can_undo": bool(meta["undo"]), "can_redo": bool(meta["redo"])}
 
@@ -413,6 +449,9 @@ def import_(data: bytes, parent: str | os.PathLike[str], name: str = "") -> Path
         spec = json.loads(files[SPEC].decode("utf-8"))
     except ValueError:
         raise ProjectError("app.json in the zip isn't valid JSON.") from None
+    except RecursionError:
+        raise ProjectError("app.json in the zip can't be read because it nests too deeply to be a specification. "
+                           "Export the project from App Studio again.") from None
     _guard(spec)
     history = files[HISTORY].decode("utf-8", "replace") if HISTORY in files else ""
     leaks = text_problems(history, HISTORY)
@@ -429,7 +468,7 @@ def import_(data: bytes, parent: str | os.PathLike[str], name: str = "") -> Path
                 _guard(doc["spec"])
                 if secret_problems({k: v for k, v in doc.items() if k != "spec"}):
                     continue
-            except (ValueError, KeyError, TypeError):
+            except (ValueError, KeyError, TypeError, RecursionError):
                 continue  # a damaged or unsafe version is left behind; the current specification is what matters
             write_json(dest / VERSIONS / PurePosixPath(fname).name, doc)
             taken += 1

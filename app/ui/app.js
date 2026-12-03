@@ -869,7 +869,7 @@ function foldable(id, head, body, { cls = "card pad", always = null, start = fal
 const HOME_REUSE_MS = 5 * 60 * 1000;
 const homeCache = { page: null, key: "", at: 0, stamp: null, done: false };
 function homeKey() {
-  return JSON.stringify([state.user, state.query, previewShown(), state.meta?.project?.path, activity.items.filter((i) => i.status === "running" && !i.stale).map((i) => i.id)]);
+  return JSON.stringify([state.user, state.tenant, state.query, previewShown(), state.meta?.project?.path, activity.items.filter((i) => i.status === "running" && !i.stale).map((i) => i.id)]);
 }
 function homeUpdatedText() {
   const min = Math.floor((Date.now() - homeCache.at) / 60000);
@@ -1475,7 +1475,13 @@ function workspacesForAccount() {
   Object.assign(catalogPage, { data: null, tables: null, open: new Set() });
   Object.assign(accessPage, { extra: [], data: null, lakehouse: null, lh: null });  // estate.js
   Object.assign(itemPreview, { target: null, parent: null, cache: new Map() });  // item-preview.js: cells, rows, file text
-  Object.assign(state, { workspaces: null, endorsements: null });
+  Object.assign(state, { workspaces: null, endorsements: null, openWorkspace: null, lakehouseView: null, tree: {} });
+  // The workspace or lakehouse page on screen, and Back and Forward, were the last account's.
+  if (["workspace", "lakehouse"].includes(state.view)) state.view = "workspaces";
+  Object.assign(nav, { stack: [], index: -1 });
+  for (const reset of accountResets) {  // features.js: each page's own
+    try { reset(); } catch (err) { console.error(err); }
+  }
 }
 const ITEM_ROWS_STEP = 200;
 

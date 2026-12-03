@@ -78,3 +78,36 @@ def test_unnamed_outputs_keep_their_names(session):
     output = result.outputs[-1]
     assert output["rows"] == [[True, False], [False, False]]
     assert [c["name"] if isinstance(c, dict) else c for c in output["columns"]] == ["(id = 1)", "(NOT (id = id))"]
+
+
+@pytest.mark.parametrize("code", [
+    "SELECT a.id FROM s2.t a JOIN s2.t b ON a.v = b.v",
+    "SELECT a.id FROM main.s2.t a JOIN main.s2.t b ON a.v = b.v",
+    "USE s2; SELECT a.id FROM t a JOIN t b ON a.v = b.v",
+])
+@pytest.mark.parametrize("first", [True, False])
+def test_a_table_is_typed_by_its_whole_name(session, code, first):
+    """Review: a VARIANT column of s2.t keeps its stop though the default schema's t has a STRING v, whichever
+    of the two was made first."""
+    plain = "CREATE TABLE t AS SELECT 1 AS id, 'x' AS v"
+    variant = ("CREATE SCHEMA s2; CREATE TABLE s2.t AS SELECT * FROM VALUES (1, parse_json('10')), "
+               "(2, parse_json('10.0')) AS x(id, v)")
+    for made in ([plain, variant] if first else [variant, plain]):
+        _run(session, made)
+    assert STOP in _run(session, code)
+    assert STOP in _run(session, "SELECT v = v FROM s2.t")
+    assert "order a VARIANT" in _run(session, "SELECT id FROM s2.t ORDER BY v")
+
+
+def test_a_typed_column_of_another_schema_has_no_stop(session):
+    _run(session, "CREATE SCHEMA s3; CREATE TABLE s3.t AS SELECT 1 AS id, parse_json('1') AS v")
+    code = "SELECT id FROM a WHERE NOT EXISTS (SELECT 1 FROM s3.t WHERE s3.t.id = a.id)"
+    assert "error(" not in session._sql(code, "databricks").lower()
+    assert _run(session, code) == [[2]]
+
+
+def test_a_bare_name_after_an_earlier_use_is_typed_in_that_schema(session):
+    _run(session, "CREATE TABLE t AS SELECT 1 AS id, 'x' AS v; CREATE SCHEMA s2; "
+                  "CREATE TABLE s2.t AS SELECT * FROM VALUES (1, parse_json('10')), (2, parse_json('10.0')) AS x(id, v)")
+    _run(session, "USE s2")
+    assert STOP in _run(session, "SELECT a.id FROM t a JOIN t b ON a.v = b.v")

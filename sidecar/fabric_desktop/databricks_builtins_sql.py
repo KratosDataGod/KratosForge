@@ -1297,21 +1297,17 @@ def _stop_root(case: exp.Expression) -> exp.Column | None:
     return checked if type(checked) is exp.Column else None
 
 
-def _in_lambda(column: exp.Column) -> bool:
-    """Whether ``column`` names a variable of a lambda it is inside (x in filter(arr, x -> x = 1))."""
-    lambda_ = column.find_ancestor(exp.Lambda)
-    while lambda_ is not None:
-        if column.name.lower() in {v.name.lower() for v in lambda_.expressions}:
-            return True
-        lambda_ = lambda_.find_ancestor(exp.Lambda)
-    return False
+_EVERY_TABLE = "*"
 
 
 def cell_tables(statements: list[exp.Expression]) -> set[str]:
     """The names (lower case) of the tables and views ``statements`` create, replace, alter or drop: the session's
-    types for them hold only until that statement runs."""
+    types for them hold only until that statement runs. Every table (*) when one is USE or SET, which can move
+    the schema a bare name reads."""
     names: set[str] = set()
     for statement in statements:
+        if isinstance(statement, (exp.Use, exp.Set)):
+            return {_EVERY_TABLE}  # a bare name may read another schema's table once it has run
         for kind in (exp.Create, exp.Alter, exp.Drop):
             for node in statement.find_all(kind):
                 target = node.this
@@ -1322,6 +1318,34 @@ def cell_tables(statements: list[exp.Expression]) -> set[str]:
     return names
 
 
+def _typing_columns(con: Any) -> tuple[dict[tuple[str, str, str], dict[str, str]], tuple[str, str]]:
+    """The session's columns by (database, schema, table), lower case, with each one's DuckDB type; and the current
+    (database, schema)."""
+    columns: dict[tuple[str, str, str], dict[str, str]] = {}
+    for database, schema, table, column, kind in con.execute(
+            "SELECT database_name, schema_name, table_name, column_name, data_type FROM duckdb_columns() "
+            "WHERE NOT internal").fetchall():
+        columns.setdefault((database.lower(), schema.lower(), table.lower()), {})[column.lower()] = kind
+    database, schema = con.execute("SELECT current_database(), current_schema()").fetchall()[0]
+    return columns, (str(database).lower(), str(schema).lower())
+
+
+def _column_type(columns: dict[tuple[str, str, str], dict[str, str]], here: tuple[str, str], table: exp.Table,
+                 column: str) -> exp.DataType | None:
+    """The type of ``column`` of ``table`` as the session has it, read by the table's whole name (a bare name is
+    the current schema's, or a temp table's); None when that is more than one table, or none."""
+    name, schema, database = table.name.lower(), table.db.lower(), table.catalog.lower()
+    found = [key for key in columns if key[2] == name
+             and (key[0] == database if database else key[0] in (here[0], "temp") if not schema else True)
+             and (key[1] == schema if schema else (key[0], key[1]) in (here, ("temp", "main")))]
+    if len(found) != 1 or column.lower() not in columns[found[0]]:
+        return None
+    try:
+        return exp.DataType.build(columns[found[0]][column.lower()], dialect="duckdb")
+    except Exception:  # noqa: BLE001  # silent-ok: a type sqlglot can't read keeps the stop
+        return None
+
+
 def typed_stops(statement: exp.Expression, con: Any, changed: set[str] | frozenset[str] = frozenset()) -> exp.Expression:
     """WR-344: a VARIANT stop on a column the session's tables give a type other than VARIANT (DuckDB JSON) is
     taken out, as it can never stop there: CASE WHEN typeof((a.id)) = 'JSON' THEN error(...) ELSE a.id END is
@@ -1329,9 +1353,9 @@ def typed_stops(statement: exp.Expression, con: Any, changed: set[str] | frozens
     IN) on b.id = a.id, and ran it row by row. Only a column read straight from a table is typed; one from a CTE,
     a subquery, a function or a lambda keeps its stop, as does any statement that can't be typed, and a column of
     a table in ``changed`` (one the cell itself creates, replaces, alters or drops: see cell_tables)."""
-    stops = [case for case in statement.find_all(exp.Case)
-             if (root := _stop_root(case)) is not None and not _in_lambda(root)]
-    if not stops:
+    # a lambda's own variable (x in filter(arr, x -> x = 1)) is never one of a scope's columns, so it keeps its stop
+    stops = [case for case in statement.find_all(exp.Case) if _stop_root(case) is not None]
+    if not stops or _EVERY_TABLE in changed:
         return statement
     for i, case in enumerate(stops):
         cast(exp.Column, _stop_root(case)).meta[_TYPED_STOP] = i
@@ -1342,6 +1366,7 @@ def typed_stops(statement: exp.Expression, con: Any, changed: set[str] | frozens
 
         from .spark_decimals import _schema
         schema = _schema(con)
+        columns, here = _typing_columns(con)
         copy = qualify(statement.copy(), schema=schema, dialect="duckdb", validate_qualify_columns=False,
                        quote_identifiers=False, identify=False)
         for scope in traverse_scope(copy):
@@ -1353,11 +1378,10 @@ def typed_stops(statement: exp.Expression, con: Any, changed: set[str] | frozens
                 while outer is not None and column.table not in outer.sources:
                     outer = outer.parent
                 source = outer.sources[column.table] if outer is not None else None
-                if (not isinstance(source, exp.Table) or source.name.lower() in changed
-                        or not schema.has_column(source, column.name)):
+                if not isinstance(source, exp.Table) or source.name.lower() in changed:
                     continue
-                kind = schema.get_column_type(source, column.name)
-                if not kind.is_type(exp.DataType.Type.UNKNOWN, exp.DataType.Type.JSON, exp.DataType.Type.VARIANT,
+                kind = _column_type(columns, here, source, column.name)
+                if kind is not None and not kind.is_type(exp.DataType.Type.UNKNOWN, exp.DataType.Type.JSON, exp.DataType.Type.VARIANT,
                                     exp.DataType.Type.NULL):
                     typed.add(mark)
     except Exception as exc:  # noqa: BLE001  # silent-ok: a stop that can't be typed stays, as before; logged

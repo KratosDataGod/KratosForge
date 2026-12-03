@@ -77,3 +77,35 @@ def test_comparing_a_variant_in_a_lambda_of_the_query_stops_by_name(code, what):
 ])
 def test_a_typed_lambda_or_this_pcs_own_runs_as_before(code, want):
     assert rows(code) == want
+
+
+@pytest.mark.parametrize(("code", "what", "does"), [
+    (f"SELECT collect_set(v) FROM {V}", "collect_set", "group"),
+    (f"SELECT size(collect_set(v)) FROM {V}", "collect_set", "group"),
+    (f"SELECT array_contains(collect_list(v), parse_json('10')) FROM {V}", "array_contains", "compare"),
+    (f"SELECT array_contains(array(v), v) FROM {V}", "array_contains", "compare"),
+    (f"SELECT array_position(array(v), v) FROM {V}", "array_position", "compare"),
+    (f"SELECT array_remove(array(v), v) FROM {V}", "array_remove", "compare"),
+    (f"SELECT array_distinct(collect_list(v)) FROM {V}", "array_distinct", "group"),
+    (f"SELECT array_union(array(v), array(v)) FROM {V}", "array_union", "group"),
+    (f"SELECT array_except(array(v), array(v)) FROM {V}", "array_except", "group"),
+    (f"SELECT array_intersect(array(v), array(v)) FROM {V}", "array_intersect", "group"),
+    (f"SELECT arrays_overlap(array(v), array(v)) FROM {V}", "arrays_overlap", "group"),
+])
+def test_a_set_of_variants_stops_by_name(code, what, does):
+    """WR-342: these compare or group an array's elements, which DuckDB did by their JSON text."""
+    with pytest.raises(duckdb.Error, match=re.escape(what) + f" can't {does} a VARIANT value on this PC"):
+        rows(code)
+
+
+@pytest.mark.parametrize(("code", "want"), [
+    (f"SELECT sort_array(collect_set(n)) FROM {V}", [[[1, 2, 3]]]),
+    ("SELECT array_contains(array(1, 2, 3), 2), array_position(array('a', 'b'), 'b')", [[True, 2]]),
+    ("SELECT array_distinct(array(1, 1, 2)), array_union(array(1), array(2)), arrays_overlap(array(1), array(1))",
+     [[[1, 2], [1, 2], True]]),
+    ("SELECT array_except(array(1, 2), array(2)), array_intersect(array(1, 2), array(2)), array_remove(array(1, 2), 2)",
+     [[[1], [2], [1]]]),
+    (f"SELECT array_contains(collect_list(v::int), 10) FROM {V}", [[True]]),
+])
+def test_a_set_of_typed_values_runs_as_before(code, want):
+    assert rows(code) == want

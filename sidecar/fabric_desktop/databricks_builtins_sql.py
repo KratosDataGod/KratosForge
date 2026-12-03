@@ -899,6 +899,65 @@ def _refuse_variant_equality(statement: exp.Expression) -> None:
                 part.replace(_no_variant(part, "IN", _VARIANT_COMPARE))
 
 
+_VARIANT_SET = "__kf_vset_"
+# WR-342: Databricks' functions that compare an array's elements, or group them as a set: each refuses a VARIANT
+# there, as = and GROUP BY do. (name, the arguments holding arrays, the argument holding one element)
+_SET_FUNCTIONS: dict[type[exp.Expression], tuple[str, tuple[str, ...], str | None]] = {
+    exp.ArrayContains: ("array_contains", ("this",), "expression"),
+    exp.ArrayPosition: ("array_position", ("this",), "expression"),
+    exp.ArrayRemove: ("array_remove", ("this",), "expression"),
+    exp.ArrayDistinct: ("array_distinct", ("this",), None),
+    exp.ArrayExcept: ("array_except", ("this", "expression"), None),
+    exp.ArrayIntersect: ("array_intersect", ("expressions",), None),
+    exp.ArrayUniqueAgg: ("collect_set", (), "this"),
+}
+_SET_ANONYMOUS = {"array_union", "arrays_overlap"}
+_SET_GROUPS = {"collect_set", "array_distinct", "array_union", "array_except", "array_intersect", "arrays_overlap"}
+
+
+def mark_variant_sets(statement: exp.Expression) -> exp.Expression:
+    """Before Spark's own rewrites, which write these functions over again (some through their SQL text, so a
+    mark in the tree wouldn't last): each argument holding a set's elements is put in __kf_vset_<kind>_<name>(...),
+    which ``_refuse_variant_sets`` turns into its stop once the rewrites are done."""
+    for node in list(statement.find_all(*_SET_FUNCTIONS, exp.Anonymous)):
+        if isinstance(node, exp.Anonymous):
+            if node.name.lower() not in _SET_ANONYMOUS:
+                continue
+            name, arrays, element = node.name.lower(), list(node.expressions), None
+        else:
+            name, keys, key = _SET_FUNCTIONS[type(node)]
+            arrays = []
+            for k in keys:
+                held = node.args.get(k)
+                arrays.extend(held if isinstance(held, list) else [held] if held is not None else [])
+            element = node.args.get(key) if key else None
+        for kind, parts in (("array", arrays), ("element", [element] if element is not None else [])):
+            for part in parts:
+                wrapper = exp.Anonymous(this=f"{_VARIANT_SET}{kind}_{name}", expressions=[])
+                part.replace(wrapper)
+                wrapper.set("expressions", [part])
+    return statement
+
+
+def _refuse_variant_sets(statement: exp.Expression) -> None:
+    """Each __kf_vset_ call ``mark_variant_sets`` wrote, as its argument with a stop by name when that holds
+    VARIANTs: an array of them (typeof JSON[]) or one (JSON), where DuckDB compared their JSON text."""
+    for call in reversed(list(statement.find_all(exp.Anonymous))):
+        label = call.name.lower()
+        if not label.startswith(_VARIANT_SET) or len(call.expressions) != 1:
+            continue
+        kind, _, name = label[len(_VARIANT_SET):].partition("_")
+        part = call.expressions[0]
+        template = _VARIANT_GROUP if name in _SET_GROUPS else _VARIANT_COMPARE
+        if kind == "element":
+            call.replace(_no_variant(part, name, template) if _maybe_variant(part) else part)
+            continue
+        test = exp.EQ(this=exp.Anonymous(this="typeof", expressions=[exp.Paren(this=part.copy())]),
+                      expression=exp.Literal.string("JSON[]"))
+        stop = exp.Anonymous(this="error", expressions=[exp.Literal.string(template.format(what=name))])
+        call.replace(exp.Case(ifs=[exp.If(this=test, true=stop)], default=part))
+
+
 def _guard_outputs(select: exp.Select, what: str) -> None:
     """Each output of ``select`` that can be a VARIANT, with the stop of ``_no_variant`` and its own name kept."""
     # each value a path starts from is tested once (300 paths on v are one test), in the clause that can read it:
@@ -941,6 +1000,7 @@ def rewrite(statement: exp.Expression) -> exp.Expression:
     _refuse_variant_ordering(statement)
     _refuse_variant_grouping(statement)
     _refuse_variant_equality(statement)
+    _refuse_variant_sets(statement)
     # current_timezone() is the session's zone (DuckDB's TimeZone setting, UTC unless the cell sets another);
     # DuckDB has no function of that name
     for zone in list(statement.find_all(exp.CurrentTimezone)):

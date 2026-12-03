@@ -479,8 +479,12 @@ async function loadWorkspaces() {
   if (!(await ensureSignedIn())) return [];
   if (!state.workspaces) {
     // Listing workspaces only reads, so the error toast offers Retry; it fills the list and redraws (UX-011).
-    const again = async () => { state.workspaces = await rpc("list_workspaces"); render(); };
-    state.workspaces = (await attempt(() => rpc("list_workspaces"), "Could not list workspaces", { retry: again })) || null;
+    // A list read for an account that has since changed (Settings > Switch organization) isn't kept.
+    const who = workspacesWho();
+    const again = async () => { const list = await rpc("list_workspaces"); if (workspacesWho() === who) { state.workspaces = list; render(); } };
+    const list = (await attempt(() => rpc("list_workspaces"), "Could not list workspaces", { retry: again })) || null;
+    if (workspacesWho() !== who) return [];
+    state.workspaces = list;
   }
   return state.workspaces || [];
 }
@@ -1458,13 +1462,20 @@ new MutationObserver(placeFabricView).observe(document.getElementById("dialog-ro
 // drawn: how many item rows each open workspace has drawn so far (ITEM_ROWS_STEP more as you scroll).
 const workspacesPage = { marks: null, filter: "all", open: new Set(), items: {}, drawn: {}, who: "" };
 
-// The item lists (Workspaces > Fabric and > Power BI) belong to the account that read them. Settings can
-// sign out, sign someone else in or switch organization, so when the account changes they go, and a
-// list that was still being read for the last account is dropped. Stars and pins are this PC's and stay.
+// What's read from Fabric belongs to the account that read it: the workspace list, each workspace's items
+// (Workspaces > Fabric and > Power BI), the OneLake catalog and its workspace roles. Settings can sign
+// out, sign someone else in or switch organization, so when the account changes they go, with the item
+// preview and what it read, and a read that was still out for the last account is dropped. Stars, pins and
+// layers are this PC's and stay.
 const workspacesWho = () => JSON.stringify([state.user || "", state.tenant || ""]);
 function workspacesForAccount() {
   const who = workspacesWho();
-  if (workspacesPage.who !== who) Object.assign(workspacesPage, { who, open: new Set(), items: {}, drawn: {} });
+  if (workspacesPage.who === who) return;
+  Object.assign(workspacesPage, { who, open: new Set(), items: {}, drawn: {} });
+  Object.assign(catalogPage, { data: null, tables: null, open: new Set() });
+  Object.assign(accessPage, { extra: [], data: null, lakehouse: null, lh: null });  // estate.js
+  Object.assign(itemPreview, { target: null, parent: null, cache: new Map() });  // item-preview.js: cells, rows, file text
+  Object.assign(state, { workspaces: null, endorsements: null });
 }
 const ITEM_ROWS_STEP = 200;
 
@@ -2108,8 +2119,9 @@ async function renderOneLake() {
     cp.envWs = envWorkspaces(p.environments);
     draw();
   }).catch(() => {});
+  const who = workspacesWho();
   const data = await attempt(() => rpc("catalog", { all_types: true }), "Could not list the catalog");
-  if (!data || !here()) return;
+  if (!data || !here() || workspacesWho() !== who) return;
   cp.data = data;
   cp.tables = null;
   state.workspaces = data.workspaces;

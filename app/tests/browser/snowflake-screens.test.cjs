@@ -22,7 +22,9 @@ const PROFILES = () => ({ active: "default", profiles: [{ id: "team", name: "Tea
 
 const page = (items, next = "") => ({ ok: true, schema: "snowflake-objects@1", role: "ANALYST", items: items.map((name) => (typeof name === "string" ? { name } : name)), next, limit: 200 });
 const NO_USAGE = "Database FINANCE_DB doesn't exist, or role ANALYST can't see it. Check the name, or ask for USAGE on the database for your role.";
+let movedA = false;  // Settings pointed analytics at another account, under the same key
 function objects(p) {
+  if (p.connection === A && movedA) return p.kind === "databases" ? page(["NORTH_DB"]) : page(["RAW"]);
   if (p.connection === B) return p.kind === "databases" ? page(["FIN_DB", "AUDIT_DB"]) : page(["LEDGER"]);
   if (p.kind === "databases") return page(["SALES_DB", "FINANCE_DB", "SNOWFLAKE_SAMPLE_DATA"]);
   if (p.kind === "schemas") return p.database === "FINANCE_DB" ? { ok: false, error: NO_USAGE, items: [] } : page(["PUBLIC", "STAGING"]);
@@ -473,6 +475,24 @@ test("a connection changed on Cost reloads the Workspaces tree, and drops the la
   await shown().locator(".sf-history-card").waitFor();
   assert.strictEqual(await shown().locator(".sf-queries").count(), 0, "A's history isn't shown for B");
   assert.strictEqual(await shown().locator('select[aria-label="Snowflake connection"] option:checked').getAttribute("value"), B);
+  await backToA();
+});
+
+test("a connection Settings points at another account under the same name reloads the tree, and sends none of the old names", { skip }, async () => {
+  await treeOnA();
+  // Settings > Connections: analytics now signs in to another account as another user.
+  profiles = [{ ...SF, account: "northwind-zz11111", user: "DANA" }, FIN];
+  movedA = true;
+  app.calls.length = 0;
+  await shown().evaluate(() => go("snowflake_objects"));
+  await node("NORTH_DB").waitFor({ timeout: 10000 });
+  assert.doesNotMatch(await shown().locator(".sf-tree").textContent(), /SALES_DB|FINANCE_DB|PUBLIC/);
+  await node("NORTH_DB").click();
+  await node("RAW").waitFor();
+  const sent = calls("snowflake_objects");
+  assert.ok(sent.every((p) => !["SALES_DB", "FINANCE_DB", "SNOWFLAKE_SAMPLE_DATA"].includes(p.database)), "none of the old account's names is sent");
+  assert.strictEqual(await shown().locator('select[aria-label="Connection"] option:checked').textContent(), "analytics (northwind-zz11111)");
+  movedA = false;
   await backToA();
 });
 

@@ -128,7 +128,7 @@ def _connection_view(profile_id: str, c: dict[str, Any]) -> dict[str, Any]:
             "cli": cred.get("profile") or cred.get("connection") or "",
             "warehouse_id": compute.get("warehouse_id", "") or c.get("warehouse", ""),
             "cluster_id": compute.get("cluster_id", ""), "catalog": c.get("catalog", "") or c.get("database", ""),
-            "schema": c.get("schema", ""), "role": c.get("role", "")}
+            "schema": c.get("schema", ""), "role": c.get("role", ""), "user": c.get("user", "")}
 
 
 def _kind_for(conns: list[dict[str, Any]]) -> str:

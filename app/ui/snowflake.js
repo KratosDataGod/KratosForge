@@ -10,7 +10,7 @@
 // Connections come from Settings > Connections (engine_profiles). Results stay for this session.
 
 const sfState = {
-  conns: null, connection: "", filter: "",
+  conns: null, connection: "", who: "", filter: "",
   // Workspaces > Snowflake: the tree, keyed by "db" and "db/schema", and the object on the right.
   open: {}, lists: {}, pick: null, detail: null, notice: null,
   history: { hours: 24, read: null, error: "", reading: false, query: null },
@@ -25,23 +25,30 @@ async function sfConnections(force = false) {
   for (const p of data.profiles || []) {
     for (const c of p.connections || []) {
       if (c.platform !== "snowflake") continue;
-      conns.push({ key: `profile:${p.id}:${c.id}`, name: c.label || c.id, account: c.account || "", role: c.role || "",
-        warehouse: c.warehouse_id || "", database: c.catalog || "" });
+      conns.push({ key: `profile:${p.id}:${c.id}`, name: c.label || c.id, account: c.account || "", user: c.user || "", role: c.role || "",
+        method: c.method || "", cli: c.cli || "", warehouse: c.warehouse_id || "", database: c.catalog || "" });
     }
   }
   sfState.conns = conns;
-  if (!conns.some((c) => c.key === sfState.connection)) sfUse(conns[0]?.key || "");
+  sfUse(conns.some((c) => c.key === sfState.connection) ? sfState.connection : conns[0]?.key || "");
   return conns;
 }
 
-// Every list and read on these screens belongs to the connection it came from. Workspaces, Monitor and
-// Cost each have a picker for the one shared connection, so changing it on any page drops what the
-// last connection read: the tree, the open item, the history and the credits. Otherwise the tree drew
-// one account's databases under another, and expanding one sent its names in a query on the new
-// connection.
+// Every list and read on these screens belongs to the connection it came from, and to who that connection
+// signs in as. Workspaces, Monitor and Cost each have a picker for the one shared connection, and Settings
+// can point a connection at another account, user or role under the same key, so either change drops
+// what was read: the tree, the open item, the history and the credits. Otherwise the tree drew one
+// account's databases under another, and expanding one sent its names in a query on the new connection.
+// The connections are read again on each visit, so an edit in Settings is seen. (A Snowflake CLI
+// connection changed outside the app keeps its name here, so that change isn't seen.)
+const sfWho = (key) => {
+  const c = (sfState.conns || []).find((x) => x.key === key);
+  return JSON.stringify([key, c?.account || "", c?.user || "", c?.role || "", c?.method || "", c?.cli || ""]);
+};
 function sfUse(key) {
-  if (key === sfState.connection) return;
-  sfState.connection = key;
+  const who = sfWho(key);
+  if (who === sfState.who) return;
+  Object.assign(sfState, { connection: key, who });
   Object.assign(sfState, { open: {}, lists: {}, pick: null, detail: null, notice: null });
   Object.assign(sfState.history, { read: null, error: "", query: null });
   Object.assign(sfState.credits, { read: null, error: "" });
@@ -71,7 +78,7 @@ async function renderSnowflakeObjects() {
   setView(h("div", { class: "page" }, h("h1", {}, "Workspaces"), workspacesTabs("snowflake_objects"),
     pageIntro("Databases, schemas, tables and views in a Snowflake account, as your connection's role sees them. ", learnMore("workspaces")),
     body));
-  const conns = await sfConnections();
+  const conns = await sfConnections(true);
   if (state.view !== "snowflake_objects") return;
   if (!conns.length) { body.replaceChildren(sfNoConnection()); return; }
   sfObjectsDraw(body);
@@ -111,11 +118,11 @@ async function sfLoad(body, key, params, more = false) {
   const was = sfState.lists[key];
   sfState.lists[key] = { ...(was || { items: [] }), loading: true };
   sfObjectsDraw(body);
-  const conn = sfState.connection;
+  const conn = sfState.connection, who = sfState.who;
   const prefix = params.kind === "tables" || params.kind === "views" ? sfState.filter : "";
   const out = await rpc("snowflake_objects", { connection: conn, ...params, prefix, after: more ? was?.next || "" : "" })
     .catch((err) => ({ ok: false, error: friendlyError(err).text, items: [] }));
-  if (conn !== sfState.connection) return;
+  if (who !== sfState.who) return;
   sfState.lists[key] = out.ok ? { items: [...(more ? was?.items || [] : []), ...out.items], next: out.next } : { items: [], error: out.error };
   if (!out.ok && params.kind === "schemas") sfState.notice = { key, text: out.error };
   sfObjectsDraw(body);
@@ -185,10 +192,10 @@ function sfTree(body) {
 async function sfOpenObject(body, pick) {
   Object.assign(sfState, { pick, detail: null, notice: null });
   sfObjectsDraw(body);
-  const conn = sfState.connection;
+  const conn = sfState.connection, who = sfState.who;
   const out = await rpc("snowflake_object", { connection: conn, ...pick })
     .catch((err) => ({ ok: false, error: friendlyError(err).text }));
-  if (conn !== sfState.connection || sfState.pick !== pick) return;
+  if (who !== sfState.who || sfState.pick !== pick) return;
   sfState.detail = out;
   sfObjectsDraw(body);
 }
@@ -305,7 +312,7 @@ function snowflakeHistoryPanel() {
 }
 
 async function sfHistoryLoad(box) {
-  const conns = await sfConnections();
+  const conns = await sfConnections(true);
   if (state.view !== "monitor" || monitorPage.panel !== "snowflake") return;
   if (!conns.length) { box.replaceChildren(sfNoConnection()); return; }
   if (conns.length > 1) {
@@ -391,6 +398,7 @@ async function sfHistoryRead(box) {
   const hs = sfState.history;
   const conn = sfConn();
   const params = { connection: conn.key, hours: hs.hours };
+  const who = sfState.who;  // a read that ends after the connection changed isn't kept
   const ask = await attempt(() => rpc("snowflake_history", params), "Couldn't read your query history");
   if (!ask) return;
   if (ask.needs_confirm) {
@@ -412,8 +420,8 @@ async function sfHistoryRead(box) {
     sfHistoryDraw(box);
     const out = await attempt(() => rpc("snowflake_history", { ...params, confirmed: true, remembered }), "Couldn't read your query history");
     hs.reading = false;
-    if (out && params.connection === sfState.connection) sfHistoryDone(out);
-  } else if (params.connection === sfState.connection) sfHistoryDone(ask);
+    if (out && who === sfState.who) sfHistoryDone(out);
+  } else if (who === sfState.who) sfHistoryDone(ask);
   sfHistoryDraw(box);
 }
 
@@ -433,7 +441,7 @@ function snowflakeCreditsSection() {
 }
 
 async function sfCreditsLoad(box) {
-  const conns = await sfConnections();
+  const conns = await sfConnections(true);
   if (!box.isConnected) return;
   sfCreditsDraw(box, conns);
 }
@@ -480,6 +488,7 @@ function sfCreditsTable(read) {
 async function sfCreditsRead(box) {
   const cs = sfState.credits;
   const params = { connection: sfState.connection, days: 30 };
+  const who = sfState.who;
   const ask = await attempt(() => rpc("snowflake_credits", params), "Couldn't read Snowflake credits");
   if (!ask) return;
   if (ask.needs_confirm) {
@@ -490,7 +499,7 @@ async function sfCreditsRead(box) {
     sfCreditsDraw(box);
     const out = await attempt(() => rpc("snowflake_credits", { ...params, confirmed: true }), "Couldn't read Snowflake credits");
     cs.reading = false;
-    if (out && params.connection === sfState.connection) Object.assign(cs, out.ok ? { read: out, error: "" } : { error: out.error || "Credits weren't read." });
-  } else if (params.connection === sfState.connection) Object.assign(cs, ask.ok ? { read: ask, error: "" } : { error: ask.error || "Credits weren't read." });
+    if (out && who === sfState.who) Object.assign(cs, out.ok ? { read: out, error: "" } : { error: out.error || "Credits weren't read." });
+  } else if (who === sfState.who) Object.assign(cs, ask.ok ? { read: ask, error: "" } : { error: ask.error || "Credits weren't read." });
   sfCreditsDraw(box);
 }

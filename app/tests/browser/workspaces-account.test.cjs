@@ -1,8 +1,10 @@
 // Workspaces > Fabric (app.js renderWorkspaces, workspacesForAccount): a workspace's item list belongs
 // to the account that read it. Here Chris expands a workspace, signs out in Settings, and Dana signs in
 // on the same PC: the workspace is folded again and Dana's own list is read, not the one read for Chris.
-// Switching organization in Settings drops the lists the same way. Sign-in and the Fabric reads are
-// mocked in the shapes service.py returns; nothing reaches Fabric.
+// The item preview goes too, with the notebook cells it read, and so does the OneLake catalog when
+// Settings switches organization. A workspace list or item list still being read when the account
+// changes isn't kept. Sign-in and the Fabric reads are mocked in the shapes service.py returns; nothing
+// reaches Fabric.
 const { test, before, after } = require("node:test");
 const assert = require("node:assert");
 const { playwright, openApp, startupReads } = require("./harness.cjs");
@@ -15,15 +17,24 @@ const DANA = "dana@contoso.com";
 const HOME = "bbbbbbbb-1111-2222-3333-444444444444";
 const WS = { id: "11111111-aaaa-bbbb-cccc-000000000001", displayName: "Sales analytics", type: "Workspace" };
 let who = CHRIS;  // the account the engine has signed in
-let hold = null;  // while set, list_items waits for it before answering
+let hold = null;  // while set, list_items and list_workspaces wait for it before answering
+let tenant = HOME;
+const GUEST = "aaaaaaaa-1111-2222-3333-444444444444";
+const lake = (name, ws) => ({ item_id: `${name}-id`, lakehouse_id: `${name}-id`, name, workspace_id: ws.id, workspace_name: ws.displayName, type: "Lakehouse" });
+const NW = { id: "22222222-aaaa-bbbb-cccc-000000000002", displayName: "Northwind shared", type: "Workspace" };
 const item = (name) => ({ id: `${name}-id`, type: "Report", displayName: name });
 const mocks = {
   readiness_check: () => [],
-  list_workspaces: () => [WS],
+  list_workspaces: async () => { const mine = tenant === GUEST ? [NW] : [WS]; if (hold) await hold.promise; return mine; },
+  catalog: () => (tenant === GUEST ? { workspaces: [NW], items: [lake("Northwind lake", NW)], favorites: [], skipped: [] }
+    : { workspaces: [WS], items: [lake("Contoso lake", WS)], favorites: [], skipped: [] }),
+  catalog_tables: () => ({ pending: false, items: {} }),
+  endorsements: () => ({ pending: false, items: {} }),
+  preview_notebook: () => ({ language: "python", cells: [{ type: "code", source: "chris_only = read_payroll()" }] }),
   workspace_marks: () => ({ favorites: [], pins: [] }),
   list_items: async () => {
     if (hold) await hold.promise;
-    return who === CHRIS ? [item("Chris draft report")] : [item("Team report")];
+    return who === CHRIS ? [item("Chris draft report"), { id: "nb-id", type: "Notebook", displayName: "Chris notebook" }] : [item("Team report")];
   },
   sign_out: () => ({ user: null }),
   sign_in: () => ({ user: who, tenant: HOME }),
@@ -86,6 +97,63 @@ test("an item list still being read when the account changes is dropped", { skip
   hold = null;
   await page().waitForTimeout(300);
   assert.deepStrictEqual(await page().evaluate(() => workspacesPage.items), {}, "the answer read for Dana isn't kept for Chris");
+});
+
+async function signOutInSettings() {
+  await page().evaluate(() => go("settings"));
+  await page().getByRole("button", { name: "Sign out" }).first().click();
+  await page().getByRole("dialog").getByRole("button", { name: "Sign out" }).click();
+  await page().waitForFunction(() => !state.user && state.view === "home");
+}
+
+test("the item preview, and the notebook cells it read, go when another account signs in", { skip }, async () => {
+  who = CHRIS;
+  await page().evaluate((u) => { setSignedIn({ user: u, tenant: "bbbbbbbb-1111-2222-3333-444444444444" }); go("workspaces"); }, CHRIS);
+  await list().waitFor();
+  await list().getByRole("button", { name: "Show items" }).click();
+  await list().locator("tr", { hasText: "Chris notebook" }).last().locator("td.ws-type").click();
+  const panel = page().locator(".preview-panel.open");
+  await panel.getByText("chris_only = read_payroll()").waitFor();
+
+  await signOutInSettings();
+  who = DANA;
+  await page().evaluate(() => go("workspaces"));
+  await page().locator("#view .callout").getByRole("button", { name: "Sign in", exact: true }).click();
+  await list().waitFor();
+  assert.strictEqual(await page().locator(".preview-panel.open").count(), 0, "no preview is open for Dana");
+  assert.doesNotMatch(await page().locator("#view").textContent(), /chris_only|Chris notebook/);
+  assert.strictEqual(await page().evaluate(() => itemPreview.cache.size), 0, "what the preview read for Chris is gone");
+});
+
+test("a workspace list still being read when the organization changes isn't kept", { skip }, async () => {
+  who = CHRIS;
+  await page().evaluate((u) => { setSignedIn({ user: u, tenant: "bbbbbbbb-1111-2222-3333-444444444444" }); state.workspaces = null; go("home"); }, CHRIS);
+  let release;
+  hold = { promise: new Promise((r) => { release = r; }) };
+  const from = app.calls.length;
+  await page().evaluate(() => { loadWorkspaces(); });
+  while (!calls(from, "list_workspaces").length) await page().waitForTimeout(20);
+  // Settings > Switch organization signs in to Northwind while Contoso's list is still out.
+  tenant = GUEST;
+  await page().evaluate((t) => { setSignedIn({ user: "chris@contoso.com", tenant: t, guest: true, organization: "northwind.com" }); }, GUEST);
+  release();
+  hold = null;
+  await page().waitForTimeout(300);
+  assert.strictEqual(await page().evaluate(() => state.workspaces), null, "Contoso's workspaces aren't kept for Northwind");
+  assert.deepStrictEqual((await page().evaluate(() => loadWorkspaces())).map((w) => w.displayName), ["Northwind shared"]);
+  tenant = HOME;
+});
+
+test("Switch organization drops the OneLake catalog; the next visit reads the new organization's", { skip }, async () => {
+  who = CHRIS;
+  await page().evaluate((u) => { setSignedIn({ user: u, tenant: "bbbbbbbb-1111-2222-3333-444444444444" }); catalogPage.tab = "catalog"; go("onelake"); }, CHRIS);
+  await page().locator("#view").getByText("Contoso lake").first().waitFor();
+  tenant = GUEST;
+  await page().evaluate((t) => { setSignedIn({ user: "chris@contoso.com", tenant: t, guest: true, organization: "northwind.com" }); go("onelake"); }, GUEST);
+  await page().locator("#view").getByText("Northwind lake").first().waitFor({ timeout: 10000 });
+  assert.doesNotMatch(await page().locator("#view").textContent(), /Contoso lake/);
+  assert.deepStrictEqual(await page().evaluate(() => onelakeCatalog().then((d) => d.items.map((r) => r.name))), ["Northwind lake"]);
+  tenant = HOME;
 });
 
 test("no page errors", { skip }, () => {

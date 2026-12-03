@@ -244,7 +244,7 @@ later stories show it (FEA-408, FEA-409) and run approved changes through existi
 - **Validation**: the control's check, and always: assess again, and the control must **pass**. Not
   evaluated, not applicable or an error doesn't confirm a fix.
 - **Risk notes**: the control's risk of change and what the change can affect. A plan never says a
-  change is safe, and the expected benefit is the finding's own qualified text: a plan adds no saving.
+  change is safe, and the expected benefit is the finding's own qualified text, and a plan adds no saving.
 
 Advisory findings, and anything that isn't a fail in the assessment (passed, not evaluated, not
 applicable, error), get no plan. Names and text from Fabric, the evidence or the graph are cut to 256

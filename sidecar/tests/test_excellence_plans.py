@@ -252,6 +252,21 @@ def test_template_text_under_a_credential_name_is_removed_but_placeholders_stay(
     assert "hunter2" not in json.dumps(got)
 
 
+@pytest.mark.parametrize("params", [{"password": {"value": "hunter2"}}, {"token": ["abcSECRET"]},
+                                    {"client_secret": 12345}])
+def test_any_value_under_a_credential_name_is_removed(params):
+    f, r = fail_result(REG.get("FEA-DE-003"))
+    got = plans.plan_for({**f, "templates": [{"kind": "sql", "params": params}]}, r)["proposed_change"]["templates"]
+    assert set(got[0]["params"].values()) == {"[removed]"}
+
+
+def test_non_json_leaves_become_text_so_the_plan_is_json():
+    f, r = fail_result(REG.get("FEA-DE-003"))
+    p = plans.plan_for({**f, "templates": [{"kind": "sql", "b": b"raw", "s": {1}}]}, r)
+    json.dumps(p)
+    assert p["proposed_change"]["templates"][0]["s"] == "{1}"
+
+
 def test_deeply_nested_templates_are_dropped_without_raising():
     f, r = fail_result(REG.get("FEA-DE-003"))
     deep: object = "leaf"

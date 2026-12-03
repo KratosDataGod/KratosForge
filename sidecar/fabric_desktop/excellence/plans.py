@@ -409,20 +409,22 @@ def _clean_leaf(value: Any) -> Any:
         return secrets("".join(c if c.isprintable() or c in "\n\t" else " " for c in value))
     if isinstance(value, float) and not math.isfinite(value):
         return None
-    return value
+    if value is None or isinstance(value, (bool, int, float, dict, list)):
+        return value
+    return _clean_leaf(str(value))  # bytes, a set or any other non-JSON value becomes text
 
 
 _PLACEHOLDER = re.compile(r"<[A-Za-z0-9_. -]{1,80}>")
 
 
 def _clean(value: Any) -> Any:
-    """A copy of ``value`` with credential-shaped text removed, the text under a credential-named key
-    (password, secret, token...) blanked, lone surrogates and control characters other than line
-    breaks and tabs replaced, and NaN or infinity as None. Keys are cleaned the same way. A template
+    """A copy of ``value`` with credential-shaped text removed, whatever is under a credential-named key
+    (password, secret, token...) blanked, any value JSON can't hold turned into text, lone surrogates
+    and control characters other than line breaks and tabs replaced, and NaN or infinity as None. Keys are cleaned the same way. A template
     placeholder such as ``{"token": "<table>"}`` is a name to fill in, not a value, so it is kept.
     Walked with a stack, so deep nesting can't raise RecursionError."""
     def field(k: Any, v: Any) -> Any:
-        if secret_key(k) and isinstance(v, str) and not _PLACEHOLDER.fullmatch(v):
+        if secret_key(k) and not (isinstance(v, str) and _PLACEHOLDER.fullmatch(v)):
             return REMOVED
         return _KEEP
 
@@ -469,7 +471,7 @@ def _too_deep(value: Any, limit: int = MAX_TEMPLATE_DEPTH) -> bool:
 
 
 def _templates(finding: dict[str, Any]) -> list[Any] | None:
-    """FEA-402's change templates on the finding, carried as given (a JSON copy, with nothing
+    """FEA-402's change templates on the finding, carried as given (a cleaned copy, with nothing
     credential-shaped and no control characters but line breaks and tabs), shown as proposals."""
     t = finding.get("templates")
     if not isinstance(t, list) or not t or _too_deep(t):

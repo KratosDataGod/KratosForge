@@ -63,17 +63,17 @@ def problem(meta: dict[str, Any]) -> str:
         return "Give the query a name."
     if len(title) > MAX_TITLE or "\n" in title:
         return f"Use a name of up to {MAX_TITLE} characters on one line."
-    for key in ("warehouse", "lakehouse", "description"):
+    for key, label in (("warehouse", "warehouse name"), ("lakehouse", "lakehouse name"), ("description", "description")):
         value = str(meta.get(key) or "")
         if len(value) > MAX_LINE or "\n" in value:
-            return f"Use a {key} of up to {MAX_LINE} characters on one line."
+            return f"Use a {label} of up to {MAX_LINE} characters on one line."
     lakehouse_id = str(meta.get("lakehouse_id") or "")
     if lakehouse_id and not _LAKEHOUSE_ID.fullmatch(lakehouse_id):
-        return "That lakehouse id isn't one Fabric gives."
+        return "That lakehouse id isn't valid. Reopen the lakehouse's SQL page and save again."
     if lakehouse_id and str(meta.get("warehouse") or "").strip():
-        return "A saved query belongs to a warehouse or a lakehouse, not both."
+        return "A saved query belongs to a warehouse or a lakehouse, not both. Save it from one SQL page."
     if str(meta.get("lakehouse") or "").strip() and not lakehouse_id:
-        return "A query saved on a lakehouse needs the lakehouse's id."
+        return "A query saved on a lakehouse needs the lakehouse's id. Reopen the lakehouse's SQL page and save again."
     if not str(meta.get("sql") or "").strip():
         return "There's no SQL to save."
     return ""

@@ -35,12 +35,13 @@ def test_a_warehouse_query_is_written_and_read_as_before():
 def test_a_lakehouse_query_is_checked_before_it_is_written():
     base = {"title": "A", "sql": "SELECT 1"}
     assert sq.problem({**base, "lakehouse": "Sales", "lakehouse_id": LH_ID}) == ""
-    assert sq.problem({**base, "lakehouse_id": "../x"}) == "That lakehouse id isn't one Fabric gives."
-    assert sq.problem({**base, "lakehouse_id": "a\nb"}) == "That lakehouse id isn't one Fabric gives."
-    assert sq.problem({**base, "lakehouse_id": "x" * 65}) == "That lakehouse id isn't one Fabric gives."
-    assert sq.problem({**base, "lakehouse": "Sales"}) == "A query saved on a lakehouse needs the lakehouse's id."
-    assert sq.problem({**base, "warehouse": "WH", "lakehouse_id": LH_ID}) == "A saved query belongs to a warehouse or a lakehouse, not both."
-    assert sq.problem({**base, "lakehouse": "a\nb", "lakehouse_id": LH_ID}).startswith("Use a lakehouse of up to")
+    assert sq.problem({**base, "lakehouse_id": "../x"}) == "That lakehouse id isn't valid. Reopen the lakehouse's SQL page and save again."
+    assert sq.problem({**base, "lakehouse_id": "a\nb"}) == "That lakehouse id isn't valid. Reopen the lakehouse's SQL page and save again."
+    assert sq.problem({**base, "lakehouse_id": "x" * 65}) == "That lakehouse id isn't valid. Reopen the lakehouse's SQL page and save again."
+    assert sq.problem({**base, "lakehouse": "Sales"}) == "A query saved on a lakehouse needs the lakehouse's id. Reopen the lakehouse's SQL page and save again."
+    assert sq.problem({**base, "warehouse": "WH", "lakehouse_id": LH_ID}) == "A saved query belongs to a warehouse or a lakehouse, not both. Save it from one SQL page."
+    assert sq.problem({**base, "lakehouse": "a\nb", "lakehouse_id": LH_ID}).startswith("Use a lakehouse name of up to")
+    assert sq.problem({**base, "warehouse": "w" * (sq.MAX_LINE + 1)}).startswith("Use a warehouse name of up to")
 
 
 def test_save_list_and_save_again_on_a_lakehouse(svc, tmp_path):

@@ -108,12 +108,14 @@ class AcademyMixin:
     def academy_readiness(self, pack_id: str = "dp-700") -> dict[str, Any]:
         """Readiness by objective from this account's evidence: a labelled KratosForge estimate, never the
         vendor's score."""
+        registry.learner_pack(str(pack_id))                 # a planned pack has nothing to be ready for yet
         return readiness.readiness(progress.load(self._profile_path()), str(pack_id))  # type: ignore[attr-defined]
 
     def academy_readiness_export(self, pack_id: str = "dp-700") -> dict[str, Any]:
         """Readiness > Export report: the readiness estimate as a new Markdown file in Downloads (never replaces
         one). Only what the Readiness tab shows; nothing is sent anywhere."""
         pid = str(pack_id)
+        registry.learner_pack(pid)                          # before anything is written
         r = readiness.readiness(progress.load(self._profile_path()), pid)  # type: ignore[attr-defined]
         cert = registry.certification(pid)
         today = dt.date.today().isoformat()

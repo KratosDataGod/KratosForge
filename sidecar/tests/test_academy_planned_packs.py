@@ -11,6 +11,7 @@ import pytest
 
 from fabric_desktop.academy import guide_check, registry
 from fabric_desktop.academy_exam_service import AcademyExamMixin
+from fabric_desktop.academy_service import AcademyMixin
 
 PLANNED = {"dp-600": (41, "2026-10-19", [(25, 30), (45, 50), (25, 30)]),
            "pl-300": (78, "2026-04-20", [(25, 30), (25, 30), (25, 30), (15, 20)]),
@@ -73,6 +74,22 @@ def test_planned_packs_stay_out_of_a_learners_sight(tmp_path):
         Svc(tmp_path).academy_exam_home("dp-600")
     with pytest.raises(ValueError, match="planned"):
         Svc(tmp_path).academy_exam_start("pl-300", "practice")
+
+
+def test_planned_packs_have_no_readiness_and_export_writes_nothing(tmp_path, monkeypatch):
+    monkeypatch.setattr("fabric_desktop.known_folders.export_folder", lambda: tmp_path / "Downloads")
+
+    class Svc(AcademyMixin):
+        def _profile_path(self):
+            return tmp_path / "profile.json"
+
+    for pid in PLANNED:
+        with pytest.raises(ValueError, match="planned"):
+            Svc().academy_readiness(pid)
+        with pytest.raises(ValueError, match="planned"):
+            Svc().academy_readiness_export(pid)
+    assert not (tmp_path / "Downloads").exists()
+    assert Svc().academy_readiness("dp-700")["objectives"]
 
 
 def test_shared_competencies_link_both_ways():

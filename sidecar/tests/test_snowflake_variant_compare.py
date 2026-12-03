@@ -262,6 +262,8 @@ def test_array_agg_leaves_out_nulls_and_gives_an_empty_array_for_only_nulls():
     assert _value("SELECT ARRAY_AGG(x) WITHIN GROUP (ORDER BY x DESC) FROM VALUES (1), (NULL), (3) AS t(x)") \
         == _value("SELECT ARRAY_CONSTRUCT(3, 1)")
     assert _value("SELECT ARRAY_AGG(x) FROM VALUES (NULL), (NULL) AS t(x)") == _value("SELECT ARRAY_CONSTRUCT()")
+
+
 # WR-337: FLATTEN's VALUE is a VARIANT, as Snowflake documents ("VALUE: The value of the element of the flattened
 # array/object"); json_each's value column wasn't typed, so MAX and ORDER BY of it went by the JSON text
 F = "TABLE(FLATTEN(INPUT => PARSE_JSON('[10, 9, 100]'))) f"

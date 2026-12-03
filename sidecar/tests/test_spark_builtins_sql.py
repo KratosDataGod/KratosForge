@@ -223,7 +223,7 @@ def test_a_selected_call_keeps_the_name_spark_gives_it():
 
 
 @pytest.mark.parametrize("query, match", [
-    ("SELECT aes_decrypt(unhex('00'), '0000111122223333')", "AES"),
+    ("SELECT try_aes_encrypt('Spark', '0000111122223333')", "Spark 3.5"),  # aes_decrypt runs (WR-330)
     ("SELECT xpath('<a><b>b1</b></a>', 'a/b/text()')", "XPath"),
     ("SELECT hll_sketch_estimate(hll_sketch_agg(col)) FROM VALUES (1) tab(col)", "approx_count_distinct"),
     ("SELECT histogram_numeric(col, 5) FROM VALUES (0) AS tab(col)", "width_bucket"),

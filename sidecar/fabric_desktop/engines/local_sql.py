@@ -249,14 +249,17 @@ def _has_variant(kind: object) -> bool:
 def _variants_as_json(rel: Any) -> Any:
     """``rel`` with each column that is or holds a VARIANT (a Snowflake VARIANT or ARRAY column) written as
     JSON, so a result shows its values as Snowflake does ([1,"a"]): DuckDB 1.x can't give a VARIANT to Arrow,
-    and DuckDB 2.0 gives its stored bytes. Other columns are as they were."""
+    and DuckDB 2.0 gives its stored bytes. Other columns are as they were. Each column is read by its position
+    (#1, #2, ...), not its name: DuckDB matches names without regard to case, so two columns named a and A
+    would both read the first one."""
     names, kinds = list(rel.columns), list(rel.types)
-    if not any(_has_variant(k) for k in kinds) or len({n.lower() for n in names}) != len(names):
+    if not any(_has_variant(k) for k in kinds):
         return rel
     def quoted(name: str) -> str:
         return '"' + name.replace('"', '""') + '"'
-    return rel.project(", ".join(f"CAST(CAST({quoted(n)} AS VARIANT) AS JSON) AS {quoted(n)}" if _has_variant(k)
-                                 else quoted(n) for n, k in zip(names, kinds, strict=True)))
+    return rel.project(", ".join(f"CAST(CAST(#{i} AS VARIANT) AS JSON) AS {quoted(n)}" if _has_variant(k)
+                                 else f"#{i} AS {quoted(n)}"
+                                 for i, (n, k) in enumerate(zip(names, kinds, strict=True), start=1)))
 
 
 def _refusal_text(text: str) -> str:
@@ -330,7 +333,8 @@ def _databricks_statements(code: str) -> list[Any]:
     # the Academy's learner package carries without them
     from .. import databricks_builtins_sql
     try:
-        rewritten = [databricks_builtins_sql.rewrite(sql.spark_fixes(s, databricks=True)) for s in statements]
+        rewritten = [databricks_builtins_sql.rewrite(sql.spark_fixes(databricks_builtins_sql.mark_variant_sets(s),
+                                                                     databricks=True)) for s in statements]
     except ParseError as exc:  # a rewrite reads its own SQL again, and sqlglot misread the query the first time
         raise ValueError(f"Could not read the query: {sql_dialects.parse_problem(exc)}") from None
     except ValueError as exc:  # a Spark refusal names Fabric: this cell runs as Databricks SQL
@@ -425,6 +429,8 @@ class DuckDBSession(_SqlSession):
         databricks_ip.register(self._con)  # Databricks SQL's IP address functions (databricks_builtins_sql)
         databricks_bytes.register(self._con)  # its byte-level string functions
         databricks_variant.register(self._con)  # and its VARIANT ones
+        from .. import snowflake_udf
+        snowflake_udf.register(self._con)  # PARSE_IP and DECOMPRESS_* in Snowflake SQL cells (WR-333)
         from .. import spark_hash
         spark_hash.register(self._con)  # sha2 at 224, 384 and 512 bits
         from .. import databricks_volumes
@@ -463,6 +469,11 @@ class DuckDBSession(_SqlSession):
             except ValueError as exc:
                 raise Unsupported(str(exc)) from None
             statements = self._read_volumes(statements)
+            from ..databricks_builtins_sql import cell_tables, typed_stops
+            changed = cell_tables(statements)  # WR-344: the session's types for these hold only until the cell runs
+            statements = [typed_stops(s, self._con, changed) for s in statements]
+            from ..databricks_builtins_sql import string_paths
+            statements = [string_paths(s, self._con) for s in statements]  # WR-339: s:a on a STRING is a STRING
         try:
             # Spark's (and Databricks') decimal result types, from the session's tables as they are now: a
             # table the same cell creates isn't there yet, so a statement reading it keeps DuckDB's types
@@ -486,11 +497,11 @@ class DuckDBSession(_SqlSession):
 
     def _spark_types(self, statement: Any, dialect: str) -> Any:
         """Spark SQL's to_json, written from its argument's type as Spark writes it (spark_json), and a shift of
-        an int typed int, as in Spark. Databricks SQL keeps DuckDB's to_json, as listed in docs/sql-compatibility.md."""
-        if dialect == "databricks":
-            return statement
+        an int typed int, as in Spark. Databricks SQL keeps DuckDB's to_json, as listed in docs/sql-compatibility.md.
+        In both, an array, map or struct holding a decimal cast to STRING is written as Spark writes it (WR-163)."""
         from ..spark_complex import spark_complex_types
-        return spark_complex_types(statement, self._con, kinds=("to_json", "int_shift"))
+        return spark_complex_types(statement, self._con,
+                                   kinds=("text",) if dialect == "databricks" else ("to_json", "int_shift", "text"))
 
     def _run(self, request: CellRequest) -> tuple[pa.Table | None, int]:
         try:

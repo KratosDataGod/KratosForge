@@ -84,6 +84,7 @@ const PREVIEW_FEATURES = {
   sourceControl: "Source control",
   workloads: "Workloads",
   incidents: "Incidents",
+  incidentReports: "Incident SLA report",
   agents: "Agents",
   queue: "Queue",
   runAs: "Run as",
@@ -120,6 +121,7 @@ const PREVIEW_FEATURES = {
   sqlResultViews: "Messages and Chart on the SQL page",
   sqlStatements: "Several SQL statements per run, a result for each",
   sqlParams: "Query parameters (:name and {{name}}) on the SQL page",
+  sqlCompare: "Compare data",
   sqlFiles: "Open and save .sql files from the SQL page",
   sqlHistory: "Result history and pinned results on the SQL page",
   sqlPractices: "SQL best practices",
@@ -136,7 +138,9 @@ const PREVIEW_FEATURES = {
   appStudio: "App Studio",
   embedStudio: "Embed Studio (Power BI)",
   kfEnvironment: "KratosForge Environment",
+  platformParity: "Platform parity",
   ucVolumes: "Unity Catalog volumes on this PC",
+  ucCatalog: "Unity Catalog in Workspaces",
 };
 
 function previewShown() {
@@ -350,7 +354,8 @@ else initAppearance();
 const shortcutRegistry = [];
 
 function registerShortcuts(group, list) {
-  for (const s of list) shortcutRegistry.push({ ...s, group });
+  // Copied with its getters, so keys people can change (a notebook's command mode, editorprefs.js) read as they are now.
+  for (const s of list) shortcutRegistry.push(Object.defineProperties({ group }, Object.getOwnPropertyDescriptors(s)));
 }
 
 // The keys that work everywhere in the window (app.js handles each through isShortcut).
@@ -498,14 +503,16 @@ function openPalette(initial = "") {
     const items = paletteItems(input.value);
     palette.selected = Math.min(palette.selected, Math.max(0, items.length - 1));
     let group = null;
-    list.replaceChildren(...(items.length ? items.flatMap((it, i) => {
+    // Typed text always offers the page filter, so the list is never empty: say nothing matched when it is all there is.
+    const empty = items.every((it) => it.group === "Filter") ? [h("div", { class: "palette-empty" }, "Nothing matches. Try fewer letters.")] : [];
+    list.replaceChildren(...empty, ...items.flatMap((it, i) => {
       const head = it.group !== group ? h("div", { class: "palette-group" }, (group = it.group)) : null;
       const row = h("button", { class: `palette-item${i === palette.selected ? " on" : ""}`, role: "option",
         id: `palette-item-${i}`, "aria-selected": String(i === palette.selected),
         onmousemove: () => { if (palette.selected !== i) { palette.selected = i; draw(); } },
         onclick: () => { close(); it.run(); } }, icon(it.icon, 16), it.label);
       return head ? [head, row] : [row];  // replaceChildren would print a null as the text "null"
-    }) : [h("div", { class: "palette-empty" }, "Nothing matches. Try fewer letters.")]));
+    }));
     list.querySelector(".on")?.scrollIntoView({ block: "nearest" });
     // Focus stays in the box; a screen reader follows the highlighted result through aria-activedescendant.
     if (items.length) input.setAttribute?.("aria-activedescendant", `palette-item-${palette.selected}`);

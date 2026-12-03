@@ -60,6 +60,20 @@ function btn(label, iconName, onClick, cls = "tool", attrs = {}) {
   return h("button", { class: cls, onclick: onClick, ...attrs }, iconName ? icon(iconName, 16) : null, label);
 }
 
+// Runs draw(), which rebuilds what is inside root, and gives the focus back to the same control when a
+// keyboard press had it there. A control (a button, select or input) is matched by its data-fkey, else its
+// aria-label or text, and only when exactly one matches. Give a control whose label changes on a redraw
+// (a caret, "Checking…") or repeats (two "Remove" buttons) a data-fkey.
+function keepFocus(root, draw) {
+  const had = root.contains(document.activeElement) ? document.activeElement : null;
+  const id = (el) => el.dataset.fkey || el.getAttribute("aria-label") || el.textContent;
+  const key = had && id(had);
+  draw();
+  if (!key || root.contains(document.activeElement)) return;
+  const same = [...root.querySelectorAll("button, select, input, textarea")].filter((el) => el.tagName === had.tagName && id(el) === key);
+  if (same.length === 1) same[0].focus();
+}
+
 // A folder box with Browse… beside it (#971): the Windows folder dialog (pick_folder in the shell)
 // fills the box, which stays editable for pasting. A box policy locks gets no button. `name` says
 // which folder, for a page with more than one box. The box needs its own aria-label: inside a
@@ -329,6 +343,18 @@ function showMenu(anchor, items) {
   // A button near the right edge (Publish options): keep the menu on screen.
   const overflow = menu.getBoundingClientRect().right - (window.innerWidth - 8);
   if (overflow > 0) menu.style.left = `${Math.max(8, rect.left - overflow)}px`;
+  // A long menu near the bottom (a cell's ... menu low on the page): open it above its button when it
+  // fits there. Otherwise keep it on screen, which can put it over its button, and let it scroll when
+  // it is taller than the window, so every item can be reached.
+  const height = menu.getBoundingClientRect().height;
+  if (rect.bottom + 4 + height > window.innerHeight - 8) {
+    if (rect.top - 4 - height >= 8) menu.style.top = `${rect.top - 4 - height}px`;
+    else {
+      menu.style.top = `${Math.max(8, window.innerHeight - 8 - height)}px`;
+      menu.style.maxHeight = `${window.innerHeight - 16}px`;
+      menu.style.overflowY = "auto";
+    }
+  }
   menu.querySelector("[role=menuitem], [role=menuitemcheckbox]")?.focus();
   setTimeout(() => document.addEventListener("mousedown", closeMenuOutside), 0);
 }
@@ -390,7 +416,8 @@ document.addEventListener("keydown", (e) => {
 }, true);
 
 // Rows and cards with the "click" class (focusable, see h()): Enter or Space opens them.
-// Tabs (role="tab" in a role="tablist"): Left, Right, Home and End move to the next tab and select it.
+// Tabs (role="tab" in a role="tablist"): Left, Right, Home and End move to the next tab and select it;
+// Enter and Space select the tab under focus. Either way focus stays on the selected tab when the row redraws.
 document.addEventListener("keydown", (e) => {
   const el = e.target;
   if (!(el instanceof Element) || e.altKey || e.ctrlKey || e.metaKey) return;
@@ -403,7 +430,9 @@ document.addEventListener("keydown", (e) => {
   if (el.getAttribute("role") !== "tab") return;
   const tabs = [...(el.closest("[role=tablist]")?.querySelectorAll("[role=tab]") || [])];
   const at = tabs.indexOf(el);
-  const next = isShortcut(e, "tabs") ? { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: tabs.length - 1 }[e.key] : undefined;
+  // Enter or Space selects the tab under focus (the selected one too), and keeps focus on it the same way.
+  const next = ["Enter", " "].includes(e.key) && !e.shiftKey ? at
+    : isShortcut(e, "tabs") ? { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: tabs.length - 1 }[e.key] : undefined;
   if (next === undefined || at < 0) return;
   e.preventDefault();
   const tab = tabs[(next + tabs.length) % tabs.length];
@@ -419,7 +448,11 @@ document.addEventListener("keydown", (e) => {
   const refocus = (tries) => {
     const found = selected();
     const now = found === el ? null : found;  // a page that redraws later still shows the old selection
-    const lost = [document.body, el, tab].includes(document.activeElement) || !document.activeElement?.isConnected;
+    // A tab that opens another page (Workspaces > Fabric portal) gets the page change's focus on its heading
+    // or on the page (focusPage): in a row of tabs, focus stays on the row, as the arrows and Enter promise.
+    const at = document.activeElement;
+    const view = document.getElementById("view");
+    const lost = [document.body, el, tab, view].includes(at) || !at?.isConnected || (at?.tagName === "H1" && view?.contains(at));
     if (now && lost) now.focus();
     else if (!now && tab.isConnected && lost) tab.focus();
     if (tries > 0 && (!now || document.activeElement !== now) && lost) setTimeout(() => refocus(tries - 1), 50);
@@ -432,8 +465,7 @@ document.addEventListener("keydown", (e) => {
 async function signIn() {
   const result = await attempt(() => rpc("sign_in"), "Sign-in failed");
   if (!result) return false;
-  state.user = result.user;
-  state.tenant = result.tenant;
+  setSignedIn(result);  // settings.js
   renderChrome();
   await loadWorkspaces();
   return true;
@@ -447,8 +479,12 @@ async function loadWorkspaces() {
   if (!(await ensureSignedIn())) return [];
   if (!state.workspaces) {
     // Listing workspaces only reads, so the error toast offers Retry; it fills the list and redraws (UX-011).
-    const again = async () => { state.workspaces = await rpc("list_workspaces"); render(); };
-    state.workspaces = (await attempt(() => rpc("list_workspaces"), "Could not list workspaces", { retry: again })) || null;
+    // A list read for an account that has since changed (Settings > Switch organization) isn't kept.
+    const who = workspacesWho();
+    const again = async () => { const list = await rpc("list_workspaces"); if (workspacesWho() === who) { state.workspaces = list; render(); } };
+    const list = (await attempt(() => rpc("list_workspaces"), "Could not list workspaces", { retry: again })) || null;
+    if (workspacesWho() !== who) return [];
+    state.workspaces = list;
   }
   return state.workspaces || [];
 }
@@ -678,8 +714,16 @@ function renderChrome() {
   if (picture) account.replaceChildren(picture);
   else account.textContent = state.user ? state.user[0].toUpperCase() : "?";
   account.classList.toggle("signed-out", !state.user);
-  account.title = state.user ? `Signed in as ${state.user}` : "Sign in";
+  const guestIn = state.user && state.guest ? state.organization || "another organization" : "";
+  account.title = state.user ? `Signed in as ${state.user}${guestIn ? `, guest in ${guestIn}` : ""}` : "Sign in";
   account.setAttribute("aria-label", account.title);
+  // A guest's tag beside the account button: Fabric's workspaces now come from the host organization.
+  let tag = document.getElementById("account-guest");
+  if (guestIn && !tag) {
+    tag = h("span", { id: "account-guest", class: "guest-tag", "aria-hidden": "true" }, "Guest");
+    account.before(tag);
+  } else if (!guestIn) tag?.remove();
+  if (tag?.isConnected) tag.title = `Guest in ${guestIn}`;
 
   const railMain = railFeatures();  // skins.js adds the "KratosForge" label in a platform skin
   document.getElementById("rail-main").replaceChildren(...(typeof skinRailChildren === "function" ? skinRailChildren(railMain, railItem) : railMain.map(railItem)));
@@ -791,7 +835,10 @@ function signInCallout() {
   if (state.user) return null;
   return h("div", { class: "callout" }, icon("person", 20),
     h("span", {}, "Sign in to see your Fabric workspaces and lakehouses. Notebooks run on this PC either way."),
-    h("span", { class: "spacer" }), btn("Sign in", null, async () => { if (await signIn()) render(); }, "tool primary"));
+    h("span", { class: "spacer" }),
+    // A guest (B2B) account signs in to the company that invited it (settings.js), Preview.
+    previewShown() ? btn("Guest of another company?", null, switchOrganizationDialog, "tool link") : null,
+    btn("Sign in", null, async () => { if (await signIn()) render(); }, "tool primary"));
 }
 
 // ---------- Home, Create, Monitor ----------
@@ -843,8 +890,7 @@ function startingHome() {
     h("div", { class: "home-two" },
       h("section", { class: "card pad" }, h("h2", {}, "Running now"), quiet()),
       h("section", { class: "card pad" }, h("h2", {}, "Coming up"), quiet())),
-    h("section", { class: "row wrap home-start" }, h("h2", {}, "Start something"),
-      later("New notebook", "notebook"), later("New lakehouse", "lakehouse"), later("OneLake catalog", "onelake")),
+    h("div", { class: "row wrap home-actions" }, later("New notebook", "notebook")),
     h("section", { class: "card pad" }, h("h2", {}, "Recent notebooks"), quiet("Loading notebooks...")));
 }
 
@@ -869,39 +915,39 @@ async function renderHome() {
   const yours = yourWorkloadsCard();
   const envSection = h("section", {}, h("h2", {}, "Environments"), envCards);
   let notebookCount = 0;
-  const stamp = h("span", { class: "muted-text small" }, "Updated just now");
   // Continue opens the notebook changed last; it appears once the list is read and there is one.
   const resume = h("span", { class: "home-continue" });
   // Living Experience (home-hero.js, Preview): the welcome and the primary actions (Continue, New
-  // notebook) sit in the hero's text-safe left side; Start something keeps the rest.
+  // notebook) sit in the hero's text-safe left side; without the hero they sit under the welcome.
+  // Import, OneLake catalog and New lakehouse are in Getting started (#3356 follow-up, Home simplicity mockup).
   // Only while Home has header art (its pool in art/experience/heroes.js); with no Home pool, Home is the flat page.
   const living = typeof homeHero === "function" && homeLivingOn() && !!heroArtPick("home");
   const newNb = btn("New notebook", "notebook", newNotebook, living ? "tool hero-outline" : "tool outline");
-  const start = h("section", { class: "row wrap home-start" }, h("h2", {}, "Start something"), living ? null : resume, living ? null : newNb,
-    btn("Import from Fabric or Databricks", "arrowUpload", nbfImportDialog, "tool outline"),
-    btn("New lakehouse", "lakehouse", () => newLakehouse(), "tool outline"),
-    btn("OneLake catalog", "onelake", () => go("onelake"), "tool outline"));
+  const start = living ? null : h("div", { class: "row wrap home-actions" }, resume, newNb);
   const recent = foldable("home.notebooks", h("h2", {}, "Recent notebooks"), h("div", {}, list,
     btn("All notebooks", "notebook", () => go("notebooks"), "tool link small")));
-  const ready = readinessCard();
+  const stamp = h("span", { class: "muted-text small" }, "Updated just now");
+  const tail = [stamp, btn("Refresh", null, () => { homeCache.done = false; render(); }, "tool link small"), learnMore("home")];
+  // One status strip under the hero: sign-in, the Ready to work checks, Updated, Refresh and Learn more.
+  const ready = readinessCard({ tail });
+  const strip = ready || h("div", { class: "row wrap home-strip" }, h("span", { class: "grow" }), ...tail);
   const started = gettingStarted();
   // The hero band and the progression panel beside the page.
   const welcome = name ? `Welcome back, ${name}` : "Welcome to KratosForge";
   const hero = living ? homeHero({ welcome, actions: [resume, newNb] }) : null;
   const main = h("div", { class: "home-main" },
-    h("div", { class: "row home-head" },
-      hero ? h("span", { class: "grow" }) : h("h1", { class: "grow" }, welcome),
-      living ? homeShowPanelLink() : null,
-      stamp, btn("Refresh", null, () => { homeCache.done = false; render(); }, "tool link small"), learnMore("home")),
+    hero ? null : h("div", { class: "row home-head" }, h("h1", { class: "grow" }, welcome)),
+    strip,
+    living ? h("div", { class: "row home-panel-link" }, h("span", { class: "grow" }), homeShowPanelLink()) : null,
     summary,
     // What people come to Home for first (AF-2, docs/ux/action-first.md): pick up the last notebook or
-    // start something; then readiness, problems and what is running.
+    // start a new one; Getting started leads until a notebook is made, then folds below the list.
     start,
-    started.el,
+    started.first ? started.el : null,
     homePinnedCard(),
     recent,
-    ready,
-    ready ? null : signInCallout(),  // the readiness card asks to sign in; only one place asks
+    started.first ? null : started.el,
+    ready ? null : signInCallout(),  // the status strip asks to sign in; only one place asks
     attention,
     h("div", { class: "home-attention", id: "home-fresh" }),
     yours,
@@ -936,7 +982,7 @@ async function renderHome() {
     const shown = (notebooks || []).filter((n) => matches(n.name)).slice(0, 8);
     // Each notebook's workspace, lakehouse, Runs on and last run, and Run several (home-notebooks.js).
     const recentList = shown.length ? homeRecentList(shown) : null;
-    // With Preview off, Home keeps its one plain line (Start something already has New notebook).
+    // With Preview off, Home keeps its one plain line (New notebook is already above it).
     list.replaceWith(recentList ? recentList.el : notebooks && !notebooks.length && !state.query && previewShown()
       ? livingEmpty({ spot: "forge", fallbackIcon: "notebook", title: "The forge is cold", plainTitle: "No notebooks yet",
         text: "Create your first notebook and run it on this PC. Nothing goes to Fabric until you publish.",
@@ -1116,13 +1162,13 @@ const MONITOR_OPS = [
 const MONITOR_SOURCES = [["kratosforge", "KratosForge", "runs"], ["fabric", "Fabric", "fabric"]];
 const MONITOR_FABRIC_PANELS = ["fabric", "fabric_schedules"];
 
-// The Databricks tab (dbx-monitor.js) is Preview.
+// The Databricks (dbx-monitor.js) and Snowflake (snowflake.js, SF-005) tabs are Preview.
 function monitorSources() {
-  return previewShown() ? [...MONITOR_SOURCES, ["databricks", "Databricks", "databricks"]] : MONITOR_SOURCES;
+  return previewShown() ? [...MONITOR_SOURCES, ["databricks", "Databricks", "databricks"], ["snowflake", "Snowflake", "snowflake"]] : MONITOR_SOURCES;
 }
 
 function monitorSource(panel) {
-  if (panel === "databricks") return "databricks";
+  if (panel === "databricks" || panel === "snowflake") return panel;
   return MONITOR_FABRIC_PANELS.includes(panel) ? "fabric" : "kratosforge";
 }
 
@@ -1134,6 +1180,7 @@ const MONITOR_ABOUT = {
   fabric_schedules: ["Schedules in Fabric's own job scheduler, on capacity, with how their last run went", "monitor"],
   fabric: ["Fabric's own Monitoring hub, for everything in your workspaces", "monitor"],
   databricks: ["Job runs and Lakeflow pipeline updates in your Databricks workspace, read without starting anything", "monitor"],
+  snowflake: ["Your own recent Snowflake queries, read on a warehouse after you confirm", "monitor"],
 };
 // The view row's places a tab fills: its own switcher (views) and status (tools), left of Refresh.
 const monitorSlots = {};
@@ -1177,7 +1224,7 @@ async function renderMonitor() {
   const tabs = POP_OUT ? null : h("div", { class: "subtabs monitor-tabs", role: "tablist", "aria-label": "Monitor" }, monitorSources().map(([id, label, first]) =>
     h("button", { class: `tab${source === id ? " active" : ""}`, role: "tab", "aria-selected": String(source === id), onclick: show(first) }, label)));
   // This source's pages: Operations opens the view it was last on.
-  const pages = source === "databricks" ? [] : source === "fabric"
+  const pages = source === "databricks" || source === "snowflake" ? [] : source === "fabric"
     ? [["fabric", "Monitoring hub", hub], previewShown() ? ["fabric_schedules", ["Schedules", previewTag()], monitorPage.panel === "fabric_schedules"] : null]
     : [["runs", "Runs", monitorPage.panel === "runs"], previewShown() ? ["schedules", "Schedules", monitorPage.panel === "schedules"] : null,
       ops.length ? [ops.some((o) => o.panel === monitorPage.opsView) ? monitorPage.opsView : ops[0].panel,
@@ -1205,7 +1252,7 @@ async function renderMonitor() {
     hubShown ? monitorHubButtons() : null,
     op || hub ? null : btn("Refresh", "sync", refresh, "tool outline"));
   // The page's button: the KratosForge tab's runs, or the Fabric hub, in a window of its own.
-  const popOutHere = source === "databricks" ? null
+  const popOutHere = source === "databricks" || source === "snowflake" ? null
     : hub ? (fabricOut ? null : popOutButton("fabric", "Pop out hub")) : runsOut ? null : popOutButton("runs", "Pop out runs");
   // The runs window holds the KratosForge tab (Runs, Schedules, Operations); the Fabric tab stays here.
   const runsBand = source === "kratosforge" && runsOut && !POP_OUT;
@@ -1233,6 +1280,7 @@ async function renderMonitor() {
   else if (!POP_OUT) invoke("fabric_view_hide").catch(() => {});
   if (hub || runsBand) return;
   if (monitorPage.panel === "databricks") { note.remove(); local.replaceWith(databricksRunsPanel()); return; }
+  if (monitorPage.panel === "snowflake") { note.remove(); local.replaceWith(snowflakeHistoryPanel()); return; }
   if (monitorPage.panel === "schedules" || monitorPage.panel === "fabric_schedules") { local.replaceWith(schedulesPanel()); return; }
   if (monitorPage.panel === "workloads") { local.replaceWith(workloadsPanel()); return; }
   if (monitorPage.panel === "incidents") { local.replaceWith(incidentsPanel()); return; }
@@ -1412,7 +1460,23 @@ new MutationObserver(placeFabricView).observe(document.getElementById("dialog-ro
 
 // Favorites and pins are kept on this PC; pins sit at the top in the order they were pinned.
 // drawn: how many item rows each open workspace has drawn so far (ITEM_ROWS_STEP more as you scroll).
-const workspacesPage = { marks: null, filter: "all", open: new Set(), items: {}, drawn: {} };
+const workspacesPage = { marks: null, filter: "all", open: new Set(), items: {}, drawn: {}, who: "" };
+
+// What's read from Fabric belongs to the account that read it: the workspace list, each workspace's items
+// (Workspaces > Fabric and > Power BI), the OneLake catalog and its workspace roles. Settings can sign
+// out, sign someone else in or switch organization, so when the account changes they go, with the item
+// preview and what it read, and a read that was still out for the last account is dropped. Stars, pins and
+// layers are this PC's and stay.
+const workspacesWho = () => JSON.stringify([state.user || "", state.tenant || ""]);
+function workspacesForAccount() {
+  const who = workspacesWho();
+  if (workspacesPage.who === who) return;
+  Object.assign(workspacesPage, { who, open: new Set(), items: {}, drawn: {} });
+  Object.assign(catalogPage, { data: null, tables: null, open: new Set() });
+  Object.assign(accessPage, { extra: [], data: null, lakehouse: null, lh: null });  // estate.js
+  Object.assign(itemPreview, { target: null, parent: null, cache: new Map() });  // item-preview.js: cells, rows, file text
+  Object.assign(state, { workspaces: null, endorsements: null });
+}
 const ITEM_ROWS_STEP = 200;
 
 async function renderWorkspaces() {
@@ -1453,7 +1517,9 @@ async function renderWorkspaces() {
     wp.open.add(ws.id);
     draw();
     if (!wp.items[ws.id]) {
+      const who = wp.who;
       const items = await attempt(() => rpc("list_items", { workspace_id: ws.id }), `Could not list the items in ${ws.displayName}`);
+      if (wp.who !== who) return;
       wp.items[ws.id] = items || [];
       if (here()) draw();
     }
@@ -1576,10 +1642,11 @@ function workspacesTabs(active) {
   if (previewShown()) tabs.push(["powerbi", "Power BI"]);
   return h("div", { class: "subtabs", role: "tablist", "aria-label": "Workspaces views" },
     // Databricks (dbx-sync.js) is Preview: folders on this PC synced with a Databricks workspace, and (dbx-volumes.js)
-    // the Unity Catalog volumes on this PC. Both views light the Databricks tab.
-    (previewShown() ? [...tabs, ["databricks_sync", "Databricks"]] : tabs).map(([view, label]) =>
+    // the Unity Catalog volumes on this PC. Both views light the Databricks tab. Snowflake (snowflake.js, SF-004)
+    // is Preview too: a connection's databases, schemas, tables and views.
+    (previewShown() ? [...tabs, ["databricks_sync", "Databricks"], ["snowflake_objects", "Snowflake"]] : tabs).map(([view, label]) =>
       h("button", { class: `tab${active === view ? " active" : ""}`, role: "tab", "aria-selected": active === view ? "true" : "false",
-        onclick: () => go(view) }, label, view === "databricks_sync" || view === "powerbi" ? previewTag() : null)));
+        onclick: () => go(view === "databricks_sync" ? dbxLastView : view) }, label, ["databricks_sync", "powerbi", "snowflake_objects"].includes(view) ? previewTag() : null)));
 }
 
 // Opening a warehouse or SQL analytics endpoint by its name: the Warehouse page unless Settings says
@@ -2052,8 +2119,9 @@ async function renderOneLake() {
     cp.envWs = envWorkspaces(p.environments);
     draw();
   }).catch(() => {});
+  const who = workspacesWho();
   const data = await attempt(() => rpc("catalog", { all_types: true }), "Could not list the catalog");
-  if (!data || !here()) return;
+  if (!data || !here() || workspacesWho() !== who) return;
   cp.data = data;
   cp.tables = null;
   state.workspaces = data.workspaces;
@@ -2324,7 +2392,8 @@ async function newNotebook(lakehouse, into = null) {
 }
 
 function notebookPayload() {
-  return { name: state.notebook.name, cells: state.notebook.cells.map((c) => ({ type: c.type, source: c.source, meta: c.meta, cell_id: c.cell_id })),
+  return { name: state.notebook.name, cells: state.notebook.cells.map((c) => ({ type: c.type, source: c.source, meta: c.meta, cell_id: c.cell_id,
+    ...(c.type === "markdown" && c.attachments ? { attachments: c.attachments } : {}) })),
     lakehouse_ref: state.notebook.lakehouse, compute: state.notebook.compute, workspace: state.notebook.workspace };
 }
 
@@ -2529,12 +2598,14 @@ function computeMenu(nb) {
 // kept in the notebook file, or the Settings default.
 function oneLakeWritesMenu(nb) {
   const fallback = state.settings?.onelake_writes?.value || "local_first";
-  const label = (mode) => (ONELAKE_WRITES.find(([v]) => v === mode) || [])[1] || mode;
+  const LOCAL_FIRST = "Write here, then upload in the background";
+  // The fallback quotes the option above word for word.
+  const label = (mode) => mode === "local_first" ? LOCAL_FIRST : (ONELAKE_WRITES.find(([v]) => v === mode) || [])[1] || mode;
   const option = (value, text, iconName) => ({ label: text, icon: (nb.onelake_writes || null) === value ? "ok" : iconName,
     action: () => setNotebookOneLakeWrites(value) });
   return [
     { info: "Table writes to OneLake from this PC." },
-    option("local_first", "Write here, then upload in the background", "save"),
+    option("local_first", LOCAL_FIRST, "save"),
     option("direct", "Straight to OneLake (fast upload line)", "cloud"),
     option(null, `Same as Settings (${label(fallback)})`, "sync"),
     { label: "Open the folder of local writes", icon: "folderOpen", action: () => openLocalWrites() },
@@ -3081,9 +3152,9 @@ registerFeature({
   ],
 });
 registerFeature({
-  id: "workspaces", rail: { label: "Workspaces", icon: "workspaces", order: 30, also: ["workspace", "lakehouse", "query", "fabric", "databricks_sync", "databricks_volumes", "powerbi", "embedstudio"] },
+  id: "workspaces", rail: { label: "Workspaces", icon: "workspaces", order: 30, also: ["workspace", "lakehouse", "query", "fabric", "databricks_sync", "databricks_volumes", "databricks_catalog", "snowflake_objects", "powerbi", "embedstudio"] },
   views: { workspaces: renderWorkspaces, workspace: renderWorkspace, lakehouse: renderLakehouse, query: renderQuery,
-    databricks_sync: () => renderDatabricksSync() },
+    databricks_sync: () => renderDatabricksSync(), databricks_catalog: () => renderDatabricksCatalog(), snowflake_objects: () => renderSnowflakeObjects() },
 });
 registerFeature({
   id: "onelake", rail: { label: "OneLake", icon: "onelake", order: 40 }, views: { onelake: renderOneLake },
@@ -3380,8 +3451,7 @@ function startMain() {
       // The engine answered, so this build works: after an update, the previous one can go (EA-024).
       invoke("confirm_started").catch(() => {});
       state.python = env.python;
-      state.user = env.user;
-      state.tenant = env.tenant;
+      setSignedIn(env);  // settings.js
       await loadSettings();
       if (typeof profileLoadAvatar === "function") profileLoadAvatar();  // profile.js; the account button's picture
       if (!navShown(state.view)) state.view = "home";  // a preview page reopened while preview features are now hidden

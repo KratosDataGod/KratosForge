@@ -309,6 +309,7 @@ def test_a_proxy_that_never_answers_times_out_with_a_reason(network, monkeypatch
     started = time.monotonic()
     with pytest.raises(requests.exceptions.RequestException) as caught:
         http_session.new().get(f"{site}/x", timeout=0.5)
+    # wall clock: waits on a network timeout
     assert time.monotonic() - started < 5
     assert net_trust.explain(caught.value) == net_trust.TIMEOUT_HINT
 
@@ -370,6 +371,7 @@ def test_msal_goes_through_the_proxy_and_gives_up_when_it_never_answers(network,
     with pytest.raises(requests.exceptions.RequestException) as caught:
         # Constructing it already asks Entra for the tenant's sign-in settings.
         REAL_MSAL_APP("00000000-0000-0000-0000-000000000000", authority=auth.AUTHORITY, timeout=0.5)
+    # wall clock: waits on a network timeout
     assert time.monotonic() - started < 10
     assert proxy.asked and proxy.asked[0].startswith("CONNECT login.microsoftonline.com:443")
     assert net_trust.explain(caught.value) == net_trust.TIMEOUT_HINT

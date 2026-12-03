@@ -16,6 +16,7 @@ const { playwright, openApp, startupReads, axeSource, axeFindings } = require(".
 
 let app;
 const skip = !playwright && "Playwright is not installed";
+const noAxe = skip || (!axeSource && "axe-core is not installed");  // the cases that run axe
 const page = () => app.page;
 const READS = ["xray", "xray_optimize_check", "xray_vacuum_preview", "xray_adopt_plan", "meta_project"];
 const WRITES = ["xray_optimize", "xray_vacuum", "xray_adopt", "xray_pause"];
@@ -157,7 +158,7 @@ const fixButton = (title, name) => page().locator(`${card} .xray-item`, { has: p
 const dialog = () => page().locator("#dialog-root .dialog");
 const dialogButton = (name) => dialog().locator(".dialog-actions").getByRole("button", { name, exact: true });
 
-test("Opening the X-ray, its filters and its lakehouses reads only, and axe finds nothing serious", { skip }, async () => {
+test("Opening the X-ray, its filters and its lakehouses reads only, and axe finds nothing serious", { skip: noAxe }, async () => {
   const from = app.calls.length;
   await openXray();
   const titles = await page().$$eval(`${card} .xray-item b`, (bs) => bs.map((b) => b.textContent));
@@ -177,7 +178,7 @@ test("Opening the X-ray, its filters and its lakehouses reads only, and axe find
   assert.deepStrictEqual(app.errors, []);
 });
 
-test("Optimize reads the check first, says it runs in Fabric and uses capacity, and sends exactly the table picked", { skip }, async () => {
+test("Optimize reads the check first, says it runs in Fabric and uses capacity, and sends exactly the table picked", { skip: noAxe }, async () => {
   await openXray();
   const from = app.calls.length;
   await fixButton("dbo.orders has 4,210 small files", "Optimize").click();
@@ -233,7 +234,7 @@ test("Optimize past warnings that need the box ticked stops until it is ticked",
   assert.deepStrictEqual(writes(from), [{ method: "xray_optimize", params: { ...argsOf(byTable("lines")), risk_id: "r-wrn" } }]);
 });
 
-test("Vacuum shows its dry run and risk check before anything runs, is drawn as destructive, and sends exactly the table picked", { skip }, async () => {
+test("Vacuum shows its dry run and risk check before anything runs, is drawn as destructive, and sends exactly the table picked", { skip: noAxe }, async () => {
   await openXray();
   const from = app.calls.length;
   await fixButton("events has never been vacuumed (40 versions)", "Vacuum").click();
@@ -331,7 +332,7 @@ test("Vacuum all checks each table's risk first, starts one job per finding that
   assert.deepStrictEqual(app.errors, []);
 });
 
-test("Adopt shows the plan first and sends exactly what the plan names", { skip }, async () => {
+test("Adopt shows the plan first and sends exactly what the plan names", { skip: noAxe }, async () => {
   await openXray();
   await page().locator(`${card} .xray-lakehouses summary b`).click();
   const from = app.calls.length;

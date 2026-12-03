@@ -69,6 +69,23 @@ division of those. Anything else (CASE, window functions, filtered aggregates) i
 Ossie has no place for a composite key in Power BI, a many-to-many relationship, or a time
 zone on a date and time column, so those are listed as not converted.
 
+### Deployment record (engine only)
+
+Each confirmed import is recorded on this PC, in `model_deployments.jsonl` in the app's data
+folder (OSSIE-015b). A line saying `started` is written before the model is written in Fabric,
+and a second line with the same id says `ok` or `failed` once Fabric answers. An import that
+failed or stopped halfway still leaves its `started` line. If the first line can't be written,
+nothing is imported. The file only grows by whole lines and keeps the newest 2,000.
+
+A record holds when (UTC), who (the signed-in account, as the audit trail records it), the
+environment, workspace and model names, the mode, the file's Ossie version and profile, the
+change counts, the fidelity report as counts only, how many measures need DAX, and the outcome.
+A failed import has the error's class and a short message. The record never holds a role
+filter, a member, an expression or the file's text. Any of those in the file or the model is replaced in the error message, as the AI tools' preview replaces them.
+
+The preview is the dry run. It writes no record, and neither does an import that isn't confirmed. The engine reads
+the records back with `ossie_deployments(env, name=None, limit=50)`, newest first. A damaged line is skipped. It isn't an RPC method yet, and the screen for it needs a mockup.
+
 ## Ossie file to TMDL (Preview)
 
 **Ossie file to TMDL...** writes a model's TMDL into the project straight from an Ossie file,
@@ -186,7 +203,7 @@ with their defaults (unused at L1). A Different results summary can hide Unsuppo
 
 The report can name role members and quote row-level security filters. Anything that shows it
 outside the local pane (a log, a support bundle, a CI artifact, GitHub text) must use
-`semantic_parity.redacted(report)`, which gives counts of members and a length and hash of each
+`semantic_parity.redacted(report)`, which gives counts of members and a length and keyed fingerprint of each
 filter instead. A TMDL line the reader can't read is reported by its first 80 characters, so
 `redacted()` also withholds such a warning when it names a role, comes from a `roles/` file, or sits
 inside a role block in any file. The reader takes a role declared in `model.tmdl` or
@@ -581,7 +598,32 @@ can't resolve the columns a view metric's SQL names, and a measure the view keep
 view row's notes count these measures, and they aren't listed as dropped.
 
 `semantic_matrix.redacted(matrix)` gives a copy that's safe outside the local pane. Each parity report goes
-through `semantic_parity.redacted`, and the free text on a dropped or changed role is a length and hash instead.
+through `semantic_parity.redacted`, and the free text on a dropped or changed role is a length and keyed fingerprint instead.
+
+## Metric registry (engine only)
+
+`metric_registry.metrics(definitions)` (OSSIE-008a; `sidecar/fabric_desktop/metric_registry.py`) lists every
+measure or metric of several definitions, each given as source label -> definition. A definition is a `model.bim`,
+a TMDL folder's files or an Ossie file in any profile, as structural parity reads them. For now this is engine
+only: nothing is written to the platform catalog, and there's no engine method or screen yet. The catalog record
+comes in a later slice.
+
+Each row has the source label, table, name, a normalized expression key, the expression's length and keyed
+fingerprint, the format string, whether there's a description, and the dialects. The key is the expression's L2
+form, so `SUM('orders'[amount])` in DAX and `SUM(orders.amount)` in SQL share one key. When L2 can't read an
+expression, for example one with CALCULATE, the key comes from the text with case and spacing folded, and the
+row's `basis` says **text only**.
+
+`metric_registry.conflicts(rows)` groups the rows by name, trimmed and ignoring case. Two rows agree when their
+keys match or their folded texts match, so the same text is never a conflict just because L2 could read it in one
+model and not the other. Agreement carries over: if A matches B by text and B matches C by L2, all three agree. A
+name with more than one group of agreeing sources is one conflict. It lists the sources and which of them agree, with L2's change lines as evidence,
+or "expressions differ (text only)". The same name with the same key isn't a conflict. Different names with the
+same key are listed apart as possible duplicates, labelled inferred.
+
+A row is governed only when the caller passes its (source, table, name) in `governed`. Every other row is local,
+and nothing is inferred governed. No row or report holds expression text, row-level security filter text or role
+members: an expression is its length and keyed fingerprint, and other text is cut to 80 characters.
 
 ## Fixture corpus
 
@@ -611,13 +653,25 @@ path in `error` and in that side's `sides[...]["error"]`. And a fourth: the Sema
 left a wrong-typed part of an Ossie file out under `excluded` and the view could still be Valid. It
 now refuses that file by path, and a view whose datasets were all excluded is never Valid.
 
-The manifest also records what the corpus shows that may be worth changing, without changing it:
+Two more, recorded first and then fixed (rolefid; the manifest says so):
 
-- A Semantic View converted to TMDL loses its relationships: a view has no fields, so the converter
-  finds no column for either end. Each one is reported as lost.
-- On Import, a role that travels in the Power BI section comes back Fully preserved, with no security
-  warning, although only Power BI could read it in the file. On Export the same role is Preserved
-  through extensions, with a security warning.
+- **Roles on Import.** A role, or a calculation group, that the Ossie file keeps only in its Power BI
+  section used to come back Fully preserved on Import, with no security warning, although only Power BI
+  could read it in the file. Import now classes it Preserved through extensions, as Export does. The
+  role gets the same security warning Export gives ("This security role is only in the POWER_BI
+  extension: a tool other than Power BI that reads the file won't apply it"), and the remediation says
+  that it reached the model but a tool that reads the file won't apply it. A role that comes through
+  changed is still Partially converted, and a lost one Unsupported. The compatibility matrix reads the
+  class by direction: for the Power BI model target the role is kept, since the model applies it; for
+  the Ossie file it is extension only. Other objects restored from the Power BI section (perspectives,
+  cultures, expressions, plain tables) are still Fully preserved on Import.
+- **A Semantic View's relationships.** A view lists no fields, so the converter found no column for
+  either end of a relationship and dropped it. Now, when a dataset lists no fields, each end column a
+  one-column relationship names is declared on its table as a lakehouse source column of the same name,
+  with no data type, and the relationship is kept. Nothing is guessed: each declared column has a report
+  row (kind kept) saying its data type wasn't known and should be set to match the lakehouse table before
+  deploying, and the relationship's fidelity row has the same note. A dataset that lists fields but not
+  the column still loses the relationship, as before, and so does a composite relationship.
 
 ### Large models
 
@@ -789,7 +843,7 @@ expressions, sourceColumn and summarizeBy. Bad input never raises: `status` is "
 can't understand is left out of the comparison, so the summary and `notes` count it and each
 side's `warnings` name it.
 The report can quote a role's filter and name its members. Anything shown outside the local pane
-must use `ossie_compare.redacted(report)`, which gives a length and hash of each filter, counts of
+must use `ossie_compare.redacted(report)`, which gives a length and keyed fingerprint of each filter, counts of
 members and permissions, and no expression or format text.
 
 ## How this works
@@ -862,6 +916,17 @@ models (`fabric_desktop_list_semantic_models`), export one as Ossie YAML
 (`fabric_desktop_preview_ossie_import`). All three only read, and a tool limited to some workspaces
 reaches only environments in them. Importing writes the model, so it stays on this tab, where you
 see the preview and confirm.
+
+Export and the import preview withhold security roles from an AI tool: each role filter expression and
+each member's name and id comes back as its length and a keyed fingerprint, in the YAML and in the
+fidelity report, because they say who may see which rows and an agent has no need to read them. Role names, model
+permissions and which tables have a filter are kept, the result's `note` says what was withheld, and
+this tab still shows them in full.
+
+A keyed fingerprint is a short HMAC-SHA256 under a random key kept in this PC's data folder and never
+returned. Two fingerprints match when their text does, so a tool can still see that two filters are the
+same, but it can't confirm a guessed name or filter by hashing it. The redacted reports from
+`semantic_parity.redacted` and `ossie_compare.redacted` use the same fingerprints.
 
 ## Engine methods
 

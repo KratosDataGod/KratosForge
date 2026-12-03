@@ -688,6 +688,21 @@ def power(col1: Any, col2: Any) -> Column:
     return pow(col1, col2)
 
 
+def ceil(col: Any) -> Column:
+    """Spark's ceil: a BIGINT of a double, float, whole number or text, and decimal(p - s + 1, 0) of a
+    decimal(p, s), as the frame types it (spark_decimals). DuckDB 2.0's own makes even a decimal's a BIGINT."""
+    return _sql(f"CEIL({_arg(col)})")
+
+
+def ceiling(col: Any) -> Column:
+    return ceil(col)
+
+
+def floor(col: Any) -> Column:
+    """Spark's floor, typed as ceil is."""
+    return _sql(f"FLOOR({_arg(col)})")
+
+
 def factorial(col: Any) -> Column:
     """n! as a BIGINT, NULL below 0 or above 20, as in Spark."""
     x = _arg(col)
@@ -981,6 +996,20 @@ def _operand_sql(value: Any) -> str:
     if isinstance(value, float) and (value != value or value in (float("inf"), float("-inf"))):
         return f"CAST('{value!r}' AS DOUBLE)"
     return str(duckdb.ConstantExpression(value))
+
+
+def _double_lit(fn: Any) -> Any:
+    """F.lit of a Python float is a DOUBLE in Spark. DuckDB 1.5 writes its constant as bare digits (0.285), which
+    the decimal rules (spark_decimals.spark_decimal_columns) read back as a decimal literal, so round(lit(0.285),
+    2) came back a Decimal; DuckDB 2.0 writes 0.285::DOUBLE. Written as a cast, it reads as a double on both."""
+    @functools.wraps(fn)
+    def lit(col: Any) -> Any:
+        if isinstance(col, float):
+            text = f"CAST('{col!r}' AS DOUBLE)" if col != col or col in (float("inf"), float("-inf")) else \
+                f"CAST({col!r} AS DOUBLE)"
+            return Column(duckdb.SQLExpression(text))
+        return fn(col)
+    return lit
 
 
 def _between(self: Column, lowerBound: Any, upperBound: Any) -> Column:  # noqa: N803 - PySpark's names
@@ -1374,6 +1403,7 @@ def _spark_decimals(df: DataFrame, cols: Any) -> list[Any]:
     texts = [str(cols[i].expr) for i in at]
     if not at or any(t.strip() == "*" or t.endswith(".*") for t in texts):
         return cols
+    texts = [_unqualified(t, getattr(df.relation, "alias", "")) for t in texts]  # df.d is the frame's own d
     from .spark_decimals import spark_decimal_columns
     from .spark_text_compare import spark_text_comparison_columns
     for i, compared in zip(at, spark_text_comparison_columns(texts, _types(df)), strict=True):
@@ -1385,6 +1415,16 @@ def _spark_decimals(df: DataFrame, cols: Any) -> list[Any]:
             # The rewritten column keeps the column's name: its alias, or the name DuckDB gives the expression.
             cols[i] = Column(duckdb.SQLExpression(new[0]).alias(new[1] or _bound_name(df, cols[i].expr)))
     return cols
+
+
+def _unqualified(text: str, alias: str) -> str:
+    """``text`` with the frame's own name taken off its columns (df.d is written <relation>.d), outside
+    string literals, so the rules over the frame's columns (spark_decimals) see them by name."""
+    if not alias:
+        return text
+    own = re.compile(r'(?<![\w"])(?:"' + re.escape(alias.replace('"', '""')) + r'"|' + re.escape(alias) + r')\.(?=["\w])')
+    parts = text.split("'")
+    return "'".join(own.sub("", part) if i % 2 == 0 else part for i, part in enumerate(parts))
 
 
 def _bound_name(df: DataFrame, expression: Any) -> str:
@@ -2475,6 +2515,25 @@ _INT_CAST_NAMES = {"tinyint": ("TINYINT", "TINYINT"), "byte": ("TINYINT", "TINYI
 _INT_CAST_TYPES = {"ByteType": "tinyint", "ShortType": "smallint", "IntegerType": "int", "LongType": "bigint"}
 
 
+# Read on the stripped text, with possessive runs: blanks can't be split between two runs (linear time)
+_DECIMAL_CAST_NAME = re.compile(r"(?:decimal|dec|numeric)\s*+(?:\(\s*+(\d++)\s*+(?:,\s*+(\d++)\s*+)?\))?", re.I)
+
+
+def _decimal_cast_target(data_type: Any) -> tuple[int, int] | None:
+    """(precision, scale) when Column.cast's type is a decimal: "decimal", "decimal(p)", "decimal(p, s)" or a
+    DecimalType (decimal(10, 0) when not given, as in Spark)."""
+    if isinstance(data_type, str):
+        found = _DECIMAL_CAST_NAME.fullmatch(data_type.strip())
+        if found is None:
+            return None
+        precision, scale = int(found.group(1) or 10), int(found.group(2) or 0)
+    elif type(data_type).__name__ == "DecimalType":
+        precision, scale = int(data_type.precision), int(data_type.scale)
+    else:
+        return None
+    return (precision, scale) if 0 < precision <= 38 and scale <= precision else None
+
+
 def _int_cast(original: Any) -> Any:
     def cast(self: Column, dataType: Any) -> Column:
         name = dataType.strip().lower() if isinstance(dataType, str) else _INT_CAST_TYPES.get(type(dataType).__name__)
@@ -2485,11 +2544,14 @@ def _int_cast(original: Any) -> Any:
             stamp = str(dataType.duckdb_type)
         else:
             stamp = None
-        if target is None and stamp is None:
+        decimal = _decimal_cast_target(dataType)
+        if target is None and stamp is None and decimal is None:
             return original(self, dataType)
         named = original(self, dataType).expr.get_name()   # the name DuckDB's own cast would give the column
         # A number cast to a timestamp is its seconds since 1970 (EA-014), as spark_timestamp_cast writes it.
-        if stamp is not None:
+        if decimal is not None:  # text with an exponent read exactly (WR-158)
+            cast_sql = spark_sql.spark_decimal_cast("kf_cast", decimal[0], decimal[1], "legacy")
+        elif stamp is not None:
             cast_sql = spark_sql.spark_timestamp_cast("kf_cast", stamp, "legacy")
         else:
             duck_type, spark_type = target  # type: ignore[misc]  # not None here: one of the two is set
@@ -2568,6 +2630,7 @@ def install() -> None:
     for name, fn in FUNCTIONS.items():
         if name in ("count", "substring", "concat", "initcap", "first", "last", "slice", "add_months",
                     "months_between", "element_at", "to_date", "to_timestamp", "ln", "log2", "pow", "factorial",
+                    "ceil", "ceiling", "floor",
                     "split", "rand", "isnan", "printf", "collect_list", "collect_set", "approx_count_distinct",
                     "array_contains", "array_position", "flatten", "reverse", "sequence", "cardinality",
                     ) or not hasattr(F, name):
@@ -2602,6 +2665,7 @@ def install() -> None:
         if hasattr(F, name):
             setattr(F, name, _text_argument(name, at, getattr(F, name)))
     _install_java_regex()
+    F.lit = _double_lit(F.lit)
     _install_spark_names()  # after every other Column patch, so it names what they give
     DataFrame.agg = _agg  # type: ignore[attr-defined]
     DataFrame.show = _show  # type: ignore[method-assign,assignment]

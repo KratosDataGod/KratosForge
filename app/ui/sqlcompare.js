@@ -284,7 +284,9 @@ function sqlCompareDialog(ctx) {
     if (job.stopped || closed) return null;
     if (st.refused) throw new Error(`${letter} changes something, and Compare data only reads. Pick a table or a query that only reads.`);
     if (st.state !== "completed") {
-      const err = st.error || `The query ${String(st.state).replace("_", " ")}.`;
+      // No error text: say the state in words that don't read as a network failure ("timed out" would, in friendlyError).
+      const err = st.error || ({ timed_out: "It ran past the SQL page's time limit.", cancelled: "It was cancelled." }[st.state]
+        || `The query ${String(st.state).replace("_", " ")}.`);
       throw new Error(`${letter} didn't finish. ${err} Fix ${letter}, then press Compare.`);
     }
     // The Delta version a lakehouse table side was read at (sql_status's versions), for "Table, version 212".

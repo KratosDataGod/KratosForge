@@ -334,6 +334,12 @@ test("a failed run says which side and why, and Stop ends B while it runs", { sk
   await d.getByRole("alert").getByText("A didn't finish. Table orders is locked by another job. Fix A, then press Compare.").waitFor();
   assert.strictEqual(compares().length, n, "nothing is compared when A fails");
 
+  // A side that hit the time limit with no error text isn't a network failure (friendlyError reads "timed out" as one).
+  startAs = (p, st) => (p.query === "SELECT * FROM orders" ? { ...st, state: "timed_out", error: "" } : st);
+  await go().click();
+  await d.getByRole("alert").getByText("A didn't finish. It ran past the SQL page's time limit. Fix A, then press Compare.").waitFor();
+  assert.doesNotMatch(await d.getByRole("alert").innerText(), /Couldn't reach Fabric/);
+
   let bId = null;
   startAs = (p, st) => {
     if (p.query !== "SELECT * FROM orders_rebuilt") return st;

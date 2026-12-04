@@ -400,6 +400,9 @@ def test_ordinary_dependencies_install(tmp_path, node_path, spec):
     ("package-lock.json", '{"packages": {"node_modules/x": {"resolved": "git+ssh://git@example.com/x.git#abc"}}}'),
     ("package-lock.json", '{"lockfileVersion": 1, "dependencies": {"x": {"version": "github:a/b#abc"}}}'),
     ("npm-shrinkwrap.json", '{"packages": {"node_modules/x": {"resolved": "git+https://example.com/x.git"}}}'),
+    # npm parses JSON, so escapes in the key or the value still name git
+    ("package-lock.json", '{"packages": {"node_modules/x": {"r\\u0065solved": "\\u0067it+ssh://example.com/x.git"}}}'),
+    ("package-lock.json", '{"packages": {"node_modules/x": {"resolved": "\\u0047IT+ssh://example.com/x.git"}}}'),
 ])
 def test_lockfile_git_entry_refuses_install(tmp_path, node_path, name, body):
     """A registry package that depends on a git URL shows up only in the lockfile; npm would run its scripts."""
@@ -409,6 +412,15 @@ def test_lockfile_git_entry_refuses_install(tmp_path, node_path, name, body):
         locked(root)
     (root / name).write_text(body, encoding="utf-8")
     with pytest.raises(rc.CliError, match=f"{name} has a dependency fetched with git"):
+        cli.install()
+    assert fake.calls == []
+
+
+def test_unreadable_lockfile_refuses_install(tmp_path, node_path):
+    with_npm(node_path)
+    cli, fake, root = driver(tmp_path, node_path, {})
+    (root / "package-lock.json").write_text('{"packages": ', encoding="utf-8")
+    with pytest.raises(rc.CliError, match="couldn't read the project's package-lock.json"):
         cli.install()
     assert fake.calls == []
 

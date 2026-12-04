@@ -250,7 +250,7 @@ class RayfinCli:
 
     def _cli(self, args: list[str], seconds: float) -> tuple[int, bytes, bytes]:
         if not self._trust.trusted(self.root):
-            raise CliError("Trust this project before App Studio runs its Rayfin CLI: the CLI comes with the project.")
+            raise CliError("Trust this project before App Studio runs its Rayfin CLI. The CLI comes with the project.")
         return self._run([self._node(), str(self.entry()), *args], self.root, self._env, seconds)
 
     def versions(self) -> dict[str, str | None]:
@@ -288,7 +288,7 @@ class RayfinCli:
         """``rayfin up --dry-run --json`` for one workspace: what a deploy would do, with nothing deployed.
         Reads the project's files and the workspace from Fabric; writes nothing."""
         if not isinstance(workspace_id, str) or not _GUID.fullmatch(workspace_id):
-            raise CliError("Pick a workspace: its id must be a Fabric id (a GUID).")
+            raise CliError("Pick a workspace. Its id must be a Fabric id (a GUID).")
         code, out, err = self._cli(["up", "--dry-run", "--json", "--workspace-id", workspace_id], DRY_RUN_SECONDS)
         if code == 2:
             raise CliError("The dry run was cancelled.")
@@ -335,7 +335,7 @@ _GIT_SPEC = re.compile(r"^(git[+:]|github:|gitlab:|bitbucket:|gist:|https?://(ww
                        r"|[A-Za-z0-9_-][A-Za-z0-9_.-]*/[A-Za-z0-9_.-]+(#.*)?$)", re.IGNORECASE)
 # A git dependency anywhere in the lockfile: npm runs its prepare/install/build scripts when it packs one,
 # --ignore-scripts or not (pacote's git fetcher). Lockfile v1 keeps the spec under "version".
-_LOCK_GIT = re.compile(rb'"(?:resolved|version)"\s*:\s*"(?:git[+:]|github:|gitlab:|bitbucket:|gist:)', re.IGNORECASE)
+_LOCK_GIT = re.compile(r"^(?:git[+:]|github:|gitlab:|bitbucket:|gist:)", re.IGNORECASE)
 LOCKFILES = ("package-lock.json", "npm-shrinkwrap.json")
 MAX_LOCKFILE = 50_000_000
 INSTALL_SECONDS = 900
@@ -385,7 +385,11 @@ def install_refusal(root: Path) -> str | None:
             data = fh.read(MAX_LOCKFILE + 1)
         if len(data) > MAX_LOCKFILE:
             return f"The project's {lock.name} is too large for App Studio to check, so it won't install here."
-        if _LOCK_GIT.search(data):
+        try:
+            parsed = json.loads(data.decode("utf-8-sig"))  # as npm reads it, escapes and all
+        except (ValueError, RecursionError, UnicodeDecodeError):
+            return f"App Studio couldn't read the project's {lock.name}, so it won't install here. Check the file, then try again."
+        if _lock_has_git(parsed):
             return f"The project's {lock.name} has a dependency fetched with git, which can run its own scripts, so App Studio won't install here."
     return None
 
@@ -405,6 +409,22 @@ def _envelope(code: int, out: bytes, err: bytes, what: str) -> dict[str, Any]:
     if code not in (0, 1, 3):
         raise CliError(f"The Rayfin CLI's {what} ended with exit code {code}.")
     return data
+
+
+def _lock_has_git(data: Any) -> bool:
+    """Any "resolved" or "version" string in the lockfile that names a git source, at any depth."""
+    stack = [data]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, dict):
+            for key, value in node.items():
+                if key in ("resolved", "version") and isinstance(value, str) and _LOCK_GIT.match(value.strip()):
+                    return True
+                if isinstance(value, (dict, list)):
+                    stack.append(value)
+        elif isinstance(node, list):
+            stack.extend(v for v in node if isinstance(v, (dict, list)))
+    return False
 
 
 def _tail(out: bytes, err: bytes) -> str:

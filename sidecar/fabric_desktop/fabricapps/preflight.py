@@ -66,7 +66,7 @@ def _manifest_rules(m: dict[str, Any]) -> list[dict[str, str]]:
     if not auth["enabled"]:
         out.append(_f("auth.off", "error", "Deploying to Fabric needs sign-in on.", "Turn sign-in on."))
     elif not auth["fabric_sso"]:
-        out.append(_f("auth.no-fabric", "error", "A deployed app signs people in with Fabric only; email sign-in works only on this PC.",
+        out.append(_f("auth.no-fabric", "error", "A deployed app signs people in with Fabric only. Email sign-in works only on this PC.",
                       "Turn Fabric sign-in on."))
     if auth["enabled"] and not any(u.startswith(("http://localhost", "http://127.0.0.1")) for u in auth["redirect_uris"]):
         out.append(_f("auth.no-local-redirect", "warning", "No localhost address is allowed for sign-in, so signing in while running on this PC fails.",

@@ -296,6 +296,82 @@ class RayfinCli:
         data.pop("diagnosticLog", None)  # a path on this PC; the log stays in the project's .rayfin folder
         return {"plan": redact.walk(data)}
 
+    def install(self) -> dict[str, Any]:
+        """``npm install --ignore-scripts`` in the trusted project, with npm from next to Node.js. Refused when
+        the project could make npm run a program anyway (install_refusal). Only a click in the app calls this."""
+        if not self._trust.trusted(self.root):
+            raise CliError("Trust this project before App Studio installs its packages.")
+        why = install_refusal(self.root)
+        if why:
+            raise CliError(why)
+        node = self._node()
+        argv = [node, str(npm_cli(node)), "install", "--ignore-scripts", "--no-audit", "--no-fund", "--git=git"]
+        code, out, err = self._run(argv, self.root, self._env, INSTALL_SECONDS)
+        tail = _tail(out, err)
+        if code != 0 and "edgesOut" in tail:
+            raise CliError("npm stopped with a known npm 10 bug (\"edgesOut\"). Update Node.js to a version with npm 11, then try again.")
+        if code != 0:
+            raise CliError("npm install failed: " + tail[-1500:])
+        return {"ok": True, "output": tail}
+
+    def login(self) -> dict[str, Any]:
+        """``rayfin login``: the CLI opens Microsoft's sign-in in the browser and keeps the token itself. No option
+        is passed, so no secret, tenant or service principal comes from here. Only a click in the app calls this."""
+        code, out, err = self._cli(["login"], LOGIN_SECONDS)
+        if code != 0:
+            raise CliError("Rayfin sign-in didn't finish: " + _error_text(out, err)[:600])
+        return {"ok": True}
+
+
+# npm settings in a project's .npmrc that name a program npm runs itself, which --ignore-scripts doesn't stop
+NPMRC_PROGRAMS = ("git", "script-shell", "shell", "node-gyp")
+# git URLs, host shorthands and bare "user/repo" (npm reads that as GitHub); not "./dir" or "file:" paths
+_GIT_SPEC = re.compile(r"^(git[+:]|github:|gitlab:|bitbucket:|gist:|https?://(www\.)?(github\.com|gitlab\.com|bitbucket\.org)/"
+                       r"|[A-Za-z0-9_-][A-Za-z0-9_.-]*/[A-Za-z0-9_.-]+(#.*)?$)", re.IGNORECASE)
+INSTALL_SECONDS = 900
+LOGIN_SECONDS = 300
+
+
+def npm_cli(node: str) -> Path:
+    """npm's own entry next to ``node``: <node folder>/node_modules/npm on Windows, ../lib/node_modules/npm
+    elsewhere. Its real path must be inside node's own install folder."""
+    real = Path(node).resolve()
+    for home in (real.parent, real.parent.parent):
+        for rel in (Path("node_modules/npm/bin/npm-cli.js"), Path("lib/node_modules/npm/bin/npm-cli.js")):
+            cand = (home / rel).resolve()
+            if cand.is_file() and cand.is_relative_to(home):
+                return cand
+    raise CliError("npm wasn't found next to Node.js. Reinstall Node.js 20 or later, then try again.")
+
+
+def install_refusal(root: Path) -> str | None:
+    """Why ``npm install`` mustn't run in ``root``, or None: a project .npmrc naming a program npm runs, or a
+    dependency fetched with git (npm runs its prepare script when it packs one, scripts off or not)."""
+    npmrc = root / ".npmrc"
+    if npmrc.is_file():
+        for line in npmrc.read_text(encoding="utf-8", errors="replace")[:100_000].splitlines():
+            key = line.split("=", 1)[0].strip().lower()
+            if "=" in line and key in NPMRC_PROGRAMS:
+                return f"The project's .npmrc sets {key}, which names a program npm would run, so App Studio won't install here."
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = [d for d in dirnames if d not in ("node_modules", ".git") and not d.startswith(".")]
+        if len(Path(dirpath).relative_to(root).parts) > 3:
+            dirnames[:] = []
+        if "package.json" in filenames:
+            try:
+                data = json.loads((Path(dirpath) / "package.json").read_bytes()[:2_000_000].decode("utf-8-sig"))
+            except (ValueError, RecursionError, OSError, UnicodeDecodeError):
+                continue
+            for key in ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies"):
+                deps = data.get(key) if isinstance(data, dict) else None
+                for spec in (deps.values() if isinstance(deps, dict) else []):
+                    if isinstance(spec, str) and _GIT_SPEC.match(spec.strip()):
+                        return "The project has a dependency fetched with git, which can run its own scripts, so App Studio won't install here."
+    lock = root / "package-lock.json"
+    if lock.is_file() and re.search(rb'"resolved"\s*:\s*"git', lock.read_bytes()[:50_000_000]):
+        return "The project's package-lock.json has a dependency fetched with git, which can run its own scripts, so App Studio won't install here."
+    return None
+
 
 def _envelope(code: int, out: bytes, err: bytes, what: str) -> dict[str, Any]:
     """The CLI's JSON reply ``{status, ...}``. ``status: error`` (exit code 1) becomes a CliError with the
@@ -312,6 +388,11 @@ def _envelope(code: int, out: bytes, err: bytes, what: str) -> dict[str, Any]:
     if code not in (0, 1, 3):
         raise CliError(f"The Rayfin CLI's {what} ended with exit code {code}.")
     return data
+
+
+def _tail(out: bytes, err: bytes) -> str:
+    text = (out + b"\n" + err).decode("utf-8", errors="replace")
+    return redact.secrets(text)[-MAX_ERROR_TEXT:].strip()
 
 
 def _version(out: bytes) -> str | None:

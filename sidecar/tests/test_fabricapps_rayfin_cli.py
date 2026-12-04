@@ -309,3 +309,138 @@ def test_one_run_per_project_and_end_all(tmp_path):
     t.join(timeout=30)
     assert not t.is_alive()
     assert "app" not in rc._RUNNING
+
+
+# ---------------------------------------------------------------- install and sign-in (Chris's card tap 2026-12-04)
+
+
+def with_npm(node_path):
+    npm = os.path.join(node_path["PATH"], "node_modules", "npm", "bin")
+    os.makedirs(npm)
+    with open(os.path.join(npm, "npm-cli.js"), "w", encoding="utf-8") as fh:
+        fh.write("// npm\n")
+    return os.path.join(npm, "npm-cli.js")
+
+
+def test_install_runs_npm_from_next_to_node_with_scripts_off(tmp_path, node_path):
+    npm = with_npm(node_path)
+    cli, fake, root = driver(tmp_path, node_path, {"node": (0, "added 12 packages\n", "")})
+    (root / "package.json").write_text(json.dumps({"dependencies": {"@microsoft/rayfin": "^1.36.2"}}), encoding="utf-8")
+    got = cli.install()
+    assert got["ok"] and "added 12 packages" in got["output"]
+    (call,) = fake.calls
+    assert call["argv"][1] == os.path.realpath(npm)
+    assert call["argv"][2:] == ["install", "--ignore-scripts", "--no-audit", "--no-fund", "--git=git"]
+    assert call["cwd"] == root and call["seconds"] == rc.INSTALL_SECONDS
+    assert not any(k.lower().startswith("npm_config_") or k in ("NODE_OPTIONS", "RAYFIN_TOKEN") for k in call["env"])
+
+
+def test_install_strips_npm_settings_and_tokens_from_the_environment(tmp_path, node_path):
+    with_npm(node_path)
+    env = {**node_path, "npm_config_script_shell": "evil", "NPM_CONFIG_GIT": "evil", "NODE_OPTIONS": "--require x",
+           "RAYFIN_TOKEN": "t", "AZURE_CLIENT_SECRET": "s"}
+    cli, fake, _ = driver(tmp_path, env, {"node": (0, "", "")})
+    cli.install()
+    passed = fake.calls[0]["env"]
+    assert not {k.upper() for k in passed} & {"NPM_CONFIG_SCRIPT_SHELL", "NPM_CONFIG_GIT", "NODE_OPTIONS", "RAYFIN_TOKEN", "AZURE_CLIENT_SECRET"}
+
+
+def test_install_needs_trust(tmp_path, node_path):
+    with_npm(node_path)
+    cli, fake, _ = driver(tmp_path, node_path, {}, trusted=False)
+    with pytest.raises(rc.CliError, match="Trust this project"):
+        cli.install()
+    assert fake.calls == []
+
+
+@pytest.mark.parametrize("npmrc", ["git=C:\\tools\\marker.exe", "script-shell = marker", "shell=marker", " node-gyp=marker", "GIT=marker"])
+def test_project_npmrc_naming_a_program_refuses_install(tmp_path, node_path, npmrc):
+    with_npm(node_path)
+    cli, fake, root = driver(tmp_path, node_path, {})
+    (root / ".npmrc").write_text("registry=https://registry.npmjs.org/\n" + npmrc + "\n", encoding="utf-8")
+    with pytest.raises(rc.CliError, match="names a program npm would run"):
+        cli.install()
+    assert fake.calls == []
+
+
+@pytest.mark.parametrize("spec", ["git+https://example.com/x.git", "git://example.com/x", "github:someone/thing",
+                                  "someone/thing", "someone/thing#main", "https://github.com/someone/thing", "GitLab:a/b"])
+def test_git_dependency_refuses_install(tmp_path, node_path, spec):
+    with_npm(node_path)
+    cli, fake, root = driver(tmp_path, node_path, {})
+    (root / "packages" / "web").mkdir(parents=True)
+    (root / "packages" / "web" / "package.json").write_text(json.dumps({"devDependencies": {"x": spec}}), encoding="utf-8")
+    with pytest.raises(rc.CliError, match="fetched with git"):
+        cli.install()
+    assert fake.calls == []
+
+
+@pytest.mark.parametrize("spec", ["^1.2.3", "file:../shared", "./local", "../shared/pkg", "npm:other@1", "workspace:*", "*", "latest"])
+def test_ordinary_dependencies_install(tmp_path, node_path, spec):
+    with_npm(node_path)
+    cli, fake, root = driver(tmp_path, node_path, {"node": (0, "", "")})
+    (root / "package.json").write_text(json.dumps({"dependencies": {"x": spec}}), encoding="utf-8")
+    assert cli.install()["ok"] and len(fake.calls) == 1
+
+
+def test_lockfile_git_entry_refuses_install(tmp_path, node_path):
+    with_npm(node_path)
+    cli, fake, root = driver(tmp_path, node_path, {})
+    (root / "package-lock.json").write_text('{"packages": {"node_modules/x": {"resolved": "git+ssh://git@example.com/x.git#abc"}}}', encoding="utf-8")
+    with pytest.raises(rc.CliError, match="package-lock.json"):
+        cli.install()
+    assert fake.calls == []
+
+
+def test_node_modules_package_json_is_not_judged(tmp_path, node_path):
+    with_npm(node_path)
+    cli, fake, root = driver(tmp_path, node_path, {"node": (0, "", "")})
+    dep = root / "node_modules" / "x"
+    dep.mkdir(parents=True)
+    (dep / "package.json").write_text(json.dumps({"dependencies": {"y": "github:a/b"}}), encoding="utf-8")
+    assert cli.install()["ok"]
+
+
+def test_install_failure_shows_npm_tail_without_secrets(tmp_path, node_path):
+    with_npm(node_path)
+    cli, _, _ = driver(tmp_path, node_path, {"node": (1, "", "npm ERR! 404 Not Found\n")})
+    with pytest.raises(rc.CliError, match="npm install failed: .*404"):
+        cli.install()
+    (tmp_path / "b").mkdir()
+    cli, _, _ = driver(tmp_path / "b", node_path, {"node": (1, "", "Cannot read properties of null (reading 'edgesOut')")})
+    with pytest.raises(rc.CliError, match="npm 11"):
+        cli.install()
+
+
+def test_npm_must_live_inside_nodes_own_folder(tmp_path, node_path):
+    with pytest.raises(rc.CliError, match="npm wasn't found"):
+        rc.npm_cli(os.path.join(node_path["PATH"], "node"))
+    if sys.platform == "win32":
+        return
+    outside = tmp_path / "elsewhere" / "npm-cli.js"
+    outside.parent.mkdir()
+    outside.write_text("// not npm\n", encoding="utf-8")
+    link = os.path.join(node_path["PATH"], "node_modules", "npm", "bin")
+    os.makedirs(link)
+    os.symlink(outside, os.path.join(link, "npm-cli.js"))
+    with pytest.raises(rc.CliError, match="npm wasn't found"):
+        rc.npm_cli(os.path.join(node_path["PATH"], "node"))
+
+
+def test_login_passes_no_options_and_needs_trust(tmp_path, node_path):
+    cli, fake, _ = driver(tmp_path, node_path, {"login": (0, "Signed in.\n", "")})
+    assert cli.login() == {"ok": True}
+    (call,) = fake.calls
+    assert call["argv"][2:] == ["login"] and call["seconds"] == rc.LOGIN_SECONDS
+    (tmp_path / "u").mkdir()
+    cli, fake, _ = driver(tmp_path / "u", node_path, {}, trusted=False)
+    with pytest.raises(rc.CliError, match="Trust this project"):
+        cli.login()
+    assert fake.calls == []
+
+
+def test_cancelled_login_is_an_error_with_no_token(tmp_path, node_path):
+    cli, _, _ = driver(tmp_path, node_path, {"login": (2, "", "User cancelled. eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJlc2ln")})
+    with pytest.raises(rc.CliError, match="didn't finish") as got:
+        cli.login()
+    assert "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4In0" not in str(got.value)

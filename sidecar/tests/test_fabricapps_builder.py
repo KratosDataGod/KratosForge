@@ -105,17 +105,24 @@ def test_a_shrinkwrap_from_init_is_removed_so_only_the_pinned_lockfile_counts(ki
     assert not (Path(got["folder"]) / "npm-shrinkwrap.json").exists()
 
 
-@pytest.mark.parametrize("make", ["nothing", "elsewhere"])
+@pytest.mark.parametrize("make", ["nothing", "elsewhere", "link"])
 def test_an_init_that_doesnt_make_the_app_where_kratosforge_keeps_it_is_refused(kit, tmp_path, make):
     data, troot, _, _ = kit
+    outside = tmp_path / "outside"
+    outside.mkdir()
 
     def misplaced(argv, cwd, env, seconds):
         if make == "elsewhere":
             (cwd / "other").mkdir()
+        if make == "link":
+            try:
+                os.symlink(outside, cwd / argv[3], target_is_directory=True)
+            except OSError:
+                pytest.skip("this PC can't make a link")
         return 0, b"", b""
     with pytest.raises(builder.BuilderError, match="where KratosForge keeps it"):
         builder.create(data, troot, "App", "todoapp", run=misplaced)
-    assert builder.made(data) == {}
+    assert builder.made(data) == {} and outside.exists() and not any(outside.iterdir())
 
 
 def test_no_app_tools_no_app(tmp_path):

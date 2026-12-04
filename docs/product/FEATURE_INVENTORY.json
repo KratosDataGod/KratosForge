@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
   "assessed": {
-    "commit": "afdd92f36188997b171bc7c02f6ce5632cb255e9",
+    "commit": "542d5a41bd4dd481e06cf87f7e0cf0833938092c",
     "date": "2026-12-04",
     "method": [
       "Read the source of sidecar/fabric_desktop, app/ui, app/src-tauri and .github/workflows",
@@ -98,7 +98,8 @@
       "Product check 2026-12-02 23:42 at 9ef36fe6a5fa318629d9fbdb2738e492350d723e: 9 PRs merged after d5980e9d; 1 was a product data, docs audit, operations or plan PR and the other 8 were linked by title; other rows were not re-read.",
       "Product check 2026-12-03 11:42 at be20c20336638c9419a887545988bfcf1f24254f: 14 PRs merged after 9ef36fe6; 1 was a product data, docs audit, operations or plan PR and the other 13 were linked by title; other rows were not re-read.",
       "Product check 2026-12-03 23:42 at aa25ca38e070c167a3532bdc78d0306a4614d7ca: 19 PRs merged after be20c203; 1 was a product data, docs audit, operations or plan PR and the other 18 were linked by title; other rows were not re-read.",
-      "Product check 2026-12-04 11:42 at afdd92f36188997b171bc7c02f6ce5632cb255e9: 15 PRs merged after aa25ca38; 1 was a product data, docs audit, operations or plan PR and the other 14 were linked by title; other rows were not re-read."
+      "Product check 2026-12-04 11:42 at afdd92f36188997b171bc7c02f6ce5632cb255e9: 15 PRs merged after aa25ca38; 1 was a product data, docs audit, operations or plan PR and the other 14 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-04 23:42 at 542d5a41bd4dd481e06cf87f7e0cf0833938092c: 1 PRs merged after afdd92f3; 0 were product data, docs audit, operations or plan PRs and the other 1 were linked by title; other rows were not re-read."
     ],
     "test_run": "At b7b04cc: sidecar 656 passed, 2 skipped; UI 23 passed. At 9715e28: sidecar 1405 passed, 2 skipped (428 s); UI 51 passed; browser tests not run (Playwright not installed); Rust not run (build fails on Linux, and CI has no cargo test). At be3e45b: sidecar 3926 passed, 74 skipped (1,066 s, Linux, Python 3.13); UI 285 browser tests passed (Playwright, Chromium); ui.test.cjs passed At 524e6a3: CI run 2235 on main passed every job (engine pytest, ui.test.cjs, browser tests in headless Chromium, cargo test); here, ui.test.cjs passed 284 of 284 (Linux, Node 22). At bb084c6 (2026-10-26): CI on main runs the merged PRs' tests; not re-run here."
   },
@@ -1579,7 +1580,8 @@
         2739,
         3059,
         3652,
-        3654
+        3654,
+        3673
       ]
     },
     {

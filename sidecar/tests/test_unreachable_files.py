@@ -31,7 +31,7 @@ def _winerror(code: int, text: str = "Windows refused", filename: str | None = N
     return exc
 
 
-CLOUD_SALES = ("sales.csv couldn't be read because it is only in OneDrive and couldn't be downloaded. Check "
+CLOUD_SALES = ("sales.csv couldn't be read because it's only in OneDrive and couldn't be downloaded. Check "
                "you're connected and OneDrive is running, or right-click it in File Explorer and choose Always "
                "keep on this device, then try again.")
 
@@ -48,14 +48,14 @@ def test_duckdb_and_delta_rs_wording_counts_too():
     rust = OSError("Generic LocalFileSystem error: Unable to open file C:\\x\\part-0.parquet (os error 362)")
     for exc in (duck, rust):
         text = file_locks.unavailable(exc, doing="opened") or ""
-        assert text.startswith("A file couldn't be opened because it is only in OneDrive"), text
+        assert text.startswith("A file couldn't be opened because it's only in OneDrive"), text
 
 
 @pytest.mark.parametrize("code", NETWORK)
 def test_a_network_folder_that_stopped_answering_names_the_share(code):
     path = "\\\\fileserver\\finance\\q3\\sales.csv"
     assert file_locks.unavailable(_winerror(code), path, "saved") == (
-        "sales.csv couldn't be saved because the network folder it is in (\\\\fileserver\\finance) stopped "
+        "sales.csv couldn't be saved because the network folder it's in (\\\\fileserver\\finance) stopped "
         "answering. Check you're connected to your organization's network (or VPN), then try again.")
     assert "(Z:)" in (file_locks.unavailable(_winerror(code, filename="Z:\\q3\\sales.csv")) or "")
 
@@ -68,7 +68,7 @@ def test_a_dropped_connection_that_names_no_file_isnt_called_a_network_folder():
 @pytest.mark.parametrize("code", REMOVED)
 def test_an_unplugged_drive_names_the_drive(code):
     assert file_locks.unavailable(_winerror(code), "E:\\exports\\sales.csv", "saved") == (
-        "sales.csv couldn't be saved because the drive it is on (E:) isn't available; it may have been "
+        "sales.csv couldn't be saved because the drive it's on (E:) isn't available. It may have been "
         "unplugged. Plug it back in, then try again.")
 
 
@@ -125,7 +125,7 @@ def test_a_share_dropping_mid_save_says_so_and_leaves_the_file_as_it_was(tmp_pat
         patch.setattr(jsonfile.Path, "unlink", gone)
         with pytest.raises(OSError) as raised:
             jsonfile.write_json(path, {"new": 2})
-    assert str(raised.value).startswith("settings.json couldn't be saved because the network folder it is in (")
+    assert str(raised.value).startswith("settings.json couldn't be saved because the network folder it's in (")
     assert str(raised.value).endswith("stopped answering. Check you're connected to your organization's network "
                                       "(or VPN), then try again.")
     assert json.loads(path.read_text(encoding="utf-8")) == {"old": 1}
@@ -140,7 +140,7 @@ def test_a_drive_unplugged_while_writing_says_so(tmp_path, monkeypatch):
     monkeypatch.setattr(own_module(monkeypatch, jsonfile, "os"), "fsync", pulled)
     with pytest.raises(OSError) as raised:
         jsonfile.write_text(path, "{}")
-    assert str(raised.value).startswith("out.json couldn't be saved because the drive it is on (")
+    assert str(raised.value).startswith("out.json couldn't be saved because the drive it's on (")
     assert "may have been unplugged. Plug it back in, then try again." in str(raised.value)
     assert not path.exists() and not list(tmp_path.glob("*.tmp"))
 
@@ -154,7 +154,7 @@ def test_an_rpc_call_reading_a_cloud_only_source_file_gets_the_line(monkeypatch,
 
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
     reply = server.handle(Offline(), json.dumps({"id": 1, "method": "environment", "params": {}}))  # type: ignore[arg-type]
-    assert reply["error"].startswith("sales.csv couldn't be opened because it is only in OneDrive and couldn't be "
+    assert reply["error"].startswith("sales.csv couldn't be opened because it's only in OneDrive and couldn't be "
                                      "downloaded. Check you're connected and OneDrive is running")
     assert "The cloud file provider is not running" in reply["error"]  # Windows' own words stay, after the line
 

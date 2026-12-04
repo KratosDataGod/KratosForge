@@ -657,7 +657,10 @@ def main() -> None:
 def _data_folder_refused(exc: OSError) -> OSError:
     """Why the engine can't open its data folder at start, as the error every call then raises."""
     if file_locks.is_unavailable(exc):  # on a share or drive that stopped answering: data_format named the file
-        return OSError(f"KratosForge can't open its data folder ({data_dir()}). {exc} Then restart KratosForge.")
+        cause = exc.__cause__ if isinstance(exc.__cause__, OSError) else exc  # Windows' own error, not its words
+        said = file_locks.unavailable(cause, getattr(exc, "path", None), then="then restart KratosForge")
+        return OSError(f"KratosForge can't open its data folder ({data_dir()}). "
+                       f"{said or f'{exc} Then restart KratosForge.'}")
     return OSError(disk_full.data_folder_message(data_dir(), exc, "so KratosForge can't open its data",
                                                  "restart KratosForge")
                    or f"KratosForge can't write to its data folder ({data_dir()}): {exc}. Restart KratosForge once that's fixed.")

@@ -92,7 +92,9 @@ def test_a_write_left_waiting_when_the_engine_ended_is_said_once_and_not_replaye
     said = service.pending_writes_left()["notes"]
     assert len(said) == 1
     assert said[0].startswith('A write to LH_Gold.dbo.sales from notebook "Daily sales" (append, 1,200 rows, queued 2026-11-2')
-    assert "may not have been written" in said[0] and "Check the table's history" in said[0]
+    assert said[0].endswith(") was still waiting to reach OneLake when KratosForge or its Python engine stopped. It "
+                            "may not have been written. Check the table's history before running the cell again. The "
+                            "write wasn't retried, so nothing was written twice.")
     assert notes(service.folder) == [] and replayed == []
     assert service.pending_writes_left() == {"notes": []}
     from fabric_desktop.service import Service

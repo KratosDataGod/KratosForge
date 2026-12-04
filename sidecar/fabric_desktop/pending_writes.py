@@ -109,8 +109,8 @@ def message(record: dict[str, Any]) -> str:
         detail.append(f"queued {when}")
     source = f'notebook "{notebook}"' if notebook else "a notebook"
     return (f"A write to {table} from {source} ({', '.join(detail)}) was still waiting to reach OneLake when "
-            "KratosForge or its Python stopped. It may not have been written. Check the table's history "
-            "before running the cell again: the write was not retried, so nothing was written twice.")
+            "KratosForge or its Python engine stopped. It may not have been written. Check the table's history "
+            "before running the cell again. The write wasn't retried, so nothing was written twice.")
 
 
 def _local_time(stamp: Any) -> str:

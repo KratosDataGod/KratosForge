@@ -51,8 +51,8 @@ _NETWORK_WINERRORS = frozenset({51, 53, 54, 59, 64, 67, 121, 1222, 1231, 1232, 1
 _REMOVED_WINERRORS = frozenset({21, 433, 483, 1006, 1117, 1167})
 _CLOUD_ADVICE = "right-click it in File Explorer and choose Always keep on this device"
 # How a message already given (by ``unavailable``) is recognized, so it isn't said twice.
-_UNAVAILABLE_SAID = ("is only in OneDrive and couldn't be downloaded", "because the network folder it is in",
-                     "because the drive it is on")
+_UNAVAILABLE_SAID = ("only in OneDrive and couldn't be downloaded", "because the network folder it's in",
+                     "because the drive it's on")
 
 
 def holders(path: str | os.PathLike[str]) -> list[str]:
@@ -134,11 +134,12 @@ def _chain(exc: BaseException) -> list[BaseException]:
     return seen
 
 
-def unavailable(exc: BaseException, path: str | os.PathLike[str] | None = None, doing: str = "read") -> str | None:
+def unavailable(exc: BaseException, path: str | os.PathLike[str] | None = None, doing: str = "read",
+                then: str = "then try again") -> str | None:
     """A plain message for a file Windows couldn't reach, naming it (``path``, or the file the error
     names): a OneDrive cloud-only file that couldn't be downloaded, a network folder that stopped
-    answering, or a drive that was unplugged. None for any other failure, and for an error whose
-    text already says so."""
+    answering, or a drive that was unplugged. ``then`` ends its next step ("then restart KratosForge" at
+    start). None for any other failure, and for an error whose text already says so."""
     chain = _chain(exc)
     if any(said in str(e) for e in chain for said in _UNAVAILABLE_SAID):
         return None  # already said, in these words
@@ -149,17 +150,17 @@ def unavailable(exc: BaseException, path: str | os.PathLike[str] | None = None, 
         win = PureWindowsPath(os.fspath(target)) if named else None  # type: ignore[arg-type]
         name = (win.name or str(win)) if win is not None else "A file"
         if code in _CLOUD_WINERRORS or any(t in str(e).lower() for t in _CLOUD_TEXTS):
-            return (f"{name} couldn't be {doing} because it is only in OneDrive and couldn't be downloaded. "
-                    f"Check you're connected and OneDrive is running, or {_CLOUD_ADVICE}, then try again.")
+            return (f"{name} couldn't be {doing} because it's only in OneDrive and couldn't be downloaded. "
+                    f"Check you're connected and OneDrive is running, or {_CLOUD_ADVICE}, {then}.")
         if win is None:
             continue
         where = win.anchor.rstrip("\\") or str(win.parent)
         if code in _NETWORK_WINERRORS:
-            return (f"{name} couldn't be {doing} because the network folder it is in ({where}) stopped answering. "
-                    "Check you're connected to your organization's network (or VPN), then try again.")
+            return (f"{name} couldn't be {doing} because the network folder it's in ({where}) stopped answering. "
+                    f"Check you're connected to your organization's network (or VPN), {then}.")
         if code in _REMOVED_WINERRORS:
-            return (f"{name} couldn't be {doing} because the drive it is on ({where}) isn't available; it "
-                    "may have been unplugged. Plug it back in, then try again.")
+            return (f"{name} couldn't be {doing} because the drive it's on ({where}) isn't available. It "
+                    f"may have been unplugged. Plug it back in, {then}.")
     return None
 
 

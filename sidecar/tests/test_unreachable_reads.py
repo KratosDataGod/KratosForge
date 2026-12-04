@@ -57,7 +57,7 @@ def test_read_json_raises_for_a_share_that_stopped_answering(tmp_path, share_dow
     share_down[os.fspath(path)] = code
     with pytest.raises(OSError) as raised:
         jsonfile.read_json(path, [])
-    assert str(raised.value).startswith("favorites.json couldn't be read because the network folder it is in (")
+    assert str(raised.value).startswith("favorites.json couldn't be read because the network folder it's in (")
     assert str(raised.value).endswith(SHARE_DOWN)
 
 
@@ -85,7 +85,7 @@ def test_a_settings_save_after_the_share_went_down_doesnt_overwrite_the_file(dir
     before = path.read_text(encoding="utf-8")
     share_down[os.fspath(path)] = 53
     assert app_settings._read(path) == {}  # loading still works, on the defaults
-    with pytest.raises(OSError, match="network folder it is in"):
+    with pytest.raises(OSError, match="network folder it's in"):
         app_settings.save({"show_preview": True})
     del share_down[os.fspath(path)]
     assert path.read_text(encoding="utf-8") == before  # the other settings are all still there
@@ -117,7 +117,7 @@ def test_adding_or_forgetting_a_project_while_the_list_is_out_of_reach_doesnt_dr
     share_down[os.fspath(projects.index_file)] = 53
     assert projects.list() == []  # the list falls back to empty, and nothing is saved
     for change in (lambda: projects.create("Ops"), lambda: projects.forget("sales")):
-        with pytest.raises(OSError, match="network folder it is in"):
+        with pytest.raises(OSError, match="network folder it's in"):
             change()
     del share_down[os.fspath(projects.index_file)]
     assert projects.index_file.read_text(encoding="utf-8") == before
@@ -134,5 +134,6 @@ def test_a_data_folder_out_of_reach_isnt_marked_again(tmp_path, share_down):
     assert json.loads(mark.read_text(encoding="utf-8")) == {"format": 99}  # not lowered to this build's
     refused = str(server._data_folder_refused(raised.value))
     assert refused.startswith("KratosForge can't open its data folder (")
-    assert "data-format.json couldn't be read because the network folder it is in (" in refused
-    assert refused.endswith(f"{SHARE_DOWN} Then restart KratosForge.")
+    assert "data-format.json couldn't be read because the network folder it's in (" in refused
+    assert refused.endswith("stopped answering. Check you're connected to your organization's network (or VPN), "
+                            "then restart KratosForge.")  # one next step, not "then try again. Then restart"

@@ -88,3 +88,15 @@ def test_a_frame_s_keys(spark):
         assert 0.0 in keys and all(math.copysign(1, k) == 1 for k in keys if k == 0), frame.columns
     assert df.groupBy("f").count().columns == ["f", "count"]
     assert df.groupBy("r").sum("i").dtypes == [("r", "float"), ("sum(i)", "bigint")]
+
+
+def test_a_table_made_just_before_the_query():
+    # Security's read of #3668: a table created on the session's connection right before the query
+    import math
+    from fabric_desktop import spark_local
+    session = spark_local.LocalSparkSession()
+    session.conn.execute("CREATE TABLE fresh AS SELECT * FROM (VALUES (-0.0::DOUBLE, 1), (-0.0::DOUBLE, 2)) v(k, x)")
+    rows = session.sql("select k, sum(x) s from fresh group by k").collect()
+    assert [(math.copysign(1, r[0]), r[1]) for r in rows] == [(1, 3)]
+    session.sql("CREATE TEMPORARY VIEW fresh_view AS SELECT -0.0D AS k")
+    assert math.copysign(1, session.sql("SELECT DISTINCT k FROM fresh_view").collect()[0][0]) == 1

@@ -71,6 +71,14 @@ def cli_folder(root: Path) -> Path:
     return Path(root) / "rayfin"
 
 
+def cli_entry(root: Path) -> Path | None:
+    """The app tools' Rayfin CLI program, resolved inside their node_modules (rayfin_cli.RayfinCli.entry), or None."""
+    folder = cli_folder(root)
+    if not (folder / rayfin_cli.CLI_PACKAGE / "package.json").is_file():
+        return None
+    return rayfin_cli.RayfinCli(folder, rayfin_cli.TrustStore(folder / ".no-trust.json")).entry()
+
+
 def status(root: Path) -> dict[str, Any]:
     root = Path(root)
     cli = cli_folder(root) / rayfin_cli.CLI_PACKAGE / "package.json"

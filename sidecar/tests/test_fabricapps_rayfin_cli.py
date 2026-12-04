@@ -443,15 +443,17 @@ def test_oversized_lockfile_is_refused_not_scanned_in_part(tmp_path, node_path, 
     assert fake.calls == []
 
 
-def test_install_needs_git_by_its_full_path(tmp_path, node_path):
+def test_without_git_npm_is_pointed_at_one_that_isnt_there(tmp_path, node_path):
+    """Git sources are refused before install (install_refusal), so no Git is needed. Without one on this PC,
+    npm gets a full path that doesn't exist, never a bare "git" it would find planted in the project (WR-777)."""
     with_npm(node_path)
     os.remove(os.path.join(node_path["PATH"], "git" + (".exe" if sys.platform == "win32" else "")))
     cli, fake, root = driver(tmp_path, node_path, {"node": (0, "", "")})
     locked(root)
     (root / "git").write_text("planted", encoding="utf-8")
-    with pytest.raises(rc.CliError, match="Git isn't installed"):
-        cli.install()
-    assert fake.calls == []
+    cli.install()
+    flag = [a for a in fake.calls[-1]["argv"] if a.startswith("--git=")]
+    assert len(flag) == 1 and os.path.isabs(flag[0][6:]) and not os.path.exists(flag[0][6:])
 
 
 def test_node_modules_package_json_is_not_judged(tmp_path, node_path):

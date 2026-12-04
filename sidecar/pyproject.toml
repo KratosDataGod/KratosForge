@@ -86,7 +86,7 @@ include = ["fabric_desktop*"]
 # The optimization engine's demonstration fixture (opportunities/fixture.py).
 "fabric_desktop.opportunities" = ["fixtures/*.json"]
 # The Rayfin CLI's pinned package.json and lockfile, installed as App Studio's app tools (fabricapps/tools.py)
-"fabric_desktop.fabricapps" = ["app_tools/*.json"]
+"fabric_desktop.fabricapps" = ["app_tools/*.json", "templates/*/*.json"]
 # Academy certification packs (academy/registry.py), one folder per certification.
 "fabric_desktop.academy" = ["packs/*/*.json", "packs/*/*/*", "packs/*/*/*/*"]
 # Developer classes and talent trees (mastery/catalog.py).

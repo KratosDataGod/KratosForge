@@ -4,7 +4,7 @@
 // project's own Rayfin CLI (tools, install, sign-in, dry run) runs only after the person trusts the folder,
 // and only from a click here (fabricapps_service.py). Nothing here deploys.
 
-const asFab = { focus: "", folder: "", got: null, appTools: null, kind: "unknown", tools: null, workspaces: null, workspace: "", plan: null, busy: "", log: "" };
+const asFab = { focus: "", folder: "", got: null, appTools: null, apps: null, template: "todoapp", name: "", kind: "unknown", tools: null, workspaces: null, workspace: "", plan: null, busy: "", log: "" };
 const AS_FAB_KINDS = [["unknown", "Not chosen"], ["capacity", "Fabric capacity or trial"], ["pro", "Power BI Pro"]];
 const AS_FAB_LEVEL = { error: "Error", warning: "Warning", info: "Info" };
 // Keyboard focus survives a re-render: the control with the same data-fab-focus key gets it back, or, when
@@ -47,7 +47,7 @@ async function renderAppStudioFabric() {
       results: "This page.",
     })));
   setView(page);
-  if (!asFab.got) fill(body, appStudioFabricPicker());
+  if (!asFab.got) fill(body, appStudioFabricNew(), appStudioFabricPicker());
   else {
     fill(body, appStudioFabricTrustBanner(), h("div", { class: "as-fab-row" }, appStudioFabricSetup(), appStudioFabricPreflight()),
       h("div", { class: "as-fab-row" }, appStudioFabricTools(), appStudioFabricDryRun()));
@@ -57,11 +57,68 @@ async function renderAppStudioFabric() {
   if (target && !target.disabled) target.focus();
 }
 
+// New Fabric App (WR-777): a starting point and a name; KratosForge makes the app in its own folder with its own
+// Rayfin CLI, installs exactly the pinned packages and opens it. No folder to pick, no terminal.
+async function appStudioFabricLoadApps() {
+  asFab.apps = await rpc("fabricapps_apps").catch(() => ({ templates: [], apps: [], tools: { ready: false }, failed: true }));
+  if (state.view === "appStudio" && appStudio.fabric && !asFab.got) render();
+}
+
+async function appStudioFabricMake() {
+  const name = asFab.name.trim();
+  if (asFab.busy || !name) return;
+  asFab.busy = "make";
+  asFab.focus = "make";
+  asFab.log = `Making ${name} and installing its packages (scripts off)…`;
+  render();
+  const got = await attempt(() => rpc("fabricapps_create_app", { name, template: asFab.template }), "Couldn't make the app");
+  asFab.busy = "";
+  asFab.log = got ? (got.installed ? `${got.name} is ready.` : `${got.name} was made, but its packages didn't install: ${got.problem}`) : "";
+  asFab.apps = null;
+  if (got) {
+    asFab.name = "";
+    if (await appStudioFabricLoad(got.folder)) { render(); return appStudioFabricLoadTools(); }
+  }
+  render();
+}
+
+function appStudioFabricNew() {
+  const a = asFab.apps;
+  if (!a) { appStudioFabricLoadApps(); return h("section", { class: "card pad" }, h("p", { class: "muted-text" }, "Reading your Fabric Apps…")); }
+  const ready = !!asFab.appTools?.ready || !!a.tools?.ready;
+  const pick = (id) => { asFab.template = id; asFab.focus = `tpl-${id}`; render(); };
+  const tiles = h("div", { class: "as-fab-templates", role: "radiogroup", "aria-label": "Starting point" }, a.templates.map((t) =>
+    h("button", { type: "button", role: "radio", "aria-checked": String(asFab.template === t.id), tabindex: asFab.template === t.id ? "0" : "-1",
+      class: `as-fab-template${asFab.template === t.id ? " selected" : ""}`, "data-fab-focus": `tpl-${t.id}`, onclick: () => pick(t.id),
+      onkeydown: (e) => {
+        const ids = a.templates.map((x) => x.id);
+        const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+        if (step) { e.preventDefault(); pick(ids[(ids.indexOf(asFab.template) + step + ids.length) % ids.length]); }
+      } },
+    h("b", {}, t.label), h("span", { class: "muted-text small" }, t.text))));
+  const name = h("input", { "aria-label": "App name", "data-fab-focus": "appname", value: asFab.name, maxlength: "60", placeholder: "Santa Tracker",
+    oninput: (e) => { asFab.name = e.target.value; make.disabled = !ready || !!asFab.busy || !asFab.name.trim(); } });
+  name.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); appStudioFabricMake(); } });
+  const make = btn("Make the app", "add", appStudioFabricMake, "tool primary", { disabled: !ready || !!asFab.busy || !asFab.name.trim(), "data-fab-focus": "make" });
+  const yours = a.apps.length ? h("section", { class: "as-fab-yours", "aria-label": "Your Fabric Apps" }, h("h3", {}, "Your Fabric Apps"),
+    h("ul", { class: "as-fab-app-list" }, a.apps.map((app) => h("li", {}, h("b", {}, app.name),
+      h("span", { class: "muted-text small" }, (a.templates.find((t) => t.id === app.template)?.label || app.template) + (app.installed ? "" : " · packages not installed")),
+      btn("Open", "folderOpen", async () => { if (await appStudioFabricLoad(app.folder)) { render(); appStudioFabricLoadTools(); } }, "tool small outline", { "aria-label": `Open ${app.name}` }))))) : null;
+  return h("section", { class: "card pad as-fab-new" }, h("h2", {}, "Start a new Fabric App"),
+    ready ? null : appStudioFabricAppTools(),
+    tiles,
+    h("label", { class: "field grow" }, "App name", name),
+    h("div", { class: "row" }, make),
+    h("p", { class: "muted-text small" }, "KratosForge keeps the app's files itself and installs exactly the packages pinned for that starting point, with package scripts off. Nothing changes in Fabric."),
+    asFab.log && !asFab.got ? h("pre", { class: "as-fab-log", "aria-live": "polite" }, asFab.log) : null,
+    yours);
+}
+
 function appStudioFabricPicker() {
   const input = h("input", { "aria-label": "App folder", "data-fab-focus": "folder", value: asFab.folder, spellcheck: "false", placeholder: "C:\\Users\\you\\source\\my-app" });
   const open = async () => { if (input.value.trim() && await appStudioFabricLoad(input.value.trim())) render(); };
   input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); open(); } });
-  return h("section", { class: "card pad" }, h("h2", {}, "Open a Fabric App"),
+  return h("section", { class: "card pad" }, h("h2", {}, "Open a Fabric App made elsewhere"),
     h("p", { class: "muted-text" }, "Pick the folder that holds the app (the one with a rayfin folder in it). Opening it reads its settings and runs nothing."),
     h("label", { class: "field grow" }, "App folder", folderField(input, "the app folder")),
     h("div", { class: "row" }, btn("Open", "folderOpen", open, "tool primary", { "data-fab-focus": "open" })));

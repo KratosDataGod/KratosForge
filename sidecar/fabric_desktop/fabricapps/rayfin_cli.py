@@ -307,10 +307,9 @@ class RayfinCli:
         if why:
             raise CliError(why)
         node = self._node()
-        # By its full path: Windows looks for a bare "git" in the project folder first.
-        git = trusted_cli("git", self._environ)
-        if git is None:
-            raise CliError("Git isn't installed (or isn't on PATH). Install Git for Windows, then try again.")
+        # By its full path: Windows looks for a bare "git" in the project folder first. With no Git on this PC,
+        # npm is pointed at one that isn't there: install_refusal already refused any git source, so none is needed.
+        git = trusted_cli("git", self._environ) or str(self.root / ".no-git" / "git.exe")
         argv = [node, str(npm_cli(node)), "ci", "--ignore-scripts", "--no-audit", "--no-fund", f"--git={git}"]
         code, out, err = self._run(argv, self.root, self._env, INSTALL_SECONDS)
         tail = _tail(out, err)

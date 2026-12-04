@@ -74,8 +74,8 @@
       "thread": "Build world-class KratosForge Academy",
       "workstream": "devex",
       "blocks": [{"first": "WR-750", "last": "WR-769"}],
-      "next": "WR-752",
-      "note": "WR-750 is the program docs (docs/academy/program/). WR-751 is registry @2 with the DP-600, PL-300 and DP-900 draft registries."
+      "next": "WR-755",
+      "note": "WR-750 is the program docs (docs/academy/program/). WR-751 is the registry catalog fields with the DP-600, PL-300 and DP-900 planned registries. WR-752 spaced review, WR-753 study planner, WR-754 dataset generator."
     }
   ],
   "exceptions": [

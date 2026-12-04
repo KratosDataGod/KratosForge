@@ -36,7 +36,7 @@ guide version, source URL, snapshot hash, reviewed date, domains with weight ran
 objectives, and per objective: competency, platform requirement, best local class, exercises,
 capstones, lessons, planned questions, validators, documentation links, gap records and status.
 
-To meet the master prompt it gains, in a backwards-compatible `@2` (story ACP-02):
+To meet the master prompt it gains optional fields, keeping the schema at `@1` so existing packs load unchanged (story ACP-02):
 
 | Field | Why |
 | --- | --- |

@@ -159,6 +159,25 @@ function profileLearnRow(r) {
     `Learn ${r.ref.id} · ${what} version ${String(r.ref.revision).replace(/^v/, "")}`];
 }
 
+// An Academy row: an exercise whose checks all passed (ACD-006), or a finished practice exam, diagnostic or drill.
+function profileAcademyRow(r) {
+  const d = r.detail || {};
+  const code = String(d.certification || "").toUpperCase();
+  const objs = d.objectives || [];
+  const counts = `${code} objective${objs.length === 1 ? "" : "s"} ${andList(objs)}`;
+  if (r.type === "academy.assessment") {
+    const per = Object.values(d.per_objective || {});
+    const answered = per.reduce((n, o) => n + (o.answered || 0), 0);
+    const right = per.reduce((n, o) => n + (o.correct || 0), 0);
+    return [`Finished ${r.artifact.title || "an Academy exam"}`,
+      `${Math.round(right * 100) / 100} of ${answered} answered question${answered === 1 ? "" : "s"} right. Counts as Knowledge in Readiness for ${counts}.`,
+      `Academy ${code} · study guide ${d.certification_version || r.ref.revision}`];
+  }
+  return [`Passed Academy exercise ${r.artifact.name}${r.artifact.title ? ` · ${r.artifact.title}` : ""}`,
+    `Every check passed on this PC. Evidence for ${counts}.`,
+    `Academy ${r.ref.id} · exercise version ${String(r.ref.revision).replace(/^v/, "")}`];
+}
+
 // A best-practice fix applied after Compare found the same rows (GD-06, rules v3).
 function profileFixRow(r) {
   const d = r.detail || {};
@@ -174,7 +193,8 @@ function profileFixRow(r) {
 function profileRow(r) {
   const d = r.detail || {};
   const proved = r.type === "prove.match";
-  const learned = r.ref?.source === "learn" ? profileLearnRow(r) : r.type === "fix.checked" ? profileFixRow(r) : null;
+  const learned = r.ref?.source === "learn" ? profileLearnRow(r) : r.ref?.source === "academy" ? profileAcademyRow(r)
+    : r.type === "fix.checked" ? profileFixRow(r) : null;
   const m = r.measurement || {};
   const times = [["this PC", m.pc_seconds], ["Fabric", m.fabric_seconds]].filter(([, v]) => typeof v === "number")
     .map(([where, v]) => `${where} ${v} s`).join(", ");

@@ -23,7 +23,8 @@ const PROFILES = () => ({
     { id: "default", name: "This PC and Fabric", kind: "fabric", active: true, problems: [],
       connections: [conn({ id: "fabric", platform: "fabric", method: "app-sign-in" })] },
     { id: "team", name: "Team", kind: "databricks", active: false, problems: [], connections: [
-      conn({ id: "dev", platform: "databricks", key: "profile:team:dev", host: HOST, method: "cli-profile", cli: "dev" })] }],
+      conn({ id: "dev", platform: "databricks", key: "profile:team:dev", host: HOST, method: "cli-profile", cli: "dev" }),
+      conn({ id: "analytics", platform: "snowflake", account: "contoso-xy12345", method: "keypair", role: "ANALYST", warehouse_id: "ANALYTICS_WH", catalog: "SALES_DB" })] }],
   databricks_cli: { path: "", found: false, profiles: [] },
   snowflake_cli: { path: "", found: false, default: null, connections: [] },
 });
@@ -56,6 +57,7 @@ before(async () => {
         cluster_id: "", catalog: "", schema: "", remote_compute: "ask" }] }),
       databricks_sync_pairs: () => ({ pairs: [] }),
       databricks_catalog: catalog,
+      snowflake_objects: () => ({ ok: true, schema: "snowflake-objects@1", role: "ANALYST", items: [{ name: "SALES_DB" }, { name: "FIN_DB" }], next: "", limit: 200 }),
     },
   });
   await page().waitForSelector("#rail-main .rail-item");
@@ -145,6 +147,18 @@ test("2.3.5 Enter on a catalog reads \"main, button, expanded\", focus stays on 
   assert.deepStrictEqual(app.errors, []);
 });
 
+test("2.3.5, the same tree on Snowflake: a database reads \"SALES_DB, button\", collapsed then expanded, with no triangle in its name", { skip }, async () => {
+  await page().evaluate(() => { sfState.conns = null; Object.assign(sfState, { open: {}, lists: {}, pick: null, detail: null, notice: null, filter: "" }); go("snowflake_objects"); });
+  const db = page().locator(".sf-tree .sf-node-btn", { hasText: "SALES_DB" });
+  await db.waitFor({ timeout: 10000 });
+  await db.focus();
+  assert.deepStrictEqual(await focused(), { role: "button", name: "SALES_DB", focused: true, expanded: false });
+  await page().keyboard.press("Enter");
+  await page().waitForFunction(() => document.querySelector(".sf-tree .sf-node-btn")?.getAttribute("aria-expanded") === "true");
+  assert.deepStrictEqual(await focused(), { role: "button", name: "SALES_DB", focused: true, expanded: true });
+  assert.deepStrictEqual(app.errors, []);
+});
+
 // ---------- 2.11.4: Settings > Connections > Check ----------
 
 test("2.11.4 Check reads \"Check dev, button\", the result is said once, and focus stays on that Check", { skip }, async () => {
@@ -158,6 +172,8 @@ test("2.11.4 Check reads \"Check dev, button\", the result is said once, and foc
   await page().locator(".cx-result h2", { hasText: "Check: dev" }).waitFor();
   const result = await heard(/^Ready, with problems\. Signed in, but two things this connection names can't be used\.$/);
   assert.strictEqual(result.length, 1, `said ${result.length} times: ${JSON.stringify(await said())}`);
+  // Said once: the drawn result is not a live region too, or a screen reader that reads new regions would say it twice.
+  assert.strictEqual(await page().locator(".cx-result [role=status], .cx-result [aria-live]").count(), 0);
   assert.deepStrictEqual(await focused(), { role: "button", name: "Check dev", focused: true });
   assert.strictEqual(await fkey(), "check:profile:team:dev");
   assert.deepStrictEqual(app.errors, []);

@@ -134,17 +134,17 @@ Reached only by the app window, over the engine's own pipe. "What it changes" an
 
 | Method | Where | What it changes | Check |
 |---|---|---|---|
-| `academy_exam_answer` | `sidecar/fabric_desktop/academy_exam_service.py:164` | this PC | the signed-in Windows user's own files |
-| `academy_exam_check` | `sidecar/fabric_desktop/academy_exam_service.py:177` | this PC | the signed-in Windows user's own files |
-| `academy_exam_finish` | `sidecar/fabric_desktop/academy_exam_service.py:204` | this PC | the signed-in Windows user's own files |
-| `academy_exam_flag` | `sidecar/fabric_desktop/academy_exam_service.py:171` | this PC | the signed-in Windows user's own files |
-| `academy_exam_open` | `sidecar/fabric_desktop/academy_exam_service.py:154` | this PC | the signed-in Windows user's own files |
-| `academy_exam_pause` | `sidecar/fabric_desktop/academy_exam_service.py:195` | this PC | the signed-in Windows user's own files |
-| `academy_exam_start` | `sidecar/fabric_desktop/academy_exam_service.py:121` | this PC | the signed-in Windows user's own files |
+| `academy_exam_answer` | `sidecar/fabric_desktop/academy_exam_service.py:168` | this PC | the signed-in Windows user's own files |
+| `academy_exam_check` | `sidecar/fabric_desktop/academy_exam_service.py:181` | this PC | the signed-in Windows user's own files |
+| `academy_exam_finish` | `sidecar/fabric_desktop/academy_exam_service.py:208` | this PC | the signed-in Windows user's own files |
+| `academy_exam_flag` | `sidecar/fabric_desktop/academy_exam_service.py:175` | this PC | the signed-in Windows user's own files |
+| `academy_exam_open` | `sidecar/fabric_desktop/academy_exam_service.py:158` | this PC | the signed-in Windows user's own files |
+| `academy_exam_pause` | `sidecar/fabric_desktop/academy_exam_service.py:199` | this PC | the signed-in Windows user's own files |
+| `academy_exam_start` | `sidecar/fabric_desktop/academy_exam_service.py:124` | this PC | the signed-in Windows user's own files |
 | `academy_explanation` | `sidecar/fabric_desktop/academy_service.py:101` | this PC | the signed-in Windows user's own files |
-| `academy_readiness_export` | `sidecar/fabric_desktop/academy_service.py:113` | this PC | the signed-in Windows user's own files |
+| `academy_readiness_export` | `sidecar/fabric_desktop/academy_service.py:114` | this PC | the signed-in Windows user's own files |
 | `academy_reset` | `sidecar/fabric_desktop/academy_service.py:104` | this PC | the signed-in Windows user's own files |
-| `academy_sandbox_remove_grants` | `sidecar/fabric_desktop/academy_service.py:141` | this PC | the signed-in Windows user's own files |
+| `academy_sandbox_remove_grants` | `sidecar/fabric_desktop/academy_service.py:143` | this PC | the signed-in Windows user's own files |
 | `academy_save` | `sidecar/fabric_desktop/academy_service.py:72` | this PC | the signed-in Windows user's own files |
 | `academy_start` | `sidecar/fabric_desktop/academy_service.py:68` | this PC | the signed-in Windows user's own files |
 | `access_cache_protect` | `sidecar/fabric_desktop/access_cache_service.py:99` | Fabric or OneLake | Fabric's own rights; PermissionError; confirm or approve argument |
@@ -497,18 +497,18 @@ Reached only by the app window, over the engine's own pipe. "What it changes" an
 | `platform_share_keys` | `sidecar/fabric_desktop/central/service.py:174` | platform: add_admin, claim_admin, close_keys, stage_keys | platform's check per operation; PermissionError; confirm or approve argument; organization policy |
 | `platform_switch_landing_reads` | `sidecar/fabric_desktop/central/service.py:740` | platform: switch_landing_reads | platform's check per operation |
 | `platform_withdraw` | `sidecar/fabric_desktop/central/requests_service.py:242` | this PC | the signed-in Windows user's own files |
-| `profile_avatar_remove` | `sidecar/fabric_desktop/progress_service.py:283` | this PC | the signed-in Windows user's own files |
-| `profile_avatar_set` | `sidecar/fabric_desktop/progress_service.py:271` | this PC | the signed-in Windows user's own files |
-| `profile_backfill` | `sidecar/fabric_desktop/progress_service.py:193` | this PC | PermissionError |
-| `profile_delete` | `sidecar/fabric_desktop/progress_service.py:288` | this PC | the signed-in Windows user's own files |
-| `profile_exclude` | `sidecar/fabric_desktop/progress_service.py:182` | this PC | the signed-in Windows user's own files |
-| `profile_export` | `sidecar/fabric_desktop/progress_service.py:252` | this PC | the signed-in Windows user's own files |
-| `profile_goal_add` | `sidecar/fabric_desktop/progress_service.py:241` | this PC | the signed-in Windows user's own files |
-| `profile_goal_done` | `sidecar/fabric_desktop/progress_service.py:249` | this PC | the signed-in Windows user's own files |
-| `profile_goal_remove` | `sidecar/fabric_desktop/progress_service.py:246` | this PC | the signed-in Windows user's own files |
-| `profile_report_pdf` | `sidecar/fabric_desktop/progress_service.py:226` | this PC | the signed-in Windows user's own files |
-| `profile_report_save` | `sidecar/fabric_desktop/progress_service.py:222` | this PC | the signed-in Windows user's own files |
-| `profile_save` | `sidecar/fabric_desktop/progress_service.py:162` | this PC | the signed-in Windows user's own files |
+| `profile_avatar_remove` | `sidecar/fabric_desktop/progress_service.py:293` | this PC | the signed-in Windows user's own files |
+| `profile_avatar_set` | `sidecar/fabric_desktop/progress_service.py:281` | this PC | the signed-in Windows user's own files |
+| `profile_backfill` | `sidecar/fabric_desktop/progress_service.py:203` | this PC | PermissionError |
+| `profile_delete` | `sidecar/fabric_desktop/progress_service.py:298` | this PC | the signed-in Windows user's own files |
+| `profile_exclude` | `sidecar/fabric_desktop/progress_service.py:192` | this PC | the signed-in Windows user's own files |
+| `profile_export` | `sidecar/fabric_desktop/progress_service.py:262` | this PC | the signed-in Windows user's own files |
+| `profile_goal_add` | `sidecar/fabric_desktop/progress_service.py:251` | this PC | the signed-in Windows user's own files |
+| `profile_goal_done` | `sidecar/fabric_desktop/progress_service.py:259` | this PC | the signed-in Windows user's own files |
+| `profile_goal_remove` | `sidecar/fabric_desktop/progress_service.py:256` | this PC | the signed-in Windows user's own files |
+| `profile_report_pdf` | `sidecar/fabric_desktop/progress_service.py:236` | this PC | the signed-in Windows user's own files |
+| `profile_report_save` | `sidecar/fabric_desktop/progress_service.py:232` | this PC | the signed-in Windows user's own files |
+| `profile_save` | `sidecar/fabric_desktop/progress_service.py:172` | this PC | the signed-in Windows user's own files |
 | `prove_cancel` | `sidecar/fabric_desktop/prove_service.py:701` | Fabric or OneLake | Fabric's own rights |
 | `prove_delete_outputs` | `sidecar/fabric_desktop/prove_service.py:743` | Fabric or OneLake | Fabric's own rights |
 | `prove_rules_set` | `sidecar/fabric_desktop/prove_service.py:536` | this PC | the signed-in Windows user's own files |

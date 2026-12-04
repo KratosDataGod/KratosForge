@@ -954,6 +954,13 @@ def entity_output(project: Project, up: Entity) -> list[str]:
     return sorted(_made(up) if keeps_new_columns(project, up) else up.table_columns())
 
 
+def entity_makes(up: Entity) -> list[str]:
+    """Every column ``up``'s config makes or lists, sorted: what a run of an entity reading ``up`` expects
+    before drift review. Wider than entity_output on purpose: a column ``up`` stopped writing can still be
+    in its Delta table, and a reader's run leaves such a column alone as it always has."""
+    return sorted(_made(up))
+
+
 def upstream_dropped(project: Project, e: Entity) -> dict[str, tuple[str, str]]:
     """The columns ``e``'s source entity makes but doesn't write (its contract leaves them out, so the run drops
     them), by the name ``e``'s rows would give them: {name: (upstream, upstream's name for it)}."""

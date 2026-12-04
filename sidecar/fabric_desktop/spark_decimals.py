@@ -279,7 +279,10 @@ def _schema(conn: Any) -> MappingSchema:
 def spark_decimal_types(statement: exp.Expr, conn: Any, ansi: bool = False) -> exp.Expr:
     """``statement`` with Spark's decimal result types (see the module docstring). Its tables must be
     bound to the connection's views already. A statement whose types can't be worked out is returned
-    as it was."""
+    as it was. median, percentile and percentile_cont of an interval are Spark's here too (WR-178), as this is
+    where each Spark SQL statement is typed against its connection."""
+    from .spark_aggregates import interval_quantiles
+    statement = interval_quantiles(statement, conn)
     targets = _targets(statement)
     if not targets or _too_nested(targets):
         return statement

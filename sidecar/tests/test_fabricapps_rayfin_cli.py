@@ -154,7 +154,7 @@ def test_environment_is_an_allowlist():
               "NODE_OPTIONS": "--require evil.js", "NODE_PATH": "/x", "NODE_EXTRA_CA_CERTS": "/c.pem",
               "ELECTRON_RUN_AS_NODE": "1", "npm_config_userconfig": "/x", "NPM_CONFIG_PREFIX": "/x",
               "RAYFIN_TOKEN": "t", "FABRIC_DESKTOP_TOKEN": "t", "AZURE_CLIENT_SECRET": "s", "CI": "true",
-              "COMSPEC": "cmd.exe", "HTTPS_PROXY": "http://user:pw@proxy:8080"}
+              "COMSPEC": "cmd.exe", "HTTPS_PROXY": "http://user:pw@proxy:8080"}  # pragma: allowlist secret
     env = rc.environment(parent)
     assert env == {"PATH": "/bin", "HOME": "/h", "LC_TIME": "x", "LOCALAPPDATA": "C:/l",
                    "HTTPS_PROXY": "http://proxy:8080", "NO_UPDATE_NOTIFIER": "1", "RAYFIN_TELEMETRY_OPTOUT": "1"}
@@ -508,4 +508,4 @@ def test_cancelled_login_is_an_error_with_no_token(tmp_path, node_path):
     cli, _, _ = driver(tmp_path, node_path, {"login": (2, "", "User cancelled. eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJlc2ln")})
     with pytest.raises(rc.CliError, match="didn't finish") as got:
         cli.login()
-    assert "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4In0" not in str(got.value)
+    assert "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4In0" not in str(got.value)  # pragma: allowlist secret

@@ -175,9 +175,11 @@ def _guard_imports(blocked: "frozenset[str]") -> None:
 
     class _Guard(importlib.abc.MetaPathFinder):
         def find_spec(self, name: str, path: "Any" = None, target: "Any" = None,
-                      _blocked: "frozenset[str]" = blocked) -> None:
-            if name.partition(".")[0] in _blocked:
-                raise ImportError(f"{name} isn't available in an Academy exercise.")
+                      _blocked: "frozenset[str]" = blocked, _split: "Callable[..., list[str]]" = str.split,
+                      _error: "type[Exception]" = ImportError) -> None:
+            for part in _split(name, "."):
+                if part in _blocked:
+                    raise _error(name + " isn't available in an Academy exercise.")
             return None
 
     for name in list(sys.modules):
@@ -320,8 +322,14 @@ def _install(work: str, reads: "tuple[str, ...]", denied: "tuple[str, ...]", blo
 
         if event == "import":
             name = _text(args[0])
-            if name.partition(".")[0] in _blocked:
-                raise _err(name + " isn't available in an Academy exercise.")
+            # Any part of the name, and the file's own name: a native module loaded from its file under
+            # another package's name still starts up as the module its file is.
+            file = "" if args[1] is None else _text(args[1]).replace("\\", "/").rpartition("/")[2].partition(".")[0]
+            if file in _blocked:
+                raise _err(file + " isn't available in an Academy exercise.")
+            for part in name.split("."):
+                if part in _blocked:
+                    raise _err(name + " isn't available in an Academy exercise.")
             # DuckDB is imported (and its connect replaced) before this hook starts; a second import
             # of the package or of its native module, under any name, would bring back the original.
             if _duck and (name == "duckdb" or "_duckdb" in name.split(".")

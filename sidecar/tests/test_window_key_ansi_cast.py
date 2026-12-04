@@ -148,10 +148,11 @@ def test_a_named_window_is_written_out_where_it_is_named(monkeypatch):
     assert "OVER v" in written and "WINDOW w AS" in statement.sql("duckdb")  # the caller's statement is kept
 
 
-def test_a_window_naming_another_is_left_as_it_is():
+def test_a_window_naming_another_is_written_out_too():
     statement = sqlglot.parse_one("SELECT rank() OVER v FROM t WINDOW w AS (ORDER BY CASE WHEN x THEN ERROR('b') END), "
                                   "v AS (w)", read="duckdb")
-    assert "OVER v" in sql._window_keys_without_error(statement).sql("duckdb")
+    written = sql._window_keys_without_error(statement).sql("duckdb")
+    assert "OVER v" not in written and "WINDOW" not in written and "ORDER BY CASE WHEN x THEN NULL END" in written
 
 
 @pytest.mark.parametrize(("value", "frame", "want"), [
@@ -168,3 +169,102 @@ def test_a_framed_named_window_with_more_of_its_own_is_refused(own):
     with pytest.raises(duckdb.Error):
         rows(f"SELECT count(*) OVER (w {own}) FROM VALUES ('1'), ('2') AS t(x) "
              "WINDOW w AS (PARTITION BY CAST(x AS INT) ROWS BETWEEN 1 PRECEDING AND CURRENT ROW)")
+
+
+C = "FROM VALUES ('a', '1', 2), ('a', '2', 1), ('b', '3', 1) AS t(p, x, g)"
+W1 = "w1 AS (PARTITION BY CAST(x AS INT) > 1)"
+
+
+@pytest.mark.parametrize(("code", "want"), [
+    (f"SELECT x, rank() OVER w2 {C} WINDOW {W1}, w2 AS (w1 ORDER BY g) ORDER BY x", [["1", 1], ["2", 1], ["3", 1]]),
+    (f"SELECT x, rank() OVER w2 {C} WINDOW w2 AS (w1 ORDER BY g), {W1} ORDER BY x", [["1", 1], ["2", 1], ["3", 1]]),
+    ((f"SELECT x, sum(g) OVER w3 {C} WINDOW {W1}, w2 AS (w1 ORDER BY g), w3 AS (w2 ROWS BETWEEN 1 "
+      "PRECEDING AND CURRENT ROW) ORDER BY x"), [["1", 2], ["2", 1], ["3", 2]]),
+    (f"SELECT x, rank() OVER w1, rank() OVER (w2) {C} WINDOW {W1}, w2 AS (w1 ORDER BY g) ORDER BY x",
+     [["1", 1, 1], ["2", 1, 1], ["3", 1, 1]]),
+])
+def test_a_chain_of_named_windows_binds(code, want):
+    assert rows(code) == want
+
+
+@pytest.mark.parametrize(("code", "want"), [
+    # listed child first, so it takes as many rounds as the chain is long
+    pytest.param(f"SELECT x, rank() OVER w3 {C} WINDOW w3 AS (w2 ROWS BETWEEN 1 PRECEDING AND CURRENT ROW), "
+                 f"w2 AS (w1 ORDER BY g), {W1} ORDER BY x", [["1", 1], ["2", 1], ["3", 1]]),
+    # the cast in a middle step only
+    pytest.param(f"SELECT x, rank() OVER w3 {C} WINDOW w1 AS (PARTITION BY p), w2 AS (w1 ORDER BY CAST(x AS INT)), "
+                 "w3 AS (w2 ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) ORDER BY x", [["1", 1], ["2", 2], ["3", 1]]),
+])
+def test_a_chain_resolves_whatever_its_order_and_wherever_its_cast(code, want):
+    assert rows(code) == want
+
+
+@pytest.mark.parametrize("clause", [f"{N}, w AS (ORDER BY x DESC)", "WINDOW w AS (ORDER BY x DESC), " + N[7:]])
+def test_a_window_name_given_twice_is_refused(clause):
+    with pytest.raises(duckdb.Error):
+        rows(f"SELECT rank() OVER w {T} {clause}")
+
+
+def test_a_chain_s_malformed_key_still_stops():
+    with pytest.raises(duckdb.Error, match=r"\[CAST_INVALID_INPUT\] The value 'a'"):
+        rows(f"SELECT rank() OVER w2 {BAD} WINDOW w1 AS (PARTITION BY CAST(x AS INT)), w2 AS (w1 ORDER BY x)")
+
+
+def test_a_chain_sql_refuses_keeps_the_window_it_names():
+    # an ORDER BY over one already ordered: DuckDB's own refusal, not a missing w1
+    with pytest.raises(duckdb.Error) as raised:
+        rows(f"SELECT rank() OVER w2 {T} {N.replace('w AS', 'w1 AS')}, w2 AS (w1 ORDER BY x)")
+    assert "does not exist" not in str(raised.value)
+
+
+# WR-170: DuckDB 1.5 lost w1's PARTITION BY where a window adds a frame to one naming it, with no cast anywhere
+F = "ROWS BETWEEN 1 PRECEDING AND CURRENT ROW"
+P = "FROM VALUES ('1', 2), ('2', 1), ('3', 1) AS t(x, g)"
+P1 = "w1 AS (PARTITION BY x > '1')"
+
+
+@pytest.mark.parametrize("code", [
+    f"SELECT x, sum(g) OVER (w2 {F}) {P} WINDOW {P1}, w2 AS (w1 ORDER BY g) ORDER BY x",
+    f"SELECT x, sum(g) OVER w3 {P} WINDOW {P1}, w2 AS (w1 ORDER BY g), w3 AS (w2 {F}) ORDER BY x",
+    f"SELECT x, sum(g) OVER w3 {P} WINDOW w3 AS (w2 {F}), w2 AS (w1 ORDER BY g), {P1} ORDER BY x",
+    f"SELECT * FROM (SELECT x, sum(g) OVER (w2 {F}) s {P} WINDOW {P1}, w2 AS (w1 ORDER BY g)) ORDER BY x",
+])
+def test_a_frame_over_a_chain_keeps_its_partition(code):
+    assert rows(code) == [["1", 2], ["2", 1], ["3", 2]]
+
+
+def test_a_frame_over_a_chain_keeps_its_stop():
+    with pytest.raises(duckdb.Error, match=r"\[CAST_INVALID_INPUT\] The value 'a'"):
+        rows(f"SELECT sum(1) OVER w3 {BAD} WINDOW w1 AS (PARTITION BY CAST(x AS INT)), w2 AS (w1 ORDER BY x), "
+             f"w3 AS (w2 {F})")
+
+
+@pytest.mark.parametrize("dialect", ["spark", "duckdb"])
+def test_a_chain_is_written_out_for_duckdb_1(monkeypatch, dialect):
+    monkeypatch.setattr(sql, "duckdb_major", lambda: 1)
+    statement = sqlglot.parse_one("SELECT sum(g) OVER (w2 ROWS 1 PRECEDING), rank() OVER w1 FROM t "
+                                  "WINDOW w1 AS (PARTITION BY p), w2 AS (w1 ORDER BY g)", read=dialect)
+    written = sql.duckdb_sql(statement)
+    assert "w2 AS (PARTITION BY p ORDER BY g NULLS" in written and "w1 AS (PARTITION BY p)" in written
+    assert "OVER (w2 ROWS" in written and "OVER w1" in written and "w2 AS (w1" in statement.sql("duckdb")
+
+
+def test_a_window_clause_with_no_chain_is_not_copied():
+    statement = sqlglot.parse_one("SELECT rank() OVER w FROM t WINDOW w AS (ORDER BY g)", read="duckdb")
+    assert sql._window_chains_resolved(statement) is statement
+
+
+# WR-176: DuckDB 2.0 refused a window naming one written after it, with no cast anywhere; Spark takes any order
+@pytest.mark.parametrize(("code", "want"), [
+    (f"SELECT x, sum(g) OVER w2 {P} WINDOW w2 AS (w1 ORDER BY g), {P1} ORDER BY x", [["1", 2], ["2", 2], ["3", 2]]),
+    (f"SELECT x, sum(g) OVER (w2 {F}) {P} WINDOW w2 AS (w1 ORDER BY g), {P1} ORDER BY x", [["1", 2], ["2", 1], ["3", 2]]),
+    (f"SELECT x, sum(g) OVER w1 {P} WINDOW w1 AS (w0 ORDER BY g), w0 AS (PARTITION BY x > '1') ORDER BY x",
+     [["1", 2], ["2", 2], ["3", 2]]),
+])
+def test_a_chain_listed_child_first_binds(code, want, tmp_path, monkeypatch):
+    # a notebook's spark.sql: on the Databricks path every key holds a VARIANT stop, so the chain was written out
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setenv("HOME", str(tmp_path))
+    from fabric_desktop.notebook import Kernel
+    assert [list(row) for row in Kernel().namespace["spark"].sql(code).collect()] == want
+    assert rows(code) == want

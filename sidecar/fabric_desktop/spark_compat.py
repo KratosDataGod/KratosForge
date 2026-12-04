@@ -389,6 +389,12 @@ def percentile_approx(col: Any, percentage: Any, accuracy: int = 10000) -> Colum
     return _call(f"percentile_approx({{0}}, {_lit(percentage)})", col)
 
 
+def median(col: Any) -> Column:
+    """The values read as doubles, as Spark's Percentile reads them (WR-172): DuckDB's median of a decimal kept
+    its scale, so the median of 1 and 2 as DECIMAL(10,0) was 1, not 1.5."""
+    return _call("median(CAST({0} AS DOUBLE))", col)
+
+
 def kurtosis(col: Any) -> Column:
     return _call("kurtosis({0})", col)
 
@@ -2664,7 +2670,7 @@ def install() -> None:
                     "months_between", "element_at", "to_date", "to_timestamp", "ln", "log2", "pow", "factorial",
                     "ceil", "ceiling", "floor",
                     "split", "rand", "isnan", "printf", "collect_list", "collect_set", "approx_count_distinct",
-                    "array_contains", "array_position", "flatten", "reverse", "sequence", "cardinality",
+                    "array_contains", "array_position", "flatten", "reverse", "sequence", "cardinality", "median",
                     ) or not hasattr(F, name):
             setattr(F, name, fn)
     vars(F).update(expr=expr)  # Spark SQL, translated (DuckDB's own expr takes DuckDB SQL)

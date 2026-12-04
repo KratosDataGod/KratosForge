@@ -55,7 +55,7 @@ from sqlglot.helper import seq_get
 from sqlglot.tokens import Token, TokenType
 
 from ..sql import KfDuckDB, duckdb_sql
-from . import tsql_ctes, tsql_format, tsql_hints, tsql_merge, tsql_routines, tsql_tables, tsql_types
+from . import tsql_ctes, tsql_format, tsql_hints, tsql_merge, tsql_routines, tsql_shapes, tsql_tables, tsql_types
 from .. import sql_dialects, tsql_clone
 
 _GO = re.compile(r"^[ \t]*GO[ \t]*(?:--[^\n]*)?\r?$", re.IGNORECASE | re.MULTILINE)
@@ -248,6 +248,7 @@ def _one(batch: str, tree: exp.Expression, columns: dict[str, dict[str, dict[str
     notes += tsql_types.check(tree)  # WR-223: types as a warehouse has them, before any rewrite
     _joined_changes(tree)
     tree = _views(tree, columns)
+    tsql_shapes.check(tree)  # WR-739: after ALTER VIEW is a CREATE and a view's options are refused
     notes += _names(tree, columns)
     notes += _as_of(tree)
     _table_columns(tree)

@@ -22,7 +22,25 @@ Projects are folders under this PC's KratosForge data (`appstudio/projects/<name
 
 ## Model connections
 
-**Model connections** (on App Studio's first page) is where you add your own AI model: Anthropic, OpenAI, Azure OpenAI, Gemini, Ollama on this PC, or an OpenAI-compatible server.
+**Model connections** (on App Studio's first page) is where you add your own AI model: Anthropic, OpenAI, Azure OpenAI, Gemini, Mistral, Ollama on this PC, or an OpenAI-compatible server.
+
+### Connect an AI (Preview)
+
+Click the AI you use. There is nothing to type:
+
+| Tile | How it signs in | What KratosForge keeps |
+|---|---|---|
+| Claude, ChatGPT, Gemini, Mistral | The provider's own key page opens in a KratosForge window. Sign in, create a key, and click the page's **Copy**. KratosForge picks up the key, checks it with the provider (no tokens spent) and closes the window. For Mistral, click **Use the key I copied**. | The key, in Windows Credential Manager as `KratosForge/appstudio-<tile>`. The page shows only its last four characters. |
+| Microsoft Copilot models | The Microsoft account you signed in to KratosForge with. KratosForge lists the Azure OpenAI and Azure AI Foundry model deployments your account can see. You need the Cognitive Services OpenAI User role on the resource. | No key. The address and deployment only. |
+| On this PC | Ollama, found on this PC. | Nothing secret. |
+
+Then pick a model and click **Connect and test**. Nothing is sent to the model until you allow app context for the connection.
+
+- Anthropic doesn't let other apps sign in with a Claude subscription, so Claude uses a Console key, which Anthropic bills. ChatGPT uses an OpenAI platform key until OpenAI admits KratosForge to Sign in with ChatGPT.
+- The sign-in window shows only that provider's pages and its sign-in pages. It can't reach KratosForge's commands, open other windows or download files, and it keeps its own sign-in apart from KratosForge's.
+- KratosForge reads the clipboard only while that window is open, and only acts on text that is wholly that provider's key. It clears the clipboard after saving, unless you copied something newer. Windows clipboard history (Win+V) may still hold the key; clear it there if you use clipboard history.
+- If your organization stops a provider, its tile says so and can't be clicked.
+- **Add a connection by hand** is still there, for a server of your own or a key kept in an environment variable.
 
 - A connection keeps where your key is, never the key: a Windows Credential Manager entry (`credman:KratosForge/<name>`, a Generic credential with the key as its password) or an environment variable (`env:KRATOSFORGE_<NAME>`, or the provider's own name such as `env:ANTHROPIC_API_KEY`). Ollama needs no key.
 - **What this model may be sent** is your consent. Nothing is sent until you allow app context: your descriptions, the app's pages and components, and the semantic model's names, types and descriptions, with emails, tenant and site names and ids taken out first. Never rows. Measure formulas (DAX) go only when you tick them for one request, because a formula can hold literal business values such as a customer name or a price; emails and user names in paths are taken out of them too.

@@ -21,9 +21,9 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 
 | Status | Functions |
 | --- | ---: |
-| Runs | 82 |
+| Runs | 83 |
 | Differs | 0 |
-| Refused | 27 |
+| Refused | 26 |
 | Fails | 0 |
 | Not checked | 69 |
 | **All** | **178** |
@@ -96,7 +96,7 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 | Name | Status | Sample | Note |
 | --- | --- | --- | --- |
 | `CURRENT_TIMESTAMP` | Not checked | `SELECT CURRENT_TIMESTAMP` |  |
-| `DATE_BUCKET` | Refused | `SELECT DATE_BUCKET(week, 1, CAST('2024-03-06' AS date))` | DATE_BUCKET isn't mapped yet. |
+| `DATE_BUCKET` | Runs |  | 17 value checks |
 | `DATEADD` | Runs |  | 3 value checks |
 | `DATEDIFF` | Runs |  | 2 value checks |
 | `DATEDIFF_BIG` | Not checked | `SELECT DATEDIFF_BIG(second, '2024-01-01', '2024-01-02')` |  |
@@ -125,8 +125,8 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 
 | Function | Status | Note |
 | --- | --- | --- |
-| `CAST` | Runs | 39 value checks |
-| `CONVERT` | Runs | 5 value checks |
+| `CAST` | Runs | 56 value checks |
+| `CONVERT` | Runs | 18 value checks |
 | `PARSE` | Runs | 1 value check |
 | `TRY_CAST` | Runs | 3 value checks |
 | `TRY_CONVERT` | Runs | 1 value check |

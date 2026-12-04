@@ -17,6 +17,7 @@ import os
 import pytest
 
 from fabric_desktop import file_locks, jsonfile, server
+from tests.module_time import own_module
 
 CLOUD = (362, 363, 364, 366, 367, 369, 370, 375, 379, 380, 382, 383, 389, 390, 391, 392, 393, 395, 396, 399, 404)
 NETWORK = (51, 53, 54, 59, 64, 67, 121, 1222, 1231, 1232, 1236)
@@ -119,14 +120,14 @@ def test_a_share_dropping_mid_save_says_so_and_leaves_the_file_as_it_was(tmp_pat
     def gone(self, missing_ok=False):  # the temporary file can't be removed either: the share is gone
         raise _winerror(64, "The specified network name is no longer available", os.fspath(self))
 
-    monkeypatch.setattr(jsonfile.os, "replace", dropped)
-    monkeypatch.setattr(jsonfile.Path, "unlink", gone)
-    with pytest.raises(OSError) as raised:
-        jsonfile.write_json(path, {"new": 2})
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(own_module(patch, jsonfile, "os"), "replace", dropped)
+        patch.setattr(jsonfile.Path, "unlink", gone)
+        with pytest.raises(OSError) as raised:
+            jsonfile.write_json(path, {"new": 2})
     assert str(raised.value).startswith("settings.json couldn't be saved because the network folder it is in (")
     assert str(raised.value).endswith("stopped answering. Check you're connected to your organization's network "
                                       "(or VPN), then try again.")
-    monkeypatch.undo()
     assert json.loads(path.read_text(encoding="utf-8")) == {"old": 1}
 
 
@@ -136,7 +137,7 @@ def test_a_drive_unplugged_while_writing_says_so(tmp_path, monkeypatch):
     def pulled(fd):
         raise _winerror(1117, "The request could not be performed because of an I/O device error")
 
-    monkeypatch.setattr(jsonfile.os, "fsync", pulled)
+    monkeypatch.setattr(own_module(monkeypatch, jsonfile, "os"), "fsync", pulled)
     with pytest.raises(OSError) as raised:
         jsonfile.write_text(path, "{}")
     assert str(raised.value).startswith("out.json couldn't be saved because the drive it is on (")
@@ -177,7 +178,7 @@ def test_a_temporary_file_that_cant_be_removed_doesnt_hide_why_the_write_failed(
     def gone(self, missing_ok=False):
         raise _winerror(59, "An unexpected network error occurred", os.fspath(self))
 
-    monkeypatch.setattr(jsonfile.os, "fsync", full)
+    monkeypatch.setattr(own_module(monkeypatch, jsonfile, "os"), "fsync", full)
     monkeypatch.setattr(jsonfile.Path, "unlink", gone)
     with pytest.raises(OSError) as raised:
         jsonfile.write_text(path, "{}")

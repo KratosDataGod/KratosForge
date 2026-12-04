@@ -14,7 +14,9 @@ import logging
 from pathlib import Path
 from typing import Any
 
+from . import progress
 from .academy import exam, registry
+from .redact import describe
 
 _log = logging.getLogger(__name__)
 
@@ -206,7 +208,15 @@ class AcademyExamMixin:
         session = self._exam_load(session_id)
         exam.finish(session, exam.load_bank(session["pack"]))
         self._exam_save(session)
-        return {"id": session["id"], "status": "finished", "result": _result(session)}
+        out = {"id": session["id"], "status": "finished", "result": _result(session), "recorded": False}
+        try:   # Knowledge in Readiness reads this row; the profile must never change the exam's result
+            cert = registry.certification(session["pack"])
+            row = progress.from_assessment(session, cert, _title(session, cert))
+            self._progress_record(row)  # type: ignore[attr-defined]
+            out["recorded"] = row is not None
+        except Exception as exc:  # noqa: BLE001 - recording in Profile must never change the exam's result; logged
+            _log.warning("Could not record the finished exam in Profile: %s", describe(exc))
+        return out
 
     def academy_exam_review(self, session_id: str) -> dict[str, Any]:
         """After finishing: every question with the learner's answer, the right one, why and its source page."""

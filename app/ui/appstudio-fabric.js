@@ -159,7 +159,7 @@ function appStudioFabricTools() {
       : !t ? h("p", { class: "muted-text small" }, asFab.busy === "tools" ? "Checking..." : btn("Check tools", "sync", appStudioFabricLoadTools, "tool outline"))
         : h("table", { class: "list compact" }, h("tbody", {},
           row("Node.js", t.versions.node), row("Git", t.versions.git),
-          row("Rayfin CLI (this project)", t.versions.rayfin || (asFab.got.cli_installed ? null : "Not installed: install packages")),
+          row("Rayfin CLI (this project)", t.versions.rayfin || (asFab.got.cli_installed ? null : "Not installed. Install packages.")),
           row("Rayfin sign-in", t.signed_in === true ? "Signed in" : t.signed_in === false ? "Not signed in" : t.problem ? "Couldn't check" : "—"))),
     t?.problem ? h("p", { class: "muted-text small" }, t.problem) : null,
     trusted ? h("div", { class: "row wrap" },
@@ -220,7 +220,7 @@ function appStudioFabricPlan(plan, wsName) {
     lines.push(h("div", {}, h("span", { class: "muted-text" }, `${k}: `), String(v)));
   }
   return h("div", { class: "as-fab-plan", "aria-live": "polite" },
-    h("b", {}, `Dry run for ${wsName || "the workspace"}: nothing was deployed`),
+    h("b", {}, `Dry run for ${wsName || "the workspace"}. Nothing was deployed.`),
     lines, warnings.map((w) => h("div", { class: "small" }, icon("warning", 14), " ", String(w))),
     h("details", {}, h("summary", {}, "Everything the CLI said"), h("pre", { class: "as-fab-log" }, JSON.stringify(plan, null, 2))));
 }

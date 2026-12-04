@@ -7,7 +7,7 @@ gives in Fabric, where DuckDB's own aggregate answers differently.
 - GROUP BY a, b WITH ROLLUP (or WITH CUBE) is GROUP BY ROLLUP(a, b).
 - approx_count_distinct(x, rsd) runs DuckDB's estimate; rsd doesn't change it (docs/sql-compatibility.md).
 - percentile, median and percentile_cont give a double (an array of doubles for an array of
-  percentages), as Spark does; percentile_approx and percentile_disc keep the column's type, as
+  percentages), from the values read as doubles, as Spark does; percentile_approx and percentile_disc keep the column's type, as
   Databricks documents (percentile_disc(0.5) of ints is 6).
 - grouping() is a tinyint, count_if() and regr_count() a bigint.
 
@@ -38,6 +38,15 @@ def _cast(node: exp.Expr, to: str) -> None:
     hold = exp.Null()
     outer.replace(hold)
     hold.replace(exp.Cast(this=outer, to=exp.DataType.build(to)))
+
+
+def _as_double(value: exp.Expr | None) -> None:
+    """``value`` read as a double, as Spark's Percentile reads each value before it interpolates (WR-172): DuckDB's
+    quantile of a decimal interpolates in the decimal's scale, so median(1, 2) of a DECIMAL(10,0) was 1, not 1.5."""
+    if isinstance(value, exp.Expr) and not (isinstance(value, exp.Cast) and value.to.is_type("double")):
+        hold = exp.Null()
+        value.replace(hold)
+        hold.replace(exp.Cast(this=value, to=exp.DataType.build("DOUBLE")))
 
 
 def _quantile_is_array(node: exp.Expr) -> bool:
@@ -80,8 +89,12 @@ def spark_aggregate_results(statement: exp.Expression) -> exp.Expression:
         if isinstance(node, exp.PercentileCont):
             target: exp.Expr = node.parent if isinstance(node.parent, exp.WithinGroup) else node
             _cast(target, "DOUBLE")
+            order = target.args.get("expression") if isinstance(target, exp.WithinGroup) else None
+            for ordered in order.expressions if isinstance(order, exp.Order) else []:
+                _as_double(ordered.this)
         else:
             _cast(node, "DOUBLE[]" if _quantile_is_array(node) else "DOUBLE")
+            _as_double(node.this)
     for node in list(statement.find_all(exp.Grouping)):
         _cast(node, "TINYINT")
     for node in list(statement.find_all(exp.CountIf, exp.RegrCount)):

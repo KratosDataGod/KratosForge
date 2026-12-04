@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated": "2026-11-30",
+  "updated": "2026-12-03",
   "about": "Ledger of WR story ids: each lane (a lead thread or a long-running member thread) owns blocks of ids, so two lanes never give two stories the same id. A lane takes its next id from its own block; where a lane lists next, that is the next id to use. A smaller block inside a larger one belongs to its own lane. queues.py check fails when a queued story's id is outside its workstream's lanes, or when one id names two stories. Exceptions record past collisions, which keep their ids: never rename a merged story's id.",
   "lanes": [
     {
@@ -67,6 +67,15 @@
       "workstream": "platform",
       "blocks": [{"first": "WR-600", "last": "WR-699"}],
       "next": "WR-619"
+    },
+    {
+      "key": "academy-program",
+      "name": "Academy program",
+      "thread": "Build world-class KratosForge Academy",
+      "workstream": "devex",
+      "blocks": [{"first": "WR-750", "last": "WR-769"}],
+      "next": "WR-755",
+      "note": "WR-750 is the program docs (docs/academy/program/). WR-751 is the registry catalog fields with the DP-600, PL-300 and DP-900 planned registries. WR-752 spaced review, WR-753 study planner, WR-754 dataset generator."
     }
   ],
   "exceptions": [

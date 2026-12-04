@@ -134,8 +134,21 @@ def _quantile_argument(node: exp.Expr) -> exp.Expr | None:
         value = node.expressions[0] if node.expressions else None
     else:
         value = node.this
+    return _inside_double(value)
+
+
+def _inside_double(value: exp.Expr | None) -> exp.Expr | None:
+    """``value`` inside the cast to DOUBLE _as_double put on it, as sql.parse wrote it (a CAST, or
+    LIST_TRANSFORM([value], kf_cast -> ...)[1]). The encodings below are doubles already, so the cast stays."""
     if isinstance(value, exp.Cast) and value.to.is_type("double"):
-        value = value.this  # the encodings below are doubles already, so the cast stays as it is
+        return value.this
+    paren = value.this if isinstance(value, exp.Bracket) else None
+    call = paren.this if isinstance(paren, exp.Paren) else None
+    if isinstance(call, exp.Anonymous) and call.name.upper() == "LIST_TRANSFORM" and len(call.expressions) == 2:
+        items, lam = call.expressions
+        if (isinstance(items, exp.Array) and len(items.expressions) == 1 and isinstance(lam, exp.Lambda)
+                and [p.name for p in lam.expressions] == ["kf_cast"]):
+            return items.expressions[0]
     return value
 
 

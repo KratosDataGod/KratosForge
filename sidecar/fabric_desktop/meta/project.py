@@ -355,6 +355,32 @@ class Entity:
             cols |= set(DELETE_COLUMNS)
         return cols | set(self.key_columns)
 
+    def made_on_write(self) -> set[str]:
+        """The columns a run adds as it writes the table, after its checks: a dimension's surrogate key, a Type 2
+        dimension's history columns and soft-delete marks. (It stamps _run_id and _loaded_at then too; no
+        contract lists those, so the gate already calls them unknown.) Listing one of these in the contract
+        doesn't put it on the rows before the write, unless they already had it."""
+        cols = set()
+        if self.mode in ("scd1", "scd2") and self.surrogate_key:
+            cols.add(self.surrogate_key)
+        if self.mode == "scd2":
+            cols |= set(SCD2_COLUMNS)
+        if self.soft_deletes:
+            cols |= set(DELETE_COLUMNS)
+        return cols
+
+    def table_columns(self) -> set[str]:
+        """The columns the table has, its system columns aside: the contract's, as _contract_out keeps them
+        (a derived, hook or lookup column it doesn't list is dropped), and what the write adds."""
+        return set(self.columns) | self.made_on_write()
+
+    def checked_columns(self, before: set[str]) -> set[str]:
+        """The columns a run's rows have when its checks run, and when a dimension is merged after them:
+        _contract_out keeps the contract's columns and drops the rest. A contract column the write makes is
+        there only if the rows had it already (``before``: what the source gives and the steps make)."""
+        made = self.made_on_write()
+        return {c for c in self.columns if c not in made or c in before}
+
     def python_refs(self) -> Iterator[tuple[str, str, dict[str, Any]]]:
         """(kind, "module:function", settings) for every piece of custom code."""
         hooks = self.spec.get("hooks", {})
@@ -1040,6 +1066,36 @@ def _watermark_problems(e: Entity, available: set[str], wm_renamed: bool) -> lis
     return []
 
 
+def _check_reads(check: dict[str, Any]) -> list[str]:
+    """The columns a run's ``_checks`` reads for one [[check]], in the order it tries the kinds: a python
+    check reads the rows itself, so none; an expression that doesn't parse is refused on its own."""
+    col = check.get("column")
+    if check.get("not_null") or check.get("unique") or any(k in check for k in ("exists_in", "accepted_values", "range")):
+        return [col] if isinstance(col, str) and col else []
+    if isinstance(check.get("expr"), str):
+        try:
+            return list(dict.fromkeys(sql_expr(check["expr"]).meta.root_names()))
+        except Exception:  # noqa: BLE001  # silent-ok: check_expr reports an expression that doesn't parse
+            return []
+    return []
+
+
+def _dedupe_problems(e: Entity, rule: Any, available: set[str]) -> list[str]:
+    """[[clean]] dedupe_keep = "newest:<column>": the run sorts on the column in the clean step, before
+    [[derive]] runs, so it must be one the source gives (or a [[keys]] column, put on the rows first)."""
+    keep = rule.get("dedupe_keep") if isinstance(rule, dict) else None
+    if keep is None:
+        return []
+    order = keep.partition(":")[2] if isinstance(keep, str) else ""
+    if not order:
+        return [f'{e.name}: [[clean]] dedupe_keep names the column to sort by, like dedupe_keep = "newest:modified_at"']
+    if order not in available and order not in e.key_columns:
+        return [(f"{e.name}: [[clean]] dedupe_keep sorts by {order}, which the rows don't have when the clean step "
+                "runs (it isn't a source column); sort by a column the source gives, like dedupe_keep = "
+                '"newest:modified_at"')]
+    return []
+
+
 def _scd_list_problems(e: Entity, output: set[str]) -> list[str]:
     """[scd] tracked and type1: lists of columns the dimension writes. A run compares rows on them, and
     fails on a tracked column it can't find (or skips a Type 1 one, so it never updates)."""
@@ -1259,6 +1315,7 @@ def validate(project: Project, today: dt.date | None = None) -> list[str]:
             col = c.get("column")
             if col and col not in available:
                 errors.append(f"{e.name}: clean rule uses unknown column {col}")
+            errors += _dedupe_problems(e, c, available)
         if not s.get("step") and s.get("source"):
             missing = set(e.columns) - available - produced - set(e.hook_adds) - e.mode_columns()
             for c in sorted(missing):
@@ -1266,13 +1323,25 @@ def validate(project: Project, today: dt.date | None = None) -> list[str]:
         output = set(e.columns) | produced | set(e.hook_adds) | e.mode_columns()
         wm_renamed = isinstance(renames, dict) and isinstance(wm, str) and wm in renames
         errors += _watermark_problems(e, available, wm_renamed)
-        errors += _scd_list_problems(e, output)
+        # Checks, and a dimension's merge after them, see only the rows _contract_out leaves.
+        before = available | produced | set(e.hook_adds) | (set(e.columns) if rewritten else set())
+        checked = e.checked_columns(before)
+        errors += _scd_list_problems(e, checked)
         for c in s.get("check", []):
+            dropped = [col for col in _check_reads(c) if col in output and col not in checked]
+            label = c.get("name") or c.get("column") or repr(c.get("expr"))  # as the run names it, or its expression
+            for col in dropped:
+                if col in e.made_on_write() and col not in before:
+                    errors.append(f"{e.name}: [[check]] {label} uses {col}, which the run adds when it writes the "
+                                  "table, after checks; check a column the rows have before the write instead")
+                else:
+                    errors.append(f"{e.name}: [[check]] {label} uses {col}, which isn't in [contract.columns], so the "
+                                  f"run drops it before checks; add {col} to the contract or check a contract column")
             if "expr" in c:
                 problems = check_expr(c["expr"], output)
                 errors += [f"{e.name}: check {c.get('name', '')}: {m}" for m in problems]
                 # A check runs on the output contract's rows, so its columns have the contract's types.
-                why = None if problems else check_expr_type(c["expr"], contract_types)
+                why = None if problems or dropped else check_expr_type(c["expr"], contract_types)
                 if why:
                     errors.append(f"{e.name}: [[check]] {c.get('name') or repr(c['expr'])} {why}")
             if c.get("column") and c["column"] not in output:

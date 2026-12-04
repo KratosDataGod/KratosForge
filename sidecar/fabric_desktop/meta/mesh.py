@@ -578,6 +578,10 @@ def validate(project: Project) -> list[str]:
         for col, meta in (cat.get("columns") or {}).items():
             if col not in e.columns and col not in e.derived and col not in e.hook_adds and col not in e.mode_columns():
                 errors.append(f"{e.name}: catalog describes column {col}, which the table doesn't have")
+            elif col not in e.table_columns():  # made by a step, then dropped by the output contract
+                errors.append(f"{e.name}: catalog describes column {col}, which isn't in [contract.columns], so the "
+                              f"run drops it and the table doesn't have it; add {col} to the contract or take it out "
+                              "of [catalog.columns]")
             if isinstance(meta, dict) and meta.get("classification") and meta["classification"] not in CLASSIFICATIONS:
                 errors.append(f"{e.name}: column {col} classification must be one of {', '.join(CLASSIFICATIONS)}")
     return errors

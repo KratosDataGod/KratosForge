@@ -305,9 +305,13 @@ def test_a_derive_overwritten_by_a_hook_is_not_cast_checked(proj):
 
 
 def test_a_check_on_a_column_a_hook_adds_is_not_type_checked(proj):
+    # Left out of the contract, the run drops it before checks: that is the one thing said (see
+    # test_check_contract_columns.py), not a type problem as well.
     proj.edit("silver.orders", SAMPLE_CHECK, 'name = "rule"\nexpr = "score + \'x\' > 0"')
     proj.edit("silver.orders", "[[derive]]", '[hooks]\nadds = ["score"]\nafter_clean = "transforms.x:y"\n\n[[derive]]')
-    assert not [m for m in proj.errors() if "[[check]]" in m]
+    assert [m for m in proj.errors() if "[[check]]" in m] == [
+        ("silver.orders: [[check]] rule uses score, which isn't in [contract.columns], so the run drops it before "
+        "checks; add score to the contract or check a contract column")]
 
 
 def test_a_check_on_a_derived_column_with_a_contract_type_is_type_checked(proj):

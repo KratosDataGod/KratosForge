@@ -49,7 +49,19 @@ CASES = [
     ("SELECT reverse(slice(a, 1, 2)) FROM r", [["[3, 1]"]]),
     ("SELECT reverse(map_keys(map(1, 2)))", [["[1]"]]),
     ("SELECT reverse(collect_list(a[0])) FROM r", [["[1]"]]),
+    # a reverse inside another, or inside a call another rewrite writes out again (WR-348 review)
+    ("SELECT reverse(reverse(a)) FROM r", [["[1, 3, 2, 2]"]]),
+    ("SELECT reverse(reverse(array(1, 2, 3)))", [["[1, 2, 3]"]]),
+    ("SELECT reverse(array_distinct(reverse(array(1, 2, 3))))", [["[1, 2, 3]"]]),
+    ("SELECT reverse(array_distinct(reverse(array_distinct(array(1, 2, 3)))))", [["[1, 2, 3]"]]),
+    ("SELECT size(reverse(a)) FROM r", [[4]]),
+    ("SELECT reverse(concat(a, array(9))) FROM r", [["[9, 2, 2, 3, 1]"]]),
+    ("SELECT reverse(concat(array(1), array(2)))", [["[2, 1]"]]),
+    ("SELECT reverse(coalesce(split(s, ','), array())) FROM r", [["['b', 'a']"]]),
+    ("SELECT transform(array(1), x -> reverse(CAST(array(x, 2) AS ARRAY<INT>)))", [["[[2, 1]]"]]),
+    ("SELECT reverse(CAST(NULL AS ARRAY<INT>))", [[None]]),
     # text stays text
+    ("SELECT reverse(reverse(s)), reverse(concat(s, 'x')) FROM r", [["a,b", "xb,a"]]),
     ("SELECT reverse('abc'), reverse(NULL)", [["cba", None]]),
     ("SELECT reverse(upper(s)), reverse(substr(s, 1, 2)) FROM r", [["B,A", ",a"]]),
     ("SELECT reverse(CASE WHEN true THEN s END) FROM r", [["b,a"]]),
@@ -65,3 +77,23 @@ def test_reverse_reverses_an_array_and_text(session, dialect, code, want):
 def test_reverse_of_a_variant_array_is_a_variant_array(session):
     assert _run(session, "SELECT to_json(reverse(v)) FROM r", "databricks") == [["[2,1]"]]
     assert "= can't compare a VARIANT value" in _run(session, "SELECT reverse(v) = v FROM r", "databricks")
+
+
+@pytest.mark.parametrize(("code", "want"), [
+    ("SELECT REVERSE(CAST(x AS INT[]))", "LIST_REVERSE(CAST(x AS INT[]))"),
+    ("SELECT REVERSE(COALESCE(STR_SPLIT(s, ','), []))", "LIST_REVERSE(COALESCE(STR_SPLIT(s, ','), []))"),
+    ("SELECT REVERSE(COALESCE(s, 'x'))", "REVERSE(COALESCE(s, 'x'))"),
+    ("SELECT REVERSE(CAST(x AS TEXT))", "REVERSE(CAST(x AS TEXT))"),
+])
+def test_an_untyped_reverse_is_read_by_its_shape(code, want):
+    """When the session's tables can't type the statement, a reverse is an array's only by its argument's shape."""
+    from sqlglot import parse_one
+
+    from fabric_desktop.spark_complex import _reverse_arrays
+
+    class NoTables:
+        def execute(self, *args, **kwargs):
+            raise RuntimeError("no tables")
+
+    written = _reverse_arrays(parse_one(code, read="duckdb"), NoTables()).sql("duckdb")
+    assert written == f"SELECT {want}"

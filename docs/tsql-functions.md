@@ -110,7 +110,7 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 | `EOMONTH` | Runs |  | 1 value check |
 | `GETDATE` | Not checked | `SELECT GETDATE()` |  |
 | `GETUTCDATE` | Not checked | `SELECT GETUTCDATE()` |  |
-| `ISDATE` | Runs |  | 30 value checks |
+| `ISDATE` | Runs |  | 29 value checks |
 | `MONTH` | Not checked |  |  |
 | `SMALLDATETIMEFROMPARTS` | Runs |  | 5 value checks |
 | `SWITCHOFFSET` | Refused | `SELECT SWITCHOFFSET(SYSDATETIMEOFFSET(), '+01:00')` | SWITCHOFFSET isn't mapped yet. |

@@ -40,7 +40,6 @@ GAPS = [
     ("ISDATE ydm under mdy (Learn B)", "SELECT ISDATE('2008/15/04')", 0),
     ("ISDATE ymd (Learn B)", "SELECT ISDATE('2008/04/15')", 1),
     ("ISDATE NULL (Learn's table)", "SELECT ISDATE(NULL)", 0),
-    ("ISDATE a number (Learn's table)", "SELECT ISDATE(20080415)", 0),
     ("ISDATE four digits of a second (Learn's table)", "SELECT ISDATE('2009-05-12 10:19:41.1770')", 0),
     ("ISDATE a date mixed with a letter (Learn's table)", "SELECT ISDATE('1995-10-1a')", 0),
     ("ISDATE before 1753, only datetime2 holds it", "SELECT ISDATE('1752-12-31')", 0),
@@ -94,6 +93,13 @@ def test_a_date_or_datetime2_written_as_one_is_tsqls_error(engine, sql):
 def test_a_date_column_is_refused_by_name(engine):
     with pytest.raises(Exception, match="on the local engine: ISDATE of a date, time or datetime2 value"):
         engine.execute("SELECT ISDATE(day) FROM dbo.d", dialect="tsql")
+
+
+@pytest.mark.parametrize("sql", ["SELECT ISDATE(20080415)", "SELECT ISDATE(CAST(1 AS BIT))", "SELECT ISDATE(2.5)"])
+def test_a_number_is_refused_by_name(engine, sql):
+    # Learn's table says 0, its argument says it's read as text (20080415 would be a date): neither is certain
+    with pytest.raises(Exception, match="on the local engine: ISDATE of a number"):
+        engine.execute(sql, dialect="tsql")
 
 
 @pytest.mark.parametrize("text", ["2008", "4/15", "4/15-2008", "13 PM"])

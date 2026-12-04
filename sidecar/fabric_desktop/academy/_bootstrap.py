@@ -366,7 +366,7 @@ def _library_hook(originals: "tuple[Any, ...]") -> "Callable[[str, tuple[Any, ..
                 for key, value in k.items():
                     if type(key) is not str:
                         raise PermissionError("An Academy exercise names a library's arguments in plain text.")
-                    if key in ("storage_options", "filesystem") and not (
+                    if key in ("storage_options", "filesystem", "_deletion_files") and not (
                             value is None or (type(value) is dict and not value)):
                         raise PermissionError("An Academy exercise can't use remote storage options.")
                     _scan(value, found if key in names else [], selector)
@@ -383,7 +383,8 @@ def _library_hook(originals: "tuple[Any, ...]") -> "Callable[[str, tuple[Any, ..
 # The named arguments _library_hook checks as file names (every positional one is checked too).
 _ARG_NAMES = frozenset(("source", "file", "path", "target", "table_or_uri", "table_uri", "where", "database", "base_dir",
                         "path_or_paths", "uri", "filepath_or_buffer", "path_or_buf", "io", "input_file", "dest",
-                        "sink", "src", "destination"))
+                        "sink", "src", "destination", "output_file", "root_path", "filename", "output_path",
+                        "path_or_buffer", "sources", "paths_or_selector"))
 
 _MRO = type.__dict__["__mro__"].__get__
 _TYPE_DICT = type.__dict__["__dict__"].__get__
@@ -570,13 +571,15 @@ def _wrap_native(work: str,
         dl.write_deltalake = swapped[id(write)] = guard(write, "a Delta write")   # deltalake.writer gets it too (rewire)
         del write
         _guard_init(dl.DeltaTable, "a Delta table", held, (1, "table_uri"))   # DeltaTable takes str() of anything
-        _lock_query_builder(held)
+        _lock_query_builder(held, check_path)
     for modname in ("pyarrow.parquet", "pyarrow.dataset", "pyarrow.csv", "pyarrow.feather", "pyarrow.orc",
-                    "pyarrow.json"):
+                    "pyarrow.json", "pyarrow.ipc"):
         mod = maybe(modname)
         if mod is not None:
-            wrap_all(mod, ("read_", "write_", "dataset"), "a pyarrow file")
-            for cls_name in ("ParquetFile", "ParquetDataset", "ParquetWriter"):
+            wrap_all(mod, ("read_", "write_", "dataset", "new_", "open_"), "a pyarrow file")
+            for cls_name in ("ParquetFile", "ParquetDataset", "ParquetWriter", "CSVWriter", "ORCFile", "ORCWriter",
+                             "FeatherDataset", "RecordBatchFileWriter", "RecordBatchStreamWriter",
+                             "RecordBatchFileReader", "RecordBatchStreamReader"):
                 cls = getattr(mod, cls_name, None)
                 if isinstance(cls, type):
                     try:
@@ -655,8 +658,8 @@ def _wrap_native(work: str,
                 swapped[id(fn)] = wrapped
     pd = maybe("pandas")
     if pd is not None:
-        wrap_all(pd, ("read_parquet", "read_feather", "read_orc", "read_csv", "read_json", "read_excel"), "a pandas read")
-        wrap_all(pd.DataFrame, ("to_parquet", "to_feather", "to_orc"), "a pandas write")
+        wrap_all(pd, ("read_",), "a pandas read")
+        wrap_all(pd.DataFrame, ("to_parquet", "to_feather", "to_orc", "to_hdf", "to_xml", "to_stata"), "a pandas write")
     db = maybe("duckdb")
     # check, not guard: nothing a learner can reach from duckdb.connect leads to the originals
     duck = _lock_duckdb(db, as_given, check) if db is not None else None
@@ -687,14 +690,14 @@ def _refused(name: str) -> "Callable[..., NoReturn]":
 def _guard_init(cls: "Any", what: str, held: "Callable[..., int]", text: "tuple[int, str] | None" = None) -> None:
     index = held(cls.__init__, what, None, text)
 
-    def __init__(self: "Any", table_uri: "Any", *args: "Any", **kwargs: "Any") -> None:
-        _through(index, (self, table_uri, *args), kwargs)
+    def __init__(self: "Any", *args: "Any", **kwargs: "Any") -> None:
+        _through(index, (self, *args), kwargs)
 
     _describe(__init__, cls.__init__)
     cls.__init__ = __init__
 
 
-def _lock_query_builder(held: "Callable[..., int]") -> None:
+def _lock_query_builder(held: "Callable[..., int]", check_path: "Callable[[str, str], None]") -> None:
     """deltalake's QueryBuilder runs DataFusion SQL, which reads and writes files from native code
     (CREATE EXTERNAL TABLE ... LOCATION, COPY ... TO). It runs one SELECT or WITH statement over the
     Delta tables registered with it, and its session settings are limited to execution ones. The
@@ -705,8 +708,12 @@ def _lock_query_builder(held: "Callable[..., int]") -> None:
     query = _sys.modules.get("deltalake.query")
     qb = getattr(query, "QueryBuilder", None)
     real = getattr(query, "PyQueryBuilder", None)
-    if qb is None or real is None:
+    table_type = getattr(_sys.modules.get("deltalake"), "DeltaTable", None)
+    raw_type = getattr(_sys.modules.get("deltalake._internal"), "RawDeltaTable", None)
+    if qb is None or real is None or table_type is None or raw_type is None:
         return
+    from urllib.parse import unquote, urlsplit
+    instance_dict = table_type.__dict__["__dict__"].__get__   # taken now, before learner code can change the class
     comments = re.compile(r"--[^\n]*|/\*.*?\*/", re.S)
     strings = re.compile(r"'(?:[^']|'')*'")
     banned = re.compile(r"\b(copy|create|location|insert|delete|update|drop|alter|set|external|merge|load|install|"
@@ -731,15 +738,57 @@ def _lock_query_builder(held: "Callable[..., int]") -> None:
 
     builders: "dict[int, Any]" = {}
 
+    # new, register and run are held by the second audit hook and run inside it, so they take only
+    # exact plain values and call nothing of the caller's (no str(), dict() or attribute lookup on
+    # what they are given). Their wrappers below make the values plain first.
+    def text(value: "Any", what: str) -> str:
+        if type(value) is not str:
+            raise PermissionError(f"An Academy exercise gives the QueryBuilder {what} as plain text.")
+        return value
+
+    def builder_for(number: "Any") -> "Any":
+        if type(number) is not int or number not in builders:
+            raise PermissionError("An Academy exercise can use only the QueryBuilder it made.")
+        return builders[number]
+
     def new(session_config: "Any") -> int:
-        builders[len(builders) + 1] = real(settings(session_config))
+        if session_config is not None:
+            if type(session_config) is not dict or any(type(k) is not str or type(v) is not str
+                                                       for k, v in session_config.items()):
+                raise PermissionError("An Academy exercise gives the QueryBuilder its settings as plain text.")
+            for key in session_config:
+                if not key.startswith("datafusion.execution."):
+                    raise PermissionError("An Academy exercise can set only datafusion.execution settings.")
+        builders[len(builders) + 1] = real(None if session_config is None else dict(session_config))
         return len(builders)
 
     def register(number: "Any", table_name: "Any", delta_table: "Any") -> None:
-        builders[number].register(table_name=str(table_name), delta_table=delta_table)
+        builder = builder_for(number)
+        text(table_name, "a table name")
+        if type(delta_table) is not table_type:
+            raise PermissionError("An Academy exercise registers a deltalake.DeltaTable with the QueryBuilder.")
+        fields = instance_dict(delta_table)
+        if type(fields) is not dict:   # a learner can set an instance's __dict__ to a dict subclass
+            raise PermissionError("An Academy exercise registers a deltalake.DeltaTable with the QueryBuilder.")
+        raw = None
+        for key, value in dict.items(fields):
+            if type(key) is str and key == "_table":
+                raw = value
+        if type(raw) is not raw_type:
+            raise PermissionError("An Academy exercise registers a deltalake.DeltaTable with the QueryBuilder.")
+        uri = raw.table_uri()
+        if type(uri) is not str:
+            raise PermissionError("An Academy exercise registers a Delta table in its own folder.")
+        parts = urlsplit(uri)
+        if parts.scheme == "file" and not parts.netloc:
+            path = unquote(parts.path)
+            uri = path[1:] if len(path) > 2 and path[0] == "/" and path[2] == ":" else path   # /C:/x on Windows
+        check_path(uri, "a Delta table")
+        builder.register(table_name=table_name, delta_table=raw)
 
     def run(number: "Any", sql: "Any") -> "Any":
-        return builders[number].execute(allowed(sql))
+        builder = builder_for(number)
+        return builder.execute(allowed(text(sql, "its SQL")))
 
     to_new, to_register, to_execute = held(new), held(register), held(run)
 
@@ -749,7 +798,7 @@ def _lock_query_builder(held: "Callable[..., int]") -> None:
             __slots__ = ()
 
             def register(self, table_name: str, delta_table: "Any") -> None:
-                _through(to_register, (number, table_name, delta_table), {})
+                _through(to_register, (number, str(table_name), delta_table), {})
 
             def execute(self, sql: "Any") -> "Any":
                 return _through(to_execute, (number, allowed(sql)), {})
@@ -762,7 +811,12 @@ def _lock_query_builder(held: "Callable[..., int]") -> None:
     def execute(self: "Any", sql: "Any") -> "Any":
         return self._query_builder.execute(allowed(sql))
 
-    qb.__init__, qb.execute = __init__, execute
+    def register(self: "Any", table_name: str, delta_table: "Any") -> "Any":
+        """The DeltaTable itself goes to the hook, which takes its table from it."""
+        self._query_builder.register(table_name, delta_table)
+        return self
+
+    qb.__init__, qb.execute, qb.register = __init__, execute, register
     refuse = _refused("deltalake's PyQueryBuilder; use deltalake.QueryBuilder")
     for modname in ("deltalake.query", "deltalake._internal", "deltalake"):
         mod = _sys.modules.get(modname)

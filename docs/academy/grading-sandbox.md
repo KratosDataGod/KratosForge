@@ -132,9 +132,10 @@ How each Security condition is met:
    are refused.
 3. **No network claim.** Python sockets, `urllib`, `http`, `ssl` and similar are refused, but
    that is not a network boundary. Polars `read_*`, `scan_*`, `write_*` and `sink_*`;
-   `deltalake.write_deltalake` and `DeltaTable`; pyarrow parquet, dataset, csv, feather, orc and
-   json readers and writers; remote pyarrow file systems; pandas parquet, feather, orc, csv, json
-   and Excel I/O; and every DuckDB connection all refuse URLs, `storage_options` and paths outside
+   `deltalake.write_deltalake` and `DeltaTable`; pyarrow parquet, dataset, csv, feather, orc, json
+   and IPC readers and writers (`CSVWriter`, `ORCWriter`, the record batch file and stream writers
+   among them); remote pyarrow file systems; every pandas `read_*` function and its parquet,
+   feather, orc, HDF5, XML and Stata writers; and every DuckDB connection all refuse URLs, `storage_options` and paths outside
    the workspace. A DuckDB connection, the module's default one included, gets these settings in
    this order before its configuration is locked: `extension_directory` set to a folder outside the
    workspace and `allowed_directories` that is never created (DuckDB's default, under `HOME`, would
@@ -175,7 +176,9 @@ How each Security condition is met:
    runs the one asked for, so the event gets the same check whatever raised it. The check reads only
    plain text, bytes and lists of them, and refuses any other value a library could take as a file
    name (a subclass of those, or an object with `__fspath__`), so none of the caller's code runs
-   during it. The error it hands back has no traceback into the hook. `deltalake.writer.write_deltalake` and the other submodule names get the
+   during it. deltalake's QueryBuilder functions, which that hook also holds, take only exact plain
+   values (the builder's number, the SQL text, settings as a dict of text, and a `DeltaTable` whose
+   table is in the workspace). The error it hands back has no traceback into the hook. `deltalake.writer.write_deltalake` and the other submodule names get the
    same wrapper. These are Python-level guards, defense in depth under the process limits. The
    process-level network boundary is ACD-005b.
 4. **Wording.** The process holds no tokens and gets none from the app. It runs as the same

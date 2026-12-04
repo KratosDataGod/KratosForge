@@ -7,7 +7,12 @@ arguments first, and a wrapper holds no reference to the library function it sta
 
 from __future__ import annotations
 
+import json
+import os
+import re
 import socket
+import subprocess
+import sys
 import threading
 from collections.abc import Iterator
 from pathlib import Path
@@ -421,3 +426,312 @@ def test_text_a_library_reads_as_a_name_is_refused_however_it_is_dressed(tmp_pat
         assert error in ("PermissionError", "KeyError", "ValueError", "TypeError"), (number, error)
     checked = {number for _, number, _, _, error, *_ in events if error == "PermissionError"}
     assert len(checked) >= held - 3
+
+
+# Every function and class the bootstrap's _wrap_native holds with a path check, in the installed
+# libraries, with its parameter names. Run in a process of its own so this one's libraries stay as they are.
+_SWEEP = '''
+import ast, inspect, json, sys, tempfile
+from fabric_desktop.academy import sandbox
+tree = ast.parse(sandbox.BOOTSTRAP.read_text(encoding="utf-8"))
+scope = {"__name__": "kf_bootstrap_under_test", "__builtins__": __builtins__}
+exec(compile(ast.Module([n for n in tree.body if not isinstance(n, ast.Try)], []), str(sandbox.BOOTSTRAP), "exec"), scope)
+import polars, pandas, pyarrow, deltalake
+held, _ = scope["_wrap_native"](tempfile.mkdtemp())
+out = []
+for fn, check, what, names, selector, text in held:
+    if check is None:
+        continue
+    label = (getattr(fn, "__module__", None) or "") + "." + (getattr(fn, "__qualname__", None) or repr(fn))
+    try:
+        params = list(inspect.signature(fn).parameters)
+    except (TypeError, ValueError):
+        params = None
+    out.append([label, params])
+print(json.dumps({"names": sorted(scope["_ARG_NAMES"]), "held": out}))
+'''
+
+_LOOKS_LIKE_A_FILE = re.compile(r"file|path|uri|sink|dest|output|where|root|dir|source|src|buf|^io$")
+
+# Parameter names that match _LOOKS_LIKE_A_FILE but don't take a file name.
+_NOT_FILE_NAMES = frozenset({
+    "_deletion_files",          # refused by the hook unless None or {} (with storage_options and filesystem)
+    "filesystem",               # refused by the hook unless None or {}
+    "_expand_paths", "expand_paths",                   # flags: expand globs and folders
+    "_resolve_heavy_sources", "_source_sizes",         # counts and sizes
+    "accept_root_dir", "missing_dir_ok", "create_dir", "mkdir", "exclude_invalid_files",   # flags
+    "buffer_size", "log_buffer_size", "pre_buffer",    # read buffering
+    "file_options", "file_version", "file_visitor",    # format options, a version, a callback
+    "include_file_paths",       # the name of a column to add
+    "infer_schema_files",       # how many files to read the schema from
+    "hidden_file_prefix",       # a prefix of names to skip
+    "max_open_files", "max_rows_per_file", "target_file_size",   # limits
+    "partition_base_dir",       # a prefix stripped from paths already found
+    "root_name",                # the XML root element's name
+    "sinked_paths_callback",    # a callback
+    "without_files",            # a flag
+    "xpath",                    # an XPath expression
+})
+
+
+def test_every_parameter_named_like_a_file_is_checked(tmp_path: Path) -> None:
+    """Of every function and class the bootstrap wraps in the installed Polars, pandas, pyarrow and
+    deltalake, each parameter whose name looks like a file name is one the library hook checks, or
+    is listed above as something else."""
+    pytest.importorskip("deltalake")
+    sidecar = Path(__file__).resolve().parents[1]
+    done = subprocess.run([sys.executable, "-c", _SWEEP], cwd=sidecar, capture_output=True, text=True, timeout=300,
+                          env={**os.environ, "PYTHONPATH": str(sidecar)})
+    assert done.returncode == 0, done.stderr
+    found = json.loads(done.stdout)
+    names, held = frozenset(found["names"]), found["held"]
+    assert len(held) > 100 and not (_NOT_FILE_NAMES & names)
+    missing = sorted({(p, label) for label, params in held for p in params or ()
+                      if _LOOKS_LIKE_A_FILE.search(p) and p not in names and p not in _NOT_FILE_NAMES})
+    assert missing == []
+    # Only these have no signature to read; their first argument is checked by position.
+    assert sorted(label for label, params in held if params is None) == ["pyarrow._csv.CSVWriter", "pyarrow.lib.OSFile"]
+    used = {p for _, params in held for p in params or ()}
+    assert _NOT_FILE_NAMES - {"filesystem"} <= used | {"_deletion_files"}   # the list holds no stale names
+
+
+_WRITES = '''
+import os
+import pyarrow as pa, pyarrow.csv as c, pyarrow.parquet as pq, pyarrow.orc as orc, pyarrow.ipc as ipc
+outside = {outside!r}
+t = pa.table({{"a": [1]}})
+
+def closed(writer):
+    writer.close()
+
+tries = {{
+    "csv output_file": lambda o: c.write_csv(t, output_file=o + ".csv"),
+    "write_to_dataset root_path": lambda o: pq.write_to_dataset(t, root_path=o + "-ds"),
+    "CSVWriter": lambda o: closed(c.CSVWriter(o + ".w.csv", t.schema)),
+    "ORCWriter": lambda o: closed(orc.ORCWriter(o + ".orc")),
+    "ipc new_file": lambda o: closed(ipc.new_file(o + ".file.arrow", t.schema)),
+    "ipc new_stream": lambda o: closed(ipc.new_stream(o + ".stream.arrow", t.schema)),
+    "RecordBatchFileWriter": lambda o: closed(ipc.RecordBatchFileWriter(o + ".rbf.arrow", t.schema)),
+    "RecordBatchStreamWriter": lambda o: closed(ipc.RecordBatchStreamWriter(o + ".rbs.arrow", t.schema)),
+    "RecordBatchFileWriter by name": lambda o: closed(ipc.RecordBatchFileWriter(sink=o + ".n.arrow", schema=t.schema)),
+    "ParquetWriter by name": lambda o: closed(pq.ParquetWriter(where=o + ".w.parquet", schema=t.schema)),
+}}
+for name, write in tries.items():
+    for place, base in (("inside", "x"), ("outside", outside)):
+        try:
+            write(base)
+            print(place, name.replace(" ", "-"), "wrote")
+        except Exception as exc:
+            print(place, name.replace(" ", "-"), type(exc).__name__)
+for name, read in (("ipc open_file", lambda p: ipc.open_file(p).read_all().num_rows),
+                   ("ipc open_stream", lambda p: ipc.open_stream(p).read_all().num_rows)):
+    for place, path in (("inside", "x.file.arrow" if "file" in name else "x.stream.arrow"),
+                        ("outside", outside + ".read.arrow")):
+        try:
+            print(place, name.replace(" ", "-"), "read", read(path))
+        except Exception as exc:
+            print(place, name.replace(" ", "-"), type(exc).__name__)
+print("files", sorted(os.listdir(".")))
+'''
+
+
+def test_pyarrow_writers_write_only_in_the_folder(tmp_path: Path) -> None:
+    """pyarrow's CSV, ORC, Parquet and IPC writers (functions, classes, and the first argument given
+    by name) refuse a path outside the exercise folder and leave nothing there; in the folder they
+    write as before. ipc.open_file and open_stream of an outside file are refused too."""
+    pytest.importorskip("pyarrow.orc")
+    import pyarrow as pa
+    import pyarrow.ipc as ipc
+    out = tmp_path / "out"
+    out.mkdir()
+    with ipc.new_file(str(out / "o.read.arrow"), pa.schema([("a", pa.int64())])) as w:
+        w.write_table(pa.table({"a": [41, 42]}))
+    before = sorted(p.name for p in out.iterdir())
+    res = _run(tmp_path, _WRITES.format(outside=str(out / "o")))
+    assert res["status"] == "ok", res["stderr"]
+    rows = [line.split(" ", 3) for line in res["stdout"].splitlines()]
+    results = {(r[0], r[1]): r[2:] for r in rows if r[0] in ("inside", "outside")}
+    writes = ("csv-output_file", "write_to_dataset-root_path", "CSVWriter", "ORCWriter", "ipc-new_file", "ipc-new_stream",
+              "RecordBatchFileWriter", "RecordBatchStreamWriter", "RecordBatchFileWriter-by-name", "ParquetWriter-by-name")
+    for name in writes:
+        assert results[("inside", name)] == ["wrote"], name
+        assert results[("outside", name)] == ["PermissionError"], name
+    for name in ("ipc-open_file", "ipc-open_stream"):
+        assert results[("inside", name)] == ["read", "0"], name   # written above with no rows
+        assert results[("outside", name)] == ["PermissionError"], name
+    assert sorted(p.name for p in out.iterdir()) == before   # nothing written beside the outside file
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["data", "out"]
+    listed = next(r for r in rows if r[0] == "files")
+    for made in ("x.csv", "x-ds", "x.w.csv", "x.orc", "x.file.arrow", "x.stream.arrow", "x.rbf.arrow", "x.rbs.arrow",
+                 "x.n.arrow", "x.w.parquet"):
+        assert repr(made) in " ".join(listed), made
+
+
+_FRAMES = '''
+import sys, deltalake, pyarrow as pa
+outside = {outside!r}
+ran, found = [], []
+
+def held_thing(name, value):
+    """What a frame's variable holds, when it is a native builder, the builders, or an original."""
+    if type(value).__name__ == "PyQueryBuilder" or getattr(value, "__name__", None) == "PyQueryBuilder":
+        return "a native builder"
+    if name in ("builders", "_o", "originals", "entry") and value is not None:
+        return "variable " + name
+    if type(value) is dict and any(type(v).__name__ == "PyQueryBuilder" for v in list(value.values())):
+        return "the builders"
+    if type(value) is tuple and len(value) == 6 and callable(value[0]) and type(value[3]) is frozenset:
+        return "an original"
+    if type(value) is tuple and len(value) > 3 and all(type(v) is tuple and len(v) == 6 for v in value):
+        return "the originals"
+    return None
+
+# what it looks for is found where it is
+assert held_thing("x", (print, None, None, frozenset(), None, None)) == "an original"
+assert held_thing("x", ((print, None, None, frozenset(), None, None),) * 4) == "the originals"
+assert held_thing("builders", {{}}) == "variable builders"
+assert held_thing("x", type("PyQueryBuilder", (), {{}})) == "a native builder"
+
+def walk(tag):
+    """Every frame above this one: its function's name, and anything held its variables or their
+    closures reach."""
+    chain, f = [], sys._getframe(2)
+    while f is not None:
+        chain.append(f.f_code.co_name + ("(number)" if f.f_code.co_varnames[:1] == ("number",) else ""))
+        for name, value in list(f.f_locals.items()):
+            cells = []
+            for cell in getattr(value, "__closure__", None) or ():
+                try:
+                    cells.append(cell.cell_contents)
+                except ValueError:
+                    pass
+            for v in [value, *cells]:
+                what = held_thing(name, v)
+                if what:
+                    found.append((tag, f.f_code.co_name, name, what))
+        f = f.f_back
+    ran.append((tag, chain))
+
+class Probe:
+    def __init__(self, tag, text):
+        self.tag, self.text = tag, text
+
+    def __str__(self):
+        walk(self.tag)
+        return self.text
+
+class Switching(Probe):
+    """Text that is a SELECT the first time it is read and a CREATE after that."""
+
+    def __str__(self):
+        walk(self.tag)
+        text, self.text = self.text, create
+        return text
+
+class Spy(dict):
+    def items(self):
+        walk("spy items")
+        return dict.items(self)
+
+    def __iter__(self):
+        walk("spy iter")
+        return dict.__iter__(self)
+
+deltalake.write_deltalake("t", pa.table({{"a": [1, 2]}}))
+create = "CREATE EXTERNAL TABLE s STORED AS CSV LOCATION '" + outside + "'"
+results = []
+
+def attempt(label, call):
+    try:
+        value = call()
+        results.append((label, "ok", type(value).__name__))
+    except BaseException as exc:
+        results.append((label, type(exc).__name__, ""))
+
+# Through the public API: each value is made text outside the hook.
+qb = deltalake.QueryBuilder(session_config={{"datafusion.execution.batch_size": Probe("api settings value", "8")}})
+attempt("api settings key", lambda: deltalake.QueryBuilder(
+    session_config={{Probe("api settings key", "datafusion.execution.batch_size"): "8"}}))
+attempt("api register", lambda: qb.register(Probe("api register", "t"), deltalake.DeltaTable("t")))
+attempt("api execute", lambda: qb.execute(Probe("api execute", "SELECT count(*) FROM t")).read_all())
+attempt("api create", lambda: qb.execute(Probe("api create", create)))
+attempt("api switching", lambda: qb.execute(Switching("api switching", "SELECT 1")))
+spied = deltalake.DeltaTable("t")
+spied.__dict__ = Spy(dict(spied.__dict__))
+attempt("api register spied", lambda: qb.register("u", spied))
+
+# The same functions reached by raising the library event directly.
+def event(index, *args):
+    box = []
+    sys.audit("academy.library.call", index, args, {{}}, box)
+    return box
+
+new = None
+for index in range(1000):
+    box = event(index, None)
+    if box and box[0][0] and "can't call that." in str(box[0][1]):
+        break
+    if box and not box[0][0] and type(box[0][1]) is int:
+        new = index
+        break
+register, run = new + 1, new + 2
+number = event(new, None)[0][1]
+assert event(register, number, "t", deltalake.DeltaTable("t")) == [(False, None)]
+assert not event(run, number, "SELECT 1")[0][0]
+
+def direct(label, index, *args):
+    box = event(index, *args)
+    results.append((label, type(box[0][1]).__name__ if box[0][0] else "ok", ""))
+
+direct("event settings value", new, {{"datafusion.execution.batch_size": Probe("event settings value", "8")}})
+direct("event settings key", new, {{Probe("event settings key", "datafusion.execution.batch_size"): "8"}})
+direct("event settings", new, Probe("event settings", "x"))
+direct("event register name", register, number, Probe("event register name", "t"), deltalake.DeltaTable("t"))
+direct("event register table", register, number, "t", Probe("event register table", "t"))
+direct("event register number", register, Probe("event register number", "1"), "t", deltalake.DeltaTable("t"))
+direct("event register spied", register, number, "t", spied)
+direct("event run sql", run, number, Probe("event run sql", "SELECT 1"))
+direct("event run number", run, Probe("event run number", "1"), "SELECT 1")
+direct("event run create", run, number, create)
+attempt("read s", lambda: qb.execute("SELECT * FROM s").read_all())
+direct("read s by event", run, number, "SELECT * FROM s")
+for r in results:
+    print("result", *[x.replace(" ", "-") for x in r])
+for tag, chain in ran:
+    print("ran", tag.replace(" ", "-"), ",".join(chain))
+print("found", len(found), found[:5])
+'''
+
+
+def test_learner_code_the_query_builder_reads_finds_nothing_it_holds(tmp_path: Path) -> None:
+    """An object whose __str__ walks every frame above it, given to the QueryBuilder's settings, table
+    name, table and SQL through the public API and through the library event raised directly, and a
+    DeltaTable whose __dict__ is a dict subclass: each is refused, or made text outside the hook,
+    and no frame it sees holds a native builder, the builders or an original. A CREATE EXTERNAL
+    TABLE over a file outside the folder never runs."""
+    pytest.importorskip("deltalake")
+    outside = tmp_path / "outside.csv"
+    outside.write_text("a\nnot-for-the-learner\n", encoding="utf-8")
+    res = _run(tmp_path, _FRAMES.format(outside=str(outside)))
+    assert res["status"] == "ok", res["stderr"]
+    assert "not-for-the-learner" not in res["stdout"] + res["stderr"]
+    lines = [line.split(" ") for line in res["stdout"].splitlines()]
+    results = {line[1]: line[2] for line in lines if line[0] == "result"}
+    assert results == {
+        "api-settings-key": "ok", "api-register": "ok", "api-execute": "ok", "api-create": "PermissionError", "api-switching": "PermissionError",
+        "api-register-spied": "PermissionError",
+        "event-settings-value": "PermissionError", "event-settings-key": "PermissionError",
+        "event-settings": "PermissionError", "event-register-name": "PermissionError",
+        "event-register-table": "PermissionError", "event-register-number": "PermissionError",
+        "event-register-spied": "PermissionError", "event-run-sql": "PermissionError",
+        "event-run-number": "PermissionError", "event-run-create": "PermissionError",
+        "read-s": "DeltaError", "read-s-by-event": "DeltaError"}   # no table s: the CREATE never ran
+    ran = {line[1]: line[2].split(",") for line in lines if line[0] == "ran"}
+    # Only the public API's values were made text, each in a wrapper, never in the hook or what it runs.
+    assert set(ran) == {"api-settings-value", "api-settings-key", "api-register", "api-execute", "api-create",
+                        "api-switching"}
+    inside = {"hook", "new", "register(number)", "run", "builder_for", "_through"}
+    for tag, chain in ran.items():
+        assert not inside & set(chain), (tag, chain)
+        assert chain[-1] == "<module>" or "<module>" in chain, (tag, chain)
+    assert lines[-1][:2] == ["found", "0"], lines[-1]

@@ -515,7 +515,11 @@ def test_a_guarded_class_has_the_hook_check_its_table_and_refuse_storage_options
         Table("v", storage_options={"account": "x"})
     with pytest.raises(PermissionError, match="^outside the folder$"):
         Table("outside")
+    with pytest.raises(PermissionError, match="^outside the folder$"):
+        Table(table_uri="outside", version=2)
     assert len(made) == 2 and checked[-1] == ("outside", "a Delta table")
+    Table(table_uri="w", version=4)   # the first argument by name
+    assert made[-1] == ("w", 4, {}) and checked[-1] == ("w", "a Delta table")
 
 
 def test_a_guarded_class_can_name_an_argument_that_must_be_plain_text(b):
@@ -540,6 +544,8 @@ def test_a_guarded_class_can_name_an_argument_that_must_be_plain_text(b):
     for value in (Named(), 5, None, ["t"]):
         with pytest.raises(PermissionError, match=r"^An Academy exercise names a Delta table in plain text\.$"):
             Table(value)
+        with pytest.raises(PermissionError, match=r"^An Academy exercise names a Delta table in plain text\.$"):
+            Table(table_uri=value)
     assert len(made) == 2 and checked == [("t", "a Delta table"), ("u", "a Delta table")]
 
 
@@ -762,7 +768,8 @@ def test_the_argument_names_checked_as_file_names(b):
     assert b["_ARG_NAMES"] == frozenset({
         "source", "file", "path", "target", "table_or_uri", "table_uri", "where", "database", "base_dir",
         "path_or_paths", "uri", "filepath_or_buffer", "path_or_buf", "io", "input_file", "dest", "sink", "src",
-        "destination"})
+        "destination", "output_file", "root_path", "filename", "output_path", "path_or_buffer", "sources",
+        "paths_or_selector"})
 
 
 def test_plain_makes_path_objects_and_text_subclasses_plain(b, called):
@@ -856,13 +863,14 @@ def test_the_library_hook_checks_every_positional_and_named_file_name(b):
 def test_the_library_hook_refuses_storage_options_and_file_systems(b):
     checked, called = [], []
     h = _checking(b, checked, called)
-    for key in ("storage_options", "filesystem"):
+    for key in ("storage_options", "filesystem", "_deletion_files"):
         for value in ({"k": 1}, "x", [], 0, False, type("Options", (dict,), {})(), object()):
             refused(h, r"^An Academy exercise can't use remote storage options\.$", ("a",), {key: value})
     assert called == [] and checked == []
     assert answer(h, ("a",), {"storage_options": {}, "filesystem": None}) == (False, "done")
-    assert answer(h, ("a",), {"storage_options": None, "filesystem": {}}) == (False, "done")
-    assert len(called) == 2
+    assert answer(h, ("a",), {"storage_options": None, "filesystem": {}, "_deletion_files": None}) == (False, "done")
+    assert answer(h, ("a",), {"_deletion_files": {}}) == (False, "done")
+    assert len(called) == 3
 
 
 def test_the_library_hook_takes_argument_names_as_plain_text_only(b):
@@ -1060,8 +1068,10 @@ def test_without_a_locked_default_connection_duckdbs_module_calls_are_refused(b)
 
 @pytest.fixture
 def delta(monkeypatch):
-    """A stand-in deltalake.query with its QueryBuilder and native PyQueryBuilder, in sys.modules."""
-    ran = []
+    """A stand-in deltalake with its DeltaTable, deltalake._internal's RawDeltaTable, and deltalake.query
+    with its QueryBuilder and native PyQueryBuilder, in sys.modules. ``check_path`` stands in for
+    _wrap_native's: it records what it is given and refuses a URL or a name with "outside" in it."""
+    ran, checked = [], []
 
     class Py:
         def __init__(self, config):
@@ -1083,31 +1093,72 @@ def delta(monkeypatch):
             ran.append(("outer", sql))
             return "outer rows"
 
+        def register(self, table_name, delta_table):
+            ran.append(("outer register", table_name))
+            return self
+
+    class RawDeltaTable:
+        def __init__(self, uri):
+            self.uri = uri
+
+        def table_uri(self):
+            ran.append(("table_uri", self.uri))
+            return self.uri
+
+    class DeltaTable:
+        def __init__(self, uri):
+            self._table = RawDeltaTable(uri)
+
+    def check_path(path, what):
+        assert type(path) is str
+        checked.append((path, what))
+        if "outside" in path or "://" in path:
+            raise PermissionError("outside the folder")
+
     query = types.ModuleType("deltalake.query")
     query.QueryBuilder, query.PyQueryBuilder = QueryBuilder, Py
     internal = types.ModuleType("deltalake._internal")
-    internal.PyQueryBuilder = Py
+    internal.PyQueryBuilder, internal.RawDeltaTable = Py, RawDeltaTable
     top = types.ModuleType("deltalake")
     top.PyQueryBuilder = object()   # not the native one: left alone
+    top.DeltaTable = DeltaTable
     for name, mod in (("deltalake.query", query), ("deltalake._internal", internal), ("deltalake", top)):
         monkeypatch.setitem(sys.modules, name, mod)
-    return SimpleNamespace(query=query, internal=internal, top=top, ran=ran, Py=Py, QueryBuilder=QueryBuilder)
+    return SimpleNamespace(query=query, internal=internal, top=top, ran=ran, Py=Py, QueryBuilder=QueryBuilder,
+                           Raw=RawDeltaTable, DeltaTable=DeltaTable, checked=checked, check_path=check_path)
 
 
-def lock_query_builder(b):
-    """_lock_query_builder with what it holds kept by the library hook, as _wrap_native and _install do."""
+def lock_query_builder(b, delta):
+    """_lock_query_builder with what it holds kept by the library hook, as _wrap_native and _install do.
+    ``delta.audit`` raises the event straight to the hook, as any code can."""
     hooks = []
     kept, held = holder(b, lambda v, what: pytest.fail("the bootstrap's own functions get no path check"))
-    stand_in(b, hooks)
-    b["_lock_query_builder"](held)
+    delta.audit = stand_in(b, hooks)
+    b["_lock_query_builder"](held, delta.check_path)
     assert held.asked == [(None, None, None)] * len(kept)
     hooks.append(b["_library_hook"](tuple(kept)))
     return kept
 
 
+NEW, REGISTER, RUN = 0, 1, 2   # the order _lock_query_builder holds its functions in
+
+
+def event(delta, index, *args):
+    """The library event for ``index``, raised with ``args`` as they are (not made plain first)."""
+    box = []
+    delta.audit("academy.library.call", index, args, {}, box)
+    assert len(box) == 1
+    failed, value = box[0]
+    if failed:
+        assert value.__traceback__ is None
+        raise value
+    return value
+
+
 def test_the_query_builder_runs_one_select_only(b, delta):
-    kept = lock_query_builder(b)
+    kept = lock_query_builder(b, delta)
     assert len(kept) == 3 and not any(isinstance(k, (delta.Py, type)) for k in fns(kept))
+    assert [k[0].__name__ for k in kept] == ["new", "register", "run"]
     assert [k[1:] for k in kept] == [(None, None, b["_ARG_NAMES"], None, None)] * 3
     qb = delta.QueryBuilder({"datafusion.execution.batch_size": 10})
     assert delta.ran == [("config", {"datafusion.execution.batch_size": "10"})]   # handed on as text
@@ -1125,7 +1176,7 @@ def test_the_query_builder_runs_one_select_only(b, delta):
     assert _inner_is_checked(qb, delta)
     count = len(delta.ran)
     with pytest.raises(PermissionError, match="runs one SELECT"):
-        b["_through"](2, (1, "drop table t"), {})   # what the hook runs checks the statement again
+        b["_through"](RUN, (1, "drop table t"), {})   # what the hook runs checks the statement again
     assert len(delta.ran) == count
 
 
@@ -1137,7 +1188,10 @@ def _inner_is_checked(qb, delta):
     for name in ("register", "execute"):
         cells = [c.cell_contents for c in getattr(type(inner), name).__closure__ or ()]
         assert not any(isinstance(c, delta.Py) for c in cells)
-    assert inner.register(table_name=7, delta_table="dt") is None and delta.ran[-1] == ("register", "7", "dt")
+    table = delta.DeltaTable("t")
+    assert inner.register(table_name=7, delta_table=table) is None
+    assert delta.ran[-1] == ("register", "7", table._table) and delta.ran[-1][2] is table._table
+    assert delta.checked[-1] == ("t", "a Delta table")
     assert inner.execute("select 1") == "rows" and delta.ran[-1] == ("inner", "select 1")
     with pytest.raises(PermissionError, match="runs one SELECT"):
         inner.execute("drop table t")
@@ -1145,34 +1199,162 @@ def _inner_is_checked(qb, delta):
 
 
 def test_the_query_builder_takes_execution_settings_only(b, delta):
-    lock_query_builder(b)
+    lock_query_builder(b, delta)
     first, second = delta.QueryBuilder(), delta.QueryBuilder({})
     assert delta.ran == [("config", None), ("config", {})]
     assert (first._query_builder.execute("select 1"), second._query_builder.execute("select 2")) == ("rows", "rows")
     with pytest.raises(PermissionError, match="^An Academy exercise can set only datafusion.execution settings.$"):
         delta.QueryBuilder({"datafusion.execution.x": 1, "datafusion.catalog.location": "s3://x"})
     with pytest.raises(PermissionError, match="can set only datafusion.execution settings"):
-        b["_through"](0, ({"datafusion.catalog.location": "x"},), {})   # checked again where it is made
+        b["_through"](NEW, ({"datafusion.catalog.location": "x"},), {})   # checked again where it is made
     assert len(delta.ran) == 4
 
 
 def test_the_native_query_builder_is_refused_where_it_is_reachable(b, delta):
     keep = delta.top.PyQueryBuilder
-    lock_query_builder(b)
+    lock_query_builder(b, delta)
     for mod in (delta.query, delta.internal):
         with pytest.raises(PermissionError, match="can't use deltalake's PyQueryBuilder; use deltalake.QueryBuilder"):
             mod.PyQueryBuilder({})
     assert delta.top.PyQueryBuilder is keep
 
 
-def test_without_deltalakes_query_module_or_builders_nothing_is_changed(b, delta, monkeypatch):
-    monkeypatch.delattr(delta.query, "PyQueryBuilder")
-    assert lock_query_builder(b) == []
-    assert delta.internal.PyQueryBuilder is delta.Py and delta.query.QueryBuilder.execute(None, "drop") == "outer rows"
-    monkeypatch.setattr(delta.query, "PyQueryBuilder", delta.Py, raising=False)
-    monkeypatch.delattr(delta.query, "QueryBuilder")
-    assert lock_query_builder(b) == []
+@pytest.mark.parametrize("missing", [("query", "PyQueryBuilder"), ("query", "QueryBuilder"), ("top", "DeltaTable"),
+                                     ("internal", "RawDeltaTable")])
+def test_without_deltalakes_query_module_or_its_types_nothing_is_changed(b, delta, monkeypatch, missing):
+    qb = delta.QueryBuilder
+    monkeypatch.delattr(getattr(delta, missing[0]), missing[1])
+    assert lock_query_builder(b, delta) == []
     assert delta.internal.PyQueryBuilder is delta.Py
+    assert qb.execute(None, "drop") == "outer rows" and qb.register(None, "t", None) is None
+    assert delta.ran == [("outer", "drop"), ("outer register", "t")]
+
+
+def test_the_query_builder_registers_a_delta_table_in_the_folder(b, delta):
+    lock_query_builder(b, delta)
+    qb = delta.QueryBuilder()
+    table = delta.DeltaTable("t")
+    assert qb.register("t", table) is qb and delta.ran[-1] == ("register", "t", table._table)
+    assert delta.checked == [("t", "a Delta table")] and ("outer register", "t") not in delta.ran
+
+    class Named:
+        def __str__(self):
+            return "named"
+    qb.register(Named(), table)
+    assert delta.ran[-1] == ("register", "named", table._table)
+    for uri, seen in (("file:///w/a%20b", "/w/a b"), ("file:///C:/w/t", "C:/w/t"), ("file:///x", "/x"),
+                      ("file:///C:", "C:"), ("file:ab:c", "ab:c"), ("t", "t")):
+        event(delta, REGISTER, 1, "t", delta.DeltaTable(uri))
+        assert delta.checked[-1] == (seen, "a Delta table") and delta.ran[-1][2].uri == uri
+
+
+def test_the_query_builder_refuses_a_table_outside_the_folder(b, delta):
+    lock_query_builder(b, delta)
+    delta.QueryBuilder()
+    count = sum(r[0] == "register" for r in delta.ran)
+    for uri, seen in (("file:///outside/t", "/outside/t"), ("file:///C:/outside/t", "C:/outside/t"),
+                      ("s3://bucket/t", "s3://bucket/t"), ("file://host/share/t", "file://host/share/t"),
+                      ("../outside", "../outside")):
+        with pytest.raises(PermissionError, match="^outside the folder$"):
+            event(delta, REGISTER, 1, "t", delta.DeltaTable(uri))
+        assert delta.checked[-1] == (seen, "a Delta table")
+    with pytest.raises(PermissionError, match="^outside the folder$"):
+        delta.QueryBuilder().register("t", delta.DeltaTable("file:///outside/t"))
+    assert sum(r[0] == "register" for r in delta.ran) == count
+
+
+def test_the_query_builders_own_functions_take_only_their_own_builder(b, delta):
+    lock_query_builder(b, delta)
+    assert event(delta, NEW, None) == 1 and event(delta, NEW, {}) == 2
+    table = delta.DeltaTable("t")
+    count = len(delta.ran)
+    message = r"^An Academy exercise can use only the QueryBuilder it made\.$"
+    for number in (0, 3, -1, "1", 1.0, True, None, type("Number", (int,), {})(1)):
+        with pytest.raises(PermissionError, match=message):
+            event(delta, REGISTER, number, "t", table)
+        with pytest.raises(PermissionError, match=message):
+            event(delta, RUN, number, "select 1")
+    assert len(delta.ran) == count and delta.checked == []
+    assert event(delta, RUN, 2, "select 1") == "rows" and delta.ran[-1] == ("inner", "select 1")
+
+
+def test_the_query_builders_own_functions_take_plain_text(b, delta, called):
+    lock_query_builder(b, delta)
+    event(delta, NEW, None)
+    table = delta.DeltaTable("t")
+    count = len(delta.ran)
+    for name in (7, None, b"t", Text("t"), ["t"]):
+        with pytest.raises(PermissionError, match=r"^An Academy exercise gives the QueryBuilder a table name as plain text\.$"):
+            event(delta, REGISTER, 1, name, table)
+    for sql in (5, None, b"select 1", Text("select 1"), ["select 1"]):
+        with pytest.raises(PermissionError, match=r"^An Academy exercise gives the QueryBuilder its SQL as plain text\.$"):
+            event(delta, RUN, 1, sql)
+    with pytest.raises(PermissionError, match="runs one SELECT"):
+        event(delta, RUN, 1, "drop table t")
+    assert len(delta.ran) == count and delta.checked == [] and called == []
+
+
+def test_the_query_builders_settings_are_a_plain_dictionary_of_execution_settings(b, delta, called):
+    lock_query_builder(b, delta)
+    plain = r"^An Academy exercise gives the QueryBuilder its settings as plain text\.$"
+    for config in ("a", [], 5, (), type("Settings", (dict,), {})(), type("Settings", (dict,), {})({"datafusion.execution.a": "1"}),
+                   {1: "a"}, {"datafusion.execution.a": 1}, {"datafusion.execution.a": Text("1")},
+                   {Text("datafusion.execution.a"): "1"}, {"datafusion.execution.a": None}):
+        with pytest.raises(PermissionError, match=plain):
+            event(delta, NEW, config)
+    for config in ({"datafusion.catalog.location": "x"}, {"datafusion.execution.a": "1", "datafusion.execution": "1"},
+                   {"Datafusion.execution.a": "1"}):
+        with pytest.raises(PermissionError, match=r"^An Academy exercise can set only datafusion\.execution settings\.$"):
+            event(delta, NEW, config)
+    assert delta.ran == [] and called == []
+    config = {"datafusion.execution.a": "1", "datafusion.execution.b": "2"}
+    assert event(delta, NEW, config) == 1 and event(delta, NEW, None) == 2 and event(delta, NEW, {}) == 3
+    assert delta.ran == [("config", config), ("config", None), ("config", {})]
+    assert delta.ran[0][1] is not config and type(delta.ran[0][1]) is dict
+
+
+def test_the_query_builder_registers_only_a_delta_table_read_by_its_own_type(b, delta, called):
+    lock_query_builder(b, delta)
+    event(delta, NEW, None)
+    message = r"^An Academy exercise registers a deltalake\.DeltaTable with the QueryBuilder\.$"
+
+    class Fields(dict):
+        def items(self):
+            CALLED.append("Fields.items")
+            return dict.items(self)
+
+        def __iter__(self):
+            CALLED.append("Fields.__iter__")
+            return dict.__iter__(self)
+
+        def __getitem__(self, key):
+            CALLED.append("Fields.__getitem__")
+            return dict.__getitem__(self, key)
+
+    def table(**fields):
+        t = object.__new__(delta.DeltaTable)
+        t.__dict__.update(fields)
+        return t
+
+    with_fields = delta.DeltaTable("t")
+    with_fields.__dict__ = Fields(with_fields.__dict__)
+    keyed = table()
+    keyed.__dict__[Key("_table")] = delta.Raw("t")
+    subclass_raw = type("Raw", (delta.Raw,), {})("t")
+    values = ["t", delta.Raw("t"), None, SimpleNamespace(_table=delta.Raw("t")),
+              type("Table", (delta.DeltaTable,), {})("t"), with_fields, table(), table(_table=None),
+              table(_table="t"), table(_table=subclass_raw), table(_table=SimpleNamespace(table_uri=lambda: "t")), keyed]
+    called.clear()
+    for value in values:
+        with pytest.raises(PermissionError, match=message):
+            event(delta, REGISTER, 1, "t", value)
+    with pytest.raises(PermissionError, match=r"^An Academy exercise registers a Delta table in its own folder\.$"):
+        event(delta, REGISTER, 1, "t", delta.DeltaTable(b"t"))
+    with pytest.raises(PermissionError, match=message):
+        delta.QueryBuilder().register("t", with_fields)
+    assert called == [] and delta.checked == []
+    assert not any(r[0] == "register" for r in delta.ran)
+    assert [r for r in delta.ran if r[0] == "table_uri"] == [("table_uri", b"t")]
 
 
 # --------------------------------------------------------------------------- _main
@@ -1415,6 +1597,15 @@ def native(b, tmp_path, monkeypatch):
               ParquetFile=ParquetFile, ParquetDataset=bytearray)
     ds = _mod("pyarrow.dataset", dataset=_rec(log, "dataset"), field=_rec(log, "field"))
 
+    class RecordBatchFileWriter:
+        def __init__(self, sink, schema):
+            log.append(("RecordBatchFileWriter", sink))
+    ipc_writer_init = RecordBatchFileWriter.__init__
+
+    ipc = _mod("pyarrow.ipc", new_file=_rec(log, "new_file"), open_stream=_rec(log, "open_stream"),
+               read_schema=_rec(log, "read_schema"), serialize=_rec(log, "serialize"),
+               RecordBatchFileWriter=RecordBatchFileWriter, RecordBatchStreamReader=bytes)
+
     class FileSystem:
         @staticmethod
         def from_uri(uri):
@@ -1450,13 +1641,16 @@ def native(b, tmp_path, monkeypatch):
 
     class PdFrame:
         to_parquet = _rec(log, "pd_to_parquet")
+        to_hdf = _rec(log, "pd_to_hdf")
+        to_csv = _rec(log, "pd_to_csv")
     PdFrame.__name__ = "DataFrame"
-    pd = _mod("pandas", read_csv=_rec(log, "pd_read_csv"), read_sql=_rec(log, "read_sql"), DataFrame=PdFrame)
+    pd = _mod("pandas", read_csv=_rec(log, "pd_read_csv"), read_sql=_rec(log, "read_sql"), concat=_rec(log, "concat"),
+              DataFrame=PdFrame)
 
     default = Con()
     db = SimpleNamespace(connect=lambda database=":memory:", *a, **k: Con(), default_connection=lambda: default)
 
-    mods = {"polars": pl, "deltalake": dl, "pyarrow.parquet": pq, "pyarrow.dataset": ds, "pyarrow.fs": fs,
+    mods = {"polars": pl, "deltalake": dl, "pyarrow.parquet": pq, "pyarrow.dataset": ds, "pyarrow.ipc": ipc, "pyarrow.fs": fs,
             "pyarrow": pa, "pandas": pd, "duckdb": db}
 
     def import_module(name):
@@ -1478,7 +1672,8 @@ def native(b, tmp_path, monkeypatch):
         stand_in(b, hooks, modules)
         held, duck = b["_wrap_native"](str(work))
     hooks += [b["_duckdb_hook"](*duck), b["_library_hook"](held)]
-    return SimpleNamespace(audit=b["_through"].__defaults__[0], duck=duck, held=held, before=before, log=log, work=work, out=tmp_path / "out", pl=pl, pl_sub=pl_sub, dl=dl, pq=pq, ds=ds, fs=fs,
+    return SimpleNamespace(audit=b["_through"].__defaults__[0], b_through=b["_through"], ipc=ipc, ipc_writer_init=ipc_writer_init,
+                           duck=duck, held=held, before=before, log=log, work=work, out=tmp_path / "out", pl=pl, pl_sub=pl_sub, dl=dl, pq=pq, ds=ds, fs=fs,
                            pa_fs_inner=pa_fs_inner, pa=pa, pa_lib=pa_lib, pd=pd, db=db, default=default,
                            modules=modules, originals=SimpleNamespace(read_csv=os_file and mods["polars"].read_csv,
                                                                        LocalFileSystem=LocalFileSystem,
@@ -1567,11 +1762,32 @@ def test_pyarrow_files_are_checked(native):
     with pytest.raises(PermissionError, match="a pyarrow file"):
         n.pq.write_table(type("Table", (), {})(), str(n.out))
     n.pq.ParquetFile("a.parquet")
-    with pytest.raises(PermissionError, match="a pyarrow file"):
-        n.pq.ParquetFile(str(n.out))
+    n.pq.ParquetFile(source="b.parquet")
+    assert n.log[-2:] == [("ParquetFile", "a.parquet"), ("ParquetFile", "b.parquet")]
+    for call in (lambda: n.pq.ParquetFile(str(n.out)), lambda: n.pq.ParquetFile(source=str(n.out))):
+        with pytest.raises(PermissionError, match=OUTSIDE.format("a pyarrow file")):
+            call()
     with pytest.raises(PermissionError, match="a pyarrow file"):
         n.pq.ParquetDataset(str(n.out))
     assert n.pq.ParquetDataset(b"ab") == bytearray(b"ab")
+
+
+def test_pyarrows_ipc_readers_and_writers_are_checked(native):
+    n = native
+    for call in (lambda: n.ipc.new_file(str(n.out), None), lambda: n.ipc.open_stream(source=str(n.out)),
+                 lambda: n.ipc.read_schema(str(n.out)), lambda: n.ipc.RecordBatchFileWriter(str(n.out), None),
+                 lambda: n.ipc.RecordBatchFileWriter(sink=str(n.out), schema=None),
+                 lambda: n.b_through(fns(n.held).index(n.ipc_writer_init), (None,), {"sink": str(n.out), "schema": None}),
+                 lambda: n.ipc.RecordBatchStreamReader(str(n.out).encode())):
+        with pytest.raises(PermissionError, match=OUTSIDE.format("a pyarrow file")):
+            call()
+    assert n.ipc.new_file("o.arrow", None) == "new_file" and n.ipc.serialize(str(n.out)) == "serialize"
+    n.ipc.RecordBatchFileWriter("o.arrow", None)
+    assert n.log[-1] == ("RecordBatchFileWriter", "o.arrow")
+    n.ipc.RecordBatchFileWriter(sink=PurePosixPath("p.arrow"), schema=None)   # the first argument by name
+    assert n.log[-1] == ("RecordBatchFileWriter", "p.arrow") and type(n.log[-1][1]) is str
+    assert n.ipc.RecordBatchStreamReader(b"ab") == b"ab" and not isinstance(n.ipc.RecordBatchStreamReader, type)
+    assert n.ipc_writer_init in fns(n.held) and bytes in fns(n.held)
 
 
 def test_pyarrows_local_file_system_checks_every_path(native):
@@ -1584,6 +1800,8 @@ def test_pyarrows_local_file_system_checks_every_path(native):
                  lambda: local.move("a", str(n.out)), lambda: local.move(str(n.out), "a"),
                  lambda: local.open_input_stream(str(n.out)), lambda: local.move(src="a", dest=str(n.out)),
                  lambda: local.get_file_info(n.fs.FileSelector(str(n.out))),
+                 lambda: local.get_file_info(paths_or_selector=n.fs.FileSelector(str(n.out))),
+                 lambda: local.get_file_info(paths_or_selector=[str(n.out)]),
                  lambda: local.get_file_info([n.fs.FileSelector(str(n.out))])):
         with pytest.raises(PermissionError, match=OUTSIDE.format("a pyarrow file")):
             call()
@@ -1636,7 +1854,12 @@ def test_pandas_reads_and_writes_are_checked(native):
         n.pd.read_csv(str(n.out))
     with pytest.raises(PermissionError, match=OUTSIDE.format("a pandas write")):
         n.pd.DataFrame().to_parquet(str(n.out))
-    assert n.pd.read_sql(str(n.out)) == "read_sql"
+    with pytest.raises(PermissionError, match=OUTSIDE.format("a pandas read")):
+        n.pd.read_sql(str(n.out))   # every read_ function
+    with pytest.raises(PermissionError, match=OUTSIDE.format("a pandas write")):
+        n.pd.DataFrame().to_hdf(path_or_buf=str(n.out))
+    assert n.pd.concat(str(n.out)) == "concat" and n.pd.DataFrame().to_csv(str(n.out)) == "pd_to_csv"   # left alone
+    assert n.pd.read_sql("q") == "read_sql" and n.pd.DataFrame().to_hdf("in.h5") == "pd_to_hdf"
     assert n.pd.read_csv("in.csv") == "pd_read_csv" and n.before.pd_read_csv in fns(n.held)
 
 

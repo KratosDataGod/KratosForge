@@ -44,6 +44,19 @@ const answer = (w) => {
     warehouses: w.refused ? { ok: false, status: 403, error: REFUSED } : { ok: true, value: WAREHOUSES, truncated: false, note: "" } } };
 };
 
+// Another workspace: a second connection, or the same connection after Settings pointed it elsewhere.
+const OTHER = "https://adb-9999999999999999.9.azuredatabricks.net";
+const other = () => ({ schema: "databricks-compute@1", host: OTHER, signed_in: true, cap: 1000, started: false, parts: {
+  clusters: { ok: true, value: [cluster("prod-etl", "0101-000000-zzz999", "RUNNING", "Running.", "Standard_D8ds_v5", "4", "17.3.x-scala2.13", 30, verdict("compatible"))],
+    truncated: false, note: "" },
+  warehouses: { ok: true, value: [], truncated: false, note: "" } } });
+// A read of cli:dev that waits until the test lets it go.
+function holdDev() {
+  let release;
+  world.hold = new Promise((r) => { release = r; });
+  return () => { delete world.hold; release(); };
+}
+
 let app;
 let world = {};
 const page = () => app.page;
@@ -55,10 +68,15 @@ before(async () => {
     engine: ["app_settings"],
     mocks: {
       readiness_check: () => [],
-      engine_connections: () => (world.noConns ? { connections: [] } : { connections: [{ key: "cli:dev", label: "dev (Databricks CLI)", source: "cli", host: HOST,
-        warehouse_id: "", cluster_id: "", catalog: "", schema: "", remote_compute: "ask" }] }),
+      engine_connections: () => (world.noConns ? { connections: [] } : { connections: [{ key: "cli:dev", label: "dev (Databricks CLI)", source: "cli", host: world.host || HOST,
+        warehouse_id: "", cluster_id: "", catalog: "", schema: "", remote_compute: "ask" },
+      ...(world.two ? [{ key: "cli:prod", label: "prod (Databricks CLI)", source: "cli", host: OTHER, warehouse_id: "", cluster_id: "", catalog: "", schema: "", remote_compute: "ask" }] : [])] }),
       databricks_sync_pairs: () => ({ pairs: [] }),
-      databricks_compute: () => { if (world.fails) throw new Error("The engine stopped answering."); return answer(world); },
+      databricks_compute: async (p) => {
+        if (world.fails) throw new Error("The engine stopped answering.");
+        if (world.hold && p.connection === "cli:dev") await world.hold;
+        return p.connection === "cli:prod" || world.host ? other() : answer(world);
+      },
     },
   });
   await page().waitForFunction(() => typeof go === "function" && typeof renderDatabricksCompute === "function" && !!document.querySelector(".rail-item"));
@@ -258,6 +276,68 @@ for (const [name, size] of [["960 px", { width: 960, height: 800 }], ["200%", { 
     }
   });
 }
+
+const clusterNames = () => card("Clusters").locator(".cmp-name").allTextContents();
+const settle = () => page().evaluate(() => new Promise((r) => setTimeout(r, 300)));
+
+test("a workspace switch while a read is out never shows the old workspace's answer", { skip }, async () => {
+  await openCompute({ two: true });
+  const release = holdDev();
+  await page().locator(".cmp button", { hasText: "Refresh" }).click();
+  await page().locator(".cmp .loading, .cmp [aria-busy]").first().waitFor().catch(() => {});
+  await page().locator('select[aria-label="Workspace"]').selectOption("cli:prod");
+  await card("Clusters").locator(".cmp-name", { hasText: "prod-etl" }).waitFor();
+  release();
+  await settle();
+  assert.deepStrictEqual(await clusterNames(), ["prod-etl"]);
+  await page().locator('select[aria-label="Workspace"]').selectOption("cli:dev");
+  await card("Clusters").locator(".cmp-name", { hasText: "etl-shared" }).waitFor();
+  world = {};
+});
+
+test("Refresh does nothing while a read is out, and says so", { skip }, async () => {
+  await openCompute();
+  const release = holdDev();
+  const from = app.calls.length;
+  const refresh = page().locator(".cmp button", { hasText: "Refresh" });
+  await refresh.click();
+  await page().waitForFunction(() => document.querySelector(".cmp .uc-head button[aria-disabled='true']"));
+  assert.strictEqual(await refresh.getAttribute("aria-disabled"), "true");
+  await refresh.click({ force: true });
+  release();
+  await card("Clusters").locator("table").waitFor();
+  assert.strictEqual(app.calls.slice(from).filter((c) => c.method === "databricks_compute").length, 1);
+  assert.strictEqual(await refresh.getAttribute("aria-disabled"), null);
+  world = {};
+});
+
+test("leaving while a read is out and coming back shows the answer, not a stuck loading line", { skip }, async () => {
+  await openCompute();
+  const release = holdDev();
+  await page().locator(".cmp button", { hasText: "Refresh" }).click();
+  await page().evaluate(() => go("home"));
+  await page().evaluate(() => go("workspaces"));
+  await page().locator('.subtabs [role="tab"]', { hasText: "Databricks" }).click();
+  await page().waitForFunction(() => state.view === "databricks_compute");
+  release();
+  await card("Clusters").locator(".cmp-name", { hasText: "etl-shared" }).waitFor({ timeout: 5000 });
+  world = {};
+});
+
+test("coming back after Settings points the connection at another workspace reads that workspace", { skip }, async () => {
+  await openCompute();
+  assert.ok((await clusterNames()).includes("etl-shared"));
+  const from = app.calls.length;
+  world = { host: OTHER };
+  await page().evaluate(() => go("home"));
+  await page().evaluate(() => go("workspaces"));
+  await page().locator('.subtabs [role="tab"]', { hasText: "Databricks" }).click();
+  await card("Clusters").locator(".cmp-name", { hasText: "prod-etl" }).waitFor({ timeout: 10000 });
+  assert.deepStrictEqual(await clusterNames(), ["prod-etl"]);
+  assert.strictEqual(await page().locator('select[aria-label="Workspace"] option:checked').textContent(), "dev (adb-9999999999999999.9)");
+  assert.strictEqual(app.calls.slice(from).filter((c) => c.method === "databricks_compute").length, 1);
+  world = {};
+});
 
 test("only reads: the view's only Databricks calls are the connections list and databricks_compute", { skip }, () => {
   const dbx = new Set(app.calls.map((c) => c.method).filter((m) => /databricks|engine_/.test(m)));

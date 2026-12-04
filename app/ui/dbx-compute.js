@@ -5,7 +5,9 @@
 // can use it, from the engine's verdict: never guessed here. It shares the workspace picker with Catalog
 // (ucState in uc-catalog.js), so switching views keeps the workspace.
 
-const cmpState = { who: "", out: null, loading: false, pick: "" };
+// body: the view on screen now, so a read that comes back after the view was drawn again lands in it.
+// seq: only the latest read's answer is kept, so a workspace switch or Refresh never shows an older one.
+const cmpState = { who: "", out: null, loading: false, pick: "", body: null, seq: 0 };
 
 const CMP_STATE = { RUNNING: ["pass", "Running"], PENDING: ["info", "Starting"], STARTING: ["info", "Starting"],
   RESTARTING: ["info", "Restarting"], RESIZING: ["info", "Resizing"], TERMINATING: ["neu", "Stopping"], STOPPING: ["neu", "Stopping"],
@@ -28,39 +30,43 @@ function cmpConnect(c) {
 async function renderDatabricksCompute() {
   const body = h("div", { class: "uc-catalog cmp" }, loading("Reading Databricks connections…"));
   setView(h("div", { class: "page" }, h("h1", {}, "Workspaces"), workspacesTabs("databricks_sync"), body));
+  cmpState.body = body;
   const data = await rpc("engine_connections").catch(() => ({ connections: [] }));
   ucState.conns = (data.connections || []).filter((c) => c.host);
-  if (state.view !== "databricks_compute") return;
+  if (state.view !== "databricks_compute" || cmpState.body !== body) return;
   ucUse(ucState.conns.some((c) => c.key === ucState.connection) ? ucState.connection : ucState.conns[0]?.key || "");
   if (cmpState.who !== ucState.who) Object.assign(cmpState, { who: ucState.who, out: null, loading: false, pick: "" });
   cmpDraw(body);
-  if (ucState.connection && !cmpState.out && !cmpState.loading) cmpLoad(body);
+  if (ucState.connection && !cmpState.out && !cmpState.loading) cmpLoad();
 }
 
 function cmpDraw(body) {
   if (body.isConnected) keepFocus(body, () => cmpDrawNow(body));
 }
 
-async function cmpLoad(body) {
+async function cmpLoad() {
+  const seq = ++cmpState.seq;
   Object.assign(cmpState, { who: ucState.who, out: null, loading: true });
-  cmpDraw(body);
+  cmpDraw(cmpState.body);
   const who = ucState.who;
   const out = await rpc("databricks_compute", { connection: ucState.connection })
     .catch((err) => ({ parts: {}, signed_in: true, error: friendlyError(err).text }));
-  if (who !== ucState.who) return;
+  if (seq !== cmpState.seq || who !== ucState.who) return;
   const clusters = out.parts?.clusters?.ok ? out.parts.clusters.value || [] : [];
   if (!clusters.some((c) => c.id === cmpState.pick)) cmpState.pick = clusters[0]?.id || "";
   Object.assign(cmpState, { out, loading: false });
-  cmpDraw(body);
+  cmpDraw(cmpState.body);
 }
 
 function cmpDrawNow(body) {
   const conns = ucState.conns || [];
   const head = h("div", { class: "row wrap uc-head" }, dbxViews("databricks_compute"),
     conns.length ? h("label", { class: "uc-inline" }, h("b", {}, "Workspace"), h("select", { "aria-label": "Workspace",
-      onchange: (e) => { ucUse(e.target.value); cmpLoad(body); } },
+      onchange: (e) => { ucUse(e.target.value); cmpLoad(); } },
     conns.map((c) => h("option", { value: c.key, selected: c.key === ucState.connection }, `${ucConnName(c)} (${ucHostShort(c.host)})`)))) : null,
-    conns.length ? btn("Refresh", null, () => cmpLoad(body), "tool outline small") : null);
+    // While a read is out, Refresh says so and does nothing, rather than sending a second read.
+    conns.length ? btn("Refresh", null, () => { if (!cmpState.loading) cmpLoad(); }, "tool outline small",
+      { "aria-disabled": cmpState.loading ? "true" : null }) : null);
   if (!conns.length) {
     body.replaceChildren(head, h("section", { class: "card pad uc-detail" },
       ucStatus("neu", "Not set up", "There's no Databricks workspace connection on this PC yet. Add one in Settings > Connections."),

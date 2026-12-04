@@ -239,7 +239,7 @@ def _common(first: str, sql: str, kind: str) -> str | None:
     if kind == "create" and (found := _EXISTS.match(first)):
         return f"There is already an object named '{found['name'].rsplit('.', 1)[-1]}' in the database."
     if kind == "drop" and (found := _NOT_THERE.match(first)):
-        dropped = _DROPPED.match(sql)
+        dropped = _DROPPED.fullmatch(sql)
         if dropped is None or dropped["what"].lower() != found["what"].lower():
             return None
         name = ".".join(part.strip('"[]') for part in dropped["name"].split("."))

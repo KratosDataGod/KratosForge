@@ -190,6 +190,9 @@ def spark_complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] |
             if not keep(n):
                 n.type = None
         annotate_types(copy, schema=schema, dialect="spark", overwrite_types=False)
+        for n in copy.find_all(exp.Reverse):  # sqlglot types reverse as text; of an array it is that array (WR-348)
+            if n.this.type is not None and n.this.type.is_type(exp.DataType.Type.ARRAY):
+                n.type = n.this.type
         found = {n.meta[_ID]: n.type for n in copy.walk() if _ID in n.meta}
         if alike:  # a column written in several places (sql.spark_text_cast) is typed in some: any of them will do
             typed = {n.sql(): n.type for n in copy.find_all(exp.Column) if n.type is not None
@@ -223,9 +226,13 @@ def spark_complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] |
         kind = node.meta.pop(_KEY)
         source = node.meta.pop("kf_complex_source", None)
         plain = bool(node.meta.pop(_PLAIN, False))
-        # a shift's own argument, not the shift itself when it is in turn another fix's argument (typeof)
-        found = next((a for a in node.walk() if a.meta.get(_ARG) and not (kind == "int_shift" and a is node)), None)
+        # a shift's (or reverse's) own argument, not the call itself when it is in turn another fix's argument
+        # (typeof, to_json)
+        found = next((a for a in node.walk() if a.meta.get(_ARG) and not (kind in ("int_shift", "reverse") and a is node)), None)
         if found is None:
+            # a rewrite after the mark wrote reverse's argument anew (array_distinct's): read by its shape
+            if kind == "reverse" and isinstance(node, exp.Reverse) and _array_shaped(node.this):
+                node.replace(_parse(f"LIST_REVERSE({_sql(node.this)})"))
             continue
         arg = found
         dtype = _arg_type(arg, types)
@@ -233,6 +240,8 @@ def spark_complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] |
             node.replace(exp.Literal.string("int"))  # a shift of an int is an int, though its SQL is a long
             continue
         if dtype is None or dtype.is_type(exp.DataType.Type.UNKNOWN, exp.DataType.Type.NULL):
+            if kind == "reverse" and _array_shaped(source if source is not None else arg):
+                node.replace(_parse(f"LIST_REVERSE({_sql(source if source is not None else arg)})"))
             continue
         is_map = dtype.is_type(exp.DataType.Type.MAP)
         value = source if source is not None else arg
@@ -270,6 +279,43 @@ def spark_complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] |
 
 
 _INT_SHIFTED = (exp.DataType.Type.TINYINT, exp.DataType.Type.SMALLINT, exp.DataType.Type.INT)
+
+
+# what always gives an array, as the rewrites before write it (LIST_TRANSFORM, STR_SPLIT_REGEX, ...), for a reverse
+# whose argument sqlglot can't type (WR-348): DuckDB's REVERSE takes text only, and LIST_REVERSE lists only
+_ARRAY_SHAPED = (exp.Array, exp.Transform, exp.ArrayFilter, exp.RegexpSplit, exp.Split, exp.MapKeys, exp.ArraySlice,
+                 exp.ArrayConcat, exp.Flatten, exp.ArrayAgg, exp.GenerateSeries, exp.ArrayDistinct, exp.ArrayAppend,
+                 exp.ArrayPrepend, exp.ArrayCompact, exp.RegexpExtractAll, exp.ArraySort,
+                 *(c for c in (getattr(exp, "SortArray", None),) if c is not None))
+_ARRAY_CALLS = ("MAP_VALUES", "LIST_REVERSE", "LIST_ZIP", "LIST_VALUE", "STRING_SPLIT", "STRING_SPLIT_REGEX", "LIST_SORT",
+                "LIST_REVERSE_SORT", "ARRAY_SORT", "ARRAY_REVERSE_SORT", "LIST_DISTINCT", "LIST_INTERSECT")
+
+
+def _array_shaped(node: exp.Expr) -> bool:
+    """Whether ``node`` always gives an array (or NULL): one of _ARRAY_SHAPED, a cast to an array, or a CASE,
+    COALESCE or bracket whose every value does."""
+    while isinstance(node, exp.Paren):
+        node = node.this
+    if isinstance(node, _ARRAY_SHAPED):
+        return True
+    if isinstance(node, exp.Cast):
+        return node.to.is_type(exp.DataType.Type.ARRAY)
+    if isinstance(node, exp.Anonymous):
+        return node.name.upper() in _ARRAY_CALLS
+    if isinstance(node, exp.Case):
+        values = [i.args.get("true") for i in node.args.get("ifs") or []] + [node.args.get("default")]
+        known = [v for v in values if v is not None and not isinstance(v, exp.Null)
+                 and not (isinstance(v, exp.Anonymous) and v.name.upper() == "ERROR")]
+        return bool(known) and all(_array_shaped(v) for v in known)
+    if isinstance(node, exp.Coalesce):
+        return all(_array_shaped(v) for v in [node.this, *node.expressions])
+    if isinstance(node, exp.Bracket):  # (LIST_TRANSFORM([...], kf_once -> <array>))[1]: a value read once
+        inner = node.this
+        while isinstance(inner, exp.Paren):
+            inner = inner.this
+        return (isinstance(inner, exp.Transform) and isinstance(inner.expression, exp.Lambda)
+                and _array_shaped(inner.expression.this))
+    return False
 
 
 def _arg_type(arg: exp.Expr, types: dict[int, Any]) -> Any:

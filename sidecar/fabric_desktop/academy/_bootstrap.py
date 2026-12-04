@@ -39,8 +39,8 @@ def _resolver(appcontainer: bool, root: "str | None" = None) -> "Callable[[str],
 
     def resolve(p: str, _roots: "tuple[str, ...]" = roots, _err: "type[Exception]" = PermissionError,
                 _abspath: "Callable[[str], str]" = abspath, _lstat: "Callable[..., Any]" = lstat, _sep: str = sep,
-                _len: "Callable[[Any], int]" = len, _missing: "tuple[type, ...]" = (FileNotFoundError, NotADirectoryError),
-                _oserror: type = OSError) -> str:
+                _len: "Callable[[Any], int]" = len, _missing: "tuple[type[BaseException], ...]" = (FileNotFoundError, NotADirectoryError),
+                _oserror: "type[BaseException]" = OSError) -> str:
         full = _abspath(p)
         for top in _roots:
             f, r = full.replace("/", "\\").lower(), top.replace("/", "\\").lower()
@@ -235,7 +235,7 @@ def _install(work: str, reads: "tuple[str, ...]", denied: "tuple[str, ...]", blo
     def text(p: "Any", _type: type = type, _str: type = str, _bytes: type = bytes, _join: "Callable[..., str]" = "".join,
              _decode: "Callable[..., str]" = bytes.decode,
              _bjoin: "Callable[..., bytes]" = b"".join, _enc: str = sys.getfilesystemencoding(),
-             _errors: str = "surrogatepass" if win else "surrogateescape", _wrong: type = TypeError) -> str:
+             _errors: str = "surrogatepass" if win else "surrogateescape", _wrong: "type[BaseException]" = TypeError) -> str:
         """A path the event names, as plain text (a str or bytes subclass gives only its characters).
         The os functions raise their events with the path already as text; anything else (an object
         with __fspath__, which shutil, pathlib and os.walk pass on as given) is a TypeError, so no
@@ -297,10 +297,10 @@ def _install(work: str, reads: "tuple[str, ...]", denied: "tuple[str, ...]", blo
              _norm: "Callable[[str], str]" = norm, _under: "Callable[..., bool]" = under,
              _named: "Callable[..., bool]" = named, _mask: int = mask, _climbs: "Callable[[str], bool]" = climbs,
              _at: "dict[str, tuple[tuple[int, int], ...]]" = at_handle, _stat: "Callable[..., Any]" = os.stat,
-             _oserror: type = OSError, _dict_get: "Callable[..., Any]" = dict.get,
+             _oserror: "type[BaseException]" = OSError, _dict_get: "Callable[..., Any]" = dict.get,
              _err: "type[Exception]" = PermissionError, _end: int = end_addr, _duck: bool = duck is not None,
              _busy: "list[int]" = busy, _type: type = type, _str: type = str, _int: type = int, _tuple: type = tuple,
-             _len: "Callable[[Any], int]" = len, _wrong: "tuple[type, ...]" = (TypeError, ValueError),
+             _len: "Callable[[Any], int]" = len, _wrong: "tuple[type[BaseException], ...]" = (TypeError, ValueError),
              _frames: "frozenset[str]" = frozenset(("tb_frame", "gi_frame", "cr_frame", "ag_frame", "f_back")),
              _held_state: "frozenset[str]" = frozenset(("__code__", "__defaults__", "__kwdefaults__")),
              _protected: "frozenset[int]" = protected, _id: "Callable[[Any], int]" = id) -> None:

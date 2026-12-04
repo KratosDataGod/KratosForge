@@ -21,9 +21,9 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 
 | Status | Functions |
 | --- | ---: |
-| Runs | 80 |
+| Runs | 81 |
 | Differs | 0 |
-| Refused | 29 |
+| Refused | 28 |
 | Fails | 0 |
 | Not checked | 69 |
 | **All** | **178** |
@@ -110,7 +110,7 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 | `EOMONTH` | Runs |  | 1 value check |
 | `GETDATE` | Not checked | `SELECT GETDATE()` |  |
 | `GETUTCDATE` | Not checked | `SELECT GETUTCDATE()` |  |
-| `ISDATE` | Refused |  | ISDATE isn't mapped yet. |
+| `ISDATE` | Runs |  | 30 value checks |
 | `MONTH` | Not checked |  |  |
 | `SMALLDATETIMEFROMPARTS` | Runs |  | 5 value checks |
 | `SWITCHOFFSET` | Refused | `SELECT SWITCHOFFSET(SYSDATETIMEOFFSET(), '+01:00')` | SWITCHOFFSET isn't mapped yet. |

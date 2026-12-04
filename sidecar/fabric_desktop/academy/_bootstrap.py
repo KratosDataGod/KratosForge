@@ -17,7 +17,7 @@ import sys
 # no "from __future__ import annotations", which the learner's compile() would inherit).
 TYPE_CHECKING = False
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator
+    from collections.abc import Callable
     from typing import Any, NoReturn
 
 
@@ -30,29 +30,34 @@ def _resolver(appcontainer: bool, root: "str | None" = None) -> "Callable[[str],
     denied there, and ``realpath`` would hand back the path as given. So in an AppContainer, a path
     inside the workspace is checked folder by folder from the workspace down, and it fails closed: a
     link (any reparse point), or a folder that can't be checked, is refused."""
-    abspath, realpath, lstat, sep, norm = os.path.abspath, os.path.realpath, os.lstat, os.sep, os.path.normcase
     if not appcontainer:
-        return lambda p: realpath(abspath(p))
+        return _real_path()
+    # Windows' own GetFullPathNameW (ntpath.abspath is Python code that looks up its helpers when it
+    # runs); everything else here is a C function or a method of str taken now.
+    abspath, lstat, sep = getattr(os.path, "_getfullpathname", os.path.abspath), os.lstat, os.sep
     roots = (abspath(root),) if root else ()   # the workspace: inside an AppContainer, nothing else is writable
 
-    def resolve(p: str, _roots: "tuple[str, ...]" = roots, _err: "type[Exception]" = PermissionError) -> str:
-        full = abspath(p)
+    def resolve(p: str, _roots: "tuple[str, ...]" = roots, _err: "type[Exception]" = PermissionError,
+                _abspath: "Callable[[str], str]" = abspath, _lstat: "Callable[..., Any]" = lstat, _sep: str = sep,
+                _len: "Callable[[Any], int]" = len, _missing: "tuple[type, ...]" = (FileNotFoundError, NotADirectoryError),
+                _oserror: type = OSError) -> str:
+        full = _abspath(p)
         for top in _roots:
-            f, r = norm(full), norm(top)
-            if f != r and not f.startswith(r.rstrip(sep) + sep):
+            f, r = full.replace("/", "\\").lower(), top.replace("/", "\\").lower()
+            if f != r and not f.startswith(r.rstrip(_sep) + _sep):
                 continue
             cur = top
-            for part in full[len(top):].split(sep):
+            for part in full[_len(top):].split(_sep):
                 if not part:
                     continue
-                cur = cur + sep + part if not cur.endswith(sep) else cur + part
+                cur = cur + _sep + part if not cur.endswith(_sep) else cur + part
                 try:
-                    st = lstat(cur)
-                except (FileNotFoundError, NotADirectoryError):
+                    st = _lstat(cur)
+                except _missing:
                     break   # what follows doesn't exist yet: nothing there can be a link
-                except OSError:
+                except _oserror:
                     raise _err("An Academy exercise can't use a path it can't check.") from None
-                if getattr(st, "st_file_attributes", 0) & 0x400:   # FILE_ATTRIBUTE_REPARSE_POINT
+                if st.st_file_attributes & 0x400:   # FILE_ATTRIBUTE_REPARSE_POINT
                     raise _err("An Academy exercise can't follow a link.")
         return full
 
@@ -66,13 +71,13 @@ def _main() -> None:
         work = os.path.realpath(os.path.abspath(cfg["workspace"]))
         real = _resolver(bool(cfg.get("appcontainer")), work)
     else:
-        real = os.path.realpath
+        real = _real_path(False)
         work = real(cfg["workspace"])
     reads = tuple(norm(real(p)) for p in cfg["read_roots"])
     denied = tuple(norm(real(p)) for p in cfg["denied_roots"])
     blocked = frozenset(cfg["blocked_modules"])
     libs = tuple(norm(real(p)) for p in cfg.get("lib_roots", []))
-    sys.path[:0] = [real(p) for p in cfg.get("lib_roots", [])]   # read-only learner libraries
+    sys.path[:0] = [os.path.realpath(p) for p in cfg.get("lib_roots", [])]   # read-only learner libraries
 
     if sys.platform == "win32" and cfg.get("require_job", True):
         # The engine assigns the Job Object while this process is suspended; refuse to run without it.
@@ -211,82 +216,175 @@ def _install(work: str, reads: "tuple[str, ...]", denied: "tuple[str, ...]", blo
         if entry[1] is not None:
             helpers.append(entry[1])
         else:   # the bootstrap's own (deltalake's QueryBuilder), and the helpers it keeps as defaults
-            helpers += [entry[0], *(v for v in (entry[0].__kwdefaults__ or {}).values() if callable(v))]
-    protected = frozenset(id(f) for f in helpers)
+            helpers.append(entry[0])
 
-    def _paths(args: "tuple[Any, ...]") -> "Iterator[Any]":
-        for a in args:
-            if isinstance(a, (str, bytes, os.PathLike)):
-                yield a
+    win = sys.platform == "win32"
+
+    def norm(p: str, _win: bool = win) -> str:
+        return p.replace("/", "\\").lower() if _win else p   # Windows paths compare without case
+
+    work, reads, denied, libs = norm(work), tuple(map(norm, reads)), tuple(map(norm, denied)), tuple(map(norm, libs))
+    sep = "\\" if win else "/"
+    mask = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_TRUNC
+
+    # Everything the hook calls is taken now and bound as a default argument: a C function, a method
+    # of str, tuple or list, or a function of this file that does the same. So code that changes a
+    # builtin or a module (os, os.path, stat) changes nothing the hook does.
+    def text(p: "Any", _type: type = type, _str: type = str, _bytes: type = bytes, _join: "Callable[..., str]" = "".join,
+             _decode: "Callable[..., str]" = bytes.decode,
+             _bjoin: "Callable[..., bytes]" = b"".join, _enc: str = sys.getfilesystemencoding(),
+             _errors: str = "surrogatepass" if win else "surrogateescape", _wrong: type = TypeError) -> str:
+        """A path the event names, as plain text (a str or bytes subclass gives only its characters).
+        The os functions raise their events with the path already as text; anything else (an object
+        with __fspath__, which shutil, pathlib and os.walk pass on as given) is a TypeError, so no
+        code of the caller's runs here. What those functions then do raises its own events."""
+        if _type(p) is _str:
+            return p
+        if _type(p) is _bytes:
+            return _decode(p, _enc, _errors)
+        try:
+            return _join((p,))   # a str subclass: its characters, through no method of its own
+        except _wrong:
+            return _decode(_bjoin((p,)), _enc, _errors)   # a bytes subclass; anything else is a TypeError
+
+    def under(path: str, roots: "tuple[str, ...]", _sep: str = sep) -> bool:
+        for r in roots:
+            if path == r or path.startswith(r.rstrip(_sep) + _sep):
+                return True
+        return False
+
+    def named(event: str, names: "tuple[str, ...]") -> bool:
+        """``event`` is one of ``names``, or starts with one that ends with a dot."""
+        for n in names:
+            if event == n or (n.endswith(".") and event.startswith(n)):
+                return True
+        return False
+
+    # Where the write events carry a folder handle (dir_fd) for a path: (path, handle) argument positions.
+    # A name relative to a handle is looked up from that folder, not the current one (see the hook).
+    at_handle = {"os.remove": ((0, 1),), "os.rmdir": ((0, 1),), "os.mkdir": ((0, 2),), "os.chmod": ((0, 2),),
+                 "os.chown": ((0, 3),), "os.utime": ((0, 3),), "os.mkfifo": ((0, 2),), "os.mknod": ((0, 3),),
+                 "os.rename": ((0, 2), (1, 3)), "os.replace": ((0, 2), (1, 3))}
+
+    def climbs(path: str, _sep: str = sep) -> bool:
+        """``path`` is relative and has a ``..`` in it."""
+        if path.startswith("/") or path.startswith(_sep):
+            return False
+        for part in path.replace("\\", "/").split("/"):
+            if part == "..":
+                return True
+        return False
+
+    # The first hook's own helpers too, and every function any of them keeps as a default argument
+    # (the library check's link-following, the QueryBuilder's helpers), however deep.
+    helpers += [real, text, under, named, climbs, norm]
+    function = type(_install)
+    protected_ids: "set[int]" = set()
+    while helpers:
+        f = helpers.pop()
+        if type(f) is not function or id(f) in protected_ids:
+            continue
+        protected_ids.add(id(f))
+        helpers += [*(f.__defaults__ or ()), *(f.__kwdefaults__ or {}).values()]
+    protected = frozenset(protected_ids)
 
     def hook(event: str, args: "tuple[Any, ...]", _work: str = work, _libs: "tuple[str, ...]" = libs,
              _reads: "tuple[str, ...]" = reads, _denied: "tuple[str, ...]" = denied, _blocked: "frozenset[str]" = blocked,
              _refuse: "tuple[str, ...]" = refuse_names, _write: "tuple[str, ...]" = write_names, _list: "tuple[str, ...]" = list_names,
-             _real: "Callable[[str], str]" = real, _fspath: "Callable[[Any], str]" = os.fsdecode,
-             _norm: "Callable[[str], str]" = os.path.normcase, _sep: str = os.sep,
-             _paths: "Callable[[tuple[Any, ...]], Iterator[Any]]" = _paths,
+             _real: "Callable[[str], str]" = real, _text: "Callable[[Any], str]" = text,
+             _norm: "Callable[[str], str]" = norm, _under: "Callable[..., bool]" = under,
+             _named: "Callable[..., bool]" = named, _mask: int = mask, _climbs: "Callable[[str], bool]" = climbs,
+             _at: "dict[str, tuple[tuple[int, int], ...]]" = at_handle, _stat: "Callable[..., Any]" = os.stat,
+             _oserror: type = OSError, _dict_get: "Callable[..., Any]" = dict.get,
              _err: "type[Exception]" = PermissionError, _end: int = end_addr, _duck: bool = duck is not None,
-             _base: "Callable[[str], str]" = os.path.basename, _busy: "list[int]" = busy,
+             _busy: "list[int]" = busy, _type: type = type, _str: type = str, _int: type = int, _tuple: type = tuple,
+             _len: "Callable[[Any], int]" = len, _wrong: "tuple[type, ...]" = (TypeError, ValueError),
              _frames: "frozenset[str]" = frozenset(("tb_frame", "gi_frame", "cr_frame", "ag_frame", "f_back")),
              _held_state: "frozenset[str]" = frozenset(("__code__", "__defaults__", "__kwdefaults__")),
              _protected: "frozenset[int]" = protected, _id: "Callable[[Any], int]" = id) -> None:
         if _busy[0] and (event == "sys._getframe" or event == "sys._getframemodulename"
-                         or (event == "object.__getattr__" and type(args[1]) is str and args[1] in _frames)):
+                         or (event == "object.__getattr__" and _type(args[1]) is _str and args[1] in _frames)):
             # While the DuckDB or library hook checks a call, nothing may look at the frames above.
             raise _err("An Academy exercise can't look at the running code's frames here.")
-        if (event == "object.__setattr__" and type(args[1]) is str and args[1] in _held_state
+        if (event == "object.__setattr__" and _type(args[1]) is _str and args[1] in _held_state
                 and _id(args[0]) in _protected):
             # The hooks' helpers keep what they call as default arguments, so those stay as they were made.
             raise _err("An Academy exercise can't change a function's code or default arguments.")
 
-        def under(path: str, roots: "tuple[str, ...]") -> bool:
-            return any(path == r or path.startswith(r.rstrip(_sep) + _sep) for r in roots)
-
         def where(p: "Any") -> str:
-            return _norm(_real(_fspath(p)))
+            return _norm(_real(_text(p)))
 
         if event == "import":
-            if str(args[0]).partition(".")[0] in _blocked:
-                raise _err(f"{args[0]} isn't available in an Academy exercise.")
+            name = _text(args[0])
+            if name.partition(".")[0] in _blocked:
+                raise _err(name + " isn't available in an Academy exercise.")
             # DuckDB is imported (and its connect replaced) before this hook starts; a second import
             # of the package or of its native module, under any name, would bring back the original.
-            if _duck and (str(args[0]) == "duckdb" or "_duckdb" in str(args[0]).split(".")
-                          or (isinstance(args[1], str) and _base(args[1]).startswith("_duckdb."))):
+            if _duck and (name == "duckdb" or "_duckdb" in name.split(".")
+                          or (args[1] is not None and _text(args[1]).replace("\\", "/").rpartition("/")[2]
+                              .startswith("_duckdb."))):
                 raise _err("An Academy exercise uses the duckdb module it starts with.")
             return
         if event == "open":
             path, mode, flags = args[0], args[1], args[2]
-            if path is None or isinstance(path, int):
+            if path is None or _type(path) is _int:
                 return
             full = where(path)
-            writing = (mode is not None and any(c in str(mode) for c in "wax+")) or (flags or 0) & (
-                os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_TRUNC)
-            if under(full, (_work,)):
+            if mode is None:   # os.open, which may be given a folder handle (dir_fd) the event doesn't show
+                if _climbs(_text(path)):
+                    raise _err("An Academy exercise opens files by a path without '..' here.")
+                if not _under(full, (_work,)):
+                    try:
+                        folder = (_stat(full).st_mode & 0o170000) == 0o040000
+                    except _oserror:
+                        folder = False
+                    if folder:   # a handle to a folder outside its own would reach that folder's files
+                        raise _err("An Academy exercise can open folders only in its own folder.")
+                writing = False
+            else:
+                try:
+                    m = _text(mode)
+                except _wrong:
+                    m = "w"   # a mode that isn't text: taken as a write
+                writing = "w" in m or "a" in m or "x" in m or "+" in m
+            if flags is not None and (_type(flags) is not _int or flags & _mask):
+                writing = True
+            if _under(full, (_work,)):
                 return   # its own folder, which may sit inside the app's data folder
-            if not writing and under(full, _libs):
+            if not writing and _under(full, _libs):
                 return   # a learner library the engine built and checked (sandbox.run lib_roots)
-            if under(full, _denied):
+            if _under(full, _denied):
                 raise _err("An Academy exercise can't open files of the app or its grading.")
             if writing:
                 raise _err("An Academy exercise can write only in its own folder.")
-            if not under(full, _reads):
+            if not _under(full, _reads):
                 raise _err("An Academy exercise can read only its own folder.")
             return
-        if (event == "ctypes.call_function" and _end and args[0] == _end and type(args[1]) is tuple
-                and len(args[1]) == 2 and type(args[1][0]) is int and args[1][0] == -1
-                and type(args[1][1]) is int):   # plain ints: ctypes passes an object's _as_parameter_
+        if (event == "ctypes.call_function" and _end and args[0] == _end and _type(args[1]) is _tuple
+                and _len(args[1]) == 2 and _type(args[1][0]) is _int and args[1][0] == -1
+                and _type(args[1][1]) is _int):   # plain ints: ctypes passes an object's _as_parameter_
             return   # kf_end_now: TerminateProcess on this process only (_ender)
-        if event in _refuse or any(r.endswith(".") and event.startswith(r) for r in _refuse):
-            raise _err(f"An Academy exercise can't do that ({event}).")
-        if event in _write or any(r.endswith(".") and event.startswith(r) for r in _write):
-            for p in _paths(args):
-                if not under(where(p), (_work,)):
+        if _named(event, _refuse):
+            raise _err("An Academy exercise can't do that (" + event + ").")
+        if _named(event, _write) or event in _list:
+            changing = _named(event, _write)
+            for at_path, at_fd in _dict_get(_at, event, ()):
+                if _len(args) > at_fd and _type(args[at_fd]) is _int and args[at_fd] != -1:
+                    try:
+                        named_path = _text(args[at_path])
+                    except _wrong:
+                        continue
+                    if _climbs(named_path):
+                        raise _err("An Academy exercise changes files by a path without '..' here.")
+            for p in args:
+                try:
+                    t = _text(p)
+                except _wrong:
+                    continue   # not a path: a mode, a flag, a file descriptor
+                full = _norm(_real(t))
+                if changing and not _under(full, (_work,)):
                     raise _err("An Academy exercise can change files only in its own folder.")
-            return
-        if event in _list:
-            for p in _paths(args):
-                full = where(p)
-                if under(full, _denied) and not under(full, (_work,)):
+                if not changing and _under(full, _denied) and not _under(full, (_work,)):
                     raise _err("An Academy exercise can't look in the app's folders.")
             return
 
@@ -311,26 +409,24 @@ DUCKDB_CONFIG_KEYS = frozenset({
 })
 
 
-def _path_checker(work: str, win: bool = sys.platform == "win32") -> "Callable[[str, str], None]":
-    """A check that ``value`` (plain text) names a file in ``work``, made only of what can't be changed
-    after this runs: C functions taken now (os.lstat, os.readlink) and the methods of str, list and
-    the stat result. It refuses a URL and a share, makes the path whole (a relative one is in
-    ``work``), and follows links itself, at most 40, as the system would: on Windows ``..`` is taken
-    out first (GetFullPathNameW), on POSIX as it comes. A path it can't look at is refused."""
-    sep = "\\" if win else "/"
-    home = (work.replace("/", "\\").lower() if win else work).rstrip("\\/")
-    home_parts = [p for p in home.split(sep) if p]   # Windows: ["c:", "users", ...]; POSIX: ["home", ...]
+def _path_parts(win: bool = sys.platform == "win32", every_reparse_point: bool = True) -> "Callable[..., list[str]]":
+    """How a path is followed to the file the system opens, made only of what can't be changed after
+    this runs: C functions taken now (os.lstat, os.readlink) and the methods of str, list and the stat
+    result. ``parts(value, base, trusted)`` makes plain text ``value`` whole (a relative one is under
+    ``base``, given as parts), follows links itself, at most 40, as the system would (on Windows ``..``
+    is taken out first, GetFullPathNameW; on POSIX as it comes), and gives the parts of the result,
+    lowercase on Windows: ``["c:", "users", ...]`` or ``["", "home", ...]``. The folders of ``trusted``
+    (parts, resolved when the process started) aren't looked at again. A path it can't look at, a
+    share, and on Windows a name it would trim are refused with PermissionError. On Windows a reparse
+    point that names no other path (``every_reparse_point`` False: no name-surrogate bit, such as a
+    cloud file) is read as the file it is; otherwise every reparse point is followed or refused."""
 
-    def check(value: str, what: str, _lstat: "Callable[..., Any]" = os.lstat,
+    def parts(value: str, base: "list[str]", trusted: "list[str]", _lstat: "Callable[..., Any]" = os.lstat,
               _readlink: "Callable[..., Any]" = os.readlink, _err: "type[Exception]" = PermissionError,
               _missing: "tuple[type, ...]" = (FileNotFoundError, NotADirectoryError), _oserror: type = OSError,
               _type: type = type, _str: type = str, _len: "Callable[[Any], int]" = len, _win: bool = win,
-              _full: "list[str]" = home_parts if win else [""] + home_parts) -> None:
-        if _type(value) is not _str:
-            raise _err(f"An Academy exercise names {what} in plain text.")
-        if "://" in value or value.startswith("\\\\") or value.startswith("//"):
-            raise _err(f"An Academy exercise works on files in its own folder, not {what} at a URL.")
-        outside = _err(f"An Academy exercise can use only files in its own folder ({what}).")
+              _all: bool = every_reparse_point) -> "list[str]":
+        outside = _err("An Academy exercise can't use that path.")
 
         def whole(p: str, base: "list[str]") -> "list[str]":
             """``p`` as the parts of a whole path; a relative one is under ``base`` (parts)."""
@@ -344,12 +440,12 @@ def _path_checker(work: str, win: bool = sys.platform == "win32") -> "Callable[[
             if _len(p) >= 2 and p[1] == ":":
                 if _len(p) == 2 or p[2] != "\\":
                     raise outside   # C:name is relative to that drive's current folder
-                out, parts = [p[:2]], p[3:].split("\\")
+                out, rest = [p[:2]], p[3:].split("\\")
             elif p.startswith("\\"):
-                out, parts = base[:1], p[1:].split("\\")
+                out, rest = base[:1], p[1:].split("\\")
             else:
-                out, parts = base, p.split("\\")
-            for part in parts:   # Windows takes .. out before it looks at any link
+                out, rest = base, p.split("\\")
+            for part in rest:   # Windows takes .. out before it looks at any link
                 if part == "" or part == ".":
                     continue
                 if part == "..":
@@ -361,7 +457,7 @@ def _path_checker(work: str, win: bool = sys.platform == "win32") -> "Callable[[
                 out.append(part)
             return out
 
-        todo = whole(value, _full[:])
+        todo = whole(value, base[:])
         todo.reverse()
         done = [todo.pop()]   # the drive, or "" for /
         links, missing = 0, False
@@ -373,8 +469,8 @@ def _path_checker(work: str, win: bool = sys.platform == "win32") -> "Callable[[
                 if _len(done) > 1:
                     done.pop()
                 continue
-            if done + [name] == _full[:_len(done) + 1]:
-                done.append(name)   # the workspace's own folders, resolved when the process started
+            if done + [name] == trusted[:_len(done) + 1]:
+                done.append(name)   # a trusted folder, resolved when the process started
                 continue
             if not missing:
                 here = ("\\" if _win else "/").join(done + [name])
@@ -385,7 +481,8 @@ def _path_checker(work: str, win: bool = sys.platform == "win32") -> "Callable[[
                 except _oserror:
                     raise outside from None
                 if st is not None and ((st.st_mode & 0o170000) == 0o120000
-                                       or (_win and st.st_file_attributes & 0x400)):   # a reparse point
+                                       or (_win and st.st_file_attributes & 0x400
+                                           and (_all or st.st_reparse_tag & 0x20000000))):   # a reparse point
                     links += 1
                     if links > 40:
                         raise outside
@@ -401,8 +498,54 @@ def _path_checker(work: str, win: bool = sys.platform == "win32") -> "Callable[[
                     todo += rest
                     continue
             done.append(name)
+        return done
+
+    return parts
+
+
+def _home_parts(path: str, win: bool = sys.platform == "win32") -> "list[str]":
+    """A whole path the process resolved when it started, as the parts _path_parts gives."""
+    if win:
+        return [p for p in path.replace("/", "\\").lower().split("\\") if p]
+    return [""] + [p for p in path.split("/") if p]
+
+
+def _real_path(win: bool = sys.platform == "win32") -> "Callable[[str], str]":
+    """What the first audit hook compares (outside an AppContainer): the whole path with links followed,
+    as _path_parts finds it (lowercase on Windows), a relative one under the current folder. Unlike
+    os.path.realpath, it looks nothing up when it runs."""
+    follow = _path_parts(win, every_reparse_point=False)
+
+    def real(value: str, _follow: "Callable[..., list[str]]" = follow, _cwd: "Callable[[], str]" = os.getcwd,
+             _home: "Callable[..., list[str]]" = _home_parts, _win: bool = win) -> str:
+        done = _follow(value, _home(_cwd(), _win), [])
+        if _win:
+            return done[0] + "\\" + "\\".join(done[1:])
+        return "/" + "/".join(done[1:])
+
+    return real
+
+
+def _path_checker(work: str, win: bool = sys.platform == "win32") -> "Callable[[str, str], None]":
+    """A check that ``value`` (plain text) names a file in ``work``, made only of what can't be changed
+    after this runs (see _path_parts). It refuses a URL and a share, makes the path whole (a relative
+    one is in ``work``), follows links, and refuses a path that ends outside ``work`` or that it can't
+    look at."""
+    full, follow = _home_parts(work, win), _path_parts(win)
+
+    def check(value: str, what: str, _follow: "Callable[..., list[str]]" = follow,
+              _err: "type[Exception]" = PermissionError, _type: type = type, _str: type = str,
+              _len: "Callable[[Any], int]" = len, _full: "list[str]" = full) -> None:
+        if _type(value) is not _str:
+            raise _err(f"An Academy exercise names {what} in plain text.")
+        if "://" in value or value.startswith("\\\\") or value.startswith("//"):
+            raise _err(f"An Academy exercise works on files in its own folder, not {what} at a URL.")
+        try:
+            done = _follow(value, _full, _full)
+        except _err:
+            done = []
         if done[:_len(_full)] != _full:
-            raise outside
+            raise _err(f"An Academy exercise can use only files in its own folder ({what}).")
 
     return check
 

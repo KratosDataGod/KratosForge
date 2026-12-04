@@ -348,3 +348,22 @@ def test_the_page_calls_each_method_after_a_click_and_never_sees_a_key():
         assert f'"{m}"' in js, m
     assert "ai_sign_in_open" in js and "ai_sign_in_close" in js
     assert "clipboard" not in js.lower().replace("clipboard_note", ""), "the page never touches the clipboard"
+
+
+def test_only_the_copilot_tile_makes_or_changes_a_microsoft_sign_in_connection(svc, monkeypatch):
+    """The token works against the person's own Azure AI resources, so it goes only to a deployment Azure listed:
+    a typed connection, or an edited one, can't point it at someone else's *.openai.azure.com resource."""
+    evil = {"name": "Typed", "provider": "azure-openai", "model": "gpt-5.1", "deployment": "d",
+            "endpoint": "https://evil.openai.azure.com", "key_ref": prov.ENTRA}
+    with pytest.raises(prov.ProviderError, match="Copilot models tile"):
+        svc.appstudio_connection_save(evil)
+    monkeypatch.setattr(prov, "validate", lambda conn, session, key_reader=None: {"ok": True, "model_found": True, "models": [], "capabilities": {}})
+    svc._appstudio_ai_azure = {("https://contoso.openai.azure.com", "gpt5")}
+    made = svc.appstudio_ai_connect("copilot", "gpt-5.1", endpoint="https://contoso.openai.azure.com", deployment="gpt5")["connection"]
+    for change in ({"endpoint": "https://evil.openai.azure.com"}, {"key_ref": "env:AZURE_OPENAI_API_KEY"}, {"deployment": "other"}):
+        with pytest.raises(prov.ProviderError, match="Copilot models tile"):
+            svc.appstudio_connection_save({**made, **change})
+    kept = svc.appstudio_connection_save({**made, "consent": {"context": True, "sample_rows": False}}, make_default=True)
+    assert kept["endpoint"] == made["endpoint"] and kept["consent"]["context"], "consent, name and default still change"
+    again = svc.appstudio_ai_connect("copilot", "gpt-5.1", endpoint="https://contoso.openai.azure.com", deployment="gpt5")["connection"]
+    assert again["id"] == made["id"] and again["endpoint"] == "https://contoso.openai.azure.com"

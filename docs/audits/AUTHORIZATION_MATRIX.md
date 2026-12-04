@@ -156,18 +156,18 @@ Reached only by the app window, over the engine's own pipe. "What it changes" an
 | `add_pc_schedule` | `sidecar/fabric_desktop/schedule_service.py:137` | this PC | the signed-in Windows user's own files |
 | `appstudio_ai_connect` | `sidecar/fabric_desktop/appstudio_ai_service.py:98` | this PC | the signed-in Windows user's own files |
 | `appstudio_ai_key_watch` | `sidecar/fabric_desktop/appstudio_ai_service.py:71` | this PC | the signed-in Windows user's own files |
-| `appstudio_apply_change` | `sidecar/fabric_desktop/appstudio_service.py:378` | this PC | the signed-in Windows user's own files |
+| `appstudio_apply_change` | `sidecar/fabric_desktop/appstudio_service.py:389` | this PC | the signed-in Windows user's own files |
 | `appstudio_change` | `sidecar/fabric_desktop/appstudio_service.py:121` | this PC | the signed-in Windows user's own files |
-| `appstudio_change_plan` | `sidecar/fabric_desktop/appstudio_service.py:337` | this PC | the signed-in Windows user's own files |
-| `appstudio_connection_delete` | `sidecar/fabric_desktop/appstudio_service.py:239` | this PC | the signed-in Windows user's own files |
+| `appstudio_change_plan` | `sidecar/fabric_desktop/appstudio_service.py:348` | this PC | the signed-in Windows user's own files |
+| `appstudio_connection_delete` | `sidecar/fabric_desktop/appstudio_service.py:250` | this PC | the signed-in Windows user's own files |
 | `appstudio_connection_save` | `sidecar/fabric_desktop/appstudio_service.py:232` | this PC | the signed-in Windows user's own files |
-| `appstudio_connection_test` | `sidecar/fabric_desktop/appstudio_service.py:246` | this PC | the signed-in Windows user's own files |
+| `appstudio_connection_test` | `sidecar/fabric_desktop/appstudio_service.py:257` | this PC | the signed-in Windows user's own files |
 | `appstudio_create` | `sidecar/fabric_desktop/appstudio_service.py:109` | this PC | the signed-in Windows user's own files |
-| `appstudio_create_from_plan` | `sidecar/fabric_desktop/appstudio_service.py:304` | this PC | the signed-in Windows user's own files |
+| `appstudio_create_from_plan` | `sidecar/fabric_desktop/appstudio_service.py:315` | this PC | the signed-in Windows user's own files |
 | `appstudio_export` | `sidecar/fabric_desktop/appstudio_service.py:163` | this PC | the signed-in Windows user's own files |
 | `appstudio_import` | `sidecar/fabric_desktop/appstudio_service.py:173` | this PC | the signed-in Windows user's own files |
-| `appstudio_plan` | `sidecar/fabric_desktop/appstudio_service.py:271` | Fabric or OneLake | Fabric's own rights |
-| `appstudio_publish` | `sidecar/fabric_desktop/appstudio_service.py:463` | Fabric or OneLake | Fabric's own rights; confirm or approve argument |
+| `appstudio_plan` | `sidecar/fabric_desktop/appstudio_service.py:282` | Fabric or OneLake | Fabric's own rights |
+| `appstudio_publish` | `sidecar/fabric_desktop/appstudio_service.py:474` | Fabric or OneLake | Fabric's own rights; confirm or approve argument |
 | `appstudio_redo` | `sidecar/fabric_desktop/appstudio_service.py:136` | this PC | the signed-in Windows user's own files |
 | `appstudio_restore_version` | `sidecar/fabric_desktop/appstudio_service.py:151` | this PC | the signed-in Windows user's own files |
 | `appstudio_save_as` | `sidecar/fabric_desktop/appstudio_service.py:158` | this PC | the signed-in Windows user's own files |

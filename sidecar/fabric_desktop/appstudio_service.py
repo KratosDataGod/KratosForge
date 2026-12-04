@@ -230,8 +230,19 @@ class AppStudioMixin:
                 "providers": catalog, "connections": conns, "default": listed["default"], "key_ref_help": prov.KEY_REF_HELP}
 
     def appstudio_connection_save(self, connection: dict[str, Any], make_default: bool = False) -> dict[str, Any]:
-        """Add or change a connection. Refused when it has problems or the policy doesn't allow it."""
+        """Add or change a connection. Refused when it has problems or the policy doesn't allow it. A connection that
+        uses the Microsoft sign-in is made, and pointed elsewhere, only by its tile (appstudio_ai_connect), which sends
+        the token only to a deployment Azure listed for the account; here only its name, model, consent and limits change."""
         clean = prov.normalize({k: v for k, v in connection.items() if k not in ("capabilities", "usage", "refused")})
+        before: dict[str, Any] = next((c for c in self._appstudio_store().list()["connections"] if c["id"] == clean["id"]), {})
+        pinned = ("provider", "endpoint", "deployment", "key_ref")
+        was_entra = before.get("key_ref") == prov.ENTRA
+        if (clean["key_ref"] == prov.ENTRA and not was_entra) or (
+                was_entra and any(clean[k] != before.get(k) for k in pinned)):
+            raise prov.ProviderError("A connection that uses your Microsoft sign-in is made with the Microsoft Copilot models tile.")
+        return self._appstudio_save_connection(clean, make_default)
+
+    def _appstudio_save_connection(self, clean: dict[str, Any], make_default: bool) -> dict[str, Any]:
         as_policy.check(clean)
         saved = self._appstudio_store().save(clean, make_default=make_default)
         return {**saved, "capabilities": prov.capabilities(saved)}

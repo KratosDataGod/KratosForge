@@ -112,9 +112,12 @@ class AppStudioAIMixin:
                         name=f"{info['label']} ({deployment})")
         store = self._appstudio_store()  # type: ignore[attr-defined]
         for existing in store.list()["connections"]:
-            if existing["name"] == conn["name"]:
+            if existing["name"] == conn["name"] and existing["provider"] == conn["provider"]:
                 conn["id"] = existing["id"]
                 conn["consent"], conn["limits"] = existing["consent"], existing["limits"]
-        saved = self.appstudio_connection_save(conn, make_default=make_default)  # type: ignore[attr-defined]
+        if info["kind"] == "entra":  # the generic save refuses the Microsoft sign-in: the deployment was checked above
+            saved = self._appstudio_save_connection(prov.normalize(conn), make_default)  # type: ignore[attr-defined]
+        else:
+            saved = self.appstudio_connection_save(conn, make_default=make_default)  # type: ignore[attr-defined]
         test = prov.validate(saved, http_session.session(), key_reader=self._ai_key)  # type: ignore[attr-defined]
         return {"connection": saved, "test": test}

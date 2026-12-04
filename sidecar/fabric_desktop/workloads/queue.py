@@ -32,7 +32,7 @@ def _when(text: Any) -> dt.datetime | None:
         t = dt.datetime.fromisoformat(str(text).replace("Z", "+00:00"))
         t = t if t.tzinfo is not None else t.astimezone()  # this PC's schedules are in local time
         t.astimezone(dt.timezone.utc)  # a time at the calendar's edge (year 1, year 9999) can't be shown
-    except (ValueError, OverflowError):
+    except (ValueError, OverflowError, OSError):  # Windows raises OSError (Errno 22) for a local time out of its range
         return None
     return t
 

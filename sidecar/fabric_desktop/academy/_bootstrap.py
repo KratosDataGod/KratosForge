@@ -175,9 +175,11 @@ def _guard_imports(blocked: "frozenset[str]") -> None:
 
     class _Guard(importlib.abc.MetaPathFinder):
         def find_spec(self, name: str, path: "Any" = None, target: "Any" = None,
-                      _blocked: "frozenset[str]" = blocked) -> None:
-            if any(part in _blocked for part in name.split(".")):
-                raise ImportError(f"{name} isn't available in an Academy exercise.")
+                      _blocked: "frozenset[str]" = blocked, _split: "Callable[..., list[str]]" = str.split,
+                      _error: "type[Exception]" = ImportError) -> None:
+            for part in _split(name, "."):
+                if part in _blocked:
+                    raise _error(name + " isn't available in an Academy exercise.")
             return None
 
     for name in list(sys.modules):

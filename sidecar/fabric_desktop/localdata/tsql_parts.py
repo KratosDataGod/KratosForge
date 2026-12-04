@@ -18,7 +18,7 @@ from collections.abc import Callable
 
 from sqlglot import exp
 
-from . import tsql_isdate
+from . import tsql_isdate, tsql_soundex
 
 _NOT_YET = "This T-SQL can't be run on the local engine: "
 _ARGUMENTS = {"DATETIME2FROMPARTS": 8, "SMALLDATETIMEFROMPARTS": 5}
@@ -117,13 +117,17 @@ def _smalldatetime(args: list[exp.Expression]) -> exp.Expression:
 
 
 def rewrite(tree: exp.Expression) -> None:
-    """Each ``DATETIME2FROMPARTS``, ``SMALLDATETIMEFROMPARTS`` and ``ISDATE`` (tsql_isdate) call in ``tree`` as DuckDB
-    runs it, inner first.
+    """Each ``DATETIME2FROMPARTS``, ``SMALLDATETIMEFROMPARTS``, ``ISDATE`` (tsql_isdate) and ``SOUNDEX``
+    (tsql_soundex) call in ``tree`` as DuckDB runs it, inner first; ``DIFFERENCE`` is refused with its reason.
     A call on a schema's own function (``dbo.DATETIME2FROMPARTS(...)``) is left alone."""
+    for sound in reversed(list(tree.find_all(exp.Soundex))):  # WR-742: sqlglot reads SOUNDEX as its own node
+        sound.replace(tsql_soundex.soundex(sound.this))
     for call in reversed(list(tree.find_all(exp.Anonymous))):
         name = call.name.upper()
         if isinstance(call.parent, exp.Dot):
             continue
+        if name == "DIFFERENCE":  # WR-742: refused with the reason and an alternative
+            raise ValueError(tsql_soundex.DIFFERENCE)
         if name == "ISDATE":  # WR-741
             if len(call.expressions) != 1:
                 raise ValueError("The isdate function requires 1 argument(s), so nothing ran (T-SQL stops on it too).")

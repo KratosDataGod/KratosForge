@@ -26,7 +26,7 @@ Projects are folders under this PC's KratosForge data (`appstudio/projects/<name
 
 ### Connect an AI (Preview)
 
-Click the AI you use. There is nothing to type:
+Click the AI you use. There's nothing to type:
 
 | Tile | How it signs in | What KratosForge keeps |
 |---|---|---|
@@ -38,7 +38,7 @@ Then pick a model and click **Connect and test**. Nothing is sent to the model u
 
 - Anthropic doesn't let other apps sign in with a Claude subscription, so Claude uses a Console key, which Anthropic bills. ChatGPT uses an OpenAI platform key until OpenAI admits KratosForge to Sign in with ChatGPT.
 - The sign-in window shows only that provider's pages and its sign-in pages. It can't reach KratosForge's commands, open other windows or download files, and it keeps its own sign-in apart from KratosForge's.
-- KratosForge reads the clipboard only while that window is open, and only acts on text that is wholly that provider's key. It clears the clipboard after saving, unless you copied something newer. Windows clipboard history (Win+V) may still hold the key; clear it there if you use clipboard history.
+- KratosForge reads the clipboard only while that window is open, and only acts on text that is wholly that provider's key. It clears the clipboard after saving, unless you copied something newer. Windows clipboard history (Win+V) may still hold the key. Clear it there if you use clipboard history.
 - If your organization stops a provider, its tile says so and can't be clicked.
 - **Add a connection by hand** is still there, for a server of your own or a key kept in an environment variable.
 

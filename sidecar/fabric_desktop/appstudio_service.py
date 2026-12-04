@@ -204,7 +204,7 @@ class AppStudioMixin:
             except SignInRequired:
                 raise prov.ProviderError("Sign in to KratosForge with your Microsoft account first.") from None
             except Exception as exc:  # noqa: BLE001 - Entra's own refusal, which names no token
-                raise prov.ProviderError(f"Your Microsoft sign-in can't reach Azure AI: {redact.one_line(str(exc), 200)} "
+                raise prov.ProviderError(f"Your Microsoft sign-in can't reach Azure AI. {redact.one_line(str(exc), 200)} "
                                          "KratosForge doesn't register an app to get around this.") from None
         return prov.resolve_key(ref)
 

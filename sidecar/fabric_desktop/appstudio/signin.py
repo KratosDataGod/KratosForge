@@ -10,7 +10,7 @@ How each tile signs in:
             by listing the provider's models (no tokens spent), and only a key the provider accepts is saved,
             to Windows Credential Manager under ``KratosForge/appstudio-<tile>``. The clipboard is then
             cleared if it still holds the key. No script runs in the provider's page and its content is never
-            read. A tile whose key shape is too plain to recognise safely (Mistral) waits for the person's
+            read. A tile whose key shape is too plain to recognize safely (Mistral) waits for the person's
             "Use the key I copied" instead of watching.
 ``entra``   Microsoft's models through Azure OpenAI / Azure AI Foundry, with the Microsoft account the person
             already signed in to KratosForge with. No key: a token for Azure AI is asked for each request.
@@ -259,15 +259,15 @@ def _arm(session: Any, token: str, path: str) -> list[dict[str, Any]]:
         resp = session.get(f"{ARM}{path}", headers={"Authorization": f"Bearer {token}"}, timeout=prov.TIMEOUT,
                            allow_redirects=False)
     except Exception as exc:  # noqa: BLE001 - the token is in a header, never in the message
-        raise prov.ProviderError(f"Couldn't reach Azure: {type(exc).__name__}.") from None
+        raise prov.ProviderError(f"Couldn't reach Azure ({type(exc).__name__}). Check your connection, then try again.") from None
     if resp.status_code in (401, 403):
         raise prov.ProviderError("Azure refused the request. Your account needs Reader on the subscription that holds the model.")
     if resp.status_code != 200:
-        raise prov.ProviderError(f"Azure answered {resp.status_code}.")
+        raise prov.ProviderError(f"Azure answered {resp.status_code}. Try again, or ask your Azure admin.")
     try:
         value = resp.json().get("value")
     except Exception:  # noqa: BLE001
-        raise prov.ProviderError("Azure's reply wasn't JSON.") from None
+        raise prov.ProviderError("Azure's reply wasn't JSON. Try again, or ask your Azure admin.") from None
     return [v for v in value or [] if isinstance(v, dict)]
 
 

@@ -100,3 +100,26 @@ def test_a_table_made_just_before_the_query():
     assert [(math.copysign(1, r[0]), r[1]) for r in rows] == [(1, 3)]
     session.sql("CREATE TEMPORARY VIEW fresh_view AS SELECT -0.0D AS k")
     assert math.copysign(1, session.sql("SELECT DISTINCT k FROM fresh_view").collect()[0][0]) == 1
+
+
+def test_union_all_keeps_its_rows_as_they_are(spark):
+    # UNION ALL drops nothing, so Spark gives each row as it is: -0.0 stays
+    rows = spark.sql("SELECT f FROM v WHERE i = 1 UNION ALL SELECT f FROM v WHERE i = 1").collect()
+    assert [math.copysign(1, r[0]) for r in rows] == [-1, -1]
+    joined = spark.sql("SELECT a.f FROM v a JOIN v b ON a.i = b.i WHERE a.i = 1 GROUP BY b.f, a.f").collect()
+    assert [math.copysign(1, r[0]) for r in joined] == [1]
+
+
+@pytest.mark.parametrize("query", [
+    "SELECT f FROM neg GROUP BY neg.f",  # the key written qualified, the column bare (Second's review)
+    "SELECT neg.f FROM neg GROUP BY f",
+    "SELECT t.f FROM neg t GROUP BY t.f",
+    "SELECT f AS x FROM neg GROUP BY neg.f",
+    "SELECT f FROM neg UNION SELECT f FROM neg",  # a set operation that drops duplicates
+    "SELECT f FROM neg INTERSECT SELECT f FROM neg",
+    "SELECT f FROM neg EXCEPT SELECT 1D",
+    "SELECT f FROM ((SELECT f FROM neg UNION ALL SELECT f FROM neg) EXCEPT SELECT 1D)",
+])
+def test_a_key_of_only_minus_0_is_0(spark, query):
+    spark.sql("SELECT -0.0D AS f").createOrReplaceTempView("neg")
+    assert [math.copysign(1, r[0]) for r in spark.sql(query).collect()] == [1]

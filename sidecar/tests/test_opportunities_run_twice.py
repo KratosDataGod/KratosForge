@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import datetime as dt
 
+import pytest
+
 from test_opportunities import NOW, WS, _daily, _nb, _pl, _run
 
 NB = "bbbbbbbb-0000-4000-8000-000000000001"
@@ -150,3 +152,31 @@ def test_run_summary_keeps_scheduled_runs_times_in_order_and_none_past_the_cap(m
     monkeypatch.setattr(inventory, "SPANS_MAX", 1)
     assert inventory.run_summary(jobs, NOW, 7)["scheduled_spans"] is None
     assert inventory.run_summary(None, NOW, 7)["scheduled_spans"] is None
+
+
+def _pl_run(start, minutes: int) -> dict:
+    return _at(start, minutes)
+
+
+@pytest.mark.parametrize("offset", [0, 30])  # the pipeline run's start, and its end
+def test_a_notebook_start_exactly_on_a_pipeline_runs_start_or_end_is_the_pipelines(offset):
+    start = NOW - dt.timedelta(days=1)
+    nb = [_at(start + dt.timedelta(minutes=offset), 5)]
+    assert _twice(_run(_items([_act()], nb_jobs=nb, pl_jobs=[_pl_run(start, 30)]))) == []
+    nb = [_at(start + dt.timedelta(minutes=offset + 1 if offset else -1), 5)]  # a minute outside
+    assert len(_twice(_run(_items([_act()], nb_jobs=nb, pl_jobs=[_pl_run(start, 30)])))) == 1
+
+
+def test_a_long_pipeline_run_covers_a_notebook_run_after_a_shorter_run_inside_it_ends():
+    start = NOW - dt.timedelta(days=1)
+    pl = [_pl_run(start, 120), _pl_run(start + dt.timedelta(minutes=10), 5)]  # 0-120 holds 10-15
+    nb = [_at(start + dt.timedelta(minutes=60), 5)]  # after 10-15 ended, inside 0-120
+    assert _twice(_run(_items([_act()], nb_jobs=nb, pl_jobs=pl))) == []
+
+
+def test_too_many_pipeline_runs_to_attribute_claims_nothing(monkeypatch):
+    from fabric_desktop.opportunities import inventory
+    monkeypatch.setattr(inventory, "SPANS_MAX", 5)
+    nb = _later(_daily(5, 600))  # 5 notebook runs fit; the pipeline's 30 don't
+    assert _twice(_run(_items([_act()], nb_jobs=nb))) == []
+    assert len(_twice(_run(_items([_act()], nb_jobs=nb, pl_jobs=_daily(5, 900))))) == 1

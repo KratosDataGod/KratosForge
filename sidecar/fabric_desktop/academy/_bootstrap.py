@@ -39,8 +39,8 @@ def _resolver(appcontainer: bool, root: "str | None" = None) -> "Callable[[str],
 
     def resolve(p: str, _roots: "tuple[str, ...]" = roots, _err: "type[Exception]" = PermissionError,
                 _abspath: "Callable[[str], str]" = abspath, _lstat: "Callable[..., Any]" = lstat, _sep: str = sep,
-                _len: "Callable[[Any], int]" = len, _missing: "tuple[type, ...]" = (FileNotFoundError, NotADirectoryError),
-                _oserror: type = OSError) -> str:
+                _len: "Callable[[Any], int]" = len, _missing: "tuple[type[BaseException], ...]" = (FileNotFoundError, NotADirectoryError),
+                _oserror: "type[BaseException]" = OSError) -> str:
         full = _abspath(p)
         for top in _roots:
             f, r = full.replace("/", "\\").lower(), top.replace("/", "\\").lower()
@@ -190,7 +190,7 @@ def _guard_imports(blocked: "frozenset[str]") -> None:
 
 def _install(work: str, reads: "tuple[str, ...]", denied: "tuple[str, ...]", blocked: "frozenset[str]", libs: "tuple[str, ...]" = (),
              real: "Callable[[str], str]" = os.path.realpath, end_addr: int = 0,
-             originals: "tuple[Any, ...]" = (), duck: "tuple[Any, ...] | None" = None,
+             originals: "tuple[Any, ...]" = (), duck: "tuple[Any, Any, Any, str, Any] | None" = None,
              locked: "tuple[tuple[str, ...], tuple[str, ...]]" = ((), ())) -> None:
     """The audit hook. Its state is bound as default arguments of immutable values, and the
     function is kept nowhere the learner's code can name. A second hook holds the data libraries'
@@ -238,7 +238,7 @@ def _install(work: str, reads: "tuple[str, ...]", denied: "tuple[str, ...]", blo
     def text(p: "Any", _type: type = type, _str: type = str, _bytes: type = bytes, _join: "Callable[..., str]" = "".join,
              _decode: "Callable[..., str]" = bytes.decode,
              _bjoin: "Callable[..., bytes]" = b"".join, _enc: str = sys.getfilesystemencoding(),
-             _errors: str = "surrogatepass" if win else "surrogateescape", _wrong: type = TypeError) -> str:
+             _errors: str = "surrogatepass" if win else "surrogateescape", _wrong: "type[BaseException]" = TypeError) -> str:
         """A path the event names, as plain text (a str or bytes subclass gives only its characters).
         The os functions raise their events with the path already as text; anything else (an object
         with __fspath__, which shutil, pathlib and os.walk pass on as given) is a TypeError, so no
@@ -300,10 +300,10 @@ def _install(work: str, reads: "tuple[str, ...]", denied: "tuple[str, ...]", blo
              _norm: "Callable[[str], str]" = norm, _under: "Callable[..., bool]" = under,
              _named: "Callable[..., bool]" = named, _mask: int = mask, _climbs: "Callable[[str], bool]" = climbs,
              _at: "dict[str, tuple[tuple[int, int], ...]]" = at_handle, _stat: "Callable[..., Any]" = os.stat,
-             _oserror: type = OSError, _dict_get: "Callable[..., Any]" = dict.get,
+             _oserror: "type[BaseException]" = OSError, _dict_get: "Callable[..., Any]" = dict.get,
              _err: "type[Exception]" = PermissionError, _end: int = end_addr, _duck: bool = duck is not None,
              _busy: "list[int]" = busy, _type: type = type, _str: type = str, _int: type = int, _tuple: type = tuple,
-             _len: "Callable[[Any], int]" = len, _wrong: "tuple[type, ...]" = (TypeError, ValueError),
+             _len: "Callable[[Any], int]" = len, _wrong: "tuple[type[BaseException], ...]" = (TypeError, ValueError),
              _frames: "frozenset[str]" = frozenset(("tb_frame", "gi_frame", "cr_frame", "ag_frame", "f_back")),
              _held_state: "frozenset[str]" = frozenset(("__code__", "__defaults__", "__kwdefaults__")),
              _protected: "frozenset[int]" = protected, _id: "Callable[[Any], int]" = id,
@@ -443,7 +443,7 @@ def _path_parts(win: bool = sys.platform == "win32", every_reparse_point: bool =
 
     def parts(value: str, base: "list[str]", trusted: "list[str]", _lstat: "Callable[..., Any]" = os.lstat,
               _readlink: "Callable[..., Any]" = os.readlink, _err: "type[Exception]" = PermissionError,
-              _missing: "tuple[type, ...]" = (FileNotFoundError, NotADirectoryError), _oserror: type = OSError,
+              _missing: "tuple[type[BaseException], ...]" = (FileNotFoundError, NotADirectoryError), _oserror: "type[BaseException]" = OSError,
               _type: type = type, _str: type = str, _len: "Callable[[Any], int]" = len, _win: bool = win,
               _all: bool = every_reparse_point) -> "list[str]":
         outside = _err("An Academy exercise can't use that path.")
@@ -587,7 +587,7 @@ def _duckdb_hook(connect: "Callable[..., Any]", at_open: "tuple[tuple[str, Any],
              _len: "Callable[[Any], int]" = len, _err: "type[Exception]" = PermissionError,
              _str: type = str, _bool: type = bool, _int: type = int, _float: type = float, _dict: type = dict,
              _list: type = list, _bare: "Callable[..., Any]" = BaseException.with_traceback,
-             _base: type = BaseException) -> None:
+             _base: "type[BaseException]" = BaseException) -> None:
         if event != "academy.duckdb.connect":
             return
         if _len(args) != 4 or _type(args[3]) is not _list or args[3]:
@@ -644,14 +644,14 @@ def _library_hook(originals: "tuple[Any, ...]", busy: "list[int]") -> "Callable[
              _scan: "Callable[..., None]" = _scan_paths, _busy: "list[int]" = busy, _type: type = type,
              _len: "Callable[[Any], int]" = len, _err: "type[Exception]" = PermissionError, _int: type = int,
              _str: type = str, _bytes: type = bytes, _dict: type = dict, _list: type = list, _tuple: type = tuple,
-             _base: type = BaseException) -> None:
+             _base: "type[BaseException]" = BaseException) -> None:
         if event != _CALL_EVENT:
             return
         if (_len(args) != 4 or _type(args[0]) is not _int or _type(args[1]) is not _tuple
                 or _type(args[2]) is not _dict or _type(args[3]) is not _list or args[3]):
             return
         i, a, k, box = args
-        if not 0 <= i < _len(_o):  # type: ignore[arg-type]
+        if not 0 <= i < _len(_o):
             box.append((True, _err("An Academy exercise can't call that.")))
             return
         _busy[0] += 1
@@ -806,7 +806,7 @@ def _through(index: int, args: "tuple[Any, ...]", kwargs: "dict[str, Any]",
 
 
 def _wrap_native(work: str, resolve: "Callable[[str], str]" = os.path.realpath
-                 ) -> "tuple[tuple[Any, ...], tuple[Any, ...] | None, tuple[tuple[str, ...], tuple[str, ...]]]":
+                 ) -> "tuple[tuple[Any, ...], tuple[Any, Any, Any, str, Any] | None, tuple[tuple[str, ...], tuple[str, ...]]]":
     """Polars, DuckDB, delta-rs, pyarrow and pandas read and write files from native code the audit
     hook never sees. Their entry points refuse a URL, ``storage_options`` and a path outside the
     workspace. Only modules that are installed are wrapped; each import is checked by the hook.
@@ -1130,7 +1130,7 @@ def _lock_query_builder(held: "Callable[..., int]", check_path: "Callable[[str, 
         _builders[_len(_builders) + 1] = _make(None if session_config is None else _dict(session_config))
         return _len(_builders)
 
-    def register(number: "Any", table_name: "Any", delta_table: "Any", *, _type: type = type, _str: type = str,
+    def register_table(number: "Any", table_name: "Any", delta_table: "Any", *, _type: type = type, _str: type = str,
                  _dict: type = dict, _table_type: type = table_type, _raw_type: type = raw_type,
                  _fields: "Callable[[Any], Any]" = instance_dict, _uri: "Callable[[Any], Any]" = table_uri,
                  _register: "Callable[..., Any]" = register_on, _path: "Callable[[str], str]" = file_path,
@@ -1165,7 +1165,7 @@ def _lock_query_builder(held: "Callable[..., int]", check_path: "Callable[[str, 
         return _execute(builder, _allowed(sql))
 
 
-    to_new, to_register, to_execute = held(new), held(register), held(run)
+    to_new, to_register, to_execute = held(new), held(register_table), held(run)
 
     def builder(number: int) -> "Any":
         """What QueryBuilder calls on its builder; the native builder stays with the hook."""
@@ -1348,7 +1348,7 @@ def _lock_deltalake(held: "Callable[..., int]", check_path: "Callable[[str, str]
 def _stand_in_meta(original: type, base: type = type) -> type:
     """A metaclass for a class that stands in for ``original`` by name: isinstance and issubclass
     answer for ``original`` too, so the library's own checks of its objects go on working."""
-    class StandIn(base):   # type: ignore[valid-type, misc]
+    class StandIn(base):
         def __instancecheck__(cls, obj: object) -> bool:
             return isinstance(obj, original)
 
@@ -1402,7 +1402,7 @@ def _checked_subclass(cls: type, what: str, held: "Callable[..., int]", methods:
             return _through(makes, (sub, *args), kwargs)
         members["__new__"] = __new__
     if init:
-        starts = held(cls.__init__, what, selector)
+        starts = held(cls.__init__, what, selector)  # type: ignore[misc]  # cls is a class here, so its own __init__
 
         def __init__(self: "Any", *args: "Any", **kwargs: "Any") -> None:
             _through(starts, (self, *args), kwargs)
@@ -1469,10 +1469,10 @@ def _lock_pyarrow(held: "Callable[..., int]", guard: "Callable[..., Any]", class
             stand_in = guard(cls, what) if (new or init) else _refused_class(cls, "pyarrow." + name)
         pairs.append((cls, stand_in))
     fs_mod = mods.get("pyarrow._fs")
-    for modname, mod in list(sys.modules.items()):
-        if mod is None or not modname.startswith("pyarrow"):
+    for modname, loaded in list(sys.modules.items()):
+        if loaded is None or not modname.startswith("pyarrow"):
             continue
-        for name, value in list(vars(mod).items()):
+        for name, value in list(vars(loaded).items()):
             if (isinstance(value, type) and name.endswith("FileSystem") and value.__module__.startswith("pyarrow._")
                     and value.__name__ not in ("FileSystem", "LocalFileSystem")):
                 pairs.append((value, _refused_class(value, "pyarrow's " + value.__name__ + "; read and write files by their names")))
@@ -1525,7 +1525,7 @@ def _lock_plugins(held: "Callable[..., int]") -> "tuple[str, ...]":
     return tuple(locked)
 
 
-def _lock_duckdb(db: "Any", work: str, check: "Callable[[Any, str], None]") -> "tuple[Any, ...] | None":
+def _lock_duckdb(db: "Any", work: str, check: "Callable[[Any, str], None]") -> "tuple[Any, Any, Any, str, Any] | None":
     """Every DuckDB connection, the module's default one included, reads only the workspace and
     installs or auto-loads no extension.
 

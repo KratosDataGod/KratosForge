@@ -1205,7 +1205,7 @@ def event(delta, index, *args):
 def test_the_query_builder_runs_one_select_only(b, delta):
     kept = lock_query_builder(b, delta)
     assert len(kept) == 3 and not any(isinstance(k, (delta.Py, type)) for k in fns(kept))
-    assert [k[0].__name__ for k in kept] == ["new", "register", "run"]
+    assert [k[0].__name__ for k in kept] == ["new", "register_table", "run"]
     assert [k[1:] for k in kept] == [(None, None, b["_ARG_NAMES"], None, None)] * 3
     qb = delta.QueryBuilder({"datafusion.execution.batch_size": 10})
     assert delta.ran == [("config", {"datafusion.execution.batch_size": "10"})]   # handed on as text

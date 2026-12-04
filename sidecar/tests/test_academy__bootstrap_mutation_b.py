@@ -1693,7 +1693,7 @@ def shadowed(b):
 def test_the_library_hook_and_its_helpers_call_only_what_they_were_given(b, shadowed, tmp_path):
     checked = []
     (tmp_path / "w").mkdir()
-    check = b["_path_checker"](str(tmp_path / "w"), False)
+    check = b["_path_checker"](str(tmp_path / "w"), sys.platform == "win32")   # the real disk, so its own rules
 
     def path_check(path, what):
         checked.append(path)

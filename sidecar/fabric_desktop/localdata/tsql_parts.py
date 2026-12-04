@@ -1,0 +1,113 @@
+"""WR-740: ``DATETIME2FROMPARTS`` and ``SMALLDATETIMEFROMPARTS`` on the local engine, as T-SQL builds them.
+
+Both run in a Fabric Warehouse and its SQL analytics endpoint (Microsoft Learn lists both there). Each part is
+checked as T-SQL checks it: a part that isn't valid (month 13, 30 February, hour 24, second 60, fractions too
+many for the precision) stops the query with T-SQL's words, where DuckDB would carry hour 24 into the next day.
+A NULL part gives NULL. ``DATETIME2FROMPARTS``'s precision has to be a whole number from 0 to 7 written in the
+query, as T-SQL needs; with precision 7 the fractions are hundreds of nanoseconds, and times here keep
+microseconds, so 7 runs only with fractions written in the query that end in 0. ``SMALLDATETIMEFROMPARTS``
+builds a time from 1900-01-01 to 2079-06-06 23:59, smalldatetime's range.
+
+The result is a cast to the T-SQL type, ``datetime2(precision)`` or ``smalldatetime``, so the passes that read
+types (CONVERT to text, DATEADD, comparisons) take it as T-SQL does.
+"""
+
+from __future__ import annotations
+
+from sqlglot import exp
+
+_NOT_YET = "This T-SQL can't be run on the local engine: "
+_ARGUMENTS = {"DATETIME2FROMPARTS": 8, "SMALLDATETIMEFROMPARTS": 5}
+
+
+def _invalid(kind: str) -> exp.Expression:
+    return exp.Anonymous(this="error", expressions=[exp.Literal.string(
+        f"Cannot construct data type {kind}, some of the arguments have values which are not valid.")])
+
+
+def _whole(node: exp.Expression) -> exp.Expression:
+    return exp.Cast(this=node.copy(), to=exp.DataType.build("BIGINT"))
+
+
+def _outside(value: exp.Expression, low: int | exp.Expression, high: int | exp.Expression) -> exp.Expression:
+    low_node = exp.Literal.number(low) if isinstance(low, int) else low
+    high_node = exp.Literal.number(high) if isinstance(high, int) else high
+    return exp.or_(exp.LT(this=value.copy(), expression=low_node), exp.GT(this=value.copy(), expression=high_node))
+
+
+def _date_parts(year: exp.Expression, month: exp.Expression, day: exp.Expression, first_year: int) -> exp.Expression:
+    """True when year, month and day aren't a date T-SQL has (year from first_year to 9999)."""
+    last_day = exp.Anonymous(this="DAY", expressions=[exp.Anonymous(this="LAST_DAY", expressions=[
+        exp.Anonymous(this="MAKE_DATE", expressions=[year.copy(), month.copy(), exp.Literal.number(1)])])])
+    # The day's check reads MAKE_DATE only once year and month are known good (CASE stops at the first true WHEN).
+    return exp.Case(ifs=[exp.If(this=exp.or_(_outside(year, first_year, 9999), _outside(month, 1, 12)),
+                                true=exp.true())],
+                    default=_outside(day, 1, last_day))
+
+
+def _built(kind: exp.DataType, invalid: exp.Expression, value: exp.Expression,
+           nullable: list[exp.Expression]) -> exp.Expression:
+    """NULL when any part is NULL, T-SQL's error when a part isn't valid, else ``value`` cast to ``kind``."""
+    is_null = exp.or_(*(exp.Is(this=part.copy(), expression=exp.Null()) for part in nullable))
+    # One cast outside the CASE, so the passes that read a value's type (CONVERT to text) find it on top
+    return exp.Cast(this=exp.Case(ifs=[exp.If(this=is_null, true=exp.Null()),
+                                       exp.If(this=invalid, true=_invalid(_TYPE_NAMES[kind.this]))],
+                                  default=value), to=kind)
+
+
+_TYPE_NAMES = {exp.DataType.Type.DATETIME2: "datetime2", exp.DataType.Type.SMALLDATETIME: "smalldatetime"}
+
+
+def _datetime2(args: list[exp.Expression]) -> exp.Expression:
+    fractions, precision = args[6], args[7]
+    if not (isinstance(precision, exp.Literal) and not precision.is_string and precision.name.isdigit()
+            and int(precision.name) <= 7):
+        raise ValueError("DATETIME2FROMPARTS's precision has to be a whole number from 0 to 7 written in the query, "
+                         "so nothing ran (T-SQL stops on it too).")
+    places = int(precision.name)
+    written = isinstance(fractions, exp.Literal) and not fractions.is_string and fractions.name.isdigit()
+    if places == 7 and not (written and int(fractions.name) % 10 == 0):
+        raise ValueError(_NOT_YET + "DATETIME2FROMPARTS with precision 7 needs fractions written in the query that "
+                         "end in 0: times here keep microseconds. A Fabric Warehouse keeps datetime2 to 6 digits, so "
+                         "precision 6 gives the same value there.")
+    parts = [_whole(a) for a in args[:7]]
+    year, month, day, hour, minute, seconds, fraction = parts
+    micros: exp.Expression = (exp.Div(this=fraction.copy(), expression=exp.Literal.number(10)) if places == 7 else
+                              exp.Mul(this=fraction.copy(), expression=exp.Literal.number(10 ** (6 - places))))
+    invalid = exp.or_(_date_parts(year, month, day, 1), _outside(hour, 0, 23), _outside(minute, 0, 59),
+                      _outside(seconds, 0, 59), _outside(fraction, 0, 10 ** places - 1))
+    stamp = exp.Add(this=exp.Anonymous(this="MAKE_TIMESTAMP", expressions=[
+        year.copy(), month.copy(), day.copy(), hour.copy(), minute.copy(), seconds.copy()]),
+        expression=exp.Anonymous(this="TO_MICROSECONDS", expressions=[
+            exp.Cast(this=micros, to=exp.DataType.build("BIGINT"))]))
+    kind = exp.DataType.build(f"DATETIME2({places})", dialect="tsql")
+    return _built(kind, invalid, stamp, parts)
+
+
+def _smalldatetime(args: list[exp.Expression]) -> exp.Expression:
+    parts = [_whole(a) for a in args]
+    year, month, day, hour, minute = parts
+    stamp = exp.Anonymous(this="MAKE_TIMESTAMP", expressions=[
+        year.copy(), month.copy(), day.copy(), hour.copy(), minute.copy(), exp.Literal.number(0)])
+    # smalldatetime ends at 2079-06-06 23:59: a later day that year and month is past it
+    past_end = exp.and_(exp.EQ(this=year.copy(), expression=exp.Literal.number(2079)), exp.or_(
+        exp.GT(this=month.copy(), expression=exp.Literal.number(6)),
+        exp.and_(exp.EQ(this=month.copy(), expression=exp.Literal.number(6)),
+                 exp.GT(this=day.copy(), expression=exp.Literal.number(6)))))
+    invalid = exp.or_(_date_parts(year, month, day, 1900), exp.GT(this=year.copy(), expression=exp.Literal.number(2079)),
+                      past_end, _outside(hour, 0, 23), _outside(minute, 0, 59))
+    return _built(exp.DataType.build("SMALLDATETIME", dialect="tsql"), invalid, stamp, parts)
+
+
+def rewrite(tree: exp.Expression) -> None:
+    """Each ``DATETIME2FROMPARTS`` and ``SMALLDATETIMEFROMPARTS`` call in ``tree`` as DuckDB builds it, inner first.
+    A call on a schema's own function (``dbo.DATETIME2FROMPARTS(...)``) is left alone."""
+    for call in reversed(list(tree.find_all(exp.Anonymous))):
+        name = call.name.upper()
+        if name not in _ARGUMENTS or isinstance(call.parent, exp.Dot):
+            continue
+        args = list(call.expressions)
+        if len(args) != _ARGUMENTS[name]:
+            raise ValueError(f"The {name.lower()} function requires {_ARGUMENTS[name]} argument(s), so nothing ran "
+                             "(T-SQL stops on it too).")
+        call.replace(_datetime2(args) if name == "DATETIME2FROMPARTS" else _smalldatetime(args))

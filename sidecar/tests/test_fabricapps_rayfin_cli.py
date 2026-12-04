@@ -278,7 +278,7 @@ def test_run_process_stops_at_the_output_limit(tmp_path, monkeypatch):
     start = time.monotonic()
     with pytest.raises(rc.CliError, match="more than"):
         rc.run_process([PY, "-c", "import sys\nwhile True: sys.stdout.write('x' * 65536)"], tmp_path, dict(os.environ), 60)
-    assert time.monotonic() - start < 30
+    assert time.monotonic() - start < 30  # wall clock: waits on a child process
 
 
 def test_run_process_time_limit(tmp_path):

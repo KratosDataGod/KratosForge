@@ -96,6 +96,8 @@ def load_yaml(path: Path, label: str) -> Any:
         mark = getattr(exc, "problem_mark", None)
         where = f" near line {mark.line + 1}" if mark is not None else ""
         raise ProjectError(f"{label} isn't valid YAML{where}.") from None
+    except (ValueError, TypeError, AttributeError):  # a tagged or dated value PyYAML can't build, e.g. 2024-02-30
+        raise ProjectError(f"{label} has a value App Studio can't read, such as a date that doesn't exist.") from None
 
 
 def _section(data: Any, key: str) -> dict[str, Any]:
@@ -293,7 +295,7 @@ def read_project(folder: str | Path) -> dict[str, Any]:
 def _static_folder(host: dict[str, Any]) -> str | None:
     """The built site's folder relative to the project (staticHosting path + folder), when it stays inside it."""
     parts = [host.get("path") or ".", host.get("folder") or "."]
-    if not all(isinstance(p, str) and len(p) < 260 for p in parts):
+    if not all(isinstance(p, str) and len(p) < 260 and "\0" not in p for p in parts):
         return None
     rel = Path(*parts)
     if rel.is_absolute() or rel.drive or ".." in rel.parts:

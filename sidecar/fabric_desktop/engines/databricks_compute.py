@@ -93,7 +93,8 @@ def connect_verdict(spark_version: str) -> dict[str, str]:
     from . import dbconnect
 
     lines = _lines()
-    known = ", ".join("%d.%d" % line for line in lines)
+    names = ["%d.%d" % line for line in lines]
+    known = f"{', '.join(names[:-1])} and {names[-1]}" if len(names) > 1 else "".join(names)
     if not lines:
         return _verdict(UNKNOWN, "This version of KratosForge has no Databricks Connect client to compare with. "
                                  "Update KratosForge.")

@@ -100,7 +100,7 @@ function cmpClusters(body, cl, wh) {
   const rows = cl.value || [];
   const foot = h("p", { class: "muted-text small cmp-foot" }, "Job clusters are left out. They start and stop with their jobs.");
   if (!rows.length) return h("section", { class: "card pad uc-detail", "aria-label": "Clusters" }, h("div", { class: "row" }, title, cmpCount(cl)),
-    h("p", { class: "muted-text small" }, "You can't see any all-purpose cluster in this workspace."), foot);
+    h("p", { class: "muted-text small" }, "You can't see any all-purpose clusters in this workspace."), foot);
   return h("section", { class: "card pad uc-detail", "aria-label": "Clusters" }, h("div", { class: "row" }, title, cmpCount(cl)),
     h("div", { class: "table-wrap" }, h("table", { class: "list cmp-table" },
       h("thead", {}, h("tr", {}, h("th", {}, "Name"), h("th", {}, "State"), h("th", {}, "Size"), h("th", {}, "Runtime"), h("th", {}, "Databricks Connect"))),
@@ -146,7 +146,7 @@ function cmpWarehouses(wh, cl) {
   const rows = wh.value || [];
   const foot = h("p", { class: "muted-text small cmp-foot" }, "A SQL warehouse runs SQL, not Databricks Connect. Use it from a SQL cell with the Databricks SQL warehouse engine.");
   if (!rows.length) return h("section", { class: "card pad uc-detail", "aria-label": "SQL warehouses" }, h("div", { class: "row" }, title, cmpCount(wh)),
-    h("p", { class: "muted-text small" }, "You can't see any SQL warehouse in this workspace."), foot);
+    h("p", { class: "muted-text small" }, "You can't see any SQL warehouses in this workspace."), foot);
   return h("section", { class: "card pad uc-detail", "aria-label": "SQL warehouses" }, h("div", { class: "row" }, title, cmpCount(wh)),
     h("div", { class: "table-wrap" }, h("table", { class: "list cmp-table" },
       h("thead", {}, h("tr", {}, h("th", {}, "Name"), h("th", {}, "State"), h("th", {}, "Size"), h("th", {}, "Channel"), h("th", {}, "Auto-stop"))),

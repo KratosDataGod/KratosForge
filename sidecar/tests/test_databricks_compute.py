@@ -379,3 +379,7 @@ def test_the_rpc_is_listed_and_an_unaudited_read():
     from fabric_desktop import engines_service as es
     assert "databricks_compute" in es.METHODS and "databricks_compute" in server.METHODS
     assert "databricks_compute" not in server.QUICK and "databricks_compute" in audit.READ_ONLY
+
+
+def test_the_runtime_lines_read_as_a_list_in_the_reason():
+    assert "works with Databricks Runtime 16.4 and 17.3, not 15.4." in comp.connect_verdict("15.4.x-scala2.12")["reason"]

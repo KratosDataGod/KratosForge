@@ -23,10 +23,10 @@ const CLUSTERS = [
   cluster("etl-shared", "1203-084512-abc123", "RUNNING", "Running, so it bills DBUs until it stops or auto-terminates.", "Standard_D8ds_v5", "2 to 8",
     "16.4.x-scala2.12", 30, verdict("compatible")),
   cluster("ml-dev", "1118-120044-def456", "TERMINATED", STOPPED, "Standard_NC6s_v3", "1", "15.4.x-cpu-ml-scala2.12", 60,
-    verdict("needs_newer_runtime", "Databricks Connect here works with Databricks Runtime 16.4, 17.3, not 15.4. Move the cluster to 16.4 or later, or pick another cluster.", "16.4")),
+    verdict("needs_newer_runtime", "Databricks Connect here works with Databricks Runtime 16.4 and 17.3, not 15.4. Move the cluster to 16.4 or later, or pick another cluster.", "16.4")),
   cluster("legacy-jdbc", "0901-071530-ghi789", "TERMINATED", STOPPED, "Standard_DS3_v2", "4", "custom:my-image", 0,
     verdict("unknown", "KratosForge can't read the runtime version custom:my-image, so it doesn't guess. A custom image may need checking by hand. Check the cluster's runtime in Databricks."),
-    { notes: ["No auto-termination: once started, it bills DBUs until someone stops it."] }),
+    { notes: ["No auto-termination. Once started, it bills DBUs until someone stops it."] }),
   cluster("shared-legacy", "0801-000000-jkl012", "RUNNING", "Running, so it bills DBUs until it stops or auto-terminates.", "Standard_DS3_v2", "2",
     "16.4.x-scala2.12", 30, verdict("compatible"), { access_mode: "NONE", access_ok: false, notes: [ACCESS] }),
 ];
@@ -141,7 +141,7 @@ test("1c: a runtime it can't read is Can't tell, never a guess, and no auto-term
   const d = detail();
   assert.strictEqual(await d.locator(".uc-status").textContent(), `Can't tell${CLUSTERS[2].connect.reason}`);
   assert.match(await d.locator("dl").textContent(), /Auto-terminateNever/);
-  assert.deepStrictEqual(await d.locator("p.small").allTextContents(), ["No auto-termination: once started, it bills DBUs until someone stops it."]);
+  assert.deepStrictEqual(await d.locator("p.small").allTextContents(), ["No auto-termination. Once started, it bills DBUs until someone stops it."]);
   await shot("1c-compute-can-t-tell.png");
 });
 
@@ -197,7 +197,7 @@ test("an engine error says Not read, and Refresh reads again", { skip }, async (
 
 test("empty lists say there's nothing you can see", { skip }, async () => {
   await openCompute({ noClusters: true });
-  assert.strictEqual(await card("Clusters").locator("p.muted-text").first().textContent(), "You can't see any all-purpose cluster in this workspace.");
+  assert.strictEqual(await card("Clusters").locator("p.muted-text").first().textContent(), "You can't see any all-purpose clusters in this workspace.");
   assert.strictEqual(await detail().count(), 0);
   world = {};
 });

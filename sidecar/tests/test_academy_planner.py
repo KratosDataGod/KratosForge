@@ -82,14 +82,35 @@ def test_uncovered_objectives_are_listed():
     assert planner.plan(r, ACTS, today="2026-12-07", hours_per_week=5, template="7")["uncovered"] == ["2.9.9"]
 
 
+def test_an_exercise_longer_than_a_week_does_not_empty_the_rest():
+    acts = [{"id": "E01", "objectives": ["2.1.1"], "mode": "guided", "minutes": 120},
+            {"id": "E02", "objectives": ["2.1.1"], "mode": "guided", "minutes": 20},
+            {"id": "E03", "objectives": ["2.1.1"], "mode": "guided", "minutes": 20}]
+    r = _ready([_obj("2.1.1", "2")])
+    p = planner.plan(r, sorted(acts, key=lambda a: a["id"]), today="2026-12-07", hours_per_week=1, template="30")
+    assert _ids(p)[:2] == ["E02", "E03"]
+    assert [(u["exercise"], u["reason"]) for u in p["unplanned"]] == [("E01", "longer_than_a_week")]
+    again = planner.plan(r, acts, today="2026-12-07", hours_per_week=p["hours_per_week_to_fit"], template="30")
+    assert again["fits"] and "E01" in _ids(again)
+
+
+def test_weak_objectives_come_as_review_gives_them_or_as_strings():
+    r = _ready([_obj("2.1.2", "2", "practised"), _obj("2.1.3", "2")])
+    rows = [{"objective": "dp-700:2.1.2", "wrong": 2, "items": []}]
+    a = planner.plan(r, ACTS, today="2026-12-07", hours_per_week=1, template="self_paced", weak=rows)
+    b = planner.plan(r, ACTS, today="2026-12-07", hours_per_week=1, template="self_paced", weak=["dp-700:2.1.2"])
+    assert _ids(a)[:2] == _ids(b)[:2] == ["E12", "E20"]
+
+
 @pytest.mark.parametrize("kwargs, words", [
     ({"template": "21"}, "template is one of"),
     ({"template": "7", "target": "2027-01-01"}, "not both"),
     ({}, "not both"),
-    ({"target": "2026-12-07"}, "after today"),
+    ({"target": "2026-12-07"}, "must be after today"),
     ({"target": "soon"}, "YYYY-MM-DD"),
     ({"template": "7", "hours_per_week": 0}, "more than 0"),
     ({"template": "7", "hours_per_week": 200}, "at most"),
+    ({"template": "7", "hours_per_week": True}, "more than 0"),
 ])
 def test_bad_input_is_refused(kwargs, words):
     args = {"today": "2026-12-07", "hours_per_week": 5, **kwargs}

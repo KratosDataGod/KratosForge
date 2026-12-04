@@ -3,7 +3,8 @@
 Deterministic: the same readiness, activities, dates and hours always give the same plan. No AI, no
 randomness, nothing read or written here; the caller passes readiness (``readiness.readiness()``), the
 activities it may schedule (published exercises: id, title, objectives, mode, minutes, prerequisites) and,
-optionally, the weak objectives from spaced review (``review.weak_objectives()``).
+optionally, the weak objectives from spaced review (``review.weak_objectives()``, as it returns them, or just
+their ``"objective"`` strings such as ``dp-700:2.1.2``).
 
 How it plans:
 
@@ -21,6 +22,7 @@ How it plans:
 6. **Finish.** When the last week has room, a practice exam goes there.
 
 When the work doesn't fit, the plan says so, lists what didn't fit, and gives the hours a week that would.
+An exercise longer than a whole week's study time is listed as too long for a week and the rest still plans.
 The plan is KratosForge's suggestion, never a promise of passing.
 """
 
@@ -62,7 +64,7 @@ def _length(today: dt.date, target: str | None, template: str | None) -> tuple[i
         return TEMPLATES[str(template)], False
     days = (_day(str(target)) - today).days
     if days < 1:
-        raise ValueError("The target date is after today")
+        raise ValueError("The target date must be after today")
     return days, False
 
 
@@ -91,13 +93,14 @@ def plan(readiness: dict[str, Any], activities: list[dict[str, Any]], *, today: 
          weak: list[str] | None = None) -> dict[str, Any]:
     """The plan: weeks with their items, what was skipped as already shown, what didn't fit, and whether it fits."""
     start = _day(today)
-    if not isinstance(hours_per_week, (int, float)) or not 0 < hours_per_week <= MAX_HOURS:
+    if isinstance(hours_per_week, bool) or not isinstance(hours_per_week, (int, float)) \
+            or not 0 < hours_per_week <= MAX_HOURS:
         raise ValueError(f"hours_per_week is more than 0 and at most {MAX_HOURS}")
     days, self_paced = _length(start, target, template)
     weekly = hours_per_week * 60
     study = math.floor(weekly * (1 - REVIEW_SHARE))
     weights = {d["id"]: (d["weight"]["min"] + d["weight"]["max"]) / 2 for d in readiness["domains"]}
-    weak_set = set(weak or [])
+    weak_set = {w["objective"] if isinstance(w, dict) else str(w) for w in weak or []}
     pack = readiness["certification"]
 
     done = {e.split("/", 1)[-1] for o in readiness["objectives"] for m, v in o["measures"].items()
@@ -140,14 +143,20 @@ def plan(readiness: dict[str, Any], activities: list[dict[str, Any]], *, today: 
     if not self_paced and weeks[-1]["minutes"] >= PRACTICE_EXAM_MINUTES:
         weeks[-1]["items"].append({"kind": "practice_exam", "minutes": PRACTICE_EXAM_MINUTES})
         weeks[-1]["used"] += PRACTICE_EXAM_MINUTES
-    unplanned = []
+    unplanned: list[dict[str, Any]] = []
+    biggest = max(wk["minutes"] for wk in weeks)
     w = 0
     for a in order:
         mins = int(a.get("minutes") or 0)
+        if mins > biggest:                   # no week can hold it: list it, and keep planning the rest
+            unplanned.append({"exercise": a["id"], "objective": a["_objective"], "minutes": mins,
+                              "reason": "longer_than_a_week"})
+            continue
         while w < len(weeks) and weeks[w]["used"] + mins > weeks[w]["minutes"]:
             w += 1
         if w >= len(weeks):
-            unplanned.append({"exercise": a["id"], "objective": a["_objective"], "minutes": mins})
+            unplanned.append({"exercise": a["id"], "objective": a["_objective"], "minutes": mins,
+                              "reason": "no_room"})
             continue
         weeks[w]["items"].append({"kind": "exercise", "exercise": a["id"], "title": a.get("title"),
                                   "objective": a["_objective"], "mode": a.get("mode"), "minutes": mins})
@@ -156,7 +165,10 @@ def plan(readiness: dict[str, Any], activities: list[dict[str, Any]], *, today: 
     fits = not unplanned
     suggest = None
     if not fits and not self_paced:
-        suggest = math.ceil(needed / (1 - REVIEW_SHARE) / (days / 7) / 60 * 2) / 2   # to the half hour
+        longest = max(u["minutes"] for u in unplanned)
+        suggest = max(math.ceil(needed / (1 - REVIEW_SHARE) / (days / 7) / 60 * 2) / 2,   # to the half hour
+                      math.ceil(longest / (1 - REVIEW_SHARE) / 60 * 2) / 2)               # and the longest fits a week
+        suggest = min(suggest, MAX_HOURS)
     return {"certification": pack, "start": start.isoformat(), "days": days, "self_paced": self_paced,
             "hours_per_week": hours_per_week, "weeks": weeks, "skipped_shown": shown, "unplanned": unplanned,
             "fits": fits, "needed_minutes": needed, "hours_per_week_to_fit": suggest,

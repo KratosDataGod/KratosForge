@@ -273,6 +273,9 @@ services:
     (None, "dist", "dist"),
     ("../elsewhere", "dist", None),
     ("/abs", "dist", None),
+    ("\\abs", "dist", None),
+    ("C:x", "dist", None),
+    ("app", "..\\..\\out", None),
     (["x"], "dist", None),
 ])
 def test_static_folder_from_rayfin_yml(path, folder, expected):

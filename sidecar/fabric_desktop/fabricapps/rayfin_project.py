@@ -12,7 +12,7 @@ with the file and the setting it came from (never the value).
 
 from __future__ import annotations
 
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any
 
 import yaml
@@ -298,6 +298,7 @@ def _static_folder(host: dict[str, Any]) -> str | None:
     if not all(isinstance(p, str) and len(p) < 260 and "\0" not in p for p in parts):
         return None
     rel = Path(*parts)
-    if rel.is_absolute() or rel.drive or ".." in rel.parts:
+    # rooted ("/abs", "\\abs", "C:x") on any OS: Windows calls "/abs" relative but it leaves the project
+    if rel.anchor or any(PureWindowsPath(p).anchor or PurePosixPath(p).root for p in parts) or ".." in PureWindowsPath(*parts).parts:
         return None
     return rel.as_posix()

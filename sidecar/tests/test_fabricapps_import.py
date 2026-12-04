@@ -212,6 +212,8 @@ def test_bad_id_and_name_fall_back(tmp_path):
     yml = SANTA.replace("id: santa-tracker", "id: Santa Tracker!!").replace("name: santa-tracker", "name: '<script>'")
     m = rp.read_project(project(root, yml))["manifest"]
     assert m["identity"]["id"] == "my-app"
+    found = [f["id"] for f in rp.read_project(root)["findings"]]
+    assert "import.id" in found and "import.name" in found
     assert m["identity"]["name"] == "Fabric app"  # "My App!" has a character a name can't
     assert mf.validate(m) == []
 

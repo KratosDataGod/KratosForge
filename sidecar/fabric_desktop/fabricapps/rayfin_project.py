@@ -250,7 +250,12 @@ def read_project(folder: str | Path) -> dict[str, Any]:
     if not mf._NAME.fullmatch(name):
         name = "Fabric app"
     version = data.get("version") if isinstance(data.get("version"), str) and mf._VERSION.fullmatch(data["version"]) else "1.0.0"
-    manifest = mf.new(name, _app_id(data.get("id"), root))
+    if given is not None and name != given:
+        _finding(findings, "import.name", "warning", f"rayfin.yml's name can't be used as an app name, so App Studio calls it {name}.")
+    app_id = _app_id(data.get("id"), root)
+    if data.get("id") is not None and app_id != data.get("id"):
+        _finding(findings, "import.id", "warning", f"rayfin.yml's id can't be used as an app id, so App Studio uses {app_id}.")
+    manifest = mf.new(name, app_id)
     manifest["identity"]["version"] = version
     # rayfin.yml doesn't say who the app is for; public hosting is the one fact that does
     manifest["audience"] = "public" if host_on and access == "public" else "internal"

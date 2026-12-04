@@ -21,7 +21,6 @@ Security QC's conditions (2026-12-04):
 from __future__ import annotations
 
 import hashlib
-import os
 import platform
 import shutil
 import stat
@@ -30,6 +29,7 @@ import zipfile
 from pathlib import Path, PurePosixPath
 from typing import Any, Callable
 
+from .. import jsonfile, trees
 from . import rayfin_cli
 
 NODE_VERSION = "v24.22.3"  # LTS, 2026-11-10; the Rayfin CLI 2.1.0 supports Node.js 20, 22 and 24
@@ -171,8 +171,8 @@ def unpack(archive: Path, root: Path, top: str) -> Path:
                     shutil.copyfileobj(src, out, CHUNK)
         target = root / top
         if target.exists():
-            shutil.rmtree(target)  # a folder left by a cut-off earlier try: node.exe was missing from it
-        os.replace(staging / top, target)
+            trees.remove(target)  # a folder left by a cut-off earlier try: node.exe was missing from it
+        jsonfile.replace(staging / top, target)
         return target
     except zipfile.BadZipFile:
         raise ToolsError("The Node.js download isn't a zip file. Try again.") from None

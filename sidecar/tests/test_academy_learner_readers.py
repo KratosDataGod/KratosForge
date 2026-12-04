@@ -1204,3 +1204,20 @@ def test_a_path_object_given_to_shutil_and_os_walk_is_asked_for_its_path_only_by
     assert got == expected
     assert got["walked"] == ["tree", os.path.join("tree", "a")] and got["left"] is False
     assert "_bootstrap.py" not in got["files"] and got["calls"] > 0
+
+
+def test_the_standard_librarys_database_modules_arent_available(tmp_path: Path) -> None:
+    """sqlite3 and the dbm back ends open their files in native code, so learner code can't import them
+    (exercises use DuckDB), and nothing is made outside the folder."""
+    names = ("sqlite3", "_sqlite3", "dbm", "dbm.sqlite3", "dbm.gnu", "dbm.ndbm", "_gdbm", "_dbm")
+    res = _run(tmp_path, f'''
+import importlib
+for name in {names!r}:
+    try:
+        importlib.import_module(name)
+        print(name, "imported")
+    except (ImportError, PermissionError):
+        print(name, "refused")
+''')
+    assert res["status"] == "ok", res["stderr"]
+    assert res["stdout"].splitlines() == [f"{n} refused" for n in names]

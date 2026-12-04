@@ -747,7 +747,7 @@ class ProveMixin:
         record = _usable(self.prove_status(id), delete=True)
         if record["state"] in RUNNING:
             raise RuntimeError("Cancel the proof first.")
-        self._proof_delete_folder(record["lakehouse"], f"{PROOF_ROOT}/{id}")
+        self._proof_delete_folder(record["lakehouse"], f"{PROOF_ROOT}/{record['id']}")  # the id _usable checked
         saved = self._proof_state().get(id) or record
         saved["outputs_deleted_at"] = _now()
         self._proof_save(saved)

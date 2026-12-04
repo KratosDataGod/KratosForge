@@ -649,6 +649,10 @@ def _lock_duckdb(db: "Any", work: str, guard: "Callable[..., Any]") -> "tuple[An
         return box[0]
 
     try:
+        if async_threads and callable(getattr(db, "set_default_connection", None)):
+            # made by DuckDB, the default connection would start its 16 I/O threads before the SET below
+            # stops them, which a tight memory limit can't hold: it is opened here with one, like the rest
+            db.set_default_connection(original(":memory:", False, dict(at_open)))
         default = db.default_connection() if callable(getattr(db, "default_connection", None)) else db.default_connection
         for s in settings:
             default.execute(s)

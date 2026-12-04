@@ -1010,9 +1010,13 @@ def test_duckdb_2_connections_get_one_io_thread(b, version, threads):
     """DuckDB 2.0 starts 16 I/O threads a connection, about 150 MB of stacks the memory limit counts (WR-179)."""
     default = Con()
     db, opened = _db(lambda: default)
+    replaced = []
     if version:
         db.__version__ = version
+        db.set_default_connection = replaced.append
     lock(b, db, os.path.abspath(os.path.join(os.sep, "w", "it's")), lambda fn, what: fn)
+    # on DuckDB 2 the default connection is one the bootstrap opened with one I/O thread
+    assert len(replaced) == threads and all(opened[0][1][1]["async_threads"] == 1 for _ in replaced)
     db.connect(":memory:", config={"threads": 2})
     config = opened[-1][1][1]
     assert ("SET async_threads = 1" in default.ran) is threads and ("async_threads" in config) is threads

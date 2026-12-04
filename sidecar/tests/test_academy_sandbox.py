@@ -632,3 +632,18 @@ print(seen)
     assert out.returncode == 0, out.stderr
     # an object that only claims to equal -1 (or an int subclass, or a float) names some other handle
     assert out.stdout.strip() == str(["allowed"] * 2 + ["refused"] * 7)
+
+
+def test_output_names_the_workspace_and_not_the_appcontainers_copy_of_it(tmp_path: Path) -> None:
+    """In an AppContainer the learner runs in a copy of the workspace in its profile's folder; what it
+    prints names the workspace itself, however the copy's path was written."""
+    from fabric_desktop.academy import sandbox
+    copy, work = tmp_path / "Packages" / "box" / "work", tmp_path / "data" / "E22"
+    flip = str.maketrans("/\\", "\\/")
+    text = (f'File "{copy}/answer.py", line 1\n  File "{str(copy).translate(flip)}{os.sep}lib.py"\n'
+            f'{str(copy).upper()}/x.csv {copy}more/y.csv')
+    got = sandbox._as_workspace(text, copy, work)
+    assert got.splitlines()[0] == f'File "{work}/answer.py", line 1'
+    assert f'"{work}' in got.splitlines()[1] and str(copy) not in got.splitlines()[1]
+    assert f"{copy}more/y.csv" in got   # only the folder itself, not a name that starts the same
+    assert got.split()[-2] == f"{work}/x.csv"   # any case

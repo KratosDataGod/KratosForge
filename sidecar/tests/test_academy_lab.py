@@ -485,3 +485,13 @@ def test_check_details_name_paths_from_the_workspace_and_home(tmp_path, monkeypa
              f'  File "{folder}/run/load.py", line 1, in <module>\n    raise RuntimeError("x")\nRuntimeError: x\n')
     assert lab._tidy(trace, folder / "run") == ('Traceback (most recent call last):\n  File "load.py", line 1, in <module>\n'
                                                '    raise RuntimeError("x")\nRuntimeError: x\n')
+
+
+def test_check_details_name_paths_written_with_either_slash(tmp_path, monkeypatch):   # D14 on Windows
+    """Windows tools mix the two slashes in one path (DuckDB joins home and /.duckdb); either form of
+    the workspace and of the home folder reads the same."""
+    monkeypatch.setattr(lab.Path, "home", classmethod(lambda cls: tmp_path / "me"))
+    folder = tmp_path / "me" / "data" / "academy" / "dp-700" / "E22"
+    flip = str.maketrans("/\\", "\\/")
+    text = f'Cannot open "{str(folder).translate(flip)}/check/out.parquet" or "{str(tmp_path / "me").translate(flip)}/.duckdb/x"'
+    assert lab._tidy(text, folder) == 'Cannot open "check/out.parquet" or "~/.duckdb/x"'

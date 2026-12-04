@@ -552,16 +552,21 @@ def _tidy(text: str, *folders: Path) -> str:
                   flags=re.MULTILINE)
     forms: list[str] = []
     for folder in folders:
-        forms += [f"{f}{sep}" for f in (str(folder), str(Path(folder).resolve())) for sep in ("/", "\\")]
+        forms += [str(folder), str(Path(folder).resolve())]
     try:
         home = str(Path.home())
     except (RuntimeError, KeyError, OSError):
         home = ""
     for form in sorted(dict.fromkeys(forms), key=len, reverse=True):
-        text = text.replace(form, "")
+        text = re.sub(_any_separator(form) + r"[\\/]", "", text, flags=re.IGNORECASE if os.name == "nt" else 0)
     if len(home) > 3:   # never a bare drive or /
-        text = re.sub(re.escape(home) + r"(?=[\\/'\"\s:)]|$)", "~", text, flags=re.IGNORECASE)
+        text = re.sub(_any_separator(home) + r"(?=[\\/'\"\s:)]|$)", "~", text, flags=re.IGNORECASE)
     return text
+
+
+def _any_separator(path: str) -> str:
+    """A pattern for ``path`` that matches it written with either slash (Windows tools mix them)."""
+    return r"[\\/]".join(re.escape(part) for part in re.split(r"[\\/]", path))
 
 
 def _tidy_results(results: list[dict[str, Any]], folder: Path) -> list[dict[str, Any]]:

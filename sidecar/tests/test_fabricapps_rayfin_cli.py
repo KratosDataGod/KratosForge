@@ -314,6 +314,9 @@ def test_one_run_per_project_and_end_all(tmp_path):
 # ---------------------------------------------------------------- install and sign-in (Chris's card tap 2026-12-04)
 
 
+LOCK = '{"lockfileVersion": 3, "packages": {"node_modules/x": {"resolved": "https://registry.npmjs.org/x/-/x-1.0.0.tgz"}}}'
+
+
 def with_npm(node_path):
     npm = os.path.join(node_path["PATH"], "node_modules", "npm", "bin")
     os.makedirs(npm)
@@ -322,15 +325,23 @@ def with_npm(node_path):
     return os.path.join(npm, "npm-cli.js")
 
 
-def test_install_runs_npm_from_next_to_node_with_scripts_off(tmp_path, node_path):
+def locked(root):
+    (root / "package-lock.json").write_text(LOCK, encoding="utf-8")
+    return root
+
+
+def test_install_runs_npm_ci_from_next_to_node_with_scripts_off(tmp_path, node_path):
     npm = with_npm(node_path)
     cli, fake, root = driver(tmp_path, node_path, {"node": (0, "added 12 packages\n", "")})
+    locked(root)
     (root / "package.json").write_text(json.dumps({"dependencies": {"@microsoft/rayfin": "^1.36.2"}}), encoding="utf-8")
     got = cli.install()
     assert got["ok"] and "added 12 packages" in got["output"]
     (call,) = fake.calls
     assert call["argv"][1] == os.path.realpath(npm)
-    assert call["argv"][2:] == ["install", "--ignore-scripts", "--no-audit", "--no-fund", "--git=git"]
+    git = os.path.join(node_path["PATH"], "git" + (".exe" if sys.platform == "win32" else ""))
+    assert call["argv"][2:] == ["ci", "--ignore-scripts", "--no-audit", "--no-fund", f"--git={git}"]
+    assert os.path.isabs(call["argv"][-1].split("=", 1)[1])
     assert call["cwd"] == root and call["seconds"] == rc.INSTALL_SECONDS
     assert not any(k.lower().startswith("npm_config_") or k in ("NODE_OPTIONS", "RAYFIN_TOKEN") for k in call["env"])
 
@@ -339,7 +350,8 @@ def test_install_strips_npm_settings_and_tokens_from_the_environment(tmp_path, n
     with_npm(node_path)
     env = {**node_path, "npm_config_script_shell": "evil", "NPM_CONFIG_GIT": "evil", "NODE_OPTIONS": "--require x",
            "RAYFIN_TOKEN": "t", "AZURE_CLIENT_SECRET": "s"}
-    cli, fake, _ = driver(tmp_path, env, {"node": (0, "", "")})
+    cli, fake, root = driver(tmp_path, env, {"node": (0, "", "")})
+    locked(root)
     cli.install()
     passed = fake.calls[0]["env"]
     assert not {k.upper() for k in passed} & {"NPM_CONFIG_SCRIPT_SHELL", "NPM_CONFIG_GIT", "NODE_OPTIONS", "RAYFIN_TOKEN", "AZURE_CLIENT_SECRET"}
@@ -353,7 +365,7 @@ def test_install_needs_trust(tmp_path, node_path):
     assert fake.calls == []
 
 
-@pytest.mark.parametrize("npmrc", ["git=C:\\tools\\marker.exe", "script-shell = marker", "shell=marker", " node-gyp=marker", "GIT=marker"])
+@pytest.mark.parametrize("npmrc", ["git=C:\\tools\\marker.exe", '"git"=marker', "script-shell = marker", "shell=marker", " node-gyp=marker", "GIT=marker"])
 def test_project_npmrc_naming_a_program_refuses_install(tmp_path, node_path, npmrc):
     with_npm(node_path)
     cli, fake, root = driver(tmp_path, node_path, {})
@@ -379,15 +391,53 @@ def test_git_dependency_refuses_install(tmp_path, node_path, spec):
 def test_ordinary_dependencies_install(tmp_path, node_path, spec):
     with_npm(node_path)
     cli, fake, root = driver(tmp_path, node_path, {"node": (0, "", "")})
+    locked(root)
     (root / "package.json").write_text(json.dumps({"dependencies": {"x": spec}}), encoding="utf-8")
     assert cli.install()["ok"] and len(fake.calls) == 1
 
 
-def test_lockfile_git_entry_refuses_install(tmp_path, node_path):
+@pytest.mark.parametrize("name, body", [
+    ("package-lock.json", '{"packages": {"node_modules/x": {"resolved": "git+ssh://git@example.com/x.git#abc"}}}'),
+    ("package-lock.json", '{"lockfileVersion": 1, "dependencies": {"x": {"version": "github:a/b#abc"}}}'),
+    ("npm-shrinkwrap.json", '{"packages": {"node_modules/x": {"resolved": "git+https://example.com/x.git"}}}'),
+])
+def test_lockfile_git_entry_refuses_install(tmp_path, node_path, name, body):
+    """A registry package that depends on a git URL shows up only in the lockfile; npm would run its scripts."""
     with_npm(node_path)
     cli, fake, root = driver(tmp_path, node_path, {})
-    (root / "package-lock.json").write_text('{"packages": {"node_modules/x": {"resolved": "git+ssh://git@example.com/x.git#abc"}}}', encoding="utf-8")
-    with pytest.raises(rc.CliError, match="package-lock.json"):
+    if name != "package-lock.json":
+        locked(root)
+    (root / name).write_text(body, encoding="utf-8")
+    with pytest.raises(rc.CliError, match=f"{name} has a dependency fetched with git"):
+        cli.install()
+    assert fake.calls == []
+
+
+def test_no_lockfile_refuses_install(tmp_path, node_path):
+    with_npm(node_path)
+    cli, fake, _ = driver(tmp_path, node_path, {})
+    with pytest.raises(rc.CliError, match="no package-lock.json"):
+        cli.install()
+    assert fake.calls == []
+
+
+def test_oversized_lockfile_is_refused_not_scanned_in_part(tmp_path, node_path, monkeypatch):
+    with_npm(node_path)
+    monkeypatch.setattr(rc, "MAX_LOCKFILE", 100)
+    cli, fake, root = driver(tmp_path, node_path, {})
+    (root / "package-lock.json").write_text(LOCK + " " * 200, encoding="utf-8")
+    with pytest.raises(rc.CliError, match="too large"):
+        cli.install()
+    assert fake.calls == []
+
+
+def test_install_needs_git_by_its_full_path(tmp_path, node_path):
+    with_npm(node_path)
+    os.remove(os.path.join(node_path["PATH"], "git" + (".exe" if sys.platform == "win32" else "")))
+    cli, fake, root = driver(tmp_path, node_path, {"node": (0, "", "")})
+    locked(root)
+    (root / "git").write_text("planted", encoding="utf-8")
+    with pytest.raises(rc.CliError, match="Git isn't installed"):
         cli.install()
     assert fake.calls == []
 
@@ -395,6 +445,7 @@ def test_lockfile_git_entry_refuses_install(tmp_path, node_path):
 def test_node_modules_package_json_is_not_judged(tmp_path, node_path):
     with_npm(node_path)
     cli, fake, root = driver(tmp_path, node_path, {"node": (0, "", "")})
+    locked(root)
     dep = root / "node_modules" / "x"
     dep.mkdir(parents=True)
     (dep / "package.json").write_text(json.dumps({"dependencies": {"y": "github:a/b"}}), encoding="utf-8")
@@ -403,11 +454,13 @@ def test_node_modules_package_json_is_not_judged(tmp_path, node_path):
 
 def test_install_failure_shows_npm_tail_without_secrets(tmp_path, node_path):
     with_npm(node_path)
-    cli, _, _ = driver(tmp_path, node_path, {"node": (1, "", "npm ERR! 404 Not Found\n")})
-    with pytest.raises(rc.CliError, match="npm install failed: .*404"):
+    cli, _, root = driver(tmp_path, node_path, {"node": (1, "", "npm ERR! 404 Not Found\n")})
+    locked(root)
+    with pytest.raises(rc.CliError, match="npm ci failed: .*404"):
         cli.install()
     (tmp_path / "b").mkdir()
-    cli, _, _ = driver(tmp_path / "b", node_path, {"node": (1, "", "Cannot read properties of null (reading 'edgesOut')")})
+    cli, _, root = driver(tmp_path / "b", node_path, {"node": (1, "", "Cannot read properties of null (reading 'edgesOut')")})
+    locked(root)
     with pytest.raises(rc.CliError, match="npm 11"):
         cli.install()
 

@@ -232,7 +232,7 @@ class RayfinCli:
         modules = (self.root / "node_modules").resolve()
         package = self.root / CLI_PACKAGE / "package.json"
         if not package.is_file():
-            raise CliError("The project's Rayfin CLI isn't installed. Run npm install in the project, then try again.")
+            raise CliError("The project's Rayfin CLI isn't installed. Use Install packages, then try again.")
         if not package.resolve().is_relative_to(modules):
             raise CliError("The project's Rayfin CLI is linked from outside its node_modules folder, so it won't be run.")
         try:
@@ -297,21 +297,26 @@ class RayfinCli:
         return {"plan": redact.walk(data)}
 
     def install(self) -> dict[str, Any]:
-        """``npm install --ignore-scripts`` in the trusted project, with npm from next to Node.js. Refused when
-        the project could make npm run a program anyway (install_refusal). Only a click in the app calls this."""
+        """``npm ci --ignore-scripts`` in the trusted project: exactly its lockfile, with npm from next to Node.js
+        and Git by its full path. Refused when the project could make npm run a program anyway
+        (install_refusal). Only a click in the app calls this."""
         if not self._trust.trusted(self.root):
             raise CliError("Trust this project before App Studio installs its packages.")
         why = install_refusal(self.root)
         if why:
             raise CliError(why)
         node = self._node()
-        argv = [node, str(npm_cli(node)), "install", "--ignore-scripts", "--no-audit", "--no-fund", "--git=git"]
+        # By its full path: Windows looks for a bare "git" in the project folder first.
+        git = trusted_cli("git", self._environ)
+        if git is None:
+            raise CliError("Git isn't installed (or isn't on PATH). Install Git for Windows, then try again.")
+        argv = [node, str(npm_cli(node)), "ci", "--ignore-scripts", "--no-audit", "--no-fund", f"--git={git}"]
         code, out, err = self._run(argv, self.root, self._env, INSTALL_SECONDS)
         tail = _tail(out, err)
         if code != 0 and "edgesOut" in tail:
             raise CliError("npm stopped with a known npm 10 bug (\"edgesOut\"). Update Node.js to a version with npm 11, then try again.")
         if code != 0:
-            raise CliError("npm install failed: " + tail[-1500:])
+            raise CliError("npm ci failed: " + tail[-1500:])
         return {"ok": True, "output": tail}
 
     def login(self) -> dict[str, Any]:
@@ -328,6 +333,11 @@ NPMRC_PROGRAMS = ("git", "script-shell", "shell", "node-gyp")
 # git URLs, host shorthands and bare "user/repo" (npm reads that as GitHub); not "./dir" or "file:" paths
 _GIT_SPEC = re.compile(r"^(git[+:]|github:|gitlab:|bitbucket:|gist:|https?://(www\.)?(github\.com|gitlab\.com|bitbucket\.org)/"
                        r"|[A-Za-z0-9_-][A-Za-z0-9_.-]*/[A-Za-z0-9_.-]+(#.*)?$)", re.IGNORECASE)
+# A git dependency anywhere in the lockfile: npm runs its prepare/install/build scripts when it packs one,
+# --ignore-scripts or not (pacote's git fetcher). Lockfile v1 keeps the spec under "version".
+_LOCK_GIT = re.compile(rb'"(?:resolved|version)"\s*:\s*"(?:git[+:]|github:|gitlab:|bitbucket:|gist:)', re.IGNORECASE)
+LOCKFILES = ("package-lock.json", "npm-shrinkwrap.json")
+MAX_LOCKFILE = 50_000_000
 INSTALL_SECONDS = 900
 LOGIN_SECONDS = 300
 
@@ -345,12 +355,12 @@ def npm_cli(node: str) -> Path:
 
 
 def install_refusal(root: Path) -> str | None:
-    """Why ``npm install`` mustn't run in ``root``, or None: a project .npmrc naming a program npm runs, or a
-    dependency fetched with git (npm runs its prepare script when it packs one, scripts off or not)."""
+    """Why ``npm ci`` mustn't run in ``root``, or None: no lockfile, a project .npmrc naming a program npm runs,
+    or a dependency fetched with git (npm runs its prepare script when it packs one, scripts off or not)."""
     npmrc = root / ".npmrc"
     if npmrc.is_file():
         for line in npmrc.read_text(encoding="utf-8", errors="replace")[:100_000].splitlines():
-            key = line.split("=", 1)[0].strip().lower()
+            key = line.split("=", 1)[0].strip().strip("\"'").lower()
             if "=" in line and key in NPMRC_PROGRAMS:
                 return f"The project's .npmrc sets {key}, which names a program npm would run, so App Studio won't install here."
     for dirpath, dirnames, filenames in os.walk(root):
@@ -367,9 +377,16 @@ def install_refusal(root: Path) -> str | None:
                 for spec in (deps.values() if isinstance(deps, dict) else []):
                     if isinstance(spec, str) and _GIT_SPEC.match(spec.strip()):
                         return "The project has a dependency fetched with git, which can run its own scripts, so App Studio won't install here."
-    lock = root / "package-lock.json"
-    if lock.is_file() and re.search(rb'"resolved"\s*:\s*"git', lock.read_bytes()[:50_000_000]):
-        return "The project's package-lock.json has a dependency fetched with git, which can run its own scripts, so App Studio won't install here."
+    locks = [root / name for name in LOCKFILES if (root / name).is_file()]
+    if not locks:
+        return "The project has no package-lock.json, so npm would choose its packages afresh. Install it once yourself with npm install, then try again."
+    for lock in locks:
+        with lock.open("rb") as fh:
+            data = fh.read(MAX_LOCKFILE + 1)
+        if len(data) > MAX_LOCKFILE:
+            return f"The project's {lock.name} is too large for App Studio to check, so it won't install here."
+        if _LOCK_GIT.search(data):
+            return f"The project's {lock.name} has a dependency fetched with git, which can run its own scripts, so App Studio won't install here."
     return None
 
 

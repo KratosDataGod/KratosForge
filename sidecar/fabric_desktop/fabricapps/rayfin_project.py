@@ -12,7 +12,7 @@ with the file and the setting it came from (never the value).
 
 from __future__ import annotations
 
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any
 
 import yaml
@@ -96,6 +96,8 @@ def load_yaml(path: Path, label: str) -> Any:
         mark = getattr(exc, "problem_mark", None)
         where = f" near line {mark.line + 1}" if mark is not None else ""
         raise ProjectError(f"{label} isn't valid YAML{where}.") from None
+    except (ValueError, TypeError, AttributeError):  # a tagged or dated value PyYAML can't build, e.g. 2024-02-30
+        raise ProjectError(f"{label} has a value App Studio can't read, such as a date that doesn't exist.") from None
 
 
 def _section(data: Any, key: str) -> dict[str, Any]:
@@ -250,7 +252,12 @@ def read_project(folder: str | Path) -> dict[str, Any]:
     if not mf._NAME.fullmatch(name):
         name = "Fabric app"
     version = data.get("version") if isinstance(data.get("version"), str) and mf._VERSION.fullmatch(data["version"]) else "1.0.0"
-    manifest = mf.new(name, _app_id(data.get("id"), root))
+    if given is not None and name != given:
+        _finding(findings, "import.name", "warning", f"rayfin.yml's name can't be used as an app name, so App Studio calls it {name}.")
+    app_id = _app_id(data.get("id"), root)
+    if data.get("id") is not None and app_id != data.get("id"):
+        _finding(findings, "import.id", "warning", f"rayfin.yml's id can't be used as an app id, so App Studio uses {app_id}.")
+    manifest = mf.new(name, app_id)
     manifest["identity"]["version"] = version
     # rayfin.yml doesn't say who the app is for; public hosting is the one fact that does
     manifest["audience"] = "public" if host_on and access == "public" else "internal"
@@ -282,4 +289,16 @@ def read_project(folder: str | Path) -> dict[str, Any]:
     problems = mf.validate(manifest)
     if problems:  # every value above was checked, so this is a bug here, not in the project
         raise ProjectError("App Studio couldn't build a manifest from this project: " + " ".join(problems))
-    return {"manifest": manifest, "findings": findings, "files": files}
+    return {"manifest": manifest, "findings": findings, "files": files, "static_folder": _static_folder(host)}
+
+
+def _static_folder(host: dict[str, Any]) -> str | None:
+    """The built site's folder relative to the project (staticHosting path + folder), when it stays inside it."""
+    parts = [host.get("path") or ".", host.get("folder") or "."]
+    if not all(isinstance(p, str) and len(p) < 260 and "\0" not in p for p in parts):
+        return None
+    rel = Path(*parts)
+    # rooted ("/abs", "\\abs", "C:x") on any OS: Windows calls "/abs" relative but it leaves the project
+    if rel.anchor or any(PureWindowsPath(p).anchor or PurePosixPath(p).root for p in parts) or ".." in PureWindowsPath(*parts).parts:
+        return None
+    return rel.as_posix()

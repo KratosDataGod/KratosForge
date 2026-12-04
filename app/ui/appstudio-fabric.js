@@ -4,7 +4,7 @@
 // project's own Rayfin CLI (tools, install, sign-in, dry run) runs only after the person trusts the folder,
 // and only from a click here (fabricapps_service.py). Nothing here deploys.
 
-const asFab = { focus: "", folder: "", got: null, kind: "unknown", tools: null, workspaces: null, workspace: "", plan: null, busy: "", log: "" };
+const asFab = { focus: "", folder: "", got: null, appTools: null, kind: "unknown", tools: null, workspaces: null, workspace: "", plan: null, busy: "", log: "" };
 const AS_FAB_KINDS = [["unknown", "Not chosen"], ["capacity", "Fabric capacity or trial"], ["pro", "Power BI Pro"]];
 const AS_FAB_LEVEL = { error: "Error", warning: "Warning", info: "Info" };
 // Keyboard focus survives a re-render: the control with the same data-fab-focus key gets it back, or, when
@@ -172,11 +172,45 @@ async function appStudioFabricRun(what) {
   if (got) appStudioFabricLoadTools();
 }
 
+// KratosForge's own Node.js and Rayfin CLI (WR-777): one click gets them, pinned and checked, so nobody installs
+// Node.js or opens a terminal. Nothing updates them later.
+async function appStudioFabricLoadAppTools() {
+  asFab.appTools = await rpc("fabricapps_app_tools").catch(() => ({ ready: false, failed: true }));
+  if (state.view === "appStudio" && appStudio.fabric) render();
+}
+
+async function appStudioFabricGetAppTools() {
+  const t = asFab.appTools || {};
+  if (asFab.busy || !(await confirmDialog("Get the app tools?",
+    `KratosForge downloads Node.js ${t.node_version || ""} from nodejs.org (about 35 MB) and the Rayfin CLI ${t.cli_version || ""} from npm (about 40 MB), `
+    + "checks each against the versions pinned in this build, and keeps them for this Windows user. Package scripts don't run. Nothing changes in Fabric.", "Get the app tools"))) return;
+  asFab.busy = "apptools";
+  asFab.focus = "apptools";
+  asFab.log = "Getting Node.js and the Rayfin CLI…";
+  render();
+  const got = await attempt(() => rpc("fabricapps_get_app_tools"), "Couldn't get the app tools");
+  asFab.busy = "";
+  asFab.log = got ? `App tools ready: Node.js ${got.node_version} and Rayfin CLI ${got.cli_version}.` : "";
+  if (got) asFab.appTools = got;
+  render();
+  if (got) appStudioFabricLoadTools();
+}
+
+function appStudioFabricAppTools() {
+  const t = asFab.appTools;
+  if (!t) { appStudioFabricLoadAppTools(); return h("p", { class: "muted-text small" }, "Checking the app tools…"); }
+  if (t.ready) return h("p", { class: "small as-fab-apptools" }, `App tools: Node.js ${t.node_version} and Rayfin CLI ${t.cli_version}, kept by KratosForge.`);
+  return h("div", { class: "as-fab-apptools" },
+    h("p", { class: "small" }, "KratosForge can keep its own Node.js and Rayfin CLI, so you don't install anything yourself."),
+    btn("Get the app tools…", "arrowDownload", appStudioFabricGetAppTools, "tool primary", { disabled: !!asFab.busy, "data-fab-focus": "apptools" }));
+}
+
 function appStudioFabricTools() {
   const t = asFab.tools;
   const row = (label, value) => h("tr", {}, h("td", { class: "muted-text" }, label), h("td", {}, h("b", {}, value || "Not found")));
   const trusted = asFab.got.trusted;
   return h("section", { class: "card pad as-fab-card" }, h("h2", { tabindex: "-1", "data-fab-focus": "tools" }, "Tools on this PC"),
+    appStudioFabricAppTools(),
     !trusted ? h("p", { class: "muted-text small" }, "Trust this project to check Node.js, Git and its Rayfin CLI.")
       : !t ? h("p", { class: "muted-text small" }, asFab.busy === "tools" ? "Checking…" : btn("Check tools", "sync", appStudioFabricLoadTools, "tool outline"))
         : h("table", { class: "list compact" }, h("tbody", {},

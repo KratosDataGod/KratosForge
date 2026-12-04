@@ -98,7 +98,7 @@ learn_fixes learn_fix_compare learn_fix_checked learn_patterns learn_team_notes
 academy_catalog academy_exercise academy_run academy_validate academy_hint academy_readiness academy_sandbox_status
 pbi_embed_content
 appstudio_home appstudio_open appstudio_history appstudio_versions appstudio_preview appstudio_connections appstudio_publish_check
-fabricapps_open fabricapps_tools fabricapps_workspaces
+fabricapps_open fabricapps_tools fabricapps_workspaces fabricapps_app_tools
 academy_exam_home academy_exam_heartbeat academy_exam_review
 """.split())
 

@@ -17,15 +17,15 @@ from pathlib import Path
 from typing import Any
 
 from .fabricapps import manifest as mf
-from .fabricapps import preflight, rayfin_cli
+from .fabricapps import preflight, rayfin_cli, tools
 
 # rayfin_project needs PyYAML, an optional package that the engine doesn't load at start
 # (test_startup_imports, test_optional_packages): it is imported where a project is read.
 
 METHODS = {"fabricapps_open", "fabricapps_trust", "fabricapps_tools", "fabricapps_install", "fabricapps_login",
-           "fabricapps_workspaces", "fabricapps_dry_run"}
+           "fabricapps_workspaces", "fabricapps_dry_run", "fabricapps_app_tools", "fabricapps_get_app_tools"}
 # Reads only: not audited (audit.READ_ONLY)
-READ_ONLY = {"fabricapps_open", "fabricapps_tools", "fabricapps_workspaces"}
+READ_ONLY = {"fabricapps_open", "fabricapps_tools", "fabricapps_workspaces", "fabricapps_app_tools"}
 
 
 def _folder(folder: Any) -> Path:
@@ -42,8 +42,27 @@ class FabricAppsMixin:
     def _fabricapps_trust_store(self) -> rayfin_cli.TrustStore:
         return rayfin_cli.TrustStore(Path(self.root) / "appstudio" / "trusted-projects.json")  # type: ignore[attr-defined]
 
+    def _fabricapps_tools_root(self) -> Path:
+        return Path(self.root) / "app-tools"  # type: ignore[attr-defined]
+
     def _fabricapps_cli(self, folder: Any) -> rayfin_cli.RayfinCli:
-        return rayfin_cli.RayfinCli(_folder(folder), self._fabricapps_trust_store())
+        node = tools.node_exe(self._fabricapps_tools_root())
+        return rayfin_cli.RayfinCli(_folder(folder), self._fabricapps_trust_store(), node=str(node) if node else None)
+
+    def fabricapps_app_tools(self) -> dict[str, Any]:
+        """Whether KratosForge's own Node.js and Rayfin CLI are here (WR-777). Reads only."""
+        return {**tools.status(self._fabricapps_tools_root()), "node_version": tools.NODE_VERSION, "cli_version": tools.CLI_VERSION}
+
+    def fabricapps_get_app_tools(self) -> dict[str, Any]:
+        """Get Node.js (pinned, checksum checked before unpacking) and the Rayfin CLI (pinned lockfile, scripts off)
+        into this PC's app tools folder. Only a click in the app calls this; nothing updates them later."""
+        from . import http_session
+
+        root = self._fabricapps_tools_root()
+        node = tools.download_node(root, http_session.session())
+        if not tools.status(root)["rayfin"]:
+            tools.install_cli(root, str(node))
+        return self.fabricapps_app_tools()
 
     def fabricapps_open(self, folder: str, workspace_kind: str = "unknown") -> dict[str, Any]:
         """The app's settings, what couldn't be read, and preflight for ``workspace_kind``. Reads only."""

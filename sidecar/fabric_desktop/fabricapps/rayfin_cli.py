@@ -212,8 +212,9 @@ class RayfinCli:
     """The project's own Rayfin CLI, run with node. Make one per project folder."""
 
     def __init__(self, folder: str | Path, trust: TrustStore, run: Runner | None = None,
-                 environ: dict[str, str] | None = None):
+                 environ: dict[str, str] | None = None, node: str | None = None):
         self.root = Path(folder)
+        self._bundled = node  # KratosForge's own Node.js (tools.py), used before one on PATH
         if not self.root.is_absolute() or not self.root.is_dir():
             raise CliError("Pick the folder that holds the app.")
         self._trust = trust
@@ -222,7 +223,7 @@ class RayfinCli:
         self._run = run or (lambda argv, cwd, env, seconds: run_process(argv, cwd, env, seconds, str(self.root.resolve())))
 
     def _node(self) -> str:
-        node = trusted_cli("node", self._environ)
+        node = self._bundled or trusted_cli("node", self._environ)
         if node is None:
             raise CliError("Node.js isn't installed (or isn't on PATH). Install Node.js 20 or later, then try again.")
         return node
@@ -256,7 +257,7 @@ class RayfinCli:
     def versions(self) -> dict[str, str | None]:
         """Node, Git and (for a trusted project) the Rayfin CLI's versions; None where it isn't installed."""
         out: dict[str, str | None] = {"node": None, "git": None, "rayfin": None}
-        node = trusted_cli("node", self._environ)
+        node = self._bundled or trusted_cli("node", self._environ)
         git = trusted_cli("git", self._environ)
         for name, argv in (("node", [node, "--version"] if node else None), ("git", [git, "--version"] if git else None)):
             if argv:

@@ -1687,7 +1687,9 @@ function renderFabric() {
     h("p", { class: "muted-text" }, "Opening Fabric. Sign in once and the app keeps it between launches."));
   const action = (name) => attempt(() => invoke("fabric_view_action", { action: name, page: fabricPage.page }), "Fabric view");
   const full = fabricFullScreen();
-  setView(h("div", { class: "page monitor fabric-page" }, workspacesTabs("fabric"), withHowItWorks(
+  // The portal fills the page, so its Workspaces heading is for screen readers only: Narrator's H and the
+  // page change's focus find the same level 1 heading as on the page's other tabs (EA-030).
+  setView(h("div", { class: "page monitor fabric-page" }, h("h1", { class: "sr-only" }, "Workspaces"), workspacesTabs("fabric"), withHowItWorks(
     h("section", { class: "card monitor-fabric" },
       h("div", { class: "monitor-band" },
         h("h2", {}, "Fabric"),

@@ -2,7 +2,8 @@
   "schema": "kratosforge/academy-exercise@1",
   "id": "E90",
   "version": 1,
-  "status": "draft",
+  "status": "live",
+  "reviewed": "2026-12-04",
   "title": "Refresh history: failures in a row, a schedule turned off and slow refreshes",
   "objectives": [
     "3.1.3"

@@ -53,7 +53,7 @@ SAFETY = "restore-safety"  # where restore keeps the files it replaced
 KEEP_SAFETY = 5
 _STAMP = re.compile(r"\d{8}-\d{6}")
 # Top level only. fabric-view: the Fabric view's browser profile, whose cookies are its sign-in.
-SKIP_DIRS = {"engine", "onelake-cache", "EBWebView", "fabric-view", "logs", "schedule_locks", "_leases", SAFETY}
+SKIP_DIRS = {"engine", "onelake-cache", "EBWebView", "fabric-view", "ai-signin-webview", "logs", "schedule_locks", "_leases", SAFETY}
 # link-port and editor-port: this run's link listener token and VS Code pairing hello.
 SKIP_FILES = {"msal_cache.bin", "fabric-view-signin.bin", "link-port", "editor-port"}
 SKIP_SUFFIXES = {".log", ".tmp", ".lock", ".pyc"}

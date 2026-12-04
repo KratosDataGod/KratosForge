@@ -42,7 +42,9 @@ from fabric_desktop.service import Service
 # One call's time limit: 5 s on a 4-core developer PC, three times that on Windows CI, whose runners
 # are often two or three times slower. The tools' own timeouts are 30-60 s. The slowest call here takes
 # about 4 s, so a call that grows with the data (quadratic work, a file read per row) fails here first.
-BUDGET = 5.0 * (3 if sys.platform == "win32" and os.environ.get("CI") else 1)
+# A shared CI runner is slower than a developer's machine: Windows there 3x, Linux 1.5x (validating
+# 20,000 cells takes about 3.5 s alone and nearly 5 s on a busy runner).
+BUDGET = 5.0 * ((3 if sys.platform == "win32" else 1.5) if os.environ.get("CI") else 1)
 
 NOTEBOOKS = 5_000
 CELLS = 20_000

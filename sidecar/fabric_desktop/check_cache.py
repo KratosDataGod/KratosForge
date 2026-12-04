@@ -84,4 +84,4 @@ def once(fn: F | None = None, *, follows: tuple[str, ...] = ()) -> Any:
         except (pickle.PicklingError, TypeError, AttributeError, RecursionError):  # not kept: worked out again next time
             pass  # silent-ok: the next call works it out again, as without a scope
         return result
-    return wrapper  # type: ignore[return-value]
+    return wrapper

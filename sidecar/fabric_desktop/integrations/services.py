@@ -98,7 +98,8 @@ def _from_file(svc: Any, name: str, kind: str, make: Any) -> Any:
     with _KEPT_LOCK:
         kept.pop(str(path), None)
         kept[str(path)] = (key, value)
-        while _KEPT[kind] is not None and len(kept) > _KEPT[kind]:
+        most = _KEPT[kind]
+        while most is not None and len(kept) > most:
             kept.pop(next(iter(kept)))  # the oldest read
     return value
 

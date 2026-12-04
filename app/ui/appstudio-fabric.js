@@ -73,7 +73,7 @@ async function appStudioFabricMake() {
   render();
   const got = await attempt(() => rpc("fabricapps_create_app", { name, template: asFab.template }), "Couldn't make the app");
   asFab.busy = "";
-  asFab.log = got ? (got.installed ? `${got.name} is ready.` : `${got.name} was made, but its packages didn't install: ${got.problem}`) : "";
+  asFab.log = got ? (got.installed ? `${got.name} is ready.` : `${got.name} was made, but its packages didn't install. ${got.problem}`) : "";
   asFab.apps = null;
   if (got) {
     asFab.name = "";
@@ -239,7 +239,7 @@ async function appStudioFabricLoadAppTools() {
 async function appStudioFabricGetAppTools() {
   const t = asFab.appTools || {};
   if (asFab.busy || !(await confirmDialog("Get the app tools?",
-    `KratosForge downloads Node.js ${t.node_version || ""} from nodejs.org (about 35 MB) and the Rayfin CLI ${t.cli_version || ""} from npm (about 40 MB), `
+    `KratosForge downloads Node.js${t.node_version ? " " + t.node_version : ""} from nodejs.org (about 35 MB) and the Rayfin CLI${t.cli_version ? " " + t.cli_version : ""} from npm (about 40 MB), `
     + "checks each against the versions pinned in this build, and keeps them for this Windows user. Package scripts don't run. Nothing changes in Fabric.", "Get the app tools"))) return;
   asFab.busy = "apptools";
   asFab.focus = "apptools";

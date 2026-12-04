@@ -47,8 +47,10 @@ class FabricAppsMixin:
         return Path(self.root) / "app-tools"  # type: ignore[attr-defined]
 
     def _fabricapps_cli(self, folder: Any) -> rayfin_cli.RayfinCli:
-        node = tools.node_exe(self._fabricapps_tools_root())
-        return rayfin_cli.RayfinCli(_folder(folder), self._fabricapps_trust_store(), node=str(node) if node else None)
+        troot = self._fabricapps_tools_root()
+        node = tools.node_exe(troot)
+        return rayfin_cli.RayfinCli(_folder(folder), self._fabricapps_trust_store(), node=str(node) if node else None,
+                                    no_git=troot / "no-git" / "git.exe")
 
     def fabricapps_app_tools(self) -> dict[str, Any]:
         """Whether KratosForge's own Node.js and Rayfin CLI are here (WR-777). Reads only."""

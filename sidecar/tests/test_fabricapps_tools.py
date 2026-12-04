@@ -163,7 +163,7 @@ def test_a_failed_cli_install_says_so(tmp_path):
     (tmp_path / "n" / "node_modules" / "npm" / "bin").mkdir(parents=True)
     (tmp_path / "n" / "node_modules" / "npm" / "bin" / "npm-cli.js").write_text("")
     (tmp_path / "n" / "node.exe").write_text("")
-    with pytest.raises(tools.ToolsError, match="failed"):
+    with pytest.raises(tools.ToolsError, match="Couldn't install"):
         tools.install_cli(tmp_path / "t", str(tmp_path / "n" / "node.exe"), run=lambda *a: (1, b"", b"E404"))
     with pytest.raises(tools.ToolsError, match="isn't there"):
         tools.install_cli(tmp_path / "t", str(tmp_path / "n" / "node.exe"), run=lambda *a: (0, b"", b""))

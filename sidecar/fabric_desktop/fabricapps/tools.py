@@ -104,16 +104,16 @@ def download_node(root: Path, session: Any, cpu: str | None = None, progress: Ca
         try:
             resp = session.get(url, stream=True, timeout=DOWNLOAD_TIMEOUT, allow_redirects=False)
         except Exception as exc:  # noqa: BLE001 - names the host, nothing secret
-            raise ToolsError(f"Couldn't reach nodejs.org: {type(exc).__name__}. Check the connection or proxy, then try again.") from None
+            raise ToolsError(f"Couldn't reach nodejs.org ({type(exc).__name__}). Check the connection or proxy, then try again.") from None
         try:
             if resp.status_code != 200:
-                raise ToolsError(f"nodejs.org answered {resp.status_code} for Node.js {NODE_VERSION}.")
+                raise ToolsError(f"nodejs.org answered {resp.status_code} for Node.js {NODE_VERSION}. Try again later.")
             size = 0
             with part.open("wb") as fh:
                 for chunk in resp.iter_content(CHUNK):
                     size += len(chunk)
                     if size > MAX_ZIP:
-                        raise ToolsError("The Node.js download was larger than expected, so it was stopped.")
+                        raise ToolsError("The Node.js download was larger than expected, so it was stopped. Try again.")
                     digest.update(chunk)
                     fh.write(chunk)
                     if progress:
@@ -121,13 +121,13 @@ def download_node(root: Path, session: Any, cpu: str | None = None, progress: Ca
         finally:
             resp.close()
         if digest.hexdigest() != NODE_SHA256[cpu]:
-            raise ToolsError("The Node.js download didn't match its published checksum, so it wasn't used.")
+            raise ToolsError("The Node.js download didn't match its published checksum, so it wasn't used. Try again.")
         unpack(part, root, f"node-{NODE_VERSION}-win-{cpu}")
     finally:
         part.unlink(missing_ok=True)
     exe = node_exe(root, cpu)
     if exe is None:
-        raise ToolsError("The Node.js download didn't hold node.exe.")
+        raise ToolsError("The Node.js download didn't hold node.exe. Try again.")
     return exe
 
 
@@ -152,17 +152,17 @@ def unpack(archive: Path, root: Path, top: str) -> Path:
         with zipfile.ZipFile(archive) as zf:
             infos = zf.infolist()
             if len(infos) > MAX_ENTRIES or sum(i.file_size for i in infos) > MAX_UNPACKED:
-                raise ToolsError("The Node.js download unpacks larger than expected, so it wasn't used.")
+                raise ToolsError("The Node.js download unpacks larger than expected, so it wasn't used. Try again.")
             for info in infos:
                 why = _entry_problem(info, top)
                 if why:
-                    raise ToolsError(f"The Node.js download has an entry App Studio won't unpack: {why}.")
+                    raise ToolsError(f"The Node.js download has an entry App Studio won't unpack ({why}). Try again.")
             staging.mkdir(parents=True)
             base = staging.resolve()
             for info in infos:
                 dest = (staging / info.filename).resolve()
                 if not dest.is_relative_to(base):
-                    raise ToolsError("The Node.js download has an entry outside its folder.")
+                    raise ToolsError("The Node.js download has an entry outside its folder. Try again.")
                 if info.is_dir():
                     dest.mkdir(parents=True, exist_ok=True)
                     continue
@@ -175,7 +175,7 @@ def unpack(archive: Path, root: Path, top: str) -> Path:
         os.replace(staging / top, target)
         return target
     except zipfile.BadZipFile:
-        raise ToolsError("The Node.js download isn't a zip file.") from None
+        raise ToolsError("The Node.js download isn't a zip file. Try again.") from None
     finally:
         shutil.rmtree(staging, ignore_errors=True)
 
@@ -201,7 +201,7 @@ def install_cli(root: Path, node: str, run: rayfin_cli.Runner | None = None, env
     code, out, err = runner(argv, folder, rayfin_cli.environment(environ), rayfin_cli.INSTALL_SECONDS)
     tail = rayfin_cli._tail(out, err)
     if code != 0:
-        raise ToolsError("Installing the Rayfin CLI failed: " + tail[-1500:])
+        raise ToolsError("Couldn't install the Rayfin CLI. Try again. npm said: " + tail[-1500:])
     if not (folder / rayfin_cli.CLI_PACKAGE / "package.json").is_file():
         raise ToolsError("npm finished but the Rayfin CLI isn't there.")
     return {"ok": True}

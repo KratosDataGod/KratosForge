@@ -72,11 +72,11 @@ def made(data: Path) -> dict[str, dict[str, str]]:
 def folder(data: Path, slug: Any) -> Path:
     """The app's folder, for a slug KratosForge made. Refused for anything else, or a link."""
     if not isinstance(slug, str) or not SLUG.fullmatch(slug) or slug not in made(data):
-        raise BuilderError("That app isn't one KratosForge made.")
+        raise BuilderError("That app isn't one KratosForge made. Use Open a Fabric App made elsewhere instead.")
     root = apps_root(data).resolve()
     path = apps_root(data) / slug
     if path.is_symlink() or not path.is_dir() or path.resolve().parent != root:
-        raise BuilderError("That app's folder isn't where KratosForge keeps it.")
+        raise BuilderError("That app's folder isn't where KratosForge keeps it. Use Open a Fabric App made elsewhere instead.")
     return path
 
 
@@ -100,7 +100,7 @@ def _read_json(path: Path) -> Any:
     try:
         return json.loads(path.read_bytes()[:5_000_000].decode("utf-8-sig"))
     except (OSError, ValueError, RecursionError, UnicodeDecodeError):
-        raise BuilderError(f"KratosForge couldn't read the new app's {path.name}.") from None
+        raise BuilderError(f"KratosForge couldn't read the new app's {path.name}. Try making the app again.") from None
 
 
 def pin_lockfile(project: Path, template: str) -> None:
@@ -109,7 +109,7 @@ def pin_lockfile(project: Path, template: str) -> None:
     pinned_pkg = _read_json(PINNED / template / "package.json")
     package = _read_json(project / "package.json")
     if not isinstance(package, dict) or _deps(package) != _deps(pinned_pkg):
-        raise BuilderError("The Rayfin CLI made a package.json that isn't the one KratosForge pinned, so nothing was installed.")
+        raise BuilderError("The Rayfin CLI made a package.json that isn't the one KratosForge pinned, so nothing was installed. Try another starting point, or update KratosForge.")
     lock = _read_json(PINNED / template / "package-lock.json")
     name = package.get("name")
     if isinstance(name, str):
@@ -147,9 +147,9 @@ def create(data: Path, tools_root: Path, name: Any, template: Any, run: rayfin_c
         try:
             code, out, err = runner(argv, root, rayfin_cli.environment(environ), INIT_SECONDS)
             if code != 0:
-                raise BuilderError("The Rayfin CLI couldn't make the app: " + rayfin_cli._error_text(out, err)[:600])
+                raise BuilderError("The Rayfin CLI couldn't make the app. Try again. It said: " + rayfin_cli._error_text(out, err)[:600])
             if target.is_symlink() or not target.is_dir() or target.resolve().parent != root.resolve():
-                raise BuilderError("The Rayfin CLI didn't make the app where KratosForge keeps it.")
+                raise BuilderError("The Rayfin CLI didn't make the app where KratosForge keeps it. Try again.")
             pin_lockfile(target, template)
             apps = made(data)
             apps[slug] = {"name": name, "template": template}

@@ -8,6 +8,7 @@ import os
 import sys
 import threading
 import time
+from pathlib import Path
 
 import pytest
 
@@ -451,9 +452,23 @@ def test_without_git_npm_is_pointed_at_one_that_isnt_there(tmp_path, node_path):
     cli, fake, root = driver(tmp_path, node_path, {"node": (0, "", "")})
     locked(root)
     (root / "git").write_text("planted", encoding="utf-8")
+    (root / ".no-git").mkdir()
+    (root / ".no-git" / "git.exe").write_text("planted", encoding="utf-8")
     cli.install()
     flag = [a for a in fake.calls[-1]["argv"] if a.startswith("--git=")]
     assert len(flag) == 1 and os.path.isabs(flag[0][6:]) and not os.path.exists(flag[0][6:])
+    assert not Path(flag[0][6:]).resolve().is_relative_to(root.resolve()), "never a path under the project"
+
+
+def test_the_engine_points_npm_at_a_git_in_kratosforges_own_folder(tmp_path):
+    from fabric_desktop.fabricapps_service import FabricAppsMixin
+
+    class Svc(FabricAppsMixin):
+        root = tmp_path / "data"
+    project = tmp_path / "proj"
+    project.mkdir()
+    cli = Svc()._fabricapps_cli(str(project))
+    assert cli._no_git == tmp_path / "data" / "app-tools" / "no-git" / "git.exe" and not cli._no_git.exists()
 
 
 def test_node_modules_package_json_is_not_judged(tmp_path, node_path):

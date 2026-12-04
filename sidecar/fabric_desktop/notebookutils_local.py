@@ -27,6 +27,7 @@ import builtins
 import contextlib
 import datetime as dt
 import json
+import math
 import os
 import posixpath
 import re
@@ -417,7 +418,7 @@ def keyvault_error(resp: Any, vault: str, what: str, secret: str = "") -> reques
     code = ""
     try:
         body = resp.json()
-    except ValueError:
+    except (ValueError, RecursionError):
         body = None
     if isinstance(body, dict) and isinstance(body.get("error"), dict):
         code = error_code(body["error"].get("code"))
@@ -466,7 +467,15 @@ def _make_credentials(host: Host) -> types.SimpleNamespace:
                                   f"You need the Key Vault Secrets User role on it.")
         if resp.status_code >= 400:
             raise keyvault_error(resp, vault, f"read {secret!r}", secret)
-        return resp.json()["value"]
+        try:
+            body = resp.json()
+        except (ValueError, RecursionError):
+            body = None
+        value = body.get("value") if isinstance(body, dict) else None
+        if not isinstance(value, str):
+            raise ValueError(f"Key Vault {vault} sent no value for {secret!r}, because its reply isn't a secret as "
+                             "Key Vault writes one. Try again, or check the secret in the Azure portal.")
+        return value
 
     def isValidToken(token: str) -> bool:  # noqa: N802
         """Whether ``token`` is a token that hasn't expired. Only its expiry is read; the signature
@@ -474,8 +483,12 @@ def _make_credentials(host: Host) -> types.SimpleNamespace:
         try:
             payload = str(token).split(".")[1]
             claims = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
-            return float(claims["exp"]) > time.time()
-        except (IndexError, KeyError, TypeError, ValueError):
+            exp = claims["exp"]
+            # A token's exp is a number of seconds (RFC 7519): text, true, NaN or an infinite one isn't an expiry.
+            if isinstance(exp, bool) or not isinstance(exp, (int, float)):
+                return False
+            return math.isfinite(float(exp)) and float(exp) > time.time()
+        except (IndexError, KeyError, TypeError, ValueError, OverflowError, RecursionError):
             return False
 
     return types.SimpleNamespace(getToken=getToken, getSecret=getSecret, isValidToken=isValidToken,

@@ -110,6 +110,14 @@ def _choice(where: str, value: Any, allowed: tuple[str, ...], problems: list[str
         problems.append(f"{where} must be one of: {', '.join(allowed)}.")
 
 
+def _utf8(text: str) -> bool:
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError:  # a lone surrogate, which JSON's \ud800 escape can carry
+        return False
+    return True
+
+
 def _secrets(value: Any, path: str, problems: list[str]) -> None:
     """Refuse anything credential-shaped anywhere in the manifest, by field name or by its text."""
     if isinstance(value, dict):
@@ -120,6 +128,8 @@ def _secrets(value: Any, path: str, problems: list[str]) -> None:
     elif isinstance(value, list):
         for i, v in enumerate(value):
             _secrets(v, f"{path}{i}.", problems)
+    elif isinstance(value, str) and not _utf8(value):
+        problems.append(f"{path.rstrip('.')} holds text that can't be saved as UTF-8.")
     elif isinstance(value, str) and redact.secrets(value) != value:
         problems.append(f"{path.rstrip('.')} holds text that looks like a secret. Secrets never go in the manifest.")
 
@@ -130,7 +140,7 @@ def validate(manifest: Any) -> list[str]:
     m = _fields("", manifest, "", problems)
     if not m:
         return problems
-    if m.get("manifest") != MANIFEST_VERSION:
+    if type(m.get("manifest")) is not int or m.get("manifest") != MANIFEST_VERSION:  # true == 1 in Python
         problems.append(f"This manifest is version {m.get('manifest')!r}; App Studio reads version {MANIFEST_VERSION}.")
     ident = _fields("identity", m.get("identity"), "identity", problems)
     if ident:
@@ -215,7 +225,7 @@ def dumps(manifest: dict[str, Any]) -> str:
 
 def loads(text: str) -> dict[str, Any]:
     """A manifest from the text of kratosforge-app.json; refuses one that is too large or has any problem."""
-    if len(text.encode("utf-8")) > MAX_BYTES:
+    if len(text.encode("utf-8", "surrogatepass")) > MAX_BYTES:
         raise ManifestError([f"The manifest is larger than {MAX_BYTES // 1000} KB, so it wasn't read."])
     try:
         manifest = json.loads(text)

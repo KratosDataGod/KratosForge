@@ -72,9 +72,9 @@ Spark SQL and the DataFrame API on this PC run with ANSI mode off (`spark.sql.an
 
 | Case | Spark SQL here (ANSI off, as Fabric) | Databricks SQL here (ANSI on) |
 | --- | --- | --- |
-| A `CAST` of text that isn't a number or a date, such as `CAST('abc' AS INT)` or `CAST('2024-02-30' AS DATE)` | NULL | Stops (`[CAST_INVALID_INPUT]` for a number) |
+| A `CAST` of text that isn't a number, a boolean, a date or a timestamp, such as `CAST('abc' AS INT)`, `CAST('2' AS BOOLEAN)` or `CAST('2024-02-30' AS DATE)` | NULL | Stops with `[CAST_INVALID_INPUT]` (WR-175) |
 | A typed literal that isn't a date or a timestamp, such as `DATE '2026-13-01'` or `TIMESTAMP '2026-13-01 00:00:00'` | Stops, as Spark does even with ANSI off (Spark's error is `[INVALID_TYPED_LITERAL]`, this PC's is DuckDB's conversion error) | Stops |
-| A `CAST` of a number past the type's range | A whole number keeps its low bits, as Java's cast does: `CAST(2147483648 AS INT)` is -2147483648. A double past the range becomes the range's nearest end: `CAST(1e10 AS INT)` is 2147483647, and NaN is 0. Text past the range is NULL | Stops |
+| A `CAST` of a number past the type's range | A whole number keeps its low bits, as Java's cast does: `CAST(2147483648 AS INT)` is -2147483648. A double past the range becomes the range's nearest end: `CAST(1e10 AS INT)` is 2147483647, and NaN is 0. Text past the range is NULL | Stops with `[CAST_OVERFLOW]` for a whole number or a double (a `float` or `decimal` keeps DuckDB's error text), and with `[CAST_INVALID_INPUT]` for text (WR-175) |
 | A division by zero (`/`, `div`, `%`) | NULL | Stops with `[DIVIDE_BY_ZERO]` |
 | `try_cast`, `try_divide` | NULL | NULL |
 | `try_divide` of decimals | A decimal, typed as `/` is: `decimal(23,13)` for two `decimal(10,2)` | The same |

@@ -202,9 +202,17 @@ def test_mask_tail_reads_the_remembered_values_without_any_given():
 
 def test_mask_tail_stays_quick_on_a_long_traceback():
     text = "".join(f'  File "cell", line {i}, in step_{i}\n    value = compute({i})\n' for i in range(20_000))
-    started = time.monotonic()
+    started = time.thread_time()
     assert secret_redaction.mask_tail(text, [PLAIN, ACCENTED]) == text
-    assert time.monotonic() - started < 2
+    assert time.thread_time() - started < 2
+
+
+def test_mask_tail_stays_quick_with_a_secret_of_one_repeated_character():
+    value = "a" * 16_000
+    text = "".join("line " + value[:8_000] + "\n" for _ in range(200))
+    started = time.thread_time()
+    assert secret_redaction.mask_tail(text, [value]) == "line [REDACTED]\n" * 200
+    assert time.thread_time() - started < 2
 
 
 CUT = "v = 'x' * 190 + s0\nw = 'x' * 190 + d0\ndone = 1"

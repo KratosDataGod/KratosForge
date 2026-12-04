@@ -286,18 +286,25 @@ def _forms_of(values: Any) -> list[str]:
 
 def _given_tail(text: str, forms: list[str]) -> int:
     """``partial_tail`` for ``forms`` given rather than remembered: the length of the longest end of
-    ``text`` (MIN_CHARS or more) that is the start, but not the whole, of one of them."""
+    ``text`` (MIN_CHARS or more) that is the start, but not the whole, of one of them. Each form is
+    searched from its longest possible start down, and only until one matches."""
     if len(text) < MIN_CHARS:
         return 0
     last = text[-MIN_CHARS:]
     best = 0
     for form in forms:
-        at = form.find(last, 0, len(form) - 1)
-        while at >= 0:
+        end = min(len(form) - 1, len(text))  # form[:k] with k at most this
+        while end > best:
+            at = form.rfind(last, 0, end)
+            if at < 0:
+                break
             k = at + MIN_CHARS  # this end would be form[:k]
-            if k > best and k < len(form) and text.endswith(form[:k]):
+            if k <= best:
+                break
+            if text.endswith(form[:k]):
                 best = k
-            at = form.find(last, at + 1, len(form) - 1)
+                break
+            end = k - 1
     return best
 
 

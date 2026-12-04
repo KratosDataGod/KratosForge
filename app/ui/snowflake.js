@@ -150,7 +150,7 @@ function sfTree(body) {
   const items = [];
   for (const db of dbs.items) {
     const open = !!sfState.open[db.name];
-    items.push(row(0, `${open ? "▾" : "▸"} ${db.name}`, { expanded: String(open), on: sfState.notice?.key === db.name,
+    items.push(row(0, [ucArrow(open), db.name], { expanded: String(open), on: sfState.notice?.key === db.name,
       onclick: () => {
         sfState.open[db.name] = !open;
         sfState.notice = null;
@@ -164,7 +164,7 @@ function sfTree(body) {
     for (const sc of schemas.items) {
       const key = `${db.name}/${sc.name}`;
       const scOpen = !!sfState.open[key];
-      items.push(row(1, `${scOpen ? "▾" : "▸"} ${sc.name}`, { expanded: String(scOpen), onclick: () => {
+      items.push(row(1, [ucArrow(scOpen), sc.name], { expanded: String(scOpen), onclick: () => {
         sfState.open[key] = !scOpen;
         if (!scOpen && !sfState.lists[`${key}/tables`]) {
           sfLoad(body, `${key}/tables`, { kind: "tables", database: db.name, schema: sc.name });
@@ -177,7 +177,7 @@ function sfTree(body) {
         const groupKey = `${key}/${kind}`;
         const shut = sfState.open[groupKey] === false;
         const count = list && !list.loading && !list.error ? (list.next ? `${list.items.length}+` : String(list.items.length)) : null;
-        items.push(row(2, `${shut ? "▸" : "▾"} ${label}`, { expanded: String(!shut), onclick: () => { sfState.open[groupKey] = shut; sfObjectsDraw(body); } }, count));
+        items.push(row(2, [ucArrow(!shut), label], { expanded: String(!shut), onclick: () => { sfState.open[groupKey] = shut; sfObjectsDraw(body); } }, count));
         if (shut) continue;
         if (!list || list.loading && !list.items.length) { items.push(row(3, "Reading…", { muted: true })); continue; }
         if (list.error) { items.push(h("li", { class: "sf-node i3 small sf-error" }, list.error)); continue; }

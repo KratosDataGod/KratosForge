@@ -224,16 +224,39 @@ PAST_TYPE = (" cannot be represented as Decimal({precision}, {scale}). If necess
 _PAST_TYPE_CODE = "[NUMERIC_VALUE_OUT_OF_RANGE] "
 
 
-def _past_max(op: str, scale: int, ansi: bool) -> str:
-    """DuckDB SQL for Spark's ``fj_arg0 op fj_arg1`` (two decimals or whole numbers) when its exact result needs more
-    than 38 digits: worked out exactly by __kf_decimal_op, rounded half up to ``scale`` places as Spark 3.5 rounds,
-    as DECIMAL(38, scale). NULL when that doesn't fit, or with ``ansi`` Spark's error."""
+# The places each operand of a product past 38 digits is tried at natively, before __kf_decimal_op (_past_max)
+_NATIVE_PLACES = 9
+
+
+def _past_max(op: str, scale: int, ansi: bool, s1: int, s2: int) -> str:
+    """DuckDB SQL for Spark's ``fj_arg0 op fj_arg1`` (decimals of scale ``s1`` and ``s2``, or whole numbers) when its
+    exact result needs more than 38 digits: rounded half up to ``scale`` places as Spark 3.5 rounds, as
+    DECIMAL(38, scale). NULL when that doesn't fit, or with ``ansi`` Spark's error.
+
+    A row whose exact result DuckDB can hold is worked out natively: for ``+`` and ``-`` at the larger scale, for
+    ``*`` with each operand at no more than _NATIVE_PLACES places when it has no digits past them, while the
+    result is below half of what that type holds (checked in DOUBLE, so with room to spare). DuckDB's cast to
+    ``scale`` rounds half away from zero, as Spark's HALF_UP. Any other row is worked out by __kf_decimal_op."""
     message = exp.Literal.string(_PAST_TYPE_CODE).sql("duckdb")
     tail = exp.Literal.string(PAST_TYPE.format(precision=MAX, scale=scale)).sql("duckdb")
     over = f"ERROR({message} || substr(kf_decv, 2) || {tail})" if ansi else "NULL"
-    return (f"(LIST_TRANSFORM([__kf_decimal_op(CAST(fj_arg0 AS VARCHAR), CAST(fj_arg1 AS VARCHAR), '{op}', {scale})], "
-            f"kf_decv -> CASE WHEN kf_decv IS NULL THEN NULL WHEN starts_with(kf_decv, '!') THEN {over} "
-            f"ELSE CAST(kf_decv AS DECIMAL({MAX}, {scale})) END))[1]")
+    a, b = "kf_decn.a", "kf_decn.b"
+    if op == "*":
+        u, v = min(s1, _NATIVE_PLACES), min(s2, _NATIVE_PLACES)
+        left, right = f"TRY_CAST({a} AS DECIMAL({MAX}, {u}))", f"TRY_CAST({b} AS DECIMAL({MAX}, {v}))"
+        room = MAX - max(u + v, scale)
+        fits = (f"abs(CAST({a} AS DOUBLE)) * abs(CAST({b} AS DOUBLE)) < 5e{room - 1} AND "
+                f"{left} = {a} AND {right} = {b}")  # the cheapest test first
+        native = f"CAST({left} * {right} AS DECIMAL({MAX}, {scale}))"
+    else:
+        room = MAX - max(s1, s2, scale)
+        fits = f"abs(CAST({a} AS DOUBLE)) + abs(CAST({b} AS DOUBLE)) < 5e{room - 1}"
+        native = f"CAST(CAST({a} AS DECIMAL({MAX}, {s1})) {op} CAST({b} AS DECIMAL({MAX}, {s2})) AS DECIMAL({MAX}, {scale}))"
+    exact = (f"(LIST_TRANSFORM([__kf_decimal_op(CAST({a} AS VARCHAR), CAST({b} AS VARCHAR), '{op}', {scale})], "
+             f"kf_decv -> CASE WHEN kf_decv IS NULL THEN NULL WHEN starts_with(kf_decv, '!') THEN {over} "
+             f"ELSE CAST(kf_decv AS DECIMAL({MAX}, {scale})) END))[1]")
+    return (f"(LIST_TRANSFORM([{{'a': fj_arg0, 'b': fj_arg1}}], kf_decn -> CASE WHEN {a} IS NULL OR {b} IS NULL "
+            f"THEN NULL WHEN {fits} THEN {native} ELSE {exact} END))[1]")
 
 
 def _decimal_op(left: Any, right: Any, op: Any, scale: Any) -> Any:
@@ -634,7 +657,7 @@ def _rewrite(node: exp.Expr, typed: dict[int, tuple[int, int] | tuple[str, int]]
             return None
         op = "*" if isinstance(node, exp.Mul) else "+" if isinstance(node, exp.Add) else "-"
         precision, scale = _adjust(precision, scale)
-        return _with_args(_past_max(op, scale, ansi), [left, right]), node, (precision, scale)
+        return _with_args(_past_max(op, scale, ansi, s1, s2), [left, right]), node, (precision, scale)
     op = "*" if isinstance(node, exp.Mul) else "+" if isinstance(node, exp.Add) else "-"
     text = (f"CAST(CAST(fj_arg0 AS DECIMAL(38, {s1})) {op} CAST(fj_arg1 AS DECIMAL(38, {s2})) "
             f"AS DECIMAL({precision}, {scale}))")

@@ -1221,3 +1221,30 @@ for name in {names!r}:
 ''')
     assert res["status"] == "ok", res["stderr"]
     assert res["stdout"].splitlines() == [f"{n} refused" for n in names]
+
+
+def test_a_blocked_module_is_refused_under_any_package_name_or_file_name(tmp_path: Path) -> None:
+    """A module loaded straight from its file, under a name of the learner's choosing: a blocked name
+    anywhere in the dotted name, or a file whose own name is a blocked module's, is refused."""
+    import zlib
+    so = getattr(zlib, "__file__", None)
+    if not so:
+        pytest.skip("zlib is built into this Python")
+    res = _run(tmp_path, f'''
+import importlib.util
+def load(name, path):
+    try:
+        spec = importlib.util.spec_from_file_location(name, path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return "loaded"
+    except (ImportError, PermissionError):
+        return "refused"
+print("plain", load("pkgx.zlib", {so!r}))
+print("by name", load("pkgx._sqlite3", {so!r}))
+with open({so!r}, "rb") as src, open("_sqlite3.cpython-x.so", "wb") as dst:
+    dst.write(src.read())
+print("by file", load("pkgx.other", "_sqlite3.cpython-x.so"))
+''')
+    assert res["status"] == "ok", res["stderr"]
+    assert res["stdout"].splitlines() == ["plain loaded", "by name refused", "by file refused"]

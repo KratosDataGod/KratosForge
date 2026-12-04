@@ -594,15 +594,19 @@ def _smoke_test(args: argparse.Namespace) -> int:
                                  run_in_fabric=args.run_in_fabric)
 
     def platform(out: Path) -> platformtest.PlatformTest:
-        from .auth import EXECUTE_SCOPES
+        from .auth import EXECUTE_SCOPES, TENANT_READ_SCOPES
         from .central.client import FabricPlatform
+        from .fabric_api import FabricClient
         execute = lambda: credential._token(EXECUTE_SCOPES)  # noqa: E731 - UDF_Platform runs as the signed-in person
         return platformtest.PlatformTest(args.workspace, fabric, execute, out,
                                          client=lambda ws, fid: FabricPlatform(execute, ws, fid),
                                          user=lambda: credential.signed_in_user() or "",
                                          protected_ids=livetest.policy_workspace_ids(), upgrade=args.platform_upgrade,
                                          keep=args.platform_keep,
-                                         pause=None if args.yes else lambda text: input(f"{text}\n"))
+                                         pause=None if args.yes else lambda text: input(f"{text}\n"),
+                                         # Flow 19 reads Fabric's domains with Tenant.Read.All; skipped on a 401/403.
+                                         domains=lambda: FabricClient(
+                                             lambda: credential._token(TENANT_READ_SCOPES)).list_admin_domains())
 
     def warehouse(out: Path) -> object:
         from . import warehouse as wh

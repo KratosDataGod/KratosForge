@@ -212,7 +212,11 @@ def test_a_value_of_the_wrong_type_inside_a_section_is_a_load_error(proj, line):
     lines.insert(lines.index(section) + 1, line)
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     proj.reload()
-    assert any(e.startswith("silver.orders.toml wasn't loaded") for e in P.validate(proj, DAY))
+    errors = P.validate(proj, DAY)
+    if key == "watermark":  # read, and named by validate's own watermark check
+        assert 'silver.orders: load watermark takes one column name, like watermark = "modified_at"' in errors
+    else:
+        assert any(e.startswith("silver.orders.toml wasn't loaded") for e in errors)
 
 
 def test_source_files_that_arent_one_pattern_are_a_save_gate_error(proj):

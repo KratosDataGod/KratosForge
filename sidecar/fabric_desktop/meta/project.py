@@ -134,7 +134,8 @@ def parse_max_deletes(value: Any) -> tuple[str, float]:
 _SPEC_TABLES = ("source", "load", "contract", "hooks", "step", "scd")
 _SPEC_TABLE_LISTS: dict[str, tuple[str, ...]] = {  # [[section]], and the fields each one needs as a name
     "clean": (), "derive": ("column",), "check": (), "lookup": ("dim", "as"), "keys": ()}
-_SPEC_TEXT = {"source": ("link",), "load": ("watermark",), "hooks": ("after_clean", "before_write", "test"),
+# [load] watermark isn't here: validate names a watermark that isn't one column name (_watermark_problems).
+_SPEC_TEXT = {"source": ("link",), "hooks": ("after_clean", "before_write", "test"),
               "step": ("custom", "test"), "scd": ("surrogate_key",)}
 _SPEC_TEXT_LISTS = {"contract": ("keys",), "hooks": ("adds",), "catalog": ("tags", "terms")}
 _SPEC_ITEM_TEXT = {"clean": ("column",), "derive": (), "check": ("column", "python", "test"),

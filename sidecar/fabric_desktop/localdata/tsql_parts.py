@@ -14,6 +14,8 @@ types (CONVERT to text, DATEADD, comparisons) take it as T-SQL does.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from sqlglot import exp
 
 _NOT_YET = "This T-SQL can't be run on the local engine: "
@@ -25,17 +27,13 @@ def _invalid(kind: str) -> exp.Expression:
         f"Cannot construct data type {kind}, some of the arguments have values which are not valid.")])
 
 
-def _whole(node: exp.Expression) -> exp.Expression:
-    return exp.Cast(this=node.copy(), to=exp.DataType.build("BIGINT"))
-
-
-def _outside(value: exp.Expression, low: int | exp.Expression, high: int | exp.Expression) -> exp.Expression:
+def _outside(value: exp.Expression, low: int | exp.Expression, high: int | exp.Expression) -> exp.Condition:
     low_node = exp.Literal.number(low) if isinstance(low, int) else low
     high_node = exp.Literal.number(high) if isinstance(high, int) else high
     return exp.or_(exp.LT(this=value.copy(), expression=low_node), exp.GT(this=value.copy(), expression=high_node))
 
 
-def _date_parts(year: exp.Expression, month: exp.Expression, day: exp.Expression, first_year: int) -> exp.Expression:
+def _date_parts(year: exp.Expression, month: exp.Expression, day: exp.Expression, first_year: int) -> exp.Condition:
     """True when year, month and day aren't a date T-SQL has (year from first_year to 9999)."""
     last_day = exp.Anonymous(this="DAY", expressions=[exp.Anonymous(this="LAST_DAY", expressions=[
         exp.Anonymous(this="MAKE_DATE", expressions=[year.copy(), month.copy(), exp.Literal.number(1)])])])
@@ -45,14 +43,29 @@ def _date_parts(year: exp.Expression, month: exp.Expression, day: exp.Expression
                     default=_outside(day, 1, last_day))
 
 
-def _built(kind: exp.DataType, invalid: exp.Expression, value: exp.Expression,
-           nullable: list[exp.Expression]) -> exp.Expression:
-    """NULL when any part is NULL, T-SQL's error when a part isn't valid, else ``value`` cast to ``kind``."""
-    is_null = exp.or_(*(exp.Is(this=part.copy(), expression=exp.Null()) for part in nullable))
-    # One cast outside the CASE, so the passes that read a value's type (CONVERT to text) find it on top
-    return exp.Cast(this=exp.Case(ifs=[exp.If(this=is_null, true=exp.Null()),
-                                       exp.If(this=invalid, true=_invalid(_TYPE_NAMES[kind.this]))],
-                                  default=value), to=kind)
+_BOUND = "__kf_parts"  # the lambda's name for the parts, each read once
+
+
+def _built(kind: exp.DataType, args: list[exp.Expression],
+           build: Callable[[list[exp.Expression]], tuple[exp.Condition, exp.Expression]]) -> exp.Expression:
+    """NULL when any part is NULL, T-SQL's error when a part isn't valid, else the value, cast to ``kind``.
+
+    Each part is cast to int, as T-SQL takes it, and read once, bound in a struct as LIST_TRANSFORM([STRUCT_PACK(a := ...)],
+    __kf_parts -> ...)[1], and ``build(parts)`` gets __kf_parts.a and so on to copy freely: so nested calls grow the
+    SQL by their own size, not by a multiple of it."""
+    names = "abcdefgh"[:len(args)]
+    pack = exp.Anonymous(this="STRUCT_PACK", expressions=[
+        exp.PropertyEQ(this=exp.to_identifier(n), expression=exp.Cast(this=a.copy(), to=exp.DataType.build("INT")))
+        for n, a in zip(names, args, strict=True)])
+    parts: list[exp.Expression] = [exp.column(n, table=_BOUND) for n in names]
+    invalid, value = build(parts)
+    is_null = exp.or_(*(exp.Is(this=part.copy(), expression=exp.Null()) for part in parts))
+    body = exp.Case(ifs=[exp.If(this=is_null, true=exp.Null()),
+                         exp.If(this=invalid, true=_invalid(_TYPE_NAMES[kind.this]))], default=value)
+    bound = exp.Bracket(this=exp.func("LIST_TRANSFORM", exp.Array(expressions=[pack]), exp.Lambda(
+        this=body, expressions=[exp.to_identifier(_BOUND)])), expressions=[exp.Literal.number(1)], offset=1)
+    # One cast on top, so the passes that read a value's type (CONVERT to text) find it
+    return exp.Cast(this=bound, to=kind)
 
 
 _TYPE_NAMES = {exp.DataType.Type.DATETIME2: "datetime2", exp.DataType.Type.SMALLDATETIME: "smalldatetime"}
@@ -70,33 +83,35 @@ def _datetime2(args: list[exp.Expression]) -> exp.Expression:
         raise ValueError(_NOT_YET + "DATETIME2FROMPARTS with precision 7 needs fractions written in the query that "
                          "end in 0: times here keep microseconds. A Fabric Warehouse keeps datetime2 to 6 digits, so "
                          "precision 6 gives the same value there.")
-    parts = [_whole(a) for a in args[:7]]
-    year, month, day, hour, minute, seconds, fraction = parts
-    micros: exp.Expression = (exp.Div(this=fraction.copy(), expression=exp.Literal.number(10)) if places == 7 else
-                              exp.Mul(this=fraction.copy(), expression=exp.Literal.number(10 ** (6 - places))))
-    invalid = exp.or_(_date_parts(year, month, day, 1), _outside(hour, 0, 23), _outside(minute, 0, 59),
-                      _outside(seconds, 0, 59), _outside(fraction, 0, 10 ** places - 1))
-    stamp = exp.Add(this=exp.Anonymous(this="MAKE_TIMESTAMP", expressions=[
-        year.copy(), month.copy(), day.copy(), hour.copy(), minute.copy(), seconds.copy()]),
-        expression=exp.Anonymous(this="TO_MICROSECONDS", expressions=[
-            exp.Cast(this=micros, to=exp.DataType.build("BIGINT"))]))
-    kind = exp.DataType.build(f"DATETIME2({places})", dialect="tsql")
-    return _built(kind, invalid, stamp, parts)
+    def build(parts: list[exp.Expression]) -> tuple[exp.Condition, exp.Expression]:
+        year, month, day, hour, minute, seconds, fraction = parts
+        micros: exp.Expression = (exp.Div(this=fraction.copy(), expression=exp.Literal.number(10)) if places == 7 else
+                                  exp.Mul(this=fraction.copy(), expression=exp.Literal.number(10 ** (6 - places))))
+        invalid = exp.or_(_date_parts(year, month, day, 1), _outside(hour, 0, 23), _outside(minute, 0, 59),
+                          _outside(seconds, 0, 59), _outside(fraction, 0, 10 ** places - 1))
+        stamp = exp.Add(this=exp.Anonymous(this="MAKE_TIMESTAMP", expressions=[
+            year.copy(), month.copy(), day.copy(), hour.copy(), minute.copy(), seconds.copy()]),
+            expression=exp.Anonymous(this="TO_MICROSECONDS", expressions=[
+                exp.Cast(this=micros, to=exp.DataType.build("BIGINT"))]))
+        return invalid, stamp
+    return _built(exp.DataType.build(f"DATETIME2({places})", dialect="tsql"), args[:7], build)
 
 
 def _smalldatetime(args: list[exp.Expression]) -> exp.Expression:
-    parts = [_whole(a) for a in args]
-    year, month, day, hour, minute = parts
-    stamp = exp.Anonymous(this="MAKE_TIMESTAMP", expressions=[
-        year.copy(), month.copy(), day.copy(), hour.copy(), minute.copy(), exp.Literal.number(0)])
-    # smalldatetime ends at 2079-06-06 23:59: a later day that year and month is past it
-    past_end = exp.and_(exp.EQ(this=year.copy(), expression=exp.Literal.number(2079)), exp.or_(
-        exp.GT(this=month.copy(), expression=exp.Literal.number(6)),
-        exp.and_(exp.EQ(this=month.copy(), expression=exp.Literal.number(6)),
-                 exp.GT(this=day.copy(), expression=exp.Literal.number(6)))))
-    invalid = exp.or_(_date_parts(year, month, day, 1900), exp.GT(this=year.copy(), expression=exp.Literal.number(2079)),
-                      past_end, _outside(hour, 0, 23), _outside(minute, 0, 59))
-    return _built(exp.DataType.build("SMALLDATETIME", dialect="tsql"), invalid, stamp, parts)
+    def build(parts: list[exp.Expression]) -> tuple[exp.Condition, exp.Expression]:
+        year, month, day, hour, minute = parts
+        stamp = exp.Anonymous(this="MAKE_TIMESTAMP", expressions=[
+            year.copy(), month.copy(), day.copy(), hour.copy(), minute.copy(), exp.Literal.number(0)])
+        # smalldatetime ends at 2079-06-06 23:59: a later day that year and month is past it
+        past_end = exp.and_(exp.EQ(this=year.copy(), expression=exp.Literal.number(2079)), exp.or_(
+            exp.GT(this=month.copy(), expression=exp.Literal.number(6)),
+            exp.and_(exp.EQ(this=month.copy(), expression=exp.Literal.number(6)),
+                     exp.GT(this=day.copy(), expression=exp.Literal.number(6)))))
+        invalid = exp.or_(_date_parts(year, month, day, 1900),
+                          exp.GT(this=year.copy(), expression=exp.Literal.number(2079)),
+                          past_end, _outside(hour, 0, 23), _outside(minute, 0, 59))
+        return invalid, stamp
+    return _built(exp.DataType.build("SMALLDATETIME", dialect="tsql"), args, build)
 
 
 def rewrite(tree: exp.Expression) -> None:

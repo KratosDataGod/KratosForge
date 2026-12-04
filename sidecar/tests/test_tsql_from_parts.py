@@ -157,3 +157,18 @@ def test_a_schemas_own_function_of_that_name_is_not_built():
 def test_nested_calls_are_built_inner_first(engine):
     assert first(engine, "SELECT DATEPART(year, DATETIME2FROMPARTS(YEAR(SMALLDATETIMEFROMPARTS(2024, 1, 1, 0, 0)), "
                          "1, 1, 0, 0, 0, 0, 0))") == 2024
+
+
+def test_nested_calls_grow_the_sql_linearly():
+    # Each part is read once (bound in a struct), so a call nested in a part adds its own size, not a multiple of it
+    sizes, inner = [], "2024"
+    for _ in range(6):
+        inner = f"YEAR(DATETIME2FROMPARTS({inner}, 1, 1, 0, 0, 0, 0, 0))"
+        sizes.append(len(translate(f"SELECT SMALLDATETIMEFROMPARTS({inner}, 1, 1, 0, 0)", {})[0][0]))
+    steps = [b - a for a, b in zip(sizes, sizes[1:], strict=False)]
+    assert max(steps) - min(steps) <= 10, sizes
+
+
+def test_a_part_past_an_int_is_an_error_not_a_date(engine):
+    with pytest.raises(Exception, match="INT32|int"):
+        engine.execute("SELECT DATETIME2FROMPARTS(3000000000, 1, 1, 0, 0, 0, 0, 0)", dialect="tsql")

@@ -24,7 +24,7 @@ MAX_SOURCE_BYTES = 1_000_000
 STATIC_LIMIT = 100 * 1024 * 1024  # the static site's zip may be at most 100 MB
 SKIP_DIRS = {"node_modules", ".git", "dist", "build", ".rayfin", ".vite", "coverage"}
 # @text() or @text({...}) with no max: NVARCHAR(MAX) on SQL Server, which breaks the GraphQL API
-_TEXT = re.compile(r"@text\(\s*(\{[^)]*\})?\s*\)")
+_TEXT = re.compile(r"@text\(\s*(\{[^)]{0,500}\})?\s*\)")  # bounded: a file of unclosed @text({ stays fast
 _MAX = re.compile(r"\bmax\s*:")
 _ALL_SIGNED_IN = re.compile(r"@authenticated\(\s*['\"]\*['\"]\s*\)")
 _ANONYMOUS = re.compile(r"@(?:anonymous\(|role\(\s*['\"]anonymous['\"])")
@@ -147,7 +147,7 @@ def _project_rules(m: dict[str, Any], root: Path, static_folder: str | None) -> 
         out.append(_f("data.anonymous", "warning",
                       "Some data is open to people who aren't signed in. The tenant setting \"Anonymous data access for Fabric Apps\" must allow it, or deploy fails with ANONYMOUS_DATA_ACCESS_BLOCKED_BY_TENANT_ADMIN.",
                       "Ask a Fabric admin to allow it for the app's owner, or remove the anonymous role."))
-    if static_folder and m["hosting"]["enabled"]:
+    if static_folder and "\0" not in static_folder and m["hosting"]["enabled"]:
         site = (root / static_folder).resolve()
         if site.is_relative_to(root.resolve()) and site.is_dir() and _size(site) > STATIC_LIMIT:
             out.append(_f("hosting.too-large", "warning", "The built site is over 100 MB before compression, so its zip may pass the 100 MB limit.",

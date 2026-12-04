@@ -282,4 +282,15 @@ def read_project(folder: str | Path) -> dict[str, Any]:
     problems = mf.validate(manifest)
     if problems:  # every value above was checked, so this is a bug here, not in the project
         raise ProjectError("App Studio couldn't build a manifest from this project: " + " ".join(problems))
-    return {"manifest": manifest, "findings": findings, "files": files}
+    return {"manifest": manifest, "findings": findings, "files": files, "static_folder": _static_folder(host)}
+
+
+def _static_folder(host: dict[str, Any]) -> str | None:
+    """The built site's folder relative to the project (staticHosting path + folder), when it stays inside it."""
+    parts = [host.get("path") or ".", host.get("folder") or "."]
+    if not all(isinstance(p, str) and len(p) < 260 for p in parts):
+        return None
+    rel = Path(*parts)
+    if rel.is_absolute() or rel.drive or ".." in rel.parts:
+        return None
+    return rel.as_posix()

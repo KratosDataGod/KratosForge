@@ -86,6 +86,18 @@ It runs on Chris's PC through Remote Control, after a dry run with
 Also stop when a UDF call is refused with a new error, and record the refusal in
 `tests/fabric_refusals.py`, as runs 2 to 7 did. Also stop when cleanup leaves anything behind.
 
+**Keep off.** Live runs leave `--platform-keep` off, so nothing the run copies, such as Fabric's
+domain names in flow 19, stays in the test workspace. Flow 19 sends only each domain's id, name and
+parent: no descriptions and no admins.
+
+**Reports are private.** The run's results and report files name the tenant's workspace, items and
+domains, and the people who ran it (masked, such as `c***@contoso.com`). They stay on Chris's PC and in
+the project's files, and are never pasted into GitHub.
+
+**The card.** Chris's card for the run states: kf_tenant_test only, the capacity it uses, a
+Tenant.Read.All read of Fabric's domains for flow 19 (which may show a consent prompt, and is skipped
+for someone who isn't a Fabric administrator), and that every item it makes is deleted afterwards.
+
 **Capacity.** The run creates five items and calls UDF_Platform a few dozen times on the test
 workspace's capacity. It creates no other cloud resources.
 

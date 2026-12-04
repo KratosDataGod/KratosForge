@@ -34,7 +34,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Callable
 
-from . import jsonfile, livetest
+from . import jsonfile, livetest, redact
 from .central import core, udf
 from .central import setup as setup_mod
 
@@ -252,16 +252,20 @@ class PlatformTest:
     def _caller(self, client: Any) -> str:
         """UDF_Platform names the person whose token called it (udf.py reads ctx.executing_user), and the
         platform it just made has that person as its one admin: PB-052's caller-identity check."""
-        me = client.call("whoami") or {}
         expected = str(self.user() or "").strip().lower()
+        if not expected:
+            raise RuntimeError("The signed-in person isn't known, so UDF_Platform's caller can't be checked: sign in "
+                               "with an account that has a user name and run it again")
+        me = client.call("whoami") or {}
         who = str(me.get("user") or "")
         if not who:
             raise RuntimeError("UDF_Platform didn't say who called it: executing_user came back empty")
-        if expected and who != expected:
-            raise RuntimeError(f"UDF_Platform says {who} called it, but {expected} is signed in")
+        if who != expected:
+            raise RuntimeError(f"UDF_Platform says {_masked(who)} called it, but {_masked(expected)} is signed in")
         if not me.get("admin") or me.get("admins") != 1:
-            raise RuntimeError(f"Setup should leave the caller as the platform's one admin; whoami gave {me}")
-        return f", called as {who} (its admin)"
+            raise RuntimeError(f"Setup should leave the caller as the platform's one admin; the caller is "
+                               f"{'' if me.get('admin') else 'not '}an admin and the platform has {me.get('admins')}")
+        return f", called as {_masked(who)} (its admin)"
 
     def _setup(self) -> dict[str, Any]:
         out = self.setup(self.fabric, self.execute_token, "dev", "", "", dict(self.config))
@@ -303,10 +307,11 @@ class PlatformTest:
         errors: list[str] = []
 
         def issue() -> None:
-            try:
-                results.append(client.call("issue_keys", name=self.name, business_keys=wanted).get("keys") or {})
+            try:  # a client of its own per thread, as each parallel run has
+                own = self.client_for(self.workspace_id, self.config["functions_id"])
+                results.append(own.call("issue_keys", name=self.name, business_keys=wanted).get("keys") or {})
             except Exception as exc:  # noqa: BLE001 - reported below as the flow's failure
-                errors.append(f"{type(exc).__name__}: {exc}")
+                errors.append(redact.for_support(f"{type(exc).__name__}: {exc}")[:300])
 
         threads = [threading.Thread(target=issue) for _ in range(CONCURRENT_RUNS)]
         for t in threads:
@@ -344,10 +349,14 @@ class PlatformTest:
         if not isinstance(fabric, list) or any(not isinstance(d, dict) or not d.get("id") for d in fabric):
             raise RuntimeError("Fabric's domain list isn't the shape the import expects: a list of {id, displayName, "
                                "parentDomainId}")
+        # Only what the import matches on: no descriptions or admins are copied into the test workspace.
+        fabric = [{k: d[k] for k in ("id", "displayName", "parentDomainId") if d.get(k)} for d in fabric]
         out = client.call("import_fabric_domains", domains=fabric)
         again = client.call("import_fabric_domains", domains=fabric)
-        if again.get("added") or again.get("linked"):
-            raise RuntimeError(f"Importing the same domains again changed the platform: {again}")
+        if again.get("added") or again.get("linked") or again.get("updated"):
+            raise RuntimeError("Importing the same domains again changed the platform: "
+                               f"{len(again.get('added', []))} added, {len(again.get('linked', []))} linked, "
+                               f"{len(again.get('updated', []))} updated")
         listed = client.call("list_domains")
         linked = {d.get("fabric_domain") for d in listed if d.get("fabric_domain")}
         brought = len(out.get("added", [])) + len(out.get("linked", []))
@@ -404,6 +413,12 @@ class PlatformTest:
         return {"run_id": self.run_id, "refused": self.refused, "checks": [asdict(c) for c in self.checks],
                 "outcome": "refused" if self.refused else "failed" if failed else "passed",
                 "ledger": self.ledger, "left_behind": self.left_behind, "kept": self.keep}
+
+
+def _masked(who: str) -> str:
+    """A user name for the run's report: ``a***@contoso.com``. The report stays private either way."""
+    name, at, domain = who.partition("@")
+    return f"{name[:1]}***{at}{domain}" if name else "***"
 
 
 def _needs_connection(out: dict[str, Any]) -> bool:

@@ -212,7 +212,11 @@ How each Security condition is met:
    as a reader's `open`), from `object.__subclasses__()`, and from a stand-in's `isinstance` check;
    Polars' native readers stay reachable the same way (`polars._plr`). A learner can't build such a
    class by name, but can reach it from those. Signal handlers (`signal.signal`) are not refused.
-   The process limits and ACD-005b bound what native code can reach.
+   Where ACD-005b runs (Python exercises on Windows), the AppContainer bounds what native code
+   can reach. Delta and PySpark exercises always run in the v1 process, outside the AppContainer:
+   for them only the process limits (time, memory, CPU, Job Object) apply, and nothing stops code
+   written to do it from reading or writing the person's own files. Moving those exercises under
+   ACD-005b is the real fix.
 4. **Wording.** The process holds no tokens and gets none from the app. It runs as the same
    Windows user, so the person's own sign-in cache on disk is theirs to read; only ACD-005b
    changes that.

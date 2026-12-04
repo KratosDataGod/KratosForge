@@ -32,7 +32,7 @@ const CLUSTERS = [
 ];
 const warehouse = (name, id, state, size, mins) => ({ id, name, state, size, type: "PRO", serverless: false, auto_stop_mins: mins, notes: [], kind: "warehouse",
   state_note: "", spark_version: "", channel: "CHANNEL_NAME_CURRENT", dbsql_version: "", connect: verdict("not_applicable") });
-const WAREHOUSES = [warehouse("Shared Serverless", "a1b2c3d4e5f60718", "RUNNING", "Small", 10), warehouse("Reporting Pro", "0f1e2d3c4b5a6978", "STOPPED", "Medium", 45)];
+const WAREHOUSES = [warehouse("Shared Serverless", "a1b2c3d4e5f60718", "RUNNING", "Small", 10), warehouse("Reporting Pro", "0f1e2d3c4b5a6978", "STOPPED", "Medium", 45)];  // pragma: allowlist secret (fake warehouse IDs from the mockup)
 const REFUSED = "Couldn't list the SQL warehouses. Databricks refused the request (HTTP 403). Ask for CAN USE on the SQL warehouse.";
 
 const answer = (w) => {

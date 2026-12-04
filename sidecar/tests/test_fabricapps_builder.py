@@ -51,6 +51,8 @@ def test_each_starting_point_has_a_pinned_package_json_and_lockfile_with_no_git_
         resolved = [v["resolved"] for k, v in lock["packages"].items() if k and "resolved" in v]
         assert resolved and all(r.startswith("https://registry.npmjs.org/") for r in resolved), template
         assert lock["packages"][""].get("devDependencies", {}) == pkg.get("devDependencies", {}), template
+        integrity = [v["integrity"] for k, v in lock["packages"].items() if k and "integrity" in v]
+        assert integrity and all(i.startswith("sha512-") for i in integrity), template
 
 
 def test_an_app_is_made_with_the_pinned_cli_and_lockfile(kit):
@@ -90,6 +92,30 @@ def test_only_built_in_starting_points_and_plain_names(kit, name, template, matc
     with pytest.raises(builder.BuilderError, match=match):
         builder.create(data, troot, name, template, run=run)
     assert calls == []
+
+
+def test_a_shrinkwrap_from_init_is_removed_so_only_the_pinned_lockfile_counts(kit):
+    data, troot, run, _ = kit
+
+    def with_shrinkwrap(a, c, e, s):
+        got = run(a, c, e, s)
+        (c / a[3] / "npm-shrinkwrap.json").write_text("{}")
+        return got
+    got = builder.create(data, troot, "App", "todoapp", run=with_shrinkwrap)
+    assert not (Path(got["folder"]) / "npm-shrinkwrap.json").exists()
+
+
+@pytest.mark.parametrize("make", ["nothing", "elsewhere"])
+def test_an_init_that_doesnt_make_the_app_where_kratosforge_keeps_it_is_refused(kit, tmp_path, make):
+    data, troot, _, _ = kit
+
+    def misplaced(argv, cwd, env, seconds):
+        if make == "elsewhere":
+            (cwd / "other").mkdir()
+        return 0, b"", b""
+    with pytest.raises(builder.BuilderError, match="where KratosForge keeps it"):
+        builder.create(data, troot, "App", "todoapp", run=misplaced)
+    assert builder.made(data) == {}
 
 
 def test_no_app_tools_no_app(tmp_path):

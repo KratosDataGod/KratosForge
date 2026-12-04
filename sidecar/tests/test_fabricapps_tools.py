@@ -159,6 +159,14 @@ def test_the_cli_comes_from_the_pinned_lockfile_with_scripts_off(tmp_path):
     assert tools.status(root)["rayfin"] == tools.CLI_VERSION
 
 
+def test_the_cli_install_is_refused_when_its_files_would_let_npm_run_a_program(tmp_path, monkeypatch):
+    monkeypatch.setattr(rayfin_cli, "install_refusal", lambda folder: "refused: a git source")
+    ran = []
+    with pytest.raises(tools.ToolsError, match="refused: a git source"):
+        tools.install_cli(tmp_path / "t", str(tmp_path / "node.exe"), run=lambda *a: ran.append(a) or (0, b"", b""))
+    assert ran == []
+
+
 def test_a_failed_cli_install_says_so(tmp_path):
     (tmp_path / "n" / "node_modules" / "npm" / "bin").mkdir(parents=True)
     (tmp_path / "n" / "node_modules" / "npm" / "bin" / "npm-cli.js").write_text("")

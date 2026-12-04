@@ -1080,9 +1080,9 @@ def _refuse_written_lambda_names(statement: exp.Expression) -> None:
     for lambda_ in statement.find_all(exp.Lambda):
         for variable in lambda_.expressions:
             if _WRITTEN_LAMBDA.fullmatch(variable.name):
-                raise ValueError(f"The lambda variable {variable.name} can't be used on this PC: names that start "
-                                 "with kf_ are reserved here, as are fj_ and __sf_, for this PC's own rewrites. "
-                                 "Rename it (x -> ..., say) and run it again.")
+                raise ValueError(f"The lambda variable {variable.name} can't be used on this PC. Names that start "
+                                 "with kf_, fj_ or __sf_ are kept for this PC's own rewrites. Rename it, for "
+                                 "example to x, and run it again.")
 
 
 def mark_variant_sets(statement: exp.Expression) -> exp.Expression:

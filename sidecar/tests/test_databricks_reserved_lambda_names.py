@@ -39,7 +39,7 @@ def _run(session, code):
     "SELECT transform(array(1), kf_x -> kf_x)",
 ])
 def test_a_reserved_lambda_variable_name_stops_by_name(session, code):
-    assert "names that start with kf_ are reserved here, as are fj_ and __sf_" in _run(session, code)
+    assert "Names that start with kf_, fj_ or __sf_ are kept for this PC's own rewrites" in _run(session, code)
 
 
 @pytest.mark.parametrize(("code", "want"), [

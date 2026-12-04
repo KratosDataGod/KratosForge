@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated": "2026-12-03",
+  "updated": "2026-12-04",
   "scoring": {
     "benefit_weights": {
       "developer_value": 0.25,
@@ -4719,7 +4719,8 @@
         "Test hardening WR-630 to WR-633: integrations store writers take turns, sleep faked per module, a midnight-safe history test, browser tests wait for the engine (#3558, #3560, #3564, #3566) on main at d5980e9d",
         "Test hardening WR-634 to WR-640: os faked per module, thread CPU time bounds, scoped batch thread counts, grant-run failures explained, a call that couldn't record its start says why (#3572, #3574, #3578); sqlglot-range and next-DuckDB suites run as their own CI jobs (#3577, WR-640) on main at 9ef36fe6",
         "A wide select list read in linear time (#3589, WR-642) on main at be20c203",
-        "Reads cached for a connection or account are dropped when it changes (#3605, WR-650); Snowflake objects survive a page redraw during a list read (#3604, WR-649); wide select read bounded by its ratio to a narrower one (#3611, WR-654); tests hold the ports they pick (#3601, WR-647); soak counts held AnyIO workers only (#3597, WR-645); receipt masking scan skips the receipt id hash (#3599, WR-646) on main at aa25ca38"
+        "Reads cached for a connection or account are dropped when it changes (#3605, WR-650); Snowflake objects survive a page redraw during a list read (#3604, WR-649); wide select read bounded by its ratio to a narrower one (#3611, WR-654); tests hold the ports they pick (#3601, WR-647); soak counts held AnyIO workers only (#3597, WR-645); receipt masking scan skips the receipt id hash (#3599, WR-646) on main at aa25ca38",
+        "Pages drop what they read for a Fabric account when it changes (#3618, WR-651); the Variables listing budget counts the hidden share (#3665, WR-658); wide-select ratio test reads the two sizes in turn (#3616, WR-655); mutation batch 223 (localdata/tsql.py, 66.9% to 93.9%) and re-scores 551 to 575 (#3623, #3624) on main at afdd92f3"
       ],
       "features": [
         "FEAT-SHL-09",
@@ -5429,7 +5430,12 @@
         3601,
         3604,
         3605,
-        3611
+        3611,
+        3616,
+        3618,
+        3623,
+        3624,
+        3665
       ],
       "issues": [
         910,
@@ -5618,7 +5624,8 @@
         "Local Spark ceil and floor typed as Spark 3.5 (#3569, WR-156, WR-157); csv nullValue on write and applyInPandas on an expression (#3565, WR-155); explain prints Spark's plan headings and each differing DataFrame method records why (#3559, WR-153) on main at d5980e9d",
         "Decimal text written and exponent text read as Spark does in casts and text functions (#3570, #3571, WR-158 to WR-160) on main at 9ef36fe6",
         "Local Spark decimal text in concat, double-to-decimal rounding, and nested decimals cast to string as Spark writes them (#3583, #3584, #3588, WR-161 to WR-163); near editors put in one per frame (#3586, WR-641) on main at be20c203",
-        "Local Spark: window keys and named windows (plain and chained) holding ANSI casts bind on DuckDB 2 (#3593, #3606, #3608, WR-164, WR-167, WR-168); arrays, maps and structs cast to string as Spark writes them (#3600, WR-165); a dollar-quoted string column is left as is (#3603, WR-166); array set functions read a nested argument once (#3595, WR-644) on main at aa25ca38"
+        "Local Spark: window keys and named windows (plain and chained) holding ANSI casts bind on DuckDB 2 (#3593, #3606, #3608, WR-164, WR-167, WR-168); arrays, maps and structs cast to string as Spark writes them (#3600, WR-165); a dollar-quoted string column is left as is (#3603, WR-166); array set functions read a nested argument once (#3595, WR-644) on main at aa25ca38",
+        "Local Spark median and percentile of a decimal give Spark's exact double (#3615, WR-172); chained named windows keep the partition on DuckDB 1.5 and bind in any order on 2.0 (#3609, WR-170, WR-176) on main at afdd92f3"
       ],
       "features": [
         "FEAT-NB-04",
@@ -5932,7 +5939,9 @@
         3600,
         3603,
         3606,
-        3608
+        3608,
+        3609,
+        3615
       ]
     },
     {
@@ -7294,7 +7303,8 @@
         3596,
         3602,
         3607,
-        3610
+        3610,
+        3620
       ],
       "problem": "Each engine claimed its own capabilities, and nothing said how far each platform was really proven.",
       "capability": "A conformance check every engine adapter passes, one manifest per platform with support levels from evidence, SQL portability per statement, and comparing one query on two engines.",
@@ -7335,7 +7345,8 @@
         "Snowflake REDUCE, GET_IGNORE_CASE, MAP_INSERT, ARRAY_UNION_AGG, PARSE_URL, PARSE_IP and DECOMPRESS_* run as in Snowflake (#3557, #3568, WR-331, WR-333); ARRAY_UNION_AGG in linear time (#3567, WR-332) on main at d5980e9d",
         "Snowflake compares VARIANT values by value (#3575, WR-334a); Databricks no longer orders a VARIANT by name (#3573, WR-335) on main at 9ef36fe6",
         "VARIANT semantics: Snowflake ORDER BY sorts by value and FLATTEN's VALUE is a VARIANT, empty ARRAY_AGG is an empty array (#3580, #3585, #3590, WR-334b, WR-337, WR-340); Databricks refuses grouping, comparing or lambda-comparing a VARIANT by name, and a path on a STRING is a STRING (#3579, #3582, #3587, #3592, WR-336, WR-338, WR-339, WR-341) on main at be20c203",
-        "Databricks stops by name on a set, ordering, or array, struct or map of VARIANTs, and a column declared VARIANT is treated as one by every stop (#3594, #3602, #3607, #3610, WR-342, WR-343, WR-345, WR-346); a typed column's VARIANT stop is removed so DuckDB 2 decorrelates EXISTS (#3596, WR-344) on main at aa25ca38"
+        "Databricks stops by name on a set, ordering, or array, struct or map of VARIANTs, and a column declared VARIANT is treated as one by every stop (#3594, #3602, #3607, #3610, WR-342, WR-343, WR-345, WR-346); a typed column's VARIANT stop is removed so DuckDB 2 decorrelates EXISTS (#3596, WR-344) on main at aa25ca38",
+        "Databricks VARIANT passed on by a lambda, aggregate or window stops by name (#3620, WR-347, WR-349) on main at afdd92f3"
       ],
       "features": [
         "FEAT-EXT-05",
@@ -7581,7 +7592,8 @@
         "Fuzz of Delta logs, variable libraries, pipeline imports, App Studio and skins (#3450); Windows hardening rounds 7 and 8: quick shutdown, device names, held files and dropped OneLake uploads (#3443) on main at 26c78c04",
         "Remediation progress re-checked row by row: EA-028 multi-file changes through one transaction helper (#1839, #1872), EA-030 Narrator checklist written (#1930) with the pass still to do on a Windows PC, EA-024 merged (#1596) but not yet checked on Windows, EA-009 still blocked on the maintainer (signing identity check, live harness run); EA-016 accepted by the product owner as a documented limitation (Polars and other native code finish before Cancel takes effect), 2026-11-29",
         "Secret values shown masked in every view, with property tests (#3485, WR-422); logs and receipts mask remembered secrets in long lines and encoded forms (#3486, WR-424); EA-016 closed as a documented limitation and progress re-checked (#3484) on main at ba0bcac7",
-        "Enterprise hardening WR-420 to WR-428 all merged: policy keys follow their documented classification (#3520, WR-423), list restrictions take their safest value while Group Policy can't be read (#3526, WR-425), receipt exports mask secrets a kernel read (#3503, WR-426), a Windows check that a failed update rolls back (#3502, WR-427, EA-024; Chris still runs it on his PC), each Group Policy template setting reaches the app (#3517, WR-428) on main at ef315da8"
+        "Enterprise hardening WR-420 to WR-428 all merged: policy keys follow their documented classification (#3520, WR-423), list restrictions take their safest value while Group Policy can't be read (#3526, WR-425), receipt exports mask secrets a kernel read (#3503, WR-426), a Windows check that a failed update rolls back (#3502, WR-427, EA-024; Chris still runs it on his PC), each Group Policy template setting reaches the app (#3517, WR-428) on main at ef315da8",
+        "Reviewer follow-ups for WR-426 to WR-428 (#3631, WR-430) on main at afdd92f3"
       ],
       "features": [
         "FEAT-SHL-01"
@@ -7881,7 +7893,8 @@
         3503,
         3517,
         3520,
-        3526
+        3526,
+        3631
       ],
       "issues": [],
       "computed": {
@@ -8026,7 +8039,10 @@
         2524,
         2733,
         2739,
-        3059
+        3059,
+        3652,
+        3654,
+        3673
       ],
       "problem": "People can't describe an application and get a Power BI report or app they can preview, change, save in Git and publish.",
       "capability": "Describe an application, have the person's own AI model turn it into a structured specification, preview it on this PC, edit it by asking or by hand, save it as a Git-friendly project and publish it to a destination Microsoft supports (docs/architecture/app-studio.md).",
@@ -8042,7 +8058,9 @@
         "App Studio: Describe an app and Ask for a change screens (#2524, Preview) on main at af7d786b",
         "App Studio PBIR checks page ids as folder-safe names (#2733) on main at 7bd752a5",
         "App Studio discovery removes an expression's emails and user paths too (#2739) on main at 58a112e4",
-        "Two components added in one change don't share a row (#3059) on main at 1719d5db"
+        "Two components added in one change don't share a row (#3059) on main at 1719d5db",
+        "App Studio program plan for Microsoft Fabric Apps (#3652, WR-770, docs only); a Rayfin project read into an App Studio app manifest in the engine (#3654, WR-771) on main at afdd92f3",
+        "App Studio opens, checks and dry-runs a Fabric App project (#3673, WR-772, WR-773, WR-775) on main at 542d5a41"
       ],
       "features": [
         "FEAT-FAB-05"
@@ -8173,7 +8191,10 @@
         3404,
         3428,
         3436,
-        3613
+        3612,
+        3613,
+        3614,
+        3617
       ],
       "problem": "Learn teaches concepts, but people preparing for DP-700 or the Databricks Data Engineer Associate exam can't practise each exam objective, get graded on what they build, or see how ready they are.",
       "capability": "An Academy over Learn: objective registries per certification, exercises graded on the tables and files a learner writes on this PC, practice exams on one exam engine, and readiness by objective (docs/academy/).",
@@ -8203,7 +8224,8 @@
         "Second exercises for settings, pipelines and monitoring, E85 to E92 (#3360); a diagnostic from Home with one screen for a domain or all (#3355) on main at f679a9ca",
         "The Readiness dashboard with an exported report (#3404, ACD-015) on main at 26c78c04",
         "Second exercises for streaming, KQL and troubleshooting, E93 to E100 (#3436); learner DuckDB keeps extensions outside the exercise folder (#3428) on main at c8511f1b",
-        "Academy program plan: current state, certification catalog, capability matrix, architecture and backlog (#3613, WR-750, docs only) on main at aa25ca38"
+        "Academy program plan: current state, certification catalog, capability matrix, architecture and backlog (#3613, WR-750, docs only) on main at aa25ca38",
+        "Academy spaced review engine (#3617, WR-752); DP-600, PL-300 and DP-900 as planned packs hidden from learners (#3614, WR-751); finished exams count toward Readiness and a signed-in learner keeps their profile offline (#3612) on main at afdd92f3"
       ],
       "features": [
         "FEAT-DEV-04"

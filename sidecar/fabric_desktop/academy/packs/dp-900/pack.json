@@ -1,0 +1,9 @@
+{
+  "schema": "kratosforge/academy-pack@1",
+  "id": "dp-900",
+  "title": "DP-900: Microsoft Azure Data Fundamentals",
+  "vendor": "Microsoft",
+  "platform": "fabric",
+  "certification": "certification.json",
+  "status": "planned"
+}

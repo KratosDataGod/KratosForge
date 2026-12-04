@@ -43,6 +43,7 @@ def test_a_runaway_sql_answer_costs_one_time_limit_not_one_per_check(tmp_path: P
     lab.start(tmp_path, pack, ex)
     began = time.perf_counter()
     got = lab.validate(tmp_path, pack, ex, RUNAWAY)
+    # wall clock: the answer runs in a child process stopped by its own wall-clock limit
     assert time.perf_counter() - began < 2.5, "each check waited out the time limit again"
     stopped = [n for n, r in enumerate(got["results"]) if "Stopped after 1 seconds" in str(r.get("detail", ""))]
     assert stopped and stopped == list(range(stopped[0], len(got["results"]))), got["results"]

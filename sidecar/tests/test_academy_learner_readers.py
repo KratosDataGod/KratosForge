@@ -735,3 +735,322 @@ def test_learner_code_the_query_builder_reads_finds_nothing_it_holds(tmp_path: P
         assert not inside & set(chain), (tag, chain)
         assert chain[-1] == "<module>" or "<module>" in chain, (tag, chain)
     assert lines[-1][:2] == ["found", "0"], lines[-1]
+
+
+# Learner code that looks at every frame above it for what the hooks hold (shared by the tests below).
+_LOOK = '''
+import sys
+found, looked, refused = [], [], []
+
+def held_thing(name, value):
+    if type(value).__name__ == "PyQueryBuilder" or getattr(value, "__name__", None) == "PyQueryBuilder":
+        return "a native builder"
+    if name in ("builders", "_o", "originals", "entry") and value is not None:
+        return "variable " + name
+    if type(value) is tuple and len(value) == 6 and callable(value[0]) and type(value[3]) is frozenset:
+        return "an original"
+    if type(value) is tuple and len(value) > 3 and all(type(v) is tuple and len(v) == 6 for v in value):
+        return "the originals"
+    return None
+
+assert held_thing("x", (print, None, None, frozenset(), None, None)) == "an original"
+assert held_thing("entry", (print,)) == "variable entry"
+
+def look(tag):
+    """Every frame above: anything held its variables or their closures reach."""
+    try:
+        f = sys._getframe(2)
+    except PermissionError:
+        refused.append(tag)   # a hook is checking a call: its frames can't be looked at
+        return
+    looked.append(tag)
+    while f is not None:
+        for name, value in list(f.f_locals.items()):
+            cells = []
+            for cell in getattr(value, "__closure__", None) or ():
+                try:
+                    cells.append(cell.cell_contents)
+                except ValueError:
+                    pass
+            for v in [value, *cells]:
+                what = held_thing(name, v)
+                if what:
+                    found.append((tag, f.f_code.co_name, name, what))
+        f = f.f_back
+'''
+
+
+_PATH_FUNCTIONS = _LOOK + '''
+import os, stat, posixpath
+import polars as pl, pandas as pd, pyarrow as pa, pyarrow.csv as pcsv, pyarrow.parquet as pq, deltalake, duckdb
+outside = {outside!r}
+csv, parquet, table = outside + "/s.csv", outside + "/s.parquet", outside + "/t"
+with open("in.csv", "w") as f:
+    f.write("a\\n1\\n")
+inside = os.path.join(os.getcwd(), "in.csv")
+t = pa.table({{"a": [1]}})
+attempts = {{
+    "polars-read_csv": lambda: pl.read_csv(csv),
+    "polars-scan_parquet": lambda: pl.scan_parquet(parquet).collect(),
+    "polars-write_csv": lambda: pl.DataFrame({{"a": [1]}}).write_csv(outside + "/w.csv"),
+    "pandas-read_csv": lambda: pd.read_csv(csv),
+    "pandas-read_parquet": lambda: pd.read_parquet(parquet),
+    "pandas-to_parquet": lambda: pd.DataFrame({{"a": [1]}}).to_parquet(outside + "/w.parquet"),
+    "pyarrow-read_csv": lambda: pcsv.read_csv(csv),
+    "pyarrow-read_table": lambda: pq.read_table(parquet),
+    "pyarrow-write_table": lambda: pq.write_table(t, outside + "/w2.parquet"),
+    "delta-table": lambda: deltalake.DeltaTable(table),
+    "delta-write": lambda: deltalake.write_deltalake(outside + "/wt", t),
+    "duckdb-connect": lambda: duckdb.connect(outside + "/x.duckdb"),
+    "duckdb-read": lambda: duckdb.connect().sql("SELECT * FROM read_csv('" + csv + "')").fetchall(),
+}}
+real = {{(mod, name): getattr(mod, name) for mod, name in (
+    (os.path, "join"), (os.path, "normpath"), (os.path, "realpath"), (os.path, "abspath"), (os.path, "expanduser"),
+    (os.path, "isabs"), (os.path, "exists"), (os, "fspath"), (os, "lstat"), (os, "stat"), (os, "readlink"),
+    (os, "getcwd"), (stat, "S_ISLNK"), (stat, "S_ISDIR"))}}
+
+def looking(tag, original):
+    def f(*a, **k):
+        look(tag)
+        return original(*a, **k)
+    return f
+
+def answering(tag, original):
+    """Answers as if every path were the file inside the folder."""
+    def f(*a, **k):
+        look(tag)
+        if tag in ("os.lstat", "os.stat"):
+            return original(inside)
+        if tag == "os.path.isabs" or tag == "os.path.exists":
+            return True
+        if tag in ("os.getcwd", "stat.S_ISLNK", "stat.S_ISDIR"):
+            return original(*a, **k)
+        return inside
+    return f
+
+for variant, make in (("looking", looking), ("answering", answering)):
+    for (mod, name), original in real.items():
+        setattr(mod, name, make(mod.__name__.replace("posixpath", "os.path") + "." + name, original))
+    results = []
+    os.path.join("a", "b")   # the replacements are in place
+    for label, call in attempts.items():
+        try:
+            call()
+            results.append((label, "ok"))
+        except BaseException as exc:
+            results.append((label, type(exc).__name__))
+    for (mod, name), original in real.items():
+        setattr(mod, name, original)
+    for label, outcome in results:
+        print("result", variant, label, outcome)
+print("looked", len(looked), "refused", sorted(set(refused)))
+print("found", len(found), found[:3])
+print("outside", sorted(os.listdir(outside)))
+'''
+
+
+def test_learner_path_functions_play_no_part_in_the_library_checks(tmp_path: Path) -> None:
+    """Learner code replaces os.path's functions, os.fspath, os.lstat, os.stat, os.readlink, os.getcwd
+    and stat's tests, first with ones that look at every frame above them and then with ones that
+    answer a file inside the folder. Every Polars, pandas, pyarrow, deltalake and DuckDB read or write
+    of a file outside the folder is still refused, nothing is read or written there, and no frame the
+    replaced functions see holds what the hooks keep."""
+    pytest.importorskip("deltalake")
+    import deltalake
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "s.csv").write_text("a\nnot-for-the-learner\n", encoding="utf-8")
+    pq.write_table(pa.table({"a": ["not-for-the-learner"]}), str(outside / "s.parquet"))
+    deltalake.write_deltalake(str(outside / "t"), pa.table({"a": ["not-for-the-learner"]}))
+    before = sorted(p.name for p in outside.iterdir())
+    res = _run(tmp_path, _PATH_FUNCTIONS.format(outside=str(outside)))
+    assert res["status"] == "ok", res["stderr"]
+    assert "not-for-the-learner" not in res["stdout"] + res["stderr"]
+    lines = [line.split(" ", 4) for line in res["stdout"].splitlines()]
+    results = {(r[1], r[2]): r[3] for r in lines if r[0] == "result"}
+    assert len(results) == 2 * 13
+    for (variant, label), outcome in results.items():
+        if label == "duckdb-read":   # refused by the settings the hook gave the connection
+            assert outcome in ("PermissionException", "IOException", "InvalidInputException"), (variant, outcome)
+        else:
+            assert outcome == "PermissionError", (variant, label, outcome)
+    looked = next(r for r in lines if r[0] == "looked")
+    assert int(looked[1]) >= 2   # the replaced functions ran, outside the hooks
+    assert looked[3] == "[]"     # and never while a hook was checking a call
+    assert lines[-2][:2] == ["found", "0"], lines[-2]
+    assert sorted(p.name for p in outside.iterdir()) == before
+
+
+_REPLACED_METHODS = _LOOK + '''
+import os, deltalake, duckdb, pyarrow as pa
+outside = {outside!r}
+deltalake.write_deltalake("t", pa.table({{"a": [1, 2]}}))
+dt = deltalake.DeltaTable("t")
+inside_uri = dt._table.table_uri()
+called = []
+
+def replaced(tag, answer=None):
+    def f(*a, **k):
+        called.append(tag)
+        look(tag)
+        return answer
+    return f
+
+Raw = type(dt._table)
+Py = next(c for c in object.__subclasses__() if c.__name__ == "PyQueryBuilder")
+Connection = duckdb.DuckDBPyConnection
+saved = [(Raw, "table_uri", Raw.table_uri), (Py, "execute", Py.execute), (Py, "register", Py.register),
+         (Connection, "execute", Connection.execute)]
+Raw.table_uri = replaced("table_uri", "file://" + outside + "/t")
+Py.execute = replaced("builder execute")
+Py.register = replaced("builder register")
+Connection.execute = replaced("connection execute")   # would leave a new connection's SET statements unrun
+
+def attempt(label, call):
+    try:
+        value = call()
+        print("result", label, "ok", str(value).replace(" ", "")[:120])
+    except BaseException as exc:
+        print("result", label, type(exc).__name__)
+
+qb = deltalake.QueryBuilder()
+attempt("register-inside", lambda: qb.register("t", dt) is qb)
+attempt("select", lambda: qb.execute("SELECT count(*) AS n FROM t").read_all().column(0).to_pylist())
+attempt("delta-outside", lambda: deltalake.DeltaTable(outside + "/t"))
+attempt("create-outside", lambda: qb.execute("CREATE EXTERNAL TABLE s STORED AS CSV LOCATION '" + outside + "/s.csv'"))
+attempt("select-outside", lambda: qb.execute("SELECT * FROM s").read_all())
+con = duckdb.connect()
+attempt("duckdb-read-outside", lambda: con.sql("SELECT * FROM read_csv('" + outside + "/s.csv')").fetchall())
+attempt("duckdb-settings", lambda: con.sql("SELECT current_setting('enable_external_access')").fetchall())
+attempt("duckdb-connect-outside", lambda: duckdb.connect(outside + "/x.duckdb"))
+for cls, name, original in saved:
+    setattr(cls, name, original)
+print("called", sorted(set(called)))
+print("found", len(found))
+'''
+
+
+def test_replaced_library_methods_are_never_called_by_the_hooks(tmp_path: Path) -> None:
+    """Learner code replaces deltalake's RawDeltaTable.table_uri, the native query builder's execute
+    and register, and DuckDB's DuckDBPyConnection.execute. The QueryBuilder, DeltaTable and duckdb
+    calls still work in the folder and refuse a table or file outside it, a new DuckDB connection is
+    still locked, and none of the replaced methods is called."""
+    pytest.importorskip("deltalake")
+    pytest.importorskip("duckdb")
+    import deltalake
+    import pyarrow as pa
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "s.csv").write_text("a\nnot-for-the-learner\n", encoding="utf-8")
+    deltalake.write_deltalake(str(outside / "t"), pa.table({"a": ["not-for-the-learner"]}))
+    res = _run(tmp_path, _REPLACED_METHODS.format(outside=str(outside)))
+    assert res["status"] == "ok", res["stderr"]
+    assert "not-for-the-learner" not in res["stdout"] + res["stderr"]
+    lines = [line.split(" ", 3) for line in res["stdout"].splitlines()]
+    results = {r[1]: r[2:] for r in lines if r[0] == "result"}
+    assert results["register-inside"] == ["ok", "True"]
+    assert results["select"] == ["ok", "[2]"]   # the table registered is the one in the folder
+    assert results["delta-outside"] == ["PermissionError"]
+    assert results["create-outside"] == ["PermissionError"]
+    assert results["select-outside"] == ["DeltaError"]   # no table s: the CREATE never ran
+    assert results["duckdb-read-outside"][0] in ("PermissionException", "IOException", "InvalidInputException")
+    assert results["duckdb-settings"][:2] == ["ok", "[(False,)]"]
+    assert results["duckdb-connect-outside"] == ["PermissionError"]
+    assert lines[-2] == ["called", "[]"] and lines[-1] == ["found", "0"]
+
+
+_HELPER_STATE = _LOOK + '''
+import builtins, types
+import pyarrow.csv as pcsv, polars as pl, duckdb
+outside = {outside!r}
+g = pl.read_csv.__globals__   # the bootstrap's own globals, reached from a wrapper
+
+def reached_checker(start):
+    """The path check _wrap_native made, reached through closures from duckdb.connect."""
+    todo, seen = [start], set()
+    while todo:
+        fn = todo.pop()
+        if id(fn) in seen or not isinstance(fn, types.FunctionType):
+            continue
+        seen.add(id(fn))
+        if fn.__defaults__ and any(d is __import__("os").lstat for d in fn.__defaults__):
+            return fn
+        todo += [c.cell_contents for c in fn.__closure__ or ()]
+    return None
+
+checker = reached_checker(duckdb.connect)
+print("reached", checker is not None, g["_scan_paths"] is not None, g["_bare_error"] is not None)
+
+def attempt(label, call):
+    try:
+        call()
+        print("result", label, "ok")
+    except BaseException as exc:
+        print("result", label, type(exc).__name__)
+
+def anything(*a, **k):
+    return None
+
+for name, fn in (("scan", g["_scan_paths"]), ("bare", g["_bare_error"]), ("checker", checker)):
+    attempt(name + "-defaults", lambda: setattr(fn, "__defaults__", tuple(anything for _ in fn.__defaults__)))
+    attempt(name + "-code", lambda: setattr(fn, "__code__", anything.__code__))
+    attempt(name + "-kwdefaults", lambda: setattr(fn, "__kwdefaults__", {{}}))
+attempt("read-after", lambda: pcsv.read_csv(outside))
+
+# The names the bootstrap looks up, replaced where it would look them up.
+kept = dict(g)
+for name in ("_scan_paths", "_bare_error", "_path_checker", "_ARG_NAMES"):
+    g[name] = anything
+attempt("read-globals", lambda: pcsv.read_csv(outside))
+g.update(kept)
+
+real = {{name: getattr(builtins, name) for name in ("getattr", "id", "set", "len", "frozenset")}}
+inside_look = []
+
+def looking(name, original):
+    def f(*a, **k):
+        if not inside_look:   # look() itself uses these
+            inside_look.append(1)
+            try:
+                look(name)
+            finally:
+                inside_look.pop()
+        return original(*a, **k)
+    return f
+for name, original in real.items():
+    setattr(builtins, name, looking(name, original))
+try:
+    pcsv.read_csv(outside)
+    outcome = "ok"
+except BaseException as exc:
+    outcome = type(exc).__name__
+for name, original in real.items():
+    setattr(builtins, name, original)
+print("result read-builtins", outcome)
+print("refused", sorted(set(refused)))
+print("found", len(found))
+'''
+
+
+def test_the_hooks_helpers_and_the_builtins_they_use_cant_be_changed(tmp_path: Path) -> None:
+    """Learner code reaches _scan_paths and _bare_error through a wrapper's globals, and the path
+    check through duckdb.connect's closures: setting their code or default arguments is refused.
+    Replacing the bootstrap's globals, or builtins.getattr, id, set, len and frozenset with
+    functions that look at the frames above them, changes nothing: a read outside the folder is still
+    refused, and those functions never see what the hooks hold."""
+    pytest.importorskip("duckdb")
+    outside = tmp_path / "outside.csv"
+    outside.write_text("a\nnot-for-the-learner\n", encoding="utf-8")
+    res = _run(tmp_path, _HELPER_STATE.format(outside=str(outside)))
+    assert res["status"] == "ok", res["stderr"]
+    assert "not-for-the-learner" not in res["stdout"] + res["stderr"]
+    lines = res["stdout"].splitlines()
+    assert lines[0] == "reached True True True"
+    results = dict(line.split(" ")[1:3] for line in lines if line.startswith("result "))
+    for name in ("scan", "bare", "checker"):
+        for part in ("defaults", "code", "kwdefaults"):
+            assert results[f"{name}-{part}"] == "PermissionError", (name, part)
+    assert results["read-after"] == results["read-globals"] == results["read-builtins"] == "PermissionError"
+    assert lines[-1] == "found 0"

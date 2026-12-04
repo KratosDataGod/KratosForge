@@ -194,12 +194,25 @@ def _install(work: str, reads: "tuple[str, ...]", denied: "tuple[str, ...]", blo
                     "pty.", "ctypes.", "winreg.", "_winapi.", "msvcrt.", "gc.get_objects", "gc.get_referrers",
                     "gc.get_referents", "sys._current_frames", "os.link", "os.symlink", "webbrowser.", "urllib.",
                     "http.", "ftplib.", "smtplib.", "poplib.", "imaplib.", "nntplib.", "telnetlib.", "_ssl.",
-                    "ssl.", "os.add_dll_directory")
+                    "ssl.", "os.add_dll_directory",
+                    # a trace or profile function is handed every frame, those of the hooks below included
+                    "sys.settrace", "sys.setprofile", "sys.monitoring.")
     write_names = ("os.remove", "os.rename", "os.replace", "os.mkdir", "os.rmdir", "os.chmod", "os.chown",
                    "os.truncate", "os.utime", "os.chflags", "os.mkfifo", "os.mknod", "os.removexattr",
                    "os.setxattr", "shutil.", "os.chdir", "os.putenv", "os.unsetenv")
     list_names = ("os.listdir", "os.scandir", "os.walk", "glob.glob", "os.getxattr", "os.listxattr", "pathlib.Path.glob",
                   "pathlib.Path.rglob")
+
+    # Up while the DuckDB or library hook checks a call (see the first lines of hook).
+    busy = [0]
+    # The functions the DuckDB and library hooks call, whose code and default arguments can't change.
+    helpers = [_scan_paths, _bare_error]
+    for entry in originals:
+        if entry[1] is not None:
+            helpers.append(entry[1])
+        else:   # the bootstrap's own (deltalake's QueryBuilder), and the helpers it keeps as defaults
+            helpers += [entry[0], *(v for v in (entry[0].__kwdefaults__ or {}).values() if callable(v))]
+    protected = frozenset(id(f) for f in helpers)
 
     def _paths(args: "tuple[Any, ...]") -> "Iterator[Any]":
         for a in args:
@@ -213,7 +226,19 @@ def _install(work: str, reads: "tuple[str, ...]", denied: "tuple[str, ...]", blo
              _norm: "Callable[[str], str]" = os.path.normcase, _sep: str = os.sep,
              _paths: "Callable[[tuple[Any, ...]], Iterator[Any]]" = _paths,
              _err: "type[Exception]" = PermissionError, _end: int = end_addr, _duck: bool = duck is not None,
-             _base: "Callable[[str], str]" = os.path.basename) -> None:
+             _base: "Callable[[str], str]" = os.path.basename, _busy: "list[int]" = busy,
+             _frames: "frozenset[str]" = frozenset(("tb_frame", "gi_frame", "cr_frame", "ag_frame", "f_back")),
+             _held_state: "frozenset[str]" = frozenset(("__code__", "__defaults__", "__kwdefaults__")),
+             _protected: "frozenset[int]" = protected, _id: "Callable[[Any], int]" = id) -> None:
+        if _busy[0] and (event == "sys._getframe" or event == "sys._getframemodulename"
+                         or (event == "object.__getattr__" and type(args[1]) is str and args[1] in _frames)):
+            # While the DuckDB or library hook checks a call, nothing may look at the frames above.
+            raise _err("An Academy exercise can't look at the running code's frames here.")
+        if (event == "object.__setattr__" and type(args[1]) is str and args[1] in _held_state
+                and _id(args[0]) in _protected):
+            # The hooks' helpers keep what they call as default arguments, so those stay as they were made.
+            raise _err("An Academy exercise can't change a function's code or default arguments.")
+
         def under(path: str, roots: "tuple[str, ...]") -> bool:
             return any(path == r or path.startswith(r.rstrip(_sep) + _sep) for r in roots)
 
@@ -267,9 +292,9 @@ def _install(work: str, reads: "tuple[str, ...]", denied: "tuple[str, ...]", blo
 
     sys.addaudithook(hook)
     if duck is not None:
-        sys.addaudithook(_duckdb_hook(*duck))
+        sys.addaudithook(_duckdb_hook(*duck, busy))
     if originals:
-        sys.addaudithook(_library_hook(tuple(originals)))
+        sys.addaudithook(_library_hook(tuple(originals), busy))
 
 
 # The settings a learner's duckdb.connect(config=...) may give, matched without case: ones that change how
@@ -286,99 +311,222 @@ DUCKDB_CONFIG_KEYS = frozenset({
 })
 
 
+def _path_checker(work: str, win: bool = sys.platform == "win32") -> "Callable[[str, str], None]":
+    """A check that ``value`` (plain text) names a file in ``work``, made only of what can't be changed
+    after this runs: C functions taken now (os.lstat, os.readlink) and the methods of str, list and
+    the stat result. It refuses a URL and a share, makes the path whole (a relative one is in
+    ``work``), and follows links itself, at most 40, as the system would: on Windows ``..`` is taken
+    out first (GetFullPathNameW), on POSIX as it comes. A path it can't look at is refused."""
+    sep = "\\" if win else "/"
+    home = (work.replace("/", "\\").lower() if win else work).rstrip("\\/")
+    home_parts = [p for p in home.split(sep) if p]   # Windows: ["c:", "users", ...]; POSIX: ["home", ...]
+
+    def check(value: str, what: str, _lstat: "Callable[..., Any]" = os.lstat,
+              _readlink: "Callable[..., Any]" = os.readlink, _err: "type[Exception]" = PermissionError,
+              _missing: "tuple[type, ...]" = (FileNotFoundError, NotADirectoryError), _oserror: type = OSError,
+              _type: type = type, _str: type = str, _len: "Callable[[Any], int]" = len, _win: bool = win,
+              _full: "list[str]" = home_parts if win else [""] + home_parts) -> None:
+        if _type(value) is not _str:
+            raise _err(f"An Academy exercise names {what} in plain text.")
+        if "://" in value or value.startswith("\\\\") or value.startswith("//"):
+            raise _err(f"An Academy exercise works on files in its own folder, not {what} at a URL.")
+        outside = _err(f"An Academy exercise can use only files in its own folder ({what}).")
+
+        def whole(p: str, base: "list[str]") -> "list[str]":
+            """``p`` as the parts of a whole path; a relative one is under ``base`` (parts)."""
+            if not _win:
+                return [""] + p[1:].split("/") if p.startswith("/") else base + p.split("/")
+            p = p.replace("/", "\\").lower()
+            if p.startswith("\\\\?\\") and _len(p) > 6 and p[5] == ":":
+                p = p[4:]   # how readlink gives a link's target
+            if p.startswith("\\\\"):
+                raise outside
+            if _len(p) >= 2 and p[1] == ":":
+                if _len(p) == 2 or p[2] != "\\":
+                    raise outside   # C:name is relative to that drive's current folder
+                out, parts = [p[:2]], p[3:].split("\\")
+            elif p.startswith("\\"):
+                out, parts = base[:1], p[1:].split("\\")
+            else:
+                out, parts = base, p.split("\\")
+            for part in parts:   # Windows takes .. out before it looks at any link
+                if part == "" or part == ".":
+                    continue
+                if part == "..":
+                    if _len(out) > 1:
+                        out.pop()
+                    continue
+                if ":" in part or part.endswith(".") or part.endswith(" "):
+                    raise outside   # a stream name, or a name Windows would trim
+                out.append(part)
+            return out
+
+        todo = whole(value, _full[:])
+        todo.reverse()
+        done = [todo.pop()]   # the drive, or "" for /
+        links, missing = 0, False
+        while todo:
+            name = todo.pop()
+            if name == "" or name == ".":
+                continue
+            if name == "..":
+                if _len(done) > 1:
+                    done.pop()
+                continue
+            if done + [name] == _full[:_len(done) + 1]:
+                done.append(name)   # the workspace's own folders, resolved when the process started
+                continue
+            if not missing:
+                here = ("\\" if _win else "/").join(done + [name])
+                try:
+                    st = _lstat(here)
+                except _missing:
+                    missing, st = True, None   # nothing below a name that isn't there can be a link
+                except _oserror:
+                    raise outside from None
+                if st is not None and ((st.st_mode & 0o170000) == 0o120000
+                                       or (_win and st.st_file_attributes & 0x400)):   # a reparse point
+                    links += 1
+                    if links > 40:
+                        raise outside
+                    try:
+                        target = _readlink(here)
+                    except _oserror:
+                        raise outside from None
+                    if _type(target) is not _str:
+                        raise outside
+                    rest = whole(target, done[:])
+                    rest.reverse()
+                    done = [rest.pop()]
+                    todo += rest
+                    continue
+            done.append(name)
+        if done[:_len(_full)] != _full:
+            raise outside
+
+    return check
+
+
 def _duckdb_hook(connect: "Callable[..., Any]", at_open: "tuple[tuple[str, Any], ...]", settings: "tuple[str, ...]",
-                 work: str) -> "Callable[[str, tuple[Any, ...]], None]":
+                 work: str, execute: "Callable[..., Any]", busy: "list[int]") -> "Callable[[str, tuple[Any, ...]], None]":
     """The only holder of DuckDB's own connect: it answers the "academy.duckdb.connect" event that
-    duckdb.connect raises (_lock_duckdb). It takes only plain values, so no learner code runs while it
-    does, and puts the connection, or the error with no traceback into this hook, in the caller's list."""
+    duckdb.connect raises (_lock_duckdb). It takes only plain values and calls only what it was given
+    when it was made (``execute`` is DuckDB's own, unbound), so no code of the caller's runs while it
+    does, and ``busy`` is up meanwhile (see _install). It puts the connection, or the error with no
+    traceback into this hook, in the caller's list."""
     win = sys.platform == "win32"
     root = (work.replace("/", "\\").lower() if win else work).rstrip("\\/")
 
     def hook(event: str, args: "tuple[Any, ...]", _connect: "Callable[..., Any]" = connect,
              _at_open: "tuple[tuple[str, Any], ...]" = at_open, _settings: "tuple[str, ...]" = settings,
-             _root: str = root, _win: bool = win, _plain: "tuple[type, ...]" = (str, bool, int, float),
-             _keys: "frozenset[str]" = DUCKDB_CONFIG_KEYS) -> None:
+             _root: str = root, _win: bool = win, _keys: "frozenset[str]" = DUCKDB_CONFIG_KEYS,
+             _execute: "Callable[..., Any]" = execute, _busy: "list[int]" = busy, _type: type = type,
+             _len: "Callable[[Any], int]" = len, _err: "type[Exception]" = PermissionError,
+             _str: type = str, _bool: type = bool, _int: type = int, _float: type = float, _dict: type = dict,
+             _list: type = list, _bare: "Callable[..., Any]" = BaseException.with_traceback,
+             _base: type = BaseException) -> None:
         if event != "academy.duckdb.connect":
             return
-        if len(args) != 4 or type(args[3]) is not list or args[3]:
+        if _len(args) != 4 or _type(args[3]) is not _list or args[3]:
             return
         database, read_only, given, box = args
+        _busy[0] += 1
         try:
-            if type(database) is not str or type(read_only) is not bool or type(given) is not dict:
-                raise PermissionError("An Academy exercise can't open that DuckDB database.")
+            if _type(database) is not _str or _type(read_only) is not _bool or _type(given) is not _dict:
+                raise _err("An Academy exercise can't open that DuckDB database.")
             if database != "" and not database.startswith(":memory:"):
                 path = database.replace("/", "\\").lower() if _win else database
                 sep = "\\" if _win else "/"
-                rest = path[len(_root) + 1:] if path.startswith(_root + sep) else None
-                if (not rest or any(p in ("", ".", "..") for p in rest.split(sep))
-                        or (_win and (":" in rest or path.startswith("\\\\")))):
-                    raise PermissionError("An Academy exercise can use only files in its own folder (a DuckDB database).")
-            config = dict(_at_open)
-            for k, v in given.items():
-                if type(k) is not str or type(v) not in _plain:
-                    raise PermissionError("A DuckDB setting takes a plain value in an Academy exercise.")
+                rest = path[_len(_root) + 1:] if path.startswith(_root + sep) else None
+                bad = not rest or (_win and (":" in rest or path.startswith("\\\\")))
+                for part in (rest.split(sep) if rest else ()):
+                    bad = bad or part == "" or part == "." or part == ".."
+                if bad:
+                    raise _err("An Academy exercise can use only files in its own folder (a DuckDB database).")
+            config = _dict(_at_open)
+            for k, v in _dict.items(given):
+                t = _type(v)
+                if _type(k) is not _str or not (t is _str or t is _bool or t is _int or t is _float):
+                    raise _err("A DuckDB setting takes a plain value in an Academy exercise.")
                 if k.lower() not in _keys:
-                    raise PermissionError(f"An Academy exercise can't give DuckDB the setting {k!r} when it connects.")
+                    raise _err(f"An Academy exercise can't give DuckDB the setting {k!r} when it connects.")
                 config[k] = v
             con = _connect(database, read_only, config)
-            for s in _settings:
-                con.execute(s)
+            for statement in _settings:
+                _execute(con, statement)
             box.append(con)
-        except BaseException as exc:  # noqa: BLE001 - handed to duckdb.connect, which raises it there
-            box.append(exc.with_traceback(None))
+        except _base as exc:  # noqa: BLE001 - handed to duckdb.connect, which raises it there
+            box.append(_bare(exc, None))
+        finally:
+            _busy[0] -= 1
 
     return hook
-
 
 _CALL_EVENT = "academy.library.call"
 
 
-def _library_hook(originals: "tuple[Any, ...]") -> "Callable[[str, tuple[Any, ...]], None]":
+def _library_hook(originals: "tuple[Any, ...]", busy: "list[int]") -> "Callable[[str, tuple[Any, ...]], None]":
     """The only holder of the data libraries' own readers and writers (_wrap_native). It answers the
     event _through raises, and puts the result, or the error with no traceback into this hook, in the
     caller's list. Each original is held with its own path check, which this hook runs on the
     arguments before the call, so the event raised by any code gets the same check. The check reads
-    only plain values (see _scan_paths) and runs no code from the caller. The other originals are let
-    go of before the check starts, and the function itself before the call, so code the library calls
-    back (a converter, an object passed in) finds none of them in this frame."""
+    only plain values (see _scan_paths) and calls only what this hook was given when it was made, so no
+    code of the caller's runs during it, and ``busy`` is up meanwhile (see _install). The other
+    originals are let go of before the check starts, and the function itself before the call, so code
+    the library calls back (a converter, an object passed in) finds none of them in this frame. The
+    bootstrap's own functions (no check: deltalake's QueryBuilder) check what they are given
+    themselves, the same way, and ``busy`` stays up while they run."""
     def hook(event: str, args: "tuple[Any, ...]", _o: "tuple[Any, ...] | None" = originals,
              _bare: "Callable[[BaseException], BaseException]" = _bare_error,
-             _scan: "Callable[..., None]" = _scan_paths) -> None:
+             _scan: "Callable[..., None]" = _scan_paths, _busy: "list[int]" = busy, _type: type = type,
+             _len: "Callable[[Any], int]" = len, _err: "type[Exception]" = PermissionError, _int: type = int,
+             _str: type = str, _bytes: type = bytes, _dict: type = dict, _list: type = list, _tuple: type = tuple,
+             _base: type = BaseException) -> None:
         if event != _CALL_EVENT:
             return
-        if (len(args) != 4 or type(args[0]) is not int or type(args[1]) is not tuple or type(args[2]) is not dict
-                or type(args[3]) is not list or args[3]):
+        if (_len(args) != 4 or _type(args[0]) is not _int or _type(args[1]) is not _tuple
+                or _type(args[2]) is not _dict or _type(args[3]) is not _list or args[3]):
             return
         i, a, k, box = args
-        if not 0 <= i < len(_o):  # type: ignore[arg-type]
-            box.append((True, PermissionError("An Academy exercise can't call that.")))
+        if not 0 <= i < _len(_o):  # type: ignore[arg-type]
+            box.append((True, _err("An Academy exercise can't call that.")))
             return
+        _busy[0] += 1
+        up = True
         entry, _o = _o[i], None  # type: ignore[index]
         try:
             check, what, names, selector, text = entry[1:]
+            if check is None and k:   # the bootstrap's own functions take their values by position only
+                raise _err("An Academy exercise can't call that.")
             if check is not None:
-                if text is not None and ((len(a) > text[0] and type(a[text[0]]) is not str and type(a[text[0]]) is not bytes)
-                                         or (text[1] in k and type(k[text[1]]) is not str and type(k[text[1]]) is not bytes)):
-                    raise PermissionError(f"An Academy exercise names {what} in plain text.")
                 found: "list[str]" = []
                 for value in a:
                     _scan(value, found, selector)
-                for key, value in k.items():
-                    if type(key) is not str:
-                        raise PermissionError("An Academy exercise names a library's arguments in plain text.")
-                    if key in ("storage_options", "filesystem", "_deletion_files") and not (
-                            value is None or (type(value) is dict and not value)):
-                        raise PermissionError("An Academy exercise can't use remote storage options.")
+                for key, value in _dict.items(k):
+                    if _type(key) is not _str:
+                        raise _err("An Academy exercise names a library's arguments in plain text.")
+                    if (key == "storage_options" or key == "filesystem" or key == "_deletion_files") and not (
+                            value is None or (_type(value) is _dict and not value)):
+                        raise _err("An Academy exercise can't use remote storage options.")
                     _scan(value, found if key in names else [], selector)
+                if text is not None:   # every key is plain text now, so looking one up runs nothing else
+                    for value in ((a[text[0]],) if _len(a) > text[0] else ()) + ((k[text[1]],) if text[1] in k else ()):
+                        if _type(value) is not _str and _type(value) is not _bytes:
+                            raise _err(f"An Academy exercise names {what} in plain text.")
                 for path in found:
                     check(path, what)
+                _busy[0] -= 1   # the library runs now; its own code may look at its frames
+                up = False
             # The function is taken from the entry, then the entry is let go of while the arguments are read.
             box.append((False, entry[0](*a, **(k if (entry := None) is None else k))))
-        except BaseException as exc:  # noqa: BLE001 - handed to the wrapper, which raises it there
+        except _base as exc:  # noqa: BLE001 - handed to the wrapper, which raises it there
+            entry = None   # let go of the original before anything else runs; busy stays up through _bare
             box.append((True, _bare(exc)))
+        finally:
+            if up:
+                _busy[0] -= 1
 
     return hook
-
 
 # The named arguments _library_hook checks as file names (every positional one is checked too).
 _ARG_NAMES = frozenset(("source", "file", "path", "target", "table_or_uri", "table_uri", "where", "database", "base_dir",
@@ -394,36 +542,45 @@ _FLAGS = type.__dict__["__flags__"].__get__
 _LIST, _TUPLE, _BYTES, _STR = 1 << 25, 1 << 26, 1 << 27, 1 << 28
 
 
-def _scan_paths(value: "Any", found: "list[str]", selector: "Any" = None, depth: int = 0) -> None:
-    """Adds the file names in ``value`` (text, bytes, or a list or tuple of them) to ``found``, and
-    refuses any other value a library could take as a file name: a subclass of str, bytes, list or
-    tuple, or an object with __fspath__ (_through passes those on as plain text). Other values (an
-    open file, a buffer, a data frame) are not file names. It looks only at exact types and at class
-    dictionaries read through ``type`` itself, so no code of the value's own runs here."""
-    t = type(value)
-    if t is str:
-        found.append(value)
-        return
-    if t is bytes:
-        found.append(os.fsdecode(value))
-        return
-    if t is list or t is tuple:
-        if depth >= 3:
-            raise PermissionError("An Academy exercise passes file names as a plain list.")
-        for item in value:
-            _scan_paths(item, found, selector, depth + 1)
-        return
-    if selector is not None and t is selector:
-        found.append(str.__add__("", value.base_dir))
-        return
-    if _FLAGS(t) & (_LIST | _TUPLE | _BYTES | _STR):
-        raise PermissionError("An Academy exercise passes a file's name as plain text.")
-    for cls in _MRO(t):
-        if selector is not None and cls is selector:
-            raise PermissionError("An Academy exercise passes a file's name as plain text.")
-        for name in _TYPE_DICT(cls):   # a name that isn't plain text could stand for __fspath__
-            if type(name) is not str or name == "__fspath__":
-                raise PermissionError("An Academy exercise passes a file's name as plain text.")
+def _scan_paths(value: "Any", found: "list[str]", selector: "Any" = None, _type: type = type,
+                _err: "type[Exception]" = PermissionError, _str: type = str, _bytes: type = bytes, _list: type = list,
+                _tuple: type = tuple, _mro: "Callable[[type], tuple[type, ...]]" = _MRO,
+                _tdict: "Callable[[type], Any]" = _TYPE_DICT, _flags: "Callable[[type], int]" = _FLAGS,
+                _sub: int = _LIST | _TUPLE | _BYTES | _STR, _add: "Callable[[str, str], str]" = str.__add__,
+                _decode: "Callable[..., str]" = bytes.decode) -> None:
+    """Adds the file names in ``value`` (text, bytes, or lists and tuples of them, three deep) to
+    ``found``, and refuses any other value a library could take as a file name: a subclass of str,
+    bytes, list or tuple, or an object with __fspath__ (_through passes those on as plain text). Other
+    values (an open file, a buffer, a data frame) are not file names. It looks only at exact types and
+    at class dictionaries read through ``type`` itself, and calls only what it was given when it was
+    defined, so no code of the value's own, or that a learner has changed since, runs here."""
+    todo = [(value, 0)]
+    while todo:
+        value, depth = todo.pop()
+        t = _type(value)
+        if t is _str:
+            found.append(value)
+            continue
+        if t is _bytes:
+            found.append(_decode(value, "utf-8", "surrogateescape"))
+            continue
+        if t is _list or t is _tuple:
+            if depth >= 3:
+                raise _err("An Academy exercise passes file names as a plain list.")
+            for item in value:
+                todo.append((item, depth + 1))
+            continue
+        if selector is not None and t is selector:   # pyarrow's FileSelector, a type that can't be changed
+            found.append(_add("", value.base_dir))
+            continue
+        if _flags(t) & _sub:
+            raise _err("An Academy exercise passes a file's name as plain text.")
+        for cls in _mro(t):
+            if selector is not None and cls is selector:
+                raise _err("An Academy exercise passes a file's name as plain text.")
+            for name in _tdict(cls):   # a name that isn't plain text could stand for __fspath__
+                if _type(name) is not _str or name == "__fspath__":
+                    raise _err("An Academy exercise passes a file's name as plain text.")
 
 
 def _plain(value: "Any", depth: int = 0) -> "Any":
@@ -443,17 +600,31 @@ def _plain(value: "Any", depth: int = 0) -> "Any":
     return value
 
 
-def _bare_error(exc: BaseException) -> BaseException:
-    """``exc`` and the errors it chains to, with no tracebacks (they would lead into the hook's frame)."""
-    seen: "set[int]" = set()
+def _bare_error(exc: BaseException, _id: "Callable[[Any], int]" = id, _set: type = set,
+                _tb: "Callable[[BaseException, Any], None]" = BaseException.__dict__["__traceback__"].__set__,
+                _cause: "Callable[[BaseException], Any]" = BaseException.__dict__["__cause__"].__get__,
+                _context: "Callable[[BaseException], Any]" = BaseException.__dict__["__context__"].__get__,
+                _group: "Callable[[BaseException], Any]" = BaseExceptionGroup.__dict__["exceptions"].__get__,
+                _add: "Callable[[set[int], int], None]" = set.add, _pop: "Callable[[list[Any]], Any]" = list.pop,
+                _extend: "Callable[[list[Any], Any], None]" = list.extend,
+                _wrong: "type[BaseException]" = TypeError) -> BaseException:
+    """``exc`` and the errors it chains to, with no tracebacks (they would lead into the hook's frame).
+    It reads and sets them through BaseException's own descriptors and calls only what it was given
+    when it was made, so an error class's own attributes run nothing here."""
+    seen: "set[int]" = _set()
     todo = [exc]
     while todo:
-        e = todo.pop()
-        if e is None or id(e) in seen:
+        e = _pop(todo)
+        if e is None or _id(e) in seen:
             continue
-        seen.add(id(e))
-        e.__traceback__ = None
-        todo += [e.__cause__, e.__context__, *getattr(e, "exceptions", ())]  # type: ignore[list-item]
+        _add(seen, _id(e))
+        _tb(e, None)
+        _extend(todo, (_cause(e), _context(e)))
+        try:
+            inner = _group(e)
+        except _wrong:   # not an exception group
+            continue
+        _extend(todo, inner)
     return exc
 
 
@@ -484,7 +655,8 @@ def _wrap_native(work: str,
     DuckDB."""
     import importlib
 
-    real, sep, norm = resolve, os.sep, os.path.normcase
+    del resolve   # the path check follows links itself, with functions that can't be changed (_path_checker)
+    norm = os.path.normcase
     as_given, work = work, norm(work)   # DuckDB compares its allowed directories with case
 
     def check(value: "Any", what: str) -> None:
@@ -500,13 +672,7 @@ def _wrap_native(work: str,
             return  # an open file, a buffer or a data object: Python's own open was checked
         check_path(value, what)
 
-    def check_path(value: str, what: str) -> None:
-        """Refuses a URL, a share and a path outside the workspace. Takes plain text only."""
-        if "://" in value or value.startswith(("\\\\", "//")):
-            raise PermissionError(f"An Academy exercise works on files in its own folder, not {what} at a URL.")
-        full = norm(real(os.path.join(work, value)))
-        if full != work and not full.startswith(work.rstrip(sep) + sep):
-            raise PermissionError(f"An Academy exercise can use only files in its own folder ({what}).")
+    check_path = _path_checker(as_given)   # plain text only; refuses a URL, a share and a path outside
 
     originals: "list[Any]" = []
 
@@ -712,7 +878,6 @@ def _lock_query_builder(held: "Callable[..., int]", check_path: "Callable[[str, 
     raw_type = getattr(_sys.modules.get("deltalake._internal"), "RawDeltaTable", None)
     if qb is None or real is None or table_type is None or raw_type is None:
         return
-    from urllib.parse import unquote, urlsplit
     instance_dict = table_type.__dict__["__dict__"].__get__   # taken now, before learner code can change the class
     comments = re.compile(r"--[^\n]*|/\*.*?\*/", re.S)
     strings = re.compile(r"'(?:[^']|'')*'")
@@ -737,58 +902,95 @@ def _lock_query_builder(held: "Callable[..., int]", check_path: "Callable[[str, 
         return out
 
     builders: "dict[int, Any]" = {}
+    make, register_on, execute_on = real, real.register, real.execute   # unbound, taken now
+    table_uri = raw_type.table_uri
+    first_word = re.compile(r"(?is)\s*(select|with)\b")
 
     # new, register and run are held by the second audit hook and run inside it, so they take only
-    # exact plain values and call nothing of the caller's (no str(), dict() or attribute lookup on
-    # what they are given). Their wrappers below make the values plain first.
-    def text(value: "Any", what: str) -> str:
-        if type(value) is not str:
-            raise PermissionError(f"An Academy exercise gives the QueryBuilder {what} as plain text.")
-        return value
+    # exact plain values, call nothing of the caller's (no str(), dict() or attribute lookup on what
+    # they are given) and only what they were given when they were made (defaults): RawDeltaTable and
+    # PyQueryBuilder can be changed later. Their wrappers below make the values plain first.
+    def in_hook(sql: str, *, _comments: "Any" = comments, _strings: "Any" = strings, _first: "Any" = first_word,
+                _banned: "Any" = banned, _err: "type[Exception]" = PermissionError) -> str:
+        bare = _strings.sub("''", _comments.sub(" ", sql)).strip().rstrip(";").strip()
+        if ";" in bare or _first.match(bare) is None or _banned.search(bare) is not None:
+            raise _err("An Academy exercise runs one SELECT (or WITH ... SELECT) over the tables "
+                       "registered with the QueryBuilder.")
+        return sql
 
-    def builder_for(number: "Any") -> "Any":
-        if type(number) is not int or number not in builders:
-            raise PermissionError("An Academy exercise can use only the QueryBuilder it made.")
-        return builders[number]
+    def file_path(uri: str, *, _len: "Callable[[Any], int]" = len, _int: type = int, _bytes: type = bytes,
+                  _decode: "Callable[..., str]" = bytes.decode, _err: "type[Exception]" = PermissionError,
+                  _hex: "frozenset[str]" = frozenset("0123456789abcdefABCDEF")) -> str:
+        """A local file:// URL as a path (percent signs decoded as urllib.parse.unquote does, /C:/x as
+        C:/x); anything else as it is."""
+        if not uri.startswith("file:///"):
+            return uri
+        out = b""
+        rest = uri[7:]
+        i = 0
+        while i < _len(rest):
+            if rest[i] == "%" and i + 2 < _len(rest) and rest[i + 1] in _hex and rest[i + 2] in _hex:
+                out += _bytes((_int(rest[i + 1:i + 3], 16),))
+                i += 3
+            else:
+                out += rest[i].encode("utf-8", "surrogatepass")
+                i += 1
+        path = _decode(out, "utf-8", "surrogateescape")
+        return path[1:] if _len(path) > 2 and path[2] == ":" else path   # /C:/x on Windows
 
-    def new(session_config: "Any") -> int:
+    def builder_for(number: "Any", *, _type: type = type, _int: type = int, _builders: "dict[int, Any]" = builders,
+                    _err: "type[Exception]" = PermissionError) -> "Any":
+        if _type(number) is not _int or number not in _builders:
+            raise _err("An Academy exercise can use only the QueryBuilder it made.")
+        return _builders[number]
+
+    def new(session_config: "Any", *, _type: type = type, _str: type = str, _dict: type = dict, _len: "Callable[[Any], int]" = len,
+            _make: "Any" = make, _builders: "dict[int, Any]" = builders, _err: "type[Exception]" = PermissionError) -> int:
         if session_config is not None:
-            if type(session_config) is not dict or any(type(k) is not str or type(v) is not str
-                                                       for k, v in session_config.items()):
-                raise PermissionError("An Academy exercise gives the QueryBuilder its settings as plain text.")
-            for key in session_config:
+            if _type(session_config) is not _dict:
+                raise _err("An Academy exercise gives the QueryBuilder its settings as plain text.")
+            for key, value in _dict.items(session_config):
+                if _type(key) is not _str or _type(value) is not _str:
+                    raise _err("An Academy exercise gives the QueryBuilder its settings as plain text.")
                 if not key.startswith("datafusion.execution."):
-                    raise PermissionError("An Academy exercise can set only datafusion.execution settings.")
-        builders[len(builders) + 1] = real(None if session_config is None else dict(session_config))
-        return len(builders)
+                    raise _err("An Academy exercise can set only datafusion.execution settings.")
+        _builders[_len(_builders) + 1] = _make(None if session_config is None else _dict(session_config))
+        return _len(_builders)
 
-    def register(number: "Any", table_name: "Any", delta_table: "Any") -> None:
-        builder = builder_for(number)
-        text(table_name, "a table name")
-        if type(delta_table) is not table_type:
-            raise PermissionError("An Academy exercise registers a deltalake.DeltaTable with the QueryBuilder.")
-        fields = instance_dict(delta_table)
-        if type(fields) is not dict:   # a learner can set an instance's __dict__ to a dict subclass
-            raise PermissionError("An Academy exercise registers a deltalake.DeltaTable with the QueryBuilder.")
+    def register(number: "Any", table_name: "Any", delta_table: "Any", *, _type: type = type, _str: type = str,
+                 _dict: type = dict, _table_type: type = table_type, _raw_type: type = raw_type,
+                 _fields: "Callable[[Any], Any]" = instance_dict, _uri: "Callable[[Any], Any]" = table_uri,
+                 _register: "Callable[..., Any]" = register_on, _path: "Callable[[str], str]" = file_path,
+                 _check: "Callable[[str, str], None]" = check_path, _builder_for: "Callable[[Any], Any]" = builder_for,
+                 _err: "type[Exception]" = PermissionError) -> None:
+        builder = _builder_for(number)
+        if _type(table_name) is not _str:
+            raise _err("An Academy exercise gives the QueryBuilder a table name as plain text.")
+        if _type(delta_table) is not _table_type:
+            raise _err("An Academy exercise registers a deltalake.DeltaTable with the QueryBuilder.")
+        fields = _fields(delta_table)
+        if _type(fields) is not _dict:   # a learner can set an instance's __dict__ to a dict subclass
+            raise _err("An Academy exercise registers a deltalake.DeltaTable with the QueryBuilder.")
         raw = None
-        for key, value in dict.items(fields):
-            if type(key) is str and key == "_table":
+        for key, value in _dict.items(fields):
+            if _type(key) is _str and key == "_table":
                 raw = value
-        if type(raw) is not raw_type:
-            raise PermissionError("An Academy exercise registers a deltalake.DeltaTable with the QueryBuilder.")
-        uri = raw.table_uri()
-        if type(uri) is not str:
-            raise PermissionError("An Academy exercise registers a Delta table in its own folder.")
-        parts = urlsplit(uri)
-        if parts.scheme == "file" and not parts.netloc:
-            path = unquote(parts.path)
-            uri = path[1:] if len(path) > 2 and path[0] == "/" and path[2] == ":" else path   # /C:/x on Windows
-        check_path(uri, "a Delta table")
-        builder.register(table_name=table_name, delta_table=raw)
+        if _type(raw) is not _raw_type:
+            raise _err("An Academy exercise registers a deltalake.DeltaTable with the QueryBuilder.")
+        uri = _uri(raw)
+        if _type(uri) is not _str:
+            raise _err("An Academy exercise registers a Delta table in its own folder.")
+        _check(_path(uri), "a Delta table")
+        _register(builder, table_name=table_name, delta_table=raw)
 
-    def run(number: "Any", sql: "Any") -> "Any":
-        builder = builder_for(number)
-        return builder.execute(allowed(text(sql, "its SQL")))
+    def run(number: "Any", sql: "Any", *, _type: type = type, _str: type = str, _execute: "Callable[..., Any]" = execute_on,
+            _allowed: "Callable[[str], str]" = in_hook, _builder_for: "Callable[[Any], Any]" = builder_for,
+            _err: "type[Exception]" = PermissionError) -> "Any":
+        builder = _builder_for(number)
+        if _type(sql) is not _str:
+            raise _err("An Academy exercise gives the QueryBuilder its SQL as plain text.")
+        return _execute(builder, _allowed(sql))
+
 
     to_new, to_register, to_execute = held(new), held(register), held(run)
 
@@ -850,6 +1052,8 @@ def _lock_duckdb(db: "Any", work: str, check: "Callable[[Any, str], None]") -> "
                 "SET allowed_directories = [" + quoted(work) + "]",
                 "SET enable_external_access = false", "SET memory_limit = '1GB'", "SET lock_configuration = true")
     native = sys.modules.get("_duckdb")
+    connection = getattr(native, "DuckDBPyConnection", None) or getattr(db, "DuckDBPyConnection", None)
+    execute = getattr(connection, "execute", None)   # unbound, taken now: the class can be changed later
     original = db.connect
     plain, audit = (str, bool, int, float), sys.audit
 
@@ -874,6 +1078,8 @@ def _lock_duckdb(db: "Any", work: str, check: "Callable[[Any, str], None]") -> "
 
     try:
         default = db.default_connection() if callable(getattr(db, "default_connection", None)) else db.default_connection
+        if execute is None:
+            raise LookupError("DuckDB's connection class")
         for s in settings:
             default.execute(s)
     except Exception:  # noqa: BLE001 - fail closed: the module-level calls would use an unlocked connection
@@ -897,7 +1103,7 @@ def _lock_duckdb(db: "Any", work: str, check: "Callable[[Any, str], None]") -> "
             except (AttributeError, TypeError):
                 pass
     db.connect = locked
-    return (original, at_open, settings, work)
+    return (original, at_open, settings, work, execute)
 
 
 try:

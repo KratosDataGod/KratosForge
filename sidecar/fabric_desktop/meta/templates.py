@@ -10,7 +10,7 @@ from typing import Any
 import polars as pl
 
 from . import keys as keys_mod
-from .project import Layer, Project, write_layers_file
+from .project import Layer, Project, entity_output, write_layers_file
 from ..jsonfile import write_text
 
 PRESETS: dict[str, list[Layer]] = {
@@ -410,8 +410,10 @@ def entity_text(project: Project, template: str, name: str, owner: str, source: 
         columns = {c: _dtype_name(t) for c, t in sample.schema.items()} if sample is not None else {"id": "int64"}
     elif upstream is not None:
         columns = dict(upstream.columns)
+        written = set(entity_output(project, upstream))  # a column its contract leaves out isn't in its table
         for d in upstream.derived + upstream.hook_adds:
-            columns.setdefault(d, "string")
+            if d in written:
+                columns.setdefault(d, "string")
     else:
         columns = {"id": "int64"}
     keys = keys or ([next(iter(columns))] if columns else [])

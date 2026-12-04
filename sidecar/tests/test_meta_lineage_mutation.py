@@ -11,7 +11,7 @@ from fabric_desktop.meta.project import SCD2_COLUMNS
 def entity(name, columns, spec=None, mode="append", mode_columns=(), surrogate_key=None, sources=("bronze.raw",)):
     return SimpleNamespace(name=name, columns=list(columns), spec=spec or {"source": {"entity": list(sources)}},
                            mode=mode, mode_columns=lambda: set(mode_columns), surrogate_key=surrogate_key,
-                           sources=lambda: list(sources))
+                           sources=lambda: list(sources), table_columns=lambda: set(columns) | set(mode_columns))
 
 
 def project(*entities):

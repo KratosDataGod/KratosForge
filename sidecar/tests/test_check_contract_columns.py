@@ -252,6 +252,40 @@ def test_dedupe_keep_without_a_column_is_refused(proj):
         'silver.orders: [[clean]] dedupe_keep names the column to sort by, like dedupe_keep = "newest:modified_at"']
 
 
+@pytest.mark.parametrize("which", ["newst", "Newest", "last", " newest"])
+def test_dedupe_keep_in_a_direction_the_run_doesn_t_know_is_refused(proj, which):
+    proj.edit("silver.orders", 'dedupe_keep = "newest:modified_at"', f'dedupe_keep = "{which}:modified_at"')
+    assert proj.errors() == [
+        (f'silver.orders: [[clean]] dedupe_keep starts with "{which}", which isn\'t newest or oldest, so the run '
+         'would keep the oldest row of each key. Start it with newest: or oldest:, like dedupe_keep = '
+         '"newest:modified_at"')]
+
+
+def _dupes(r: Repo) -> None:
+    """Order 100 a second time in bronze.orders' files, modified later and with another amount."""
+    folder = r.root / ".local" / "dev" / "LH_Bronze" / "Files" / "landing" / "orders"
+    lines = next(iter(sorted(folder.glob("*.csv")))).read_text(encoding="utf-8").splitlines()
+    row = next(line.split(",") for line in lines[1:] if line.startswith("100,"))
+    cols = lines[0].split(",")
+    row[cols.index("amount")], row[cols.index("modified_at")] = "999.00", "2026-10-02"
+    (folder / "orders_2026-10-02.csv").write_text(lines[0] + "\n" + ",".join(row) + "\n", encoding="utf-8")
+
+
+@pytest.mark.parametrize("which, amount", [("newest", 999.0), ("oldest", None), ("newst", None)])
+def test_the_run_keeps_the_newest_only_for_newest(repo, monkeypatch, which, amount):
+    # The engine keeps the last row of a key, sorted, for newest and the first for any other word: a typo runs,
+    # and quietly keeps the oldest. That is what the gate refuses.
+    _dupes(repo)
+    repo.edit("silver.orders", 'dedupe_keep = "newest:modified_at"', f'dedupe_keep = "{which}:modified_at"')
+    assert bool(repo.errors()) == (which == "newst")
+    monkeypatch.setattr(engine_mod, "validate", lambda *a, **k: [])
+    for name in ("bronze.orders", "silver.orders"):
+        res = repo.run(name)
+        assert res.status == "ok", (name, res.message)
+    kept = repo.dev.read("LH_Silver", "dbo", "orders").filter(order_id=100)["amount"].to_list()
+    assert len(kept) == 1 and (kept[0] == amount if amount else kept[0] != 999.0)
+
+
 def test_the_run_fails_on_the_dedupe_the_gate_refuses(repo, monkeypatch):
     repo.edit("silver.orders", 'dedupe_keep = "newest:modified_at"', 'dedupe_keep = "newest:net_amount"')
     res = bypassed_run(repo, "silver.orders", monkeypatch)

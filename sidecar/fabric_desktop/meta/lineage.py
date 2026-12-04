@@ -22,7 +22,7 @@ from typing import Any
 
 from ..redact import describe
 from . import keys as keys_mod
-from .project import SCD2_COLUMNS, Entity, Project, sql_expr
+from .project import SCD2_COLUMNS, Entity, Project, entity_output, sql_expr
 
 _log = logging.getLogger(__name__)
 
@@ -48,6 +48,13 @@ def _origin(e: Entity) -> dict[str, Any]:
         if kind in src:
             return {"kind": kind, "value": src[kind]}
     return {"kind": "entity", "value": e.sources()}
+
+
+def _written(project: Project, e: Entity) -> list[str]:
+    """The columns lineage lists for ``e``, its run stamps aside: its contract's, then the ones the write adds
+    (sorted). A lookup key the contract leaves out is dropped by the run, as a derived or hook column is, so it
+    isn't one; an entity that keeps new columns (drift = "evolve") lists its lookup keys, as before."""
+    return list(e.columns) + sorted((set(entity_output(project, e)) & e.mode_columns()) - set(e.columns))
 
 
 def entity_columns(project: Project, name: str) -> dict[str, dict[str, Any]]:
@@ -90,7 +97,7 @@ def entity_columns(project: Project, name: str) -> dict[str, dict[str, Any]]:
             return [{"entity": name, "column": c}]
         return src_inputs(c)
 
-    columns = list(e.columns) + [c for c in sorted(e.mode_columns()) if c not in e.columns]
+    columns = _written(project, e)
     written = set(columns)
     if e.mode == "scd2":
         columns += [c for c in SCD2_COLUMNS if c not in columns]
@@ -148,7 +155,7 @@ def entity_columns_names(project: Project, name: str) -> list[str]:
     """Every column the entity writes (the keys of ``entity_columns``), its run stamps too: a table that
     reads _run_id from it reads a column that is there."""
     e = project.entities[name]
-    names = list(e.columns) + sorted(e.mode_columns() - set(e.columns))
+    names = _written(project, e)
     return names + [c for c in RUN_COLUMNS if c not in names]
 
 
@@ -182,7 +189,7 @@ def downstream(project: Project, name: str, column: str) -> list[dict[str, Any]]
     for other in project.entities:
         for col, rec in entity_columns(project, other).items():
             for i in rec["inputs"]:
-                if "entity" not in i:
+                if "entity" not in i or i.get("missing"):  # a column the upstream doesn't write: no edge
                     continue
                 reads.setdefault((i["entity"], i["column"]), []).append((other, col, rec["how"]))
     out, todo, seen = [], [(name, column)], {(name, column)}

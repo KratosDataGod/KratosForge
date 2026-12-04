@@ -62,10 +62,45 @@ def _check_type_calls(tokens: list[Any], parser: Any) -> None:
             depth -= opened.pop()
 
 
+def _check_percentile_frequency(tokens: list[Any]) -> None:
+    """A ParseError when Spark SQL's percentile() is given its third argument, a frequency: sqlglot reads
+    percentile(x, p, f) as quantile(x, p) and drops f, so each value counted once where Spark counts it f
+    times, a silent wrong answer (WR-177). ``final``: it isn't read again as DuckDB SQL."""
+    from sqlglot.errors import ParseError
+    from sqlglot.tokens import TokenType
+    opens = (TokenType.L_PAREN, TokenType.L_BRACKET, TokenType.L_BRACE)
+    closes = (TokenType.R_PAREN, TokenType.R_BRACKET, TokenType.R_BRACE)
+    for i, token in enumerate(tokens[:-1]):
+        if token.text.upper() != "PERCENTILE" or tokens[i + 1].token_type != TokenType.L_PAREN:
+            continue
+        depth, commas, third = 0, 0, []
+        for inner in tokens[i + 1:]:
+            if inner.token_type in opens:
+                depth += 1
+            elif inner.token_type in closes:
+                depth -= 1
+                if depth == 0:
+                    break
+            elif inner.token_type == TokenType.COMMA and depth == 1:
+                commas += 1
+                continue
+            if commas >= 2:
+                third.append(inner)
+        # a frequency of 1 is Spark's own default (it names the column percentile(x, 0.5, 1))
+        if commas >= 2 and not (commas == 2 and [(t.token_type, t.text) for t in third] == [(TokenType.NUMBER, "1")]):
+            error = ParseError("percentile() with a frequency, its third argument, isn't supported on this PC, "
+                               "so nothing ran: it would count each value once, where Spark counts it that "
+                               "many times. Leave the frequency out, or repeat each row that many times first.")
+            error.final = True  # type: ignore[attr-defined]
+            raise error
+
+
 def _check_tokens(sql: str, read: Any) -> None:
-    """``sql``'s tokens checked for the nesting sqlglot takes too long to read (_check_type_calls). Text
-    that can't be tokenized is left for sqlglot.parse to refuse."""
-    if sql.count("(") <= TYPE_CALL_DEPTH:  # no deeper nesting of calls is possible: skip the second tokenize
+    """``sql``'s tokens checked for the nesting sqlglot takes too long to read (_check_type_calls), and
+    for a percentile() given a frequency (_check_percentile_frequency). Text that can't be tokenized is
+    left for sqlglot.parse to refuse."""
+    percentile = read in ("spark", "databricks") and "percentile" in sql.lower()
+    if sql.count("(") <= TYPE_CALL_DEPTH and not percentile:  # neither is possible: skip the second tokenize
         return
     from sqlglot.dialects.dialect import Dialect
     from sqlglot.errors import TokenError
@@ -75,6 +110,8 @@ def _check_tokens(sql: str, read: Any) -> None:
     except TokenError:
         return
     _check_type_calls(tokens, dialect.parser_class)
+    if percentile:
+        _check_percentile_frequency(tokens)
 
 
 def parse(sql: str, read: Any = None, **options: Any) -> list[Any]:

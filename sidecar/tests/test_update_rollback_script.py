@@ -104,3 +104,13 @@ if _POWERSHELL:  # Windows CI, or a PC with PowerShell 7: the parser reports any
         out = subprocess.run([_POWERSHELL, "-NoProfile", "-NonInteractive", "-Command", command],
                              capture_output=True, text=True, timeout=120)
         assert out.returncode == 0, out.stdout + out.stderr
+
+
+def test_once_the_msi_is_unpacked_every_refusal_says_where_it_is():
+    text = _text()
+    after = text[text.index("$unpacked = Join-Path $WorkDir"):text.index("$engineDir = Join-Path $engineRoot")]
+    refusals = [line.strip() for line in after.splitlines() if "Stop-Refused " in line]
+    assert len(refusals) >= 3, refusals
+    for line in refusals:
+        assert "$unpacked" in line or line.rstrip("}").rstrip().endswith("$left"), \
+            f"a refusal after the MSI is unpacked doesn't say where it is: {line}"

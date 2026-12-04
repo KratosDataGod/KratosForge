@@ -7,7 +7,8 @@ datetime pages): numeric dates in mdy, ymd or myd order with ``/``, ``-`` or ``.
 ``yyyyMMdd``; each with or without a time (``14:30``, ``14:30:20.997``, ``14:30:20:997``, ``4 PM``), or a time alone.
 A date before 1753 (which only datetime2 can hold), a day the month doesn't have, more than three digits of a second
 (.0000), a time past 23:59:59.998 on 9999-12-31 (it rounds past the end), and text mixing a date with other letters
-(``1995-10-1a``) are 0. ``NULL`` is 0, a number, bit or binary value 0, a ``datetime`` or ``smalldatetime`` 1.
+(``1995-10-1a``) are 0. ``NULL`` is 0, a ``datetime`` or ``smalldatetime`` 1, and a number, bit or binary value is
+refused by name (Learn's page says both 0 and that it's read as text).
 
 Text of a shape these rules don't settle (``4/15`` with no year, a year alone, two different separators) stops the
 query with a message naming ISDATE, so it never answers 0 or 1 where a warehouse might answer the other. A ``date``,
@@ -30,6 +31,9 @@ _UNSURE = ("This T-SQL can't be run on the local engine: ISDATE can't tell here 
            "Fabric Warehouse (a shape such as a month and day without a year, a year alone, or mixed separators). "
            "Run it in a Fabric Warehouse, or test the value with TRY_CONVERT and a style.")
 _DATE_TIME = "Argument data type {} is invalid for argument 1 of isdate function."
+# Learn's table says a number is 0, and its argument says anything that converts to text, which makes 20080415 a date
+_NUMBER = (_NOT_YET + "ISDATE of a number or other value that isn't text: Microsoft Learn's page says both that it "
+           "gives 0 and that it's read as text. Convert it to text first (CONVERT(varchar(30), x)).")
 
 _MONTHS = ("JAN(?:UARY)?|FEB(?:RUARY)?|MAR(?:CH)?|APR(?:IL)?|MAY|JUNE?|JULY?|AUG(?:UST)?|SEP(?:TEMBER)?|"
            "OCT(?:OBER)?|NOV(?:EMBER)?|DEC(?:EMBER)?")
@@ -148,7 +152,7 @@ def isdate(value: exp.Expression) -> exp.Expression:
                true=exp.func("ERROR", exp.Literal.string(
                    _NOT_YET + "ISDATE of a date, time or datetime2 value: Microsoft Learn's page says both that it "
                    "isn't allowed and that it gives 0. Test the text it came from instead.")))],
-        default=exp.Literal.number(0))
+        default=exp.func("ERROR", exp.Literal.string(_NUMBER)))
     return _bind(value, f"{_VAR}_x", body)
 
 

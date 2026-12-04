@@ -43,6 +43,20 @@ Projects are folders under this PC's KratosForge data (`appstudio/projects/<name
 
 Building and previewing use no capacity; viewing the published report uses the workspace's.
 
+## Fabric App
+
+**Fabric App…** (top right of App Studio's first page) opens a Microsoft Fabric App project on this PC: a code project with a site, an app database, functions and sign-in, described in its `rayfin/rayfin.yml` file. Nothing here deploys.
+
+- **Open a Fabric App**: pick the folder that has the `rayfin` folder in it, with **Browse…** or by typing its path, then **Open**. Opening it reads its settings and runs nothing. Keep the project outside OneDrive: Fabric App tools don't support OneDrive folders, and preflight says so.
+- **App setup** shows what `rayfin.yml` says: who the app is for, how people sign in, the app database, functions, the site, storage and data sources.
+- **Where it deploys**: a workspace on Fabric capacity or trial, or a Power BI Pro workspace. Changing it runs the checks again. Picking a workspace for the dry run sets it for you.
+- **Preflight** finds now the problems Fabric would report only at deploy time, such as functions, file storage or a public site in a Power BI Pro workspace, a text field with no max length, or sign-in that's off. Each one says how to fix it. Errors block deploy; warnings and info are things to know.
+- **Trust this project…**: the project's Rayfin command-line tool comes with the project, from npm, so KratosForge runs it only after you trust the folder. Trust only a project you or your team made.
+- **Tools on this PC** shows Node.js, Git, this project's Rayfin CLI and whether Rayfin is signed in. **Install packages** installs exactly what the project's `package-lock.json` lists, with package scripts turned off. It won't run in a project with no lockfile, or with a package fetched with Git, because npm would run that package's own scripts. **Sign in to Rayfin…** uses Rayfin's own sign-in tool from this project, which opens Microsoft's sign-in window.
+- **Deploy dry run**: choose a workspace and **Run dry run**. Rayfin reads the workspace from Fabric and says what a deploy would do. Nothing is deployed. **Everything the CLI said** shows its full answer.
+
+Deploying from KratosForge comes later, with a preview, the workspace's name typed, and history.
+
 ## Describe an app and ask for a change
 
 With a model connection, App Studio's first page has **Describe an app**, and the workspace has **Ask for a change**.

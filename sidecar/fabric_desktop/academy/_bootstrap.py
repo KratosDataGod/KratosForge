@@ -190,7 +190,7 @@ def _guard_imports(blocked: "frozenset[str]") -> None:
 
 def _install(work: str, reads: "tuple[str, ...]", denied: "tuple[str, ...]", blocked: "frozenset[str]", libs: "tuple[str, ...]" = (),
              real: "Callable[[str], str]" = os.path.realpath, end_addr: int = 0,
-             originals: "tuple[Any, ...]" = (), duck: "tuple[Any, ...] | None" = None) -> None:
+             originals: "tuple[Any, ...]" = (), duck: "tuple[Any, Any, Any, str, Any] | None" = None) -> None:
     """The audit hook. Its state is bound as default arguments of immutable values, and the
     function is kept nowhere the learner's code can name. A second hook holds the data libraries'
     own readers and writers (``originals``, from _wrap_native) and runs them for the wrappers. With
@@ -431,7 +431,7 @@ def _path_parts(win: bool = sys.platform == "win32", every_reparse_point: bool =
 
     def parts(value: str, base: "list[str]", trusted: "list[str]", _lstat: "Callable[..., Any]" = os.lstat,
               _readlink: "Callable[..., Any]" = os.readlink, _err: "type[Exception]" = PermissionError,
-              _missing: "tuple[type, ...]" = (FileNotFoundError, NotADirectoryError), _oserror: type = OSError,
+              _missing: "tuple[type[BaseException], ...]" = (FileNotFoundError, NotADirectoryError), _oserror: "type[BaseException]" = OSError,
               _type: type = type, _str: type = str, _len: "Callable[[Any], int]" = len, _win: bool = win,
               _all: bool = every_reparse_point) -> "list[str]":
         outside = _err("An Academy exercise can't use that path.")
@@ -575,7 +575,7 @@ def _duckdb_hook(connect: "Callable[..., Any]", at_open: "tuple[tuple[str, Any],
              _len: "Callable[[Any], int]" = len, _err: "type[Exception]" = PermissionError,
              _str: type = str, _bool: type = bool, _int: type = int, _float: type = float, _dict: type = dict,
              _list: type = list, _bare: "Callable[..., Any]" = BaseException.with_traceback,
-             _base: type = BaseException) -> None:
+             _base: "type[BaseException]" = BaseException) -> None:
         if event != "academy.duckdb.connect":
             return
         if _len(args) != 4 or _type(args[3]) is not _list or args[3]:
@@ -632,14 +632,14 @@ def _library_hook(originals: "tuple[Any, ...]", busy: "list[int]") -> "Callable[
              _scan: "Callable[..., None]" = _scan_paths, _busy: "list[int]" = busy, _type: type = type,
              _len: "Callable[[Any], int]" = len, _err: "type[Exception]" = PermissionError, _int: type = int,
              _str: type = str, _bytes: type = bytes, _dict: type = dict, _list: type = list, _tuple: type = tuple,
-             _base: type = BaseException) -> None:
+             _base: "type[BaseException]" = BaseException) -> None:
         if event != _CALL_EVENT:
             return
         if (_len(args) != 4 or _type(args[0]) is not _int or _type(args[1]) is not _tuple
                 or _type(args[2]) is not _dict or _type(args[3]) is not _list or args[3]):
             return
         i, a, k, box = args
-        if not 0 <= i < _len(_o):  # type: ignore[arg-type]
+        if not 0 <= i < _len(_o):
             box.append((True, _err("An Academy exercise can't call that.")))
             return
         _busy[0] += 1
@@ -794,7 +794,7 @@ def _through(index: int, args: "tuple[Any, ...]", kwargs: "dict[str, Any]",
 
 
 def _wrap_native(work: str,
-                 resolve: "Callable[[str], str]" = os.path.realpath) -> "tuple[tuple[Any, ...], tuple[Any, ...] | None]":
+                 resolve: "Callable[[str], str]" = os.path.realpath) -> "tuple[tuple[Any, ...], tuple[Any, Any, Any, str, Any] | None]":
     """Polars, DuckDB, delta-rs, pyarrow and pandas read and write files from native code the audit
     hook never sees. Their entry points refuse a URL, ``storage_options`` and a path outside the
     workspace. Only modules that are installed are wrapped; each import is checked by the hook.
@@ -1108,7 +1108,7 @@ def _lock_query_builder(held: "Callable[..., int]", check_path: "Callable[[str, 
         _builders[_len(_builders) + 1] = _make(None if session_config is None else _dict(session_config))
         return _len(_builders)
 
-    def register(number: "Any", table_name: "Any", delta_table: "Any", *, _type: type = type, _str: type = str,
+    def register_table(number: "Any", table_name: "Any", delta_table: "Any", *, _type: type = type, _str: type = str,
                  _dict: type = dict, _table_type: type = table_type, _raw_type: type = raw_type,
                  _fields: "Callable[[Any], Any]" = instance_dict, _uri: "Callable[[Any], Any]" = table_uri,
                  _register: "Callable[..., Any]" = register_on, _path: "Callable[[str], str]" = file_path,
@@ -1143,7 +1143,7 @@ def _lock_query_builder(held: "Callable[..., int]", check_path: "Callable[[str, 
         return _execute(builder, _allowed(sql))
 
 
-    to_new, to_register, to_execute = held(new), held(register), held(run)
+    to_new, to_register, to_execute = held(new), held(register_table), held(run)
 
     def builder(number: int) -> "Any":
         """What QueryBuilder calls on its builder; the native builder stays with the hook."""
@@ -1177,7 +1177,7 @@ def _lock_query_builder(held: "Callable[..., int]", check_path: "Callable[[str, 
             setattr(mod, "PyQueryBuilder", refuse)  # noqa: B010 - replaces deltalake's own
 
 
-def _lock_duckdb(db: "Any", work: str, check: "Callable[[Any, str], None]") -> "tuple[Any, ...] | None":
+def _lock_duckdb(db: "Any", work: str, check: "Callable[[Any, str], None]") -> "tuple[Any, Any, Any, str, Any] | None":
     """Every DuckDB connection, the module's default one included, reads only the workspace and
     installs or auto-loads no extension.
 

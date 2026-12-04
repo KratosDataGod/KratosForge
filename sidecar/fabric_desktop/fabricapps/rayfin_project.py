@@ -68,7 +68,8 @@ def _inside(root: Path, rel: Path) -> Path | None:
 
 def load_yaml(path: Path, label: str) -> Any:
     """The data in one YAML file, read as data only (see the module's rules)."""
-    raw = path.read_bytes()[: MAX_FILE + 1]
+    with path.open("rb") as fh:  # never more than the limit in memory, however large the file is
+        raw = fh.read(MAX_FILE + 1)
     if len(raw) > MAX_FILE:
         raise ProjectError(f"{label} is larger than {MAX_FILE // 1000} KB, so it wasn't read.")
     try:
@@ -132,6 +133,10 @@ def _sources(connectors: Any, findings: list[dict[str, str]]) -> list[dict[str, 
         return out
     for i, c in enumerate(connectors):
         where = f"connectors[{i}]"
+        if len(out) == mf.MAX_SOURCES:
+            _finding(findings, "import.connector-count", "warning",
+                     f"rayfin.yml has more than {mf.MAX_SOURCES} connectors; only the first {mf.MAX_SOURCES} were kept.")
+            break
         if not isinstance(c, dict):
             _finding(findings, "import.connector", "warning", f"{where} isn't a connector, so it was left out.")
             continue
@@ -172,7 +177,7 @@ def _no_secrets(data: Any, path: str, label: str, findings: list[dict[str, str]]
     """A finding for each setting in ``data`` that looks like it holds a secret (named, never shown)."""
     if isinstance(data, dict):
         for k, v in data.items():
-            if redact.secret_key(k) and isinstance(v, str) and v:
+            if redact.secret_key(k) and isinstance(v, (str, int, float)) and not isinstance(v, bool) and v != "":
                 _finding(findings, "import.secret", "error",
                          f"{label} has a secret written into {path}{k}. Move it to `rayfin secret set` and remove it from the file.")
             else:
@@ -211,9 +216,13 @@ def read_project(folder: str | Path) -> dict[str, Any]:
     password = _section(auth, "password")
     redirects_value = auth.get("allowedRedirectUris")
     redirects: list[Any] = redirects_value if isinstance(redirects_value, list) else []
-    good_redirects = [u for u in redirects if isinstance(u, str) and mf._REDIRECT.fullmatch(u)][: mf.MAX_REDIRECTS]
+    good_redirects = [u for u in redirects if isinstance(u, str) and mf._REDIRECT.fullmatch(u)]
     if len(good_redirects) != len(redirects):
         _finding(findings, "import.redirect", "warning", "Some of rayfin.yml's allowedRedirectUris aren't plain web addresses, so they were left out.")
+    if len(good_redirects) > mf.MAX_REDIRECTS:
+        _finding(findings, "import.redirect-count", "warning",
+                 f"rayfin.yml allows more than {mf.MAX_REDIRECTS} redirect addresses; only the first {mf.MAX_REDIRECTS} were kept.")
+        good_redirects = good_redirects[: mf.MAX_REDIRECTS]
 
     db = _section(services, "data")
     db_on = _bool(db.get("enabled"), "services.data.enabled", findings)

@@ -246,6 +246,41 @@ def test_large_file_is_refused(tmp_path):
         rp.read_project(project(tmp_path, SANTA + "# " + "x" * rp.MAX_FILE + "\n"))
 
 
+def test_large_file_is_never_read_whole(tmp_path, monkeypatch):
+    root = project(tmp_path)
+    with open(root / "rayfin" / "rayfin.yml", "r+b") as fh:
+        fh.truncate(3 * 1024 ** 3)  # sparse: 3 GB on paper, nothing on disk
+
+    def whole(*_a, **_k):
+        raise AssertionError("read the whole file")
+
+    monkeypatch.setattr(type(root), "read_bytes", whole)
+    with pytest.raises(rp.ProjectError, match="larger than"):
+        rp.read_project(root)
+
+
+def test_numeric_secret_is_named(tmp_path):
+    got = rp.read_project(project(tmp_path, SANTA + "  storage:\n    enabled: false\n    password: 123456\n"))
+    assert "services.storage.password" in " ".join(f["text"] for f in got["findings"] if f["id"] == "import.secret")
+    assert "123456" not in json.dumps(got)
+
+
+def test_more_connectors_than_a_manifest_holds_are_capped(tmp_path):
+    many = "connectors:\n" + "".join(
+        f"  - name: c{i}\n    type: fabric-warehouse\n    config: {{workspaceId: \"{WS}\", itemId: \"{ITEM}\"}}\n"
+        f"    operations: [{{name: read}}]\n" for i in range(mf.MAX_SOURCES + 5))
+    got = rp.read_project(project(tmp_path, SANTA + many))
+    assert len(got["manifest"]["sources"]) == mf.MAX_SOURCES
+    assert "import.connector-count" in [f["id"] for f in got["findings"]]
+
+
+def test_more_redirects_than_a_manifest_holds_are_capped(tmp_path):
+    uris = "".join(f"      - http://localhost:{5000 + i}\n" for i in range(mf.MAX_REDIRECTS + 3))
+    got = rp.read_project(project(tmp_path, SANTA.replace("      - http://localhost:5173\n", uris)))
+    assert len(got["manifest"]["auth"]["redirect_uris"]) == mf.MAX_REDIRECTS
+    assert [f["id"] for f in got["findings"] if f["id"].startswith("import.redirect")] == ["import.redirect-count"]
+
+
 def test_not_utf8_is_refused(tmp_path):
     root = project(tmp_path)
     (root / "rayfin" / "rayfin.yml").write_bytes(b"name: \xff\xfe\n")

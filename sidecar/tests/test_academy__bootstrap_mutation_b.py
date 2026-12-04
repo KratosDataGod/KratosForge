@@ -11,8 +11,11 @@ import importlib
 import io
 import json
 import os
+import re
 import sys
 import types
+import warnings
+from pathlib import PurePosixPath
 from types import SimpleNamespace
 
 import pytest
@@ -329,12 +332,6 @@ def test_on_windows_kf_end_now_terminates_this_process(b, monkeypatch):
 
 # --------------------------------------------------------------------------- small helpers
 
-def test_frames_are_known_by_their_type_name(b):
-    for name in ("DataFrame", "LazyFrame", "Table", "RecordBatch"):
-        assert b["_is_frame"](type(name, (), {})())
-    assert not b["_is_frame"]("DataFrame") and not b["_is_frame"](type("Frame", (), {})())
-
-
 def test_a_refused_call_names_what_it_refused(b):
     with pytest.raises(PermissionError, match=r"^An Academy exercise can't use pyarrow\.fs\.x\.$"):
         b["_refused"]("pyarrow.fs.x")(1, k=2)
@@ -353,40 +350,57 @@ def stand_in(b, hooks, modules=None):
     return audit
 
 
-def holder():
-    """What _wrap_native's ``held`` does: keeps each function and gives back its number."""
-    kept = []
+def holder(b, check=None):
+    """What _wrap_native's ``held`` does: keeps each function, with ``check`` (when it is given what
+    to name), what, the checked argument names, a selector and a text position, and gives back its
+    number. ``asked`` records what each call gave besides the function."""
+    kept, asked = [], []
 
-    def held(fn):
-        kept.append(fn)
+    def held(fn, what=None, selector=None, text=None):
+        asked.append((what, selector, text))
+        kept.append((fn, check if what else None, what, b["_ARG_NAMES"], selector, text))
         return len(kept) - 1
+    held.asked = asked
     return kept, held
 
 
+def entry(fn, check=None, what=None, names=frozenset(), selector=None, text=None):
+    """One of the originals as _library_hook takes them."""
+    return (fn, check, what, names, selector, text)
+
+
 def holds_none_of(fn, kept):
-    """``fn`` reaches none of ``kept``: not as ``__wrapped__``, a closure cell or a default."""
+    """``fn`` reaches none of ``kept`` (entries, or the functions in them): not as ``__wrapped__``, a
+    closure cell or a default."""
+    kept = [*kept, *(k[0] for k in kept if type(k) is tuple)]
     fn = getattr(fn, "__func__", fn)
     reach = [getattr(fn, "__wrapped__", None), *(fn.__defaults__ or ()), *(fn.__kwdefaults__ or {}).values(),
              *(c.cell_contents for c in fn.__closure__ or ())]
     return not any(r is k for r in reach for k in kept) and not hasattr(fn, "__wrapped__")
 
 
+def fns(held):
+    """The functions among the originals _wrap_native hands the library hook."""
+    return [e[0] for e in held]
+
+
 def test_the_library_hook_runs_what_it_holds_by_number(b):
     hooks, seen = [], []
 
     def peek(*a, **k):
-        seen.append(sys._getframe(1).f_locals.get("_o", "missing"))
+        f = sys._getframe(1).f_locals
+        seen.append((f.get("_o", "missing"), f.get("entry", "missing")))
         return a, k
-    hooks.append(b["_library_hook"]((peek, lambda: "second")))
+    hooks.append(b["_library_hook"]((entry(peek), entry(lambda: "second"))))
     stand_in(b, hooks)
     assert b["_through"](0, [1, 2], {"x": 3}) == ((1, 2), {"x": 3})
     assert b["_through"](1, (), {}) == "second" and b["_through"](0, (), {}) == ((), {})
-    assert seen == [None, None]   # the hook let go of what it holds before the call began
+    assert seen == [(None, None), (None, None)]   # the hook let go of what it holds before the call began
 
 
 def test_the_library_hook_refuses_a_number_it_doesnt_hold(b):
     hooks = []
-    hooks.append(b["_library_hook"]((lambda: 1,)))
+    hooks.append(b["_library_hook"]((entry(lambda: 1),)))
     stand_in(b, hooks)
     for index in (1, 2, -1):
         with pytest.raises(PermissionError, match=r"^An Academy exercise can't call that\.$"):
@@ -395,7 +409,7 @@ def test_the_library_hook_refuses_a_number_it_doesnt_hold(b):
 
 def test_the_library_hook_answers_only_its_own_well_formed_event(b):
     called = []
-    h = b["_library_hook"]((lambda *a: called.append(a),))
+    h = b["_library_hook"]((entry(lambda *a: called.append(a)),))
     for event, args in (("academy.duckdb.connect", (0, (), {}, [])), ("academy.library.call", (0, (), {})),
                         ("academy.library.call", (0, (), {}, [], 1)), ("academy.library.call", (True, (), {}, [])),
                         ("academy.library.call", (0.0, (), {}, [])), ("academy.library.call", (0, [], {}, [])),
@@ -415,7 +429,7 @@ def test_a_call_with_no_answer_or_two_is_refused(b):
     stand_in(b, hooks)
     with pytest.raises(PermissionError, match=r"^An Academy exercise can't call that here\.$"):
         b["_through"](0, (), {})
-    hooks.append(b["_library_hook"]((lambda: 1,)))
+    hooks.append(b["_library_hook"]((entry(lambda: 1),)))
     hooks.append(lambda event, args: args[3].append((False, 2)))
     with pytest.raises(PermissionError, match="can't call that here"):
         b["_through"](0, (), {})
@@ -432,7 +446,7 @@ def test_the_library_hook_hands_back_an_error_without_its_frames(b):
 
     def group():
         raise ExceptionGroup("several", [OSError("one"), TypeError("two")])
-    hooks.append(b["_library_hook"]((fails, group)))
+    hooks.append(b["_library_hook"]((entry(fails), entry(group))))
     stand_in(b, hooks)
     with pytest.raises(ValueError, match="^then$") as err:
         b["_through"](0, (), {})
@@ -461,9 +475,20 @@ def test_a_bare_error_follows_a_loop_of_errors_once(b):
     assert first.__traceback__ is None and second.__traceback__ is None
 
 
-def test_a_guarded_class_checks_its_table_and_refuses_storage_options(b):
+def _recording_check(checked):
+    """A path check that records what it is given and refuses a name with "outside" in it."""
+    def check(v, what):
+        assert type(v) is str
+        checked.append((v, what))
+        if "outside" in v:
+            raise PermissionError("outside the folder")
+    return check
+
+
+def test_a_guarded_class_has_the_hook_check_its_table_and_refuse_storage_options(b):
     made, checked, hooks = [], [], []
-    kept, held = holder()
+    check = _recording_check(checked)
+    kept, held = holder(b, check)
 
     class Table:
         def __init__(self, table_uri, version=None, **kw):
@@ -472,14 +497,15 @@ def test_a_guarded_class_checks_its_table_and_refuses_storage_options(b):
 
     original = Table.__init__
     stand_in(b, hooks)
-    b["_guard_init"](Table, lambda v, what: checked.append((v, what)), "a Delta table", held)
-    assert kept == [original] and Table.__init__ is not original and holds_none_of(Table.__init__, kept)
+    b["_guard_init"](Table, "a Delta table", held)
+    assert held.asked == [("a Delta table", None, None)]
+    assert kept == [(original, check, "a Delta table", b["_ARG_NAMES"], None, None)]
+    assert Table.__init__ is not original and holds_none_of(Table.__init__, kept)
     assert (Table.__init__.__name__, Table.__init__.__qualname__, Table.__init__.__doc__) == (
         "__init__", original.__qualname__, "Opens the table.")
     with pytest.raises(PermissionError, match="can't call that here"):
-        Table("t")   # the original runs only from the library hook
-    assert made == [] and checked == [("t", "a Delta table")]
-    checked.clear()
+        Table("t")   # the original runs only from the library hook, which checks the table
+    assert made == [] and checked == []
     hooks.append(b["_library_hook"](tuple(kept)))
     Table("t", 3, without_files=True)
     Table("u", storage_options={})
@@ -487,7 +513,441 @@ def test_a_guarded_class_checks_its_table_and_refuses_storage_options(b):
     assert checked == [("t", "a Delta table"), ("u", "a Delta table")]
     with pytest.raises(PermissionError, match="^An Academy exercise can't use remote storage options.$"):
         Table("v", storage_options={"account": "x"})
-    assert len(made) == 2 and len(checked) == 2
+    with pytest.raises(PermissionError, match="^outside the folder$"):
+        Table("outside")
+    assert len(made) == 2 and checked[-1] == ("outside", "a Delta table")
+
+
+def test_a_guarded_class_can_name_an_argument_that_must_be_plain_text(b):
+    made, checked, hooks = [], [], []
+    kept, held = holder(b, _recording_check(checked))
+
+    class Table:
+        def __init__(self, table_uri, version=None):
+            made.append((table_uri, version))
+
+    class Named:
+        def __str__(self):
+            return "outside"
+
+    stand_in(b, hooks)
+    b["_guard_init"](Table, "a Delta table", held, (1, "table_uri"))
+    assert held.asked == [("a Delta table", None, (1, "table_uri"))] and kept[0][5] == (1, "table_uri")
+    hooks.append(b["_library_hook"](tuple(kept)))
+    Table("t")
+    Table(b"u")
+    assert made == [("t", None), (b"u", None)]
+    for value in (Named(), 5, None, ["t"]):
+        with pytest.raises(PermissionError, match=r"^An Academy exercise names a Delta table in plain text\.$"):
+            Table(value)
+    assert len(made) == 2 and checked == [("t", "a Delta table"), ("u", "a Delta table")]
+
+
+# --------------------------------------------------------------------------- what the library hook takes as a file name
+
+PLAIN_TEXT = r"^An Academy exercise passes a file's name as plain text\.$"
+PLAIN_LIST = r"^An Academy exercise passes file names as a plain list\.$"
+CALLED = []   # every method of the classes below that runs appends here
+
+
+class Text(str):
+    """Text whose own conversions and joins answer something else."""
+
+    def __str__(self):
+        CALLED.append("Text.__str__")
+        return "other"
+
+    def __add__(self, other):
+        CALLED.append("Text.__add__")
+        return "other"
+
+    def __radd__(self, other):
+        CALLED.append("Text.__radd__")
+        return "other"
+
+    def __iter__(self):
+        CALLED.append("Text.__iter__")
+        return iter("other")
+
+
+class Bytes(bytes):
+    def __add__(self, other):
+        CALLED.append("Bytes.__add__")
+        return b"other"
+
+    def __radd__(self, other):
+        CALLED.append("Bytes.__radd__")
+        return b"other"
+
+
+class Names(list):
+    def __iter__(self):
+        CALLED.append("Names.__iter__")
+        return iter(["other"])
+
+
+class Pair(tuple):
+    def __iter__(self):
+        CALLED.append("Pair.__iter__")
+        return iter(("other",))
+
+
+class Key(str):
+    """A class-dictionary key that compares and hashes as the text it holds."""
+
+    def __eq__(self, other):
+        CALLED.append("Key.__eq__")
+        return str.__eq__(self, other)
+
+    def __hash__(self):
+        CALLED.append("Key.__hash__")
+        return str.__hash__(self)
+
+
+def _hidden(base):
+    """A subclass of ``base`` whose metaclass gives it an mro without ``base``, so isinstance answers False."""
+    class Hiding(type):
+        def mro(cls):
+            return (cls, object)
+    cls = Hiding("Hidden" + base.__name__, (base,), {})
+    assert type.__dict__["__mro__"].__get__(cls) == (cls, object)
+    return cls
+
+
+@pytest.fixture
+def called():
+    CALLED.clear()
+    yield CALLED
+    CALLED.clear()
+
+
+def scan(b, value, selector=None, depth=0):
+    found = []
+    assert b["_scan_paths"](value, found, selector, depth) is None
+    return found
+
+
+def test_the_scan_takes_exact_text_and_bytes_as_file_names(b, called):
+    s = "a/b.csv"
+    found = scan(b, s)
+    assert found == [s] and found[0] is s
+    found = scan(b, os.fsencode("a/é.csv"))
+    assert found == ["a/é.csv"] and type(found[0]) is str
+    assert scan(b, ("a", [b"b", ("c",)], "d")) == ["a", "b", "c", "d"]
+    assert scan(b, "a", None, 99) == ["a"] and scan(b, []) == [] and called == []
+
+
+def test_the_scan_goes_three_lists_deep_and_refuses_a_fourth(b):
+    assert scan(b, [[["a"]]]) == ["a"] and scan(b, ((("a",),),)) == ["a"]
+    assert scan(b, [("a", ["b"])]) == ["a", "b"] and scan(b, ["a"], None, 2) == ["a"]
+    for value in ([[[["a"]]]], [[[[]]]], ((((),),),), [[[("a",)]]], ("a", [("b", ["c", ["d"]])])):
+        with pytest.raises(PermissionError, match=PLAIN_LIST):
+            scan(b, value)
+    for value in (["a"], [], ()):
+        with pytest.raises(PermissionError, match=PLAIN_LIST):
+            scan(b, value, None, 3)
+
+
+def test_the_scan_takes_an_exact_selectors_folder_and_refuses_a_subclass(b, called):
+    class Selector:
+        def __init__(self, base_dir):
+            self.base_dir = base_dir
+
+    found = scan(b, Selector(Text("d")), Selector)
+    assert found == ["d"] and type(found[0]) is str and called == []
+    assert scan(b, [Selector("x"), "y"], Selector) == ["x", "y"]
+    assert scan(b, Selector("d")) == []   # without a selector to look for it is any other object
+    assert scan(b, SimpleNamespace(base_dir="d"), Selector) == []
+    for value in (type("Sub", (Selector,), {})("d"), [type("Sub", (Selector,), {})("d")]):
+        with pytest.raises(PermissionError, match=PLAIN_TEXT):
+            scan(b, value, Selector)
+
+
+def test_the_scan_refuses_anything_else_a_library_could_read_as_a_name(b, called):
+    class Named:
+        def __fspath__(self):
+            CALLED.append("Named.__fspath__")
+            return "a"
+
+    class Inherits(Named):
+        pass
+
+    class Failing:
+        def __fspath__(self):
+            CALLED.append("Failing.__fspath__")
+            raise RuntimeError("never asked")
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)   # a class dictionary with a key that isn't text
+        numbered = type("Numbered", (), {1: 2})()
+    keyed = type("Keyed", (), {Key("__fspath__"): lambda self: "a"})()
+    other_key = type("OtherKey", (), {Key("other"): 1})()
+    values = [Text("a"), Bytes(b"a"), Names(["a"]), Pair(("a",)), Named(), Inherits(), Failing(),
+              _hidden(str)("a"), _hidden(bytes)(b"a"), _hidden(list)(["a"]), _hidden(tuple)(("a",)),
+              keyed, numbered, other_key, [Text("a")], ("a", [Named()]), [[_hidden(str)("a")]]]
+    called.clear()
+    for value in values:
+        with pytest.raises(PermissionError, match=PLAIN_TEXT):
+            scan(b, value)
+    assert called == []
+
+
+def test_the_scan_reads_the_real_type_and_runs_no_code_of_it(b, called):
+    class Watching(type):
+        def __getattribute__(cls, name):
+            CALLED.append(("getattribute", name))
+            return type.__getattribute__(cls, name)
+
+        def __getattr__(cls, name):
+            CALLED.append(("getattr", name))
+            raise AttributeError(name)
+
+        def __eq__(cls, other):
+            CALLED.append("eq")
+            return True
+
+        def __hash__(cls):
+            CALLED.append("hash")
+            return 1
+
+        def __iter__(cls):
+            CALLED.append("iter")
+            return iter(())
+
+        @property
+        def __mro__(cls):
+            CALLED.append("mro")
+            return (cls, str, object)
+
+        @property
+        def __dict__(cls):
+            CALLED.append("dict")
+            return {"__fspath__": 1}
+
+    class Pretending:
+        @property
+        def __class__(self):
+            CALLED.append("__class__")
+            return str
+
+        def __getattribute__(self, name):
+            CALLED.append(("instance getattribute", name))
+            return object.__getattribute__(self, name)
+
+        def __eq__(self, other):
+            CALLED.append("instance eq")
+            return True
+
+        __hash__ = object.__hash__
+
+    plain, pretending = Watching("Plain", (), {})(), Pretending()
+    speaking = Watching("Speaking", (), {"__fspath__": lambda self: "a"})()
+    text = Watching("TextLike", (str,), {})("a")
+    called.clear()
+    assert scan(b, plain) == [] and scan(b, pretending) == [] and scan(b, [plain, pretending]) == []
+    for value in (speaking, text):
+        with pytest.raises(PermissionError, match=PLAIN_TEXT):
+            scan(b, value)
+    assert called == []
+
+
+def test_the_scan_passes_other_values_and_finds_no_name_in_them(b):
+    for value in (5, 1.5, None, True, {"path": "/outside"}, io.BytesIO(b"x"), object(), bytearray(b"/x"),
+                  memoryview(b"/x"), SimpleNamespace(base_dir="/x"), [io.BytesIO(), 3], int):
+        assert scan(b, value) == []
+        assert scan(b, value, type("Selector", (), {})) == []
+
+
+def test_the_argument_names_checked_as_file_names(b):
+    assert b["_ARG_NAMES"] == frozenset({
+        "source", "file", "path", "target", "table_or_uri", "table_uri", "where", "database", "base_dir",
+        "path_or_paths", "uri", "filepath_or_buffer", "path_or_buf", "io", "input_file", "dest", "sink", "src",
+        "destination"})
+
+
+def test_plain_makes_path_objects_and_text_subclasses_plain(b, called):
+    plain = b["_plain"]
+
+    class AsBytes:
+        def __fspath__(self):
+            return b"p/q"
+
+    class AsText:
+        def __fspath__(self):
+            return Text("r")
+
+    for value, want, kind in ((PurePosixPath("a/b"), "a/b", str), (AsBytes(), b"p/q", bytes), (AsText(), "r", str),
+                              (Text("abc"), "abc", str), (Bytes(b"abc"), b"abc", bytes),
+                              (_hidden(str)("abc"), "abc", str),
+                              ("abc", "abc", str), (b"abc", b"abc", bytes)):
+        got = plain(value)
+        assert type(got) is kind and got == want, value
+    assert plain(Text("x"), 2) == "x" and type(plain(Text("x"), 2)) is str
+    with pytest.raises(TypeError):   # bytes with no buffer of their own (the mro holds no bytes) aren't joined
+        plain(_hidden(bytes)(b"abc"))
+    assert called == []
+
+
+def test_plain_converts_lists_and_tuples_two_deep_keeping_the_container(b, called):
+    plain = b["_plain"]
+    got = plain(["a", Text("b"), PurePosixPath("c"), 5])
+    assert type(got) is list and got == ["a", "b", "c", 5] and [type(x) for x in got] == [str, str, str, int]
+    got = plain((Text("a"), Bytes(b"b")))
+    assert type(got) is tuple and got == ("a", b"b") and [type(x) for x in got] == [str, bytes]
+    for value, kind in ((Names([Text("a")]), list), (Pair((Text("a"),)), tuple)):
+        got = plain(value)
+        assert type(got) is kind and got == kind(["a"]) and type(got[0]) is str
+    for value in (_hidden(list)([Text("a")]), _hidden(tuple)((Text("a"),))):
+        with pytest.raises(TypeError, match="__iter__"):   # read as a list or tuple, never by its own __iter__
+            plain(value)
+    got = plain([[Text("a")]])
+    assert type(got[0]) is list and type(got[0][0]) is str
+    inner = [Text("z")]
+    got = plain(([inner],))
+    assert got[0][0] is inner and type(inner[0]) is Text
+    names = Names([Text("a")])
+    assert plain(names, 2) is names
+    assert called == []
+
+
+def test_plain_passes_anything_else_on_as_it_is(b):
+    for value in (5, None, {"a": Text("b")}, io.BytesIO(), object(), bytearray(b"x"), SimpleNamespace(base_dir="x")):
+        assert b["_plain"](value) is value
+
+
+# --------------------------------------------------------------------------- the library hook's checks
+
+def _checking(b, checked, called, check=True, names=frozenset({"path"}), selector=None, text=None):
+    """A library hook holding one function that records its calls, checked as "a thing" when ``check``."""
+    def fn(*a, **k):
+        called.append((a, k))
+        return "done"
+    return b["_library_hook"]((entry(fn, _recording_check(checked) if check else None, "a thing", names,
+                                     selector, text),))
+
+
+def answer(h, args=(), kwargs=None, index=0):
+    box = []
+    assert h("academy.library.call", (index, tuple(args), {} if kwargs is None else kwargs, box)) is None
+    assert len(box) == 1
+    return box[0]
+
+
+def refused(h, match, args=(), kwargs=None):
+    failed, error = answer(h, args, kwargs)
+    assert failed and type(error) is PermissionError and re.search(match, str(error)), error
+    assert error.__traceback__ is None
+
+
+def test_the_library_hook_checks_every_positional_and_named_file_name(b):
+    checked, called = [], []
+    h = _checking(b, checked, called)
+    assert answer(h, ("a", b"b", ["c", ("d",)]), {"path": "e", "other": "f"}) == (False, "done")
+    assert checked == [(p, "a thing") for p in "abcde"]
+    assert called == [(("a", b"b", ["c", ("d",)]), {"path": "e", "other": "f"})]
+    checked.clear()
+    called.clear()
+    for args, kwargs in ((("outside",), {}), (("a", ["outside"]), {}), ((), {"path": "outside"}),
+                         ((), {"path": [b"outside"]})):
+        refused(h, "^outside the folder$", args, kwargs)
+    assert called == [] and checked[-1] == ("outside", "a thing")
+
+
+def test_the_library_hook_refuses_storage_options_and_file_systems(b):
+    checked, called = [], []
+    h = _checking(b, checked, called)
+    for key in ("storage_options", "filesystem"):
+        for value in ({"k": 1}, "x", [], 0, False, type("Options", (dict,), {})(), object()):
+            refused(h, r"^An Academy exercise can't use remote storage options\.$", ("a",), {key: value})
+    assert called == [] and checked == []
+    assert answer(h, ("a",), {"storage_options": {}, "filesystem": None}) == (False, "done")
+    assert answer(h, ("a",), {"storage_options": None, "filesystem": {}}) == (False, "done")
+    assert len(called) == 2
+
+
+def test_the_library_hook_takes_argument_names_as_plain_text_only(b):
+    checked, called = [], []
+    h = _checking(b, checked, called)
+    for kwargs in ({1: "a"}, {Text("path"): "a"}, {"other": "a", Key("x"): "b"}):
+        refused(h, r"^An Academy exercise names a library's arguments in plain text\.$", (), kwargs)
+    assert called == [] and checked == []
+
+
+def test_a_name_it_doesnt_check_is_still_scanned(b, called):
+    checked, ran = [], []
+    h = _checking(b, checked, ran)
+    assert answer(h, (), {"other": "outside", "more": [b"outside"]}) == (False, "done")
+    assert checked == [] and len(ran) == 1
+    for value in (Text("a"), _hidden(str)("a"), [[[["a"]]]], ["a", Bytes(b"b")]):
+        refused(h, "plain (text|list)", (), {"other": value})
+        refused(h, "plain (text|list)", (value,))
+    assert len(ran) == 1 and checked == [] and called == []
+
+
+def test_without_a_check_the_library_hook_passes_everything_on(b):
+    checked, called = [], []
+    h = _checking(b, checked, called, check=False, text=(0, "path"))
+    for args, kwargs in ((("outside", Text("a"), [[[["b"]]]]), {"path": "outside"}),
+                         ((5,), {"storage_options": {"k": 1}, "filesystem": object(), Text("x"): 1})):
+        assert answer(h, args, kwargs) == (False, "done")
+        assert called[-1] == (args, kwargs)
+    assert checked == []
+
+
+def test_the_library_hook_lets_go_of_the_others_while_it_checks(b):
+    seen, other = [], (lambda: "other")
+
+    def check(path, what):
+        f = sys._getframe(1).f_locals
+        seen.append((path, f["_o"], f["entry"][0].__name__))
+        assert not any(v is other for v in f.values())
+
+    def mine(*a):
+        return a
+    h = b["_library_hook"]((entry(other), entry(mine, check, "a thing")))
+    assert answer(h, ("a",), {}, index=1) == (False, ("a",))
+    assert seen == [("a", None, "mine")]
+
+
+def test_a_text_argument_is_refused_unless_it_is_text_or_bytes(b, called):
+    checked, ran = [], []
+    h = _checking(b, checked, ran, names=frozenset({"table_uri"}), text=(1, "table_uri"))
+
+    class Named:
+        def __str__(self):
+            CALLED.append("Named.__str__")
+            return "a"
+    message = r"^An Academy exercise names a thing in plain text\.$"
+    for value in (Named(), None, 5, ["a"], ("a",), io.BytesIO(), bytearray(b"a")):
+        refused(h, message, ("self", value))
+        refused(h, message, ("self",), {"table_uri": value})
+    assert ran == [] and checked == [] and called == []
+    assert answer(h, ("self", "t")) == (False, "done") and answer(h, ("self",), {"table_uri": b"u"}) == (False, "done")
+    assert answer(h, ("self",)) == (False, "done") and answer(h, (Named(),)) == (False, "done")
+    assert checked == [("self", "a thing"), ("t", "a thing"), ("self", "a thing"), ("u", "a thing"),
+                       ("self", "a thing")]
+    for value in (Text("t"), Bytes(b"t"), _hidden(str)("t")):
+        refused(h, message, ("self", value))   # text, but not plain text
+    refused(h, PLAIN_TEXT, (Text("t"), "t"))   # elsewhere the scan refuses it
+
+
+def test_through_sends_plain_arguments_and_plain_names(b, called):
+    seen = []
+
+    def record(event, args):
+        if event == "academy.library.call":
+            seen.append(args)
+            args[3].append((False, "ok"))
+    stand_in(b, [record])
+    inner = [Text("z")]
+    assert b["_through"](4, [Text("a"), PurePosixPath("p"), ([inner],), 5],
+                         {Text("k"): Bytes(b"v"), "n": (b"t", Text("u"))}) == "ok"
+    ((index, a, k, box),) = seen
+    assert index == 4 and type(a) is tuple and a == ("a", "p", ([inner],), 5)
+    assert [type(x) for x in a] == [str, str, tuple, int] and a[2][0][0] is inner
+    assert type(k) is dict and list(k) == ["k", "n"] and all(type(key) is str for key in k)
+    assert type(k["k"]) is bytes and k["k"] == b"v" and type(k["n"]) is tuple and type(k["n"][1]) is str
+    assert box == [(False, "ok")] and called == []
 
 
 # --------------------------------------------------------------------------- DuckDB and deltalake's QueryBuilder
@@ -637,16 +1097,18 @@ def delta(monkeypatch):
 def lock_query_builder(b):
     """_lock_query_builder with what it holds kept by the library hook, as _wrap_native and _install do."""
     hooks = []
-    kept, held = holder()
+    kept, held = holder(b, lambda v, what: pytest.fail("the bootstrap's own functions get no path check"))
     stand_in(b, hooks)
     b["_lock_query_builder"](held)
+    assert held.asked == [(None, None, None)] * len(kept)
     hooks.append(b["_library_hook"](tuple(kept)))
     return kept
 
 
 def test_the_query_builder_runs_one_select_only(b, delta):
     kept = lock_query_builder(b)
-    assert len(kept) == 3 and not any(isinstance(k, (delta.Py, type)) for k in kept)
+    assert len(kept) == 3 and not any(isinstance(k, (delta.Py, type)) for k in fns(kept))
+    assert [k[1:] for k in kept] == [(None, None, b["_ARG_NAMES"], None, None)] * 3
     qb = delta.QueryBuilder({"datafusion.execution.batch_size": 10})
     assert delta.ran == [("config", {"datafusion.execution.batch_size": "10"})]   # handed on as text
     for sql in ("SELECT 1", " with t as (select 1) select * from t; ", "select 'drop table x' -- copy\n",
@@ -974,7 +1436,12 @@ def native(b, tmp_path, monkeypatch):
     class S3FileSystem(FileSystem):
         pass
 
+    class FileSelector:
+        def __init__(self, base_dir):
+            self.base_dir = base_dir
+
     fs = _mod("pyarrow.fs", LocalFileSystem=LocalFileSystem, FileSystem=FileSystem, S3FileSystem=S3FileSystem,
+              FileSelector=FileSelector,
               initialize_s3=_rec(log, "initialize_s3"), copy_files=_rec(log, "copy_files"))
     pa_fs_inner = _mod("pyarrow._fs", LocalFileSystem=LocalFileSystem, FileSystem=FileSystem, other=1)
     os_file = _rec(log, "OSFile")
@@ -1011,7 +1478,7 @@ def native(b, tmp_path, monkeypatch):
         stand_in(b, hooks, modules)
         held, duck = b["_wrap_native"](str(work))
     hooks += [b["_duckdb_hook"](*duck), b["_library_hook"](held)]
-    return SimpleNamespace(duck=duck, held=held, before=before, log=log, work=work, out=tmp_path / "out", pl=pl, pl_sub=pl_sub, dl=dl, pq=pq, ds=ds, fs=fs,
+    return SimpleNamespace(audit=b["_through"].__defaults__[0], duck=duck, held=held, before=before, log=log, work=work, out=tmp_path / "out", pl=pl, pl_sub=pl_sub, dl=dl, pq=pq, ds=ds, fs=fs,
                            pa_fs_inner=pa_fs_inner, pa=pa, pa_lib=pa_lib, pd=pd, db=db, default=default,
                            modules=modules, originals=SimpleNamespace(read_csv=os_file and mods["polars"].read_csv,
                                                                        LocalFileSystem=LocalFileSystem,
@@ -1031,9 +1498,9 @@ def test_polars_reads_are_checked_and_other_functions_left_alone(native):
             n.pl.read_csv(bad)
     assert n.pl.read_csv([str(n.work / "a"), b"b"]) == "read_csv" and n.pl.read_csv(io.BytesIO(b"")) == "read_csv"
     assert n.pl.col("../../x") == "col" and n.pl.read_csv.__name__ == "read_csv"
-    assert n.pl.read_csv is not n.before.read_csv and n.before.read_csv in n.held
+    assert n.pl.read_csv is not n.before.read_csv and n.before.read_csv in fns(n.held)
     assert holds_none_of(n.pl.read_csv, n.held) and holds_none_of(n.pl.DataFrame.write_csv, n.held)
-    assert n.pl.col not in n.held
+    assert n.pl.col not in fns(n.held) and n.before.write_csv in fns(n.held)
     assert isinstance(n.pl.read_Thing, type) and "wrapper" not in repr(n.pl.read_Thing)
 
 
@@ -1049,9 +1516,8 @@ def test_storage_options_and_file_systems_are_refused_and_named_arguments_checke
         with pytest.raises(PermissionError, match="^An Academy exercise can't use remote storage options.$"):
             n.pl.read_csv("a.csv", **kw)
     assert n.pl.read_csv("a.csv", storage_options={}, filesystem=None) == "read_csv"
-    for name in ("source", "file", "path", "target", "table_or_uri", "table_uri", "where", "database", "base_dir",
-                 "path_or_paths", "uri"):
-        with pytest.raises(PermissionError, match="own folder"):
+    for name in sorted(n.held[0][3]):
+        with pytest.raises(PermissionError, match=OUTSIDE.format("a Polars read")):
             n.pl.read_csv(**{name: str(n.out)})
         assert n.pl.read_csv(**{name: "in.csv"}) == "read_csv"
     assert n.pl.read_csv(other=str(n.out)) == "read_csv"
@@ -1087,7 +1553,7 @@ def test_delta_writes_and_tables_are_checked(native):
         n.dl.DeltaTable(str(n.out))
     assert ("DeltaTable", "t") in n.log
     assert n.dl.write_deltalake("t", None) == "write_deltalake" and n.log[-1] == ("write_deltalake", ("t", None), {})
-    assert {n.before.write_deltalake, n.before.table_init} <= set(n.held)
+    assert {n.before.write_deltalake, n.before.table_init} <= set(fns(n.held))
     assert holds_none_of(n.dl.write_deltalake, n.held) and holds_none_of(n.dl.DeltaTable.__init__, n.held)
 
 
@@ -1116,13 +1582,17 @@ def test_pyarrows_local_file_system_checks_every_path(native):
     local.move("a", "b")
     for call in (lambda: local.get_file_info([str(n.out)]), lambda: local.get_file_info(str(n.out)),
                  lambda: local.move("a", str(n.out)), lambda: local.move(str(n.out), "a"),
-                 lambda: local.open_input_stream(str(n.out)),
-                 lambda: local.get_file_info(SimpleNamespace(base_dir=str(n.out))),
-                 lambda: local.get_file_info([SimpleNamespace(base_dir=str(n.out))])):
-        with pytest.raises(PermissionError, match="a pyarrow file"):
+                 lambda: local.open_input_stream(str(n.out)), lambda: local.move(src="a", dest=str(n.out)),
+                 lambda: local.get_file_info(n.fs.FileSelector(str(n.out))),
+                 lambda: local.get_file_info([n.fs.FileSelector(str(n.out))])):
+        with pytest.raises(PermissionError, match=OUTSIDE.format("a pyarrow file")):
             call()
-    assert local.get_file_info(SimpleNamespace(base_dir="in")) == "info"
-    assert n.before.move in n.held and holds_none_of(type(local).move, n.held)
+    with pytest.raises(PermissionError, match=r"^An Academy exercise passes a file's name as plain text\.$"):
+        local.get_file_info(type("Selector", (n.fs.FileSelector,), {})("in"))
+    count = len(n.log)
+    assert local.get_file_info(n.fs.FileSelector("in")) == "info" and len(n.log) == count + 1
+    assert local.get_file_info(SimpleNamespace(base_dir=str(n.out))) == "info"   # not a selector: no file name
+    assert n.before.move in fns(n.held) and holds_none_of(type(local).move, n.held)
     assert local.open_input_stream.__name__ == "open_input_stream" and not hasattr(local, "delete_file")
     with pytest.raises(PermissionError, match="can't use pyarrow.fs delete_root_dir_contents"):
         local.delete_root_dir_contents()
@@ -1133,7 +1603,7 @@ def test_pyarrows_file_system_from_uri_is_checked_and_its_local_one_too(native):
     fs, path = n.fs.FileSystem.from_uri("local-x")
     assert isinstance(fs, n.fs.LocalFileSystem) and path == "local-x"
     assert n.fs.LocalFileSystem.from_uri("remote-y") == ("remote-fs", "remote-y")
-    assert n.before.from_uri in n.held and holds_none_of(n.fs.FileSystem.from_uri, n.held)
+    assert n.before.from_uri in fns(n.held) and holds_none_of(n.fs.FileSystem.from_uri, n.held)
     with pytest.raises(PermissionError, match="a pyarrow file"):
         n.fs.FileSystem.from_uri("s3://x")
     assert isinstance(n.originals.LocalFileSystem(), n.fs.FileSystem) and not isinstance(1, n.fs.FileSystem)
@@ -1157,7 +1627,7 @@ def test_pyarrows_own_file_openers_are_checked_where_pyarrow_lib_holds_them(nati
             fn(str(n.out))
     assert n.pa_lib.OSFile is n.pa.OSFile and not callable(n.pa_lib.memory_map)
     assert n.pa.OSFile("in") == "OSFile"
-    assert n.before.os_file in n.held and holds_none_of(n.pa.OSFile, n.held)
+    assert n.before.os_file in fns(n.held) and holds_none_of(n.pa.OSFile, n.held)
 
 
 def test_pandas_reads_and_writes_are_checked(native):
@@ -1167,7 +1637,93 @@ def test_pandas_reads_and_writes_are_checked(native):
     with pytest.raises(PermissionError, match=OUTSIDE.format("a pandas write")):
         n.pd.DataFrame().to_parquet(str(n.out))
     assert n.pd.read_sql(str(n.out)) == "read_sql"
-    assert n.pd.read_csv("in.csv") == "pd_read_csv" and n.before.pd_read_csv in n.held
+    assert n.pd.read_csv("in.csv") == "pd_read_csv" and n.before.pd_read_csv in fns(n.held)
+
+
+def test_every_original_is_held_with_its_check(native, b):
+    n = native
+    check = n.held[0][1]
+    assert check.__name__ == "check_path" and len(n.held) == len({id(e[0]) for e in n.held})
+    assert all(type(e) is tuple and len(e) == 6 and e[1] is check and e[3] is b["_ARG_NAMES"] for e in n.held)
+    by_fn = {id(e[0]): e[2:] for e in n.held}
+    sel = n.fs.FileSelector
+    expected = {
+        n.before.read_csv: ("a Polars read", b["_ARG_NAMES"], None, None),
+        n.before.write_csv: ("a Polars write", b["_ARG_NAMES"], None, None),
+        n.before.write_deltalake: ("a Delta write", b["_ARG_NAMES"], None, None),
+        n.before.table_init: ("a Delta table", b["_ARG_NAMES"], None, (1, "table_uri")),
+        n.originals.LocalFileSystem.get_file_info: ("a pyarrow file", b["_ARG_NAMES"], sel, None),
+        n.before.move: ("a pyarrow file", b["_ARG_NAMES"], sel, None),
+        n.before.from_uri: ("a pyarrow file", b["_ARG_NAMES"], None, None),
+        n.before.os_file: ("a pyarrow file", b["_ARG_NAMES"], None, None),
+        n.before.pd_read_csv: ("a pandas read", b["_ARG_NAMES"], None, None),
+    }
+    for fn, want in expected.items():
+        assert by_fn[id(fn)] == want, fn
+    assert [e[0] for e in n.held if e[5] is not None] == [n.before.table_init]   # only DeltaTable takes str() of anything
+    with pytest.raises(PermissionError, match=OUTSIDE.format("x")):
+        check(str(n.out), "x")
+    assert check(str(n.work / "a"), "x") is None
+
+
+def test_the_query_builders_own_functions_are_held_with_no_path_check(b, delta, tmp_path, monkeypatch):
+    class DeltaTable:
+        def __init__(self, table_uri):
+            pass
+
+    monkeypatch.setattr(delta.top, "write_deltalake", lambda *a, **k: None, raising=False)
+    monkeypatch.setattr(delta.top, "DeltaTable", DeltaTable, raising=False)
+    monkeypatch.setattr(importlib, "import_module",
+                        lambda name: delta.top if name == "deltalake" else (_ for _ in ()).throw(ImportError(name)))
+    stand_in(b, [], {"deltalake": delta.top, "deltalake.query": delta.query})
+    held, duck = b["_wrap_native"](str(tmp_path))
+    assert duck is None and len(held) == 5
+    assert [e[1].__name__ for e in held[:2]] == ["check_path", "check_path"]
+    assert [e[1:] for e in held[2:]] == [(None, None, b["_ARG_NAMES"], None, None)] * 3
+
+
+def test_a_delta_table_is_named_in_plain_text_by_any_route(native, b):
+    n = native
+
+    class Named:
+        def __str__(self):
+            return str(n.out)
+
+    message = r"^An Academy exercise names a Delta table in plain text\.$"
+    count = len(n.log)
+    for call in (lambda: n.dl.DeltaTable(Named()), lambda: n.dl.DeltaTable(table_uri=Named())):
+        with pytest.raises(PermissionError, match=message):
+            call()
+    index = fns(n.held).index(n.before.table_init)
+    table = object.__new__(n.dl.DeltaTable)
+    for args, kwargs in (((table, Named()), {}), ((table,), {"table_uri": Named()}), ((table, Text("t")), {})):
+        box = []
+        n.audit("academy.library.call", index, args, kwargs, box)
+        assert len(box) == 1 and box[0][0] and re.search(message, str(box[0][1]))
+    with pytest.raises(PermissionError, match=OUTSIDE.format("a Delta table")):
+        n.dl.DeltaTable(_hidden(str)(str(n.out)))   # made plain text, then checked
+    assert len(n.log) == count
+    n.dl.DeltaTable(PurePosixPath("t"))
+    assert n.log[-1] == ("DeltaTable", "t") and type(n.log[-1][1]) is str
+
+
+def test_the_event_raised_by_any_code_gets_the_same_check(native):
+    n = native
+    index = fns(n.held).index(n.before.read_csv)
+    count = len(n.log)
+    keyed = type("Keyed", (), {Key("__fspath__"): lambda self: str(n.out)})()
+    for args, kwargs, match in (((str(n.out),), {}, OUTSIDE.format("a Polars read")),
+                                ((), {"source": str(n.out)}, OUTSIDE.format("a Polars read")),
+                                ((_hidden(str)(str(n.out)),), {}, PLAIN_TEXT), ((keyed,), {}, PLAIN_TEXT),
+                                ((Text("a"),), {}, PLAIN_TEXT), (("a",), {"storage_options": {"k": 1}}, "remote storage")):
+        box = []
+        n.audit("academy.library.call", index, args, kwargs, box)
+        assert len(box) == 1 and box[0][0] and type(box[0][1]) is PermissionError
+        assert re.search(match, str(box[0][1])), box
+    assert len(n.log) == count
+    with pytest.raises(PermissionError, match=OUTSIDE.format("a Polars read")):
+        n.pl.read_csv(_hidden(str)(str(n.out)))   # the wrapper makes it plain text; the hook checks it
+    assert len(n.log) == count
 
 
 def test_duckdb_is_locked_to_the_workspace(native):

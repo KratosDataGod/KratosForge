@@ -335,12 +335,15 @@ _CALL_EVENT = "academy.library.call"
 
 def _library_hook(originals: "tuple[Any, ...]") -> "Callable[[str, tuple[Any, ...]], None]":
     """The only holder of the data libraries' own readers and writers (_wrap_native). It answers the
-    event _through raises once a wrapper has checked its arguments, and puts the result, or the error
-    with no traceback into this hook, in the caller's list. The function it calls is let go of before
-    the call starts, so code the library calls back (a converter, an object passed in) finds no
-    reference to the others in this frame."""
+    event _through raises, and puts the result, or the error with no traceback into this hook, in the
+    caller's list. Each original is held with its own path check, which this hook runs on the
+    arguments before the call, so the event raised by any code gets the same check. The check reads
+    only plain values (see _scan_paths) and runs no code from the caller. The other originals are let
+    go of before the check starts, and the function itself before the call, so code the library calls
+    back (a converter, an object passed in) finds none of them in this frame."""
     def hook(event: str, args: "tuple[Any, ...]", _o: "tuple[Any, ...] | None" = originals,
-             _bare: "Callable[[BaseException], BaseException]" = _bare_error) -> None:
+             _bare: "Callable[[BaseException], BaseException]" = _bare_error,
+             _scan: "Callable[..., None]" = _scan_paths) -> None:
         if event != _CALL_EVENT:
             return
         if (len(args) != 4 or type(args[0]) is not int or type(args[1]) is not tuple or type(args[2]) is not dict
@@ -350,13 +353,93 @@ def _library_hook(originals: "tuple[Any, ...]") -> "Callable[[str, tuple[Any, ..
         if not 0 <= i < len(_o):  # type: ignore[arg-type]
             box.append((True, PermissionError("An Academy exercise can't call that.")))
             return
+        entry, _o = _o[i], None  # type: ignore[index]
         try:
-            # The function is taken from the tuple, then the name is cleared while the arguments are read.
-            box.append((False, _o[i](*a, **(k if (_o := None) is None else k))))  # type: ignore[index]
+            check, what, names, selector, text = entry[1:]
+            if check is not None:
+                if text is not None and ((len(a) > text[0] and type(a[text[0]]) is not str and type(a[text[0]]) is not bytes)
+                                         or (text[1] in k and type(k[text[1]]) is not str and type(k[text[1]]) is not bytes)):
+                    raise PermissionError(f"An Academy exercise names {what} in plain text.")
+                found: "list[str]" = []
+                for value in a:
+                    _scan(value, found, selector)
+                for key, value in k.items():
+                    if type(key) is not str:
+                        raise PermissionError("An Academy exercise names a library's arguments in plain text.")
+                    if key in ("storage_options", "filesystem") and not (
+                            value is None or (type(value) is dict and not value)):
+                        raise PermissionError("An Academy exercise can't use remote storage options.")
+                    _scan(value, found if key in names else [], selector)
+                for path in found:
+                    check(path, what)
+            # The function is taken from the entry, then the entry is let go of while the arguments are read.
+            box.append((False, entry[0](*a, **(k if (entry := None) is None else k))))
         except BaseException as exc:  # noqa: BLE001 - handed to the wrapper, which raises it there
             box.append((True, _bare(exc)))
 
     return hook
+
+
+# The named arguments _library_hook checks as file names (every positional one is checked too).
+_ARG_NAMES = frozenset(("source", "file", "path", "target", "table_or_uri", "table_uri", "where", "database", "base_dir",
+                        "path_or_paths", "uri", "filepath_or_buffer", "path_or_buf", "io", "input_file", "dest",
+                        "sink", "src", "destination"))
+
+_MRO = type.__dict__["__mro__"].__get__
+_TYPE_DICT = type.__dict__["__dict__"].__get__
+_FLAGS = type.__dict__["__flags__"].__get__
+# CPython's type flags for a subclass of list, tuple, bytes or str. They come from the C base, so a
+# metaclass that gives a class some other mro doesn't hide them.
+_LIST, _TUPLE, _BYTES, _STR = 1 << 25, 1 << 26, 1 << 27, 1 << 28
+
+
+def _scan_paths(value: "Any", found: "list[str]", selector: "Any" = None, depth: int = 0) -> None:
+    """Adds the file names in ``value`` (text, bytes, or a list or tuple of them) to ``found``, and
+    refuses any other value a library could take as a file name: a subclass of str, bytes, list or
+    tuple, or an object with __fspath__ (_through passes those on as plain text). Other values (an
+    open file, a buffer, a data frame) are not file names. It looks only at exact types and at class
+    dictionaries read through ``type`` itself, so no code of the value's own runs here."""
+    t = type(value)
+    if t is str:
+        found.append(value)
+        return
+    if t is bytes:
+        found.append(os.fsdecode(value))
+        return
+    if t is list or t is tuple:
+        if depth >= 3:
+            raise PermissionError("An Academy exercise passes file names as a plain list.")
+        for item in value:
+            _scan_paths(item, found, selector, depth + 1)
+        return
+    if selector is not None and t is selector:
+        found.append(str.__add__("", value.base_dir))
+        return
+    if _FLAGS(t) & (_LIST | _TUPLE | _BYTES | _STR):
+        raise PermissionError("An Academy exercise passes a file's name as plain text.")
+    for cls in _MRO(t):
+        if selector is not None and cls is selector:
+            raise PermissionError("An Academy exercise passes a file's name as plain text.")
+        for name in _TYPE_DICT(cls):   # a name that isn't plain text could stand for __fspath__
+            if type(name) is not str or name == "__fspath__":
+                raise PermissionError("An Academy exercise passes a file's name as plain text.")
+
+
+def _plain(value: "Any", depth: int = 0) -> "Any":
+    """``value`` with a path object, or a subclass of str or bytes, made plain text or bytes (in a list
+    or tuple too), as _library_hook's check takes them. Anything else is passed on as it is."""
+    if isinstance(value, os.PathLike):
+        value = os.fspath(value)
+    flags = _FLAGS(type(value))
+    if flags & _STR:
+        return str.__add__("", value)
+    if flags & _BYTES:
+        return bytes.__add__(b"", value)
+    if depth < 2 and flags & (_LIST | _TUPLE):
+        items = [_plain(v, depth + 1) for v in list.__iter__(value)] if flags & _LIST else \
+            [_plain(v, depth + 1) for v in tuple.__iter__(value)]
+        return items if flags & _LIST else tuple(items)
+    return value
 
 
 def _bare_error(exc: BaseException) -> BaseException:
@@ -375,9 +458,10 @@ def _bare_error(exc: BaseException) -> BaseException:
 
 def _through(index: int, args: "tuple[Any, ...]", kwargs: "dict[str, Any]",
              _audit: "Callable[..., None]" = sys.audit) -> "Any":
-    """Run the library function _library_hook holds at ``index``, with arguments a wrapper checked."""
+    """Run the library function _library_hook holds at ``index``; the hook checks the arguments."""
     box: "list[Any]" = []
-    _audit(_CALL_EVENT, index, tuple(args), dict(kwargs), box)
+    _audit(_CALL_EVENT, index, tuple(_plain(v) for v in args),
+           {str.__add__("", key): _plain(v) for key, v in kwargs.items()}, box)
     if len(box) != 1:
         raise PermissionError("An Academy exercise can't call that here.")
     failed, value = box[0]
@@ -413,6 +497,10 @@ def _wrap_native(work: str,
             value = os.fsdecode(value)
         if not isinstance(value, str):
             return  # an open file, a buffer or a data object: Python's own open was checked
+        check_path(value, what)
+
+    def check_path(value: str, what: str) -> None:
+        """Refuses a URL, a share and a path outside the workspace. Takes plain text only."""
         if "://" in value or value.startswith(("\\\\", "//")):
             raise PermissionError(f"An Academy exercise works on files in its own folder, not {what} at a URL.")
         full = norm(real(os.path.join(work, value)))
@@ -421,27 +509,19 @@ def _wrap_native(work: str,
 
     originals: "list[Any]" = []
 
-    def held(fn: "Any") -> int:
-        """``fn``'s number among the originals the second audit hook keeps."""
-        originals.append(fn)
+    def held(fn: "Any", what: "str | None" = None, selector: "Any" = None, text: "tuple[int, str] | None" = None) -> int:
+        """``fn``'s number among the originals the second audit hook keeps, with what that hook checks
+        before calling it: every positional argument, and the named ones in ARG_NAMES, as files in the
+        workspace (``what`` names them in a refusal). With no ``what``, ``fn`` is the bootstrap's own
+        and checks what it is given itself. ``text`` (a position and a name) is an argument that must
+        be plain text or bytes, for a function that turns anything else into a file name with str()."""
+        originals.append((fn, check_path if what else None, what, _ARG_NAMES, selector, text))
         return len(originals) - 1
 
-    def guard(fn: "Callable[..., Any]", what: str,
-              arg_names: "tuple[str, ...]" = ("source", "file", "path", "target", "table_or_uri", "table_uri", "where",
-                                           "database", "base_dir", "path_or_paths", "uri")) -> "Callable[..., Any]":
-        index = held(fn)
+    def guard(fn: "Callable[..., Any]", what: str) -> "Callable[..., Any]":
+        index = held(fn, what)
 
         def wrapper(*args: "Any", **kwargs: "Any") -> "Any":
-            if kwargs.get("storage_options") or kwargs.get("filesystem"):
-                raise PermissionError("An Academy exercise can't use remote storage options.")
-            first = args[0] if args else None
-            if first is not None and not _is_frame(first):
-                check(first, what)
-            elif len(args) > 1 and _is_frame(first):
-                check(args[1], what)
-            for name in arg_names:
-                if name in kwargs:
-                    check(kwargs[name], what)
             return _through(index, args, kwargs)
         _describe(wrapper, fn)
         return wrapper
@@ -489,7 +569,7 @@ def _wrap_native(work: str,
         write = dl.write_deltalake
         dl.write_deltalake = swapped[id(write)] = guard(write, "a Delta write")   # deltalake.writer gets it too (rewire)
         del write
-        _guard_init(dl.DeltaTable, check, "a Delta table", held)
+        _guard_init(dl.DeltaTable, "a Delta table", held, (1, "table_uri"))   # DeltaTable takes str() of anything
         _lock_query_builder(held)
     for modname in ("pyarrow.parquet", "pyarrow.dataset", "pyarrow.csv", "pyarrow.feather", "pyarrow.orc",
                     "pyarrow.json"):
@@ -500,7 +580,7 @@ def _wrap_native(work: str,
                 cls = getattr(mod, cls_name, None)
                 if isinstance(cls, type):
                     try:
-                        _guard_init(cls, check, "a pyarrow file", held)
+                        _guard_init(cls, "a pyarrow file", held)
                     except (AttributeError, TypeError):
                         setattr(mod, cls_name, guard(cls, "a pyarrow file"))
     pa_fs = maybe("pyarrow.fs")
@@ -511,16 +591,12 @@ def _wrap_native(work: str,
         # Remote and other file systems are refused.
         _local = pa_fs.LocalFileSystem
 
-        def _checked_method(name: str, n_paths: int) -> "Callable[..., Any]":
-            index = held(getattr(_local, name))
+        selector = getattr(pa_fs, "FileSelector", None)
+
+        def _checked_method(name: str) -> "Callable[..., Any]":
+            index = held(getattr(_local, name), "a pyarrow file", selector)
 
             def method(self: "Any", *args: "Any", **kwargs: "Any") -> "Any":
-                for p in args[:n_paths]:
-                    if isinstance(p, (list, tuple)):
-                        for q in p:
-                            check(getattr(q, "base_dir", q), "a pyarrow file")
-                    else:
-                        check(getattr(p, "base_dir", p), "a pyarrow file")
                 return _through(index, (self, *args), kwargs)
             method.__name__ = method.__qualname__ = name
             return method
@@ -528,14 +604,13 @@ def _wrap_native(work: str,
         two = ("move", "copy_file")
         one = ("get_file_info", "create_dir", "delete_dir", "delete_dir_contents", "delete_file",
                "open_input_stream", "open_input_file", "open_output_stream", "open_append_stream", "normalize_path")
-        members = {n: _checked_method(n, 2 if n in two else 1) for n in one + two if hasattr(_local, n)}
+        members = {n: _checked_method(n) for n in one + two if hasattr(_local, n)}
         members["delete_root_dir_contents"] = _refused("pyarrow.fs delete_root_dir_contents")
         _base = pa_fs.FileSystem
-        base_from_uri = held(_base.from_uri)
+        base_from_uri = held(_base.from_uri, "a pyarrow file")
 
         def from_uri(uri: str) -> "tuple[Any, str]":
             """A plain path in the workspace only; a local file system comes back checked."""
-            check(uri, "a pyarrow file")
             fs, path = _through(base_from_uri, (uri,), {})
             return (checked_local() if type(fs).__name__ == "LocalFileSystem" else fs), path
 
@@ -603,30 +678,23 @@ def _describe(wrapper: "Any", fn: "Any") -> None:
                 pass
 
 
-def _is_frame(value: object) -> bool:
-    return type(value).__name__ in ("DataFrame", "LazyFrame", "Table", "RecordBatch")
-
-
 def _refused(name: str) -> "Callable[..., NoReturn]":
     def refuse(*_a: "Any", **_k: "Any") -> "NoReturn":
         raise PermissionError(f"An Academy exercise can't use {name}.")
     return refuse
 
 
-def _guard_init(cls: "Any", check: "Callable[[Any, str], None]", what: str, held: "Callable[[Any], int]") -> None:
-    index = held(cls.__init__)
+def _guard_init(cls: "Any", what: str, held: "Callable[..., int]", text: "tuple[int, str] | None" = None) -> None:
+    index = held(cls.__init__, what, None, text)
 
     def __init__(self: "Any", table_uri: "Any", *args: "Any", **kwargs: "Any") -> None:
-        if kwargs.get("storage_options"):
-            raise PermissionError("An Academy exercise can't use remote storage options.")
-        check(table_uri, what)
         _through(index, (self, table_uri, *args), kwargs)
 
     _describe(__init__, cls.__init__)
     cls.__init__ = __init__
 
 
-def _lock_query_builder(held: "Callable[[Any], int]") -> None:
+def _lock_query_builder(held: "Callable[..., int]") -> None:
     """deltalake's QueryBuilder runs DataFusion SQL, which reads and writes files from native code
     (CREATE EXTERNAL TABLE ... LOCATION, COPY ... TO). It runs one SELECT or WITH statement over the
     Delta tables registered with it, and its session settings are limited to execution ones. The

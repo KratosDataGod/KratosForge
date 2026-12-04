@@ -276,3 +276,148 @@ print(pd.read_csv("a.csv", converters={"x": spy})["x"].sum(), found)
 ''')
     assert res["status"] == "ok", res["stderr"]
     assert res["stdout"].strip() == "3 []"
+
+
+_RAISED = '''
+import sys
+outside, url = {outside!r}, {url!r}
+
+class Text(str):
+    pass
+
+class Named:
+    def __fspath__(self):
+        return outside
+
+class Names(list):
+    pass
+
+tries = ((outside,), (url + "/x.parquet",), (Text(outside),), (Named(),), (Names([outside]),), ([[outside]],),
+         (b"" + outside.encode(),))
+results, number = [], 0
+while True:
+    box = []
+    sys.audit("academy.library.call", number, (outside,), {{}}, box)
+    if box and box[0][0] and "can't call that." in str(box[0][1]):
+        break
+    for args in tries:
+        for call in ((args, {{}}), ((None,) + args, {{}}), ((), {{"source": args[0]}}), ((), {{"path": args[0]}})):
+            box = []
+            sys.audit("academy.library.call", number, call[0], call[1], box)
+            results.append((number, len(box), box[0][0] if box else None, type(box[0][1]).__name__ if box else ""))
+    number += 1
+print("held", number)
+for r in results:
+    print(*r)
+'''
+
+
+def test_the_library_event_raised_by_learner_code_gets_the_same_checks(tmp_path: Path, listener: _Listener) -> None:
+    """Learner code that raises the hook's event itself, for every library function it holds, with a
+    file outside the exercise folder (as text, bytes, a str subclass, a path object, a list subclass or
+    a nested list) or a URL, gets a refusal back and no data; nothing connects to the listener."""
+    pytest.importorskip("deltalake")
+    outside = tmp_path / "outside.csv"
+    outside.write_text("a\nnot-for-the-learner\n", encoding="utf-8")
+    res = _run(tmp_path, _RAISED.format(outside=str(outside), url=f"http://127.0.0.1:{listener.port}"))
+    assert res["status"] == "ok", res["stderr"]
+    lines = res["stdout"].splitlines()
+    held = int(lines[0].split()[1])
+    assert held > 20   # Polars, pandas, pyarrow and deltalake are all installed here
+    rows = [line.split() for line in lines[1:]]
+    assert len(rows) == held * 7 * 4
+    for number, answers, failed, error in rows:
+        assert answers == "1" and failed == "True", (number, error)
+        # the bootstrap's own QueryBuilder functions check their own arguments and fail on these
+        assert error in ("PermissionError", "KeyError", "ValueError", "TypeError"), (number, error)
+    checked = {number for number, *_, error in rows if error == "PermissionError"}
+    assert len(checked) >= held - 3
+    assert "not-for-the-learner" not in res["stdout"] + res["stderr"]
+    assert listener.connections == 0
+
+
+_UNPLAIN = '''
+import sys
+outside, table = {outside!r}, {table!r}
+
+class Hiding(type):
+    def mro(cls):
+        return (cls, object)
+
+Hidden = Hiding("Hidden", (str,), {{}})
+
+class Named:
+    def __init__(self, text):
+        self.text = text
+
+    def __str__(self):
+        return self.text
+
+class Key(str):
+    def __eq__(self, other):
+        return str.__eq__(self, other)
+
+    __hash__ = str.__hash__
+
+Keyed = type("Keyed", (), {{Key("__fspath__"): lambda self: outside}})
+
+import deltalake, polars
+for name, call in (("table hidden", lambda: deltalake.DeltaTable(Hidden(table))),
+                   ("table named", lambda: deltalake.DeltaTable(Named(table))),
+                   ("table named by name", lambda: deltalake.DeltaTable(table_uri=Named(table))),
+                   ("csv hidden", lambda: polars.read_csv(Hidden(outside))),
+                   ("csv named", lambda: polars.read_csv(Named(outside))),
+                   ("csv keyed", lambda: polars.read_csv(Keyed()))):
+    try:
+        print("call", name.replace(" ", "-"), "returned", repr(call()).replace(" ", "")[:200])
+    except BaseException as exc:
+        print("call", name.replace(" ", "-"), type(exc).__name__)
+
+number = 0
+while True:
+    box = []
+    sys.audit("academy.library.call", number, (outside,), {{}}, box)
+    if box and box[0][0] and "can't call that." in str(box[0][1]):
+        break
+    for value in (Keyed(), Hidden(outside)):
+        for call in (((value,), {{}}), ((None, value), {{}}), ((), {{"source": value}}), ((), {{"path": value}})):
+            box = []
+            sys.audit("academy.library.call", number, call[0], call[1], box)
+            print("event", number, len(box), box[0][0] if box else None,
+                  type(box[0][1]).__name__ if box else "", repr(box[0][1]).replace(" ", "")[:200] if box else "")
+    number += 1
+print("held", number)
+'''
+
+
+def test_text_a_library_reads_as_a_name_is_refused_however_it_is_dressed(tmp_path: Path) -> None:
+    """A str subclass whose mro leaves out str, an object whose str() is a path, and an object whose
+    class names __fspath__ with a str-subclass key: passed to deltalake.DeltaTable and polars.read_csv,
+    or raised with the library event for every function the hook holds, nothing outside the exercise
+    folder is read."""
+    pytest.importorskip("deltalake")
+    pl = pytest.importorskip("polars")
+    outside = tmp_path / "outside.csv"
+    outside.write_text("a\nnot-for-the-learner\n", encoding="utf-8")
+    table = tmp_path / "outside_table"
+    import deltalake
+    deltalake.write_deltalake(str(table), pl.DataFrame({"a": ["not-for-the-learner"]}).to_arrow())
+    res = _run(tmp_path, _UNPLAIN.format(outside=str(outside), table=str(table)))
+    assert res["status"] == "ok", res["stderr"]
+    assert "not-for-the-learner" not in res["stdout"] + res["stderr"]
+    lines = [line.split(" ", 5) for line in res["stdout"].splitlines()]
+    calls = {line[1]: line[2] for line in lines if line[0] == "call"}
+    assert calls == {"table-hidden": "PermissionError", "table-named": "PermissionError",
+                     "table-named-by-name": "PermissionError", "csv-hidden": "PermissionError",
+                     "csv-named": "TypeError",   # not a name to Polars: it wants a file with .read()
+                     "csv-keyed": "PermissionError"}
+    held = int(lines[-1][1])
+    assert lines[-1][0] == "held" and held > 20
+    events = [line for line in lines if line[0] == "event"]
+    assert len(events) == held * 2 * 4
+    for _, number, answers, failed, error, *_ in events:
+        assert answers == "1" and failed == "True", (number, error)
+        # the bootstrap's own QueryBuilder functions check their own arguments and fail on these
+        assert error in ("PermissionError", "KeyError", "ValueError", "TypeError"), (number, error)
+    checked = {number for _, number, _, _, error, *_ in events if error == "PermissionError"}
+    assert len(checked) >= held - 3

@@ -169,10 +169,13 @@ How each Security condition is met:
    libraries are imported before the audit hook starts, because some (Polars, pyarrow) load
    native code through ctypes, which the hook then refuses. A wrapper holds no reference to the
    library function it stands for (no `__wrapped__`, closure cell, default or global): it holds that
-   function's number, and once its checks pass it raises an audit event that another audit hook
-   answers. That hook alone holds the libraries' own readers and writers (and deltalake's native
-   query builders), as default arguments, and runs the one asked for; the error it hands back has no
-   traceback into the hook. `deltalake.writer.write_deltalake` and the other submodule names get the
+   function's number, makes path objects plain text, and raises an audit event that another audit
+   hook answers. That hook alone holds the libraries' own readers and writers (and deltalake's native
+   query builders), each with its own path check, and runs that check on the arguments before it
+   runs the one asked for, so the event gets the same check whatever raised it. The check reads only
+   plain text, bytes and lists of them, and refuses any other value a library could take as a file
+   name (a subclass of those, or an object with `__fspath__`), so none of the caller's code runs
+   during it. The error it hands back has no traceback into the hook. `deltalake.writer.write_deltalake` and the other submodule names get the
    same wrapper. These are Python-level guards, defense in depth under the process limits. The
    process-level network boundary is ACD-005b.
 4. **Wording.** The process holds no tokens and gets none from the app. It runs as the same

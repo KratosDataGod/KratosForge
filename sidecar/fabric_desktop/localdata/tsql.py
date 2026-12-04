@@ -2179,7 +2179,7 @@ def _text_dates(tree: exp.Expression) -> None:
     no style, and their TRY_ forms, to date, datetime, datetime2 or smalldatetime) as T-SQL reads it with DATEFORMAT
     mdy: '20240115', '01/15/2024' and 'Jan 15 2024' are 2024-01-15 (tsql_dates). And a number cast or converted to a
     datetime or smalldatetime is that many days after 1900-01-01, a fraction being part of a day ("+ (Addition)"
-    and cast-and-convert: 45000 is 2023-03-15); to a date or datetime2 it is T-SQL's error. Text and numbers from a
+    and cast-and-convert: 45000 is 2023-03-17); to a date or datetime2 it is T-SQL's error. Text and numbers from a
     column are done in _typed, which knows their types."""
     slotted = set()
     for _, holder, key, arg in _date_args(tree):
@@ -2233,6 +2233,8 @@ def _number_name(value: exp.Expression, kind: exp.DataType | None) -> str:
             "float" if "e" in value.name.lower() else "numeric" if "." in value.name else "bigint"
     if kind is not None and kind.this in _TSQL_INT_NAMES:
         return _TSQL_INT_NAMES[kind.this]
+    if kind is not None and kind.this in _BITS:
+        return "bit"
     return {exp.DataType.Type.DOUBLE: "float", exp.DataType.Type.FLOAT: "real"}.get(
         kind.this if kind is not None else exp.DataType.Type.UNKNOWN, "decimal")
 
@@ -2743,12 +2745,12 @@ def _text_or_number_date(node: exp.Expression, info: exp.Expression) -> bool:
         return False
     a, b = info.this.type, info.expression.type
     clock_a, clock_b = _clock_kind(node.this, a), _clock_kind(node.expression, b)
-    if clock_a is not None and _is(b, _DATE_NUMBERS):
+    if clock_a is not None and _is(b, _NUMBERS | _BITS):
         clock, stamp, number, kind = clock_a, node.this, node.expression, b
-    elif clock_b is not None and _is(a, _DATE_NUMBERS):
+    elif clock_b is not None and _is(a, _NUMBERS | _BITS):
         clock, stamp, number, kind = clock_b, node.expression, node.this, a
         if isinstance(node, exp.Sub):
-            raise ValueError(f"{_NOT_YET}a number minus a date ({node.sql('tsql')}) isn't carried yet. Write "
+            raise ValueError(f"{_NOT_YET}a number minus a date isn't carried yet. Write "
                              "DATEADD(day, -x, d), or d - x for a datetime d.")
     else:
         return False
@@ -2758,6 +2760,8 @@ def _text_or_number_date(node: exp.Expression, info: exp.Expression) -> bool:
     if clock == "":
         raise ValueError(f"{_NOT_YET}{node.sql('tsql')} adds a number to a date and time whose type here can't be "
                          "told. T-SQL adds days to a datetime and refuses a datetime2. Use DATEADD(day, n, x) instead.")
+    if _is(kind, _BITS):  # a bit is 0 or 1 day (bit converts to datetime implicitly); DuckDB's is a boolean
+        number, kind = exp.cast(number, "INTEGER"), exp.DataType.build("INT")
     days = _whole_days(number, kind)
     new: exp.Expression = exp.Add(this=stamp, expression=days) if isinstance(node, exp.Add) else \
         exp.Sub(this=stamp, expression=days)

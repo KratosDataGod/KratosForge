@@ -100,6 +100,12 @@ LITERALS = [
     ("CAST(1.25 AS DATETIME)", T(1900, 1, 2, 6, 0)),
     ("CAST(-1 AS DATETIME)", T(1899, 12, 31)),
     ("CAST(45000 AS SMALLDATETIME)", T(2023, 3, 17)),
+    # smalldatetime rounds 29.998 seconds and less down: 2079-06-06 23:59:29 is its last minute
+    ("CAST(65535.99964 AS SMALLDATETIME)", T(2079, 6, 6, 23, 59)),
+    ("TRY_CAST(65535.99967 AS SMALLDATETIME)", None),  # 23:59:31 rounds up, past 2079-06-06 23:59
+    # a bit converts to datetime implicitly (data type conversion chart): 0 or 1 day
+    ("CAST('2024-01-31' AS DATETIME) + CAST(1 AS BIT)", T(2024, 2, 1)),
+    ("CAST('2024-01-31' AS DATETIME) - CAST(1 AS BIT)", T(2024, 1, 30)),
     ("TRY_CAST(3000000 AS DATETIME)", None),  # past 9999-12-31
 ]
 
@@ -158,6 +164,8 @@ def test_a_column_compared_with_text(engine) -> None:
     ("ts + 1", "Operand type clash: datetime2 is incompatible with int"),
     ("d + 1", "Operand type clash: date is incompatible with int"),
     ("ts - 1.5", "Operand type clash: datetime2 is incompatible with numeric"),
+    ("ts + CAST(1 AS BIT)", "Operand type clash: datetime2 is incompatible with bit"),
+    ("k - CAST('2024-01-31' AS DATETIME)", "a number minus a date isn't carried yet"),
     ("SYSDATETIME() + 1", "Operand type clash: datetime2 is incompatible with int"),
     ("CAST(45000 AS DATE)", "Explicit conversion from data type int to date is not allowed"),
     ("CAST(1.5 AS DATETIME2(0))", "Explicit conversion from data type numeric to datetime2 is not allowed"),
@@ -195,3 +203,16 @@ def test_a_text_column_in_datepart_is_cast_to_a_timestamp_once() -> None:
     cols = {"dbo": {"t": {"s": "VARCHAR"}}}
     sql = tsql.translate("SELECT DATEPART(hour, s) FROM dbo.t", cols)[0][0]
     assert "AS TIMESTAMP) AS TIMESTAMP)" not in sql
+
+
+def test_a_bit_column_added_to_a_datetime_is_that_many_days(engine) -> None:
+    rows = engine.execute("SELECT CAST('2024-01-31' AS DATETIME) + CAST(k % 2 AS BIT) FROM dbo.t WHERE k IN (1, 2) "
+                          "ORDER BY k", dialect="tsql")["rows"]
+    assert [str(r[0]) for r in rows] == ["2024-02-01 00:00:00", "2024-01-31 00:00:00"]
+
+
+def test_a_styled_convert_of_a_text_column_reads_as_the_style_says(engine) -> None:
+    # A style is read as the style says (112 is yyyymmdd), not through the DATEFORMAT mdy reading.
+    rows = engine.execute("SELECT k, CONVERT(DATE, s, 112), TRY_CONVERT(DATETIME2(0), s, 112) FROM dbo.t "
+                          "WHERE k = 1", dialect="tsql")["rows"]
+    assert [(k, str(a), str(b)) for k, a, b in rows] == [(1, "2024-01-15", "2024-01-15 00:00:00")]

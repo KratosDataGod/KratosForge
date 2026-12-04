@@ -228,7 +228,9 @@ class AcademySession(SparkSession):
         exprs = []
         for name, kind in zip(rel.columns, rel.types, strict=True):
             text, quoted = str(kind), '"' + name.replace('"', '""') + '"'
-            wanted = re.sub(r"\bINTEGER\b", "BIGINT", text)
+            # only the type's own words: a struct field may be named INTEGER ("INTEGER" quoted)
+            wanted = "".join(part if part.startswith('"') else re.sub(r"\bINTEGER\b", "BIGINT", part)
+                             for part in re.split(r'("(?:[^"]|"")*")', text))
             exprs.append(f"CAST({quoted} AS {wanted}) AS {quoted}" if wanted != text else quoted)
         return DataFrame(rel.project(", ".join(exprs)), self)
 

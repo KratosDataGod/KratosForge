@@ -609,12 +609,21 @@ def _lock_duckdb(db: "Any", work: str, guard: "Callable[..., Any]") -> "tuple[An
         return "'" + text.replace("'", "''") + "'"
 
     no_extensions = os.path.join(os.path.splitdrive(work)[0] + os.sep, "kf-no-extensions-" + os.urandom(16).hex())
-    at_open = (("extension_directory", no_extensions), ("autoinstall_known_extensions", False),
-               ("autoload_known_extensions", False))
+    at_open: "tuple[tuple[str, Any], ...]" = (
+        ("extension_directory", no_extensions), ("autoinstall_known_extensions", False),
+        ("autoload_known_extensions", False))
+    async_threads: "tuple[str, ...]" = ()
+    if not str(getattr(db, "__version__", "1.0")).startswith(("0.", "1.")):
+        # DuckDB 2.0 starts 16 I/O threads with each connection, each with its own stack: about 150 MB
+        # a connection that the memory limit counts (RLIMIT_DATA on Linux), against 30 MB on DuckDB 1.x,
+        # so a few connections used most of an exercise's 1 GB. One is enough for files on this PC.
+        at_open += (("async_threads", 1),)
+        async_threads = ("SET async_threads = 1",)
     settings = ("SET extension_directory = " + quoted(no_extensions),
                 "SET autoinstall_known_extensions = false", "SET autoload_known_extensions = false",
                 "SET allowed_directories = [" + quoted(work) + "]",
-                "SET enable_external_access = false", "SET memory_limit = '1GB'", "SET lock_configuration = true")
+                "SET enable_external_access = false", "SET memory_limit = '1GB'", *async_threads,
+                "SET lock_configuration = true")
     native = sys.modules.get("_duckdb")
     original = db.connect
     resolve = guard(lambda d: d, "a DuckDB database")

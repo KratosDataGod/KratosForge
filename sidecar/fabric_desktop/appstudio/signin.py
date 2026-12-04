@@ -260,7 +260,7 @@ def _arm(session: Any, token: str, path: str, limit: int = MAX_RESOURCES) -> lis
     ``limit`` entries are in hand."""
     out: list[dict[str, Any]] = []
     url = f"{ARM}{path}"
-    pages = paging.Pages("Azure resources", start=url)
+    pages = paging.Pages("Azure resources", max_pages=20, start=url)
     while True:
         try:
             resp = session.get(url, headers={"Authorization": f"Bearer {token}"}, timeout=prov.TIMEOUT,

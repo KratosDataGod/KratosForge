@@ -73,6 +73,7 @@ With your own app, KratosForge signs in with the browser (not Windows sign-in) a
 | API (as Entra shows it) | Permission | Needed for | Asked |
 | --- | --- | --- | --- |
 | Azure Key Vault | `user_impersonation` | Notebooks reading secrets with `notebookutils.credentials.getSecret` on this PC | Optional, when a notebook asks |
+| Azure Service Management | `user_impersonation` | App Studio's Microsoft Copilot models tile (Preview, [App Studio](app-studio.md#connect-an-ai-preview)): listing the subscriptions, Azure OpenAI and AI Foundry resources and model deployments your account can see. Reads only. Your Azure role decides what you can see: KratosForge never writes to Azure | Optional, when you click the tile |
 | Azure SQL Database | `user_impersonation` | Queries on a Data warehouse or SQL analytics endpoint (Preview, [SQL execution](sql-execution.md#queries-on-a-warehouse-preview)), and changes to a warehouse you confirm, including deploys from a warehouse project (WH-10, WH-13, same scope; Fabric's own permissions on the warehouse decide what you can change) | On first use |
 | Azure Data Explorer | `user_impersonation` | Reading a workspace's monitoring KQL database on a warehouse's Monitoring tab (WH-19, Preview). Building its monitoring views creates KQL querysets with Fabric's `Item.ReadWrite.All`, which sign-in already asks for | On first use |
 | Azure Storage | `user_impersonation` | Reading and writing OneLake: tables, files, the Fabric runner bundle; listing the platform's landing zone | At first sign-in |

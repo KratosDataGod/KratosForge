@@ -236,6 +236,21 @@ def test_azure_lists_only_deployments_at_azure_ai_addresses():
         signin.azure_deployments(Session([("https", Resp(status=403))]), "tok")
 
 
+def test_azure_lists_follow_next_pages_only_on_azure_resource_manager():
+    nxt = f"{signin.ARM}/subscriptions?page=2"
+    s = Session([(nxt, Resp(doc={"value": [{"id": "b"}]})),
+                 (f"{signin.ARM}/x", Resp(doc={"value": [{"id": "a"}], "nextLink": nxt}))])
+    assert signin._arm(s, "tok", "/x") == [{"id": "a"}, {"id": "b"}]
+    assert [u for u, _ in s.calls] == [f"{signin.ARM}/x", nxt]
+    away = Session([(f"{signin.ARM}/x", Resp(doc={"value": [{"id": "a"}], "nextLink": "https://evil.example/next"}))])
+    assert signin._arm(away, "tok", "/x") == [{"id": "a"}] and len(away.calls) == 1
+    loop = Session([(f"{signin.ARM}/x", Resp(doc={"value": [{"id": "a"}], "nextLink": f"{signin.ARM}/x"}))])
+    with pytest.raises(prov.ProviderError, match="same next page"):
+        signin._arm(loop, "tok", "/x")
+    capped = Session([(f"{signin.ARM}/x", Resp(doc={"value": [{"id": "a"}, {"id": "b"}], "nextLink": nxt}))])
+    assert signin._arm(capped, "tok", "/x", limit=2) == [{"id": "a"}, {"id": "b"}] and len(capped.calls) == 1
+
+
 def test_a_microsoft_connection_sends_its_token_as_a_bearer_only():
     conn = prov.normalize({"name": "Copilot models (gpt5)", "provider": "azure-openai", "model": "gpt-5.1", "deployment": "gpt5",
                            "endpoint": "https://contoso.openai.azure.com", "key_ref": prov.ENTRA})

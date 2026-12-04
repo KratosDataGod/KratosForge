@@ -31,6 +31,7 @@ import time
 from typing import Any, Callable
 from urllib.parse import quote
 
+from .. import paging
 from . import providers as prov
 
 WATCH_SECONDS = 600  # a sign-in window left open this long stops being watched
@@ -238,7 +239,7 @@ def local_models(session: Any) -> list[str]:
         if resp.status_code != 200 or len(resp.content) > 1_000_000:
             return []
         doc = resp.json()
-    except Exception:  # noqa: BLE001 - not running, or not Ollama: no models
+    except Exception:  # noqa: BLE001  # silent-ok: not running, or not Ollama, so there are no local models
         return []
     models = doc.get("models") if isinstance(doc, dict) else None
     names = [m.get("name") for m in models or [] if isinstance(m, dict)]
@@ -254,27 +255,40 @@ MAX_SUBSCRIPTIONS = 20
 MAX_RESOURCES = 50
 
 
-def _arm(session: Any, token: str, path: str) -> list[dict[str, Any]]:
-    try:
-        resp = session.get(f"{ARM}{path}", headers={"Authorization": f"Bearer {token}"}, timeout=prov.TIMEOUT,
-                           allow_redirects=False)
-    except Exception as exc:  # noqa: BLE001 - the token is in a header, never in the message
-        raise prov.ProviderError(f"Couldn't reach Azure ({type(exc).__name__}). Check your connection, then try again.") from None
-    if resp.status_code in (401, 403):
-        raise prov.ProviderError("Azure refused the request. Your account needs Reader on the subscription that holds the model.")
-    if resp.status_code != 200:
-        raise prov.ProviderError(f"Azure answered {resp.status_code}. Try again, or ask your Azure admin.")
-    try:
-        value = resp.json().get("value")
-    except Exception:  # noqa: BLE001
-        raise prov.ProviderError("Azure's reply wasn't JSON. Try again, or ask your Azure admin.") from None
-    return [v for v in value or [] if isinstance(v, dict)]
+def _arm(session: Any, token: str, path: str, limit: int = MAX_RESOURCES) -> list[dict[str, Any]]:
+    """One Azure Resource Manager list, following its nextLink pages (only on management.azure.com) until
+    ``limit`` entries are in hand."""
+    out: list[dict[str, Any]] = []
+    url = f"{ARM}{path}"
+    pages = paging.Pages("Azure resources", start=url)
+    while True:
+        try:
+            resp = session.get(url, headers={"Authorization": f"Bearer {token}"}, timeout=prov.TIMEOUT,
+                               allow_redirects=False)
+        except Exception as exc:  # noqa: BLE001 - the token is in a header, never in the message
+            raise prov.ProviderError(f"Couldn't reach Azure ({type(exc).__name__}). Check your connection, then try again.") from None
+        if resp.status_code in (401, 403):
+            raise prov.ProviderError("Azure refused the request. Your account needs Reader on the subscription that holds the model.")
+        if resp.status_code != 200:
+            raise prov.ProviderError(f"Azure answered {resp.status_code}. Try again, or ask your Azure admin.")
+        try:
+            doc = resp.json()
+            value, nxt = doc.get("value"), doc.get("nextLink")
+        except Exception:  # noqa: BLE001 - any unreadable reply reads the same to the person
+            raise prov.ProviderError("Azure's reply wasn't JSON. Try again, or ask your Azure admin.") from None
+        out += [v for v in value or [] if isinstance(v, dict)]
+        if len(out) >= limit or not isinstance(nxt, str) or not nxt.startswith(f"{ARM}/"):
+            return out[:limit]
+        try:
+            url = pages.follow(nxt)
+        except paging.PagingError as exc:
+            raise prov.ProviderError(str(exc)) from None
 
 
 def azure_deployments(session: Any, token: str) -> list[dict[str, Any]]:
     """The Azure OpenAI and AI Foundry model deployments this account can see: endpoint, deployment, model."""
     out: list[dict[str, Any]] = []
-    subs = _arm(session, token, "/subscriptions?api-version=2022-12-01")[:MAX_SUBSCRIPTIONS]
+    subs = _arm(session, token, "/subscriptions?api-version=2022-12-01", MAX_SUBSCRIPTIONS)
     for sub in subs:
         sub_id = str(sub.get("subscriptionId") or "")
         if not re.fullmatch(r"[0-9a-fA-F\-]{36}", sub_id):

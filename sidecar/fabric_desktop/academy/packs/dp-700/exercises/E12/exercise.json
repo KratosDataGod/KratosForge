@@ -40,7 +40,7 @@
       "kind": "result_matches",
       "ordered": true,
       "pass": "Each person sees exactly their regions' rows.",
-      "fail": "Someone sees rows they shouldn't, or misses rows they should: check the manager, the capitalised name and the unmapped person."
+      "fail": "Someone sees rows they shouldn't, or misses rows they should: check the manager, the capitalized name and the unmapped person."
     },
     {
       "kind": "unchanged",

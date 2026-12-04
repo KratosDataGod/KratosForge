@@ -9,7 +9,7 @@
     "2.2.7"
   ],
   "objective_text": "Flatten a fact table and its dimensions into one wide table with one row per fact, keeping every fact even when a dimension row is missing.",
-  "scenario": "A data science team wants the sales star as one flat table they can load into a notebook without joins. The fact has a sale whose product key was never matched, and the team must still see it, labelled Unknown, or their totals won't match finance's.",
+  "scenario": "A data science team wants the sales star as one flat table they can load into a notebook without joins. The fact has a sale whose product key was never matched, and the team must still see it, labeled Unknown, or their totals won't match finance's.",
   "prerequisites": [
     "LAB-03"
   ],

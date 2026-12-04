@@ -8,7 +8,7 @@
   "objectives": [
     "2.2.6"
   ],
-  "objective_text": "Turn an all-text Bronze table into a typed Silver table with SQL: trim and normalise text, cast safely, drop exact duplicates and rows that can't be repaired, and add a looked-up attribute.",
+  "objective_text": "Turn an all-text Bronze table into a typed Silver table with SQL: trim and normalize text, cast safely, drop exact duplicates and rows that can't be repaired, and add a looked-up attribute.",
   "scenario": "The orders feed lands in Bronze as text exactly as the shop's system sent it: padded statuses, an amount of 'n/a', and one order sent twice. The analytics team wants a typed silver_orders table with each order's customer region.",
   "prerequisites": [
     "LM-08"
@@ -72,7 +72,7 @@
     "lower(trim(status)) turns ' Complete' and 'OPEN ' into 'complete' and 'open'.",
     "SELECT DISTINCT over the raw columns removes the order that was sent twice before you cast anything."
   ],
-  "explanation": "Cleaning in SQL follows the same steps as in PySpark: remove exact duplicates, normalise text, cast with a function that returns NULL instead of failing on bad input, then decide what to do with the rows that couldn't be cast (here they're dropped; in production you'd usually quarantine them, see E38). Join lookups after the cast so the join key has its final type. Casting first and failing the job on one bad value is the most common Bronze-to-Silver outage.",
+  "explanation": "Cleaning in SQL follows the same steps as in PySpark: remove exact duplicates, normalize text, cast with a function that returns NULL instead of failing on bad input, then decide what to do with the rows that couldn't be cast (here they're dropped; in production you'd usually quarantine them, see E38). Join lookups after the cast so the join key has its final type. Casting first and failing the job on one bad value is the most common Bronze-to-Silver outage.",
   "remediation": [
     "LM-08",
     "https://learn.microsoft.com/fabric/data-engineering/lakehouse-notebook-explore"

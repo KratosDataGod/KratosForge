@@ -84,19 +84,19 @@ def bypassed_run(r: Repo, name: str, monkeypatch) -> object:
 def test_a_column_check_on_a_derived_column_not_in_the_contract_is_refused(proj):
     assert gross_check(proj, 'column = "gross"\nnot_null = true').errors() == [
         ("silver.orders: [[check]] gross uses gross, which isn't in [contract.columns], so the run drops it before "
-        "checks; add gross to the contract or check a contract column")]
+        "checks. Add gross to the contract or check a contract column")]
 
 
 def test_an_expression_check_on_it_is_refused_once_by_its_name(proj):
     assert gross_check(proj, 'name = "gross_sign"\nexpr = "gross >= 0 or amount < 0"').errors() == [
         ("silver.orders: [[check]] gross_sign uses gross, which isn't in [contract.columns], so the run drops it "
-        "before checks; add gross to the contract or check a contract column")]
+        "before checks. Add gross to the contract or check a contract column")]
 
 
 def test_an_unnamed_expression_check_is_named_by_its_expression(proj):
     assert gross_check(proj, 'expr = "gross >= 0"').errors() == [
         ("silver.orders: [[check]] 'gross >= 0' uses gross, which isn't in [contract.columns], so the run drops it "
-        "before checks; add gross to the contract or check a contract column")]
+        "before checks. Add gross to the contract or check a contract column")]
 
 
 @pytest.mark.parametrize("check", ['accepted_values = [1.0, 2.0]', 'range = { min = 0 }', 'unique = true'])
@@ -151,7 +151,7 @@ def test_a_lookup_column_left_out_of_the_contract_is_refused(proj):
     proj.add("gold.fact_sales", '[[check]]\ncolumn = "customer_sk"\nnot_null = true\non_fail = "warn"\n')
     assert proj.errors() == [
         ("gold.fact_sales: [[check]] customer_sk uses customer_sk, which isn't in [contract.columns], so the run "
-        "drops it before checks; add customer_sk to the contract or check a contract column")]
+        "drops it before checks. Add customer_sk to the contract or check a contract column")]
 
 
 # ---- a [[check]] on a column the run adds as it writes
@@ -161,7 +161,7 @@ def test_a_check_on_is_current_is_refused(proj):
     proj.add("gold.dim_customer", '[[check]]\nname = "cur"\nexpr = "is_current"\non_fail = "warn"\n')
     assert proj.errors() == [
         ("gold.dim_customer: [[check]] cur uses is_current, which the run adds when it writes the table, after "
-        "checks; check a column the rows have before the write instead")]
+        "checks. Check a column the rows have before the write instead")]
 
 
 def test_listing_valid_from_in_the_contract_does_not_make_it_there_for_checks(proj):
@@ -169,7 +169,7 @@ def test_listing_valid_from_in_the_contract_does_not_make_it_there_for_checks(pr
     proj.add("gold.dim_customer", '[[check]]\ncolumn = "valid_from"\nnot_null = true\non_fail = "warn"\n')
     assert proj.errors() == [
         ("gold.dim_customer: [[check]] valid_from uses valid_from, which the run adds when it writes the table, "
-        "after checks; check a column the rows have before the write instead")]
+        "after checks. Check a column the rows have before the write instead")]
 
 
 def test_the_run_fails_on_is_current(repo, monkeypatch):
@@ -194,7 +194,7 @@ def test_a_surrogate_key_only_the_write_makes_is_refused(proj, monkeypatch):
     proj.add("gold.dim_customer", '[[check]]\ncolumn = "cust_key"\nnot_null = true\non_fail = "warn"\n')
     assert proj.errors() == [
         ("gold.dim_customer: [[check]] cust_key uses cust_key, which the run adds when it writes the table, after "
-        "checks; check a column the rows have before the write instead")]
+        "checks. Check a column the rows have before the write instead")]
 
 
 def test_the_run_fails_on_a_surrogate_key_only_the_write_makes(repo, monkeypatch):
@@ -234,7 +234,7 @@ def test_dedupe_keep_on_a_derived_column_is_refused(proj):
     proj.edit("silver.orders", 'dedupe_keep = "newest:modified_at"', 'dedupe_keep = "newest:net_amount"')
     assert proj.errors() == [
         ("silver.orders: [[clean]] dedupe_keep sorts by net_amount, which the rows don't have when the clean step "
-        "runs (it isn't a source column); sort by a column the source gives, like dedupe_keep = "
+        "runs (it isn't a source column). Sort by a column the source gives, like dedupe_keep = "
         '"newest:modified_at"')]
 
 
@@ -242,7 +242,7 @@ def test_dedupe_keep_on_a_column_nothing_has_is_refused(proj):
     proj.edit("silver.orders", 'dedupe_keep = "newest:modified_at"', 'dedupe_keep = "newest:changed"')
     assert proj.errors() == [
         ("silver.orders: [[clean]] dedupe_keep sorts by changed, which the rows don't have when the clean step "
-        "runs (it isn't a source column); sort by a column the source gives, like dedupe_keep = "
+        "runs (it isn't a source column). Sort by a column the source gives, like dedupe_keep = "
         '"newest:modified_at"')]
 
 
@@ -300,7 +300,7 @@ def test_the_catalog_of_a_derived_column_not_in_the_contract_is_refused(repo, mo
     repo.edit("silver.orders", ORDERS_CHECK, f"{GROSS}[catalog.columns.gross]\ndescription = \"x\"\n\n{ORDERS_CHECK}")
     assert repo.errors() == [
         ("silver.orders: catalog describes column gross, which isn't in [contract.columns], so the run drops it and "
-        "the table doesn't have it; add gross to the contract or take it out of [catalog.columns]")]
+        "the table doesn't have it. Add gross to the contract or take it out of [catalog.columns]")]
     monkeypatch.setattr(engine_mod, "validate", lambda *a, **k: [])
     assert repo.run("silver.orders").status == "ok"
     assert "gross" not in Engine(repo.p, repo.dev, DAY2).read_entity("silver.orders").columns  # never in the table

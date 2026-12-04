@@ -1146,7 +1146,7 @@ def _dedupe_problems(e: Entity, rule: Any, available: set[str]) -> list[str]:
                  'dedupe_keep = "newest:modified_at"')]
     if order not in available and order not in e.key_columns:
         return [(f"{e.name}: [[clean]] dedupe_keep sorts by {order}, which the rows don't have when the clean step "
-                "runs (it isn't a source column); sort by a column the source gives, like dedupe_keep = "
+                "runs (it isn't a source column). Sort by a column the source gives, like dedupe_keep = "
                 '"newest:modified_at"')]
     return []
 
@@ -1399,10 +1399,10 @@ def validate(project: Project, today: dt.date | None = None) -> list[str]:
             for col in dropped:
                 if col in e.made_on_write() and col not in before:
                     errors.append(f"{e.name}: [[check]] {label} uses {col}, which the run adds when it writes the "
-                                  "table, after checks; check a column the rows have before the write instead")
+                                  "table, after checks. Check a column the rows have before the write instead")
                 else:
                     errors.append(f"{e.name}: [[check]] {label} uses {col}, which isn't in [contract.columns], so the "
-                                  f"run drops it before checks; add {col} to the contract or check a contract column")
+                                  f"run drops it before checks. Add {col} to the contract or check a contract column")
             if "expr" in c:
                 problems = check_expr(c["expr"], output)
                 errors += [f"{e.name}: check {c.get('name', '')}: {m}" for m in problems]

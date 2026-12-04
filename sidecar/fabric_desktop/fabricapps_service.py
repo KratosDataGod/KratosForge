@@ -17,7 +17,10 @@ from pathlib import Path
 from typing import Any
 
 from .fabricapps import manifest as mf
-from .fabricapps import preflight, rayfin_cli, rayfin_project
+from .fabricapps import preflight, rayfin_cli
+
+# rayfin_project needs PyYAML, an optional package that the engine doesn't load at start
+# (test_startup_imports, test_optional_packages): it is imported where a project is read.
 
 METHODS = {"fabricapps_open", "fabricapps_trust", "fabricapps_tools", "fabricapps_install", "fabricapps_login",
            "fabricapps_workspaces", "fabricapps_dry_run"}
@@ -47,6 +50,8 @@ class FabricAppsMixin:
         root = _folder(folder)
         if workspace_kind not in mf.WORKSPACE_KINDS:
             raise ValueError("Choose where the app deploys.")
+        from .fabricapps import rayfin_project
+
         got = rayfin_project.read_project(root)
         got["manifest"]["workspace_kind"] = workspace_kind
         checked = preflight.check(got["manifest"], root, got["static_folder"])
@@ -57,6 +62,8 @@ class FabricAppsMixin:
     def fabricapps_trust(self, folder: str) -> dict[str, Any]:
         """Trust the folder to run its own Rayfin CLI. Asked for in the app with a confirmation."""
         root = _folder(folder)
+        from .fabricapps import rayfin_project
+
         rayfin_project.read_project(root)  # only a readable Rayfin project can be trusted
         self._fabricapps_trust_store().trust(root)
         return {"trusted": True}

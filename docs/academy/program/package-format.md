@@ -11,7 +11,7 @@ Chris's approval and a Security read.
 ```
 dp-600/
   package.json            manifest (below)
-  certification.json      registry entry, kratosforge/academy-certification@2
+  certification.json      registry entry, kratosforge/academy-certification@1
   modules/<M-id>/         module.json, lesson.md, diagrams (SVG), no HTML
   exercises/<E-id>/       exercise.json, lesson.md, starter files
   grading/<E-id>/         reference solution, wrong answers, hidden checks (never copied to a workspace)

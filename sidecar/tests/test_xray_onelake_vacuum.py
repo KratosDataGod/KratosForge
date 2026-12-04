@@ -33,6 +33,7 @@ from deltalake import DeltaTable, write_deltalake
 import fabric_desktop.xray_service as xs
 from fabric_desktop import maintenance, onelake
 from fabric_desktop.service import Service
+from tests.module_time import own_module
 from tests.test_delta_path_spellings import VALUES, _partitioned
 from tests.test_onelake_log_retention import WS, Service as BlobService, service  # noqa: F401 - a fixture
 
@@ -138,7 +139,8 @@ def _native(blobs: BlobService, tmp: Path, table: str, value: str) -> None:
         commit = f"{v:020d}.json"
         raw = _get(blobs, f"{_prefix(table)}/_delta_log/{commit}").decode()
         ms = int((time.time() - days * DAY) * 1000)
-        (local / "_delta_log" / commit).write_text(re.sub(r'"deletionTimestamp":\d+', f'"deletionTimestamp":{ms}', raw))
+        (local / "_delta_log" / commit).write_text(re.sub(r'"deletionTimestamp":\d+', f'"deletionTimestamp":{ms}', raw),
+                                                  encoding="utf-8")
     blobs.upload(local, _prefix(table))
     for name in _sizes(blobs, table):
         blobs.admin("date", name=f"{_prefix(table)}/{name}", mtime=str(time.time() - 30 * DAY))
@@ -160,7 +162,8 @@ def _uploaded(blobs: BlobService, tmp: Path, table: str, value: str, spark: bool
         folder.rename(local / named)
         for commit in (local / "_delta_log").glob("*.json"):
             stat = commit.stat()
-            commit.write_text(commit.read_text().replace(folder.name.replace("%", "%25"), quote(named, safe="=")))
+            text = commit.read_text(encoding="utf-8")
+            commit.write_text(text.replace(folder.name.replace("%", "%25"), quote(named, safe="=")), encoding="utf-8")
             os.utime(commit, (stat.st_atime, stat.st_mtime))
     blobs.upload(local, _prefix(table))
     return local
@@ -181,7 +184,7 @@ def test_xray_sizes_each_file_vacuum_names_by_its_name_in_onelake(onelake_svc, v
     the bytes are exactly that file's, never 0 for a name the listing spells another way. On Windows (case
     ignored on this PC's disk) a OneLake name is still compared as it is."""
     if windows:
-        monkeypatch.setattr(maintenance.os.path, "normcase", ntpath.normcase)
+        monkeypatch.setattr(own_module(monkeypatch, maintenance, "os.path"), "normcase", ntpath.normcase)
     table = "t" + uuid.uuid4().hex[:8]
     WRITERS[writer](onelake_svc.blobs, onelake_svc.tmp, table, value)
     rows = DeltaTable(_uri(table), storage_options=onelake_svc.blobs.options()).to_pyarrow_table().to_pylist()

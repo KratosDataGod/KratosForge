@@ -81,7 +81,7 @@ def test_both_limits_are_the_64_mib_the_message_names():
     assert "64 MiB" in udf._SIZE_ERROR
 
 
-SNOWFLAKE = "0920536E6F77666C616B65"  # COMPRESS('Snowflake', 'SNAPPY'), 11 bytes
+SNOWFLAKE = "0920536E6F77666C616B65"  # pragma: allowlist secret (COMPRESS('Snowflake', 'SNAPPY'), 11 bytes; compressed text, not a secret)
 
 
 def test_the_input_limit_counts_two_hex_digits_a_byte_and_allows_exactly_the_limit(monkeypatch):

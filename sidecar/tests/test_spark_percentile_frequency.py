@@ -64,3 +64,14 @@ def test_what_spark_reads_the_same_still_runs(spark, value, want):
 def test_a_name_or_text_called_percentile_is_left_alone(spark):
     rows = spark.sql("SELECT 'percentile(a, 0.5, f)' AS percentile, `percentile` FROM (SELECT 1 AS `percentile`)")
     assert rows.collect()[0][0] == "percentile(a, 0.5, f)"
+
+
+def test_the_builder_gives_the_local_session_before_install():
+    # a probe that imports spark_local and asks the builder, with no kernel's install(), got DuckDB's own session
+    import subprocess
+    import sys
+    code = ("from fabric_desktop import spark_local\n"
+            "s = spark_local.LocalSparkSession.builder.appName('a').getOrCreate()\n"
+            "print(type(s).__name__, s is spark_local.session())\n")
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True, timeout=120)
+    assert out.stdout.split() == ["LocalSparkSession", "True"]

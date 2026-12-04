@@ -2411,6 +2411,9 @@ class _Builder:
         return session()
 
 
+# Also before install(): DuckDB's own builder, which LocalSparkSession inherits, makes DuckDB's SparkSession.
+LocalSparkSession.builder = _Builder()  # type: ignore[assignment]
+
 _session: LocalSparkSession | None = None
 
 

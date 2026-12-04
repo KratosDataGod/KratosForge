@@ -127,7 +127,8 @@ How each Security condition is met:
    line that reads `_bootstrap.py` from the install folder (a whole bootstrap on the command line
    would near Windows' 32,767-character limit), so the script's folder is never on `sys.path`. A meta path finder and the `import` audit event
    refuse `fabric_desktop`, `msal`, `msal_extensions`, `pymsalruntime`, `azure`, `keyring`,
-   `win32cred`, `mssql_python` and `mcp`. Reads and listings under the `fabric_desktop` package
+   `win32cred`, `mssql_python`, `mcp`, `cffi` and `_cffi_backend` (cffi calls any native library's
+   functions from Python). Reads and listings under the `fabric_desktop` package
    (which holds `grading/`), under those packages, and under the data folder outside the workspace
    are refused.
 3. **No network claim.** Python sockets, `urllib`, `http`, `ssl` and similar are refused, but
@@ -181,6 +182,37 @@ How each Security condition is met:
    table is in the workspace). The error it hands back has no traceback into the hook. `deltalake.writer.write_deltalake` and the other submodule names get the
    same wrapper. These are Python-level guards, defense in depth under the process limits. The
    process-level network boundary is ACD-005b.
+
+   The libraries' native modules get the same checks by name, in every module of the package that
+   holds them (the native module too):
+   - deltalake (`deltalake._internal`): `RawDeltaTable` (and `is_deltatable`), `write_to_deltalake`,
+     `create_deltalake`, `convert_to_deltalake`, `create_table_with_add_actions` and
+     `DeltaFileSystemHandler` (and `from_table`, which takes only a table opened through the check)
+     are run by the library hook with the bootstrap's own functions, which check the path and refuse
+     storage options. `deltalake.fs.DeltaStorageHandler` opens its folder through them.
+     `get_table_uri_from_data_catalog`, `init_tracing` and `shutdown_tracing` are refused.
+   - pyarrow (`pyarrow.lib` and the `pyarrow._*` modules): `_feather.write_feather`,
+     `_feather.FeatherReader`, `_parquet.ParquetReader.open`, `_parquet.ParquetWriter`,
+     `_orc.ORCReader.open` and `ORCWriter.open`, `_csv.CSVWriter`, `MemoryMappedFile.create`,
+     `CompressedInputStream`, `CompressedOutputStream`, the `_open` of the record batch file and
+     stream readers and writers, `FileSystemDataset.from_paths`, `FileSystemDatasetFactory`,
+     `ParquetDatasetFactory`, `_filesystemdataset_write` and `make_fragment` of the parquet, IPC,
+     CSV, JSON and ORC formats check their path. A stand-in class is a subclass of the native one,
+     so `isinstance` answers as before. File systems other than the local one (`SubTreeFileSystem`,
+     `PyFileSystem` and the remote ones) and `_copy_files` are refused in every pyarrow module.
+   - Polars plugins (`register_plugin_function`, a shared library named by its path) are refused.
+     Pillow's FreeType fonts (`PIL._imagingft.getfont`) are read through Python's `open`, which the
+     audit hook checks, and handed to FreeType as bytes.
+   - Those native modules (`deltalake._internal`, `pyarrow.lib`, `pyarrow._*`, Polars' runtime,
+     `PIL._imagingft`) can't be imported again, under any name or from their file, and native code
+     (a compiled module) is loaded only from the Python install, never from the workspace.
+
+   Known limits of these Python-level guards: a native class stays reachable from an object the
+   library made (`type(DeltaTable(...)._table)`, `type(...).__mro__`, an instance's own methods such
+   as a reader's `open`), from `object.__subclasses__()`, and from a stand-in's `isinstance` check;
+   Polars' native readers stay reachable the same way (`polars._plr`). A learner can't build such a
+   class by name, but can reach it from those. Signal handlers (`signal.signal`) are not refused.
+   The process limits and ACD-005b bound what native code can reach.
 4. **Wording.** The process holds no tokens and gets none from the app. It runs as the same
    Windows user, so the person's own sign-in cache on disk is theirs to read; only ACD-005b
    changes that.

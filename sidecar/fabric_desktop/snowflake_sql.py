@@ -357,6 +357,8 @@ def _once(build: Any) -> Any:
         once = cast(exp.Expression, sqlglot.parse_one(f"(LIST_TRANSFORM([{listed}], {name} -> __sf_body))[1]",
                                                       read="duckdb"))
         _swap(once, "__sf_body", body)
+        for lambda_ in once.find_all(exp.Lambda):
+            lambda_.meta[_OWN_LAMBDA] = True  # this PC's own, not the person's (_refuse_written_lambda_names)
         for j, i in enumerate(bound):
             _swap(once, f"__sf_value{j}", args[i])
         return once
@@ -918,6 +920,26 @@ def _refuse_nested_aggregates(statement: exp.Expression) -> None:
                     f"{_function_name(inner)} inside {_function_name(node)}: an aggregate can't be called inside "
                     "another one. Aggregate in a subquery first, then aggregate its result.")))
             node = node.parent
+
+
+_OWN_LAMBDA = "kf_sf_own_lambda"
+_WRITTEN_LAMBDA = re.compile(r"(?:_*kf_|fj_|__sf_)\w*", re.IGNORECASE)
+
+
+def _refuse_written_lambda_names(statement: exp.Expression) -> None:
+    """WR-353: a lambda variable of the person's own named as this PC's rewrites name theirs (__sf_once3, kf_x,
+    fj_arg0) is refused by name, as it would be taken for one of them and give a wrong answer (TRANSFORM([4, 6],
+    __sf_once3 -> DIV0(__sf_once3, ABS(-2))) read the inner value for the outer one). DIV0 and its kind are
+    rewritten as they are read, so those lambdas are marked as this PC's own and are passed over."""
+    for lambda_ in statement.find_all(exp.Lambda):
+        if lambda_.meta.get(_OWN_LAMBDA):
+            continue
+        for variable in lambda_.expressions:
+            if _WRITTEN_LAMBDA.fullmatch(variable.name):
+                raise _Untranslatable(_refuse("SFX-000", "Not rewritten for DuckDB", (
+                    f"The lambda variable {variable.name} can't be used on this PC. Names that start with kf_, "
+                    "fj_ or __sf_ are kept for this PC's own rewrites. Rename it, for example to x, and run it "
+                    "again.")))
 
 
 def _whole_microseconds(nanos: exp.Expression | None) -> bool:
@@ -4341,6 +4363,7 @@ def _statement(n: int, statement: exp.Expression, tables: Tables | None = None) 
     try:
         _refuse_nanoseconds(tree)
         _refuse_nested_aggregates(tree)
+        _refuse_written_lambda_names(tree)
         as_text = list(tree.find_all(*_TEXT_NODES))
         _mark_result_names(tree)
         if _rewrite_zoned_writes(tree, tables or {}) and SFD_TZ not in notes:

@@ -199,3 +199,33 @@ def test_a_failed_read_sends_nothing(wire, monkeypatch):
 def test_without_the_secrets_api_nothing_is_patched(monkeypatch):
     monkeypatch.setitem(sys.modules, "databricks", ModuleType("databricks"))
     runtime_worker._report_api_secrets()  # no error, nothing to patch
+
+
+def test_one_dbutils_read_through_the_secrets_api_sends_one_value(wire, api):
+    # An SDK whose dbutils reads through SecretsAPI.get_secret: the API's hook stays quiet inside it.
+    cls, returned = api
+
+    class SecretsUtil:
+        def getBytes(self, scope, key):
+            return base64.b64decode(cls().get_secret(scope, key).value)
+
+        def get(self, scope, key):
+            return self.getBytes(scope, key).decode()
+
+    dbutils = ModuleType("databricks.sdk.dbutils")
+    dbutils._SecretsUtil = SecretsUtil
+    sys.modules["databricks.sdk.dbutils"] = dbutils
+    try:
+        runtime_worker._report_secrets()
+        returned.extend([Response("k", ENCODED), Response("k", ENCODED)])
+        assert SecretsUtil().get("s", "k") == VALUE
+        assert wire.messages() == [{"secret": {"text": VALUE}}]
+        assert SecretsUtil().getBytes("s", "k") == VALUE.encode()
+        assert wire.messages()[1:] == [{"secret": {"bytes": base64.b64encode(VALUE.encode()).decode()}}]
+        assert not getattr(runtime_worker._in_dbutils, "on", False)
+        # Outside dbutils the API reports as before.
+        returned.append(Response("k", ENCODED))
+        cls().get_secret("s", "k")
+        assert len(wire.messages()) == 4
+    finally:
+        del sys.modules["databricks.sdk.dbutils"]

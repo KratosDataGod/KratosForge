@@ -213,7 +213,7 @@ def test_simulated_practice_stops_at_apprentice_unless_the_skill_is_cloud_only()
 def test_expert_needs_your_own_work_and_a_measurement():
     smith = "best-practice-fixes-checked-with-compare"   # events: fix.checked
     rows = [fix("NB020", "2026-10-01T10:00:00+00:00"), fix("NB018", "2026-10-03T10:00:00+00:00")]
-    assert skill_level(profile(*rows), smith) == 1     # engineering alone isn't practice
+    assert skill_level(profile(*rows), smith) == 3     # own checked work reaches Journeyman (rules v2), never Adept
     vacuum = "optimize-and-vacuum-done-safely"          # LM-25, rule NB020
     p = profile(lesson("LM-25", "2026-10-01T10:00:00+00:00"), lab_pass("LM-25", "2026-10-01T11:00:00+00:00"),
                 exercise("E56", "2026-10-09T10:00:00+00:00", objectives=["3.3.1"]),
@@ -225,7 +225,7 @@ def test_expert_needs_your_own_work_and_a_measurement():
 def test_a_skill_reaches_master_only_with_advanced_work_over_thirty_days():
     sid = "notebooks-that-pass-validate"    # events: validate.pass (Steadfast Loader)
     p = profile(notebook("Orders", "2026-09-01T10:00:00+00:00"), notebook("Sales", "2026-09-02T10:00:00+00:00", measured=True))
-    assert skill_level(p, sid) == 1         # own work without a practical: Initiate only
+    assert skill_level(p, sid) == 3         # own work without a practical: Journeyman at most (rules v2)
     cat = copy.deepcopy(CAT)
     cat["skills"]["tuning"] = {"id": "tuning", "title": "Tuning", "competency": "delta-storage", "cloud": False,
                                "evidence": {"learn": ["LM-18", "LAB-02", "LAB-12"], "checks": ["faster_than"],
@@ -528,7 +528,10 @@ def test_an_achievement_is_available_only_when_published_content_can_take_someon
     assert "only simulated exercises or reading" in reach({"academy": ["p/E01"]})[1]
     assert reach({"academy": ["p/E01"], "learn": ["LM-A"]}, cloud=True) == (6, "")   # simulated counts for cloud-only
     assert reach({"academy": ["p/E02"]}) == (0, "The lessons and exercises that check this skill aren't published yet.")
-    assert reach({"events": ["validate.pass"]})[0] == 1      # notebook work alone stops at Initiate (level())
+    assert reach({"events": ["validate.pass"]}) == (3, ("Adept needs two different lessons or exercises that check "
+                                                        "this skill, and none does yet."))   # own work: Journeyman
+    assert reach({"events": ["prove.match"]})[0] == 1        # a Prove match alone stops at Initiate
+    assert reach({"academy": ["p/E02"], "events": ["fix.checked"]})[0] == 3   # drafts add nothing, own work still counts
     assert reach({"learn": ["LM-unknown"]}) == (6, "")       # content it doesn't know isn't capped
     src["p:9.9"] = {}                                        # an objective no exercise carries yet adds nothing
     assert reach({"learn": ["LM-A"], "objectives": ["p:9.9"]})[0] == 3
@@ -544,8 +547,9 @@ def test_level_rules_agree_with_reach():
     assert levels.level(sk, one) == 3
     sim = [{**one[0], "simulated": True, "source": "p/E01"}]
     assert levels.level(sk, sim) == 2
-    eng = [{**one[0], "category": "engineering"}]
-    assert levels.level(sk, eng) == 1
+    eng = [{**one[0], "category": "engineering", "source": f"NB0{m}@x"} for m in (1, 2, 3)]
+    assert levels.level(sk, eng) == 3          # own work reaches Journeyman however much of it there is (rules v2)
+    assert levels.level(sk, eng + [{**one[0], "category": "mastery", "advanced": True, "measured": True}]) == 3
 
 
 def test_an_unreachable_talent_names_why_unless_it_is_already_there():
@@ -600,8 +604,10 @@ def test_profile_mastery_gives_each_talent_the_step_for_its_own_level(plain):  #
     out = call(plain, "profile_mastery", class_id="lakehouse-warden")
     for sp in out["class"]["specializations"]:
         for n in sp["nodes"]:
-            want = levels.NEXT_STEP[n["level"]] if n["level"] < n["ceiling"] else n["ceiling_reason"]
+            want = levels.next_step(CAT["skills"][n["skill"]], n["level"]) if n["level"] < n["ceiling"] else n["ceiling_reason"]
             assert n["next"] == want, n["id"]
+    nexts = [n["next"] for sp in out["class"]["specializations"] for n in sp["nodes"]]
+    assert any("your own notebooks" in s for s in nexts) and any(s in levels.NEXT_STEP for s in nexts)
     assert any(n["level"] >= 1 for sp in out["class"]["specializations"] for n in sp["nodes"])
 
 
@@ -656,3 +662,22 @@ def test_the_earned_day_is_the_day_on_this_pcs_clock():
             assert levels.earned_on(profile(late), cat["classes"]["test-class"], cat) == {"a0": "2026-09-01"}
     finally:
         time.tzset()          # back to the process's own TZ (set or not)
+
+
+def test_the_next_step_names_your_own_notebook_work_only_where_it_counts():
+    # Rules v2 (Chris 2026-12-03): Validate passes and checked fixes reach Journeyman, never Adept.
+    validate = {"evidence": {"learn": ["LM-01"], "events": ["validate.pass"]}}
+    fixes = {"evidence": {"rules": ["NB020"]}}
+    both = {"evidence": {"events": ["validate.pass", "fix.checked"]}}
+    plain = {"evidence": {"learn": ["LM-01"]}}
+    assert levels.next_step(validate, 2) == "Pass a hands-on exercise on this PC or get one of your own notebooks to pass Validate."
+    assert levels.next_step(fixes, 2) == "Pass a hands-on exercise on this PC or check a fix with Compare."
+    assert levels.next_step(both, 0) == ("Finish one of its lessons, pass one of its exercises, get one of your own "
+                                         "notebooks to pass Validate or check a fix with Compare.")
+    assert levels.next_step(both, 1) == ("Finish a lesson that teaches it, pass a hands-on exercise, get one of your own "
+                                         "notebooks to pass Validate or check a fix with Compare.")
+    assert levels.next_step(both, 2) == ("Pass a hands-on exercise on this PC, get one of your own notebooks to pass "
+                                         "Validate or check a fix with Compare.")
+    assert levels.next_step(plain, 2) == levels.NEXT_STEP[2]
+    assert levels.next_step(validate, 3) == levels.NEXT_STEP[3]     # Adept needs lessons or exercises either way
+    assert levels.next_step({}, 0) == levels.NEXT_STEP[0]

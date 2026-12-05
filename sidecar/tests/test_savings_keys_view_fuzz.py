@@ -311,11 +311,12 @@ def test_key_files_that_cant_be_read_are_reported_not_raised(proj):
     (keys / "table.toml").write_bytes(b"name = {a = 1}\n")
     tables, errors = K.load_key_tables(proj.root)
     assert {"nul", "latin", "flag", "table"}.isdisjoint(tables)
-    assert sum("can't be read, because it isn't a UTF-8 text file" in e for e in errors) == 2
-    assert sum("can't be used, because its name isn't text" in e for e in errors) == 2
+    assert sum("can't be opened as a file" in e for e in errors) == 1
+    assert sum("because it isn't UTF-8 text" in e for e in errors) == 1
+    assert sum("because name must be text" in e for e in errors) == 2
     K.validate_keys(Project(proj.root), dt.date(2026, 11, 1))
     (keys / K.SOURCE_SYSTEMS_FILE).write_bytes(b'\xff[[source_system]]\nid = 1\ncode = "CRM"\n')
-    assert "isn't a UTF-8 text file" in K.load_source_systems(proj.root)[1][0]
+    assert "because it isn't UTF-8 text" in K.load_source_systems(proj.root)[1][0]
 
 
 @pytest.mark.parametrize("text, readable", [

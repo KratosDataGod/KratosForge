@@ -294,6 +294,21 @@ def test_the_token_cache_in_the_data_folder_is_refused(tmp_path):
     assert "PermissionError" in err
 
 
+def _why_not_ok(got: dict) -> str:
+    """A failed run's whole story: on Windows CI one run after Remove ended in "error" with no stderr
+    at all (a process Windows wouldn't load prints nothing), so the exit code, the output and which
+    runtime paths lacked their grant at that moment are what tell the cause."""
+    from fabric_desktop.academy import acl
+    _cap, sid = appcontainer.capability_sid(appcontainer._api())
+    missing = [str(p) for p, inherit in appcontainer.runtime_paths()
+               if not appcontainer.NEVER.match(p.name) and os.path.exists(p) and not acl.has_grant(p, sid, inherit)]
+    code = got.get("exit_code")
+    return (f"status {got.get('status')}, exit code {code} ({code & 0xFFFFFFFF:#010x})" if isinstance(code, int) else
+            f"status {got.get('status')}, exit code {code}") + (
+        f", {got.get('seconds')} s\nstdout: {got.get('stdout', '')[-2000:]!r}\nstderr: {got.get('stderr', '')[-2000:]!r}"
+        f"\nruntime paths without the grant now: {missing[:20]} ({len(missing)} in all)")
+
+
 @pytest.mark.machine_wide_grants
 def test_grants_are_recorded_checked_and_removed(tmp_path):
     from fabric_desktop import jsonfile
@@ -310,7 +325,7 @@ def test_grants_are_recorded_checked_and_removed(tmp_path):
     assert not (tmp_path / "academy" / appcontainer.GRANTS_FILE).exists()
     # The next run grants them again.
     got = sandbox.run(_script(tmp_path / "again"), "main.py", tmp_path, time_limit=60)
-    assert got["status"] == "ok" and got["runs_as"] == appcontainer.RUNS_AS, got["stderr"]
+    assert got["status"] == "ok" and got["runs_as"] == appcontainer.RUNS_AS, _why_not_ok(got)
 
 
 @pytest.mark.machine_wide_grants
@@ -524,7 +539,7 @@ def test_duckdb_and_polars_read_the_exercise_files_inside_the_appcontainer(tmp_p
 
 
 @pytest.mark.xfail(strict=True, reason="delta-rs resolves table paths with GetFinalPathNameByHandleW, which an "
-                   "AppContainer is denied: the reason the AppContainer stays opt-in (docs/academy/grading-sandbox.md)")
+                   "AppContainer is denied: the reason Delta exercises run outside it (#1817, docs/academy/grading-sandbox.md)")
 def test_delta_rs_writes_a_table_inside_the_appcontainer(tmp_path):
     work = tmp_path / "ws"
     work.mkdir()

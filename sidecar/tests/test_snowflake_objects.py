@@ -173,7 +173,7 @@ def test_schemas_tables_and_views_resolve_names_then_quote_them():
     assert schemas["database"] == "SALES" and [i["name"] for i in schemas["items"]] == ["PUBLIC", "RAW", "STAGING"]
     tables = b.tables("sales", "raw")
     assert tables["items"] == [{"database": "SALES", "schema": "RAW", "name": "ORDERS", "kind": "TABLE", "rows": 42,
-                                "bytes": 2048, "owner": "", "comment": "Line break"}]
+                                "bytes": 2048, "owner": "", "comment": "Line break", "created_on": "", "cluster_by": ""}]
     views = b.views("SALES", "RAW")
     assert views["items"][0]["name"] == "V_ORDERS" and views["items"][0]["secure"] is True
     sqls = fake.statements()

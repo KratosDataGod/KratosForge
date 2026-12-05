@@ -52,6 +52,8 @@ UNKNOWN_BK = "UNKNOWN"
 BK_SEPARATOR = "||"
 BK_ESCAPE = "\\"  # put before each | inside a part of a composite business key
 SOURCE_SYSTEMS_FILE = "source_systems.toml"
+# What a file is when tomllib can't read it although it may be TOML (as project.TOML_LIMIT), or it isn't UTF-8.
+_UNREADABLE = "it isn't UTF-8 text, or holds a number too long or lists or tables nested too deep to read"
 ENVIRONMENTS = ("dev", "test", "prod")
 SYSTEM_TYPES = ("SQL Server", "Azure SQL", "Oracle", "PostgreSQL", "MySQL", "Snowflake", "Dataverse",
                 "SAP", "Salesforce", "REST API", "SFTP", "ADLS / Blob", "SharePoint", "Files", "Other")
@@ -144,14 +146,17 @@ def load_key_tables(root: Path) -> tuple[dict[str, KeyTable], list[str]]:
         except tomllib.TOMLDecodeError as exc:
             errors.append(f"keys/{p.name}: not valid TOML ({exc})")
             continue
-        except (OSError, UnicodeDecodeError) as exc:
-            errors.append(f"keys/{p.name} can't be read, because it isn't a UTF-8 text file "
-                          f"({one_line(str(exc), 120)}). Save it again as UTF-8 TOML")
+        except (ValueError, RecursionError):  # not UTF-8, or past tomllib's limits (a huge number, deep nesting)
+            errors.append(f"keys/{p.name} wasn't loaded, because {_UNREADABLE}. Fix the file, then reload.")
+            continue
+        except OSError:  # a folder or a locked file with a .toml name
+            errors.append(f"keys/{p.name} wasn't loaded, because it can't be opened as a file. Fix it, then reload.")
+            continue
+        if not isinstance(spec.get("name", ""), str):
+            errors.append(f'keys/{p.name} wasn\'t loaded, because name must be text, like name = "{p.stem}". '
+                          "Fix the file, then reload.")
             continue
         name = spec.get("name") or p.stem
-        if not isinstance(name, str):
-            errors.append(f"keys/{p.name} can't be used, because its name isn't text. Set name to the file's name")
-            continue
         if p.stem != name:
             errors.append(f"keys/{p.name}: file name must match its name ({one_line(name, 80)})")
         tables[name] = KeyTable(name, spec, p)
@@ -166,14 +171,18 @@ def load_source_systems(root: Path) -> tuple[list[SourceSystem], list[str]]:
         cfg = tomllib.loads(path.read_text(encoding="utf-8"))
     except tomllib.TOMLDecodeError as exc:
         return [], [f"keys/{SOURCE_SYSTEMS_FILE}: not valid TOML ({exc})"]
-    except (OSError, UnicodeDecodeError) as exc:
-        return [], [(f"keys/{SOURCE_SYSTEMS_FILE} can't be read, because it isn't a UTF-8 text file "
-                     f"({one_line(str(exc), 120)}). Save it again as UTF-8 TOML")]
-    out, errors = [], []
+    except (ValueError, RecursionError):
+        return [], [f"keys/{SOURCE_SYSTEMS_FILE} wasn't loaded, because {_UNREADABLE}. Fix the file, then reload."]
+    except OSError:
+        return [], [f"keys/{SOURCE_SYSTEMS_FILE} wasn't loaded, because it can't be opened as a file. Fix it, then reload."]
     systems = cfg.get("source_system", [])
-    if not isinstance(systems, list) or not all(isinstance(s, dict) for s in systems):
-        return [], [(f"keys/{SOURCE_SYSTEMS_FILE} can't be read, because source_system isn't a list of "
-                     "[[source_system]] blocks. Write each one as a [[source_system]] block")]
+    if not isinstance(systems, list) or not all(
+            isinstance(s, dict) and isinstance(s.get("connection", {}), dict)
+            and all(isinstance(c, dict) for c in s.get("connection", {}).values()) for s in systems):
+        return [], [(f"keys/{SOURCE_SYSTEMS_FILE} wasn't loaded, because each source system must be a "
+                     "[[source_system]] table, with its connections under [source_system.connection.<environment>]. "
+                     "Fix the file, then reload.")]
+    out, errors = [], []
     for s in systems:
         sid = s.get("id", 0)
         if isinstance(sid, bool) or (isinstance(sid, float) and not sid.is_integer()):

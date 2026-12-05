@@ -9,6 +9,7 @@ import pytest
 
 from fabric_desktop.academy import gitlab
 from test_academy_gitlab import EX, FILES, ITEM
+from tests.module_time import own_time
 
 pytestmark = pytest.mark.skipif(shutil.which("git") is None, reason="needs git")
 
@@ -75,7 +76,7 @@ def test_a_failed_build_step_quotes_400_characters_of_gits_output(monkeypatch, t
 
 def test_a_session_stops_at_ninety_seconds(monkeypatch, tmp_path):
     clock = iter([0.0, 90.0])
-    monkeypatch.setattr(gitlab.time, "monotonic", lambda: next(clock))
+    monkeypatch.setattr(own_time(monkeypatch, gitlab), "monotonic", lambda: next(clock))
     out = gitlab.replay(tmp_path, gitlab.parse("git status\n"))
     assert out == [{"line": 1, "text": "git status", "exit": 124,
                     "output": "Stopped: the session took longer than 90 seconds."}]

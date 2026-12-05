@@ -156,6 +156,7 @@ const EXTRA = [
     ready: "#view .dbx-vol-files" },
   { id: "snowflake_objects", name: "Workspaces > Snowflake", open: (p) => p.evaluate(() => go("snowflake_objects")), ready: "#view .page" },
   { id: "databricks_catalog", name: "Workspaces > Databricks > Catalog", open: (p) => p.evaluate(() => go("databricks_catalog")), ready: "#view .page" },
+  { id: "databricks_compute", name: "Workspaces > Databricks > Compute", open: (p) => p.evaluate(() => go("databricks_compute")), ready: "#view .page" },
   { id: "powerbi", name: "Workspaces > Power BI", open: (p) => p.evaluate(() => go("powerbi")), ready: "#view .page" },
   { id: "embedstudio", name: "Embed Studio", open: (p) => p.evaluate(() => openEmbedStudio({ workspace_id: "w1", workspace_name: "Sales Dev",
     item_id: "r1", type: "Report", name: "Sales performance" })), ready: "#view .page" },
@@ -350,7 +351,8 @@ async function spacingClips(scope) {
     const box = el.getBoundingClientRect();
     const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     for (let n; (n = walk.nextNode());) {
-      if (!n.textContent.trim() || n.parentElement.closest("[aria-hidden=true]") || !n.parentElement.checkVisibility()) continue;
+      // Text kept for screen readers only (.sr-only) is placed off the page on purpose, so it isn't cut off.
+      if (!n.textContent.trim() || n.parentElement.closest("[aria-hidden=true], .sr-only") || !n.parentElement.checkVisibility()) continue;
       let scrolls = false;  // inside a box of its own that scrolls (a list in a card): reached by scrolling
       for (let a = n.parentElement; a && a !== el && !scrolls; a = a.parentElement) {
         const ac = getComputedStyle(a);

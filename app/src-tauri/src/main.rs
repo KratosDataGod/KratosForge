@@ -13,6 +13,7 @@ use serde_json::{json, Value};
 use tauri::webview::{NewWindowResponse, WebviewBuilder};
 use tauri::{Emitter, LogicalPosition, LogicalSize, Manager, Url, WebviewUrl};
 
+mod ai_signin;
 mod crash;
 mod deep_link;
 mod disk_space;
@@ -2840,6 +2841,47 @@ async fn pop_out_open_in_fabric(app: tauri::AppHandle, page: String) -> Result<(
     main.set_focus().map_err(|e| e.to_string())
 }
 
+/// App Studio's AI tiles: opens the tile's key page in a window of its own (ai_signin.rs), or brings
+/// it forward. One at a time: another tile's window is closed first.
+#[tauri::command]
+async fn ai_sign_in_open(app: tauri::AppHandle, tile: String) -> Result<(), String> {
+    let (id, page, _) = ai_signin::tile(&tile).ok_or("Not an AI tile with a key page")?;
+    if let Some(window) = app.get_webview_window(ai_signin::LABEL) {
+        if window.url().ok().is_some_and(|u| ai_signin::allows(id, &u)) {
+            let _ = window.unminimize();
+            return window.set_focus().map_err(|e| e.to_string());
+        }
+        let _ = window.destroy();
+    }
+    let url = Url::parse(page).map_err(|e| e.to_string())?;
+    let tile_id = id.to_string();
+    tauri::WebviewWindowBuilder::new(&app, ai_signin::LABEL, WebviewUrl::External(url))
+        .title("Sign in")
+        .inner_size(1000.0, 760.0)
+        .center()
+        .devtools(false)
+        .data_directory(data_dir().join("ai-signin-webview"))
+        .on_navigation(move |u| ai_signin::allows(&tile_id, u))
+        .on_new_window(|_, _| NewWindowResponse::Deny)
+        .on_download(|_, _| false)
+        .on_document_title_changed(|window, title| {
+            let _ = window.set_title(&title);
+        })
+        .build()
+        .map_err(|e| e.to_string())?;
+    let _ = app.emit("ai-signin", json!({"tile": id, "open": true}));
+    Ok(())
+}
+
+/// Closes the AI tile's window, once its key is kept or the person cancels.
+#[tauri::command]
+async fn ai_sign_in_close(app: tauri::AppHandle) -> Result<(), String> {
+    match app.get_webview_window(ai_signin::LABEL) {
+        Some(window) => window.destroy().map_err(|e| e.to_string()),
+        None => Ok(()),
+    }
+}
+
 fn on_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
     match event {
         tauri::WindowEvent::CloseRequested { .. } => save_pop_out_place(window),
@@ -2847,6 +2889,8 @@ fn on_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
             let app = window.app_handle();
             if let Some(section) = window.label().strip_prefix(POP_OUT_PREFIX) {
                 let _ = app.emit("pop-out", json!({"section": section, "open": false}));
+            } else if window.label() == ai_signin::LABEL {
+                let _ = app.emit("ai-signin", json!({"open": false}));
             } else if window.label() == "main" {
                 // Pop-out windows don't outlive the app: closing the main window closes them.
                 for (label, other) in app.windows() {
@@ -3253,7 +3297,7 @@ fn main() {
         .invoke_handler(guarded(tauri::generate_handler![
             rpc, stop_kernel, check_components, confirm_started, check_for_update, update_sidecar, update_app,
             fabric_view_show, fabric_view_hide, fabric_view_action, fabric_view_url, open_doc, fabric_view_sign_out, open_link, add_to_vscode, open_in_vscode, ssms_find, open_in_ssms, open_in_mssql, take_pending_link, pick_folder, pick_sql_file, pick_file,
-            pop_out_open, pop_out_close, pop_out_on_top, pop_out_list, pop_out_open_in_fabric
+            pop_out_open, pop_out_close, pop_out_on_top, pop_out_list, pop_out_open_in_fabric, ai_sign_in_open, ai_sign_in_close
         ]))
         .run(tauri::generate_context!())
         .expect("error while running KratosForge");
@@ -3797,7 +3841,7 @@ mod embed_host_tests {
             assert!(chain.contains(".on_navigation(") && chain.contains(".on_new_window("), "{chain}");
             n += 1;
         }
-        assert_eq!(n, 3, "the main window, the pop-out windows and the Fabric view's pop-ups");
+        assert_eq!(n, 4, "the main window, the pop-out windows, the Fabric view's pop-ups and the AI tiles' sign-in window");
         // A new-window request always gets Deny; only a web link that isn't the app's own page goes to the browser.
         assert!(main_rs.split("fn app_new_window(").nth(1).unwrap().split("\n\u{7d}").next().unwrap().ends_with("NewWindowResponse::Deny"));
         let browser = |u: &str| new_window_opens_in_browser(&Url::parse(u).unwrap());

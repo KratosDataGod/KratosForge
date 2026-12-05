@@ -478,7 +478,6 @@ async function audit(page, target, scheme) {
   await page.evaluate(watchMotion);
   await target.open(page);
   if (target.ready) await page.waitForSelector(target.ready);
-  if (process.env.DBG && /^notebook|^sql/.test(target.id)) console.log("DBG", target.id, scheme, await page.evaluate(() => JSON.stringify({ t: state.explorerTab, e: state.showExplorer, sq: typeof sqlPage === "object" ? sqlPage.explorerOpen : null, ls: localStorage.getItem("fd.sql.explorer") })));
   await settle(page);  // the page's own calls answer
   await animationsDone(page);  // axe judges contrast as drawn: nothing still fading in (#1337)
   const moving = await page.evaluate(motionNow);
@@ -578,9 +577,7 @@ async function targets(page) {
   const rail = await page.evaluate(() => [...railFeatures(), ...railFeatures(true)]
     .map((f) => ({ id: f.id, name: f.rail.label || f.id, view: Object.keys(f.views || {})[0] })));
   const bases = [...rail.map((r) => ({ id: r.id, name: r.name, open: (p) => p.evaluate((v) => go(v), r.view), ready: "#view" })), ...EXTRA];
-  const all = [...bases, ...await pageTabs(page, bases)];
-  if (process.env.DBG) console.log("DBGT", all.map((t) => t.id).join(" "));
-  return all;
+  return [...bases, ...await pageTabs(page, bases)];
 }
 
 test("every page passes the WCAG A and AA rules, light, dark, at 200% and in a contrast theme, with no serious or critical violation", { skip }, async () => {

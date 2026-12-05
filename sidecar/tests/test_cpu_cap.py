@@ -13,6 +13,7 @@ import sys
 import pytest
 
 from fabric_desktop import cpu_cap
+from tests.module_time import own_module
 
 SIDECAR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -83,7 +84,7 @@ def test_an_affinity_the_os_refuses_is_logged_and_not_applied(monkeypatch, caplo
 
     def refuse(pid, cpus):
         raise PermissionError(1, "Operation not permitted")
-    monkeypatch.setattr(cpu_cap.os, "sched_setaffinity", refuse)
+    monkeypatch.setattr(own_module(monkeypatch, cpu_cap, "os"), "sched_setaffinity", refuse)
     assert cpu_cap.limit(1) is False and "Couldn't hold this process to 1 cores" in caplog.text
 
 

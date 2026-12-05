@@ -182,6 +182,32 @@ made and undone between the two reads is never seen. Nothing schedules it, store
 - At most 50 changes are listed, in a fixed order, with the full `count`. Names are cut to 256
   characters and control characters are removed.
 
+### Trends and capacity scores (engine only, not on screen yet)
+
+Two engine functions are built and tested but nothing on screen or over RPC uses them yet, because
+snapshots aren't stored yet (FEA-501).
+
+**Trends** (`excellence/trends.py`, FEA-603) take any number of snapshots of the same scope, up to 100,
+order them by time and, step by step, classify each control on each resource against the last result
+that was decided (pass or fail): new failure, regressed (pass to fail), recurring, resolved, newly
+passing, newly not evaluated, no longer applicable, or no longer assessed. A control that failed and is
+now not evaluated, turned off or gone is **never resolved**: missing evidence can't look like a fix, so
+it stays listed as an unverified failure until a pass is seen. Each step gives the change in score,
+assured score and coverage, overall and per dimension. When the score moved only because a different
+set of controls could be checked (no control checked both times changed its result), the step says
+so, and the assured score is the one to compare. A step whose snapshots used a different profile, rules, scope or
+fixture flag is marked not comparable, with the reasons. Malformed snapshots, scores that aren't
+finite numbers and two snapshots with the same timestamp are refused.
+
+**Capacity scores** (`excellence/portfolio.py`, FEA-503) pool the outcomes that bear on one capacity
+and score them with the same formulas as any assessment. They are **not an average of workspace
+scores**. The outcomes are the capacity's own controls and the Performance controls and the Capacity and
+FinOps controls on the workspaces the caller names as on that capacity, and on their items, each from the
+latest snapshot that assessed it. A listed workspace, or the capacity, that no snapshot assessed counts
+as not evaluated for each of those controls, so a capacity with little evidence has low coverage and
+no rating rather than a healthy score. The findings shown are the snapshots' own; nothing new is made.
+Snapshots made with another profile or other rule versions are refused rather than mixed.
+
 ## Findings
 
 A failed control gives a finding with: title, affected resource, severity, dimension, what was
@@ -189,6 +215,69 @@ discovered, why it matters, the recommended solution and steps, the expected ben
 a promised saving), effort, risk of change, how to validate, how to roll back, references, evidence
 confidence and the exact rule version. Findings are ranked by severity first, so a critical security
 finding is never listed below a minor one with a bigger estimate.
+
+### Change templates
+
+Some findings also carry `templates`: proposed changes as text, for you to read, copy and apply
+yourself. KratosForge never runs a template and never sends it anywhere. Each has a kind (`sql`,
+`python`, `notebook`, `tmdl` or `json`), a title, the text, its `<placeholders>` with what to put in
+each, and caveats. The same finding always gives the same text.
+
+| Control | Template |
+| --- | --- |
+| FEA-SEC-005 | Python cell that reads the secret from Key Vault with `notebookutils.credentials.getSecret`, and a reminder to rotate the secret |
+| FEA-DEVOPS-001 | Notebook parameter cell with a relative `Tables/...` path, or a OneLake path built from names |
+| FEA-REL-001 | Python handler that catches only the expected error and lets anything else fail the run |
+| FEA-REL-002 | `%pip show` then `%pip install <package>==<version>` |
+| FEA-DE-003 | `VACUUM <table>` (Spark SQL) and `DeltaTable.forName(...).vacuum()` (PySpark), with no retention argument, so the table keeps its own retention (7 days by default) |
+| FEA-REL-003 | Pipeline JSON that sets each named deactivated activity's `state` to `Active` |
+| FEA-DEVOPS-002 | Pipeline JSON with a `target_workspace_id` parameter used as each named activity's `workspaceId` |
+| FEA-SM-001 | TMDL that sets each named relationship's `crossFilteringBehavior` to `oneDirection` |
+| FEA-SM-003 | TMDL `directLakeBehavior: directLakeOnly` (only when the behavior is Automatic) |
+| FEA-SM-006 | TMDL that sets `isHidden` on each named key column |
+
+A template is filled only from names the finding already holds (relationship, column and activity
+names). Everything else is a placeholder. Names are quoted for their language: TMDL names in single
+quotes with `'` doubled, JSON through a JSON encoder. A name that can't be quoted safely (a line
+break or other control or invisible character, a name cut short, or a relationship whose table and
+column can't be told apart because a name holds a dot) is left out, and the template says how many
+were left out. No template removes data or objects, none shortens VACUUM retention, and none holds a secret,
+a connection string, a token or an id. Advisory findings have no templates. The scorecard doesn't
+show templates yet.
+
+## Remediation plans (engine only)
+
+**Engine only.** There is no screen, no engine call and no way to run a plan yet. FEA-401 builds the plan,
+later stories show it (FEA-408, FEA-409) and run approved changes through existing confirmed paths
+(FEA-405). `excellence/plans.py` turns one scored finding of an assessment into a plan:
+
+- **Control**: the exact rule version the finding came from. If the rule changed since, or isn't in the
+  catalog any more, the plan has no specific steps and says to assess again.
+- **Affected resources**: the finding's resource, the evidence records it cites (kind and source), and the
+  objects the finding names (activities, relationships, cells).
+- **Blast radius** and **dependencies**: what depends on the resource, and what it depends on, from a
+  dependency graph the caller hands in. Up to 50 are listed, nearest first. The count is always whole, and a cycle is reported and ends the walk. The assessment reads no lineage, and the app's own graphs are of
+  cells in one notebook and columns in a metadata project, not of items in a workspace. So without a
+  graph, or when the resource isn't in it, the blast radius is **not known**, with the reason. It is never
+  guessed, and an empty list never stands for "nothing depends on it". A graph that doesn't say it is
+  complete gives an "at least" count.
+- **Permissions needed**: the workspace role (or, for capacity changes, the Azure role) the change needs,
+  from a table per control with the Microsoft Learn page it comes from. Whether you hold it is never
+  checked or claimed.
+- **Proposed change**: the control's solution and steps. FEA-402's change templates, when a finding has
+  them, are carried as proposals. Controls without a specific plan yet (FEA-ARCH-001, FEA-SM-002) say
+  **No specific steps yet**, with no steps and no role.
+- **Rollback**: the control's rollback, what to write down before starting, and what can't be undone
+  (a rotated secret).
+- **Validation**: the control's check, and always: assess again, and the control must **pass**. Not
+  evaluated, not applicable or an error doesn't confirm a fix.
+- **Risk notes**: the control's risk of change and what the change can affect. A plan never says a
+  change is safe, and the expected benefit is the finding's own qualified text, and a plan adds no saving.
+
+Advisory findings, and anything that isn't a fail in the assessment (passed, not evaluated, not
+applicable, error), get no plan. Names and text from Fabric, the evidence or the graph are cut to 256
+characters, with control characters and anything credential-shaped removed. The same finding, result and
+graph always give the same plan. Planning reads nothing and changes nothing.
 
 ## Accepted risk and exceptions
 
@@ -363,7 +452,7 @@ Outlook and Teams activities aren't counted as calling out, because a retry can 
 twice, nor are child pipelines (their own activities carry the policy) or control-flow activities.
 The 12-hour line is KratosForge's, because Microsoft gives the default, not a number to use, and only the
 pipeline's owner knows how long a step should take, so any explicit timeout under the default passes.
-Before adding a retry to a stored procedure or Web call, check the step can safely run twice.
+Before adding a retry to a stored procedure or Web call, check that running the step twice does no harm.
 
 ### Semantic model inspection
 
@@ -468,8 +557,9 @@ again or leave the app; snapshots aren't saved yet, so there is no trend or comp
 
 ## Limitations
 
-- Snapshots aren't stored yet, so the scorecard has no trend arrows and no "Compare with an earlier
-  one". The engine can already compare two snapshots.
+- Snapshots aren't stored yet, so the scorecard has no trend arrows, no "Compare with an earlier
+  one" and no capacity score. The engine can already compare snapshots, find regressions across
+  them and score a capacity from its workspaces' outcomes.
 - The first controls cover what the app already reads. Governance checks,
   the semantic model checks that need data, and more DevOps and reliability controls come in later
   stories; until then those dimensions show as not applicable or not evaluated, never as passing.

@@ -17,6 +17,7 @@ from fabric_desktop.local_schedules import LocalSchedules
 from fabric_desktop.service import Service
 
 from test_schedules import FakeScheduler
+from tests.module_time import own_module
 
 
 @pytest.fixture
@@ -62,7 +63,7 @@ def test_a_lock_without_a_real_pid_counts_as_running(pid):
 def test_another_users_process_counts_as_running(monkeypatch):
     def kill(pid, sig):
         raise PermissionError(1, "Operation not permitted")
-    monkeypatch.setattr(ss.os, "kill", kill)
+    monkeypatch.setattr(own_module(monkeypatch, ss, "os"), "kill", kill)
     assert ss._pid_alive(999999) is True
 
 
@@ -132,7 +133,7 @@ def test_a_lock_taken_between_the_check_and_the_create_is_left(svc, monkeypatch)
         if str(path).endswith(f"{svc.sid}.lock") and flags & os.O_EXCL:
             raise FileExistsError(17, "File exists")  # another run made it first
         return real(path, flags, *a)
-    monkeypatch.setattr(ss.os, "open", opener)
+    monkeypatch.setattr(own_module(monkeypatch, ss, "os"), "open", opener)
     assert svc._lock(svc.sid) is None
 
 

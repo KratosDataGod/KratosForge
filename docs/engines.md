@@ -925,8 +925,8 @@ workspace.
   that workspace, within the last two minutes, and a confirm is used once. A profile's execution
   policy can't stand in for it. Creating a job doesn't run it, and every run bills DBUs.
 - **Prod isn't recognized yet.** Databricks workspaces have no Test or Prod mapping in this
-  Preview, so a create or a run in a production workspace isn't refused or asked to type its name:
-  it gets the same confirm as any other workspace. Use Jobs with test workspaces only until it does.
+  Preview, so a create or a run in a production workspace isn't refused or asked to type its name.
+  It gets the same confirm as any other workspace. Use Jobs with test workspaces only until it does.
 - **Never sent twice.** If Databricks doesn't answer, or answers with a server error, the job may
   have been created or the run may have started, so the request isn't sent again. Check the Jobs
   list, or the job's runs in Monitor, before you try again. Every start carries an idempotency

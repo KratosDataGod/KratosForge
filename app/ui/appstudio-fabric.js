@@ -1,0 +1,250 @@
+// App Studio > Fabric App (Preview, WR-775): the view from the approved mockup (Chris's card tap 2026-12-04).
+// Pick a Microsoft Fabric App project (a Rayfin project) on this PC: its settings, preflight for where it
+// deploys, the tools on this PC, and a deploy dry run. Opening a folder and the checks run nothing. The
+// project's own Rayfin CLI (tools, install, sign-in, dry run) runs only after the person trusts the folder,
+// and only from a click here (fabricapps_service.py). Nothing here deploys.
+
+const asFab = { focus: "", folder: "", got: null, kind: "unknown", tools: null, workspaces: null, workspace: "", plan: null, busy: "", log: "" };
+const AS_FAB_KINDS = [["unknown", "Not chosen"], ["capacity", "Fabric capacity or trial"], ["pro", "Power BI Pro"]];
+const AS_FAB_LEVEL = { error: "Error", warning: "Warning", info: "Info" };
+// Keyboard focus survives a re-render: the control with the same data-fab-focus key gets it back, or, when
+// that control is gone (the trust banner after trusting), the next place to work.
+const AS_FAB_FOCUS_NEXT = { trust: "tools", open: "setup", another: "folder" };
+
+function appStudioFabricOpen() {
+  appStudio.fabric = true;
+  render();
+}
+
+function appStudioFabricLeave() {
+  appStudio.fabric = false;
+  render();
+}
+
+async function appStudioFabricLoad(folder, kind = asFab.kind) {
+  const got = await attempt(() => rpc("fabricapps_open", { folder, workspace_kind: kind }), "Couldn't open the app");
+  if (!got) return false;
+  Object.assign(asFab, { folder: got.folder, got, kind, plan: kind === asFab.kind ? asFab.plan : null });
+  return true;
+}
+
+async function renderAppStudioFabric() {
+  const key = asFab.focus || document.activeElement?.getAttribute?.("data-fab-focus") || "";
+  asFab.focus = "";
+  const back = h("a", { href: "#", class: "small", onclick: (e) => { e.preventDefault(); appStudioFabricLeave(); } }, "App Studio");
+  const body = h("div", { class: "as-body" });
+  const page = h("div", { class: "page appstudio as-fabric" },
+    h("div", { class: "page-head" }, h("div", {}, back,
+      h("h1", {}, asFab.got ? `${asFab.got.manifest.identity.name} ` : "Fabric App ", previewTag()),
+      pageIntro(asFab.got ? `${asFab.got.folder} · Rayfin project${asFab.got.manifest.template.name ? ` · template ${asFab.got.manifest.template.name}` : ""}`
+        : "Open a Microsoft Fabric App project on this PC: its settings, the checks Fabric would fail at deploy, the tools here and a deploy dry run.")),
+    asFab.got ? h("div", { class: "head-actions" },
+      btn("Open another folder", "folderOpen", () => { Object.assign(asFab, { got: null, tools: null, plan: null, log: "" }); render(); }, "tool outline", { "data-fab-focus": "another" }),
+      btn("Check again", "sync", async () => { if (await appStudioFabricLoad(asFab.folder)) render(); }, "tool outline", { "data-fab-focus": "check" })) : null),
+    withHowItWorks(body, howItWorks("appStudioFabric", {
+      reads: "The app's rayfin folder, package.json files and TypeScript sources on this PC; with a trusted project, its Rayfin CLI's sign-in and a dry run that reads the chosen workspace from Fabric.",
+      changes: "Nothing until you trust the project. Install packages adds its node_modules folder; Sign in keeps Rayfin's own sign-in. Nothing here deploys.",
+      results: "This page.",
+    })));
+  setView(page);
+  if (!asFab.got) fill(body, appStudioFabricPicker());
+  else {
+    fill(body, appStudioFabricTrustBanner(), h("div", { class: "as-fab-row" }, appStudioFabricSetup(), appStudioFabricPreflight()),
+      h("div", { class: "as-fab-row" }, appStudioFabricTools(), appStudioFabricDryRun()));
+  }
+  const find = (k) => (k ? page.querySelector(`[data-fab-focus="${k}"]`) : null);
+  const target = find(key) || find(AS_FAB_FOCUS_NEXT[key]);
+  if (target && !target.disabled) target.focus();
+}
+
+function appStudioFabricPicker() {
+  const input = h("input", { "aria-label": "App folder", "data-fab-focus": "folder", value: asFab.folder, spellcheck: "false", placeholder: "C:\\Users\\you\\source\\my-app" });
+  const open = async () => { if (input.value.trim() && await appStudioFabricLoad(input.value.trim())) render(); };
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); open(); } });
+  return h("section", { class: "card pad" }, h("h2", {}, "Open a Fabric App"),
+    h("p", { class: "muted-text" }, "Pick the folder that holds the app (the one with a rayfin folder in it). Opening it reads its settings and runs nothing."),
+    h("label", { class: "field grow" }, "App folder", folderField(input, "the app folder")),
+    h("div", { class: "row" }, btn("Open", "folderOpen", open, "tool primary", { "data-fab-focus": "open" })));
+}
+
+function appStudioFabricTrustBanner() {
+  if (asFab.got.trusted) return null;
+  return h("div", { class: "callout warn as-fab-trust" }, icon("warning", 20),
+    h("span", {}, "This project's Rayfin CLI comes with the project, so KratosForge runs it only after you trust this folder. Reading its settings and the checks below run nothing."),
+    btn("Trust this project…", null, appStudioFabricTrust, "tool outline", { "data-fab-focus": "trust" }));
+}
+
+async function appStudioFabricTrust() {
+  const ok = await confirmDialog("Trust this project?",
+    "KratosForge will run tools from this project's own node_modules folder (its Rayfin CLI), which came from the npm registry when the project was installed. Trust only a project you or your team made.",
+    "Trust this project", { items: [asFab.got.folder] });
+  if (!ok) return;
+  const got = await attempt(() => rpc("fabricapps_trust", { folder: asFab.folder }), "Couldn't trust the project");
+  if (got && await appStudioFabricLoad(asFab.folder)) { render(); appStudioFabricLoadTools(); }
+}
+
+function appStudioFabricSetup() {
+  const m = asFab.got.manifest;
+  const a = m.auth;
+  const sources = m.sources.length ? m.sources.map((s) => `${s.name} (${s.type.replace("fabric-", "")}, ${s.identity === "delegated" ? "each person" : "app identity"})`).join(", ") : "None";
+  const tile = (label, value, note) => h("div", { class: "as-fab-tile" }, h("div", { class: "muted-text small" }, label), h("b", {}, value),
+    note ? h("div", { class: "muted-text small" }, note) : null);
+  // A radio group: one tab stop, the arrow keys move the choice (and run the checks again).
+  const choose = async (id) => { asFab.focus = `kind-${id}`; if (await appStudioFabricLoad(asFab.folder, id)) render(); };
+  const kinds = h("div", { class: "seg", role: "radiogroup", "aria-label": "Where it deploys",
+    onkeydown: (e) => {
+      const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+      if (!step) return;
+      e.preventDefault();
+      const at = AS_FAB_KINDS.findIndex(([id]) => id === asFab.kind);
+      choose(AS_FAB_KINDS[(at + step + AS_FAB_KINDS.length) % AS_FAB_KINDS.length][0]);
+    } }, AS_FAB_KINDS.map(([id, label]) =>
+    h("button", { class: asFab.kind === id ? "on" : "", role: "radio", "aria-checked": asFab.kind === id ? "true" : "false",
+      tabindex: asFab.kind === id ? "0" : "-1", "data-fab-focus": `kind-${id}`, onclick: () => choose(id) }, label)));
+  return h("section", { class: "card pad as-fab-card" }, h("h2", { tabindex: "-1", "data-fab-focus": "setup" }, "App setup ", h("span", { class: "muted-text small" }, "read from rayfin/rayfin.yml")),
+    h("div", { class: "as-fab-tiles" },
+      tile("Audience", AS_FAB_AUDIENCE[m.audience] || m.audience, m.audience === "public" ? "From the public site setting" : null),
+      tile("Sign-in", a.enabled ? (a.fabric_sso ? `Fabric${a.external_entra_exchange ? ", with Entra exchange" : ""}` : "Email (this PC only)") : "Off",
+        `${a.email_sign_in_local ? "Email sign-in on this PC" : "Email sign-in off"}${a.redirect_uris.length ? ` · ${a.redirect_uris.join(", ")}` : ""}`),
+      tile("Database", m.database.kind === "app-database" ? `App database (${m.database.dialect === "postgresql" ? "PostgreSQL" : m.database.dialect === "mssql" ? "SQL" : "no dialect"})` : "None"),
+      tile("Functions", m.functions.enabled ? "On" : "Off", m.functions.enabled ? (m.functions.identity === "application" ? "Run as the app's identity" : "Identity not set") : null),
+      tile("Site", m.hosting.enabled ? (m.hosting.access === "public" ? "Public" : "Signed-in people") : "Off",
+        m.hosting.enabled && m.hosting.access === "public" ? "Anyone with the address can open it" : null),
+      tile("Storage · Data sources", `${m.storage.enabled ? "On" : "Off"} · ${m.sources.length || "None"}`, m.sources.length ? sources : null)),
+    asFab.got.import_findings.filter((f) => f.level !== "info").map((f) => h("p", { class: "muted-text small" }, icon("warning", 14), " ", f.text)),
+    h("div", { class: "field" }, h("span", {}, "Where it deploys"), kinds,
+      h("span", { class: "muted-text small" }, "Picking a workspace for the dry run sets this from its capacity. Changing it runs the checks again.")));
+}
+
+const AS_FAB_AUDIENCE = { internal: "People in your organization", external: "External", public: "Public", customer: "Customers", partner: "Partners" };
+
+function appStudioFabricPreflight() {
+  const p = asFab.got.preflight;
+  const errors = p.findings.filter((f) => f.level === "error").length;
+  return h("section", { class: "card pad as-fab-card" },
+    h("div", { class: "row spread" }, h("h2", {}, "Preflight"),
+      h("span", { class: `as-chip ${p.ready ? "ok" : "warn"}` }, icon(p.ready ? "ok" : "warning", 14),
+        p.ready ? "Ready to deploy · 0 errors" : `${errors} error${errors === 1 ? "" : "s"} · fix before deploy`)),
+    h("p", { class: "muted-text small" }, "Problems Fabric reports only at deploy time, found now. Errors block deploy."),
+    p.findings.length ? h("ul", { class: "as-fab-findings" }, appStudioFabricGroup(p.findings).map((f) =>
+      h("li", { class: `as-fab-finding ${f.level}` },
+        h("b", {}, `${AS_FAB_LEVEL[f.level]} · ${f.text}`),
+        h("div", { class: "small" }, [f.where, f.fix].filter(Boolean).join(" · ")))))
+      : h("p", {}, "Nothing to fix."));
+}
+
+// The same finding in several files shows once: "a.ts and 5 more".
+function appStudioFabricGroup(findings) {
+  const out = [];
+  const seen = new Map();
+  for (const f of findings) {
+    const key = `${f.id}|${f.text}`;
+    if (seen.has(key)) { seen.get(key).count += 1; continue; }
+    const row = { ...f, count: 1 };
+    seen.set(key, row);
+    out.push(row);
+  }
+  return out.map((f) => (f.count > 1 ? { ...f, where: `${f.where} and ${f.count - 1} more` } : f));
+}
+
+async function appStudioFabricLoadTools() {
+  if (!asFab.got?.trusted || asFab.busy) return;
+  asFab.busy = "tools";
+  render();
+  asFab.tools = await attempt(() => rpc("fabricapps_tools", { folder: asFab.folder }), "Couldn't check the tools") || null;
+  asFab.busy = "";
+  if (state.view === "appStudio" && appStudio.fabric) render();
+}
+
+async function appStudioFabricRun(what) {
+  if (asFab.busy) return;
+  asFab.busy = what;
+  asFab.focus = what;
+  asFab.log = what === "install" ? "Installing packages (scripts off)…" : "Waiting for Microsoft's sign-in window…";
+  render();
+  const got = await attempt(() => rpc(what === "install" ? "fabricapps_install" : "fabricapps_login", { folder: asFab.folder }),
+    what === "install" ? "Couldn't install packages" : "Rayfin sign-in didn't finish");
+  asFab.busy = "";
+  asFab.focus = what;
+  asFab.log = got ? (what === "install" ? `Packages installed.${got.output ? `\n${got.output}` : ""}` : "Signed in to Rayfin.") : "";
+  if (got && what === "install") await appStudioFabricLoad(asFab.folder);
+  render();
+  if (got) appStudioFabricLoadTools();
+}
+
+function appStudioFabricTools() {
+  const t = asFab.tools;
+  const row = (label, value) => h("tr", {}, h("td", { class: "muted-text" }, label), h("td", {}, h("b", {}, value || "Not found")));
+  const trusted = asFab.got.trusted;
+  return h("section", { class: "card pad as-fab-card" }, h("h2", { tabindex: "-1", "data-fab-focus": "tools" }, "Tools on this PC"),
+    !trusted ? h("p", { class: "muted-text small" }, "Trust this project to check Node.js, Git and its Rayfin CLI.")
+      : !t ? h("p", { class: "muted-text small" }, asFab.busy === "tools" ? "Checking…" : btn("Check tools", "sync", appStudioFabricLoadTools, "tool outline"))
+        : h("table", { class: "list compact" }, h("tbody", {},
+          row("Node.js", t.versions.node), row("Git", t.versions.git),
+          row("Rayfin CLI (this project)", t.versions.rayfin || (asFab.got.cli_installed ? null : "Not installed. Install packages.")),
+          row("Rayfin sign-in", t.signed_in === true ? "Signed in" : t.signed_in === false ? "Not signed in" : t.problem ? "Couldn't check" : "—"))),
+    t?.problem ? h("p", { class: "muted-text small" }, t.problem) : null,
+    trusted ? h("div", { class: "row wrap" },
+      btn("Install packages", "arrowDownload", () => appStudioFabricRun("install"), "tool outline", { disabled: !!asFab.busy, "data-fab-focus": "install" }),
+      btn("Sign in to Rayfin…", "person", () => appStudioFabricRun("login"), "tool outline", { disabled: !!asFab.busy || !asFab.got.cli_installed, "data-fab-focus": "login" })) : null,
+    trusted ? h("p", { class: "muted-text small" }, "Both run here, in this project only. Install skips package scripts. Sign in uses Rayfin's own tool from this project and opens Microsoft's sign-in window.") : null,
+    asFab.log ? h("pre", { class: "as-fab-log", "aria-live": "polite" }, asFab.log) : null);
+}
+
+async function appStudioFabricWorkspaces() {
+  if (asFab.workspaces) return;
+  const got = await attempt(() => rpc("fabricapps_workspaces"), "Couldn't list workspaces");
+  asFab.workspaces = got?.workspaces || [];
+  const test = asFab.workspaces.find((w) => w.name === "kf_tenant_test");
+  if (!asFab.workspace && test) asFab.workspace = test.id;
+  if (state.view === "appStudio" && appStudio.fabric) render();
+}
+
+function appStudioFabricDryRun() {
+  const trusted = asFab.got.trusted;
+  const ws = asFab.workspaces;
+  if (trusted && !ws) appStudioFabricWorkspaces();
+  const select = h("select", { "aria-label": "Workspace", "data-fab-focus": "ws", disabled: !ws || !ws.length,
+    onchange: async (e) => {
+      asFab.workspace = e.target.value;
+      asFab.plan = null;
+      const kind = ws.find((w) => w.id === asFab.workspace)?.kind || "unknown";
+      if (await appStudioFabricLoad(asFab.folder, kind)) render();
+    } },
+  h("option", { value: "" }, ws ? (ws.length ? "Choose a workspace" : "No workspaces") : "Loading workspaces…"),
+  (ws || []).map((w) => h("option", { value: w.id, selected: w.id === asFab.workspace }, `${w.name} (${w.kind === "pro" ? "Power BI Pro" : "Fabric capacity"})`)));
+  const run = async () => {
+    if (!asFab.workspace || asFab.busy) return;
+    const kind = ws.find((w) => w.id === asFab.workspace)?.kind || "unknown";
+    if (kind !== asFab.kind) await appStudioFabricLoad(asFab.folder, kind);
+    asFab.busy = "dry";
+    asFab.plan = null;
+    asFab.focus = "dry";
+    render();
+    asFab.plan = await attempt(() => rpc("fabricapps_dry_run", { folder: asFab.folder, workspace_id: asFab.workspace }), "The dry run didn't finish") || null;
+    asFab.busy = "";
+    asFab.focus = "dry";
+    render();
+  };
+  const wsName = ws?.find((w) => w.id === asFab.workspace)?.name || "";
+  return h("section", { class: "card pad as-fab-card wide" }, h("h2", {}, "Deploy dry run"),
+    h("p", { class: "muted-text small" }, "Asks the Rayfin CLI what a deploy would do. It reads the workspace from Fabric and deploys nothing."),
+    !trusted ? h("p", { class: "muted-text small" }, "Trust this project first. The dry run uses its own Rayfin CLI.")
+      : h("div", { class: "row wrap" }, h("label", { class: "field" }, "Workspace", select),
+        btn(asFab.busy === "dry" ? "Running…" : "Run dry run", "play", run, "tool primary", { disabled: !asFab.workspace || !!asFab.busy, "data-fab-focus": "dry" })),
+    asFab.plan ? appStudioFabricPlan(asFab.plan.plan, wsName) : null,
+    h("p", { class: "muted-text small" }, "Deploy itself comes later, with a preview, the workspace's name typed, and history."));
+}
+
+function appStudioFabricPlan(plan, wsName) {
+  const lines = [];
+  const warnings = Array.isArray(plan.warnings) ? plan.warnings : [];
+  for (const [k, v] of Object.entries(plan)) {
+    if (k === "warnings" || v === null || typeof v === "object") continue;
+    lines.push(h("div", {}, h("span", { class: "muted-text" }, `${k}: `), String(v)));
+  }
+  return h("div", { class: "as-fab-plan", "aria-live": "polite" },
+    h("b", {}, `Dry run for ${wsName || "the workspace"}. Nothing was deployed.`),
+    lines, warnings.map((w) => h("div", { class: "small" }, icon("warning", 14), " ", String(w))),
+    h("details", {}, h("summary", {}, "Everything the CLI said"), h("pre", { class: "as-fab-log" }, JSON.stringify(plan, null, 2))));
+}

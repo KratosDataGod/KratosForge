@@ -81,8 +81,9 @@ async function jobRun() {
   const job = jobState.job;
   if (jobState.busy || !job) return;
   const again = !!jobState.token;
+  const host = ucHostShort(jobHost());
   const ok = await jobConfirm(`Start a run of ${job.name} now?`,
-    `KratosForge will start one run of ${job.name} now. It runs on the compute the job names and bills DBUs while it runs.`,
+    `KratosForge will start one run of ${job.name} in the workspace ${host} now. It runs on the compute the job names and bills DBUs while it runs.`,
     `${again ? "It's sent with the same run token as before, so if the last one started, this one can't start a second run." : "Starting it again with the same run token can't start a second run."} This confirm is good for one run in the next 2 minutes.`,
     "Start run");
   if (!ok) return;
@@ -114,7 +115,7 @@ function jobSchedule() {
 function jobOpenFile(input) {
   const f = input.files?.[0];
   if (!f) return;
-  if (f.size > JOB_FILE_MAX) { jobState.error = { text: "The file is larger than any job spec Databricks takes." }; jobDraw(); return; }
+  if (f.size > JOB_FILE_MAX) { jobState.error = { text: "The file is larger than any job spec Databricks takes. Open the job's spec file instead." }; jobDraw(); return; }
   f.text().then((text) => { jobReset({ spec: text }); jobDraw(); });
 }
 

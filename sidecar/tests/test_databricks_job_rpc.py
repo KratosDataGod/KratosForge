@@ -55,7 +55,7 @@ def test_validate_sends_nothing_and_shows_the_paused_body():
 
 def test_validate_names_a_json_mistake_by_line_and_column():
     out = Svc(FakeJobs()).databricks_job_validate('{\n  "name": "x",\n  "tasks": [\n}')
-    assert not out["ok"] and out["problems"][0].startswith("The spec isn't JSON:") and "line 4" in out["problems"][0]
+    assert not out["ok"] and out["problems"][0].startswith("The spec isn't valid JSON (") and "line 4" in out["problems"][0] and out["problems"][0].endswith("Fix it, then validate again.")
 
 
 def test_validate_lists_each_problem():
@@ -123,6 +123,11 @@ def test_one_job_authoring_per_workspace_and_sign_in():
     svc.conn = CONN | {"credential": {"method": "cli-profile", "profile": "other"}}
     svc.databricks_job_run("cli:dev", "4711", confirmed=True)
     assert svc.made == 2
+    svc.conn = CONN | {"credential": {"method": "oauth-m2m", "client_id": "a", "secret": "env:KF_A"}}
+    svc.databricks_job_run("cli:dev", "4711", confirmed=True)
+    svc.conn = CONN | {"credential": {"method": "oauth-m2m", "client_id": "b", "secret": "env:KF_A"}}
+    svc.databricks_job_run("cli:dev", "4711", confirmed=True)
+    assert svc.made == 4  # another service principal under the same method is another sign-in
 
 
 def test_jobs_named_is_a_get():

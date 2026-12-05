@@ -156,7 +156,7 @@ test("2d to 2g: Create asks first, makes the job paused, and Run now asks again 
   await click("Run now…");
   await dialog().waitFor();
   assert.strictEqual(await dialog().getAttribute("aria-label"), "Start a run of orders_daily now?");
-  assert.match(await dialog().textContent(), /bills DBUs while it runs/);
+  assert.match(await dialog().textContent(), /KratosForge will start one run of orders_daily in the workspace adb-1234567890123456\.7 now\. It runs on the compute the job names and bills DBUs while it runs\./);
   await shot("2f-jobs-run-confirm.png");
   await dialog().locator("button", { hasText: "Start run" }).click();
   await status().filter({ hasText: "Run started" }).waitFor();

@@ -313,7 +313,7 @@ class EnginesMixin:
         from .engines import databricks_catalog
         conn, _, _ = self._connection(connection)
         if not conn.get("host"):
-            raise ValueError("That connection isn't a Databricks workspace connection.")
+            raise ValueError("That connection isn't a Databricks workspace connection. Pick a Databricks workspace above.")
         return databricks_catalog.Browser(self._discovery_client(conn))
 
     def databricks_catalog(self, connection: str, kind: str = "catalogs", catalog: str = "", schema: str = "") -> dict[str, Any]:
@@ -354,7 +354,7 @@ class EnginesMixin:
         from .engines import databricks_auth, databricks_compute
         conn, _, _ = self._connection(connection)
         if not conn.get("host"):
-            raise ValueError("That connection isn't a Databricks workspace connection.")
+            raise ValueError("That connection isn't a Databricks workspace connection. Pick a Databricks workspace above.")
         try:
             client = self._discovery_client(conn)
         except databricks_auth.DatabricksAuthError as exc:
@@ -369,9 +369,9 @@ class EnginesMixin:
         process (module scope), so a confirm spent once can't be spent again within its 120 seconds."""
         conn, _, _ = self._connection(connection)
         if not conn.get("host"):
-            raise ValueError("That connection isn't a Databricks workspace connection.")
+            raise ValueError("That connection isn't a Databricks workspace connection. Pick a Databricks workspace above.")
         cred = conn.get("credential") or {}
-        key = json.dumps([conn.get("host", ""), cred.get("method", ""), cred.get("profile", "")])
+        key = json.dumps([conn.get("host", ""), cred], sort_keys=True)
         with _JOB_AUTHORING_LOCK:
             found = _JOB_AUTHORING.get(key)
             if found is None:
@@ -398,7 +398,7 @@ class EnginesMixin:
         try:
             return json.loads(spec)
         except json.JSONDecodeError as exc:
-            raise ja.JobSpecError([f"The spec isn't JSON: {exc.msg} at line {exc.lineno}, column {exc.colno}."]) from None
+            raise ja.JobSpecError([f"The spec isn't valid JSON ({exc.msg} at line {exc.lineno}, column {exc.colno}). Fix it, then validate again."]) from None
 
     def databricks_job_validate(self, spec: str) -> dict[str, Any]:
         """Check a Jobs API 2.2 spec on this PC, and say what Create would send. Sends nothing."""

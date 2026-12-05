@@ -98,10 +98,26 @@ class XRayMixin:
         return self.root / "xray.json"  # type: ignore[attr-defined]
 
     def _xray_saved(self) -> dict[str, Any] | None:
+        """The last scan's result; None when there is none, or it can't be read (a torn or edited file is
+        set aside, so the next scan starts clean and nothing in it is lost)."""
         try:
-            return json.loads(self._xray_file.read_text(encoding="utf-8"))
-        except (FileNotFoundError, ValueError):
+            saved = jsonfile.read_json(self._xray_file, None)
+        except OSError as exc:  # a folder where the file should be, or a file that can't be opened
+            _log.warning("The last X-ray scan can't be read, because %s. Scan again.", describe(exc))
             return None
+        if saved is None or _scan_shaped(saved):
+            return saved
+        try:
+            jsonfile.set_aside(self._xray_file)
+        except OSError as exc:
+            _log.warning("%s isn't a scan X-ray can read and could not be moved aside (%s).", self._xray_file, exc)
+        return None
+
+    def _xray_kept(self, key: str, entry: type = dict) -> dict[str, Any]:
+        """xray_dismissed, xray_submitted or xray_removed from the settings, by finding id. An entry of
+        another type (a hand edit) is left out, so one can't stop the scan's page from showing."""
+        kept = self._settings().get(key)  # type: ignore[attr-defined]
+        return {k: v for k, v in kept.items() if isinstance(v, entry)} if isinstance(kept, dict) else {}
 
     _xray_gate: threading.Event | None = None
 
@@ -210,8 +226,8 @@ class XRayMixin:
             prefix = f"abfss://{r['workspace_id']}@"
             n_adopted = sum(1 for a in adopted if a.startswith(prefix) and f"/{r['lakehouse_id']}/" in a)
             rows.append(r | {"managed": (r["workspace_id"], r["lakehouse_name"]) in managed, "adopted": n_adopted})
-        removed = self._settings().get("xray_removed") or {}  # type: ignore[attr-defined]
-        dismissed = self._settings().get("xray_dismissed") or {}  # type: ignore[attr-defined]
+        removed = self._xray_kept("xray_removed", str)
+        dismissed = self._xray_kept("xray_dismissed")
         findings = []
         for f in result.get("findings", []):
             fid = _finding_id(f)
@@ -230,7 +246,7 @@ class XRayMixin:
             raise ValueError("Which finding? It needs its id.")
         if len(finding_id) > DISMISS_ID_MAX:
             raise ValueError("That finding id is too long to be one of X-ray's.")
-        dismissed = dict(self._settings().get("xray_dismissed") or {})  # type: ignore[attr-defined]
+        dismissed = self._xray_kept("xray_dismissed")
         if reopen:
             dismissed.pop(finding_id, None)
         else:
@@ -297,7 +313,7 @@ class XRayMixin:
     def _xray_mark_submitted(self, finding_id: str, job_id: str, workspace_id: str, item_id: str) -> None:
         """The fix's Fabric job, so the finding shows "submitted" until the job finishes."""
         if finding_id:
-            subs = dict(self._settings().get("xray_submitted") or {})  # type: ignore[attr-defined]
+            subs = self._xray_kept("xray_submitted")
             subs[finding_id] = {"job_id": job_id, "workspace_id": workspace_id, "item_id": item_id,
                                 "submitted_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")}
             self._save_settings(xray_submitted=subs)  # type: ignore[attr-defined]
@@ -306,7 +322,7 @@ class XRayMixin:
         """What became of each finding's fix job, from the Fabric runs log: "submitted" while it runs,
         "fixed" once it completed, "failed" with Fabric's reason. A job that finished before the
         scan began is superseded by that scan: if the scan still found the problem, it shows again."""
-        subs = self._settings().get("xray_submitted") or {}  # type: ignore[attr-defined]
+        subs = self._xray_kept("xray_submitted")
         if not subs:
             return {}
         runs = {r.get("job_id"): r for r in self.fabric_runs(limit=500, refresh=refresh)}  # type: ignore[attr-defined]
@@ -583,8 +599,8 @@ class XRayMixin:
                   lakehouse_name, lakehouse_id, workspace_name or workspace_id, check["kept"])
         if finding_id:
             cutoff = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=90)).isoformat(timespec="seconds")
-            removed = {k: v for k, v in (self._settings().get("xray_removed") or {}).items()  # type: ignore[attr-defined]
-                       if str(v) >= cutoff}  # long gone from every scan: no need to keep them
+            removed = {k: v for k, v in self._xray_kept("xray_removed", str).items()
+                       if v >= cutoff}  # long gone from every scan: no need to keep them
             removed[finding_id] = removed_at
             self._save_settings(xray_removed=removed)  # type: ignore[attr-defined]
         return check | {"removed_at": removed_at}
@@ -680,6 +696,18 @@ def _definition_text(definition: dict[str, Any]) -> str:
         raise ValueError("Fabric's definition couldn't be read, because Fabric returned no parts. Open the item in Fabric "
                          "to check it still loads.")
     return "\n".join(f"{data.decode('utf-8', 'replace')}\n{path}" for path, data in parts.items())
+
+
+def _scan_shaped(saved: Any) -> bool:
+    """Whether a saved scan has the shape its page is drawn from: lakehouse rows that name their
+    workspace, lakehouse and its name, and findings that are each an object with a plain action."""
+    if not isinstance(saved, dict):
+        return False
+    rows, findings = saved.get("lakehouse_rows", []), saved.get("findings", [])
+    return (isinstance(rows, list) and isinstance(findings, list)
+            and all(isinstance(r, dict) and all(isinstance(r.get(k), str) for k in ("workspace_id", "lakehouse_id", "lakehouse_name"))
+                    for r in rows)
+            and all(isinstance(f, dict) and isinstance(f.get("action"), (str, type(None))) for f in findings))
 
 
 def _finding_id(f: dict[str, Any]) -> str:

@@ -154,7 +154,7 @@ class ProgressMixin:
                     "level_name": mastery_levels.LEVELS[t["level"]],
                     "banked_name": mastery_levels.LEVELS[t["banked"]] if t["banked"] else "",
                     "ceiling": sk["ceiling"], "ceiling_reason": sk["ceiling_reason"],
-                    "next": mastery_levels.NEXT_STEP[min(t["level"], sk["ceiling"])] if t["level"] < sk["ceiling"] else sk["ceiling_reason"],
+                    "next": mastery_levels.next_step(cat["skills"][n["skill"]], min(t["level"], sk["ceiling"])) if t["level"] < sk["ceiling"] else sk["ceiling_reason"],
                     "learn": list(hooks.get("learn", [])), "academy": list(hooks.get("academy", [])),
                     "evidence": [{"id": r["evidence"], "at": r["at"], "type": r["type"], "category": r["category"],
                                   "source": r["source"]} for r in sk["evidence"]]}

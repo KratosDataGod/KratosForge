@@ -21,8 +21,10 @@ validation steps instead of being assumed.
 from __future__ import annotations
 
 import ast
+import bisect
 import datetime as dt
 import hashlib
+import itertools
 import json
 import re
 from collections import Counter, defaultdict
@@ -614,4 +616,122 @@ def full_refreshes(workloads: list[dict[str, Any]], ctx: Context) -> list[dict[s
     return out
 
 
-ANALYZERS = (duplicate_notebooks, near_duplicate_notebooks, repeated_copies, full_refreshes)
+# ---- 3.2 / 5 the same notebook run by two schedules (OE-011)
+
+NOTEBOOK_ACTIVITIES = ("TridentNotebook", "Notebook")
+
+
+def notebooks_run_twice(workloads: list[dict[str, Any]], ctx: Context) -> list[dict[str, Any]]:
+    """A notebook that runs on its own schedule and is also run by a pipeline that runs on a schedule.
+    Only an activity that names the notebook by id (not by an expression) counts, and only when both
+    job histories were read and show scheduled runs."""
+    notebooks = {(str(w.get("workspace_id") or "").lower(), w["item_id"].lower()): w
+                 for w in workloads if w["type"] == "Notebook"}
+    by_notebook: dict[str, list[tuple[dict[str, Any], dict[str, Any]]]] = defaultdict(list)
+    for p in workloads:
+        if p["type"] != "DataPipeline" or p["definition"] != "read" or not p["runs"]["read"] or not p["runs"]["scheduled"]:
+            continue
+        for a in p.get("activities") or []:
+            if a["type"] not in NOTEBOOK_ACTIVITIES or a["inactive"]:
+                continue
+            nb_id, ws_id = a["type_properties"].get("notebookId"), a["type_properties"].get("workspaceId")
+            if not isinstance(nb_id, str) or not isinstance(ws_id or "", str):
+                continue  # named by an expression: which notebook runs isn't known from the definition
+            n = notebooks.get((str(ws_id or p.get("workspace_id") or "").lower(), nb_id.lower()))
+            if n is not None and n["runs"]["read"] and n["runs"]["scheduled"]:
+                by_notebook[n["item_id"]].append((p, a))
+    out = []
+    for nb_id, runs in by_notebook.items():
+        n = next(w for w in workloads if w["item_id"] == nb_id and w["type"] == "Notebook")
+        runs.sort(key=lambda r: (r[0]["name"].lower(), r[0]["item_id"], r[1]["path"]))
+        own, during = _own_runs(n, list({p["item_id"]: p for p, _ in runs}.values()), ctx.now)
+        if own:
+            out.append(_run_twice(n, runs, own, during, ctx))
+    return out
+
+
+def _own_runs(n: dict[str, Any], pipelines: list[dict[str, Any]], now: dt.datetime) -> tuple[int, int]:
+    """How many of the notebook's scheduled runs its own schedule started, and how many started while
+    a pipeline that runs it was running (which may be that pipeline's run, however Fabric labels it).
+    (0, 0) when the run times weren't kept, so nothing is claimed."""
+    spans = [n["runs"].get("scheduled_spans")] + [p["runs"].get("scheduled_spans") for p in pipelines]
+    if any(s is None for s in spans):
+        return 0, 0
+    busy = sorted((dt.datetime.fromisoformat(a), dt.datetime.fromisoformat(b) if b else now) for p in spans[1:] for a, b in p)
+    starts, ends = [a for a, _ in busy], list(itertools.accumulate((b for _, b in busy), max))
+    during = 0
+    for a, _ in spans[0]:
+        t = dt.datetime.fromisoformat(a)
+        k = bisect.bisect_right(starts, t)
+        if k and ends[k - 1] >= t:
+            during += 1
+    return len(spans[0]) - during, during
+
+
+def _run_twice(n: dict[str, Any], runs: list[tuple[dict[str, Any], dict[str, Any]]], own: int, during: int,
+               ctx: Context) -> dict[str, Any]:
+    pipelines = list({p["item_id"]: p for p, _ in runs}.values())
+    ev = [model.evidence("own_schedule", f"{n['name']} ran {_times(own)} on its own schedule in the "
+                         f"last {n['runs']['days']} days", impact.JOB_HISTORY, item_id=n["item_id"],
+                         scheduled=own, during_pipeline=during)]
+    if during:
+        ev.append(model.evidence("during_pipeline", (
+            "One more of its scheduled runs started while a pipeline that runs it was running, so it isn't counted "
+            "as its own." if during == 1 else
+            f"Another {during} of its scheduled runs started while a pipeline that runs it was running, so they "
+            "aren't counted as its own."), impact.JOB_HISTORY, item_id=n["item_id"], runs=during))
+    unsure = False
+    for p, a in runs:
+        params = a["type_properties"].get("parameters")
+        names = sorted(params) if isinstance(params, dict) else []
+        unsure = unsure or bool(names) or bool(a.get("container"))
+        text = f"Pipeline {p['name']} runs it in activity {a['name']}"
+        if a.get("container"):
+            text += f", inside {a['container']}, so only when that branch or loop runs"
+        if names:
+            text += f", passing {_names(names)}, which may change what it reads or writes"
+        ev.append(model.evidence("run_by_pipeline", text, "pipeline definition", item_id=p["item_id"],
+                                 activity=a["name"], path=a["path"], container=a.get("container"), parameters=names))
+    for p in pipelines:
+        ev.append(model.evidence("pipeline_schedule", f"{p['name']} ran {_times(p['runs']['scheduled'])} on a schedule "
+                                 f"in the last {p['runs']['days']} days", impact.JOB_HISTORY, item_id=p["item_id"],
+                                 scheduled=p["runs"]["scheduled"]))
+    ev += _run_evidence([n])
+    by = pipelines[0]["name"] if len(pipelines) == 1 else f"{len(pipelines)} pipelines"
+    return model.make(
+        rule="OE-RUN-TWICE", category="scheduling", action="eliminate",
+        title=(f"{n['name']} runs on its own schedule and from scheduled pipeline {by}" if len(pipelines) == 1 else
+               f"{n['name']} runs on its own schedule and from {len(pipelines)} scheduled pipelines"),
+        artifacts=[model.artifact(n, "change")] + [model.artifact(p, "reads") for p in pipelines],
+        current=(f"{n['name']} ran {_times(own)} on its own schedule in the last {n['runs']['days']} "
+                 + (f"days, and {by}, which runs it, also ran on a schedule." if len(pipelines) == 1 else
+                    f"days, and {by} that run it also ran on a schedule.")),
+        problem="Two schedules run the same notebook, so the same data can be read and written twice.",
+        evidence=ev,
+        recommendation=("Keep one trigger. Remove the notebook's own schedule if the pipeline's run is enough, or take "
+                        "the notebook out of the pipeline if its own schedule is."),
+        alternatives=[("Keep both if the runs pass different parameters or must refresh at different times, and "
+                       "record why.")],
+        effort="low", risk="low", confidence="low" if unsure else "medium",
+        validation=["Check that the pipeline passes nothing that changes what the notebook reads or writes.",
+                    ("After removing one trigger, check that the notebook's output tables are still as fresh as "
+                     "the people who use them need.")],
+        rollback="Turn the removed schedule back on, or put the activity back in the pipeline.",
+        source="schedule analyzer (OE-011)", next_step=_open([n, *pipelines], "Open the notebook and pipeline" + ("s" if len(pipelines) > 1 else "")),
+        affects=[n["item_id"]],  # only the notebook's runs would be removed, not the pipelines' other work
+        impact=impact.avoidable([n], ctx.usage, ctx.now, price=ctx.price,
+                                partial_reason="Which of the runs are redundant depends on whether the data changed "
+                                               "between them, and that isn't measured yet."))
+
+
+def _times(n: int) -> str:
+    return "once" if n == 1 else f"{n} times"
+
+
+def _names(names: list[str]) -> str:
+    shown = names[:5] + ([f"{len(names) - 5} more"] if len(names) > 5 else [])
+    joined = shown[0] if len(shown) == 1 else f"{', '.join(shown[:-1])} and {shown[-1]}"
+    return f"parameter{'s' if len(names) > 1 else ''} {joined}"
+
+
+ANALYZERS = (duplicate_notebooks, near_duplicate_notebooks, repeated_copies, full_refreshes, notebooks_run_twice)

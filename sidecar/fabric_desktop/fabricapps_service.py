@@ -17,15 +17,15 @@ from pathlib import Path
 from typing import Any
 
 from .fabricapps import manifest as mf
-from .fabricapps import preflight, rayfin_cli
+from .fabricapps import builder, preflight, rayfin_cli, tools
 
 # rayfin_project needs PyYAML, an optional package that the engine doesn't load at start
 # (test_startup_imports, test_optional_packages): it is imported where a project is read.
 
 METHODS = {"fabricapps_open", "fabricapps_trust", "fabricapps_tools", "fabricapps_install", "fabricapps_login",
-           "fabricapps_workspaces", "fabricapps_dry_run"}
+           "fabricapps_workspaces", "fabricapps_dry_run", "fabricapps_app_tools", "fabricapps_get_app_tools", "fabricapps_apps", "fabricapps_create_app"}
 # Reads only: not audited (audit.READ_ONLY)
-READ_ONLY = {"fabricapps_open", "fabricapps_tools", "fabricapps_workspaces"}
+READ_ONLY = {"fabricapps_open", "fabricapps_tools", "fabricapps_workspaces", "fabricapps_app_tools", "fabricapps_apps"}
 
 
 def _folder(folder: Any) -> Path:
@@ -40,10 +40,48 @@ def _folder(folder: Any) -> Path:
 class FabricAppsMixin:
 
     def _fabricapps_trust_store(self) -> rayfin_cli.TrustStore:
-        return rayfin_cli.TrustStore(Path(self.root) / "appstudio" / "trusted-projects.json")  # type: ignore[attr-defined]
+        # The folders the person trusted, and the apps KratosForge made itself (builder.made).
+        return builder.MadeOrTrusted(Path(self.root) / "appstudio" / "trusted-projects.json", Path(self.root))  # type: ignore[attr-defined]
+
+    def _fabricapps_tools_root(self) -> Path:
+        return Path(self.root) / "app-tools"  # type: ignore[attr-defined]
 
     def _fabricapps_cli(self, folder: Any) -> rayfin_cli.RayfinCli:
-        return rayfin_cli.RayfinCli(_folder(folder), self._fabricapps_trust_store())
+        troot = self._fabricapps_tools_root()
+        node = tools.node_exe(troot)
+        return rayfin_cli.RayfinCli(_folder(folder), self._fabricapps_trust_store(), node=str(node) if node else None,
+                                    no_git=troot / "no-git" / "git.exe")
+
+    def fabricapps_app_tools(self) -> dict[str, Any]:
+        """Whether KratosForge's own Node.js and Rayfin CLI are here (WR-777). Reads only."""
+        return {**tools.status(self._fabricapps_tools_root()), "node_version": tools.NODE_VERSION, "cli_version": tools.CLI_VERSION}
+
+    def fabricapps_apps(self) -> dict[str, Any]:
+        """The starting points and the apps KratosForge made and keeps. Reads only."""
+        return {"templates": [{"id": k, **v} for k, v in builder.TEMPLATES.items()],
+                "apps": builder.listing(Path(self.root)), "tools": tools.status(self._fabricapps_tools_root())}  # type: ignore[attr-defined]
+
+    def fabricapps_create_app(self, name: str, template: str) -> dict[str, Any]:
+        """Make a new app from a starting point with KratosForge's own Rayfin CLI, pin its lockfile, and install
+        exactly that with scripts off. Nothing changes in Fabric. Only a click in the app calls this."""
+        data = Path(self.root)  # type: ignore[attr-defined]
+        made = builder.create(data, self._fabricapps_tools_root(), name, template)
+        try:
+            self._fabricapps_cli(made["folder"]).install()
+        except rayfin_cli.CliError as exc:
+            return {**made, "installed": False, "problem": str(exc)}
+        return {**made, "installed": True, "problem": None}
+
+    def fabricapps_get_app_tools(self) -> dict[str, Any]:
+        """Get Node.js (pinned, checksum checked before unpacking) and the Rayfin CLI (pinned lockfile, scripts off)
+        into this PC's app tools folder. Only a click in the app calls this; nothing updates them later."""
+        from . import http_session
+
+        root = self._fabricapps_tools_root()
+        node = tools.download_node(root, http_session.session())
+        if not tools.status(root)["rayfin"]:
+            tools.install_cli(root, str(node))
+        return self.fabricapps_app_tools()
 
     def fabricapps_open(self, folder: str, workspace_kind: str = "unknown") -> dict[str, Any]:
         """The app's settings, what couldn't be read, and preflight for ``workspace_kind``. Reads only."""

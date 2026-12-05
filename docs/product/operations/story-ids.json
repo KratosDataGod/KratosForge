@@ -29,6 +29,15 @@
       "next": "WR-739"
     },
     {
+      "key": "warehouse-b",
+      "name": "Warehouse B",
+      "thread": "Speed up warehouse development",
+      "workstream": "fabric",
+      "blocks": [{"first": "WR-740", "last": "WR-749"}],
+      "next": "WR-741",
+      "note": "An extra Warehouse lane (Chris's card 2026-12-03 23:45Z), inside Warehouse's WR-700 to WR-749 block. WR-740 DATETIME2FROMPARTS and SMALLDATETIMEFROMPARTS."
+    },
+    {
       "key": "sql-translator",
       "name": "SQL translator",
       "thread": "SQL translator",
@@ -83,8 +92,8 @@
       "thread": "Build App Studio into a full Fabric app IDE",
       "workstream": "devex",
       "blocks": [{"first": "WR-770", "last": "WR-789"}],
-      "next": "WR-772",
-      "note": "WR-770 is the program docs (docs/app-studio/program/). WR-771 is the Fabric App project import and manifest."
+      "next": "WR-778",
+      "note": "WR-770 is the program docs (docs/app-studio/program/). WR-771 is the Fabric App project import and manifest. WR-772/773/775 open, check and dry-run a Fabric App; WR-774 is reserved for external access validation. WR-776 is the AI provider tiles; WR-777 is the in-app Fabric App builder with Node.js built in."
     }
   ],
   "exceptions": [

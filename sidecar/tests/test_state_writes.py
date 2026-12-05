@@ -22,6 +22,9 @@ PACKAGE = Path(fabric_desktop.__file__).parent
 
 # file:function -> why it writes in place
 IN_PLACE = {
+    "fabricapps/tools.py:download_node": "the Node.js zip goes to a .part file that is hashed and unpacked, "
+                                         "never used in place, and removed after",
+    "fabricapps/tools.py:unpack": "unpacks into a fresh staging folder that is swapped into place whole",
     "backup.py:restore": "the safety copy of a file being replaced goes to a new folder; the restored file itself is "
                          "written aside, checked against its hash and swapped in",
     "policy_schema.py:write_templates": "a build step run by hand to regenerate the Group Policy templates "

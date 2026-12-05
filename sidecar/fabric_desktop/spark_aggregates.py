@@ -175,10 +175,42 @@ def _double_wrapper(top: exp.Expr) -> tuple[exp.Expr, bool]:
 
 def interval_quantiles(statement: exp.Expr, conn: Any) -> exp.Expr:
     """``statement`` with each median, percentile and percentile_cont of an INTERVAL column worked out as Spark does
-    (see above), typed against ``conn``'s tables. A statement whose types can't be worked out is left as it was."""
-    calls = _quantile_calls(statement)
-    if not calls:
-        return statement
+    (see above), typed against ``conn``'s tables. A statement whose types can't be worked out is left as it was.
+
+    Innermost first, one pass at a time, each typed again (WR-191): a quantile inside another one's FILTER, argument or
+    subquery is rewritten before the outer one is typed, and its result is cast to INTERVAL so the outer one reads it
+    as an interval. A pass rewrites only calls with no other unrewritten call inside them, and passes go on while one
+    changes something (a quantile over a subquery's quantile is typed once the inner one is an interval)."""
+    root = statement
+    for _ in range(len(_quantile_calls(statement)) + 1):  # each pass rewrites at least one call, or stops
+        calls = [c for c in _quantile_calls(root) if not c.meta.get(_DONE)]
+        leaves = [c for c in calls if not any(o is not c and _inside(o, c) for o in calls)]
+        if not leaves:
+            break
+        root, changed = _interval_pass(root, conn, leaves)
+        if not changed:  # a call left unrewritten is typed again only once something inside the statement changes
+            break
+    for node in root.walk():
+        node.meta.pop(_DONE, None)
+    return root
+
+
+_DONE = "kf_interval_quantile_done"
+
+
+def _inside(node: exp.Expr, outer: exp.Expr) -> bool:
+    """Whether ``node`` sits in ``outer``'s whole call: under it, or in its FILTER, OVER or WITHIN GROUP."""
+    top = _outer(outer.parent if isinstance(outer, exp.PercentileCont) and outer.parent is not None else outer)
+    parent = node.parent
+    while parent is not None:
+        if parent is top:
+            return True
+        parent = parent.parent
+    return False
+
+
+def _interval_pass(root: exp.Expr, conn: Any, calls: list[exp.Expr]) -> tuple[exp.Expr, bool]:
+    """``root`` with those of ``calls`` that read an INTERVAL rewritten, and whether any was."""
     from sqlglot.optimizer.annotate_types import annotate_types
     from sqlglot.optimizer.qualify import qualify
 
@@ -189,7 +221,7 @@ def interval_quantiles(statement: exp.Expr, conn: Any) -> exp.Expr:
             arguments[id(call)].meta[_INTERVAL_KEY] = i  # type: ignore[union-attr]
     try:
         schema = _schema(conn)
-        copy = qualify(statement.copy(), schema=schema, dialect="spark", validate_qualify_columns=False,
+        copy = qualify(root.copy(), schema=schema, dialect="spark", validate_qualify_columns=False,
                        quote_identifiers=False, identify=False)
         annotate_types(copy, schema=schema, dialect="spark")
         kinds = {n.meta[_INTERVAL_KEY]: n.type for n in copy.walk() if _INTERVAL_KEY in n.meta}
@@ -201,15 +233,17 @@ def interval_quantiles(statement: exp.Expr, conn: Any) -> exp.Expr:
         for argument in arguments.values():
             if argument is not None:
                 argument.meta.pop(_INTERVAL_KEY, None)
-    root = statement
+    changed = False
     for i, call in enumerate(calls):
         kind = kinds.get(i)
         if not (isinstance(kind, exp.DataType) and kind.is_type(exp.DataType.Type.INTERVAL)):
             continue
+        call.meta[_DONE] = True
         replaced = _interval_quantile(call, arguments[id(call)])  # type: ignore[arg-type]
+        changed = True
         if replaced is not None and replaced[0] is root:
             root = replaced[1]
-    return root
+    return root, changed
 
 
 _INTERVAL_KEY = "kf_interval_quantile"
@@ -257,7 +291,11 @@ def _interval_quantile(call: exp.Expr, argument: exp.Expr) -> tuple[exp.Expr, ex
     else:
         as_months, as_micros = months.format(v="fj_arg0"), micros.format(v="fj_arg1")
     text = f"CASE WHEN fj_arg2 AND fj_arg3 THEN {stop} WHEN fj_arg2 THEN {as_months} ELSE {as_micros} END"
-    replacement = exp.paren(_with_args(text, [over(_MONTHS), over(_MICROS), flag(_MONTHS), flag(_MICROS)]))
+    replacement: exp.Expr = exp.paren(_with_args(text, [over(_MONTHS), over(_MICROS), flag(_MONTHS), flag(_MICROS)]))
+    for node in replacement.walk():  # its own calls read doubles: never rewritten again
+        node.meta[_DONE] = True
+    if not many:  # typed INTERVAL, so a quantile around it reads an interval (an array's elements are left as they are)
+        replacement = exp.cast(replacement, exp.DataType.build("INTERVAL"))
     if wrapper.parent is None:
         return wrapper, replacement
     wrapper.replace(replacement)

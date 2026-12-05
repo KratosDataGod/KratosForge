@@ -100,3 +100,32 @@ def test_intervals_of_both_kinds_are_refused_by_name(session, dialect):
                                            "AS t(x)", dialect)
     assert status == "error"
     assert MIXED_INTERVALS.format(name="median") in message
+
+
+# ---- one quantile inside another (WR-191): the inner one is worked out first, and the outer one reads an interval
+
+@DIALECTS
+def test_a_quantile_in_a_subquery_in_another_ones_filter(session, dialect):
+    got = rows(session, "SELECT median(d) FILTER (WHERE d > (SELECT median(d) FROM iv WHERE g = 1)) AS m FROM iv "
+                        "WHERE g = 1", dialect)
+    assert got == [[mdn(days=2)]]  # only 2 days is past the median of 1, 1.5 and 2 days
+
+
+@DIALECTS
+def test_a_quantile_of_a_subquerys_quantile(session, dialect):
+    got = rows(session, "SELECT median(x) AS m FROM (SELECT median(m) OVER (PARTITION BY g) AS x FROM iv WHERE g < 3)",
+               dialect)
+    assert got == [[mdn(months=2)]]  # 2, 2, 2, -1, -1 months: the median is 2
+
+
+@DIALECTS
+def test_a_quantile_of_a_quantile_in_a_derived_table(session, dialect):
+    got = rows(session, "SELECT percentile(x, 0.5) AS p FROM (SELECT g, median(d) AS x FROM iv GROUP BY g) AS s",
+               dialect)
+    assert got == [[mdn(ns=64_799_999_999_000)]]  # 1.5 days and -1 microsecond: 64799999999.5 us, cut to whole us
+
+
+@DIALECTS
+def test_negative_microseconds_are_cut_toward_zero_not_rounded(session, dialect):
+    # -1 and -2 microseconds: -1.5, which is -1 cut toward zero and would be -2 rounded half away from zero
+    assert rows(session, "SELECT median(d) FROM iv WHERE g = 2", dialect) == [[mdn(ns=-1000)]]

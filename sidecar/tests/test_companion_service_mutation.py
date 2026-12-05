@@ -195,3 +195,9 @@ def test_an_allow_the_list_refuses_is_given_in_its_own_words(page, monkeypatch):
 def test_a_relay_port_is_1_to_65535(monkeypatch, raw, want):
     monkeypatch.setenv(cs.RELAY, raw)
     assert cs.relay_address() == want
+
+
+def test_an_unknown_grant_is_refused_before_anything_else_is_asked(tmp_path, monkeypatch):
+    monkeypatch.delenv(cs.FLAG, raising=False)  # the service isn't even reached
+    with pytest.raises(ValueError, match="grant should be one of"):
+        Page(tmp_path).companion_decide("pr_x", True, grant="everything")

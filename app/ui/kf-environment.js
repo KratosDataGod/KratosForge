@@ -11,6 +11,10 @@
 const kfe = { mode: "status", status: null, check: null, checkedAt: null, plan: null, form: null, workspaces: null,
   capacities: null, lakehouses: null, loadingWs: false, loadingCaps: false, planBox: null, upgrade: null, inside: null, filter: "", adopt: null, adoptName: "", done: null, error: "",
   lastKnown: {} };
+// The workspaces, capacities and lakehouses offered, the plan and the last check were read as the signed-in
+// account: another account starts over. lastKnown is per environment on this PC and stays.
+onAccountChange(() => Object.assign(kfe, { mode: "status", check: null, checkedAt: null, plan: null, form: null, workspaces: null,
+  capacities: null, lakehouses: null, upgrade: null, inside: null, adopt: null, adoptName: "", done: null, error: "" }));  // features.js
 
 const KFE_TONE = { Connected: "pass", "Working offline": "wrn", Synchronizing: "info", "Upgrade required": "wrn",
   "Limited permissions": "wrn", "Connection failed": "fail" };
@@ -67,7 +71,9 @@ function kfeStatusLine(tone, label, text, extra) {
 async function kfeValidate(el) {
   kfe.check = { checking: true };
   kfeDraw(el);
+  const who = workspacesWho();  // app.js
   const got = await attempt(() => rpc("cp_check"), "Couldn't check the environment");
+  if (workspacesWho() !== who) return;
   kfe.check = got || null;
   kfe.checkedAt = got ? new Date() : kfe.checkedAt;
   const id = kfe.status?.active?.environment_id;
@@ -162,12 +168,15 @@ async function kfeLoadChoices(el, capacities = false) {
   const jobs = [];
   if (kfe.workspaces === null && !kfe.loadingWs) {
     kfe.loadingWs = true;
-    jobs.push(attempt(() => rpc("cp_discover"), "Couldn't list your workspaces").then((ns) => { kfe.workspaces = ns?.namespaces || []; })
+    const who = workspacesWho();  // app.js: a list read for the last account isn't kept
+    jobs.push(attempt(() => rpc("cp_discover"), "Couldn't list your workspaces").then((ns) => { if (workspacesWho() === who) kfe.workspaces = ns?.namespaces || []; })
       .finally(() => { kfe.loadingWs = false; }));
   }
   if (capacities && kfe.capacities === null && !kfe.loadingCaps) {
     kfe.loadingCaps = true;
+    const who = workspacesWho();
     jobs.push(rpc("list_capacities").catch(() => []).then((caps) => {
+      if (workspacesWho() !== who) return;
       kfe.capacities = caps || [];
       if (kfe.capacities.length && !kfeForm().capacity) kfeForm().capacity = kfe.capacities[0].id;
     }).finally(() => { kfe.loadingCaps = false; }));
@@ -202,7 +211,10 @@ function kfeCreate(el) {
   const wsChoice = h("select", { onchange: async (e) => {
     f.workspace = e.target.value; f.lakehouse = "new"; kfe.plan = null; kfe.lakehouses = null; kfeDraw(el);
     if (f.workspace !== "new") {
-      kfe.lakehouses = await rpc("list_lakehouses", { workspace_id: f.workspace }).catch(() => []);
+      const who = workspacesWho();  // app.js
+      const lakehouses = await rpc("list_lakehouses", { workspace_id: f.workspace }).catch(() => []);
+      if (workspacesWho() !== who || kfe.form !== f) return;
+      kfe.lakehouses = lakehouses;
       if (el.isConnected) kfeDraw(el);
     }
   } }, h("option", { value: "new", selected: f.workspace === "new" ? true : null }, `New: ${f.workspaceName || KFE_DEFAULT_WS}`),
@@ -458,7 +470,7 @@ function kfeAdopt(el) {
         h("dt", {}, "provider"), h("dd", {}, m.provider),
         h("dt", {}, "workspace_id"), h("dd", {}, ids(m.namespace.workspace_id, m.namespace.display_name)),
         h("dt", {}, "lakehouse_id"), h("dd", {}, ids(m.analytical_store.lakehouse_id, m.analytical_store.display_name)),
-        h("dt", {}, "operational_store"), h("dd", {}, m.operational_store ? m.operational_store.display_name || "Linked" : "none"),
+        h("dt", {}, "operational_store"), h("dd", {}, m.operational_store ? `${m.operational_store.display_name || "Linked"}${a.operational_prod ? " (Prod)" : ""}` : "none"),
         m.services?.length ? [h("dt", {}, "services"), h("dd", {}, m.services.join(", "))] : null,
         h("dt", {}, "owner"), h("dd", {}, m.owner ? "your Entra object id" : "none")),
       h("p", { class: "small muted-text" }, "Ids and versions only. No secret, email or name of a person.")] : null,
@@ -484,10 +496,13 @@ async function kfeAdoptRun(el) {
   const a = kfe.adopt;
   const where = a.environment.lakehouse_name || "this lakehouse";
   const typed = a.typed_name;
+  const prodStore = a.operational_prod
+    ? ` Adopting also links your Prod Platform's database as the environment's operational store. Only the database's ids are recorded, and nothing is written to it.`
+    : "";
   const ok = typed
-    ? await confirmDialog(`Adopt ${where}?`, `${typed} is a Prod workspace, so this runs only after you type its name exactly to confirm. This writes Files/_kratosforge/environment.json in ${where} and connects this PC to ${a.environment.name}. No table is created or changed.`,
+    ? await confirmDialog(`Adopt ${where}?`, `${typed} is a Prod workspace, so this runs only after you type its name exactly to confirm. This writes Files/_kratosforge/environment.json in ${where} and connects this PC to ${a.environment.name}. No table is created or changed.${prodStore}`,
       "Adopt", { typeToConfirm: typed })
-    : await confirmDialog(`Adopt ${where}?`, `This writes Files/_kratosforge/environment.json in ${where} and connects this PC to ${a.environment.name}. No table is created or changed.`, "Adopt");
+    : await confirmDialog(`Adopt ${where}?`, `This writes Files/_kratosforge/environment.json in ${where} and connects this PC to ${a.environment.name}. No table is created or changed.${prodStore}`, "Adopt");
   if (!ok) return;
   try {
     const out = await rpc("cp_adopt", { token: a.token, confirmed: true, confirm_name: typed || "" });

@@ -44,7 +44,8 @@ EVENT_DIMENSIONS = {"validate.pass": ("Data Engineering", "Engineering Quality")
                     "lab.pass": ("Learning & Growth",),
                     "module.complete": ("Learning & Growth",),
                     "fix.checked": ("Engineering Quality",),
-                    "academy.exercise": ("Learning & Growth",)}
+                    "academy.exercise": ("Learning & Growth",),
+                    "academy.assessment": ("Learning & Growth",)}
 # A checked fix also counts toward its rule's area (rules v3): a guide's area to a skill.
 FIX_AREA_DIMENSIONS = {"Performance": "Performance & Optimization", "Security": "Security & Governance",
                        "Reliability": "Reliability & Operations"}
@@ -299,6 +300,37 @@ def from_academy(result: dict[str, Any], exercise: dict[str, Any], certification
                        "explanation_seen": bool(explanation_seen), "checks": kinds,
                        **({"answers_changed": True} if answers_changed else {})},
             "measurement": None, "dimensions": list(EVENT_DIMENSIONS["academy.exercise"]),
+            "rules_version": RULES_VERSION, "recorded_at": _now(), "origin": origin, "contribution": None}
+
+
+def from_assessment(session: dict[str, Any], certification: dict[str, Any], title: str = "", origin: str = "live") -> dict[str, Any] | None:
+    """The evidence row for a finished practice exam, diagnostic or drill, which Readiness reads as Knowledge:
+    per objective, the points earned and the questions answered (an unanswered question is left out of both,
+    so Knowledge stays "right of those answered"). None when nothing was answered or the exam isn't finished.
+    The row keeps the question ids and versions and the time taken; never the answers. A session gives one row."""
+    res = session.get("result")
+    if session.get("status") != "finished" or not isinstance(res, dict):
+        return None
+    per: dict[str, dict[str, Any]] = {}
+    for r in res.get("items") or []:
+        if not isinstance(r, dict) or not r.get("answered"):
+            continue
+        o = per.setdefault(str(r["objective"]), {"correct": 0.0, "answered": 0})
+        o["correct"] = round(o["correct"] + float(r.get("points") or 0), 2)
+        o["answered"] += 1
+    if not per:
+        return None
+    pack, sid = certification["id"], str(session["id"])
+    return {"id": evidence_id("academy.assessment", f"{pack}/{sid}", str(session.get("finished_at"))),
+            "type": "academy.assessment", "at": session.get("finished_at") or _now(),
+            "artifact": {"kind": "exam", "name": f"{pack}/{session.get('kind')}", "title": str(title)[:200]},
+            "ref": {"source": "academy", "id": f"{pack}/{sid}", "revision": str(session.get("cert_version"))},
+            "status": "verified", "verdict": "finished",
+            "detail": {"certification": pack, "certification_version": session.get("cert_version") or certification["version"],
+                       "kind": session.get("kind"), "objectives": sorted(per), "per_objective": per,
+                       "items": [{"q": r["q"], "version": r.get("version")} for r in res.get("items") or [] if isinstance(r, dict)],
+                       "timing": {"elapsed": res.get("elapsed"), "minutes": session.get("minutes"), "time_up": bool(res.get("time_up"))}},
+            "measurement": None, "dimensions": list(EVENT_DIMENSIONS["academy.assessment"]),
             "rules_version": RULES_VERSION, "recorded_at": _now(), "origin": origin, "contribution": None}
 
 

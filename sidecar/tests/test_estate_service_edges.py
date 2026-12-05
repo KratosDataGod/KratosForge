@@ -12,6 +12,7 @@ from deltalake.exceptions import TableNotFoundError
 from fabric_desktop import estate_service as es
 from fabric_desktop.fabric_api import FabricClient, FabricError
 from fabric_desktop.meta.store import OneLakeStore
+from tests.module_time import own_time
 
 WS = "11111111-2222-3333-4444-555555555555"
 LH = "aaaaaaaa-2222-3333-4444-555555555555"
@@ -353,7 +354,7 @@ def _graph(monkeypatch, answers):
         asked.append((url, params))
         return answers.pop(0) if len(answers) > 1 else answers[0]
     monkeypatch.setattr(es.http_session, "session", lambda: types.SimpleNamespace(get=get))
-    monkeypatch.setattr(retrying.time, "sleep", lambda s: None)
+    monkeypatch.setattr(own_time(monkeypatch, retrying), "sleep", lambda s: None)
     return asked
 
 

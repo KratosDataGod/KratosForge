@@ -386,19 +386,28 @@ function whCompareView(ref, actions) {
       o.path ? btn("Open file", null, () => actions.open({ path: o.path }, p), "tool small") : null,
       o.state === "changed" || o.state === "only_warehouse" ? btn("Take the warehouse's version", null, () => takeWarehouse(o), "tool small",
         { title: o.state === "changed" ? `Replace ${o.path} with ${ref.name}'s version` : `Write ${whObjLabel(o)} into the project` }) : null,
-      o.state === "only_project" ? h("span", { class: "muted-text" }, `Deploy to ${ref.name} creates it in the warehouse.`) : null);
+      o.state === "only_project" ? h("span", { class: "muted-text" }, `Deploy to ${ref.name} creates it in the warehouse.`) : null, why);
   }
 
+  // A failed write says why beside the button, as New object does: an error toast would sit over the button.
+  const why = h("p", { class: "error-text", role: "alert" });
   async function takeWarehouse(o) {
+    why.textContent = "";
     if (o.state === "changed" && !(await confirmDialog(`Replace ${o.path}?`,
       `It gets ${whObjLabel(o)} as it is in ${ref.name}. Your version stays in Git history only if it was committed.`, "Replace", { danger: true }))) return;
-    const out = await attempt(() => rpc("wh_project_write", { repo: c.project.repo, folder: c.project.folder, replace: o.state === "changed",
-      objects: [{ kind: o.kind, schema: o.schema, name: o.name, text: o.warehouse_text }] }), "Could not write the file");
-    if (!out) return;
+    let out;
+    try {
+      out = await rpc("wh_project_write", { repo: c.project.repo, folder: c.project.folder, replace: o.state === "changed",
+        objects: [{ kind: o.kind, schema: o.schema, name: o.name, text: o.warehouse_text }] });
+    } catch (err) {
+      const f = friendlyError(err);
+      if (!f.cancelled) why.textContent = `Couldn't write the file. ${f.text}`;
+      return;
+    }
     const row = out.added[0] || out.changed[0] || out.same[0];
-    if (!row) { toast(`Could not write ${whObjLabel(o)}: ${out.skipped[0]?.why || "it was skipped"}`, true); return; }
+    if (!row) { why.textContent = `${whObjLabel(o)} wasn't written. ${out.skipped[0]?.why || "It was skipped."}`; return; }
     if (row.replaced === "no") {
-      toast(`${row.path} already holds another script, so ${whObjLabel(o)} wasn't written. Open the file to see what's there.`, true);
+      why.textContent = `${row.path} already holds another script, so ${whObjLabel(o)} wasn't written. Open the file to see what's there.`;
       return;
     }
     r.counts[o.state] -= 1;

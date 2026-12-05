@@ -556,6 +556,17 @@ def test_an_unreachable_talent_names_why_unless_it_is_already_there():
     assert not a["available"] and a["unavailable_reason"] == levels.reach(skill)[1] != ""
 
 
+def test_second_sources_open_these_achievements():
+    # hooks-5: a second published lesson or lab that checks the skill lets these reach Adept.
+    got = {(cid, a["id"]): a["available"] for cid, cls in levels.evaluate(progress.empty(), CAT)["classes"].items()
+           for a in cls["achievements"]}
+    for key in [("lakehouse-warden", "the-tide-holds"), ("lakehouse-warden", "warden-of-the-lake"),
+                ("pipeline-forgemaster", "tide-turned-back"), ("master-data-keeper", "keys-kept"),
+                ("quality-inquisitor", "nothing-hidden"), ("sql-runemaster", "no-surprise-rows"),
+                ("warehouse-architect", "history-kept")]:
+        assert got[key], key
+
+
 def test_every_unavailable_shipped_achievement_says_why():
     view = levels.evaluate(progress.empty(), CAT)["classes"]["lakehouse-warden"]
     assert {a["id"] for a in view["achievements"] if a["available"]} >= {"three-tiers-raised"}

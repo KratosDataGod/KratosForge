@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "updated": "2026-12-03",
+  "updated": "2026-12-04",
   "about": "Ledger of WR story ids: each lane (a lead thread or a long-running member thread) owns blocks of ids, so two lanes never give two stories the same id. A lane takes its next id from its own block; where a lane lists next, that is the next id to use. A smaller block inside a larger one belongs to its own lane. queues.py check fails when a queued story's id is outside its workstream's lanes, or when one id names two stories. Exceptions record past collisions, which keep their ids: never rename a merged story's id.",
   "lanes": [
     {
@@ -83,8 +83,17 @@
       "thread": "Build world-class KratosForge Academy",
       "workstream": "devex",
       "blocks": [{"first": "WR-750", "last": "WR-769"}],
-      "next": "WR-752",
-      "note": "WR-750 is the program docs (docs/academy/program/). WR-751 is registry @2 with the DP-600, PL-300 and DP-900 draft registries."
+      "next": "WR-755",
+      "note": "WR-750 is the program docs (docs/academy/program/). WR-751 is the registry catalog fields with the DP-600, PL-300 and DP-900 planned registries. WR-752 spaced review, WR-753 study planner, WR-754 dataset generator."
+    },
+    {
+      "key": "app-studio",
+      "name": "App Studio program",
+      "thread": "Build App Studio into a full Fabric app IDE",
+      "workstream": "devex",
+      "blocks": [{"first": "WR-770", "last": "WR-789"}],
+      "next": "WR-778",
+      "note": "WR-770 is the program docs (docs/app-studio/program/). WR-771 is the Fabric App project import and manifest. WR-772/773/775 open, check and dry-run a Fabric App; WR-774 is reserved for external access validation. WR-776 is the AI provider tiles; WR-777 is the in-app Fabric App builder with Node.js built in."
     }
   ],
   "exceptions": [

@@ -175,9 +175,18 @@ async function switchOrganizationDialog() {
   async function submit() {
     const t = target();
     if (!t) return;
-    closeDialog();
-    const result = await attempt(() => rpc("organization_switch", { tenant: t.tenant, domain: t.domain || "" }),
-      "Couldn't sign in to that organization");
+    // Sign-in can wait on a window for a while. Until it answers, a dialog that can't be dismissed covers
+    // the page, so nothing is started in the organization being left.
+    const wait = showDialog(`Signing in to ${t.name}`,
+      h("p", { class: "text" }, "Finish signing in using the window that opened. If you can't see it, it may be behind KratosForge. This closes when you're signed in or close that window."),
+      [], null, { dismiss: false });
+    let result;
+    try {
+      result = await attempt(() => rpc("organization_switch", { tenant: t.tenant, domain: t.domain || "" }),
+        "Couldn't sign in to that organization");
+    } finally {
+      if (wait.isConnected) closeDialog();
+    }
     if (!result) return;  // the engine kept the organization it had
     setSignedIn({ user: result.user, tenant: result.tenant, guest: result.guest, organization: result.guest ? orgName(result.current) : "" });
     Object.assign(state, { workspaces: null, openWorkspace: null });

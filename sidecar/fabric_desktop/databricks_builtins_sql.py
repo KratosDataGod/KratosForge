@@ -808,6 +808,8 @@ def _maybe_variant(node: exp.Expression) -> bool:
         if node.name.upper() == "ALL" and not node.this.args.get("quoted"):
             return False  # ORDER BY ALL
         return not _lambda_variable(node)
+    if isinstance(node, exp.Identifier):  # WR-347: a lambda's variable as its body or a side (x -> x, x = x)
+        return not _lambda_variable(node)
     if isinstance(node, (exp.JSONExtract, exp.JSONExtractScalar, exp.Bracket, exp.Dot)):
         root = node.this
         while isinstance(root, (exp.JSONExtract, exp.JSONExtractScalar, exp.Bracket, exp.Dot, exp.Paren)):
@@ -845,9 +847,18 @@ _HELD: dict[type[exp.Expression], tuple[str, ...]] = {
     exp.ArrayAppend: ("this", "expression"), exp.ArrayExcept: ("this",), exp.ArraysZip: ("expressions",),
     exp.ArraySort: ("this",), exp.MapFromEntries: ("this",), exp.PropertyEQ: ("expression",),
     exp.Alias: ("this",),
+    # WR-347: a lambda's result (transform(l, x -> x), aggregate(l, v0, (a, x) -> x)): x -> x::int gives no
+    # VARIANT; an aggregate or window that gives back one of its rows' values
+    exp.Transform: ("expression",), exp.Reduce: ("merge", "finish"), exp.ArrayAgg: ("this",), exp.First: ("this",),
+    exp.Last: ("this",), exp.AnyValue: ("this",), exp.ArgMax: ("this",), exp.ArgMin: ("this",),
+    exp.Window: ("this",), exp.Lag: ("this",), exp.Lead: ("this",), exp.FirstValue: ("this",),
+    exp.LastValue: ("this",), exp.NthValue: ("this",),
 }
 _HELD_CALLS = ("get", "map_values", "array_repeat", "array_prepend", "array_insert", "array_remove", "map_concat",
-               "try_element_at", "element_at", "map_from_arrays", "named_struct", "struct", "array", "map")
+               "try_element_at", "element_at", "map_from_arrays", "named_struct", "struct", "array", "map",
+               "zip_with", "map_filter", "transform_values", "transform_keys", "map_zip_with", "collect_list",
+               "array_agg", "first", "last", "any_value", "first_value", "last_value", "nth_value", "lag", "lead",
+               "max_by", "min_by", "map_entries")
 
 
 def _held(node: exp.Expression) -> list[exp.Expression]:
@@ -858,7 +869,9 @@ def _held(node: exp.Expression) -> list[exp.Expression]:
     for name in _HELD.get(type(node), ()):
         value = node.args.get(name)
         for part in value if isinstance(value, list) else [value] if value is not None else []:
-            held.append(part.args.get("true") if isinstance(part, exp.If) and isinstance(node, exp.Case) else part)
+            if isinstance(part, exp.If) and isinstance(node, exp.Case):
+                part = part.args.get("true")
+            held.append(part.this if isinstance(part, exp.Lambda) else part)
     return [part for part in held if part is not None]
 
 
@@ -1060,6 +1073,18 @@ def _type_only(part: exp.Expression) -> exp.Expression:
     return copy
 
 
+def _refuse_written_lambda_names(statement: exp.Expression) -> None:
+    """WR-351: a lambda variable of the person's own named as this PC's rewrites name theirs (kf_x, fj_j, __sf_e)
+    is refused by name, as it would be taken for one of them and skip the VARIANT stops (transform(l, kf_x ->
+    kf_x) ordered by JSON text). Checked on the statement as written, before any rewrite adds its own."""
+    for lambda_ in statement.find_all(exp.Lambda):
+        for variable in lambda_.expressions:
+            if _WRITTEN_LAMBDA.fullmatch(variable.name):
+                raise ValueError(f"The lambda variable {variable.name} can't be used on this PC. Names that start "
+                                 "with kf_, fj_ or __sf_ are kept for this PC's own rewrites. Rename it, for "
+                                 "example to x, and run it again.")
+
+
 def mark_variant_sets(statement: exp.Expression) -> exp.Expression:
     """Before Spark's own rewrites, which write these functions over again (some through their SQL text, so a
     mark in the tree wouldn't last): each set function, with those nested in it (array_distinct(
@@ -1067,6 +1092,7 @@ def mark_variant_sets(statement: exp.Expression) -> exp.Expression:
     argument there that can hold VARIANTs, and ``_refuse_variant_sets`` turns that into its stops once the
     rewrites are done. The stops sit outside the call, so Spark's rewrites, which write a call's arguments
     several times over (and a nested call's at each level), don't write them over too."""
+    _refuse_written_lambda_names(statement)
     nodes = [n for n in statement.find_all(*_SET_FUNCTIONS, exp.Anonymous) if _set_parts(n) is not None]
     ids = {id(n) for n in nodes}
     owned: dict[int, list[exp.Expression]] = {}  # a set function's, by id: those inside it checked with it

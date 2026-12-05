@@ -3,13 +3,19 @@
 The state of development at the end of the last product management cycle. It's replaced each
 cycle, and the history is in Git. The counts come from `python docs/product/tools/product_data.py summary`.
 
-**Product check of 2026-12-03 11:42 UTC, main be20c203.** Covers the PRs merged from #135 to #3592.
+**Product check of 2026-12-03 23:42 UTC, main aa25ca38.** Covers the PRs merged from #135 to #3613.
 
 ## Summary
 
+- Evening check, 2026-12-03: 19 PRs merged after be20c203. 1 was product data, and the other 18 were linked.
+  Databricks now stops by name on sets, ordering and nested VARIANTs, and a column declared VARIANT counts as one
+  (#3594, #3602, #3607, #3610). Local Spark binds window keys and named windows with ANSI casts on DuckDB 2 (#3593,
+  #3606, #3608) and casts nested types to string as Spark does (#3600). The Academy program plan landed as docs
+  (#3613, PB-128). Six platform and test fixes went under PB-101. No item changed state.
 - Morning check, 2026-12-03: 14 PRs merged after 9ef36fe6. 1 was product data, and the other 13 were linked. Most
   were VARIANT parity: Snowflake sorts and flattens VARIANT values as Snowflake does, and Databricks refuses grouping or
-  comparing a VARIANT by name (#3579 to #3592, WR-334b to WR-341). Local Spark writes decimal text as Spark does in
+  comparing a VARIANT by name (#3579, #3580, #3582, #3585, #3587, #3590, #3592;
+  WR-334b to WR-341). Local Spark writes decimal text as Spark does in
   concat, casts and nested values (#3583, #3584, #3588), and change impact reads each check once (#3591). No item
   changed state.
 - Evening check, 2026-12-02: 9 PRs merged after d5980e9d. 1 was product data, and the other 8 were linked. Local

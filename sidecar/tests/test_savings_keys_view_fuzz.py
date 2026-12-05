@@ -219,12 +219,14 @@ def test_realized_results_and_validations_of_the_wrong_shape_are_refused_by_name
     with pytest.raises(ValueError, match="isn't a realized.realize result"):
         ex.capacity([], realized=[yes | {"realized_savings": {k: v for k, v in yes["realized_savings"].items()
                                                               if k != "value"}}])
-    with pytest.raises(ValueError, match="capacity, period or reason isn't text"):
+    with pytest.raises(ValueError, match="capacity, period, method or reason isn't text"):
         ex.capacity_readiness([], realized=[yes | {"after": "2026-11-09"}])
-    with pytest.raises(ValueError, match="capacity, period or reason isn't text"):
+    with pytest.raises(ValueError, match="capacity, period, method or reason isn't text"):
         ex.capacity_readiness([], realized=[yes | {"billing_capacity_id": {"id": 1}}])
-    with pytest.raises(ValueError, match="Not a valid measurement"):
+    with pytest.raises(ValueError, match="method or reason isn't text"):
         ex.capacity_readiness([], realized=[yes | {"realized_savings": yes["realized_savings"] | {"method": True}}])
+    with pytest.raises(ValueError, match="its figure isn't a number"):
+        ex.capacity([], realized=[yes | {"realized_savings": yes["realized_savings"] | {"value": "12"}}])
     with pytest.raises(ValueError, match="isn't a baselines.validate result"):
         ex.estimated_vs_verified([], validations=["o1"])
     with pytest.raises(ValueError, match="needs an optimization_id"):

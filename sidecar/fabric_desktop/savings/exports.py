@@ -193,15 +193,15 @@ def _realized(results: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
         if not isinstance(r.get("after") or {}, dict) or any(
                 not isinstance(x, (str, type(None))) for x in (r.get("billing_capacity_id"), r.get("capacity_id"),
                                                                  m.get("capacity_id"), m.get("currency"), r.get("reason"),
-                                                                 m.get("reason"))):
-            raise ValueError(f"Realized result {i + 1} can't be read, because its capacity, period or reason isn't "
-                             "text. Work it out again with realized.realize.")
+                                                                 m.get("reason"), m.get("method"))) or (
+                isinstance(m["value"], bool) or not isinstance(m["value"], (int, float, type(None)))):
+            raise ValueError(f"Realized result {i + 1} can't be read, because its capacity, period, method or reason "
+                             "isn't text, or its figure isn't a number. Work it out again with realized.realize.")
         ok = (m.get("classification") == ms.MEASURED and m["value"] is not None) if r["realized"] else (
             m.get("classification") == ms.UNKNOWN and m["value"] is None)
         if not ok:
             raise ValueError(f"Realized result {i + 1} says realized is {r['realized']} with a {m.get('classification')} "
                              "figure; realized savings are Measured, or Unknown with no figure.")
-        ms.validate(m)
         out.append(r)
     return out
 

@@ -1417,11 +1417,14 @@ def _ansi_overflow(value: str, whole_part: str, duck_type: str, spark_type: str)
                 f"be cast to \"{spark_type}\" due to an overflow. Use try_cast to tolerate overflow and return NULL "
                 "instead.')")
     number = f"TRY_CAST({value} AS DOUBLE)"
-    as_double = spark_builtins_sql.java_double_text(number)
-    as_float = spark_builtins_sql.java_double_text(f"TRY_CAST({value} AS FLOAT)")
-    shown = (f"CASE WHEN typeof({value}) = 'FLOAT' THEN 'CAST(''' || {as_float} || ''' AS FLOAT)' "
-             f"WHEN isnan({number}) OR isinf({number}) THEN 'CAST(''' || {as_double} || ''' AS DOUBLE)' "
-             f"ELSE {as_double} || 'D' END")
+    # one Java text for both: a float's shortest digits (DuckDB's text for it), read as a double, write back the same
+    digits = (f"CASE WHEN typeof({value}) = 'FLOAT' THEN TRY_CAST(CAST(TRY_CAST({value} AS FLOAT) AS VARCHAR) AS "
+              f"DOUBLE) ELSE {number} END")
+    as_java = f"(LIST_TRANSFORM([{digits}], lambda kf_j: {spark_builtins_sql.java_double_text('kf_j')}))[1]"
+    # Java's text once (it is long), between Literal.sql's words for a float, NaN or an infinity, or before its D
+    special = f"isnan({number}) OR isinf({number})"
+    shown = (f"CASE WHEN typeof({value}) = 'FLOAT' OR {special} THEN 'CAST(''' ELSE '' END || {as_java} || "
+             f"CASE WHEN typeof({value}) = 'FLOAT' THEN ''' AS FLOAT)' WHEN {special} THEN ''' AS DOUBLE)' ELSE 'D' END")
     whole = (f"CASE WHEN {number} >= {float(high)!r} THEN {high} ELSE TRY_CAST(trunc({number}) AS {duck_type}) END"
              if bits == 64 else f"TRY_CAST(trunc({number}) AS {duck_type})")
     # floor(x) <= max and ceil(x) >= min, without floor and ceil (a rewrite read again takes them as Spark's, which
@@ -1896,7 +1899,9 @@ def spark_integer_casts(statement: exp.Expression) -> exp.Expression:
         elif kind in _FLOAT_CASTS and _may_be_a_timestamp(source):
             _timestamp_seconds(node)
             continue
-        elif kind == exp.DataType.Type.FLOAT and not (isinstance(source, exp.Literal) and source.is_string):
+        elif kind == exp.DataType.Type.FLOAT and not isinstance(source.unnest(), exp.Literal):
+            # a literal (0.1F is CAST(0.1 AS FLOAT)) is never a DOUBLE past the range, and stays a plain cast that
+            # later passes read as a float (a decimal cast through its text, a CASE's type)
             write = functools.partial(spark_float_cast, mode=mode)
         elif kind in _TEXT_CASTS and not (isinstance(source, exp.Literal) and source.is_string) and not node.to.expressions:
             # try_cast writes a decimal plainly (Spark's Cast.ansiEnabled is true for it), as ANSI on does

@@ -1351,6 +1351,7 @@ _TIMESTAMP_CASTS = (exp.DataType.Type.TIMESTAMP, exp.DataType.Type.TIMESTAMPTZ, 
 _TEXT_CASTS = (exp.DataType.Type.TEXT, exp.DataType.Type.VARCHAR)
 _PLAIN_NUMBER = r"^\s*([+-]?[0-9]+)(\.[0-9]*)?\s*$"
 _WHOLE_NUMBER = r"^\s*([+-]?[0-9]+)\s*$"
+_BD = "'BD'"  # Spark's suffix for a decimal literal
 _WHOLE_PART = r"^\s*([+-]?[0-9]+)"  # a decimal's digits before its point, as DuckDB writes it
 
 
@@ -1386,7 +1387,11 @@ def spark_integer_cast(value: str, duck_type: str, spark_type: str, mode: str) -
         whole = f"{cast_}({value} AS {duck_type})"
         stamp = f"{cast_}({seconds} AS {duck_type})"
         double = f"{cast_}(trunc(TRY_CAST({value} AS DOUBLE)) AS {duck_type})"
-        decimal = ""
+        # a decimal is cut toward zero, as Spark's Decimal.toLong does, where DuckDB's cast rounds (WR-193)
+        whole_part = f"TRY_CAST(regexp_extract({text}, '{_WHOLE_PART}', 1) AS HUGEINT)"
+        decimal = f"WHEN typeof({value}) LIKE 'DECIMAL%' THEN TRY_CAST({whole_part} AS {duck_type}) "
+        if mode == "ansi":
+            double, decimal = _ansi_overflow(value, whole_part, duck_type, spark_type)
     return (f"CASE WHEN typeof({value}) IN ({_WHOLE_TYPES}) THEN {whole} "
             f"WHEN typeof({value}) IN ({_TIMESTAMP_TYPES}) THEN {stamp} "
             f"WHEN typeof({value}) IN ('DOUBLE', 'FLOAT') THEN {double} "
@@ -1394,6 +1399,41 @@ def spark_integer_cast(value: str, duck_type: str, spark_type: str, mode: str) -
             f"WHEN typeof({value}) = 'VARCHAR' THEN {string} "
             f"WHEN regexp_matches({text}, '{_PLAIN_NUMBER}') THEN {cast_}(regexp_extract({text}, '{_PLAIN_NUMBER}', 1) "
             f"AS {duck_type}) ELSE {cast_}({value} AS {duck_type}) END")
+
+
+def _ansi_overflow(value: str, whole_part: str, duck_type: str, spark_type: str) -> tuple[str, str]:
+    """DuckDB SQL for Databricks SQL's CAST (ANSI on) of a DOUBLE or FLOAT ``value``, and the WHEN branch for a
+    DECIMAL one (its ``whole_part``, a HUGEINT), to a whole-number type (WR-193). Each is cut toward zero; one past
+    the type's range stops with Spark's CAST_OVERFLOW, naming the value as Spark's Literal.sql does: 1.0E20D,
+    CAST('NaN' AS DOUBLE), CAST('1.0E10' AS FLOAT), 99999.5BD. DuckDB's own error named only the cut (for a decimal,
+    rounded) value, and no class. A double is in range as Spark checks it, floor(x) <= max and ceil(x) >= min in
+    doubles, so a BIGINT takes up to 2^63, which Java's d2l saturates to its largest value. Inside the range each
+    TRY_CAST can't fail; it is TRY_ because DuckDB may work out a constant's branch before its CASE picks one."""
+    bits = _WIDTHS[duck_type]
+    high, low = 2 ** (bits - 1) - 1, -(2 ** (bits - 1))
+
+    def stop(shown: str) -> str:
+        return (f"ERROR('[CAST_OVERFLOW] The value ' || {shown} || ' of the type \"' || typeof({value}) || '\" cannot "
+                f"be cast to \"{spark_type}\" due to an overflow. Use try_cast to tolerate overflow and return NULL "
+                "instead.')")
+    number = f"TRY_CAST({value} AS DOUBLE)"
+    as_double = spark_builtins_sql.java_double_text(number)
+    as_float = spark_builtins_sql.java_double_text(f"TRY_CAST({value} AS FLOAT)")
+    shown = (f"CASE WHEN typeof({value}) = 'FLOAT' THEN 'CAST(''' || {as_float} || ''' AS FLOAT)' "
+             f"WHEN isnan({number}) OR isinf({number}) THEN 'CAST(''' || {as_double} || ''' AS DOUBLE)' "
+             f"ELSE {as_double} || 'D' END")
+    whole = (f"CASE WHEN {number} >= {float(high)!r} THEN {high} ELSE TRY_CAST(trunc({number}) AS {duck_type}) END"
+             if bits == 64 else f"TRY_CAST(trunc({number}) AS {duck_type})")
+    # floor(x) <= max and ceil(x) >= min, without floor and ceil (a rewrite read again takes them as Spark's, which
+    # give a BIGINT), and with bounds written as doubles (2147483648.0 is a DECIMAL, which a double is compared
+    # with as a decimal). NaN is past both, as DuckDB orders it; a double just under 2^63 + 1 is 2^63.
+    below, above = (float(high + 1), float(low - 1)) if bits < 64 else (float(2 ** 63), float(-(2 ** 63)))
+    inside = (f"{number} < {below!r} AND {number} > {above!r}" if bits < 64
+              else f"{number} <= {below!r} AND {number} >= {above!r}")
+    double = f"CASE WHEN {inside} THEN {whole} ELSE {stop(shown)} END"
+    decimal = (f"WHEN typeof({value}) LIKE 'DECIMAL%' THEN CASE WHEN {whole_part} BETWEEN {low} AND {high} "
+               f"THEN TRY_CAST({whole_part} AS {duck_type}) ELSE {stop(f'CAST({value} AS VARCHAR) || {_BD}')} END ")
+    return double, decimal
 
 
 # Text written with an exponent (6E-7, -1.50e3), as Java's BigDecimal reads it: sign, whole digits, fraction
@@ -1810,7 +1850,11 @@ def spark_integer_casts(statement: exp.Expression) -> exp.Expression:
         kind = node.to.this if isinstance(node.to, exp.DataType) else None
         source = node.this
         rewritten_text = isinstance(source.type, exp.DataType) and source.type.this in _TEXT_CASTS
-        if (id(source) in done and (kind not in _BINARY_CASTS + _TEXT_CASTS or (kind in _TEXT_CASTS and rewritten_text))) \
+        # a decimal or double written here is read again by a cast to a whole number, which DuckDB's cast rounds (WR-193)
+        rewritten_number = kind in _INT_CASTS and isinstance(source.type, exp.DataType) and (
+            source.type.this in _FLOAT_CASTS or source.type.this == exp.DataType.Type.DECIMAL)
+        if (id(source) in done and not rewritten_number
+                and (kind not in _BINARY_CASTS + _TEXT_CASTS or (kind in _TEXT_CASTS and rewritten_text))) \
                 or isinstance(source, exp.Null):
             # A cast already written here is a value of its type; only a cast to binary or text reads it again
             # (CAST(CAST(1.5 AS TIMESTAMP) AS STRING) had DuckDB's '+00' after it).

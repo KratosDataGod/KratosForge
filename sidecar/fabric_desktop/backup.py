@@ -52,8 +52,8 @@ SAFETY = "restore-safety"  # where restore keeps the files it replaced
 # databases and settings it replaced, so years of restores can't keep every old copy on the PC.
 KEEP_SAFETY = 5
 _STAMP = re.compile(r"\d{8}-\d{6}")
-# Top level only. fabric-view: the Fabric view's browser profile, whose cookies are its sign-in.
-SKIP_DIRS = {"engine", "onelake-cache", "EBWebView", "fabric-view", "logs", "schedule_locks", "_leases", SAFETY}
+# Top level only. app-tools: App Studio's Node.js and Rayfin CLI, got again from their pins. fabric-view: the Fabric view's browser profile, whose cookies are its sign-in.
+SKIP_DIRS = {"engine", "app-tools", "onelake-cache", "EBWebView", "fabric-view", "logs", "schedule_locks", "_leases", SAFETY}
 # link-port and editor-port: this run's link listener token and VS Code pairing hello.
 SKIP_FILES = {"msal_cache.bin", "fabric-view-signin.bin", "link-port", "editor-port"}
 SKIP_SUFFIXES = {".log", ".tmp", ".lock", ".pyc"}

@@ -2,7 +2,8 @@
   "schema": "kratosforge/academy-exercise@1",
   "id": "E96",
   "version": 1,
-  "status": "draft",
+  "status": "live",
+  "reviewed": "2026-12-04",
   "title": "KQL in SQL: where, extend, summarize by bin, countif and sort",
   "objectives": [
     "2.3.4"

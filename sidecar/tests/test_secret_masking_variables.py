@@ -57,8 +57,13 @@ def test_variables_pane_rows_show_every_secret_masked(kernel):
         assert isinstance(row["value"], str) and row["value"], (name, row)
     for i in range(len(secrets)):
         assert rows[f"s{i}"]["value"] == "hidden"
-    hidden = sum(rows[f"v{i:03d}"]["value"] == "hidden" for i in range(len(generated)))
-    assert hidden >= len(generated) * 0.6, hidden  # most hold it within what a preview reads
+    # A listing gives all its rows one wall-clock budget (notebook.DESCRIBE_TOTAL_SECONDS), and rows past it
+    # show "?", unread. A slow runner reaches it before the last rows, so the share is of the rows read.
+    values = [rows[f"v{i:03d}"]["value"] for i in range(len(generated))]
+    read = [v for v in values if v != "?"]
+    hidden = read.count("hidden")
+    assert len(read) >= 40, f"only {len(read)} of {len(values)} rows were read in the listing's budget"
+    assert hidden >= len(read) * 0.6, f"{hidden} of {len(read)} rows read are hidden"  # most hold it within what a preview reads
 
 
 def test_an_opened_variable_shows_every_secret_masked(kernel):

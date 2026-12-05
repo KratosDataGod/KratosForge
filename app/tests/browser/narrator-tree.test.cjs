@@ -213,13 +213,13 @@ async function onTab(rail, list, name) {
 test("2.3.4 Databricks views: a tab list of its own, read with places", { skip }, async () => {
   await onTab("Workspaces", "Workspaces views", "Databricks Preview");
   assert.ok(await tabToList("Databricks views"), "Tab reaches the Databricks views");
-  const tabs = ["Catalog Preview", "Synced folders", "Volumes on this PC Preview"];
+  const tabs = ["Catalog Preview", "Compute Preview", "Synced folders", "Volumes on this PC Preview"];
   await page().keyboard.press("Home");
   await settle();
   for (let i = 0; i < tabs.length; i++) {
     if (i) { await page().keyboard.press("ArrowRight"); await settle(); }
     assert.deepStrictEqual(await focused(), { role: "tab", name: tabs[i], selected: true });
-    assert.deepStrictEqual(await tabPlace(), { list: "Databricks views", at: i + 1, of: 3, set: false });
+    assert.deepStrictEqual(await tabPlace(), { list: "Databricks views", at: i + 1, of: 4, set: false });
   }
 });
 

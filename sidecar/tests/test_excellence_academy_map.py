@@ -123,6 +123,18 @@ def test_a_passed_exercise_earns_credit():
     assert am.credit_for({"kind": "exercise_passed", "pack": "dp-700"})["credit"] == 0
 
 
+@pytest.mark.parametrize("eid", ["E10", "E100", "C1"])
+def test_every_exercise_id_shape_the_academy_allows_earns_credit(eid):
+    assert am.credit_for({"kind": "exercise_passed", "pack": "dp-700", "exercise_id": eid})["credit"] == 1
+
+
+def test_exercise_id_shapes_match_the_academy_registry():
+    from fabric_desktop.academy import registry
+    for eid in ["E1", "E10", "E100", "E1000", "C1", "C10", "X10", "e10"]:
+        allowed = bool(registry._EXERCISE.match(eid) or registry._CAPSTONE.match(eid))
+        assert bool(am._EXERCISE_ID.fullmatch(eid)) is allowed, eid
+
+
 @pytest.mark.parametrize("kind", ["dismissed", "accepted_risk", "not_evaluated", "exercise_started", "", None])
 def test_dismissals_accepted_risks_and_anything_else_earn_nothing(kind):
     # even with every field a validated fix would have

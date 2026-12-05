@@ -122,7 +122,7 @@ _VALID_BASIS = ("measured", "verified_configuration")
 # The Academy's own id shapes (academy/registry.py): a pack id and an exercise or capstone id. Anything
 # else can't name an exercise, and a "/" in either could mint another exercise's key.
 _PACK_ID = re.compile(r"[a-z0-9][a-z0-9-]{1,40}")
-_EXERCISE_ID = re.compile(r"E\d{2}|C\d")
+_EXERCISE_ID = re.compile(r"E\d{2,3}|C\d")  # registry._EXERCISE and _CAPSTONE; a test keeps them in step
 
 
 def _none(reason: str) -> dict[str, Any]:

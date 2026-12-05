@@ -158,7 +158,7 @@ rather than the environment.
 
 `excellence.changes.changes(previous, current)` compares a stored assessment with a later one, or with
 the evidence of a later read of the same scope, and lists what changed, per resource, with the controls
-to assess again. It is polling: two reads compared after the fact, not event-driven monitoring. A change
+to assess again. It's polling, which compares two reads after the fact, not event-driven monitoring. A change
 made and undone between the two reads is never seen. Nothing schedules it, stores it or shows it yet.
 
 | Change | Seen when |
@@ -170,13 +170,12 @@ made and undone between the two reads is never seen. Nothing schedules it, store
 | `git_state_changed` | Git evidence (the workspace's Git connection and status) differs. When neither read has the Git connection, this is listed as not tracked |
 | `evidence_changed` | Anything else a control reads differs, such as a description or a display name |
 
-- No definition hash is kept and no definition text enters evidence, so `definition_changed` compares
-  the evidence payload's hash as a proxy: rule ids, names and counts derived from the definition. An
+- No definition hash is kept and no definition text enters evidence, so `definition_changed` compares the evidence payload's hash as a proxy, made of the rule ids, names and counts derived from the definition. An
   edit that changes none of these, such as a comment, isn't detected. The optimization evidence also
   carries which peer items weren't read, so a peer's failed read can show here.
 - When one read has the evidence and the other doesn't (the read failed or wasn't allowed, or the
   evidence was only insufficient or was tampered with), the change is `unknown`, never unchanged.
-- Order doesn't count: lists are compared sorted. The same inputs always give the same result.
+- Order doesn't count, because lists are compared sorted. The same inputs always give the same result.
 - The controls to assess again come from each control's declared evidence kinds, and for item controls
   the item's type, not from a hand-kept list.
 - At most 50 changes are listed, in a fixed order, with the full `count`. Names are cut to 256

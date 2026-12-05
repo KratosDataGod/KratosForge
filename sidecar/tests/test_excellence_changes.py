@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 from fabric_desktop.excellence import adapters, assess, catalog, changes as cx, evidence as ev
 from fabric_desktop.excellence import catalog_architecture as arch
 
@@ -204,6 +206,22 @@ def test_failed_inventory_read_is_unknown_for_items():
     res = run(reads(), new)
     assert kinds(res, "unknown") == [("item_added", WSID), ("item_removed", WSID)]
     assert {c.id for c in REG.controls() if c.scope == "item"} <= set(res["changes"][0]["controls_to_reassess"])
+
+
+@pytest.mark.parametrize("kind,key", [("workspace.inventory", "items"), ("workspace.roles", "assignments")])
+def test_a_list_of_non_objects_is_unknown_not_an_empty_read(kind, key):
+    new = reads(at=AT2)
+    for r in new:
+        if r["kind"] == kind:
+            r["payload"] = {**r["payload"], key: [1, "x"]}
+    res = cx.changes(reads(), new, REG)
+    assert res["changed"] == 0 and res["unknown"] >= 1
+
+
+def test_a_scope_whose_lists_are_not_lists_is_tolerated():
+    bad = {"scope": {"workspaces": 5, "capacities": "x"}}
+    res = cx.changes(bad, bad, REG)
+    assert res["changes"] == [] and res["not_compared_count"] == 0 and res["not_compared_truncated"] is False
 
 
 def test_definition_not_read_is_unknown():

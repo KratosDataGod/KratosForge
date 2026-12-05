@@ -45,7 +45,7 @@ from .evidence import Bundle, canonical, content_hash, problems
 
 SCHEMA = "kratosforge/excellence-changes@1"
 METHOD = "polling"
-NOTE = ("Found by comparing two reads (polling), not by event-driven monitoring: a change made and undone "
+NOTE = ("Found by comparing two reads (polling), not by event-driven monitoring. A change made and undone "
         "between the two reads isn't seen. Unknown means one of the reads didn't have the evidence.")
 KINDS = ("item_added", "item_removed", "definition_changed", "role_assignment_changed", "capacity_changed",
          "git_state_changed", "evidence_changed")
@@ -105,10 +105,10 @@ def _sound(r: Any) -> bool:
 def _shaped(kind: str, payload: Any) -> bool:
     """A payload this module can compare for ``kind``; a malformed one is missing, so it is unknown and
     never reads as an empty inventory or role list."""
-    if kind == INVENTORY:
-        return isinstance(payload, dict) and isinstance(payload.get("items"), list)
-    if kind == ROLES:
-        return isinstance(payload, dict) and isinstance(payload.get("assignments"), list)
+    if kind in (INVENTORY, ROLES):
+        rows = payload.get("items" if kind == INVENTORY else "assignments") if isinstance(payload, dict) else None
+        # a list whose entries aren't objects can't be read, so it isn't taken for an empty one
+        return isinstance(rows, list) and all(isinstance(r, dict) for r in rows)
     if kind == INFO:
         return isinstance(payload, dict)
     return True
@@ -140,8 +140,10 @@ def _records(x: Any) -> list[dict[str, Any]]:
 def _scope(x: Any, side: _Side) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
     if isinstance(x, dict) and isinstance(x.get("scope"), dict):
         sc = x["scope"]
-        return ({str(s["id"]): s for s in sc.get("workspaces") or [] if isinstance(s, dict) and s.get("id")},
-                {str(s["id"]): s for s in sc.get("capacities") or [] if isinstance(s, dict) and s.get("id")})
+        def listed(key: str) -> dict[str, dict[str, Any]]:
+            v = sc.get(key)
+            return {str(s["id"]): s for s in (v if isinstance(v, list) else []) if isinstance(s, dict) and s.get("id")}
+        return listed("workspaces"), listed("capacities")
     ws, caps = {}, {}
     for sid, s in side.subjects.items():
         if s["type"] == "workspace":
@@ -350,4 +352,5 @@ def changes(previous: dict[str, Any] | list[dict[str, Any]], current: dict[str, 
             "unknown": sum(1 for e in found if e["status"] == "unknown"),
             "controls_to_reassess": sorted({c for e in found for c in e["controls_to_reassess"]}),
             "not_compared": [{"type": s["type"], "id": _cut(s["id"])} for s in not_compared[:MAX_CHANGES]],
+            "not_compared_count": len(not_compared), "not_compared_truncated": len(not_compared) > MAX_CHANGES,
             "not_tracked": not_tracked}

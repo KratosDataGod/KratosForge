@@ -114,3 +114,12 @@ def test_a_reader_choice_is_written_as_a_list():
     text = 'name = "t"\n[a]\nb = 1\n'
     assert P.with_delta_choice(text, "v2", ["fabric_spark"], []) == (
         'name = "t"\ndelta_features = "v2"\ndelta_readers = ["fabric_spark"]\n[a]\nb = 1\n')
+
+
+def test_a_rename_from_a_source_the_project_doesnt_have_has_no_rename_problems(sample):
+    # The unknown source and the list are refused on their own; the rename check gives an empty list.
+    e = sample.entities["gold.fact_sales"]
+    for entity in ("silver.nope", ["silver.orders"]):
+        e.spec["source"] = {"entity": entity, "rename": {"a": "b"}}
+        got = P.rename_problems(sample, e)
+        assert got == [] and isinstance(got, list)

@@ -14,6 +14,7 @@ import base64
 import calendar
 import json
 import math
+import reprlib
 import urllib.parse
 import uuid
 from collections import ChainMap
@@ -164,7 +165,11 @@ class _Parser:
             out: Any = self.take("string")
         elif kind == "number":
             raw = self.take("number")
-            out = float(raw) if "." in raw else int(raw)
+            try:
+                out = float(raw) if "." in raw else int(raw)
+            except ValueError:  # more digits than Python reads as one whole number
+                raise ExpressionError(f"the number {raw[:20]}... can't be read because it has thousands of digits. "
+                                      "Use a shorter number") from None
         elif kind == "ident":
             name = self.take("ident")
             if self.peek() != "(":
@@ -340,6 +345,12 @@ def _array(v: Any, fn: str) -> list:
     return v
 
 
+def _sequence(v: Any, fn: str) -> str | list:
+    if isinstance(v, (str, list)):
+        return v
+    raise ExpressionError(f"{fn}() needs a string or an array, not {reprlib.repr(v)}. Check the value given to {fn}().")
+
+
 def _first(v: Any) -> Any:
     if isinstance(v, (str, list)):
         return v[0] if v else None
@@ -382,6 +393,9 @@ def _json(v: Any) -> Any:
         return json.loads(v)
     except ValueError:
         raise ExpressionError("json() was given text that isn't JSON") from None
+    except RecursionError:
+        raise ExpressionError("json() couldn't read the text because it's nested too deeply. Use JSON with fewer "
+                              "levels") from None
 
 
 # .NET date format tokens, longest first, mapped to strftime (the common ones only).
@@ -669,7 +683,7 @@ _PURE: dict[str, Callable[..., Any]] = {
     "guid": lambda *a: str(uuid.uuid4()),
     # collections
     "length": _length, "empty": _empty, "contains": _contains, "first": _first, "last": _last,
-    "take": lambda c, n: c[:_int(n)], "skip": lambda c, n: c[_int(n):],
+    "take": lambda c, n: _sequence(c, "take")[:_int(n)], "skip": lambda c, n: _sequence(c, "skip")[_int(n):],
     "union": _union, "intersection": _intersection, "createarray": lambda *a: list(a),
     "join": lambda c, d: _text(d).join(_text(x) for x in _array(c, "join")),
     "coalesce": lambda *a: next((x for x in a if x is not None), None),
@@ -771,5 +785,11 @@ def call(name: str, args: list[Any], scope: Scope) -> Any:
             return _bounded(name, _PURE[fn](*args))
     except TypeError:
         raise ExpressionError(f"{name}() was given {len(args)} argument(s), which it doesn't take") from None
+    except OverflowError:  # a date past year 9999 or before year 1, or a number too large for a float
+        raise ExpressionError(f"{name}() couldn't make a value because a number or date in it is out of range. "
+                              f"Check the values given to {name}()") from None
+    except (ValueError, IndexError):  # NaN where a whole number is needed, an empty list, text that isn't UTF-8
+        raise ExpressionError(f"{name}() couldn't use the values it was given because one is empty, NaN or "
+                              f"not valid text. Check the values given to {name}()") from None
     raise ExpressionError(f"{name}() isn't supported in local runs yet")
 

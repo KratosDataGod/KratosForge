@@ -35,6 +35,11 @@ _FABRIC_GIT = "Fabric workspace Git (Git-native Phase 2): engine first, the item
 # Dropping a name from METHODS? Also drop it from the timeout list in app/src-tauri/src/watchdog.rs.
 
 NO_UI_CALLER: dict[str, str] = {
+    # WR-779: Ask for a change in a Fabric App. Its panel waits on Chris's tap on the mockup (Ask board).
+    "fabricapps_change_files": "WR-779 engine call; the Ask for a change panel waits on its mockup",
+    "fabricapps_change_plan": "WR-779 engine call; the Ask for a change panel waits on its mockup",
+    "fabricapps_apply_change": "WR-779 engine call; the Ask for a change panel waits on its mockup",
+    "fabricapps_undo_change": "WR-779 engine call; the Ask for a change panel waits on its mockup",
     # CP-011: the environment's cost, apart from savings. The approved Settings > Environment mockup has no cost panel.
     "cp_cost": "CP-011 engine call; its panel waits on a mockup (the CP-010 screen shows no cost)",
     # CP-015: the service registry and inventory. Its panel isn't in an approved mockup yet.
@@ -152,6 +157,9 @@ NO_SCREEN_GATE: dict[str, str] = {
     "optimize_share_local_runs": "confirm",
 }
 NOT_DESTRUCTIVE: dict[str, str] = {
+    "fabricapps_change_plan": "proposes a change and saves nothing; sends only after the shown file list is agreed",
+    "fabricapps_apply_change": "saves only edits already shown, to the app's src/ and rayfin/data/, keeping Undo; nothing in Fabric changes",
+    "fabricapps_undo_change": "puts back what an applied change replaced, only if those files are as it left them",
     "cp_connect_file": "connects this PC like cp_connect after checking the manifest names the file's environment; nothing in Fabric changes",
     "local_add_source": "adds views over a folder; the files are only read",
     "local_close_project": "closes the database file; nothing is deleted",

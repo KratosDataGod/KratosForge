@@ -1,0 +1,440 @@
+"""Ask for a change (WR-779): a model proposes edits to a Fabric App's own source, the person sees every line,
+and only then are they saved.
+
+Security QC's conditions (2026-12-05), each enforced here and not in the UI:
+
+- **Only the app's pages and data model.** A path must be relative, under ``src/`` (page code and styles) or
+  ``rayfin/data/`` (``.ts`` only), and pass ``check_path``. That check is case-insensitive and reads each
+  path segment the way Windows does: a trailing dot or space (``package.json.`` is package.json on NTFS),
+  an 8.3 short name (``~`` and a digit), a stream (``:``), a device name, ``..``, a dot name or a link
+  anywhere on the way is refused. ``package.json``, ``rayfin.yml``, every lockfile, ``.npmrc``,
+  ``vite.config.*``, ``index.html``, ``.env*``, ``node_modules`` and ``rayfin/functions`` are refused in
+  any folder. So a change can't touch the build command, scripts or packages, and ``rayfin up`` still runs
+  only the reviewed ``npm run build:fabric``.
+- **``rayfin/data`` runs on this PC.** The pinned Rayfin CLI compiles ``rayfin/data/*.ts`` and imports it in
+  Node at the dry run and at deploy, and its schema sets the app's Fabric tables. Those edits are marked
+  ``runs_here``, listed first and counted on Apply.
+- **Model output is data.** Nothing in it runs: the schema has no command field, and every edit is checked
+  (size, text only, secret scan). An edit that fails is left out and listed, never half applied.
+- **What's shown is what's applied.** Each file's diff is capped (MAX_DIFF_LINES); an edit whose diff
+  doesn't fit is left out, so nothing is hidden past the fold.
+- **Undo can't overwrite a later edit.** Apply keeps each file's old bytes and the digest of what it wrote
+  under ``.kratosforge/undo`` (outside the editable set and the build). Undo restores them only when every
+  file still has the digest Apply wrote.
+"""
+
+from __future__ import annotations
+
+import base64
+import difflib
+import hashlib
+import math
+import os
+import re
+import secrets as _secrets
+from pathlib import Path
+from typing import Any
+
+from .. import b64, redact, trees
+from ..jsonfile import read_json, unlink, write_bytes, write_json
+
+MAX_REQUEST = 2000
+MAX_EDITS = 20
+MAX_FILE_BYTES = 256 * 1024  # one file the model writes
+MAX_CHANGE_BYTES = 1024 * 1024  # all of one change
+MAX_DIFF_LINES = 400  # one file's diff as shown; a longer one is left out
+MAX_SHOWN_LINES = 1500  # every diff in one change
+CONTEXT_FILES = 12
+CONTEXT_FILE_BYTES = 64 * 1024
+CONTEXT_BYTES = 200 * 1024
+MAX_LISTED = 2000
+UNDO_KEPT = 20
+UNDO_DIR = (".kratosforge", "undo")
+
+AREAS: dict[tuple[str, ...], frozenset[str]] = {
+    ("src",): frozenset({".ts", ".tsx", ".js", ".jsx", ".css", ".json", ".svg", ".md"}),
+    ("rayfin", "data"): frozenset({".ts"}),
+}
+REFUSED = frozenset({"package.json", "rayfin.yml", "rayfin.yaml", "package-lock.json", "npm-shrinkwrap.json",
+                     "yarn.lock", "pnpm-lock.yaml", "bun.lockb", ".npmrc", ".yarnrc", ".yarnrc.yml", "index.html",
+                     "node_modules", "functions", "tsconfig.json", "rayfin.config.json", "manifest.json"})
+_REFUSED_PREFIXES = ("vite.config.", "vitest.config.", ".env")
+_DEVICES = frozenset({"con", "prn", "aux", "nul", "conin$", "conout$", *(f"com{i}" for i in range(10)),
+                      *(f"lpt{i}" for i in range(10))})
+_BAD_CHARS = re.compile(r'[<>:"|?*\\\x00-\x1f]')
+_SHORT_NAME = re.compile(r"~\d")
+_TOKEN = re.compile(r"[A-Za-z0-9+/_\-]{32,}")
+
+SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["summary", "edits"],
+    "properties": {
+        "summary": {"type": "string", "maxLength": 300},
+        "edits": {"type": "array", "maxItems": MAX_EDITS, "items": {
+            "type": "object", "additionalProperties": False, "required": ["path", "action"],
+            "properties": {
+                "path": {"type": "string", "maxLength": 200, "description": "A path from EDITABLE, or a new one under src/ or rayfin/data/"},
+                "action": {"type": "string", "enum": ["write", "delete"]},
+                "content": {"type": "string", "description": "write: the whole new file"},
+            }}},
+        "questions": {"type": "array", "items": {"type": "string", "maxLength": 300}, "maxItems": 3},
+    },
+}
+
+INSTRUCTION = (
+    "Change the Microsoft Fabric App (a Rayfin project: React pages under src/, data model classes under "
+    "rayfin/data/) as the person asks, and nothing else. Answer with a short summary and a list of edits. Each "
+    "edit writes a whole file (path and its complete new content) or deletes one. Only paths under src/ or "
+    "rayfin/data/ can change; package.json, rayfin.yml, lockfiles and configuration can't, so don't add packages "
+    "or scripts. Keep every text field in rayfin/data/ to a max length. Never put keys, passwords or tokens in "
+    "code. FILES holds the current text of some files, EDITABLE lists every file that may change. If the request "
+    "can't be done within these rules, make no edits and ask up to three short questions.")
+
+
+class EditError(ValueError):
+    pass
+
+
+# ---------------------------------------------------------------- paths
+
+
+def _area(parts: list[str]) -> tuple[str, ...] | None:
+    low = [p.lower() for p in parts]
+    for area in AREAS:
+        if tuple(low[:len(area)]) == area and len(low) > len(area):
+            return area
+    return None
+
+
+def _segment_problem(seg: str) -> str | None:
+    low = seg.lower()
+    if not seg or seg in (".", ".."):
+        return "isn't a plain path"
+    if seg != seg.rstrip(". "):
+        return "ends in a dot or space"
+    if _BAD_CHARS.search(seg):
+        return "has a character Windows doesn't allow in a name"
+    if _SHORT_NAME.search(seg):
+        return "looks like a Windows short name"
+    if seg.startswith("."):
+        return "is a hidden or settings file"
+    if low in REFUSED or low.startswith(_REFUSED_PREFIXES):
+        return "sets how the app builds or what it installs"
+    if low.split(".")[0] in _DEVICES:
+        return "is a Windows device name"
+    return None
+
+
+def _is_link(path: Path) -> bool:
+    try:
+        return path.is_symlink() or bool(getattr(path, "is_junction", lambda: False)())
+    except OSError:
+        return True
+
+
+def check_path(root: Path, rel: Any) -> tuple[Path, str]:
+    """(the file, its path as the app names it) for a path an edit may touch, else EditError saying why."""
+    if not isinstance(rel, str) or not rel or len(rel) > 200:
+        raise EditError("isn't a path")
+    if rel.startswith(("/", "\\")) or re.match(r"^[A-Za-z]:", rel):
+        raise EditError("isn't inside the app")
+    parts = rel.split("/")
+    for seg in parts:
+        why = _segment_problem(seg)
+        if why:
+            raise EditError(why)
+    area = _area(parts)
+    if area is None:
+        raise EditError("isn't under src/ or rayfin/data/")
+    if Path(parts[-1]).suffix.lower() not in AREAS[area]:
+        raise EditError("isn't a kind of file the AI can change here")
+    here = root
+    for seg in parts:
+        here = here / seg
+        if os.path.lexists(here) and _is_link(here):
+            raise EditError("goes through a link")
+    if here.exists() and not here.is_file():
+        raise EditError("is a folder")
+    try:
+        here.resolve().relative_to(root.resolve())
+    except (OSError, ValueError):
+        raise EditError("isn't inside the app") from None
+    return here, "/".join(parts)
+
+
+def runs_here(rel: str) -> bool:
+    """A file the Rayfin CLI runs in Node at the dry run and deploy (and that sets the app's Fabric tables)."""
+    return _area(rel.split("/")) == ("rayfin", "data")
+
+
+def editable(root: Path) -> list[str]:
+    """Every file an edit may change now, as the app names them. Links and refused names are skipped."""
+    out: list[str] = []
+    for area in AREAS:
+        base = root.joinpath(*area)
+        if not base.is_dir() or _is_link(base) or any(_is_link(root.joinpath(*area[:i + 1])) for i in range(len(area))):
+            continue
+        for here, dirs, files in os.walk(base, followlinks=False):
+            dirs[:] = sorted(d for d in dirs if not _segment_problem(d) and not _is_link(Path(here) / d))
+            for name in sorted(files):
+                rel = Path(here, name).relative_to(root).as_posix()
+                try:
+                    check_path(root, rel)
+                except EditError:
+                    continue
+                out.append(rel)
+                if len(out) >= MAX_LISTED:
+                    return out
+    return out
+
+
+# ---------------------------------------------------------------- what's sent
+
+
+def _read_text(path: Path, limit: int) -> str | None:
+    try:
+        with open(path, "rb") as f:
+            data = f.read(limit + 1)
+    except OSError:
+        return None
+    if len(data) > limit or b"\x00" in data:
+        return None
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+
+
+def context_files(root: Path, request: str) -> list[str]:
+    """The files sent with a request (shown to the person before anything is sent): the data model, the app's
+    entry files, then the files whose names the request mentions, within CONTEXT_FILES and CONTEXT_BYTES."""
+    words = {w for w in re.findall(r"[a-z0-9]{3,}", request.lower())}
+    def score(rel: str) -> tuple[int, str]:
+        low = rel.lower()
+        name = Path(low).stem
+        s = 0
+        if runs_here(rel):
+            s += 100
+        if name in ("app", "main"):
+            s += 50
+        s += sum(10 for w in words if w in low)
+        return (-s, rel)
+    chosen: list[str] = []
+    total = 0
+    for rel in sorted(editable(root), key=score):
+        if len(chosen) >= CONTEXT_FILES:
+            break
+        try:
+            size = (root / rel).stat().st_size
+        except OSError:
+            continue
+        if size > CONTEXT_FILE_BYTES or total + size > CONTEXT_BYTES:
+            continue
+        chosen.append(rel)
+        total += size
+    return chosen
+
+
+def context(root: Path, files: list[str]) -> dict[str, Any]:
+    """The DATA block: every editable path, and the text of ``files``. Secrets are redacted again on the way out
+    (providers.build_messages)."""
+    texts = []
+    for rel in files:
+        path, rel = check_path(root, rel)
+        text = _read_text(path, CONTEXT_FILE_BYTES)
+        if text is not None:
+            texts.append({"path": rel, "text": redact.secrets(text)})
+    return {"kind": "metadata", "data": {"EDITABLE": editable(root), "FILES": texts}}
+
+
+# ---------------------------------------------------------------- the model's answer
+
+
+def _entropy(s: str) -> float:
+    counts = {c: s.count(c) for c in set(s)}
+    return -sum(n / len(s) * math.log2(n / len(s)) for n in counts.values())
+
+
+def secret_found(text: str) -> bool:
+    """Credential-shaped text: redact's patterns, or a long random-looking token with letters and digits."""
+    if redact.secrets(text) != text:
+        return True
+    for m in _TOKEN.finditer(text):
+        tok = m.group(0)
+        if (any(c.isdigit() for c in tok) and any(c.isupper() for c in tok) and any(c.islower() for c in tok)
+                and _entropy(tok) > 4.3):
+            return True
+    return False
+
+
+def digest(data: bytes | None) -> str | None:
+    return None if data is None else hashlib.sha256(data).hexdigest()
+
+
+def _current(path: Path) -> bytes | None:
+    try:
+        with open(path, "rb") as f:
+            return f.read(MAX_FILE_BYTES * 4 + 1)
+    except FileNotFoundError:
+        return None
+
+
+def _diff(rel: str, old: str, new: str) -> list[str]:
+    return list(difflib.unified_diff(old.splitlines(), new.splitlines(), f"a/{rel}", f"b/{rel}", lineterm=""))
+
+
+def check_edits(root: Path, result: dict[str, Any]) -> dict[str, Any]:
+    """The edits that pass every rule, each with its diff, the data model's first; and the ones left out, with
+    why. Writes nothing."""
+    kept: list[dict[str, Any]] = []
+    left_out: list[dict[str, str]] = []
+    seen: set[str] = set()
+    total = shown = 0
+    raw = result.get("edits") if isinstance(result, dict) else None
+    for item in (raw if isinstance(raw, list) else [])[:MAX_EDITS]:
+        rel = str(item.get("path", ""))[:200] if isinstance(item, dict) else ""
+        try:
+            path, rel = check_path(root, rel)
+            if rel.lower() in seen:
+                raise EditError("is changed twice")
+            action = item.get("action")
+            before = _current(path)
+            if before is not None and (len(before) > MAX_FILE_BYTES * 4 or b"\x00" in before):
+                raise EditError("isn't a text file the AI can change")
+            old = before.decode("utf-8") if before is not None else ""
+            if action == "delete":
+                if before is None:
+                    raise EditError("isn't there to delete")
+                new_bytes = None
+                new = ""
+            elif action == "write":
+                new = item.get("content")
+                if not isinstance(new, str) or "\x00" in new:
+                    raise EditError("has no text")
+                new_bytes = new.encode("utf-8")
+                if len(new_bytes) > MAX_FILE_BYTES:
+                    raise EditError(f"is over {MAX_FILE_BYTES // 1024} KB")
+                if new_bytes == before:
+                    raise EditError("doesn't change")
+                if secret_found(new):
+                    raise EditError("looks like it holds a key or password")
+            else:
+                raise EditError("isn't a write or a delete")
+            if total + len(new_bytes or b"") > MAX_CHANGE_BYTES:
+                raise EditError("makes the change too large")
+            lines = _diff(rel, old, new)
+            if len(lines) > MAX_DIFF_LINES or shown + len(lines) > MAX_SHOWN_LINES:
+                raise EditError("is too large to show; ask for a smaller change")
+        except (EditError, UnicodeDecodeError) as exc:
+            why = str(exc) if isinstance(exc, EditError) else "isn't a text file the AI can change"
+            left_out.append({"path": redact.secrets(rel) or "(no path)", "why": why})
+            continue
+        seen.add(rel.lower())
+        total += len(new_bytes or b"")
+        shown += len(lines)
+        kept.append({"path": rel, "action": action, "new": None if new_bytes is None else new,
+                     "base": digest(before), "created": before is None, "runs_here": runs_here(rel), "diff": lines})
+    kept.sort(key=lambda e: (not e["runs_here"], e["path"]))
+    return {"edits": kept, "left_out": left_out}
+
+
+def shown(edits: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The edits as the UI gets them (the new text stays in the engine)."""
+    return [{k: e[k] for k in ("path", "action", "created", "runs_here", "diff")} for e in edits]
+
+
+# ---------------------------------------------------------------- apply and undo
+
+
+def _undo_root(root: Path) -> Path:
+    return root.joinpath(*UNDO_DIR)
+
+
+def apply(root: Path, edits: list[dict[str, Any]], note: str) -> dict[str, Any]:
+    """Save the edits, each checked again (path rules, and the file is still what the plan saw), keeping what
+    Undo needs first. Refuses everything when any file changed. Caller holds the write lock."""
+    planned = []
+    for e in edits:
+        path, rel = check_path(root, e["path"])
+        if digest(_current(path)) != e["base"]:
+            raise EditError(f"{rel} changed since this was proposed. Ask again so the change fits what's there now.")
+        planned.append((path, rel, e))
+    if any(_is_link(root.joinpath(*UNDO_DIR[:i + 1])) for i in range(len(UNDO_DIR))):
+        raise EditError("The app's undo folder is a link, so nothing was changed.")
+    step = _secrets.token_hex(16)
+    folder = _undo_root(root) / step
+    entries = []
+    for path, rel, e in planned:
+        before = _current(path)
+        after = None if e["new"] is None else e["new"].encode("utf-8")
+        entries.append({"path": rel, "before": None if before is None else base64.b64encode(before).decode("ascii"), "after": digest(after)})
+    write_json(folder / "undo.json", {"note": str(note)[:300], "files": entries})
+    for path, _rel, e in planned:
+        if e["new"] is None:
+            unlink(path)
+        else:
+            write_bytes(path, e["new"].encode("utf-8"))
+    _prune(root)
+    return {"changed": [rel for _p, rel, _e in planned], "undo": step}
+
+
+def _steps(root: Path) -> list[Path]:
+    base = _undo_root(root)
+    if not base.is_dir() or _is_link(base):
+        return []
+    return sorted((p for p in base.iterdir() if p.is_dir() and not _is_link(p) and (p / "undo.json").is_file()),
+                  key=lambda p: p.stat().st_mtime)
+
+
+def _prune(root: Path) -> None:
+    for old in _steps(root)[:-UNDO_KEPT]:
+        trees.remove(old)
+
+
+def can_undo(root: Path) -> str | None:
+    """The note of the change Undo would take back, or None."""
+    steps = _steps(root)
+    if not steps:
+        return None
+    data = read_json(steps[-1] / "undo.json", {})
+    return str(data.get("note") or "the last change") if isinstance(data, dict) else None
+
+
+def undo(root: Path) -> dict[str, Any]:
+    """Take back the last applied change, only when every file it wrote is still exactly as it wrote it."""
+    steps = _steps(root)
+    if not steps:
+        raise EditError("There's no change to undo.")
+    data = read_json(steps[-1] / "undo.json", {})
+    files = data.get("files") if isinstance(data, dict) else None
+    if not isinstance(files, list):
+        raise EditError("The undo record can't be read, so nothing was changed.")
+    planned = []
+    for f in files:
+        path, rel = check_path(root, f.get("path") if isinstance(f, dict) else None)
+        if digest(_current(path)) != f.get("after"):
+            raise EditError(f"{rel} was changed after this change, so Undo won't overwrite it.")
+        before = f.get("before")
+        planned.append((path, rel, None if before is None else b64.decode_exact(str(before))))
+    for path, _rel, before in planned:
+        if before is None:
+            if path.exists():
+                unlink(path)
+        else:
+            write_bytes(path, before)
+    trees.remove(steps[-1])
+    return {"restored": [rel for _p, rel, _b in planned], "note": str(data.get("note") or "")}
+
+
+def new_change_id() -> str:
+    return _secrets.token_urlsafe(24)  # 192 bits
+
+
+def describe_request(text: Any) -> str:
+    clean = " ".join(str(text or "").split())
+    if not clean:
+        raise EditError("Say what to change first.")
+    if len(clean) > MAX_REQUEST:
+        raise EditError(f"Keep the request under {MAX_REQUEST} characters.")
+    return clean

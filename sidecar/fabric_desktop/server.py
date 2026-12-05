@@ -208,6 +208,11 @@ from .appstudio_service import METHODS as APPSTUDIO_METHODS  # noqa: E402
 
 METHODS |= APPSTUDIO_METHODS
 
+# App Studio > Fabric App (Preview): a Rayfin project's settings, preflight, its own CLI (fabricapps_service.py).
+from .fabricapps_service import METHODS as FABRICAPPS_METHODS  # noqa: E402
+
+METHODS |= FABRICAPPS_METHODS
+
 # Settings > Advanced > OneLake writes: the local write folders (local_writes_service.py).
 from .local_writes_service import METHODS as LOCAL_WRITES_METHODS  # noqa: E402
 
@@ -651,6 +656,8 @@ def main() -> None:
         engines = getattr(service, "_engines", None)
         if engines is not None:
             engines.close_all()  # end engine sessions (and remote sessions in Fabric) with the app
+        from .fabricapps import rayfin_cli
+        rayfin_cli.end_all()  # a Rayfin CLI run (install, sign-in, dry run) ends with the app
         companion_shutdown = getattr(service, "companion_shutdown", None)
         if companion_shutdown is not None:
             companion_shutdown()  # phones lose their connection with the engine

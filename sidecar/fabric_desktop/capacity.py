@@ -205,10 +205,18 @@ def freshness(e: dict[str, Any], now: dt.datetime, max_age_s: float = MAX_AGE_S)
 
 
 def load(path: Path) -> dict[str, Any] | None:
+    """The cached observations; None when there are none, or the file can't be read or isn't one this
+    app wrote (torn, edited, or nested too deep): the next reading replaces it."""
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, RecursionError):
         return None
+    envs = doc.get("environments") if isinstance(doc, dict) else None
+    if not isinstance(envs, list) or not all(
+            isinstance(e, dict) and isinstance(e.get("env"), str) and isinstance(e.get("capacity") or {}, dict)
+            for e in envs):
+        return None
+    return doc
 
 
 def save(path: Path, doc: dict[str, Any]) -> None:

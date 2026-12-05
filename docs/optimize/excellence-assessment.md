@@ -217,6 +217,40 @@ were left out. No template removes data or objects, none shortens VACUUM retenti
 a connection string, a token or an id. Advisory findings have no templates. The scorecard doesn't
 show templates yet.
 
+## Remediation plans (engine only)
+
+**Engine only.** There is no screen, no engine call and no way to run a plan yet. FEA-401 builds the plan,
+later stories show it (FEA-408, FEA-409) and run approved changes through existing confirmed paths
+(FEA-405). `excellence/plans.py` turns one scored finding of an assessment into a plan:
+
+- **Control**: the exact rule version the finding came from. If the rule changed since, or isn't in the
+  catalog any more, the plan has no specific steps and says to assess again.
+- **Affected resources**: the finding's resource, the evidence records it cites (kind and source), and the
+  objects the finding names (activities, relationships, cells).
+- **Blast radius** and **dependencies**: what depends on the resource, and what it depends on, from a
+  dependency graph the caller hands in. Up to 50 are listed, nearest first. The count is always whole, and a cycle is reported and ends the walk. The assessment reads no lineage, and the app's own graphs are of
+  cells in one notebook and columns in a metadata project, not of items in a workspace. So without a
+  graph, or when the resource isn't in it, the blast radius is **not known**, with the reason. It is never
+  guessed, and an empty list never stands for "nothing depends on it". A graph that doesn't say it is
+  complete gives an "at least" count.
+- **Permissions needed**: the workspace role (or, for capacity changes, the Azure role) the change needs,
+  from a table per control with the Microsoft Learn page it comes from. Whether you hold it is never
+  checked or claimed.
+- **Proposed change**: the control's solution and steps. FEA-402's change templates, when a finding has
+  them, are carried as proposals. Controls without a specific plan yet (FEA-ARCH-001, FEA-SM-002) say
+  **No specific steps yet**, with no steps and no role.
+- **Rollback**: the control's rollback, what to write down before starting, and what can't be undone
+  (a rotated secret).
+- **Validation**: the control's check, and always: assess again, and the control must **pass**. Not
+  evaluated, not applicable or an error doesn't confirm a fix.
+- **Risk notes**: the control's risk of change and what the change can affect. A plan never says a
+  change is safe, and the expected benefit is the finding's own qualified text, and a plan adds no saving.
+
+Advisory findings, and anything that isn't a fail in the assessment (passed, not evaluated, not
+applicable, error), get no plan. Names and text from Fabric, the evidence or the graph are cut to 256
+characters, with control characters and anything credential-shaped removed. The same finding, result and
+graph always give the same plan. Planning reads nothing and changes nothing.
+
 ## Accepted risk and exceptions
 
 An exception records that someone accepts the risk of a failed control instead of fixing it for now.
@@ -390,7 +424,7 @@ Outlook and Teams activities aren't counted as calling out, because a retry can 
 twice, nor are child pipelines (their own activities carry the policy) or control-flow activities.
 The 12-hour line is KratosForge's, because Microsoft gives the default, not a number to use, and only the
 pipeline's owner knows how long a step should take, so any explicit timeout under the default passes.
-Before adding a retry to a stored procedure or Web call, check the step can safely run twice.
+Before adding a retry to a stored procedure or Web call, check that running the step twice does no harm.
 
 ### Semantic model inspection
 

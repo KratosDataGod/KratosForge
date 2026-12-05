@@ -935,6 +935,27 @@ workspace.
   found. After a run with no answer, **Start again with the same token** sends the same idempotency
   token, so it can't start a second run. A started run is followed in Monitor > Databricks.
 
+## Databricks pipeline updates (Preview)
+
+There is no screen for this yet: the engine can start an update of a Lakeflow declarative pipeline,
+and a screen comes once its design is approved. Until then nothing in the app calls it. Tested against
+fakes of the Pipelines API, not a live workspace. Checking a pipeline's files, deploying it and
+watching its updates have their own places: [Databricks Asset Bundles in Source control](#databricks-asset-bundles-in-source-control-preview)
+and [Databricks jobs and Lakeflow in Monitor](#databricks-jobs-and-lakeflow-in-monitor-preview).
+
+- **What an update can do.** Refresh the whole pipeline, refresh some tables (`refresh_selection`),
+  reset all tables (`full_refresh`) or some (`full_refresh_selection`) first, only validate the
+  source code (`validate_only`, which materializes nothing), and run in development mode. Any other
+  option is refused by name. `full_refresh` isn't combined with a selection, and a validation isn't
+  combined with a reset.
+- **A reset asks for the name.** Resetting clears the tables' state, so type the pipeline's name
+  exactly as Databricks shows it.
+- **One confirm, one start.** You confirm in the app for that action and that workspace, within the
+  last two minutes, and a confirm is used once. The pipeline is read first: if an update is already
+  active, nothing is sent. An update may start compute, which bills DBUs.
+- **Never sent twice.** If Databricks doesn't answer, or answers with a server error, the update may
+  have started, so the request isn't sent again. Check the pipeline's updates in Monitor first.
+
 ## Databricks workspace sync (Preview)
 
 **Workspaces > Databricks** keeps a folder of notebooks on this PC in step with a folder in a
@@ -1106,6 +1127,12 @@ the rest of the cell's Python runs on this PC.
   needs the Databricks CLI on PATH; without it the session doesn't start. A service principal's
   secret is removed from the process once the session has signed in, but cells still run with that
   principal's rights in the workspace, so give it only the access the notebook needs.
+- **Secrets stay masked.** A value a cell reads with `dbutils.secrets.get` or `getBytes` (through
+  `WorkspaceClient().dbutils` or `databricks.sdk.runtime`) shows as [REDACTED] in that cell's output and
+  later ones, as in a Databricks notebook, and is masked in the engine's log, receipt exports and support
+  bundles too. Values longer than 64 KB, and those after the first 1,000, are masked in the cells'
+  output but not in the engine's log and exports.
+  A value read another way, such as the SDK's `secrets.get_secret`, isn't masked.
 - **Limits:** Spark Connect has no RDDs or SparkContext. Results show the first rows only, because
   counting them all would run another Spark job. Cancel stops the session's Spark jobs, not plain
   Python. Serverless compute isn't offered yet.

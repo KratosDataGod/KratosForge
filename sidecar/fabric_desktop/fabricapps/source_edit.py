@@ -75,7 +75,8 @@ _CONFIG_NAME = re.compile(r"(?i)(^|[.\-_])(config|rc)(\.[a-z0-9]+)+$")
 _CSS_SAFE_RULES = frozenset({"media", "supports", "keyframes", "-webkit-keyframes", "layer", "font-face", "theme",
                              "utility", "variant", "custom-variant", "apply", "source", "container", "property", "page",
                              "charset", "counter-style", "font-feature-values", "starting-style", "scope", "namespace"})
-_CSS_COMMENT = re.compile(r"/\*.*?(\*/|$)", re.S)
+# Strings and comments in one pass, so a "/*" inside a string doesn't open a comment.
+_CSS_STRING_OR_COMMENT = re.compile(r"""("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|/\*.*?(?:\*/|$)""", re.S)
 _CSS_AT = re.compile(r"@(-?(?:[A-Za-z0-9_-]|\\.)+)([^;{}]*)")
 _CSS_TARGET = re.compile(r"""['"]([^'"]+)['"]|url\(\s*([^)\s]+)\s*\)""")
 _SCRIPTS = frozenset({".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".mts", ".cts"})
@@ -193,11 +194,14 @@ def _css_target(args: str) -> str:
     return (t.group(1) or t.group(2) or "").strip("'\"") if t else ""
 
 
-def _css_rules(text: str) -> list[tuple[str, str]]:
+def _css_rules(text: str, strip_comments: bool = True) -> list[tuple[str, str]]:
     """Every at-rule in ``text`` (name, and its target for @import, @reference, @plugin and @config), wherever
-    it is: after other rules on a line, after a comment, anywhere. Comments are removed first."""
+    it is: after other rules on a line, after a comment, anywhere. Comments are removed first (strings kept),
+    unless ``strip_comments`` is off."""
+    if strip_comments:
+        text = _CSS_STRING_OR_COMMENT.sub(lambda m: m.group(1) or " ", text)
     out = []
-    for m in _CSS_AT.finditer(_CSS_COMMENT.sub(" ", text)):
+    for m in _CSS_AT.finditer(text):
         name = m.group(1).lower()
         out.append((name, _css_target(m.group(2)) if name in ("import", "reference", "plugin", "config") else ""))
     return out
@@ -211,19 +215,26 @@ def _css_risky(name: str, target: str) -> bool:
     return name not in _CSS_SAFE_RULES
 
 
-def css_gains_code(old: str, new: str) -> bool:
-    """``new`` CSS has more of any at-rule outside the allowed set than ``old`` had (an @plugin, @config, an
-    @import of anything but CSS, an escaped name...), so the edit could make the build load code."""
+def _gains(old: list[tuple[str, str]], new: list[tuple[str, str]]) -> bool:
     had: dict[tuple[str, str], int] = {}
-    for rule in _css_rules(old):
+    for rule in old:
         if _css_risky(*rule):
             had[rule] = had.get(rule, 0) + 1
-    for rule in _css_rules(new):
+    for rule in new:
         if _css_risky(*rule):
             if had.get(rule, 0) <= 0 or "\\" in rule[0]:
                 return True
             had[rule] -= 1
     return False
+
+
+def css_gains_code(old: str, new: str) -> bool:
+    """``new`` CSS has more of any at-rule outside the allowed set than ``old`` had (an @plugin, @config, an
+    @import of anything but CSS, an escaped name...), so the edit could make the build load code. Checked with
+    comments removed and again on the raw text, so a comment that isn't one can't hide a rule (fail closed:
+    an @plugin added inside a real comment is refused too)."""
+    return (_gains(_css_rules(old), _css_rules(new))
+            or _gains(_css_rules(old, strip_comments=False), _css_rules(new, strip_comments=False)))
 
 
 def project_plugins(root: Path) -> bool:
@@ -232,7 +243,8 @@ def project_plugins(root: Path) -> bool:
     for rel in editable(root):
         if not rel.lower().endswith(".css"):
             continue
-        for name, target in _css_rules(_read_text(root / rel, MAX_FILE_BYTES) or ""):
+        text = _read_text(root / rel, MAX_FILE_BYTES) or ""
+        for name, target in _css_rules(text) + _css_rules(text, strip_comments=False):
             if (name in ("plugin", "config") or "\\" in name) and (target.startswith((".", "/")) or "\\" in name):
                 return True
     return False

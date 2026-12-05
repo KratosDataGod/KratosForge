@@ -318,6 +318,8 @@ def test_a_write_that_fails_partway_still_forgets_the_dry_runs(tmp_path, sent, m
     '.a{}@plugin "./p.js";', '/* x */ @plugin "./p.js";', '.a{color:red} @config "./c.js";',
     '/* @media (x) { */ @plugin "./p.js"; /* } */', '@pl\\75gin "./p.js";', "@\\70lugin './p.js';",
     '@import "tailwindcss";', "@unknown-rule x;",
+    '.a{content:"/*"}\n@plugin "./p.js";\n.b{content:"*/"}', '.a{content:"/*"} @plugin "./p.js";',
+    ".a{content:'/*'} @config './c.js'; .b{content:'*/'}", '/* a real comment: @plugin "./p.js"; */',
 ])
 def test_a_css_edit_that_makes_the_build_load_code_is_left_out(tmp_path, css):
     root = _app(tmp_path)

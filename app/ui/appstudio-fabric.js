@@ -335,8 +335,8 @@ function appStudioFabricDryRun() {
 async function appStudioFabricDeploy(wsName) {
   if (asFab.busy || !asFab.workspace || !wsName) return;
   const ok = await confirmDialog(`Deploy to ${wsName}?`,
-    `The Rayfin CLI builds this app and deploys it to ${wsName}: its pages, its data tables and its sign-in. People with access to the workspace can open it. A change that would lose data stops instead of running.`,
-    "Deploy", { danger: true, typeToConfirm: wsName });
+    `The Rayfin CLI builds this app and deploys it to ${wsName}, with its pages, data tables and sign-in. People with access to the workspace can open it. A change that would lose data stops instead of running.`,
+    `Deploy to ${wsName}`, { danger: true, typeToConfirm: wsName });
   if (!ok) return;
   asFab.busy = "deploy";
   asFab.deployed = null;

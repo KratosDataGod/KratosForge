@@ -149,7 +149,7 @@ class FabricAppsMixin:
         if found is None:
             raise rayfin_cli.CliError("That workspace isn't one you can see. Pick it again.")
         if self._prod_marked(found["id"]):  # type: ignore[attr-defined]
-            raise rayfin_cli.CliError(f"{found['name']} is marked Prod. App Studio doesn't deploy to Prod; use your release process.")
+            raise rayfin_cli.CliError(f"{found['name']} is marked Prod. App Studio doesn't deploy to Prod, so use your release process instead.")
         name = str(found["name"])
         if not name or confirm_name != name:
             return {"needs_confirm": True, "confirm_text": name, "done": False}

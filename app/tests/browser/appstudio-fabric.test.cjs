@@ -132,7 +132,7 @@ test("deploy waits for the workspace's name to be typed; Cancel deploys nothing"
   const dialog = page().locator(".dialog");
   await dialog.waitFor();
   assert.match(await dialog.textContent(), /A change that would lose data stops instead of running/);
-  const go = dialog.locator(".dialog-actions button", { hasText: "Deploy" });
+  const go = dialog.locator(".dialog-actions button", { hasText: "Deploy to kf_tenant_test" });
   assert.ok(await go.isDisabled(), "Deploy stays off until the name is typed");
   await dialog.locator("input").fill("kf_tenant_tes");
   assert.ok(await go.isDisabled());

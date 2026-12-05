@@ -27,11 +27,11 @@ _TYPES = {"DOUBLE": "DOUBLE", "FLOAT": "FLOAT", "BOOL": "BOOLEAN", "BOOLEAN": "B
 # Spark's literal suffix for a whole number of each type (Literal.sql): 1Y, 1S, 1, 1L
 _SUFFIX = {"INT8": "Y", "INT16": "S", "INT32": "", "INT64": "L"}
 
-_STRING = re.compile(r"^Conversion Error: Could not convert string '(.*)' to (\w+)$", re.S)
-_DATE = re.compile(r'^Conversion Error: (?:invalid (date|timestamp) field format: "(.*)", expected format is .*'
-                   r'|(date|timestamp) field value out of range: "(.*)")$', re.S)
-_RANGE = re.compile(r"^Conversion Error: Type (\w+) with value (\S+) can't be cast because the value is out of "
-                    r"range for the destination type (\w+)$", re.S)
+_STRING = re.compile(r"Conversion Error: Could not convert string '(.*)' to (\w+)", re.S)
+_DATE = re.compile(r'Conversion Error: (?:invalid (date|timestamp) field format: "(.*)", expected format is .*'
+                   r'|(date|timestamp) field value out of range: "(.*)")', re.S)
+_RANGE = re.compile(r"Conversion Error: Type (\w+) with value (\S+) can't be cast because the value is out of "
+                    r"range for the destination type (\w+)", re.S)
 
 
 def invalid_input(value: str, to: str) -> str:
@@ -48,14 +48,14 @@ def spark_cast_error(message: str) -> str | None:
     """Spark's error for DuckDB's conversion error ``message`` (its first line), or None for any other."""
     # DuckDB adds the column a cast read from, which is this engine's own (kf_cast) in a rewritten CAST
     line = re.sub(r" when casting from source column \S+$", "", message.split("\n", 1)[0].strip())
-    found = _STRING.match(line)
+    found = _STRING.fullmatch(line)
     if found and found.group(2) in _TYPES:
         return invalid_input(found.group(1), _TYPES[found.group(2)])
-    found = _DATE.match(line)
+    found = _DATE.fullmatch(line)
     if found:
         kind = found.group(1) or found.group(3)
         return invalid_input(found.group(2) if found.group(2) is not None else found.group(4), kind.upper())
-    found = _RANGE.match(line)
+    found = _RANGE.fullmatch(line)
     if found and found.group(3) in _TYPES and found.group(3) not in ("FLOAT", "DOUBLE"):
         # Spark's cast of a DOUBLE to FLOAT doesn't check its range, ANSI on or off: DuckDB's text is kept
         source, value = found.group(1), found.group(2)

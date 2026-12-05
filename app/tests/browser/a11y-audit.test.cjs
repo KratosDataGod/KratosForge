@@ -478,6 +478,7 @@ async function audit(page, target, scheme) {
   await page.evaluate(watchMotion);
   await target.open(page);
   if (target.ready) await page.waitForSelector(target.ready);
+  if (process.env.DBG && /^notebook|^sql/.test(target.id)) console.log("DBG", target.id, scheme, await page.evaluate(() => JSON.stringify({ t: state.explorerTab, e: state.showExplorer, sq: typeof sqlPage === "object" ? sqlPage.explorerOpen : null, ls: localStorage.getItem("fd.sql.explorer") })));
   await settle(page);  // the page's own calls answer
   await animationsDone(page);  // axe judges contrast as drawn: nothing still fading in (#1337)
   const moving = await page.evaluate(motionNow);
@@ -528,15 +529,18 @@ function tabTarget(base, list, text) {
   const name = tabName(text);
   return { id: `${base.id}/${slug(name)}`, name: `${base.name} > ${name}`, ready: base.scope ? base.ready : "#view", scope: base.scope, list,
     open: async (p) => {
-      // The SQL page keeps whether its Explorer is open; each tab starts from the width's default again.
-      await p.evaluate(() => { if (typeof sqlPage === "object") delete sqlPage.explorerOpen; try { localStorage.removeItem(SQL_EXPLORER_KEY); } catch {} });
+      // The SQL page keeps whether its Explorer is open; each of its tabs starts from the width's default again.
+      const sql = base.id === "sql";
+      if (sql) await p.evaluate(() => { delete sqlPage.explorerOpen; try { localStorage.removeItem(SQL_EXPLORER_KEY); } catch {} });
       await base.open(p);
       if (base.ready) await p.waitForSelector(base.ready);
       // A narrow window (200%) collapses the SQL page's Explorer; a person opens it to reach its tabs, and so does the audit.
-      await p.evaluate((list) => {
-        const l = document.querySelector(`[role=tablist][aria-label="${list}"]`);
-        if (l?.closest(".sql-explorer[hidden]")) setSqlExplorerOpen(true);
-      }, list);
+      if (sql) {
+        await p.evaluate((list) => {
+          const l = document.querySelector(`[role=tablist][aria-label="${list}"]`);
+          if (l?.closest(".sql-explorer[hidden]")) setSqlExplorerOpen(true);
+        }, list);
+      }
       const sel = `[role=tablist]${list ? `[aria-label="${list}"]` : ""} [role=tab]`;
       const tab = await p.waitForFunction(([sel, text]) => [...document.querySelectorAll(sel)]
         .find((t) => t.textContent.trim() === text && t.getClientRects().length), [sel, text], { timeout: 10000 })
@@ -574,7 +578,9 @@ async function targets(page) {
   const rail = await page.evaluate(() => [...railFeatures(), ...railFeatures(true)]
     .map((f) => ({ id: f.id, name: f.rail.label || f.id, view: Object.keys(f.views || {})[0] })));
   const bases = [...rail.map((r) => ({ id: r.id, name: r.name, open: (p) => p.evaluate((v) => go(v), r.view), ready: "#view" })), ...EXTRA];
-  return [...bases, ...await pageTabs(page, bases)];
+  const all = [...bases, ...await pageTabs(page, bases)];
+  if (process.env.DBG) console.log("DBGT", all.map((t) => t.id).join(" "));
+  return all;
 }
 
 test("every page passes the WCAG A and AA rules, light, dark, at 200% and in a contrast theme, with no serious or critical violation", { skip }, async () => {

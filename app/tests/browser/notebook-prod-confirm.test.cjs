@@ -6,6 +6,7 @@ const assert = require("node:assert");
 const { playwright, openApp, axeSource, axeFindings } = require("./harness.cjs");
 
 const skip = !playwright && "Playwright is not installed";
+const noAxe = skip || (!axeSource && "axe-core is not installed");  // the cases that run axe
 let app;
 const page = () => app.page;
 const calls = [];
@@ -45,7 +46,7 @@ test("Cancel leaves the refusal and runs nothing more", { skip }, async () => {
   assert.deepStrictEqual(calls.map((c) => c[0]), ["start_cell", "pending"]);
 });
 
-test("typing the workspace's name confirms it and runs the cell once more", { skip }, async () => {
+test("typing the workspace's name confirms it and runs the cell once more", { skip: noAxe }, async () => {
   const p = page();
   calls.length = 0;
   await p.evaluate(() => { runCell(state.notebook.cells[0]); });

@@ -22,6 +22,7 @@ reach the session (``spark.interruptAll()``) while it runs.
 from __future__ import annotations
 
 import ast
+import base64
 import contextlib
 import io
 import json
@@ -100,10 +101,110 @@ def _version(distribution: str) -> str:
         return ""
 
 
+# The longest value sent to the engine as a secret (secret_redaction.WIRE_CHARS: characters, or bytes);
+# the engine takes nothing longer. This file imports nothing from KratosForge, so tests check that these
+# match secret_redaction's.
+SECRET_CHARS = 64 * 1024
+REDACTED = "[REDACTED]"
+MIN_CHARS = 4
+_in_get = threading.local()
+_secret_forms: list[str] = []  # every form a read secret prints as, longest first; masked in this worker's outputs
+_FORMS = threading.Lock()
+
+
+def _forms(value: Any) -> set[str]:
+    """How a secret prints: itself, the inside of its repr, its UTF-8 bytes' repr (print(b)) and the inside
+    of a JSON string (json.dumps, with and without \\u escapes)."""
+    if isinstance(value, (bytes, bytearray)):
+        data = bytes(value)
+        text = data.decode("utf-8", errors="ignore")
+        forms = {repr(data)[2:-1]}
+    elif isinstance(value, str):
+        text = value
+        forms = {repr(value.encode("utf-8", errors="surrogatepass"))[2:-1]}
+    else:
+        return set()
+    forms |= {text, repr(text)[1:-1], json.dumps(text)[1:-1], json.dumps(text, ensure_ascii=False)[1:-1]}
+    return {f for f in forms if len(f) >= MIN_CHARS}
+
+
+def _remember(value: Any) -> None:
+    """Mask ``value`` in this worker's outputs from now on, whatever its length and however many there are:
+    the engine also masks what it is sent (_send_secret), but takes only so many, and none over SECRET_CHARS."""
+    forms = _forms(value)
+    with _FORMS:
+        new = forms - set(_secret_forms)
+        if new:
+            _secret_forms[:] = sorted({*_secret_forms, *new}, key=len, reverse=True)
+
+
+def _mask(value: Any) -> Any:
+    """``value`` (an output: text, or dicts and lists of them) with every read secret replaced."""
+    forms = _secret_forms
+    if not forms:
+        return value
+    if isinstance(value, str):
+        for form in forms:
+            if form in value:
+                value = value.replace(form, REDACTED)
+        return value
+    if isinstance(value, dict):
+        return {k: _mask(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_mask(v) for v in value]
+    return value
+
+
+def _read_secret(value: Any) -> None:
+    """A secret a cell just read: masked here, and sent to the engine."""
+    _remember(value)
+    _send_secret(value)
+
+
+def _send_secret(value: Any) -> None:
+    """Tell the engine a secret value a cell read, before the cell's result, so the engine masks it in that
+    result, its log and exports (secret_redaction.remember_wire), as Databricks does in its own notebooks.
+    The same shape as secret_redaction.wire, first in the line: {"secret": {"text"} or {"bytes"}}."""
+    if isinstance(value, str) and 0 < len(value) <= SECRET_CHARS:
+        send({"secret": {"text": value}})
+    elif isinstance(value, (bytes, bytearray)) and 0 < len(value) <= SECRET_CHARS:
+        send({"secret": {"bytes": base64.b64encode(bytes(value)).decode("ascii")}})
+
+
+def _report_secrets() -> None:
+    """Make ``dbutils.secrets.get`` and ``getBytes`` (the Databricks SDK's, which a cell reaches through
+    ``WorkspaceClient().dbutils`` or ``databricks.sdk.runtime``) send each value they return to the
+    engine (_send_secret). get reads through getBytes in the SDK; the value is sent once, as text."""
+    try:
+        from databricks.sdk.dbutils import _SecretsUtil
+    except ImportError:  # silent-ok: this runtime has no SDK, so a cell can't read secrets through it
+        return
+    get, get_bytes = _SecretsUtil.get, _SecretsUtil.getBytes
+
+    def get_secret(self: Any, scope: str, key: str) -> Any:
+        _in_get.on = True
+        try:
+            value = get(self, scope, key)
+        finally:
+            _in_get.on = False
+        _read_secret(value)
+        return value
+
+    def get_secret_bytes(self: Any, scope: str, key: str) -> Any:
+        value = get_bytes(self, scope, key)
+        if not getattr(_in_get, "on", False):
+            _read_secret(value)
+        return value
+
+    _SecretsUtil.get, _SecretsUtil.getBytes = get_secret, get_secret_bytes
+
+
 def _start_databricks_connect() -> tuple[dict[str, Any], Callable[[], Any], str]:
-    """``spark`` as a Databricks session; interrupt stops its Spark jobs on the cluster."""
+    """``spark`` as a Databricks session; interrupt stops its Spark jobs on the cluster. A secret a cell
+    reads through dbutils.secrets is sent to the engine to be masked (_report_secrets)."""
     import databricks.connect as dbc
     from databricks.connect import DatabricksSession
+    _report_secrets()
     spark = DatabricksSession.builder.getOrCreate()
     # databricks.connect has no __version__; the installed distribution says
     client = _version("databricks-connect") or getattr(dbc, "__version__", "")
@@ -214,6 +315,8 @@ class Worker:
                             "traceback": traceback.format_exception_only(type(exc), exc)})
         finally:
             self.running = False
+        if _secret_forms:  # every leaf as the text send() would write (a Row, bytes, a Decimal), then masked
+            outputs = _mask(json.loads(json.dumps(outputs, default=str)))
         send({"op": "result", "id": cid, "status": status, "outputs": outputs})
 
     def interrupt(self) -> None:

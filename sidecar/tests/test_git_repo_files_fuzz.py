@@ -340,12 +340,12 @@ def test_aliases_that_expand_past_what_can_be_checked_are_refused_quickly(tmp_pa
     lines = ["x0: &a0 [x, x, x, x, x, x, x, x, x, x]"]
     lines += [f"x{i + 1}: &a{i + 1} [" + ", ".join([f"*a{i}"] * 10) + "]" for i in range(9)]
     (tmp_path / "databricks.yml").write_text("\n".join(lines) + "\nartifacts: {w: {build: *a9}}\n", encoding="utf-8")
-    start = time.monotonic()
+    start = time.thread_time()
     with pytest.raises(db.BundleError) as got:
         db.targets(str(tmp_path))  # never written out: 10 ** 10 values once expanded
     assert str(got.value) == ("databricks.yml wasn't read, because its YAML aliases make it too large to check once "
                               "they are written out. Use fewer aliases, then try again.")
-    assert time.monotonic() - start < 5
+    assert time.thread_time() - start < 5
 
 
 @pytest.mark.parametrize("text", [
@@ -372,7 +372,7 @@ def test_a_key_two_merge_sources_give_differently_is_refused_even_from_a_nested_
 ])
 def test_aliases_and_merges_too_large_once_written_out_are_refused_quickly(tmp_path, text):
     (tmp_path / "databricks.yml").write_text(text, encoding="utf-8")
-    start = time.monotonic()
+    start = time.thread_time()
     with pytest.raises(db.BundleError, match="its YAML aliases make it too large to check"):
         db.targets(str(tmp_path))
-    assert time.monotonic() - start < 5
+    assert time.thread_time() - start < 5

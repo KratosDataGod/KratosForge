@@ -249,6 +249,28 @@ test("Report a problem takes out secrets, emails, user names and ids (same cases
   }
 });
 
+test("Report a problem reads long dotted or dashed text once, not once per word (as the engine's rules do)", () => {
+  // Eight rules restarted from every word of a long run, so 50,000 characters took over ten seconds.
+  // Read once, eight times the text takes about eight times as long; restarted, about sixty-four.
+  const src = fs.readFileSync(path.join(ui, "settings.js"), "utf8");
+  const ctx = {};
+  vm.runInNewContext(`${src.match(/function redactReport\([\s\S]*?\n}\n/)[0]}; this.redactReport = redactReport;`, ctx);
+  const quickest = (text) => {
+    let best = Infinity;
+    for (let i = 0; i < 5; i++) {
+      const started = process.hrtime.bigint();
+      ctx.redactReport(text);
+      best = Math.min(best, Number(process.hrtime.bigint() - started));
+    }
+    return best;
+  };
+  for (const unit of ["a.", "a-", "-a", "a", "aB", "x_token-", "sk-", "a.onmicrosoft."]) {
+    const small = quickest(unit.repeat(Math.ceil(2000 / unit.length)));
+    const large = quickest(unit.repeat(Math.ceil(16000 / unit.length)));
+    assert.ok(large / Math.max(small, 200000) < 30, `${unit}: ${small} ns, then ${large} ns for 8x the text`);
+  }
+});
+
 test("Save support bundle sits after Report a problem and lists every file, missing logs included (PB-062)", () => {
   const src = fs.readFileSync(path.join(ui, "settings.js"), "utf8");
   const help = src.slice(src.indexOf('h("h2", {}, "Help and about")'));
@@ -1563,7 +1585,7 @@ test("Optimize is a rail page in Fabric's old slot, and the rail stays within it
   assert.ok(!rails.includes("Fabric"), "Fabric is a Workspaces tab, not a rail page");
   assert.ok(rails.length <= 8, rails.join(", "));
   const app = fs.readFileSync(path.join(ui, "app.js"), "utf8");
-  assert.match(app, /also: \["workspace", "lakehouse", "query", "fabric", "databricks_sync", "databricks_volumes", "powerbi", "embedstudio"\]/);  // Databricks (sync, volumes) and Power BI are Workspaces tabs too
+  assert.match(app, /also: \["workspace", "lakehouse", "query", "fabric", "databricks_sync", "databricks_volumes", "databricks_catalog", "databricks_compute", "snowflake_objects", "powerbi", "embedstudio"\]/);  // Databricks (sync, volumes, catalog, compute), Snowflake and Power BI are Workspaces tabs too
   assert.match(app, /label: "Fabric portal"/);  // still found with Ctrl+K
   const opt = fs.readFileSync(path.join(ui, "optimize.js"), "utf8");
   assert.match(opt, /id: "optimize", preview: true/);
@@ -3180,12 +3202,12 @@ test("a garbled or oversized pause from the engine is cleaned to what the panel 
     assert.strictEqual(dbgCleanPause(bad), null, JSON.stringify(bad));
   }
   // A good pause reads as sent.
-  const good = { line: 3, reason: "breakpoint", stack: [{ function: "(cell)", line: 5 }, { function: "f", line: 3 }],
+  const good = { seq: 4, line: 3, reason: "breakpoint", stack: [{ function: "(cell)", line: 5 }, { function: "f", line: 3 }],
     variables: [{ name: "n", type: "int", size: "", value: "2" }], watches: [{ expr: "n", value: "2", type: "int", size: "" }],
     evals: [{ expr: "m", error: "NameError: m" }], variables_total: 250, skipped: ["json.dumps"] };
   assert.deepStrictEqual(plain(dbgCleanPause(good)), {
     line: 3, reason: "breakpoint", stack: good.stack, variables: good.variables, watches: good.watches,
-    evals: [{ expr: "m", value: "", type: "", size: "", error: "NameError: m" }], variables_total: 250, skipped: ["json.dumps"] });
+    evals: [{ expr: "m", value: "", type: "", size: "", error: "NameError: m" }], seq: 4, variables_total: 250, skipped: ["json.dumps"] });
   // Wrong types: lists that aren't lists, rows that aren't objects, values that are objects.
   const odd = plain(dbgCleanPause({ line: 2, reason: { x: 1 }, stack: "(cell) line 2", variables: [null, 3, "x", [1], { name: { a: 1 }, value: 5 }],
     watches: {}, evals: "e", variables_total: "9", skipped: [1, null, "ok"] }));
@@ -3199,6 +3221,84 @@ test("a garbled or oversized pause from the engine is cleaned to what the panel 
   assert.strictEqual(big.skipped.length, 20);
   const dbg = fs.readFileSync(path.join(ui, "debugging.js"), "utf8");
   assert.match(dbg, /const now = snap\?\.status === "running" \? dbgCleanPause\(snap\.paused\) : null;/);
+});
+
+// dbgSnapshot and dbgCommand, with the engine's answers given by the test in the order it picks.
+function dbgCommandMachine(src = fs.readFileSync(path.join(ui, "debugging.js"), "utf8")) {
+  const fn = (name) => {
+    const at = src.search(new RegExp(`^(async )?function ${name}\\(`, "m"));
+    return src.slice(at, src.indexOf("\n}\n", at) + 3);
+  };
+  const ctx = { sent: [], shown: [], replies: [] };
+  vm.runInNewContext(`${["dbgCleanPause", "dbgSnapshot", "dbgCommand", "dbgPausedCell"].map(fn).join("\n")}
+    const DBG_MAX_ROWS = 500;
+    const state = { notebook: { name: "nb", cells: [], dbgRun: null } };
+    function dbgRepaintMarks() {}
+    function dbgPauseShown(cell) { shown.push(cell.paused.line); }
+    const attempt = (f) => f().catch(() => null);
+    function rpc(method, params) { sent.push(params.action); return new Promise((resolve) => replies.push(resolve)); }
+    Object.assign(this, { dbgSnapshot, dbgCommand, state });`, ctx);
+  const cell = { status: "running", paused: null };
+  ctx.state.notebook.cells.push(cell);
+  const pause = (line, seq) => ({ status: "running", paused: { line, ...(seq != null ? { seq } : {}) } });
+  const answer = async (value) => { ctx.replies.shift()(value); await new Promise((r) => setImmediate(r)); };
+  return { ...ctx, cell, pause, answer, snap: (s) => ctx.dbgSnapshot(cell, s) };
+}
+
+test("a debugger command's answer coming after the pause it led to leaves the keys working (debug_cell on its own lane)", async () => {
+  // As traced in debugger.test.cjs: poll_cell, on the quick lane, answered with the next pause
+  // before debug_cell, on the debug lane, answered "resumed".
+  let m = dbgCommandMachine();
+  m.snap(m.pause(3, 3));
+  m.dbgCommand("next");
+  m.snap(m.pause(4, 4));  // the pause it led to, first
+  await m.answer({ resumed: "next" });
+  assert.strictEqual(m.cell.dbgSent, null);
+  m.dbgCommand("eval", "a + c");  // the next key is sent, not dropped
+  assert.deepStrictEqual(m.sent, ["next", "eval"]);
+  m.snap(m.pause(4, 4));  // polls go on: the same pause isn't said again
+  assert.deepStrictEqual(m.shown, [3, 4]);
+
+  // A poll answered before the step took effect, read after its answer: still the pause it left,
+  // so a key pressed again is still held back, until the new pause comes.
+  m = dbgCommandMachine();
+  m.snap(m.pause(1, 1));
+  m.dbgCommand("next");
+  await m.answer({ resumed: "next" });
+  m.snap(m.pause(1, 1));
+  assert.strictEqual(await m.dbgCommand("next"), null);
+  m.snap(m.pause(2, 2));
+  assert.strictEqual(m.cell.dbgSent, null);
+  assert.deepStrictEqual(m.sent, ["next"]);
+  assert.deepStrictEqual(m.shown, [1, 2]);
+
+  // An earlier step's late answer doesn't take over the command sent after it.
+  m = dbgCommandMachine();
+  m.snap(m.pause(1, 1));
+  m.dbgCommand("next");
+  m.snap(m.pause(2, 2));
+  m.dbgCommand("eval", "x");
+  await m.answer({ resumed: "next" });
+  assert.strictEqual(m.cell.dbgSent, "waiting");
+  await m.answer({ pending: true });
+  assert.strictEqual(m.cell.dbgSent, null);
+
+  // The same line paused again (a loop) is a new pause by its seq, with no gap seen.
+  m = dbgCommandMachine();
+  m.snap(m.pause(2, 1));
+  m.dbgCommand("continue");
+  await m.answer({ resumed: "continue" });
+  m.snap(m.pause(2, 2));
+  assert.strictEqual(m.cell.dbgSent, null);
+  assert.deepStrictEqual(m.shown, [2, 2]);
+
+  // An engine without seq: as before, the answer, then the next pause.
+  m = dbgCommandMachine();
+  m.snap(m.pause(1));
+  m.dbgCommand("next");
+  await m.answer({ resumed: "next" });
+  m.snap(m.pause(1));
+  assert.strictEqual(m.cell.dbgSent, null);
 });
 
 test("a pause in a cell edited mid-run is marked on its code, never on another line", () => {
@@ -4508,7 +4608,8 @@ test("notebook find matches every cell with case, whole word and regex, and repl
   assert.deepStrictEqual([...found.map((f) => findReplacement(f, "(?<=x)a", "B", { regex: true }))], ["B", "B"]);
   assert.strictEqual(findApply(xa[0].source, found.map((f) => ({ from: f.from, to: f.to, insert: "B" }))), "xB ya xB");
   const lines = [{ type: "code", source: "a1\nb2" }];
-  assert.strictEqual(findMatches(lines, "^b(\\d)", { regex: true }).matches.length, 0);  // ^ is the start of the cell
+  assert.strictEqual(findMatches(lines, "^b(\\d)", { regex: true }).matches.length, 1);  // ^ is the start of each line (WR-138)
+  assert.strictEqual(findMatches([{ type: "code", source: "café = xcafé" }], "café", { word: true }).matches.length, 1);  // any script's letters
   const [start] = findMatches(lines, "^(a)(\\d)", { regex: true }).matches;
   assert.strictEqual(findReplacement(start, "^(a)(\\d)", "$2$1", { regex: true }), "1a");
   assert.strictEqual(findApply("ab ab", [{ from: 0, to: 2, insert: "xyz" }, { from: 3, to: 5, insert: "q" }]), "xyz q");
@@ -4681,7 +4782,7 @@ this.payload = nbfExportPayload; this.menu = nbfExportMenu; this.b64 = nbfBase64
   const bytes = new Uint8Array(70000).map((_, i) => i % 251);
   assert.strictEqual(ctx.b64(bytes.buffer), Buffer.from(bytes).toString("base64"));
   assert.match(fs.readFileSync(path.join(ui, "notebook.js"), "utf8"), /ribbonMenu\("Share", [^\n]*btn\("Save a copy", "add", \(\) => nbSaveCopyDialog\(nb\.name\)\),[^\n]*nbfExportButton\(menu\),/);
-  assert.match(fs.readFileSync(path.join(ui, "app.js"), "utf8"), /btn\("Import from Fabric or Databricks", "arrowUpload", nbfImportDialog, "tool outline"\)/);
+  assert.match(fs.readFileSync(path.join(ui, "settings.js"), "utf8"), /"Bring your notebooks", "Import from Fabric or Databricks and run them here\.", "Import", \(\) => nbfImportDialog\(\)/);
   assert.match(fs.readFileSync(path.join(ui, "features.js"), "utf8"), /nbFormats: "Notebook import and export formats"/);
   assert.match(src, /changes: "Writes one new notebook file \(\.ipynb\) for each notebook in the file/);
 });
@@ -5114,7 +5215,10 @@ test("Python cells get hover, signature help, syntax errors and completion docs"
   const intel = fs.readFileSync(path.join(ui, "nbintel.js"), "utf8");
   assert.match(intel, /rpc\("kernel_inspect", \{ code: line\.text, cursor: pos - line\.from, notebook: state\.notebook\?\.name \}\)/);
   assert.match(intel, /rpc\("kernel_inspect", \{ code, call: true, notebook: state\.notebook\?\.name \}\)/);
-  assert.match(intel, /rpc\("notebook_syntax", \{ source \}\)/);
+  assert.match(intel, /rpc\("notebook_syntax", ctx \? \{ source, cells: ctx\.cells, cell: ctx\.cell, settings \} : \{ source \}\)/);
+  // Lint (nblint.py) is amber or blue, never red; nothing is checked while Present covers the notebook.
+  assert.match(intel, /const severity = p\.severity === "warning" \|\| p\.severity === "info" \? p\.severity : "error";/);
+  assert.match(intel, /if \(nbPresent\.root \|\| nbPresent\.opening\) return intelLastLint\.get\(view\) \|\| \[\];/);
   assert.match(intel, /function intelLive\(\) \{\n\s+return state\.notebook && !nbWhere\(state\.notebook\)\.fabric;/);
   const html = fs.readFileSync(path.join(ui, "index.html"), "utf8");
   assert.ok(html.indexOf('src="nbintel.js"') > html.indexOf('src="notebook.js"'));
@@ -5279,7 +5383,7 @@ test("a workload page says whether its actions reached the platform's audit", ()
 });
 
 test("the notebook, several-cells and find keys are listed in the Keyboard shortcuts dialog", () => {
-  for (const [file, group, key] of [["notebook.js", "Notebook", "Shift+Enter"], ["nbselect.js", "Notebook: several cells", "Shift+M"], ["nbfind.js", "Notebook: find and replace", "Ctrl+H"], ["nbsymbols.js", "Notebook: names in Python cells", "F12"]]) {
+  for (const [file, group, key] of [["notebook.js", "Notebook", "Shift+Enter"], ["nbselect.js", "Notebook: several cells", "Shift+Down"], ["nbfind.js", "Notebook: find and replace", "Ctrl+H"], ["nbsymbols.js", "Notebook: names in Python cells", "F12"]]) {
     const src = fs.readFileSync(path.join(ui, file), "utf8");
     const at = src.indexOf(`registerShortcuts(${JSON.stringify(group)}`);
     assert.ok(at > 0, `${file} registers ${group}`);
@@ -5460,7 +5564,9 @@ test("Format code (nbformat.js): the engine call, its hooks in notebook.js and t
   assert.match(src, /rpc\("notebook_format", \{ sources: sent \}\)/);
   assert.match(src, /c\.source === sent\[i\]/, "a cell typed in while formatting keeps what was typed");
   assert.match(nb, /\{ id: "format", key: "Shift-Alt-f", run: \(\) => \{ formatCells\(\[cell\]\); return true; \} \}/);
-  assert.match(nb, /btn\("Format notebook", "code", formatNotebook/);
+  // Format notebook on the Home tab and the Edit tab; a Format button on every code cell.
+  assert.strictEqual(nb.match(/btn\("Format notebook", "code", formatNotebook, "tool", \{ title: FORMAT_NOTEBOOK_TITLE \}\)/g).length, 2);
+  assert.match(nb, /cell\.type === "code" \? h\("button", \{ class: "tool small", title: "Format this cell \(Shift\+Alt\+F\)", "data-format-cell": true,\s*onclick: \(\) => formatCells\(\[cell\]\) \}, icon\("braces", 14\), "Format"\)/);
   assert.match(nb, /label: "Format cell"/);
   assert.match(src, /registerShortcuts\("Notebook", \[\s*\{ keys: \["Shift\+Alt\+F"\]/);
 });
@@ -6176,8 +6282,9 @@ test("the Direct Lake check is a Preview card that only reads, with fixes that o
   for (const method of ["meta_model_directlake_setup", "meta_model_directlake_check"]) {
     assert.match(card, new RegExp(`"${method}"`), `${method} has a caller`);
   }
-  const calls = [...card.matchAll(/metaCall\("([a-z_]+)"/g)].map((x) => x[1]).sort();
+  const calls = [...card.matchAll(/\b(?:metaCall|rpc)\("([a-z_]+)"/g)].map((x) => x[1]).sort();
   assert.deepStrictEqual(calls, ["meta_model_directlake_check", "meta_model_directlake_setup", "meta_model_ossie_models"], "it calls nothing that writes");
+  assert.match(card, /errorPanel\(err, \{ label: "Couldn't check the model", retry: run \}\)/, "a failed check says so on the card, with Retry");
   assert.match(card, /reading from OneLake uses capacity/, "capacity wording (QA-008)");
   assert.match(card, /goMeta\("health"\)/, "compacting happens in Table health");
   const features = fs.readFileSync(path.join(ui, "features.js"), "utf8");
@@ -6330,19 +6437,22 @@ test("every feature the docs call Preview has a Preview id, or the docs say why 
       "Promises to readers"],
     trustBadges: ["Endorsement"], tests: ["Tests"], health: ["Table health"], model: ["10. Semantic model"],
     lineage: ["Column lineage", "Impact of a column change", "Export lineage as OpenLineage"], xray: ["Estate X-ray"], itemPreview: ["Item preview"], shortcuts: ["Shortcuts"], access: ["Access"],
-    bestPractices: ["Best practices: checks and templates"], optimize: ["Optimize"], popOut: ["Pop-out windows"],
+    bestPractices: ["Best practices: checks and templates"], optimize: ["Optimize"], popOut: ["Pop-out windows"], appStudio: ["Connect an AI"],
     updateBanner: ["A new build while the app is open"], vscode: ["VS Code and KratosForge"],
     learn: ["Learn", "Writing a Learn lesson", "Decision patterns"], academy: ["Academy"],
     engines: ["Engines and connection profiles", "Databricks SQL warehouse", "Snowflake SQL warehouse", "Databricks Connect", "Fabric Spark", "Engine picker",
       "Databricks workspace discovery", "Connection profiles in Settings",
-      "Databricks jobs and Lakeflow in Monitor", "Databricks DBUs in Optimize > Cost", "Compare platforms for one workload",
+      "Databricks jobs and Lakeflow in Monitor", "Databricks job authoring", "Databricks pipeline updates", "Databricks DBUs in Optimize > Cost", "Compare platforms for one workload",
       "Databricks workspace sync", "Databricks Asset Bundles in Source control", "Checking a Snowflake connection",
       "Snowflake objects and query history", "Snowflake warehouse credits", "Snowpark API compatibility check",
-      "Snowpark on this PC"],
+      "Snowpark on this PC", "One answer from every connection check", "Snowflake tasks, streams and dynamic tables",
+      "Snowflake in Workspaces, Monitor and Optimize > Cost", "Snowflake stages, file formats and COPY INTO",
+      "Unity Catalog browser", "Unity Catalog in Workspaces"],
     embedStudio: ["Embed Studio"], sqlStatements: ["Several statements in one run"], sqlParams: ["Query parameters"], sqlCompare: ["Compare data"],
     sqlHistory: ["Result history and pinned results"], sqlFiles: [".sql files on this PC"],
     semanticView: ["Semantic View files", "Publish the view in Fabric"], ossie: ["Ossie file to TMDL"],
-    kfEnvironment: ["KratosForge Environment"], deltaPerTable: ["Each table's own choice"], ucVolumes: ["Unity Catalog volumes on this PC"],
+    kfEnvironment: ["KratosForge Environment"], deltaPerTable: ["Each table's own choice"], ucVolumes: ["Unity Catalog volumes on this PC"], ucCatalog: ["Unity Catalog in Workspaces"],
+    dbxCompute: ["Databricks compute"], platformParity: ["Platform parity in Settings"],
   };
   // A "(Preview)" heading with no id, and the words in its own page that say why.
   const NO_ID = {
@@ -6358,6 +6468,7 @@ test("every feature the docs call Preview has a Preview id, or the docs say why 
     "Keep the engine in a folder only administrators can write": ["docs/enterprise-install.md", /a setting in the policy file, not a screen/],
     "Notebook templates for Silver and Gold": ["docs/notebook-templates.md", /There is no page in the app to pick a template/],
     "Check a bundle on this PC": ["docs/engines.md", /a command, with no screen in the app yet/],
+    "Continuous access evaluation": ["docs/permissions.md", /part of sign-in rather than a screen/],
   };
   const idOf = new Map(Object.entries(BY_ID).flatMap(([id, names]) => names.map((n) => [n, id])));
   for (const id of Object.keys(BY_ID)) assert.ok(ids.has(id), `${id} is in PREVIEW_FEATURES`);
@@ -6718,6 +6829,7 @@ const FABRIC_WRITES = {
   run_notebook_in_fabric: ["app.js", "fabricRun", "notebook.run", "meta.js"],
   run_notebook_fabric_step: ["fabricstep.js", "fabricStep", null],
   model_bpa_check: ["meta.js", "modelBpa", null],
+  model_bpa_share: ["meta.js", "modelBpa", null], // Share with your team on the Preview-only Best practices card
   cancel_fabric_run: ["activity.js", "cancelFabricRun", null],
   add_notebook_schedule: ["app.js", "schedules", null, "notebook.js"],
   delete_notebook_schedule: ["app.js", "schedules", null, "notebook.js"],
@@ -6821,6 +6933,7 @@ const FABRIC_READS = {
   meta_model_tmdl_save: "reads the model from Fabric, writes files in the project folder",
   notebook_from_fabric: "reads a Fabric notebook into a file on this PC", shortcut_export: "a CSV in Downloads",
   xray_pause: "pauses this PC's scan",
+  organization_switch: "signs the same account in to another organization (a token there); nothing in Fabric changes",
 };
 // Untested writes still to tag or run live. Taking one out of this list is the goal; adding one needs a reason.
 const NOT_YET = [
@@ -6897,8 +7010,8 @@ test("every Fabric write in the UI carries a Preview tag or has a recorded live 
 
 test("Compare data (S34) says its verdict, tiles and the rows listed as the mockup does", () => {
   const ctx = {};
-  vm.runInNewContext(`${fs.readFileSync(path.join(ui, "sqlcompare.js"), "utf8")}; Object.assign(this, { sqlCompareSideQuery, sqlCompareTiles, sqlCompareVerdict, sqlCompareShowing, sqlCompareTable, sqlCompareCell });`, ctx);
-  const { sqlCompareSideQuery, sqlCompareTiles, sqlCompareVerdict, sqlCompareShowing, sqlCompareTable, sqlCompareCell } = ctx;
+  vm.runInNewContext(`${fs.readFileSync(path.join(ui, "sqlcompare.js"), "utf8")}; Object.assign(this, { sqlCompareSideQuery, sqlCompareTiles, sqlCompareVerdict, sqlCompareShowing, sqlCompareTable, sqlCompareCell, sqlCompareIsId });`, ctx);
+  const { sqlCompareSideQuery, sqlCompareTiles, sqlCompareVerdict, sqlCompareShowing, sqlCompareTable, sqlCompareCell, sqlCompareIsId } = ctx;
   assert.strictEqual(sqlCompareSideQuery({ kind: "table", name: "silver.orders" }), "SELECT * FROM silver.orders");
   assert.strictEqual(sqlCompareSideQuery({ kind: "query", sql: "  SELECT 1;  \n" }), "SELECT 1");
   assert.strictEqual(sqlCompareSideQuery({ kind: "table", name: "" }), "");
@@ -6907,9 +7020,10 @@ test("Compare data (S34) says its verdict, tiles and the rows listed as the mock
     common: [{ name: "order_id" }, { name: "amount" }, { name: "status" }],
     examples: [{ status: "changed", key: { order_id: 1 }, columns: { amount: { a: 1, b: 2 } }, same: { status: { a: "x", b: "x" } } },
       { status: "only_b", key: { order_id: 2 } }] };
-  assert.deepStrictEqual(JSON.parse(JSON.stringify(sqlCompareVerdict(keyed))), { word: "Differs", text: "48,210 rows in A, 48,207 in B. Compared on this PC in 3.4 s. Read only: nothing was changed." });
-  assert.strictEqual(sqlCompareVerdict({ ...keyed, result: "same", rows: { a: 1, b: 1 }, seconds: 12.6 }).text, "1 row in A, 1 in B. Compared on this PC in 13 s. Read only: nothing was changed.");
-  assert.match(sqlCompareVerdict({ ...keyed, level: "fingerprint" }).text, /only checksums were compared/);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(sqlCompareVerdict(keyed))), { word: "Differs", text: "48,210 rows in A, 48,207 in B. Compared on this PC in 3.4 s. Both only read, so nothing was changed." });
+  assert.strictEqual(sqlCompareVerdict({ ...keyed, result: "same", rows: { a: 1, b: 1 }, seconds: 12.6 }).text, "1 row in A, 1 in B. Compared on this PC in 13 s. Both only read, so nothing was changed.");
+  assert.match(sqlCompareVerdict({ ...keyed, level: "fingerprint" }).text, / A or B has more than 5,000,000 rows, so only checksums were compared\. /,
+    "the checksum-only verdict names the limit");
   assert.deepStrictEqual(JSON.parse(JSON.stringify(sqlCompareTiles(keyed))).map((t) => [t.label, t.count]), [["Same", 48190], ["Only in A", 5], ["Only in B", 2], ["Changed", 15]]);
   assert.deepStrictEqual([...sqlCompareTiles({ counts: { same: 1, only_a: 1, only_b: 0, changed: null } }).map((t) => t.label)], ["Same", "Only in A", "Only in B"]);
   assert.strictEqual(sqlCompareTiles({ counts: null }).length, 0, "a checksum-only compare has no tiles");
@@ -6924,8 +7038,35 @@ test("Compare data (S34) says its verdict, tiles and the rows listed as the mock
   assert.deepStrictEqual([...sqlCompareTable(keyed, true).cols], ["amount", "status"]);
   assert.deepStrictEqual(JSON.parse(JSON.stringify(sqlCompareTable(keyed, true).rows[0].cells[1])), { a: "x", b: "x", changed: false });
   const whole = sqlCompareTable({ method: "whole rows", common: [{ name: "a" }], examples: [{ status: "only_a", row: { a: 5 }, times: 2 }] });
-  assert.deepStrictEqual(JSON.parse(JSON.stringify(whole)), { keyed: false, names: ["a"], rows: [{ status: "only_a", times: 2, values: [5] }] });
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(whole)), { keyed: false, names: ["a"], rows: [{ status: "only_a", times: 2, values: [5] }],
+    how: [{ number: false, scale: 0 }] });
   assert.deepStrictEqual([sqlCompareCell(null), sqlCompareCell(undefined), sqlCompareCell(1240.5), sqlCompareCell("x")], ["NULL", "", "1,240.5", "x"]);
+  // Keys and integer ids as written; numbers at their column's scale; a decimal's text keeps its digits (#3304 review).
+  const ids = sqlCompareTable({ ...keyed, common: [{ name: "order_id", kind: "integer" }, { name: "amount", kind: "number", number: true },
+    { name: "customer_id", kind: "integer", number: true }, { name: "qty", kind: "integer", number: true }, { name: "price", kind: "number", number: true }],
+  examples: [{ status: "changed", key: { order_id: 100482 }, columns: { amount: { a: 1204.5, b: 310.25 }, customer_id: { a: 12345, b: 12346 },
+    qty: { a: 1000, b: 2000 }, price: { a: "1204.50", b: "-88.00" } } }] }, false);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(ids.colHow)), [{ number: true, scale: 2 }, { raw: true }, { number: true, scale: 0 }, { number: true, scale: 2 }]);
+  const cells = ids.rows[0].cells.map((c, i) => [sqlCompareCell(c.a, ids.colHow[i]), sqlCompareCell(c.b, ids.colHow[i])]);
+  assert.deepStrictEqual(cells, [["1,204.50", "310.25"], ["12345", "12346"], ["1,000", "2,000"], ["1,204.50", "-88.00"]]);
+  assert.strictEqual(sqlCompareCell(100482, { raw: true }), "100482");
+  assert.strictEqual(sqlCompareCell("1234567.5", { number: false }), "1234567.5", "text that isn't a number column stays as it is");
+  assert.deepStrictEqual(["id", "ID", "order_id", "CustomerID", "customerId", "paid", "grid", "Width"].map(sqlCompareIsId),
+    [true, true, true, true, true, false, false, false]);
+  // A warehouse: its tables and views as [schema].[name], with the primary key the catalog knows, never a guessed one.
+  const wh = {};
+  vm.runInNewContext(`${fs.readFileSync(path.join(ui, "sqlcompare.js"), "utf8")}; Object.assign(this, { sqlCompareWarehouseTables, sqlCompareFabricConfirm });`, wh);
+  const q = (s, n) => `[${s}].[${n}]`;
+  const cat = { objects: [{ schema: "dbo", name: "orders", type: "U" }, { schema: "dbo", name: "v", type: "V" }, { schema: "dbo", name: "p", type: "P" },
+    { schema: "s", name: "t", type: "U" }], cols: { "dbo.orders": [{ name: "id", type: "int" }] }, pks: { "dbo.orders": ["id"], "dbo.v": ["x"] } };
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(wh.sqlCompareWarehouseTables(cat, q))), [
+    { name: "[dbo].[orders]", columns: [{ name: "id", type: "int" }], keys: ["id"] },
+    { name: "[dbo].[v]", columns: [], keys: [] }, { name: "[s].[t]", columns: [], keys: [] }], "no procedure; a view and a table with no known key have none");
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(wh.sqlCompareWarehouseTables({ ...cat, pks: undefined }, q).map((t) => t.keys))), [[], [], []],
+    "before the Diagram reads the keys, no key");
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(wh.sqlCompareFabricConfirm({ name: "WH_Gold", kind: "warehouse" }))), { title: "Run A and B in Fabric on WH_Gold?",
+    text: "Compare runs A, then B, on the warehouse. Both only read, and both use capacity. Nothing is changed." });
+  assert.match(wh.sqlCompareFabricConfirm({ name: "Sales", kind: "endpoint" }).text, /on the SQL analytics endpoint\./);
 });
 
 // Academy board 5: an exercise's How this works. Only python_lab names the AppContainer; delta_lab and
@@ -7129,4 +7270,20 @@ test("an empty line next to deleted lines keeps its breakpoint", () => {
     assert.deepStrictEqual([...(cell.meta.breakpoints || [])], [line], JSON.stringify(doc));
     assert.deepStrictEqual(ctx.toasts, []);
   }
+});
+
+// MC-006: the pairing QR code (qr.js) matches python-qrcode's matrix for the same text and mask, for
+// versions 1, 5, 8 and 12 (single and two-group blocks, version information); with its own mask choice
+// it still fits the text.
+test("qr.js draws the same QR matrix as python-qrcode", () => {
+  const ctx = { TextEncoder };
+  vm.createContext(ctx);
+  vm.runInContext(`${fs.readFileSync(path.join(ui, "qr.js"), "utf8")}; this.qrMatrix = qrMatrix;`, ctx);
+  const golden = JSON.parse(fs.readFileSync(path.join(__dirname, "qr-golden.json"), "utf8"));
+  for (const g of golden) {
+    const rows = ctx.qrMatrix(g.text, g.mask).map((r) => r.map((v) => (v ? "1" : "0")).join(""));
+    assert.strictEqual(rows.join("\n"), g.rows.join("\n"), `version ${g.version}: ${g.text.slice(0, 20)}`);
+    assert.strictEqual(ctx.qrMatrix(g.text).length, g.version * 4 + 17);
+  }
+  assert.throws(() => ctx.qrMatrix("x".repeat(700)), /Too much text/);
 });

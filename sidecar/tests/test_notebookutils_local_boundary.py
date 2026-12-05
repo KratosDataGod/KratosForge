@@ -15,6 +15,7 @@ import test_notebookutils_fs as t
 from fabric_desktop import http_session, lakehouse, notebookutils_local as nu
 from tests.test_notebookutils_load_table import files, rows, run  # noqa: F401 - fixtures and helpers
 from tests.test_spark_writer import lake  # noqa: F401 - a fixture
+from tests.module_time import own_time
 
 
 @pytest.fixture
@@ -61,7 +62,7 @@ def _jwt(exp: float) -> str:
 
 
 def test_a_token_that_expires_this_second_isnt_valid(monkeypatch):
-    monkeypatch.setattr(nu.time, "time", lambda: 1_800_000_000.0)
+    monkeypatch.setattr(own_time(monkeypatch, nu), "time", lambda: 1_800_000_000.0)
     creds = nu.build(nu.Host()).credentials
     assert creds.isValidToken(_jwt(1_800_000_000.0)) is False
     assert creds.isValidToken(_jwt(1_800_000_000.5)) is True

@@ -240,6 +240,7 @@ def test_closing_stdin_mid_frame_ends_the_process_cleanly(stdio):
     stdio.write(b'{"jsonrpc":"2.0","id":"cut","method":"tools/li')
     started = time.monotonic()
     assert stdio.close(timeout=10) == 0
+    # wall clock: waits on a stdio process
     assert time.monotonic() - started < 5
     err = stdio.err_text()
     assert "Traceback" not in err and "Error" not in err, err
@@ -393,6 +394,7 @@ def test_mcp_over_http_with_a_wrong_content_type_is_a_400(api, caplog):
 def test_a_body_shorter_than_its_content_length_times_out_with_a_408(api, caplog, path):
     started = time.monotonic()
     status, fields, out, closed = exchange(api, head(api, "POST", path, 500, extra=MCP_ACCEPT, keep_alive=True) + b'{"argu')
+    # wall clock: waits on a socket and the server's deadline
     assert time.monotonic() - started < 3  # BODY_SECONDS is 0.5 here, and the server closes at once
     err = api_error(status, fields, out, "timeout")
     assert status == 408 and err["retryable"] is True
@@ -438,3 +440,26 @@ def test_the_uvicorn_internals_the_local_api_overrides_still_exist():
         assert callable(getattr(H11Protocol, name, None)), name
     assert issubclass(http_server._protocol(), H11Protocol)
     assert "send_400_response" in vars(http_server._protocol())
+
+
+def test_a_client_that_reads_late_still_gets_the_400_for_a_head_too_big(api):
+    # The server answers once the head is too big, while the client is still sending. Closing at once with
+    # the rest of the head unread resets the connection, and a reset throws away the answer before a client
+    # that hasn't read yet sees it (a busy Windows runner). The server half-closes and drops what still comes.
+    s = socket.create_connection(("127.0.0.1", api["port"]), timeout=10)
+    data = head(api, "GET", "/api/v1/capabilities", extra="".join(f"X-{i}: {'v' * 20}\r\n" for i in range(20_000)))
+    try:
+        s.sendall(data)
+    except OSError:
+        pass
+    time.sleep(0.5)
+    got, reset = bytearray(), None
+    try:
+        while chunk := s.recv(65536):
+            got.extend(chunk)
+    except OSError as exc:
+        reset = exc
+    s.close()
+    assert got.startswith(b"HTTP/1.1 400 "), bytes(got[:200])
+    assert reset is None, f"the connection was reset ({reset!r}): on Windows a reset loses the answer"
+    still_serves(api)

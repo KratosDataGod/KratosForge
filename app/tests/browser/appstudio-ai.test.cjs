@@ -9,6 +9,7 @@ const { playwright, openApp, axeSource, axeFindings } = require("./harness.cjs")
 
 const SHOTS = process.env.SCREENSHOT_DIR;
 const skip = !playwright && "Playwright is not installed";
+const noAxe = skip || (!axeSource && "axe-core is not installed");  // the cases that run axe
 const CONN = { id: "c1", name: "My Claude", provider: "anthropic", model: "claude-sonnet-5-5", key_ref: "credman:KratosForge/c",
   consent: { context: true, sample_rows: false }, refused: [], usage: {} };
 const CONNS = { policy: { enabled: true, sample_rows: false }, providers: [], connections: [CONN], default: "c1" };
@@ -53,7 +54,7 @@ test("without a model connection, Describe points to Model connections", { skip 
   assert.strictEqual(await card.locator("textarea").count(), 0);
 });
 
-test("Describe says what it sends, shows the plan and builds only on Build it", { skip }, async () => {
+test("Describe says what it sends, shows the plan and builds only on Build it", { skip: noAxe }, async () => {
   conns = CONNS;
   await page().evaluate(() => { appStudioLeave(); render(); });
   const card = page().locator(".as-describe");
@@ -73,7 +74,7 @@ test("Describe says what it sends, shows the plan and builds only on Build it", 
   assert.deepStrictEqual([sent.plan_id, sent.name, sent.plan.pages.length], ["p1", "Exec sales", 1]);
 });
 
-test("Ask shows the change plan and changes nothing until Apply", { skip }, async () => {
+test("Ask shows the change plan and changes nothing until Apply", { skip: noAxe }, async () => {
   const ask = page().locator(".as-ask");
   await ask.locator("textarea").fill("Make the region chart a column chart");
   await ask.locator("button", { hasText: "Plan the change" }).click();

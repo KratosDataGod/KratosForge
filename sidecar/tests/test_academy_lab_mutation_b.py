@@ -52,9 +52,12 @@ def test_state_of_a_folder_without_one_is_empty(tmp_path):
     assert lab._state(tmp_path) == {}
 
 
-def test_only_sql_exercises_open_a_sql_lab_and_only_lab_ones_a_workspace():
+def test_only_sql_exercises_open_a_sql_lab_and_only_lab_ones_a_workspace(monkeypatch):
     with pytest.raises(ValueError, match=f"^{SQLPROJ} doesn't run in a SQL lab$"):
         lab._duckdb_exercise(PACK, SQLPROJ)
+    # A pipeline exercise has a workspace now; a platform exercise still has none on this PC.
+    assert lab._lab_exercise(PACK, PIPE)["adapter"] == "pipeline_lab"
+    monkeypatch.setattr(lab.exercises, "get", lambda pack, eid: {"id": eid, "adapter": "databricks"})
     with pytest.raises(ValueError, match=f"^{PIPE} doesn't have a workspace on this PC$"):
         lab._lab_exercise(PACK, PIPE)
 
@@ -143,7 +146,11 @@ def test_each_run_caps_its_limit_from_1_to_1000_and_reports_ms(tmp_path, monkeyp
     limits = []
 
     def spy(*args):
-        limits.append(args[-1])
+        if fn == "outline":   # outline(text, limit, name): the document's file name comes last
+            assert args[2] == "bundle.json"
+            limits.append(args[1])
+        else:
+            limits.append(args[-1])
         return {"columns": [], "rows": [], "more": False}
     monkeypatch.setattr(getattr(lab, module), fn, spy)
     lab.start(tmp_path, pack, eid)

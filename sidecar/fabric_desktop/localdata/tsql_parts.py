@@ -126,9 +126,11 @@ def _guard_lambda_names(tree: exp.Expression, columns: dict[str, dict[str, dict[
     if not (tree.find(exp.Soundex) or any(c.name.upper() in _NAMES for c in tree.find_all(exp.Anonymous))):
         return
     names = {i.name.lower() for i in tree.find_all(exp.Identifier)}
-    for tables in (columns or {}).values():
-        for cols in tables.values():
-            names.update(str(c).lower() for c in cols)
+    read = {((t.db or "dbo").lower(), t.name.lower()) for t in tree.find_all(exp.Table)}
+    for schema, tables in (columns or {}).items():
+        for table, cols in tables.items():
+            if (schema.lower(), table.lower()) in read:  # only the tables this query reads
+                names.update(str(c).lower() for c in cols)
     clash = sorted(n for n in names if n.startswith(_LAMBDA_PREFIX))
     if clash:
         raise ValueError(_NOT_YET + f"a column named {clash[0]} next to a T-SQL date or SOUNDEX function: names "

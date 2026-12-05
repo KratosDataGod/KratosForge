@@ -122,3 +122,10 @@ def test_each_argument_is_read_once_so_nesting_stays_linear():
 def test_a_column_named_like_its_lambda_is_refused_by_name():
     with pytest.raises(ValueError, match="on the local engine: a column named __kf_bucket"):
         translate("SELECT DATE_BUCKET(DAY, 1, __kf_bucket) FROM dbo.t", {})
+
+
+def test_an_unread_tables_lambda_named_column_doesnt_stop_the_query():
+    columns = {"dbo": {"other": {"__kf_bucket": "INTEGER"}, "t": {"d": "TIMESTAMP"}}}
+    translate("SELECT DATE_BUCKET(DAY, 1, d) FROM dbo.t", columns)
+    with pytest.raises(ValueError, match="a column named __kf_bucket"):
+        translate("SELECT DATE_BUCKET(DAY, 1, d) FROM dbo.t JOIN other ON 1 = 1", columns)

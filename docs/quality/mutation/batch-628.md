@@ -3,7 +3,7 @@
 One module, run uncapped: every mutant, not a sample. This is the first mutation run of this module.
 - Snowflake tasks, streams and dynamic tables checked on this PC (`snowflake_objects_validate.py`, SF-008).
 
-The run was at `main` aa25ca38e (2026-12-03); `main` 542d5a41b (2026-12-05) hasn't changed the module, with `sidecar/tools/mutate.py` and `--cap 100000 --seed 7 --kinds all`, so all 794 of 794 mutants ran (770 point + 24 boundary). Test files were given as paths relative to `sidecar/`, and the tests first passed once on the unmutated copy. Each pytest session got a new temporary folder of its own, removed when the session ended, and a second small plugin refused any connection off this machine and logged it; the log stayed empty. Neither plugin is committed.
+The run was at `main` aa25ca38e (2026-12-03), with `sidecar/tools/mutate.py` and `--cap 100000 --seed 7 --kinds all`, so all 794 of 794 mutants ran (770 point + 24 boundary). `main` 542d5a41b (2026-12-05) hasn't changed the module since. Test files were given as paths relative to `sidecar/`, and the tests first passed once on the unmutated copy. Each pytest session got a new temporary folder of its own, removed when the session ended, and a second small plugin refused any connection off this machine and logged it; the log stayed empty. Neither plugin is committed.
 
 The set is test_snowflake_objects_validate and test_snowflake_loading_validate, about 8 s a session. The second is there because `snowflake_loading_validate.py` reuses this module's token cursor, name rules, statement splitter and `Result`, and that file tests them through it. No file in the set reads `docs/`, `examples/` or `app/`, so nothing was left out, and no `-k` filter was used.
 

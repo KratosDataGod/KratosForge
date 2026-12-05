@@ -83,8 +83,8 @@
       "thread": "Build App Studio into a full Fabric app IDE",
       "workstream": "devex",
       "blocks": [{"first": "WR-770", "last": "WR-789"}],
-      "next": "WR-772",
-      "note": "WR-770 is the program docs (docs/app-studio/program/). WR-771 is the Fabric App project import and manifest."
+      "next": "WR-778",
+      "note": "WR-770 is the program docs (docs/app-studio/program/). WR-771 is the Fabric App project import and manifest. WR-772/773/775 open, check and dry-run a Fabric App; WR-774 is reserved for external access validation. WR-776 is the AI provider tiles; WR-777 is the in-app Fabric App builder with Node.js built in."
     }
   ],
   "exceptions": [

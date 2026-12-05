@@ -10,7 +10,7 @@ The run was at `main` aa25ca38e (2026-12-03), with `sidecar/tools/mutate.py` and
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | `orchestration/definition.py` | the 14 files above (+ test_orchestration_definition_mutation_b) | 150 of 294 (147 + 3) | 140 / 10 | **93.3%** | 137/147 → 141/147 | 3/3 → 3/3 | 144 / 6 | **96.0%** | 6 equivalent |
 
-One bug was found and written up, not fixed or pinned (`bug-669.md`). An item definition with two `pipeline-content.json` parts is read as the **last** one, but exported unchanged in another format (pipeline-content.json or a Git folder) as the **first** one. So Import shows one pipeline and Export writes another. Fabric doesn't write two content parts, so this needs a hand-edited or damaged definition. It was found while checking the line 509 mutant below.
+One bug was found and written up, not fixed or pinned. An item definition with two `pipeline-content.json` parts is read as the **last** one, but exported unchanged in another format (pipeline-content.json or a Git folder) as the **first** one. So Import shows one pipeline and Export writes another. Fabric doesn't write two content parts, so this needs a hand-edited or damaged definition. It was found while checking the line 509 mutant below.
 
 ### What the survivors were, and the tests that now kill them
 

@@ -6,7 +6,9 @@ for 2,000 Spark ``c + 1``, by thread CPU time. The tables are now found once per
 
 The test compares 2,000 columns with 500 in the same run, so it holds on any machine (WR-654): a fixed
 6 s bound failed at 6.5 s on a loaded Windows runner, where Linux takes about 0.85 s. Four times the width
-took 3.3 to 5.5 times as long after the fix, and 14 to 15.5 times before it.
+took 3.3 to 5.5 times as long after the fix, and 14 to 15.5 times before it. The sizes are read in turn
+(WR-655): a compat job once read 500 at the usual 0.21 s and 2,000 at 1.75 s in all three of its reads,
+8.5 times, while the same code reads 3.3 to 5.0 times on both DuckDB 1.5.6 and 2.0.1 here.
 """
 
 from __future__ import annotations
@@ -23,15 +25,17 @@ def wide(n: int, item: str) -> str:
     return "SELECT " + ", ".join(item.format(i=i) for i in range(n)) + " FROM t"
 
 
-def took(read, text: str) -> float:
-    """The least thread CPU time of 3 reads, so a burst of load in one read doesn't count."""
-    best = float("inf")
-    for _ in range(3):
-        started = time.thread_time()
-        statements = read(text)
-        best = min(best, time.thread_time() - started)
-    assert len(statements) == 1
-    return best
+def took(read, narrow: str, broad: str, rounds: int = 3) -> tuple[float, float]:
+    """The least thread CPU time of each text over a few rounds. The two are read in turn, so load on the
+    runner reaches both sizes alike (WR-655), and a burst in one read doesn't count."""
+    best = [float("inf"), float("inf")]
+    for _ in range(rounds):
+        for i, text in enumerate((narrow, broad)):
+            started = time.thread_time()
+            statements = read(text)
+            best[i] = min(best[i], time.thread_time() - started)
+            assert len(statements) == 1
+    return best[0], best[1]
 
 
 @pytest.mark.parametrize(("read", "item"), [
@@ -41,7 +45,7 @@ def took(read, text: str) -> float:
 def test_a_wide_select_reads_in_time_linear_in_its_width(read, item):
     read(wide(10, item))  # imports and caches are not the bound's
     assert len(read(wide(2000, item))[0].expressions) == 2000
-    narrow, broad = took(read, wide(500, item)), took(read, wide(2000, item))
+    narrow, broad = took(read, wide(500, item), wide(2000, item))
     # Linear is 4 times as long; a pass per column over the whole statement is 16.
     assert broad < 8 * narrow, f"2,000 columns took {broad:.2f} s, {broad / narrow:.1f} times 500's {narrow:.2f} s"
 

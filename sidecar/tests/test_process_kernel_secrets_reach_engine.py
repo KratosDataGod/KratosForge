@@ -126,6 +126,9 @@ def test_a_secret_read_in_the_kernel_process_is_masked_in_receipt_exports(kernel
     assert "the key is [REDACTED]" in logged.err + str(out["outputs"])
     assert "thread [REDACTED]" in logged.err
     assert _files_holding(tmp_path, VALUE) == []
+    # The scan read the exports, each holding the masked value, so it can't pass with nothing to read.
+    masked = {Path(p).name for p in _files_holding(tmp_path, REDACTED)}
+    assert {"receipt.md", "receipt.html"} <= masked, masked
 
 
 def test_the_engines_own_log_masks_a_value_the_kernel_process_read(kernel, capfd):

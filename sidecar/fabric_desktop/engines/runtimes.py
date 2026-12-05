@@ -34,6 +34,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
+from .. import secret_redaction
 from .contract import CellRequest, CellResult, OutputSink, SessionClosed, SessionConfig, Unsupported
 
 WORKER = Path(__file__).with_name("runtime_worker.py")
@@ -221,8 +222,20 @@ class WorkerSession:
     def _read(self) -> None:
         assert self.proc.stdout is not None
         for line in self.proc.stdout:
-            with contextlib.suppress(ValueError):  # silent-ok: a stray line from a library isn't a message
-                self._lines.put(json.loads(line))
+            if len(line) > secret_redaction.WIRE_LINE and line.lstrip().startswith('{"secret"'):
+                continue  # a value longer than the engine takes: not decoded at all
+            try:
+                message = json.loads(line)
+            except ValueError:
+                continue  # a stray line from a library isn't a message
+            if not isinstance(message, dict):
+                continue  # JSON, but not a message
+            if "secret" in message:
+                # A secret a cell read (runtime_worker._send_secret): masked in the engine from now on,
+                # here on the reader thread so it is known before the cell's result that follows it.
+                secret_redaction.remember_wire(message["secret"])
+                continue
+            self._lines.put(message)
         self._lines.put(None)
 
     def _send(self, message: dict[str, Any]) -> None:
@@ -284,7 +297,8 @@ class WorkerSession:
             self._closed = True
             raise SessionClosed(f"The {self.label} process ended while the cell ran. Start the engine again.")
         raw = reply.get("outputs") or []
-        outputs = [self.output(o) for o in raw]
+        # A secret value the cell read is masked, as in a Databricks notebook (runtime_worker._send_secret).
+        outputs = [self.output(secret_redaction.redact_output(o)) for o in raw]
         if on_output:
             for o in outputs:
                 on_output(o)

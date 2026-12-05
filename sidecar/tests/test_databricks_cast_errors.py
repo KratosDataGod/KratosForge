@@ -74,6 +74,9 @@ def test_a_duckdb_cell_keeps_duckdbs_error(session):
     ("Conversion Error: Type DOUBLE with value abc can't be cast because the value is out of range for the "
      "destination type INT32"),
     "Binder Error: something else",
+    # Spark's double to float cast gives Infinity, so CAST_OVERFLOW would name an error Spark never raises
+    ("Conversion Error: Type DOUBLE with value 1e+300 can't be cast because the value is out of range for the "
+     "destination type FLOAT"),
 ])
 def test_errors_it_doesnt_recognize_keep_duckdbs_text(message):
     assert spark_cast_error(message) is None
@@ -87,3 +90,16 @@ def test_duckdbs_source_column_is_left_out():
 def test_only_the_first_line_is_read():
     message = "Conversion Error: Could not convert string 'x' to DOUBLE\n\nLINE 1: SELECT CAST('x' AS DOUBLE)"
     assert spark_cast_error(message) == invalid_input("x", "DOUBLE")
+
+
+@pytest.mark.parametrize(("value", "shown"), [
+    ("nan", "CAST('NaN' AS DOUBLE)"), ("inf", "CAST('Infinity' AS DOUBLE)"), ("-inf", "CAST('-Infinity' AS DOUBLE)"),
+])
+def test_nan_and_infinity_are_named_as_sparks_literals(value, shown):
+    message = (f"Conversion Error: Type DOUBLE with value {value} can't be cast because the value is out of range "
+               "for the destination type INT32")
+    assert spark_cast_error(message) == overflow(shown, "DOUBLE", "INT")
+
+
+def test_nan_to_int_in_a_cell(session):
+    assert stop(session, "SELECT CAST(CAST('NaN' AS DOUBLE) AS INT)") == overflow("CAST('NaN' AS DOUBLE)", "DOUBLE", "INT")

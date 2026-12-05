@@ -8,11 +8,13 @@ module gives that error Spark's class and words, in the shape this engine's own 
 (sql.spark_integer_cast). Errors it doesn't recognize keep DuckDB's text.
 
 What the class can't carry: DuckDB's message names the value as DuckDB writes it, so a FLOAT or DECIMAL value
-past an integer's range keeps DuckDB's text, and a TIMESTAMP_NTZ is named "TIMESTAMP".
+past an integer's range keeps DuckDB's text, and a TIMESTAMP_NTZ is named "TIMESTAMP". A DOUBLE past FLOAT's range
+keeps DuckDB's error, where Spark's cast gives Infinity.
 """
 
 from __future__ import annotations
 
+import math
 import re
 
 from .databricks_variant import _java_double
@@ -52,13 +54,18 @@ def spark_cast_error(message: str) -> str | None:
         kind = found.group(1) or found.group(3)
         return invalid_input(found.group(2) if found.group(2) is not None else found.group(4), kind.upper())
     found = _RANGE.match(line)
-    if found and found.group(3) in _TYPES:
+    if found and found.group(3) in _TYPES and found.group(3) not in ("FLOAT", "DOUBLE"):
+        # Spark's cast of a DOUBLE to FLOAT doesn't check its range, ANSI on or off: DuckDB's text is kept
         source, value = found.group(1), found.group(2)
         if source == "DOUBLE":
             try:
-                shown = _java_double(float(value)) + "D"
+                number = float(value)
             except ValueError:
                 return None
+            # Spark names a double as its Literal's SQL: 1.0E20D, CAST('NaN' AS DOUBLE)
+            shown = (_java_double(number) + "D" if math.isfinite(number) else
+                     "CAST('NaN' AS DOUBLE)" if math.isnan(number) else
+                     f"CAST('{'-' if number < 0 else ''}Infinity' AS DOUBLE)")
         elif source in _SUFFIX and re.fullmatch(r"-?\d+", value):
             shown = value + _SUFFIX[source]
         else:

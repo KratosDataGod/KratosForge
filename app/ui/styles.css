@@ -4715,3 +4715,18 @@ html[data-motion="on"] .tree-ach.earned .tree-ach-badge { filter: drop-shadow(0 
 .bpa-share-acts { display: inline-flex; gap: 8px; align-items: center; }
 .bpa-share-line:empty { display: none; }
 .bpa-share-line { margin: 8px 0; }
+/* App Studio > Fabric App (WR-775) */
+.as-fab-row { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+.as-fab-card { flex: 1 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.as-fab-card.wide { flex: 2 1 520px; }
+.as-fab-card h2 { margin: 0; }
+.as-fab-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+.as-fab-tile { border: 1px solid var(--border); border-radius: var(--r-md); padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+.as-fab-trust { align-items: center; flex-wrap: wrap; }
+.as-fab-findings { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.as-fab-finding { border: 1px solid var(--border); border-left-width: 4px; border-radius: var(--r-md); padding: 8px 12px; }
+.as-fab-finding.error { border-left-color: var(--danger); }
+.as-fab-finding.warning { border-left-color: var(--warn); }
+.as-fab-finding.info { border-left-color: var(--accent); }
+.as-fab-log { margin: 0; max-height: 240px; overflow: auto; padding: 8px 10px; background: var(--surface-2); border-radius: var(--r-md); font-family: var(--mono); font-size: 12px; white-space: pre-wrap; }
+.as-fab-plan { display: flex; flex-direction: column; gap: 4px; padding: 12px; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-md); font-size: 13px; }

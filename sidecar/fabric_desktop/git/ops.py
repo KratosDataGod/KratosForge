@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from ..awake_timer import AwakeTimer
+from ..filenames import WINDOWS_DEVICES
 from ..timeutil import now_iso as _now
 from ..winexe import system32
 from . import cli
@@ -31,7 +32,9 @@ from .repo import Repository, _folder
 from .secrets import redact
 
 KEEP = 50  # finished operations remembered for the page
-_PROGRESS = re.compile(r"(?P<phase>[A-Za-z][A-Za-z ]+):\s+(?P<pct>\d{1,3})%")
+# Tried where a run of letters and spaces starts, not from each letter in it, each of which read the rest of
+# the run again; the phase is the same (from the run's first letter).
+_PROGRESS = re.compile(r"(?<![A-Za-z ]) *+(?P<phase>[A-Za-z][A-Za-z ]+):\s+(?P<pct>\d{1,3})%")
 
 
 
@@ -72,6 +75,14 @@ class Operations:
         name = (name or repo_name(url)).strip()
         if not re.fullmatch(r"^[A-Za-z0-9._ -]{1,100}$", name) or name in (".", ".."):
             raise GitError("A folder name is letters, numbers, spaces, . _ and -.", kind="invalid")
+        # Windows drops a trailing dot from a folder's name, so the clone would land beside the folder the app
+        # keeps, and CON or nul.git is a device, not a folder (filenames.WINDOWS_DEVICES).
+        if name.endswith("."):
+            raise GitError(f"{name} can't be a folder name on Windows, because it ends with a dot. Pick another name.",
+                           kind="invalid")
+        if name.split(".")[0].strip().upper() in WINDOWS_DEVICES:
+            raise GitError(f"{name} is a name Windows keeps for devices, so it can't be a folder name. "
+                           "Pick another name.", kind="invalid")
         dest = folder / name
         if dest.exists() and any(dest.iterdir()):
             raise GitError(f"{dest} already exists and isn't empty. Choose another folder or name.", kind="exists")

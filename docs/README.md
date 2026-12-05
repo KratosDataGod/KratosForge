@@ -242,7 +242,7 @@ KratosForge is new, and it's honest about what has been proven.
 | Altair charts in notebooks | Notebook > a cell that shows an Altair chart ([notebooks.md](notebooks.md)) |
 | Result downloads | Notebook > a table output > Download ([notebooks.md](notebooks.md)) |
 | Column lineage | Entity page, Lineage card: Columns, and Impact for what a column change breaks ([metadata-guide.md](metadata-guide.md#impact-of-a-column-change-preview)); **Export OpenLineage...** in Impact writes the lineage to Downloads ([metadata-guide.md](metadata-guide.md#export-lineage-as-openlineage-preview)) |
-| Compare data | SQL page on a lakehouse: Explorer › **Compare data**, or a table's menu › **Compare with…** compares the rows of two tables or queries on this PC, read only ([sql-execution.md](sql-execution.md#compare-data-preview)) |
+| Compare data | SQL page on a lakehouse or a warehouse: Explorer › **Compare data**, or a table's menu › **Compare with…** compares the rows of two tables or queries, read only. A and B run on this PC for a lakehouse and in Fabric for a warehouse; the compare itself is always on this PC ([sql-execution.md](sql-execution.md#compare-data-preview)) |
 | Roll back a release | Data mesh > Deploy, Roll back... on a Test or Prod Last release card |
 | Promote | Data mesh > Deploy (always shown) |
 | Delta table features at publish | Data mesh > Deploy > Environments and promote, a choice for each table |
@@ -258,7 +258,7 @@ KratosForge is new, and it's honest about what has been proven.
 | Scratch console in notebooks | Notebook > View > Scratch ([user-guide.md](user-guide.md#scratch-console-preview)) |
 | Notebook as a report | Notebook > Share > Open as report ([user-guide.md](user-guide.md#notebook-as-a-read-only-report-preview)) |
 | Notebook Present mode | Notebook > View > Present, or Ctrl+Shift+F5 ([notebooks.md](notebooks.md#present-mode-preview)) |
-| Markdown toolbar and preview | Notebook > a Markdown cell you're editing: the formatting toolbar and View ([notebooks.md](notebooks.md#formatting-markdown-cells-preview)) |
+| Markdown toolbar and preview | Notebook > the toolbar above a Markdown cell you're editing ([notebooks.md](notebooks.md#formatting-markdown-cells-preview)) |
 | Table diagram on the SQL page | SQL query > Explorer > Diagram ([user-guide.md](user-guide.md#table-diagram-preview)) |
 | SQL best practices | SQL query or Warehouse page, Best practices chip beside Compatibility, for T-SQL ([sql-best-practices.md](sql-best-practices.md)) |
 | New build banner | Below the top bar while KratosForge is open; Settings > Updates ([user-guide.md](user-guide.md#a-new-build-while-the-app-is-open-preview)) |
@@ -266,6 +266,8 @@ KratosForge is new, and it's honest about what has been proven.
 | Risk check before a run | Before a run in Workloads, Notebook > Run in Fabric and Data mesh ([risk-check.md](finops/risk-check.md); always shown) |
 | Embed Studio (Power BI) | Workspaces > Power BI tab and Embed Studio ([embed-studio.md](embed-studio.md)) |
 | KratosForge Environment | Settings > Environment ([user guide](user-guide.md#kratosforge-environment-preview)) |
+| Platform parity | Settings > Platform parity ([parity](parity.md#platform-parity-in-settings-preview)) |
+| Unity Catalog in Workspaces | Workspaces > Databricks > Catalog ([engines.md](engines.md#unity-catalog-in-workspaces-preview)) |
 | Unity Catalog volumes on this PC | Workspaces > Databricks > Volumes on this PC ([engines.md](engines.md#unity-catalog-volumes-on-this-pc-preview)) |
 | VS Code pairing | Settings > Integrations > VS Code ([vscode.md](vscode.md); always shown, so a pairing that is on can always be turned off) |
 | Academy | Academy at the bottom of the left rail: certification prep for DP-700 with exercises on this PC, readiness by objective ([academy-guide.md](academy-guide.md)) |

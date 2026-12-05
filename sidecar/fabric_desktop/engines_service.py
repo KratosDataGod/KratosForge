@@ -80,7 +80,8 @@ METHODS = {"engine_catalog", "engine_connections", "engine_prepare", "engine_sel
            "databricks_sync_pairs", "databricks_sync_pair_save", "databricks_sync_pair_remove", "databricks_sync_compare",
            "databricks_sync_push", "databricks_sync_pull",
            "databricks_bundle_targets", "databricks_bundle_validate", "databricks_bundle_plan", "databricks_bundle_deploy",
-            "snowflake_check", "connection_check", "databricks_catalog", "databricks_catalog_item", "snowflake_query_credits", "snowpark_api_check",
+            "snowflake_check", "connection_check", "databricks_catalog", "databricks_catalog_item", "databricks_compute",
+           "snowflake_query_credits", "snowpark_api_check",
            "snowflake_objects", "snowflake_object", "snowflake_history", "snowflake_credits"}
 # Answered at once even while a cell or a session start runs (server.QUICK).
 QUICK = {"engine_state", "engine_poll_cell", "engine_cancel"}
@@ -339,6 +340,21 @@ class EnginesMixin:
             return redact.walk(browser.volume(catalog, schema, name))
         parts = (databricks_catalog.check_part(p, w) for p, w in ((catalog, "catalog"), (schema, "schema"), (name, "table")))
         return redact.walk(browser.columns(".".join(databricks_catalog.quote_part(p) for p in parts)))
+
+    def databricks_compute(self, connection: str) -> dict[str, Any]:
+        """Workspaces > Databricks > Compute (DBX-005): the workspace's all-purpose clusters and SQL
+        warehouses, with whether Databricks Connect can use each cluster. Every request is a GET:
+        nothing starts, stops or changes, and nothing bills DBUs."""
+        from .engines import databricks_auth, databricks_compute
+        conn, _, _ = self._connection(connection)
+        if not conn.get("host"):
+            raise ValueError("That connection isn't a Databricks workspace connection.")
+        try:
+            client = self._discovery_client(conn)
+        except databricks_auth.DatabricksAuthError as exc:
+            return {"schema": databricks_compute.SCHEMA, "host": conn.get("host", ""), "signed_in": False,
+                    "parts": {}, "started": False, "error": redact.secrets(str(exc))}
+        return redact.walk(databricks_compute.Compute(client).run())
 
     def snowflake_check(self, connection: str) -> dict[str, Any]:
         """Check a Snowflake connection (a ``profile:<id>:<connection>`` key) field by field: sign-in,

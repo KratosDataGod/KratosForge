@@ -10,6 +10,13 @@
 const RAIL_LIMIT = 8;
 const features = { list: [], views: {}, commands: [] };
 
+// What a page keeps from Fabric belongs to the account that read it. A page registers how to drop it
+// here, and app.js workspacesForAccount runs every one when the signed-in account changes (Sign out,
+// someone else signing in, Switch organization), so nothing read for one account is shown to, or acted
+// on by, the next. Here, not in app.js, because some pages load before it.
+const accountResets = [];
+function onAccountChange(fn) { accountResets.push(fn); }
+
 // f: {id, rail?: {label, icon, order, bottom?, also?: [view ids that light this rail item]},
 //     views?: {viewId: render function}, commands?: [{label, icon, keywords, run, preview}], preview?}
 function registerFeature(f) {
@@ -141,6 +148,7 @@ const PREVIEW_FEATURES = {
   platformParity: "Platform parity",
   ucVolumes: "Unity Catalog volumes on this PC",
   ucCatalog: "Unity Catalog in Workspaces",
+  dbxCompute: "Databricks compute",
 };
 
 function previewShown() {

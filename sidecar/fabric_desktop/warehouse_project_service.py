@@ -141,7 +141,8 @@ def _check_objects(objects: Any, what: str) -> None:
         raise ValueError(f"Send up to {MAX_OBJECTS} objects at a time.")
     for o in objects:
         if not isinstance(o, dict) or any(not isinstance(o.get(k), (str, type(None))) for k in ("kind", "schema", "name", "text")):
-            raise ValueError(f"Nothing was {what}, because an object sent isn't a kind, schema, name and text. "
+            raise ValueError(f"Nothing was {what}, because an object sent isn't in the expected shape "
+                             "(kind, schema, name and text). "
                              "Script the warehouse again.")
 
 

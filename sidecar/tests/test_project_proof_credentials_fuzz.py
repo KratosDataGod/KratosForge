@@ -167,7 +167,7 @@ def test_a_key_vault_reply_that_isnt_a_secret_is_refused_by_name(monkeypatch):
                 assert status >= 400 and "Key Vault https://kv1.vault.azure.net" in str(exc), label
                 continue
             except ValueError as exc:
-                assert status < 400 and "because its reply isn't a secret" in str(exc), label
+                assert status < 400 and "didn't send a usable value" in str(exc), label
                 continue
             assert status < 400 and isinstance(got, str), label
             if label == "good":

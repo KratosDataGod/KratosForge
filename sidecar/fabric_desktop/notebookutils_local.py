@@ -473,8 +473,8 @@ def _make_credentials(host: Host) -> types.SimpleNamespace:
             body = None
         value = body.get("value") if isinstance(body, dict) else None
         if not isinstance(value, str):
-            raise ValueError(f"Key Vault {vault} sent no value for {secret!r}, because its reply isn't a secret as "
-                             "Key Vault writes one. Try again, or check the secret in the Azure portal.")
+            raise ValueError(f"Key Vault {vault} didn't send a usable value for {secret!r}. "
+                             "Try again, or check the secret in the Azure portal.")
         return value
 
     def isValidToken(token: str) -> bool:  # noqa: N802

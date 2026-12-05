@@ -156,6 +156,7 @@ const EXTRA = [
     ready: "#view .dbx-vol-files" },
   { id: "snowflake_objects", name: "Workspaces > Snowflake", open: (p) => p.evaluate(() => go("snowflake_objects")), ready: "#view .page" },
   { id: "databricks_catalog", name: "Workspaces > Databricks > Catalog", open: (p) => p.evaluate(() => go("databricks_catalog")), ready: "#view .page" },
+  { id: "databricks_compute", name: "Workspaces > Databricks > Compute", open: (p) => p.evaluate(() => go("databricks_compute")), ready: "#view .page" },
   { id: "powerbi", name: "Workspaces > Power BI", open: (p) => p.evaluate(() => go("powerbi")), ready: "#view .page" },
   { id: "embedstudio", name: "Embed Studio", open: (p) => p.evaluate(() => openEmbedStudio({ workspace_id: "w1", workspace_name: "Sales Dev",
     item_id: "r1", type: "Report", name: "Sales performance" })), ready: "#view .page" },

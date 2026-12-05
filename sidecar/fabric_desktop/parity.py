@@ -239,7 +239,7 @@ AREAS: tuple[Area, ...] = (
                            "that yet. Pipelines aren't created or started. Against fakes, no live run yet.")),
     _skinned("databricks", "compute", "Compute",
        cloud_api=Cell("partial", ("test_databricks_compute.py",),
-                      note="Clusters and SQL warehouses are listed read-only (Preview, engine only, no screen yet) with "
+                      note="Clusters and SQL warehouses are listed read-only (Preview) in Workspaces > Databricks > Compute, with "
                            "state, size, auto-stop, runtime and a Databricks Connect verdict per cluster. Nothing starts, "
                            "stops or edits compute. Against fakes, no live run yet.")),
     _skinned("databricks", "bundles", "Asset bundles and deployment",

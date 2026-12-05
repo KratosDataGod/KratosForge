@@ -37,9 +37,9 @@ def test_a_file_of_many_unclosed_comments_or_names_is_read_in_linear_time():
     """An unclosed /* or [ was searched to the end of the file from each one, so a 1 MB file of them took
     many minutes to list."""
     for unit in ("/* ", "CREATE TABLE [", "create table x.[", 'CREATE VIEW "'):
-        started = time.monotonic()
+        started = time.thread_time()
         wp.defines(unit * (200_000 // len(unit)))
-        assert time.monotonic() - started < 3, unit
+        assert time.thread_time() - started < 3, unit
 
 
 def test_an_unclosed_comment_hides_the_rest_and_a_name_over_128_characters_isnt_one():

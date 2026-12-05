@@ -664,4 +664,5 @@ def test_stopping_cancels_phones_still_being_served_and_waits_two_seconds(monkey
         await quiet._main()
 
     asyncio.run(stop_soon())  # nothing left to cancel: fine
+    # wall clock: the loop really waits (0.01 s backoff, stop after 0.05 s), so CPU time would miss a hang
     assert time.monotonic() - t0 < 2

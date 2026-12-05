@@ -150,7 +150,8 @@ def load_key_tables(root: Path) -> tuple[dict[str, KeyTable], list[str]]:
             errors.append(f"keys/{p.name} wasn't loaded, because {_UNREADABLE}. Fix the file, then reload.")
             continue
         except OSError:  # a folder or a locked file with a .toml name
-            errors.append(f"keys/{p.name} wasn't loaded, because it can't be opened as a file. Fix it, then reload.")
+            errors.append(f"keys/{p.name} wasn't loaded, because it can't be opened as a file. "
+                             "Make sure it's a file and not a folder, close any program that has it open, then reload.")
             continue
         if not isinstance(spec.get("name", ""), str):
             errors.append(f'keys/{p.name} wasn\'t loaded, because name must be text, like name = "{p.stem}". '
@@ -174,7 +175,8 @@ def load_source_systems(root: Path) -> tuple[list[SourceSystem], list[str]]:
     except (ValueError, RecursionError):
         return [], [f"keys/{SOURCE_SYSTEMS_FILE} wasn't loaded, because {_UNREADABLE}. Fix the file, then reload."]
     except OSError:
-        return [], [f"keys/{SOURCE_SYSTEMS_FILE} wasn't loaded, because it can't be opened as a file. Fix it, then reload."]
+        return [], [(f"keys/{SOURCE_SYSTEMS_FILE} wasn't loaded, because it can't be opened as a file. "
+                     "Make sure it's a file and not a folder, close any program that has it open, then reload.")]
     systems = cfg.get("source_system", [])
     if not isinstance(systems, list) or not all(
             isinstance(s, dict) and isinstance(s.get("connection", {}), dict)

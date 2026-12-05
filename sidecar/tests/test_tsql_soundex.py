@@ -81,3 +81,18 @@ def test_the_text_is_read_once_so_nesting_stays_linear():
         sizes.append(len(translate(f"SELECT {inner}", {})[0][0]))
     steps = [b - a for a, b in zip(sizes, sizes[1:], strict=False)]
     assert max(steps) - min(steps) <= 10, sizes
+
+
+def test_a_column_named_like_a_lambda_is_refused_by_name(tmp_path):
+    # DuckDB reads a column before a lambda's own name, so __kf_ names beside a rewrite stop instead
+    with pytest.raises(ValueError, match="on the local engine: a column named __kf_soundex"):
+        translate("SELECT SOUNDEX(__kf_soundex) FROM dbo.t", {})
+    local = LocalData(tmp_path / "app" / "local-data")
+    try:
+        e = local.engine(local.create("Clash")["id"])
+        e.execute("CREATE TABLE dbo.t AS SELECT 'Robert' AS name, 'x' AS __kf_parts")
+        with pytest.raises(Exception, match="on the local engine: a column named __kf_parts"):
+            e.execute("SELECT SOUNDEX(name) FROM dbo.t", dialect="tsql")
+        assert e.execute("SELECT name FROM dbo.t", dialect="tsql")["rows"] == [["Robert"]]
+    finally:
+        local.close_all()

@@ -116,10 +116,32 @@ def _smalldatetime(args: list[exp.Expression]) -> exp.Expression:
     return _built(exp.DataType.build("SMALLDATETIME", dialect="tsql"), args, build)
 
 
-def rewrite(tree: exp.Expression) -> None:
+_LAMBDA_PREFIX = "__kf_"  # the rewrites' lambda names (__kf_parts, __kf_isdate, __kf_soundex) start with it
+_NAMES = (*_ARGUMENTS, "ISDATE")
+
+
+def _guard_lambda_names(tree: exp.Expression, columns: dict[str, dict[str, dict[str, str]]] | None) -> None:
+    """Refuse by name when a name the query reads, or a column of a table it may read, starts like a rewrite's lambda
+    name: DuckDB reads a column of that name before the lambda's own, which would change the answer."""
+    if not (tree.find(exp.Soundex) or any(c.name.upper() in _NAMES for c in tree.find_all(exp.Anonymous))):
+        return
+    names = {i.name.lower() for i in tree.find_all(exp.Identifier)}
+    for tables in (columns or {}).values():
+        for cols in tables.values():
+            names.update(str(c).lower() for c in cols)
+    clash = sorted(n for n in names if n.startswith(_LAMBDA_PREFIX))
+    if clash:
+        raise ValueError(_NOT_YET + f"a column named {clash[0]} next to a T-SQL date or SOUNDEX function: names "
+                         f"starting {_LAMBDA_PREFIX} are kept for the local engine's own use. Rename the column "
+                         "(or select it AS another name in a view), or run it in a Fabric Warehouse.")
+
+
+def rewrite(tree: exp.Expression, columns: dict[str, dict[str, dict[str, str]]] | None = None) -> None:
     """Each ``DATETIME2FROMPARTS``, ``SMALLDATETIMEFROMPARTS``, ``ISDATE`` (tsql_isdate) and ``SOUNDEX``
     (tsql_soundex) call in ``tree`` as DuckDB runs it, inner first; ``DIFFERENCE`` is refused with its reason.
-    A call on a schema's own function (``dbo.DATETIME2FROMPARTS(...)``) is left alone."""
+    A call on a schema's own function (``dbo.DATETIME2FROMPARTS(...)``) is left alone. ``columns`` is the
+    tables' columns, as translate takes them, for the lambda-name guard."""
+    _guard_lambda_names(tree, columns)
     for sound in reversed(list(tree.find_all(exp.Soundex))):  # WR-742: sqlglot reads SOUNDEX as its own node
         sound.replace(tsql_soundex.soundex(sound.this))
     for call in reversed(list(tree.find_all(exp.Anonymous))):

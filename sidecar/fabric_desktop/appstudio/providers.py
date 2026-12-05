@@ -50,6 +50,8 @@ PROVIDERS: dict[str, dict[str, Any]] = {
                      "capabilities": {"structured_output": "json_schema", "tool_calling": True, "streaming": True}},
     "gemini": {"label": "Google Gemini", "endpoint": "https://generativelanguage.googleapis.com/v1beta", "key": True,
                "capabilities": {"structured_output": "json_mime", "tool_calling": True, "streaming": True}},
+    "mistral": {"label": "Mistral", "endpoint": "https://api.mistral.ai/v1", "key": True,
+                "capabilities": {"structured_output": "json_schema", "tool_calling": True, "streaming": True}},
     "ollama": {"label": "Ollama (this PC)", "endpoint": "http://localhost:11434", "key": False,
                "capabilities": {"structured_output": "format_schema", "tool_calling": False, "streaming": True}},
     "openai-compatible": {"label": "OpenAI-compatible server", "endpoint": None, "key": "optional",
@@ -66,7 +68,9 @@ WARN_AT = 0.8
 # send another secret on this PC: Credential Manager targets under KratosForge/, and environment variables
 # named for a model provider or starting KRATOSFORGE_.
 _REF = re.compile(r"^(env:(?:KRATOSFORGE_[A-Z0-9_]{1,100}|ANTHROPIC_API_KEY|OPENAI_API_KEY|AZURE_OPENAI_API_KEY"
-                  r"|GEMINI_API_KEY|GOOGLE_API_KEY)|credman:KratosForge/[A-Za-z0-9 ._:\-]{1,180})$")
+                  r"|GEMINI_API_KEY|GOOGLE_API_KEY)|credman:KratosForge/[A-Za-z0-9 ._:\-]{1,180}|entra:azure)$")
+# Azure OpenAI through the person's Microsoft sign-in (the Copilot models tile): no key, a token per request.
+ENTRA = "entra:azure"
 KEY_REF_HELP = ("credman:KratosForge/<name> (Windows Credential Manager), or env:KRATOSFORGE_<NAME>, env:ANTHROPIC_API_KEY, "
                 "env:OPENAI_API_KEY, env:AZURE_OPENAI_API_KEY, env:GEMINI_API_KEY or env:GOOGLE_API_KEY")
 _NAME = re.compile(r"^[^\x00-\x1f]{1,80}$")
@@ -154,6 +158,8 @@ def problems(conn: Any) -> list[str]:
         out.append(f"{info['label']} needs a key reference: {KEY_REF_HELP}.")
     if provider == "ollama" and ref:
         out.append("Ollama on this PC doesn't use a key.")
+    if ref == ENTRA and provider != "azure-openai":
+        out.append("Only Azure OpenAI connections use your Microsoft sign-in.")
     if provider == "azure-openai" and not (isinstance(conn.get("deployment"), str) and _DEPLOYMENT.fullmatch(conn["deployment"])):
         out.append("Azure OpenAI needs the deployment name.")
     limits = conn.get("limits") or {}
@@ -372,6 +378,8 @@ def resolve_key(ref: str, reader: Callable[[str], str] | None = None) -> str:
         raise ProviderError(f"The key must be a reference to a model key: {KEY_REF_HELP}.")
     if reader is not None:
         return reader(ref)
+    if ref == ENTRA:
+        raise ProviderError("Sign in to KratosForge with your Microsoft account first.")
     from ..engines.databricks_auth import DatabricksAuthError, resolve_secret
     try:
         return resolve_secret(ref)
@@ -404,8 +412,12 @@ def _request(conn: dict[str, Any], key: str, system: str, user: str, schema: dic
     if p == "azure-openai":
         body.pop("model")
         url = f"{base}/openai/deployments/{quote(conn['deployment'], safe='')}/chat/completions?api-version={AZURE_API_VERSION}"
-        return "POST", url, {"api-key": key}, body
+        return "POST", url, _azure_auth(conn, key), body
     return "POST", f"{base}/chat/completions", ({"Authorization": f"Bearer {key}"} if key else {}), body
+
+
+def _azure_auth(conn: dict[str, Any], key: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {key}"} if conn.get("key_ref") == ENTRA else {"api-key": key}
 
 
 def _parse(provider: str, reply: dict[str, Any]) -> tuple[Any, int, int]:
@@ -481,7 +493,7 @@ def validate(conn: dict[str, Any], session: Any, key_reader: Callable[[str], str
         url, headers = f"{base}/api/tags", {}
     elif p == "azure-openai":
         url, headers = (f"{base}/openai/deployments/{quote(clean['deployment'], safe='')}?api-version=2022-12-01",
-                        {"api-key": key})
+                        _azure_auth(clean, key))
     else:
         url, headers = f"{base}/models", ({"Authorization": f"Bearer {key}"} if key else {})
     doc = _send(session, "GET", url, headers, None, key)

@@ -18,4 +18,4 @@ Apply a batch of customer changes to a dimension that keeps history for city (ty
 ## What it doesn't prove
 
 - That the statements run in a Fabric Warehouse or Spark SQL unchanged: UPDATE ... FROM is written differently in Spark SQL, where MERGE is the usual way.
-- Behaviour under concurrent loads, which needs the target's own transaction rules.
+- Behavior under concurrent loads, which needs the target's own transaction rules.

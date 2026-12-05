@@ -63,9 +63,9 @@ def test_a_hash_table_is_made_as_a_temporary_table():
     assert translate("CREATE TABLE #t (a INT)")[0] == ['CREATE TEMPORARY TABLE "#t" (a INT)']
 
 
-def test_a_number_converted_to_text_too_long_for_its_length_is_an_error():
-    out = translate("SELECT CONVERT(VARCHAR(2), 123, 0)")[0][0]
-    assert "ERROR('The number doesn''t fit in VARCHAR(2).')" in out
+def test_an_int_converted_to_text_too_long_for_its_length_is_a_star():
+    # WR-716: CAST and CONVERT's page gives '*' for an int too long for its text ("too short to display")
+    assert run("SELECT CONVERT(VARCHAR(2), 123, 0)") == [("*",)]
 
 
 def test_only_try_cast_turns_a_text_that_doesnt_fit_into_null():
@@ -499,8 +499,10 @@ def test_an_order_by_number_that_isnt_whole_names_no_column():
 
 
 def test_strs_decimals_run_to_16():
+    # WR-720: more than 16 decimals gives 16, as STR's page says; past 8000 is refused
+    assert run("SELECT STR(1, 20, 17)") == [("  1.0000000000000000",)]
     with pytest.raises(ValueError, match="decimals"):
-        translate("SELECT STR(1, 10, 17)")
+        translate("SELECT STR(1, 10, 8001)")
 
 
 def test_substring_from_0_counts_the_place_before_the_text():

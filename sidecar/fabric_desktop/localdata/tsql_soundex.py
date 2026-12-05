@@ -28,7 +28,7 @@ _UNSURE = (_NOT_YET + "SOUNDEX here takes text of letters A to Z: Microsoft Lear
 DIFFERENCE = (_NOT_YET + "DIFFERENCE isn't mapped yet: Microsoft Learn gives its 0 to 4 scale but not how it scores "
               "two SOUNDEX codes, so a local answer could differ from a warehouse's. Compare SOUNDEX(a) = SOUNDEX(b) "
               "here, or run it in a Fabric Warehouse.")
-_FROM = "BFPVCGJKQSXZDTLMNRAEIOUYHW"
+_FROM = "BFPVCGJKQSXZDTLMNRAEIOUYHW"  # pragma: allowlist secret (the alphabet in Soundex code order)
 _TO = "111122222222334556......"  # vowels and Y are '.', which keeps two letters of one code apart; H and W go
 
 

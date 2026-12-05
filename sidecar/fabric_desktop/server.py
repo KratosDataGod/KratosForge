@@ -21,11 +21,11 @@ from os import devnull  # not os.devnull: tests replace this module's os
 from pathlib import Path
 from typing import IO, Any, Callable, Iterator
 
-from . import app_control, audit, disk_full, net_trust, rpc_params, secret_redaction, sqlitefile
+from . import app_control, audit, disk_full, file_locks, net_trust, rpc_params, secret_redaction, sqlitefile
 from .redact import secrets
 from .service import Service, data_dir
 
-METHODS = {"environment", "readiness_check", "readiness_write_test", "sign_in", "sign_out", "app_settings", "save_app_settings", "skins_list", "parity_matrix", "list_workspaces", "list_capacities", "list_lakehouses", "create_lakehouse",
+METHODS = {"environment", "pending_writes_left", "readiness_check", "readiness_write_test", "sign_in", "sign_out", "app_settings", "save_app_settings", "skins_list", "parity_matrix", "list_workspaces", "list_capacities", "list_lakehouses", "create_lakehouse",
            "catalog", "catalog_tables", "endorsements", "set_favorite", "list_items", "workspace_marks", "set_workspace_mark", "item_pins", "set_item_pin",
            "notebook_details", "notebook_batch_start", "notebook_batch", "notebook_batch_stop", "notebook_batch_fabric",
            "list_tables", "list_files", "history",
@@ -362,9 +362,10 @@ def handle(service: Service, line: str) -> dict:
         else:
             text = f"{type(exc).__name__}: {exc}"
             # A certificate, proxy or timeout, a full or read-only profile disk, a store file another
-            # process held too long, or a program application control blocked: one line that says what to do.
+            # process held too long, a program application control blocked, or a file out of reach (OneDrive
+            # couldn't download it, a network folder or a drive went away): one line that says what to do.
             hint = (app_control.explain(exc) or net_trust.explain(exc) or disk_full.data_folder_message(data_dir(), exc)
-                    or sqlitefile.busy_message(exc))
+                    or sqlitefile.busy_message(exc) or file_locks.unavailable(exc, doing="opened"))
             if hint:
                 text = f"{hint} ({text})"
             reply = {"id": req_id, "error": _short(_home(secrets(text)))}
@@ -632,11 +633,9 @@ def main() -> None:
         serve(_Refused(exc), stdin=rpc_in, stdout=rpc_out)  # type: ignore[arg-type]
         return
     except OSError as exc:
-        # A full or read-only profile disk (a new profile on a shared or virtual desktop): the
-        # engine can't save anything, so every call says why rather than the engine ending unexplained.
-        reason = OSError(disk_full.data_folder_message(data_dir(), exc, "so KratosForge can't open its data",
-                                                    "restart KratosForge")
-                         or f"KratosForge can't write to its data folder ({data_dir()}): {exc}. Restart KratosForge once that's fixed.")
+        # A full or read-only profile disk (a new profile on a shared or virtual desktop), or a data folder
+        # on a share that stopped answering: every call says why rather than the engine ending unexplained.
+        reason = _data_folder_refused(exc)
         print(f"engine: {reason}", file=sys.stderr)
         serve(_Refused(reason), stdin=rpc_in, stdout=rpc_out)  # type: ignore[arg-type]
         return
@@ -660,6 +659,18 @@ def main() -> None:
         companion_shutdown = getattr(service, "companion_shutdown", None)
         if companion_shutdown is not None:
             companion_shutdown()  # phones lose their connection with the engine
+
+
+def _data_folder_refused(exc: OSError) -> OSError:
+    """Why the engine can't open its data folder at start, as the error every call then raises."""
+    if file_locks.is_unavailable(exc):  # on a share or drive that stopped answering: data_format named the file
+        cause = exc.__cause__ if isinstance(exc.__cause__, OSError) else exc  # Windows' own error, not its words
+        said = file_locks.unavailable(cause, getattr(exc, "path", None), then="then restart KratosForge")
+        return OSError(f"KratosForge can't open its data folder ({data_dir()}). "
+                       f"{said or f'{exc} Then restart KratosForge.'}")
+    return OSError(disk_full.data_folder_message(data_dir(), exc, "so KratosForge can't open its data",
+                                                 "restart KratosForge")
+                   or f"KratosForge can't write to its data folder ({data_dir()}): {exc}. Restart KratosForge once that's fixed.")
 
 
 class _Refused:

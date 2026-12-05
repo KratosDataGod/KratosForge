@@ -331,6 +331,19 @@ class Service(NotebookBatchMixin, TrustMixin, AccessCacheMixin, LocalWritesMixin
         return {"python": platform.python_version(), "user": account.get("username"), "tenant": tenant,
                 "guest": guest, "organization": organization}
 
+    def pending_writes_left(self) -> dict[str, Any]:
+        """Notebook writes that were still waiting to reach OneLake when the engine last ended
+        (pending_writes.py), each said once: the main window asks once at start and shows them."""
+        from . import pending_writes
+        if getattr(self, "_pending_writes_said", False):
+            return {"notes": []}
+        self._pending_writes_said = True
+        try:
+            return {"notes": pending_writes.leftovers(self.root)}
+        except OSError as exc:  # the folder can't be listed: nothing is said, and the notes stay for next time
+            _log.warning("Couldn't read the notes of writes left waiting: %s", describe(exc))
+            return {"notes": []}
+
     def _saved_account(self) -> dict[str, Any]:
         """The signed-in account from the saved sign-in, read without the network, so the app starts
         signed in offline or behind a proxy that blocks Microsoft's sign-in. {} when there is none."""

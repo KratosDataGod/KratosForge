@@ -121,7 +121,7 @@ def _segment_problem(seg: str) -> str | None:
         return "is a hidden or settings file"
     if low in REFUSED or low.startswith(_REFUSED_PREFIXES):
         return "sets how the app builds or what it installs"
-    if low.split(".")[0] in _DEVICES:
+    if low.split(".")[0].rstrip(" ") in _DEVICES:
         return "is a Windows device name"
     return None
 

@@ -264,17 +264,21 @@ class FabricAppsMixin:
                 kept = None
         if kept is None or time.monotonic() - kept["at"] > CHANGE_MINUTES * 60:
             raise source_edit.EditError("That change has expired. Ask again.")
-        with _EDIT_LOCK:
-            got = source_edit.apply(root, kept["edits"], kept["note"])
-        self._fabricapps_forget_dry_runs(root)
+        try:
+            with _EDIT_LOCK:
+                got = source_edit.apply(root, kept["edits"], kept["note"])
+        finally:  # a write that failed partway may still have changed the app's code
+            self._fabricapps_forget_dry_runs(root)
         return {**got, "can_undo": source_edit.can_undo(root)}
 
     def fabricapps_undo_change(self, folder: str) -> dict[str, Any]:
         """Take back the last applied change, only when nothing changed those files since."""
         root = self._fabricapps_editable_root(folder)
-        with _EDIT_LOCK:
-            got = source_edit.undo(root)
-        self._fabricapps_forget_dry_runs(root)
+        try:
+            with _EDIT_LOCK:
+                got = source_edit.undo(root)
+        finally:
+            self._fabricapps_forget_dry_runs(root)
         return {**got, "can_undo": source_edit.can_undo(root)}
 
     def _fabricapps_forget_dry_runs(self, root: Path) -> None:

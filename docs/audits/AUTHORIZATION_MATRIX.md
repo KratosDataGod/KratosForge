@@ -241,7 +241,7 @@ Reached only by the app window, over the engine's own pipe. "What it changes" an
 | `fabricapps_install` | `sidecar/fabric_desktop/fabricapps_service.py:136` | this PC | the signed-in Windows user's own files |
 | `fabricapps_login` | `sidecar/fabric_desktop/fabricapps_service.py:139` | this PC | the signed-in Windows user's own files |
 | `fabricapps_trust` | `sidecar/fabric_desktop/fabricapps_service.py:116` | this PC | the signed-in Windows user's own files |
-| `fabricapps_undo_change` | `sidecar/fabric_desktop/fabricapps_service.py:272` | this PC | the signed-in Windows user's own files |
+| `fabricapps_undo_change` | `sidecar/fabric_desktop/fabricapps_service.py:274` | this PC | the signed-in Windows user's own files |
 | `git_abort_merge` | `sidecar/fabric_desktop/git_service.py:491` | this PC | confirm or approve argument |
 | `git_add_remote` | `sidecar/fabric_desktop/git_service.py:500` | this PC | the signed-in Windows user's own files |
 | `git_apply_hunk` | `sidecar/fabric_desktop/git_service.py:438` | this PC | confirm or approve argument |

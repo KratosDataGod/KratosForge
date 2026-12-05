@@ -39,7 +39,7 @@ def _app(tmp_path: Path) -> Path:
     "package.json", "rayfin/rayfin.yml", "index.html", "vite.config.ts", "rayfin/functions/a.ts",
     "src/package.json", "src/x/PACKAGE.JSON", "src/package.json.", "src/App.tsx ", "src/x/package-lock.json",
     "src/yarn.lock", "src/pnpm-lock.yaml", "src/.npmrc", "src/.env.local", "src/.hidden/a.ts", "src/node_modules/a.js",
-    "src/vite.config.js", "src/APP~1.TSX", "src/a.ts:stream", "src/con.ts", "src/Aux.tsx", "src/../package.json",
+    "src/vite.config.js", "src/APP~1.TSX", "src/a.ts:stream", "src/con.ts", "src/con .ts", "src/nul  .tsx", "src/Aux.tsx", "src/../package.json",
     "src/./a.ts", "src//a.ts", "/src/a.ts", "C:/x/src/a.ts", "src\\a.ts", "rayfin/data/seed.sql",
     "rayfin/data/rows.csv", "rayfin/data/x.js", "src/a.html", "src/a.exe", "rayfin/a.ts", "src", "rayfin/data",
     "src/functions/a.ts", "src/manifest.json", "src/tsconfig.json", "", "x" * 201,
@@ -286,3 +286,17 @@ def test_the_change_methods_are_audited_and_reached_only_from_the_app():
     callers = {p.name for p in here.rglob("*.py") for m in ("fabricapps_change_plan", "fabricapps_apply_change", "fabricapps_undo_change")
                if m in p.read_text(encoding="utf-8")}
     assert callers <= {"fabricapps_service.py", "audit.py"}, callers
+
+
+def test_a_write_that_fails_partway_still_forgets_the_dry_runs(tmp_path, sent, monkeypatch):
+    root = _app(tmp_path)
+    svc = Svc(tmp_path)
+    got = svc.fabricapps_change_plan(str(root), "add gifts", send_files=svc.fabricapps_change_files(str(root), "add gifts")["files"])
+    svc._fabricapps_dry_runs()[fabricapps_service._dry_run_key(root, "w")] = 1.0
+
+    def broken(path, data):
+        raise OSError("disk full")
+    monkeypatch.setattr(se, "write_bytes", broken)
+    with pytest.raises(OSError):
+        svc.fabricapps_apply_change(str(root), got["change_id"])
+    assert svc._fabricapps_dry_runs() == {}

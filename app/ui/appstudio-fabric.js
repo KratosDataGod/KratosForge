@@ -4,7 +4,7 @@
 // project's own Rayfin CLI (tools, install, sign-in, dry run) runs only after the person trusts the folder,
 // and only from a click here (fabricapps_service.py). Nothing here deploys.
 
-const asFab = { focus: "", folder: "", got: null, appTools: null, apps: null, template: "todoapp", name: "", kind: "unknown", tools: null, workspaces: null, workspace: "", plan: null, deployed: null, busy: "", log: "" };
+const asFab = { focus: "", folder: "", got: null, appTools: null, apps: null, template: "todoapp", name: "", kind: "unknown", tools: null, workspaces: null, workspace: "", plan: null, deployed: null, deployTo: [], busy: "", log: "" };
 const AS_FAB_KINDS = [["unknown", "Not chosen"], ["capacity", "Fabric capacity or trial"], ["pro", "Power BI Pro"]];
 const AS_FAB_LEVEL = { error: "Error", warning: "Warning", info: "Info" };
 // Keyboard focus survives a re-render: the control with the same data-fab-focus key gets it back, or, when
@@ -286,6 +286,7 @@ async function appStudioFabricWorkspaces() {
   if (asFab.workspaces) return;
   const got = await attempt(() => rpc("fabricapps_workspaces"), "Couldn't list workspaces");
   asFab.workspaces = got?.workspaces || [];
+  asFab.deployTo = got?.deploy_workspaces || [];
   const test = asFab.workspaces.find((w) => w.name === "kf_tenant_test");
   if (!asFab.workspace && test) asFab.workspace = test.id;
   if (state.view === "appStudio" && appStudio.fabric) render();
@@ -324,11 +325,13 @@ function appStudioFabricDryRun() {
       : h("div", { class: "row wrap" }, h("label", { class: "field" }, "Workspace", select),
         btn(asFab.busy === "dry" ? "Running…" : "Run dry run", "play", run, "tool primary", { disabled: !asFab.workspace || !!asFab.busy, "data-fab-focus": "dry" })),
     asFab.plan ? appStudioFabricPlan(asFab.plan.plan, wsName) : null,
-    asFab.plan && trusted ? h("div", { class: "row wrap" },
+    asFab.plan && trusted && !asFab.deployTo.includes(wsName) ? h("p", { class: "small", role: "status" },
+      `In this Preview, App Studio deploys only to ${asFab.deployTo.join(", ") || "the test workspace"}.`) : null,
+    asFab.plan && trusted && asFab.deployTo.includes(wsName) ? h("div", { class: "row wrap" },
       btn(asFab.busy === "deploy" ? "Deploying…" : `Deploy to ${wsName}…`, "rocket", () => appStudioFabricDeploy(wsName), "tool primary",
         { disabled: !!asFab.busy, "data-fab-focus": "deploy" })) : null,
     asFab.deployed ? appStudioFabricDeployed(asFab.deployed) : null,
-    h("p", { class: "muted-text small" }, "Deploy runs the dry run's plan for real, after you type the workspace's name. App Studio doesn't deploy to a workspace marked Prod."));
+    h("p", { class: "muted-text small" }, "Deploy runs the dry run's plan for real, after you type the workspace's name. In this Preview it deploys only to the test workspace, never to Prod."));
 }
 
 // The typed name is the approval: the engine checks it again and runs nothing without it (fabricapps_deploy).

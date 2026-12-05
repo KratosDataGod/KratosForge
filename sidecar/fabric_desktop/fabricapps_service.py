@@ -13,6 +13,8 @@ other automated path calls them (tests/test_fabricapps_service.py).
 
 from __future__ import annotations
 
+import threading
+import time
 from pathlib import Path
 from typing import Any
 
@@ -27,6 +29,12 @@ METHODS = {"fabricapps_open", "fabricapps_trust", "fabricapps_tools", "fabricapp
            "fabricapps_deploy"}
 # Reads only: not audited (audit.READ_ONLY)
 READ_ONLY = {"fabricapps_open", "fabricapps_tools", "fabricapps_workspaces", "fabricapps_app_tools", "fabricapps_apps"}
+
+# Deploy goes only to these workspaces, by exact name, until Chris widens it: Prod actions fail closed, and a
+# workspace this PC never marked Prod isn't known to be safe. Every other workspace is refused before anything runs.
+DEPLOY_WORKSPACES = ("kf_tenant_test",)
+DRY_RUN_MINUTES = 30  # a deploy needs a dry run of the same app and workspace this recent
+_DRY_RUNS_LOCK = threading.Lock()
 
 
 def _folder(folder: Any) -> Path:
@@ -134,24 +142,47 @@ class FabricAppsMixin:
             out.append({"id": w.get("id"), "name": w.get("displayName") or "",
                         "kind": "capacity" if w.get("capacityId") else "pro"})
         out.sort(key=lambda r: str(r["name"]).lower())
-        return {"workspaces": out}
+        return {"workspaces": out, "deploy_workspaces": list(DEPLOY_WORKSPACES)}
 
     def fabricapps_dry_run(self, folder: str, workspace_id: str) -> dict[str, Any]:
-        """``rayfin up --dry-run``: what a deploy to the workspace would do. Deploys nothing."""
-        return self._fabricapps_cli(folder).dry_run(workspace_id)
+        """``rayfin up --dry-run``: what a deploy to the workspace would do. Deploys nothing. A dry run that
+        finished is remembered here, in memory, for DRY_RUN_MINUTES: fabricapps_deploy needs one."""
+        cli = self._fabricapps_cli(folder)
+        got = cli.dry_run(workspace_id)
+        with _DRY_RUNS_LOCK:
+            self._fabricapps_dry_runs()[_dry_run_key(cli.root, workspace_id)] = time.monotonic()
+        return got
+
+    def _fabricapps_dry_runs(self) -> dict[tuple[str, str], float]:
+        runs = self.__dict__.get("_fabricapps_dry_run_at")
+        if runs is None:
+            runs = self.__dict__.setdefault("_fabricapps_dry_run_at", {})
+        return runs
 
     def fabricapps_deploy(self, folder: str, workspace_id: str, confirm_name: str = "") -> dict[str, Any]:
         """Deploy the app with its Rayfin CLI (``rayfin up``) to one workspace, after the person typed that
-        workspace's name exactly. A workspace marked Prod is refused here. Without the typed name nothing runs
-        and ``needs_confirm`` comes back with the name to type."""
+        workspace's name exactly, and only after a dry run of the same app and workspace. Fails closed: only the
+        workspaces in DEPLOY_WORKSPACES, and never one marked Prod. Without the typed name nothing runs and
+        ``needs_confirm`` comes back with the name to type."""
         cli = self._fabricapps_cli(folder)
         found = next((w for w in self.fabricapps_workspaces()["workspaces"] if str(w.get("id") or "").lower() == str(workspace_id or "").lower()), None)
         if found is None:
             raise rayfin_cli.CliError("That workspace isn't one you can see. Pick it again.")
-        if self._prod_marked(found["id"]):  # type: ignore[attr-defined]
-            raise rayfin_cli.CliError(f"{found['name']} is marked Prod. App Studio doesn't deploy to Prod, so use your release process instead.")
         name = str(found["name"])
+        if self._prod_marked(found["id"]):  # type: ignore[attr-defined]
+            raise rayfin_cli.CliError(f"{name} is marked Prod. App Studio doesn't deploy to Prod, so use your release process instead.")
+        if name not in DEPLOY_WORKSPACES:
+            raise rayfin_cli.CliError(f"In this Preview, App Studio deploys only to {', '.join(DEPLOY_WORKSPACES)}. "
+                                      f"Nothing was deployed to {name}.")
+        with _DRY_RUNS_LOCK:
+            at = self._fabricapps_dry_runs().get(_dry_run_key(cli.root, found["id"]))
+        if at is None or time.monotonic() - at > DRY_RUN_MINUTES * 60:
+            raise rayfin_cli.CliError(f"Run a dry run for {name} first, so you see what the deploy will do.")
         if not name or confirm_name != name:
             return {"needs_confirm": True, "confirm_text": name, "done": False}
         got = cli.deploy(found["id"])
         return {**got, "needs_confirm": False, "confirm_text": name, "done": True, "workspace": name}
+
+
+def _dry_run_key(root: Any, workspace_id: Any) -> tuple[str, str]:
+    return str(root).lower(), str(workspace_id or "").lower()

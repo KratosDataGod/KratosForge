@@ -22,7 +22,7 @@ before(async () => {
       fabricapps_open: (p) => ({ ...OPEN[p.workspace_kind], trusted }),
       fabricapps_trust: () => { trusted = true; return { trusted: true }; },
       fabricapps_tools: () => ({ versions: { node: "v22.11.0", git: "2.47.0", rayfin: "0.9.3" }, signed_in: true, identity: "ana@contoso.com", problem: null }),
-      fabricapps_workspaces: () => ({ workspaces: [{ id: "w-prod", name: "eagle", kind: "capacity" }, { id: "w-test", name: "kf_tenant_test", kind: "capacity" }, { id: "w-pro", name: "Team Pro", kind: "pro" }] }),
+      fabricapps_workspaces: () => ({ workspaces: [{ id: "w-prod", name: "eagle", kind: "capacity" }, { id: "w-test", name: "kf_tenant_test", kind: "capacity" }, { id: "w-pro", name: "Team Pro", kind: "pro" }], deploy_workspaces: ["kf_tenant_test"] }),
       fabricapps_dry_run: (p) => ({ plan: { workspace: p.workspace_id, action: "create", app: "santa-tracker", items: 4, warnings: ["The site is public: anyone with the address can open it."] } }),
       fabricapps_deploy: (p) => (p.confirm_name === "kf_tenant_test"
         ? { done: true, needs_confirm: false, confirm_text: "kf_tenant_test", workspace: "kf_tenant_test", result: { status: "ok", appUrl: "https://app.fabric.microsoft.com/groups/w-test/x", other: "https://evil.example/" } }
@@ -149,5 +149,14 @@ test("deploy waits for the workspace's name to be typed; Cancel deploys nothing"
   assert.deepStrictEqual(sent, { folder: FOLDER, workspace_id: "w-test", confirm_name: "kf_tenant_test" });
   assert.strictEqual(await page().locator("button", { hasText: "Open it in Fabric" }).count(), 1);
   await axe("deployed");
+  assert.deepStrictEqual(app.errors, []);
+});
+
+test("no Deploy button for a workspace other than the test one, even after its dry run", { skip }, async () => {
+  await page().locator("select[aria-label='Workspace']").selectOption("w-prod");
+  await page().locator("button", { hasText: "Run dry run" }).click();
+  await page().locator("text=Dry run for eagle. Nothing was deployed.").waitFor();
+  assert.strictEqual(await page().locator("button", { hasText: /^Deploy to/ }).count(), 0);
+  await page().locator("text=In this Preview, App Studio deploys only to kf_tenant_test.").waitFor();
   assert.deepStrictEqual(app.errors, []);
 });

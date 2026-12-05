@@ -52,7 +52,7 @@ async function renderMeshOverviewTab(body, p) {
   let m;
   try { m = await rpc("mesh_map", {}); } catch (e) { m = { problem: String(e?.message || e), domains: [], projects: [], products: [], links: [], me: "" }; }
   if (state.view !== "metadata" || state.meta.tab !== "overview" || !body.isConnected) return;
-  const draw = () => body.replaceChildren(withHowItWorks(meshFlow.layer ? mfLayer(m, p, draw) : meshFlow.domain ? mfDomain(m, p, draw) : mfDomains(m, draw),
+  const draw = () => body.replaceChildren(withHowItWorks(meshFlow.layer ? mfLayer(m, p, draw) : meshFlow.domain !== null ? mfDomain(m, p, draw) : mfDomains(m, draw),
     howItWorks("mesh.overview", {
       reads: "Domains, projects, data products and who links to them from the platform's catalog, and the tables of the project open on this PC.",
       changes: "Nothing. Domains are edited on Domains > Domains; a project's tables and products on its Project tab (Design, and Products and links).",

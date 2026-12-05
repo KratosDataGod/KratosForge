@@ -58,6 +58,7 @@ ACTIONS: dict[str, str] = {
     "xray_vacuum": ALWAYS,
     # Typed names: the Prod workspace's name, or a Databricks target's.
     "appstudio_publish": "confirm_name replace",
+    "fabricapps_deploy": "confirm_name",
     "cp_adopt": "confirm_name confirmed",
     "cp_create": "confirm_name confirmed",
     "cp_upgrade": "confirm_name confirmed",

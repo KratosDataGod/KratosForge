@@ -22,8 +22,11 @@ before(async () => {
       fabricapps_open: (p) => ({ ...OPEN[p.workspace_kind], trusted }),
       fabricapps_trust: () => { trusted = true; return { trusted: true }; },
       fabricapps_tools: () => ({ versions: { node: "v22.11.0", git: "2.47.0", rayfin: "0.9.3" }, signed_in: true, identity: "ana@contoso.com", problem: null }),
-      fabricapps_workspaces: () => ({ workspaces: [{ id: "w-prod", name: "eagle", kind: "capacity" }, { id: "w-test", name: "kf_tenant_test", kind: "capacity" }, { id: "w-pro", name: "Team Pro", kind: "pro" }] }),
+      fabricapps_workspaces: () => ({ workspaces: [{ id: "w-prod", name: "eagle", kind: "capacity" }, { id: "w-test", name: "kf_tenant_test", kind: "capacity" }, { id: "w-pro", name: "Team Pro", kind: "pro" }], deploy_workspaces: ["kf_tenant_test"] }),
       fabricapps_dry_run: (p) => ({ plan: { workspace: p.workspace_id, action: "create", app: "santa-tracker", items: 4, warnings: ["The site is public: anyone with the address can open it."] } }),
+      fabricapps_deploy: (p) => (p.confirm_name === "kf_tenant_test"
+        ? { done: true, needs_confirm: false, confirm_text: "kf_tenant_test", workspace: "kf_tenant_test", result: { status: "ok", appUrl: "https://app.fabric.microsoft.com/groups/w-test/x", other: "https://evil.example/" } }
+        : { done: false, needs_confirm: true, confirm_text: "kf_tenant_test" }),
       fabricapps_install: () => { throw new Error("install must not run in the demo path"); },
       fabricapps_app_tools: () => ({ ready: false, node: null, rayfin: null, node_version: "v24.22.3", cli_version: "2.1.0" }),
       fabricapps_get_app_tools: () => { throw new Error("app tools are got only after the confirmation"); },
@@ -119,5 +122,41 @@ test("Get the app tools asks first and says what it downloads; Cancel gets nothi
   await dialog.locator(".dialog-actions button", { hasText: "Cancel" }).click();
   await dialog.waitFor({ state: "detached" });
   assert.ok(!app.calls.some((c) => c.method === "fabricapps_get_app_tools"));
+  assert.deepStrictEqual(app.errors, []);
+});
+
+test("deploy waits for the workspace's name to be typed; Cancel deploys nothing", { skip }, async () => {
+  await page().locator(".as-fab-plan").waitFor();
+  const deploy = page().locator("button", { hasText: "Deploy to kf_tenant_test…" });
+  await deploy.click();
+  const dialog = page().locator(".dialog");
+  await dialog.waitFor();
+  assert.match(await dialog.textContent(), /A change that would lose data stops instead of running/);
+  const go = dialog.locator(".dialog-actions button", { hasText: "Deploy to kf_tenant_test" });
+  assert.ok(await go.isDisabled(), "Deploy stays off until the name is typed");
+  await dialog.locator("input").fill("kf_tenant_tes");
+  assert.ok(await go.isDisabled());
+  await axe("deploy dialog");
+  await dialog.locator(".dialog-actions button", { hasText: "Cancel" }).click();
+  await dialog.waitFor({ state: "detached" });
+  assert.ok(!app.calls.some((c) => c.method === "fabricapps_deploy"));
+  await deploy.click();
+  await dialog.waitFor();
+  await dialog.locator("input").fill("kf_tenant_test");
+  await go.click();
+  await page().locator("text=Deployed to kf_tenant_test.").waitFor();
+  const sent = app.calls.filter((c) => c.method === "fabricapps_deploy").at(-1).params;
+  assert.deepStrictEqual(sent, { folder: FOLDER, workspace_id: "w-test", confirm_name: "kf_tenant_test" });
+  assert.strictEqual(await page().locator("button", { hasText: "Open it in Fabric" }).count(), 1);
+  await axe("deployed");
+  assert.deepStrictEqual(app.errors, []);
+});
+
+test("no Deploy button for a workspace other than the test one, even after its dry run", { skip }, async () => {
+  await page().locator("select[aria-label='Workspace']").selectOption("w-prod");
+  await page().locator("button", { hasText: "Run dry run" }).click();
+  await page().locator("text=Dry run for eagle. Nothing was deployed.").waitFor();
+  assert.strictEqual(await page().locator("button", { hasText: /^Deploy to/ }).count(), 0);
+  await page().locator("text=In this Preview, App Studio deploys only to kf_tenant_test.").waitFor();
   assert.deepStrictEqual(app.errors, []);
 });

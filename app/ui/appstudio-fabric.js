@@ -4,7 +4,7 @@
 // project's own Rayfin CLI (tools, install, sign-in, dry run) runs only after the person trusts the folder,
 // and only from a click here (fabricapps_service.py). Nothing here deploys.
 
-const asFab = { focus: "", folder: "", got: null, appTools: null, apps: null, template: "todoapp", name: "", kind: "unknown", tools: null, workspaces: null, workspace: "", plan: null, busy: "", log: "" };
+const asFab = { focus: "", folder: "", got: null, appTools: null, apps: null, template: "todoapp", name: "", kind: "unknown", tools: null, workspaces: null, workspace: "", plan: null, deployed: null, deployTo: [], busy: "", log: "" };
 const AS_FAB_KINDS = [["unknown", "Not chosen"], ["capacity", "Fabric capacity or trial"], ["pro", "Power BI Pro"]];
 const AS_FAB_LEVEL = { error: "Error", warning: "Warning", info: "Info" };
 // Keyboard focus survives a re-render: the control with the same data-fab-focus key gets it back, or, when
@@ -286,6 +286,7 @@ async function appStudioFabricWorkspaces() {
   if (asFab.workspaces) return;
   const got = await attempt(() => rpc("fabricapps_workspaces"), "Couldn't list workspaces");
   asFab.workspaces = got?.workspaces || [];
+  asFab.deployTo = got?.deploy_workspaces || [];
   const test = asFab.workspaces.find((w) => w.name === "kf_tenant_test");
   if (!asFab.workspace && test) asFab.workspace = test.id;
   if (state.view === "appStudio" && appStudio.fabric) render();
@@ -318,13 +319,46 @@ function appStudioFabricDryRun() {
     render();
   };
   const wsName = ws?.find((w) => w.id === asFab.workspace)?.name || "";
-  return h("section", { class: "card pad as-fab-card wide" }, h("h2", {}, "Deploy dry run"),
+  return h("section", { class: "card pad as-fab-card wide" }, h("h2", {}, "Deploy"),
     h("p", { class: "muted-text small" }, "Asks the Rayfin CLI what a deploy would do. It reads the workspace from Fabric and deploys nothing."),
     !trusted ? h("p", { class: "muted-text small" }, "Trust this project first. The dry run uses its own Rayfin CLI.")
       : h("div", { class: "row wrap" }, h("label", { class: "field" }, "Workspace", select),
         btn(asFab.busy === "dry" ? "Running…" : "Run dry run", "play", run, "tool primary", { disabled: !asFab.workspace || !!asFab.busy, "data-fab-focus": "dry" })),
     asFab.plan ? appStudioFabricPlan(asFab.plan.plan, wsName) : null,
-    h("p", { class: "muted-text small" }, "Deploy itself comes later, with a preview, the workspace's name typed, and history."));
+    asFab.plan && trusted && !asFab.deployTo.includes(wsName) ? h("p", { class: "small", role: "status" },
+      `In this Preview, App Studio deploys only to ${asFab.deployTo.join(" or ") || "the test workspace"}.`) : null,
+    asFab.plan && trusted && asFab.deployTo.includes(wsName) ? h("div", { class: "row wrap" },
+      btn(asFab.busy === "deploy" ? "Deploying…" : `Deploy to ${wsName}…`, "rocket", () => appStudioFabricDeploy(wsName), "tool primary",
+        { disabled: !!asFab.busy, "data-fab-focus": "deploy" })) : null,
+    asFab.deployed ? appStudioFabricDeployed(asFab.deployed) : null,
+    h("p", { class: "muted-text small" }, "Deploy runs the dry run's plan for real, after you type the workspace's name. In this Preview it deploys only to the test workspace, never to Prod."));
+}
+
+// The typed name is the approval: the engine checks it again and runs nothing without it (fabricapps_deploy).
+async function appStudioFabricDeploy(wsName) {
+  if (asFab.busy || !asFab.workspace || !wsName) return;
+  const ok = await confirmDialog(`Deploy to ${wsName}?`,
+    `The Rayfin CLI builds this app and deploys it to ${wsName}, with its pages, data tables and sign-in. People with access to the workspace can open it. A change that would lose data stops instead of running.`,
+    `Deploy to ${wsName}`, { danger: true, typeToConfirm: wsName });
+  if (!ok) return;
+  asFab.busy = "deploy";
+  asFab.deployed = null;
+  asFab.focus = "deploy";
+  render();
+  asFab.deployed = await attempt(() => rpc("fabricapps_deploy", { folder: asFab.folder, workspace_id: asFab.workspace, confirm_name: wsName }), "The deploy didn't finish") || null;
+  asFab.busy = "";
+  asFab.focus = "deploy";
+  render();
+}
+
+function appStudioFabricDeployed(got) {
+  if (!got.done) return h("p", { class: "small", role: "status" }, `Nothing was deployed. Type ${got.confirm_text} exactly to deploy.`);
+  // The CLI's reply names the app's Fabric page; which key holds it isn't documented, so take the first Fabric address.
+  const url = Object.values(got.result || {}).find((v) => typeof v === "string" && /^https:\/\/app\.fabric\.microsoft\.com\//.test(v)) || "";
+  return h("div", { class: "as-fab-plan", role: "status" },
+    h("b", {}, `Deployed to ${got.workspace}.`),
+    url ? h("div", {}, btn("Open it in Fabric", "open", () => openInFabric(url), "tool")) : null,
+    h("details", {}, h("summary", {}, "Everything the CLI said"), h("pre", { class: "as-fab-log" }, JSON.stringify(got.result, null, 2))));
 }
 
 function appStudioFabricPlan(plan, wsName) {

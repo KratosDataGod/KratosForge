@@ -2,7 +2,7 @@
 
 App Studio is in preview. Open it from **Create > Applications > App Studio**, or search for "App Studio" with Ctrl+K. Settings can hide it with the other preview features.
 
-App Studio builds an application from a specification: its pages, components, measures, filters and theme, kept as one `app.json` file. Design changes that file through small changes it can undo, and every project keeps its history and its versions. The design behind it is in [Fabric App Studio](architecture/app-studio.md).
+App Studio builds an application from a specification: its pages, components, measures, filters and theme, kept as one `app.json` file. Design changes that file through small changes it can undo, and every project keeps its history and its versions. The design behind it is in [Fabric App Studio](architecture/app-studio.md). The plan for building and deploying Microsoft Fabric Apps from App Studio is in the [App Studio program](app-studio/program/README.md).
 
 ## Create, open and import
 
@@ -42,6 +42,20 @@ Projects are folders under this PC's KratosForge data (`appstudio/projects/<name
 - When it's done, **Open in Power BI** or **Open in Embed Studio** shows the report.
 
 Building and previewing use no capacity; viewing the published report uses the workspace's.
+
+## Fabric App
+
+**Fabric App…** (top right of App Studio's first page) opens a Microsoft Fabric App project on this PC: a code project with a site, an app database, functions and sign-in, described in its `rayfin/rayfin.yml` file. Nothing here deploys.
+
+- **Open a Fabric App**: pick the folder that has the `rayfin` folder in it, with **Browse…** or by typing its path, then **Open**. Opening it reads its settings and runs nothing. Keep the project outside OneDrive. Fabric App tools don't support OneDrive folders, and preflight says so.
+- **App setup** shows what `rayfin.yml` says: who the app is for, how people sign in, the app database, functions, the site, storage and data sources.
+- **Where it deploys**: a workspace on Fabric capacity or trial, or a Power BI Pro workspace. Changing it runs the checks again. Picking a workspace for the dry run sets it for you.
+- **Preflight** finds the problems Fabric would otherwise report only at deploy time, such as functions, file storage or a public site in a Power BI Pro workspace, a text field with no max length, or sign-in that's off. Each one says how to fix it. Errors block deploy. Warnings and info are things to know.
+- **Trust this project…**: the project's Rayfin command-line tool comes with the project, from npm, so KratosForge runs it only after you trust the folder. Trust only a project you or your team made.
+- **Tools on this PC** shows Node.js, Git, this project's Rayfin CLI and whether Rayfin is signed in. **Install packages** installs exactly what the project's `package-lock.json` lists, with package scripts turned off. It won't run in a project with no lockfile, or with a package fetched with Git, because npm would run that package's own scripts. **Sign in to Rayfin…** uses Rayfin's own sign-in tool from this project, which opens Microsoft's sign-in window.
+- **Deploy dry run**: choose a workspace and **Run dry run**. Rayfin reads the workspace from Fabric and says what a deploy would do. Nothing is deployed. **Everything the CLI said** shows its full answer.
+
+Deploying from KratosForge comes later, with a preview, the workspace's name typed, and history.
 
 ## Describe an app and ask for a change
 

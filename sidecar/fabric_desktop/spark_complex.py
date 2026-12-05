@@ -104,6 +104,9 @@ def mark_calls(statement: exp.Expression) -> exp.Expression:
     sizes, array_repeat's range), so spark_complex_results fixes only these."""
     for node in statement.find_all(*_CALLS):
         node.meta[_WRITTEN] = True
+    for node in statement.find_all(exp.Bracket):  # a[i] as written: Spark's index from 0 (WR-356)
+        if not node.args.get("offset") and len(node.expressions) == 1 and not isinstance(node.expressions[0], exp.Slice):
+            node.meta[_INDEX] = True
     return statement
 
 
@@ -174,7 +177,7 @@ def spark_complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] |
     statement = _complex_types(statement, conn, kinds)
     if kinds is None or "reverse" in kinds:
         statement = _reverse_arrays(statement, conn)
-    return statement
+    return _index_offsets(statement, conn)
 
 
 def _complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] | None = None) -> exp.Expr:
@@ -320,9 +323,56 @@ def _reverse_arrays(statement: exp.Expr, conn: Any) -> exp.Expr:
     return statement
 
 
+_INDEX = "kf_complex_index"
+
+
+def _index_offsets(statement: exp.Expr, conn: Any) -> exp.Expr:
+    """WR-356: a[i] as the query wrote it, where Spark counts from 0 and DuckDB from 1. sqlglot adds DuckDB's 1 only
+    to an index it types as a whole number on a base it types as an array or can't type, so a[n] of a column n
+    read the element before (a[0] was NULL) and m[0] of a map column read key 1. Each is typed here from the
+    session's tables, as the reverse fix is (_value_type): an array's whole-number index is given its type, so the
+    1 is added, and a map is given its type, so its key is left as written. Anything else is left to sqlglot."""
+    brackets = [n for n in statement.find_all(exp.Bracket) if n.meta.pop(_INDEX, False)]
+    if not brackets:
+        return statement
+    for i, node in enumerate(brackets):
+        node.meta[_INDEX] = i
+    found: dict[int, tuple[Any, Any]] = {}
+    try:
+        from sqlglot.optimizer.annotate_types import annotate_types
+        from sqlglot.optimizer.qualify import qualify
+
+        from .spark_decimals import _schema
+        schema = _schema(conn)
+        copy = qualify(statement.copy(), schema=schema, dialect="spark", validate_qualify_columns=False,
+                       quote_identifiers=False, identify=False)
+        annotate_types(copy, schema=schema, dialect="spark")
+        seen: dict[int, Any] = {}
+        for n in copy.find_all(exp.Bracket):
+            if _INDEX in n.meta:
+                base = _value_type(n.this, seen)
+                if not _is_array(base) and _array_shaped(n.this):  # reverse(a), split(s, ','): rewritten already
+                    base = exp.DataType.build("ARRAY<UNKNOWN>")
+                found[n.meta[_INDEX]] = (base, n.expressions[0].type)
+    except Exception as exc:  # noqa: BLE001  # silent-ok: an untyped index is left as sqlglot writes it; logged
+        log.info("index not typed: %s: %s", type(exc).__name__, exc)
+    for node in brackets:
+        base, index = found.get(node.meta.pop(_INDEX), (None, None))
+        if base is None:
+            continue
+        if base.is_type(exp.DataType.Type.MAP):
+            node.this.type = base  # a key, never an index: sqlglot adds nothing to it
+        elif _is_array(base) and (index is None or index.is_type(exp.DataType.Type.UNKNOWN)
+                                  or index.is_type(*exp.DataType.INTEGER_TYPES)):
+            node.this.type = base
+            node.expressions[0].type = index if index is not None and index.is_type(*exp.DataType.INTEGER_TYPES) \
+                else exp.DataType.build("INT")
+    return statement
+
+
 def _value_type(node: exp.Expr, seen: dict[int, Any]) -> Any:
     """``node``'s type, where sqlglot's is text or unknown for what is an array: a || b (concat) when either side is
-    one, a reverse of one, an element of one (reverse(aa)[0]), and a lambda's variable over one (x in
+    one, a reverse of one, an element of one (reverse(aa)[0]) or a map's value, and a lambda's variable over one (x in
     transform(aa, x -> reverse(x)), WR-355). ``seen`` holds what is already worked out, so each node is read once."""
     while isinstance(node, exp.Paren):
         node = node.this
@@ -339,7 +389,9 @@ def _value_type(node: exp.Expr, seen: dict[int, Any]) -> Any:
             element = _value_type(node.expressions[0], seen)
             typed = exp.DataType.build("ARRAY", expressions=[element]) if _is_array(element) else None
         elif isinstance(node, exp.Bracket) and len(node.expressions) == 1:
-            typed = _element_type(_value_type(node.this, seen))
+            held = _value_type(node.this, seen)
+            typed = held.expressions[1] if held is not None and held.is_type(exp.DataType.Type.MAP) \
+                and len(held.expressions) == 2 else _element_type(held)
         elif isinstance(node, exp.Identifier) or isinstance(node, exp.Column) and not node.table:
             host = _lambda_host(node)
             typed = None if host is None else _element_type(_value_type(host, seen))

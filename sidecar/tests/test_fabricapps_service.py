@@ -121,3 +121,53 @@ def test_sign_in_wording_never_promises_safety():
     js = (UI / "appstudio-fabric.js").read_text(encoding="utf-8")
     assert "Rayfin's own tool from this project" in js
     assert not re.search(r"\bsafe(ly)?\b", js, re.IGNORECASE)
+
+
+WS_TEST = "22222222-3333-4444-5555-666666666666"
+WS_PROD = "33333333-4444-5555-6666-777777777777"
+
+
+class DeploySvc(Svc):
+    def __init__(self, root, prod=()):
+        super().__init__(root, [{"id": WS_TEST, "displayName": "kf_tenant_test", "capacityId": "c", "type": "Workspace"},
+                                {"id": WS_PROD, "displayName": "eagle", "capacityId": "c", "type": "Workspace"}])
+        self._prod = set(prod)
+        self.deployed = []
+
+    def _prod_marked(self, workspace_id):
+        return workspace_id in self._prod
+
+    def _fabricapps_cli(self, folder):
+        svc = self
+
+        class Cli:
+            def deploy(self, ws):
+                svc.deployed.append(ws)
+                return {"result": {"status": "ok"}}
+        return Cli()
+
+
+def test_deploy_runs_only_after_the_workspaces_name_is_typed_exactly(tmp_path):
+    svc = DeploySvc(tmp_path)
+    for typed in ("", "KF_TENANT_TEST", "kf_tenant_test ", "eagle"):
+        got = svc.fabricapps_deploy("C:/x", WS_TEST, typed)
+        assert got == {"needs_confirm": True, "confirm_text": "kf_tenant_test", "done": False}
+    assert svc.deployed == []
+    got = svc.fabricapps_deploy("C:/x", WS_TEST.upper(), "kf_tenant_test")
+    assert got["done"] and got["workspace"] == "kf_tenant_test" and svc.deployed == [WS_TEST]
+
+
+def test_deploy_refuses_prod_and_workspaces_the_person_cant_see(tmp_path):
+    svc = DeploySvc(tmp_path, prod={WS_PROD})
+    with pytest.raises(Exception, match="marked Prod"):
+        svc.fabricapps_deploy("C:/x", WS_PROD, "eagle")
+    with pytest.raises(Exception, match="isn't one you can see"):
+        svc.fabricapps_deploy("C:/x", "44444444-5555-6666-7777-888888888888", "x")
+    assert svc.deployed == []
+
+
+def test_deploy_is_audited_and_reached_only_from_the_app():
+    assert "fabricapps_deploy" in METHODS and audit.audited("fabricapps_deploy")
+    allowed = {SIDECAR / "fabricapps_service.py", SIDECAR / "fabricapps" / "rayfin_cli.py"}  # the method, and the driver's docstring
+    assert not [p for p in SIDECAR.rglob("*.py") if p not in allowed and "fabricapps_deploy" in p.read_text(encoding="utf-8")]
+    assert sorted(p.name for p in UI.glob("*.js") if '"fabricapps_deploy"' in p.read_text(encoding="utf-8")) == ["appstudio-fabric.js"]

@@ -23,7 +23,8 @@ from .fabricapps import builder, preflight, rayfin_cli, tools
 # (test_startup_imports, test_optional_packages): it is imported where a project is read.
 
 METHODS = {"fabricapps_open", "fabricapps_trust", "fabricapps_tools", "fabricapps_install", "fabricapps_login",
-           "fabricapps_workspaces", "fabricapps_dry_run", "fabricapps_app_tools", "fabricapps_get_app_tools", "fabricapps_apps", "fabricapps_create_app"}
+           "fabricapps_workspaces", "fabricapps_dry_run", "fabricapps_app_tools", "fabricapps_get_app_tools", "fabricapps_apps", "fabricapps_create_app",
+           "fabricapps_deploy"}
 # Reads only: not audited (audit.READ_ONLY)
 READ_ONLY = {"fabricapps_open", "fabricapps_tools", "fabricapps_workspaces", "fabricapps_app_tools", "fabricapps_apps"}
 
@@ -138,3 +139,19 @@ class FabricAppsMixin:
     def fabricapps_dry_run(self, folder: str, workspace_id: str) -> dict[str, Any]:
         """``rayfin up --dry-run``: what a deploy to the workspace would do. Deploys nothing."""
         return self._fabricapps_cli(folder).dry_run(workspace_id)
+
+    def fabricapps_deploy(self, folder: str, workspace_id: str, confirm_name: str = "") -> dict[str, Any]:
+        """Deploy the app with its Rayfin CLI (``rayfin up``) to one workspace, after the person typed that
+        workspace's name exactly. A workspace marked Prod is refused here. Without the typed name nothing runs
+        and ``needs_confirm`` comes back with the name to type."""
+        cli = self._fabricapps_cli(folder)
+        found = next((w for w in self.fabricapps_workspaces()["workspaces"] if str(w.get("id") or "").lower() == str(workspace_id or "").lower()), None)
+        if found is None:
+            raise rayfin_cli.CliError("That workspace isn't one you can see. Pick it again.")
+        if self._prod_marked(found["id"]):  # type: ignore[attr-defined]
+            raise rayfin_cli.CliError(f"{found['name']} is marked Prod. App Studio doesn't deploy to Prod; use your release process.")
+        name = str(found["name"])
+        if not name or confirm_name != name:
+            return {"needs_confirm": True, "confirm_text": name, "done": False}
+        got = cli.deploy(found["id"])
+        return {**got, "needs_confirm": False, "confirm_text": name, "done": True, "workspace": name}

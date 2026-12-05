@@ -252,12 +252,12 @@ class PlatformTest:
     def _caller(self, client: Any) -> str:
         """UDF_Platform names the person whose token called it (udf.py reads ctx.executing_user), and the
         platform it just made has that person as its one admin: PB-052's caller-identity check."""
-        expected = str(self.user() or "").strip().lower()
+        expected = str(self.user() or "").strip().casefold()
         if not expected:
             raise RuntimeError("The signed-in person isn't known, so UDF_Platform's caller can't be checked: sign in "
                                "with an account that has a user name and run it again")
         me = client.call("whoami") or {}
-        who = str(me.get("user") or "")
+        who = str(me.get("user") or "").strip().casefold()
         if not who:
             raise RuntimeError("UDF_Platform didn't say who called it: executing_user came back empty")
         if who != expected:

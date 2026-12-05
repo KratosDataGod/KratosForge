@@ -60,7 +60,7 @@ With `--platform` (PB-052), the smoke test also sets up the central platform in 
 | 15 | A policy exception, asked for, approved and ended | FEAT-GOV-03, FEAT-GOV-08 | Publish a warn-only policy, ask for an exception, approve it, see it active, end it | The same in Data mesh › Requests |
 | 16 | Restrict a central lakehouse family | FEAT-ADM-11 | Only when a central lakehouse is set up in the test workspace; otherwise skipped | By hand only, for now: Optimize › Access › Who may read it (needs OneLake security on and a lakehouse with schemas), then check the OneLake security role in Fabric |
 | 18 | Join the platform, as a team would | FEAT-MESH-01 | Join the platform the run made by workspace id (read only); it finds the same items setup made | On a second PC, Platform › Settings › Join shows it as ready |
-| 19 | Import Fabric's domains | FEAT-MESH-04 | As a Fabric administrator: read Fabric's domains (nothing in Fabric changes), import them into the run's SQL_Platform, import again and see nothing change. Skipped, not failed, for someone who isn't a Fabric administrator | With `--platform-keep`, Data mesh › Domains lists them, with their Fabric owners |
+| 19 | Import Fabric's domains | FEAT-MESH-04 | As a Fabric administrator: read Fabric's domains (nothing in Fabric changes), import them into the run's SQL_Platform, import again and see nothing change. Skipped, not failed, for someone who isn't a Fabric administrator | The counts flow 19 reports match the domains and subdomains in Fabric's Admin portal › Domains |
 
 How a platform run goes:
 

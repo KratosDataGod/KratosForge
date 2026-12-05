@@ -95,8 +95,8 @@ PLATFORM_FLOWS = [
     Flow(18, "Central platform: join the platform, as a team would", ["FEAT-MESH-01"],
          ["On a second PC (or after Platform > Settings > Forget), Join the test workspace's platform: it shows as ready."]),
     Flow(19, "Central platform: import Fabric's domains", ["FEAT-MESH-04"],
-         [("Only a Fabric administrator: with --platform-keep, Data mesh > Domains lists Fabric's domains and "
-           "subdomains, and the owners shown as From Fabric match Fabric's domain admins.")]),
+         [("Only a Fabric administrator: the counts flow 19 reports match the domains and subdomains in "
+           "Fabric's Admin portal > Domains.")]),
 ]
 
 # With --warehouse (WR-218): local T-SQL's answers next to the test warehouse's (warehouse_livecheck.py).

@@ -49,6 +49,7 @@ _TIME = re.compile(r"^([01]?\d|2[0-3]):([0-5]\d)$")
 # What a product's [promise] may say, and where it applies when it doesn't say: Prod, what readers read.
 PROMISE_KEYS = ("within_hours", "by", "max_rejected_pct", "envs")
 PROMISE_ENVS = ["prod"]
+_TOML_LIMIT = "it holds a number too long or lists or tables nested too deep to read"  # as project.TOML_LIMIT
 
 
 def parse_accepts(value: Any) -> tuple[int, int | None]:
@@ -279,6 +280,42 @@ class Link:
                 "columns": self.columns, "description": self.spec.get("description", ""), "path": str(self.path)}
 
 
+def _text_map(value: Any) -> bool:
+    return isinstance(value, dict) and all(isinstance(v, str) for v in value.values())
+
+
+def _shape_problem(spec: dict[str, Any], key: str) -> str | None:
+    """Why a product or link file doesn't have the shape it is read in, or None. Checked where the file
+    is read, so a hand edit such as reads = 0 is a load error instead of a crash wherever it is read."""
+    if not isinstance(spec.get(key, ""), str):
+        return f'{key} must be text, like {key} = "orders"'
+    if key == "alias":  # a link
+        if not _text_map(spec.get("reads", {})):
+            return 'reads maps each of your environments to the product\'s, like dev = "test"'
+        if not _text_map(spec.get("columns", {})):
+            return 'columns maps each column to its type, like id = "int64"'
+        location = spec.get("location", {})
+        if not isinstance(location, dict) or not all(isinstance(v, dict) for v in location.values()):
+            return "each pinned location must be a [location.<environment>] table"
+    return None
+
+
+def _project_problem(info: Any) -> str | None:
+    """Why project.toml's [project] can't be read, or None."""
+    if not isinstance(info, dict):
+        return "[project] must be a table of settings"
+    for f in ("name", "domain", "subdomain", "team", "description"):
+        if not isinstance(info.get(f, ""), str):
+            return f"[project] {f} must be text"
+    contacts = info.get("contacts", [])
+    if not isinstance(contacts, list) or not all(isinstance(c, str) for c in contacts):
+        return '[project] contacts must be a list, like contacts = ["team@contoso.com"]'
+    fmt = info.get("format", 1)
+    if isinstance(fmt, bool) or not isinstance(fmt, int) or fmt < 1:
+        return f"[project] format must be a whole number, like format = {FORMAT}"
+    return None
+
+
 def _load_dir(folder: Path, key: str) -> tuple[dict[str, tuple[dict, Path]], list[str]]:
     out: dict[str, tuple[dict, Path]] = {}
     errors: list[str] = []
@@ -287,6 +324,20 @@ def _load_dir(folder: Path, key: str) -> tuple[dict[str, tuple[dict, Path]], lis
             spec = tomllib.loads(p.read_text(encoding="utf-8"))
         except tomllib.TOMLDecodeError as exc:
             errors.append(f"{folder.name}/{p.name}: not valid TOML ({exc})")
+            continue
+        except UnicodeDecodeError:
+            errors.append(f"{folder.name}/{p.name} wasn't loaded, because it isn't UTF-8 text. "
+                          "Save it as UTF-8, then reload.")
+            continue
+        except (ValueError, RecursionError):  # tomllib's own limits: a 5,000-digit number, deep nesting
+            errors.append(f"{folder.name}/{p.name} wasn't loaded, because {_TOML_LIMIT}. Fix the file, then reload.")
+            continue
+        except OSError as exc:  # a folder named like a file, or one that can't be opened
+            errors.append(f"{folder.name}/{p.name} wasn't loaded, because it can't be read "
+                          f"({exc.strerror or type(exc).__name__}). Check the file, then reload.")
+            continue
+        if problem := _shape_problem(spec, key):
+            errors.append(f"{folder.name}/{p.name} wasn't loaded, because {problem}. Fix the file, then reload.")
             continue
         name = spec.get(key) or p.stem
         if name != p.stem:
@@ -305,6 +356,13 @@ def load(root: Path) -> tuple[dict[str, Any], dict[str, Product], dict[str, Link
             info = tomllib.loads(pf.read_text(encoding="utf-8")).get("project", {})
         except tomllib.TOMLDecodeError as exc:
             errors.append(f"{PROJECT_FILE}: not valid TOML ({exc})")
+        except UnicodeDecodeError:
+            errors.append(f"{PROJECT_FILE} wasn't loaded, because it isn't UTF-8 text. Save it as UTF-8, then reload.")
+        except (ValueError, RecursionError):
+            errors.append(f"{PROJECT_FILE} wasn't loaded, because {_TOML_LIMIT}. Fix the file, then reload.")
+        if problem := _project_problem(info):
+            errors.append(f"{PROJECT_FILE} wasn't loaded, because {problem}. Fix the file, then reload.")
+            info = {}
     products_raw, e1 = _load_dir(root / "metadata" / "products", "name")
     links_raw, e2 = _load_dir(root / "metadata" / "links", "alias")
     products = {n: Product(n, s, p) for n, (s, p) in products_raw.items()}

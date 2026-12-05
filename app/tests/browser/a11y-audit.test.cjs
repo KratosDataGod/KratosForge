@@ -352,7 +352,8 @@ async function spacingClips(scope) {
     const box = el.getBoundingClientRect();
     const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     for (let n; (n = walk.nextNode());) {
-      if (!n.textContent.trim() || n.parentElement.closest("[aria-hidden=true]") || !n.parentElement.checkVisibility()) continue;
+      // Text kept for screen readers only (.sr-only) is placed off the page on purpose, so it isn't cut off.
+      if (!n.textContent.trim() || n.parentElement.closest("[aria-hidden=true], .sr-only") || !n.parentElement.checkVisibility()) continue;
       let scrolls = false;  // inside a box of its own that scrolls (a list in a card): reached by scrolling
       for (let a = n.parentElement; a && a !== el && !scrolls; a = a.parentElement) {
         const ac = getComputedStyle(a);

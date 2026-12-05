@@ -75,12 +75,22 @@ test("lineage: a read from outside the project is a source; the second hop down 
 
 test("projects in no domain get their own card; an unlisted domain and product show by id in the feeds", { skip }, async () => {
   await show(".mf-domains");
-  assert.deepStrictEqual(await mf().locator(".mf-domain b").allInnerTexts(), ["Sales", "No domain"]);
+  const cards = await mf().locator(".mf-domain b").allInnerTexts();
+  assert.ok(cards.includes("Sales") && cards.includes("No domain"), cards.join(", "));
   const feed = mf().locator(".mf-feed");
   assert.strictEqual(await feed.count(), 1);
   assert.match(await feed.innerText(), /^No domain\s*→\s*old-ops\s*gone\.product$/);
-  assert.match(await mf().locator(".mf-domain", { hasText: "No domain" }).innerText(), /1 project · 0 products/);
+  assert.match(await mf().locator(".mf-domain", { hasText: "No domain" }).innerText(), /\d+ projects? · 0 products/);
   assert.deepStrictEqual(app.errors, []);
+});
+
+// Legacy's domain (old-ops) isn't in the catalog, and today Legacy shows on no card at all (sent to the owner as a
+// UI issue on 12-05). Either fix (a card for old-ops, or counting Legacy under No domain) turns this todo green.
+test("a project in a domain the catalog doesn't list still shows on a card", { skip, todo: "Legacy (old-ops) is on no domain card" }, async () => {
+  await show(".mf-domains");
+  const cards = await mf().locator(".mf-domain b").allInnerTexts();
+  const noDomain = await mf().locator(".mf-domain", { hasText: "No domain" }).innerText();
+  assert.ok(cards.includes("old-ops") || /2 projects/.test(noDomain), `${cards.join(", ")} | ${noDomain}`);
 });
 
 test("a domain's All domains opens Domains, and Glossary opens the platform's glossary", { skip }, async () => {

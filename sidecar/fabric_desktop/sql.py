@@ -2730,17 +2730,16 @@ def _write_in(window: exp.Window, base: exp.Window) -> bool:
     return True
 
 
-def _inline_named_windows(select: exp.Select) -> None:
-    """Each window of ``select`` naming one of its WINDOW clause's windows with a key holding an ERROR() (WINDOW w
-    AS (ORDER BY CAST(x AS INT))) with that window's PARTITION BY, ORDER BY and frame written in it (a frame of
-    its own kept); the clause's window dropped once nothing names it. A clause window naming such a window (w2 AS
-    (w1 ORDER BY g)) has it written in first (WR-168)."""
+def _resolve_chains(select: exp.Select) -> dict[str, exp.Window] | None:
+    """``select``'s WINDOW clause with each window naming another (w2 AS (w1 ORDER BY g)) written in, by name, so
+    none names another; None, with nothing changed, where the clause gives a name twice, which SQL refuses and
+    DuckDB says so as it binds. A chain w3 AS (w2), w2 AS (w1) resolves in as many rounds as it is long."""
     definitions = [d for d in select.args.get("windows") or [] if isinstance(d.this, exp.Identifier)]
     names = [str(d.this.name).lower() for d in definitions]
     if len(set(names)) < len(names):
-        return  # a name given twice: SQL refuses it, and DuckDB says so as it binds
+        return None
     plain = {str(d.this.name).lower(): d for d in definitions if not d.args.get("alias")}
-    for _ in definitions:  # a chain w3 AS (w2), w2 AS (w1) resolves in as many rounds as it is long
+    for _ in definitions:
         grew = False
         for definition in definitions:
             alias = definition.args.get("alias")
@@ -2750,6 +2749,33 @@ def _inline_named_windows(select: exp.Select) -> None:
                 grew = True
         if not grew:
             break
+    return plain
+
+
+def _window_chains_resolved(statement: exp.Expr) -> exp.Expr:
+    """DuckDB 1.5 loses a WINDOW clause window's PARTITION BY when a window adds a frame to a window that names it
+    (WINDOW w1 AS (PARTITION BY p), w2 AS (w1 ORDER BY g) and OVER (w2 ROWS ...)), and an ANSI cast in that
+    PARTITION BY with it: each clause window naming another has it written in, so every window names at most a
+    plain one, which DuckDB 1.5 reads right (WR-170). DuckDB 2.0 refuses a window naming one written after it
+    (WINDOW w2 AS (w1 ORDER BY g), w1 AS (...)), which Spark takes in any order: written in, none names another
+    (WR-176)."""
+    if not any(isinstance(d.this, exp.Identifier) and isinstance(d.args.get("alias"), exp.Identifier)
+               for select in statement.find_all(exp.Select) for d in select.args.get("windows") or []):
+        return statement
+    statement = statement.copy()
+    for select in list(statement.find_all(exp.Select)):
+        _resolve_chains(select)
+    return statement
+
+
+def _inline_named_windows(select: exp.Select) -> None:
+    """Each window of ``select`` naming one of its WINDOW clause's windows with a key holding an ERROR() (WINDOW w
+    AS (ORDER BY CAST(x AS INT))) with that window's PARTITION BY, ORDER BY and frame written in it (a frame of
+    its own kept); the clause's window dropped once nothing names it. A clause window naming such a window (w2 AS
+    (w1 ORDER BY g)) has it written in first (WR-168)."""
+    plain = _resolve_chains(select)
+    if plain is None:
+        return
     # a key holding an ERROR() from any step of a chain (w2 AS (w1 ORDER BY CAST(x AS INT)))
     named = {name: d for name, d in plain.items() if _stopping_keys(d, named=True)}
     if not named:
@@ -2806,6 +2832,7 @@ def duckdb_sql(statement: exp.Expr) -> str:
     array_sort's comparator) and only logs it, so the query would answer differently from Fabric;
     here that is a ValueError instead, and nothing runs (#1253)."""
     try:
+        statement = _window_chains_resolved(statement)
         if duckdb_major() >= 2:  # DuckDB 1.5 binds a volatile key, and sorts by the key as written
             statement = _window_keys_without_error(statement)
         return statement.sql(KfDuckDB, unsupported_level=sqlglot.ErrorLevel.RAISE)

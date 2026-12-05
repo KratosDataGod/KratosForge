@@ -19,6 +19,7 @@ the app. Nothing here touches a real registry or data folder: everything is unde
 
 from __future__ import annotations
 
+import functools
 import json
 import re
 import sys
@@ -42,7 +43,18 @@ DWORD, SZ = registry_policy.REG_DWORD, registry_policy.REG_SZ
 TENANT = "11111111-1111-1111-1111-111111111111"
 OTHER_TENANT = "22222222-2222-2222-2222-222222222222"
 
-KINDS = {st.key: st for st in policy_schema.settings()}
+
+
+@functools.cache
+def _kinds() -> dict[str, policy_schema.Setting]:
+    """policy_schema's settings by key. Read in each test, not at import: a setting the schema has no entry
+    for raises KeyError there, and at import that would stop the whole module before any test could say so."""
+    try:
+        return {st.key: st for st in policy_schema.settings()}
+    except KeyError as exc:
+        pytest.fail(f"{exc.args[0]} is a policy setting (app_settings.POLICY_KEYS) with no entry in policy_schema "
+                    "(_TEXT): add its category and text there, then regenerate the template "
+                    "(python -m fabric_desktop.policy_schema)")
 
 # A value for each text and list setting that its reader accepts and that differs from what applies
 # without policy. On/off, choice and number settings get one from their kind (_value).
@@ -127,7 +139,7 @@ def windows(monkeypatch, tmp_path):
 
 def _value(key: str) -> Any:
     """A value of ``key`` the template can write, other than the one that applies without policy."""
-    st = KINDS[key]
+    st = _kinds()[key]
     if key in SAMPLES:
         return SAMPLES[key]
     before = _without_policy(key)
@@ -258,9 +270,10 @@ def test_the_shell_reads_its_settings_from_the_templates_key_with_the_templates_
     registry_key = re.search(r'pub const KEY: &str = r"([^"]+)";', rust["policy_registry.rs"])
     assert registry_key and registry_key.group(1) == policy_schema.REGISTRY_KEY, \
         "the shell reads Group Policy from a key other than the one the template writes"
-    assert key in KINDS and KINDS[key].kind != "json", f"the shell reads {key} from Group Policy, but the template doesn't hold it"
-    assert _shell_registry_table()[key] == SHELL_KIND[KINDS[key].kind], \
-        f"the shell reads {key} as Kind::{_shell_registry_table()[key]}, but the template writes a {KINDS[key].kind}"
+    kinds = _kinds()
+    assert key in kinds and kinds[key].kind != "json", f"the shell reads {key} from Group Policy, but the template doesn't hold it"
+    assert _shell_registry_table()[key] == SHELL_KIND[kinds[key].kind], \
+        f"the shell reads {key} as Kind::{_shell_registry_table()[key]}, but the template writes a {kinds[key].kind}"
     used = (re.search(rf'\bvalue\.get\("{key}"\)', rust["main.rs"]) or re.search(rf'\bsetting\(policy, "{key}"\)', rust["main.rs"])
             or re.search(rf'\bsets\(&found, "{key}"\)', rust["main.rs"]))
     assert used, f"the shell reads {key} from Group Policy, but main.rs doesn't use it"
@@ -321,6 +334,6 @@ def test_template_leaves_out_only_what_it_says():
     for key, why in TEMPLATE_LEAVES_OUT.items():
         assert key not in _template_keys(), f"{key} is in the template now: take it out of TEMPLATE_LEAVES_OUT"
         assert key in _app_names(), f"the app no longer reads {key}: take it out of TEMPLATE_LEAVES_OUT"
-        assert KINDS[key].kind == "json", f"{key}: the template can hold a {KINDS[key].kind}, so it belongs there"
+        assert _kinds()[key].kind == "json", f"{key}: the template can hold a {_kinds()[key].kind}, so it belongs there"
         assert len(why) >= 20, key
-    assert set(TEMPLATE_LEAVES_OUT) == {st.key for st in policy_schema.settings() if st.kind == "json"}
+    assert set(TEMPLATE_LEAVES_OUT) == {key for key, st in _kinds().items() if st.kind == "json"}

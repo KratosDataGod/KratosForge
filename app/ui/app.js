@@ -267,11 +267,13 @@ new MutationObserver(() => {
 }).observe(document.getElementById("dialog-root"), { childList: true });
 
 // onClose runs once however the dialog goes: overlay click, the X, Escape, an action or a new dialog.
-function showDialog(title, body, actions = [], onClose = null) {
-  const overlay = h("div", { class: "overlay", "data-dismiss": true, onmousedown: (e) => { if (e.target === overlay) closeDialog(); } },
+// opts.dismiss false: no X, and Escape or a click outside leaves it open, for a wait nothing may interrupt.
+function showDialog(title, body, actions = [], onClose = null, opts = {}) {
+  const dismiss = opts.dismiss !== false;
+  const overlay = h("div", { class: "overlay", "data-dismiss": dismiss, onmousedown: (e) => { if (dismiss && e.target === overlay) closeDialog(); } },
     h("div", { class: "dialog", role: "dialog", "aria-modal": "true", "aria-label": title },
       h("div", { class: "dialog-head" }, title,
-        h("button", { class: "tool small", "aria-label": "Close", onclick: closeDialog }, icon("dismiss", 16))),
+        dismiss ? h("button", { class: "tool small", "aria-label": "Close", onclick: closeDialog }, icon("dismiss", 16)) : null),
       body,
       actions.length ? h("div", { class: "dialog-actions" }, actions) : null));
   describeDialog(overlay.querySelector(".dialog"), body);
@@ -869,7 +871,7 @@ function foldable(id, head, body, { cls = "card pad", always = null, start = fal
 const HOME_REUSE_MS = 5 * 60 * 1000;
 const homeCache = { page: null, key: "", at: 0, stamp: null, done: false };
 function homeKey() {
-  return JSON.stringify([state.user, state.query, previewShown(), state.meta?.project?.path, activity.items.filter((i) => i.status === "running" && !i.stale).map((i) => i.id)]);
+  return JSON.stringify([state.user, state.tenant, state.query, previewShown(), state.meta?.project?.path, activity.items.filter((i) => i.status === "running" && !i.stale).map((i) => i.id)]);
 }
 function homeUpdatedText() {
   const min = Math.floor((Date.now() - homeCache.at) / 60000);
@@ -1470,12 +1472,22 @@ const workspacesPage = { marks: null, filter: "all", open: new Set(), items: {},
 const workspacesWho = () => JSON.stringify([state.user || "", state.tenant || ""]);
 function workspacesForAccount() {
   const who = workspacesWho();
-  if (workspacesPage.who === who) return;
+  const before = workspacesPage.who;
+  if (before === who) return;
+  // A dialog opened for the last account, such as a Run in Fabric confirm, would act on its items. Closing
+  // it counts as Cancel. Before anyone was signed in, there was no account for it to act for.
+  if (before && JSON.parse(before)[0]) closeDialog();
   Object.assign(workspacesPage, { who, open: new Set(), items: {}, drawn: {} });
   Object.assign(catalogPage, { data: null, tables: null, open: new Set() });
   Object.assign(accessPage, { extra: [], data: null, lakehouse: null, lh: null });  // estate.js
   Object.assign(itemPreview, { target: null, parent: null, cache: new Map() });  // item-preview.js: cells, rows, file text
-  Object.assign(state, { workspaces: null, endorsements: null });
+  Object.assign(state, { workspaces: null, endorsements: null, openWorkspace: null, lakehouseView: null, tree: {} });
+  // The workspace or lakehouse page on screen, and Back and Forward, were the last account's.
+  if (["workspace", "lakehouse"].includes(state.view)) state.view = "workspaces";
+  Object.assign(nav, { stack: [], index: -1 });
+  for (const reset of accountResets) {  // features.js: each page's own
+    try { reset(); } catch (err) { console.error(err); }
+  }
 }
 const ITEM_ROWS_STEP = 200;
 

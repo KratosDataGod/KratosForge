@@ -104,7 +104,7 @@ def test_edits_that_break_a_rule_are_left_out_and_the_data_model_comes_first(tmp
         {"path": "rayfin/data/Gift.ts", "action": "write", "content": "export class Gift {}\n"},
         {"path": "src/App.tsx", "action": "delete"},
         {"path": "src/k.ts", "action": "write", "content": 'const key = "sk-ant-api03-' + "A1b2C3d4" * 6 + '";'},
-        {"path": "src/t.ts", "action": "write", "content": "const t = 'Zx9Qw3Er7Ty1Ui5Op2As8Df4Gh6Jk0LmNb';"},
+        {"path": "src/t.ts", "action": "write", "content": "const t = 'Zx9Qw3Er7Ty1Ui5Op2As8Df4Gh6Jk0LmNb';"},  # pragma: allowlist secret (a made-up token the scan must catch)
         {"path": "src/gone.ts", "action": "delete"},
         {"path": "src/run.ts", "action": "run", "content": "rm -rf /"},
         {"path": "src/same.ts", "action": "write"},

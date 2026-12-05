@@ -172,12 +172,13 @@ class FabricAppsMixin:
         if self._prod_marked(found["id"]):  # type: ignore[attr-defined]
             raise rayfin_cli.CliError(f"{name} is marked Prod. App Studio doesn't deploy to Prod, so use your release process instead.")
         if name not in DEPLOY_WORKSPACES:
-            raise rayfin_cli.CliError(f"In this Preview, App Studio deploys only to {', '.join(DEPLOY_WORKSPACES)}. "
-                                      f"Nothing was deployed to {name}.")
+            allowed = " or ".join(DEPLOY_WORKSPACES)
+            raise rayfin_cli.CliError(f"In this Preview, App Studio deploys only to {allowed}. Nothing was deployed to "
+                                      f"{name}. Pick {allowed} to deploy, or use your release process.")
         with _DRY_RUNS_LOCK:
             at = self._fabricapps_dry_runs().get(_dry_run_key(cli.root, found["id"]))
         if at is None or time.monotonic() - at > DRY_RUN_MINUTES * 60:
-            raise rayfin_cli.CliError(f"Run a dry run for {name} first, so you see what the deploy will do.")
+            raise rayfin_cli.CliError(f"Run a dry run for {name} first (in the last {DRY_RUN_MINUTES} minutes), so you see what the deploy will do.")
         if not name or confirm_name != name:
             return {"needs_confirm": True, "confirm_text": name, "done": False}
         got = cli.deploy(found["id"])

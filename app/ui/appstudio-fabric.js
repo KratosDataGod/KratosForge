@@ -326,7 +326,7 @@ function appStudioFabricDryRun() {
         btn(asFab.busy === "dry" ? "Running…" : "Run dry run", "play", run, "tool primary", { disabled: !asFab.workspace || !!asFab.busy, "data-fab-focus": "dry" })),
     asFab.plan ? appStudioFabricPlan(asFab.plan.plan, wsName) : null,
     asFab.plan && trusted && !asFab.deployTo.includes(wsName) ? h("p", { class: "small", role: "status" },
-      `In this Preview, App Studio deploys only to ${asFab.deployTo.join(", ") || "the test workspace"}.`) : null,
+      `In this Preview, App Studio deploys only to ${asFab.deployTo.join(" or ") || "the test workspace"}.`) : null,
     asFab.plan && trusted && asFab.deployTo.includes(wsName) ? h("div", { class: "row wrap" },
       btn(asFab.busy === "deploy" ? "Deploying…" : `Deploy to ${wsName}…`, "rocket", () => appStudioFabricDeploy(wsName), "tool primary",
         { disabled: !!asFab.busy, "data-fab-focus": "deploy" })) : null,

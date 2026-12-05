@@ -5,6 +5,8 @@ One module, run uncapped: every mutant, not a sample. This is the first mutation
 
 The run was at `main` 542d5a41b (2026-12-05), with `sidecar/tools/mutate.py` and `--cap 100000 --seed 7 --kinds all`, so all 429 of 429 mutants ran (413 point + 16 boundary). Test files were given as paths relative to `sidecar/`, and the tests first passed once on the unmutated copy. Each pytest session got a new temporary folder of its own, removed when the session ended, and a second small plugin refused any connection off this machine and logged it; the log stayed empty. Neither plugin is committed.
 
+Since then, `main` 98695d645 (2026-12-05) changed the module a little: the refusal hints are now read through a class attribute, `_hints`, so a subclass can add its own paths. The score above is for 542d5a41b. The test files pass on the new version too.
+
 The set is test_databricks_job_authoring, about 2 s a session. It is the only test file that imports the module; parity.py only names it, and no other module imports it yet. Its writes go to a fake of the Jobs API, so nothing reaches a workspace. It doesn't read `docs/`, `examples/` or `app/`, so nothing was left out, and no `-k` filter was used. No mutant's run timed out.
 
 The "after" run used a small wrapper that sets `mutate.TIMEOUT` to 600 s; the tool is unchanged. Before it, the new tests were run in a copy of `sidecar/` on its own and against the module as `ast.unparse` writes it, on DuckDB 1.5.6 and 2.0.0. They passed every way. Three killed mutants picked at random were also run again by hand without `-x`, and each failed a real assertion.

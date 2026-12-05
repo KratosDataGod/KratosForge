@@ -16,6 +16,7 @@ import ctypes
 import logging
 import os
 import sys
+import tempfile
 import uuid
 from pathlib import Path
 
@@ -158,6 +159,17 @@ def local_folder() -> Path:
     """Where the app puts folders of the person's own that it makes (a new metadata project, exports when
     Downloads is in OneDrive): ``KratosForge`` in the profile, which OneDrive's known folder move doesn't move."""
     return Path.home() / "KratosForge"
+
+
+def spill_folder(*parts: str) -> Path:
+    """Where DuckDB spills a local run's data, and other scratch files the app removes itself:
+    ``kratosforge-local`` in this PC's temp folder, or, when that temp folder is in OneDrive, in
+    local_folder (``KratosForge\\Temp``), so OneDrive never uploads or locks them. ``parts`` name the
+    folder for one use under it."""
+    base = Path(tempfile.gettempdir())
+    if in_onedrive(base):
+        base = local_folder() / "Temp"
+    return base.joinpath("kratosforge-local", *parts)
 
 
 def export_folder() -> Path:

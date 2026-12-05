@@ -14,6 +14,7 @@ import base64
 import calendar
 import json
 import math
+import reprlib
 import urllib.parse
 import uuid
 from collections import ChainMap
@@ -130,19 +131,20 @@ def expression(text: str, scope: Scope) -> Any:
     if problem:
         raise ExpressionError(problem)
     parser = _Parser(toks, scope)
-    try:
-        value = parser.value()
-    except RecursionError:
-        raise ExpressionError("the expression is nested too deeply to read, because it has hundreds of brackets "
-                              "inside one another; move parts of it into variables") from None
+    value = parser.value()
     if parser.i != len(toks):
         raise ExpressionError(f"unexpected {toks[parser.i][1]!r} after the expression")
     return value
 
 
+# Calls and brackets inside one another in one expression; the parser recurses once (twice for a
+# bracket) per level, so deeper text is refused rather than running out of Python's stack.
+MAX_NESTING = 200
+
+
 class _Parser:
     def __init__(self, toks: list[tuple[str, str]], scope: Scope):
-        self.toks, self.i, self.scope = toks, 0, scope
+        self.toks, self.i, self.scope, self.depth = toks, 0, scope, 0
 
     def peek(self, offset: int = 0) -> str:
         j = self.i + offset
@@ -157,6 +159,15 @@ class _Parser:
         return value
 
     def value(self) -> Any:
+        self.depth += 1
+        if self.depth > MAX_NESTING:
+            raise ExpressionError(f"the expression is nested more than {MAX_NESTING} levels deep")
+        try:
+            return self._value()
+        finally:
+            self.depth -= 1
+
+    def _value(self) -> Any:
         kind = self.peek()
         if kind == "string":
             out: Any = self.take("string")
@@ -164,8 +175,9 @@ class _Parser:
             raw = self.take("number")
             try:
                 out = float(raw) if "." in raw else int(raw)
-            except ValueError:
-                raise ExpressionError(_TOO_LONG) from None
+            except ValueError:  # more digits than Python reads as one whole number
+                raise ExpressionError(f"the number {raw[:20]}... can't be read because it has thousands of digits. "
+                                      "Use a shorter number") from None
         elif kind == "ident":
             name = self.take("ident")
             if self.peek() != "(":
@@ -317,6 +329,8 @@ def _div(a: Any, b: Any) -> int | float:
     if b == 0:
         raise ExpressionError("div() can't divide by zero")
     if isinstance(a, int) and isinstance(b, int):
+        if max(abs(a), abs(b)) >= 2 ** 63:   # past .NET's long, as the float path refused before
+            raise OverflowError
         q = abs(a) // abs(b)   # whole numbers divide to a whole number, rounded toward zero, exactly
         return q if (a < 0) == (b < 0) else -q
     return a / b
@@ -355,6 +369,12 @@ def _array(v: Any, fn: str) -> list:
     if not isinstance(v, list):
         raise ExpressionError(f"{fn}() needs an array, not {v!r}")
     return v
+
+
+def _sequence(v: Any, fn: str) -> str | list:
+    if isinstance(v, (str, list)):
+        return v
+    raise ExpressionError(f"{fn}() needs a string or an array, not {reprlib.repr(v)}. Check the value given to {fn}().")
 
 
 def _first(v: Any) -> Any:
@@ -400,8 +420,8 @@ def _json(v: Any) -> Any:
     except ValueError:
         raise ExpressionError("json() was given text that isn't JSON") from None
     except RecursionError:
-        raise ExpressionError("json() was given JSON nested too deeply to read, because its arrays and objects go "
-                              "too many levels down; flatten the JSON") from None
+        raise ExpressionError("json() couldn't read the text because it's nested too deeply. Use JSON with fewer "
+                              "levels") from None
 
 
 # .NET date format tokens, longest first, mapped to strftime (the common ones only).
@@ -689,7 +709,7 @@ _PURE: dict[str, Callable[..., Any]] = {
     "guid": lambda *a: str(uuid.uuid4()),
     # collections
     "length": _length, "empty": _empty, "contains": _contains, "first": _first, "last": _last,
-    "take": lambda c, n: c[:_int(n)], "skip": lambda c, n: c[_int(n):],
+    "take": lambda c, n: _sequence(c, "take")[:_int(n)], "skip": lambda c, n: _sequence(c, "skip")[_int(n):],
     "union": _union, "intersection": _intersection, "createarray": lambda *a: list(a),
     "join": lambda c, d: _text(d).join(_text(x) for x in _array(c, "join")),
     "coalesce": lambda *a: next((x for x in a if x is not None), None),
@@ -794,8 +814,11 @@ def call(name: str, args: list[Any], scope: Scope) -> Any:
             return _bounded(name, _PURE[fn](*args))
     except TypeError:
         raise ExpressionError(f"{name}() was given {len(args)} argument(s), which it doesn't take") from None
-    except (ArithmeticError, LookupError, ValueError):   # min() of nothing, a date past year 9999, split on ''
-        raise ExpressionError(f"{name}() couldn't work out a value, because an argument is empty, out of range or "
-                              f"too big for it; check the values passed to {name}()") from None
+    except OverflowError:  # a date past year 9999 or before year 1, or a number too large for a float
+        raise ExpressionError(f"{name}() couldn't make a value because a number or date in it is out of range. "
+                              f"Check the values given to {name}()") from None
+    except (ValueError, IndexError):  # NaN where a whole number is needed, an empty list, text that isn't UTF-8
+        raise ExpressionError(f"{name}() couldn't use the values it was given because one is empty, NaN or "
+                              f"not valid text. Check the values given to {name}()") from None
     raise ExpressionError(f"{name}() isn't supported in local runs yet")
 

@@ -33,24 +33,24 @@ def _run(text: str):
 # ---- regressions: each raised something other than ExpressionError, or gave a wrong answer
 
 @pytest.mark.parametrize("text, says", [
-    ("@max()", "couldn't work out a value"),                                      # ValueError
-    ("@min(createarray())", "couldn't work out a value"),                         # ValueError
-    ("@intersection()", "couldn't work out a value"),                             # IndexError
-    ("@split('abc', '')", "couldn't work out a value"),                           # ValueError
-    ("@skip(json('{}'), 1)", "couldn't work out a value"),                        # KeyError
-    ("@float(" + "9" * 400 + ")", "couldn't work out a value"),                   # OverflowError
-    ("@mod(" + "9" * 400 + ", 7.5)", "couldn't work out a value"),                # OverflowError
-    ("@addDays('2020-01-01', 10000000)", "couldn't work out a value"),            # OverflowError
-    ("@formatDateTime('0001-01-01T00:00:00+05:00')", "couldn't work out a value"),
-    ("@ticks('0001-01-01T00:00:00+01:00')", "couldn't work out a value"),
-    ("@base64('\ud800')", "couldn't work out a value"),                           # UnicodeEncodeError
-    ("@uriComponent('\ud800')", "couldn't work out a value"),
-    ("@" + "9" * 5000, "more than 4,300 digits"),                                 # ValueError
-    ("@{mul(" + "9" * 3000 + ", " + "9" * 3000 + ")}", "more than 4,300 digits"),
+    ("@max()", r"couldn't (use the values|make a value)|needs a string or an array"),                                      # ValueError
+    ("@min(createarray())", r"couldn't (use the values|make a value)|needs a string or an array"),                         # ValueError
+    ("@intersection()", r"couldn't (use the values|make a value)|needs a string or an array"),                             # IndexError
+    ("@split('abc', '')", r"couldn't (use the values|make a value)|needs a string or an array"),                           # ValueError
+    ("@skip(json('{}'), 1)", r"couldn't (use the values|make a value)|needs a string or an array"),                        # KeyError
+    ("@float(" + "9" * 400 + ")", r"couldn't (use the values|make a value)|needs a string or an array"),                   # OverflowError
+    ("@mod(" + "9" * 400 + ", 7.5)", r"couldn't (use the values|make a value)|needs a string or an array"),                # OverflowError
+    ("@addDays('2020-01-01', 10000000)", r"couldn't (use the values|make a value)|needs a string or an array"),            # OverflowError
+    ("@formatDateTime('0001-01-01T00:00:00+05:00')", r"couldn't (use the values|make a value)|needs a string or an array"),
+    ("@ticks('0001-01-01T00:00:00+01:00')", r"couldn't (use the values|make a value)|needs a string or an array"),
+    ("@base64('\ud800')", r"couldn't (use the values|make a value)|needs a string or an array"),                           # UnicodeEncodeError
+    ("@uriComponent('\ud800')", r"couldn't (use the values|make a value)|needs a string or an array"),
+    ("@" + "9" * 5000, r"thousands of digits|more than 4,300 digits"),                                 # ValueError
+    ("@{mul(" + "9" * 3000 + ", " + "9" * 3000 + ")}", r"thousands of digits|more than 4,300 digits"),
     ("@json('{}')[createarray()]", "a property name is text"),                    # TypeError
-    ("@json('" + "[" * 100_000 + "')", "nested too deeply"),                      # RecursionError
-    ("@" + "concat(" * 5000 + "'a'" + ")" * 5000, "nested too deeply"),
-    ("@" + "createarray(0)[" * 3000 + "0" + "]" * 3000, "nested too deeply"),
+    ("@json('" + "[" * 100_000 + "')", r"nested (too deeply|more than \d+ levels)"),                      # RecursionError
+    ("@" + "concat(" * 5000 + "'a'" + ")" * 5000, r"nested (too deeply|more than \d+ levels)"),
+    ("@" + "createarray(0)[" * 3000 + "0" + "]" * 3000, r"nested (too deeply|more than \d+ levels)"),
     ("@concat('a',)", "comma with nothing after it"),                             # read as concat('a')
     ("@add(١, 1)", "isn't expected"),                                        # Arabic-Indic 1 read as 1
     ("@replace('ab', '', 'x')", "can't replace empty text"),                      # gave 'xaxbx'
@@ -79,10 +79,12 @@ def _deep_pipeline(depth: int) -> str:
 
 
 def test_a_deeply_nested_definition_is_validated_and_evaluated_without_recursion_error():
-    imp = definition.loads(_deep_pipeline(2500))   # json reads deeper than Python's recursion limit
+    imp = definition.loads(_deep_pipeline(450))   # definition.loads refuses past 500 levels
     found = [d for d in validate(imp) if d.code == "undeclared_variable"]
-    assert len(found) == 1 and found[0].path.endswith(".a" * 2500)
-    with pytest.raises(ExpressionError, match="nested too deeply"):
+    assert len(found) == 1 and found[0].path.endswith(".a" * 450)
+    with pytest.raises(definition.DefinitionError, match="nested more than"):
+        definition.loads(_deep_pipeline(2500))
+    with pytest.raises(ExpressionError, match=r"nested (too deeply|more than \d+ levels)"):
         evaluate.evaluate(json.loads(_deep_pipeline(2500)), _scope())
 
 

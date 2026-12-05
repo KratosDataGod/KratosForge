@@ -1,8 +1,8 @@
 {
   "schema_version": "1.0",
   "assessed": {
-    "commit": "046f9d3ed911e370b4f29ccec85ed97dea7d130a",
-    "date": "2026-11-26",
+    "commit": "aa25ca38e070c167a3532bdc78d0306a4614d7ca",
+    "date": "2026-12-03",
     "method": [
       "Read the source of sidecar/fabric_desktop, app/ui, app/src-tauri and .github/workflows",
       "Ran the sidecar test suite (pytest) on Linux, Python 3.13",
@@ -82,7 +82,22 @@
       "Product check 2026-11-24 23:42 at 84a36dd631772d2e33f0fb2b6b92046eddde3c47: 30 PRs merged after a73ebb71; 3 were product data, docs audit, operations or plan PRs and the other 27 were linked by title; other rows were not re-read.",
       "Product check 2026-11-25 11:42 at b4bc548d8aab6deb39a312cdf1953dbcca58d9c2: 11 PRs merged after 84a36dd6; 0 were product data, docs audit, operations or plan PRs and the other 11 were linked by title; other rows were not re-read.",
       "Product check 2026-11-25 23:42 at 9ea9dfde733609bc7c148550236a1299de59558e: 15 PRs merged after b4bc548d; 2 were product data, docs audit, operations or plan PRs and the other 13 were linked by title; other rows were not re-read.",
-      "Product check 2026-11-26 11:42 at 046f9d3ed911e370b4f29ccec85ed97dea7d130a: 7 PRs merged after 9ea9dfde; 1 were product data, docs audit, operations or plan PRs and the other 6 were linked by title; other rows were not re-read."
+      "Product check 2026-11-26 11:42 at 046f9d3ed911e370b4f29ccec85ed97dea7d130a: 7 PRs merged after 9ea9dfde; 1 were product data, docs audit, operations or plan PRs and the other 6 were linked by title; other rows were not re-read.",
+      "Product check 2026-11-26 23:42 at 7b43ff882965dacf971c4deb766e0d0538a3e0ae: 8 PRs merged after 046f9d3e; 1 was a product data, docs audit, operations or plan PR and the other 7 were linked by title; other rows were not re-read.",
+      "Product check 2026-11-27 11:42 at 3b42256479b2358a4b15369935ccc65ab7ec919e: 31 PRs merged after 7b43ff88; 1 was a product data, docs audit, operations or plan PR and the other 30 were linked by title; other rows were not re-read.",
+      "Product check 2026-11-27 23:42 at f679a9cad2e8d1ff186b8e17705a829e8a8943c2: 21 PRs merged after 3b422564; 0 were product data, docs audit, operations or plan PRs and the other 21 were linked by title; other rows were not re-read.",
+      "Product check 2026-11-28 11:42 at be5ef815c1e22924c34413cc13ea6c20b9a07a3a: 3 PRs merged after f679a9ca; 0 were product data, docs audit, operations or plan PRs and the other 3 were linked by title; other rows were not re-read.",
+      "Product check 2026-11-28 23:42 at 42631cfc54fbc73cb1b4069d4f6233911bb084cf: 11 PRs merged after be5ef815; 1 was a product data, docs audit, operations or plan PR and the other 10 were linked by title; other rows were not re-read.",
+      "Product check 2026-11-29 11:42 at 26c78c04d8672438de788d0ff1aafc944e594769: 30 PRs merged after 42631cfc; 2 were product data, docs audit, operations or plan PRs and the other 28 were linked by title; other rows were not re-read.",
+      "Product check 2026-11-29 23:42 at c8511f1bbe106e0706391d667b7fc986ea4690d4: 23 PRs merged after 26c78c04; 1 was a product data, docs audit, operations or plan PR and the other 22 were linked by title; other rows were not re-read.",
+      "Product check 2026-11-30 11:42 at e034465c3a4fd232aedb19546c756ec11c6a9cb3: 18 PRs merged after c8511f1b; 1 was a product data, docs audit, operations or plan PR and the other 17 were linked by title; other rows were not re-read.",
+      "Product check 2026-11-30 23:42 at ba0bcac763f92ff3c79b55d58c61a6b1bbc005f8: 15 PRs merged after e034465c; 2 were product data, docs audit, operations or plan PRs and the other 13 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-01 11:42 at ef315da82b30fd0cc98a6d16040ec835e8a5cf66: 37 PRs merged after ba0bcac7; 3 were product data, docs audit, operations or plan PRs and the other 34 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-01 23:42 at e19d5e2db8d9c70f91ca69535fde4f0ca8e388ab: 26 PRs merged after ef315da8; 1 was a product data, docs audit, operations or plan PR and the other 25 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-02 11:42 at d5980e9d3d6b8af35b561183bfc87069652f7803: 13 PRs merged after e19d5e2d; 1 was a product data, docs audit, operations or plan PR and the other 12 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-02 23:42 at 9ef36fe6a5fa318629d9fbdb2738e492350d723e: 9 PRs merged after d5980e9d; 1 was a product data, docs audit, operations or plan PR and the other 8 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-03 11:42 at be20c20336638c9419a887545988bfcf1f24254f: 14 PRs merged after 9ef36fe6; 1 was a product data, docs audit, operations or plan PR and the other 13 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-03 23:42 at aa25ca38e070c167a3532bdc78d0306a4614d7ca: 19 PRs merged after be20c203; 1 was a product data, docs audit, operations or plan PR and the other 18 were linked by title; other rows were not re-read."
     ],
     "test_run": "At b7b04cc: sidecar 656 passed, 2 skipped; UI 23 passed. At 9715e28: sidecar 1405 passed, 2 skipped (428 s); UI 51 passed; browser tests not run (Playwright not installed); Rust not run (build fails on Linux, and CI has no cargo test). At be3e45b: sidecar 3926 passed, 74 skipped (1,066 s, Linux, Python 3.13); UI 285 browser tests passed (Playwright, Chromium); ui.test.cjs passed At 524e6a3: CI run 2235 on main passed every job (engine pytest, ui.test.cjs, browser tests in headless Chromium, cargo test); here, ui.test.cjs passed 284 of 284 (Linux, Node 22). At bb084c6 (2026-10-26): CI on main runs the merged PRs' tests; not re-run here."
   },
@@ -345,7 +360,22 @@
         3312,
         3319,
         3321,
-        3325
+        3325,
+        3363,
+        3379,
+        3380,
+        3383,
+        3405,
+        3406,
+        3443,
+        3450,
+        3485,
+        3486,
+        3502,
+        3503,
+        3517,
+        3520,
+        3526
       ]
     },
     {
@@ -560,7 +590,8 @@
         2603,
         2684,
         2809,
-        2936
+        2936,
+        3420
       ]
     },
     {
@@ -729,7 +760,13 @@
         1932,
         1935,
         1937,
-        2286
+        2286,
+        3364,
+        3378,
+        3439,
+        3488,
+        3504,
+        3562
       ],
       "workstream": "Enterprise readiness (FD-139)",
       "next_action": "Fix the automated audit's findings (#905), then run the Narrator and keyboard pass on Windows (PB-063 part 2).",
@@ -807,6 +844,7 @@
         1685,
         2258,
         2305,
+        2419,
         2569,
         2577,
         2585
@@ -975,10 +1013,10 @@
     {
       "id": "FEAT-SHL-11",
       "name": "Support bundle",
-      "description": "A zip of versions, settings sources and the last 2,000 log lines with personal details taken out.",
+      "description": "A zip of versions, settings sources and the last 2,000 log lines with personal details taken out, saved from Settings after a preview of what it holds.",
       "pillar": "Enterprise services",
       "category": "Enterprise Administration and FinOps",
-      "status": "Partially Implemented",
+      "status": "Implemented",
       "verification": "Verified",
       "evidence": [
         {
@@ -989,25 +1027,38 @@
         {
           "kind": "smoke",
           "ref": "fabric-desktop support-bundle --out <dir> wrote about.json and CONTENTS.txt"
+        },
+        {
+          "kind": "test",
+          "ref": "app/tests/browser/support-bundle.test.cjs",
+          "note": "the dialog lists each file with its size; Save writes the zip and Show in folder reveals it"
+        },
+        {
+          "kind": "test",
+          "ref": "sidecar/tests/test_support_bundle_save.py",
+          "note": "support_bundle_preview and support_bundle_save RPCs"
         }
       ],
       "source": [
         "sidecar/fabric_desktop/support_bundle.py",
-        "sidecar/fabric_desktop/cli.py"
+        "sidecar/fabric_desktop/cli.py",
+        "sidecar/fabric_desktop/service.py",
+        "app/ui/settings.js"
       ],
       "tests": [
-        "sidecar/tests/test_redact.py"
+        "sidecar/tests/test_redact.py",
+        "sidecar/tests/test_support_bundle_save.py",
+        "app/tests/browser/support-bundle.test.cjs"
       ],
       "ui": {
-        "surface": "CLI only (fabric-desktop support-bundle)",
+        "surface": "Settings > Help and about > Save support bundle; CLI fabric-desktop support-bundle",
         "preview": false
       },
       "limitations": [
-        "No UI entry and no RPC",
         "Non-Windows data folder differs from app_settings' folder"
       ],
       "workstream": "Enterprise readiness (FD-138)",
-      "next_action": "Add 'Save support bundle' with a contents preview to Settings, as FD-138's acceptance asks (PB-062).",
+      "next_action": "Keep. Settings saves the bundle after showing what it holds (#1679), as FD-138 asks.",
       "backlog": [
         "PB-062"
       ],
@@ -1022,7 +1073,8 @@
         2457,
         2599,
         3027,
-        3182
+        3182,
+        3356
       ]
     },
     {
@@ -1052,6 +1104,16 @@
           "kind": "report",
           "ref": "docs/platforms.md#live-runs",
           "note": "2026-10-29 KUDP comparison on a Trial capacity test workspace: sign-in, workspace and lakehouse listing, 10 Spark SQL queries in one Fabric Spark session compared with DuckDB (8 match; 2 differ, one fixed by #1144)"
+        },
+        {
+          "kind": "code",
+          "ref": "sidecar/fabric_desktop/claims.py",
+          "note": "Continuous access evaluation for sign-in, behind Preview (#2417) on main at ba0bcac7"
+        },
+        {
+          "kind": "test",
+          "ref": "sidecar/tests/test_continuous_access.py",
+          "note": "Claims challenges and Preview gating (#2417) on main at ba0bcac7"
         }
       ],
       "source": [
@@ -1077,7 +1139,8 @@
         42,
         111,
         1082,
-        1410
+        1410,
+        2417
       ],
       "issues": [
         96
@@ -2819,7 +2882,53 @@
         3320,
         3328,
         3329,
-        3338
+        3338,
+        3354,
+        3357,
+        3362,
+        3368,
+        3372,
+        3373,
+        3382,
+        3384,
+        3386,
+        3387,
+        3393,
+        3395,
+        3397,
+        3400,
+        3412,
+        3427,
+        3432,
+        3433,
+        3435,
+        3451,
+        3457,
+        3462,
+        3463,
+        3464,
+        3496,
+        3511,
+        3528,
+        3538,
+        3546,
+        3550,
+        3552,
+        3559,
+        3565,
+        3569,
+        3570,
+        3571,
+        3583,
+        3584,
+        3586,
+        3588,
+        3593,
+        3595,
+        3600,
+        3603,
+        3606,
+        3608
       ]
     },
     {
@@ -3452,7 +3561,17 @@
         3230,
         3242,
         3248,
-        3274
+        3250,
+        3274,
+        3304,
+        3361,
+        3391,
+        3431,
+        3437,
+        3445,
+        3446,
+        3447,
+        3453
       ],
       "workstream": "SQL development sprint",
       "next_action": "SQL editor rows are tracked by the warehouse program now (WH-08 Messages and Chart merged).",
@@ -4121,7 +4240,9 @@
         2144,
         2145,
         2434,
-        2486
+        2486,
+        3497,
+        3521
       ],
       "workstream": "Staged roadmap (FD-114)",
       "next_action": "Build the run dialog (mockup first) and vacuum orphan files after a stopped batch (FD-114).",
@@ -4495,7 +4616,8 @@
         748,
         788,
         1755,
-        3343
+        3343,
+        3495
       ]
     },
     {
@@ -4670,7 +4792,10 @@
         76,
         124,
         2949,
-        3156
+        3156,
+        3221,
+        3402,
+        3591
       ],
       "workstream": "Staged roadmap (FD-128)",
       "next_action": "Implementation review of PR #124.",
@@ -5175,7 +5300,9 @@
         3131,
         3137,
         3146,
-        3169
+        3169,
+        3214,
+        3424
       ],
       "next_action": "Blocked only by a live tenant run (WR-502, 2026-11-09): setup, the UDF executing_user and T-SQL on a tenant (platform.md lists these unverified).",
       "backlog": [
@@ -6018,7 +6145,10 @@
         3009,
         3049,
         3244,
-        3259
+        3259,
+        3353,
+        3374,
+        3461
       ],
       "workstream": "Workloads (FD-123)",
       "next_action": "Simplified incident management (PB-105) builds on these incidents; implementation review of PRs #125 and #127",
@@ -6191,7 +6321,10 @@
         2428,
         2468,
         2593,
-        2607
+        2607,
+        3303,
+        3410,
+        3411
       ],
       "workstream": "Administration and FinOps sprint (FINOPS-001)",
       "next_action": "Calibrate against the Capacity Metrics app and label every number (PB-050)",
@@ -6726,7 +6859,9 @@
         2167,
         2199,
         3306,
-        3322
+        3322,
+        3365,
+        3385
       ]
     },
     {
@@ -6830,7 +6965,10 @@
         3071,
         3087,
         3175,
-        3342
+        3235,
+        3342,
+        3419,
+        3456
       ],
       "workstream": "Bring your own AI integration",
       "next_action": "Finish the client checklist on Windows with a Fabric sign-in for each named AI tool (PB-096); HD-006 and HD-014 harden approvals and workspace limits",
@@ -7526,7 +7664,7 @@
     {
       "id": "FEAT-NB-20",
       "name": "Format code in notebooks",
-      "description": "Format a cell or the whole notebook: Python in Black's style with ruff, %%sql cells as Format SQL lays them out.",
+      "description": "Format a cell or the whole notebook: Python in Black's style with ruff, and %%sql and %%tsql cells as Format SQL lays them out.",
       "pillar": "Local development",
       "category": "Developer Experience and Productivity",
       "status": "Implemented",
@@ -7555,13 +7693,14 @@
         "docs/notebook-editor/format-code.md"
       ],
       "ui": {
-        "surface": "Notebook Edit tab > Format cell, Format notebook",
+        "surface": "Notebook: Format button on each code cell; Edit and Home tabs > Format notebook; cell ··· menu > Format cell",
         "preview": false
       },
       "prs": [
         470,
         486,
-        491
+        491,
+        2578
       ],
       "workstream": "Notebook editor",
       "next_action": "Implementation review of PR #470, #486, #491."
@@ -8332,7 +8471,19 @@
         3264,
         3275,
         3305,
-        3317
+        3317,
+        3367,
+        3376,
+        3389,
+        3394,
+        3417,
+        3425,
+        3448,
+        3475,
+        3494,
+        3514,
+        3524,
+        3530
       ],
       "workstream": "Optimize central lakehouse (PB-104)",
       "next_action": "Blocked only by a live tenant run (WR-502, 2026-11-09): Optimize's central lakehouse set up on a tenant.",
@@ -8390,7 +8541,9 @@
         2934,
         2955,
         3229,
-        3277
+        3277,
+        3401,
+        3438
       ],
       "workstream": "Developer profile",
       "next_action": "Proof Forged from Prove, Journey and Achievements tabs (KF-DX-002); implementation review of #598."
@@ -8682,7 +8835,10 @@
         3171,
         3172,
         3188,
+        3215,
+        3219,
         3238,
+        3245,
         3266,
         3285,
         3316,
@@ -8690,7 +8846,59 @@
         3324,
         3331,
         3337,
-        3339
+        3339,
+        3366,
+        3371,
+        3377,
+        3388,
+        3390,
+        3418,
+        3422,
+        3423,
+        3429,
+        3430,
+        3440,
+        3468,
+        3469,
+        3471,
+        3476,
+        3479,
+        3489,
+        3490,
+        3493,
+        3498,
+        3499,
+        3513,
+        3515,
+        3519,
+        3531,
+        3532,
+        3533,
+        3537,
+        3540,
+        3543,
+        3544,
+        3545,
+        3547,
+        3556,
+        3557,
+        3563,
+        3567,
+        3568,
+        3573,
+        3575,
+        3579,
+        3580,
+        3582,
+        3585,
+        3587,
+        3590,
+        3592,
+        3594,
+        3596,
+        3602,
+        3607,
+        3610
       ],
       "workstream": "Fabric and Databricks unified development",
       "next_action": "Screens after a mockup; never install databricks-connect into the engine (ADR-004).",
@@ -8854,7 +9062,12 @@
         3347,
         3349,
         3350,
-        3351
+        3351,
+        3369,
+        3370,
+        3392,
+        3441,
+        3442
       ],
       "workstream": "TMDL and OSI semantic model conversion",
       "limitations": [
@@ -8930,7 +9143,9 @@
         1818,
         2913,
         3210,
-        3218
+        3218,
+        3257,
+        3409
       ],
       "workstream": "Enterprise governance foundation; Best Practice Analyzer (checkers)",
       "limitations": [
@@ -9058,7 +9273,8 @@
         2422,
         2481,
         2531,
-        2923
+        2923,
+        3413
       ],
       "workstream": "Bring VS Code developers to KratosForge",
       "limitations": [
@@ -9230,6 +9446,7 @@
         2229,
         2238,
         2244,
+        2245,
         2247,
         2257,
         2265,
@@ -9264,7 +9481,15 @@
         3239,
         3256,
         3302,
-        3335
+        3335,
+        3355,
+        3360,
+        3404,
+        3428,
+        3436,
+        3505,
+        3507,
+        3613
       ],
       "backlog": [
         "PB-119",
@@ -9301,6 +9526,60 @@
           "ref": "sidecar/tests/test_profile_learn.py",
           "note": "Passed at 02118fa4 in the 2026-10-29 23:42 product check"
         }
+      ]
+    },
+    {
+      "id": "FEAT-EXT-07",
+      "name": "Mobile companion",
+      "description": "A phone companion that shows what is running and what ran on this PC and can start allowed runs, paired over an encrypted (Noise) channel on the LAN, with a LAN-only relay PoC and no cloud resources.",
+      "pillar": "Local development",
+      "category": "Extensibility, APIs, CLI, and MCP",
+      "status": "Implemented but Not Exposed",
+      "verification": "Unverified",
+      "evidence": [
+        {
+          "kind": "test",
+          "ref": "sidecar/tests/test_companion_feed.py",
+          "note": "MC-001 read-only run feed (#3408) on main at 26c78c04; CI on main runs it"
+        }
+      ],
+      "source": [
+        "sidecar/fabric_desktop/companion/",
+        "sidecar/fabric_desktop/companion_service.py",
+        "app/ui/companion.js",
+        "mobile/"
+      ],
+      "tests": [
+        "sidecar/tests/test_companion_feed.py",
+        "sidecar/tests/test_companion_channel.py",
+        "sidecar/tests/test_companion_listener.py",
+        "sidecar/tests/test_companion_noise.py",
+        "sidecar/tests/test_companion_golden.py",
+        "sidecar/tests/test_companion_netprofile.py",
+        "app/tests/browser/companion-settings.test.cjs"
+      ],
+      "docs": [
+        "docs/product/mobile-companion-plan.md",
+        "docs/product/mobile-companion-backlog.md"
+      ],
+      "ui": {
+        "surface": "Settings > Mobile companion tab, shown only when the engine's developer flag is on; phone screens in Expo Go",
+        "preview": false
+      },
+      "limitations": [
+        "Behind an off-by-default developer flag (#3491): Chris's PC and phone only",
+        "Relay runs on the LAN only; any cloud relay or cost needs the product owner's go",
+        "Not yet tried on Windows with a real phone"
+      ],
+      "workstream": "Mobile companion",
+      "next_action": "Chris's own PoC trial on his PC and phone; then decide on the cloud relay (needs his go).",
+      "backlog": [
+        "PB-141"
+      ],
+      "prs": [
+        3194,
+        3408,
+        3491
       ]
     }
   ]

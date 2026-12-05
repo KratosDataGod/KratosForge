@@ -59,6 +59,16 @@ async function copyText(text, what) {
   }
 }
 
+// "Copy a SELECT" until an editor can run SQL on these platforms; the label then goes back to "New SQL query".
+async function copySelect(text, where) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast(`Copied SELECT … LIMIT 100. Paste it into ${where} to run it.`);
+  } catch {
+    toast("Couldn't copy to the clipboard.");
+  }
+}
+
 function openLink(url) {
   return attempt(() => invoke("open_link", { url }), "Could not open the link");
 }
@@ -71,10 +81,141 @@ async function signOut() {
   // A refused sign-out keeps the sign-in: saying "Signed out" over the error would leave it on this PC (#1437).
   if (!(await attempt(() => rpc("sign_out"), "Sign-out failed"))) return;
   await invoke("fabric_view_sign_out").catch(() => {});
-  Object.assign(state, { user: null, tenant: null, workspaces: null, openWorkspace: null });
+  Object.assign(state, { user: null, tenant: null, guest: false, organization: "", workspaces: null, openWorkspace: null });
+  workspacesForAccount();  // app.js
   try { localStorage.removeItem("fd.ready.write"); } catch { /* */ }
   toast("Signed out");
   go("home");
+}
+
+// ---------- organization: a guest signing in to the company that invited them ----------
+// Settings > Account > Switch organization, and "Guest of another company?" on the sign-in prompt
+// (app.js signInCallout). The engine checks a domain or tenant id before sign-in, then Microsoft signs
+// the same account in to that organization (organizations_service.py). Preview: untried on a live tenant.
+
+function orgName(org) {
+  return org ? (org.name || org.domain || org.tenant_id || "") : "";
+}
+
+// After a sign-in or a switch: who, which organization, and whether the account is a guest there.
+function setSignedIn(result) {
+  state.user = result.user;
+  state.tenant = result.tenant;
+  state.guest = !!result.guest;
+  state.organization = result.organization || "";
+  workspacesForAccount();  // app.js: the last account's item lists go
+}
+
+async function switchOrganizationDialog() {
+  const s = await attempt(() => rpc("organization_status"), "Couldn't read the organization");
+  if (!s) return;
+  if (s.fixed) {
+    toast("IT chose the organization KratosForge signs in to. To change it, ask IT.");
+    return;
+  }
+  // choice: "own", a recent organization's tenant id, or "new" (typed below and checked).
+  let choice = s.current?.tenant_id && s.recent.some((r) => r.tenant_id === s.current.tenant_id) ? s.current.tenant_id
+    : s.current ? "new" : "own";
+  let found = s.current && choice === "new" ? s.current : null;
+  const field = h("input", { type: "text", id: "org-domain", value: found ? (found.domain || found.tenant_id) : "",
+    placeholder: "northwind.com", autocomplete: "off", spellcheck: "false", "aria-describedby": "org-msg org-hint",
+    oninput: () => { found = null; mark(""); draw(); },
+    onkeydown: (e) => { if (e.key === "Enter") { e.preventDefault(); check(); } } });
+  const msg = h("div", { id: "org-msg", class: "small", role: "status" });
+  const mark = (text, bad = false) => {
+    msg.textContent = text;
+    msg.className = `small ${bad ? "fail-text" : "ok-text"}`;
+    msg.setAttribute("role", bad ? "alert" : "status");
+    field.classList.toggle("bad", bad);
+    if (bad) field.setAttribute("aria-invalid", "true"); else field.removeAttribute("aria-invalid");
+  };
+  const checkBtn = btn("Check", null, () => check(), "tool outline");
+  async function check() {
+    const text = field.value.trim();
+    if (!text) { mark("Type the organization's domain, like northwind.com, or its tenant id.", true); return; }
+    checkBtn.disabled = true;
+    try {
+      found = await rpc("organization_check", { text });
+      mark(`Found ${orgName(found)}. Microsoft asks you to sign in next.`);
+    } catch (e) {
+      found = null;
+      mark(friendlyError(e).text, true);
+    } finally {
+      checkBtn.disabled = false;
+      draw();
+    }
+  }
+  const fieldBox = h("div", { class: "org-field" },
+    h("label", { for: "org-domain" }, h("b", {}, "Its domain or tenant id")),
+    h("div", { class: "row wrap" }, field, checkBtn), msg,
+    h("div", { id: "org-hint", class: "muted-text small" },
+      "Ask the company that invited you if you're not sure. A domain looks like northwind.com."));
+  const option = (value, title, sub) => h("label", { class: `choice-row${choice === value ? " selected" : ""}` },
+    h("input", { type: "radio", name: "org", value, checked: choice === value ? true : null,
+      onchange: () => { choice = value; draw(); if (value === "new") field.focus(); } }),
+    h("span", {}, h("b", {}, title), sub ? h("span", { class: "muted-text small" }, sub) : null));
+  const list = h("div", { class: "choices", role: "radiogroup", "aria-label": "Organizations" });
+  const go = h("button", { class: "tool primary org-go", onclick: () => submit() }, "Sign in");
+  function target() {
+    if (choice === "own") return { tenant: "", name: s.home_domain ? `your own organization (${s.home_domain})` : "your own organization" };
+    if (choice === "new") return found ? { tenant: found.tenant_id, domain: found.domain, name: orgName(found) } : null;
+    const r = s.recent.find((x) => x.tenant_id === choice);
+    return r ? { tenant: r.tenant_id, domain: r.domain, name: orgName(r) } : null;
+  }
+  function draw() {
+    list.replaceChildren(
+      option("own", "Your own organization", s.home_domain || (s.user ? "" : "The one your work account belongs to")),
+      ...s.recent.map((r) => option(r.tenant_id, orgName(r), r.used ? `Used ${relTime(r.used * 1000)}` : "")),
+      option("new", "Another organization", "The company that invited you as a guest"));
+    fieldBox.hidden = choice !== "new";
+    const t = target();
+    go.disabled = !t;
+    go.textContent = t ? `Sign in to ${t.name}` : "Sign in";
+  }
+  async function submit() {
+    const t = target();
+    if (!t) return;
+    // Sign-in can wait on a window for a while. Until it answers, a dialog that can't be dismissed covers
+    // the page, so nothing is started in the organization being left.
+    const wait = showDialog(`Signing in to ${t.name}`,
+      h("p", { class: "text" }, "Finish signing in using the window that opened. If you can't see it, it may be behind KratosForge. This closes when you're signed in or close that window."),
+      [], null, { dismiss: false });
+    let result;
+    try {
+      result = await attempt(() => rpc("organization_switch", { tenant: t.tenant, domain: t.domain || "" }),
+        "Couldn't sign in to that organization");
+    } finally {
+      if (wait.isConnected) closeDialog();
+    }
+    if (!result) return;  // the engine kept the organization it had
+    setSignedIn({ user: result.user, tenant: result.tenant, guest: result.guest, organization: result.guest ? orgName(result.current) : "" });
+    Object.assign(state, { workspaces: null, openWorkspace: null });
+    try { localStorage.removeItem("fd.ready.write"); } catch { /* */ }
+    toast(result.guest ? `Signed in to ${orgName(result.current)} as a guest` : "Signed in to your own organization");
+    render();
+    loadWorkspaces();
+  }
+  draw();
+  showDialog("Switch organization", h("div", { class: "org-dialog" },
+    h("p", { class: "muted-text" }, "If another company invited you as a guest, sign in to its organization to see its Fabric workspaces. Your account stays the same."),
+    list, fieldBox), [btn("Cancel", null, closeDialog, "tool"), go]);
+  (choice === "new" ? field : list.querySelector("input:checked"))?.focus();
+}
+
+// Settings > Account: which organization sign-in goes to. Shown with preview features, and always
+// when the account is a guest or IT fixed the organization, so nobody is left in one without knowing.
+function organizationRow(org) {
+  if (!org || !(previewShown() || org.guest || org.fixed)) return null;
+  const name = org.current ? orgName(org.current) : "";
+  const own = org.home_domain ? `Your own (${org.home_domain})` : "Your own";
+  const title = h("span", {}, "Organization", " ", previewTag());
+  if (org.fixed) {
+    return settingRow(title, `${name || own}. IT chose this organization for sign-in. To change it, ask IT.`, null, "policy");
+  }
+  const help = org.current
+    ? `${name}${org.current.domain && org.current.domain !== name ? ` (${org.current.domain})` : ""}. Workspaces, lakehouses and runs in Fabric now come from ${name}.`
+    : `${own}. Guest of another company? Switch to its organization to see its workspaces.`;
+  return settingRow(title, help, btn("Switch organization", null, switchOrganizationDialog, "tool outline"));
 }
 
 // ---------- account menu ----------
@@ -119,8 +260,8 @@ function redactReport(text, level = "support") {
     .replace(/(--(?:password|passwd|pwd)\s+)(?:"[^"\n]*"?|'[^'\n]*'?|[^\s"']+)/gi, "$1[removed]")
     .replace(/(\b(?:set-)?cookie\s*:(?![ \t]*\[removed\])[ \t]*)[^\r\n]+/gi, "$1[removed]")
     .replace(/([?&#]code=)[^&\s"'<>#]+/gi, "$1[removed]")
-    .replace(/(\b[a-z][a-z0-9+.\-]*:\/\/)[^/\s:@"'<>]+:[^@/\s"'<>]+@/gi, "$1[removed]@")
-    .replace(/\b(?!(?:abfss?|wasbs?):\/\/[^/\s:@"'<>]+@(?:onelake\.(?:dfs|blob)\.fabric\.microsoft\.com(?=[/:?#\s"'<>]|$)|[a-z0-9\-]+\.(?:dfs|blob)\.core\.windows\.net(?=[/:?#\s"'<>]|$)))([a-z][a-z0-9+.\-]*:\/\/)[^/\s:@"'<>]+@/gi, "$1[removed]@")
+    .replace(/(?<=[a-z0-9+.\-])(:\/\/)[^/\s:@"'<>]+:[^@/\s"'<>]+@/gi, "$1[removed]@")
+    .replace(/(?<=[a-z0-9+.\-])(?!(?:(?<=(?<![a-z0-9+.\-])abfs)|(?<=(?<![a-z0-9+.\-])abfss)|(?<=(?<![a-z0-9+.\-])wasb)|(?<=(?<![a-z0-9+.\-])wasbs)):\/\/[^/\s:@"'<>]+@(?:onelake\.(?:dfs|blob)\.fabric\.microsoft\.com(?=[/:?#\s"'<>]|$)|[a-z0-9\-]+\.(?:dfs|blob)\.core\.windows\.net(?=[/:?#\s"'<>]|$)))(:\/\/)[^/\s:@"'<>]+@/gi, "$1[removed]@")
     .replace(/https:\/\/(?:[A-Za-z0-9.\-]+\.webhook\.office\.com\/|outlook\.office(?:365)?\.com\/webhook(?:b2)?\/)[^\s"'<>]+/gi, "[removed]")
     .replace(/\/webhook(?:b2)?\/[^\s"'<>/]+@[^\s"'<>/]+\/IncomingWebhook\/[^\s"'<>]+/gi, "[removed]")
     .replace(/\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{50,})\b/g, "[removed]")
@@ -136,18 +277,18 @@ function redactReport(text, level = "support") {
     .replace(/(\b(?:ocp-apim-)?subscription[_-]?key"?\s*[=:]\s*"?)[^\s"'&;,]+/gi, "$1[removed]")
     .replace(/("(?:client_secret|(?:set-)?cookie|password|passwd|(?:[a-z0-9]+[_-])*passphrase|pwd|accountkey|sharedaccesskey|(?:[a-z0-9]+[_-])*token|api[_-]?key|secret(?:[_-]?key)?)"\s*:\s*")(?:(?:[^"\\]|\\.)*(?=")|(?:[^"\\\n]|\\.)*)/gi, "$1[removed]")
     .replace(/('(?:client_secret|(?:set-)?cookie|password|passwd|(?:[a-z0-9]+[_-])*passphrase|pwd|accountkey|sharedaccesskey|(?:[a-z0-9]+[_-])*token|api[_-]?key|secret(?:[_-]?key)?)'\s*:\s*')(?:(?:[^'\\]|\\.)*(?=')|(?:[^'\\\n]|\\.)*)/gi, "$1[removed]")
-    .replace(/\b((?:client_secret|password|passwd|(?:[a-z0-9]+[_-])*passphrase|pwd|accountkey|sharedaccesskey|(?:[a-z0-9]+[_-])*token|api[_-]?key|secret(?:[_-]?key)?)\s*[=:]\s*")(?:(?:[^"\\]|\\.)*(?=")|(?:[^"\\\n]|\\.)*)/gi, "$1[removed]")
-    .replace(/\b((?:client_secret|password|passwd|(?:[a-z0-9]+[_-])*passphrase|pwd|accountkey|sharedaccesskey|(?:[a-z0-9]+[_-])*token|api[_-]?key|secret(?:[_-]?key)?)\s*[=:]\s*')(?:(?:[^'\\]|\\.)*(?=')|(?:[^'\\\n]|\\.)*)/gi, "$1[removed]")
+    .replace(/((?:\b|(?<=_)(?=passphrase|token))(?:client_secret|password|passwd|passphrase|pwd|accountkey|sharedaccesskey|token|api[_-]?key|secret(?:[_-]?key)?)\s*[=:]\s*")(?:(?:[^"\\]|\\.)*(?=")|(?:[^"\\\n]|\\.)*)/gi, "$1[removed]")
+    .replace(/((?:\b|(?<=_)(?=passphrase|token))(?:client_secret|password|passwd|passphrase|pwd|accountkey|sharedaccesskey|token|api[_-]?key|secret(?:[_-]?key)?)\s*[=:]\s*')(?:(?:[^'\\]|\\.)*(?=')|(?:[^'\\\n]|\\.)*)/gi, "$1[removed]")
     .replace(/\bxox[abposr]-[A-Za-z0-9\-]{10,}\b/g, "[removed]")
-    .replace(/\b(client_secret|password|passwd|(?:[a-z0-9]+[_-])*passphrase|pwd|accountkey|sharedaccesskey|(?:[a-z0-9]+[_-])*token|api[_-]?key|secret(?:[_-]?key)?)("?\s*[=:]\s*"?)[^\s"'&;,]+/gi, "$1$2[removed]");
+    .replace(/(?:\b|(?<=_)(?=passphrase|token))(client_secret|password|passwd|passphrase|pwd|accountkey|sharedaccesskey|token|api[_-]?key|secret(?:[_-]?key)?)("?\s*[=:]\s*"?)[^\s"'&;,]+/gi, "$1$2[removed]");
   if (level !== "support") return out;
   return out
     // As the engine's _EMAIL: a name or domain in any script, an apostrophe only between letters, and a run
     // with no address after it skipped whole. Whitespace is Python's \s (\x85 is one, BOM is not).
     .replace(/((?:[^\x00-\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000@"'<>()\[\]{},;:\\/|=&?!*`^$~]|(?<=[\p{L}\p{N}])'(?=[\p{L}\p{N}]))+@[^\x00-\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000@"'<>()\[\]{},;:\\/|=&?!*`^$~._%+#]+(?:\.[^\x00-\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000@"'<>()\[\]{},;:\\/|=&?!*`^$~._%+#]+)+)|(?:[^\x00-\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000@"'<>()\[\]{},;:\\/|=&?!*`^$~]|(?<=[\p{L}\p{N}])'(?=[\p{L}\p{N}]))+/gu, (m, address) => (address ? "[email]" : m))
-    .replace(/\b[a-z0-9][a-z0-9\-]*(?:\.[a-z0-9][a-z0-9\-]*)*(\.onmicrosoft\.(?:com|us|de|cn))\b/gi, "[tenant]$1")
+    .replace(/\b(?=[a-z0-9.\-]{0,253}\.onmicrosoft\.(?:com|us|de|cn)\b)[a-z0-9][a-z0-9\-]*(?:\.[a-z0-9][a-z0-9\-]*)*(\.onmicrosoft\.(?:com|us|de|cn))\b/gi, "[tenant]$1")
     .replace(/(OneDrive - )([^\\/"'<>:\r\n]+)/g, "$1[organization]")
-    .replace(/\b[a-z0-9][a-z0-9\-]*?(-my|-admin)?(\.sharepoint\.(?:com|us|de|cn))\b/gi, "[tenant]$1$2")
+    .replace(/\b(?=[a-z0-9\-]{0,253}\.sharepoint\.(?:com|us|de|cn)\b)[a-z0-9][a-z0-9\-]*?(-my|-admin)?(\.sharepoint\.(?:com|us|de|cn))\b/gi, "[tenant]$1$2")
     .replace(/(\.sharepoint\.(?:com|us|de|cn)\/(?:sites|teams)\/)[^\/\s"'<>?#]+(?:(?: [^\/\s"'<>?#]+)+(?=[\/"'<>?#\r]|$))?/gim, "$1[site]")
     .replace(/(\/personal\/)[^\/\\\t-\r\x1c-\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000"'<>?#&]+/giu, "$1[user]")
     .replace(new RegExp(`([a-z]:${slash}(?:users|documents and settings)${slash})([^\\\\/"'<>\\r\\n]+)`, "gi"), "$1[user]")
@@ -833,7 +974,10 @@ function settingsPageView(...children) {
 
 async function renderSettings() {
   setView(settingsPageView(h("p", { class: "muted-text" }, "Loading...")));
-  const s = await loadSettings();
+  // The organization sign-in goes to is read alongside (reads only: no sign-in, no network).
+  // The Mobile companion tab shows only when the engine's developer flag is on (companion.js, MC-006).
+  const [s, org, companion] = await Promise.all([loadSettings(), rpc("organization_status").catch(() => null),
+    rpc("companion_status").catch(() => null)]);
   if (state.view !== "settings") return;
   if (!s) {
     setView(settingsPageView(h("p", { class: "muted-text" }, "Settings load once the local engine is running.")));
@@ -845,9 +989,11 @@ async function renderSettings() {
   // Account
   const account = h("section", { class: "card pad" }, h("h2", {}, "Account"),
     settingRow(state.user ? `Signed in as ${state.user}` : "Not signed in",
-      state.user ? (state.tenant ? `Directory ${state.tenant}` : "") : "Sign in to see your Fabric workspaces and lakehouses.",
+      state.user ? (org?.guest ? `Guest in ${orgName(org.current)}.${org.home_domain ? ` Your home organization is ${org.home_domain}.` : ""}`
+        : "") : "Sign in to see your Fabric workspaces and lakehouses.",
       state.user ? btn("Sign out", "signOut", signOut, "tool outline")
         : btn("Sign in", "person", async () => { if (await signIn()) render(); }, "tool primary")),
+    organizationRow(org),
     s.client_id.source !== "default" ? settingRow("Admin approval",
       "If sign-in says your organization needs to approve KratosForge, send this link to a Microsoft Entra admin. They open it once for everyone.",
       btn("Copy the link", "copyArrowRight", async () => {
@@ -951,14 +1097,19 @@ async function renderSettings() {
   // Integrations (external AI tools, integrations.js) is a tab: the left rail is full.
   // Connections (connections.js) is a tab too: Databricks and Snowflake connection profiles.
   // Environment (kf-environment.js) is the KratosForge Environment this PC uses (CP-010).
-  const tab = previewShown() && ["integrations", "connections", "environment"].includes(state.settingsTab) ? state.settingsTab : "general";
+  // Platform parity (platform-parity.js, PAR-004) is a tab as well: the rail stays at 8.
+  const tabIds = [["general", "General"], ["connections", "Connections"], ["environment", "Environment"], ["integrations", "Integrations"],
+    ["parity", "Platform parity"], companion?.available ? ["companion", "Mobile companion"] : null].filter(Boolean);
+  const tab = previewShown() && tabIds.some(([id]) => id !== "general" && id === state.settingsTab) ? state.settingsTab : "general";
   const tabs = previewShown() ? h("div", { class: "subtabs", role: "tablist", "aria-label": "Settings" },
-    [["general", "General"], ["connections", "Connections"], ["environment", "Environment"], ["integrations", "Integrations"]].map(([id, label]) =>
+    tabIds.map(([id, label]) =>
       h("button", { class: `tab${tab === id ? " active" : ""}`, role: "tab", "aria-selected": String(tab === id), onclick: () => { state.settingsTab = id; render(); } },
         label, id === "general" ? null : previewTag()))) : null;
   const integrations = h("div", { class: "integrations" });
   const connections = h("div", { class: "connections" });
   const environment = h("div", { class: "kf-environment" });
+  const parity = h("div", { class: "parity-tab" });
+  const companionBox = h("div", { class: "companion" });
   // The platform is set up in one place, Platform > Settings (UX-009); Settings only points there.
   const platform = previewShown() ? h("section", { class: "card pad platform-link" },
     h("div", { class: "row" }, h("div", { class: "grow" }, h("h2", {}, "Platform ", previewTag()),
@@ -967,7 +1118,8 @@ async function renderSettings() {
   // Usage and Notifications are read above: whoever moved on to another page meanwhile stays there.
   if (state.view !== "settings") return;
   setView(settingsPageView(pageIntro("How KratosForge signs in, updates and talks to you. ", learnMore("settings")),
-    tabs, tab === "integrations" ? integrations : tab === "connections" ? connections : tab === "environment" ? environment : [account, updates, display, editor, previews, usage, platform, notify, about, advanced].filter(Boolean)));
+    tabs, tab === "integrations" ? integrations : tab === "connections" ? connections : tab === "environment" ? environment
+      : tab === "parity" ? parity : tab === "companion" ? companionBox : [account, updates, display, editor, previews, usage, platform, notify, about, advanced].filter(Boolean)));
   if (tab === "integrations") {
     renderIntegrationsTab(integrations);
     return;
@@ -978,6 +1130,14 @@ async function renderSettings() {
   }
   if (tab === "environment") {
     renderEnvironmentTab(environment);
+    return;
+  }
+  if (tab === "parity") {
+    renderParityTab(parity);
+    return;
+  }
+  if (tab === "companion") {
+    renderCompanionTab(companionBox);
     return;
   }
   const optimize = previewShown() ? await optimizeSettingsSection() : null;
@@ -1368,25 +1528,25 @@ function readinessShown() {
   try { return localStorage.getItem("fd.ready.hidden") !== "1"; } catch { return true; }
 }
 
-function readinessCard() {
+// Home's status strip (Home simplicity mockup): one line with the sign-in state and each check's
+// mark, then tail (Updated, Refresh, Learn more). Show checks opens the full list below it.
+function readinessCard({ tail = [] } = {}) {
   if (!readinessShown()) return null;
-  const box = h("section", { class: "card pad ready", "aria-labelledby": "ready-title" });
+  const box = h("section", { class: "card pad ready home-strip", "aria-labelledby": "ready-title" });
+  let open = null;  // null: open only while a check needs attention or is worth a look; a press of Show or Hide checks decides after that
   let writeRow = null;
   try { writeRow = savedWriteRow(JSON.parse(localStorage.getItem("fd.ready.write") || "null"), state.user, state.tenant || null); } catch { /* ask again */ }
   let lastRows = [];
-  const retest = () => writeTestDialog((r, target) => { rememberWrite(r, target); writeRow = r || null; draw(lastRows, "just now"); });
+  // After a write test the list stays open, so its result and Test a write are in view.
+  const retest = () => writeTestDialog((r, target) => { rememberWrite(r, target); writeRow = r || null; open = true; draw(lastRows, "just now"); });
   const draw = (rows, checkedAt) => {
     lastRows = rows;
     const all = writeRow ? [...rows, writeRow] : rows;
     const good = all.filter((r) => r.status === "ok").length;
-    const head = h("div", { class: "row" }, h("h2", { class: "grow", id: "ready-title" }, "Ready to work"),
-      h("span", { class: "muted-text small" }, `${good} of ${rows.length + 1} ready`),
-      btn("Check again", null, run, "tool outline small"),
-      btn("Hide", null, () => { try { localStorage.setItem("fd.ready.hidden", "1"); } catch { /* */ } box.remove(); }, "tool link small"));
     if (rows.every((r) => r.status === "ok") && writeRow?.status === "ok") {
-      box.replaceChildren(h("div", { class: "row" }, icon("ok", 18), h("b", { class: "grow" }, "Ready to work."),
+      box.replaceChildren(h("div", { class: "row wrap" }, icon("ok", 18), h("b", { id: "ready-title" }, "Ready to work."),
         h("span", { class: "muted-text small" }, `Checked ${checkedAt}`), btn("Check again", null, run, "tool link small"),
-        btn("Test again", null, retest, "tool link small")));
+        btn("Test again", null, retest, "tool link small"), h("span", { class: "grow" }), ...tail));
       return;
     }
     const capacityOk = rows.find((r) => r.key === "capacity")?.status === "ok";
@@ -1395,8 +1555,27 @@ function readinessCard() {
         : "Not checked. It needs a lakehouse you can write to, so it waits for the check above." };
     const tester = btn(writeRow?.status === "ok" ? "Test again" : "Test a write", null, retest,
       "tool outline small", { disabled: capacityOk ? null : true });
-    box.replaceChildren(head, withHowItWorks(
-      h("ol", {}, rows.map((r) => readinessRow(r, run)), readinessRow(write, run, tester)),
+    // The line: sign-in first when signed out, then one mark per check, so the list itself can stay shut.
+    // (The line under the strip already says notebooks run on this PC either way.)
+    const signedOut = rows.find((r) => r.fix === "sign_in" && r.status !== "ok");
+    const lead = signedOut
+      ? [icon("warning", 18), h("b", { id: "ready-title" }, "Not signed in."), readinessFix(signedOut, run)]
+      : [h("b", { id: "ready-title" }, "Ready to work"), h("span", { class: "muted-text small" }, `${good} of ${rows.length + 1} ready`)];
+    const chips = [...rows, write].filter((r) => r !== signedOut).map((r) => {
+      const [mark, label] = READY_MARK[r.status] || READY_MARK.wait;
+      return h("span", { class: `ready-chip ${r.status}`, title: label },
+        h("span", { class: "ready-mark", role: "img", "aria-label": label }, icon(mark, 14)), r.title);
+    });
+    const shown = open ?? all.some((r) => (r.status === "fail" || r.status === "warn") && r !== signedOut);
+    const toggle = btn(shown ? "Hide checks" : "Show checks", null, () => { open = !shown; draw(lastRows, checkedAt); },
+      "tool link small", { "aria-expanded": String(shown) });
+    const line = h("div", { class: "row wrap ready-line" }, ...lead, h("span", { class: "ready-chips row wrap" }, ...chips), toggle,
+      h("span", { class: "grow" }), ...tail);
+    if (!shown) { box.replaceChildren(line); return; }
+    const tools = h("div", { class: "row" }, h("span", { class: "grow" }), btn("Check again", null, run, "tool outline small"),
+      btn("Hide", null, () => { try { localStorage.setItem("fd.ready.hidden", "1"); } catch { /* */ } box.remove(); }, "tool link small"));
+    box.replaceChildren(line, tools, withHowItWorks(
+      h("ol", {}, rows.map((r) => readinessRow(r === signedOut ? { ...r, fix: null } : r, run)), readinessRow(write, run, tester)),
       howItWorks("home.ready", {
         reads: "Your saved sign-in, the workspaces and capacities Fabric lists for you, your organization's policy file on this PC, and how much room the drive with your data folder has, whether it is a network share, and whether any folder KratosForge keeps files in is in OneDrive. It reads when Home opens and when you press Check again, and no check opens a sign-in window.",
         changes: "Nothing, unless you choose Test a write. That asks you first, then writes one small file, Files/_fabric_desktop_check/write-test.txt, to the lakehouse you pick, reads it back and deletes the folder. Workspaces named Prod are refused, and no table is touched.",
@@ -1405,7 +1584,8 @@ function readinessCard() {
       })));
   };
   async function run() {
-    box.replaceChildren(h("h2", { id: "ready-title" }, "Ready to work"), h("div", { class: "muted-text" }, "Checking..."));
+    box.replaceChildren(h("div", { class: "row wrap ready-line" }, h("b", { id: "ready-title" }, "Ready to work"),
+      h("span", { class: "muted-text small" }, "Checking..."), h("span", { class: "grow" }), ...tail));
     const rows = await attempt(() => rpc("readiness_check"), "Ready to work");
     if (rows) draw(rows, timeText(new Date()));
   }
@@ -1422,40 +1602,46 @@ function markDone(step) {
 // The main starting points, one small tile each, in a card that folds to its header line and
 // remembers that (fd.fold.home.getstarted). Someone who hid the old Get started card starts folded.
 // Tiles tick once tried: a notebook, a lakehouse opened, a metadata project; the rest never tick.
-// Returns { el, mark(project, notebookCount) } so Home ticks them once it has read those.
+// Returns { el, first, mark(project, notebookCount) } so Home ticks them once it has read those.
+// It stays open, above Recent notebooks, until this PC has a notebook; from then on it starts folded
+// to one line below the list (first: false), and anyone can open it again (Home simplicity mockup).
 function gettingStarted() {
   let hidden = false;
   try { hidden = localStorage.getItem("fd.getstarted.hidden") === "1"; } catch { /* shown */ }
   const done = (step) => { try { return localStorage.getItem(`fd.done.${step}`) === "1"; } catch { return false; } };
+  const first = !done("notebook");
   const points = [
     ["notebook", "notebook", "Run a notebook on this PC", "Python and Spark-style code on your own processor.", "New notebook", () => newNotebook()],
     ["import", "arrowUpload", "Bring your notebooks", "Import from Fabric or Databricks and run them here.", "Import", () => nbfImportDialog()],
     ["lakehouse", "onelake", "Explore OneLake", "Browse lakehouse tables and files, or query them with SQL.", "OneLake catalog", () => go("onelake")],
-    ["project", "metadata", "Build medallion tables", "Describe bronze, silver and gold once; KratosForge builds and runs them.", "Data mesh", () => go("metadata")],
+    ["project", "metadata", "Build medallion tables", "Describe bronze, silver and gold once, and KratosForge builds and runs them.", "Data mesh", () => go("metadata"),
+      ["New lakehouse", () => newLakehouse()]],
     ["optimize", "gauge", "Spend less Fabric capacity", "See what uses capacity and what could run on this PC.", "Optimize", () => go("optimize")],
     ["platform", "building", "Set up the platform", "For admins: workspaces, environments, access and governance.", "Platform", () => go("platform")],
   ];
   const tiles = new Map();
-  const grid = h("div", { class: "gs-grid" }, points.map(([key, ic, title, text, verb, run]) => {
+  const grid = h("div", { class: "gs-grid" }, points.map(([key, ic, title, text, verb, run, also]) => {
     const tile = h("div", { class: `gs-tile${key === "lakehouse" && done("lakehouse") ? " done" : ""}` },
       h("div", { class: "row gs-title" }, icon(ic, 16), h("b", { class: "grow" }, title), h("span", { class: "gs-tick", title: "Tried" }, icon("ok", 14))),
       h("div", { class: "muted-text small" }, text),
-      btn(verb, null, run, "tool link small"));
+      h("div", { class: "row gs-acts" }, btn(verb, null, run, "tool link small"), also ? btn(also[0], null, also[1], "tool link small") : null));
     tiles.set(key, tile);
     return tile;
   }));
-  const learn = PREVIEW_FEATURES.learn && previewShown()
-    ? btn("New to SQL or data work? Try the lessons in Learn", "beaker", () => go("learn"), "tool link small") : null;
+  const learn = PREVIEW_FEATURES.academy && previewShown()
+    ? btn("New to SQL or data work? Try the lessons in Academy", "beaker", () => { if (typeof academyPage === "object") academyPage.open = null; go("academy"); }, "tool link small") : null;
   const el = foldable("home.getstarted",
-    h("h2", {}, "Getting started with KratosForge"),
+    h("span", { class: "row gs-head" }, h("h2", {}, "Getting started with KratosForge"),
+      h("span", { class: "muted-text small gs-again" }, "Open it again any time.")),
     h("div", { class: "gs-body" }, grid,
       h("div", { class: "row wrap gs-foot" }, learn, learnMore("get-started", "Read the user guide"))),
-    { cls: "card pad get-started", start: hidden });
+    { cls: "card pad get-started", start: hidden || !first });
   const mark = (project, notebookCount) => {
+    if (notebookCount > 0) markDone("notebook");  // the next Home folds this card below the list
     tiles.get("notebook").classList.toggle("done", notebookCount > 0);
     tiles.get("project").classList.toggle("done", !!project?.path);
   };
-  return { el, mark };
+  return { el, first, mark };
 }
 
 registerFeature({

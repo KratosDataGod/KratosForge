@@ -105,7 +105,7 @@ def about(data_dir: Path | None = None) -> dict[str, Any]:
             value = "Microsoft's Fabric sign-in" if value == app_settings.MICROSOFT_CLIENT_ID else "own app registration"
         elif key == "platform":
             value = sorted(value) if isinstance(value, dict) else []
-        elif key in ("support_url", "dbconnect_index_url") or secret_key(key):  # a connection string is a secret whatever it looks like
+        elif key in ("support_url", "dbconnect_index_url", "snowpark_index_url") or secret_key(key):  # a connection string is a secret whatever it looks like
             value = "set" if value else ""  # an internal help desk or package mirror names the organization by its host
         elif key in ("sql_temp_dir", "notebook_package_folder") and isinstance(value, str) and win_paths.is_share(value):
             value = "a network folder"  # a share's server name is the organization's
@@ -226,8 +226,9 @@ def _files(data_dir: Path, agent_home: Path | None) -> dict[str, str]:
                 f"Logs are the last {LOG_LINES} lines."]
     files["CONTENTS.txt"] = "\n".join(contents) + "\n"
     # Values dbutils.secrets read are remembered by the kernel process that read them, which redacts its
-    # own output and stderr before sidecar.log gets it (kernel_host.py). This engine remembers only
-    # what a kernel running inside it read, so here it is a second pass, not the protection.
+    # own output and stderr before sidecar.log gets it (kernel_host.py). This engine remembers what a
+    # kernel running inside it read and what a kernel process passed it, so here it is a second pass,
+    # not the protection.
     return {name: secret_redaction.redact(for_support(_plain(text))) for name, text in files.items()}
 
 

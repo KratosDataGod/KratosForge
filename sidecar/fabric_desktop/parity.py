@@ -177,7 +177,7 @@ AREAS: tuple[Area, ...] = (
        cloud_api=Cell("verified", ("test_fabric_spark.py",), KUDP_RUN, "Spark SQL in one Livy session."),
        local=Cell("partial", ("test_engine_conformance.py", "test_spark_writer.py"),
                   note="PySpark and Spark SQL are simulated on DuckDB; known differences are listed in docs/audits/ENGINE_COMPATIBILITY.md."),
-       equivalence=Cell("partial", ("test_engine_compare.py",), KUDP_RUN, "10 Spark SQL queries: 9 match in the 2026-11-03 re-run. Decimal division differed (Spark keeps 6 places) "
+       equivalence=Cell("partial", ("test_engine_compare.py",), KUDP_RUN, "10 Spark SQL queries compared, and 9 matched in the 2026-11-03 re-run. Decimal division differed (Spark keeps 6 places) "
                         "because that comparison runs the translated SQL on DuckDB directly. spark.sql on this PC now gives "
                         "Spark's decimal types (docs/sql-compatibility.md), but the comparison hasn't been re-run live since.")),
     _skinned("fabric", "pipelines", "Data Factory pipelines",
@@ -199,8 +199,9 @@ AREAS: tuple[Area, ...] = (
     _skinned("databricks", "connect", "Sign-in and workspace discovery",
        cloud_api=Cell("built", ("test_connprofiles.py", "test_databricks_discovery.py", "test_databricks_discovery_replies.py",
                                  "test_databricks_auth_errors.py", "test_databricks_auth_replies.py", "test_databricks_host.py",
-                                 "test_databricks_profile_host.py", "test_databricks_credman.py"),
-                      note="Against fakes of the CLI and APIs; no live run yet.")),
+                                 "test_databricks_profile_host.py", "test_databricks_credman.py", "test_connection_check.py"),
+                      note="Against fakes of the CLI and APIs; no live run yet. Discovery also answers in the shared "
+                           "connection result (PAR-003), which says who you are, the workspace, what you may do and each problem with its fix.")),
     _skinned("databricks", "sql", "SQL warehouses and the SQL editor",
        cloud_api=Cell("built", ("test_databricks_sql.py", "test_databricks_sql_errors.py", "test_databricks_sql_cancel.py"),
                       note="Against fakes of the SQL Statement API; no live run yet."),
@@ -220,15 +221,29 @@ AREAS: tuple[Area, ...] = (
                   note="No Unity Catalog on this PC: a notebook's tables are the attached lakehouse's. catalog.schema.table, "
                        "USE CATALOG, USE SCHEMA and backticked names read or write the table they name there, or are "
                        "refused by name (another catalog or schema); none resolves to another table. spark.catalog's calls answer "
-                       "about the lakehouse and temp views, or are refused by name.")),
+                       "about the lakehouse and temp views, or are refused by name."),
+       cloud_api=Cell("partial", ("test_databricks_catalog.py", "test_databricks_catalog_rpc.py"),
+                      note="Catalogs, schemas, tables and views (told apart by table_type), volumes with their top-level "
+                           "files and a table's columns are listed read-only from the Unity Catalog and Files APIs "
+                           "(Preview), in Workspaces > Databricks > Catalog, a page at a time up to a cap, and a cut list says so. A workspace name is never "
+                           "taken for this PC's. Against fakes, no live run yet.")),
     _skinned("databricks", "jobs", "Jobs and Lakeflow pipelines",
        workflow=Cell("partial", ("test_skins.py", "test_databricks_runs_service.py"),
                      note="The skin names Monitor \"Jobs and pipelines\" and puts it where Databricks does; "
                           "inside it, runs are read, not created or started."),
-       cloud_api=Cell("partial", ("test_databricks_jobs.py", "test_databricks_runs_service.py"),
-                      note="Monitor > Databricks (Preview) reads job runs and Lakeflow updates with their tasks and errors; "
-                           "jobs aren't created or started here. Against fakes, no live run yet.")),
-    _skinned("databricks", "compute", "Compute"),
+       cloud_api=Cell("partial", ("test_databricks_jobs.py", "test_databricks_runs_service.py",
+                                  "test_databricks_job_authoring.py", "test_databricks_pipeline_updates.py"),
+                      note="Monitor > Databricks (Preview) reads job runs and Lakeflow updates with their tasks and errors. "
+                           "The engine can also validate a job spec, create a job and start a run through the Jobs API 2.2, "
+                           "each write behind its own confirm and sent once (DBX-003, Preview), but no screen or RPC offers "
+                           "that yet. It can start a Lakeflow pipeline update the same way, with a reset needing the pipeline's name "
+                           "typed (DBX-004, Preview, no screen or RPC yet). Pipelines aren't created here: bundles deploy "
+                           "them. Against fakes, no live run yet.")),
+    _skinned("databricks", "compute", "Compute",
+       cloud_api=Cell("partial", ("test_databricks_compute.py",),
+                      note="Clusters and SQL warehouses are listed read-only (Preview, engine only, no screen yet) with "
+                           "state, size, auto-stop, runtime and a Databricks Connect verdict per cluster. Nothing starts, "
+                           "stops or edits compute. Against fakes, no live run yet.")),
     _skinned("databricks", "bundles", "Asset bundles and deployment",
        cloud_api=Cell("partial", ("test_databricks_bundles.py", "test_databricks_bundles_service.py"),
                       note="Source control > Bundles (Preview) validates, plans and deploys through the Databricks CLI; "
@@ -239,10 +254,11 @@ AREAS: tuple[Area, ...] = (
                            "no budgets or alerts. Against fakes, no live run yet.")),
     # Snowflake
     _skinned("snowflake", "connect", "Sign-in, roles and warehouses",
-       cloud_api=Cell("partial", ("test_snowflake_auth.py", "test_snowflake_remote.py"),
+       cloud_api=Cell("partial", ("test_snowflake_auth.py", "test_snowflake_remote.py", "test_connection_check.py"),
                       note="Key-pair and programmatic access token sign-in, and a connection check of role, database, "
                            "schema and warehouse through the SQL API (Preview), without resuming a warehouse. Browser "
-                           "sign-in and Snowflake CLI connections aren't supported yet. Against fakes, no live run yet.")),
+                           "sign-in and Snowflake CLI connections aren't supported yet. The check also answers in the shared "
+                           "connection result (PAR-003). Against fakes, no live run yet.")),
     _skinned("snowflake", "worksheets", "SQL worksheets",
        cloud_api=Cell("partial", ("test_snowflake_sql_engine.py", "test_snowflake_remote.py", "test_engine_conformance.py"),
                       note="The Snowflake SQL warehouse engine (Preview) runs read-only statements (SELECT, WITH, SHOW, "
@@ -251,11 +267,37 @@ AREAS: tuple[Area, ...] = (
        local=Cell("partial", ("test_snowflake_sql.py", "test_snowflake_sql_parity.py", "test_snowflake_coverage.py"),
                   note="Validation and translation only: Snowflake SQL runs on DuckDB with a label per statement. Not a Snowflake runtime. "
                        "docs/snowflake-functions.md says for every function whether it runs, differs, is refused or fails.")),
-    _skinned("snowflake", "objects", "Databases, schemas and object browser"),
-    _skinned("snowflake", "snowpark", "Snowpark", local=MISSING),
-    _skinned("snowflake", "loading", "Stages and data loading"),
-    _skinned("snowflake", "tasks", "Streams, tasks and dynamic tables"),
-    _skinned("snowflake", "history", "Query history, profiling and credits"),
+    _skinned("snowflake", "objects", "Databases, schemas and object browser",
+       cloud_api=Cell("partial", ("test_snowflake_objects.py", "test_snowflake_screens_rpc.py"),
+                      note="The engine lists databases, schemas, tables and views, and a table's or view's columns, "
+                           "with SHOW as the connection's role and without a warehouse, a capped page at a time "
+                           "(Preview). Workspaces > Snowflake shows them. Against fakes, no live run yet.")),
+    _skinned("snowflake", "snowpark", "Snowpark",
+       local=Cell("partial", ("test_snowpark_api.py", "test_snowpark_local.py"),
+                  note="Compatibility checks only (Preview). The Snowpark engine on this PC executes cells simulated by "
+                       "Snowflake's local testing framework (Snowpark Python 1.58, its own runtime folder, no network, "
+                       "telemetry off); session.sql and calls the framework doesn't implement are refused. The API "
+                       "compatibility check reads a cell's Snowpark calls, methods and keywords against 1.58.0's signatures "
+                       "and flags Cortex, external access, stages and pandas on Snowflake. Tested against a fake of "
+                       "Snowpark; no result has been compared with Snowflake. Not a Snowflake runtime.")),
+    _skinned("snowflake", "loading", "Stages and data loading",
+       local=Cell("partial", ("test_snowflake_loading_validate.py",),
+                  note="Validation only: CREATE STAGE, CREATE FILE FORMAT and COPY INTO statements are checked on this "
+                       "PC against Snowflake's documented syntax and rules, with stages and file formats resolved across "
+                       "statements and inline keys flagged and hidden (Preview, no screen yet). PUT and GET are named "
+                       "as client commands the SQL API doesn't run. Nothing loads, unloads or is sent to Snowflake.")),
+    _skinned("snowflake", "tasks", "Streams, tasks and dynamic tables",
+       local=Cell("partial", ("test_snowflake_objects_validate.py",),
+                  note="Validation only: CREATE TASK, CREATE STREAM and CREATE DYNAMIC TABLE statements are checked on "
+                       "this PC against Snowflake's documented syntax and rules, with task graphs across statements "
+                       "(Preview, no screen yet). Nothing runs or refreshes here, and nothing is deployed to Snowflake.")),
+    _skinned("snowflake", "history", "Query history, profiling and credits",
+       cloud_api=Cell("partial", ("test_snowflake_history.py", "test_snowflake_credits.py", "test_snowflake_screens_rpc.py"),
+                      note="The engine reads your own recent queries (QUERY_HISTORY_BY_USER) with their status, run "
+                           "time, warehouse and rows, and credits used per warehouse per day from ACCOUNT_USAGE's "
+                           "WAREHOUSE_METERING_HISTORY (up to 3 hours behind), each after a confirm, because each "
+                           "runs on a warehouse (Preview). Credits only, never money. Monitor > Snowflake and Optimize > "
+                           "Cost show them. No query profile yet. Against fakes, no live run yet.")),
 )
 
 
@@ -281,18 +323,18 @@ PLANS: dict[tuple[str, str], Plan] = {
     ("databricks", "connect"): _p("A", "P0", "cloud", "DBX-001", "PAR-003", owner="Databricks and Snowflake parity"),
     ("databricks", "sql"): _p("B", "P0", "hybrid", "DBX-001", "PAR-002", owner="Databricks and Snowflake parity"),
     ("databricks", "notebooks"): _p("C", "P1", "hybrid", "DBX-001", owner="Databricks and Snowflake parity"),
-    ("databricks", "unity"): _p("D", "P1", "simulated", "DBX-002", owner="Platform parity"),
+    ("databricks", "unity"): _p("D", "P1", "hybrid", "DBX-002", owner="Platform parity"),
     ("databricks", "jobs"): _p("E", "P1", "cloud", "DBX-003", "DBX-004", owner="Platform parity"),
-    ("databricks", "compute"): _p("C", "P2", "none", "DBX-005", owner="Platform parity"),
+    ("databricks", "compute"): _p("C", "P2", "cloud", "DBX-005", owner="Platform parity"),
     ("databricks", "bundles"): _p("F", "P1", "cloud", "DBX-001", owner="Databricks and Snowflake parity"),
     ("databricks", "cost"): _p("G", "P1", "cloud", "DBX-006", owner="Optimization engine"),
     ("snowflake", "connect"): _p("A", "P0", "cloud", "SF-001", "SF-002", "PAR-003", owner="Platform parity"),
     ("snowflake", "worksheets"): _p("B", "P0", "hybrid", "SF-003", "PAR-002", owner="Platform parity"),
-    ("snowflake", "objects"): _p("D", "P1", "none", "SF-004", owner="Platform parity"),
-    ("snowflake", "snowpark"): _p("C", "P2", "none", "SF-007"),
-    ("snowflake", "loading"): _p("D", "P2", "none", "SF-009"),
-    ("snowflake", "tasks"): _p("E", "P2", "none", "SF-008"),
-    ("snowflake", "history"): _p("G", "P1", "none", "SF-005", "SF-006", owner="Platform parity"),
+    ("snowflake", "objects"): _p("D", "P1", "cloud", "SF-004", owner="Platform parity"),
+    ("snowflake", "snowpark"): _p("C", "P2", "simulated", "SF-007"),
+    ("snowflake", "loading"): _p("D", "P2", "simulated", "SF-009"),
+    ("snowflake", "tasks"): _p("E", "P2", "simulated", "SF-008"),
+    ("snowflake", "history"): _p("G", "P1", "cloud", "SF-005", "SF-006", owner="Platform parity"),
 }
 
 

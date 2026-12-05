@@ -12,13 +12,17 @@ const dbxVolFull = (v) => `main.${v.database}.${v.name}`;
 const dbxVolHere = (v) => [v.path, ...dbxVol.parts].join("/");
 
 // Synced folders | Volumes on this PC: the views of Workspaces > Databricks, under its tab.
+// The Databricks tab of Workspaces opens the view it was last on.
+let dbxLastView = "databricks_sync";
+
 function dbxViews(active, extra = null) {
-  const views = [["databricks_sync", "Synced folders"], ["databricks_volumes", "Volumes on this PC"]];
+  dbxLastView = active;
+  const views = [["databricks_catalog", "Catalog"], ["databricks_sync", "Synced folders"], ["databricks_volumes", "Volumes on this PC"]];
   return h("div", { class: "row dbx-views" },
     h("div", { class: "seg", role: "tablist", "aria-label": "Databricks views" }, views.map(([view, label]) => {
       const b = h("button", { class: active === view ? "on" : null, role: "tab", "aria-selected": String(active === view),
         onclick: () => go(view) }, label);
-      return view === "databricks_volumes" ? preview("ucVolumes", b) : b;
+      return view === "databricks_volumes" ? preview("ucVolumes", b) : view === "databricks_catalog" ? preview("ucCatalog", b) : b;
     })),
     h("span", { class: "grow" }), extra);
 }

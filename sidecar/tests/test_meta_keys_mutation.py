@@ -13,6 +13,7 @@ from deltalake.exceptions import CommitFailedError
 
 from fabric_desktop.meta import keys as K
 from fabric_desktop.meta.store import LocalStore
+from tests.module_time import own_time
 
 
 @pytest.fixture(autouse=True)
@@ -36,7 +37,7 @@ def waits(monkeypatch):
     """The retry sleeps, with a fixed jitter of 0.2 s."""
     slept = []
     monkeypatch.setattr(K.random, "uniform", lambda a, b: 0.2)
-    monkeypatch.setattr(K.time, "sleep", slept.append)
+    monkeypatch.setattr(own_time(monkeypatch, K), "sleep", slept.append)
     return slept
 
 

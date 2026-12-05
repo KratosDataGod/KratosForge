@@ -797,8 +797,9 @@ Databricks, and nothing here reaches cloud storage. They are made and used from 
 
 ### Unity Catalog in Workspaces (Preview)
 
-**Workspaces > Databricks** has three views: **Catalog**, **Synced folders** and
-[Volumes on this PC](#unity-catalog-volumes-on-this-pc-preview). The tab opens the one you last used.
+**Workspaces > Databricks** has four views: **Catalog**, [Compute](#databricks-compute-preview),
+**Synced folders** and [Volumes on this PC](#unity-catalog-volumes-on-this-pc-preview). The tab opens the
+one you last used.
 
 - **The workspace's catalog, not this PC's.** Pick a workspace connection from Settings > Connections.
   A banner says it's the catalog of the Databricks workspace, read with your sign-in, and that a notebook
@@ -844,8 +845,9 @@ It's tested against fakes of those APIs, not yet against a live workspace.
 
 ### Databricks compute (Preview)
 
-The engine can list a workspace's clusters and SQL warehouses for the compute views to come
-(`engines/databricks_compute.py`). There is no screen or command for it yet.
+**Workspaces > Databricks > Compute** lists a workspace's all-purpose clusters and SQL warehouses
+(`engines/databricks_compute.py`, read by the `databricks_compute` call). It uses the same Workspace
+picker as Catalog. Select a cluster's name to see its detail. There is no command for it.
 
 - **Read only.** It reads the Clusters API list and the SQL Warehouses API list, a page at a time, up
   to 1,000 of each. A longer list says it was cut. Nothing is started, stopped or changed, so it bills
@@ -860,6 +862,11 @@ The engine can list a workspace's clusters and SQL warehouses for the compute vi
   Unity Catalog is a separate note. A SQL warehouse runs SQL, not Databricks Connect.
 - **Refusals say what to do.** A refused sign-in or a missing permission gives Databricks' own reason
   and the next step, and never the token. A list you can't read doesn't hide the other one.
+- **On screen.** A banner says the view only reads. Each cluster's Databricks Connect column says
+  Works with Databricks Connect, Needs Runtime 16.4 or later (or whichever line works), Can't tell, or
+  Needs another access mode, and the cluster's detail says why. A cluster that works says to pick it in
+  the notebook's engine picker. Copy cluster ID copies its ID.
+- **Not confirmed yet.** Tested against fakes of the Clusters and SQL Warehouses APIs, not a live workspace.
 
 ## Connection profiles in Settings (Preview)
 

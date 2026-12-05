@@ -377,12 +377,12 @@ if ($TestBuild -match "\.msi$") {
 }
 $testHash = $null
 if ($testExe) {
+    $left = if ($unpacked -and (Test-Path -LiteralPath $unpacked)) { "The unpacked MSI is in $unpacked; delete that folder when you're done." } else { "" }
     if (-not (Test-Names (Get-ExeText $testExe) $TestCommit)) {
-        $left = if ($unpacked -and (Test-Path -LiteralPath $unpacked)) { "The unpacked MSI is in $unpacked; delete that folder when you're done." } else { "" }
         Stop-Refused "the test build wasn't built from $TestCommit (the commit isn't in the exe). Check -TestCommit." $left
     }
     $testHash = Get-Hash $testExe
-    if ($testHash -eq $previousHash) { Stop-Refused "the test build is the build already installed." }
+    if ($testHash -eq $previousHash) { Stop-Refused "the test build is the build already installed." $left }
 }
 
 $engineDir = Join-Path $engineRoot $TestCommit

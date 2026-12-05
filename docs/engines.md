@@ -921,6 +921,27 @@ fakes of the Jobs API 2.2, not a live workspace.
   list, or the job's runs in Monitor, before you try again. Every start carries an idempotency
   token: starting again with the same token can't start a second run.
 
+## Databricks pipeline updates (Preview)
+
+There is no screen for this yet: the engine can start an update of a Lakeflow declarative pipeline,
+and a screen comes once its design is approved. Until then nothing in the app calls it. Tested against
+fakes of the Pipelines API, not a live workspace. Checking a pipeline's files, deploying it and
+watching its updates have their own places: [Databricks Asset Bundles in Source control](#databricks-asset-bundles-in-source-control-preview)
+and [Databricks jobs and Lakeflow in Monitor](#databricks-jobs-and-lakeflow-in-monitor-preview).
+
+- **What an update can do.** Refresh the whole pipeline, refresh some tables (`refresh_selection`),
+  reset all tables (`full_refresh`) or some (`full_refresh_selection`) first, only validate the
+  source code (`validate_only`, which materializes nothing), and run in development mode. Any other
+  option is refused by name. `full_refresh` isn't combined with a selection, and a validation isn't
+  combined with a reset.
+- **A reset asks for the name.** Resetting clears the tables' state, so type the pipeline's name
+  exactly as Databricks shows it.
+- **One confirm, one start.** You confirm in the app for that action and that workspace, within the
+  last two minutes, and a confirm is used once. The pipeline is read first: if an update is already
+  active, nothing is sent. An update may start compute, which bills DBUs.
+- **Never sent twice.** If Databricks doesn't answer, or answers with a server error, the update may
+  have started, so the request isn't sent again. Check the pipeline's updates in Monitor first.
+
 ## Databricks workspace sync (Preview)
 
 **Workspaces > Databricks** keeps a folder of notebooks on this PC in step with a folder in a

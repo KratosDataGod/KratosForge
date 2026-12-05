@@ -199,9 +199,11 @@ def _complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] | None
             if not keep(n):
                 n.type = None
         annotate_types(copy, schema=schema, dialect="spark", overwrite_types=False)
-        for n in copy.find_all(exp.Reverse):  # sqlglot types reverse as text; of an array it is that array (WR-348)
-            if n.this.type is not None and n.this.type.is_type(exp.DataType.Type.ARRAY):
-                n.type = n.this.type
+        seen: dict[int, Any] = {}
+        for n in list(copy.find_all(exp.Reverse)):  # sqlglot types reverse as text; of an array it is that array
+            typed = _value_type(n, seen)  # (WR-348), reverse(reverse(a)) too (WR-354)
+            if typed is not None and typed.is_type(exp.DataType.Type.ARRAY):
+                n.type = typed
         found = {n.meta[_ID]: n.type for n in copy.walk() if _ID in n.meta}
         if alike:  # a column written in several places (sql.spark_text_cast) is typed in some: any of them will do
             typed = {n.sql(): n.type for n in copy.find_all(exp.Column) if n.type is not None
@@ -307,7 +309,8 @@ def _reverse_arrays(statement: exp.Expr, conn: Any) -> exp.Expr:
         copy = qualify(statement.copy(), schema=schema, dialect="spark", validate_qualify_columns=False,
                        quote_identifiers=False, identify=False)
         annotate_types(copy, schema=schema, dialect="spark")
-        types = {n.meta[_REVERSE]: _concat_type(n.this) for n in copy.find_all(exp.Reverse) if _REVERSE in n.meta}
+        seen: dict[int, Any] = {}
+        types = {n.meta[_REVERSE]: _value_type(n.this, seen) for n in copy.find_all(exp.Reverse) if _REVERSE in n.meta}
     except Exception as exc:  # noqa: BLE001  # silent-ok: an untyped reverse is read by its shape only; logged
         log.info("reverse not typed: %s: %s", type(exc).__name__, exc)
     for node in sorted(reverses, key=lambda n: -sum(1 for _ in _ancestors(n))):  # innermost first
@@ -317,18 +320,59 @@ def _reverse_arrays(statement: exp.Expr, conn: Any) -> exp.Expr:
     return statement
 
 
-def _concat_type(node: exp.Expr) -> Any:
-    """``node``'s type; for a || b (concat), an array when either side is one, which sqlglot types as text."""
+def _value_type(node: exp.Expr, seen: dict[int, Any]) -> Any:
+    """``node``'s type, where sqlglot's is text or unknown for what is an array: a || b (concat) when either side is
+    one, a reverse of one, an element of one (reverse(aa)[0]), and a lambda's variable over one (x in
+    transform(aa, x -> reverse(x)), WR-355). ``seen`` holds what is already worked out, so each node is read once."""
     while isinstance(node, exp.Paren):
         node = node.this
-    if isinstance(node, (exp.DPipe, exp.Concat)):
-        for side in (node.args.get("this"), node.args.get("expression"), *node.expressions):
-            if side is None:
-                continue
-            typed = _concat_type(side)
-            if typed is not None and typed.is_type(exp.DataType.Type.ARRAY):
-                return typed
-    return node.type
+    key = id(node)
+    if key not in seen:
+        seen[key] = node.type
+        typed = None
+        if isinstance(node, (exp.DPipe, exp.Concat)):
+            parts = (node.args.get("this"), node.args.get("expression"), *node.expressions)
+            typed = next((t for t in (_value_type(p, seen) for p in parts if p is not None) if _is_array(t)), None)
+        elif isinstance(node, exp.Reverse):
+            typed = _value_type(node.this, seen)
+        elif isinstance(node, exp.Array) and node.expressions:  # array(x) of a lambda's x: sqlglot can't type x
+            element = _value_type(node.expressions[0], seen)
+            typed = exp.DataType.build("ARRAY", expressions=[element]) if _is_array(element) else None
+        elif isinstance(node, exp.Bracket) and len(node.expressions) == 1:
+            typed = _element_type(_value_type(node.this, seen))
+        elif isinstance(node, exp.Identifier) or isinstance(node, exp.Column) and not node.table:
+            host = _lambda_host(node)
+            typed = None if host is None else _element_type(_value_type(host, seen))
+        if _is_array(typed):
+            seen[key] = typed
+    return seen[key]
+
+
+def _is_array(dtype: Any) -> bool:
+    return dtype is not None and dtype.is_type(exp.DataType.Type.ARRAY)
+
+
+def _element_type(dtype: Any) -> Any:
+    return dtype.expressions[0] if _is_array(dtype) and dtype.expressions else None
+
+
+def _lambda_host(column: exp.Column | exp.Identifier) -> exp.Expr | None:
+    """The array whose elements a lambda variable named as ``column`` stands for: transform(a, x -> ...)'s a for x
+    (and filter's and exists'), aggregate(a, s, (acc, x) -> ...)'s a for x; None for any other name."""
+    for node in _ancestors(column):
+        if not isinstance(node, exp.Lambda):
+            continue
+        names = [v.name.lower() for v in node.expressions]
+        if column.name.lower() not in names:
+            continue
+        host, place = node.parent, names.index(column.name.lower())
+        if isinstance(host, exp.Reduce):
+            return host.this if node is host.args.get("merge") and place == 1 else None
+        if isinstance(host, (exp.Transform, exp.ArrayFilter, exp.Exists)) and place == 0 \
+                and node is host.args.get("expression"):
+            return host.this
+        return None  # named by a lambda this doesn't read: it hides any column of that name
+    return None
 
 
 def _ancestors(node: exp.Expr) -> Any:

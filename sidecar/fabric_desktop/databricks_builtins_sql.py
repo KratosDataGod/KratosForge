@@ -894,6 +894,22 @@ def _refuse_variant_ordering(statement: exp.Expression) -> None:
         for agg in list(statement.find_all(aggregate)):
             if not agg.expressions and _maybe_variant(agg.this):
                 agg.this.replace(_no_variant(agg.this, what))
+    # WR-352: mode() groups its values and approx_percentile orders them; DuckDB did both by the JSON text, so
+    # mode of 10, 10.0, 9, 9 was 10 and the median a text one
+    for agg in list(statement.find_all(exp.Mode)):
+        if agg.this is not None and _maybe_variant(agg.this):
+            agg.this.replace(_no_variant(agg.this, "mode()", _VARIANT_GROUP))
+    for quantile in list(statement.find_all(exp.Anonymous)):  # approx_percentile, as Spark's rewrite writes it
+        if str(quantile.this).upper() == "QUANTILE_DISC" and quantile.expressions \
+                and _maybe_variant(quantile.expressions[0]):
+            quantile.expressions[0].replace(_no_variant(quantile.expressions[0], "approx_percentile()"))
+    for within in list(statement.find_all(exp.WithinGroup)):  # percentile_disc and mode() WITHIN GROUP
+        order = within.expression
+        name = within.this.sql_name().lower() if isinstance(within.this, exp.Func) else "WITHIN GROUP"
+        template = _VARIANT_GROUP if isinstance(within.this, exp.Mode) else _VARIANT_ORDER
+        for ordered in order.expressions if isinstance(order, exp.Order) else []:
+            if _maybe_variant(ordered.this):
+                ordered.this.replace(_no_variant(ordered.this, f"{name}() WITHIN GROUP", template))
     for pick, what in ((exp.Greatest, "greatest()"), (exp.Least, "least()")):
         for call in list(statement.find_all(pick)):
             for part in [call.this, *call.expressions]:

@@ -15,7 +15,8 @@ const mocks = {
     me: "", problem: "",
     domains: [{ id: "sales", name: "Sales", parent_id: null }],
     projects: [{ name: "Orders", domain_id: "sales", subdomain_id: null, team: "Sales data team" },
-      { name: "Scratch", domain_id: null, subdomain_id: null, team: "Lab" }],
+      { name: "Scratch", domain_id: null, subdomain_id: null, team: "Lab" },
+      { name: "Legacy", domain_id: "old-ops", subdomain_id: null, team: "" }],
     products: [], links: [],
   }),
   meta_runs: () => [],
@@ -40,5 +41,17 @@ test("the No domain card opens the projects without a domain, and the crumbs lea
   assert.strictEqual(await page().$(".mf-domains"), null, "the domain list is no longer drawn");
   await page().click('.mf-crumbs button:has-text("Domains")');
   assert.ok(await page().$(".mf-domains"));
+  assert.deepStrictEqual(app.errors, []);
+});
+
+test("a project in a domain the catalog doesn't list gets a card named by the domain's id", { skip }, async () => {
+  assert.deepStrictEqual(await page().$$eval(".mf-domain b", (b) => b.map((x) => x.textContent)), ["Sales", "old-ops", "No domain"]);
+  assert.match(await page().textContent('.mf-domain:has-text("old-ops")'), /1 project · 0 products/);
+  await page().click('.mf-domain:has-text("old-ops")');
+  await page().waitForSelector(".mf-projects");
+  const rows = await page().$$eval(".mf-projects tbody tr", (r) => r.map((x) => x.innerText));
+  assert.strictEqual(rows.length, 1);
+  assert.match(rows[0], /Legacy/);
+  await page().click('.mf-crumbs button:has-text("Domains")');
   assert.deepStrictEqual(app.errors, []);
 });

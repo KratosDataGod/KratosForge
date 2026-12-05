@@ -98,6 +98,11 @@ function mfDomains(m, draw) {
   };
   const top = m.domains.filter((d) => !d.parent_id);
   const cards = top.map((d) => card(d.id, d.name, m.domains.filter((s) => s.parent_id === d.id)));
+  // A project whose domain the catalog doesn't list (deleted, or not imported yet) gets a card named by the id,
+  // as the feeds below name it, so it isn't left off every card.
+  const listed = new Set(m.domains.map((d) => d.id));
+  const unlisted = [...new Set(m.projects.map((x) => x.domain_id).filter((id) => id && !listed.has(id)))].sort();
+  cards.push(...unlisted.map((id) => card(id, id, [])));
   if (m.projects.some((x) => !x.domain_id)) cards.push(card("", "No domain", []));
   // One row per pair of domains: the products one domain's projects read from another's.
   const feeds = new Map();

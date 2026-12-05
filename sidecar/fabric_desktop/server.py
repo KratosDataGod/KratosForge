@@ -213,6 +213,11 @@ from .fabricapps_service import METHODS as FABRICAPPS_METHODS  # noqa: E402
 
 METHODS |= FABRICAPPS_METHODS
 
+# App Studio > AI connections (Preview): provider tiles and their in-app sign-in (appstudio_ai_service.py).
+from .appstudio_ai_service import METHODS as APPSTUDIO_AI_METHODS  # noqa: E402
+
+METHODS |= APPSTUDIO_AI_METHODS
+
 # Settings > Advanced > OneLake writes: the local write folders (local_writes_service.py).
 from .local_writes_service import METHODS as LOCAL_WRITES_METHODS  # noqa: E402
 

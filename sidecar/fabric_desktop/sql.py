@@ -616,8 +616,6 @@ def _no_reserved_names(statement: exp.Expression) -> None:
             continue   # EXISTS (SELECT ...) is a subquery, not the rewritten exists(array, x -> ...)
         if isinstance(call, exp.ArraySort) and not isinstance(call.args.get("expression"), exp.Lambda):
             continue   # array_sort without a comparator isn't wrapped in lambdas
-        if isinstance(call, exp.Reduce) and call.args.get("finish") is None:
-            continue   # aggregate without finish is left as sqlglot writes it
         for ident in call.find_all(exp.Identifier):
             if ident.name.lower().startswith("kf_"):
                 raise ValueError(f"The name {ident.name} can't be used inside this function on this PC: names "
@@ -667,14 +665,17 @@ _REDUCE_FINISH = ("CASE WHEN ({0}) IS NULL THEN NULL ELSE (LIST_TRANSFORM([LIST_
 
 
 def _reduce_finish(node: exp.Reduce) -> exp.Expression | None:
-    """aggregate/reduce with a finish lambda, whose accumulator may be another type than the elements
-    (a struct, say): NULL for a NULL array, as in Spark, which doesn't call finish then."""
+    """aggregate/reduce, whose accumulator may be another type than the elements (a struct, a string over
+    numbers, a number over VARIANTs): NULL for a NULL array, as in Spark, which doesn't call finish then.
+    Without a finish lambda the accumulator is the answer (WR-350: DuckDB's LIST_REDUCE keeps its accumulator
+    in the elements' type, so aggregate(array(1, 2), '', ...) stopped with a binder error)."""
     merge, finish = node.args.get("merge"), node.args.get("finish")
-    if not (isinstance(finish, exp.Lambda) and len(finish.expressions) == 1
+    if not ((finish is None or isinstance(finish, exp.Lambda) and len(finish.expressions) == 1)
             and isinstance(merge, exp.Lambda) and len(merge.expressions) == 2):
         return None
     text = _REDUCE_FINISH.format(duckdb_sql(node.this), duckdb_sql(node.args["initial"]),
-                                 _bind(merge, ("kf_a.s", "kf_b.x")), _bind(finish, ("kf_f",)))
+                                 _bind(merge, ("kf_a.s", "kf_b.x")),
+                                 "kf_f" if finish is None else _bind(finish, ("kf_f",)))
     return cast(exp.Expression, sqlglot.parse_one(text, read="duckdb"))
 
 
@@ -2337,7 +2338,7 @@ def _spark_names(statement: exp.Expression) -> exp.Expression:
                     or any(str(a.this).upper() in _ANON_TEMPLATES or str(a.this).upper() in _MAP_LAMBDAS
                            or str(a.this).upper() in _BUILTIN_NAMES
                                                     for a in column.find_all(exp.Anonymous))
-                    or any(r.args.get("finish") is not None for r in column.find_all(exp.Reduce))
+                    or column.find(exp.Reduce)
                     # Spark's CAST is DuckDB's TRY_CAST, and casts to whole numbers and timestamps are written out.
                     or column.find(exp.Cast, exp.TryCast)):
                 continue

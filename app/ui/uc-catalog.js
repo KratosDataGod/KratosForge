@@ -91,6 +91,13 @@ async function ucLoad(body, key, params) {
   ucDraw(body);
 }
 
+// A tree row's open or shut mark. It's drawn, not read: the button's aria-expanded says the same, so a screen
+// reader hears "main, button, expanded", not a triangle's name first (EA-030, Narrator checklist 2.3.5). The
+// Snowflake tree (snowflake.js) uses it too.
+function ucArrow(open) {
+  return h("span", { "aria-hidden": "true" }, open ? "▾ " : "▸ ");
+}
+
 function ucTree(body) {
   const cats = ucState.lists[""];
   if (!cats || cats.loading) return loading("Reading catalogs…");
@@ -106,7 +113,7 @@ function ucTree(body) {
     const open = !!ucState.open[cat.name];
     // A catalog that couldn't be read has nothing under it, so it shows shut even while picked.
     const shown = open && !ucState.lists[cat.name]?.error;
-    items.push(row(0, `${shown ? "▾" : "▸"} ${cat.name}`, { expanded: String(shown), fkey: `c:${cat.name}`, on: ucState.notice?.key === cat.name,
+    items.push(row(0, [ucArrow(shown), cat.name], { expanded: String(shown), fkey: `c:${cat.name}`, on: ucState.notice?.key === cat.name,
       onclick: () => {
         ucState.open[cat.name] = !open;
         if (ucState.notice?.key === cat.name) ucState.notice = null;
@@ -123,7 +130,7 @@ function ucTree(body) {
     for (const sc of schemas.items) {
       const key = `${cat.name}/${sc.name}`;
       const scOpen = !!ucState.open[key];
-      items.push(row(1, `${scOpen ? "▾" : "▸"} ${sc.name}`, { expanded: String(scOpen), fkey: `s:${key}`, onclick: () => {
+      items.push(row(1, [ucArrow(scOpen), sc.name], { expanded: String(scOpen), fkey: `s:${key}`, onclick: () => {
         ucState.open[key] = !scOpen;
         if (!scOpen && !ucState.lists[`${key}/tables`]) {
           ucLoad(body, `${key}/tables`, { kind: "tables", catalog: cat.name, schema: sc.name });
@@ -141,7 +148,7 @@ function ucTree(body) {
         const groupKey = `${key}/${group}`;
         const shut = ucState.open[groupKey] === false;
         const found = list && !list.loading && !list.error ? list.items.filter(keep) : null;
-        items.push(row(2, `${shut ? "▸" : "▾"} ${label}`, { expanded: String(!shut), fkey: `g:${groupKey}`, onclick: () => { ucState.open[groupKey] = shut; ucDraw(body); } },
+        items.push(row(2, [ucArrow(!shut), label], { expanded: String(!shut), fkey: `g:${groupKey}`, onclick: () => { ucState.open[groupKey] = shut; ucDraw(body); } },
           found ? String(found.length) + (list.note ? "+" : "") : null));
         if (shut) continue;
         if (!list || list.loading) { items.push(row(3, "Reading…")); continue; }

@@ -106,7 +106,7 @@ def test_a_policy_file_out_of_reach_isnt_taken_as_removed(dirs, share_down, monk
     data, reason, from_copy = app_settings._file_policy()
     assert saved.exists()  # a removed policy's copy is deleted; this one is kept
     assert data == {"telemetry": False} and from_copy
-    assert reason and "can't be reached (the network folder or drive it is on isn't answering)" in reason
+    assert reason and "can't be reached (the network folder or drive it's on isn't answering)" in reason
 
 
 def test_adding_or_forgetting_a_project_while_the_list_is_out_of_reach_doesnt_drop_the_others(tmp_path, share_down):

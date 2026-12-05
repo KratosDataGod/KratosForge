@@ -135,3 +135,29 @@ def test_a_note_that_cant_be_saved_doesnt_stop_the_write(tmp_path, monkeypatch, 
     assert pending_writes.note(tmp_path, "nb", "dbo.t", "overwrite", 1) is None
     assert "Couldn't note the write" in caplog.text
     pending_writes.done(None)
+
+
+def test_a_note_from_another_pc_is_said_even_when_its_pid_runs_here(tmp_path):
+    """A data folder on a share is seen by two PCs: another PC's process number says nothing about this
+    PC's processes, so its note is said and removed, never kept because some process here has that pid."""
+    path = leave(tmp_path, pid=pending_writes.os.getpid(), pc="ANOTHER-PC")
+    assert len(pending_writes.leftovers(tmp_path)) == 1 and not path.exists()
+
+
+def test_a_note_being_saved_right_now_is_left_alone(tmp_path):
+    """A fresh temporary file is a note being saved at this moment: it stays, and only one left by a save
+    cut off long ago is removed."""
+    folder = tmp_path / pending_writes.FOLDER
+    folder.mkdir()
+    temp = folder / ".abc.json.x1.tmp"
+    temp.write_bytes(b'{"note')
+    assert pending_writes.leftovers(tmp_path) == [] and temp.exists()
+
+
+def test_the_engine_says_its_leftovers_once_even_when_a_new_note_comes_after(service):
+    """Asked again in the same run (a second main window), nothing more is said: a write queued since
+    then belongs to this run and is still on its way, so its note stays."""
+    leave(service.root)
+    assert len(service.pending_writes_left()["notes"]) == 1
+    later = leave(service.root)
+    assert service.pending_writes_left() == {"notes": []} and later.exists()

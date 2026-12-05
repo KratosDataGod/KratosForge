@@ -503,7 +503,7 @@ def _file_policy(digest: dict[str, str | None] | None = None) -> tuple[dict[str,
         data = json.loads(text)
     except FileNotFoundError as exc:
         if not jsonfile.missing(exc):  # out of reach (a network folder gone), not removed: the saved copy stays
-            return _unusable_policy(path, saved, "can't be reached (the network folder or drive it is on isn't answering)")
+            return _unusable_policy(path, saved, "can't be reached (the network folder or drive it's on isn't answering)")
         try:  # IT removed the policy: an old copy mustn't come back later
             jsonfile.unlink(saved)
             _REMOVED_COPY_KEPT.discard(saved)

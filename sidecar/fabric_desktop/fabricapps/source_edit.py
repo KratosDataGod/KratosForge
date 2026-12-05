@@ -14,12 +14,17 @@ Security QC's conditions (2026-12-05), each enforced here and not in the UI:
 - **``rayfin/data`` runs on this PC.** The pinned Rayfin CLI compiles ``rayfin/data/*.ts`` and imports it in
   Node at the dry run and at deploy, and its schema sets the app's Fabric tables. Those edits are marked
   ``runs_here``, listed first and counted on Apply.
+- **Build tools don't load new code.** A config file a build tool loads in Node (``tailwind.config.*``,
+  ``postcss.config.*``, any ``*.config.*`` or ``*rc.*``) is refused in any folder. Tailwind v4, which every
+  template builds with, loads JS from CSS: a CSS edit that adds ``@plugin``, ``@config``, or an ``@import`` or
+  ``@reference`` of anything but CSS is left out. When the app's CSS already loads a local script that way,
+  every page script edit is marked as running on this PC at build.
 - **Model output is data.** Nothing in it runs: the schema has no command field, and every edit is checked
   (size, text only, secret scan). An edit that fails is left out and listed, never half applied.
 - **What's shown is what's applied.** Each file's diff is capped (MAX_DIFF_LINES); an edit whose diff
   doesn't fit is left out, so nothing is hidden past the fold.
 - **Undo can't overwrite a later edit.** Apply keeps each file's old bytes and the digest of what it wrote
-  under ``.kratosforge/undo`` (outside the editable set and the build). Undo restores them only when every
+  in KratosForge's own data folder (undo_store), never in the project. Undo restores them only when every
   file still has the digest Apply wrote.
 """
 
@@ -32,6 +37,7 @@ import math
 import os
 import re
 import secrets as _secrets
+import time
 from pathlib import Path
 from typing import Any
 
@@ -49,7 +55,7 @@ CONTEXT_FILE_BYTES = 64 * 1024
 CONTEXT_BYTES = 200 * 1024
 MAX_LISTED = 2000
 UNDO_KEPT = 20
-UNDO_DIR = (".kratosforge", "undo")
+_STEP = re.compile(r"^\d{20}-[0-9a-f]{16}$")
 
 AREAS: dict[tuple[str, ...], frozenset[str]] = {
     ("src",): frozenset({".ts", ".tsx", ".js", ".jsx", ".css", ".json", ".svg", ".md"}),
@@ -59,6 +65,13 @@ REFUSED = frozenset({"package.json", "rayfin.yml", "rayfin.yaml", "package-lock.
                      "yarn.lock", "pnpm-lock.yaml", "bun.lockb", ".npmrc", ".yarnrc", ".yarnrc.yml", "index.html",
                      "node_modules", "functions", "tsconfig.json", "rayfin.config.json", "manifest.json"})
 _REFUSED_PREFIXES = ("vite.config.", "vitest.config.", ".env")
+# Build tools load a file named like this in Node: tailwind.config.js, postcss.config.cjs, babel.config.json...
+_CONFIG_NAME = re.compile(r"(?i)(^|[.\-_])(config|rc)(\.[a-z0-9]+)+$")
+# CSS that makes the build load code in Node: Tailwind v4's @plugin and @config, and an @import or @reference
+# of anything but a .css file (a package import such as "tailwindcss" an app already has is kept as it is).
+_CSS_DIRECTIVE = re.compile(r"(?im)^[^\S\n]*@(plugin|config|import|reference)\b[^;\n]*")
+_CSS_TARGET = re.compile(r"""['"]([^'"]+)['"]|url\(\s*([^)\s]+)\s*\)""")
+_SCRIPTS = frozenset({".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".mts", ".cts"})
 _DEVICES = frozenset({"con", "prn", "aux", "nul", "conin$", "conout$", *(f"com{i}" for i in range(10)),
                       *(f"lpt{i}" for i in range(10))})
 _BAD_CHARS = re.compile(r'[<>:"|?*\\\x00-\x1f]')
@@ -119,7 +132,7 @@ def _segment_problem(seg: str) -> str | None:
         return "looks like a Windows short name"
     if seg.startswith("."):
         return "is a hidden or settings file"
-    if low in REFUSED or low.startswith(_REFUSED_PREFIXES):
+    if low in REFUSED or low.startswith(_REFUSED_PREFIXES) or _CONFIG_NAME.search(Path(low).stem + Path(low).suffix):
         return "sets how the app builds or what it installs"
     if low.split(".")[0].rstrip(" ") in _DEVICES:
         return "is a Windows device name"
@@ -166,6 +179,43 @@ def check_path(root: Path, rel: Any) -> tuple[Path, str]:
 def runs_here(rel: str) -> bool:
     """A file the Rayfin CLI runs in Node at the dry run and deploy (and that sets the app's Fabric tables)."""
     return _area(rel.split("/")) == ("rayfin", "data")
+
+
+def _css_loads_code(line: str) -> bool:
+    """A CSS directive line that makes the build load something other than CSS."""
+    m = _CSS_DIRECTIVE.match(line)
+    if not m:
+        return False
+    if m.group(1).lower() in ("plugin", "config"):
+        return True
+    t = _CSS_TARGET.search(line)
+    target = (t.group(1) or t.group(2) or "").strip("'\"") if t else ""
+    return not target.lower().split("?")[0].endswith(".css") and not (target and "/" not in target and "." not in target)
+
+
+def css_gains_code(old: str, new: str) -> bool:
+    """``new`` CSS has a directive line that loads code and that ``old`` didn't have."""
+    had = {ln.strip() for ln in old.splitlines() if _css_loads_code(ln.strip())}
+    return any(_css_loads_code(ln.strip()) and ln.strip() not in had for ln in new.splitlines())
+
+
+def project_plugins(root: Path) -> bool:
+    """Whether any CSS under src/ already loads a local script at build time (@plugin or @config with a path):
+    then every page script may run on this PC at the dry run and deploy, so their edits are marked."""
+    for rel in editable(root):
+        if not rel.lower().endswith(".css"):
+            continue
+        text = _read_text(root / rel, MAX_FILE_BYTES) or ""
+        for m in _CSS_DIRECTIVE.finditer(text):
+            if m.group(1).lower() in ("plugin", "config"):
+                t = _CSS_TARGET.search(m.group(0))
+                if t and (t.group(1) or t.group(2) or "").startswith((".", "/")):
+                    return True
+    return False
+
+
+RUNS_DATA = "Runs on this PC at deploy and changes the app's Fabric tables"
+RUNS_BUILD = "Runs on this PC when the app is built (a CSS @plugin or @config loads the app's scripts)"
 
 
 def editable(root: Path) -> list[str]:
@@ -290,6 +340,7 @@ def check_edits(root: Path, result: dict[str, Any]) -> dict[str, Any]:
     kept: list[dict[str, Any]] = []
     left_out: list[dict[str, str]] = []
     seen: set[str] = set()
+    plugins = project_plugins(root)
     total = shown = 0
     raw = result.get("edits") if isinstance(result, dict) else None
     for item in (raw if isinstance(raw, list) else [])[:MAX_EDITS]:
@@ -319,6 +370,8 @@ def check_edits(root: Path, result: dict[str, Any]) -> dict[str, Any]:
                     raise EditError("doesn't change")
                 if secret_found(new):
                     raise EditError("looks like it holds a key or password")
+                if path.suffix.lower() == ".css" and css_gains_code(old, new):
+                    raise EditError("makes the build load a script (@plugin, @config, or an @import that isn't CSS)")
             else:
                 raise EditError("isn't a write or a delete")
             if total + len(new_bytes or b"") > MAX_CHANGE_BYTES:
@@ -334,84 +387,102 @@ def check_edits(root: Path, result: dict[str, Any]) -> dict[str, Any]:
         total += len(new_bytes or b"")
         shown += len(lines)
         kept.append({"path": rel, "action": action, "new": None if new_bytes is None else new,
-                     "base": digest(before), "created": before is None, "runs_here": runs_here(rel), "diff": lines})
+                     "base": digest(before), "created": before is None, "diff": lines,
+                     **_runs(rel, plugins)})
     kept.sort(key=lambda e: (not e["runs_here"], e["path"]))
     return {"edits": kept, "left_out": left_out}
 
 
+def _runs(rel: str, plugins: bool) -> dict[str, Any]:
+    if runs_here(rel):
+        return {"runs_here": True, "runs_why": RUNS_DATA}
+    if plugins and Path(rel).suffix.lower() in _SCRIPTS:
+        return {"runs_here": True, "runs_why": RUNS_BUILD}
+    return {"runs_here": False, "runs_why": ""}
+
+
 def shown(edits: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The edits as the UI gets them (the new text stays in the engine)."""
-    return [{k: e[k] for k in ("path", "action", "created", "runs_here", "diff")} for e in edits]
+    return [{k: e[k] for k in ("path", "action", "created", "runs_here", "runs_why", "diff")} for e in edits]
 
 
 # ---------------------------------------------------------------- apply and undo
 
 
-def _undo_root(root: Path) -> Path:
-    return root.joinpath(*UNDO_DIR)
+def undo_store(data: Path, root: Path) -> Path:
+    """Where Undo's records for the app at ``root`` are kept: in KratosForge's own data folder, never in the
+    project, so a project can't plant a change for Undo to make."""
+    return data / "appstudio" / "fabric-app-undo" / hashlib.sha256(str(root).lower().encode("utf-8")).hexdigest()[:32]
 
 
-def apply(root: Path, edits: list[dict[str, Any]], note: str) -> dict[str, Any]:
+def apply(root: Path, edits: list[dict[str, Any]], note: str, store: Path) -> dict[str, Any]:
     """Save the edits, each checked again (path rules, and the file is still what the plan saw), keeping what
-    Undo needs first. Refuses everything when any file changed. Caller holds the write lock."""
+    Undo needs in ``store`` first. Refuses everything when any file changed. Caller holds the write lock."""
     planned = []
     for e in edits:
         path, rel = check_path(root, e["path"])
         if digest(_current(path)) != e["base"]:
             raise EditError(f"{rel} changed since this was proposed. Ask again so the change fits what's there now.")
         planned.append((path, rel, e))
-    if any(_is_link(root.joinpath(*UNDO_DIR[:i + 1])) for i in range(len(UNDO_DIR))):
-        raise EditError("The app's undo folder is a link, so nothing was changed.")
-    step = _secrets.token_hex(16)
-    folder = _undo_root(root) / step
+    step = f"{time.time_ns():020d}-{_secrets.token_hex(8)}"  # sorts in the order the changes were made
     entries = []
     for path, rel, e in planned:
         before = _current(path)
         after = None if e["new"] is None else e["new"].encode("utf-8")
         entries.append({"path": rel, "before": None if before is None else base64.b64encode(before).decode("ascii"), "after": digest(after)})
-    write_json(folder / "undo.json", {"note": str(note)[:300], "files": entries})
+    write_json(store / step / "undo.json", {"root": str(root), "note": str(note)[:300], "files": entries})
     for path, _rel, e in planned:
         if e["new"] is None:
             unlink(path)
         else:
             write_bytes(path, e["new"].encode("utf-8"))
-    _prune(root)
+    _prune(store)
     return {"changed": [rel for _p, rel, _e in planned], "undo": step}
 
 
-def _steps(root: Path) -> list[Path]:
-    base = _undo_root(root)
-    if not base.is_dir() or _is_link(base):
+def _steps(store: Path) -> list[Path]:
+    if not store.is_dir():
         return []
-    return sorted((p for p in base.iterdir() if p.is_dir() and not _is_link(p) and (p / "undo.json").is_file()),
-                  key=lambda p: p.stat().st_mtime)
+    return sorted(p for p in store.iterdir() if _STEP.fullmatch(p.name) and (p / "undo.json").is_file())
 
 
-def _prune(root: Path) -> None:
-    for old in _steps(root)[:-UNDO_KEPT]:
+def _prune(store: Path) -> None:
+    for old in _steps(store)[:-UNDO_KEPT]:
         trees.remove(old)
 
 
-def can_undo(root: Path) -> str | None:
-    """The note of the change Undo would take back, or None."""
-    steps = _steps(root)
+def _record(root: Path, store: Path) -> tuple[Path, dict[str, Any]] | None:
+    steps = _steps(store)
     if not steps:
         return None
     data = read_json(steps[-1] / "undo.json", {})
-    return str(data.get("note") or "the last change") if isinstance(data, dict) else None
-
-
-def undo(root: Path) -> dict[str, Any]:
-    """Take back the last applied change, only when every file it wrote is still exactly as it wrote it."""
-    steps = _steps(root)
-    if not steps:
-        raise EditError("There's no change to undo.")
-    data = read_json(steps[-1] / "undo.json", {})
-    files = data.get("files") if isinstance(data, dict) else None
-    if not isinstance(files, list):
+    if not isinstance(data, dict) or data.get("root") != str(root) or not isinstance(data.get("files"), list):
         raise EditError("The undo record can't be read, so nothing was changed.")
+    return steps[-1], data
+
+
+def can_undo(root: Path, store: Path) -> dict[str, Any] | None:
+    """What Undo would take back (its note, and each file it would put back, marked when it runs on this PC),
+    or None. Shown before Undo runs."""
+    try:
+        got = _record(root, store)
+    except EditError:
+        return None
+    if got is None:
+        return None
+    plugins = project_plugins(root)
+    files = [{"path": str(f.get("path")), **_runs(str(f.get("path")), plugins)} for f in got[1]["files"] if isinstance(f, dict)]
+    return {"note": str(got[1].get("note") or "the last change"), "files": files}
+
+
+def undo(root: Path, store: Path) -> dict[str, Any]:
+    """Take back the last applied change, only when every file it wrote is still exactly as it wrote it."""
+    got = _record(root, store)
+    if got is None:
+        raise EditError("There's no change to undo.")
+    step, data = got
     planned = []
-    for f in files:
+    for f in data["files"]:
         path, rel = check_path(root, f.get("path") if isinstance(f, dict) else None)
         if digest(_current(path)) != f.get("after"):
             raise EditError(f"{rel} was changed after this change, so Undo won't overwrite it.")
@@ -423,7 +494,7 @@ def undo(root: Path) -> dict[str, Any]:
                 unlink(path)
         else:
             write_bytes(path, before)
-    trees.remove(steps[-1])
+    trees.remove(step)
     return {"restored": [rel for _p, rel, _b in planned], "note": str(data.get("note") or "")}
 
 

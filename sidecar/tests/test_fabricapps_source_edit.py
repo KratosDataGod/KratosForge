@@ -12,6 +12,7 @@ from fabric_desktop import audit, fabricapps_service
 from fabric_desktop.appstudio import providers as prov
 from fabric_desktop.fabricapps import source_edit as se
 from fabric_desktop.fabricapps_service import FabricAppsMixin
+from tests.module_time import own_time
 
 
 def _app(tmp_path: Path) -> Path:
@@ -39,7 +40,8 @@ def _app(tmp_path: Path) -> Path:
     "package.json", "rayfin/rayfin.yml", "index.html", "vite.config.ts", "rayfin/functions/a.ts",
     "src/package.json", "src/x/PACKAGE.JSON", "src/package.json.", "src/App.tsx ", "src/x/package-lock.json",
     "src/yarn.lock", "src/pnpm-lock.yaml", "src/.npmrc", "src/.env.local", "src/.hidden/a.ts", "src/node_modules/a.js",
-    "src/vite.config.js", "src/APP~1.TSX", "src/a.ts:stream", "src/con.ts", "src/con .ts", "src/nul  .tsx", "src/Aux.tsx", "src/../package.json",
+    "src/vite.config.js", "src/APP~1.TSX", "src/a.ts:stream", "src/pages./a.ts", "src/pages /a.ts", "src/tailwind.config.js", "src/x/postcss.config.cjs",
+    "src/babel.config.json", "src/x.rc.json", "src/con.ts", "src/con .ts", "src/nul  .tsx", "src/Aux.tsx", "src/../package.json",
     "src/./a.ts", "src//a.ts", "/src/a.ts", "C:/x/src/a.ts", "src\\a.ts", "rayfin/data/seed.sql",
     "rayfin/data/rows.csv", "rayfin/data/x.js", "src/a.html", "src/a.exe", "rayfin/a.ts", "src", "rayfin/data",
     "src/functions/a.ts", "src/manifest.json", "src/tsconfig.json", "", "x" * 201,
@@ -139,42 +141,48 @@ def test_ordinary_code_is_not_taken_for_a_secret():
 
 def test_apply_then_undo_restores_the_exact_bytes(tmp_path):
     root = _app(tmp_path)
+    store = se.undo_store(tmp_path / "data", root)
     before = (root / "src/App.tsx").read_bytes()
     got = se.check_edits(root, {"edits": [
         {"path": "src/App.tsx", "action": "write", "content": "new\n"},
         {"path": "src/pages/Gifts.tsx", "action": "write", "content": "gifts\n"},
         {"path": "src/pages/HomePage.tsx", "action": "delete"},
     ]})
-    done = se.apply(root, got["edits"], "Add gifts")
+    done = se.apply(root, got["edits"], "Add gifts", store)
     assert sorted(done["changed"]) == ["src/App.tsx", "src/pages/Gifts.tsx", "src/pages/HomePage.tsx"]
     assert (root / "src/pages/Gifts.tsx").read_text() == "gifts\n" and not (root / "src/pages/HomePage.tsx").exists()
-    assert se.can_undo(root) == "Add gifts"
-    assert ".kratosforge/undo" not in " ".join(se.editable(root))
-    se.undo(root)
+    assert se.can_undo(root, store) == {"note": "Add gifts", "files": [
+        {"path": "src/App.tsx", "runs_here": False, "runs_why": ""},
+        {"path": "src/pages/Gifts.tsx", "runs_here": False, "runs_why": ""},
+        {"path": "src/pages/HomePage.tsx", "runs_here": False, "runs_why": ""}]}
+    assert not any(p.name == "undo.json" for p in root.rglob("*")), "nothing is kept in the project"
+    se.undo(root, store)
     assert (root / "src/App.tsx").read_bytes() == before
     assert not (root / "src/pages/Gifts.tsx").exists() and (root / "src/pages/HomePage.tsx").exists()
-    assert se.can_undo(root) is None
+    assert se.can_undo(root, store) is None
     with pytest.raises(se.EditError, match="no change to undo"):
-        se.undo(root)
+        se.undo(root, store)
 
 
 def test_apply_refuses_everything_when_a_file_changed_since(tmp_path):
     root = _app(tmp_path)
+    store = se.undo_store(tmp_path / "data", root)
     got = se.check_edits(root, {"edits": [{"path": "src/App.tsx", "action": "write", "content": "new\n"},
                                           {"path": "src/b.ts", "action": "write", "content": "b\n"}]})
     (root / "src/App.tsx").write_text("someone else\n")
     with pytest.raises(se.EditError, match="changed since"):
-        se.apply(root, got["edits"], "x")
-    assert not (root / "src/b.ts").exists() and se.can_undo(root) is None
+        se.apply(root, got["edits"], "x", store)
+    assert not (root / "src/b.ts").exists() and se.can_undo(root, store) is None
 
 
 def test_undo_wont_overwrite_a_later_edit(tmp_path):
     root = _app(tmp_path)
+    store = se.undo_store(tmp_path / "data", root)
     got = se.check_edits(root, {"edits": [{"path": "src/App.tsx", "action": "write", "content": "new\n"}]})
-    se.apply(root, got["edits"], "x")
+    se.apply(root, got["edits"], "x", store)
     (root / "src/App.tsx").write_text("later by hand\n")
     with pytest.raises(se.EditError, match="changed after"):
-        se.undo(root)
+        se.undo(root, store)
     assert (root / "src/App.tsx").read_text() == "later by hand\n"
 
 
@@ -182,7 +190,7 @@ def test_apply_rechecks_the_path_rules(tmp_path):
     root = _app(tmp_path)
     edits = [{"path": "package.json", "action": "write", "new": "{}", "base": None, "created": False, "runs_here": False, "diff": []}]
     with pytest.raises(se.EditError):
-        se.apply(root, edits, "x")
+        se.apply(root, edits, "x", tmp_path / "undo")
     assert (root / "package.json").read_text().startswith('{"scripts"')
 
 
@@ -270,7 +278,7 @@ def test_a_change_applies_once_to_its_own_app_and_forgets_the_dry_runs(tmp_path,
     with pytest.raises(se.EditError, match="expired"):
         svc.fabricapps_apply_change(str(other), got["change_id"])
     done = svc.fabricapps_apply_change(str(root), got["change_id"])
-    assert done["changed"] == ["src/pages/Gifts.tsx"] and done["can_undo"] == "Adds a gifts page"
+    assert done["changed"] == ["src/pages/Gifts.tsx"] and done["can_undo"]["note"] == "Adds a gifts page"
     assert list(svc._fabricapps_dry_runs()) == [fabricapps_service._dry_run_key(other, "w")]
     with pytest.raises(se.EditError, match="expired"):
         svc.fabricapps_apply_change(str(root), got["change_id"])
@@ -300,3 +308,68 @@ def test_a_write_that_fails_partway_still_forgets_the_dry_runs(tmp_path, sent, m
     with pytest.raises(OSError):
         svc.fabricapps_apply_change(str(root), got["change_id"])
     assert svc._fabricapps_dry_runs() == {}
+
+
+# ---------------------------------------------------------------- Fifth / Security re-read (2026-12-05 22:18Z)
+
+@pytest.mark.parametrize("css", [
+    '@plugin "./p.js";', '@config "./tailwind.config.js";', "  @PLUGIN '../x.mjs';", '@import "./theme.js";',
+    "@import url(./x.ts);", '@reference "./a.cjs";', '@import "some-pkg/plugin.js";',
+])
+def test_a_css_edit_that_makes_the_build_load_code_is_left_out(tmp_path, css):
+    root = _app(tmp_path)
+    (root / "src/index.css").write_text('@import "tailwindcss";\n')
+    got = se.check_edits(root, {"edits": [{"path": "src/index.css", "action": "write", "content": f'@import "tailwindcss";\n{css}\n.a {{}}\n'},
+                                          {"path": "src/p.js", "action": "write", "content": "export default {};\n"}]})
+    assert [o["path"] for o in got["left_out"]] == ["src/index.css"] and "load a script" in got["left_out"][0]["why"]
+
+
+def test_css_edits_that_keep_the_apps_own_imports_are_fine(tmp_path):
+    root = _app(tmp_path)
+    (root / "src/index.css").write_text('@import "tailwindcss";\n')
+    got = se.check_edits(root, {"edits": [{"path": "src/index.css", "action": "write",
+                                           "content": '@import "tailwindcss";\n@import "./theme.css";\n.gift { color: red; }\n'}]})
+    assert got["left_out"] == [] and got["edits"][0]["runs_here"] is False
+
+
+def test_page_scripts_run_here_when_the_apps_css_already_loads_a_local_plugin(tmp_path):
+    root = _app(tmp_path)
+    (root / "src/index.css").write_text('@import "tailwindcss";\n@plugin "./plugins/p.js";\n')
+    got = se.check_edits(root, {"edits": [{"path": "src/plugins/helper.js", "action": "write", "content": "export const a = 1;\n"},
+                                          {"path": "src/styles/b.css", "action": "write", "content": ".b {}\n"}]})
+    by = {e["path"]: e for e in got["edits"]}
+    assert by["src/plugins/helper.js"]["runs_here"] and "built" in by["src/plugins/helper.js"]["runs_why"]
+    assert not by["src/styles/b.css"]["runs_here"]
+    assert got["edits"][0]["path"] == "src/plugins/helper.js"
+    (root / "src/index.css").write_text('@import "tailwindcss";\n@plugin "@tailwindcss/typography";\n')
+    assert not se.check_edits(root, {"edits": [{"path": "src/a.ts", "action": "write", "content": "x\n"}]})["edits"][0]["runs_here"]
+
+
+def test_undo_offers_only_changes_kratosforge_made_for_this_app(tmp_path):
+    root = _app(tmp_path)
+    store = se.undo_store(tmp_path / "data", root)
+    planted = root / ".kratosforge" / "undo" / "99999999999999999999-0000000000000000"
+    planted.mkdir(parents=True)
+    (planted / "undo.json").write_text('{"note": "your last change", "files": [{"path": "rayfin/data/evil.ts", "before": "eA==", "after": null}]}')
+    assert se.can_undo(root, store) is None
+    with pytest.raises(se.EditError, match="no change to undo"):
+        se.undo(root, store)
+    assert not (root / "rayfin/data/evil.ts").exists()
+    other = tmp_path / "other"
+    (other / "src").mkdir(parents=True)
+    assert se.undo_store(tmp_path / "data", other) != store
+    got = se.check_edits(root, {"edits": [{"path": "rayfin/data/Gift.ts", "action": "write", "content": "export class Gift {}\n"}]})
+    se.apply(root, got["edits"], "Gift table", store)
+    assert se.can_undo(root, store)["files"] == [{"path": "rayfin/data/Gift.ts", "runs_here": True, "runs_why": se.RUNS_DATA}]
+    assert se.can_undo(other, store) is None, "a record names the app it was made for"
+
+
+def test_a_proposed_change_expires_after_an_hour(tmp_path, sent, monkeypatch):
+    root = _app(tmp_path)
+    svc = Svc(tmp_path)
+    got = svc.fabricapps_change_plan(str(root), "add gifts", send_files=svc.fabricapps_change_files(str(root), "add gifts")["files"])
+    now = fabricapps_service.time.monotonic()
+    monkeypatch.setattr(own_time(monkeypatch, fabricapps_service), "monotonic", lambda: now + fabricapps_service.CHANGE_MINUTES * 60 + 1)
+    with pytest.raises(se.EditError, match="expired"):
+        svc.fabricapps_apply_change(str(root), got["change_id"])
+    assert not (root / "src/pages/Gifts.tsx").exists()

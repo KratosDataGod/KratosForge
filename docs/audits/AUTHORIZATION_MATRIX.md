@@ -232,8 +232,8 @@ Reached only by the app window, over the engine's own pipe. "What it changes" an
 | `fabric_git_link` | `sidecar/fabric_desktop/fabric_git_service.py:43` | Fabric or OneLake | Fabric's own rights; confirm or approve argument |
 | `fabric_git_unlink` | `sidecar/fabric_desktop/fabric_git_service.py:65` | this PC | the signed-in Windows user's own files |
 | `fabric_git_update` | `sidecar/fabric_desktop/fabric_git_service.py:123` | Fabric or OneLake | Fabric's own rights; confirm or approve argument |
-| `fabricapps_apply_change` | `sidecar/fabric_desktop/fabricapps_service.py:256` | this PC | the signed-in Windows user's own files |
-| `fabricapps_change_plan` | `sidecar/fabric_desktop/fabricapps_service.py:209` | this PC | the signed-in Windows user's own files |
+| `fabricapps_apply_change` | `sidecar/fabric_desktop/fabricapps_service.py:257` | this PC | the signed-in Windows user's own files |
+| `fabricapps_change_plan` | `sidecar/fabric_desktop/fabricapps_service.py:210` | this PC | the signed-in Windows user's own files |
 | `fabricapps_create_app` | `sidecar/fabric_desktop/fabricapps_service.py:80` | this PC | the signed-in Windows user's own files |
 | `fabricapps_deploy` | `sidecar/fabric_desktop/fabricapps_service.py:169` | Fabric or OneLake | Fabric's own rights; confirm or approve argument |
 | `fabricapps_dry_run` | `sidecar/fabric_desktop/fabricapps_service.py:154` | this PC | the signed-in Windows user's own files |
@@ -241,7 +241,7 @@ Reached only by the app window, over the engine's own pipe. "What it changes" an
 | `fabricapps_install` | `sidecar/fabric_desktop/fabricapps_service.py:136` | this PC | the signed-in Windows user's own files |
 | `fabricapps_login` | `sidecar/fabric_desktop/fabricapps_service.py:139` | this PC | the signed-in Windows user's own files |
 | `fabricapps_trust` | `sidecar/fabric_desktop/fabricapps_service.py:116` | this PC | the signed-in Windows user's own files |
-| `fabricapps_undo_change` | `sidecar/fabric_desktop/fabricapps_service.py:274` | this PC | the signed-in Windows user's own files |
+| `fabricapps_undo_change` | `sidecar/fabric_desktop/fabricapps_service.py:275` | this PC | the signed-in Windows user's own files |
 | `git_abort_merge` | `sidecar/fabric_desktop/git_service.py:491` | this PC | confirm or approve argument |
 | `git_add_remote` | `sidecar/fabric_desktop/git_service.py:500` | this PC | the signed-in Windows user's own files |
 | `git_apply_hunk` | `sidecar/fabric_desktop/git_service.py:438` | this PC | confirm or approve argument |

@@ -204,7 +204,8 @@ class FabricAppsMixin:
         """The files that would go to the model with this request, to show before anything is sent. Reads only."""
         root = self._fabricapps_editable_root(folder)
         text = source_edit.describe_request(request)
-        return {"files": source_edit.context_files(root, text), "editable": len(source_edit.editable(root))}
+        return {"files": source_edit.context_files(root, text), "editable": len(source_edit.editable(root)),
+                "can_undo": source_edit.can_undo(root, self._fabricapps_undo_store(root))}
 
     def fabricapps_change_plan(self, folder: str, request: str, conn_id: str = "",
                                send_files: list[str] | None = None) -> dict[str, Any]:
@@ -266,20 +267,23 @@ class FabricAppsMixin:
             raise source_edit.EditError("That change has expired. Ask again.")
         try:
             with _EDIT_LOCK:
-                got = source_edit.apply(root, kept["edits"], kept["note"])
+                got = source_edit.apply(root, kept["edits"], kept["note"], self._fabricapps_undo_store(root))
         finally:  # a write that failed partway may still have changed the app's code
             self._fabricapps_forget_dry_runs(root)
-        return {**got, "can_undo": source_edit.can_undo(root)}
+        return {**got, "can_undo": source_edit.can_undo(root, self._fabricapps_undo_store(root))}
 
     def fabricapps_undo_change(self, folder: str) -> dict[str, Any]:
         """Take back the last applied change, only when nothing changed those files since."""
         root = self._fabricapps_editable_root(folder)
         try:
             with _EDIT_LOCK:
-                got = source_edit.undo(root)
+                got = source_edit.undo(root, self._fabricapps_undo_store(root))
         finally:
             self._fabricapps_forget_dry_runs(root)
-        return {**got, "can_undo": source_edit.can_undo(root)}
+        return {**got, "can_undo": source_edit.can_undo(root, self._fabricapps_undo_store(root))}
+
+    def _fabricapps_undo_store(self, root: Path) -> Path:
+        return source_edit.undo_store(Path(self.root), root)  # type: ignore[attr-defined]
 
     def _fabricapps_forget_dry_runs(self, root: Path) -> None:
         """The app's code changed, so its dry runs no longer describe it (a deploy needs a new one)."""

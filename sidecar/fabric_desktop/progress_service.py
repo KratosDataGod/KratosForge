@@ -44,6 +44,16 @@ _LOCK = threading.Lock()
 
 class ProgressMixin:
     def _profile_user(self) -> str | None:
+        """Whose profile Academy, Readiness and Profile read and write: the saved sign-in read from the cache file,
+        the account the account button shows. Only when there is none, the built sign-in client's account. Building
+        the client asks Microsoft for its endpoints, which offline or on a network that drops traffic fails or
+        waits, so it is never built here, and a signed-in learner's progress never goes to the signed-out profile."""
+        saved = getattr(self, "_saved_account", None)
+        user = (saved() if callable(saved) else {}).get("username")
+        if user:
+            return str(user)   # the account the app shows, before and after the client is built
+        if getattr(self, "_auth", None) is None:
+            return None
         try:
             return self.auth.signed_in_user()  # type: ignore[attr-defined]
         except Exception as exc:  # noqa: BLE001 - no account means the signed-out profile

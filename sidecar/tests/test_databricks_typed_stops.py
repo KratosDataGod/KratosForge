@@ -61,8 +61,10 @@ def test_a_variant_or_an_untyped_column_still_stops(session, code):
 def test_a_lambda_variable_named_as_a_column_keeps_its_stop(session):
     from sqlglot import parse_one
 
-    from fabric_desktop.databricks_builtins_sql import typed_stops
-    stop = "CASE WHEN typeof((id)) IN ('JSON', 'VARIANT') THEN error('x') ELSE id END"
+    from sqlglot import exp
+
+    from fabric_desktop.databricks_builtins_sql import _no_variant, typed_stops
+    stop = _no_variant(exp.column("id"), "x").sql("duckdb")
     statement = parse_one(f"SELECT list_filter([json('1')], id -> {stop} = 1) FROM a", read="duckdb")
     assert "error(" in typed_stops(statement, session._con).sql("duckdb").lower()
     statement = parse_one(f"SELECT {stop} = 1 FROM a", read="duckdb")

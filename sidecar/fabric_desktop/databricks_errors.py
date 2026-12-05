@@ -10,7 +10,8 @@ module gives that error Spark's class and words, in the shape this engine's own 
 What the class can't carry: DuckDB's message names the value as DuckDB writes it, so a FLOAT or DECIMAL value
 past an integer's range keeps DuckDB's text (Databricks SQL's own casts of those stop with Spark's class first,
 sql._ansi_overflow, WR-193), and a TIMESTAMP_NTZ is named "TIMESTAMP". A DOUBLE past FLOAT's range
-keeps DuckDB's error, where Spark's cast gives Infinity.
+is Infinity before DuckDB sees it (sql.spark_float_cast, WR-194); DuckDB's error for any other cast to FLOAT or DOUBLE
+keeps its text, as Spark's casts to them don't check a range.
 """
 
 from __future__ import annotations

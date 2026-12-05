@@ -1781,6 +1781,22 @@ _BINARY_CASTS = (exp.DataType.Type.BINARY, exp.DataType.Type.VARBINARY)
 _BINARY_WIDTHS = {"TINYINT": 1, "SMALLINT": 2, "INTEGER": 4, "BIGINT": 8}
 
 
+def spark_float_cast(value: str, mode: str) -> str:
+    """DuckDB SQL casting ``value`` to FLOAT as Spark does (WR-194): a DOUBLE past FLOAT's range is Infinity (or
+    -Infinity), as Java's d2f gives, with ANSI on or off (Spark's cast to FLOAT doesn't check the range). DuckDB's
+    CAST stopped on it and its TRY_CAST gave NULL. Any other value keeps the cast it had. ``mode`` as in
+    spark_integer_cast."""
+    cast_ = "CAST" if mode == "ansi" else "TRY_CAST"
+    return f"CASE WHEN typeof({value}) = 'DOUBLE' THEN {_float_from_double(value)} ELSE {cast_}({value} AS FLOAT) END"
+
+
+def _float_from_double(value: str) -> str:
+    """DuckDB SQL for the DOUBLE ``value`` as a FLOAT, as Java's d2f gives it: +-Infinity past FLOAT's range."""
+    number = f"TRY_CAST({value} AS DOUBLE)"  # TRY_: the branch is bound for any type
+    return (f"coalesce(TRY_CAST({value} AS FLOAT), CASE WHEN {number} > 0 THEN CAST('Infinity' AS FLOAT) "
+            f"WHEN {number} < 0 THEN CAST('-Infinity' AS FLOAT) END)")
+
+
 def spark_binary_cast(value: str) -> str:
     """CAST(value AS BINARY) as Spark casts it: a whole number as its big-endian bytes (4 for an int, 8 for a
     long), text as its UTF-8 bytes."""
@@ -1831,8 +1847,12 @@ def _timestamp_seconds(node: exp.Expression) -> None:
     other = node.copy()
     other.set("this", exp.column("kf_cast"))
     kind = duckdb_sql(node.args["to"])
+    # a DOUBLE past FLOAT's range is Infinity, as Spark casts it (WR-194, spark_float_cast)
+    past = (f"WHEN typeof(kf_cast) = 'DOUBLE' THEN {_float_from_double('kf_cast')} "
+            if node.args["to"].this == exp.DataType.Type.FLOAT else "")
     body = _with_args(f"CASE WHEN typeof(kf_cast) = 'TIMESTAMP WITH TIME ZONE' "
-                      f"THEN CAST(CAST(EPOCH_US(TRY_CAST(kf_cast AS TIMESTAMPTZ)) AS DOUBLE) / 1000000.0 AS {kind}) ELSE fj_arg0 END", [other])
+                      f"THEN CAST(CAST(EPOCH_US(TRY_CAST(kf_cast AS TIMESTAMPTZ)) AS DOUBLE) / 1000000.0 AS {kind}) "
+                      f"{past}ELSE fj_arg0 END", [other])
     lam = exp.Lambda(this=body, expressions=[exp.to_identifier("kf_cast")])
     call = exp.Bracket(this=exp.paren(exp.func("LIST_TRANSFORM", exp.Array(expressions=[source.copy()]), lam)),
                        expressions=[exp.Literal.number(1)], offset=1)
@@ -1876,6 +1896,8 @@ def spark_integer_casts(statement: exp.Expression) -> exp.Expression:
         elif kind in _FLOAT_CASTS and _may_be_a_timestamp(source):
             _timestamp_seconds(node)
             continue
+        elif kind == exp.DataType.Type.FLOAT and not (isinstance(source, exp.Literal) and source.is_string):
+            write = functools.partial(spark_float_cast, mode=mode)
         elif kind in _TEXT_CASTS and not (isinstance(source, exp.Literal) and source.is_string) and not node.to.expressions:
             # try_cast writes a decimal plainly (Spark's Cast.ansiEnabled is true for it), as ANSI on does
             plain = spark_builtins_sql._ANSI.get() or mode == "try"

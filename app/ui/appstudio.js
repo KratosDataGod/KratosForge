@@ -7,7 +7,7 @@
 // first and writes one Power BI report only after the person types the workspace's name; replacing a report
 // already there needs its own tick. Nothing here reads OneLake.
 
-const appStudio = { project: null, opened: null, tab: "preview", page: null, selection: {}, busy: false, connections: false, editing: null, tested: null, plan: null, change: null, description: "" };
+const appStudio = { project: null, opened: null, tab: "preview", page: null, selection: {}, busy: false, connections: false, editing: null, tested: null, plan: null, change: null, description: "", fabric: false };
 const AS_TABS = [["preview", "Preview"], ["design", "Design"], ["spec", "Spec"], ["history", "History"]];
 const AS_TYPES = { card: "Card", bar: "Bar", column: "Column", line: "Line", area: "Area", pie: "Pie", donut: "Donut",
   table: "Table", matrix: "Matrix", slicer: "Slicer", text: "Text", waterfall: "Waterfall", scatter: "Scatter", map: "Map" };
@@ -22,12 +22,13 @@ function appStudioOpen(name = null) {
 }
 
 function appStudioLeave() {
-  Object.assign(appStudio, { project: null, opened: null, page: null, selection: {}, connections: false, editing: null, tested: null, plan: null, change: null });
+  Object.assign(appStudio, { project: null, opened: null, page: null, selection: {}, connections: false, fabric: false, editing: null, tested: null, plan: null, change: null });
   render();
 }
 
 async function renderAppStudio() {
   if (appStudio.connections) return renderAppStudioConnections();
+  if (appStudio.fabric) return renderAppStudioFabric();
   if (appStudio.project) return renderAppStudioWorkspace();
   const body = h("div", { class: "as-body" }, h("p", { class: "muted-text" }, "Reading your App Studio projects..."));
   setView(h("div", { class: "page appstudio" },
@@ -36,6 +37,7 @@ async function renderAppStudio() {
       pageIntro("Describe an application, build it from a template, preview it on this PC and keep every version. ",
         docLink("app-studio.md", "Learn more"))),
     h("div", { class: "head-actions" },
+      btn("Fabric App…", "apps", appStudioFabricOpen, "tool outline"),
       btn("Model connections", "plugConnected", () => { appStudio.connections = true; render(); }, "tool outline"),
       btn("Import…", "arrowUpload", appStudioImport, "tool outline"))),
     withHowItWorks(body, howItWorks("appStudio", {

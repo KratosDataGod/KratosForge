@@ -116,6 +116,7 @@ test("the project is listed again when App Studio opens", { skip }, async () => 
 
 test("Model connections keep where the key is, and Remove asks first", { skip: noAxe }, async () => {
   await page().locator(".head-actions button", { hasText: "Model connections" }).click();
+  await page().locator(".as-conn-byhand > summary").click();
   const form = page().locator(".as-conn-form");
   await form.waitFor();
   assert.match(await page().locator(".as-conn-list").textContent(), /No model connections yet/);

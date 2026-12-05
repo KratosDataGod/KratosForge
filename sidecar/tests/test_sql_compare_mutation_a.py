@@ -9,6 +9,7 @@ import pytest
 
 from fabric_desktop import csv_cells, sql_compare, verify
 from test_sql_compare_mutation import A, B, runs_of  # noqa: E402 - the first mutation tests' tables
+from tests.module_time import own_time
 
 
 def test_the_limits_have_their_documented_values():
@@ -29,7 +30,7 @@ def test_a_whole_number_offset_is_kept(offset):
 
 def test_the_compare_says_how_long_it_took_to_the_hundredth(monkeypatch):
     ticks = iter([100.0, 100.1234])
-    monkeypatch.setattr(sql_compare.time, "monotonic", lambda: next(ticks))
+    monkeypatch.setattr(own_time(monkeypatch, sql_compare), "monotonic", lambda: next(ticks))
     assert sql_compare.compare(runs_of(A, B), "a", "b", keys=["id"])["seconds"] == 0.12
 
 

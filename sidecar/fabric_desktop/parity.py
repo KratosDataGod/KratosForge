@@ -232,11 +232,11 @@ AREAS: tuple[Area, ...] = (
                      note="The skin names Monitor \"Jobs and pipelines\" and puts it where Databricks does; "
                           "inside it, runs are read, not created or started."),
        cloud_api=Cell("partial", ("test_databricks_jobs.py", "test_databricks_runs_service.py",
-                                  "test_databricks_job_authoring.py"),
+                                  "test_databricks_job_authoring.py", "test_databricks_job_rpc.py"),
                       note="Monitor > Databricks (Preview) reads job runs and Lakeflow updates with their tasks and errors. "
-                           "The engine can also validate a job spec, create a job and start a run through the Jobs API 2.2, "
-                           "each write behind its own confirm and sent once (DBX-003, Preview), but no screen or RPC offers "
-                           "that yet. Pipelines aren't created or started. Against fakes, no live run yet.")),
+                           "Workspaces > Databricks > Jobs (DBX-003, Preview) validates a job spec on this PC, creates the "
+                           "job paused and starts a run through the Jobs API 2.2, each write behind its own confirm and "
+                           "sent once. Pipelines aren't created or started. Against fakes, no live run yet.")),
     _skinned("databricks", "compute", "Compute",
        cloud_api=Cell("partial", ("test_databricks_compute.py",),
                       note="Clusters and SQL warehouses are listed read-only (Preview) in Workspaces > Databricks > Compute, with "

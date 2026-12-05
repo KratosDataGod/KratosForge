@@ -4057,6 +4057,17 @@ tr.fg-conflict { background: var(--danger-soft); }
 .cmp-name { font-weight: 600; flex: 0 1 auto; }
 .cmp-note { margin: 0; font-size: 13px; }
 .cmp-foot { margin: 0; }
+/* Workspaces > Databricks > Jobs (dbx-jobs.js, Preview, DBX-003) */
+.uc-status.fail { background: var(--danger-soft); }
+.job-steps { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0; font-size: 12.5px; color: var(--text-2); }
+.job-steps b { color: var(--text); }
+.job-steps .done { color: var(--ok); }
+.job-field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.job-spec { width: 100%; box-sizing: border-box; min-height: 210px; font-size: 12.5px; padding: 8px; resize: vertical; }
+.job-probs { margin: 0; padding-left: 18px; }
+.job-probs li { margin: 3px 0; overflow-wrap: anywhere; }
+.job-ev { padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface-2); }
+.job-ev pre { margin: 4px 0 0; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 320px; overflow: auto; }
 
 /* Zoomed to 200% the tabs of a page wrap to a second row rather than scroll, so none is out of sight (story 1681). */
 @media (max-width: 860px) {

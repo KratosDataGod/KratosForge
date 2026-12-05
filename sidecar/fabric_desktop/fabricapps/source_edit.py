@@ -16,8 +16,9 @@ Security QC's conditions (2026-12-05), each enforced here and not in the UI:
   ``runs_here``, listed first and counted on Apply.
 - **Build tools don't load new code.** A config file a build tool loads in Node (``tailwind.config.*``,
   ``postcss.config.*``, any ``*.config.*`` or ``*rc.*``) is refused in any folder. Tailwind v4, which every
-  template builds with, loads JS from CSS: a CSS edit that adds ``@plugin``, ``@config``, or an ``@import`` or
-  ``@reference`` of anything but CSS is left out. When the app's CSS already loads a local script that way,
+  template builds with, loads JS from CSS: a CSS edit that adds any at-rule outside a short allowed set
+  (``@plugin``, ``@config``, an escaped name, an ``@import`` or ``@reference`` of anything but CSS), anywhere in
+  the file, is left out. When the app's CSS already loads a local script that way,
   every page script edit is marked as running on this PC at build.
 - **Model output is data.** Nothing in it runs: the schema has no command field, and every edit is checked
   (size, text only, secret scan). An edit that fails is left out and listed, never half applied.
@@ -69,7 +70,13 @@ _REFUSED_PREFIXES = ("vite.config.", "vitest.config.", ".env")
 _CONFIG_NAME = re.compile(r"(?i)(^|[.\-_])(config|rc)(\.[a-z0-9]+)+$")
 # CSS that makes the build load code in Node: Tailwind v4's @plugin and @config, and an @import or @reference
 # of anything but a .css file (a package import such as "tailwindcss" an app already has is kept as it is).
-_CSS_DIRECTIVE = re.compile(r"(?im)^[^\S\n]*@(plugin|config|import|reference)\b[^;\n]*")
+# At-rules a CSS edit may add. Anything else (Tailwind v4's @plugin and @config load JS in Node at build), an
+# @import or @reference of anything but a .css file, or an escaped at-rule name, may only stay as the app had it.
+_CSS_SAFE_RULES = frozenset({"media", "supports", "keyframes", "-webkit-keyframes", "layer", "font-face", "theme",
+                             "utility", "variant", "custom-variant", "apply", "source", "container", "property", "page",
+                             "charset", "counter-style", "font-feature-values", "starting-style", "scope", "namespace"})
+_CSS_COMMENT = re.compile(r"/\*.*?(\*/|$)", re.S)
+_CSS_AT = re.compile(r"@(-?(?:[A-Za-z0-9_-]|\\.)+)([^;{}]*)")
 _CSS_TARGET = re.compile(r"""['"]([^'"]+)['"]|url\(\s*([^)\s]+)\s*\)""")
 _SCRIPTS = frozenset({".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".mts", ".cts"})
 _DEVICES = frozenset({"con", "prn", "aux", "nul", "conin$", "conout$", *(f"com{i}" for i in range(10)),
@@ -181,22 +188,42 @@ def runs_here(rel: str) -> bool:
     return _area(rel.split("/")) == ("rayfin", "data")
 
 
-def _css_loads_code(line: str) -> bool:
-    """A CSS directive line that makes the build load something other than CSS."""
-    m = _CSS_DIRECTIVE.match(line)
-    if not m:
-        return False
-    if m.group(1).lower() in ("plugin", "config"):
+def _css_target(args: str) -> str:
+    t = _CSS_TARGET.search(args)
+    return (t.group(1) or t.group(2) or "").strip("'\"") if t else ""
+
+
+def _css_rules(text: str) -> list[tuple[str, str]]:
+    """Every at-rule in ``text`` (name, and its target for @import, @reference, @plugin and @config), wherever
+    it is: after other rules on a line, after a comment, anywhere. Comments are removed first."""
+    out = []
+    for m in _CSS_AT.finditer(_CSS_COMMENT.sub(" ", text)):
+        name = m.group(1).lower()
+        out.append((name, _css_target(m.group(2)) if name in ("import", "reference", "plugin", "config") else ""))
+    return out
+
+
+def _css_risky(name: str, target: str) -> bool:
+    if "\\" in name:
         return True
-    t = _CSS_TARGET.search(line)
-    target = (t.group(1) or t.group(2) or "").strip("'\"") if t else ""
-    return not target.lower().split("?")[0].endswith(".css") and not (target and "/" not in target and "." not in target)
+    if name in ("import", "reference"):
+        return not target.lower().split("?")[0].endswith(".css")
+    return name not in _CSS_SAFE_RULES
 
 
 def css_gains_code(old: str, new: str) -> bool:
-    """``new`` CSS has a directive line that loads code and that ``old`` didn't have."""
-    had = {ln.strip() for ln in old.splitlines() if _css_loads_code(ln.strip())}
-    return any(_css_loads_code(ln.strip()) and ln.strip() not in had for ln in new.splitlines())
+    """``new`` CSS has more of any at-rule outside the allowed set than ``old`` had (an @plugin, @config, an
+    @import of anything but CSS, an escaped name...), so the edit could make the build load code."""
+    had: dict[tuple[str, str], int] = {}
+    for rule in _css_rules(old):
+        if _css_risky(*rule):
+            had[rule] = had.get(rule, 0) + 1
+    for rule in _css_rules(new):
+        if _css_risky(*rule):
+            if had.get(rule, 0) <= 0 or "\\" in rule[0]:
+                return True
+            had[rule] -= 1
+    return False
 
 
 def project_plugins(root: Path) -> bool:
@@ -205,12 +232,9 @@ def project_plugins(root: Path) -> bool:
     for rel in editable(root):
         if not rel.lower().endswith(".css"):
             continue
-        text = _read_text(root / rel, MAX_FILE_BYTES) or ""
-        for m in _CSS_DIRECTIVE.finditer(text):
-            if m.group(1).lower() in ("plugin", "config"):
-                t = _CSS_TARGET.search(m.group(0))
-                if t and (t.group(1) or t.group(2) or "").startswith((".", "/")):
-                    return True
+        for name, target in _css_rules(_read_text(root / rel, MAX_FILE_BYTES) or ""):
+            if (name in ("plugin", "config") or "\\" in name) and (target.startswith((".", "/")) or "\\" in name):
+                return True
     return False
 
 

@@ -315,6 +315,9 @@ def test_a_write_that_fails_partway_still_forgets_the_dry_runs(tmp_path, sent, m
 @pytest.mark.parametrize("css", [
     '@plugin "./p.js";', '@config "./tailwind.config.js";', "  @PLUGIN '../x.mjs';", '@import "./theme.js";',
     "@import url(./x.ts);", '@reference "./a.cjs";', '@import "some-pkg/plugin.js";',
+    '.a{}@plugin "./p.js";', '/* x */ @plugin "./p.js";', '.a{color:red} @config "./c.js";',
+    '/* @media (x) { */ @plugin "./p.js"; /* } */', '@pl\\75gin "./p.js";', "@\\70lugin './p.js';",
+    '@import "tailwindcss";', "@unknown-rule x;",
 ])
 def test_a_css_edit_that_makes_the_build_load_code_is_left_out(tmp_path, css):
     root = _app(tmp_path)
@@ -328,7 +331,8 @@ def test_css_edits_that_keep_the_apps_own_imports_are_fine(tmp_path):
     root = _app(tmp_path)
     (root / "src/index.css").write_text('@import "tailwindcss";\n')
     got = se.check_edits(root, {"edits": [{"path": "src/index.css", "action": "write",
-                                           "content": '@import "tailwindcss";\n@import "./theme.css";\n.gift { color: red; }\n'}]})
+                                           "content": '@import "tailwindcss";\n@import "./theme.css";\n.gift { color: red; }\n'
+                                                      '@media (max-width: 600px) { .gift { @apply p-2; } }\n@theme { --c: red; }\n'}]})
     assert got["left_out"] == [] and got["edits"][0]["runs_here"] is False
 
 

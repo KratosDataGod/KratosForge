@@ -117,3 +117,8 @@ def test_each_argument_is_read_once_so_nesting_stays_linear():
         sizes.append(len(translate(f"SELECT {inner}", {})[0][0]))
     steps = [b - a for a, b in zip(sizes, sizes[1:], strict=False)]
     assert max(steps) - min(steps) <= 10, sizes
+
+
+def test_a_column_named_like_its_lambda_is_refused_by_name():
+    with pytest.raises(ValueError, match="on the local engine: a column named __kf_bucket"):
+        translate("SELECT DATE_BUCKET(DAY, 1, __kf_bucket) FROM dbo.t", {})

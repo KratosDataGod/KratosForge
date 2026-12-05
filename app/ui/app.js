@@ -1699,7 +1699,9 @@ function renderFabric() {
     h("p", { class: "muted-text" }, "Opening Fabric. Sign in once and the app keeps it between launches."));
   const action = (name) => attempt(() => invoke("fabric_view_action", { action: name, page: fabricPage.page }), "Fabric view");
   const full = fabricFullScreen();
-  setView(h("div", { class: "page monitor fabric-page" }, workspacesTabs("fabric"), withHowItWorks(
+  // The portal fills the page, so its Workspaces heading is for screen readers only: Narrator's H and the
+  // page change's focus find the same level 1 heading as on the page's other tabs (EA-030).
+  setView(h("div", { class: "page monitor fabric-page" }, h("h1", { class: "sr-only" }, "Workspaces"), workspacesTabs("fabric"), withHowItWorks(
     h("section", { class: "card monitor-fabric" },
       h("div", { class: "monitor-band" },
         h("h2", {}, "Fabric"),
@@ -3164,9 +3166,9 @@ registerFeature({
   ],
 });
 registerFeature({
-  id: "workspaces", rail: { label: "Workspaces", icon: "workspaces", order: 30, also: ["workspace", "lakehouse", "query", "fabric", "databricks_sync", "databricks_volumes", "databricks_catalog", "snowflake_objects", "powerbi", "embedstudio"] },
+  id: "workspaces", rail: { label: "Workspaces", icon: "workspaces", order: 30, also: ["workspace", "lakehouse", "query", "fabric", "databricks_sync", "databricks_volumes", "databricks_catalog", "databricks_compute", "snowflake_objects", "powerbi", "embedstudio"] },
   views: { workspaces: renderWorkspaces, workspace: renderWorkspace, lakehouse: renderLakehouse, query: renderQuery,
-    databricks_sync: () => renderDatabricksSync(), databricks_catalog: () => renderDatabricksCatalog(), snowflake_objects: () => renderSnowflakeObjects() },
+    databricks_sync: () => renderDatabricksSync(), databricks_catalog: () => renderDatabricksCatalog(), databricks_compute: () => renderDatabricksCompute(), snowflake_objects: () => renderSnowflakeObjects() },
 });
 registerFeature({
   id: "onelake", rail: { label: "OneLake", icon: "onelake", order: 40 }, views: { onelake: renderOneLake },

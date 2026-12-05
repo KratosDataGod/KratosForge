@@ -22,7 +22,25 @@ Projects are folders under this PC's KratosForge data (`appstudio/projects/<name
 
 ## Model connections
 
-**Model connections** (on App Studio's first page) is where you add your own AI model: Anthropic, OpenAI, Azure OpenAI, Gemini, Ollama on this PC, or an OpenAI-compatible server.
+**Model connections** (on App Studio's first page) is where you add your own AI model: Anthropic, OpenAI, Azure OpenAI, Gemini, Mistral, Ollama on this PC, or an OpenAI-compatible server.
+
+### Connect an AI (Preview)
+
+Click the AI you use. There's nothing to type:
+
+| Tile | How it signs in | What KratosForge keeps |
+|---|---|---|
+| Claude, ChatGPT, Gemini, Mistral | The provider's own key page opens in a KratosForge window. Sign in, create a key, and click the page's **Copy**. KratosForge picks up the key, checks it with the provider (no tokens spent) and closes the window. For Mistral, click **Use the key I copied**. | The key, in Windows Credential Manager as `KratosForge/appstudio-<tile>`. The page shows only its last four characters. |
+| Microsoft Copilot models | The Microsoft account you signed in to KratosForge with. KratosForge lists the Azure OpenAI and Azure AI Foundry model deployments your account can see. You need the Cognitive Services OpenAI User role on the resource. | No key. The address and deployment only. |
+| On this PC | Ollama, found on this PC. | Nothing secret. |
+
+Then pick a model and click **Connect and test**. Nothing is sent to the model until you allow app context for the connection.
+
+- Anthropic doesn't let other apps sign in with a Claude subscription, so Claude uses a Console key, which Anthropic bills. ChatGPT uses an OpenAI platform key until OpenAI admits KratosForge to Sign in with ChatGPT.
+- The sign-in window shows only that provider's pages and its sign-in pages. It can't reach KratosForge's commands, open other windows or download files, and it keeps its own sign-in apart from KratosForge's.
+- KratosForge reads the clipboard only while that window is open, and only acts on text that is wholly that provider's key. It clears the clipboard after saving, unless you copied something newer. Windows clipboard history (Win+V) may still hold the key. Clear it there if you use clipboard history.
+- If your organization stops a provider, its tile says so and can't be clicked.
+- **Add a connection by hand** is still there, for a server of your own or a key kept in an environment variable.
 
 - A connection keeps where your key is, never the key: a Windows Credential Manager entry (`credman:KratosForge/<name>`, a Generic credential with the key as its password) or an environment variable (`env:KRATOSFORGE_<NAME>`, or the provider's own name such as `env:ANTHROPIC_API_KEY`). Ollama needs no key.
 - **What this model may be sent** is your consent. Nothing is sent until you allow app context: your descriptions, the app's pages and components, and the semantic model's names, types and descriptions, with emails, tenant and site names and ids taken out first. Never rows. Measure formulas (DAX) go only when you tick them for one request, because a formula can hold literal business values such as a customer name or a price; emails and user names in paths are taken out of them too.
@@ -52,6 +70,7 @@ Building and previewing use no capacity; viewing the published report uses the w
 - **Where it deploys**: a workspace on Fabric capacity or trial, or a Power BI Pro workspace. Changing it runs the checks again. Picking a workspace for the dry run sets it for you.
 - **Preflight** finds the problems Fabric would otherwise report only at deploy time, such as functions, file storage or a public site in a Power BI Pro workspace, a text field with no max length, or sign-in that's off. Each one says how to fix it. Errors block deploy. Warnings and info are things to know.
 - **Trust this project…**: the project's Rayfin command-line tool comes with the project, from npm, so KratosForge runs it only after you trust the folder. Trust only a project you or your team made.
+- **Get the app tools…** (once per Windows user): KratosForge downloads its own Node.js from nodejs.org and the Rayfin CLI from npm, checks each against the version and checksum pinned in this KratosForge build, and keeps them in its data folder (`app-tools`, left out of backups). Package scripts don't run, and nothing updates them later. A new KratosForge build brings new pins. After that you don't need Node.js installed yourself.
 - **Tools on this PC** shows Node.js, Git, this project's Rayfin CLI and whether Rayfin is signed in. **Install packages** installs exactly what the project's `package-lock.json` lists, with package scripts turned off. It won't run in a project with no lockfile, or with a package fetched with Git, because npm would run that package's own scripts. **Sign in to Rayfin…** uses Rayfin's own sign-in tool from this project, which opens Microsoft's sign-in window.
 - **Deploy dry run**: choose a workspace and **Run dry run**. Rayfin reads the workspace from Fabric and says what a deploy would do. Nothing is deployed. **Everything the CLI said** shows its full answer.
 

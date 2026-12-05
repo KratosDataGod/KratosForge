@@ -107,9 +107,10 @@ function sfObjectsDraw(body) {
     h("span", { class: "grow" }),
     h("label", { class: "sf-inline" }, h("b", {}, "Filter"), filter),
     btn("Refresh", null, () => { sfState.filter = filter.value; sfReload(body); }, "tool outline small"));
-  body.replaceChildren(head,
+  // A node opened by keyboard keeps the focus through the redraw, as in the Databricks catalog (EA-030, Narrator checklist 2.3.5).
+  keepFocus(body, () => body.replaceChildren(head,
     h("p", { class: "muted-text small sf-note" }, `Read with SHOW as ${sfRole()}. No warehouse is used, so nothing resumes and no credits are used.`),
-    h("div", { class: "sf-split" }, h("section", { class: "card pad sf-tree-card", "aria-label": "Snowflake objects" }, sfTree(body)), sfDetail(body)));
+    h("div", { class: "sf-split" }, h("section", { class: "card pad sf-tree-card", "aria-label": "Snowflake objects" }, sfTree(body)), sfDetail(body))));
 }
 
 function sfReload(body) {
@@ -139,7 +140,7 @@ function sfTree(body) {
   if (dbs.error) return h("p", { class: "small sf-error" }, dbs.error);
   if (!dbs.items.length) return h("p", { class: "muted-text small" }, `${sfRole()[0].toUpperCase()}${sfRole().slice(1)} sees no database.`);
   const row = (depth, label, attrs = {}, count = null) => h("li", { class: `sf-node i${depth}${attrs.on ? " on" : ""}${attrs.muted ? " muted" : ""}` },
-    attrs.onclick ? h("button", { type: "button", class: "sf-node-btn", onclick: attrs.onclick, "aria-expanded": attrs.expanded ?? null,
+    attrs.onclick ? h("button", { type: "button", class: "sf-node-btn", onclick: attrs.onclick, "aria-expanded": attrs.expanded ?? null, "data-fkey": attrs.fkey ?? null,
       "aria-current": attrs.on ? "true" : null }, label) : h("span", {}, label),
     count !== null ? h("span", { class: "sf-count" }, count) : null);
   const more = (depth, key, params) => {
@@ -150,7 +151,7 @@ function sfTree(body) {
   const items = [];
   for (const db of dbs.items) {
     const open = !!sfState.open[db.name];
-    items.push(row(0, `${open ? "▾" : "▸"} ${db.name}`, { expanded: String(open), on: sfState.notice?.key === db.name,
+    items.push(row(0, [ucArrow(open), db.name], { expanded: String(open), fkey: `d:${db.name}`, on: sfState.notice?.key === db.name,
       onclick: () => {
         sfState.open[db.name] = !open;
         sfState.notice = null;
@@ -164,7 +165,7 @@ function sfTree(body) {
     for (const sc of schemas.items) {
       const key = `${db.name}/${sc.name}`;
       const scOpen = !!sfState.open[key];
-      items.push(row(1, `${scOpen ? "▾" : "▸"} ${sc.name}`, { expanded: String(scOpen), onclick: () => {
+      items.push(row(1, [ucArrow(scOpen), sc.name], { expanded: String(scOpen), fkey: `s:${key}`, onclick: () => {
         sfState.open[key] = !scOpen;
         if (!scOpen && !sfState.lists[`${key}/tables`]) {
           sfLoad(body, `${key}/tables`, { kind: "tables", database: db.name, schema: sc.name });
@@ -177,7 +178,7 @@ function sfTree(body) {
         const groupKey = `${key}/${kind}`;
         const shut = sfState.open[groupKey] === false;
         const count = list && !list.loading && !list.error ? (list.next ? `${list.items.length}+` : String(list.items.length)) : null;
-        items.push(row(2, `${shut ? "▸" : "▾"} ${label}`, { expanded: String(!shut), onclick: () => { sfState.open[groupKey] = shut; sfObjectsDraw(body); } }, count));
+        items.push(row(2, [ucArrow(!shut), label], { expanded: String(!shut), fkey: `g:${groupKey}`, onclick: () => { sfState.open[groupKey] = shut; sfObjectsDraw(body); } }, count));
         if (shut) continue;
         if (!list || list.loading && !list.items.length) { items.push(row(3, "Reading…", { muted: true })); continue; }
         if (list.error) { items.push(h("li", { class: "sf-node i3 small sf-error" }, list.error)); continue; }

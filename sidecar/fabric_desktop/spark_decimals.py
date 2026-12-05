@@ -55,6 +55,8 @@ _ROUNDING = (exp.Round, exp.Ceil, exp.Floor)
 # the CASE as a whole takes Spark's type for the function: Remainder's for pmod, RoundBase's for bround.
 _WRITTEN = ("PMOD", "BROUND")
 # round, bround, ceil and floor calls (a double's round and ceil are Spark's), not a column named "around"
+# median, percentile and quantile calls, as the DataFrame API writes them (spark_compat.median)
+_QUANTILE_CALL = re.compile(r"\b(?:MEDIAN|QUANTILE(?:_CONT)?|PERCENTILE(?:_CONT)?)\s*\(", re.I)
 _ROUND_CALL = re.compile(r"\b(?:B?ROUND|CEIL(?:ING)?|FLOOR)\s*\(", re.I)
 
 
@@ -310,6 +312,31 @@ def spark_decimal_types(statement: exp.Expr, conn: Any, ansi: bool = False) -> e
 
 
 _FRAME = "kf_frame"
+# DuckDB writes a column's lambda back as (lambda x: ...); quoted text is matched first and kept
+_PAREN_LAMBDA = re.compile(r"""'(?:[^']|'')*'|"(?:[^"]|"")*"|\(lambda [A-Za-z_]\w*(?:, [A-Za-z_]\w*)*: """)
+_QUOTED_OR_PAREN = re.compile(r"""'(?:[^']|'')*'|"(?:[^"]|"")*"|[()]""")
+
+
+def _bare_lambdas(text: str) -> str:
+    """``text`` with each (lambda x: ...) DuckDB wrote as a function's argument written without its parentheses,
+    lambda x: ..., which sqlglot reads as a lambda (in parentheses it doesn't, and x -> ... in parentheses is
+    JSON's arrow there). ``text`` as it was when a parenthesis isn't closed."""
+    at = 0
+    while (m := _PAREN_LAMBDA.search(text, at)) is not None:
+        if not m[0].startswith("("):
+            at = m.end()
+            continue
+        depth, close = 1, None
+        for q in _QUOTED_OR_PAREN.finditer(text, m.end()):
+            depth += {"(": 1, ")": -1}.get(q[0], 0)
+            if depth == 0:
+                close = q.start()
+                break
+        if close is None:
+            return text
+        text = text[:m.start()] + text[m.start() + 1:close] + text[close + 1:]
+        at = m.start() + 1
+    return text
 
 
 def spark_decimal_columns(expressions: list[str], columns: list[tuple[str, str]]
@@ -321,28 +348,36 @@ def spark_decimal_columns(expressions: list[str], columns: list[tuple[str, str]]
     unchanged: list[tuple[str, str | None] | None] = [None] * len(expressions)
     # round and bround of a double (_double_round), which may be a literal or a cast in a frame with no double
     rounds = any(_ROUND_CALL.search(e) for e in expressions)
-    if not expressions or not (rounds or any(t.upper().startswith("DECIMAL") for _, t in columns)):
+    # F.median of an interval column (WR-192): Spark gives an interval, where its cast to DOUBLE gave NULL here
+    intervals = any(t.upper().startswith("INTERVAL") for _, t in columns) and any(
+        _QUANTILE_CALL.search(e) for e in expressions)
+    if not expressions or not (rounds or intervals or any(t.upper().startswith("DECIMAL") for _, t in columns)):
         return unchanged  # Spark's rules only change an expression with a decimal operand, or a double's round
     from sqlglot import parse_one
 
     from .sql import duckdb_sql
+    if intervals:  # F.median's cast to DOUBLE (WR-172) is written back as (lambda x: ...), which sqlglot can't read
+        expressions = [_bare_lambdas(e) for e in expressions]
     try:
         statement = parse_one(f"SELECT {', '.join(expressions)} FROM {_FRAME}", read="duckdb")
         if not isinstance(statement, exp.Select) or len(statement.expressions) != len(expressions):
             return unchanged
         _read_places_calls(statement)
         before = [duckdb_sql(p) for p in statement.expressions]
-        targets = _targets(statement)
-        if not targets or _too_nested(targets):
-            return unchanged
         frame: dict[str, str] = {}
         for name, kind in columns:
             frame.setdefault(name.lower(), kind)  # qualify reads Spark's names in lower case (#2663)
         schema = MappingSchema(cast(dict[str, object], {_FRAME: frame}), dialect="duckdb", normalize=False)
+        if intervals:
+            from .spark_aggregates import interval_quantiles
+            statement = interval_quantiles(statement, None, schema=schema)
+        targets = _targets(statement)
+        if (not targets and not intervals) or _too_nested(targets):
+            return unchanged
         if _sees_lambda_name(statement, schema):
             log.info("Spark decimal types not applied: a column is named like the rewrite's lambdas %s", _LAMBDAS)
             return unchanged
-        root = _retype(statement, targets, schema)
+        root = _retype(statement, targets, schema) if targets else statement
         if not isinstance(root, exp.Select):
             return unchanged
         out = unchanged.copy()

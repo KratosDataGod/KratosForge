@@ -149,6 +149,26 @@ def _inside_double(value: exp.Expr | None) -> exp.Expr | None:
         if (isinstance(items, exp.Array) and len(items.expressions) == 1 and isinstance(lam, exp.Lambda)
                 and [p.name for p in lam.expressions] == ["kf_cast"]):
             return items.expressions[0]
+    return _inside_list_cast(value)
+
+
+def _inside_list_cast(value: exp.Expr | None) -> exp.Expr | None:
+    """``value`` inside the cast to DOUBLE F.median puts on its column (WR-192), as DuckDB writes the column back:
+    list_transform(main.list_value(value), (lambda kf_cast: ...))[1] (DuckDB 1.5), or
+    (LIST_TRANSFORM([(value)], LAMBDA kf_cast : ...))[1] (DuckDB 2), read by sqlglot as a Transform."""
+    transform = value.this if isinstance(value, exp.Bracket) else None
+    transform = transform.this if isinstance(transform, exp.Paren) else transform
+    if not isinstance(transform, exp.Transform):
+        return value
+    items, lam = transform.this, transform.expression
+    lam = lam.this if isinstance(lam, exp.Paren) else lam
+    if not (isinstance(lam, exp.Lambda) and [p.name for p in lam.expressions] == ["kf_cast"]):
+        return value
+    items = items.expression if isinstance(items, exp.Dot) and items.this.name.lower() == "main" else items
+    if isinstance(items, exp.Array) or (isinstance(items, exp.Anonymous) and items.name.lower() == "list_value"):
+        if len(items.expressions) == 1:
+            item = items.expressions[0]
+            return item.this if isinstance(item, exp.Paren) else item
     return value
 
 
@@ -173,9 +193,10 @@ def _double_wrapper(top: exp.Expr) -> tuple[exp.Expr, bool]:
     return top, False
 
 
-def interval_quantiles(statement: exp.Expr, conn: Any) -> exp.Expr:
+def interval_quantiles(statement: exp.Expr, conn: Any, schema: Any = None) -> exp.Expr:
     """``statement`` with each median, percentile and percentile_cont of an INTERVAL column worked out as Spark does
-    (see above), typed against ``conn``'s tables. A statement whose types can't be worked out is left as it was.
+    (see above), typed against ``conn``'s tables (or ``schema``, a MappingSchema, for a DataFrame's columns). A
+    statement whose types can't be worked out is left as it was.
 
     Innermost first, one pass at a time, each typed again (WR-191): a quantile inside another one's FILTER, argument or
     subquery is rewritten before the outer one is typed, and its result is cast to INTERVAL so the outer one reads it
@@ -187,7 +208,7 @@ def interval_quantiles(statement: exp.Expr, conn: Any) -> exp.Expr:
         leaves = [c for c in calls if not any(o is not c and _inside(o, c) for o in calls)]
         if not leaves:
             break
-        root, changed = _interval_pass(root, conn, leaves)
+        root, changed = _interval_pass(root, conn, leaves, schema)
         if not changed:  # a call left unrewritten is typed again only once something inside the statement changes
             break
     for node in root.walk():
@@ -209,7 +230,7 @@ def _inside(node: exp.Expr, outer: exp.Expr) -> bool:
     return False
 
 
-def _interval_pass(root: exp.Expr, conn: Any, calls: list[exp.Expr]) -> tuple[exp.Expr, bool]:
+def _interval_pass(root: exp.Expr, conn: Any, calls: list[exp.Expr], schema: Any = None) -> tuple[exp.Expr, bool]:
     """``root`` with those of ``calls`` that read an INTERVAL rewritten, and whether any was."""
     from sqlglot.optimizer.annotate_types import annotate_types
     from sqlglot.optimizer.qualify import qualify
@@ -220,7 +241,7 @@ def _interval_pass(root: exp.Expr, conn: Any, calls: list[exp.Expr]) -> tuple[ex
         if arguments[id(call)] is not None:
             arguments[id(call)].meta[_INTERVAL_KEY] = i  # type: ignore[union-attr]
     try:
-        schema = _schema(conn)
+        schema = schema if schema is not None else _schema(conn)
         copy = qualify(root.copy(), schema=schema, dialect="spark", validate_qualify_columns=False,
                        quote_identifiers=False, identify=False)
         annotate_types(copy, schema=schema, dialect="spark")

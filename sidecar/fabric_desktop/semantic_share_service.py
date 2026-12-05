@@ -37,7 +37,7 @@ class SemanticShareMixin:
         ws = str(cfg["workspace_id"])
         found = list(self.fabric.list_semantic_models(ws))  # type: ignore[attr-defined]
         if names:
-            wanted = {n.strip() for n in names if str(n).strip()}
+            wanted = {str(n).strip() for n in names if str(n).strip()}
             missing = sorted(wanted - {str(m.get("displayName")) for m in found})
             if missing:
                 raise LookupError(f"{', '.join(missing)} isn't in {cfg.get('workspace_name') or 'the workspace'}.")

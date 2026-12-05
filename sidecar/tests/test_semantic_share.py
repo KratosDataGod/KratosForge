@@ -302,6 +302,8 @@ def test_named_models_only_and_a_missing_name_is_refused(svc, monkeypatch):  # n
     assert seen["items"] == 2 and "Other" not in reads
     with pytest.raises(LookupError, match="Nope isn't in Sales"):
         svc.model_semantic_share_preview("test", names=["Sales", "Nope"])
+    with pytest.raises(LookupError, match="7 isn't in Sales"):
+        svc.model_semantic_share_preview("test", names=["Sales", 7])  # not a name: refused by name, not a crash
 
 
 def test_no_models_none_readable_or_too_many_are_refused(svc, monkeypatch):  # noqa: F811

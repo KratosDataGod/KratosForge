@@ -12,6 +12,7 @@ from fabric_desktop import audit, fabricapps_service, server
 from fabric_desktop.fabricapps import rayfin_project
 from fabric_desktop.fabricapps_service import METHODS, READ_ONLY, FabricAppsMixin
 
+from tests.module_time import own_time
 from test_fabricapps_import import SANTA  # the santa-tracker layout
 
 
@@ -192,10 +193,11 @@ def test_deploy_needs_a_recent_dry_run_of_the_same_app_and_workspace(tmp_path, m
         svc.fabricapps_deploy("C:/x", WS_TEST, "kf_tenant_test")
     svc.fabricapps_dry_run("C:/x", WS_TEST)
     now = fabricapps_service.time.monotonic()
-    monkeypatch.setattr(fabricapps_service.time, "monotonic", lambda: now + fabricapps_service.DRY_RUN_MINUTES * 60 + 1)
+    clock = own_time(monkeypatch, fabricapps_service)
+    monkeypatch.setattr(clock, "monotonic", lambda: now + fabricapps_service.DRY_RUN_MINUTES * 60 + 1)
     with pytest.raises(Exception, match="Run a dry run"):
         svc.fabricapps_deploy("C:/x", WS_TEST, "kf_tenant_test")
-    monkeypatch.setattr(fabricapps_service.time, "monotonic", lambda: now)
+    monkeypatch.setattr(clock, "monotonic", lambda: now)
     assert svc.fabricapps_deploy("C:/x", WS_TEST, "kf_tenant_test")["done"]
     assert svc.deployed == [WS_TEST]
 

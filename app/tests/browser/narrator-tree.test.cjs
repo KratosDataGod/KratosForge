@@ -219,7 +219,7 @@ test("2.3.4 Databricks views: a tab list of its own, read with places", { skip }
   for (let i = 0; i < tabs.length; i++) {
     if (i) { await page().keyboard.press("ArrowRight"); await settle(); }
     assert.deepStrictEqual(await focused(), { role: "tab", name: tabs[i], selected: true });
-    assert.deepStrictEqual(await tabPlace(), { list: "Databricks views", at: i + 1, of: 5, set: false });
+    assert.deepStrictEqual(await tabPlace(), { list: "Databricks views", at: i + 1, of: tabs.length, set: false });
   }
 });
 

@@ -190,6 +190,98 @@ def test_an_exam_file_named_for_another_exam_is_refused(exams, tmp_path):
         ExamSvc(tmp_path).academy_exam_open(other)
 
 
+
+def _rescore(session: dict) -> dict:
+    """``session`` with its stored totals and tallies made to match its rows again, so a row-level change
+    is caught by the check for that change, not by the totals."""
+    res, rows = session["result"], session["result"]["items"]
+    points = sum((exam._points(r) for r in rows), exam.Fraction(0))
+    res.update(correct=exam._num(points), total=len(rows), percent=round(100 * points / len(rows)),
+               by_objective=exam._tally(rows, "objective"), by_domain=exam._tally(rows, "domain"))
+    return session
+
+
+def _first_right(session: dict) -> dict:
+    """The first scored row, made right (a fixture's random answers may have got none right)."""
+    row = session["result"]["items"][0]
+    row["correct"] = True
+    if row.get("parts"):
+        row["parts_right"] = row["parts"]
+    return row
+
+
+def _parts(it: dict) -> dict:
+    it.pop("type", None)
+    it["parts"] = [["a", "b"], ["c", "d"]]
+    return it
+
+
+FINISHED_DAMAGE = {
+    "a scored question given twice": lambda s: s["result"]["items"].append(copy.deepcopy(_first_right(s))),
+    "a part score that disagrees with correct": lambda s: _first_right(s).update(parts=2, parts_right=2, correct=False),
+    "a part score above its parts": lambda s: _first_right(s).update(parts=2, parts_right=3),
+    "a row's domain that isn't its objective's": lambda s: _first_right(s).update(domain="9"),
+}
+STORED_DAMAGE = {   # applied after _rescore, so only the stored figure is wrong
+    "a whole-number score stored as a float": lambda r: r.update(correct=float(r["correct"])),
+    "a percent stored as a float": lambda r: r.update(percent=float(r["percent"])),
+    "a total stored as true": lambda r: r.update(total=True) if r["total"] == 1 else r.update(total=float(r["total"])),
+    "a domain tally that doesn't add up": lambda r: r["by_domain"][0].update(correct=r["by_domain"][0]["total"] + 1),
+    "an objective tally that doesn't add up": lambda r: r["by_objective"].pop(),
+    "a result clock that isn't a number": lambda r: r.update(elapsed="60"),
+    "a time-up flag that isn't true or false": lambda r: r.update(time_up=1),
+}
+SESSION_DAMAGE = {
+    "a time limit past the most allowed": lambda s: s.update(minutes=exam.MAX_MINUTES + 1),
+    "a running flag that isn't true or false": lambda s: s.update(running=1),
+    "a question given twice": lambda s: s["items"].append(copy.deepcopy(s["items"][0])),
+    "a question of an unknown type": lambda s: s["items"][0].update(type="essay"),
+    "an answer to a question the exam doesn't have": lambda s: s["answers"].update({"no-such-q": ["a"]}),
+    "the same option chosen twice": lambda s: s["answers"].update(
+        {s["items"][0]["q"]: [s["items"][0]["options"][0]] * 2}),
+    "a part answer that isn't one of that part's options": lambda s: (
+        _parts(s["items"][0]), s["answers"].update({s["items"][0]["q"]: ["a", "z"]})),
+    "a flag on a question the exam doesn't have": lambda s: s.update(flags=["no-such-q"]),
+    "a checked answer for a question the exam doesn't have": lambda s: s.update(checked=["no-such-q"]),
+}
+
+
+def test_a_rescored_finished_exam_still_opens(exams, tmp_path):
+    session = _rescore(copy.deepcopy(exams["finished"]))
+    svc, _ = _fresh(tmp_path, session, json.dumps(session).encode())
+    assert _score(svc.academy_exam_open(session["id"])["result"]) == _score(exams["finished"]["result"])
+
+
+@pytest.mark.parametrize("damage", list(FINISHED_DAMAGE))
+def test_a_finished_exam_whose_rows_were_changed_is_refused_even_with_matching_totals(exams, tmp_path, damage):
+    session = copy.deepcopy(exams["finished"])
+    FINISHED_DAMAGE[damage](session)
+    session = _rescore(session)
+    svc, _ = _fresh(tmp_path, session, json.dumps(session).encode())
+    with pytest.raises(exam.ExamError, match="damaged"):
+        svc.academy_exam_open(session["id"])
+    assert all(s["id"] != session["id"] for s in svc.academy_exam_home("dp-700")["finished"])
+
+
+@pytest.mark.parametrize("damage", list(STORED_DAMAGE))
+def test_a_finished_exam_whose_stored_score_was_changed_is_refused(exams, tmp_path, damage):
+    session = _rescore(copy.deepcopy(exams["finished"]))
+    STORED_DAMAGE[damage](session["result"])
+    svc, _ = _fresh(tmp_path, session, json.dumps(session).encode())
+    with pytest.raises(exam.ExamError, match="damaged"):
+        svc.academy_exam_open(session["id"])
+
+
+@pytest.mark.parametrize("damage", list(SESSION_DAMAGE))
+def test_an_unfinished_exam_with_one_damaged_field_is_refused(exams, tmp_path, damage):
+    session = copy.deepcopy(exams["in_progress"])
+    SESSION_DAMAGE[damage](session)
+    svc, _ = _fresh(tmp_path, session, json.dumps(session).encode())
+    with pytest.raises(exam.ExamError, match="damaged"):
+        svc.academy_exam_open(session["id"])
+    assert all(s["id"] != session["id"] for s in svc.academy_exam_home("dp-700")["unfinished"])
+
+
 # ---- Data health list
 
 def _dh_service(tmp_path: Path) -> Service:
@@ -285,6 +377,7 @@ def test_a_saved_verdict_that_isnt_true_or_false_is_never_read_as_the_same(tmp_p
 
 
 @pytest.mark.parametrize("change", [{"fabric": 1.5}, {"tables": "t"}, {"verdict": 3}, {"speed": True},
+                                    {"verdict": {"same": False, "text": 5}},
                                     {"speed": {"end_to_end": 4}}, {"tables": 2.5}, {"local": []},
                                     {"tables": ["match"]}, {"local": {"status": ["ok"]}}])
 def test_a_saved_field_of_the_wrong_type_is_read_as_not_recorded_and_the_run_still_shows(tmp_path, change):

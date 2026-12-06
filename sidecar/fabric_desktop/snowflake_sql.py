@@ -4451,7 +4451,7 @@ CATALOG = (
     ("SFX-076", "Rewritten", ("CURRENT_TIME(p) and LOCALTIME(p), with p a whole number from 0 to 9, give the time "
                 "cut to p digits after the second; DuckDB keeps 6, so 6 to 9 keep them all.")),
     ("SFX-077", "Rewritten", ("::BOOLEAN, CAST, TRY_CAST, TO_BOOLEAN and TRY_TO_BOOLEAN of text read it as "
-                "Snowflake does, with case ignored: 'true', 't', 'yes', 'y', 'on' and '1' are TRUE, 'false', 'f', "
+                "Snowflake does, with case ignored. 'true', 't', 'yes', 'y', 'on' and '1' are TRUE, 'false', 'f', "
                 "'no', 'n', 'off' and '0' are FALSE, and other text stops the query (NULL with TRY_CAST and "
                 "TRY_TO_BOOLEAN). A number is FALSE for 0 and TRUE for any other, as before.")),
     ("SFX-078", "Rewritten", ("DATE_PART and EXTRACT with epoch_second (or epoch, epoch_seconds), "

@@ -56,6 +56,11 @@ KEEP_LOG = PostCommitHookProperties(create_checkpoint=False, cleanup_expired_log
 # version it read would conflict with a property commit made first), after it, it is.
 WRITE_HOOKS = PostCommitHookProperties(create_checkpoint=True, cleanup_expired_logs=False)
 _LOG_FILE = re.compile(r"(\d{20})\.(json|checkpoint(\.\d+\.\d+)?\.parquet)")
+# Anything in _delta_log that a table (or a commit on its way) leaves: a versioned file of any kind (commit,
+# classic, multi-part or V2 checkpoint, compacted log, .crc) or _last_checkpoint. Wider than _LOG_FILE on
+# purpose: _uncommitted_log only uses it to keep files, never to delete them. A staged name (_STAGED_LOG) is
+# a commit that was never put in place, so it doesn't count.
+_TABLE_SIGN = re.compile(r"\d{20}\..*|_last_checkpoint")
 _INTERVAL = re.compile(r"(?:interval\s+)?(\d+(?:\.\d+)?)\s*(millisecond|second|minute|hour|day|week)s?", re.I)
 _UNIT_SECONDS = {"millisecond": 0.001, "second": 1, "minute": 60, "hour": 3600, "day": 86400, "week": 7 * 86400}
 _RS_UNIT_SECONDS = {"nanosecond": 1e-9, "microsecond": 1e-6} | _UNIT_SECONDS
@@ -132,7 +137,14 @@ def health(uri: str, options: dict[str, str] | None = None, local: bool = False,
         try:
             table = DeltaTable(uri, storage_options=options)
         except TableNotFoundError:
-            return {"exists": False, "advice": [], "status": "missing"}
+            stray = uncommitted_leftovers(uri, STALE_STAGED_HOURS) if local else None
+            if not stray:
+                return {"exists": False, "advice": [], "status": "missing"}
+            n = len(stray)
+            return {"exists": False, "advice": [], "status": "missing", "leftover_files": n,
+                    "message": f"Not written yet. A first write that stopped part way left {n} file{'' if n == 1 else 's'} "
+                               f"({_mb(_size(uri, stray))}). Compact removes the unfinished ones now, and the rest "
+                               "once they're as old as the history its layer keeps."}
     actions = table.get_add_actions(flatten=True)
     sizes = cast(list[int], actions.column("size_bytes").to_pylist()) if actions.num_rows else []
     files, total = len(sizes), sum(sizes)
@@ -275,7 +287,9 @@ def kept_days(config: dict[str, str] | None) -> int | None:
     """The history a table's own ``delta.deletedFileRetentionDuration`` keeps, in whole days
     (rounded up), or None when it doesn't set one. Spark writes it as ``interval 30 days``."""
     text = str((config or {}).get("delta.deletedFileRetentionDuration") or "").lower()
-    m = re.search(r"(\d+)\s*(hour|day|week)", text)
+    # From the first digit of a number only: tried from each digit of a long one, every try read the
+    # rest of it again, and 12,500 digits took 2.4 s.
+    m = re.search(r"(?<!\d)(\d+)\s*(hour|day|week)", text)
     if not m:
         return None
     return -(-int(m.group(1)) * _UNIT_HOURS[m.group(2)] // 24)
@@ -289,16 +303,22 @@ def _with_own(table: DeltaTable, days: int) -> int:
 
 
 def vacuum_preview(uri: str, days: int, options: dict[str, str] | None = None,
-                   allow_shorter: bool = False) -> list[str]:
+                   allow_shorter: bool = False, full: bool = False) -> list[str]:
     """The files (relative to the table folder) VACUUM keeping ``days`` of history would delete.
     A dry run: nothing is deleted. Fewer than MIN_RETENTION_DAYS needs ``allow_shorter``. The table's own longer
-    retention wins, and a version inside it keeps its files whatever a later commit's clock says."""
+    retention wins, and a version inside it keeps its files whatever a later commit's clock says.
+
+    By default delta-rs's own VACUUM, as compact_local runs it: only files a commit removed. ``full`` is Spark's
+    VACUUM, which Fabric's table maintenance job runs: also every other file outside the log no version names
+    and nothing has touched within the history kept (a stopped job's data files, a file someone dropped in),
+    except those under a name starting with _ or ."""
     check_retention(days, allow_shorter)
     table = DeltaTable(uri, storage_options=options)
     days = _with_own(table, days)
     keep, _oldest = skewed_versions(table, retention_hours(days))
+    extra: dict[str, Any] = {"full": True} if full else {}  # a lite VACUUM is called as before
     paths = table.vacuum(retention_hours=retention_hours(days), dry_run=True, enforce_retention_duration=False,
-                         **vacuum_keep(keep))
+                         **extra, **vacuum_keep(keep))
     # Named as compact_local names what its VACUUM removed, so the two lists agree however delta-rs gives them.
     return [relative_to_table(uri, p) for p in paths]
 
@@ -531,7 +551,26 @@ def compact_local(uri: str, days: int = 7, allow_shorter: bool = False) -> dict[
     All of it under the table's compaction_lock, so no other OPTIMIZE, VACUUM or RESTORE of it on this PC overlaps."""
     check_retention(days, allow_shorter)
     with compaction_lock(uri):
-        first = DeltaTable(uri)
+        try:
+            first = DeltaTable(uri)
+        except TableNotFoundError:
+            # No write ever committed here: only the files first writes that stopped part way left. Staged
+            # files go by the age below; data files by at least MIN_RETENTION_DAYS whatever allow_shorter
+            # says, since a Spark or notebook first write takes no compaction_lock and commits its part files
+            # only at its end. No folder, or one that has (or may have) a commit: as before.
+            left = uncommitted_leftovers(uri, retention_hours(max(days, MIN_RETENTION_DAYS)))
+            if left is None:
+                raise
+            stale = set(_stale_staged(uri))
+            done = {"files_added": 0, "files_removed": 0, "files_before": 0, "files_after": 0, "vacuumed": 0,
+                    "unnamed_removed": 0, "staged_removed": 0}
+            # A writer can commit between the listing and each delete: look again just before, and stop if one did.
+            for key, paths in (("unnamed_removed", [p for p in left if p not in stale]),
+                               ("staged_removed", sorted(stale & set(left)))):
+                if _uncommitted_log(uri) is None:
+                    break
+                done[key] = _remove(uri, paths)
+            return done
         before, files_before = first.version(), len(first.file_uris())
         days = _with_own(first, days)
         set_retention(uri, days, allow_shorter=allow_shorter)
@@ -687,6 +726,36 @@ def leftovers(uri: str, table: DeltaTable | None = None) -> list[str]:
     return sorted(set(_stale_staged(uri)) | set(_unnamed(uri, table, STALE_STAGED_HOURS)))
 
 
+def _uncommitted_log(uri: str) -> Path | None:
+    """The table folder when it is one no write ever committed to: a folder, not a link, whose _delta_log
+    (if any) isn't a link and holds nothing _TABLE_SIGN matches. None otherwise."""
+    root = Path(uri)
+    if _linked(root) or _linked(root / "_delta_log") or not root.is_dir():
+        return None
+    log = root / "_delta_log"
+    if log.is_dir():
+        with os.scandir(log) as it:
+            if any(_TABLE_SIGN.fullmatch(e.name) and not _STAGED_LOG.fullmatch(e.name) for e in it):
+                return None
+    return root
+
+
+def uncommitted_leftovers(uri: str, hours: float) -> list[str] | None:
+    """What first writes that stopped part way left in a table folder on this PC that no write ever
+    committed to (a first load ended mid-write, as running out of memory ends it), as paths relative to
+    it: data files untouched for ``hours`` and stale staged files, the ages Compact removes them at in a
+    table. Only files named as Delta names them, never in a linked folder. Nothing is deleted.
+
+    None when there's nothing to look at: no folder, a folder or _delta_log that is a link, or a
+    _delta_log holding a commit, a checkpoint of any kind, a compacted log, a .crc or _last_checkpoint, which
+    makes it a table (one that may not open)."""
+    if _uncommitted_log(uri) is None:
+        return None
+    data = [Path(e.path).relative_to(uri).as_posix() for e in _data_folder_files(uri)
+            if _DATA_FILE.fullmatch(e.name) and _older_than(e, hours)]
+    return sorted(set(data) | set(_stale_staged(uri)))
+
+
 def _named_anywhere(uri: str, table: DeltaTable | None) -> set[str]:
     """Every file path any version of the table still on disk names: the current version's files, the
     files commits removed (VACUUM's), and each add and remove in every commit file in _delta_log, so a
@@ -707,15 +776,26 @@ def _named_anywhere(uri: str, table: DeltaTable | None) -> set[str]:
     with os.scandir(log) as it:
         commits = [e.path for e in it if _COMMIT.fullmatch(e.name) and not _is_link(e)]
     for path in commits:
-        with open(path, encoding="utf-8") as f:
-            for line in f:
-                if '"add"' not in line and '"remove"' not in line:
-                    continue
-                action = json.loads(line)
-                for kind in ("add", "remove"):
-                    if isinstance(action.get(kind), dict) and action[kind].get("path"):
-                        named |= {str(action[kind]["path"]), unquote(str(action[kind]["path"]))}
+        # A line that can't be read may name a file, so none can be told from the table's (another tool's
+        # commit, torn or not UTF-8, or a number past Python's 4300-digit limit).
+        try:
+            with open(path, encoding="utf-8") as f:
+                for line in f:
+                    if '"add"' not in line and '"remove"' not in line:
+                        continue
+                    action = json.loads(line)
+                    if not isinstance(action, dict):
+                        raise ValueError("not an action")
+                    for kind in ("add", "remove"):
+                        if isinstance(action.get(kind), dict) and action[kind].get("path"):
+                            named |= {str(action[kind]["path"]), unquote(str(action[kind]["path"]))}
+        except (ValueError, RecursionError):
+            raise _Unreadable(Path(path).name) from None
     return {path_key(p) for p in named}
+
+
+class _Unreadable(ValueError):
+    """A commit file in _delta_log that isn't Delta JSON, so the files it names can't be known."""
 
 
 def stopped_run_leftovers(uri: str, since: float) -> dict[str, Any]:
@@ -754,7 +834,12 @@ def stopped_run_leftovers(uri: str, since: float) -> dict[str, Any]:
             return {"files": [], "bytes": 0,
                     "refused": "a commit was made to the table after the stopped run started, so its files "
                                "can't be told from another writer's: they're left for Compact"}
-    named = _named_anywhere(uri, table)
+    try:
+        named = _named_anywhere(uri, table)
+    except _Unreadable as exc:
+        return {"files": [], "bytes": 0,
+                "refused": f"its files can't be told from the table's own, because commit {exc} in _delta_log "
+                           "isn't valid Delta JSON, so they're left for Compact"}
     if any(_FOREIGN.match(p) for p in named):
         return {"files": [], "bytes": 0,
                 "refused": "a version of the table names a file by its full path, so which files it names "

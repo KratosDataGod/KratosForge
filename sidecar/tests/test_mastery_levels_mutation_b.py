@@ -131,10 +131,10 @@ def test_master_takes_thirty_days_from_the_first_real_practice_to_the_last():
     assert levels.level(PLAIN, expert(counted("practice", "B", 29, advanced=True))) == 5
 
 
-def test_the_rules_version_is_one():
-    assert levels.RULES_VERSION == 1
+def test_the_rules_version_is_two():
+    assert levels.RULES_VERSION == 2
     out = levels.evaluate(progress.empty(), {"version": 3, "skills": {}, "classes": {}})
-    assert out["rules_version"] == 1
+    assert out["rules_version"] == 2
 
 
 # ---- a class

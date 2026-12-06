@@ -10,6 +10,7 @@ import pytest
 from fabric_desktop import audit, server
 from fabric_desktop import warehouse_project_service as wp
 from fabric_desktop.service import Service
+from tests.module_time import own_module
 
 TABLE = "CREATE TABLE [dbo].[DimCustomer]\n(\n    [CustomerKey] int NOT NULL,\n    [Segment] varchar(20) NULL\n);\nGO\n"
 VIEW = "-- CREATE TABLE dbo.NotThis\nCREATE VIEW [dbo].[vw_Sales] AS SELECT 1 AS x;\nGO\n"
@@ -150,7 +151,7 @@ def test_a_write_that_fails_leaves_no_temp_file(svc, repo, monkeypatch):
 
     def locked(src, dst):
         raise PermissionError("The process cannot access the file because it is being used by another process")
-    monkeypatch.setattr(wp.os, "replace", locked)
+    monkeypatch.setattr(own_module(monkeypatch, "fabric_desktop.jsonfile", "os"), "replace", locked)
     with pytest.raises(PermissionError):
         svc.wh_project_save(str(repo), "WH_Gold.Warehouse", "dbo/Views/vw_Sales.sql", "x", expect=opened["version"])
     assert sorted(p.name for p in (repo / "WH_Gold.Warehouse" / "dbo" / "Views").iterdir()) == ["vw_Sales.sql"]

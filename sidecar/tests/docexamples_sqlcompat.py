@@ -90,6 +90,10 @@ CLAIMS: list[Claim] = [
     _ts("4.00", query="SELECT TOP 1 PERCENTILE_CONT(0.25) WITHIN GROUP (ORDER BY x) OVER () "
                       "FROM (VALUES (1.25), (2.50), (4.00)) AS t(x)"),
     # Local T-SQL dates and times
+    # WR-276: integers of different sizes, by data type precedence
+    _ts("CAST(32767 AS SMALLINT) + 1"),
+    _ts("CAST(255 AS TINYINT) + 1"),
+    _ts("-CAST(255 AS TINYINT)"),
     _ts("DATEADD(month, 1, '2024-01-31')"),
     _ts("DATEADD(year, 1, '2024-02-29')"),
     _ts("DATEDIFF(year, '2023-12-31', '2024-01-01')"),
@@ -102,6 +106,11 @@ CLAIMS: list[Claim] = [
     _ts("LEFT('abc', NULL)"),
     _ts("DATEDIFF(week, Saturday, Sunday)", query="SELECT DATEDIFF(week, '2024-03-02', '2024-03-03')"),
     _ts("EOMONTH('2024-01-31', 1)"),
+    # WR-740: DATETIME2FROMPARTS and SMALLDATETIMEFROMPARTS
+    _ts("DATETIME2FROMPARTS(2011, 8, 15, 14, 23, 44, 50, 2)",
+        query="SELECT CAST(DATETIME2FROMPARTS(2011, 8, 15, 14, 23, 44, 50, 2) AS varchar(30))"),
+    _ts("SMALLDATETIMEFROMPARTS(2010, 12, 31, 23, 59)",
+        query="SELECT CAST(SMALLDATETIMEFROMPARTS(2010, 12, 31, 23, 59) AS varchar(30))"),
     _ts("datetime2(6)", query="SELECT CAST(CAST('2024-02-29 13:04:05' AS datetime2(6)) AS varchar(30))"),
     _ts("CAST('03:04:05.126' AS TIME(2))", query="SELECT CAST(CAST('03:04:05.126' AS TIME(2)) AS VARCHAR(30))"),
     _ts("DATENAME(hour, ...)", query="SELECT DATENAME(hour, CAST('2024-01-02 03:04:05.123' AS DATETIME2))"),

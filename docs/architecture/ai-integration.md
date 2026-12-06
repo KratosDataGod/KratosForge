@@ -97,6 +97,8 @@ Why separate processes and not the app's own engine: the app's engine is owned b
 
 The MCP server is built on the official MCP Python SDK (`mcp`, pinned in `constraints.txt`) using its low-level `Server`, because the tool list is generated from the registry at run time. It serves both protocol eras the SDK supports: the handshake era (2025-06-18 and 2025-11-25, which current desktop clients speak) and 2026-07-28.
 
+Over HTTP, the handshake era keeps a session per client, with at most 20 open at once. A session with no request in flight and no open event stream for 5 minutes is closed, and the client starts a new one. A tool that was stopped without closing its session therefore holds its place for 5 minutes, not the SDK's default of 30. The 2026-07-28 protocol keeps no sessions.
+
 ### Trying the MCP server from source
 
 **Settings > Integrations** writes the configuration for you ([Connect your AI tool](../ai/README.md)). A developer with the engine installed from source (`pip install -e sidecar`) can also point any MCP client at:
@@ -212,7 +214,7 @@ MCP resources give context without moving data. A read-only capability that does
 | `fabric-desktop://notebooks/{name}/validation`, `/dependencies`, `/environment`, `/proof-plan` | Checks that run no code |
 | `fabric-desktop://proofs`, `.../proofs/{id}`, `fabric-desktop://receipts`, `.../receipts/{id}`, `fabric-desktop://side-by-side`, `.../side-by-side/{id}` | Prove this notebook, without cell outputs or example rows |
 
-Every resource needs only `READ_METADATA`. Rows of data need `READ_DATA` and go through a tool. Results are size-limited (1 MB) and every string in every result passes through secret redaction. MCP prompts carry the reusable workflow templates ([workflows](../ai/workflows.md), PR-AI-009): text only, each step a tool call with the usual checks.
+Every resource needs only `READ_METADATA`. Rows of data need `READ_DATA` and go through a tool. Results are size-limited (1 MB) and every string in every result passes through secret redaction. So that large local data still fits, a notebook's cells, its outline, its cell dependencies and Validate's findings, and a project's notebooks or entities, come up to 500 at a time (`offset`, `total`, `next_offset`), like the lists; `sidecar/tests/test_integrations_at_scale.py` holds every file-backed tool to the limit and to a time budget on thousands of notebooks, a notebook of 20,000 cells, 3,000 local tables, a Delta table of 5,000 versions, 10,000 receipts, 50,000 proofs and 2,000 entities. MCP prompts carry the reusable workflow templates ([workflows](../ai/workflows.md), PR-AI-009): text only, each step a tool call with the usual checks.
 
 ## 7a. Audit
 

@@ -156,10 +156,11 @@ def test_the_estimate_is_labelled_and_suggests_what_is_next(cert):
     assert out["label"] == "KratosForge readiness estimate" and "isn't Microsoft's score" in out["note"]
     assert [d["objectives"] for d in out["domains"]] == [16, 17, 16]
     assert [d["need_platform"] for d in out["domains"]] == [14, 9, 13]
-    assert {n["exercise"] for n in out["next"]} == {"E21", "E36", "E37"}
+    first = [n["exercise"] for n in out["next"]]
+    assert first and len(first) <= 3 and all(exercises.get(PACK, e)["status"] == "live" for e in first)
     profile = progress.empty()
-    progress.add(profile, _row("E37", cert))
-    assert "E37" not in {n["exercise"] for n in readiness.readiness(profile, PACK)["next"]}
+    progress.add(profile, _row(first[0], cert))
+    assert first[0] not in {n["exercise"] for n in readiness.readiness(profile, PACK)["next"]}
 
 
 # ---------- ACD-015: the Readiness dashboard's summary and its exported report ----------

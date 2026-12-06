@@ -76,9 +76,11 @@ class ProveMixin:
     def _fabric_observed(self) -> dict[str, dict[str, Any]]:
         """Packages earlier runs in Fabric reported: {module or distribution: {"version", "seen_at", "python"}}."""
         try:
-            return json.loads(self._observed_file.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+            seen = json.loads(self._observed_file.read_text(encoding="utf-8"))
+        except (OSError, ValueError, RecursionError):
             return {}
+        # A hand edit or a damaged file: only {module: {...}} entries are read, so a stray value can't stop every check.
+        return {k: v for k, v in seen.items() if isinstance(v, dict)} if isinstance(seen, dict) else {}
 
     def _remember_fabric_environment(self, env: dict[str, Any], modules: list[str]) -> None:
         seen = self._fabric_observed()
@@ -718,10 +720,10 @@ class ProveMixin:
         """Verify one table of a finished proof again under other rules (a tolerance, key columns,
         ignored columns), without running anything again. ``offset`` pages through differing rows.
         With ``save``, the result is kept as its own receipt, pointing at the proof's receipt."""
-        record = self.prove_status(id)
+        record = _usable(self.prove_status(id))
         if record["state"] in RUNNING:
             raise RuntimeError("The proof is still running.")
-        row = next((t for t in record.get("tables") or [] if t["table"] == table), None)
+        row = next((t for t in record.get("tables") or [] if t.get("table") == table), None)
         if row is None or not (row.get("pc_written") and row.get("fabric_written")):
             raise LookupError(f"{table} wasn't written by both sides of this proof.")
         ref = record["lakehouse"]
@@ -742,10 +744,10 @@ class ProveMixin:
 
     def prove_delete_outputs(self, id: str) -> dict[str, Any]:  # noqa: A002
         """Delete what a proof wrote (its folder under Files/). The record and receipt stay."""
-        record = self.prove_status(id)
+        record = _usable(self.prove_status(id), delete=True)
         if record["state"] in RUNNING:
             raise RuntimeError("Cancel the proof first.")
-        self._proof_delete_folder(record["lakehouse"], f"{PROOF_ROOT}/{id}")
+        self._proof_delete_folder(record["lakehouse"], f"{PROOF_ROOT}/{record['id']}")  # the id _usable checked
         saved = self._proof_state().get(id) or record
         saved["outputs_deleted_at"] = _now()
         self._proof_save(saved)
@@ -904,7 +906,11 @@ class ProveMixin:
         if not data:
             f.setdefault("log_problem", "The Fabric run didn't save its log (it stops at a failing cell).")
             return None
-        log = json.loads(data)
+        log = _fabric_log(data)
+        if log is None:
+            f["log_problem"] = ("The Fabric run's log couldn't be read, because it isn't the log a proof writes "
+                                "(cut short or changed in the lakehouse). Run the proof again.")
+            return None
         f["log"] = log
         f["run_seconds"] = log.get("seconds")
         if f.get("job_seconds") and f.get("run_seconds") is not None:
@@ -998,6 +1004,41 @@ class ProveMixin:
             cost=(record.get("scorecard") or {}).get("cost"),
             scorecard=record.get("scorecard"),
             limitations=limits)
+
+
+def _fabric_log(data: bytes) -> dict[str, Any] | None:
+    """The proof's log.json from the lakehouse, or None when it isn't the shape the proof runtime writes:
+    anyone who can write the workspace's Files can change it, and verifying reads every part of it."""
+    try:
+        log = json.loads(data)
+    except (ValueError, RecursionError):
+        return None
+    if not isinstance(log, dict) or not all(isinstance(log.get(k) or {}, dict) for k in ("files", "reads", "writes", "environment")):
+        return None
+    seconds = log.get("seconds")
+    if seconds is not None and (isinstance(seconds, bool) or not isinstance(seconds, (int, float)) or not seconds < 1e12):
+        return None  # also NaN and infinity, which fail the comparison
+    if not all(isinstance(v, dict) and isinstance(v.get("sha256"), str) for v in (log.get("files") or {}).values()):
+        return None
+    return log if isinstance((log.get("environment") or {}).get("packages") or {}, dict) else None
+
+
+_PROOF_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
+
+
+def _usable(record: dict[str, Any], delete: bool = False) -> dict[str, Any]:
+    """``record`` once it holds what verifying again and deleting outputs read. A row of proofs.jsonl that a
+    hand edit or a damaged disk changed is refused by name: its id names the folder a delete removes, and a
+    delete needs the lakehouse it is in."""
+    ref, tables = record.get("lakehouse"), record.get("tables") or []
+    if not (_PROOF_ID.fullmatch(str(record.get("id"))) and isinstance(record.get("state"), str)
+            and isinstance(record.get("name"), str) and isinstance(record.get("pc"), dict)
+            and isinstance(ref, dict) and all(isinstance(ref.get(k, ""), str) for k in ("workspace_id", "lakehouse_id"))
+            and (not delete or all(ref.get(k) for k in ("workspace_id", "lakehouse_id")))
+            and isinstance(tables, list) and all(isinstance(t, dict) for t in tables)):
+        raise ValueError("That proof can't be used, because its saved record in proofs.jsonl is damaged. "
+                         "Run the proof again.")
+    return record
 
 
 def replay_key(table: str) -> str:

@@ -6,7 +6,7 @@
   Run as the person (not elevated), with KratosForge closed. It removes:
     - the app's scheduled tasks (Task Scheduler folder \FabricDesktop\, except the agent's task, \FabricDesktop\Agent)
     - the kratosforge:// link handler (HKCU\Software\Classes\kratosforge)
-    - the engine (<data>\engine) and the launchers AI tools and VS Code run (<data>\bin)
+    - the engine (<data>\engine), App Studio's app tools (<data>\app-tools: Node.js and the Rayfin CLI) and the launchers AI tools and VS Code run (<data>\bin)
     - every saved sign-in and token: the Fabric sign-in (msal_cache.bin), the Fabric view's saved sign-in
       and browser profile (fabric-view-signin.bin, fabric-view), the app window's browser profile
       (%LOCALAPPDATA%\com.kratosbi.fabricdesktop), the link listener's token (link-port), the VS Code
@@ -137,7 +137,7 @@ if ($RemoveData -and $RemoveAuditTrail) {
 } elseif ($RemoveData) {
     if (Test-Path -LiteralPath $DataDir) { Remove-AllBut $DataDir "" }
 } else {
-    foreach ($name in @("engine", "bin", "fabric-view", "ai-signin-webview", "msal_cache.bin", "msal_cache.bin.lock",
+    foreach ($name in @("engine", "app-tools", "bin", "fabric-view", "ai-signin-webview", "msal_cache.bin", "msal_cache.bin.lock",
                         "fabric-view-signin.bin", "fabric-view-signin.tmp", "fabric-view.forget", "link-port",
                         "editor-port", "instance.lock", "instance.handover")) {
         Remove-IfThere (Join-Path $DataDir $name)

@@ -417,13 +417,20 @@ class XRayMixin:
         uri, options = self._xray_table(workspace_id, lakehouse_id, schema, table)
         days, why = self._xray_keep_days(workspace_id, lakehouse_name, self._xray_table_days(uri, options))
         days, why = self._xray_skew_days(uri, options, days, why)
-        doomed = maintenance.vacuum_preview(uri, days, options)
+        # Fabric's job is Spark's VACUUM, which also deletes old files no version names, not only removed ones.
+        doomed = maintenance.vacuum_preview(uri, days, options, full=True)
         folder = f"Tables/{schema}/{table}" if schema else f"Tables/{table}"
         size = None
         try:
             listed = FileStore(self.auth.storage_token).list(workspace_id, lakehouse_id, folder, recursive=True)  # type: ignore[attr-defined]
+            # The listing names each file as VACUUM does (its name in OneLake, a partition value escaped once).
             sizes = {e["path"][len(folder) + 1:]: e["size"] for e in listed if not e["is_dir"]}
-            size = sum(sizes.get(f, 0) for f in doomed)
+            unsized = [f for f in doomed if f not in sizes]
+            if unsized:  # a size of 0 for it would say less is deleted than is: no size rather than too small a one
+                _log.warning("Couldn't size %d of the %d files a vacuum would delete: the listing doesn't name them",
+                             len(unsized), len(doomed))
+            else:
+                size = sum(sizes[f] for f in doomed)
         except Exception as exc:  # noqa: BLE001 - the count still stands without the sizes
             _log.warning("Couldn't size the files a vacuum would delete: %s", describe(exc))
         return {"files": len(doomed), "bytes": size, "keep_days": days, "why": why,

@@ -21,9 +21,9 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 
 | Status | Functions |
 | --- | ---: |
-| Runs | 78 |
+| Runs | 80 |
 | Differs | 0 |
-| Refused | 31 |
+| Refused | 29 |
 | Fails | 0 |
 | Not checked | 69 |
 | **All** | **178** |
@@ -103,7 +103,7 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 | `DATEFROMPARTS` | Runs |  | 1 value check |
 | `DATENAME` | Runs |  | 1 value check |
 | `DATEPART` | Runs |  | 8 value checks |
-| `DATETIME2FROMPARTS` | Refused | `SELECT DATETIME2FROMPARTS(2024, 3, 6, 13, 45, 30, 0, 0)` | DATETIME2FROMPARTS isn't mapped yet. |
+| `DATETIME2FROMPARTS` | Runs |  | 9 value checks |
 | `DATETIMEFROMPARTS` | Not checked | `SELECT DATETIMEFROMPARTS(2024, 3, 6, 13, 45, 30, 0)` |  |
 | `DATETRUNC` | Runs |  | 2 value checks |
 | `DAY` | Not checked |  |  |
@@ -112,7 +112,7 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 | `GETUTCDATE` | Not checked | `SELECT GETUTCDATE()` |  |
 | `ISDATE` | Refused |  | ISDATE isn't mapped yet. |
 | `MONTH` | Not checked |  |  |
-| `SMALLDATETIMEFROMPARTS` | Refused | `SELECT SMALLDATETIMEFROMPARTS(2024, 3, 6, 13, 45)` | SMALLDATETIMEFROMPARTS isn't mapped yet. |
+| `SMALLDATETIMEFROMPARTS` | Runs |  | 5 value checks |
 | `SWITCHOFFSET` | Refused | `SELECT SWITCHOFFSET(SYSDATETIMEOFFSET(), '+01:00')` | SWITCHOFFSET isn't mapped yet. |
 | `SYSDATETIME` | Not checked | `SELECT SYSDATETIME()` |  |
 | `SYSDATETIMEOFFSET` | Refused | `SELECT SYSDATETIMEOFFSET()` | SYSDATETIMEOFFSET isn't mapped yet. A warehouse's clock is UTC: SYSUTCDATETIME() gives the same time without the of |
@@ -125,8 +125,8 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 
 | Function | Status | Note |
 | --- | --- | --- |
-| `CAST` | Runs | 30 value checks |
-| `CONVERT` | Runs | 2 value checks |
+| `CAST` | Runs | 39 value checks |
+| `CONVERT` | Runs | 5 value checks |
 | `PARSE` | Runs | 1 value check |
 | `TRY_CAST` | Runs | 3 value checks |
 | `TRY_CONVERT` | Runs | 1 value check |

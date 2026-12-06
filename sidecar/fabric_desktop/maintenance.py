@@ -539,8 +539,12 @@ def _lock_key(uri: str) -> str:
     """One name for a table however its address is written: a folder on this PC resolved as the disk compares it,
     a OneLake address as given (its ids are GUIDs, so case doesn't matter)."""
     if uri.lower().startswith("file://"):  # the same folder as its plain path, so both share one lock
+        from urllib.parse import urlsplit
         from urllib.request import url2pathname
-        uri = url2pathname(uri[len("file://"):].removeprefix("localhost"))
+        parts = urlsplit(uri)
+        host = parts.netloc if parts.netloc.lower() not in ("", "localhost") else ""
+        # file://server/share/t is the network folder \\server\share\t; file://localhost/... is this PC's
+        uri = url2pathname(f"//{host}{parts.path}" if host else parts.path)
     elif "://" in uri:
         return uri.rstrip("/").lower()
     return os.path.normcase(os.path.realpath(uri)).rstrip("/\\")

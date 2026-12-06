@@ -15,8 +15,10 @@ exercises check a configuration, not a service, so they are practice marked ``si
 Levels (each needs everything the level below needs):
 
 1 Initiate      any counted row
-2 Apprentice    a knowledge row, or any practice row
-3 Journeyman    a practice row verified on this PC (a cloud-only skill accepts a simulated one)
+2 Apprentice    a knowledge row, any practice row, or engineering evidence
+3 Journeyman    a practice row verified on this PC (a cloud-only skill accepts a simulated one), or
+                engineering evidence: your own notebook passing Validate or a fix checked with Compare
+                (rules v2, Chris 2026-12-03); Adept and above still need lessons or exercises
 4 Adept         practice from 2 different sources whose first passes are at least 7 days apart, one of
                 them independent
                 (a Learn exercise, or an Academy one with at most 1 hint, the explanation unopened and
@@ -41,7 +43,7 @@ from .. import progress
 from ..academy import registry as academy_registry
 from . import catalog
 
-RULES_VERSION = 1
+RULES_VERSION = 2   # v2: engineering evidence reaches Journeyman
 LEVELS = ("Not started", "Initiate", "Apprentice", "Journeyman", "Adept", "Expert", "Master", "Grandmaster")
 CATEGORIES = ("knowledge", "practice", "engineering", "mastery", "community")
 
@@ -55,6 +57,12 @@ NEXT_STEP = (
     "Pass a capstone lab, a Prove match or an independent Academy challenge, and practise it again 30 days after you started.",
     "Grandmaster needs reviewer verification, which KratosForge doesn't offer yet.",
     "",
+)
+# The same steps for a skill your own notebooks can show (rules v2): _own_work()'s ways join this list.
+OWN_WORK_STEP: tuple[tuple[str, ...], ...] = (
+    ("Finish one of its lessons", "pass one of its exercises"),
+    ("Finish a lesson that teaches it", "pass a hands-on exercise"),
+    ("Pass a hands-on exercise on this PC",),
 )
 UNLOCK_LEVEL = 2          # every prerequisite at Apprentice or higher opens a talent
 MASTERED_LEVEL = 4        # a talent shows as mastered from Adept
@@ -159,6 +167,22 @@ def ceiling(skill: dict[str, Any], rows: list[dict[str, Any]] | None = None) -> 
     return 6, "Grandmaster needs reviewer verification, which KratosForge doesn't offer yet."
 
 
+def _own_work(ev: dict[str, Any]) -> list[str]:
+    """The ways your own notebooks can show the skill, which reach Journeyman (rules v2); none if they can't."""
+    events = set(ev.get("events") or [])
+    return (["get one of your own notebooks to pass Validate"] if "validate.pass" in events else []) + \
+           (["check a fix with Compare"] if ev.get("rules") or "fix.checked" in events else [])
+
+
+def next_step(skill: dict[str, Any], lv: int) -> str:
+    """What the next level needs for this skill, from level ``lv`` (the Skill trees tab shows it)."""
+    own = _own_work(skill.get("evidence") or {})
+    if not own or lv >= len(OWN_WORK_STEP):
+        return NEXT_STEP[lv]
+    steps = [*OWN_WORK_STEP[lv], *own]
+    return f"{', '.join(steps[:-1])} or {steps[-1]}."
+
+
 def reach(skill: dict[str, Any], sources: dict[str, dict[str, set[str]]] | None = None) -> tuple[int, str]:
     """The highest level the skill's published content can take anyone to today, below ceiling()'s cap.
     Only published content counts; Journeyman needs practice checked on this PC (a simulated exercise
@@ -167,12 +191,15 @@ def reach(skill: dict[str, Any], sources: dict[str, dict[str, set[str]]] | None 
     sources = catalog.hook_sources() if sources is None else sources
     ev = skill.get("evidence") or {}
     hooks = [*(ev.get("learn") or []), *(ev.get("academy") or []), *(ev.get("objectives") or [])]
+    notebook = bool(_own_work(ev))
+    adept_why = "Adept needs two different lessons or exercises that check this skill, and "
     if not hooks:
-        # Notebook work alone (Validate, checked fixes, Prove) counts, but level() needs a lesson or exercise
-        # before Apprentice. With no hooks at all, ceiling() already says the skill is planned content.
+        # With no hooks at all, ceiling() already says the skill is planned content.
         if not any(ev.values()):
             return 6, ""
-        return 1, ("Checked work in your own notebooks counts toward this skill. Going past Initiate also needs "
+        if notebook:
+            return 3, adept_why + "none does yet."
+        return 1, ("Only a Prove match counts toward this skill so far. Going past Initiate also needs "
                    "a lesson or exercise that checks this skill, and none does yet.")
     if any(h not in sources for h in hooks):
         return 6, ""
@@ -181,7 +208,9 @@ def reach(skill: dict[str, Any], sources: dict[str, dict[str, set[str]]] | None 
     if len(real) >= ADEPT_SOURCES:
         return 6, ""
     if real:
-        return 3, "Adept needs two different lessons or exercises that check this skill, and one does so far."
+        return 3, adept_why + "one does so far."
+    if notebook:
+        return 3, adept_why + "none does yet."
     if any(sources[h].get("simulated") or sources[h].get("knowledge") for h in hooks):
         return 2, ("So far only simulated exercises or reading check this skill on this PC, and those count "
                    "only up to Apprentice. Journeyman needs an exercise that checks the work here.")
@@ -195,10 +224,11 @@ def level(skill: dict[str, Any], rows: list[dict[str, Any]]) -> int:
     top, _ = ceiling(skill, rows)
     practice = [r for r in rows if r["category"] == "practice"]
     real = [r for r in practice if not r["simulated"]] + ([r for r in practice if r["simulated"]] if skill.get("cloud") else [])
+    work = {r["source"] for r in rows if r["category"] == "engineering"}
     lv = 1
-    if any(r["category"] == "knowledge" for r in rows) or practice:
+    if any(r["category"] == "knowledge" for r in rows) or practice or work:
         lv = 2
-    if lv == 2 and real:
+    if lv == 2 and (real or work):
         lv = 3
     days = sorted(d for d in (_day(r["at"]) for r in real) if d)
     first: dict[str, dt.date] = {}   # each source's first pass: Adept needs two sources a week apart
@@ -209,7 +239,6 @@ def level(skill: dict[str, Any], rows: list[dict[str, Any]]) -> int:
     spread = (max(first.values()) - min(first.values())).days if len(first) >= ADEPT_SOURCES else -1
     if lv == 3 and spread >= ADEPT_DAYS and any(r["independent"] for r in real):
         lv = 4
-    work = {r["source"] for r in rows if r["category"] == "engineering"}
     if lv == 4 and len(work) >= EXPERT_ARTIFACTS and any(r["measured"] for r in rows):
         lv = 5
     if lv == 5 and any(r["advanced"] for r in rows) and (days[-1] - days[0]).days >= MASTER_DAYS:

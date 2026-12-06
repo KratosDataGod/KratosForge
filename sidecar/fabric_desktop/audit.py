@@ -43,7 +43,7 @@ GENESIS = audit_chain.GENESIS
 # whose writes are rolled back, so they change nothing a person would audit; pbi_embed_token is
 # left off because it issues a credential.
 READ_ONLY = frozenset("""
-skins_list parity_matrix databricks_catalog databricks_catalog_item access_cache access_find_person access_lakehouse access_review access_who_can_read agents_list all_schedules cached_schemas app_settings
+skins_list parity_matrix databricks_catalog databricks_catalog_item databricks_compute access_cache access_find_person access_lakehouse access_review access_who_can_read agents_list all_schedules cached_schemas app_settings
 editor_pending editor_status telemetry_status support_bundle_preview benchmark_notebooks capacity_health catalog catalog_tables cost_report endorsements environment fabric_runs
 governance_applicability governance_overview governance_policy governance_resolve history
 governance_templates governance_last_check governance_practice_settings governance_product_checklist
@@ -98,7 +98,7 @@ learn_fixes learn_fix_compare learn_fix_checked learn_patterns learn_team_notes
 academy_catalog academy_exercise academy_run academy_validate academy_hint academy_readiness academy_sandbox_status
 pbi_embed_content
 appstudio_home appstudio_open appstudio_history appstudio_versions appstudio_preview appstudio_connections appstudio_publish_check
-fabricapps_open fabricapps_tools fabricapps_workspaces
+fabricapps_open fabricapps_tools fabricapps_workspaces appstudio_ai_tiles appstudio_ai_azure_deployments fabricapps_app_tools fabricapps_apps
 academy_exam_home academy_exam_heartbeat academy_exam_review
 """.split())
 

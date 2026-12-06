@@ -170,7 +170,7 @@ def test_string_escape_of_another_type_is_refused_by_name(engine):
     ("SELECT CURRENT_TIMEZONE_ID()", "CURRENT_TIMEZONE_ID"),
     ("SELECT JARO_WINKLER_SIMILARITY('Colour', 'Color')", "JARO_WINKLER_SIMILARITY"),  # T-SQL's is an int, 97
     ("SELECT EDIT_DISTANCE('a', 'b')", "EDIT_DISTANCE"),
-    ("SELECT DATETIME2FROMPARTS(2024, 1, 2, 3, 4, 5, 0, 0)", "DATETIME2FROMPARTS"),
+    ("SELECT DATETIMEOFFSETFROMPARTS(2024, 1, 2, 3, 4, 5, 0, 1, 0, 0)", "DATETIMEOFFSETFROMPARTS"),
     ("SELECT JSON_MODIFY('{}', '$.a', 1)", "JSON_MODIFY"),
     ("SELECT HASHBYTES('NOPE', 'a')", "HASHBYTES"),
     ("SELECT LEFT_SHIFT(1, 2)", "LEFT_SHIFT"),

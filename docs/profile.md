@@ -150,7 +150,9 @@ is never earned twice and is still there after a restart.
 
 Each talent has a mastery level: Not started, Initiate, Apprentice, Journeyman, Adept, Expert, Master
 or Grandmaster. Levels come only from work KratosForge verified on this PC, and they're worked out
-again every time you open the tab. A talent opens when every talent before it reaches Apprentice. If
+again every time you open the tab. Your own work counts too. One of your notebooks passing Validate, or a
+fix you checked with Compare, can take a skill as far as Journeyman when that skill looks for it. Adept and higher still need
+lessons or exercises that check the skill (mastery rules version 2). A talent opens when every talent before it reaches Apprentice. If
 you have evidence for a locked talent, it's kept and counts as soon as the talent opens. A talent at
 Adept or higher is mastered, and the path from a mastered talent to each talent it opens glows. The glow moves only when branded motion is on. Grandmaster needs reviewer verification, which KratosForge doesn't offer yet. A skill
 that only a cloud service can fully prove stops at Journeyman until the evidence comes from that

@@ -118,9 +118,12 @@ class MailServer:
         host = str(raw["host"]).strip().lower()
         if not _HOST.fullmatch(host):
             raise ValueError("The mail server is a host name, such as smtp.contoso.com")
+        given = raw.get("port")
         try:
-            port = int(raw.get("port") or 587)
-        except (TypeError, ValueError):
+            if isinstance(given, bool) or (isinstance(given, float) and not given.is_integer()):
+                raise ValueError(given)
+            port = int(given or 587)
+        except (TypeError, ValueError, OverflowError):
             raise ValueError("The port is a number, such as 587") from None
         if not 1 <= port <= 65535:
             raise ValueError("The port is a number from 1 to 65535")
@@ -194,11 +197,13 @@ def send_email(mail: MailServer, password: str | None, to: list[str], title: str
         raise RuntimeError(f"{mail.host} answered {exc.smtp_code}{f' ({status.group(0)})' if status else ''}") from None
     except ssl.SSLCertVerificationError:
         raise RuntimeError(f"{mail.host}'s certificate isn't trusted by Windows, so nothing was sent") from None
+    except smtplib.SMTPNotSupportedError as exc:
+        # Before the OSError clause (every SMTPException is an OSError). smtplib raises it only before the
+        # command it would need (MAIL with SMTPUTF8, STARTTLS, AUTH), so nothing was sent.
+        raise RuntimeError(f"Couldn't reach {mail.host}:{mail.port} ({type(exc).__name__})") from None
     except (OSError, smtplib.SMTPServerDisconnected) as exc:
         if handing_over:  # it stopped answering while it took the message: it may have been delivered
             raise OutcomeUnknown(f"{mail.host} stopped answering while it took the email ({type(exc).__name__})") from None
-        raise RuntimeError(f"Couldn't reach {mail.host}:{mail.port} ({type(exc).__name__})") from None
-    except smtplib.SMTPException as exc:
         raise RuntimeError(f"Couldn't reach {mail.host}:{mail.port} ({type(exc).__name__})") from None
     if refused:
         # Sent to the rest: raising would have the outbox send it again to everyone who got it.

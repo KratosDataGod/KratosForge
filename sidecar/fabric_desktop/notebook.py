@@ -1202,6 +1202,7 @@ class Kernel:
         history.record_input(self.namespace, run.count, code)
         writes = None
         write_queue.cell_writes.stats = run.onelake
+        write_queue.cell_writes.notebook = run.notebook or ""  # named in a queued write's note (pending_writes)
         try:
             with run.cancel_lock:
                 run.armed = True
@@ -1248,6 +1249,7 @@ class Kernel:
                 write_queue.cell_writes.queue = None
                 writes.flush(cancel=True)  # only left after a second Cancel: drop what hasn't started
             write_queue.cell_writes.stats = None
+            write_queue.cell_writes.notebook = ""
             out.targets.pop(ident, None)
             err.targets.pop(ident, None)
             from . import lakehouse as _lakehouse

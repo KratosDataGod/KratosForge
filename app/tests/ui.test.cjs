@@ -7287,3 +7287,63 @@ test("qr.js draws the same QR matrix as python-qrcode", () => {
   }
   assert.throws(() => ctx.qrMatrix("x".repeat(700)), /Too much text/);
 });
+
+// Notebook writes left waiting for OneLake when the engine last ended (pending_writes.py): the main window
+// asks the engine once at start, a pop-out window never does, and each line is an Activity notice.
+function startupHarness(popOut) {
+  const app = fs.readFileSync(path.join(ui, "app.js"), "utf8");
+  const pop = fs.readFileSync(path.join(ui, "popout.js"), "utf8");
+  const fn = (src, name) => src.match(new RegExp(`(?:async )?function ${name}\\([\\s\\S]*?\\n}\\n`))[0];
+  const calls = [], activity = [], toasts = [], listeners = [];
+  const noop = () => {};
+  const answers = { environment: { python: "3", user: null, tenant: null }, meta_project: null, sync_pc_schedules: {},
+    pending_writes_left: { notes: [] } };
+  const ctx = {
+    calls, activity, toasts, answers, POP_OUT: popOut, POP_OUT_REFRESH_MS: 1000, state: { view: "home", meta: {} }, monitorPage: {}, nav: {},
+    rpc: (m) => { calls.push(m); return Promise.resolve(answers[m]); },
+    attempt: (f) => f(), checkComponents: () => Promise.resolve(), invoke: () => Promise.resolve(),
+    logActivity: (item) => activity.push(item), toast: (text, isError) => toasts.push([text, isError]),
+    addEventListener: (ev, f) => listeners.push(f), setInterval: noop, setTimeout: noop, friendlyError: (e) => ({ text: String(e) }),
+    navShown: () => true, showRenameSplash: () => false, loadSettings: () => Promise.resolve(), setSignedIn: () => {},
+    document: { body: { classList: { add: noop } }, querySelector: () => null },
+  };
+  for (const name of ["renderHome", "listenForPopOuts", "listenForLinks", "navRestore", "render", "showWhatsNew",
+    "showUpdateSplash", "trackFabricJobs", "checkFreshness", "scheduleUpdateWatch", "popOutControls", "navEntry",
+    "startReportWindow", "popOutRefresh"]) ctx[name] = noop;
+  vm.createContext(ctx);
+  const dispatch = app.match(/\nif \(POP_OUT\) addEventListener[^\n]*\nelse startMain\(\);\n/)[0];
+  vm.runInContext(`${fn(app, "showPendingWrites")}${fn(app, "startMain")}${fn(pop, "startPopOut")}
+    this.showPendingWrites = showPendingWrites; this.start = () => { ${dispatch} };`, ctx);
+  ctx.settle = async () => { for (const f of listeners.splice(0)) f(); for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); };
+  return ctx;
+}
+
+test("the main window asks once at start for writes left waiting; a pop-out window never does", async () => {
+  for (const [popOut, want] of [[null, 1], ["runs", 0], ["fabric", 0]]) {
+    const ctx = startupHarness(popOut);
+    ctx.start();
+    await ctx.settle();
+    assert.ok(ctx.calls.includes("environment"), `${popOut}: started`);
+    assert.strictEqual(ctx.calls.filter((m) => m === "pending_writes_left").length, want, `${popOut}`);
+  }
+});
+
+test("each write left waiting is an Activity notice, and the toast says it or how many", async () => {
+  const one = "A write to LH.dbo.sales from notebook \"Daily\" (append, 3 rows) was still waiting to reach OneLake. It may not have been written.";
+  const ctx = startupHarness(null);
+  ctx.answers.pending_writes_left = { notes: [one] };
+  ctx.start();
+  await ctx.settle();
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(ctx.activity)), [{ status: "info", notice: true, title: "A table write may not have been written", text: one }]);
+  assert.deepStrictEqual(ctx.toasts, [[one, true]]);
+
+  const many = startupHarness(null);
+  many.showPendingWrites({ notes: ["first", "second", "third"] });
+  assert.deepStrictEqual(many.activity.map((a) => [a.text, a.notice, a.status]), [["first", true, "info"], ["second", true, "info"], ["third", true, "info"]]);
+  assert.deepStrictEqual(many.toasts, [["3 table writes may not have been written. Activity lists them.", true]]);
+
+  const none = startupHarness(null);
+  none.showPendingWrites({ notes: [] });
+  none.showPendingWrites(undefined);
+  assert.deepStrictEqual([none.activity, none.toasts], [[], []]);
+});

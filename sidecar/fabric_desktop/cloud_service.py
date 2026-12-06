@@ -722,10 +722,15 @@ class CloudMixin:
             config["landing"] = store.landing_map()  # each source's zone, resolved now like links
         files = bundle_files(project.root, config)
         digest = bundle_hash(files)
+        # Records that couldn't be read (held open, a share gone) mean the bundle is sent again, and these
+        # aren't saved: saving only this environment's would drop every other environment's runner.
         try:
-            state = jsonfile.read_json(self._bundles_file, {})
-        except OSError:
-            state = {}
+            state = jsonfile.read_store(self._bundles_file, {}, for_save=True)
+            readable = True
+        except OSError as exc:
+            _log.warning("The run bundle records (%s) couldn't be read, so the bundle is sent again and the "
+                         "records are left as they are: %s", self._bundles_file, exc)
+            state, readable = {}, False
         if not isinstance(state, dict):
             state = {}
         key = f"{env}:{ws}"
@@ -743,8 +748,9 @@ class CloudMixin:
                 raise LookupError(f"{RUNNER} was published but Fabric didn't return its id; try again")
             known = {"hash": digest, "runner_id": runner_id, "at": _now(), "version": project.version}
             state[key] = known
-            self.root.mkdir(parents=True, exist_ok=True)
-            jsonfile.write_text(self._bundles_file, json.dumps(state, indent=2))
+            if readable:
+                self.root.mkdir(parents=True, exist_ok=True)
+                jsonfile.write_text(self._bundles_file, json.dumps(state, indent=2))
         return {"workspace_id": ws, "meta_lakehouse_id": meta_id, "runner_id": known["runner_id"]}
 
     def _check_runnable(self, project: Any, store: Any) -> None:

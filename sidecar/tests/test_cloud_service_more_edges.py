@@ -165,6 +165,7 @@ def test_onelake_maintenance_goes_on_when_retention_or_one_table_fails(svc, tmp_
         raise PermissionError("can't write the Delta log")
 
     monkeypatch.setattr(maintenance, "set_retention", no_retention)
+    monkeypatch.setattr(maintenance, "fabric_keep_days", lambda uri, days, options=None: (days, days))  # not written
     warned = []
     monkeypatch.setattr(cloud_service._log, "warning", lambda msg, *a: warned.append(msg % a))
 

@@ -43,6 +43,7 @@ SOURCES: dict[str, Path] = {
     "spark_time_zone.py": _ENGINE / "spark_time_zone.py",
     "spark_windows.py": _ENGINE / "spark_windows.py",
     "spark_branch_types.py": _ENGINE / "spark_branch_types.py",
+    "spark_float_keys.py": _ENGINE / "spark_float_keys.py",
     "spark_replace_where.py": _ENGINE / "spark_replace_where.py",
     "notebook_dag.py": _ENGINE / "notebook_dag.py",
     "pyspark_shim.py": _HERE / "pyspark_shim.py",
@@ -57,7 +58,7 @@ REWRITES = {"pyspark_shim.py": (("from .. import spark_compat, spark_replace_whe
 # Top-level packages the copied files may import, besides the standard library and each other.
 ALLOWED_IMPORTS = ("duckdb", "sqlglot", "pyarrow", "deltalake", "typing_extensions")
 # Imported lazily, inside functions a learner's exercise never reaches; absent from kf_learner, so they fail.
-LAZY_ENGINE_ONLY = ("lakehouse",)
+LAZY_ENGINE_ONLY = ("lakehouse", "spark_aes")
 
 
 def text(name: str) -> str:

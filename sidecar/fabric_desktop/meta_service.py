@@ -27,7 +27,7 @@ from .errors import NotSetUp
 from .leases import Backend, Leases, LocalBackend, OneLakeBackend, lease_timeout, onelake_table_lease, table_key
 from .onelake import storage_options
 from .publish import WRITER
-from .meta.project import (DEFAULT_RETENTION_DAYS, ENVIRONMENTS, entity_name_problem, prod_name, prod_typed, validate,
+from .meta.project import (DEFAULT_RETENTION_DAYS, ENVIRONMENTS, entity_name_problem, prod_name, prod_typed, spec_shape_problem, validate,
                            with_delta_choice)
 from .meta import diff as diff_mod
 from .meta import snapshot
@@ -577,9 +577,14 @@ class MetaMixin:
             spec = tomllib.loads(text)
         except tomllib.TOMLDecodeError as exc:
             raise ValueError(f"Not saved: the file isn't valid TOML ({exc})") from exc
+        except (ValueError, RecursionError):  # tomllib's own limits: a 5,000-digit number, deep nesting
+            raise ValueError("Not saved, because the file holds a number too long or lists or tables nested too "
+                             "deep to read. Fix that line, then save again.") from None
         new_name = spec.get("name")
         if not new_name:
             raise ValueError("Not saved: the file needs a name, like name = \"silver.orders\"")
+        if shape := spec_shape_problem(spec):
+            raise ValueError(f"Not saved, because {shape}. Fix that line, then save again.")
         for n in (name, new_name):
             if problem := entity_name_problem(n):
                 raise ValueError(f"Not saved: {n}: {problem}")

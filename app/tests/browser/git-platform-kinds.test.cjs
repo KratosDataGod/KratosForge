@@ -20,7 +20,7 @@ test("landing zones and policy templates have their own groups on the Platform t
   const { page } = app;
   await page.waitForFunction(() => typeof gitPlatformTab === "function");
   const got = await page.evaluate((d) => {
-    Object.assign(gitPage.platform, { env: "prod", key: "C:/repo|prod", diff: d, error: null });
+    Object.assign(gitPage.platform, { env: "prod", key: gitAccountKey("C:/repo", "prod"), diff: d, error: null });
     const el = gitPlatformTab({ root: "C:/repo" });
     document.body.append(el);
     return { groups: [...el.querySelectorAll("h2")].map((x) => x.textContent),

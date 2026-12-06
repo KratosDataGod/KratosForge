@@ -119,6 +119,7 @@ class MailServer:
         if not _HOST.fullmatch(host):
             raise ValueError("The mail server is a host name, such as smtp.contoso.com")
         given = raw.get("port")
+        given = None if given is False else given  # false is a port left empty, as before: 587
         try:
             if isinstance(given, bool) or (isinstance(given, float) and not given.is_integer()):
                 raise ValueError(given)

@@ -68,8 +68,8 @@ def test_an_sla_target_of_zero_still_means_no_target():
 
 
 # Bug 5: a mail server port of infinity raised OverflowError, which callers don't catch; true read as
-# port 1 and 587.9 as 587.
-@pytest.mark.parametrize("port", [float("inf"), float("-inf"), True, False, 587.9])
+# port 1 and 587.9 as 587. false stays a port left empty (587), as test_workload_deliver_notify_errors pins.
+@pytest.mark.parametrize("port", [float("inf"), float("-inf"), True, 587.9])
 def test_a_mail_server_port_that_isnt_a_whole_number_is_refused(port):
     with pytest.raises(ValueError):
         deliver.MailServer.parse({"host": "smtp.contoso.com", "port": port, "sender": "kf@contoso.com"})

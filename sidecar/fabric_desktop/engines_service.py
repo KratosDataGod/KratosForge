@@ -59,6 +59,7 @@ The choice lasts while the app is open. Sessions close when the notebook goes ba
 
 from __future__ import annotations
 
+import json
 import re
 import threading
 import time
@@ -81,8 +82,13 @@ METHODS = {"engine_catalog", "engine_connections", "engine_prepare", "engine_sel
            "databricks_sync_push", "databricks_sync_pull",
            "databricks_bundle_targets", "databricks_bundle_validate", "databricks_bundle_plan", "databricks_bundle_deploy",
             "snowflake_check", "connection_check", "databricks_catalog", "databricks_catalog_item", "databricks_compute",
+           "databricks_job_validate", "databricks_job_create", "databricks_job_run", "databricks_jobs_named",
            "snowflake_query_credits", "snowpark_api_check",
            "snowflake_objects", "snowflake_object", "snowflake_history", "snowflake_credits"}
+# One JobAuthoring per workspace and sign-in for the life of the process: it holds the set of spent
+# confirms (databricks_job_authoring.JobAuthoring), so a new one per call would let a confirm be used twice.
+_JOB_AUTHORING: dict[str, Any] = {}
+_JOB_AUTHORING_LOCK = threading.Lock()
 # Answered at once even while a cell or a session start runs (server.QUICK).
 QUICK = {"engine_state", "engine_poll_cell", "engine_cancel"}
 
@@ -307,7 +313,7 @@ class EnginesMixin:
         from .engines import databricks_catalog
         conn, _, _ = self._connection(connection)
         if not conn.get("host"):
-            raise ValueError("That connection isn't a Databricks workspace connection.")
+            raise ValueError("That connection isn't a Databricks workspace connection. Pick a Databricks workspace above.")
         return databricks_catalog.Browser(self._discovery_client(conn))
 
     def databricks_catalog(self, connection: str, kind: str = "catalogs", catalog: str = "", schema: str = "") -> dict[str, Any]:
@@ -348,13 +354,110 @@ class EnginesMixin:
         from .engines import databricks_auth, databricks_compute
         conn, _, _ = self._connection(connection)
         if not conn.get("host"):
-            raise ValueError("That connection isn't a Databricks workspace connection.")
+            raise ValueError("That connection isn't a Databricks workspace connection. Pick a Databricks workspace above.")
         try:
             client = self._discovery_client(conn)
         except databricks_auth.DatabricksAuthError as exc:
             return {"schema": databricks_compute.SCHEMA, "host": conn.get("host", ""), "signed_in": False,
                     "parts": {}, "started": False, "error": redact.secrets(str(exc))}
         return redact.walk(databricks_compute.Compute(client).run())
+
+    # ---- Workspaces > Databricks > Jobs (DBX-003, Preview)
+
+    def _job_authoring(self, connection: str) -> Any:
+        """The one JobAuthoring for this connection's workspace and sign-in, kept for the life of the
+        process (module scope), so a confirm spent once can't be spent again within its 120 seconds."""
+        conn, _, _ = self._connection(connection)
+        if not conn.get("host"):
+            raise ValueError("That connection isn't a Databricks workspace connection. Pick a Databricks workspace above.")
+        cred = conn.get("credential") or {}
+        key = json.dumps([conn.get("host", ""), cred], sort_keys=True)
+        with _JOB_AUTHORING_LOCK:
+            found = _JOB_AUTHORING.get(key)
+            if found is None:
+                found = self._make_job_authoring(conn)
+                _JOB_AUTHORING[key] = found
+        return found
+
+    def _make_job_authoring(self, conn: dict[str, Any]) -> Any:
+        from .engines import databricks_auth, databricks_job_authoring
+        return databricks_job_authoring.JobAuthoring.for_tokens(databricks_auth.provider_for(conn))
+
+    def _job_who(self) -> str:
+        signer = getattr(self, "_auth", None)
+        return (signer.signed_in_user() if signer is not None else "") or "this PC's user"
+
+    @staticmethod
+    def _job_spec(spec: str) -> Any:
+        """The spec as the person pasted it, read here so a JSON mistake names its line and column."""
+        from .engines import databricks_job_authoring as ja
+        if not isinstance(spec, str):
+            raise ValueError("Paste the job spec as JSON text.")
+        if len(spec.encode("utf-8")) > ja.MAX_BODY:
+            raise ValueError("The spec is larger than any job spec Databricks takes. Nothing was sent.")
+        try:
+            return json.loads(spec)
+        except json.JSONDecodeError as exc:
+            raise ja.JobSpecError([f"The spec isn't valid JSON ({exc.msg} at line {exc.lineno}, column {exc.colno}). Fix it, then validate again."]) from None
+
+    def databricks_job_validate(self, spec: str) -> dict[str, Any]:
+        """Check a Jobs API 2.2 spec on this PC, and say what Create would send. Sends nothing."""
+        from .engines import databricks_job_authoring as ja
+        try:
+            parsed = self._job_spec(spec)
+        except ja.JobSpecError as exc:
+            return {"ok": False, "sent": False, "problems": exc.problems, "error": str(exc)}
+        checked = ja.validate_job(parsed)
+        if not checked["ok"]:
+            return checked | {"sent": False}
+        return ja.plan_create(parsed) | {"tasks": checked["tasks"], "scheduled": checked["scheduled"],
+                                         "name": str(parsed["name"])}
+
+    @staticmethod
+    def _job_failed(exc: Exception) -> dict[str, Any]:
+        from .engines import databricks_job_authoring as ja
+        out: dict[str, Any] = {"ok": False, "error": redact.secrets(str(exc)), "maybe_done": False, "status": None}
+        if isinstance(exc, ja.JobSpecError):
+            out["problems"] = exc.problems
+        if isinstance(exc, ja.JobsError):
+            out |= {"maybe_done": exc.maybe_done, "status": exc.status, "idempotency_token": exc.idempotency_token}
+        return out
+
+    def databricks_job_create(self, connection: str, spec: str, confirmed: bool = False) -> dict[str, Any]:
+        """Create the job, paused (POST jobs/create), once. Only with ``confirmed``, which the app sends
+        from its own confirm dialog; the spec is checked first, so a bad one never spends the confirm."""
+        from .engines import authorization, databricks_auth, databricks_job_authoring as ja
+        try:
+            parsed = self._job_spec(spec)
+            jobs = self._job_authoring(connection)
+            grant = authorization.confirmed(ja.CREATE_ENGINE, jobs.host, self._job_who()) if confirmed else None
+            return redact.walk(jobs.create_job(parsed, grant))
+        except (ja.JobSpecError, ja.JobsError, authorization.RemoteNotAuthorized, databricks_auth.DatabricksAuthError) as exc:
+            return self._job_failed(exc)
+
+    def databricks_job_run(self, connection: str, job_id: str, confirmed: bool = False,
+                           idempotency_token: str = "") -> dict[str, Any]:
+        """Start one run of the job (POST jobs/run-now), once, with an idempotency token. Only with
+        ``confirmed``, from the app's confirm dialog. The run bills DBUs."""
+        from .engines import authorization, databricks_auth, databricks_job_authoring as ja
+        try:
+            jobs = self._job_authoring(connection)
+            grant = authorization.confirmed(ja.RUN_ENGINE, jobs.host, self._job_who()) if confirmed else None
+            # Not redact.walk: it removes any key named like a token, and the idempotency token is no
+            # secret (it only stops a second run). Every value here was checked by run_now's patterns.
+            return jobs.run_now(str(job_id), grant, str(idempotency_token or ""))
+        except (ja.JobsError, authorization.RemoteNotAuthorized, databricks_auth.DatabricksAuthError) as exc:
+            return self._job_failed(exc)
+
+    def databricks_jobs_named(self, connection: str, name: str) -> dict[str, Any]:
+        """The workspace's jobs called ``name`` (GET jobs/list): what to check after Create may have
+        happened without an answer."""
+        from .engines import databricks_auth, databricks_sql
+        try:
+            rows = self._job_authoring(connection).jobs_named(str(name)[:4096])
+        except (databricks_auth.DatabricksAuthError, databricks_sql.DatabricksError) as exc:
+            return {"ok": False, "error": redact.secrets(str(exc)), "jobs": []}
+        return redact.walk({"ok": True, "jobs": rows})
 
     def snowflake_check(self, connection: str) -> dict[str, Any]:
         """Check a Snowflake connection (a ``profile:<id>:<connection>`` key) field by field: sign-in,

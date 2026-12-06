@@ -213,7 +213,7 @@ async function onTab(rail, list, name) {
 test("2.3.4 Databricks views: a tab list of its own, read with places", { skip }, async () => {
   await onTab("Workspaces", "Workspaces views", "Databricks Preview");
   assert.ok(await tabToList("Databricks views"), "Tab reaches the Databricks views");
-  const tabs = ["Catalog Preview", "Compute Preview", "Synced folders", "Volumes on this PC Preview"];
+  const tabs = ["Catalog Preview", "Compute Preview", "Jobs Preview", "Synced folders", "Volumes on this PC Preview"];
   await page().keyboard.press("Home");
   await settle();
   for (let i = 0; i < tabs.length; i++) {

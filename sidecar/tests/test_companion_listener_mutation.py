@@ -345,20 +345,19 @@ def test_connections_are_counted_per_address_not_per_port() -> None:
     li = lst.Listener(echo, lambda: [], clock=lambda: 100.0)
     for port in range(lst.PER_IP):
         assert _accept(li, ("10.0.0.1", 40000 + port)).written == ws.REFUSED  # let in: no upgrade came
-    assert set(li._attempts) == {"10.0.0.1"}
+    assert set(li._attempts._seen) == {"10.0.0.1"}
     assert _accept(li, ("10.0.0.1", 50000)).written == b""
     assert _accept(li, ("10.0.0.2", 50000)).written == ws.REFUSED
     _accept(li, None)
-    assert "?" in li._attempts
+    assert "?" in li._attempts._seen
 
 
-def test_the_rate_table_keeps_every_address_ever_seen() -> None:
-    """Today's behaviour, not the intended one (see batch 642, "Bugs found"): past 1,024 addresses the
-    table is meant to forget quiet ones, but `_allow` never leaves an entry empty, so none goes."""
+def test_the_rate_table_holds_1024_addresses_and_forgets_quiet_ones() -> None:
+    """Batch 642's bug, fixed by #3683: the table stops at 1,024 addresses, and quiet ones go."""
     now = [0.0]
     li = lst.Listener(echo, lambda: [], clock=lambda: now[0])
-    for i in range(1030):
-        li._allow(f"10.0.{i // 256}.{i % 256}")
+    allowed = [li._allow(f"10.0.{i // 256}.{i % 256}") for i in range(1030)]
+    assert allowed == [True] * 1024 + [False] * 6 and len(li._attempts) == 1024
     now[0] = 3600.0
     assert li._allow("10.9.9.9") is True
-    assert len(li._attempts) == 1031 and all(li._attempts.values())
+    assert len(li._attempts) == 1

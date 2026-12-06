@@ -207,15 +207,15 @@ def test_the_byte_counter_counts_what_went_each_way() -> None:
 def test_the_rate_window_is_sixty_seconds() -> None:
     now = [1000.0]
     relay = R.Relay(clock=lambda: now[0])
-    table: dict = {}
-    assert relay._rate(table, "k", 2) and relay._rate(table, "k", 2)
-    assert relay._rate(table, "k", 2) is False
+    table = relay._ips
+    assert table.allow("k", 2) and table.allow("k", 2)
+    assert table.allow("k", 2) is False
     now[0] += 60
-    assert relay._rate(table, "k", 2) is False  # exactly a minute on: still counted
+    assert table.allow("k", 2) is False  # exactly a minute on: still counted
     now[0] += 0.5
-    assert relay._rate(table, "k", 2)
-    assert list(table["k"]) == [1060.5]
-    assert relay._rate(table, "other", 1) is True and relay._rate(table, "other", 1) is False
+    assert table.allow("k", 2)
+    assert list(table._seen["k"]) == [1060.5]
+    assert table.allow("other", 1) is True and table.allow("other", 1) is False
 
 
 def test_channels_are_numbered_from_one() -> None:
@@ -421,13 +421,13 @@ def test_connections_are_counted_per_address_not_per_port() -> None:
     relay = R.Relay(clock=lambda: 100.0)
     for port in range(R.PER_IP):
         _accept(relay, ("10.0.0.1", 40000 + port))
-    assert relay.stats["refused"] == 0 and set(relay._ips) == {"10.0.0.1"}
+    assert relay.stats["refused"] == 0 and set(relay._ips._seen) == {"10.0.0.1"}
     refused = _accept(relay, ("10.0.0.1", 50000))
     assert relay.stats["refused"] == 1 and refused.written == b""
     other = _accept(relay, ("10.0.0.2", 50000))
     assert relay.stats["refused"] == 1 and other.written == ws.REFUSED  # let in: no upgrade came
     _accept(relay, None)
-    assert "?" in relay._ips
+    assert "?" in relay._ips._seen
 
 
 def test_the_command_line_needs_a_host_and_listens_on_51516(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -495,15 +495,12 @@ def test_an_upgrade_of_up_to_eight_kilobytes_is_read() -> None:
     relayed(body)
 
 
-def test_the_rate_tables_keep_every_address_ever_seen() -> None:
-    """Today's behaviour, not the intended one (see batch 639, "Bugs found"): a table past 4,096
-    entries is meant to lose its empty ones, but `_rate` never leaves an entry empty, so an address
-    or phone key seen once stays for good."""
+def test_the_rate_tables_hold_4096_keys_and_forget_quiet_ones() -> None:
+    """Batch 639's bug, fixed by #3683: each table stops at RATE_KEYS (4,096), and quiet keys go."""
     now = [0.0]
     relay = R.Relay(clock=lambda: now[0])
-    table: dict = {}
-    for i in range(4100):
-        relay._rate(table, f"10.{i // 256}.{i % 256}.1", R.PER_IP)
+    for table, limit in ((relay._ips, R.PER_IP), (relay._keys, R.PER_KEY)):
+        allowed = [table.allow(f"10.{i // 256}.{i % 256}.1", limit) for i in range(4100)]
+        assert R.RATE_KEYS == 4096 and allowed == [True] * 4096 + [False] * 4 and len(table) == 4096
     now[0] = 3600.0
-    assert relay._rate(table, "10.99.0.1", R.PER_IP) is True
-    assert len(table) == 4101 and all(table.values())
+    assert relay._ips.allow("10.99.0.1", R.PER_IP) is True and len(relay._ips) == 1

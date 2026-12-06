@@ -49,4 +49,6 @@ The relay tests' own `Client.closed()` counts 2 s of silence as closed, so sever
 
 - **The relay's rate tables never shrink.** `Relay._rate` keeps one entry per address (`_ips`) and per phone key (`_keys`). Past 4,096 entries it is meant to drop the empty ones, but no entry is ever empty: old times are removed only when that same key connects again, and then a new time is added. So every address or phone key seen once stays for as long as the relay runs, and a relay reachable from many addresses grows without limit. `test_the_rate_tables_keep_every_address_ever_seen` pins today's behaviour with a comment. It has no issue id yet; it was passed to the lead.
 
+  **Fixed on main by #3683** (after this batch was scored): the relay now uses `companion/ratelimit.RateTable`, which holds at most `RATE_KEYS` keys and forgets quiet ones. `_rate` is gone, so the four `len(table) > 4096` equivalents above no longer exist. The pinning test became `test_the_rate_tables_hold_4096_keys_and_forget_quiet_ones`, and the other `_rate` tests now call the table. The score above is for main aa25ca38e.
+
 A smaller note, not counted as a bug: a PC hello with the all-zero Ed25519 key and an all-zero signature is sometimes accepted, because that key is a small-order point. It only lets someone sign in as a PC nobody else uses, so it reaches no one's phones.

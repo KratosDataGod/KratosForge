@@ -48,3 +48,5 @@ Mutant 83 (the `raise Closed(...)` for a bad frame removed) still survived the f
 ## Bugs found
 
 - **The listener's rate table never shrinks.** It is the same pattern as the relay's (batch 639). `Listener._allow` keeps one entry per address. Past 1,024 entries it is meant to forget the quiet ones ("so the table stays small"), but no entry is ever empty: old times are removed only when that same address connects again, and then a new time is added. So every address seen once stays while the listener runs. On a private network this is small, but the comment's promise isn't kept. `test_the_rate_table_keeps_every_address_ever_seen` pins today's behaviour with a comment. It has no issue id yet; it was passed to the lead.
+
+  **Fixed on main by #3683** (after this batch was scored): the listener now uses `companion/ratelimit.RateTable`, which holds at most 1,024 addresses and forgets quiet ones. The four `len(self._attempts) > 1024` equivalents above no longer exist. The pinning test became `test_the_rate_table_holds_1024_addresses_and_forgets_quiet_ones`. The score above is for main aa25ca38e.

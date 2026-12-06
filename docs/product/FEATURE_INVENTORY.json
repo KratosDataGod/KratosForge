@@ -1,8 +1,8 @@
 {
   "schema_version": "1.0",
   "assessed": {
-    "commit": "be20c20336638c9419a887545988bfcf1f24254f",
-    "date": "2026-12-03",
+    "commit": "d126dc081886988889916ab6cecf99c03e7de2ee",
+    "date": "2026-12-05",
     "method": [
       "Read the source of sidecar/fabric_desktop, app/ui, app/src-tauri and .github/workflows",
       "Ran the sidecar test suite (pytest) on Linux, Python 3.13",
@@ -96,7 +96,11 @@
       "Product check 2026-12-01 23:42 at e19d5e2db8d9c70f91ca69535fde4f0ca8e388ab: 26 PRs merged after ef315da8; 1 was a product data, docs audit, operations or plan PR and the other 25 were linked by title; other rows were not re-read.",
       "Product check 2026-12-02 11:42 at d5980e9d3d6b8af35b561183bfc87069652f7803: 13 PRs merged after e19d5e2d; 1 was a product data, docs audit, operations or plan PR and the other 12 were linked by title; other rows were not re-read.",
       "Product check 2026-12-02 23:42 at 9ef36fe6a5fa318629d9fbdb2738e492350d723e: 9 PRs merged after d5980e9d; 1 was a product data, docs audit, operations or plan PR and the other 8 were linked by title; other rows were not re-read.",
-      "Product check 2026-12-03 11:42 at be20c20336638c9419a887545988bfcf1f24254f: 14 PRs merged after 9ef36fe6; 1 was a product data, docs audit, operations or plan PR and the other 13 were linked by title; other rows were not re-read."
+      "Product check 2026-12-03 11:42 at be20c20336638c9419a887545988bfcf1f24254f: 14 PRs merged after 9ef36fe6; 1 was a product data, docs audit, operations or plan PR and the other 13 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-03 23:42 at aa25ca38e070c167a3532bdc78d0306a4614d7ca: 19 PRs merged after be20c203; 1 was a product data, docs audit, operations or plan PR and the other 18 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-04 11:42 at afdd92f36188997b171bc7c02f6ce5632cb255e9: 15 PRs merged after aa25ca38; 1 was a product data, docs audit, operations or plan PR and the other 14 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-04 23:42 at 542d5a41bd4dd481e06cf87f7e0cf0833938092c: 1 PRs merged after afdd92f3; 0 were product data, docs audit, operations or plan PRs and the other 1 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-05 23:42 at d126dc081886988889916ab6cecf99c03e7de2ee: 30 PRs merged after 542d5a41; 0 were product data, docs audit, operations or plan PRs and the other 30 were linked by title; other rows were not re-read."
     ],
     "test_run": "At b7b04cc: sidecar 656 passed, 2 skipped; UI 23 passed. At 9715e28: sidecar 1405 passed, 2 skipped (428 s); UI 51 passed; browser tests not run (Playwright not installed); Rust not run (build fails on Linux, and CI has no cargo test). At be3e45b: sidecar 3926 passed, 74 skipped (1,066 s, Linux, Python 3.13); UI 285 browser tests passed (Playwright, Chromium); ui.test.cjs passed At 524e6a3: CI run 2235 on main passed every job (engine pytest, ui.test.cjs, browser tests in headless Chromium, cargo test); here, ui.test.cjs passed 284 of 284 (Linux, Node 22). At bb084c6 (2026-10-26): CI on main runs the merged PRs' tests; not re-run here."
   },
@@ -374,7 +378,9 @@
         3503,
         3517,
         3520,
-        3526
+        3526,
+        3630,
+        3631
       ]
     },
     {
@@ -765,7 +771,9 @@
         3439,
         3488,
         3504,
-        3562
+        3562,
+        3650,
+        3672
       ],
       "workstream": "Enterprise readiness (FD-139)",
       "next_action": "Fix the automated audit's findings (#905), then run the Narrator and keyboard pass on Windows (PB-063 part 2).",
@@ -1574,7 +1582,12 @@
         2524,
         2733,
         2739,
-        3059
+        3059,
+        3652,
+        3654,
+        3673,
+        3675,
+        3676
       ]
     },
     {
@@ -2921,7 +2934,18 @@
         3583,
         3584,
         3586,
-        3588
+        3588,
+        3593,
+        3595,
+        3600,
+        3603,
+        3606,
+        3608,
+        3609,
+        3615,
+        3637,
+        3656,
+        3660
       ]
     },
     {
@@ -3564,7 +3588,8 @@
         3445,
         3446,
         3447,
-        3453
+        3453,
+        3649
       ],
       "workstream": "SQL development sprint",
       "next_action": "SQL editor rows are tracked by the warehouse program now (WH-08 Messages and Chart merged).",
@@ -5295,7 +5320,8 @@
         3146,
         3169,
         3214,
-        3424
+        3424,
+        3662
       ],
       "next_action": "Blocked only by a live tenant run (WR-502, 2026-11-09): setup, the UDF executing_user and T-SQL on a tenant (platform.md lists these unverified).",
       "backlog": [
@@ -6317,7 +6343,8 @@
         2607,
         3303,
         3410,
-        3411
+        3411,
+        3643
       ],
       "workstream": "Administration and FinOps sprint (FINOPS-001)",
       "next_action": "Calibrate against the Capacity Metrics app and label every number (PB-050)",
@@ -8476,7 +8503,9 @@
         3494,
         3514,
         3524,
-        3530
+        3530,
+        3627,
+        3639
       ],
       "workstream": "Optimize central lakehouse (PB-104)",
       "next_action": "Blocked only by a live tenant run (WR-502, 2026-11-09): Optimize's central lakehouse set up on a tenant.",
@@ -8536,7 +8565,9 @@
         3229,
         3277,
         3401,
-        3438
+        3438,
+        3633,
+        3646
       ],
       "workstream": "Developer profile",
       "next_action": "Proof Forged from Prove, Journey and Achievements tabs (KF-DX-002); implementation review of #598."
@@ -8886,7 +8917,16 @@
         3585,
         3587,
         3590,
-        3592
+        3592,
+        3594,
+        3596,
+        3602,
+        3607,
+        3610,
+        3620,
+        3634,
+        3651,
+        3669
       ],
       "workstream": "Fabric and Databricks unified development",
       "next_action": "Screens after a mockup; never install databricks-connect into the engine (ADR-004).",
@@ -9055,7 +9095,8 @@
         3370,
         3392,
         3441,
-        3442
+        3442,
+        3632
       ],
       "workstream": "TMDL and OSI semantic model conversion",
       "limitations": [
@@ -9476,7 +9517,13 @@
         3428,
         3436,
         3505,
-        3507
+        3507,
+        3612,
+        3613,
+        3614,
+        3617,
+        3667,
+        3671
       ],
       "backlog": [
         "PB-119",
@@ -9566,7 +9613,8 @@
       "prs": [
         3194,
         3408,
-        3491
+        3491,
+        3629
       ]
     }
   ]

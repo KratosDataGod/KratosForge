@@ -3,10 +3,23 @@
 The state of development at the end of the last product management cycle. It's replaced each
 cycle, and the history is in Git. The counts come from `python docs/product/tools/product_data.py summary`.
 
-**Product check of 2026-12-03 23:42 UTC, main aa25ca38.** Covers the PRs merged from #135 to #3613.
+**Product check of 2026-12-05 23:42 UTC, main d126dc08.** Covers the PRs merged from #135 to #3676.
 
 ## Summary
 
+- Evening check, 2026-12-05: 30 PRs merged after 542d5a41 once the App Studio pause lifted, all linked. App Studio
+  connects an AI from provider tiles and starts a new Fabric App with its own Node.js (#3675, #3676). Academy published
+  DP-700 batch 1, fifteen SQL exercises that run on this PC (#3671). The approved lanes are landing: central platform
+  dry run with Fabric faked (#3662, PB-052), Narrator checklist rows checked from the accessibility tree (#3650, #3672,
+  PB-063), local T-SQL date parts (#3649, PB-106) and Spark decimal and interval answers (#3656, #3660). Databricks
+  Compute view and Lakeflow update arrived in Preview (#3634, #3651). No item changed state.
+- Evening check, 2026-12-04: 1 PR merged after afdd92f3 while other lanes paused for the App Studio demo. App Studio
+  now opens, checks and dry-runs a Fabric App project (#3673, WR-772, WR-773, WR-775, PB-127). No item changed state.
+- Morning check, 2026-12-04: 15 PRs merged after aa25ca38. 1 was product data, and the other 14 were linked.
+  Academy gained a spaced review engine, planned DP-600, PL-300 and DP-900 packs hidden from learners, and exams that
+  count toward Readiness (#3612, #3614, #3617, PB-128). App Studio has a program plan and reads a Rayfin project into
+  an app manifest in the engine (#3652, #3654, PB-127). Local Spark matches Spark on decimal median and percentile and
+  on chained named windows (#3609, #3615). No item changed state.
 - Evening check, 2026-12-03: 19 PRs merged after be20c203. 1 was product data, and the other 18 were linked.
   Databricks now stops by name on sets, ordering and nested VARIANTs, and a column declared VARIANT counts as one
   (#3594, #3602, #3607, #3610). Local Spark binds window keys and named windows with ANSI casts on DuckDB 2 (#3593,

@@ -265,7 +265,12 @@ def test_a_finished_exam_whose_rows_were_changed_is_refused_even_with_matching_t
 
 @pytest.mark.parametrize("damage", list(STORED_DAMAGE))
 def test_a_finished_exam_whose_stored_score_was_changed_is_refused(exams, tmp_path, damage):
-    session = _rescore(copy.deepcopy(exams["finished"]))
+    session = copy.deepcopy(exams["finished"])
+    for row in session["result"]["items"]:   # whole points only, so the score is a whole number whichever
+        row.pop("parts", None)               # questions were drawn (partial credit would make it a float)
+        row.pop("parts_right", None)
+    session = _rescore(session)
+    assert type(session["result"]["correct"]) is int
     STORED_DAMAGE[damage](session["result"])
     svc, _ = _fresh(tmp_path, session, json.dumps(session).encode())
     with pytest.raises(exam.ExamError, match="damaged"):

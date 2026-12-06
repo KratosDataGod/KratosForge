@@ -3378,8 +3378,8 @@ class NotebookStore:
             raise jsonfile.damaged(damaged) from exc
         problem = ipynb_cell_problem(nb["cells"]) if isinstance(nb, dict) and isinstance(nb.get("cells"), list) else None
         if problem:
-            raise jsonfile.damaged(f"{self.path(name).name} can't be opened, because {problem}. The file has been left as it "
-                                        "is. Fix that cell in a text editor or Jupyter, then open it again.")
+            raise jsonfile.damaged(f"{self.path(name).name} can't be opened, because {problem}. The file has been left "
+                                   "as it is. Fix that cell in a text editor or Jupyter, then open it again.")
         try:
             loaded = _loaded_notebook(nb)
             stamp = disk_stamp(nb)

@@ -145,6 +145,33 @@ they are then not applicable, never passed). Profiles are versioned and stored w
 
 These are KratosForge defaults, not Microsoft standards. The baseline uses the weights from the product brief and the applicable Microsoft guidance.
 
+### Policy packs
+
+A policy pack (FEA-504) is your organization's own policy for the assessment, as versioned JSON: `id`,
+`version` (like 1.0.0), `name`, `owner`, `created` and `rules`. It's engine only for now. There's no
+screen and nothing stores packs, so pass one to `excellence_assess(..., policy_pack=...)`.
+
+| Rule | What it does |
+| --- | --- |
+| `naming` | Workspace and item name patterns and a maximum length. Kept with the assessment, but no control scores them yet. |
+| `severity_overrides` | A control's severity: low, medium, high or critical. Lowering a critical control needs `{"severity", "reason"}`. |
+| `disabled` | Controls turned off, each `{"control_id", "reason"}`. They're not applicable, never passed. |
+| `weights` | Every dimension's weight: finite numbers of 0 or more that add up to 100. |
+| `applicability` | Where a control applies: item types it covers (narrower only) and workspace name patterns. |
+
+A pack is refused, with every problem listed, when a field is missing or unknown, a control id is
+unknown, a weight is NaN, infinite or negative, a disabled control has no reason, or a pattern is over
+200 characters or isn't valid RE2, or the pack has over 100 workspace patterns. Patterns match the
+whole name with RE2, the matcher the governance checks registry uses, which never backtracks, so a
+pattern such as `^[a-z]+(-[a-z0-9]+)*$` is fine.
+
+Turning a control off or putting it out of scope can raise a score, so it's never silent. The
+assessment's `policy_pack` lists the pack's id, version and SHA-256 fingerprint, the controls it turned
+off with their reasons, and how many outcomes it put out of scope, and each such outcome says so. A
+workspace whose name isn't known is assessed as usual, never put out of scope on a guess. You
+can compare two versions of a pack with `policy_packs.diff`. It lists every change, the ones that
+can raise a score, and a warning when the content changed without a higher version.
+
 ## Snapshots, rescoring and trends
 
 Each assessment is a snapshot: the evidence it used, every control's outcome on every resource, the
@@ -153,6 +180,33 @@ the same result. If a rule has a new version since, rescoring is refused rather 
 Comparing two snapshots gives score changes and new, resolved and recurring findings; when the two
 used a different profile or rules, the comparison says so, because the change may come from the policy
 rather than the environment.
+
+## What changed since the last read (engine only)
+
+`excellence.changes.changes(previous, current)` compares a stored assessment with a later one, or with
+the evidence of a later read of the same scope, and lists what changed, per resource, with the controls
+to assess again. It's polling, which compares two reads after the fact, not event-driven monitoring. A change
+made and undone between the two reads is never seen. Nothing schedules it, stores it or shows it yet.
+
+| Change | Seen when |
+| --- | --- |
+| `item_added`, `item_removed` | An item id is in one workspace item list and not the other |
+| `definition_changed` | Evidence derived from an item's definition (`getDefinition`) differs |
+| `role_assignment_changed` | The set of principal, type, role and guest in the role assignments differs |
+| `capacity_changed` | The workspace's capacity id differs (reassignment), or a capacity's state, SKU or region |
+| `git_state_changed` | Git evidence (the workspace's Git connection and status) differs. When neither read has the Git connection, this is listed as not tracked |
+| `evidence_changed` | Anything else a control reads differs, such as a description or a display name |
+
+- No definition hash is kept and no definition text enters evidence, so `definition_changed` compares the evidence payload's hash as a proxy, made of the rule ids, names and counts derived from the definition. An
+  edit that changes none of these, such as a comment, isn't detected. The optimization evidence also
+  carries which peer items weren't read, so a peer's failed read can show here.
+- When one read has the evidence and the other doesn't (the read failed or wasn't allowed, or the
+  evidence was only insufficient or was tampered with), the change is `unknown`, never unchanged.
+- Order doesn't count, because lists are compared sorted. The same inputs always give the same result.
+- The controls to assess again come from each control's declared evidence kinds, and for item controls
+  the item's type, not from a hand-kept list.
+- At most 50 changes are listed, in a fixed order, with the full `count`. Names are cut to 256
+  characters and control characters are removed.
 
 ### Trends and capacity scores (engine only, not on screen yet)
 
@@ -217,6 +271,40 @@ were left out. No template removes data or objects, none shortens VACUUM retenti
 a connection string, a token or an id. Advisory findings have no templates. The scorecard doesn't
 show templates yet.
 
+## Remediation plans (engine only)
+
+**Engine only.** There is no screen, no engine call and no way to run a plan yet. FEA-401 builds the plan,
+later stories show it (FEA-408, FEA-409) and run approved changes through existing confirmed paths
+(FEA-405). `excellence/plans.py` turns one scored finding of an assessment into a plan:
+
+- **Control**: the exact rule version the finding came from. If the rule changed since, or isn't in the
+  catalog any more, the plan has no specific steps and says to assess again.
+- **Affected resources**: the finding's resource, the evidence records it cites (kind and source), and the
+  objects the finding names (activities, relationships, cells).
+- **Blast radius** and **dependencies**: what depends on the resource, and what it depends on, from a
+  dependency graph the caller hands in. Up to 50 are listed, nearest first. The count is always whole, and a cycle is reported and ends the walk. The assessment reads no lineage, and the app's own graphs are of
+  cells in one notebook and columns in a metadata project, not of items in a workspace. So without a
+  graph, or when the resource isn't in it, the blast radius is **not known**, with the reason. It is never
+  guessed, and an empty list never stands for "nothing depends on it". A graph that doesn't say it is
+  complete gives an "at least" count.
+- **Permissions needed**: the workspace role (or, for capacity changes, the Azure role) the change needs,
+  from a table per control with the Microsoft Learn page it comes from. Whether you hold it is never
+  checked or claimed.
+- **Proposed change**: the control's solution and steps. FEA-402's change templates, when a finding has
+  them, are carried as proposals. Controls without a specific plan yet (FEA-ARCH-001, FEA-SM-002) say
+  **No specific steps yet**, with no steps and no role.
+- **Rollback**: the control's rollback, what to write down before starting, and what can't be undone
+  (a rotated secret).
+- **Validation**: the control's check, and always: assess again, and the control must **pass**. Not
+  evaluated, not applicable or an error doesn't confirm a fix.
+- **Risk notes**: the control's risk of change and what the change can affect. A plan never says a
+  change is safe, and the expected benefit is the finding's own qualified text, and a plan adds no saving.
+
+Advisory findings, and anything that isn't a fail in the assessment (passed, not evaluated, not
+applicable, error), get no plan. Names and text from Fabric, the evidence or the graph are cut to 256
+characters, with control characters and anything credential-shaped removed. The same finding, result and
+graph always give the same plan. Planning reads nothing and changes nothing.
+
 ## Accepted risk and exceptions
 
 An exception records that someone accepts the risk of a failed control instead of fixing it for now.
@@ -240,7 +328,7 @@ anywhere else.
 
 ## The engine call
 
-`excellence_assess(workspace_id, days, profile, demo, exceptions)` assesses one workspace, and its capacity when you
+`excellence_assess(workspace_id, days, profile, demo, policy_pack, exceptions)` assesses one workspace, and its capacity when you
 can see it. It reads only, with your own access, and makes no read the app didn't already make: the
 optimization engine's reads (the workspace, its items, notebook and pipeline definitions, job history),
 the workspace's role assignments (`GET /workspaces/{id}/roleAssignments`), the capacities you can see
@@ -390,7 +478,7 @@ Outlook and Teams activities aren't counted as calling out, because a retry can 
 twice, nor are child pipelines (their own activities carry the policy) or control-flow activities.
 The 12-hour line is KratosForge's, because Microsoft gives the default, not a number to use, and only the
 pipeline's owner knows how long a step should take, so any explicit timeout under the default passes.
-Before adding a retry to a stored procedure or Web call, check the step can safely run twice.
+Before adding a retry to a stored procedure or Web call, check that running the step twice does no harm.
 
 ### Semantic model inspection
 

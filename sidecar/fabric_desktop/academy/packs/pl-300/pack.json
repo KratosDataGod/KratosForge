@@ -1,0 +1,9 @@
+{
+  "schema": "kratosforge/academy-pack@1",
+  "id": "pl-300",
+  "title": "PL-300: Microsoft Power BI Data Analyst",
+  "vendor": "Microsoft",
+  "platform": "fabric",
+  "certification": "certification.json",
+  "status": "planned"
+}

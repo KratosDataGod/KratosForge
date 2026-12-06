@@ -52,6 +52,8 @@ UNKNOWN_BK = "UNKNOWN"
 BK_SEPARATOR = "||"
 BK_ESCAPE = "\\"  # put before each | inside a part of a composite business key
 SOURCE_SYSTEMS_FILE = "source_systems.toml"
+# What a file is when tomllib can't read it although it may be TOML (as project.TOML_LIMIT), or it isn't UTF-8.
+_UNREADABLE = "it isn't UTF-8 text, or holds a number too long or lists or tables nested too deep to read"
 ENVIRONMENTS = ("dev", "test", "prod")
 SYSTEM_TYPES = ("SQL Server", "Azure SQL", "Oracle", "PostgreSQL", "MySQL", "Snowflake", "Dataverse",
                 "SAP", "Salesforce", "REST API", "SFTP", "ADLS / Blob", "SharePoint", "Files", "Other")
@@ -144,6 +146,17 @@ def load_key_tables(root: Path) -> tuple[dict[str, KeyTable], list[str]]:
         except tomllib.TOMLDecodeError as exc:
             errors.append(f"keys/{p.name}: not valid TOML ({exc})")
             continue
+        except (ValueError, RecursionError):  # not UTF-8, or past tomllib's limits (a huge number, deep nesting)
+            errors.append(f"keys/{p.name} wasn't loaded, because {_UNREADABLE}. Fix the file, then reload.")
+            continue
+        except OSError:  # a folder or a locked file with a .toml name
+            errors.append(f"keys/{p.name} wasn't loaded, because it can't be opened as a file. "
+                             "Make sure it's a file and not a folder, close any program that has it open, then reload.")
+            continue
+        if not isinstance(spec.get("name", ""), str):
+            errors.append(f'keys/{p.name} wasn\'t loaded, because name must be text, like name = "{p.stem}". '
+                          "Fix the file, then reload.")
+            continue
         name = spec.get("name") or p.stem
         if p.stem != name:
             errors.append(f"keys/{p.name}: file name must match its name ({one_line(name, 80)})")
@@ -159,15 +172,44 @@ def load_source_systems(root: Path) -> tuple[list[SourceSystem], list[str]]:
         cfg = tomllib.loads(path.read_text(encoding="utf-8"))
     except tomllib.TOMLDecodeError as exc:
         return [], [f"keys/{SOURCE_SYSTEMS_FILE}: not valid TOML ({exc})"]
+    except (ValueError, RecursionError):
+        return [], [f"keys/{SOURCE_SYSTEMS_FILE} wasn't loaded, because {_UNREADABLE}. Fix the file, then reload."]
+    except OSError:
+        return [], [(f"keys/{SOURCE_SYSTEMS_FILE} wasn't loaded, because it can't be opened as a file. "
+                     "Make sure it's a file and not a folder, close any program that has it open, then reload.")]
+    systems = cfg.get("source_system", [])
+    if not isinstance(systems, list) or not all(
+            isinstance(s, dict) and isinstance(s.get("connection", {}), dict)
+            and all(isinstance(c, dict) for c in s.get("connection", {}).values()) for s in systems):
+        return [], [(f"keys/{SOURCE_SYSTEMS_FILE} wasn't loaded, because each source system must be a "
+                     "[[source_system]] table, with its connections under [source_system.connection.<environment>]. "
+                     "Fix the file, then reload.")]
     out, errors = [], []
-    for s in cfg.get("source_system", []):
+    for s in systems:
+        sid = s.get("id", 0)
+        if isinstance(sid, bool) or (isinstance(sid, float) and not sid.is_integer()):
+            sid = None
         try:
-            out.append(SourceSystem(id=int(s.get("id", 0)), code=str(s.get("code", "")), name=s.get("name", ""),
-                                    system_type=s.get("system_type", ""), owner=s.get("owner", ""),
-                                    description=s.get("description", ""), active=bool(s.get("active", True)),
-                                    connections={env: dict(c) for env, c in s.get("connection", {}).items()}))
-        except (TypeError, ValueError):
+            sid = int(sid) if sid is not None else None
+        except (TypeError, ValueError, OverflowError):
+            sid = None
+        if sid is None or abs(sid) >= 2 ** 31:
             errors.append(f"keys/{SOURCE_SYSTEMS_FILE}: source system {s.get('code', '?')} needs a whole-number id")
+            continue
+        conns = s.get("connection", {})
+        text = ("code", "name", "system_type", "owner", "description")
+        if (any(not isinstance(s.get(f, ""), str) for f in text) or not isinstance(s.get("active", True), bool)
+                or not isinstance(conns, dict) or not all(isinstance(c, dict) for c in conns.values())
+                or any(isinstance(v, bool) or not isinstance(v, (str, int)) or (isinstance(v, int) and f != "port")
+                       for c in conns.values() for f, v in c.items())):
+            errors.append(f"keys/{SOURCE_SYSTEMS_FILE}: source system {one_line(str(s.get('code', '?')), 80)} can't "
+                          "be read, because a field has the wrong type. Give text values in quotes, active as true "
+                          "or false and port as a number")
+            continue
+        out.append(SourceSystem(id=sid, code=s.get("code", ""), name=s.get("name", ""),
+                                system_type=s.get("system_type", ""), owner=s.get("owner", ""),
+                                description=s.get("description", ""), active=s.get("active", True),
+                                connections={env: dict(c) for env, c in conns.items()}))
     return out, errors
 
 
@@ -175,16 +217,24 @@ def entity_keys(e: Entity) -> list[dict[str, Any]]:
     """The entity's [[keys]] blocks, each with the column it adds and its business key columns."""
     out = []
     for k in e.spec.get("keys", []) if isinstance(e.spec.get("keys"), list) else []:
+        k = k if isinstance(k, dict) else {}
         table = str(k.get("table", ""))
         bk = k.get("business_key", [])
-        out.append({"table": table, "column": f"{table}_sk", "business_key": bk if isinstance(bk, list) else [bk]})
+        bk = bk if isinstance(bk, list) else [bk]
+        out.append({"table": table, "column": f"{table}_sk",
+                    "business_key": [c if isinstance(c, str) else str(c) for c in bk]})
     return out
+
+
+def _source(e: Entity) -> dict[str, Any]:
+    src = e.spec.get("source", {})
+    return src if isinstance(src, dict) else {}
 
 
 def source_entity(e: Entity) -> str:
     """The one entity ``[source] entity`` names. The engine reads one source entity, so a list (even of
     one) is refused by the save gate, and has no single table for [[keys]] to MERGE from."""
-    src = e.spec.get("source", {}).get("entity")
+    src = _source(e).get("entity")
     if not isinstance(src, str):
         raise ValueError(f"{e.name}: [source] entity takes one entity name; to combine tables, read one here and "
                          "bring in the others with a hook or a custom step that lists them in reads, or with a "
@@ -229,7 +279,7 @@ def validate_keys(project: Project, today: dt.date | None = None) -> list[str]:
                 errors.append(f"{e.name}: layer {e.layer} requires surrogate keys; add a [[keys]] block")
         if not blocks:
             continue
-        if "entity" not in e.spec.get("source", {}):
+        if "entity" not in _source(e):
             errors.append(f"{e.name}: [[keys]] needs a source entity to read business keys from")
             continue
         try:
@@ -249,8 +299,10 @@ def validate_keys(project: Project, today: dt.date | None = None) -> list[str]:
             for c in b["business_key"]:
                 if c not in available:
                     errors.append(f"{e.name}: business key {c} is not in the source")
-            declared = e.spec.get("contract", {}).get("columns", {}).get(b["column"])
-            if declared and declared.strip().lower() not in ("int", "int32"):
+            contract = e.spec.get("contract")
+            columns = contract.get("columns") if isinstance(contract, dict) else None
+            declared = columns.get(b["column"]) if isinstance(columns, dict) else None
+            if declared and (not isinstance(declared, str) or declared.strip().lower() not in ("int", "int32")):
                 errors.append(f"{e.name}: {b['column']} is a surrogate key, so its type must be int")
     return errors
 
@@ -610,6 +662,8 @@ def config_tables(project: Project) -> dict[str, pl.DataFrame]:
                     try:
                         v = int(v) if v not in ("", None) else None
                     except ValueError:
+                        v = None
+                    if v is not None and abs(v) >= 2 ** 31:
                         v = None
                 row[f] = v if v != "" else None
             rows.append(row)

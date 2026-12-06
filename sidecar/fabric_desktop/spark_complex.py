@@ -169,6 +169,15 @@ def spark_complex_results(statement: exp.Expression) -> exp.Expression:
 
 
 def spark_complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] | None = None) -> exp.Expr:
+    """``statement`` with the map forms and typed fixes in the module docstring (see _complex_types), then each
+    reverse of an array written as LIST_REVERSE (_reverse_arrays) when ``kinds`` has "reverse"."""
+    statement = _complex_types(statement, conn, kinds)
+    if kinds is None or "reverse" in kinds:
+        statement = _reverse_arrays(statement, conn)
+    return statement
+
+
+def _complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] | None = None) -> exp.Expr:
     """``statement`` with the map forms and typed fixes in the module docstring. Its tables must be bound
     to the connection's views already. When its types can't be worked out it is returned as it was, but
     a to_json in it is refused (spark_json.Refused). ``kinds``: only those fixes (the others' marks stay)."""
@@ -190,6 +199,9 @@ def spark_complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] |
             if not keep(n):
                 n.type = None
         annotate_types(copy, schema=schema, dialect="spark", overwrite_types=False)
+        for n in copy.find_all(exp.Reverse):  # sqlglot types reverse as text; of an array it is that array (WR-348)
+            if n.this.type is not None and n.this.type.is_type(exp.DataType.Type.ARRAY):
+                n.type = n.this.type
         found = {n.meta[_ID]: n.type for n in copy.walk() if _ID in n.meta}
         if alike:  # a column written in several places (sql.spark_text_cast) is typed in some: any of them will do
             typed = {n.sql(): n.type for n in copy.find_all(exp.Column) if n.type is not None
@@ -225,6 +237,8 @@ def spark_complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] |
         plain = bool(node.meta.pop(_PLAIN, False))
         # a shift's own argument, not the shift itself when it is in turn another fix's argument (typeof)
         found = next((a for a in node.walk() if a.meta.get(_ARG) and not (kind == "int_shift" and a is node)), None)
+        if kind == "reverse":
+            continue  # written by _reverse_arrays, innermost first, once every other fix is in
         if found is None:
             continue
         arg = found
@@ -239,8 +253,6 @@ def spark_complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] |
         a = _sql(value)
         if kind == "size" and is_map:
             node.replace(_parse(_size_sql(value, is_map=True)))
-        elif kind == "reverse" and dtype.is_type(exp.DataType.Type.ARRAY):
-            node.replace(_parse(f"LIST_REVERSE({a})"))
         elif kind == "sequence" and dtype.is_type(*exp.DataType.INTEGER_TYPES):
             whole = "INT" if dtype.is_type(exp.DataType.Type.INT) else "BIGINT"
             parts = {"s": node.args["start"], "e": node.args["end"]}
@@ -270,6 +282,99 @@ def spark_complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] |
 
 
 _INT_SHIFTED = (exp.DataType.Type.TINYINT, exp.DataType.Type.SMALLINT, exp.DataType.Type.INT)
+
+
+_REVERSE = "kf_complex_reverse"
+
+
+def _reverse_arrays(statement: exp.Expr, conn: Any) -> exp.Expr:
+    """WR-348: each reverse of an array as LIST_REVERSE, as DuckDB's REVERSE takes text only. Every reverse left in
+    the statement once the other fixes are in is read, innermost first (so reverse(reverse(a)) and one a rewrite
+    wrote out again, as size's and array_distinct's do, are each read on their own), as an array by the type the
+    session's tables give its argument, or else by its argument's shape (_array_shaped). Anything else stays text."""
+    reverses = [n for n in statement.find_all(exp.Reverse) if n.parent is not None]
+    if not reverses:
+        return statement
+    for i, node in enumerate(reverses):
+        node.meta[_REVERSE] = i
+    types: dict[int, Any] = {}
+    try:
+        from sqlglot.optimizer.annotate_types import annotate_types
+        from sqlglot.optimizer.qualify import qualify
+
+        from .spark_decimals import _schema
+        schema = _schema(conn)
+        copy = qualify(statement.copy(), schema=schema, dialect="spark", validate_qualify_columns=False,
+                       quote_identifiers=False, identify=False)
+        annotate_types(copy, schema=schema, dialect="spark")
+        types = {n.meta[_REVERSE]: _concat_type(n.this) for n in copy.find_all(exp.Reverse) if _REVERSE in n.meta}
+    except Exception as exc:  # noqa: BLE001  # silent-ok: an untyped reverse is read by its shape only; logged
+        log.info("reverse not typed: %s: %s", type(exc).__name__, exc)
+    for node in sorted(reverses, key=lambda n: -sum(1 for _ in _ancestors(n))):  # innermost first
+        dtype = types.get(node.meta.pop(_REVERSE))
+        if (dtype is not None and dtype.is_type(exp.DataType.Type.ARRAY)) or _array_shaped(node.this):
+            node.replace(exp.Anonymous(this="LIST_REVERSE", expressions=[node.this]))
+    return statement
+
+
+def _concat_type(node: exp.Expr) -> Any:
+    """``node``'s type; for a || b (concat), an array when either side is one, which sqlglot types as text."""
+    while isinstance(node, exp.Paren):
+        node = node.this
+    if isinstance(node, (exp.DPipe, exp.Concat)):
+        for side in (node.args.get("this"), node.args.get("expression"), *node.expressions):
+            if side is None:
+                continue
+            typed = _concat_type(side)
+            if typed is not None and typed.is_type(exp.DataType.Type.ARRAY):
+                return typed
+    return node.type
+
+
+def _ancestors(node: exp.Expr) -> Any:
+    while node.parent is not None:
+        node = node.parent
+        yield node
+
+
+# what always gives an array, as the rewrites before write it (LIST_TRANSFORM, STR_SPLIT_REGEX, ...), for a reverse
+# whose argument sqlglot can't type (WR-348): DuckDB's REVERSE takes text only, and LIST_REVERSE lists only
+_ARRAY_SHAPED = (exp.Array, exp.Transform, exp.ArrayFilter, exp.RegexpSplit, exp.Split, exp.MapKeys, exp.ArraySlice,
+                 exp.ArrayConcat, exp.Flatten, exp.ArrayAgg, exp.GenerateSeries, exp.ArrayDistinct, exp.ArrayAppend,
+                 exp.ArrayPrepend, exp.ArrayCompact, exp.RegexpExtractAll, exp.ArraySort,
+                 *(c for c in (getattr(exp, "SortArray", None),) if c is not None))
+_ARRAY_CALLS = ("MAP_VALUES", "LIST_REVERSE", "LIST_ZIP", "LIST_VALUE", "STRING_SPLIT", "STRING_SPLIT_REGEX", "LIST_SORT",
+                "LIST_REVERSE_SORT", "ARRAY_SORT", "ARRAY_REVERSE_SORT", "LIST_DISTINCT", "LIST_INTERSECT")
+
+
+def _array_shaped(node: exp.Expr) -> bool:
+    """Whether ``node`` always gives an array (or NULL): one of _ARRAY_SHAPED, a cast to an array, or a CASE,
+    COALESCE or bracket whose every value does."""
+    while isinstance(node, exp.Paren):
+        node = node.this
+    if isinstance(node, _ARRAY_SHAPED):
+        return True
+    if isinstance(node, exp.Cast):
+        return node.to.is_type(exp.DataType.Type.ARRAY)
+    if isinstance(node, exp.Anonymous):
+        return node.name.upper() in _ARRAY_CALLS
+    if isinstance(node, exp.Case):
+        values = [i.args.get("true") for i in node.args.get("ifs") or []] + [node.args.get("default")]
+        known = [v for v in values if v is not None and not isinstance(v, exp.Null)
+                 and not (isinstance(v, exp.Anonymous) and v.name.upper() == "ERROR")]
+        return bool(known) and all(_array_shaped(v) for v in known)
+    if isinstance(node, exp.Coalesce):
+        return all(_array_shaped(v) for v in [node.this, *node.expressions])
+    if isinstance(node, (exp.DPipe, exp.Concat)):  # concat: of arrays when any part is one
+        return any(_array_shaped(part) for part in (node.args.get("this"), node.args.get("expression"),
+                                                     *node.expressions) if part is not None)
+    if isinstance(node, exp.Bracket):  # (LIST_TRANSFORM([...], kf_once -> <array>))[1]: a value read once
+        inner = node.this
+        while isinstance(inner, exp.Paren):
+            inner = inner.this
+        return (isinstance(inner, exp.Transform) and isinstance(inner.expression, exp.Lambda)
+                and _array_shaped(inner.expression.this))
+    return False
 
 
 def _arg_type(arg: exp.Expr, types: dict[int, Any]) -> Any:

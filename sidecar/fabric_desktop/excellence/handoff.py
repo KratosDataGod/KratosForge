@@ -59,10 +59,10 @@ MATCHES: dict[str, tuple[str, ...]] = {
 }
 
 PLANNER = {"consumed": False,
-           "note": "The F64 planner (OE-040, OE-041) isn't built yet. These inputs are not consumed by anything."}
+           "note": "The F64 planner (OE-040, OE-041) isn't built yet. Nothing uses these inputs yet."}
 SAVINGS_NOTE = ("No savings are added up here. Figures are the optimization engine's own, per opportunity it "
                 "counts in its totals, with their basis; capacity freed is not money saved.")
-NO_FIGURE = "The assessment doesn't estimate savings; the optimization engine has no opportunity for this yet."
+NO_FIGURE = "The assessment doesn't estimate savings. The optimization engine has no opportunity for this yet."
 
 
 def _control(f: dict[str, Any]) -> str:
@@ -74,7 +74,7 @@ def _problem(f: Any) -> str | None:
         return "not a finding record"
     if not isinstance(f.get("id"), str) or not f["id"]:
         return "no finding id"
-    if not _control(f):
+    if not isinstance(f.get("rule"), str) or not _control(f):
         return "no control rule"
     r = f.get("resource")
     if not isinstance(r, dict) or not isinstance(r.get("id"), str) or not r["id"]:
@@ -192,7 +192,7 @@ def handoff(findings: list[dict[str, Any]], approved_ids: Iterable[str],
         cid = _control(f)
         if cid not in MATCHES:
             unmapped.append({"finding_id": f["id"], "control_id": cid,
-                             "reason": "No optimization mapping for this control; it isn't handed off."})
+                             "reason": "This control has no optimization mapping, so it isn't handed off."})
             continue
         rules = MATCHES[cid]
         if rules and optimization_result is None:

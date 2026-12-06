@@ -321,3 +321,9 @@ def test_overlaps_given_as_text_are_not_split_into_letters():
     o = opp("opp-1", "OE-DUP-NB", ["nb-x", "item-1"], counted=False) | {"overlaps": "opp-a"}
     h = handoff.handoff([finding("fx-1", "FEA-PERF-001@1.0.0")], ["fx-1"], {"opportunities": [o]})
     assert h["planner_inputs"][0]["counted_under"] in ([], ["opp-a"])
+
+
+def test_a_rule_that_isnt_text_is_rejected_as_malformed():
+    f = {"id": "f-1", "rule": 3, "resource": {"id": "nb1"}, "advisory": False}
+    res = handoff.handoff([f], ["f-1"])
+    assert [r["reason"] for r in res["dedup"]["rejected"]] == ["no control rule"]

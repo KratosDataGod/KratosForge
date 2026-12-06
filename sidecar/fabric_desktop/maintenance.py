@@ -277,7 +277,8 @@ def skew_refusal(safe: int) -> str:
 
 def history_unreadable(exc: BaseException) -> str:
     """Why no Fabric VACUUM starts when the table's log can't be read: which files a version still reads isn't known."""
-    return (f"Couldn't read the table's history ({type(exc).__name__}: {exc}), so whether its "
+    from .redact import describe  # the message reaches the UI and the run record: nothing credential-shaped
+    return (f"Couldn't read the table's history ({describe(exc)}), so whether its "
             "commits' dates can be trusted isn't known. Nothing was started. Try again when the "
             "table can be read.")
 

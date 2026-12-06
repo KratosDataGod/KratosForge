@@ -187,3 +187,9 @@ def test_maintain_says_a_table_not_written_yet_has_nothing_to_optimize_and_the_o
                                            "Nothing was started."}
     assert [a[2] for a, _k in jobs] == ["lines"]
     assert not Path(store.uri("LH_Silver", "dbo", "orders")).exists()  # nothing was made for it
+
+
+def test_a_history_error_is_named_without_its_credentials():
+    exc = OSError("GET https://onelake.dfs.fabric.microsoft.com/ws/lh/Tables/t/_delta_log?sig=SECRETSIG123 failed")
+    text = maintenance.history_unreadable(exc)
+    assert "SECRETSIG123" not in text and text.startswith("Couldn't read the table's history (OSError: ")

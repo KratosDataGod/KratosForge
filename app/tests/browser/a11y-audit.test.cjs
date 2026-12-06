@@ -156,6 +156,7 @@ const EXTRA = [
     ready: "#view .dbx-vol-files" },
   { id: "snowflake_objects", name: "Workspaces > Snowflake", open: (p) => p.evaluate(() => go("snowflake_objects")), ready: "#view .page" },
   { id: "databricks_catalog", name: "Workspaces > Databricks > Catalog", open: (p) => p.evaluate(() => go("databricks_catalog")), ready: "#view .page" },
+  { id: "databricks_compute", name: "Workspaces > Databricks > Compute", open: (p) => p.evaluate(() => go("databricks_compute")), ready: "#view .page" },
   { id: "powerbi", name: "Workspaces > Power BI", open: (p) => p.evaluate(() => go("powerbi")), ready: "#view .page" },
   { id: "embedstudio", name: "Embed Studio", open: (p) => p.evaluate(() => openEmbedStudio({ workspace_id: "w1", workspace_name: "Sales Dev",
     item_id: "r1", type: "Report", name: "Sales performance" })), ready: "#view .page" },
@@ -529,8 +530,18 @@ function tabTarget(base, list, text) {
   const name = tabName(text);
   return { id: `${base.id}/${slug(name)}`, name: `${base.name} > ${name}`, ready: base.scope ? base.ready : "#view", scope: base.scope, list,
     open: async (p) => {
+      // The SQL page keeps whether its Explorer is open; each of its tabs starts from the width's default again.
+      const sql = base.id === "sql";
+      if (sql) await p.evaluate(() => { delete sqlPage.explorerOpen; try { localStorage.removeItem(SQL_EXPLORER_KEY); } catch {} });
       await base.open(p);
       if (base.ready) await p.waitForSelector(base.ready);
+      // A narrow window (200%) collapses the SQL page's Explorer; a person opens it to reach its tabs, and so does the audit.
+      if (sql) {
+        await p.evaluate((list) => {
+          const l = document.querySelector(`[role=tablist][aria-label="${list}"]`);
+          if (l?.closest(".sql-explorer[hidden]")) setSqlExplorerOpen(true);
+        }, list);
+      }
       const sel = `[role=tablist]${list ? `[aria-label="${list}"]` : ""} [role=tab]`;
       const tab = await p.waitForFunction(([sel, text]) => [...document.querySelectorAll(sel)]
         .find((t) => t.textContent.trim() === text && t.getClientRects().length), [sel, text], { timeout: 10000 })

@@ -19,7 +19,7 @@ from collections import OrderedDict
 from collections.abc import Callable, Collection, Iterable
 from typing import Any
 
-from . import magics
+from . import check_cache, magics
 from .onelake import DFS_HOST
 from .notebook import _RUN_SCRIPT, MAX_RUN_DEPTH, _run_target, configure_report, fs_magic_blocker, to_ipynb
 
@@ -871,6 +871,7 @@ def _walked(tree: ast.AST) -> Iterable[ast.AST]:
     return walk if walk is not None else ast.walk(tree)
 
 
+@check_cache.once(follows=("load", "_seen", "resources"))
 def compute_check(cells: list[dict[str, Any]], lakehouse: dict[str, Any] | None,
                   load: Loader | None = None, _seen: tuple[str, ...] = (), *,
                   resources: str | None = None) -> dict[str, Any]:

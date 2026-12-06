@@ -52,6 +52,8 @@ UNKNOWN_BK = "UNKNOWN"
 BK_SEPARATOR = "||"
 BK_ESCAPE = "\\"  # put before each | inside a part of a composite business key
 SOURCE_SYSTEMS_FILE = "source_systems.toml"
+# What a file is when tomllib can't read it although it may be TOML (as project.TOML_LIMIT), or it isn't UTF-8.
+_UNREADABLE = "it isn't UTF-8 text, or holds a number too long or lists or tables nested too deep to read"
 ENVIRONMENTS = ("dev", "test", "prod")
 SYSTEM_TYPES = ("SQL Server", "Azure SQL", "Oracle", "PostgreSQL", "MySQL", "Snowflake", "Dataverse",
                 "SAP", "Salesforce", "REST API", "SFTP", "ADLS / Blob", "SharePoint", "Files", "Other")
@@ -144,6 +146,13 @@ def load_key_tables(root: Path) -> tuple[dict[str, KeyTable], list[str]]:
         except tomllib.TOMLDecodeError as exc:
             errors.append(f"keys/{p.name}: not valid TOML ({exc})")
             continue
+        except (ValueError, RecursionError):  # not UTF-8, or past tomllib's limits (a huge number, deep nesting)
+            errors.append(f"keys/{p.name} wasn't loaded, because {_UNREADABLE}. Fix the file, then reload.")
+            continue
+        if not isinstance(spec.get("name", ""), str):
+            errors.append(f'keys/{p.name} wasn\'t loaded, because name must be text, like name = "{p.stem}". '
+                          "Fix the file, then reload.")
+            continue
         name = spec.get("name") or p.stem
         if p.stem != name:
             errors.append(f"keys/{p.name}: file name must match its name ({one_line(name, 80)})")
@@ -159,14 +168,23 @@ def load_source_systems(root: Path) -> tuple[list[SourceSystem], list[str]]:
         cfg = tomllib.loads(path.read_text(encoding="utf-8"))
     except tomllib.TOMLDecodeError as exc:
         return [], [f"keys/{SOURCE_SYSTEMS_FILE}: not valid TOML ({exc})"]
+    except (ValueError, RecursionError):
+        return [], [f"keys/{SOURCE_SYSTEMS_FILE} wasn't loaded, because {_UNREADABLE}. Fix the file, then reload."]
+    systems = cfg.get("source_system", [])
+    if not isinstance(systems, list) or not all(
+            isinstance(s, dict) and isinstance(s.get("connection", {}), dict)
+            and all(isinstance(c, dict) for c in s.get("connection", {}).values()) for s in systems):
+        return [], [(f"keys/{SOURCE_SYSTEMS_FILE} wasn't loaded, because each source system must be a "
+                     "[[source_system]] table, with its connections under [source_system.connection.<environment>]. "
+                     "Fix the file, then reload.")]
     out, errors = [], []
-    for s in cfg.get("source_system", []):
+    for s in systems:
         try:
             out.append(SourceSystem(id=int(s.get("id", 0)), code=str(s.get("code", "")), name=s.get("name", ""),
                                     system_type=s.get("system_type", ""), owner=s.get("owner", ""),
                                     description=s.get("description", ""), active=bool(s.get("active", True)),
                                     connections={env: dict(c) for env, c in s.get("connection", {}).items()}))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             errors.append(f"keys/{SOURCE_SYSTEMS_FILE}: source system {s.get('code', '?')} needs a whole-number id")
     return out, errors
 

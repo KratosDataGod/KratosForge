@@ -25,6 +25,8 @@ before(async () => {
       fabricapps_workspaces: () => ({ workspaces: [{ id: "w-prod", name: "eagle", kind: "capacity" }, { id: "w-test", name: "kf_tenant_test", kind: "capacity" }, { id: "w-pro", name: "Team Pro", kind: "pro" }] }),
       fabricapps_dry_run: (p) => ({ plan: { workspace: p.workspace_id, action: "create", app: "santa-tracker", items: 4, warnings: ["The site is public: anyone with the address can open it."] } }),
       fabricapps_install: () => { throw new Error("install must not run in the demo path"); },
+      fabricapps_app_tools: () => ({ ready: false, node: null, rayfin: null, node_version: "v24.22.3", cli_version: "2.1.0" }),
+      fabricapps_get_app_tools: () => { throw new Error("app tools are got only after the confirmation"); },
       fabricapps_login: () => { throw new Error("login must not run in the demo path"); },
     },
   });
@@ -103,5 +105,19 @@ test("keyboard: one tab stop for the deploy choice, arrows move it, focus stays 
   await page().locator("button", { hasText: "Run dry run" }).focus();
   await page().keyboard.press("Enter");
   await page().waitForFunction(() => document.activeElement?.getAttribute("data-fab-focus") === "dry");
+  assert.deepStrictEqual(app.errors, []);
+});
+
+test("Get the app tools asks first and says what it downloads; Cancel gets nothing", { skip }, async () => {
+  const button = page().locator("button", { hasText: "Get the app tools…" });
+  await button.waitFor();
+  await button.click();
+  const dialog = page().locator(".dialog");
+  await dialog.waitFor();
+  assert.match(await dialog.textContent(), /Node\.js v24\.22\.3 from nodejs\.org[\s\S]*Rayfin CLI 2\.1\.0[\s\S]*Package scripts don't run/);
+  await axe("app tools dialog");
+  await dialog.locator(".dialog-actions button", { hasText: "Cancel" }).click();
+  await dialog.waitFor({ state: "detached" });
+  assert.ok(!app.calls.some((c) => c.method === "fabricapps_get_app_tools"));
   assert.deepStrictEqual(app.errors, []);
 });

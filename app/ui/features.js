@@ -148,6 +148,7 @@ const PREVIEW_FEATURES = {
   platformParity: "Platform parity",
   ucVolumes: "Unity Catalog volumes on this PC",
   ucCatalog: "Unity Catalog in Workspaces",
+  dbxCompute: "Databricks compute",
 };
 
 function previewShown() {

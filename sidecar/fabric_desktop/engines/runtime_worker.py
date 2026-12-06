@@ -108,6 +108,7 @@ SECRET_CHARS = 64 * 1024
 REDACTED = "[REDACTED]"
 MIN_CHARS = 4
 _in_get = threading.local()
+_in_dbutils = threading.local()  # set while dbutils.secrets reads, so the secrets API's own hook stays quiet
 _secret_forms: list[str] = []  # every form a read secret prints as, longest first; masked in this worker's outputs
 _FORMS = threading.Lock()
 
@@ -182,16 +183,22 @@ def _report_secrets() -> None:
     get, get_bytes = _SecretsUtil.get, _SecretsUtil.getBytes
 
     def get_secret(self: Any, scope: str, key: str) -> Any:
-        _in_get.on = True
+        outer = getattr(_in_dbutils, "on", False)
+        _in_get.on = _in_dbutils.on = True
         try:
             value = get(self, scope, key)
         finally:
-            _in_get.on = False
+            _in_get.on, _in_dbutils.on = False, outer
         _read_secret(value)
         return value
 
     def get_secret_bytes(self: Any, scope: str, key: str) -> Any:
-        value = get_bytes(self, scope, key)
+        outer = getattr(_in_dbutils, "on", False)
+        _in_dbutils.on = True
+        try:
+            value = get_bytes(self, scope, key)
+        finally:
+            _in_dbutils.on = outer
         if not getattr(_in_get, "on", False):
             _read_secret(value)
         return value
@@ -199,12 +206,40 @@ def _report_secrets() -> None:
     _SecretsUtil.get, _SecretsUtil.getBytes = get_secret, get_secret_bytes
 
 
+def _report_api_secrets() -> None:
+    """Make the SDK's own ``WorkspaceClient().secrets.get_secret`` report what it returns too. Its ``value``
+    is the secret's base64, which the cell decodes itself, as dbutils does (base64.b64decode, not strict):
+    both that text and the decoded value are masked here and sent to the engine (_read_secret)."""
+    try:
+        from databricks.sdk.service.workspace import SecretsAPI
+    except ImportError:  # silent-ok: this SDK has no secrets API, so a cell can't read secrets through it
+        return
+    get_api = SecretsAPI.get_secret
+
+    def get_api_secret(self: Any, scope: str, key: str) -> Any:
+        response = get_api(self, scope, key)
+        encoded = getattr(response, "value", None)
+        # Inside dbutils' get or getBytes (an SDK whose dbutils reads through this API), dbutils reports the
+        # value itself, once: not three times against the engine's count.
+        if isinstance(encoded, str) and not getattr(_in_dbutils, "on", False):
+            _read_secret(encoded)
+            try:
+                _read_secret(base64.b64decode(encoded))
+            except ValueError:  # silent-ok: not base64, so its text above is the only form a cell can print
+                pass
+        return response
+
+    SecretsAPI.get_secret = get_api_secret
+
+
 def _start_databricks_connect() -> tuple[dict[str, Any], Callable[[], Any], str]:
     """``spark`` as a Databricks session; interrupt stops its Spark jobs on the cluster. A secret a cell
-    reads through dbutils.secrets is sent to the engine to be masked (_report_secrets)."""
+    reads through dbutils.secrets or the SDK's secrets.get_secret is masked here and sent to the engine to be
+    masked there too (_report_secrets)."""
     import databricks.connect as dbc
     from databricks.connect import DatabricksSession
     _report_secrets()
+    _report_api_secrets()
     spark = DatabricksSession.builder.getOrCreate()
     # databricks.connect has no __version__; the installed distribution says
     client = _version("databricks-connect") or getattr(dbc, "__version__", "")

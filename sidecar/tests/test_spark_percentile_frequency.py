@@ -75,3 +75,20 @@ def test_the_builder_gives_the_local_session_before_install():
             "print(type(s).__name__, s is spark_local.session())\n")
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True, timeout=120)
     assert out.stdout.split() == ["LocalSparkSession", "True"]
+
+
+@pytest.mark.parametrize("frequency", ["", ", 2"])
+def test_the_check_reads_deep_nesting_in_one_pass(frequency):
+    # it walked from each percentile( to its closing bracket: 8000 nested calls took 15 s, quadratic
+    import time
+
+    from fabric_desktop.sql_dialects import _check_tokens
+    n = 8000
+    sql = "SELECT " + "percentile(" * n + "x" + f", 0.5{frequency})" * n
+    started = time.thread_time()  # CPU time on this thread: other suites sharing the CPU do not count
+    if frequency:
+        with pytest.raises(Exception, match=REFUSED):
+            _check_tokens(sql, "spark")
+    else:
+        _check_tokens(sql, "spark")
+    assert time.thread_time() - started < 2

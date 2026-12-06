@@ -67,32 +67,33 @@ def _check_type_calls(tokens: list[Any], parser: Any) -> None:
 def _check_percentile_frequency(tokens: list[Any]) -> None:
     """A ParseError when Spark SQL's percentile() is given its third argument, a frequency: sqlglot reads
     percentile(x, p, f) as quantile(x, p) and drops f, so each value counted once where Spark counts it f
-    times, a silent wrong answer (WR-177). ``final``: it isn't read again as DuckDB SQL."""
+    times, a silent wrong answer (WR-177). ``final``: it isn't read again as DuckDB SQL. One pass with a
+    stack of the open brackets, so the time grows linearly with nesting."""
     from sqlglot.errors import ParseError
     from sqlglot.tokens import TokenType
     opens = (TokenType.L_PAREN, TokenType.L_BRACKET, TokenType.L_BRACE)
     closes = (TokenType.R_PAREN, TokenType.R_BRACKET, TokenType.R_BRACE)
-    for i, token in enumerate(tokens[:-1]):
-        if token.text.upper() != "PERCENTILE" or tokens[i + 1].token_type != TokenType.L_PAREN:
-            continue
-        depth, commas, third = 0, 0, []
-        for inner in tokens[i + 1:]:
-            if inner.token_type in opens:
-                depth += 1
-            elif inner.token_type in closes:
-                depth -= 1
-                if depth == 0:
-                    break
-            elif inner.token_type == TokenType.COMMA and depth == 1:
-                commas += 1
+    # per open bracket: [a percentile( call, its commas, where its third argument starts]
+    stack: list[list[Any]] = []
+    for i, token in enumerate(tokens):
+        if token.token_type in opens:
+            call = token.token_type == TokenType.L_PAREN and i > 0 and tokens[i - 1].text.upper() == "PERCENTILE"
+            stack.append([call, 0, None])
+        elif token.token_type == TokenType.COMMA and stack:
+            stack[-1][1] += 1
+            if stack[-1][1] == 2:
+                stack[-1][2] = i + 1
+        elif token.token_type in closes and stack:
+            call, commas, third = stack.pop()
+            if not call or commas < 2:
                 continue
-            if commas >= 2:
-                third.append(inner)
-        # a frequency of 1 is Spark's own default (it names the column percentile(x, 0.5, 1))
-        if commas >= 2 and not (commas == 2 and [(t.token_type, t.text) for t in third] == [(TokenType.NUMBER, "1")]):
+            # a frequency of 1 is Spark's own default (it names the column percentile(x, 0.5, 1))
+            given = [(t.token_type, t.text) for t in tokens[third:i]]
+            if commas == 2 and given == [(TokenType.NUMBER, "1")]:
+                continue
             error = ParseError("percentile() with a frequency, its third argument, isn't supported on this PC, "
                                "so nothing ran: it would count each value once, where Spark counts it that "
-                               "many times. Leave the frequency out, or repeat each row that many times first.")
+                               "many times. Leave the frequency out or make it 1, or repeat each row that many times first.")
             error.final = True  # type: ignore[attr-defined]
             raise error
 

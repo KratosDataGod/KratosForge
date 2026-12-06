@@ -58,6 +58,8 @@ except ImportError:  # not a dependency: /proc stands in on Linux, and the rest 
     psutil = None
 
 THREAD_SLACK = 2       # threads more than after warm-up, once settled
+STDIO_POOL = 40        # anyio's default thread limit, which the stdio server's to_thread calls share
+OS_THREAD_SLACK = 16   # live OS threads more than after warm-up: a few strays from other libraries, not one per call
 FD_SLACK = 5           # open descriptors (handles) more than after warm-up
 RSS_SLACK_MB = 30      # the stdio process's memory growth after warm-up
 SETTLE_SECONDS = 8.0   # how long finished calls get to let their threads and sockets go
@@ -65,6 +67,9 @@ RESULT_CAP = 100_000   # the result limit in these tests (the capability list fi
 BIG = RESULT_CAP - 20_000  # a large result that is still allowed: big enough to be cut off mid-send
 BODY_SECONDS = 0.2     # a slow body is a 408 this quickly here
 SESSION_IDLE = 1.5     # an abandoned MCP session is reaped this quickly here
+STUCK_SECONDS = 30     # a REST client that finishes no call for this long is stuck
+PHASE_SECONDS = 240    # a REST phase that keeps going but takes longer than this is too slow (under conftest's 300 s)
+IN_USE_IDLE = 120.0    # a session in use: never reaped between its calls on a slow runner (see RecordingManager)
 
 
 # ---------------------------------------------------------------------------- measuring
@@ -78,8 +83,44 @@ def worker_threads():
     return sum(t.name == "AnyIO worker thread" for t in threading.enumerate())
 
 
+def _pooled(t):
+    """An AnyIO worker waiting idle in a running event loop's pool. anyio keeps one worker per call that was
+    in flight at once and hands it the loop's next to_thread call, stopping it once it has been idle 10 s and
+    another call comes, or when the loop ends. On Windows the server's peer check runs on a worker for every
+    request, so a burst of requests grows the pool to the burst's size (main CI 12-03: 8 workers, 5 after
+    warm-up, every one idle on the one live loop). Such a worker is reused, not leaked; one that is still
+    running a call, or whose loop has closed, is held. Attributes anyio doesn't have count as held."""
+    pool = getattr(t, "idle_workers", None)
+    loop = getattr(t, "loop", None)
+    return (t.name == "AnyIO worker thread" and pool is not None and loop is not None
+            and t in pool and not getattr(t, "stopping", True) and not loop.is_closed())
+
+
+def pooled_workers():
+    return sum(_pooled(t) for t in threading.enumerate())
+
+
+def held_workers():
+    """AnyIO workers running a call, stopping, or left by a closed loop: what a leak looks like."""
+    return worker_threads() - pooled_workers()
+
+
 def thread_count():
-    return threading.active_count()
+    """Threads started from Python. A thread Python didn't start (a native library's own pool) shows in
+    threading.enumerate() as a Dummy once it runs any Python, and stays listed: one that an earlier test's
+    library ran during this test isn't the server's to have leaked (main CI 11-30: 6 new Dummy threads
+    took 37 to 40)."""
+    return sum(not isinstance(t, threading._DummyThread) for t in threading.enumerate())
+
+
+def os_threads():
+    """This process's live OS threads, Python-started or not (a native thread leaked per call shows here and
+    not in thread_count), or None where that can't be counted."""
+    if psutil is not None:
+        return psutil.Process().num_threads()
+    if os.path.isdir("/proc/self/task"):  # Linux
+        return len(os.listdir("/proc/self/task"))
+    return None
 
 
 def open_fds():
@@ -130,13 +171,20 @@ class Usage:
     def __init__(self):
         assert settle(lambda: not call_threads()), call_threads()
         self.threads, self.workers, self.fds = thread_count(), worker_threads(), open_fds()
+        self.pooled = pooled_workers()
+        self.os_threads = os_threads()
         self.log = [("warm-up", self.threads, self.workers, self.fds)]
 
     def check(self, phase, before_calls=frozenset()):
         assert settle(lambda: not (call_threads() - before_calls)), f"{phase}: handler threads left running"
-        assert settle(lambda: thread_count() <= self.threads + THREAD_SLACK), \
-            f"{phase}: {thread_count()} threads, {self.threads} after warm-up: {sorted(t.name for t in threading.enumerate())}"
-        assert worker_threads() <= self.workers + THREAD_SLACK, (phase, worker_threads(), self.workers)
+        # Idle pooled workers are left out of both counts (see _pooled); anyio's thread limit bounds the pool.
+        assert settle(lambda: thread_count() - pooled_workers() <= self.threads - self.pooled + THREAD_SLACK), \
+            f"{phase}: {thread_count()} threads ({pooled_workers()} idle workers), {self.threads} ({self.pooled}) after warm-up: {sorted(t.name for t in threading.enumerate() if not isinstance(t, threading._DummyThread))}"
+        assert settle(lambda: held_workers() <= self.workers - self.pooled + THREAD_SLACK), \
+            (phase, "held workers", held_workers(), self.workers - self.pooled)
+        if self.os_threads is not None:  # None: Windows without psutil, as open_fds
+            assert settle(lambda: os_threads() <= self.os_threads + OS_THREAD_SLACK), \
+                f"{phase}: {os_threads()} OS threads, {self.os_threads} after warm-up"
         fds = open_fds()
         if self.fds is not None:  # None: Windows without psutil, see open_fds
             assert settle(lambda: open_fds() <= self.fds + FD_SLACK), f"{phase}: {open_fds()} open, {self.fds} after warm-up"
@@ -158,13 +206,17 @@ def slow(svc, ctx):
 
 
 class RecordingManager(streamable_http_manager.StreamableHTTPSessionManager):
-    """The MCP session manager build_app makes, kept so a test can see its sessions; abandoned
-    sessions are reaped after SESSION_IDLE seconds instead of the production setting (recorded)."""
+    """The MCP session manager build_app makes, kept so a test can see its sessions, with the
+    production idle timeout recorded. Sessions get IN_USE_IDLE, so one in use is never reaped between
+    its calls: a session whose GET stream is down (reset, and its reconnects refused, as a loaded Windows
+    runner does) has nothing in flight between calls, and a pause of SESSION_IDLE there answered its next
+    call "Session not found". The abandoned-session check sets ``session_idle_timeout`` to SESSION_IDLE
+    for the sessions it opens (the SDK reads it as each session starts)."""
     made: list = []
 
     def __init__(self, *args, **kwargs):
         self.production_idle = kwargs.get("session_idle_timeout", streamable_http_manager.DEFAULT_SESSION_IDLE_TIMEOUT)
-        kwargs["session_idle_timeout"] = SESSION_IDLE
+        kwargs["session_idle_timeout"] = IN_USE_IDLE
         super().__init__(*args, **kwargs)
         RecordingManager.made.append(self)
 
@@ -277,7 +329,7 @@ def kind_of(i):
     return "capabilities" if i % 100 == 0 else MIX[i % len(MIX)]
 
 
-def rest_client(port, token, calls, offset, failures):
+def rest_client(port, token, calls, offset, failures, done=None):
     """One tool's calls: kept-alive on one connection, with every 7th call on a new connection it
     closes (Connection: close), and now and then a hang-up mid-response, a hang-up while its call
     runs, and a body that never all arrives."""
@@ -304,6 +356,8 @@ def rest_client(port, token, calls, offset, failures):
                 used = time.monotonic()
             if status != want:
                 failures.append((kind, status, out[:300]))
+            if done is not None:
+                done[0] += 1
             if i % 40 == 11:
                 mid_response(port, token, failures)
             elif i % 40 == 23:
@@ -353,14 +407,28 @@ def slow_body(port, token, failures):
 
 def rest_phase(api, calls_per_tool, offset):
     failures: list = []
-    threads = [threading.Thread(target=rest_client, args=(api["port"], tool["token"], calls_per_tool, offset, failures),
-                                name=f"soak-client-{n}")
+    done = [[0] for _ in api["tools"]]  # calls each client has finished
+    threads = [threading.Thread(target=rest_client, args=(api["port"], tool["token"], calls_per_tool, offset, failures,
+                                                          done[n]), name=f"soak-client-{n}")
                for n, tool in enumerate(api["tools"])]
     for t in threads:
         t.start()
-    for t in threads:
-        t.join(60)
-    assert not any(t.is_alive() for t in threads), "a client is stuck"
+    # Stuck means no call finishing, not a slow machine: on a Windows runner each audited call's durable
+    # writes take long enough that the phase alone can pass a minute while every client keeps going.
+    started = time.monotonic()
+    seen, moved = [-1] * len(threads), [started] * len(threads)
+    while any(t.is_alive() for t in threads):
+        for t in threads:
+            t.join(0.2)
+        now = time.monotonic()
+        counts = [d[0] for d in done]
+        for n, t in enumerate(threads):
+            if counts[n] != seen[n]:
+                seen[n], moved[n] = counts[n], now
+            assert not t.is_alive() or now - moved[n] < STUCK_SECONDS, \
+                f"client {n} is stuck: no call finished in {STUCK_SECONDS} s; calls done per client {counts} of {calls_per_tool}"
+        assert now - started < PHASE_SECONDS, \
+            f"the REST phase is too slow: {PHASE_SECONDS} s and calls done per client {counts} of {calls_per_tool}"
     assert not failures, failures[:10]
     return calls_per_tool * len(threads)
 
@@ -514,7 +582,7 @@ def test_mcp_over_http_sessions_come_and_go_without_leaking(api):
     closed ones are forgotten at once, abandoned ones once idle, and threads return to baseline."""
     port, tools, manager = api["port"], api["tools"], api["manager"]
     # Production reaps abandoned sessions eventually (the SDK's default, 30 minutes): never "forever".
-    assert manager.production_idle is not None and 0 < manager.production_idle <= 30 * 60
+    assert manager.production_idle == local_api.MCP_SESSION_IDLE_SECONDS <= 5 * 60
 
     def sessions(mode, count, calls):
         failures: list = []
@@ -540,10 +608,15 @@ def test_mcp_over_http_sessions_come_and_go_without_leaking(api):
         usage.check(f"after {total} MCP calls")
 
     # Abandoned sessions: kept while they might come back, then reaped, and their slots free again.
-    abandoned = [abandon_session(port, tools[n % len(tools)]["token"], with_stream=n % 2 == 0) for n in range(12)]
-    assert set(abandoned) <= set(manager._server_instances)
+    # Each one is checked as soon as it is dropped: on a slow machine, opening all twelve takes longer
+    # than SESSION_IDLE, so the first ones are rightly reaped before the last is open.
+    manager.session_idle_timeout = SESSION_IDLE  # for the sessions opened from here, until they are reaped
+    for n in range(12):
+        sid = abandon_session(port, tools[n % len(tools)]["token"], with_stream=n % 2 == 0)
+        assert sid in manager._server_instances, f"abandoned session {n} reaped at once, not kept while idle"
     assert settle(lambda: not manager._server_instances, SESSION_IDLE + 10), \
         f"{len(manager._server_instances)} abandoned sessions never reaped"
+    manager.session_idle_timeout = IN_USE_IDLE
     sessions("legacy", 4, 4)
     usage.check("after abandoned sessions")
     print("mcp soak (phase, threads, anyio workers, fds):", usage.log)
@@ -564,7 +637,8 @@ STDIO_MIX = [
 def stdio_batch(proc, start, count, window=50):
     """Send ``count`` requests, at most ``window`` unanswered at a time, and check each answer."""
     pending, sent, answered = {}, start, 0
-    deadline = time.monotonic() + 60
+    deadline = time.monotonic() + STUCK_SECONDS  # moved on by every answer: stopped answering, not slow
+    cap = time.monotonic() + PHASE_SECONDS  # and in all, still answering but too slow
     while answered < count:
         while sent < start + count and len(pending) < window:
             method, params = STDIO_MIX[sent % len(STDIO_MIX)]
@@ -577,6 +651,8 @@ def stdio_batch(proc, start, count, window=50):
         except queue.Empty:
             raise AssertionError(f"stdio stopped answering; alive={proc.alive()}; stderr={proc.err_text()[-2000:]}") from None
         got = json.loads(line)
+        deadline = time.monotonic() + STUCK_SECONDS
+        assert time.monotonic() < cap, f"stdio is too slow: {answered} of {count} answered in {PHASE_SECONDS} s"
         if got.get("id") not in pending:
             continue  # a notification (list changed)
         method, params = pending.pop(got["id"])
@@ -594,8 +670,13 @@ def test_stdio_long_lived_process_stays_flat(env):  # noqa: F811 - the conforman
     proc = Stdio(env["tmp"], env["client"]["id"])
     try:
         proc.initialize()
-        sent = stdio_batch(proc, 0, 600)  # warm-up: imports, the engine's Service, sqlite caches
         pid = proc.proc.pid
+        time.sleep(0.5)
+        # The worker pool grows on demand up to STDIO_POOL and how soon it gets there depends on how
+        # busy the machine is, so the threads are held to the process's own threads before any call
+        # plus a full pool, phase after phase, rather than to a count taken while the pool may still be filling.
+        base = proc_threads(pid)
+        sent = stdio_batch(proc, 0, 600)  # warm-up: imports, the engine's Service, sqlite caches
         time.sleep(0.5)
         rss0, threads0 = proc_rss_mb(pid), proc_threads(pid)
         samples = [(sent, rss0, threads0)]
@@ -604,9 +685,11 @@ def test_stdio_long_lived_process_stays_flat(env):  # noqa: F811 - the conforman
             samples.append((sent, proc_rss_mb(pid), proc_threads(pid)))
         print("stdio soak (requests, RSS MB, threads):", samples)
         assert sent >= 2700
-        if threads0 is None:
+        if base is None:
             pytest.skip("this platform can't count another process's threads without psutil (pip install psutil)")
-        assert settle(lambda: proc_threads(pid) <= threads0 + THREAD_SLACK), samples + [proc_threads(pid)]
+        ceiling = base + STDIO_POOL + THREAD_SLACK
+        assert all(threads <= ceiling for _, _, threads in samples), (base, ceiling, samples)
+        assert settle(lambda: proc_threads(pid) <= ceiling), (base, ceiling, samples + [proc_threads(pid)])
         if rss0 is None:
             pytest.skip("this platform can't read another process's memory without psutil (pip install psutil)")
         assert max(rss for _, rss, _ in samples) - rss0 < RSS_SLACK_MB, samples
@@ -641,8 +724,7 @@ def test_thousands_of_audited_calls_keep_the_store_usable_and_the_chain_whole(ap
         worker = threading.Thread(target=rest, name="soak-rest")
         worker.start()
         stdio_sent = stdio_batch(proc, 0, 600)
-        worker.join(90)
-        assert not worker.is_alive()
+        worker.join()  # rest_phase ends: its clients finish, or it fails once one stops making progress
     finally:
         proc.close()
     err = capsys.readouterr().err + proc.err_text()
@@ -662,3 +744,44 @@ def test_thousands_of_audited_calls_keep_the_store_usable_and_the_chain_whole(ap
     assert len(audit.recent(1000)) == 1000
     assert store.client(env["client"]["id"])["name"] == "Conformance"
     assert store.add_client("After the soak", "other-mcp")[0]["id"]
+
+
+def test_a_thread_python_didnt_start_isnt_counted_as_left_running():
+    import _thread
+    before = thread_count()
+    seen, done = threading.Event(), threading.Event()
+
+    def native():  # as a library's own thread: started outside threading, it shows as a Dummy once it runs Python
+        threading.current_thread()
+        seen.set()
+        done.wait(10)
+
+    _thread.start_new_thread(native, ())
+    try:
+        assert seen.wait(10)
+        assert any(isinstance(t, threading._DummyThread) for t in threading.enumerate())
+        assert thread_count() == before
+    finally:
+        done.set()
+
+
+def test_native_threads_left_running_still_fail_the_check():
+    import _thread
+    if os_threads() is None:
+        pytest.skip("live OS threads can't be counted here (Windows without psutil)")
+    usage = Usage()
+    started, done = threading.Semaphore(0), threading.Event()
+
+    def native():  # never touches threading, so it isn't even a Dummy: only the OS count sees it
+        started.release()
+        done.wait(10)
+
+    for _ in range(OS_THREAD_SLACK + 34):
+        _thread.start_new_thread(native, ())
+    try:
+        for _ in range(OS_THREAD_SLACK + 34):
+            assert started.acquire(timeout=10)
+        with pytest.raises(AssertionError, match="OS threads"):
+            usage.check("native threads left running")
+    finally:
+        done.set()

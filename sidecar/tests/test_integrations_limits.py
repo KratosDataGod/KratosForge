@@ -206,6 +206,7 @@ def test_every_tool_that_runs_past_its_limit_times_out_over_mcp():
                 took = time.monotonic() - started
                 assert out.is_error and out.structured_content["error"]["code"] == "timeout", cap.id
                 assert out.structured_content["error"]["retryable"] is True, cap.id
+                # wall clock: the tool's time limit, which runs on the wall clock
                 assert SLOW_LIMIT <= took < SLOW_LIMIT + 2, (cap.id, took)
     anyio.run(go)
     assert sorted(ran) == sorted(c.id for c in reg.all())
@@ -220,6 +221,7 @@ def test_every_tool_that_runs_past_its_limit_times_out_over_the_local_api(client
         res = rest(app, cap.id, valid_args(cap), token)
         took = time.monotonic() - started
         assert res.json()["error"]["code"] == "timeout" and res.json()["error"]["retryable"] is True, cap.id
+        # wall clock: the tool's time limit, which runs on the wall clock
         assert SLOW_LIMIT <= took < SLOW_LIMIT + 2, (cap.id, took)
 
 

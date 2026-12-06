@@ -209,6 +209,20 @@ def test_invoke_bad_body(store, content):
     assert r.status_code == 400 and r.json()["error"]["code"] == "invalid_input"
 
 
+@pytest.mark.parametrize("depth", [5000, 20000])
+def test_invoke_deeply_nested_body(store, depth):
+    """A body nested past what Python's JSON reader takes (20,000) is a plain invalid_input, not a server
+    error; one it does take (5,000) reaches the capability's own checks and the audit line."""
+    _, token = http_client(store)
+    body = b'{"arguments": {"seconds": 0, "x": ' + b"[" * depth + b"]" * depth + b"}}"
+    with api(store) as c:
+        r = c.post("/api/v1/capabilities/ext_slow/invoke", headers=auth(token) | {"Content-Type": "application/json"},
+                   content=body)
+    assert r.status_code in (200, 400), r.text
+    if depth > 10000:
+        assert r.json()["error"]["code"] == "invalid_input" and "nested too deeply" in r.json()["error"]["message"]
+
+
 def test_invoke_invalid_arguments(store):
     _, token = http_client(store)
     with api(store) as c:
@@ -292,6 +306,16 @@ def free_port():
         return s.getsockname()[1]
 
 
+def port_taken(port):
+    """Whether something else holds ``port`` on the loopback address now."""
+    with socket.socket() as s:
+        try:
+            s.bind(("127.0.0.1", port))
+        except OSError:
+            return True
+    return False
+
+
 @pytest.fixture
 def live(store):
     # Bind here and hand the socket to uvicorn, so no other test can take the port before it serves.
@@ -302,9 +326,9 @@ def live(store):
     seen = []
     original = reg.invoke
 
-    def recording(service, cap_id, args, ctx):
+    def recording(service, cap_id, args, ctx, finish=None):
         seen.append(ctx)
-        return original(service, cap_id, args, ctx)
+        return original(service, cap_id, args, ctx, finish=finish)
     reg.invoke = recording  # type: ignore[method-assign]
     server = uvicorn.Server(uvicorn.Config(build_app(reg, store, port), log_level="warning"))
     thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
@@ -429,11 +453,19 @@ def test_engine_starts_and_stops_the_child_process(tmp_path, monkeypatch):
     # 32,767 characters and the child couldn't start.
     monkeypatch.setenv("PYTHONPATH", str(Path(fabric_desktop.__file__).resolve().parent.parent))
     svc = Service(root=tmp_path / "FabricDesktop")
-    port = free_port()
     svc.integrations_set_enabled(True)
     added = svc.integrations_add_client("Script", "http", transport="http")
     try:
-        status = svc.integrations_set_http(True, port=port)["http"]
+        # The child binds the port itself, so another test (another xdist worker) can take it between
+        # free_port() and the child's bind: then try another port. Any other failure is raised.
+        for attempt in range(3):
+            port = free_port()
+            try:
+                status = svc.integrations_set_http(True, port=port)["http"]
+                break
+            except RuntimeError:
+                if attempt == 2 or not port_taken(port):
+                    raise
         assert status["running"] and status["listening"] and status["port"] == port
         r = httpx2.post(f"http://127.0.0.1:{port}/api/v1/capabilities/fabric_desktop_list_capabilities/invoke",
                         headers=auth(added["token"]), timeout=20)

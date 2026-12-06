@@ -24,6 +24,7 @@ from fabric_desktop import lakehouse, maintenance
 from tests.test_spark_writer import lake  # noqa: F401 - a fixture
 from tests.test_vacuum_hardening import _age, _age_removes, _orphan
 from tests.test_zorder_hardening import allowed, child, events, ids, wait_for  # noqa: F401 - allowed is a fixture
+from tests.module_time import own_module
 
 KINDS = ["maintain-page", "notebook-optimize", "notebook-zorder"]
 OLD_HOURS = 30 * 24  # well past the 7 days (and the hour of margin) of history kept
@@ -230,7 +231,7 @@ def test_compact_local_after_a_compaction_whose_vacuum_never_ran_changes_no_rows
 ])
 def test_a_listed_file_is_named_relative_to_the_table_however_delta_rs_spells_it(monkeypatch, listed, want):
     import ntpath
-    monkeypatch.setattr(maintenance.os.path, "normcase", ntpath.normcase)
+    monkeypatch.setattr(own_module(monkeypatch, maintenance, "os.path"), "normcase", ntpath.normcase)
     assert maintenance.relative_to_table("C:\\Lake\\Tables\\dbo\\events", listed) == want
 
 
@@ -247,7 +248,7 @@ def test_table_files_hold_every_data_file_not_only_parquet(tmp_path):
 
 def test_table_files_on_windows_ignore_case_and_keep_forward_slashes(tmp_path, monkeypatch):
     import ntpath
-    monkeypatch.setattr(maintenance.os.path, "normcase", ntpath.normcase)
+    monkeypatch.setattr(own_module(monkeypatch, maintenance, "os.path"), "normcase", ntpath.normcase)
     (tmp_path / "region=EU").mkdir()
     (tmp_path / "region=EU" / "B.parquet").write_bytes(b"x")
     assert maintenance.table_files(str(tmp_path)) == {"region=eu/b.parquet"}

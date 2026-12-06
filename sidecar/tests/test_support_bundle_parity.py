@@ -15,8 +15,8 @@ import pytest
 from fabric_desktop import app_settings, cli, server
 from fabric_desktop.service import Service
 
-JWT = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJhbm4ifQ.c2lnbmF0dXJlLXBhcml0eQ"
-PASSWORD = "Pässwörd-Hunter2!"
+JWT = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJhbm4ifQ.c2lnbmF0dXJlLXBhcml0eQ"  # pragma: allowlist secret
+PASSWORD = "Pässwörd-Hunter2!"  # pragma: allowlist secret
 EMAIL = "zoë.müller@contoso.com"
 SECRETS = [JWT, PASSWORD, EMAIL, "zoë.müller"]
 NON_ASCII = "Zürich café, 東京のレイクハウス, naïve ✓"

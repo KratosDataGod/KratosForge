@@ -119,16 +119,16 @@ Every call passes PermissionAuthorizer.check (integrations/permissions.py) befor
 
 | Capability | Handler | Permission | Offered | Approval | Destructive |
 |---|---|---|---|---|---|
-| `fabric_desktop_cancel_execution` | `sidecar/fabric_desktop/integrations/services.py:542` | EXECUTE_LOCAL_CODE | yes | never |  |
-| `fabric_desktop_cancel_pipeline_run` | `sidecar/fabric_desktop/integrations/services.py:404` | EXECUTE_LOCAL_CODE | yes | always |  |
-| `fabric_desktop_cancel_proof` | `sidecar/fabric_desktop/integrations/services.py:581` | EXECUTE_LOCAL_CODE | yes | always |  |
-| `fabric_desktop_delete_proof_outputs` | `sidecar/fabric_desktop/integrations/services.py:590` | WRITE_ONELAKE | no (refused) | always | yes |
-| `fabric_desktop_execute_python` | `sidecar/fabric_desktop/integrations/services.py:464` | EXECUTE_LOCAL_CODE | yes | always |  |
-| `fabric_desktop_run_notebook` | `sidecar/fabric_desktop/integrations/services.py:504` | EXECUTE_LOCAL_CODE | yes | always |  |
-| `fabric_desktop_start_pipeline_run` | `sidecar/fabric_desktop/integrations/services.py:388` | EXECUTE_LOCAL_CODE | yes | always |  |
-| `fabric_desktop_start_proof` | `sidecar/fabric_desktop/integrations/services.py:568` | MODIFY_FABRIC_ARTIFACTS | no (refused) | always |  |
+| `fabric_desktop_cancel_execution` | `sidecar/fabric_desktop/integrations/services.py:624` | EXECUTE_LOCAL_CODE | yes | never |  |
+| `fabric_desktop_cancel_pipeline_run` | `sidecar/fabric_desktop/integrations/services.py:479` | EXECUTE_LOCAL_CODE | yes | always |  |
+| `fabric_desktop_cancel_proof` | `sidecar/fabric_desktop/integrations/services.py:663` | EXECUTE_LOCAL_CODE | yes | always |  |
+| `fabric_desktop_delete_proof_outputs` | `sidecar/fabric_desktop/integrations/services.py:672` | WRITE_ONELAKE | no (refused) | always | yes |
+| `fabric_desktop_execute_python` | `sidecar/fabric_desktop/integrations/services.py:546` | EXECUTE_LOCAL_CODE | yes | always |  |
+| `fabric_desktop_run_notebook` | `sidecar/fabric_desktop/integrations/services.py:586` | EXECUTE_LOCAL_CODE | yes | always |  |
+| `fabric_desktop_start_pipeline_run` | `sidecar/fabric_desktop/integrations/services.py:463` | EXECUTE_LOCAL_CODE | yes | always |  |
+| `fabric_desktop_start_proof` | `sidecar/fabric_desktop/integrations/services.py:650` | MODIFY_FABRIC_ARTIFACTS | no (refused) | always |  |
 
-## 3. Engine methods that change something (468)
+## 3. Engine methods that change something (470)
 
 Reached only by the app window, over the engine's own pipe. "What it changes" and "Check" are found by reading the method and the methods it calls; "platform's check per operation" points at section 1.
 
@@ -194,12 +194,12 @@ Reached only by the app window, over the engine's own pipe. "What it changes" an
 | `cp_upgrade` | `sidecar/fabric_desktop/controlplane_service.py:378` | Fabric or OneLake | Fabric's own rights; PermissionError; confirm or approve argument; organization policy |
 | `create_lakehouse` | `sidecar/fabric_desktop/service.py:800` | Fabric or OneLake | Fabric's own rights |
 | `create_shortcut` | `sidecar/fabric_desktop/estate_service.py:287` | platform: log_shortcut_change; Fabric or OneLake | platform's check per operation; Fabric's own rights; PermissionError |
-| `databricks_billing` | `sidecar/fabric_desktop/engines_service.py:537` | Databricks, Snowflake or a Git remote | that service's own rights |
-| `databricks_bundle_deploy` | `sidecar/fabric_desktop/engines_service.py:721` | Databricks, Snowflake or a Git remote; runs code or a pipeline on this PC | that service's own rights; confirm or approve argument |
-| `databricks_sync_pair_remove` | `sidecar/fabric_desktop/engines_service.py:652` | Databricks, Snowflake or a Git remote | that service's own rights |
-| `databricks_sync_pair_save` | `sidecar/fabric_desktop/engines_service.py:640` | Databricks, Snowflake or a Git remote | that service's own rights |
-| `databricks_sync_pull` | `sidecar/fabric_desktop/engines_service.py:676` | Databricks, Snowflake or a Git remote | that service's own rights |
-| `databricks_sync_push` | `sidecar/fabric_desktop/engines_service.py:664` | Databricks, Snowflake or a Git remote | that service's own rights |
+| `databricks_billing` | `sidecar/fabric_desktop/engines_service.py:553` | Databricks, Snowflake or a Git remote | that service's own rights |
+| `databricks_bundle_deploy` | `sidecar/fabric_desktop/engines_service.py:737` | Databricks, Snowflake or a Git remote; runs code or a pipeline on this PC | that service's own rights; confirm or approve argument |
+| `databricks_sync_pair_remove` | `sidecar/fabric_desktop/engines_service.py:668` | Databricks, Snowflake or a Git remote | that service's own rights |
+| `databricks_sync_pair_save` | `sidecar/fabric_desktop/engines_service.py:656` | Databricks, Snowflake or a Git remote | that service's own rights |
+| `databricks_sync_pull` | `sidecar/fabric_desktop/engines_service.py:692` | Databricks, Snowflake or a Git remote | that service's own rights |
+| `databricks_sync_push` | `sidecar/fabric_desktop/engines_service.py:680` | Databricks, Snowflake or a Git remote | that service's own rights |
 | `databricks_volume_create` | `sidecar/fabric_desktop/databricks_volumes_service.py:96` | Databricks, Snowflake or a Git remote | that service's own rights |
 | `databricks_volume_delete` | `sidecar/fabric_desktop/databricks_volumes_service.py:172` | Databricks, Snowflake or a Git remote | that service's own rights; confirm or approve argument |
 | `databricks_volume_download` | `sidecar/fabric_desktop/databricks_volumes_service.py:152` | Databricks, Snowflake or a Git remote | that service's own rights |
@@ -218,12 +218,12 @@ Reached only by the app window, over the engine's own pipe. "What it changes" an
 | `editor_decide_write` | `sidecar/fabric_desktop/editor_service.py:219` | this PC | confirm or approve argument |
 | `editor_end_pairing` | `sidecar/fabric_desktop/editor_service.py:227` | this PC | the signed-in Windows user's own files |
 | `editor_set_enabled` | `sidecar/fabric_desktop/editor_service.py:199` | this PC | PermissionError |
-| `engine_cancel` | `sidecar/fabric_desktop/engines_service.py:1047` | this PC | the signed-in Windows user's own files |
-| `engine_close` | `sidecar/fabric_desktop/engines_service.py:1050` | this PC | the signed-in Windows user's own files |
-| `engine_connection_remove` | `sidecar/fabric_desktop/engines_service.py:786` | this PC | the signed-in Windows user's own files |
-| `engine_connection_save` | `sidecar/fabric_desktop/engines_service.py:730` | Databricks, Snowflake or a Git remote | that service's own rights |
-| `engine_select` | `sidecar/fabric_desktop/engines_service.py:928` | Databricks, Snowflake or a Git remote | that service's own rights; PermissionError |
-| `engine_start_cell` | `sidecar/fabric_desktop/engines_service.py:1004` | runs code or a pipeline on this PC | what the code reaches is checked where it lands |
+| `engine_cancel` | `sidecar/fabric_desktop/engines_service.py:1063` | this PC | the signed-in Windows user's own files |
+| `engine_close` | `sidecar/fabric_desktop/engines_service.py:1066` | this PC | the signed-in Windows user's own files |
+| `engine_connection_remove` | `sidecar/fabric_desktop/engines_service.py:802` | this PC | the signed-in Windows user's own files |
+| `engine_connection_save` | `sidecar/fabric_desktop/engines_service.py:746` | Databricks, Snowflake or a Git remote | that service's own rights |
+| `engine_select` | `sidecar/fabric_desktop/engines_service.py:944` | Databricks, Snowflake or a Git remote | that service's own rights; PermissionError |
+| `engine_start_cell` | `sidecar/fabric_desktop/engines_service.py:1020` | runs code or a pipeline on this PC | what the code reaches is checked where it lands |
 | `environment_attach` | `sidecar/fabric_desktop/environment_service.py:50` | runs code or a pipeline on this PC | what the code reaches is checked where it lands |
 | `environment_create` | `sidecar/fabric_desktop/environment_service.py:44` | this PC | the signed-in Windows user's own files |
 | `environment_delete` | `sidecar/fabric_desktop/environment_service.py:47` | this PC | the signed-in Windows user's own files |
@@ -232,10 +232,12 @@ Reached only by the app window, over the engine's own pipe. "What it changes" an
 | `fabric_git_link` | `sidecar/fabric_desktop/fabric_git_service.py:43` | Fabric or OneLake | Fabric's own rights; confirm or approve argument |
 | `fabric_git_unlink` | `sidecar/fabric_desktop/fabric_git_service.py:65` | this PC | the signed-in Windows user's own files |
 | `fabric_git_update` | `sidecar/fabric_desktop/fabric_git_service.py:123` | Fabric or OneLake | Fabric's own rights; confirm or approve argument |
-| `fabricapps_dry_run` | `sidecar/fabric_desktop/fabricapps_service.py:100` | this PC | the signed-in Windows user's own files |
-| `fabricapps_install` | `sidecar/fabric_desktop/fabricapps_service.py:82` | this PC | the signed-in Windows user's own files |
-| `fabricapps_login` | `sidecar/fabric_desktop/fabricapps_service.py:85` | this PC | the signed-in Windows user's own files |
-| `fabricapps_trust` | `sidecar/fabric_desktop/fabricapps_service.py:62` | this PC | the signed-in Windows user's own files |
+| `fabricapps_create_app` | `sidecar/fabric_desktop/fabricapps_service.py:64` | this PC | the signed-in Windows user's own files |
+| `fabricapps_dry_run` | `sidecar/fabric_desktop/fabricapps_service.py:138` | this PC | the signed-in Windows user's own files |
+| `fabricapps_get_app_tools` | `sidecar/fabric_desktop/fabricapps_service.py:75` | this PC | the signed-in Windows user's own files |
+| `fabricapps_install` | `sidecar/fabric_desktop/fabricapps_service.py:120` | this PC | the signed-in Windows user's own files |
+| `fabricapps_login` | `sidecar/fabric_desktop/fabricapps_service.py:123` | this PC | the signed-in Windows user's own files |
+| `fabricapps_trust` | `sidecar/fabric_desktop/fabricapps_service.py:100` | this PC | the signed-in Windows user's own files |
 | `git_abort_merge` | `sidecar/fabric_desktop/git_service.py:490` | this PC | confirm or approve argument |
 | `git_add_remote` | `sidecar/fabric_desktop/git_service.py:499` | this PC | the signed-in Windows user's own files |
 | `git_apply_hunk` | `sidecar/fabric_desktop/git_service.py:437` | this PC | confirm or approve argument |
@@ -416,8 +418,8 @@ Reached only by the app window, over the engine's own pipe. "What it changes" an
 | `notebook_comment_edit` | `sidecar/fabric_desktop/comments_service.py:198` | this PC | the signed-in Windows user's own files |
 | `notebook_comment_reply` | `sidecar/fabric_desktop/comments_service.py:186` | this PC | the signed-in Windows user's own files |
 | `notebook_comment_resolve` | `sidecar/fabric_desktop/comments_service.py:228` | this PC | the signed-in Windows user's own files |
-| `notebook_debug_get` | `sidecar/fabric_desktop/prove_service.py:517` | this PC | the signed-in Windows user's own files |
-| `notebook_debug_set` | `sidecar/fabric_desktop/prove_service.py:523` | this PC | the signed-in Windows user's own files |
+| `notebook_debug_get` | `sidecar/fabric_desktop/prove_service.py:519` | this PC | the signed-in Windows user's own files |
+| `notebook_debug_set` | `sidecar/fabric_desktop/prove_service.py:525` | this PC | the signed-in Windows user's own files |
 | `notebook_delete` | `sidecar/fabric_desktop/notebook_files_service.py:128` | this PC | the signed-in Windows user's own files |
 | `notebook_export` | `sidecar/fabric_desktop/notebook_formats_service.py:176` | Databricks, Snowflake or a Git remote | that service's own rights |
 | `notebook_folder_create` | `sidecar/fabric_desktop/notebook_folders_service.py:24` | this PC | the signed-in Windows user's own files |
@@ -512,22 +514,22 @@ Reached only by the app window, over the engine's own pipe. "What it changes" an
 | `profile_report_pdf` | `sidecar/fabric_desktop/progress_service.py:236` | this PC | the signed-in Windows user's own files |
 | `profile_report_save` | `sidecar/fabric_desktop/progress_service.py:232` | this PC | the signed-in Windows user's own files |
 | `profile_save` | `sidecar/fabric_desktop/progress_service.py:172` | this PC | the signed-in Windows user's own files |
-| `prove_cancel` | `sidecar/fabric_desktop/prove_service.py:701` | Fabric or OneLake | Fabric's own rights |
-| `prove_delete_outputs` | `sidecar/fabric_desktop/prove_service.py:743` | Fabric or OneLake | Fabric's own rights |
-| `prove_rules_set` | `sidecar/fabric_desktop/prove_service.py:536` | this PC | the signed-in Windows user's own files |
-| `prove_start` | `sidecar/fabric_desktop/prove_service.py:637` | Fabric or OneLake; runs code or a pipeline on this PC | Fabric's own rights |
-| `prove_verify` | `sidecar/fabric_desktop/prove_service.py:716` | Fabric or OneLake | Fabric's own rights |
+| `prove_cancel` | `sidecar/fabric_desktop/prove_service.py:703` | Fabric or OneLake | Fabric's own rights |
+| `prove_delete_outputs` | `sidecar/fabric_desktop/prove_service.py:745` | Fabric or OneLake | Fabric's own rights |
+| `prove_rules_set` | `sidecar/fabric_desktop/prove_service.py:538` | this PC | the signed-in Windows user's own files |
+| `prove_start` | `sidecar/fabric_desktop/prove_service.py:639` | Fabric or OneLake; runs code or a pipeline on this PC | Fabric's own rights |
+| `prove_verify` | `sidecar/fabric_desktop/prove_service.py:718` | Fabric or OneLake | Fabric's own rights |
 | `publish_notebook` | `sidecar/fabric_desktop/service.py:1637` | Fabric or OneLake | Fabric's own rights |
 | `readiness_check` | `sidecar/fabric_desktop/service.py:580` | Fabric or OneLake | Fabric's own rights; PermissionError |
 | `readiness_write_test` | `sidecar/fabric_desktop/service.py:633` | Fabric or OneLake | Fabric's own rights |
-| `receipt_save` | `sidecar/fabric_desktop/prove_service.py:124` | this PC | the signed-in Windows user's own files |
+| `receipt_save` | `sidecar/fabric_desktop/prove_service.py:126` | this PC | the signed-in Windows user's own files |
 | `rename_notebook` | `sidecar/fabric_desktop/service.py:1607` | this PC | the signed-in Windows user's own files |
-| `replay_bundle_open` | `sidecar/fabric_desktop/prove_service.py:236` | this PC | the signed-in Windows user's own files |
-| `replay_bundle_save` | `sidecar/fabric_desktop/prove_service.py:167` | runs code or a pipeline on this PC | what the code reaches is checked where it lands; PermissionError; organization policy |
-| `replay_delete_outputs` | `sidecar/fabric_desktop/prove_service.py:418` | Fabric or OneLake | Fabric's own rights |
-| `replay_end` | `sidecar/fabric_desktop/prove_service.py:477` | runs code or a pipeline on this PC | what the code reaches is checked where it lands |
-| `replay_result` | `sidecar/fabric_desktop/prove_service.py:464` | this PC | the signed-in Windows user's own files |
-| `replay_start` | `sidecar/fabric_desktop/prove_service.py:370` | Fabric or OneLake; runs code or a pipeline on this PC | Fabric's own rights |
+| `replay_bundle_open` | `sidecar/fabric_desktop/prove_service.py:238` | this PC | the signed-in Windows user's own files |
+| `replay_bundle_save` | `sidecar/fabric_desktop/prove_service.py:169` | runs code or a pipeline on this PC | what the code reaches is checked where it lands; PermissionError; organization policy |
+| `replay_delete_outputs` | `sidecar/fabric_desktop/prove_service.py:420` | Fabric or OneLake | Fabric's own rights |
+| `replay_end` | `sidecar/fabric_desktop/prove_service.py:479` | runs code or a pipeline on this PC | what the code reaches is checked where it lands |
+| `replay_result` | `sidecar/fabric_desktop/prove_service.py:466` | this PC | the signed-in Windows user's own files |
+| `replay_start` | `sidecar/fabric_desktop/prove_service.py:372` | Fabric or OneLake; runs code or a pipeline on this PC | Fabric's own rights |
 | `restart_kernel` | `sidecar/fabric_desktop/service.py:1475` | this PC | the signed-in Windows user's own files |
 | `risk_acknowledge` | `sidecar/fabric_desktop/risk_service.py:251` | this PC | PermissionError; organization policy; risk check |
 | `run_fabric_item_now` | `sidecar/fabric_desktop/schedule_service.py:708` | Fabric or OneLake | Fabric's own rights |
@@ -558,9 +560,9 @@ Reached only by the app window, over the engine's own pipe. "What it changes" an
 | `side_by_side_start` | `sidecar/fabric_desktop/side_by_side_service.py:174` | Fabric or OneLake; runs code or a pipeline on this PC | Fabric's own rights; PermissionError |
 | `sign_in` | `sidecar/fabric_desktop/service.py:570` | Fabric or OneLake | Fabric's own rights |
 | `sign_out` | `sidecar/fabric_desktop/service.py:564` | this PC | the signed-in Windows user's own files |
-| `snowflake_credits` | `sidecar/fabric_desktop/engines_service.py:469` | Databricks, Snowflake or a Git remote | that service's own rights; confirm or approve argument |
-| `snowflake_history` | `sidecar/fabric_desktop/engines_service.py:457` | Databricks, Snowflake or a Git remote | that service's own rights; confirm or approve argument |
-| `snowflake_query_credits` | `sidecar/fabric_desktop/engines_service.py:582` | Databricks, Snowflake or a Git remote | that service's own rights |
+| `snowflake_credits` | `sidecar/fabric_desktop/engines_service.py:485` | Databricks, Snowflake or a Git remote | that service's own rights; confirm or approve argument |
+| `snowflake_history` | `sidecar/fabric_desktop/engines_service.py:473` | Databricks, Snowflake or a Git remote | that service's own rights; confirm or approve argument |
+| `snowflake_query_credits` | `sidecar/fabric_desktop/engines_service.py:598` | Databricks, Snowflake or a Git remote | that service's own rights |
 | `sql_cancel` | `sidecar/fabric_desktop/service.py:1354` | this PC | the signed-in Windows user's own files |
 | `sql_compare_export` | `sidecar/fabric_desktop/service.py:1368` | this PC | the signed-in Windows user's own files |
 | `sql_compat_export` | `sidecar/fabric_desktop/service.py:1162` | this PC | the signed-in Windows user's own files |
@@ -589,16 +591,16 @@ Reached only by the app window, over the engine's own pipe. "What it changes" an
 | `usage_import_delete` | `sidecar/fabric_desktop/usage_service.py:46` | this PC | the signed-in Windows user's own files |
 | `wh_monitoring_build` | `sidecar/fabric_desktop/warehouse_monitoring_service.py:94` | Fabric or OneLake | Fabric's own rights; PermissionError; confirm or approve argument |
 | `wh_monitoring_view` | `sidecar/fabric_desktop/warehouse_monitoring_service.py:80` | Fabric or OneLake | Fabric's own rights |
-| `wh_project_save` | `sidecar/fabric_desktop/warehouse_project_service.py:320` | this PC | the signed-in Windows user's own files |
-| `wh_project_write` | `sidecar/fabric_desktop/warehouse_project_service.py:352` | this PC | the signed-in Windows user's own files |
-| `wizard_create` | `sidecar/fabric_desktop/prove_service.py:499` | this PC | the signed-in Windows user's own files |
+| `wh_project_save` | `sidecar/fabric_desktop/warehouse_project_service.py:334` | this PC | the signed-in Windows user's own files |
+| `wh_project_write` | `sidecar/fabric_desktop/warehouse_project_service.py:366` | this PC | the signed-in Windows user's own files |
+| `wizard_create` | `sidecar/fabric_desktop/prove_service.py:501` | this PC | the signed-in Windows user's own files |
 | `workload_act` | `sidecar/fabric_desktop/workload_service.py:581` | Fabric or OneLake; runs code or a pipeline on this PC | Fabric's own rights; PermissionError |
 | `workload_assign` | `sidecar/fabric_desktop/workload_service.py:442` | Fabric or OneLake | Fabric's own rights |
 | `workload_link` | `sidecar/fabric_desktop/workload_service.py:470` | Fabric or OneLake | Fabric's own rights |
 | `workload_unlink` | `sidecar/fabric_desktop/workload_service.py:482` | this PC | the signed-in Windows user's own files |
-| `xray_adopt` | `sidecar/fabric_desktop/xray_service.py:639` | Fabric or OneLake | Fabric's own rights |
+| `xray_adopt` | `sidecar/fabric_desktop/xray_service.py:646` | Fabric or OneLake | Fabric's own rights |
 | `xray_dismiss` | `sidecar/fabric_desktop/xray_service.py:241` | this PC | the signed-in Windows user's own files |
 | `xray_optimize` | `sidecar/fabric_desktop/xray_service.py:343` | Fabric or OneLake | Fabric's own rights; PermissionError; confirm or approve argument; organization policy; risk check |
 | `xray_pause` | `sidecar/fabric_desktop/xray_service.py:150` | Fabric or OneLake | Fabric's own rights |
-| `xray_remove_staging` | `sidecar/fabric_desktop/xray_service.py:586` | Fabric or OneLake | Fabric's own rights; organization policy |
-| `xray_vacuum` | `sidecar/fabric_desktop/xray_service.py:433` | Fabric or OneLake | Fabric's own rights; PermissionError; confirm or approve argument; organization policy; risk check |
+| `xray_remove_staging` | `sidecar/fabric_desktop/xray_service.py:593` | Fabric or OneLake | Fabric's own rights; organization policy |
+| `xray_vacuum` | `sidecar/fabric_desktop/xray_service.py:440` | Fabric or OneLake | Fabric's own rights; PermissionError; confirm or approve argument; organization policy; risk check |

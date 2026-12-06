@@ -38,6 +38,9 @@ def _when(text: Any) -> dt.datetime | None:
     return parse_time(text) if isinstance(text, str) else None
 
 
+SPANS_MAX = 2000  # scheduled runs kept with their times per item; past this, who started a run isn't worked out
+
+
 def run_summary(jobs: list[dict[str, Any]] | None, now: dt.datetime, days: int) -> dict[str, Any]:
     """What the item's Fabric job history says about the last ``days`` days.
 
@@ -46,7 +49,7 @@ def run_summary(jobs: list[dict[str, Any]] | None, now: dt.datetime, days: int) 
     same as no runs."""
     if jobs is None:
         return {"read": False, "days": days, "runs": None, "scheduled": None, "failed": None,
-                "seconds_total": None, "seconds_median": None, "first": None, "last": None}
+                "seconds_total": None, "seconds_median": None, "first": None, "last": None, "scheduled_spans": None}
     since = now - dt.timedelta(days=days)
     kept: list[tuple[dict[str, Any], dt.datetime]] = []
     for j in jobs:
@@ -59,6 +62,8 @@ def run_summary(jobs: list[dict[str, Any]] | None, now: dt.datetime, days: int) 
         if end is not None and end >= start and j.get("status") in ("Completed", "Failed", "Cancelled"):
             secs.append((end - start).total_seconds())
     starts = sorted(t for _, t in kept)
+    sched = sorted(((t, _when(j.get("endTimeUtc"))) for j, t in kept
+                    if str(j.get("invokeType") or "").lower() == "scheduled"), key=lambda r: r[0])
     return {"read": True, "days": days, "runs": len(kept),
             "scheduled": sum(1 for j, _ in kept if str(j.get("invokeType") or "").lower() == "scheduled"),
             "failed": sum(1 for j, _ in kept if j.get("status") == "Failed"),
@@ -66,7 +71,10 @@ def run_summary(jobs: list[dict[str, Any]] | None, now: dt.datetime, days: int) 
             "seconds_median": round(statistics.median(secs), 3) if secs else None,
             "timed_runs": len(secs),
             "first": starts[0].isoformat(timespec="seconds") if starts else None,
-            "last": starts[-1].isoformat(timespec="seconds") if starts else None}
+            "last": starts[-1].isoformat(timespec="seconds") if starts else None,
+            # start and end of each scheduled run, to tell whose schedule started a run; None past SPANS_MAX
+            "scheduled_spans": [[a.isoformat(timespec="seconds"), b.isoformat(timespec="seconds") if b else None]
+                                for a, b in sched] if len(sched) <= SPANS_MAX else None}
 
 
 def _parts(definition: dict[str, Any]) -> list[dict[str, Any]]:
@@ -136,7 +144,7 @@ def pipeline_activities(definition: dict[str, Any], name: str) -> list[dict[str,
     """Every activity of a pipeline (nested ones too), with what the analyzers need."""
     imported = loads(json.dumps(definition), name_hint=name)
     return [{"name": a.name, "type": a.type, "inactive": a.inactive, "type_properties": a.type_properties,
-             "path": a.path, "policy": _policy(a.raw.get("policy")),
+             "path": a.path, "container": a.container, "policy": _policy(a.raw.get("policy")),
              "depends_on": [{"activity": d.activity, "conditions": list(d.conditions)} for d in a.depends_on]}
             for a in imported.pipeline.all_activities()]
 

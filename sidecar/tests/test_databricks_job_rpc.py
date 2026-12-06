@@ -2,9 +2,9 @@
 nothing and names a JSON mistake by line; create and run need the app's confirm, are sent once, and a bad
 spec or id never spends it; one JobAuthoring is kept per workspace, so a confirm isn't spent twice; the
 writes are audited and the reads aren't; and no answer carries the token."""
-
 from __future__ import annotations
 
+import datetime as dt
 import json
 from typing import Any
 
@@ -37,7 +37,14 @@ class Svc(es.EnginesMixin):
 
 
 @pytest.fixture(autouse=True)
-def _fresh():
+def _fresh(monkeypatch):
+    # Each confirm is its own grant. Two made in one tick of a coarse clock (about 16 ms on Windows) would be
+    # equal, and the second would read as already used; a person can't confirm twice that fast, so the
+    # clock here moves a second per confirm.
+    from fabric_desktop.engines import authorization
+    ticks = iter(range(10_000))
+    start = authorization._now()
+    monkeypatch.setattr(authorization, "_now", lambda: start + dt.timedelta(seconds=next(ticks)))
     es._JOB_AUTHORING.clear()
     dba._REFUSED.clear()
     yield

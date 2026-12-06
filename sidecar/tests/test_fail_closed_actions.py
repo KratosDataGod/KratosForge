@@ -85,6 +85,8 @@ ACTIONS: dict[str, str] = {
     "tenant_settings_read": "approve",
     # Confirmations.
     "databricks_billing": "confirmed",
+    "databricks_job_create": "confirmed",
+    "databricks_job_run": "confirmed",
     "snowflake_query_credits": "confirmed",
     "snowflake_credits": "confirmed",
     "snowflake_history": "confirmed",

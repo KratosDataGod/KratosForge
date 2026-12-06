@@ -157,8 +157,8 @@ def main(argv: list[str] | None = None) -> None:
     bundle = sub.add_parser("support-bundle", help="save a zip of versions, settings sources and recent logs, "
                                                    "with secrets and personal details taken out")
     bundle.add_argument("--out", default=".", help="folder to save it in (default: here)")
-    bundle.add_argument("--agent-home", help="also include this agent's log (its FABRIC_DESKTOP_HOME); "
-                                                 "without it, this PC's agent log is included when there is one")
+    bundle.add_argument("--agent-home", help="also include this agent's log (its FABRIC_DESKTOP_HOME). "
+                                                 "Without it, this PC's agent log is included when there is one")
     bundle.add_argument("--preview", action="store_true", help="say what the bundle would hold, without saving it")
     trail = sub.add_parser("audit", help="show this PC's audit trail, or check that no line was changed or removed")
     trail.add_argument("--verify", action="store_true", help="check the hash chain and exit 1 if it is broken")

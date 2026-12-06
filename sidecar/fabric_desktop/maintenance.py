@@ -303,16 +303,22 @@ def _with_own(table: DeltaTable, days: int) -> int:
 
 
 def vacuum_preview(uri: str, days: int, options: dict[str, str] | None = None,
-                   allow_shorter: bool = False) -> list[str]:
+                   allow_shorter: bool = False, full: bool = False) -> list[str]:
     """The files (relative to the table folder) VACUUM keeping ``days`` of history would delete.
     A dry run: nothing is deleted. Fewer than MIN_RETENTION_DAYS needs ``allow_shorter``. The table's own longer
-    retention wins, and a version inside it keeps its files whatever a later commit's clock says."""
+    retention wins, and a version inside it keeps its files whatever a later commit's clock says.
+
+    By default delta-rs's own VACUUM, as compact_local runs it: only files a commit removed. ``full`` is Spark's
+    VACUUM, which Fabric's table maintenance job runs: also every other file outside the log no version names
+    and nothing has touched within the history kept (a stopped job's data files, a file someone dropped in),
+    except those under a name starting with _ or ."""
     check_retention(days, allow_shorter)
     table = DeltaTable(uri, storage_options=options)
     days = _with_own(table, days)
     keep, _oldest = skewed_versions(table, retention_hours(days))
+    extra: dict[str, Any] = {"full": True} if full else {}  # a lite VACUUM is called as before
     paths = table.vacuum(retention_hours=retention_hours(days), dry_run=True, enforce_retention_duration=False,
-                         **vacuum_keep(keep))
+                         **extra, **vacuum_keep(keep))
     # Named as compact_local names what its VACUUM removed, so the two lists agree however delta-rs gives them.
     return [relative_to_table(uri, p) for p in paths]
 

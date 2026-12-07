@@ -385,13 +385,24 @@ def main(argv: list[str] | None = None) -> None:
     if args.command in ("run-notebooks", "run-notebook"):
         _run_notebooks(args)
         return
+    import requests
+
+    from .fabric_api import FabricError
+    from .redact import one_line
+
     service = Service()
-    outcome = {
-        "sign-in": lambda: service.sign_in(),
-        "preview": lambda: service.preview_job(args.job, limit=10),
-        "run": lambda: service.run_job(args.job),
-        "history": lambda: service.history(),
-    }[args.command]()
+    try:
+        outcome = {
+            "sign-in": lambda: service.sign_in(),
+            "preview": lambda: service.preview_job(args.job, limit=10),
+            "run": lambda: service.run_job(args.job),
+            "history": lambda: service.history(),
+        }[args.command]()
+    except (FabricError, requests.RequestException, PermissionError, ValueError, OSError) as exc:
+        # What Fabric, the job file or this PC refused: one line to read, not a traceback.
+        what = f"{args.command} {args.job}" if getattr(args, "job", None) else args.command
+        print(f"Couldn't {what}: {one_line(exc, 1000)}", file=sys.stderr)
+        raise SystemExit(1) from None
     print(json.dumps(outcome, indent=2, default=str))
 
 

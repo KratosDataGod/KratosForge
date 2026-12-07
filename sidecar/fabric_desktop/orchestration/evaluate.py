@@ -59,7 +59,7 @@ def evaluate(value: Any, scope: Scope) -> Any:
         return _evaluate(value, scope)
     except RecursionError:
         raise ExpressionError("the value is nested too deeply to evaluate, because its arrays and objects go "
-                              "hundreds of levels down; flatten the value") from None
+                              "hundreds of levels down. Flatten the value") from None
 
 
 def _evaluate(value: Any, scope: Scope) -> Any:
@@ -193,8 +193,8 @@ class _Parser:
                     if self.peek() == ",":
                         self.take(",")
                         if self.peek() == ")":
-                            raise ExpressionError(f"{name}() has a comma with nothing after it, because a ) follows "
-                                                  "the comma; remove the comma or add the argument")
+                            raise ExpressionError(f"{name}() has a comma with nothing after it. "
+                                                  "Remove the comma or add the argument")
                     elif self.peek() != ")":
                         raise ExpressionError(f"expected , or ) in {name}()")
                 self.take(")")
@@ -237,7 +237,7 @@ def _member(value: Any, key: Any, safe: bool) -> Any:
     if isinstance(value, dict):
         if isinstance(key, (list, dict)):
             raise ExpressionError("can't read a property named by an array or object, because a property name is "
-                                  "text; put the name in quotes inside [ ]")
+                                  "text. Put the name in quotes inside [ ]")
         if key in value:
             return value[key]
         lowered = {str(k).lower(): k for k in value}   # property names are case-insensitive
@@ -268,7 +268,7 @@ def _text(v: Any) -> str:
         raise ExpressionError(_TOO_LONG) from None
 
 
-_TOO_LONG = ("the number is too long to use, because it has more than 4,300 digits; use a shorter number or keep it "
+_TOO_LONG = ("the number is too long to use, because it has more than 4,300 digits. Use a shorter number or keep it "
              "as text")
 
 
@@ -803,8 +803,7 @@ def call(name: str, args: list[Any], scope: Scope) -> Any:
         if fn == "replace" and len(args) == 3:
             text, old, new = (_text(a) for a in args)
             if not old:   # .NET's String.Replace refuses an empty oldValue; Python's would insert between characters
-                raise ExpressionError("replace() can't replace empty text, because the text to find is ''; give "
-                                      "replace() the text to find")
+                raise ExpressionError("replace() can't find empty text. Give replace() the text to find")
             if len(text) + text.count(old) * (len(new) - len(old)) > MAX_TEXT:
                 raise ExpressionError(f"replace() would make a value over {MAX_TEXT:,} characters, the limit")
         if fn == "join" and len(args) == 2 and isinstance(args[0], list):

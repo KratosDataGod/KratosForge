@@ -53,7 +53,7 @@ def _run(text: str):
     ("@" + "createarray(0)[" * 3000 + "0" + "]" * 3000, r"nested (too deeply|more than \d+ levels)"),
     ("@concat('a',)", "comma with nothing after it"),                             # read as concat('a')
     ("@add(١, 1)", "isn't expected"),                                        # Arabic-Indic 1 read as 1
-    ("@replace('ab', '', 'x')", "can't replace empty text"),                      # gave 'xaxbx'
+    ("@replace('ab', '', 'x')", "can't find empty text"),                      # gave 'xaxbx'
 ])
 def test_odd_expressions_are_refused_by_name(text, says):
     with pytest.raises(ExpressionError, match=says):

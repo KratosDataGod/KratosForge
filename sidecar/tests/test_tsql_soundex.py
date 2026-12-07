@@ -65,12 +65,12 @@ def test_trailing_spaces_and_text_after_a_full_code_dont_change_it(engine):
 
 @pytest.mark.parametrize("text", ["", " Smith", "Ab-c", "Lee 2", "Øster", "123"])
 def test_text_learn_doesnt_settle_is_refused_by_name(engine, text):
-    with pytest.raises(Exception, match="on the local engine: SOUNDEX here takes text of letters A to Z"):
+    with pytest.raises(Exception, match="on the local engine: SOUNDEX here takes only text of letters A to Z"):
         engine.execute(f"SELECT SOUNDEX(N'{text}')", dialect="tsql")
 
 
 def test_difference_is_refused_with_its_reason_and_an_alternative(engine):
-    with pytest.raises(ValueError, match=r"DIFFERENCE isn't mapped yet: .*Compare SOUNDEX\(a\) = SOUNDEX\(b\)"):
+    with pytest.raises(ValueError, match=r"DIFFERENCE isn't mapped yet, because .*Compare SOUNDEX\(a\) = SOUNDEX\(b\)"):
         engine.execute("SELECT DIFFERENCE('Green', 'Greene')", dialect="tsql")
 
 

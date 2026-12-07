@@ -38,7 +38,7 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 | `CONCAT` | Runs | 2 value checks |
 | `CONCAT_WS` | Runs | 1 value check |
 | `DATALENGTH` | Runs | 3 value checks |
-| `DIFFERENCE` | Refused | DIFFERENCE isn't mapped yet: Microsoft Learn gives its 0 to 4 scale but not how it scores two SOUNDEX codes, so a l |
+| `DIFFERENCE` | Refused | DIFFERENCE isn't mapped yet, because Microsoft Learn gives its 0 to 4 scale but not how it scores two SOUNDEX codes |
 | `FORMAT` | Runs | 5 value checks |
 | `LEFT` | Runs | 1 value check |
 | `LEN` | Runs | 1 value check |

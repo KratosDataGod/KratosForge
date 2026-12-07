@@ -131,7 +131,7 @@ def _guard_lambda_names(tree: exp.Expression, columns: dict[str, dict[str, dict[
             names.update(str(c).lower() for c in cols)
     clash = sorted(n for n in names if n.startswith(_LAMBDA_PREFIX))
     if clash:
-        raise ValueError(_NOT_YET + f"a column named {clash[0]} next to a T-SQL date or SOUNDEX function: names "
+        raise ValueError(_NOT_YET + f"a column named {clash[0]} next to a T-SQL date or SOUNDEX function, because names "
                          f"starting {_LAMBDA_PREFIX} are kept for the local engine's own use. Rename the column "
                          "(or select it AS another name in a view), or run it in a Fabric Warehouse.")
 

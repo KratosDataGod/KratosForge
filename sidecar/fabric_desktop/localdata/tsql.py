@@ -258,7 +258,7 @@ def _one(batch: str, tree: exp.Expression, columns: dict[str, dict[str, dict[str
     for parts in list(tree.find_all(exp.TimeFromParts)):  # before CONVERT's rewrite reads it again
         parts.replace(_timefromparts(parts))
     _text_dates(tree)  # WR-275: before the datetime rounding reads the text written in the query
-    tsql_parts.rewrite(tree)  # WR-740: before the casts' rounding and CONVERT's rewrite read its type
+    tsql_parts.rewrite(tree)  # WR-740, WR-741: before the casts' rounding and CONVERT's rewrite read its type
     tsql_types.round_datetimes(tree)  # before CONVERT's rewrite, which drops the type
     _null_dates(tree)  # WR-270: before CONVERT's rewrite and the casts' sizes, which hide a NULL
     _number_dates(tree)  # before CONVERT's rewrite and _big_integers, while the date arguments are as written
@@ -3427,7 +3427,7 @@ _NOT_CARRIED = frozenset("""
     ENCRYPTBYPASSPHRASE EVENTDATA FILE_ID FILE_IDEX FILE_NAME FILEGROUP_ID FILEGROUP_NAME FILEGROUPPROPERTY FILEPROPERTY
     FORMATMESSAGE FULLTEXTCATALOGPROPERTY FULLTEXTSERVICEPROPERTY GET_FILESTREAM_TRANSACTION_CONTEXT GETANSINULL
     HAS_DBACCESS HAS_PERMS_BY_NAME HASHBYTES HOST_ID HOST_NAME IDENT_CURRENT IDENT_INCR IDENT_SEED INDEX_COL
-    INDEXKEY_PROPERTY INDEXPROPERTY IS_MEMBER IS_OBJECTSIGNED IS_ROLEMEMBER IS_SRVROLEMEMBER ISDATE
+    INDEXKEY_PROPERTY INDEXPROPERTY IS_MEMBER IS_OBJECTSIGNED IS_ROLEMEMBER IS_SRVROLEMEMBER
     JARO_WINKLER_DISTANCE JARO_WINKLER_SIMILARITY JSON_MODIFY JSON_PATH_EXISTS KEY_GUID KEY_ID KEY_NAME LEFT_SHIFT
     LOGINPROPERTY MIN_ACTIVE_ROWVERSION NEWSEQUENTIALID OBJECT_DEFINITION OBJECT_NAME OBJECT_SCHEMA_NAME OBJECTPROPERTY
     OBJECTPROPERTYEX ORIGINAL_DB_NAME ORIGINAL_LOGIN PERMISSIONS PWDCOMPARE PWDENCRYPT RIGHT_SHIFT ROWCOUNT_BIG

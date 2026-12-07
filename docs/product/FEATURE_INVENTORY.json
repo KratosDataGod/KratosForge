@@ -1,8 +1,8 @@
 {
   "schema_version": "1.0",
   "assessed": {
-    "commit": "5d5a87c0e7552e872028a6ecf2aee4b672615424",
-    "date": "2026-12-06",
+    "commit": "40082b8f3109a12e1913c5b1177f8f30391c6b19",
+    "date": "2026-12-07",
     "method": [
       "Read the source of sidecar/fabric_desktop, app/ui, app/src-tauri and .github/workflows",
       "Ran the sidecar test suite (pytest) on Linux, Python 3.13",
@@ -101,7 +101,8 @@
       "Product check 2026-12-04 11:42 at afdd92f36188997b171bc7c02f6ce5632cb255e9: 15 PRs merged after aa25ca38; 1 was a product data, docs audit, operations or plan PR and the other 14 were linked by title; other rows were not re-read.",
       "Product check 2026-12-04 23:42 at 542d5a41bd4dd481e06cf87f7e0cf0833938092c: 1 PRs merged after afdd92f3; 0 were product data, docs audit, operations or plan PRs and the other 1 were linked by title; other rows were not re-read.",
       "Product check 2026-12-05 23:42 at d126dc081886988889916ab6cecf99c03e7de2ee: 30 PRs merged after 542d5a41; 0 were product data, docs audit, operations or plan PRs and the other 30 were linked by title; other rows were not re-read.",
-      "Product check 2026-12-06 23:42 at 5d5a87c0e7552e872028a6ecf2aee4b672615424: 37 PRs merged after d126dc08; 1 was a product data, docs audit, operations or plan PR and the other 36 were linked by title; other rows were not re-read."
+      "Product check 2026-12-06 23:42 at 5d5a87c0e7552e872028a6ecf2aee4b672615424: 37 PRs merged after d126dc08; 1 was a product data, docs audit, operations or plan PR and the other 36 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-07 11:42 at 40082b8f3109a12e1913c5b1177f8f30391c6b19: 29 PRs merged after 5d5a87c0; 1 was a product data, docs audit, operations or plan PR and the other 28 were linked by title; other rows were not re-read."
     ],
     "test_run": "At b7b04cc: sidecar 656 passed, 2 skipped; UI 23 passed. At 9715e28: sidecar 1405 passed, 2 skipped (428 s); UI 51 passed; browser tests not run (Playwright not installed); Rust not run (build fails on Linux, and CI has no cargo test). At be3e45b: sidecar 3926 passed, 74 skipped (1,066 s, Linux, Python 3.13); UI 285 browser tests passed (Playwright, Chromium); ui.test.cjs passed At 524e6a3: CI run 2235 on main passed every job (engine pytest, ui.test.cjs, browser tests in headless Chromium, cargo test); here, ui.test.cjs passed 284 of 284 (Linux, Node 22). At bb084c6 (2026-10-26): CI on main runs the merged PRs' tests; not re-run here."
   },
@@ -382,7 +383,9 @@
         3526,
         3630,
         3631,
-        3678
+        3678,
+        3722,
+        3737
       ]
     },
     {
@@ -2950,7 +2953,8 @@
         3637,
         3656,
         3660,
-        3668
+        3668,
+        3717
       ]
     },
     {
@@ -3284,7 +3288,8 @@
       ],
       "prs": [
         68,
-        1298
+        1298,
+        3726
       ],
       "workstream": "Prove",
       "next_action": "Add UI to declare depends_on (engine reads it, no UI sets it); mark stale on a new Delta version.",
@@ -3595,7 +3600,8 @@
         3447,
         3453,
         3638,
-        3649
+        3649,
+        3658
       ],
       "workstream": "SQL development sprint",
       "next_action": "SQL editor rows are tracked by the warehouse program now (WH-08 Messages and Chart merged).",
@@ -6352,7 +6358,10 @@
         3411,
         3626,
         3643,
-        3708
+        3694,
+        3708,
+        3715,
+        3738
       ],
       "workstream": "Administration and FinOps sprint (FINOPS-001)",
       "next_action": "Calibrate against the Capacity Metrics app and label every number (PB-050)",
@@ -8516,7 +8525,8 @@
         3639,
         3686,
         3699,
-        3709
+        3709,
+        3723
       ],
       "workstream": "Optimize central lakehouse (PB-104)",
       "next_action": "Blocked only by a live tenant run (WR-502, 2026-11-09): Optimize's central lakehouse set up on a tenant.",
@@ -8942,7 +8952,8 @@
         3659,
         3669,
         3687,
-        3711
+        3711,
+        3729
       ],
       "workstream": "Fabric and Databricks unified development",
       "next_action": "Screens after a mockup; never install databricks-connect into the engine (ADR-004).",
@@ -9112,7 +9123,8 @@
         3392,
         3441,
         3442,
-        3632
+        3632,
+        3682
       ],
       "workstream": "TMDL and OSI semantic model conversion",
       "limitations": [
@@ -9319,7 +9331,8 @@
         2481,
         2531,
         2923,
-        3413
+        3413,
+        3622
       ],
       "workstream": "Bring VS Code developers to KratosForge",
       "limitations": [

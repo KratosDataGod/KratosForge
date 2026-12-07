@@ -322,3 +322,10 @@ def test_real_snapshot_round_trips_through_json():
     r = rk.rank([json.loads(json.dumps(s))])
     c = only_group(r)["categories"][0]
     assert c["category"] == "data_engineering"
+
+
+def test_a_workspace_listed_twice_in_one_snapshot_is_refused():
+    s = snap(ws("a", 70))
+    s["scope"]["workspaces"].append({"type": "workspace", "id": "a", "name": "Other"})
+    with pytest.raises(ValueError, match="listed twice"):
+        rk.rank([s])

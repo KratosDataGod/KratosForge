@@ -173,10 +173,14 @@ def _checked(snap: Any, i: int) -> dict[str, Any]:
         types.setdefault(it["workspace_id"], []).append(it["item_type"])
     fp = snap.get("fingerprint")
     out = []
+    seen: set[str] = set()
     for ws in wss:
         wid = ws.get("id") if isinstance(ws, dict) else None
         if not isinstance(wid, str) or not wid or len(wid) > MAX_NAME or clean(wid) != wid:
             raise ValueError(f"{where}: a workspace id is malformed")
+        if wid in seen:  # which row to keep would depend on input order
+            raise ValueError(f"{where}: workspace {wid} is listed twice")
+        seen.add(wid)
         block = scores.get(wid)
         if not isinstance(block, dict):
             raise ValueError(f"{where}: workspace {wid} has no score")

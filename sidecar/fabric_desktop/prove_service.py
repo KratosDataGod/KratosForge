@@ -697,7 +697,7 @@ class ProveMixin:
                 "cell": sql_at, "cell_id": cells[sql_at - 1].get("cell_id"),
                 "text": ("has SQL, which the Fabric copy reads with sqlglot. Fabric's Spark runtime may not have "
                          "sqlglot, and no earlier proof here has seen it there. If it's missing, the Fabric run "
-                         "stops at this cell; add sqlglot to the notebook's environment first.")})
+                         "stops at this cell. To avoid that, add sqlglot to the notebook's environment first.")})
         ws = None
         try:
             ws = self._publish_workspace(name, lakehouse_ref, workspace)  # type: ignore[attr-defined]

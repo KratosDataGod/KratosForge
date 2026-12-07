@@ -4124,6 +4124,7 @@ tr.fg-conflict { background: var(--danger-soft); }
 }
 /* Embed Studio (powerbi.js, Preview): Workspaces > Power BI and the studio around the embed host frame. */
 .pbi-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+.pbi-chips { display: contents; }  /* the chips stay flex items of .pbi-filters */
 .pbi-find { width: 300px; max-width: 100%; }
 .pbi-list .pbi-star-col { width: 32px; }
 .pbi-list .actions { display: flex; gap: 8px; justify-content: flex-end; }

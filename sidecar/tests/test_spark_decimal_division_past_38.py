@@ -105,8 +105,8 @@ def test_a_frame_whose_connection_lacks_the_function_keeps_duckdbs_division():
 def test_a_plain_pyspark_session_divides_and_averages_wide_decimals():
     # an Academy lab's session: DuckDB's own SparkSession on a connection without __kf_decimal_op (C2, E24)
     from duckdb.experimental.spark.context import SparkContext
-    from duckdb.experimental.spark.sql import SparkSession
     from duckdb.experimental.spark.sql import functions as F
+    from duckdb.experimental.spark.sql.session import SparkSession  # DuckDB's own: spark_local replaces the export
 
     from fabric_desktop import spark_compat
 

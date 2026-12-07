@@ -257,6 +257,19 @@ test("Stop while the cell is on its way is sent once the app says it started; a 
   assert.strictEqual(calls.filter((c) => c.path === "/v1/interrupt").length, 0);
 });
 
+test("Stop pressed as a cell finishes leaves that cell a success, and Run all still stops there", async () => {
+  let fake;
+  routes["POST /v1/run"] = () => snap("running", 1, []);
+  routes["GET /v1/run"] = () => { fake.runs[0].stop(); return snap("ok", 2, [{ type: "stream", text: "done\n" }]); };
+  routes["POST /v1/interrupt"] = () => ({ result: {} });
+  ({ fake } = start({}, { [folderKey(NB_FOLDER())]: TOKEN }));
+  await execute(fake, [code("print('done')"), code("print('after')")]);
+  assert.strictEqual(fake.runs[0].ok, true, "the cell finished, so it ends as a success");
+  assert.strictEqual(fake.runs.length, 1, "Stop was pressed, so the cell after it doesn't run");
+  // The Stop still asks KratosForge to interrupt; wait for it so it lands in this test.
+  while (!calls.some((c) => c.path === "/v1/interrupt")) await new Promise((r) => setTimeout(r, 5));
+});
+
 test("Run all stopped while a cell waits in line says that cell didn't run", async () => {
   const { fake, ext } = start({ cancelled: true }, { [folderKey(NB_FOLDER())]: TOKEN });
   await execute(fake, [code("x"), code("y")]);

@@ -106,6 +106,23 @@ def test_when_sign_in_cant_say_who_is_signed_in_nothing_is_hidden(svc):
     assert [r["job_id"] for r in svc.fabric_runs()] == ["a1"]  # not taken for signed out
 
 
+def test_a_run_logged_for_an_account_is_not_cancelled_while_sign_in_cant_say_who(svc):
+    svc.sign_in_as("ana@contoso.com", "t1")
+    _run(svc, "a1")
+    svc.offline()
+    with pytest.raises(ValueError, match="couldn't tell who's signed in, so the job wasn't cancelled"):
+        svc.cancel_fabric_run("w", "i", "a1")
+    assert svc.jobs.cancelled == []
+    svc.sign_in_as("ana@contoso.com", "t1")
+    assert svc.cancel_fabric_run("w", "i", "a1") == {"cancelled": "a1"}
+
+
+def test_a_run_with_no_account_can_be_cancelled_while_sign_in_cant_say_who(svc):
+    svc.offline()
+    _run(svc, "u1")
+    assert svc.cancel_fabric_run("w", "i", "u1") == {"cancelled": "u1"}
+
+
 def test_a_run_logged_while_sign_in_couldnt_say_who_stays_the_owners_to_cancel(svc):
     svc.offline()
     _run(svc, "u1")

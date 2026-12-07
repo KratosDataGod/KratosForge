@@ -1585,7 +1585,7 @@ test("Optimize is a rail page in Fabric's old slot, and the rail stays within it
   assert.ok(!rails.includes("Fabric"), "Fabric is a Workspaces tab, not a rail page");
   assert.ok(rails.length <= 8, rails.join(", "));
   const app = fs.readFileSync(path.join(ui, "app.js"), "utf8");
-  assert.match(app, /also: \["workspace", "lakehouse", "query", "fabric", "databricks_sync", "databricks_volumes", "databricks_catalog", "databricks_compute", "snowflake_objects", "powerbi", "embedstudio"\]/);  // Databricks (sync, volumes, catalog, compute), Snowflake and Power BI are Workspaces tabs too
+  assert.match(app, /also: \["workspace", "lakehouse", "query", "fabric", "databricks_sync", "databricks_volumes", "databricks_catalog", "databricks_compute", "databricks_jobs", "snowflake_objects", "powerbi", "embedstudio"\]/);  // Databricks (sync, volumes, catalog, compute), Snowflake and Power BI are Workspaces tabs too
   assert.match(app, /label: "Fabric portal"/);  // still found with Ctrl+K
   const opt = fs.readFileSync(path.join(ui, "optimize.js"), "utf8");
   assert.match(opt, /id: "optimize", preview: true/);
@@ -6442,7 +6442,7 @@ test("every feature the docs call Preview has a Preview id, or the docs say why 
     learn: ["Learn", "Writing a Learn lesson", "Decision patterns"], academy: ["Academy"],
     engines: ["Engines and connection profiles", "Databricks SQL warehouse", "Snowflake SQL warehouse", "Databricks Connect", "Fabric Spark", "Engine picker",
       "Databricks workspace discovery", "Connection profiles in Settings",
-      "Databricks jobs and Lakeflow in Monitor", "Databricks job authoring", "Databricks pipeline updates", "Databricks DBUs in Optimize > Cost", "Compare platforms for one workload",
+      "Databricks jobs and Lakeflow in Monitor", "Databricks pipeline updates", "Databricks DBUs in Optimize > Cost", "Compare platforms for one workload",
       "Databricks workspace sync", "Databricks Asset Bundles in Source control", "Checking a Snowflake connection",
       "Snowflake objects and query history", "Snowflake warehouse credits", "Snowpark API compatibility check",
       "Snowpark on this PC", "One answer from every connection check", "Snowflake tasks, streams and dynamic tables",
@@ -6452,7 +6452,7 @@ test("every feature the docs call Preview has a Preview id, or the docs say why 
     sqlHistory: ["Result history and pinned results"], sqlFiles: [".sql files on this PC"],
     semanticView: ["Semantic View files", "Publish the view in Fabric"], ossie: ["Ossie file to TMDL"],
     kfEnvironment: ["KratosForge Environment"], deltaPerTable: ["Each table's own choice"], ucVolumes: ["Unity Catalog volumes on this PC"], ucCatalog: ["Unity Catalog in Workspaces"],
-    dbxCompute: ["Databricks compute"], platformParity: ["Platform parity in Settings"],
+    dbxCompute: ["Databricks compute"], dbxJobs: ["Databricks job authoring"], platformParity: ["Platform parity in Settings"],
   };
   // A "(Preview)" heading with no id, and the words in its own page that say why.
   const NO_ID = {

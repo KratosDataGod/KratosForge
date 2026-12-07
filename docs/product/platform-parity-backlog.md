@@ -223,10 +223,12 @@ record it in docs/platforms.md. Owner: Databricks and Snowflake parity.
 Catalogs, schemas, tables, views and volumes the user may see, from the Unity Catalog API the SQL engine
 already calls. The local view stays consistent with the session catalog `main` and schema `default`.
 
-### DBX-003 Job authoring and runs (P1, needs a mockup)
+### DBX-003 Job authoring and runs (P1) **Built** (engine #3513; Workspaces > Databricks > Jobs, Preview)
 
 Create, validate and start jobs through the Jobs API, each start behind a confirm, beyond today's
-read-only Monitor.
+read-only Monitor. The engine does it (#3513), and Workspaces > Databricks > Jobs offers it from the
+approved mockup (ux/dbx-compute-jobs, screens 2a to 2i): Validate on this PC, Create (paused) and Run
+now, each write behind its own confirm, with a check after a lost reply.
 
 ### DBX-004 Lakeflow development (P2)
 

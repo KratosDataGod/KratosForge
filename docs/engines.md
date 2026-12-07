@@ -808,8 +808,8 @@ Databricks, and nothing here reaches cloud storage. They are made and used from 
 
 ### Unity Catalog in Workspaces (Preview)
 
-**Workspaces > Databricks** has four views: **Catalog**, [Compute](#databricks-compute-preview),
-**Synced folders** and [Volumes on this PC](#unity-catalog-volumes-on-this-pc-preview). The tab opens the
+**Workspaces > Databricks** has five views: **Catalog**, [Compute](#databricks-compute-preview),
+[Jobs](#databricks-job-authoring-preview), **Synced folders** and [Volumes on this PC](#unity-catalog-volumes-on-this-pc-preview). The tab opens the
 one you last used.
 
 - **The workspace's catalog, not this PC's.** Pick a workspace connection from Settings > Connections.
@@ -919,9 +919,10 @@ will confirm first and say which cluster.
 
 ## Databricks job authoring (Preview)
 
-There is no screen for this yet: the engine can create, validate and start Databricks jobs, and a
-screen comes once its design is approved. Until then nothing in the app calls it. Tested against
-fakes of the Jobs API 2.2, not a live workspace.
+**Workspaces > Databricks > Jobs** makes a Databricks job from a Jobs API 2.2 spec, in three steps:
+Validate on this PC, Create (paused) and Run now. Paste the spec or open a `.json` file. It uses the
+same Workspace picker as Catalog and Compute. Tested against fakes of the Jobs API 2.2, not a live
+workspace.
 
 - **Validate and plan send nothing.** A job spec is checked on this PC against the fields this
   version supports: `name`, `tasks` (each a `notebook_task`, `sql_task` or `python_wheel_task`, on a
@@ -934,10 +935,19 @@ fakes of the Jobs API 2.2, not a live workspace.
 - **Each create and each start needs its own confirm.** You confirm in the app for that action and
   that workspace, within the last two minutes, and a confirm is used once. A profile's execution
   policy can't stand in for it. Creating a job doesn't run it, and every run bills DBUs.
+- **Prod isn't recognized yet.** Databricks workspaces have no Test or Prod mapping in this
+  Preview, so a create or a run in a production workspace isn't refused or asked to type its name.
+  It gets the same confirm as any other workspace. Use Jobs with test workspaces only until it does.
 - **Never sent twice.** If Databricks doesn't answer, or answers with a server error, the job may
   have been created or the run may have started, so the request isn't sent again. Check the Jobs
   list, or the job's runs in Monitor, before you try again. Every start carries an idempotency
   token: starting again with the same token can't start a second run.
+- **On screen.** Validate lists each problem, or shows the request Create sends with the schedule set
+  to paused. Create and Run now each open a confirm that names the job and the workspace. After a
+  create with no answer, the view says to check first and offers **Check for** the job's name, which
+  lists the jobs of that name in the workspace (a read). **Use this job** carries on with the one
+  found. After a run with no answer, **Start again with the same token** sends the same idempotency
+  token, so it can't start a second run. A started run is followed in Monitor > Databricks.
 
 ## Databricks pipeline updates (Preview)
 

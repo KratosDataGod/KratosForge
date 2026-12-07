@@ -24,7 +24,7 @@ from sqlglot.dialects.duckdb import DuckDB
 from sqlglot.errors import ParseError, TokenError, UnsupportedError
 from sqlglot.tokens import TokenType
 
-from . import (spark_aggregates, spark_branch_types, spark_builtins_sql, spark_complex, spark_datetime, spark_decimals,
+from . import (spark_aggregates, spark_branch_types, spark_builtins_sql, spark_complex, spark_datetime, spark_decimals, spark_float_keys,
                spark_hash, spark_sql_names, spark_strings, spark_time_zone, spark_windows, sql_dialects)
 from .duckdb_rows import arrow_reader, duckdb_major, for_arrow, keep_try_cast, run_through
 
@@ -2899,6 +2899,7 @@ written from its argument's type as Spark writes it (spark_json), and a shift of
         return statement
     from . import spark_text_compare
     statement = cast(exp.Expression, spark_branch_types.spark_branch_types(statement, con))
+    statement = cast(exp.Expression, spark_float_keys.spark_float_keys(statement, con))
     statement = cast(exp.Expression, spark_text_compare.spark_text_comparisons(statement, con))
     statement = cast(exp.Expression, spark_text_compare.spark_concat_decimals(statement, con))
     statement = cast(exp.Expression, spark_decimals.spark_decimal_types(statement, con))

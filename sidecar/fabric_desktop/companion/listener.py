@@ -25,12 +25,12 @@ import contextlib
 import ipaddress
 import threading
 import time
-from collections import deque
 from collections.abc import Awaitable, Callable
 from typing import Any
 
 from . import ws
 from .netprofile import Address
+from .ratelimit import RateTable
 
 DEADLINE = 5.0
 PRE_AUTH = 30.0
@@ -138,7 +138,7 @@ class Listener:
         self._bound: list[Address] = []
         self._unauthenticated: set[Conn] = set()
         self._authenticated: set[Conn] = set()
-        self._attempts: dict[str, deque[float]] = {}
+        self._attempts = RateTable(PER_IP, 1024, lambda: self.clock())
         self._stopping: asyncio.Event | None = None
         self._ready = threading.Event()
 
@@ -241,17 +241,7 @@ class Listener:
         self._authenticated.clear()
 
     def _allow(self, ip: str) -> bool:
-        now = self.clock()
-        recent = self._attempts.setdefault(ip, deque())
-        while recent and now - recent[0] > 60:
-            recent.popleft()
-        if len(recent) >= PER_IP:
-            return False
-        recent.append(now)
-        if len(self._attempts) > 1024:  # forget quiet addresses so the table stays small
-            for old in [k for k, v in self._attempts.items() if not v]:
-                del self._attempts[old]
-        return True
+        return self._attempts.allow(ip, PER_IP)
 
     async def _accept(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         peer = str((writer.get_extra_info("peername") or ("?",))[0])

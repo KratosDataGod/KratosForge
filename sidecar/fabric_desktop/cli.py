@@ -1179,7 +1179,7 @@ def _templates(args: argparse.Namespace) -> int:
         nb = json.loads(path.read_text(encoding="utf-8-sig"))
         if not isinstance(nb, dict) or not isinstance(nb.get("cells"), list):
             raise ValueError("it isn't a Jupyter notebook (.ipynb) file")
-    except (OSError, UnicodeDecodeError, ValueError) as exc:
+    except (OSError, UnicodeDecodeError, ValueError, RecursionError) as exc:
         print(f"Can't read {path}: {exc}")
         return 2
     if args.templates_command == "check":
@@ -1252,16 +1252,31 @@ def _ipynb_source_lines(text: str) -> list[list[int]]:
                 i = expect(i, ",")
         return i + 1
 
-    def line(i: int) -> int:
-        return text.count("\n", 0, i) + 1
+    mark = [0, 1]  # a position the walk has passed and its line, so counting lines stays linear in the file
+
+    def line(i: int) -> int:  # the walk only moves forward
+        mark[1] += text.count("\n", mark[0], i)
+        mark[0] = i
+        return mark[1]
 
     out: list[list[int]] = []
 
     def source(i: int) -> int:
         if text.startswith("[", i):
+            # nbformat lets a list split the code anywhere: an entry may hold several lines, or end mid-line
+            # and the next entry go on with it. Each line of code starts in some entry, on that entry's file line.
+            ended = [True]  # the code so far ends with a line break, so the next entry starts a line
+
             def entry(j: int) -> int:
-                out[-1].append(line(j))
-                return value(j)
+                part, end = decoder.raw_decode(text, j)
+                if not isinstance(part, str):
+                    raise ValueError("a source entry isn't text")
+                here = line(j)
+                starts = part.count("\n") - part.endswith("\n") + (1 if ended[0] else 0)
+                if part:
+                    out[-1].extend([here] * starts)
+                    ended[0] = part.endswith("\n")
+                return end
             return items(i + 1, "]", entry)
         found, end = decoder.raw_decode(text, i)
         out[-1].extend([line(i)] * (found.count("\n") + 1) if isinstance(found, str) else [])
@@ -1283,8 +1298,9 @@ def _ipynb_source_lines(text: str) -> list[list[int]]:
 
     try:
         items(expect(0, "{"), "}", member({"cells": cells}))
-    except ValueError:
-        pass
+    except (ValueError, RecursionError):
+        if out:
+            out[-1] = []  # the cell it stopped in may be only partly read
     return out
 
 
@@ -1309,7 +1325,7 @@ def _nb_validate(args: argparse.Namespace) -> int:
         if not isinstance(data, dict) or not isinstance(data.get("cells"), list):
             raise ValueError("it isn't a Jupyter notebook (.ipynb) file")
         nb = from_ipynb(data)
-    except (OSError, UnicodeDecodeError, ValueError, AttributeError, TypeError) as exc:
+    except (OSError, UnicodeDecodeError, ValueError, AttributeError, TypeError, RecursionError) as exc:
         print(f"{path}:1:1: error: KratosForge can't read this notebook: {exc}")
         return 2
     try:

@@ -310,7 +310,8 @@ def test_nb_validate_points_at_the_line_of_the_file_a_finding_is_about(tmp_path,
         {"cell_type": "markdown", "metadata": {}, "source": ["# Load\n", "Runs the helper."]},
         {"cell_type": "code", "metadata": {}, "outputs": [], "execution_count": None,
          "source": ["x = 1\n", "%run Helper\n", "y = 2"]}]}, indent=1), encoding="utf-8")
-    _notebook(tmp_path / "Helper.ipynb", ["z = 3"])
+    helper = _notebook(tmp_path / "Helper.ipynb", ["z = 3"])
+    helper.write_bytes(b"\xef\xbb\xbf" + helper.read_bytes())  # the notebook %run reads can have a BOM too
     assert _exit(["nb", "validate", str(nb)]) == 0
     first = capsys.readouterr().out.splitlines()[0]
     line = next(n for n, text in enumerate(nb.read_text(encoding="utf-8").splitlines(), 1) if '"%run Helper\\n"' in text)
@@ -325,7 +326,41 @@ def test_ipynb_source_lines_follows_the_json_whatever_the_other_keys_hold():
                     {"source": "c = 1\nd = 2"}, {"cell_type": "raw"}]}
     assert _ipynb_source_lines(json.dumps(nb, indent=1)) == [[9, 10], [20, 21], [25, 25], []]
     assert _ipynb_source_lines(json.dumps(nb)) == [[1, 1], [1, 1], [1, 1], []]
-    assert _ipynb_source_lines('{"cells": [{"source": ["a"') == [[1]]  # cut off: what it read, then stops
+    assert _ipynb_source_lines('{"cells": [{"source": ["a"') == [[]]  # cut off: the cell it stopped in is unknown
+
+
+def test_ipynb_source_lines_follows_entries_that_hold_several_lines_or_part_of_one():
+    from fabric_desktop.cli import _ipynb_source_lines
+    nb = {"cells": [{"source": ["a = 1\nb = 2\n", "c = 3\n", "d = 4"]},  # an entry with two lines
+                    {"source": ["x = f(\n", "  1", ", 2)\n", "y = x\n", "\n", "z = 3"]}]}  # a line in three entries
+    text = json.dumps(nb, indent=1)
+    rows = text.splitlines()
+    at = {code: next(n for n, row in enumerate(rows, 1) if json.dumps(code) in row)
+          for code in ("a = 1\nb = 2\n", "c = 3\n", "d = 4", "x = f(\n", "  1", "y = x\n", "\n", "z = 3")}
+    assert _ipynb_source_lines(text) == [
+        [at["a = 1\nb = 2\n"]] * 2 + [at["c = 3\n"], at["d = 4"]],
+        [at["x = f(\n"], at["  1"], at["y = x\n"], at["\n"], at["z = 3"]]]
+
+
+def test_ipynb_source_lines_stays_linear_on_a_big_notebook():
+    import time
+
+    from fabric_desktop.cli import _ipynb_source_lines
+    cells = [{"cell_type": "code", "metadata": {}, "outputs": [],
+              "source": [f"value_{c}_{n} = {n} * 2  # some code\n" for n in range(400)]} for c in range(200)]
+    text = json.dumps({"cells": cells}, indent=1)
+    assert len(text) > 2_000_000
+    started = time.thread_time()
+    lines = _ipynb_source_lines(text)
+    assert time.thread_time() - started < 5  # about 0.5 s; counting from the top for each line took minutes
+    assert len(lines) == 200 and lines[-1][-1] == text.count("\n", 0, text.rindex('"value_199_399')) + 1
+
+
+def test_a_notebook_nested_too_deep_to_read_is_refused_in_one_line(tmp_path, capsys):
+    nb = tmp_path / "deep.ipynb"
+    nb.write_text('{"cells": [], "metadata": ' + "[" * 200_000 + "]" * 200_000 + "}", encoding="utf-8")
+    assert _exit(["nb", "validate", str(nb)]) == 2
+    assert capsys.readouterr().out.startswith(f"{nb.resolve()}:1:1: error: KratosForge can't read this notebook: ")
 
 
 def test_nb_validate_exits_1_on_an_error_and_prints_json_when_asked(tmp_path, capsys):

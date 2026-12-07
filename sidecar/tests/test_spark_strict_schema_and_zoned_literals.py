@@ -63,3 +63,15 @@ def test_good_literals_and_casts_still_answer_as_spark_in_that_zone(new_york) ->
 def _utc(value: dt.datetime) -> dt.datetime:
     """The instant in UTC, without a zone: DuckDB 1.5 gives it in the session's zone, 2.0 in UTC."""
     return value.astimezone(dt.timezone.utc).replace(tzinfo=None) if value.tzinfo else value
+
+
+@pytest.mark.parametrize("schema", ["a DECIMAL(10, 2), b STRUCT<c: INT>", "x ARRAY<STRUCT<c: INT>>"])
+def test_a_colon_inside_a_nested_type_is_read(schema: str) -> None:
+    # Spark's DDL writes a nested struct's fields as 'c: INT'; only a ':' in the top-level field list is refused,
+    # and a DECIMAL(p, s) before it doesn't change what counts as top level
+    assert "LIST_TRANSFORM" in _translate(f"""SELECT from_json('{{"a": 1}}', '{schema}') AS j""")
+
+
+def test_an_empty_struct_keeps_its_own_message() -> None:
+    with pytest.raises(ValueError, match="has no fields"):
+        _translate("""SELECT from_json('{}', 'struct<>') AS j""")

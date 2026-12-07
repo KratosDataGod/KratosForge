@@ -721,7 +721,7 @@ def test_order_by_nulls_last_then_another_column(con):
 
 
 @pytest.mark.parametrize(("schema", "message"), [
-    ("`a INT", "couldn't be read here"), ("a DECIMAL(", "must name each field with its type")])
+    ("`a INT", "couldn't be read here"), ("a DECIMAL(", "isn.t a schema Spark reads")])
 def test_from_json_says_when_its_schema_cannot_be_read(con, schema, message):
     with pytest.raises(ValueError, match=message):
         one(con, f"SELECT from_json('{{}}', '{schema}')")

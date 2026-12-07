@@ -136,7 +136,7 @@ async function drawPlatformNotices(box) {
         h("div", { class: "muted-text small" }, "This PC's clock. Notices wait and go out when quiet hours end. Leave empty for none.")),
       h("fieldset", { class: "field" }, h("legend", {}, "Send during quiet hours anyway"),
         exempt("warn", "Warnings (governance marks these)"), exempt("info", "Everything else"))),
-    waiting,
+    ...(waiting ? [waiting] : []),  // replaceChildren, unlike h, writes a null as the text "null"
     howItWorks("settings.platform-notices", {
       reads: "The request and shortcut events governance hands to this PC. It doesn't poll your tenant.",
       changes: "Your app settings (routes, quiet hours, the mail server) and a notice outbox and record in this app's folder. The mail server's password goes in Windows Credential Manager. Test sends one message to that route.",

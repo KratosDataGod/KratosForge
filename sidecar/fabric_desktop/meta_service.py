@@ -1107,8 +1107,16 @@ class MetaMixin:
             # Who you are is read only now: in a new session the sign-in exists once Fabric has been
             # called, and reading it before then found no one, so you were never on the list.
             auth = getattr(self, "_auth", None)  # never start a sign-in here
-            me = {v.lower() for v in (getattr(auth, "signed_in_object_id", lambda: None)(),
-                                      getattr(auth, "signed_in_user", lambda: None)()) if v}
+            try:
+                me = {v.lower() for v in (getattr(auth, "signed_in_object_id", lambda: None)(),
+                                          getattr(auth, "signed_in_user", lambda: None)()) if v}
+            except Exception as exc:  # noqa: BLE001 - no one read: blocks below
+                _log.info("Couldn't read who is signed in for the role check: %s", describe_error(exc))
+                me = set()
+            if not me:  # with no one to look for, the check can't pass anyone
+                errors.append(f"Couldn't tell who is signed in, so KratosForge can't check your role in {label}. "
+                              "Sign in again.")
+                continue
             e, n = duties.role_problems(label, assignments, me, error)
             errors += e
             notes += n

@@ -64,3 +64,32 @@ def test_a_viewer_found_on_the_first_call_is_blocked(svc):
     svc._fabric_fake = _Fabric(svc, [assignment(ME, "Viewer")])
     errors, _ = svc._duties_gate(svc._project(), "dev", "test")
     assert errors and errors[0].startswith("You're a Viewer in Test workspace kf_tenant_test")
+
+
+class _NoOne:
+    def signed_in_object_id(self):
+        return None
+
+    def signed_in_user(self):
+        return None
+
+
+def test_no_one_signed_in_blocks_rather_than_noting(svc):
+    svc._fabric_fake = _Fabric(svc, [assignment(ME, "Admin")])
+    svc._auth = _NoOne()
+    errors, notes = svc._duties_gate(svc._project(), "dev", "test")
+    assert errors == ["Couldn't tell who is signed in, so KratosForge can't check your role in "
+                      "Test workspace kf_tenant_test. Sign in again."]
+    assert notes == []
+
+
+def test_an_identity_that_cant_be_read_blocks_too(svc):
+    class _Broken(_Auth):
+        def signed_in_user(self):
+            raise RuntimeError("cache locked")
+
+    svc._fabric_fake = _Fabric(svc, [assignment(ME, "Admin")])
+    svc._auth = _Broken()
+    errors, _ = svc._duties_gate(svc._project(), "dev", "test")
+    assert errors and errors[0].startswith("Couldn't tell who is signed in")
+

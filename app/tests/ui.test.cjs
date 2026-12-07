@@ -1585,7 +1585,7 @@ test("Optimize is a rail page in Fabric's old slot, and the rail stays within it
   assert.ok(!rails.includes("Fabric"), "Fabric is a Workspaces tab, not a rail page");
   assert.ok(rails.length <= 8, rails.join(", "));
   const app = fs.readFileSync(path.join(ui, "app.js"), "utf8");
-  assert.match(app, /also: \["workspace", "lakehouse", "query", "fabric", "databricks_sync", "databricks_volumes", "databricks_catalog", "snowflake_objects", "powerbi", "embedstudio"\]/);  // Databricks (sync, volumes, catalog), Snowflake and Power BI are Workspaces tabs too
+  assert.match(app, /also: \["workspace", "lakehouse", "query", "fabric", "databricks_sync", "databricks_volumes", "databricks_catalog", "databricks_compute", "snowflake_objects", "powerbi", "embedstudio"\]/);  // Databricks (sync, volumes, catalog, compute), Snowflake and Power BI are Workspaces tabs too
   assert.match(app, /label: "Fabric portal"/);  // still found with Ctrl+K
   const opt = fs.readFileSync(path.join(ui, "optimize.js"), "utf8");
   assert.match(opt, /id: "optimize", preview: true/);
@@ -6441,7 +6441,7 @@ test("every feature the docs call Preview has a Preview id, or the docs say why 
     updateBanner: ["A new build while the app is open"], vscode: ["VS Code and KratosForge"],
     learn: ["Learn", "Writing a Learn lesson", "Decision patterns"], academy: ["Academy"],
     engines: ["Engines and connection profiles", "Databricks SQL warehouse", "Snowflake SQL warehouse", "Databricks Connect", "Fabric Spark", "Engine picker",
-      "Databricks workspace discovery", "Databricks compute", "Connection profiles in Settings",
+      "Databricks workspace discovery", "Connection profiles in Settings",
       "Databricks jobs and Lakeflow in Monitor", "Databricks job authoring", "Databricks pipeline updates", "Databricks DBUs in Optimize > Cost", "Compare platforms for one workload",
       "Databricks workspace sync", "Databricks Asset Bundles in Source control", "Checking a Snowflake connection",
       "Snowflake objects and query history", "Snowflake warehouse credits", "Snowpark API compatibility check",
@@ -6452,7 +6452,7 @@ test("every feature the docs call Preview has a Preview id, or the docs say why 
     sqlHistory: ["Result history and pinned results"], sqlFiles: [".sql files on this PC"],
     semanticView: ["Semantic View files", "Publish the view in Fabric"], ossie: ["Ossie file to TMDL"],
     kfEnvironment: ["KratosForge Environment"], deltaPerTable: ["Each table's own choice"], ucVolumes: ["Unity Catalog volumes on this PC"], ucCatalog: ["Unity Catalog in Workspaces"],
-    platformParity: ["Platform parity in Settings"],
+    dbxCompute: ["Databricks compute"], platformParity: ["Platform parity in Settings"],
   };
   // A "(Preview)" heading with no id, and the words in its own page that say why.
   const NO_ID = {
@@ -7272,6 +7272,23 @@ test("an empty line next to deleted lines keeps its breakpoint", () => {
   }
 });
 
+// S37: a lakehouse lists only its own saved queries; a warehouse lists every query not saved on a lakehouse.
+test("saved queries keep to the lakehouse they were saved on (S37)", () => {
+  const ctx = {};
+  vm.createContext(ctx);
+  const q = fs.readFileSync(path.join(ui, "query.js"), "utf8");
+  const s = fs.readFileSync(path.join(ui, "sqlqueries.js"), "utf8");
+  vm.runInContext(/function isWarehouseRef\(ref\) \{[\s\S]*?\n}\n/.exec(q)[0] + /function sqlQueriesFor\([\s\S]*?\n}\n/.exec(s)[0] + "\nthis.f = sqlQueriesFor;", ctx);
+  const qs = [{ name: "wh.sql", warehouse: "WH_Gold" }, { name: "plain.sql" }, { name: "lh1.sql", lakehouse_id: "lh1" }, { name: "lh2.sql", lakehouse_id: "lh2" }];
+  const names = (ref) => ctx.f(ref, qs).map((x) => x.name);
+  assert.deepStrictEqual(names({ workspace_id: "ws1", lakehouse_id: "lh1", name: "Sales" }), ["lh1.sql"]);
+  assert.deepStrictEqual(names({ workspace_id: "ws1", lakehouse_id: "lh2", name: "Sales" }), ["lh2.sql"]);
+  assert.deepStrictEqual(names({ workspace_id: "ws1", lakehouse_id: "lh3", name: "Other" }), []);
+  assert.deepStrictEqual(names({ workspace_id: "ws1", name: "No id" }), [], "a lakehouse without an id lists nothing");
+  assert.deepStrictEqual(names({ kind: "warehouse", item_id: "wh1", name: "WH_Gold" }), ["wh.sql", "plain.sql"]);
+  assert.deepStrictEqual(names({ kind: "endpoint", item_id: "lh1", name: "Sales" }), ["wh.sql", "plain.sql"]);
+});
+
 // MC-006: the pairing QR code (qr.js) matches python-qrcode's matrix for the same text and mask, for
 // versions 1, 5, 8 and 12 (single and two-group blocks, version information); with its own mask choice
 // it still fits the text.
@@ -7286,4 +7303,64 @@ test("qr.js draws the same QR matrix as python-qrcode", () => {
     assert.strictEqual(ctx.qrMatrix(g.text).length, g.version * 4 + 17);
   }
   assert.throws(() => ctx.qrMatrix("x".repeat(700)), /Too much text/);
+});
+
+// Notebook writes left waiting for OneLake when the engine last ended (pending_writes.py): the main window
+// asks the engine once at start, a pop-out window never does, and each line is an Activity notice.
+function startupHarness(popOut) {
+  const app = fs.readFileSync(path.join(ui, "app.js"), "utf8");
+  const pop = fs.readFileSync(path.join(ui, "popout.js"), "utf8");
+  const fn = (src, name) => src.match(new RegExp(`(?:async )?function ${name}\\([\\s\\S]*?\\n}\\n`))[0];
+  const calls = [], activity = [], toasts = [], listeners = [];
+  const noop = () => {};
+  const answers = { environment: { python: "3", user: null, tenant: null }, meta_project: null, sync_pc_schedules: {},
+    pending_writes_left: { notes: [] } };
+  const ctx = {
+    calls, activity, toasts, answers, POP_OUT: popOut, POP_OUT_REFRESH_MS: 1000, state: { view: "home", meta: {} }, monitorPage: {}, nav: {},
+    rpc: (m) => { calls.push(m); return Promise.resolve(answers[m]); },
+    attempt: (f) => f(), checkComponents: () => Promise.resolve(), invoke: () => Promise.resolve(),
+    logActivity: (item) => activity.push(item), toast: (text, isError) => toasts.push([text, isError]),
+    addEventListener: (ev, f) => listeners.push(f), setInterval: noop, setTimeout: noop, friendlyError: (e) => ({ text: String(e) }),
+    navShown: () => true, showRenameSplash: () => false, loadSettings: () => Promise.resolve(), setSignedIn: () => {},
+    document: { body: { classList: { add: noop } }, querySelector: () => null },
+  };
+  for (const name of ["renderHome", "listenForPopOuts", "listenForLinks", "navRestore", "render", "showWhatsNew",
+    "showUpdateSplash", "trackFabricJobs", "checkFreshness", "scheduleUpdateWatch", "popOutControls", "navEntry",
+    "startReportWindow", "popOutRefresh"]) ctx[name] = noop;
+  vm.createContext(ctx);
+  const dispatch = app.match(/\nif \(POP_OUT\) addEventListener[^\n]*\nelse startMain\(\);\n/)[0];
+  vm.runInContext(`${fn(app, "showPendingWrites")}${fn(app, "startMain")}${fn(pop, "startPopOut")}
+    this.showPendingWrites = showPendingWrites; this.start = () => { ${dispatch} };`, ctx);
+  ctx.settle = async () => { for (const f of listeners.splice(0)) f(); for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); };
+  return ctx;
+}
+
+test("the main window asks once at start for writes left waiting; a pop-out window never does", async () => {
+  for (const [popOut, want] of [[null, 1], ["runs", 0], ["fabric", 0]]) {
+    const ctx = startupHarness(popOut);
+    ctx.start();
+    await ctx.settle();
+    assert.ok(ctx.calls.includes("environment"), `${popOut}: started`);
+    assert.strictEqual(ctx.calls.filter((m) => m === "pending_writes_left").length, want, `${popOut}`);
+  }
+});
+
+test("each write left waiting is an Activity notice, and the toast says it or how many", async () => {
+  const one = "A write to LH.dbo.sales from notebook \"Daily\" (append, 3 rows) was still waiting to reach OneLake. It may not have been written.";
+  const ctx = startupHarness(null);
+  ctx.answers.pending_writes_left = { notes: [one] };
+  ctx.start();
+  await ctx.settle();
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(ctx.activity)), [{ status: "info", notice: true, title: "A table write may not have been written", text: one }]);
+  assert.deepStrictEqual(ctx.toasts, [[one, true]]);
+
+  const many = startupHarness(null);
+  many.showPendingWrites({ notes: ["first", "second", "third"] });
+  assert.deepStrictEqual(many.activity.map((a) => [a.text, a.notice, a.status]), [["first", true, "info"], ["second", true, "info"], ["third", true, "info"]]);
+  assert.deepStrictEqual(many.toasts, [["3 table writes may not have been written. Activity lists them.", true]]);
+
+  const none = startupHarness(null);
+  none.showPendingWrites({ notes: [] });
+  none.showPendingWrites(undefined);
+  assert.deepStrictEqual([none.activity, none.toasts], [[], []]);
 });

@@ -195,6 +195,7 @@ The app talks to these hosts over HTTPS (port 443). Allow them through your prox
 | `api.anthropic.com`, `api.openai.com`, `generativelanguage.googleapis.com`, `api.mistral.ai`, your Azure OpenAI or AI Foundry resource (`*.openai.azure.com`, `*.cognitiveservices.azure.com`) or your own OpenAI-compatible server | Only if someone adds a model connection in App Studio (Preview): their own key and billing, schema and metadata only unless they allow sample rows ([App Studio](architecture/app-studio.md)). Ollama connections stay on the PC (`localhost`) |
 | `console.anthropic.com`, `platform.claude.com`, `claude.ai`, `platform.openai.com`, `auth.openai.com`, `aistudio.google.com`, `accounts.google.com`, `consent.google.com`, `console.mistral.ai`, `auth.mistral.ai`, `appleid.apple.com` | Only when someone clicks an AI tile in App Studio (Preview, [Connect an AI](app-studio.md#connect-an-ai-preview)): the provider's own key page and its sign-in, in a KratosForge window pinned to these hosts. The pages also load their own content hosts |
 | `management.azure.com` | Only for App Studio's Microsoft Copilot models tile (Preview): listing the Azure OpenAI and AI Foundry deployments your account can see. Reads only |
+| `nodejs.org`, `registry.npmjs.org` | Only when someone clicks **Get the app tools…** in App Studio (Preview): Node.js from nodejs.org and the Rayfin CLI from npm, each checked against what this KratosForge build pins. Then each new Fabric App's packages, from the lockfile pinned for its starting point ([App Studio](app-studio.md)) |
 | Your Git hosts (`dev.azure.com`, `github.com`, `gitlab.com`, `bitbucket.org` or your own server) | Only if people connect notebooks to a repository |
 | `*.vault.azure.net` | Only if notebook code reads Key Vault secrets with `notebookutils.credentials.getSecret` |
 | Your Teams incoming webhook host | Only if someone sets up Teams alerts |
@@ -290,7 +291,7 @@ When your help desk needs logs, ask for a support bundle: **Settings > Help and 
 | `sidecar.log` | The last 2,000 lines of the engine's log |
 | `sidecar.prev.log` | The last 2,000 lines of the run before, when the engine has restarted |
 | `app-crash.log` | When the app itself has crashed: the time, the build, the thread and the place in the code of each crash |
-| `agent.log` | On an agent server, with `--agent-home`: the last 2,000 lines of the agent's log |
+| `agent.log` | On an agent server (or with `--agent-home`): the last 2,000 lines of the agent's log |
 | `CONTENTS.txt` | What is in the zip and what was taken out |
 
 Every file goes through the same redaction before it is written. It takes out:

@@ -291,7 +291,7 @@ When your help desk needs logs, ask for a support bundle: **Settings > Help and 
 | `sidecar.log` | The last 2,000 lines of the engine's log |
 | `sidecar.prev.log` | The last 2,000 lines of the run before, when the engine has restarted |
 | `app-crash.log` | When the app itself has crashed: the time, the build, the thread and the place in the code of each crash |
-| `agent.log` | On an agent server, with `--agent-home`: the last 2,000 lines of the agent's log |
+| `agent.log` | On an agent server (or with `--agent-home`): the last 2,000 lines of the agent's log |
 | `CONTENTS.txt` | What is in the zip and what was taken out |
 
 Every file goes through the same redaction before it is written. It takes out:

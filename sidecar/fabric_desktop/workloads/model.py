@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import re
 from typing import Any
 
 from ..errors import NotSetUp
@@ -82,14 +83,20 @@ def now() -> dt.datetime:
 
 
 def iso(t: dt.datetime | None) -> str | None:
-    return t.astimezone(dt.timezone.utc).isoformat(timespec="seconds") if t else None
+    try:
+        return t.astimezone(dt.timezone.utc).isoformat(timespec="seconds") if t else None
+    except (ValueError, OverflowError, OSError):  # past year 1 or 9999 in UTC; Windows raises Errno 22
+        return None
 
 
 def parse_time(value: Any) -> dt.datetime | None:
     if not value:
         return None
     if isinstance(value, (int, float)):
-        return dt.datetime.fromtimestamp(value, dt.timezone.utc)
+        try:
+            return dt.datetime.fromtimestamp(value, dt.timezone.utc)
+        except (ValueError, OverflowError, OSError):  # nan, out of range; Windows raises Errno 22
+            return None
     try:
         t = dt.datetime.fromisoformat(str(value).replace("Z", "+00:00"))
     except ValueError:
@@ -112,11 +119,18 @@ def observation(source: str, state: str, collected_at: dt.datetime | str | None 
     if state not in OBS_STATES:
         raise ValueError(f"unknown observation state {state!r}")
     collected = parse_time(collected_at) if not isinstance(collected_at, dt.datetime) else collected_at
+    if collected and not collected.tzinfo:
+        collected = collected.replace(tzinfo=dt.timezone.utc)
     age = (at or now()) - collected if collected else None
-    if state == "cached" and max_age_s is not None and (age is None or age.total_seconds() > max_age_s):
+    # A read time in the future (a clock that moved) can't vouch for the data either.
+    if state == "cached" and max_age_s is not None and (age is None or not 0 <= age.total_seconds() <= max_age_s):
         state = "stale"
     return {"source": source, "state": state, "label": OBS_LABELS[state], "collected_at": iso(collected),
             "age_seconds": round(age.total_seconds()) if age is not None else None, "detail": detail}
+
+
+# Whole words only, so a name like "Bloginsky" isn't a sign-in problem; "_" counts as a break ("login_required").
+_SIGNED_OUT = re.compile(r"(?<![a-z0-9])(?:sign in|no account|interaction_required|login)(?![a-z0-9])")
 
 
 def classify_error(exc: BaseException) -> tuple[str, str]:
@@ -141,7 +155,7 @@ def classify_error(exc: BaseException) -> tuple[str, str]:
         return "unauthorized", "Your sign-in can't read this. Ask for access, or sign in with an account that has it."
     if " 429" in low or "too many requests" in low:
         return "throttled", "Fabric asked to slow down. Try again in a few minutes."
-    if "sign in" in low or "no account" in low or "interaction_required" in low or "login" in low:
+    if _SIGNED_OUT.search(low):
         return "signed_out", "Sign in to read this."
     if any(w in low for w in ("connectionerror", "timed out", "timeout", "name resolution", "failed to establish", "network")):
         return "offline", "Couldn't reach Fabric. Check the network and try again."

@@ -92,7 +92,7 @@
       "required": true,
       "columns": {
         "region": "VARCHAR",
-        "rows_loaded": "INT"
+        "rows_loaded": "BIGINT"
       },
       "unique": [
         "region"

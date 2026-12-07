@@ -50,7 +50,6 @@ import hashlib
 import json
 import secrets
 import time
-from collections import deque
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -60,6 +59,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 from . import ws
+from .ratelimit import RateTable
 
 PATH = "/v1/relay"
 DEADLINE = 5.0
@@ -71,6 +71,7 @@ MAX_PCS = 1000
 MAX_PHONES = 16
 MAX_LIST = 64
 MAX_FRAME = 65535 + 9
+RATE_KEYS = 4096  # addresses and phone keys remembered for the per-minute limits
 PHONE_QUEUE = 64  # frames waiting for one phone; a phone that falls further behind is dropped
 DATA, OPEN, CLOSE, PHONES = 0, 1, 2, 3
 
@@ -212,30 +213,17 @@ class Relay:
         self.clock = clock
         self.pcs: dict[str, PC] = {}
         self._unauthenticated = 0
-        self._ips: dict[str, deque[float]] = {}
-        self._keys: dict[str, deque[float]] = {}
+        self._ips = RateTable(PER_IP, RATE_KEYS, lambda: self.clock())
+        self._keys = RateTable(PER_KEY, RATE_KEYS, lambda: self.clock())
         self._next_channel = 1
         self.stats = {"pcs": 0, "phones": 0, "refused": 0, "bytes": 0}  # counts only: never a frame
-
-    def _rate(self, table: dict[str, deque[float]], key: str, limit: int) -> bool:
-        now = self.clock()
-        recent = table.setdefault(key, deque())
-        while recent and now - recent[0] > 60:
-            recent.popleft()
-        if len(recent) >= limit:
-            return False
-        recent.append(now)
-        if len(table) > 4096:
-            for k in [k for k, v in table.items() if not v]:
-                del table[k]
-        return True
 
     async def serve(self, host: str, port: int) -> asyncio.Server:
         return await asyncio.start_server(self.accept, host, port, limit=ws.MAX_HEADER + 64)
 
     async def accept(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         ip = str((writer.get_extra_info("peername") or ("?",))[0])
-        if not self._rate(self._ips, ip, PER_IP) or self._unauthenticated >= MAX_UNAUTHENTICATED:
+        if not self._ips.allow(ip, PER_IP) or self._unauthenticated >= MAX_UNAUTHENTICATED:
             self.stats["refused"] += 1
             writer.close()
             return
@@ -346,7 +334,7 @@ class Relay:
         except (InvalidSignature, ValueError):
             raise Refused("bad_signature") from None
         kh = phone_hash(key)
-        if not self._rate(self._keys, kh, PER_KEY):
+        if not self._keys.allow(kh, PER_KEY):
             raise Refused("rate_limited")
         pc = self.pcs.get(rid)
         if pc is None:

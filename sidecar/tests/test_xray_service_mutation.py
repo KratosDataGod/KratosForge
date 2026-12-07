@@ -169,7 +169,7 @@ def test_a_risk_check_that_cannot_run_is_unknown_and_asks_nothing(vacuum_svc, mo
                    "needs_acknowledgement": False, "enforced": False, "summary": "The risk check couldn't run: no network"}
 
 
-def test_a_vacuum_is_sized_from_a_recursive_listing_and_nothing_listed_is_zero(vacuum_svc, monkeypatch):
+def test_a_vacuum_is_sized_from_a_recursive_listing_and_files_not_listed_leave_it_unknown(vacuum_svc, monkeypatch):
     s, _, _ = vacuum_svc
     monkeypatch.setattr(s, "_wl_token", lambda _s: "token", raising=False)
     monkeypatch.setattr(s, "_risk_capacity", lambda *a: None, raising=False)
@@ -180,7 +180,7 @@ def test_a_vacuum_is_sized_from_a_recursive_listing_and_nothing_listed_is_zero(v
         return listed
     monkeypatch.setattr(xs, "FileStore", lambda _t: SimpleNamespace(list=files))
     out = s.xray_vacuum_preview("ws-dev", "lh-silver", "orders", "dbo", "LH_Silver")
-    assert out["files"] == 2 and out["bytes"] == 0  # nothing listed: no size to add up
+    assert out["files"] == 2 and out["bytes"] is None  # nothing listed: 0 would say less goes than does
 
 
 # ---- adopt

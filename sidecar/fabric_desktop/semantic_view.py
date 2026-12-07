@@ -476,7 +476,7 @@ def semantic_view(source: Any, *, view_name: str, split: str = "single") -> dict
         rid = f"relationship {mo._q(label)}"
         fc, tc = r.get("from_columns"), r.get("to_columns")
         key = ("relationship", mo.ends_key(r.get("from"), fc, r.get("to"), tc))
-        if r.get("from") in query_sources or r.get("to") in query_sources:
+        if any(isinstance(r.get(end), str) and r.get(end) in query_sources for end in ("from", "to")):
             rows.add("relationship", rid, "unsupported", key=key, path=rpath, excluded=True,
                      rule="semantic-view/query-source",
                      reason="excluded: it joins a dataset whose source is a query, which Fabric doesn't support")

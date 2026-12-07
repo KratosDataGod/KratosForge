@@ -104,7 +104,7 @@ def test_what_tsql_stops_on_stops_here(engine, sql, words):
      "from an origin that isn't the first of a month"),
     ("SELECT DATE_BUCKET(HOUR, 1, CAST('2020-05-15' AS DATE))", "DATE_BUCKET by hour of a date value"),
     ("SELECT DATE_BUCKET(MINUTE, 1, CAST('10:00' AS TIME))", "DATE_BUCKET of a time or datetimeoffset"),
-    ("SELECT DATE_BUCKET(DAY, 1, CAST('2020-05-15' AS DATETIME2), '2020-01-01')", "origin written as text"),
+    ("SELECT DATE_BUCKET(DAY, 1, CAST('2020-05-15' AS DATETIME2), '2020-01-01')", "origin can.t be text"),
 ])
 def test_what_learn_doesnt_settle_is_refused_by_name(engine, sql, words):
     with pytest.raises(Exception, match=f"on the local engine: .*{words}"):

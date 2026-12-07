@@ -35,14 +35,14 @@ _PARTS = {  # T-SQL's names and abbreviations: (DuckDB's interval function, its 
 }
 _TIME = (_NOT_YET + "DATE_BUCKET of a time or datetimeoffset value isn't mapped yet. Bucket a datetime2 "
          "(CAST(x AS datetime2)) and take its time.")
-_UNKNOWN = (_NOT_YET + "DATE_BUCKET of a date, time or datetimeoffset value whose type the query doesn't show: "
-            "cast it, as CAST(x AS date) or CAST(x AS datetime2).")
+_UNKNOWN = (_NOT_YET + "DATE_BUCKET of a date, time or datetimeoffset value whose type the query doesn't show. "
+            "Cast it, as CAST(x AS date) or CAST(x AS datetime2).")
 _WIDTH = "Invalid bucket width value passed to DATE_BUCKET function. Only positive values are allowed."
-_BEFORE = (_NOT_YET + "DATE_BUCKET of a date before its origin: Microsoft Learn's page doesn't say which bucket that "
-           "is. Give an origin on or before the earliest date (DATE_BUCKET(..., date, CAST('1753-01-01' AS datetime2))), "
+_BEFORE = (_NOT_YET + "DATE_BUCKET of a date before its origin isn't mapped, because Microsoft Learn's page doesn't "
+           "say which bucket that is. Give an origin on or before the earliest date (DATE_BUCKET(..., date, CAST('1753-01-01' AS datetime2))), "
            "or run it in a Fabric Warehouse.")
 _MONTH_ORIGIN = (_NOT_YET + "DATE_BUCKET by month, quarter or year from an origin that isn't the first of a month at "
-                 "midnight: Microsoft Learn's page doesn't say where those buckets start. Use such an origin, or run it "
+                 "midnight isn't mapped, because Microsoft Learn's page doesn't say where those buckets start. Use such an origin, or run it "
                  "in a Fabric Warehouse.")
 T = exp.DataType.Type
 
@@ -85,8 +85,8 @@ def date_bucket(args: list[exp.Expression], column_types: Mapping[str, set[str]]
             if what == "date":
                 raise ValueError("DATE_BUCKET takes a date or time value, not text, for its date, so nothing ran "
                                  "(T-SQL stops on it too). Cast it, as CAST('2024-01-01' AS datetime2).")
-            raise ValueError(_NOT_YET + "DATE_BUCKET's origin written as text: it has to be the date's own type. Cast "
-                             "it, as CAST('2024-01-01' AS datetime2).")
+            raise ValueError(_NOT_YET + "DATE_BUCKET's origin can't be text, because it has to be the date's own "
+                             "type. Cast it, as CAST('2024-01-01' AS datetime2).")
     if isinstance(number, exp.Literal) and not number.is_string and number.name.isdigit() and int(number.name) == 0 \
             or isinstance(number, exp.Neg):
         raise ValueError(_WIDTH)
@@ -102,7 +102,8 @@ def date_bucket(args: list[exp.Expression], column_types: Mapping[str, set[str]]
         raise ValueError("DATE_BUCKET's date and origin have to be of one type, so nothing ran (T-SQL stops on it too).")
     is_date = kind is not None and kind.this == T.DATE
     if is_date and unit not in ("TO_DAYS", "TO_MONTHS"):
-        raise ValueError(_NOT_YET + f"DATE_BUCKET by {name.lower()} of a date value: a date has no time. Bucket a "
+        raise ValueError(_NOT_YET + f"DATE_BUCKET by {name.lower()} of a date value isn't mapped, because a date has no "
+                         "time. Bucket a "
                          "datetime2 (CAST(x AS datetime2)) instead.")
 
     x = {n: exp.column(n, table=_BOUND) for n in ("n", "d", "o")}

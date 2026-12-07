@@ -40,6 +40,7 @@ Press **Ctrl+K** anywhere, or click the search box. Type a few letters to find:
 
 - **Pages**, such as Monitor or Settings.
 - **Actions**, such as New notebook, New lakehouse, Run all entities, Data mesh: Surrogate keys, OneLake shortcuts, Report a problem, What's new or Sign out.
+- **Settings buttons** by name, such as Save support bundle, Check for updates, Set up incident alerts or Guide for IT admins. Each does what its button on Settings does.
 - **Notebooks** on this PC, **workspaces** you can open, and **entities** in your metadata project.
 
 Use the arrow keys and **Enter**, or click. **Esc** closes it. Actions for preview features only show when preview features are on.

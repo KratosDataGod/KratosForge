@@ -428,21 +428,34 @@ def _bare_lambdas(text: str) -> str:
     return "".join(text[a + 1:b] for a, b in zip([-1, *drop], [*drop, len(text)], strict=True))
 
 
-def spark_decimal_columns(expressions: list[str], columns: list[tuple[str, str]], conn: Any = None
-                          ) -> list[tuple[str, str | None] | None]:
+def decimal_rules_apply(expressions: list[str], columns: list[tuple[str, str]]) -> bool:
+    """Whether spark_decimal_columns can change any of ``expressions``: Spark's rules only change an
+    expression with a decimal operand, a double's round and bround (_double_round), which may be a
+    literal or a cast in a frame with no double, or F.median of an interval column (WR-192)."""
+    return bool(expressions) and (any(_ROUND_CALL.search(e) for e in expressions)
+                                  or any(t.upper().startswith("DECIMAL") for _, t in columns)
+                                  or _interval_quantiles_apply(expressions, columns))
+
+
+def _interval_quantiles_apply(expressions: list[str], columns: list[tuple[str, str]]) -> bool:
+    """Whether any of ``expressions`` may be F.median of an interval column: Spark gives an interval, where its
+    cast to DOUBLE gave NULL here (WR-192)."""
+    return any(t.upper().startswith("INTERVAL") for _, t in columns) and any(
+        _QUANTILE_CALL.search(e) for e in expressions)
+
+
+def spark_decimal_columns(expressions: list[str], columns: list[tuple[str, str]], conn: Any = None,
+                          past_max: bool | None = None) -> list[tuple[str, str | None] | None]:
     """The DataFrame API's side of EA-004 (#1682): for each DuckDB SQL expression over a frame whose
     columns are ``columns`` (name, DuckDB type), the same expression with Spark's decimal result types
     as (DuckDB SQL, its ``AS`` name or None), or None when that changes nothing. Expressions whose
     types can't be worked out are None too, and keep DuckDB's types (logged). ``conn`` is the frame's
-    connection: a result past 38 digits is worked out by __kf_decimal_op only when it has it (None: it has)."""
+    connection: a result past 38 digits is worked out by __kf_decimal_op only when it has it (None: it has).
+    ``past_max``, when given, says that in place of reading ``conn``."""
     unchanged: list[tuple[str, str | None] | None] = [None] * len(expressions)
-    # round and bround of a double (_double_round), which may be a literal or a cast in a frame with no double
-    rounds = any(_ROUND_CALL.search(e) for e in expressions)
-    # F.median of an interval column (WR-192): Spark gives an interval, where its cast to DOUBLE gave NULL here
-    intervals = any(t.upper().startswith("INTERVAL") for _, t in columns) and any(
-        _QUANTILE_CALL.search(e) for e in expressions)
-    if not expressions or not (rounds or intervals or any(t.upper().startswith("DECIMAL") for _, t in columns)):
-        return unchanged  # Spark's rules only change an expression with a decimal operand, or a double's round
+    if not decimal_rules_apply(expressions, columns):
+        return unchanged
+    intervals = _interval_quantiles_apply(expressions, columns)
     from sqlglot import parse_one
 
     from .sql import duckdb_sql
@@ -468,7 +481,8 @@ def spark_decimal_columns(expressions: list[str], columns: list[tuple[str, str]]
             log.info("Spark decimal types not applied: a column is named like the rewrite's lambdas %s", _LAMBDAS)
             return unchanged
         # past 38 digits only through the frame's connection's __kf_decimal_op: an Academy lab's session has none
-        past_max = conn is None or _has_decimal_op(conn)
+        if past_max is None:
+            past_max = conn is None or _has_decimal_op(conn)
         root = _retype(statement, targets, schema, past_max=past_max) if targets else statement
         if not isinstance(root, exp.Select):
             return unchanged

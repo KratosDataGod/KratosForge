@@ -220,7 +220,13 @@ class CloudMixin:
         """Ask Fabric to stop a job. Fabric stops it in its own time, so a run this app logged is
         marked ``cancel_requested`` until fabric_runs reads Cancelled (or how it really ended)."""
         logged = next((r for r in self._read_fabric_runs() if r.get("job_id") == job_id), None)
-        if logged and not self._logged_for_account(logged, self._fabric_account()):
+        account = self._fabric_account()
+        # Listing a run while sign-in can't say who is signed in shows it (_logged_for_account), but
+        # stopping it can't be undone, so a run logged for an account waits until sign-in can say.
+        if logged and "account" in logged and account is _Unknown:
+            raise ValueError("KratosForge couldn't tell who's signed in, so the job wasn't cancelled. "
+                             "Check you're online and signed in, then try again.")
+        if logged and not self._logged_for_account(logged, account):
             raise ValueError("That job was started by another account in the app's run log, so it wasn't cancelled.")
         if logged and (logged.get("workspace_id"), logged.get("item_id")) != (workspace_id, item_id):
             raise ValueError("That job belongs to another item in the app's run log, so it wasn't cancelled.")

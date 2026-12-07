@@ -83,8 +83,8 @@
       "thread": "Build world-class KratosForge Academy",
       "workstream": "devex",
       "blocks": [{"first": "WR-750", "last": "WR-769"}],
-      "next": "WR-755",
-      "note": "WR-750 is the program docs (docs/academy/program/). WR-751 is the registry catalog fields with the DP-600, PL-300 and DP-900 planned registries. WR-752 spaced review, WR-753 study planner, WR-754 dataset generator."
+      "next": "WR-756",
+      "note": "WR-750 is the program docs (docs/academy/program/). WR-751 is the registry catalog fields with the DP-600, PL-300 and DP-900 planned registries. WR-752 spaced review, WR-753 study planner, WR-754 dataset generator. WR-755 dbx-de-associate E02 history() list for deltalake 1.7."
     },
     {
       "key": "app-studio",
@@ -93,7 +93,7 @@
       "workstream": "devex",
       "blocks": [{"first": "WR-770", "last": "WR-789"}],
       "next": "WR-778",
-      "note": "WR-770 is the program docs (docs/app-studio/program/). WR-771 is the Fabric App project import and manifest. WR-772/773/775 open, check and dry-run a Fabric App; WR-774 is reserved for external access validation. WR-776 is the AI provider tiles; WR-777 is the in-app Fabric App builder with Node.js built in."
+      "note": "WR-770 is the program docs (docs/app-studio/program/). WR-771 is the Fabric App project import and manifest. WR-772/773/775 open, check and dry-run a Fabric App; WR-774 is reserved for external access validation. WR-776 is the AI provider tiles; WR-777 is the in-app Fabric App builder with Node.js built in. WR-782 is deploy from App Studio (rayfin up after a typed workspace name), as the program plan numbers it."
     }
   ],
   "exceptions": [

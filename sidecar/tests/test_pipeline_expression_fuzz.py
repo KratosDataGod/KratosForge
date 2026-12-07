@@ -67,9 +67,23 @@ def test_odd_expressions_are_refused_by_name(text, says):
     ("@mod(9007199254740993, 2)", 1),                      # was 0
     ("@mod(-11, 5)", -1), ("@mod(11, -5)", 1), ("@mod(-11, -5)", -1), ("@mod(7.5, 2)", 1.5),
     ("@sub(10.3, .3)", 10.0), ("@concat('a', 'b')", "ab"),
+    ("@div(-9223372036854775808, 1)", -9223372036854775808),   # long.MinValue is a long, as in .NET
+    ("@div(-9223372036854775808, 2)", -4611686018427387904),
+    ("@div(9223372036854775807, -1)", -9223372036854775807),
+    ("@mod(-9223372036854775808, 3)", -2), ("@mod(-9223372036854775808, -9223372036854775808)", 0),
 ])
 def test_whole_numbers_divide_exactly(text, want):
     assert _run(text) == want
+
+
+@pytest.mark.parametrize("text", [
+    "@div(9223372036854775808, 1)", "@div(-9223372036854775809, 1)", "@div(1, 9223372036854775808)",
+    "@div(-9223372036854775808, -1)",                        # 2**63 doesn't fit a long, as in .NET
+    "@mod(-9223372036854775809, 2)",
+])
+def test_whole_numbers_past_a_long_are_refused(text):
+    with pytest.raises(ExpressionError, match=r"couldn't (use the values|make a value)"):
+        _run(text)
 
 
 def _deep_pipeline(depth: int) -> str:

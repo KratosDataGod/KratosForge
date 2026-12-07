@@ -170,7 +170,7 @@ def test_apply_refuses_everything_when_a_file_changed_since(tmp_path):
     got = se.check_edits(root, {"edits": [{"path": "src/App.tsx", "action": "write", "content": "new\n"},
                                           {"path": "src/b.ts", "action": "write", "content": "b\n"}]})
     (root / "src/App.tsx").write_text("someone else\n")
-    with pytest.raises(se.EditError, match="changed since"):
+    with pytest.raises(se.EditError, match="changed after this change was proposed"):
         se.apply(root, got["edits"], "x", store)
     assert not (root / "src/b.ts").exists() and se.can_undo(root, store) is None
 

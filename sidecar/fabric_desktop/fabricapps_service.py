@@ -264,7 +264,7 @@ class FabricAppsMixin:
                 self._fabricapps_changes()[str(change_id)] = kept  # not this app's to use up
                 kept = None
         if kept is None or time.monotonic() - kept["at"] > CHANGE_MINUTES * 60:
-            raise source_edit.EditError("That change has expired. Ask again.")
+            raise source_edit.EditError("This proposed change has expired. Propose it again.")
         try:
             with _EDIT_LOCK:
                 got = source_edit.apply(root, kept["edits"], kept["note"], self._fabricapps_undo_store(root))

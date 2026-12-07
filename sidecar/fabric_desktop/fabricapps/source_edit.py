@@ -407,14 +407,14 @@ def check_edits(root: Path, result: dict[str, Any]) -> dict[str, Any]:
                 if secret_found(new):
                     raise EditError("looks like it holds a key or password")
                 if path.suffix.lower() == ".css" and css_gains_code(old, new):
-                    raise EditError("makes the build load a script (@plugin, @config, or an @import that isn't CSS)")
+                    raise EditError("makes the build load a script (@plugin, @config or an @import that isn't CSS)")
             else:
                 raise EditError("isn't a write or a delete")
             if total + len(new_bytes or b"") > MAX_CHANGE_BYTES:
                 raise EditError("makes the change too large")
             lines = _diff(rel, old, new)
             if len(lines) > MAX_DIFF_LINES or shown + len(lines) > MAX_SHOWN_LINES:
-                raise EditError("is too large to show; ask for a smaller change")
+                raise EditError("is too large to show")
         except (EditError, UnicodeDecodeError) as exc:
             why = str(exc) if isinstance(exc, EditError) else "isn't a text file the AI can change"
             left_out.append({"path": redact.secrets(rel) or "(no path)", "why": why})
@@ -458,7 +458,7 @@ def apply(root: Path, edits: list[dict[str, Any]], note: str, store: Path) -> di
     for e in edits:
         path, rel = check_path(root, e["path"])
         if digest(_current(path)) != e["base"]:
-            raise EditError(f"{rel} changed since this was proposed. Ask again so the change fits what's there now.")
+            raise EditError(f"{rel} changed after this change was proposed, so nothing was applied. Propose the change again.")
         planned.append((path, rel, e))
     step = f"{time.time_ns():020d}-{_secrets.token_hex(8)}"  # sorts in the order the changes were made
     entries = []
@@ -521,7 +521,7 @@ def undo(root: Path, store: Path) -> dict[str, Any]:
     for f in data["files"]:
         path, rel = check_path(root, f.get("path") if isinstance(f, dict) else None)
         if digest(_current(path)) != f.get("after"):
-            raise EditError(f"{rel} was changed after this change, so Undo won't overwrite it.")
+            raise EditError(f"{rel} changed after the last change was applied, so Undo didn't put anything back. Change that file back by hand if you need to.")
         before = f.get("before")
         planned.append((path, rel, None if before is None else b64.decode_exact(str(before))))
     for path, _rel, before in planned:

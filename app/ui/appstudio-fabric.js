@@ -401,10 +401,11 @@ function appStudioFabricAsk() {
   text.value = st.request;
   const propose = btn(st.busy === "propose" ? "Proposing…" : "Propose a change", null, () => appStudioFabricPropose(model.value, connName()),
     "tool primary", { disabled: !!st.busy, "data-fab-focus": "propose" });
+  // One model: the line names it. Several: the picker chooses, so the line would only repeat it.
   card.append(
-    h("div", { class: "muted-text small" }, `Using ${connName()} · `,
+    usable.length > 1 ? h("div", { class: "row wrap" }, h("label", { class: "field" }, "Model", model)) : null,
+    h("div", { class: "muted-text small" }, usable.length > 1 ? "" : `Using ${connName()} · `,
       h("a", { href: "#", onclick: (e) => { e.preventDefault(); appStudio.fabric = false; appStudio.connections = true; render(); } }, "Change AI")),
-    h("div", { class: "row wrap" }, h("label", { class: "field" }, "Model", model)),
     st.change ? appStudioFabricProposal(st.change, connName()) : null,
     st.note ? h("p", { class: "small", role: "status" }, st.note) : null,
     h("label", { class: "field" }, "Describe a change", text),
@@ -424,7 +425,7 @@ async function appStudioFabricPropose(connId, connName) {
   st.undo = files.can_undo || null;
   const ok = await confirmDialog(`Send ${connName} this app's files?`,
     `Send ${connName} the text of up to 12 of this app's files under src and rayfin/data? It never gets data rows, .env files or the app's config.`,
-    "Send and propose", { items: files.files.length ? files.files : ["No files: only your request"] });
+    "Send and propose", { items: files.files.length ? files.files : ["No files, only your request"] });
   if (!ok) { st.note = "Nothing was sent. Allow sending file text to use Ask for a change."; render(); return; }
   st.busy = "propose";
   st.change = null;
@@ -491,7 +492,7 @@ async function appStudioFabricUndo() {
   const st = asFab.ask;
   const u = st.undo;
   if (!u || st.busy) return;
-  const ok = await confirmDialog("Undo last change?", `Puts back the files "${u.note}" changed.`, "Undo last change",
+  const ok = await confirmDialog("Undo last change?", "Puts back these files as they were before the last change.", "Undo last change",
     { items: u.files.map((f) => (f.runs_here ? `${f.path} (${f.runs_why})` : f.path)) });
   if (!ok) return;
   st.busy = "undo";

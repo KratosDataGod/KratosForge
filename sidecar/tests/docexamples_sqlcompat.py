@@ -133,6 +133,7 @@ CLAIMS: list[Claim] = [
     _ts("FORMAT(-1234.5, 'C')"),
     _ts("FORMAT(0.1234, 'P')"),
     _ts("PARSE('1.234,5' AS DECIMAL(10, 2) USING 'de-DE')"),
+    _ts("TRY_PARSE('12.0' AS int)"),
     _ts("STR(1234.5)"),
     _ts("YEAR(5)"),
     # Local T-SQL text and numbers read as dates (WR-275)

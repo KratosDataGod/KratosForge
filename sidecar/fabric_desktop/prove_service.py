@@ -689,7 +689,15 @@ class ProveMixin:
         when the notebook has none of its own (as a run of its cells does)."""
         lakehouse_ref = lakehouse_ref or location_ref
         check = proof.check(cells, lakehouse_ref, **self._checks(name))  # type: ignore[attr-defined]
-        env = envprofile.check(cells, self._fabric_observed())
+        observed = self._fabric_observed()
+        env = envprofile.check(cells, observed)
+        sql_at = proof.first_sql_cell(cells) if check.get("engine") == "spark" else None
+        if sql_at is not None and "sqlglot" not in observed:
+            check["warnings"].append({
+                "cell": sql_at, "cell_id": cells[sql_at - 1].get("cell_id"),
+                "text": ("has SQL, which the Fabric copy reads with sqlglot. Fabric's Spark runtime may not have "
+                         "sqlglot, and no earlier proof here has seen it there. If it's missing, the Fabric run "
+                         "stops at this cell; add sqlglot to the notebook's environment first.")})
         ws = None
         try:
             ws = self._publish_workspace(name, lakehouse_ref, workspace)  # type: ignore[attr-defined]
@@ -928,6 +936,8 @@ class ProveMixin:
         f["status"] = "publishing"
         schemas = not config["flat"]
         spark = proof.runs_spark(cells)
+        if spark and proof.first_sql_cell(cells) is not None:  # its log then says whether Fabric had sqlglot
+            modules = sorted(set(modules) | {"sqlglot"})
         first, last = proof.fabric_cells(config, modules, {
             "workspace_id": lakehouse_ref["workspace_id"], "lakehouse_id": lakehouse_ref["lakehouse_id"],
             "name": lakehouse_ref.get("name", ""), "schemas": schemas} if spark else None)

@@ -315,3 +315,57 @@ def test_masking_happens_before_the_cut_so_a_token_across_it_is_still_masked(tmp
     error = "x" * 3000 + " " + token + " " + "y" * 1990
     record, _ = _stopped_run(tmp_path, monkeypatch, {"stopped.json": json.dumps({"proof": PROOF_ID, "error": error})})
     assert "aaaaaa" not in record["fabric"]["stopped"] and "[removed]" in record["fabric"]["stopped"]
+
+
+# ---------------------------------------------------------------- the check before a proof (WR-820)
+
+
+@pytest.mark.parametrize("cells, at", [
+    ([{"type": "code", "source": "df = spark.range(3)"}], None),
+    ([{"type": "code", "source": "df = spark.range(3)"}, {"type": "code", "source": "%%sql\nSELECT 1"}], 2),
+    ([{"type": "code", "source": "spark.sql('SELECT 1')"}], 1),
+    ([{"type": "code", "source": "x = 1  # spark.sql('SELECT 1')"}], None),
+    ([{"type": "markdown", "source": "spark.sql('x')"}, {"type": "code", "source": "%sql SELECT 1"}], 2),
+    ([{"type": "code", "source": "   "}, {"type": "code", "source": "spark.sql (q)"}], 2),
+])
+def test_the_first_cell_whose_sql_needs_sqlglot(cells, at):
+    assert proof.first_sql_cell(cells) == at
+
+
+def test_prove_check_warns_when_fabric_isnt_known_to_have_sqlglot(tmp_path):
+    cells = [{"type": "code", "source": "df = spark.range(3)", "cell_id": "a"},
+             {"type": "code", "source": "spark.sql('SELECT * FROM dbo.orders').show()", "cell_id": "b"}]
+    svc = Svc(tmp_path)
+    svc._checks = lambda name: {}
+    svc._publish_workspace = lambda name, ref, ws: {"workspace_id": "ws-1", "workspace_name": "Dev"}
+    out = svc.prove_check("nb", cells, REF)
+    warned = [w for w in out["check"]["warnings"] if "sqlglot" in w["text"]]
+    assert out["check"]["ok"] and len(warned) == 1 and warned[0]["cell"] == 2 and warned[0]["cell_id"] == "b"
+    # Once a proof's Fabric log has shown sqlglot there, the check says nothing more.
+    svc._remember_fabric_environment({"packages": {"sqlglot": "30.27.0"}, "python": "3.13"}, ["sqlglot"])
+    assert not any("sqlglot" in w["text"] for w in svc.prove_check("nb", cells, REF)["check"]["warnings"])
+    # A Spark notebook without SQL isn't warned, nor is a Python one with SQL.
+    fresh = _with(svc, tmp_path / "c")
+    assert not any("sqlglot" in w["text"] for w in fresh.prove_check("nb", cells[:1], REF)["check"]["warnings"])
+    python = [{"type": "code", "source": "from fabric_desktop import lakehouse"}, {"type": "code", "source": "%%sql\nSELECT 1"}]
+    assert not any("sqlglot" in w["text"] for w in fresh.prove_check("nb", python, REF)["check"]["warnings"])
+
+
+def _with(svc, root):
+    other = Svc(root)
+    other._checks, other._publish_workspace = svc._checks, svc._publish_workspace
+    return other
+
+
+def test_a_spark_sql_proof_asks_its_fabric_log_for_sqlglot(tmp_path, monkeypatch):
+    svc = Svc(tmp_path)
+    _fabric(svc, monkeypatch, [{"status": "Completed"}])
+    monkeypatch.setattr(svc, "_proof_read_file", lambda ref, path: None, raising=False)
+    cells = [{"type": "code", "source": "spark.sql('SELECT 1')"}]
+    record = _record(id=PROOF_ID)
+    seen = []
+    monkeypatch.setattr(proof, "fabric_cells", lambda config, modules, spark=None: seen.append(modules) or (
+        {"type": "code", "source": "pass"}, {"type": "code", "source": "pass"}))
+    svc._proof_fabric(record, cells, REF, WS, CONFIG, ["pyspark"])
+    svc._proof_fabric(_record(id=PROOF_ID), [{"type": "code", "source": "spark.range(1)"}], REF, WS, CONFIG, ["pyspark"])
+    assert seen == [["pyspark", "sqlglot"], ["pyspark"]]

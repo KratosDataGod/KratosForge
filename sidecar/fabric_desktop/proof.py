@@ -181,6 +181,24 @@ def runs_spark(cells: list[dict[str, Any]]) -> bool:
         for c in cells)
 
 
+_SQL_CALL = re.compile(r"\.sql\s*\(")
+
+
+def first_sql_cell(cells: list[dict[str, Any]]) -> int | None:
+    """The first cell (from 1) whose SQL a Spark proof reads with sqlglot in Fabric: a SQL cell, a %sql line,
+    or a .sql( call outside a comment; None when there is none."""
+    for n, c in enumerate(cells, 1):
+        source = c.get("source") or ""
+        if c.get("type") == "markdown" or not source.strip():
+            continue
+        if magics.cell(source).language == "sql" or any(m.name == "sql" for m in magics.find(source)):
+            return n
+        if magics.cell(source).language == "python" and any(
+                not _in_comment(source, m.start()) for m in _SQL_CALL.finditer(source)):
+            return n
+    return None
+
+
 # ---- the cells that make the Fabric run a proof
 
 

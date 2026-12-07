@@ -21,6 +21,7 @@ import re
 import threading
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor, wait
 from pathlib import Path
 from typing import Any, Callable
 
@@ -43,6 +44,18 @@ POLL_SECONDS = 5
 MAX_FABRIC_SECONDS = 6 * 3600
 RUNNING = ("preparing", "pc", "fabric", "verifying")
 PROOF_SUFFIX = "_proof"
+MAX_VERSION_TABLES = 100  # tables one notebook_table_versions call checks (each is a read of its Delta log)
+VERSION_SECONDS = 20  # how long it waits for those reads: it's a quick call (server.QUICK, watchdog.rs) on its own lane
+_VERSION_READS = threading.Lock()  # held while one check's reads run, finished or timed out (_release_after)
+
+
+def _release_after(futures: list[Any]) -> None:
+    """Lets the next table version check start once every read of the last one has ended."""
+    try:
+        wait(futures)
+    finally:
+        _VERSION_READS.release()
+
 
 _log = logging.getLogger(__name__)
 _PROOFS_SAVING = threading.Lock()  # proofs.jsonl is read, changed and written whole
@@ -102,6 +115,62 @@ class ProveMixin:
     def notebook_dependencies(self, cells: list[dict[str, Any]]) -> dict[str, Any]:
         """How the cells depend on each other, read from their code (depgraph.py)."""
         return depgraph.graph(cells)
+
+    def notebook_table_versions(self, lakehouse_ref: dict[str, str] | None, tables: list[str]) -> dict[str, Any]:
+        """The latest Delta version of each table, so the notebook screen can mark a cell stale when
+        a table it read has a newer version than when it ran (deps.js). Only each table's log is read.
+        ``versions`` holds the tables that opened; ``problems`` says why the others didn't, never a guess.
+
+        The app asks in the background (after a run, on edits, on focus), so this never attaches a
+        lakehouse: it reads only when ``lakehouse_ref`` is the one attached now, which a running cell
+        is using anyway. It is a quick call: tables not read within VERSION_SECONDS are listed as problems."""
+        from . import lakehouse
+        names = list(dict.fromkeys(str(t).strip() for t in tables or [] if str(t).strip()))
+        if len(names) > MAX_VERSION_TABLES:
+            raise ValueError(f"{len(names)} tables were asked for, and at most {MAX_VERSION_TABLES} are checked at once.")
+        if not names:
+            return {"versions": {}, "problems": {}}
+
+        def none(why: str) -> dict[str, Any]:
+            return {"versions": {}, "problems": dict.fromkeys(names, why)}
+        if not lakehouse_ref:
+            return none("No lakehouse is attached, so its version isn't known.")
+        if lakehouse.proof is not None:  # a replay reads pinned versions: nothing it reads can move on
+            return none("A replay is running, so tables are read at their pinned versions.")
+        attached = lakehouse._attached  # read once: a later attach can't change which lakehouse is read below
+        if attached is None or (attached.workspace_id, attached.lakehouse_id) != (
+                lakehouse_ref.get("workspace_id"), lakehouse_ref.get("lakehouse_id")):
+            return none("This notebook's lakehouse isn't the one attached now. Run a cell to check its tables again.")
+
+        def one(name: str) -> int:
+            return lakehouse.table_version(name, attached)
+
+        # One check's reads at a time: reads a timed-out check left running end before another starts,
+        # so repeated focus checks against a slow OneLake can't pile up threads.
+        if not _VERSION_READS.acquire(blocking=False):
+            return none("An earlier check is still reading table versions. Try again in a moment.")
+        try:
+            pool = ThreadPoolExecutor(max_workers=min(8, len(names)), thread_name_prefix="table-versions")
+            futures = {name: pool.submit(one, name) for name in names}
+        except BaseException:
+            _VERSION_READS.release()
+            raise
+        wait(futures.values(), timeout=VERSION_SECONDS)
+        pool.shutdown(wait=False, cancel_futures=True)  # a slow read finishes on its own; the answer doesn't wait
+        threading.Thread(target=_release_after, args=(list(futures.values()),), daemon=True,
+                         name="table-versions-release").start()
+        versions: dict[str, int] = {}
+        problems: dict[str, str] = {}
+        for name, f in futures.items():
+            if not f.done():
+                problems[name] = f"Its version wasn't read within {VERSION_SECONDS} seconds."
+            elif f.cancelled():
+                problems[name] = "It wasn't read, because the others took too long."
+            elif (exc := f.exception()) is not None:
+                problems[name] = describe(exc)
+            else:
+                versions[name] = f.result()
+        return {"versions": versions, "problems": problems}
 
     def receipts_list(self, name: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
         return self.receipts.list(name, limit)

@@ -14,6 +14,10 @@ HOME_TENANT = "aaaaaaaa-1111-2222-3333-444444444444"
 
 @pytest.fixture
 def svc(tmp_path, monkeypatch):
+    # app_settings.save writes under LOCALAPPDATA (else ~/.local/share): kept in tmp_path, so the sign-in
+    # organization chosen here never reaches a later test or the real settings of whoever runs the tests
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "localappdata"))
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
     s = Service(root=tmp_path / "app")
     monkeypatch.setattr(Service, "_start_retention_sweep", lambda self: None)
     monkeypatch.setattr(Service, "_start_usage_send", lambda self: None)

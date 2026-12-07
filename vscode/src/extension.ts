@@ -144,7 +144,10 @@ async function execute(context: vscode.ExtensionContext, controller: vscode.Note
         stoppedBefore();
         return;
       }
-      run.end(!failed(last.status, last.outputs ?? []) && last.status !== "cancelled", Date.now());
+      const ok = !failed(last.status, last.outputs ?? []) && last.status !== "cancelled";
+      run.end(ok, Date.now());
+      // As in Jupyter: Run all stops at a cell that failed or was stopped, here or in KratosForge.
+      if (!ok) return;
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       run.replaceOutput(new vscode.NotebookCellOutput([vscode.NotebookCellOutputItem.error({ name: "KratosForge", message })]));

@@ -1398,6 +1398,23 @@ def _frame(df: DataFrame, relation: Any) -> DataFrame:
     return DataFrame(relation, df.session)
 
 
+# The rules read only the expressions' text and the frame's column types, and a frame's column is often
+# worked out again by a later select or withColumn: on DuckDB 2.x, whose text sqlglot reads (1.5's
+# "(lambda x: ...)" it doesn't), a long expression took a second each time (WR-181).
+@functools.lru_cache(maxsize=32)
+def _text_rules(texts: tuple[str, ...], types: tuple[tuple[str, str], ...]) -> tuple[tuple[str, str | None] | None, ...]:
+    from .spark_text_compare import spark_text_comparison_columns
+    return tuple(spark_text_comparison_columns(list(texts), list(types)))
+
+
+@functools.lru_cache(maxsize=32)
+def _decimal_rules(texts: tuple[str, ...], types: tuple[tuple[str, str], ...], past_max: bool
+                   ) -> tuple[tuple[str, str | None] | None, ...]:
+    # past_max is in the key: a connection without __kf_decimal_op (an Academy lab's) gets other answers (WR-190)
+    from .spark_decimals import spark_decimal_columns
+    return tuple(spark_decimal_columns(list(texts), list(types), past_max=past_max))
+
+
 def _spark_decimals(df: DataFrame, cols: Any) -> list[Any]:
     """``cols`` (columns and column names over ``df``) with Spark's decimal result types for ``+ - * /``,
     ``sum`` and ``avg`` of decimals (EA-004, #1682), by the rules Spark SQL on this PC follows
@@ -1410,14 +1427,17 @@ def _spark_decimals(df: DataFrame, cols: Any) -> list[Any]:
     if not at or any(t.strip() == "*" or t.endswith(".*") for t in texts):
         return cols
     texts = [_unqualified(t, getattr(df.relation, "alias", "")) for t in texts]  # df.d is the frame's own d
-    from .spark_decimals import spark_decimal_columns
-    from .spark_text_compare import spark_text_comparison_columns
-    for i, compared in zip(at, spark_text_comparison_columns(texts, _types(df)), strict=True):
+    types = tuple(_types(df))
+    for i, compared in zip(at, _text_rules(tuple(texts), types), strict=True):
         if compared is not None:  # text compared with a number as Spark compares them (WR-254)
             cols[i] = Column(duckdb.SQLExpression(compared[0]).alias(compared[1] or _bound_name(df, cols[i].expr)))
             texts[at.index(i)] = str(cols[i].expr)
+    from .spark_decimals import _has_decimal_op, decimal_rules_apply
+    if not decimal_rules_apply(texts, list(types)):
+        return cols
     conn = getattr(getattr(df, "session", None), "conn", None)  # whether it has __kf_decimal_op (WR-190)
-    for i, new in zip(at, spark_decimal_columns(texts, _types(df), conn), strict=True):
+    past_max = conn is None or _has_decimal_op(conn)
+    for i, new in zip(at, _decimal_rules(tuple(texts), types, past_max), strict=True):
         if new is not None:
             # The rewritten column keeps the column's name: its alias, or the name DuckDB gives the expression.
             cols[i] = Column(duckdb.SQLExpression(new[0]).alias(new[1] or _bound_name(df, cols[i].expr)))
@@ -1476,18 +1496,19 @@ def _agg(self: DataFrame, *exprs: Any) -> DataFrame:
     return DataFrame(self.relation.aggregate([c.expr for c in _spark_decimals(self, exprs)]), self.session)
 
 
-_FLOAT_TYPES = {"double": "DOUBLE", "float": "FLOAT"}
-
-
 def _zero_signed_keys(df: DataFrame, keys: list[str]) -> DataFrame:
-    """``df`` with its float and double ``keys`` written so -0.0 is 0.0, as Spark gives a grouping, DISTINCT or
-    dropDuplicates key back normalized (WR-173; spark_float_keys does it for SQL)."""
-    kinds = dict(df.dtypes)
-    floats = [k for k in keys if kinds.get(k) in _FLOAT_TYPES]
-    if not floats or len(set(df.columns)) < len(df.columns):
+    """``df`` with its float and double ``keys``, and those inside a struct or array key, written so -0.0 is 0.0,
+    as Spark gives a grouping, DISTINCT or dropDuplicates key back normalized (WR-173, WR-180; spark_float_keys
+    does it for SQL)."""
+    if len(set(df.columns)) < len(df.columns):
         return df
-    parts = [f"({_col_sql(c)} + CAST(0 AS {_FLOAT_TYPES[kinds[c]]})) AS {_col_sql(c)}" if c in floats else _col_sql(c)
-             for c in df.columns]
+    from .spark_float_keys import normalized_sql
+    # a struct or array key's floats too, field by field and element by element (WR-180)
+    written = dict(zip(df.columns, (str(t) for t in df.relation.types), strict=True))
+    given = {k: normalized_sql(k, written[k]) for k in keys if k in written}
+    if not any(given.values()):
+        return df
+    parts = [f"({given[c]}) AS {_col_sql(c)}" if given.get(c) else _col_sql(c) for c in df.columns]
     return _frame(df, df.relation.project(", ".join(parts)))
 
 

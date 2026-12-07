@@ -105,3 +105,15 @@ def test_changes_through_time_travel_are_refused_and_the_table_is_untouched(lake
     status, text = run(code)
     assert status == "error" and "only inside KratosForge" in text
     assert DeltaTable(str(lake / "dbo" / "sales")).version() == 2
+
+
+@pytest.mark.parametrize("words", ["No files in log segment", "No table version found.", "Table does not exist"])
+def test_each_delta_rs_wording_of_a_missing_table_is_plain_words(lake, monkeypatch, words):
+    # deltalake 1.7 says "No table version found." where 1.6 said "No files in log segment" (WR-183)
+    def missing(*_a, **_kw):
+        raise lakehouse.TableNotFoundError(words)
+    monkeypatch.setattr(lakehouse, "DeltaTable", missing)
+    with pytest.raises(lakehouse.TableNotFoundError) as e:
+        lakehouse.open_table("tpch.region")
+    assert str(e.value).startswith("tpch.region isn't in Sales: there's no Delta table at Tables/tpch/region. ")
+    assert words not in str(e.value)

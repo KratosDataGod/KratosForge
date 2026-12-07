@@ -191,6 +191,10 @@ def test_a_refused_type_change_records_no_files_and_the_next_run_reads_them(repo
     # run commits nothing, so its files are neither saved nor found in the table's history.
     landing(repo.root, "landing/orders/orders_2026-10-02.csv", f"{ORDER_COLS}\n106,2,2026-10-02,30.00,,shipped,2026-10-02\n")
     edit_entity(repo.root, "bronze.orders", 'amount = "float64"', 'amount = "string"')
+    # silver's derive reads amount as a number, so it casts it while bronze's contract says text; the save gate
+    # refuses a project whose derive combines text and a number before any run starts.
+    edit_entity(repo.root, "silver.orders", 'expr = "amount - coalesce(discount, 0)"',
+                'expr = "cast(amount as double) - coalesce(discount, 0)"')
     repo.reload()
     refused = repo.engine(DAY2).run("bronze.orders", backfill="none")
     assert refused.status == "failed" and "schema change refused" in refused.message

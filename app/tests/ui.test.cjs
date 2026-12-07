@@ -6912,6 +6912,7 @@ const FABRIC_WRITES = {
   workload_assign: ["workloads.js", "workloads", null],
   workload_link: ["workloads.js", "workloads", null],
   appstudio_publish: ["appstudio.js", "page", null],
+  fabricapps_deploy: ["appstudio-fabric.js", "page", null, "appstudio.js"],
   // Settings' Motion sample also starts a run, but only Wait and SetVariable steps on this PC (checked below)
   pipeline_run_start: ["pipelines.js", "page", null],
   // Settings > Environment (CP-010): shown only with preview features on, its heading tagged Preview

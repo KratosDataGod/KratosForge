@@ -31,6 +31,7 @@ from ..leases import LeaseBusy, LeaseLost, Leases, LocalBackend, check_held, tab
 from ..retrying import commit_conflict, held_write_message, local_retry, lost_commit, staged_commit_race
 from ..onelake import FileStore, TableRef, storage_options
 from ..redact import describe
+from .. import delta_history
 
 _log = logging.getLogger(__name__)
 _LEASE_LOST = {"removed": 0, "note": "the run no longer holds the table's lease, so the files this write left are "
@@ -689,7 +690,7 @@ class Store:
 
     def history(self, lakehouse: str, schema: str, table: str, limit: int = 20) -> list[dict[str, Any]]:
         try:
-            return DeltaTable(self.uri(lakehouse, schema, table), storage_options=self.options()).history(limit)
+            return delta_history.history(DeltaTable(self.uri(lakehouse, schema, table), storage_options=self.options()), limit)
         except TableNotFoundError:
             return []
 
@@ -704,7 +705,7 @@ class Store:
         if since is not None and t.version() <= since:
             return False
         limit = None if since is None else t.version() - since
-        return any(commit.get(key) == value for commit in t.history(limit))
+        return any(commit.get(key) == value for commit in delta_history.history(t, limit))
 
     # ---- files
 

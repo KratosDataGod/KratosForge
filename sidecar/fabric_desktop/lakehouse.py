@@ -37,6 +37,7 @@ from .publish import WriteTokenExpired, commit_outcome_unknown, data_upload_fail
 from .redact import describe
 from .retrying import (data_upload_dropped, held_file_message, local_commit, log_commit_dropped, lost_commit,
                        windows_file_held, windows_log_race)
+from . import delta_history
 
 _log = logging.getLogger(__name__)
 
@@ -430,7 +431,7 @@ def open_table(table: str, version: Any = None, timestamp: Any = None) -> DeltaT
 
 def table_history(table: str, limit: int | None = None) -> pl.DataFrame:
     """DESCRIBE HISTORY: the table's versions, newest first, from its Delta log (only reads)."""
-    rows = _open_table(table).history(limit)
+    rows = delta_history.history(_open_table(table), limit)
     cols = ("version", "timestamp", "operation", "operationParameters", "operationMetrics", "userName",
             "engineInfo", "isBlindAppend", "readVersion")
     out = {c: [r.get(c) for r in rows] for c in cols}
@@ -471,7 +472,7 @@ def _open_table(table: str, record: bool = True) -> DeltaTable:
         lh, folder = _current().name, ref.uri.split("/Tables/", 1)[1]
         shown = ref.table if ref.flat else f"{ref.schema}.{ref.table}"
         # Nothing there (delta-rs says "No files in log segment" for an empty or missing folder in
-        # OneLake): say so plainly. Anything else keeps delta-rs's words.
+        # OneLake, and 1.7 on "No table version found."): say so plainly. Anything else keeps delta-rs's words.
         detail = "" if any(m in str(e) for m in _MISSING) else f" ({e})"
         raise TableNotFoundError(f"{shown} isn't in {lh}: there's no Delta table at Tables/{folder}{detail}. "
                                  f"Check the name in the Explorer, or run the notebook that creates it "
@@ -479,7 +480,7 @@ def _open_table(table: str, record: bool = True) -> DeltaTable:
 
 
 # delta-rs's words for a table folder with no Delta log in it.
-_MISSING = ("No files in log segment", "does not exist")
+_MISSING = ("No files in log segment", "No table version found", "does not exist")  # WR-183: 1.7's words
 
 
 def table_exists(table: str) -> bool:

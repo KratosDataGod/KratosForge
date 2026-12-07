@@ -224,7 +224,8 @@ def _report_api_secrets() -> None:
         if isinstance(encoded, str) and not getattr(_in_dbutils, "on", False):
             _read_secret(encoded)
             try:
-                _read_secret(base64.b64decode(encoded))
+                # Padded first: a cell that pads an unpadded value decodes it too.
+                _read_secret(base64.b64decode(encoded + "=" * (-len(encoded) % 4)))
             except ValueError:  # silent-ok: not base64, so its text above is the only form a cell can print
                 pass
         return response

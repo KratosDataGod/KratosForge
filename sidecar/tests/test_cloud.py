@@ -31,9 +31,10 @@ def test_run_item_job_returns_the_job_id_from_location():
 
 
 def test_table_maintenance_asks_for_v_order_and_vacuum_on_the_schema_table():
-    c, s = client([Resp(202, headers={"Location": "https://x/jobs/instances/j1"})])
+    c, s = client([Resp(200, {"value": []}), Resp(202, headers={"Location": "https://x/jobs/instances/j1"})])
     assert c.run_table_maintenance("ws1", "lh1", "fact_sales", "gold") == "j1"
-    method, url, body = s.calls[0]
+    assert s.calls[0][:2] == ("GET", "https://api.fabric.microsoft.com/v1/workspaces/ws1/items/lh1/jobs/instances")
+    method, url, body = s.calls[1]
     assert url.endswith("/workspaces/ws1/lakehouses/lh1/jobs/instances")
     assert body == {"executionData": {"tableName": "fact_sales", "schemaName": "gold",
                                       "optimizeSettings": {"vOrder": "true"},

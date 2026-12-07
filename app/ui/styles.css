@@ -361,6 +361,13 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .explorer-tabs { display: flex; flex-wrap: wrap; gap: 0 2px; padding: 0 6px; border-bottom: 1px solid var(--border-soft); }
 .explorer-tabs .tab { min-height: 36px; padding: 0 7px; font-size: 13px; }
 .explorer-content { flex: 1; overflow: auto; padding: 8px 8px 16px; }
+/* A short window (200% zoom) with a tall ribbon leaves the notebook's Explorer less height than its own head
+   and tabs: its list then sat below the pane, under the status bar, and a control there had focus where
+   nobody could see it. There the whole Explorer scrolls, as the Warehouse page's does, so focus scrolls it in. */
+@media (max-height: 640px) {
+  .nb-body > .explorer { overflow-y: auto; }
+  .nb-body > .explorer > .explorer-content { flex: none; overflow: visible; }
+}
 .lh-head { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 4px; color: var(--accent); }
 .lh-head .name { flex: 1; min-width: 0; font-size: 13px; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .badge { padding: 1px 6px; border-radius: var(--r-sm); background: var(--accent-soft); color: var(--accent-dark); font-size: 11px; font-weight: 600; }
@@ -3591,6 +3598,35 @@ button.pill-s.parity-cell.sel { box-shadow: 0 0 0 2px var(--accent); }
 .as-ready li.todo { color: var(--warn); }
 .as-conn-split { display: grid; grid-template-columns: minmax(260px, 1fr) minmax(0, 2fr); gap: 16px; align-items: start; }
 @media (max-width: 900px) { .as-conn-split { grid-template-columns: 1fr; } }
+/* App Studio > Fabric App > Start a new Fabric App (WR-777). */
+.as-fab-new { display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px; }
+.as-fab-templates { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+.as-fab-template { text-align: left; font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--border);
+  border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 4px; cursor: pointer; }
+.as-fab-template.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.as-fab-template:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.as-fab-app-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.as-fab-app-list li { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.as-fab-app-list li .tool { margin-left: auto; }
+/* App Studio > Connect an AI (WR-776): provider tiles and the sign-in steps. */
+.as-ai { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
+.as-ai-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+.as-ai-tile { text-align: left; font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--border);
+  border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 6px; min-height: 132px; cursor: pointer; }
+.as-ai-tile:hover:not(:disabled), .as-ai-tile.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.as-ai-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.as-ai-tile:disabled { cursor: default; opacity: .6; }
+.as-ai-head { display: flex; align-items: center; gap: 10px; }
+.as-ai-head .as-chip { margin-left: auto; }
+.as-ai-mark { width: 36px; height: 36px; border-radius: 9px; display: inline-flex; align-items: center; justify-content: center;
+  font-weight: 700; background: var(--accent-soft); color: var(--accent); flex: none; }
+.as-ai-flow { display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px; }
+.as-ai-flow-head h2 { margin: 0; }
+.as-ai-steps { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 0; padding: 0; }
+.as-ai-steps li { font-size: 13px; padding: 4px 12px; border-radius: 14px; background: var(--accent-soft); color: var(--text); }
+.as-ai-steps li.done { background: var(--ok-soft); color: var(--ok-3); font-weight: 600; }
+.as-ai-steps li.now { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.as-conn-byhand > summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
 .as-conn-list h2, .as-conn-form h2 { margin-top: 0; }
 .as-conn-rows { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .as-conn { display: flex; flex-direction: column; gap: 4px; }
@@ -4050,6 +4086,13 @@ tr.fg-conflict { background: var(--danger-soft); }
 .uc-error { color: var(--danger); }
 .uc-status { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; align-items: start; padding: 10px 12px; border-radius: var(--r-md); background: var(--hover); font-size: 13px; }
 .uc-status.wrn { background: var(--warn-soft); }
+/* Workspaces > Databricks > Compute (dbx-compute.js, Preview, DBX-005): the catalog's cards, banner and status boxes */
+.uc-status.pass { background: var(--ok-soft); }
+.uc-status.info { background: var(--info-soft); }
+.cmp-table td { vertical-align: middle; }
+.cmp-name { font-weight: 600; flex: 0 1 auto; }
+.cmp-note { margin: 0; font-size: 13px; }
+.cmp-foot { margin: 0; }
 
 /* Zoomed to 200% the tabs of a page wrap to a second row rather than scroll, so none is out of sight (story 1681). */
 @media (max-width: 860px) {
@@ -4668,6 +4711,7 @@ html[data-motion="on"] .tree-ach.earned .tree-ach-badge { filter: drop-shadow(0 
 /* A notebook changed in VS Code and here: each difference picked (vscode.js nbSyncMerge) */
 .sync-chooser { display: flex; flex-direction: column; gap: 12px; }
 .sync-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0; padding: 10px 14px; border-radius: 6px; background: var(--warn-soft); }
+.sync-again { margin: 0; font-size: 13px; font-weight: 600; }
 .sync-all { display: inline-flex; gap: 6px; margin-left: auto; }
 .sync-same summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 .sync-conf { border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }

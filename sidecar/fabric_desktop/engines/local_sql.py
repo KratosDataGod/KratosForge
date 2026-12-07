@@ -503,7 +503,7 @@ class DuckDBSession(_SqlSession):
         In both, an array, map or struct holding a decimal cast to STRING is written as Spark writes it (WR-163)."""
         from ..spark_complex import spark_complex_types
         return spark_complex_types(statement, self._con,
-                                   kinds=("text",) if dialect == "databricks" else ("to_json", "int_shift", "text"))
+                                   kinds=("text", "reverse") if dialect == "databricks" else ("to_json", "int_shift", "text", "reverse"))
 
     def _run(self, request: CellRequest) -> tuple[pa.Table | None, int]:
         try:

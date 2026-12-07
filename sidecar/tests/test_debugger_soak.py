@@ -15,6 +15,7 @@ import pytest
 from fabric_desktop import kernel_proc
 from fabric_desktop.kernel_proc import ProcessKernel
 from fabric_desktop.notebook import Kernel
+from tests._untraced import NO_HOOK
 
 
 @pytest.fixture(params=["engine", "process"])
@@ -40,7 +41,7 @@ def threads_and_trace(k):
     and one handles each poll and start) come and go with every call, so they aren't counted."""
     k.start("import sys, threading\n"
             "me = threading.current_thread()\n"
-            "print(sys.gettrace() is None, '|'.join(sorted(t.name for t in threading.enumerate()\n"
+            "print(" + NO_HOOK + ", '|'.join(sorted(t.name for t in threading.enumerate()\n"
             "    if t is not me and not t.name.startswith('request-'))))")
     snap = wait(k)
     assert snap["status"] == "ok", snap

@@ -574,18 +574,19 @@ When a project runs T-SQL on this PC, `FORMAT`, `PARSE` and `TRY_PARSE` give the
 | What | Here, as in a warehouse |
 | --- | --- |
 | Cultures | `en-US` (a warehouse's default, also when none is named), `en-GB` and `de-DE`, written in the query in any case (`'DE-de'`). Any other culture is refused by name |
-| `FORMAT` of a number: `N`, `F`, `D` | `FORMAT(1234.5, 'N')` is `1,234.50`, and `1.234,50` in `de-DE`. Rounded half away from zero |
+| `FORMAT` of a number: `N`, `F`, `D` | `FORMAT(1234.5, 'N')` is `1,234.50`, and `1.234,50` in `de-DE`. Rounded half away from zero. A negative number that rounds to zero is written without its sign, as Fabric writes it: `FORMAT(-0.001, 'N2')` is `0.00` |
 | `FORMAT` of a number: `X` | Hexadecimal for an integer: `FORMAT(255, 'X4')` is `00FF`, and a negative `int` is its 32 bits, so `FORMAT(-1, 'X')` is `FFFFFFFF` |
-| `FORMAT` of a number: `C` | `en-US` only, at zero or above: `FORMAT(1234.5, 'C')` is `$1,234.50` |
-| `FORMAT` of a number: custom | `0`, `#`, `.`, `,` between digits, `%`, text in quotes or after `\`, and a second section for numbers below zero, written without their `-`: `'#,##0.00'`, `'0.0%'` (`25.0%`), `'000-00-0000'` (`123-45-6789`), `'$#,##0.00;($#,##0.00)'` (`($5.50)`). The culture's separators replace `,` and `.` |
+| `FORMAT` of a number: `C` | `en-US` only: `FORMAT(1234.5, 'C')` is `$1,234.50`, and below zero it is in parentheses, as Fabric writes it: `FORMAT(-1234.5, 'C')` is `($1,234.50)` |
+| `FORMAT` of a number: `P` | `en-US` only, at zero or above: the value times 100 with `%` after it and no space, as Fabric writes it. `FORMAT(0.1234, 'P')` is `12.34%` |
+| `FORMAT` of a number: custom | `0`, `#`, `.`, `,` between digits, `%`, text in quotes or after `\`, and a second section for numbers below zero, written without their `-`: `'#,##0.00'`, `'0.0%'` (`25.0%`), `'0.00'` of `-0.001` (`0.00`, with no sign), `'000-00-0000'` (`123-45-6789`), `'$#,##0.00;($#,##0.00)'` (`($5.50)`). The culture's separators replace `,` and `.` |
 | `FORMAT` of a date | .NET's custom date formats, where `/` is the culture's date separator (`dd/MM/yyyy` is `05.03.2024` in `de-DE`) and `dddd` and `MMMM` are its day and month names (`Dienstag`, `März`). The standard formats `d`, `g`, `G`, `t` and `T` in each culture, `s`, `u`, `o` and `R` in all, and every other one in `en-US` |
 | `PARSE`, `TRY_PARSE` | Text read as a number (`int`, `bigint`, `smallint`, `tinyint`, `decimal`, `float`, `real`) in the culture: a sign, digits, the culture's separator between thousands and its decimal separator, with spaces around. `PARSE('1.234,5' AS DECIMAL(10, 2) USING 'de-DE')` is `1234.50`. Text with no digit is T-SQL's "Error converting string value" with `PARSE` and `NULL` with `TRY_PARSE`, as is a number too big for the type with `TRY_PARSE` |
 | `STR` | Right-aligned text of the length asked (10), rounded, with fewer decimals when they don't fit and asterisks when the whole number doesn't: `STR(1234.5)` is `'      1235'` |
 
 Refused, each by name:
 
-- `FORMAT`'s `P` (percent), `C` below zero or outside `en-US`, a culture's `D`, `f`, `F`, `M` and `Y` outside `en-US`, and its abbreviated names (`ddd`, `MMM`) and AM/PM (`tt`) outside `en-US`: .NET Framework and .NET (Core) write them differently, for instance `12.34 %` or `12.34%`, `($5.00)` or `-$5.00`. A custom format such as `'0.00%'` gives one answer.
-- `FORMAT` of a negative number that the format rounds to zero (`FORMAT(-0.001, '0.00')`, `FORMAT(-0.001, 'N2')`, `'F2'` too): one .NET writes `-0.00`, the other `0.00`. Round the value first.
+- `FORMAT`'s `P` below zero, `P` and `C` outside `en-US`, a culture's `D`, `f`, `F`, `M` and `Y` outside `en-US`, and its abbreviated names (`ddd`, `MMM`) and AM/PM (`tt`) outside `en-US`: .NET Framework and .NET (Core) write them differently, for instance `-12.34 %` or `-12.34%`. A custom format such as `'0.00%'` gives one answer.
+- `FORMAT` of a negative number that a custom format with two sections rounds to zero (`FORMAT(-0.001, '0.00;(0.00)')`): .NET's versions choose the section differently. Round the value first.
 - `FORMAT`'s `E`, `G` and `R` number formats, a precision of more than two digits, a custom format with a third section, scientific notation, `‰`, more than one `%`, `,` right before the point (which divides by 1,000), text among the digits with `#` or `,`, and `FORMAT` of a `float`, `money` or `time`.
 - `PARSE` and `TRY_PARSE` of text .NET may read another way: a currency sign, parentheses, an exponent, a sign at the end, `Infinity`, decimals for an integer type, or separators away from groups of three. Text with no digit at all gives T-SQL's answer.
 - `PARSE` and `TRY_PARSE` to a date or time (use `CONVERT` with a style), and to `money`, which isn't carried (use `DECIMAL(19, 4)`). `CONVERT`'s `money` styles are refused with `money`.

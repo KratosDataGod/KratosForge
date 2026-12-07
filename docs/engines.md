@@ -112,7 +112,7 @@ function, with common operators and statements, and whether each runs, differs, 
 here, kept current by CI.
 
 <!-- Generated from snowflake_sql.docs_table(); a test keeps this table equal to the code. -->
-Rules 2026.11.24.
+Rules 2026.12.06.
 
 | Id | What | Applies to |
 | --- | --- | --- |
@@ -147,7 +147,7 @@ Rules 2026.11.24.
 | SFX-029 | Rewritten | A timestamp or time cast to text (::VARCHAR, CAST, TRY_CAST, and TO_VARCHAR or TO_CHAR with no format), or joined with || or CONCAT, is written in Snowflake's default output formats: TIMESTAMP_NTZ as YYYY-MM-DD HH24:MI:SS.FF3, TIMESTAMP_LTZ and TIMESTAMP_TZ with the session time zone's offset as TZHTZM after it, and TIME as HH24:MI:SS. |
 | SFX-032 | Rewritten | A FLOAT written as text (TO_VARCHAR, TO_CHAR with no format, a cast to VARCHAR) has no trailing zeros and up to 15 significant digits, with an exponent past them, as Snowflake writes it: 100 is '100', 1e15 is '1e+15', 1/3 is '0.333333333333333', and inf, -inf and NaN. A column is written so when it holds a DOUBLE when the query runs. |
 | SFX-033 | Rewritten | TO_VARCHAR and TO_CHAR of a number with a fixed-position format of 9, 0, '.', D, ',', G, $, S or MI at the start or end, and FM: a 9 leaves a leading or trailing zero blank (a zero whole part is one 0), a place is kept for the sign before the first digit, and the value is rounded to the format's places. More whole digits than places stop the query (SFN-037). |
-| SFX-034 | Rewritten | REAL and FLOAT4 are 64-bit, as every Snowflake FLOAT is. A cast to INT, INTEGER, BIGINT, SMALLINT, TINYINT or BYTEINT reads the value as NUMBER(38, 0): hexadecimal text is not a number, and a FLOAT or a fraction rounds half away from zero (2.5 is 3). A value outside DuckDB's type stops the query (SFN-036). |
+| SFX-034 | Rewritten | REAL and FLOAT4 are 64-bit, as every Snowflake FLOAT is. A cast to INT, INTEGER, BIGINT, SMALLINT, TINYINT or BYTEINT reads the value as NUMBER(38, 0): hexadecimal text is not a number, and a FLOAT or a fraction rounds half away from zero (2.5 is 3). The value is a 64-bit BIGINT (SFX-080), and one past 64 bits stops the query (SFN-036). |
 | SFX-035 | Rewritten | /, DIV0 and DIV0NULL of two NUMBER values the statement shows (numbers written in the query, casts to NUMBER or a whole-number type, and arithmetic on them) give a NUMBER with the numerator's scale plus 6, at most 12, rounded half away from zero (2 / 7 is 0.285714); * keeps at most 12 places unless an input has more; whole numbers written in the query whose arithmetic passes 32 bits are NUMBER(38, 0). Division of a column of unknown type is SFD-003. |
 | SFX-036 | Rewritten | ROUND with a negative scale works on a value widened to 128 bits first, so ROUND(2147483647, -1) is 2147483650. |
 | SFX-070 | Rewritten | TO_JSON writes an object's keys in sorted order at every level, as Snowflake keeps an OBJECT's keys, and writes an object a VARIANT column holds as JSON (DuckDB 1.x's TO_JSON wrote it as quoted text). SFD-014 is retired. |
@@ -157,6 +157,12 @@ Rules 2026.11.24.
 | SFX-074 | Rewritten | INSERT, UPDATE and MERGE check each value they write to a TIMESTAMP_TZ column that a Snowflake cell in this session made (this cell or an earlier one), as SFX-071 checks a cast: text with no offset, or the session zone's own, is stored as Snowflake stores it; text with another offset stops the query (SFN-071). Any other value, and a column whose Snowflake type isn't known here, is SFD-002. INSERT ... SELECT * reads the query's columns by place. |
 | SFX-075 | Rewritten | An array written with both text and numbers in it (ARRAY_CONSTRUCT, ARRAY_CONSTRUCT_COMPACT, and ARRAY_INSERT, ARRAY_PREPEND or ARRAY_APPEND of the other kind to one) is a list of VARIANT values, as an ARRAY column is (SFX-024), so each element keeps its own type. SFN-025, which refused it, is retired. |
 | SFX-076 | Rewritten | CURRENT_TIME(p) and LOCALTIME(p), with p a whole number from 0 to 9, give the time cut to p digits after the second; DuckDB keeps 6, so 6 to 9 keep them all. |
+| SFX-077 | Rewritten | ::BOOLEAN, CAST, TRY_CAST, TO_BOOLEAN and TRY_TO_BOOLEAN of text read it as Snowflake does, with case ignored. 'true', 't', 'yes', 'y', 'on' and '1' are TRUE, 'false', 'f', 'no', 'n', 'off' and '0' are FALSE, and other text stops the query (NULL with TRY_CAST and TRY_TO_BOOLEAN). A number is FALSE for 0 and TRUE for any other, as before. |
+| SFX-078 | Rewritten | DATE_PART and EXTRACT with epoch_second (or epoch, epoch_seconds), epoch_millisecond, epoch_microsecond and epoch_nanosecond give a whole number, with the fraction of the unit cut off, as Snowflake's DATE_PART example shows. epoch_millisecond, epoch_microsecond and epoch_nanosecond of a DATE stop the query, as Snowflake doesn't support them for a DATE. A time before 1970 with a fraction of the unit is SFN-077. |
+| SFX-080 | Rewritten | INT, INTEGER, BIGINT, SMALLINT, TINYINT and BYTEINT are Snowflake's NUMBER(38, 0). A cast to one rounds as a cast to NUMBER does, half away from zero (2.5::FLOAT::INT and PARSE_JSON('2.5')::INT are 3, where DuckDB rounded a DOUBLE half to even), and a column or cast of one is a 64-bit BIGINT, so 3000000000::INT and an INT column hold 3000000000. Past 64 bits it stops (SFN-036). |
+| SFX-081 | Rewritten | MONTHS_BETWEEN counts the time of day in the fraction of a month, as Snowflake does (a month is 31 days). Before, it was worked out from the dates alone. |
+| SFX-082 | Rewritten | ROUND(x, scale, 'HALF_TO_EVEN') of a NUMBER rounds a value exactly half way to the even neighbor in decimal arithmetic, on both DuckDB versions (DuckDB 1.x went through DOUBLE). A FLOAT with a rounding mode stops, as Snowflake doesn't take one (SFN-081). |
+| SFX-083 | Rewritten | ARRAY_CAT with a NULL argument is NULL, also when the first is written with ARRAY_CONSTRUCT. ARRAY_AGG of no rows, or of only NULLs, is an empty array. LISTAGG with no delimiter joins with an empty string (DuckDB's default is a comma), and of no rows or only NULLs is an empty string. |
 | SFX-087 | Rewritten | =, <>, <, >, BETWEEN, GREATEST, LEAST, MIN, MAX and ORDER BY of VARIANT values compare numbers as numbers (10 > 9, 10 = 10.0), strings by their text and booleans false before true; DuckDB compared their JSON text. Values of different types stop (SFN-086), but = and <> call them unequal. Two arrays or objects are equal when their JSON text is, so an object's keys count in the order they're written. A whole number past 2^53 compared with a decimal is compared as a DOUBLE. |
 | SFX-086 | Rewritten | $1, $2, ... read a column of the FROM clause by its position (SELECT $1, $2 FROM VALUES (1, 'one')), in the SELECT list, WHERE and ON. A bare $1 in the SELECT list is named $1, as in Snowflake. |
 | SFX-000 | Runs only in Snowflake | Anything else sqlglot can't write for DuckDB. |
@@ -203,7 +209,7 @@ Rules 2026.11.24.
 | SFN-032 | Runs only in Snowflake | A UNION, INTERSECT or MINUS with text written in one SELECT and a number in another in the same column: Snowflake converts the text to a number (and stops on text that isn't one), and DuckDB makes the column text. |
 | SFN-033 | Runs only in Snowflake | Nanoseconds: text with a nonzero digit of a second past the sixth cast to a timestamp or time, DATEADD, TIMEADD or TIMESTAMPADD by NANOSECOND, a nanosecond part of TIMESTAMP_FROM_PARTS or TIME_FROM_PARTS, and TO_TIMESTAMP with scale 7 to 9, unless the nanoseconds are written as whole microseconds. Snowflake keeps nanoseconds; DuckDB keeps microseconds. |
 | SFN-035 | Runs only in Snowflake | TO_NUMBER, TO_DECIMAL, TO_NUMERIC and their TRY_ forms with a format: Snowflake's rules for reading text by a format aren't rewritten. |
-| SFN-036 | Runs only in Snowflake | A cast to INT, BIGINT, SMALLINT or TINYINT of a value outside DuckDB's type (the query stops at that row). Snowflake's hold 38 digits, so cast to NUMBER instead. |
+| SFN-036 | Runs only in Snowflake | A cast to INT, INTEGER, BIGINT, SMALLINT, TINYINT or BYTEINT of a whole number past 64 bits (the query stops at that row). Snowflake's NUMBER(38, 0) holds 38 digits, so cast to NUMBER(38, 0) instead. |
 | SFN-037 | Runs only in Snowflake | TO_CHAR of a number with more whole digits than its format has places (the query stops at that row), which Snowflake prints as #. |
 | SFN-070 | Runs only in Snowflake | JAROWINKLER_SIMILARITY: Snowflake doesn't document its score, and DuckDB's differs from it for pairs in Snowflake's own example. SFD-012 is retired. |
 | SFN-071 | Runs only in Snowflake | TIMESTAMP_TZ from text with a UTC offset other than the session zone's (the query stops at that row; also text written to a TIMESTAMP_TZ column, SFX-074), and TO_TIMESTAMP_TZ with TZH or TZM in its format, because DuckDB keeps the instant, not the offset. |
@@ -212,6 +218,11 @@ Rules 2026.11.24.
 | SFN-074 | Runs only in Snowflake | CURRENT_VERSION: it gives Snowflake's version, and DuckDB's own version would come back in its place. |
 | SFN-075 | Runs only in Snowflake | CURRENT_SCHEMAS: Snowflake gives its session's search path as JSON text of database.schema names; DuckDB's is a list of its own search path. |
 | SFN-076 | Runs only in Snowflake | RANDOM with a seed: Snowflake's series for a seed comes from its own generator (MT19937-64), which DuckDB doesn't reproduce. RANDOM() runs. |
+| SFN-077 | Runs only in Snowflake | DATE_PART and EXTRACT with epoch_second (epoch) or epoch_millisecond of a time before 1970 with a fraction of the unit (the query stops at that row), because Snowflake doesn't document whether the fraction goes toward 0 or down there. A whole number of the unit runs (SFX-078). |
+| SFN-081 | Runs only in Snowflake | ROUND with a rounding mode other than 'HALF_AWAY_FROM_ZERO' or 'HALF_TO_EVEN' as written there, or given by a column; 'HALF_TO_EVEN' with a scale that isn't a whole number written in the query; and a FLOAT with a rounding mode, which Snowflake doesn't take (the query stops at that row). |
+| SFN-082 | Runs only in Snowflake | REGR_SLOPE where VAR_POP(x) is 0 (the query stops at that row). Snowflake's page doesn't say what it gives, and DuckDB gives NaN. |
+| SFN-083 | Runs only in Snowflake | LN or LOG of 0 or a negative number, LOG to base 1, and SQRT of a negative number (the query stops at that row). Snowflake's pages don't say what they give, and the two DuckDB versions give an error or -inf and NaN. |
+| SFN-084 | Runs only in Snowflake | MOD or % by zero (the query stops at that row). Snowflake's page doesn't say what it gives, and the two DuckDB versions give NULL or an error. |
 | SFN-085 | Runs only in Snowflake | $1 in ORDER BY, GROUP BY, HAVING or QUALIFY, where DuckDB reads a column position as the SELECT list's, not the FROM clause's (SFX-086). Also t.$1, the position of one named table's column, which DuckDB has no way to write. |
 | SFN-086 | Runs only in Snowflake | <, >, BETWEEN, GREATEST, LEAST, MIN, MAX or ORDER BY of VARIANT values of different types, or of arrays and objects: Snowflake documents no order between them (SFX-087), so the query stops on the first such pair. |
 | SFN-099 | Runs only in Snowflake | Any other Snowflake command sqlglot can't read as a statement. |
@@ -1131,11 +1142,12 @@ the rest of the cell's Python runs on this PC.
   secret is removed from the process once the session has signed in, but cells still run with that
   principal's rights in the workspace, so give it only the access the notebook needs.
 - **Secrets stay masked.** A value a cell reads with `dbutils.secrets.get` or `getBytes` (through
-  `WorkspaceClient().dbutils` or `databricks.sdk.runtime`) shows as [REDACTED] in that cell's output and
-  later ones, as in a Databricks notebook, and is masked in the engine's log, receipt exports and support
-  bundles too. Values longer than 64 KB, and those after the first 1,000, are masked in the cells'
-  output but not in the engine's log and exports.
-  A value read another way, such as the SDK's `secrets.get_secret`, isn't masked.
+  `WorkspaceClient().dbutils` or `databricks.sdk.runtime`), or with the SDK's
+  `WorkspaceClient().secrets.get_secret` (its base64 `value` and the decoded secret both), shows as
+  [REDACTED] in that cell's output and later ones, as in a Databricks notebook. It is masked in the
+  engine's log, receipt exports and support bundles too. Values longer than 64 KB, and those after the
+  first 1,000, are masked in the cells' output but not in the engine's log and exports. A value read
+  another way, such as a direct call to the Databricks REST API, isn't masked.
 - **Limits:** Spark Connect has no RDDs or SparkContext. Results show the first rows only, because
   counting them all would run another Spark job. Cancel stops the session's Spark jobs, not plain
   Python. Serverless compute isn't offered yet.

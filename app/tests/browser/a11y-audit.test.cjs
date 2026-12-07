@@ -531,8 +531,18 @@ function tabTarget(base, list, text) {
   const name = tabName(text);
   return { id: `${base.id}/${slug(name)}`, name: `${base.name} > ${name}`, ready: base.scope ? base.ready : "#view", scope: base.scope, list,
     open: async (p) => {
+      // The SQL page keeps whether its Explorer is open; each of its tabs starts from the width's default again.
+      const sql = base.id === "sql";
+      if (sql) await p.evaluate(() => { delete sqlPage.explorerOpen; try { localStorage.removeItem(SQL_EXPLORER_KEY); } catch {} });
       await base.open(p);
       if (base.ready) await p.waitForSelector(base.ready);
+      // A narrow window (200%) collapses the SQL page's Explorer; a person opens it to reach its tabs, and so does the audit.
+      if (sql) {
+        await p.evaluate((list) => {
+          const l = document.querySelector(`[role=tablist][aria-label="${list}"]`);
+          if (l?.closest(".sql-explorer[hidden]")) setSqlExplorerOpen(true);
+        }, list);
+      }
       const sel = `[role=tablist]${list ? `[aria-label="${list}"]` : ""} [role=tab]`;
       const tab = await p.waitForFunction(([sel, text]) => [...document.querySelectorAll(sel)]
         .find((t) => t.textContent.trim() === text && t.getClientRects().length), [sel, text], { timeout: 10000 })

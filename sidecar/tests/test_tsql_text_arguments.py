@@ -79,6 +79,9 @@ def _says(engine, sql: str) -> str:
     ("DATALENGTH(CAST(1 AS NUMERIC(38, 0)))", 17), ("DATALENGTH(i + 1)", 4), ("DATALENGTH(CAST(1.5 AS FLOAT))", 8),
     ("SELECT DATALENGTH(i) FROM dbo.n", None),  # "For a NULL value, DATALENGTH returns NULL."
     ("DATALENGTH(v)", 1),
+    # decimal-and-numeric-transact-sql: precision 1-9 is 5 bytes and 10-19 is 9; a literal past int is numeric(10, 0)
+    ("DATALENGTH(CAST(1 AS DECIMAL(9, 2)))", 5), ("DATALENGTH(CAST(1 AS DECIMAL(10, 2)))", 9),
+    ("DATALENGTH(2147483647)", 4), ("DATALENGTH(2147483648)", 9),
     # bit-count-transact-sql: "BIT_COUNT(CAST (-1 AS SMALLINT))" is 16
     ("BIT_COUNT(CAST(-1 AS SMALLINT))", 16), ("BIT_COUNT(i)", 2),
 ])

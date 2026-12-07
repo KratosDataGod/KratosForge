@@ -210,6 +210,15 @@ const gitPage = {
   capacity: { key: null, diff: null, error: null },  // the Capacity tab of a capacity repository
   fabric: { key: null, env: "dev", overview: null, error: null, status: null, statusError: null, checking: false },  // the Fabric workspace tab
 };
+// The Fabric workspace tab, the capacity drift and the platform drift were read from Fabric as the last
+// account. Each tab's key also names the account (gitAccountKey), so a read still out for the last
+// account doesn't match the key the next one reads under, and its answer is dropped.
+onAccountChange(() => {  // features.js
+  Object.assign(gitPage.fabric, { key: null, overview: null, error: null, status: null, statusError: null });
+  Object.assign(gitPage.capacity, { key: null, diff: null, error: null });
+  Object.assign(gitPage.platform, { key: null, diff: null, error: null });
+});
+const gitAccountKey = (...parts) => [workspacesWho(), ...parts].join("|");  // app.js
 
 function gitCurrent() {
   return gitPage.repo || gitPage.info?.current || null;
@@ -1237,7 +1246,7 @@ function gitFabricReload(keepStatus = false) {
 
 function gitFabricTab(st) {
   const p = gitPage.fabric;
-  const key = `${st.root}|${p.env}`;
+  const key = gitAccountKey(st.root, p.env);
   if (p.key !== key) {
     Object.assign(p, { key, overview: null, error: null, status: null, statusError: null });
     rpc("fabric_git_overview", { repo: st.root, env: p.env })
@@ -1338,8 +1347,10 @@ async function gitFabricCheck(root) {
 async function gitFabricUpdateDialog(root) {
   const p = gitPage.fabric;
   const env = p.env;
+  const key = p.key;
   const first = await attempt(() => rpc("fabric_git_update", { repo: root, env, fingerprint: p.status.fingerprint }), "Couldn't prepare the update");
-  if (!first) return;
+  // A plan for the last account (the key names it) isn't offered to the next one.
+  if (!first || p.key !== key) return;
   if (first.stale) { p.status = first.status; render(); toast("Fabric changed since you checked. Here is the new list: check it, then update.", true); return; }
   if (first.nothing) { toast("Nothing to bring in from Git."); return; }
   const plan = first.plan;
@@ -1476,7 +1487,7 @@ function gitPlatformReload() {
 
 function gitPlatformTab(st) {
   const p = gitPage.platform;
-  const key = `${st.root}|${p.env}`;
+  const key = gitAccountKey(st.root, p.env);
   if (p.key !== key) {
     Object.assign(p, { key, diff: null, error: null });
     rpc("git_platform_diff", { repo: st.root, env: p.env })
@@ -1526,10 +1537,10 @@ function gitCapacityReload() {
 
 function gitCapacityTab(st) {
   const p = gitPage.capacity;
-  if (p.key !== st.root) {
-    const key = st.root;
+  const key = gitAccountKey(st.root);
+  if (p.key !== key) {
     Object.assign(p, { key, diff: null, error: null });
-    rpc("git_capacity_diff", { repo: key })
+    rpc("git_capacity_diff", { repo: st.root })
       .then((d) => { if (p.key === key) p.diff = d; })
       .catch((err) => { if (p.key === key) p.error = friendlyError(err).text; })
       .finally(() => { if (state.view === "source" && gitPage.tab === "capacity") render(); });

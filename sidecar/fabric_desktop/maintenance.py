@@ -277,7 +277,8 @@ def skew_refusal(safe: int) -> str:
 
 def history_unreadable(exc: BaseException) -> str:
     """Why no Fabric VACUUM starts when the table's log can't be read: which files a version still reads isn't known."""
-    return (f"Couldn't read the table's history ({type(exc).__name__}: {exc}), so whether its "
+    from .redact import describe  # the message reaches the UI and the run record: nothing credential-shaped
+    return (f"Couldn't read the table's history ({describe(exc)}), so whether its "
             "commits' dates can be trusted isn't known. Nothing was started. Try again when the "
             "table can be read.")
 
@@ -538,8 +539,12 @@ def _lock_key(uri: str) -> str:
     """One name for a table however its address is written: a folder on this PC resolved as the disk compares it,
     a OneLake address as given (its ids are GUIDs, so case doesn't matter)."""
     if uri.lower().startswith("file://"):  # the same folder as its plain path, so both share one lock
+        from urllib.parse import urlsplit
         from urllib.request import url2pathname
-        uri = url2pathname(uri[len("file://"):].removeprefix("localhost"))
+        parts = urlsplit(uri)
+        host = parts.netloc if parts.netloc.lower() not in ("", "localhost") else ""
+        # file://server/share/t is the network folder \\server\share\t; file://localhost/... is this PC's
+        uri = url2pathname(f"//{host}{parts.path}" if host else parts.path)
     elif "://" in uri:
         return uri.rstrip("/").lower()
     return os.path.normcase(os.path.realpath(uri)).rstrip("/\\")

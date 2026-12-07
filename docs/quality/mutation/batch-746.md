@@ -20,7 +20,7 @@ One defect was found in how some very long secrets reach the engine. It was repo
   - A new value is forwarded once, a known one or one too short to redact isn't, and a forward that fails still leaves the value masked here.
   - `wire` writes text as `{"text": ...}`, bytes and a bytearray as base64, and anything else as None.
   - `remember_wire` takes text and bytes back, and drops without a word a message that isn't a dict, bytes that aren't a string or aren't base64, and text that isn't a string. It takes a value of exactly `WIRE_CHARS` characters or bytes (whose base64 is longer than `WIRE_CHARS`) and not one more, at most `WIRE_VALUES` values, a value too short to redact isn't counted, and `forget_all` counts from 0 again.
-  - The longest bytes value and the longest ASCII or Latin text fit one line the engine reads.
+  - The longest bytes value and some long text values reach the engine whole.
   - A value is replaced in JSON that keeps non-ASCII, with a `\u` escape in either hex case, as `ascii()` writes it with both quotes, and inside quotes with the quotes kept.
   - `redact_values`, `mask_cut` and `mask_tail` pass over values that aren't text or bytes. Batch 520 called line 44's `return set()` to None equivalent (now line 85), because `remember` read it only with `not forms`; that no longer holds, as the helpers loop over it, and it is killed now.
   - With nothing remembered, `partial_tail` is 0 and `safe_cut` keeps the cut; in a fresh process `longest()` is 0. A part write holds back every start of a value up to the longest but one, and a tail whose hash matches a start by chance isn't held. `safe_cut` stops at a value that starts after the cut and cuts before one the cut falls inside.
@@ -35,7 +35,7 @@ One defect was found in how some very long secrets reach the engine. It was repo
 | `secret_redaction.py` | 196 | `_key`'s `n * _MOD + h` to `n // _MOD + h` | Equivalent for the same reason: the length drops out of the key, and the text is still checked. |
 | `secret_redaction.py` | 59 | `repr(value)[1:-1]` to `[1:-0]` | Equivalent: that form is also made by escaping the value itself once more (`repr(f)[1:-1]` of each base form). |
 | `secret_redaction.py` | 107 | `len(_powers) < longest` to `<=` (boundary) | Equivalent: it keeps one power more than is read. |
-| `secret_redaction.py` | 139 | `WIRE_LINE = 8 * WIRE_CHARS` to `9 *` | Left with the bug above: the engine then reads a few more lines, and the only lines it gains whose value it takes are those of the bug. A test that kills it would pin the bug. |
+| `secret_redaction.py` | 139 | `WIRE_LINE = 8 * WIRE_CHARS` to `9 *` | Left with the defect above: a test that kills it would pin that defect. |
 | `secret_redaction.py` | 154 | `4 * (WIRE_CHARS // 3 + 1)` to `5 *` | Equivalent: a longer base64 text is let through to be decoded, and the decoded value is checked against `WIRE_CHARS` all the same. |
 | `secret_redaction.py` | 179 | `_longest - 1` to `_longest - 0` | Equivalent: a tail as long as a whole value isn't held, since it must be shorter than the form it starts. |
 | `secret_redaction.py` | 206 | `i = start + 1` to `start - 1` in `_spans` | Equivalent: a value starting one character before a match would have been found first, or extended the span before it. |

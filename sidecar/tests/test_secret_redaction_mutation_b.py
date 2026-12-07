@@ -104,7 +104,7 @@ def test_a_value_too_short_to_redact_isnt_counted_against_wire_values(monkeypatc
     assert sr.redact("tok-0001") == REDACTED
 
 
-def test_the_longest_bytes_value_and_ascii_text_fit_one_line_the_engine_reads():
+def test_the_longest_bytes_value_and_some_long_text_reach_the_engine_whole():
     for value in (b"\xff" * sr.WIRE_CHARS, "a" * sr.WIRE_CHARS, "é" * sr.WIRE_CHARS):
         line = json.dumps({"secret": sr.wire(value)}, default=str)
         assert len(line) <= sr.WIRE_LINE

@@ -131,7 +131,7 @@ def _normalized(value: exp.Expr, kind: exp.DataType, written: dict[str, exp.Data
         # so it is worked out once and not once per field. Inner levels are plain lookups: a lambda per level
         # made DuckDB 2's binding double with each level of nesting.
         bind = depth == 0 and _bound(value, kind)
-        var = exp.to_identifier(f"kf_key_{depth}") if bind else value
+        struct_value: exp.Expr = exp.to_identifier(f"kf_key_{depth}") if bind else value
         fields, changed = [], False
         names = [f.name for f in kind.expressions]
         as_written = written.get(kind.sql().lower())
@@ -140,17 +140,17 @@ def _normalized(value: exp.Expr, kind: exp.DataType, written: dict[str, exp.Data
         for name, field in zip(names, kind.expressions, strict=True):
             if not isinstance(field, exp.ColumnDef) or not isinstance(field.args.get("kind"), exp.DataType):
                 return None  # an unnamed or untyped field: left as it is
-            got = exp.Bracket(this=var.copy(), expressions=[exp.Literal.string(name)])
+            got = exp.Bracket(this=struct_value.copy(), expressions=[exp.Literal.string(name)])
             done = _normalized(got, field.args["kind"], written, depth + 1)
             changed = changed or done is not None
             fields.append(exp.PropertyEQ(this=exp.to_identifier(name, quoted=True), expression=done or got))
         if not changed:
             return None
-        body = exp.If(this=exp.Is(this=var.copy(), expression=exp.Null()), true=exp.Null(),
+        body = exp.If(this=exp.Is(this=struct_value.copy(), expression=exp.Null()), true=exp.Null(),
                       false=exp.Struct(expressions=fields))
         if not bind:
             return body
-        bound = exp.Transform(this=exp.Array(expressions=[value]), expression=exp.Lambda(this=body, expressions=[var]))
+        bound = exp.Transform(this=exp.Array(expressions=[value]), expression=exp.Lambda(this=body, expressions=[struct_value]))
         # list_extract by name: a bracket's index is shifted when sqlglot moves it between 0- and 1-based dialects
         return exp.Anonymous(this="list_extract", expressions=[bound, exp.Literal.number(1)])
     return None

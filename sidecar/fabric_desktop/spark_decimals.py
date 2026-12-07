@@ -410,23 +410,22 @@ _QUOTED_OR_PAREN = re.compile(r"""'(?:[^']|'')*'|"(?:[^"]|"")*"|[()]""")
 def _bare_lambdas(text: str) -> str:
     """``text`` with each (lambda x: ...) DuckDB wrote as a function's argument written without its parentheses,
     lambda x: ..., which sqlglot reads as a lambda (in parentheses it doesn't, and x -> ... in parentheses is
-    JSON's arrow there). ``text`` as it was when a parenthesis isn't closed."""
-    at = 0
-    while (m := _PAREN_LAMBDA.search(text, at)) is not None:
-        if not m[0].startswith("("):
-            at = m.end()
-            continue
-        depth, close = 1, None
-        for q in _QUOTED_OR_PAREN.finditer(text, m.end()):
-            depth += {"(": 1, ")": -1}.get(q[0], 0)
-            if depth == 0:
-                close = q.start()
-                break
-        if close is None:
-            return text
-        text = text[:m.start()] + text[m.start() + 1:close] + text[close + 1:]
-        at = m.start() + 1
-    return text
+    JSON's arrow there). ``text`` as it was when a parenthesis isn't closed. One pass over ``text``."""
+    opened: list[tuple[int, bool]] = []  # each open parenthesis's place, and whether it opens a lambda
+    drop: list[int] = []
+    for q in _QUOTED_OR_PAREN.finditer(text):
+        if q[0] == "(":
+            opened.append((q.start(), _PAREN_LAMBDA.match(text, q.start()) is not None))
+        elif q[0] == ")" and opened:
+            start, is_lambda = opened.pop()
+            if is_lambda:
+                drop += [start, q.start()]
+    if any(is_lambda for _, is_lambda in opened):
+        return text
+    if not drop:
+        return text
+    drop.sort()
+    return "".join(text[a + 1:b] for a, b in zip([-1, *drop], [*drop, len(text)], strict=True))
 
 
 def spark_decimal_columns(expressions: list[str], columns: list[tuple[str, str]], conn: Any = None

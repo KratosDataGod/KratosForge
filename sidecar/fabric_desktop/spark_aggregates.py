@@ -122,6 +122,12 @@ _MICROS = ("(CAST(datepart('day', fj_arg0) AS DOUBLE) * 86400000000 + CAST(datep
 _DAY_US = 86400000000
 MIXED_INTERVALS = ("{name} of intervals that mix months with days or time is refused here: Spark's intervals are "
                    "either year-month or day-time, and its {name} takes one kind. Use intervals of one kind.")
+# Each rewritten quantile reads its FILTER, OVER and argument 4 times, so one inside another's grows 4x a level:
+# a quantile of an interval with more than this many inside one another is refused (WR-191).
+MAX_NESTED_QUANTILES = 2
+NESTED_INTERVALS = ("{name} of an interval with more than {max} interval quantiles inside one another (in a FILTER, "
+                    "OVER or argument) is refused here. Work the inner ones out in a subquery or a CTE first.")
+_DEPTH = "kf_interval_quantile_depth"
 
 
 def _quantile_argument(node: exp.Expr) -> exp.Expr | None:
@@ -213,6 +219,7 @@ def interval_quantiles(statement: exp.Expr, conn: Any, schema: Any = None) -> ex
             break
     for node in root.walk():
         node.meta.pop(_DONE, None)
+        node.meta.pop(_DEPTH, None)
     return root
 
 
@@ -302,6 +309,15 @@ def _interval_quantile(call: exp.Expr, argument: exp.Expr) -> tuple[exp.Expr, ex
 
     name = "median" if isinstance(call, exp.Median) else "percentile_cont" if isinstance(call, exp.PercentileCont) \
         else "percentile"
+    depth = 1 + max((n.meta.get(_DEPTH, 0) for n in top.walk()), default=0)
+    if depth > MAX_NESTED_QUANTILES:  # refused, reading its FILTER and OVER once: linear however deep it goes
+        refusal = NESTED_INTERVALS.format(name=name, max=MAX_NESTED_QUANTILES)
+        test = exp.func("MAX", exp.func("ERROR", exp.Literal.string(refusal)))
+        refused: exp.Expr = test
+        if top is not aggregate:
+            refused = top.copy()
+            inner(refused).replace(test)
+        return _typed(wrapper, refused, many, depth)
     stop = "ERROR(" + exp.Literal.string(MIXED_INTERVALS.format(name=name)).sql("duckdb") + ")"
     months = "to_months(CAST(trunc({v}) AS INTEGER))"
     micros = (f"(to_days(CAST(CAST(trunc({{v}}) AS BIGINT) // {_DAY_US} AS INTEGER)) + "
@@ -312,11 +328,17 @@ def _interval_quantile(call: exp.Expr, argument: exp.Expr) -> tuple[exp.Expr, ex
     else:
         as_months, as_micros = months.format(v="fj_arg0"), micros.format(v="fj_arg1")
     text = f"CASE WHEN fj_arg2 AND fj_arg3 THEN {stop} WHEN fj_arg2 THEN {as_months} ELSE {as_micros} END"
-    replacement: exp.Expr = exp.paren(_with_args(text, [over(_MONTHS), over(_MICROS), flag(_MONTHS), flag(_MICROS)]))
+    replacement = exp.paren(_with_args(text, [over(_MONTHS), over(_MICROS), flag(_MONTHS), flag(_MICROS)]))
+    return _typed(wrapper, replacement, many, depth)
+
+
+def _typed(wrapper: exp.Expr, replacement: exp.Expr, many: bool, depth: int) -> tuple[exp.Expr, exp.Expr] | None:
+    """``wrapper`` replaced by ``replacement``, which holds ``depth`` interval quantiles inside one another."""
     for node in replacement.walk():  # its own calls read doubles: never rewritten again
         node.meta[_DONE] = True
     if not many:  # typed INTERVAL, so a quantile around it reads an interval (an array's elements are left as they are)
         replacement = exp.cast(replacement, exp.DataType.build("INTERVAL"))
+    replacement.meta[_DEPTH] = depth
     if wrapper.parent is None:
         return wrapper, replacement
     wrapper.replace(replacement)

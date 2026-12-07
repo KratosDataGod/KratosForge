@@ -9,11 +9,13 @@ on Spark: UNVERIFIED there.
 
 from __future__ import annotations
 
+import time
+
 import pytest
 
 from fabric_desktop.engines import local_sql as ls
 from fabric_desktop.engines.contract import CellRequest, SessionConfig
-from fabric_desktop.spark_aggregates import MIXED_INTERVALS
+from fabric_desktop.spark_aggregates import MAX_NESTED_QUANTILES, MIXED_INTERVALS, NESTED_INTERVALS
 
 DAY_NS = 86_400_000_000_000
 
@@ -129,3 +131,52 @@ def test_a_quantile_of_a_quantile_in_a_derived_table(session, dialect):
 def test_negative_microseconds_are_cut_toward_zero_not_rounded(session, dialect):
     # -1 and -2 microseconds: -1.5, which is -1 cut toward zero and would be -2 rounded half away from zero
     assert rows(session, "SELECT median(d) FROM iv WHERE g = 2", dialect) == [[mdn(ns=-1000)]]
+
+
+def filter_nested(depth: int) -> str:
+    """median(d) FILTER (WHERE d > (the same, one level down)), ``depth`` quantiles inside one another."""
+    query = "SELECT median(d) FROM iv WHERE g = 1"
+    for _ in range(depth - 1):
+        query = f"SELECT median(d) FILTER (WHERE d > ({query})) FROM iv WHERE g = 1"
+    return query
+
+
+@DIALECTS
+def test_two_quantiles_inside_one_another_in_a_filter(session, dialect):
+    assert MAX_NESTED_QUANTILES == 2
+    assert rows(session, filter_nested(2), dialect) == [[mdn(days=2)]]
+
+
+@DIALECTS
+@pytest.mark.parametrize("depth", [3, 6])
+def test_deeper_filter_nesting_is_refused_without_growing(session, dialect, depth):
+    """Each level used to copy the inner ones 4 times (depth 4 took minutes); refused past MAX_NESTED_QUANTILES."""
+    started = time.perf_counter()
+    status, message = session_run(session, filter_nested(depth).replace("iv", f"iv_{dialect}"), dialect)
+    assert status == "error"
+    assert NESTED_INTERVALS.format(name="median", max=MAX_NESTED_QUANTILES) in message
+    assert time.perf_counter() - started < 15  # a few seconds at most, however deep
+
+
+def test_the_rewrite_grows_linearly_with_filter_and_derived_table_nesting():
+    """Each level adds about as much SQL as the one before it (the rule for SQL rewrites), refused or not."""
+    import duckdb
+    import sqlglot
+
+    from fabric_desktop.spark_aggregates import interval_quantiles
+    conn = duckdb.connect()
+    conn.execute("CREATE TABLE iv AS SELECT * FROM (VALUES (INTERVAL 1 DAY, 1), (INTERVAL 2 DAY, 1)) AS t(d, g)")
+
+    def derived(depth: int) -> str:
+        query = "SELECT median(d) AS d, 1 AS g FROM iv"
+        for _ in range(depth - 1):
+            query = f"SELECT median(d) AS d, 1 AS g FROM ({query})"
+        return query
+
+    def size(query: str) -> int:
+        return len(interval_quantiles(sqlglot.parse_one(query, read="spark"), conn).sql("duckdb"))
+
+    for nested in (filter_nested, derived):
+        grown = [size(nested(depth)) for depth in (3, 6, 12)]
+        assert grown[2] - grown[1] <= 2.5 * (grown[1] - grown[0]), (nested.__name__, grown)
+    conn.close()

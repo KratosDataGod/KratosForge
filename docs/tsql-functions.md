@@ -21,9 +21,9 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 
 | Status | Functions |
 | --- | ---: |
-| Runs | 81 |
+| Runs | 82 |
 | Differs | 0 |
-| Refused | 28 |
+| Refused | 27 |
 | Fails | 0 |
 | Not checked | 69 |
 | **All** | **178** |
@@ -38,7 +38,7 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 | `CONCAT` | Runs | 2 value checks |
 | `CONCAT_WS` | Runs | 1 value check |
 | `DATALENGTH` | Runs | 3 value checks |
-| `DIFFERENCE` | Refused | DIFFERENCE isn't mapped yet. |
+| `DIFFERENCE` | Refused | DIFFERENCE isn't mapped yet, because Microsoft Learn gives its 0 to 4 scale but not how it scores two SOUNDEX codes |
 | `FORMAT` | Runs | 5 value checks |
 | `LEFT` | Runs | 1 value check |
 | `LEN` | Runs | 1 value check |
@@ -52,7 +52,7 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 | `REVERSE` | Not checked |  |
 | `RIGHT` | Runs | 1 value check |
 | `RTRIM` | Not checked |  |
-| `SOUNDEX` | Refused | SOUNDEX is not supported in DuckDB |
+| `SOUNDEX` | Runs | 15 value checks |
 | `SPACE` | Not checked |  |
 | `STR` | Runs | 5 value checks |
 | `STRING_ESCAPE` | Runs | 1 value check |

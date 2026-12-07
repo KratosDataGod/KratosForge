@@ -104,3 +104,15 @@ def test_the_new_calls_are_read_only_rpc_methods():
     for name in ("kernel_inspect", "notebook_syntax"):
         assert name in server.METHODS
         assert name in audit.READ_ONLY
+
+
+def test_hover_and_signature_help_remove_credential_shaped_text_from_docs():
+    jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJtYWRlLXVwIn0.c2lnbmF0dXJlLW1hZGUtdXA"  # pragma: allowlist secret (made up)
+    k = Kernel()
+    k.run(f"def f(a):\n    '''Call with Bearer {jwt} here.'''\n"
+          f"def g(a):\n    '''{'x' * 1480} Bearer {jwt}'''\n")
+    for doc in (k.inspect("f", 1)["doc"], k.inspect("f(", call=True)["doc"]):
+        assert doc.startswith("Call with Bearer ") and doc.endswith(" here.") and jwt not in doc, doc
+    # A token at the cut is removed whole before the docs are cut, so no part of it shows.
+    doc = k.inspect("g", 1)["doc"]
+    assert jwt[:20] not in doc and "eyJ" not in doc, doc

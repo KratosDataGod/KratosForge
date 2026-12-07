@@ -159,7 +159,7 @@ function depsHelpers() {
   const src = fs.readFileSync(path.join(ui, "deps.js"), "utf8");
   const code = src.slice(0, src.indexOf("// ---------- state ----------"));
   const ctx = {};
-  vm.runInNewContext(`${code}; Object.assign(this, { depsStale, depsPlan, depsList, depsLines });`, ctx);
+  vm.runInNewContext(`${code}; Object.assign(this, { depsStale, depsPlan, depsList, depsLines, depsReadTables });`, ctx);
   return ctx;
 }
 
@@ -188,6 +188,30 @@ test("a cell is stale when a cell it depends on ran again after it, or the kerne
   assert.strictEqual(depsStale(cells, depsGraph, 0).b.text, "Stale: cell 1 ran again");
   assert.deepStrictEqual(Object.keys(depsStale(ranCells(), depsGraph, 1)), ["a", "b", "c", "d"]);
   assert.deepStrictEqual(Object.keys(depsStale(ranCells({ a: { ran: null } }), depsGraph, 0)), [], "a cell that hasn't run isn't stale");
+});
+
+test("a new Delta version of a table a cell read marks it and its dependents stale (PB-085)", () => {
+  const { depsStale, depsReadTables } = depsHelpers();
+  const graph = { cells: depsGraph.cells.map((g) => (g.cell_id === "b" ? { ...g, reads: [{ kind: "table", name: "dbo.orders" }] } : g)) };
+  const seen = (v) => ({ b: { ran: { source: "sb", seq: 2, epoch: 0, versions: { "dbo.orders": v } } } });
+  assert.deepStrictEqual([...depsReadTables(graph)], ["dbo.orders"]);
+  // Only tables have Delta versions: a file read is never asked about and never marks a cell.
+  const withFile = { cells: graph.cells.map((g) => (g.cell_id === "b" ? { ...g, reads: [{ kind: "file", name: "Files/a.csv" }, ...g.reads, { kind: "table", name: "dbo.orders" }] } : g)) };
+  assert.deepStrictEqual([...depsReadTables(withFile)], ["dbo.orders"]);
+  const fileSeen = { b: { ran: { source: "sb", seq: 2, epoch: 0, versions: { "Files/a.csv": 1, "dbo.orders": 4 } } } };
+  assert.deepStrictEqual(Object.keys(depsStale(ranCells(fileSeen), withFile, 0, { "Files/a.csv": 2, "dbo.orders": 4 })), []);
+  assert.deepStrictEqual(Object.keys(depsStale(ranCells(seen(4)), graph, 0, { "dbo.orders": 4 })), [], "same version: not stale");
+  const stale = depsStale(ranCells(seen(4)), graph, 0, { "dbo.orders": 5 });
+  assert.deepStrictEqual(Object.keys(stale), ["b", "c", "d"]);
+  assert.strictEqual(stale.b.text, "Stale: dbo.orders has a new version");
+  assert.strictEqual(stale.b.why, "table");
+  assert.strictEqual(stale.c.text, "Stale: cell 2 is out of date");
+  // A version that isn't known on either side never marks a cell (a RESTORE is a new commit, so it does).
+  assert.deepStrictEqual(Object.keys(depsStale(ranCells(seen(4)), graph, 0, {})), []);
+  assert.deepStrictEqual(Object.keys(depsStale(ranCells(), graph, 0, { "dbo.orders": 9 })), [], "versions not read when it ran");
+  assert.deepStrictEqual(Object.keys(depsStale(ranCells(seen(4)), graph, 0)), [], "no versions passed: as before");
+  assert.strictEqual(depsStale(ranCells({ b: { source: "edited", ran: seen(4).b.ran } }), graph, 0, { "dbo.orders": 5 }).b.why, "code",
+    "an edit is said before a table version");
 });
 
 test("a cell reading can't follow depends on every cell above it", () => {
@@ -2009,7 +2033,7 @@ test("a failed shortcut rules check isn't swallowed and an incomplete reader lis
 // Plan step 7: OneLake > Access > All workspaces reads the access cache and flags what's worth a look.
 test("the access cache view flags what's worth a look and asks before setting anything up", () => {
   const src = fs.readFileSync(path.join(ui, "access-cache.js"), "utf8");
-  const ctx = {};
+  const ctx = { onAccountChange: () => {} };  // features.js, which the page registers its reset with
   vm.runInNewContext(`${src}\nthis.flags = accessCacheFlags; this.filters = ACCESS_CACHE_FILTERS;`, ctx);
   const w = {
     people: [{ name: "Ann", type: "User", role: "Admin", guest: false }, { name: "Readers", type: "Group", role: "Viewer", guest: false },

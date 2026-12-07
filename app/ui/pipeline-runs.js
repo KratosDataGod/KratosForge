@@ -51,6 +51,7 @@ const FABRIC_INVOKE = { Scheduled: "scheduled", Manual: "started by hand", Pipel
 
 const FABRIC_STALE_MINUTES = 10;  // a run read as going longer ago than this may have finished since
 const fabricActivityCache = new Map();  // run id -> what Fabric said; read again only after Refresh
+onAccountChange(() => fabricActivityCache.clear());  // features.js: what Fabric told the last account
 
 // Refresh on Runs reads open Fabric runs' activities again; other redraws use what was read.
 function forgetFabricActivities() { fabricActivityCache.clear(); }

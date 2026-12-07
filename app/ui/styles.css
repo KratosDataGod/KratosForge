@@ -4711,6 +4711,7 @@ html[data-motion="on"] .tree-ach.earned .tree-ach-badge { filter: drop-shadow(0 
 /* A notebook changed in VS Code and here: each difference picked (vscode.js nbSyncMerge) */
 .sync-chooser { display: flex; flex-direction: column; gap: 12px; }
 .sync-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0; padding: 10px 14px; border-radius: 6px; background: var(--warn-soft); }
+.sync-again { margin: 0; font-size: 13px; font-weight: 600; }
 .sync-all { display: inline-flex; gap: 6px; margin-left: auto; }
 .sync-same summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 .sync-conf { border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }

@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated": "2026-12-05",
+  "updated": "2026-12-06",
   "scoring": {
     "benefit_weights": {
       "developer_value": 0.25,
@@ -2682,7 +2682,8 @@
         "Support bundles: proven to carry no secrets, a private key cut by the log tail is dropped (#2433), subscription keys and embed tokens hidden and UTF-16 logs read (#2457) on main at 47416473",
         "Support-text redaction reads long text once (#3027) on main at ad1ac4cf",
         "PEM blocks on Cookie-style lines are redacted (#3182) on main at 293fb38d",
-        "The support bundle is listed as saved from Settings, with two Home copy fixes (#3356) on main at 7b43ff88"
+        "The support bundle is listed as saved from Settings, with two Home copy fixes (#3356) on main at 7b43ff88",
+        "The CLI and Settings support bundles hold the same files (#3714) on main at 5d5a87c0"
       ],
       "features": [
         "FEAT-SHL-11"
@@ -2723,7 +2724,8 @@
         2599,
         3027,
         3182,
-        3356
+        3356,
+        3714
       ]
     },
     {
@@ -4728,7 +4730,8 @@
         "A wide select list read in linear time (#3589, WR-642) on main at be20c203",
         "Reads cached for a connection or account are dropped when it changes (#3605, WR-650); Snowflake objects survive a page redraw during a list read (#3604, WR-649); wide select read bounded by its ratio to a narrower one (#3611, WR-654); tests hold the ports they pick (#3601, WR-647); soak counts held AnyIO workers only (#3597, WR-645); receipt masking scan skips the receipt id hash (#3599, WR-646) on main at aa25ca38",
         "Pages drop what they read for a Fabric account when it changes (#3618, WR-651); the Variables listing budget counts the hidden share (#3665, WR-658); wide-select ratio test reads the two sizes in turn (#3616, WR-655); mutation batch 223 (localdata/tsql.py, 66.9% to 93.9%) and re-scores 551 to 575 (#3623, #3624) on main at afdd92f3",
-        "Fuzzing of metadata, mesh, outbox, X-ray, estate, pipeline expression, export and App Studio readers (#3661, #3664); work queue tolerates odd agent records and calendar-edge times (#3636, #3640); mutation batches 576-625 re-scores and 676-689 first scores (#3628, #3655, #3657, #3670) on main at d126dc08"
+        "Fuzzing of metadata, mesh, outbox, X-ray, estate, pipeline expression, export and App Studio readers (#3661, #3664); work queue tolerates odd agent records and calendar-edge times (#3636, #3640); mutation batches 576-625 re-scores and 676-689 first scores (#3628, #3655, #3657, #3670) on main at d126dc08",
+        "Saved queries on the lakehouse SQL page, Preview (#3638, S37); Windows hardening round 9 (#3653); notebook watches mask secrets like the Variables pane (#3642); AI tools page large notebooks and findings (#3641); Explorer scroll keeps focus in view (#3692, WR-660); fuzzing (#3688, #3690, #3718); workload error-path and bad-record tests (#3685, #3702, #3712); UI, debugger and CPU-bound test fixes (#3677, #3680, #3681); mutation batches 176, 627-650, 651-675, 690-739 (#3679, #3689, #3691, #3693, #3707) on main at 5d5a87c0"
       ],
       "features": [
         "FEAT-SHL-09",
@@ -5445,13 +5448,32 @@
         3624,
         3628,
         3636,
+        3638,
         3640,
+        3641,
+        3642,
+        3653,
         3655,
         3657,
         3661,
         3664,
         3665,
-        3670
+        3670,
+        3677,
+        3679,
+        3680,
+        3681,
+        3685,
+        3688,
+        3689,
+        3690,
+        3691,
+        3692,
+        3693,
+        3702,
+        3707,
+        3712,
+        3718
       ],
       "issues": [
         910,
@@ -5642,7 +5664,8 @@
         "Local Spark decimal text in concat, double-to-decimal rounding, and nested decimals cast to string as Spark writes them (#3583, #3584, #3588, WR-161 to WR-163); near editors put in one per frame (#3586, WR-641) on main at be20c203",
         "Local Spark: window keys and named windows (plain and chained) holding ANSI casts bind on DuckDB 2 (#3593, #3606, #3608, WR-164, WR-167, WR-168); arrays, maps and structs cast to string as Spark writes them (#3600, WR-165); a dollar-quoted string column is left as is (#3603, WR-166); array set functions read a nested argument once (#3595, WR-644) on main at aa25ca38",
         "Local Spark median and percentile of a decimal give Spark's exact double (#3615, WR-172); chained named windows keep the partition on DuckDB 1.5 and bind in any order on 2.0 (#3609, WR-170, WR-176) on main at afdd92f3",
-        "Decimal +, - and * past 38 digits and interval median/percentile match Spark (#3656, #3660, WR-174, WR-178) on main at d126dc08"
+        "Decimal +, - and * past 38 digits and interval median/percentile match Spark (#3656, #3660, WR-174, WR-178) on main at d126dc08",
+        "-0.0 float keys from GROUP BY or DISTINCT come back as 0.0 (#3668, WR-173); the DuckDB 2 lane runs exercises on DuckDB 2 too (#3619, WR-179) on main at 5d5a87c0"
       ],
       "features": [
         "FEAT-NB-04",
@@ -5959,8 +5982,10 @@
         3608,
         3609,
         3615,
+        3619,
         3656,
-        3660
+        3660,
+        3668
       ]
     },
     {
@@ -5984,7 +6009,8 @@
         "A recommendation state a newer version wrote is refused, not a KeyError (#3410) on main at 26c78c04",
         "Share with your team on the Best practices card (#3475, Preview) on main at e034465c",
         "Near-identical notebooks and template copies grouped with their fixed template (#3514, #3524, #3530); the share line and dialog fit the narrowest window (#3494) on main at ef315da8",
-        "Optimization engine finds a notebook run both by its own schedule and by a scheduled pipeline (#3643, OE-RUN-TWICE) on main at d126dc08"
+        "Optimization engine finds a notebook run both by its own schedule and by a scheduled pipeline (#3643, OE-RUN-TWICE) on main at d126dc08",
+        "Table maintenance keeps a table's own longer retention and clock-skew days and starts no job for a table not yet in OneLake (#3708); X-ray Vacuum counts what Fabric's VACUUM deletes and never undersizes it (#3626) on main at 5d5a87c0"
       ],
       "features": [
         "FEAT-ADM-01"
@@ -6052,7 +6078,9 @@
         3514,
         3524,
         3530,
-        3643
+        3626,
+        3643,
+        3708
       ]
     },
     {
@@ -7330,7 +7358,11 @@
         3607,
         3610,
         3620,
-        3669
+        3644,
+        3647,
+        3659,
+        3669,
+        3711
       ],
       "problem": "Each engine claimed its own capabilities, and nothing said how far each platform was really proven.",
       "capability": "A conformance check every engine adapter passes, one manifest per platform with support levels from evidence, SQL portability per statement, and comparing one query on two engines.",
@@ -7373,7 +7405,8 @@
         "VARIANT semantics: Snowflake ORDER BY sorts by value and FLATTEN's VALUE is a VARIANT, empty ARRAY_AGG is an empty array (#3580, #3585, #3590, WR-334b, WR-337, WR-340); Databricks refuses grouping, comparing or lambda-comparing a VARIANT by name, and a path on a STRING is a STRING (#3579, #3582, #3587, #3592, WR-336, WR-338, WR-339, WR-341) on main at be20c203",
         "Databricks stops by name on a set, ordering, or array, struct or map of VARIANTs, and a column declared VARIANT is treated as one by every stop (#3594, #3602, #3607, #3610, WR-342, WR-343, WR-345, WR-346); a typed column's VARIANT stop is removed so DuckDB 2 decorrelates EXISTS (#3596, WR-344) on main at aa25ca38",
         "Databricks VARIANT passed on by a lambda, aggregate or window stops by name (#3620, WR-347, WR-349) on main at afdd92f3",
-        "Databricks lambda variables with reserved prefixes stop by name (#3669, WR-351) on main at d126dc08"
+        "Databricks lambda variables with reserved prefixes stop by name (#3669, WR-351) on main at d126dc08",
+        "SQL translator sweeps WR-275, WR-277, WR-279: T-SQL date text and datetime arithmetic, Snowflake text to BOOLEAN, epoch date parts, INT as NUMBER(38, 0), MONTHS_BETWEEN and NULLs in LISTAGG (#3644, #3647, #3711); reverse() of an array in Databricks and Spark SQL cells (#3659, WR-348) on main at 5d5a87c0"
       ],
       "features": [
         "FEAT-EXT-05",
@@ -7621,7 +7654,8 @@
         "Secret values shown masked in every view, with property tests (#3485, WR-422); logs and receipts mask remembered secrets in long lines and encoded forms (#3486, WR-424); EA-016 closed as a documented limitation and progress re-checked (#3484) on main at ba0bcac7",
         "Enterprise hardening WR-420 to WR-428 all merged: policy keys follow their documented classification (#3520, WR-423), list restrictions take their safest value while Group Policy can't be read (#3526, WR-425), receipt exports mask secrets a kernel read (#3503, WR-426), a Windows check that a failed update rolls back (#3502, WR-427, EA-024; Chris still runs it on his PC), each Group Policy template setting reaches the app (#3517, WR-428) on main at ef315da8",
         "Reviewer follow-ups for WR-426 to WR-428 (#3631, WR-430) on main at afdd92f3",
-        "A secret a Databricks Connect cell reads is masked by the engine (#3630, WR-429) on main at d126dc08"
+        "A secret a Databricks Connect cell reads is masked by the engine (#3630, WR-429) on main at d126dc08",
+        "A secret read through the SDK's secrets.get_secret is masked too (#3678, WR-431) on main at 5d5a87c0"
       ],
       "features": [
         "FEAT-SHL-01"
@@ -7923,7 +7957,8 @@
         3520,
         3526,
         3630,
-        3631
+        3631,
+        3678
       ],
       "issues": [],
       "computed": {
@@ -8227,6 +8262,8 @@
         3613,
         3614,
         3617,
+        3625,
+        3666,
         3667,
         3671
       ],
@@ -8260,7 +8297,8 @@
         "Second exercises for streaming, KQL and troubleshooting, E93 to E100 (#3436); learner DuckDB keeps extensions outside the exercise folder (#3428) on main at c8511f1b",
         "Academy program plan: current state, certification catalog, capability matrix, architecture and backlog (#3613, WR-750, docs only) on main at aa25ca38",
         "Academy spaced review engine (#3617, WR-752); DP-600, PL-300 and DP-900 as planned packs hidden from learners (#3614, WR-751); finished exams count toward Readiness and a signed-in learner keeps their profile offline (#3612) on main at afdd92f3",
-        "DP-700 batch 1 published: fifteen SQL exercises that run on this PC (#3671); multi-industry dataset generator (#3667, WR-754) on main at d126dc08"
+        "DP-700 batch 1 published: fifteen SQL exercises that run on this PC (#3671); multi-industry dataset generator (#3667, WR-754) on main at d126dc08",
+        "Academy study planner (#3666, WR-753); learner data readers open only files in the exercise folder (#3625) on main at 5d5a87c0"
       ],
       "features": [
         "FEAT-DEV-04"
@@ -8838,7 +8876,8 @@
         "Fabric API capability matrix for the assessment (#3367, FEA-106); Direct Lake table counts read correctly (#3389, FEA-SM-003) on main at 3b422564",
         "Excellence coverage per item type (#3394, FEA-306) on main at f679a9ca",
         "Change templates per control shown as proposals on findings (#3425, FEA-402); trends across snapshots and capacity scores (#3417, FEA-603, FEA-503; engine only) on main at 42631cfc",
-        "Remediation plans for findings (#3627, FEA-401) and organization policy packs (#3639, FEA-504), engine only on main at d126dc08"
+        "Remediation plans for findings (#3627, FEA-401) and organization policy packs (#3639, FEA-504), engine only on main at d126dc08",
+        "Change-based reassessment engine (#3686, FEA-506), optimization planning handoff without double counting (#3709, FEA-604), controls mapped to Academy lessons and exercises with a progress rule (#3699, FEA-601) on main at 5d5a87c0"
       ],
       "features": [
         "FEAT-ADM-11"
@@ -8886,7 +8925,10 @@
         3417,
         3425,
         3627,
-        3639
+        3639,
+        3686,
+        3699,
+        3709
       ],
       "computed": {
         "benefit": 4.3,
@@ -8977,7 +9019,8 @@
         "Settings > Platform parity (#3532, PAR-004, Preview, from the approved mockup); Unity Catalog objects listed read-only (#3499, DBX-002, engine side); Databricks jobs validated, created paused and started (#3513, DBX-003, engine side, Preview) on main at ef315da8",
         "Settings > Connections > Check (#3537, PAR-003, Preview, from the approved mockup); Workspaces > Databricks > Catalog (#3543, DBX-002, Preview); clusters and SQL warehouses listed with a Databricks Connect verdict (#3515, DBX-005, engine side, read only); Platform parity Preview-exit tests for an unreadable matrix, focus and narrow windows (#3540) and follow-ups (#3547) on main at e19d5e2d",
         "Keyboard focus on Check and the Catalog tree, with announced evidence (#3563, Preview-exit gaps) on main at d5980e9d",
-        "DBX-004 Lakeflow pipeline update, engine side, Preview (#3634); DBX-005 Workspaces > Databricks > Compute, read only, Preview (#3651) on main at d126dc08"
+        "DBX-004 Lakeflow pipeline update, engine side, Preview (#3634); DBX-005 Workspaces > Databricks > Compute, read only, Preview (#3651) on main at d126dc08",
+        "SF-008: a long CREATE TASK header keeps its scripting block in one statement (#3687) on main at 5d5a87c0"
       ],
       "features": [
         "FEAT-EXT-05"
@@ -9034,7 +9077,8 @@
         3547,
         3563,
         3634,
-        3651
+        3651,
+        3687
       ],
       "computed": {
         "benefit": 3.8,
@@ -9052,7 +9096,8 @@
       "evidence": [
         "Architecture evaluation, ADRs, UX spec, security design and stories (#3194, docs only); MC-001 read-only run feed over the existing run types (#3408, engine only) on main at 26c78c04",
         "PoC merged behind the developer flag: pairing, LAN listener, phone clients, relay, PC page and phone screens (#3491); no cloud resources on main at ef315da8",
-        "Relay: bounded frames, a queue per phone, LAN-only PoC host (#3629) on main at d126dc08"
+        "Relay: bounded frames, a queue per phone, LAN-only PoC host (#3629) on main at d126dc08",
+        "Listener and relay rate tables stay bounded (#3683) on main at 5d5a87c0"
       ],
       "features": [
         "FEAT-EXT-07"
@@ -9084,7 +9129,8 @@
         3194,
         3408,
         3491,
-        3629
+        3629,
+        3683
       ],
       "computed": {
         "benefit": 2.75,

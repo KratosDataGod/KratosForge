@@ -3,6 +3,7 @@ anything it returns, logs or raises, bounded time on long values, and accept nev
 
 import logging
 import time
+import types
 
 import polars as pl
 import pytest
@@ -37,13 +38,39 @@ def test_each_pattern_finds_its_values(pattern, value):
     "4111 1111 1111 1112",          # fails Luhn
     "GB82 WEST 1234 5698 7654 33",  # fails mod-97
     "000-12-3456", "666-12-3456", "912-12-3456", "123-00-4567", "123-45-0000",  # numbers the SSA never issues
-    "300.1.1.1",                     # not an IPv4 address
+    "300.1.1.1", "256.1.1.1",        # not IPv4 addresses
+    "411111111117",                  # passes Luhn, but 12 digits is too short for a card
+    "GB23WEST111111111111111111111111111",  # good check digits, but longer than any IBAN
     "5125550147",                    # digits only: an id, not a phone
     "123456789",                     # SSN without dashes isn't trusted
     "not an email@", "plain text",
 ])
 def test_values_that_only_look_right_are_not_suggested(value):
     assert S.scan_column(frame_of(value), "c")["found"] is None
+
+
+@pytest.mark.parametrize("value", ["5555555555554444", "378282246310005", "6011 0009 9013 9424"])
+def test_cards_with_doubled_digits_over_four_pass_luhn(value):
+    assert S.scan_column(frame_of(value), "c")["found"]["pattern"] == "card"
+
+
+def test_luhn_takes_13_to_19_digits():
+    assert S.luhn("4222222222222") and not S.luhn("411111111117") and S.luhn("0" * 19) and not S.luhn("0" * 20)
+
+
+def test_spaces_around_a_value_dont_hide_it():
+    assert S.scan_column(frame_of(f"  {SEEDS['email']}  "), "c")["found"]["pattern"] == "email"
+
+
+def test_a_value_longer_than_the_cap_is_matched_only_as_cut():
+    long_email = "a" * 64 + "@" + "b" * 190 + ".com"  # 259 characters: an email uncut, not once cut to 256
+    assert S.scan_column(frame_of(long_email), "c")["found"] is None
+
+
+def test_the_pattern_most_values_match_wins():
+    vals = [SEEDS["email"]] + [SEEDS["ipv4"]] * 9
+    assert S.scan_column(pl.DataFrame({"c": vals}), "c")["found"]["pattern"] == "ipv4"
+    assert S.scan_column(pl.DataFrame({"c": vals[::-1][:1] + [SEEDS["email"]] * 9}), "c")["found"]["pattern"] == "email"
 
 
 def test_numbers_that_happen_to_pass_luhn_stay_under_the_threshold():
@@ -67,6 +94,8 @@ def test_the_threshold_counts_non_empty_values_only():
 def test_column_names_suggest_when_values_dont(column, marker, cls):
     r = S.scan_column(frame_of("x", column=column), column)
     assert (r["found"]["marker"], r["found"]["classification"], r["found"]["by"]) == (marker, cls, "name")
+    if column == "ip_address":
+        assert r["found"]["label"] == "IP address in the name", "an IP address, not a postal one"
 
 
 @pytest.mark.parametrize("column", ["segment", "zip", "shipping", "description", "tipping_point", "recipient"])
@@ -157,6 +186,8 @@ def svc(tmp_path):
 
 
 def test_the_scan_finds_the_email_column_and_reads_only_the_sample(svc):
+    assert svc.meta_preview("silver.customers")["total"] > 1
+    assert svc.mesh_scan_sensitive("silver.customers", sample_rows=1)["rows_read"] == 1
     out = svc.mesh_scan_sensitive("silver.customers", sample_rows=3)
     assert out["rows_read"] == 3 and out["rows_asked"] == 3 and out["problem"] is None
     cols = {r["column"]: r for r in out["columns"]}
@@ -173,13 +204,53 @@ def test_a_scan_before_the_first_run_says_so(svc):
     assert out["rows_read"] == 0 and "no table in Test" in out["reason"]
 
 
-@pytest.mark.parametrize("kwargs,error", [
-    ({"name": "nope"}, LookupError), ({"name": "silver.customers", "env": "qa"}, ValueError),
-    ({"name": "silver.customers", "sample_rows": 0}, ValueError),
+@pytest.mark.parametrize("kwargs,error,text", [
+    ({"name": "nope"}, LookupError, "isn't an entity"),
+    ({"name": "silver.customers", "env": "qa"}, ValueError, "environment must be one of"),
+    ({"name": "silver.customers", "sample_rows": 0}, ValueError, "rows must be a whole number"),
 ])
-def test_scan_refuses_bad_input(svc, kwargs, error):
-    with pytest.raises(error):
+def test_scan_refuses_bad_input(svc, kwargs, error, text):
+    with pytest.raises(error, match=text):
         svc.mesh_scan_sensitive(**kwargs)
+
+
+def test_a_sample_that_cant_be_read_names_the_kind_of_error_only(svc, monkeypatch, caplog):
+    secret = SEEDS["card"]
+
+    class Broken:
+        def head(self, n):
+            return self
+
+        def collect(self):
+            raise ValueError(f"could not parse {secret!r}")
+
+    store = svc._store(svc._project(), "dev")
+    monkeypatch.setattr(type(store), "scan", lambda self, *a: Broken())
+    monkeypatch.setattr(svc, "_store", lambda *a, **k: store)
+    caplog.set_level(logging.DEBUG)
+    with pytest.raises(RuntimeError) as err:
+        svc.mesh_scan_sensitive("silver.customers")
+    assert str(err.value) == "Couldn't read a sample of silver.customers (ValueError)."
+    assert err.value.__suppress_context__ and secret not in caplog.text
+
+
+def test_already_needs_both_the_marker_and_a_classification_as_strict(svc):
+    def scan():
+        out = svc.mesh_scan_sensitive("silver.customers")
+        return out, {r["column"]: r for r in out["columns"]}["email"]
+
+    out, email = scan()
+    assert not email["already"] and out["found"] >= 1
+    first = out["found"]
+    svc.mesh_save_about("silver.customers", {"tags": "pii", "classification": "internal"}, "email")
+    out, email = scan()
+    assert email["markers"] == ["pii"] and not email["already"], "marked, but less strict than suggested"
+    svc.mesh_save_about("silver.customers", {"tags": "finance", "classification": "restricted"}, "email")
+    out, email = scan()
+    assert not email["already"], "strict enough, but not marked"
+    svc.mesh_save_about("silver.customers", {"tags": "pii", "classification": "restricted"}, "email")
+    out, email = scan()
+    assert email["already"] and out["found"] == first - 1
 
 
 def test_accept_adds_the_marker_and_raises_but_never_lowers(svc):
@@ -208,9 +279,37 @@ def test_accept_refuses_bad_input_and_saves_nothing(svc, item, error):
     assert "crm:silver.customers#name" not in svc._catalog().call("enrichment", project="crm")
 
 
-def test_accept_needs_a_column(svc):
-    with pytest.raises(ValueError):
-        svc.mesh_accept_sensitive("silver.customers", [])
+@pytest.mark.parametrize("columns", [[], [{"column": "email", "marker": "pii", "classification": "internal"}] * 2001])
+def test_accept_needs_one_to_2000_columns(svc, columns):
+    with pytest.raises(ValueError, match="Pick at least one column"):
+        svc.mesh_accept_sensitive("silver.customers", columns)
+
+
+def test_accept_with_an_unreadable_catalog_saves_nothing(svc, monkeypatch):
+    svc.mesh_save_about("silver.customers", {"tags": "finance"}, "email")
+    cat = svc._catalog()
+    real = cat.call
+
+    def call(op, **kw):
+        if op == "enrichment":
+            raise ConnectionError("The platform couldn't be reached")
+        return real(op, **kw)
+
+    monkeypatch.setattr(cat, "call", call)
+    monkeypatch.setattr(svc, "_catalog", lambda: cat)
+    with pytest.raises(RuntimeError, match="couldn't be reached"):
+        svc.mesh_accept_sensitive("silver.customers", [{"column": "email", "marker": "pii", "classification": "confidential"}])
+    monkeypatch.setattr(cat, "call", real)
+    assert real("enrichment", project="crm")["crm:silver.customers#email"]["tags"] == ["finance"], "tags weren't rebuilt"
+
+
+def test_markers_come_from_tags_and_the_entity_files_flags():
+    from fabric_desktop.central.service import PlatformMixin
+    e = types.SimpleNamespace(spec={"catalog": {"columns": {"dx": {"phi": True}, "ssn": {"pii": True, "tags": ["Finance"]}}}})
+    saved = {"p:t#notes": {"tags": ["PCI", "other"]}}
+    assert PlatformMixin._column_markers(e, saved, "p:t", "dx") == ["phi"]
+    assert PlatformMixin._column_markers(e, saved, "p:t", "ssn") == ["pii"]
+    assert PlatformMixin._column_markers(e, saved, "p:t", "notes") == ["pci"]
 
 
 def test_scan_and_accept_are_audited_and_not_offered_to_tools():

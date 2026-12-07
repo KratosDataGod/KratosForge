@@ -153,8 +153,6 @@ def by_name(column: str) -> tuple[str, str, str] | None:
     words = name_words(column)
     if "address" in words and "ip" in words:
         return "IP address in the name", "pii", "confidential"
-    if "address" in words and "email" in words:
-        return "Email in the name", "pii", "confidential"
     for need, label, marker, cls in NAME_RULES:
         if all(w in words for w in need):
             return label, marker, cls

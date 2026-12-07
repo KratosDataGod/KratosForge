@@ -548,6 +548,7 @@ function aboutCard(e) {
 // ---------- sensitive data scan on the About card (PB-060, Preview) ----------
 
 const MARKER_LABEL = { pii: "PII", phi: "PHI", pci: "PCI" };
+const SCAN_ROWS = 10000;  // sent, so the audit line names the rows asked for
 
 // The scan reads a sample of the table on this PC and returns counts only; nothing is saved
 // until a person accepts. scan is the last result for this entity, kept while the card is open.
@@ -588,7 +589,7 @@ function fillAbout(card, e, a, scan = null) {
   const runScan = async (button) => {
     button.disabled = true;
     button.textContent = "Scanning…";
-    const s = await attempt(() => rpc("mesh_scan_sensitive", { name: e.name, env: "dev" }), "Not scanned");
+    const s = await attempt(() => rpc("mesh_scan_sensitive", { name: e.name, env: "dev", sample_rows: SCAN_ROWS }), "Not scanned");
     fillAbout(card, e, a, s || scan);
   };
   const accept = async (rows) => {
@@ -596,7 +597,7 @@ function fillAbout(card, e, a, scan = null) {
     const ok = await metaCall("mesh_accept_sensitive", { name: e.name, columns }, "Not saved");
     if (!ok) return;
     toast(columns.length === 1 ? `Marked ${columns[0].column}` : `Marked ${columns.length} columns`);
-    const again = await attempt(() => rpc("mesh_scan_sensitive", { name: e.name, env: "dev" }), "Not scanned");
+    const again = await attempt(() => rpc("mesh_scan_sensitive", { name: e.name, env: "dev", sample_rows: SCAN_ROWS }), "Not scanned");
     fillAbout(card, e, ok, again || scan);
   };
   const found = sensitiveRows(scan);

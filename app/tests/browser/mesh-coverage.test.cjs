@@ -353,7 +353,7 @@ test("the About card scans for sensitive data and saves only what a person accep
   await mount(`aboutCard({ name: "gold.customers" })`);
   await box().getByRole("button", { name: "Scan for sensitive data" }).click();
   await box().getByRole("button", { name: "Accept all 2" }).waitFor();
-  assert.deepStrictEqual(callsOf("mesh_scan_sensitive").at(-1).params, { name: "gold.customers", env: "dev" });
+  assert.deepStrictEqual(callsOf("mesh_scan_sensitive").at(-1).params, { name: "gold.customers", env: "dev", sample_rows: 10000 });
   const text = await box().textContent();
   assert.match(text, /The scan found 2 columns that look sensitive in 10,000 rows\. Nothing is saved until you accept\./);
   assert.match(text, /PII · Email address · 98% of 10,000 suggests Confidential/);

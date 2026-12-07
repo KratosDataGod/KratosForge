@@ -299,7 +299,7 @@ classification = "confidential"
 
 ### Scan for sensitive data (Preview)
 
-**Scan for sensitive data** on the About card reads up to 10,000 rows of the entity's Dev table on this PC and suggests which columns hold personal (PII), health (PHI) or payment (PCI) data, from the values (email addresses, phone numbers, US SSNs, card numbers that pass the Luhn check, IBANs that pass their check digits, IP addresses) or, when the values say nothing, from the column's name. A column is suggested when at least 80% of its non-empty sampled values match one pattern.
+**Scan for sensitive data** on the About card reads the first 10,000 rows of the entity's Dev table on this PC and suggests which columns hold personal (PII), health (PHI) or payment (PCI) data, from the values (email addresses, phone numbers, US SSNs, card numbers that pass the Luhn check, IBANs that pass their check digits, IP addresses) or, when the values say nothing, from the column's name. A column is suggested when at least 80% of its non-empty sampled values match one pattern.
 
 Nothing is saved until someone clicks **Accept** (or **Accept all**). Accepting adds the marker (`pii`, `phi` or `pci`) to the column's tags and raises its classification to the one suggested: Confidential for contact details and IP addresses, Restricted for SSNs, card numbers, IBANs and health data. A classification is never lowered, and nothing else about the column changes. The rule *Sensitive columns are labelled* in [Governance policies](governance.md) then checks that PII and PHI columns stay Confidential or Restricted.
 

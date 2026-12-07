@@ -1475,18 +1475,19 @@ def _agg(self: DataFrame, *exprs: Any) -> DataFrame:
     return DataFrame(self.relation.aggregate([c.expr for c in _spark_decimals(self, exprs)]), self.session)
 
 
-_FLOAT_TYPES = {"double": "DOUBLE", "float": "FLOAT"}
-
-
 def _zero_signed_keys(df: DataFrame, keys: list[str]) -> DataFrame:
-    """``df`` with its float and double ``keys`` written so -0.0 is 0.0, as Spark gives a grouping, DISTINCT or
-    dropDuplicates key back normalized (WR-173; spark_float_keys does it for SQL)."""
-    kinds = dict(df.dtypes)
-    floats = [k for k in keys if kinds.get(k) in _FLOAT_TYPES]
-    if not floats or len(set(df.columns)) < len(df.columns):
+    """``df`` with its float and double ``keys``, and those inside a struct or array key, written so -0.0 is 0.0,
+    as Spark gives a grouping, DISTINCT or dropDuplicates key back normalized (WR-173, WR-180; spark_float_keys
+    does it for SQL)."""
+    if len(set(df.columns)) < len(df.columns):
         return df
-    parts = [f"({_col_sql(c)} + CAST(0 AS {_FLOAT_TYPES[kinds[c]]})) AS {_col_sql(c)}" if c in floats else _col_sql(c)
-             for c in df.columns]
+    from .spark_float_keys import normalized_sql
+    # a struct or array key's floats too, field by field and element by element (WR-180)
+    written = dict(zip(df.columns, (str(t) for t in df.relation.types), strict=True))
+    given = {k: normalized_sql(k, written[k]) for k in keys if k in written}
+    if not any(given.values()):
+        return df
+    parts = [f"({given[c]}) AS {_col_sql(c)}" if given.get(c) else _col_sql(c) for c in df.columns]
     return _frame(df, df.relation.project(", ".join(parts)))
 
 

@@ -573,10 +573,6 @@ class _Session:
     pass
 
 
-@pytest.mark.xfail(strict=True, reason="Bug (batch 176; #3150 holds only in UTC): in a session time zone that changes "
-                                       "its clocks, a bad TIMESTAMP typed literal gives NULL (spark_time_zone reads "
-                                       "the literal with TRY_CAST), where Spark stops on it "
-                                       "([INVALID_TYPED_LITERAL]). Fixed on branch claude/project-thread-2nq9j6-json-ts")
 def test_a_bad_timestamp_literal_stops_in_a_zone_that_changes_its_clocks(con):
     from fabric_desktop import spark_time_zone
 
@@ -731,9 +727,6 @@ def test_from_json_says_when_its_schema_cannot_be_read(con, schema, message):
         one(con, f"SELECT from_json('{{}}', '{schema}')")
 
 
-@pytest.mark.xfail(strict=True, reason="Bug (batch 176, WR-118): sqlglot reads a schema Spark refuses by dropping "
-                                       "what it can't read, so from_json gives a struct without the field b; Spark "
-                                       "stops on it. Fixed on branch claude/project-thread-2nq9j6-json-ts")
 @pytest.mark.parametrize("schema", ["a INT, b", "a INT b INT"])
 def test_from_json_refuses_a_schema_with_a_field_it_cannot_read(con, schema):
     with pytest.raises(ValueError):

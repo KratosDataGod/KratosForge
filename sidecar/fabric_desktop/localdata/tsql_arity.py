@@ -52,6 +52,10 @@ ARITY: dict[str, tuple[int, int | None]] = {
 WINDOWED = {"ROW_NUMBER", "RANK", "DENSE_RANK", "NTILE", "CUME_DIST", "PERCENT_RANK", "LAG", "LEAD", "FIRST_VALUE",
             "LAST_VALUE"}
 _CASTS = {"CAST", "TRY_CAST"}
+# Functions tsql rewrites only with as many arguments as T-SQL takes; with another number they're refused there by
+# name ("X can't take n arguments"), so they're left to that message here.
+REWRITTEN = frozenset({"CHOOSE", "DATALENGTH", "NCHAR", "PARSENAME", "QUOTENAME", "STDEV", "STDEVP", "STR",
+                       "STRING_ESCAPE", "VAR", "VARP"})
 _WITHIN_GROUP = {"PERCENTILE_CONT", "PERCENTILE_DISC"}  # functions/percentile-cont-transact-sql
 _TABLE_FUNCTIONS = {"STRING_SPLIT", "GENERATE_SERIES"}
 # A name after these is a table's, a routine's or a variable's, followed by its column list or parameters
@@ -71,7 +75,7 @@ def check(tokens: list[Token]) -> None:
         if name == "CURRENT_DATE":
             raise ValueError(_NOT_YET + "CURRENT_DATE takes no brackets in T-SQL. Write CURRENT_DATE on its own. "
                              "Nothing ran.")
-        if name not in ARITY and name not in _CASTS:
+        if (name not in ARITY and name not in _CASTS) or name in REWRITTEN:
             continue
         before = tokens[at - 1].token_type if at else None
         if before in _NAMING or (before in _FROM and name not in _TABLE_FUNCTIONS) or (

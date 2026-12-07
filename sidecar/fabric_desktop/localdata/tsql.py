@@ -3625,12 +3625,6 @@ def _refused_by_name(tree: exp.Expression) -> None:
            for agg in tree.find_all(exp.GroupConcat) if agg.args.get("separator") is not None):
         raise ValueError(_NOT_YET + "STRING_AGG's separator has to be text written in the query, such as ', ', as "
                          "T-SQL takes it. Nothing ran. Write the separator as text.")
-    if any(f.name.upper() == "JARO_WINKLER_SIMILARITY" for f in tree.find_all(exp.Anonymous)):
-        # WR-280: functions/jaro-winkler-similarity-transact-sql returns an int (JARO_WINKLER_SIMILARITY('Colour',
-        # 'Color') is 97) and doesn't say how it works out its score; DuckDB's function of that name gave 0.9667.
-        raise ValueError(_NOT_YET + "JARO_WINKLER_SIMILARITY isn't mapped yet: T-SQL gives a score from 0 to 100 "
-                         "and doesn't document how it works it out, and the local engine's function of that name "
-                         "gives a fraction. Nothing ran. Run it in a Fabric Warehouse.")
     for grouping in tree.find_all(exp.Grouping, exp.GroupingId):
         # functions/grouping-transact-sql: "can be used only in SELECT <select> list, HAVING, and ORDER BY clauses when
         # GROUP BY is specified". DuckDB stopped with its binder error (WR-278).
@@ -3675,8 +3669,7 @@ _NOT_CARRIED = frozenset("""
 """.split())
 # T-SQL functions the translator rewrites when they have as many arguments as T-SQL takes: one left as written had
 # another number, which T-SQL stops on too.
-_REWRITTEN = frozenset({"CHOOSE", "DATALENGTH", "NCHAR", "PARSENAME", "QUOTENAME", "STDEV", "STDEVP", "STR",
-                        "STRING_ESCAPE", "VAR", "VARP"})
+_REWRITTEN = tsql_arity.REWRITTEN
 
 
 def _unknown_functions(tree: exp.Expression, known: Container[str] | None) -> None:

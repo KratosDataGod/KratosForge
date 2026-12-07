@@ -84,8 +84,8 @@ def _window(window: exp.Window) -> None:
     elif isinstance(function, exp.WithinGroup) and isinstance(function.this, tuple(_PERCENTILES)):
         name = _PERCENTILES[type(function.this)]  # type: ignore[index]  # function.this is one of its keys, checked above
         if window.args.get("order") is not None or window.args.get("spec") is not None:
-            raise ValueError(f"{name}'s OVER takes only PARTITION BY, as in T-SQL: "
-                             "the ORDER BY goes in WITHIN GROUP, and it takes no ROWS or RANGE.")
+            raise ValueError(f"{name}'s OVER takes only PARTITION BY, as in T-SQL. "
+                             "The ORDER BY goes in WITHIN GROUP, and it takes no ROWS or RANGE.")
 
 
 def percentile(node: exp.PercentileCont | exp.PercentileDisc) -> None:
@@ -112,7 +112,7 @@ def _offset(function: exp.Lag | exp.Lead, name: str) -> None:
                          "whole number of 0 or more.")
     if value < 0:
         raise ValueError(f"The offset of {name} can't be a negative value, as in T-SQL. Here it was "
-                         f"{offset.sql(dialect='tsql') if offset is not None else ''}; use "
+                         f"{offset.sql(dialect='tsql') if offset is not None else ''}. Use "
                          f"{'LEAD' if name == 'LAG' else 'LAG'} to look the other way.")
     if value != int(value):
         function.set("offset", exp.Literal.number(int(value)))  # converted to bigint: toward zero
@@ -126,7 +126,7 @@ def _group(group: exp.Group) -> None:
         raise ValueError(f"GROUP BY ... WITH {which} is SQL Server's older form, which a Fabric Warehouse "
                          f"doesn't take. Write GROUP BY {which} (a, b) instead.")
     if group.args.get("all"):
-        raise ValueError(_NOT_YET + "GROUP BY ALL isn't mapped yet (it is SQL Server's older form). Group by the "
+        raise ValueError(_NOT_YET + "GROUP BY ALL isn't mapped yet (it's SQL Server's older form). Group by the "
                          "columns, and filter in HAVING or a CASE.")
 
 
@@ -134,7 +134,7 @@ def _rows(select: exp.Select) -> None:
     limit, offset = select.args.get("limit"), select.args.get("offset")
     if isinstance(offset, exp.Offset):
         if select.args.get("order") is None:
-            raise ValueError("OFFSET needs an ORDER BY, as in T-SQL.")
+            raise ValueError("OFFSET needs an ORDER BY, as in T-SQL. Add an ORDER BY before OFFSET.")
         _count(offset, "expression", "OFFSET", 0)
     if isinstance(limit, exp.Fetch) and limit.args.get("count") is not None:
         options = limit.args.get("limit_options")

@@ -3040,7 +3040,7 @@ def _aggregate_operand(node: exp.Expression, info: exp.Expression) -> None:
 
 
 _TEMPORAL = set(exp.DataType.TEMPORAL_TYPES)
-_LAG_NEGATIVE = "The offset of {} can't be a negative value, as in T-SQL."
+_LAG_NEGATIVE = "The offset of {} can't be a negative value, as in T-SQL. Use {} to look the other way."
 
 
 def _lag_types(node: exp.Lag | exp.Lead, info: exp.Expression) -> None:
@@ -3061,7 +3061,7 @@ def _lag_types(node: exp.Lag | exp.Lead, info: exp.Expression) -> None:
         return
     if _is(typed_offset.type, _NUMBERS) and not _is(typed_offset.type, _INTEGERS):
         offset = exp.Cast(this=exp.Trunc(this=offset.copy()), to=exp.DataType.build("BIGINT"))
-    message = _LAG_NEGATIVE.format("LAG" if isinstance(node, exp.Lag) else "LEAD")
+    message = _LAG_NEGATIVE.format(*(("LAG", "LEAD") if isinstance(node, exp.Lag) else ("LEAD", "LAG")))
 
     def build(v: exp.Expression) -> exp.Expression:
         return exp.Case(ifs=[exp.If(this=exp.LT(this=v, expression=exp.Literal.number(0)),

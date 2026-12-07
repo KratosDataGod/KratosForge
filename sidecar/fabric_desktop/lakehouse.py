@@ -30,7 +30,7 @@ import pyarrow as pa
 from deltalake import DeltaTable
 from deltalake.exceptions import TableNotFoundError
 
-from . import runlog
+from . import pending_writes, runlog
 from .onelake import FileStore, TableRef, storage_options
 from .publish import CommitOutcomeUnknown  # noqa: F401 - lakehouse.CommitOutcomeUnknown, as before
 from .publish import WriteTokenExpired, commit_outcome_unknown, data_upload_failed, publish, refuse_conversions, resolve_schema_mode, stage_locally
@@ -296,10 +296,11 @@ def name_parts(table: str) -> list[str]:
     return [*parts, "".join(part)]
 
 
-def table_ref(table: str) -> TableRef:
+def table_ref(table: str, lh: Attached | None = None) -> TableRef:
     """``table``, ``schema.table``, or either with the lakehouse name in front, as Spark in Fabric allows.
-    Parts may be in backticks. Another catalog (a Unity Catalog name such as main.sales.orders) is refused."""
-    lh = _current()
+    Parts may be in backticks. Another catalog (a Unity Catalog name such as main.sales.orders) is refused.
+    Names a table in ``lh``, or in the attached lakehouse."""
+    lh = lh or _current()
     parts = name_parts(table)
     if any("." in p for p in parts):
         dotted = next(p for p in parts if "." in p)
@@ -443,6 +444,13 @@ def table_history(table: str, limit: int | None = None) -> pl.DataFrame:
                                      "engineInfo": pl.Utf8, "isBlindAppend": pl.Boolean, "readVersion": pl.Int64})
 
 
+def table_version(table: str, lh: Attached) -> int:
+    """The latest Delta version of ``table`` in ``lh``, read from its log. Not a read a replay keeps,
+    and it doesn't wait on a cell's writes: the notebook screen asks it to mark stale cells (deps.js)."""
+    ref = table_ref(table, lh)
+    return int(DeltaTable(ref.uri, storage_options=storage_options(lh.storage_token())).version())
+
+
 def _open_table(table: str, record: bool = True) -> DeltaTable:
     ref = table_ref(table)
     _see_own_writes()
@@ -463,7 +471,7 @@ def _open_table(table: str, record: bool = True) -> DeltaTable:
         lh, folder = _current().name, ref.uri.split("/Tables/", 1)[1]
         shown = ref.table if ref.flat else f"{ref.schema}.{ref.table}"
         # Nothing there (delta-rs says "No files in log segment" for an empty or missing folder in
-        # OneLake): say so plainly. Anything else keeps delta-rs's words.
+        # OneLake, and 1.7 on "No table version found."): say so plainly. Anything else keeps delta-rs's words.
         detail = "" if any(m in str(e) for m in _MISSING) else f" ({e})"
         raise TableNotFoundError(f"{shown} isn't in {lh}: there's no Delta table at Tables/{folder}{detail}. "
                                  f"Check the name in the Explorer, or run the notebook that creates it "
@@ -471,7 +479,7 @@ def _open_table(table: str, record: bool = True) -> DeltaTable:
 
 
 # delta-rs's words for a table folder with no Delta log in it.
-_MISSING = ("No files in log segment", "does not exist")
+_MISSING = ("No files in log segment", "No table version found", "does not exist")  # WR-183: 1.7's words
 
 
 def table_exists(table: str) -> bool:
@@ -742,8 +750,17 @@ def write_table(data: Any, table: str, mode: str = "overwrite", schema_mode: str
             if done.warning:
                 print(f"Warning: {done.warning}")  # in the cell's output, as well as its log
             return done
-        # Returns at once, unless the writes already waiting hold too much of this PC's memory.
-        future = queue.submit(ref.uri, name_, arrow.nbytes if arrow is not None else 0, commit)
+        # A note on disk while it waits: if the app ends first, the next start says so (pending_writes).
+        waiting = pending_writes.note(lh.work_dir, getattr(write_queue.cell_writes, "notebook", "") or "",
+                                      f"{lh.name}.{name_}" if lh.name else name_, mode, rows)
+        try:
+            # Returns at once, unless the writes already waiting hold too much of this PC's memory.
+            future = queue.submit(ref.uri, name_, arrow.nbytes if arrow is not None else 0, commit)
+        except BaseException:
+            pending_writes.done(waiting)  # never queued: the cell's error says so
+            raise
+    # Committed, failed or cancelled: the cell's flush reports which, so the note goes.
+    future.add_done_callback(lambda _f: pending_writes.done(waiting))
     if spill is not None:  # a write cancelled before it started never runs commit(), which removes it
         future.add_done_callback(lambda f: spill.remove() if f.cancelled() else None)
     return PendingWrite(name_, rows, ref.uri, future)

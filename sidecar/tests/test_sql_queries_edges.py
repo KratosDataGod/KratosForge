@@ -12,7 +12,7 @@ from tests.test_sql_queries import svc  # noqa: F401  (fixture)
     ({"title": "", "sql": "SELECT 1"}, "Give the query a name."),
     ({"title": "x" * (sq.MAX_TITLE + 1), "sql": "SELECT 1"}, "up to 100 characters on one line"),
     ({"title": "two\nlines", "sql": "SELECT 1"}, "up to 100 characters on one line"),
-    ({"title": "A", "warehouse": "w" * (sq.MAX_LINE + 1), "sql": "SELECT 1"}, "warehouse of up to 200"),
+    ({"title": "A", "warehouse": "w" * (sq.MAX_LINE + 1), "sql": "SELECT 1"}, "warehouse name of up to 200"),
     ({"title": "A", "description": "a\nb", "sql": "SELECT 1"}, "description of up to 200"),
 ])
 def test_a_query_that_cant_be_saved_says_why(meta, why):

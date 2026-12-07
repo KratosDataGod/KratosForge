@@ -159,7 +159,7 @@ function depsHelpers() {
   const src = fs.readFileSync(path.join(ui, "deps.js"), "utf8");
   const code = src.slice(0, src.indexOf("// ---------- state ----------"));
   const ctx = {};
-  vm.runInNewContext(`${code}; Object.assign(this, { depsStale, depsPlan, depsList, depsLines });`, ctx);
+  vm.runInNewContext(`${code}; Object.assign(this, { depsStale, depsPlan, depsList, depsLines, depsReadTables });`, ctx);
   return ctx;
 }
 
@@ -188,6 +188,30 @@ test("a cell is stale when a cell it depends on ran again after it, or the kerne
   assert.strictEqual(depsStale(cells, depsGraph, 0).b.text, "Stale: cell 1 ran again");
   assert.deepStrictEqual(Object.keys(depsStale(ranCells(), depsGraph, 1)), ["a", "b", "c", "d"]);
   assert.deepStrictEqual(Object.keys(depsStale(ranCells({ a: { ran: null } }), depsGraph, 0)), [], "a cell that hasn't run isn't stale");
+});
+
+test("a new Delta version of a table a cell read marks it and its dependents stale (PB-085)", () => {
+  const { depsStale, depsReadTables } = depsHelpers();
+  const graph = { cells: depsGraph.cells.map((g) => (g.cell_id === "b" ? { ...g, reads: [{ kind: "table", name: "dbo.orders" }] } : g)) };
+  const seen = (v) => ({ b: { ran: { source: "sb", seq: 2, epoch: 0, versions: { "dbo.orders": v } } } });
+  assert.deepStrictEqual([...depsReadTables(graph)], ["dbo.orders"]);
+  // Only tables have Delta versions: a file read is never asked about and never marks a cell.
+  const withFile = { cells: graph.cells.map((g) => (g.cell_id === "b" ? { ...g, reads: [{ kind: "file", name: "Files/a.csv" }, ...g.reads, { kind: "table", name: "dbo.orders" }] } : g)) };
+  assert.deepStrictEqual([...depsReadTables(withFile)], ["dbo.orders"]);
+  const fileSeen = { b: { ran: { source: "sb", seq: 2, epoch: 0, versions: { "Files/a.csv": 1, "dbo.orders": 4 } } } };
+  assert.deepStrictEqual(Object.keys(depsStale(ranCells(fileSeen), withFile, 0, { "Files/a.csv": 2, "dbo.orders": 4 })), []);
+  assert.deepStrictEqual(Object.keys(depsStale(ranCells(seen(4)), graph, 0, { "dbo.orders": 4 })), [], "same version: not stale");
+  const stale = depsStale(ranCells(seen(4)), graph, 0, { "dbo.orders": 5 });
+  assert.deepStrictEqual(Object.keys(stale), ["b", "c", "d"]);
+  assert.strictEqual(stale.b.text, "Stale: dbo.orders has a new version");
+  assert.strictEqual(stale.b.why, "table");
+  assert.strictEqual(stale.c.text, "Stale: cell 2 is out of date");
+  // A version that isn't known on either side never marks a cell (a RESTORE is a new commit, so it does).
+  assert.deepStrictEqual(Object.keys(depsStale(ranCells(seen(4)), graph, 0, {})), []);
+  assert.deepStrictEqual(Object.keys(depsStale(ranCells(), graph, 0, { "dbo.orders": 9 })), [], "versions not read when it ran");
+  assert.deepStrictEqual(Object.keys(depsStale(ranCells(seen(4)), graph, 0)), [], "no versions passed: as before");
+  assert.strictEqual(depsStale(ranCells({ b: { source: "edited", ran: seen(4).b.ran } }), graph, 0, { "dbo.orders": 5 }).b.why, "code",
+    "an edit is said before a table version");
 });
 
 test("a cell reading can't follow depends on every cell above it", () => {
@@ -2009,7 +2033,7 @@ test("a failed shortcut rules check isn't swallowed and an incomplete reader lis
 // Plan step 7: OneLake > Access > All workspaces reads the access cache and flags what's worth a look.
 test("the access cache view flags what's worth a look and asks before setting anything up", () => {
   const src = fs.readFileSync(path.join(ui, "access-cache.js"), "utf8");
-  const ctx = {};
+  const ctx = { onAccountChange: () => {} };  // features.js, which the page registers its reset with
   vm.runInNewContext(`${src}\nthis.flags = accessCacheFlags; this.filters = ACCESS_CACHE_FILTERS;`, ctx);
   const w = {
     people: [{ name: "Ann", type: "User", role: "Admin", guest: false }, { name: "Readers", type: "Group", role: "Viewer", guest: false },
@@ -6888,6 +6912,7 @@ const FABRIC_WRITES = {
   workload_assign: ["workloads.js", "workloads", null],
   workload_link: ["workloads.js", "workloads", null],
   appstudio_publish: ["appstudio.js", "page", null],
+  fabricapps_deploy: ["appstudio-fabric.js", "page", null, "appstudio.js"],
   // Settings' Motion sample also starts a run, but only Wait and SetVariable steps on this PC (checked below)
   pipeline_run_start: ["pipelines.js", "page", null],
   // Settings > Environment (CP-010): shown only with preview features on, its heading tagged Preview
@@ -7272,6 +7297,23 @@ test("an empty line next to deleted lines keeps its breakpoint", () => {
   }
 });
 
+// S37: a lakehouse lists only its own saved queries; a warehouse lists every query not saved on a lakehouse.
+test("saved queries keep to the lakehouse they were saved on (S37)", () => {
+  const ctx = {};
+  vm.createContext(ctx);
+  const q = fs.readFileSync(path.join(ui, "query.js"), "utf8");
+  const s = fs.readFileSync(path.join(ui, "sqlqueries.js"), "utf8");
+  vm.runInContext(/function isWarehouseRef\(ref\) \{[\s\S]*?\n}\n/.exec(q)[0] + /function sqlQueriesFor\([\s\S]*?\n}\n/.exec(s)[0] + "\nthis.f = sqlQueriesFor;", ctx);
+  const qs = [{ name: "wh.sql", warehouse: "WH_Gold" }, { name: "plain.sql" }, { name: "lh1.sql", lakehouse_id: "lh1" }, { name: "lh2.sql", lakehouse_id: "lh2" }];
+  const names = (ref) => ctx.f(ref, qs).map((x) => x.name);
+  assert.deepStrictEqual(names({ workspace_id: "ws1", lakehouse_id: "lh1", name: "Sales" }), ["lh1.sql"]);
+  assert.deepStrictEqual(names({ workspace_id: "ws1", lakehouse_id: "lh2", name: "Sales" }), ["lh2.sql"]);
+  assert.deepStrictEqual(names({ workspace_id: "ws1", lakehouse_id: "lh3", name: "Other" }), []);
+  assert.deepStrictEqual(names({ workspace_id: "ws1", name: "No id" }), [], "a lakehouse without an id lists nothing");
+  assert.deepStrictEqual(names({ kind: "warehouse", item_id: "wh1", name: "WH_Gold" }), ["wh.sql", "plain.sql"]);
+  assert.deepStrictEqual(names({ kind: "endpoint", item_id: "lh1", name: "Sales" }), ["wh.sql", "plain.sql"]);
+});
+
 // MC-006: the pairing QR code (qr.js) matches python-qrcode's matrix for the same text and mask, for
 // versions 1, 5, 8 and 12 (single and two-group blocks, version information); with its own mask choice
 // it still fits the text.
@@ -7286,4 +7328,64 @@ test("qr.js draws the same QR matrix as python-qrcode", () => {
     assert.strictEqual(ctx.qrMatrix(g.text).length, g.version * 4 + 17);
   }
   assert.throws(() => ctx.qrMatrix("x".repeat(700)), /Too much text/);
+});
+
+// Notebook writes left waiting for OneLake when the engine last ended (pending_writes.py): the main window
+// asks the engine once at start, a pop-out window never does, and each line is an Activity notice.
+function startupHarness(popOut) {
+  const app = fs.readFileSync(path.join(ui, "app.js"), "utf8");
+  const pop = fs.readFileSync(path.join(ui, "popout.js"), "utf8");
+  const fn = (src, name) => src.match(new RegExp(`(?:async )?function ${name}\\([\\s\\S]*?\\n}\\n`))[0];
+  const calls = [], activity = [], toasts = [], listeners = [];
+  const noop = () => {};
+  const answers = { environment: { python: "3", user: null, tenant: null }, meta_project: null, sync_pc_schedules: {},
+    pending_writes_left: { notes: [] } };
+  const ctx = {
+    calls, activity, toasts, answers, POP_OUT: popOut, POP_OUT_REFRESH_MS: 1000, state: { view: "home", meta: {} }, monitorPage: {}, nav: {},
+    rpc: (m) => { calls.push(m); return Promise.resolve(answers[m]); },
+    attempt: (f) => f(), checkComponents: () => Promise.resolve(), invoke: () => Promise.resolve(),
+    logActivity: (item) => activity.push(item), toast: (text, isError) => toasts.push([text, isError]),
+    addEventListener: (ev, f) => listeners.push(f), setInterval: noop, setTimeout: noop, friendlyError: (e) => ({ text: String(e) }),
+    navShown: () => true, showRenameSplash: () => false, loadSettings: () => Promise.resolve(), setSignedIn: () => {},
+    document: { body: { classList: { add: noop } }, querySelector: () => null },
+  };
+  for (const name of ["renderHome", "listenForPopOuts", "listenForLinks", "navRestore", "render", "showWhatsNew",
+    "showUpdateSplash", "trackFabricJobs", "checkFreshness", "scheduleUpdateWatch", "popOutControls", "navEntry",
+    "startReportWindow", "popOutRefresh"]) ctx[name] = noop;
+  vm.createContext(ctx);
+  const dispatch = app.match(/\nif \(POP_OUT\) addEventListener[^\n]*\nelse startMain\(\);\n/)[0];
+  vm.runInContext(`${fn(app, "showPendingWrites")}${fn(app, "startMain")}${fn(pop, "startPopOut")}
+    this.showPendingWrites = showPendingWrites; this.start = () => { ${dispatch} };`, ctx);
+  ctx.settle = async () => { for (const f of listeners.splice(0)) f(); for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); };
+  return ctx;
+}
+
+test("the main window asks once at start for writes left waiting; a pop-out window never does", async () => {
+  for (const [popOut, want] of [[null, 1], ["runs", 0], ["fabric", 0]]) {
+    const ctx = startupHarness(popOut);
+    ctx.start();
+    await ctx.settle();
+    assert.ok(ctx.calls.includes("environment"), `${popOut}: started`);
+    assert.strictEqual(ctx.calls.filter((m) => m === "pending_writes_left").length, want, `${popOut}`);
+  }
+});
+
+test("each write left waiting is an Activity notice, and the toast says it or how many", async () => {
+  const one = "A write to LH.dbo.sales from notebook \"Daily\" (append, 3 rows) was still waiting to reach OneLake. It may not have been written.";
+  const ctx = startupHarness(null);
+  ctx.answers.pending_writes_left = { notes: [one] };
+  ctx.start();
+  await ctx.settle();
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(ctx.activity)), [{ status: "info", notice: true, title: "A table write may not have been written", text: one }]);
+  assert.deepStrictEqual(ctx.toasts, [[one, true]]);
+
+  const many = startupHarness(null);
+  many.showPendingWrites({ notes: ["first", "second", "third"] });
+  assert.deepStrictEqual(many.activity.map((a) => [a.text, a.notice, a.status]), [["first", true, "info"], ["second", true, "info"], ["third", true, "info"]]);
+  assert.deepStrictEqual(many.toasts, [["3 table writes may not have been written. Activity lists them.", true]]);
+
+  const none = startupHarness(null);
+  none.showPendingWrites({ notes: [] });
+  none.showPendingWrites(undefined);
+  assert.deepStrictEqual([none.activity, none.toasts], [[], []]);
 });

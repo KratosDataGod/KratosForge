@@ -212,8 +212,21 @@ function matches(text) {
 
 // The open dialog's onClose: closeDialog, or a new dialog replacing it, runs it once (UI-4).
 let dialogOnClose = null;
+// A dialog that only the code that opened it closes (showDialog opts.hold), such as Switch organization's
+// wait, which covers the page until the sign-in answers. Code already running when it opened can still
+// end by closing its own dialog (newNotebook does once the engine answers) or by opening a confirm.
+// Either would take the wait away and leave the page usable before the switch answers. So while it is
+// up, closeDialog leaves it, and a new dialog isn't shown: it closes at once, which counts as Cancel.
+// releaseDialog closes it.
+let dialogHeld = null;
+
+function releaseDialog(overlay) {
+  if (dialogHeld === overlay) dialogHeld = null;
+  if (overlay.isConnected) closeDialog();
+}
 
 function closeDialog() {
+  if (dialogHeld?.isConnected) return;
   const onClose = dialogOnClose;
   dialogOnClose = null;
   const root = document.getElementById("dialog-root");
@@ -268,6 +281,7 @@ new MutationObserver(() => {
 
 // onClose runs once however the dialog goes: overlay click, the X, Escape, an action or a new dialog.
 // opts.dismiss false: no X, and Escape or a click outside leaves it open, for a wait nothing may interrupt.
+// opts.hold: only releaseDialog closes it, and no other dialog replaces it meanwhile (dialogHeld).
 function showDialog(title, body, actions = [], onClose = null, opts = {}) {
   const dismiss = opts.dismiss !== false;
   const overlay = h("div", { class: "overlay", "data-dismiss": dismiss, onmousedown: (e) => { if (dismiss && e.target === overlay) closeDialog(); } },
@@ -277,9 +291,11 @@ function showDialog(title, body, actions = [], onClose = null, opts = {}) {
       body,
       actions.length ? h("div", { class: "dialog-actions" }, actions) : null));
   describeDialog(overlay.querySelector(".dialog"), body);
+  if (dialogHeld?.isConnected) { onClose?.(); return overlay; }
   const previous = dialogOnClose;
   dialogOnClose = onClose;
   document.getElementById("dialog-root").replaceChildren(overlay);
+  if (opts.hold) dialogHeld = overlay;
   // A dialog's How this works says what its button changes, so it opens unfolded.
   overlay.querySelectorAll(".how-it-works.folded").forEach((p) => {
     p.classList.remove("folded");
@@ -1485,8 +1501,8 @@ function workspacesForAccount() {
   // The workspace or lakehouse page on screen, and Back and Forward, were the last account's.
   if (["workspace", "lakehouse"].includes(state.view)) state.view = "workspaces";
   Object.assign(nav, { stack: [], index: -1 });
-  for (const reset of accountResets) {  // features.js: each page's own
-    try { reset(); } catch (err) { console.error(err); }
+  for (const reset of accountResets) {  // features.js: each page's own, told who was signed in before
+    try { reset(before); } catch (err) { console.error(err); }
   }
 }
 const ITEM_ROWS_STEP = 200;
@@ -3449,6 +3465,14 @@ renderChrome();
 if (POP_OUT) addEventListener("DOMContentLoaded", () => startPopOut());
 else startMain();
 
+// Notebook writes still waiting for OneLake when the engine last ended (pending_writes.py): each line
+// is kept in Activity as a notice, and a toast says it (or how many there are). The engine says them once.
+function showPendingWrites(res) {
+  const notes = (res?.notes || []).filter(Boolean);
+  for (const n of notes) logActivity({ status: "info", notice: true, title: "A table write may not have been written", text: n });
+  if (notes.length) toast(notes.length === 1 ? notes[0] : `${notes.length} table writes may not have been written. Activity lists them.`, true);
+}
+
 function startMain() {
   // Nothing may start the sidecar until the check is done: pip cannot replace files it has open.
   // Home draws at once with placeholders while the check runs (UX-020), then fills in when it returns.
@@ -3475,6 +3499,7 @@ function startMain() {
       render();
       trackFabricJobs();
       checkFreshness();
+      rpc("pending_writes_left").then(showPendingWrites).catch(() => {});  // the main window only, once
       scheduleUpdateWatch();  // settings.js: the new build banner, every 4 hours while open
       // After an update the engine lives in a new folder: point this PC's scheduled runs at it.
       rpc("sync_pc_schedules").then((r) => r.error && toast(`Scheduled runs on this PC: ${friendlyError(r.error).text}`, true)).catch(() => {});

@@ -361,6 +361,13 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .explorer-tabs { display: flex; flex-wrap: wrap; gap: 0 2px; padding: 0 6px; border-bottom: 1px solid var(--border-soft); }
 .explorer-tabs .tab { min-height: 36px; padding: 0 7px; font-size: 13px; }
 .explorer-content { flex: 1; overflow: auto; padding: 8px 8px 16px; }
+/* A short window (200% zoom) with a tall ribbon leaves the notebook's Explorer less height than its own head
+   and tabs: its list then sat below the pane, under the status bar, and a control there had focus where
+   nobody could see it. There the whole Explorer scrolls, as the Warehouse page's does, so focus scrolls it in. */
+@media (max-height: 640px) {
+  .nb-body > .explorer { overflow-y: auto; }
+  .nb-body > .explorer > .explorer-content { flex: none; overflow: visible; }
+}
 .lh-head { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 4px; color: var(--accent); }
 .lh-head .name { flex: 1; min-width: 0; font-size: 13px; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .badge { padding: 1px 6px; border-radius: var(--r-sm); background: var(--accent-soft); color: var(--accent-dark); font-size: 11px; font-weight: 600; }
@@ -4704,6 +4711,7 @@ html[data-motion="on"] .tree-ach.earned .tree-ach-badge { filter: drop-shadow(0 
 /* A notebook changed in VS Code and here: each difference picked (vscode.js nbSyncMerge) */
 .sync-chooser { display: flex; flex-direction: column; gap: 12px; }
 .sync-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0; padding: 10px 14px; border-radius: 6px; background: var(--warn-soft); }
+.sync-again { margin: 0; font-size: 13px; font-weight: 600; }
 .sync-all { display: inline-flex; gap: 6px; margin-left: auto; }
 .sync-same summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 .sync-conf { border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }

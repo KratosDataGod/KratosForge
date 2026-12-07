@@ -12,7 +12,7 @@ The run was at `main` 5d5a87c0e (2026-12-07). The script lists every candidate m
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `app/ui/meshflow.js` | ui.test.cjs, meshflow-cov676, meshflow-coverage, mesh-overview (+ meshflow-mut765) | 60 of 100 | 48 / 12 | **80.0%** | 59 / 1 | **98.3%** | 1 equivalent |
 
-No bugs were found.
+No bugs were found by this batch. Two issues in `mfDomains` were found elsewhere and reported to the module's owner (Central platform): opening the "No domain" card, and a project whose domain isn't in the platform's list. Their fixes are with that owner, so they are left untested here.
 
 ### What the survivors were, and the tests that now kill them
 

@@ -942,7 +942,7 @@ def read_in_derives(spec: dict[str, Any]) -> set[str]:
     for d in spec.get("derive", []):
         try:
             reads |= set(sql_expr(d.get("expr", "")).meta.root_names())
-        except Exception:  # noqa: BLE001 - an expression that doesn't parse is refused on its own
+        except Exception:  # noqa: BLE001  # silent-ok: check_expr reports an expression that doesn't parse
             continue
     for lk in spec.get("lookup", []):
         if isinstance(lk, dict):

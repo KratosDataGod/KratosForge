@@ -93,13 +93,13 @@ def test_only_the_first_line_is_read():
 
 
 @pytest.mark.parametrize(("value", "shown"), [
-    ("nan", "CAST('NaN' AS DOUBLE)"), ("inf", "CAST('Infinity' AS DOUBLE)"), ("-inf", "CAST('-Infinity' AS DOUBLE)"),
+    ("nan", "NaN"), ("inf", "Infinity"), ("-inf", "-Infinity"),
 ])
-def test_nan_and_infinity_are_named_as_sparks_literals(value, shown):
+def test_nan_and_infinity_are_named_as_spark_names_them(value, shown):
     message = (f"Conversion Error: Type DOUBLE with value {value} can't be cast because the value is out of range "
                "for the destination type INT32")
     assert spark_cast_error(message) == overflow(shown, "DOUBLE", "INT")
 
 
 def test_nan_to_int_in_a_cell(session):
-    assert stop(session, "SELECT CAST(CAST('NaN' AS DOUBLE) AS INT)") == overflow("CAST('NaN' AS DOUBLE)", "DOUBLE", "INT")
+    assert stop(session, "SELECT CAST(CAST('NaN' AS DOUBLE) AS INT)") == overflow("NaN", "DOUBLE", "INT")

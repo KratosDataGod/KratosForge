@@ -408,7 +408,8 @@ def test_strs_length_runs_from_1_to_8000():
 
 
 def test_translate_of_numbers_still_checks_the_lists_lengths():
-    assert translate("SELECT TRANSLATE('abc', 1, 2)")[0][0].startswith("SELECT CASE WHEN LENGTH(1) <> LENGTH(2)")
+    assert translate("SELECT TRANSLATE('abc', 1, 2)")[0][0].startswith(
+        "SELECT CASE WHEN LENGTH(CAST(1 AS TEXT)) <> LENGTH(CAST(2 AS TEXT))")  # WR-280: a number is text there
 
 
 def test_a_replicate_count_under_one_is_cut_to_zero():

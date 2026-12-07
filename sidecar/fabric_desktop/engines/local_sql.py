@@ -263,11 +263,13 @@ def _variants_as_json(rel: Any) -> Any:
 
 
 def _refusal_text(text: str) -> str:
-    """A refusal written into the query (an error(...) with a Databricks error class, such as MERGE's) without
-    the "Invalid Input Error: " DuckDB puts in front of it, so it reads as Databricks writes it."""
+    """A refusal written into the query (an error(...) with a Databricks error class, such as MERGE's, or a CAST's
+    CAST_INVALID_INPUT and CAST_OVERFLOW) without the "Invalid Input Error: " DuckDB puts in front of it, so it reads
+    as Databricks writes it, and as a cast error DuckDB raised itself reads once given Spark's class (WR-175)."""
     from ..databricks_volumes import MESSAGE_STARTS
     prefix = "Invalid Input Error: "
-    starts = (prefix + "[DELTA_", prefix + "[SCHEMA_NOT_FOUND]", *(prefix + s for s in MESSAGE_STARTS))
+    starts = (prefix + "[DELTA_", prefix + "[SCHEMA_NOT_FOUND]", prefix + "[CAST_INVALID_INPUT]", prefix + "[CAST_OVERFLOW]",
+              *(prefix + s for s in MESSAGE_STARTS))
     return text[len(prefix):] if text.startswith(starts) else text
 
 

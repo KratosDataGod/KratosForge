@@ -296,6 +296,38 @@ def test_nb_validate_prints_one_line_per_finding_and_counts(tmp_path, capsys):
         "0 errors, 1 warnings, 0 notes (Runs on isn't set, so what stops either place is a warning)"]
 
 
+def test_nb_validate_reads_a_notebook_saved_with_a_bom_and_knows_except_as(tmp_path, capsys):
+    nb = _notebook(tmp_path / "bom.ipynb", ["try:\n    1 / 0\nexcept ZeroDivisionError as err:\n    print(err)"])
+    nb.write_bytes(b"\xef\xbb\xbf" + nb.read_bytes())  # as Windows PowerShell 5.1 writes UTF-8
+    assert _exit(["nb", "validate", str(nb)]) == 0
+    assert capsys.readouterr().out.strip().splitlines() == [
+        "0 errors, 0 warnings, 0 notes (Runs on isn't set, so what stops either place is a warning)"]
+
+
+def test_nb_validate_points_at_the_line_of_the_file_a_finding_is_about(tmp_path, capsys):
+    nb = tmp_path / "load.ipynb"
+    nb.write_text(json.dumps({"nbformat": 4, "nbformat_minor": 5, "metadata": {}, "cells": [
+        {"cell_type": "markdown", "metadata": {}, "source": ["# Load\n", "Runs the helper."]},
+        {"cell_type": "code", "metadata": {}, "outputs": [], "execution_count": None,
+         "source": ["x = 1\n", "%run Helper\n", "y = 2"]}]}, indent=1), encoding="utf-8")
+    _notebook(tmp_path / "Helper.ipynb", ["z = 3"])
+    assert _exit(["nb", "validate", str(nb)]) == 0
+    first = capsys.readouterr().out.splitlines()[0]
+    line = next(n for n, text in enumerate(nb.read_text(encoding="utf-8").splitlines(), 1) if '"%run Helper\\n"' in text)
+    assert line > 1
+    assert first.startswith(f"{nb.resolve()}:{line}:1: warning: Cell 2 runs another notebook (line 2).")
+
+
+def test_ipynb_source_lines_follows_the_json_whatever_the_other_keys_hold():
+    from fabric_desktop.cli import _ipynb_source_lines
+    nb = {"cells": [{"metadata": {"source": "x"}, "cell_type": "markdown", "source": ["# hi\n", "there"]},
+                    {"outputs": [{"text": '"source": ["a"]'}], "source": ["a = 1\n", "b = 2"]},
+                    {"source": "c = 1\nd = 2"}, {"cell_type": "raw"}]}
+    assert _ipynb_source_lines(json.dumps(nb, indent=1)) == [[9, 10], [20, 21], [25, 25], []]
+    assert _ipynb_source_lines(json.dumps(nb)) == [[1, 1], [1, 1], [1, 1], []]
+    assert _ipynb_source_lines('{"cells": [{"source": ["a"') == [[1]]  # cut off: what it read, then stops
+
+
 def test_nb_validate_exits_1_on_an_error_and_prints_json_when_asked(tmp_path, capsys):
     nb = _notebook(tmp_path / "orders.ipynb", ["spark.read.table('orders')"])
     assert _exit(["nb", "validate", str(nb)]) == 1

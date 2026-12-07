@@ -214,7 +214,7 @@
         "#744 HD-030 waits on Chris's fail-closed decision"
       ],
       "last_completed": "Week of 11-30: WR-612 (#3487), WR-615 (#3516), WR-618 (#3506), WR-662 (#3733), WR-663 (#3734), WR-667 (#3742), WR-669 serde_json (#3748). Week of 11-23: WR-616 story-id ledger (#3263), tracer reset (#3452), data health bound without a clock (#3461), flake fixes (#3444, #3454, #3455), mutation batches 476 to 538 and coverage 523 to 524. Week of 11-16: WR-611 fullmatch in six slices (#2823, #2827, #2834, #2849, #2853, #2859, #2869); WR-602b SQL page splitting (#2943); mutation batches 60 to 260 and line and branch coverage to 100% for engines and policy packages (#3178); reader and parser fuzzing (#3026, #3030, #3089, #3176); Windows hardening (#2917, #3012, #3086); flaky-test fixes (#3124, #3130, #3148, #3149, #3166). Earlier: WR-601 to WR-610",
-      "next_action": "WR-671 (#3760, in review), then WR-672 (Coverage lands Local engine's patch). WR-670 (#3750) waits on CI; WR-612 (#3487), WR-615 (#3516), WR-618 (#3506), WR-662 (#3733), WR-663 (#3734), WR-669 (#3748) merged. Next free id WR-673."
+      "next_action": "WR-671 (#3760, in review), then WR-672 (Coverage lands Local engine's patch). WR-670 (#3750) waits on CI; WR-612 (#3487), WR-615 (#3516), WR-618 (#3506), WR-662 (#3733), WR-663 (#3734), WR-669 (#3748) merged. WR-673 and WR-674 are CLI fixes from Chris's PC test. Next free id WR-675."
     }
   ],
   "new_stories": {

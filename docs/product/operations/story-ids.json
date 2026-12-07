@@ -66,7 +66,7 @@
       "thread": "UX and simplicity oversight",
       "workstream": "devex",
       "blocks": [{"first": "WR-500", "last": "WR-599"}],
-      "next": "WR-516",
+      "next": "WR-517",
       "note": "WR-507 is the extension channel fuzz story."
     },
     {
@@ -75,7 +75,7 @@
       "thread": "Codebase audit and hardening",
       "workstream": "platform",
       "blocks": [{"first": "WR-600", "last": "WR-699"}],
-      "next": "WR-673"
+      "next": "WR-675"
     },
     {
       "key": "academy-program",

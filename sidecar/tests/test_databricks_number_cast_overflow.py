@@ -2,10 +2,10 @@
 
 Spark cuts each toward zero (Decimal.toLong, Java's d2i and d2l), where DuckDB's cast of a decimal rounded:
 CAST(2.7 AS INT) was 3 in Spark SQL and Databricks SQL here. With ANSI on (Databricks SQL) a value past the
-type's range stops with CAST_OVERFLOW, naming the value as Spark's Literal.sql does; DuckDB's error named the
-rounded value and no class, and a float as a double. With ANSI off (Spark SQL) a decimal past the range keeps its
-low bits, as a whole number does. Expected values are worked out from Spark's rules, not run on Spark: UNVERIFIED
-there.
+type's range stops with CAST_OVERFLOW, naming the value as Spark's toSQLValue does (1.0E20D, NaN, 3.0E9 for a
+float, 99999.5BD); DuckDB's error named the rounded value and no class, and a float as a double. With ANSI off
+(Spark SQL) a decimal past the range keeps its low bits, as a whole number does. The values and messages were
+checked against Apache Spark 3.5.3 and 4.0.1 (pyspark, ANSI on and off); not run on Databricks.
 """
 
 from __future__ import annotations
@@ -60,10 +60,14 @@ def test_a_double_up_to_two_to_the_63_is_bigints_largest_as_java_saturates_it(se
     ("SELECT CAST(-129.0D AS TINYINT)", "-129.0D", "DOUBLE", "TINYINT"),
     ("SELECT CAST(2147483648.5D AS INT)", "2.1474836485E9D", "DOUBLE", "INT"),  # the value, not DuckDB's cut one
     ("SELECT CAST(1e19D AS BIGINT)", "1.0E19D", "DOUBLE", "BIGINT"),
-    ("SELECT CAST(CAST('NaN' AS DOUBLE) AS SMALLINT)", "CAST('NaN' AS DOUBLE)", "DOUBLE", "SMALLINT"),
-    ("SELECT CAST(CAST('-Infinity' AS DOUBLE) AS BIGINT)", "CAST('-Infinity' AS DOUBLE)", "DOUBLE", "BIGINT"),
-    ("SELECT CAST(CAST(3e9 AS FLOAT) AS INT)", "CAST('3.0E9' AS FLOAT)", "FLOAT", "INT"),
-    ("SELECT CAST(CAST('NaN' AS FLOAT) AS INT)", "CAST('NaN' AS FLOAT)", "FLOAT", "INT"),
+    ("SELECT CAST(CAST('NaN' AS DOUBLE) AS SMALLINT)", "NaN", "DOUBLE", "SMALLINT"),
+    ("SELECT CAST(CAST('-Infinity' AS DOUBLE) AS BIGINT)", "-Infinity", "DOUBLE", "BIGINT"),
+    ("SELECT CAST(CAST(3e9 AS FLOAT) AS INT)", "3.0E9", "FLOAT", "INT"),
+    # a float by its shortest digits, as Java's Float.toString writes it (DuckDB's text was 15000000512.0)
+    ("SELECT CAST(CAST(1.5e10 AS FLOAT) AS INT)", "1.5E10", "FLOAT", "INT"),
+    ("SELECT CAST(CAST(-2.2e9 AS FLOAT) AS INT)", "-2.2E9", "FLOAT", "INT"),
+    ("SELECT CAST(CAST(1.2345679e20 AS FLOAT) AS BIGINT)", "1.2345679E20", "FLOAT", "BIGINT"),
+    ("SELECT CAST(CAST('NaN' AS FLOAT) AS INT)", "NaN", "FLOAT", "INT"),
     ("SELECT CAST(99999.5BD AS SMALLINT)", "99999.5BD", "DECIMAL(6,1)", "SMALLINT"),
     ("SELECT CAST(CAST(1e30 AS DECIMAL(38,0)) AS BIGINT)", "1000000000000000000000000000000BD", "DECIMAL(38,0)",
      "BIGINT"),

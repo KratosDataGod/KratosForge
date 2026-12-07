@@ -2,7 +2,7 @@
 
 Spark's cast of a double to a float is Java's d2f, with ANSI on or off: it doesn't check the range, so
 CAST(1e300D AS FLOAT) is Infinity. Here DuckDB's CAST stopped on it (Databricks SQL) and its TRY_CAST gave NULL
-(Spark SQL). Expected values are worked out from Spark's rule, not run on Spark: UNVERIFIED there.
+(Spark SQL). Checked against Apache Spark 3.5.3 and 4.0.1 (pyspark, ANSI on and off).
 """
 
 from __future__ import annotations

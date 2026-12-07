@@ -64,10 +64,9 @@ def spark_cast_error(message: str) -> str | None:
                 number = float(value)
             except ValueError:
                 return None
-            # Spark names a double as its Literal's SQL: 1.0E20D, CAST('NaN' AS DOUBLE)
+            # Spark's toSQLValue for a double (Spark 3.5.3 and 4.0.1): 1.0E20D, NaN, Infinity, -Infinity
             shown = (_java_double(number) + "D" if math.isfinite(number) else
-                     "CAST('NaN' AS DOUBLE)" if math.isnan(number) else
-                     f"CAST('{'-' if number < 0 else ''}Infinity' AS DOUBLE)")
+                     "NaN" if math.isnan(number) else "-Infinity" if number < 0 else "Infinity")
         elif source in _SUFFIX and re.fullmatch(r"-?\d+", value):
             shown = value + _SUFFIX[source]
         else:

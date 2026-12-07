@@ -1404,8 +1404,8 @@ def spark_integer_cast(value: str, duck_type: str, spark_type: str, mode: str) -
 def _ansi_overflow(value: str, whole_part: str, duck_type: str, spark_type: str) -> tuple[str, str]:
     """DuckDB SQL for Databricks SQL's CAST (ANSI on) of a DOUBLE or FLOAT ``value``, and the WHEN branch for a
     DECIMAL one (its ``whole_part``, a HUGEINT), to a whole-number type (WR-193). Each is cut toward zero; one past
-    the type's range stops with Spark's CAST_OVERFLOW, naming the value as Spark's Literal.sql does: 1.0E20D,
-    CAST('NaN' AS DOUBLE), CAST('1.0E10' AS FLOAT), 99999.5BD. DuckDB's own error named only the cut (for a decimal,
+    the type's range stops with Spark's CAST_OVERFLOW, naming the value as Spark's toSQLValue does (checked against
+    Spark 3.5.3 and 4.0.1): 1.0E20D, NaN, -Infinity, 1.0E10 (a float), 99999.5BD. DuckDB's own error named only the cut (for a decimal,
     rounded) value, and no class. A double is in range as Spark checks it, floor(x) <= max and ceil(x) >= min in
     doubles, so a BIGINT takes up to 2^63, which Java's d2l saturates to its largest value. Inside the range each
     TRY_CAST can't fail; it is TRY_ because DuckDB may work out a constant's branch before its CASE picks one."""
@@ -1417,14 +1417,16 @@ def _ansi_overflow(value: str, whole_part: str, duck_type: str, spark_type: str)
                 f"be cast to \"{spark_type}\" due to an overflow. Use try_cast to tolerate overflow and return NULL "
                 "instead.')")
     number = f"TRY_CAST({value} AS DOUBLE)"
-    # one Java text for both: a float's shortest digits (DuckDB's text for it), read as a double, write back the same
-    digits = (f"CASE WHEN typeof({value}) = 'FLOAT' THEN TRY_CAST(CAST(TRY_CAST({value} AS FLOAT) AS VARCHAR) AS "
+    # one Java text for both: a float's shortest digits that read back as the same float (Float.toString: 1.5E10,
+    # where DuckDB writes 15000000512.0), read as a double, whose Java text is those digits
+    shortest = ", ".join(f"printf('%.{n}e', CAST(kf_f AS DOUBLE))" for n in range(9))
+    digits = (f"CASE WHEN typeof({value}) = 'FLOAT' THEN TRY_CAST((LIST_TRANSFORM([TRY_CAST({value} AS FLOAT)], "
+              f"lambda kf_f: list_filter([{shortest}], lambda kf_t: TRY_CAST(kf_t AS FLOAT) = kf_f)[1]))[1] AS "
               f"DOUBLE) ELSE {number} END")
     as_java = f"(LIST_TRANSFORM([{digits}], lambda kf_j: {spark_builtins_sql.java_double_text('kf_j')}))[1]"
-    # Java's text once (it is long), between Literal.sql's words for a float, NaN or an infinity, or before its D
-    special = f"isnan({number}) OR isinf({number})"
-    shown = (f"CASE WHEN typeof({value}) = 'FLOAT' OR {special} THEN 'CAST(''' ELSE '' END || {as_java} || "
-             f"CASE WHEN typeof({value}) = 'FLOAT' THEN ''' AS FLOAT)' WHEN {special} THEN ''' AS DOUBLE)' ELSE 'D' END")
+    # Java's text once (it is long): a finite double's is followed by D; a float's, NaN and an infinity are bare
+    shown = (f"{as_java} || CASE WHEN typeof({value}) = 'FLOAT' OR isnan({number}) OR isinf({number}) THEN '' "
+             "ELSE 'D' END")
     whole = (f"CASE WHEN {number} >= {float(high)!r} THEN {high} ELSE TRY_CAST(trunc({number}) AS {duck_type}) END"
              if bits == 64 else f"TRY_CAST(trunc({number}) AS {duck_type})")
     # floor(x) <= max and ceil(x) >= min, without floor and ceil (a rewrite read again takes them as Spark's, which

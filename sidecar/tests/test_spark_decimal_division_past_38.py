@@ -100,3 +100,20 @@ def test_a_frame_whose_connection_lacks_the_function_keeps_duckdbs_division():
     spark_decimals.register(plain)
     [with_op] = spark_decimals.spark_decimal_columns(["x / y"], columns, plain)
     assert with_op is not None and "__kf_decimal_op" in with_op[0].lower()
+
+
+def test_a_plain_pyspark_session_divides_and_averages_wide_decimals():
+    # an Academy lab's session: DuckDB's own SparkSession on a connection without __kf_decimal_op (C2, E24)
+    from duckdb.experimental.spark.context import SparkContext
+    from duckdb.experimental.spark.sql import SparkSession
+    from duckdb.experimental.spark.sql import functions as F
+
+    from fabric_desktop import spark_compat
+
+    spark_compat.install()
+    session = SparkSession(SparkContext("local"))  # its own new connection, not the shared builder's
+    df = session.sql("SELECT 'g' AS g, CAST('10' AS DECIMAL(38,18)) AS x, CAST('3' AS DECIMAL(38,18)) AS y")
+    quotient = df.select((F.col("x") / F.col("y")).alias("q"))
+    assert quotient.dtypes == [("q", "decimal(38,6)")] and quotient.collect()[0][0] == Decimal("3.333333")
+    mean = df.groupBy("g").agg(F.avg("x").alias("a"))
+    assert mean.dtypes[1] == ("a", "decimal(38,22)") and mean.collect()[0][1] == Decimal(10)

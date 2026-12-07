@@ -141,3 +141,25 @@ test("saving the dialog keeps envs the select has no preset for", { skip }, asyn
     assert.deepStrictEqual(saved.product.promise, { within_hours: 24, envs }, envs.join(","));
   }
 });
+
+test("the product dialog keeps the product's classification and changes it", { skip }, async () => {
+  const x = { name: "c360", title: "C360", description: "d", owner: "bo@contoso.com", access: "public", status: "published",
+    version: "2", ports: [{ name: "customers", entity: "silver.customers" }], promise: null, classification: "confidential" };
+  const open = async (item) => {
+    await page().evaluate((item) => productDialog({ entities: [{ name: "silver.customers", layer: "silver" }] }, item, () => {}), item);
+    await page().waitForSelector(".product-promise-fields");
+  };
+  await open(x);
+  assert.match(await page().textContent(".dialog"), /At least as strict as the strictest table or column it shares/);
+  await page().click('.dialog button:has-text("Save")');
+  await page().waitForFunction(() => !document.querySelector(".product-promise-fields"));
+  assert.strictEqual(saved.product.classification, "confidential");
+  await open(x);
+  await page().getByLabel("Classification").selectOption("restricted");
+  await page().click('.dialog button:has-text("Save")');
+  await page().waitForFunction(() => !document.querySelector(".product-promise-fields"));
+  assert.strictEqual(saved.product.classification, "restricted");
+  await open({ ...x, classification: undefined });
+  assert.strictEqual(await page().getByLabel("Classification").inputValue(), "");
+  await page().click('.dialog button:has-text("Cancel")');
+});

@@ -299,6 +299,10 @@ classification = "confidential"
 
 **Glossary** (**Platform > Set up > Glossary**) holds shared terms like *Active customer*. Platform admins keep shared terms and a domain's owners keep their domain's. Tag a table or column with terms on the entity's About tab. Recent changes in the catalog, and who made them, are on **Platform > Govern > Audit**.
 
+### A product's classification
+
+A data product can declare a classification (Public, Internal, Confidential or Restricted) in its dialog, or as `classification = "confidential"` in its file. It should be at least as strict as the strictest table or column it shares. When it isn't, publishing the product is refused with the table or column and its classification named, and the governance rule *Products are classified as their data* warns about a published product that declares none or one that's too low. A product that declares no classification still publishes.
+
 ## At scale
 
 - **Hundreds of projects.** Each project is its own repository and its own workspaces; the platform holds only small catalog rows and keys, and every write is one function call.

@@ -100,9 +100,11 @@ def _normalized(value: exp.Expr, kind: exp.DataType, written: dict[str, exp.Data
         body = _normalized(var.copy(), kind.expressions[0], written, depth + 1)
         return None if body is None else exp.Transform(this=value, expression=exp.Lambda(this=body, expressions=[var]))
     if kind.is_type(exp.DataType.Type.STRUCT) and kind.expressions:
-        # the struct is bound once, as kf_key_<depth>, so a struct of structs grows linearly and a computed
-        # struct is worked out once: [value] through a lambda, then its one element
-        var = exp.to_identifier(f"kf_key_{depth}")
+        # A computed key (not a column, at the top) is bound once as kf_key_0, through a lambda over [value],
+        # so it is worked out once and not once per field. Inner levels are plain lookups: a lambda per level
+        # made DuckDB 2's binding double with each level of nesting.
+        bind = depth == 0 and not isinstance(value, (exp.Column, exp.Identifier, exp.Dot, exp.Bracket))
+        var = exp.to_identifier(f"kf_key_{depth}") if bind else value
         fields, changed = [], False
         names = [f.name for f in kind.expressions]
         as_written = written.get(kind.sql().lower())
@@ -119,6 +121,8 @@ def _normalized(value: exp.Expr, kind: exp.DataType, written: dict[str, exp.Data
             return None
         body = exp.If(this=exp.Is(this=var.copy(), expression=exp.Null()), true=exp.Null(),
                       false=exp.Struct(expressions=fields))
+        if not bind:
+            return body
         bound = exp.Transform(this=exp.Array(expressions=[value]), expression=exp.Lambda(this=body, expressions=[var]))
         # list_extract by name: a bracket's index is shifted when sqlglot moves it between 0- and 1-based dialects
         return exp.Anonymous(this="list_extract", expressions=[bound, exp.Literal.number(1)])

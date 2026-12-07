@@ -110,20 +110,23 @@ def test_the_dataframe_api_gives_its_struct_and_array_keys_back_the_same_way(spa
     assert df.select("s").distinct().dtypes == df.select("s").dtypes  # names (In Name too) and types kept
 
 
-def test_a_struct_of_structs_key_grows_linearly_and_is_bound_once():
-    # each struct level is bound once (as WR-181's double), so its text grows linearly with nesting and a
-    # computed struct key is worked out once, not once per field (Fifth's review of #3768)
-    from fabric_desktop.spark_float_keys import normalized_sql
+def test_a_20_deep_struct_key_is_quick_and_a_computed_key_is_worked_out_once(spark):
+    # A lambda per struct level made DuckDB 2's binding double with each level: 17 deep took 9 s. Only a
+    # computed key is bound, once, at the top; inner levels are plain lookups. (Fifth's and Security's reviews of #3768)
+    import time
 
-    def struct_of(depth):
-        kind = "DOUBLE"
-        for i in range(depth):
-            kind = f"STRUCT(a{i} {kind}, b{i} INTEGER)"
-        return normalized_sql("k", kind)
-
-    sizes = [len(struct_of(d)) for d in (1, 2, 8)]
-    assert sizes[2] - sizes[1] == 6 * (sizes[1] - sizes[0])
-    assert struct_of(3).count('"k"') == 1
+    inner = f"named_struct('x', {NEG}, 'y', 1)"
+    for _ in range(19):
+        inner = f"named_struct('s', {inner}, 'y', 1)"
+    started = time.thread_time()  # DuckDB binds the query on this thread
+    rows = spark.sql(f"SELECT k, count(*) FROM (SELECT {inner} AS k UNION ALL "
+                     f"SELECT {inner.replace(NEG, '0.0D')}) GROUP BY k").collect()
+    assert time.thread_time() - started < 10  # about 0.1 s; doubling per level would take minutes
+    assert len(rows) == 1 and rows[0][1] == 2 and _all_positive(rows)
+    spark.sql(f"SELECT {NEG} AS x").createOrReplaceTempView("t")
+    statement = sqlglot.parse_one("SELECT DISTINCT named_struct('a', -x, 'b', x, 'c', 1) AS k FROM t", read="spark")
+    rewritten = spark_float_keys(statement, spark.conn, None).sql("duckdb")
+    assert rewritten.count("-x") == 1 and "kf_key_0" in rewritten  # bound once, not once per field
 
 
 def test_a_deep_struct_of_structs_key_is_0_for_minus_0(spark):

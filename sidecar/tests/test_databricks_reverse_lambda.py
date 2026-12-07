@@ -46,6 +46,7 @@ def run(request):
     ("SELECT exists(aa, x -> reverse(x)[0] = 1) FROM r", [[False]]),
     ("SELECT size(filter(aa, x -> reverse(x)[0] > 2)) FROM r", [[1]]),
     ("SELECT transform(aa, x -> reverse(x)[0]) FROM r", [["[2, 4]"]]),
+    ("SELECT transform(array(array(1, 2)), y -> reverse(y))", [["[[2, 1]]"]]),  # Mutation lane B's bug-752
     ("SELECT transform(aa, (x, i) -> reverse(x)[0] * 10 + i) FROM r", [["[20, 41]"]]),  # with its index
     ("SELECT aggregate(aa, array(0), (acc, x) -> concat(acc, reverse(x))) FROM r", [["[0, 2, 1, 4, 3]"]]),
     ("SELECT transform(aa, a -> reverse(a)[0]) FROM r", [["[2, 4]"]]),  # a variable named as a column hides it

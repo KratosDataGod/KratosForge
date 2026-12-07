@@ -5,12 +5,17 @@ which table a run is on, so a run this app started is matched by its own record,
 
 from __future__ import annotations
 
+import importlib
 import threading
 from types import SimpleNamespace
 
 import pytest
 
-from fabric_desktop import app_settings, fabric_api, maintenance
+import datetime as dt
+import json
+import logging
+
+from fabric_desktop import app_settings, cloud_service, fabric_api, fabric_compute, maintenance, maintenance_jobs
 from fabric_desktop.cloud_service import CloudMixin
 from fabric_desktop.fabric_api import API, MAINTENANCE_BUSY, FabricClient, FabricError
 from test_fabric_api import Resp
@@ -112,9 +117,9 @@ def test_a_run_started_elsewhere_may_be_on_this_table_so_nothing_starts(status):
     with pytest.raises(FabricError) as exc:
         client(fabric).run_table_maintenance("ws1", "lh1", "orders", "dbo")
     assert exc.value.code == MAINTENANCE_BUSY
-    assert str(exc.value) == ("Table maintenance that KratosForge didn't start is running in this lakehouse in Fabric. "
-                              "Fabric doesn't say which table it's on, so nothing was started on dbo.orders. "
-                              "Try again once that run has finished.")
+    assert str(exc.value) == ("Table maintenance that wasn't started from KratosForge on this PC is running in this "
+                              "lakehouse in Fabric. Fabric doesn't say which table it's on, so nothing was started on "
+                              "dbo.orders. Try again once that run has finished.")
     assert fabric.starts() == []
 
 
@@ -204,3 +209,111 @@ def test_maintain_says_a_busy_table_plainly_and_goes_on_to_the_next(monkeypatch)
     out = CloudMixin._maintain(m, Store(), rows, "dev")
     assert out[0] == {"table": "dbo.orders", "status": "Failed", "busy": True, "message": busy}
     assert out[1]["status"] == "NotStarted" and out[1]["job_id"] == "job-2"
+
+
+# ---- WR-676: its own jobs, whichever process or session started them
+
+
+def test_after_a_restart_its_own_running_job_is_still_its_own(monkeypatch):
+    fabric = Fabric()
+    client(fabric).run_table_maintenance("ws1", "lh1", "orders", "dbo")
+    monkeypatch.setattr(fabric_api, "_MAINTENANCE_STARTED", {})  # the app started again
+    c = client(fabric)
+    assert c.run_table_maintenance("ws1", "lh1", "lines", "dbo") == "job-2"  # another table: starts
+    with pytest.raises(FabricError, match="already running on dbo.orders"):  # its own table: said as such
+        c.run_table_maintenance("ws1", "lh1", "orders", "dbo")
+
+
+def test_a_job_another_process_on_this_pc_started_is_known():
+    fabric = Fabric(others=[{"id": "agent-job", "jobType": "TableMaintenance", "status": "InProgress"}])
+    maintenance_jobs.remember({"agent-job": maintenance_jobs.key("LH1", None, "Orders")})  # a scheduled run, say
+    with pytest.raises(FabricError, match="already running on dbo.orders"):
+        client(fabric).run_table_maintenance("ws1", "lh1", "orders", "dbo")
+    assert client(fabric).run_table_maintenance("ws1", "lh1", "lines") == "job-1"
+
+
+def test_a_job_a_fabric_run_queued_is_known_once_its_results_are_read(monkeypatch):
+    """Optimize after a run in Fabric: the runner says which job it started on which table, and reading the
+    results records it, so the app's own Optimize isn't told KratosForge didn't start it (META-12)."""
+    jobs = []
+
+    class Runner:  # the runner's client, in Fabric
+        def __init__(self, token):
+            pass
+
+        def run_table_maintenance(self, ws, lh, table, schema=None, **kw):
+            jobs.append(table)
+            return f"fabric-{table}"
+
+    monkeypatch.setattr(fabric_api, "FabricClient", Runner)
+    monkeypatch.setattr(maintenance, "fabric_keep_days", lambda uri, days, options=None: (days, days))
+    project = SimpleNamespace(entities={"orders": SimpleNamespace(layer="silver", schema="dbo", table="orders")},
+                              layer=lambda name: SimpleNamespace(lakehouse="LH_Silver", retention_days=7))
+    results = [{"entity": "orders", "status": "ok", "rows_written": 3}]
+    fabric_compute._optimize(project, {"lakehouse_ids": {"LH_Silver": "lh1"}, "workspace_id": "ws1"}, results,
+                             lambda: "t", SimpleNamespace(uri=lambda *a: "abfss://x", options=lambda: {}))
+    assert results[0]["maintenance_job"] == {"id": "fabric-orders", "lakehouse_id": "lh1", "schema": "dbo",
+                                             "table": "orders"}
+    monkeypatch.setattr(fabric_api, "FabricClient", FabricClient)  # back on this PC
+    record = maintenance_jobs.path()
+    assert not record.exists()  # nothing known yet
+    fabric = Fabric(others=[{"id": "fabric-orders", "jobType": "TableMaintenance", "status": "InProgress"}])
+    with pytest.raises(FabricError, match="wasn't started from KratosForge"):
+        client(fabric).run_table_maintenance("ws1", "lh1", "lines", "dbo")
+
+    class Files:
+        def __init__(self, token):
+            pass
+
+        def read_bytes(self, ws, lh, path):
+            return json.dumps({"results": results}).encode()
+
+    monkeypatch.setattr(cloud_service, "FileStore", Files)
+    svc = SimpleNamespace(fabric_runs=lambda n: [{"request_id": "r1", "status": "Completed", "workspace_id": "ws1",
+                                                 "meta_lakehouse_id": "meta"}],
+                          auth=SimpleNamespace(storage_token=lambda: "t"))
+    assert CloudMixin.meta_fabric_result(svc, "r1")["results"] == results
+    assert client(fabric).run_table_maintenance("ws1", "lh1", "lines", "dbo") == "job-1"  # its own, on another table
+    with pytest.raises(FabricError, match="already running on dbo.orders"):
+        client(fabric).run_table_maintenance("ws1", "lh1", "orders", "dbo")
+
+
+def test_results_without_a_whole_job_record_nothing():
+    maintenance_jobs.remember_results([{"entity": "a"}, {"maintenance_job": {"id": "j1", "table": "t"}},
+                                       {"maintenance_job": "j2"}, "x"])
+    assert maintenance_jobs.known() == {}
+
+
+def test_a_damaged_record_counts_as_empty_so_an_unknown_job_still_stops_it():
+    where = maintenance_jobs.path()
+    where.parent.mkdir(parents=True, exist_ok=True)
+    where.write_text("{not json", encoding="utf-8")
+    fabric = Fabric(others=[{"id": "x", "jobType": "TableMaintenance", "status": "InProgress"}])
+    with pytest.raises(FabricError, match="wasn't started from KratosForge"):
+        client(fabric).run_table_maintenance("ws1", "lh1", "orders")
+    assert fabric.starts() == []
+
+
+def test_a_record_that_cant_be_written_doesnt_stop_a_start(caplog):
+    where = maintenance_jobs.path()
+    where.mkdir(parents=True)  # a folder where the file should be
+    with caplog.at_level(logging.WARNING, logger="fabric_desktop.maintenance_jobs"):
+        assert client(Fabric()).run_table_maintenance("ws1", "lh1", "orders") == "job-1"
+    assert "Couldn't record table maintenance job(s) job-1" in caplog.text
+
+
+def test_entries_older_than_the_keep_days_are_dropped():
+    then = dt.datetime(2026, 12, 1, tzinfo=dt.timezone.utc)
+    maintenance_jobs.remember({"old": maintenance_jobs.key("lh", None, "a")}, now=then)
+    maintenance_jobs.remember({"kept": maintenance_jobs.key("lh", None, "b")},
+                              now=then + dt.timedelta(days=maintenance_jobs.KEEP_DAYS - 1))
+    maintenance_jobs.remember({"new": maintenance_jobs.key("lh", None, "c")},
+                              now=then + dt.timedelta(days=maintenance_jobs.KEEP_DAYS, hours=1))
+    assert sorted(maintenance_jobs.known()) == ["kept", "new"]
+
+
+def test_the_record_is_in_the_apps_data_folder(monkeypatch, tmp_path):
+    from fabric_desktop import service
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    fresh = importlib.reload(maintenance_jobs)  # this test's own path(), not the one every test is given
+    assert fresh.path() == service.data_dir() / "table_maintenance_jobs.json"

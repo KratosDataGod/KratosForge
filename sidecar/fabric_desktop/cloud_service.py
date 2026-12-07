@@ -21,7 +21,7 @@ from typing import Any
 import polars as pl
 from deltalake.exceptions import DeltaError, TableNotFoundError
 
-from . import fabric_step, jsonfile, maintenance, notebook_files, profiling, retrying, risk, semantic
+from . import fabric_step, jsonfile, maintenance, maintenance_jobs, notebook_files, profiling, retrying, risk, semantic
 from .auth import FABRIC_SCOPES, STORAGE_SCOPES
 from .errors import NotSetUp
 from .fabric_api import MAINTENANCE_BUSY, FabricClient, FabricError, definition_text
@@ -842,6 +842,7 @@ class CloudMixin:
                 run["workspace_id"], run["meta_lakehouse_id"], f"{RESULTS_DIR}/{request_id}.json")
             if data:
                 out["results"] = json.loads(data)["results"]
+                maintenance_jobs.remember_results(out["results"])  # its Optimize after the run is this app's own
         return out
 
     def meta_schedules(self, env: str) -> dict[str, Any]:

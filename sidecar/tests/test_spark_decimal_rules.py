@@ -256,7 +256,6 @@ def test_division_multiplication_and_avg_together_in_one_query_through_spark_sql
 # ---- what still differs is listed and warned about
 
 STILL_DIFFERS = {
-    "product past 38 digits": "SELECT CAST(1.5 AS DECIMAL(38,18)) * CAST(1.5 AS DECIMAL(38,18)) AS v FROM t",
     "division whose dividend": "SELECT CAST(x AS DECIMAL(38,18)) / CAST(y AS DECIMAL(38,18)) AS v FROM t",
 }
 
@@ -268,11 +267,13 @@ def test_what_still_differs_is_listed_in_the_compatibility_docs():
         assert words in section.lower(), words
 
 
-def test_a_product_past_38_digits_keeps_duckdbs_type_as_listed():
+def test_a_product_past_38_digits_keeps_duckdbs_type_on_a_connection_without_the_exact_function():
+    # Every Spark SQL connection here has __kf_decimal_op (WR-174, tests/test_spark_decimal_past_38.py); a bare one
+    # keeps DuckDB's type, as before, rather than calling a function it doesn't have.
     c = duckdb.connect()
     c.execute("CREATE TEMP VIEW t AS SELECT 1")
     kind, value = run(c, "CAST(1.5 AS DECIMAL(38,18)) * CAST(1.5 AS DECIMAL(38,18))")
-    assert (kind, value) == ("DECIMAL(38,36)", Decimal("2.25"))  # Spark: decimal(38,6) 2.250000
+    assert (kind, value) == ("DECIMAL(38,36)", Decimal("2.25"))
     p, s = spark_type("*", (38, 18), (38, 18))
     assert (p, s) == (38, 6) and kind != f"DECIMAL({p},{s})"
 

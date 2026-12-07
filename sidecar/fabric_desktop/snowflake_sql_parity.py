@@ -154,6 +154,10 @@ def _c(function: str, group: str, sql: str, expected: Any, outcome: str = "same"
     return Case(function, group, sql, expected, outcome, _FN + (page or function.split(" ")[0].lower()), note)
 
 
+# PARSE_URL's example table
+_URLS = ("(SELECT * FROM VALUES (1, 'mailto:abc@xyz.com'), (2, 'https://www.snowflake.com/'), "
+         "(3, 'http://USER:PASS@EXAMPLE.INT:4345/HELLO.PHP?USER=1'), (4, NULL) AS t(id, sample_url))")
+
 CASES: tuple[Case, ...] = (
     _c("IFF", "Conditional", "SELECT iff(TRUE, 'a', 'b')", "a"),
     _c("NVL", "Conditional", "SELECT nvl(NULL, 'x')", "x"),
@@ -377,6 +381,26 @@ CASES: tuple[Case, ...] = (
     _c("FILTER (objects)", "Semi-structured",
        "SELECT array_size(filter([{'name': 'Pat', 'value': 50}, {'name': 'Terry', 'value': 75}, "
        "{'name': 'Dana', 'value': 25}], a -> a:value >= 50))", 2, page="filter"),
+    # WR-331: REDUCE's examples from its page, where the accumulator has the elements' type (DuckDB 1.5 can't
+    # keep an accumulator of another type: an ARRAY or text over numbers stops with its error)
+    _c("REDUCE", "Semi-structured", "SELECT reduce([1, 2, 3], 0, (acc, val) -> acc + val)", 6),
+    _c("REDUCE (plus 10)", "Semi-structured", "SELECT reduce([1, 2, 3], 10, (acc, val) -> acc + val)", 16,
+       page="reduce"),
+    _c("REDUCE (squares)", "Semi-structured", "SELECT reduce([1, 2, 3], 0, (acc, val) -> acc + val * val)", 14,
+       page="reduce"),
+    _c("REDUCE (skip NULL)", "Semi-structured",
+       "SELECT reduce([1, NULL, 2, NULL, 3, 4], 0, (acc, val) -> acc + zeroifnull(val))", 10, page="reduce"),
+    _c("REDUCE (text)", "Semi-structured", "SELECT reduce(['a', 'b', 'c'], '', (acc, val) -> acc || ' ' || val)",
+       " a b c", page="reduce"),
+    _c("REDUCE (IFF)", "Semi-structured",
+       "SELECT reduce([5, 10, 15], 0, (acc, val) -> iff(val < 7, acc + val * val, acc + val))", 50, page="reduce"),
+    _c("REDUCE (column)", "Semi-structured",
+       "SELECT sum(reduce(col1, 10, (acc, val) -> (acc + col2) + val)) FROM VALUES ([1, 2, 3], 0), ([1, 2, 3], 10) "
+       "AS t(col1, col2)", 62, page="reduce"),
+    _c("REDUCE (empty)", "Semi-structured", "SELECT reduce([], 5, (acc, val) -> acc + val)", 5, page="reduce"),
+    _c("REDUCE (NULL)", "Semi-structured",
+       "SELECT coalesce(reduce(NULL, 5, (acc, val) -> acc + val), reduce([1, 2], NULL, (acc, val) -> acc + val), "
+       "reduce([1, 2], 0, (acc, val) -> NULL), -1)", -1, page="reduce"),
     _c("TRANSFORM", "Semi-structured", "SELECT transform([1, 2, 3], a INT -> a * 2)", [2, 4, 6]),
     _c("TRANSFORM (objects)", "Semi-structured",
        "SELECT transform([{'name': 'Pat', 'value': 50}, {'name': 'Terry', 'value': 75}], "
@@ -833,6 +857,20 @@ CASES: tuple[Case, ...] = (
     _c("TRUNCATE (negative scale)", "Numeric", "SELECT truncate(-975.975, -1)", -970, page="trunc"),
     _c("RANK", "Window", f"SELECT list(r ORDER BY b DESC, f) FROM (SELECT f, b, rank() OVER (ORDER BY b DESC) AS r FROM {_CORN})",
        [1, 2, 3, 3, 5]),
+    # WR-329: CUME_DIST, PERCENT_RANK and NTILE pages' examples read a trades table the pages don't give, so these
+    # run on the RANK page's table and are worked by hand from each page's definition: PERCENT_RANK is
+    # (rank - 1) / (rows - 1), CUME_DIST counts the rows up to and with the row's peers over all rows, and NTILE
+    # gives the first buckets one row more when the rows don't divide evenly
+    _c("PERCENT_RANK", "Window", "SELECT list(r ORDER BY b DESC, f) FROM (SELECT f, b, percent_rank() OVER "
+       f"(ORDER BY b DESC) AS r FROM {_CORN})", [0.0, 0.25, 0.5, 0.5, 1.0]),
+    _c("CUME_DIST", "Window", "SELECT list(r ORDER BY b DESC, f) FROM (SELECT f, b, cume_dist() OVER "
+       f"(ORDER BY b DESC) AS r FROM {_CORN})", [0.2, 0.4, 0.8, 0.8, 1.0]),
+    _c("NTILE", "Window", "SELECT list(r ORDER BY b DESC, f) FROM (SELECT f, b, ntile(2) OVER "
+       f"(ORDER BY b DESC, f) AS r FROM {_CORN})", [1, 1, 1, 2, 2]),
+    _c("NTILE (more buckets than rows)", "Window", "SELECT list(r ORDER BY f) FROM (SELECT f, ntile(7) OVER "
+       f"(ORDER BY f) AS r FROM {_CORN})", [1, 2, 3, 4, 5], page="ntile"),
+    _c("NTILE (partition)", "Window", "SELECT list(r ORDER BY s, f) FROM (SELECT f, s, ntile(2) OVER "
+       f"(PARTITION BY s ORDER BY f) AS r FROM {_CORN})", [1, 1, 2, 1, 2], page="ntile"),
     _c("DENSE_RANK", "Window",
        f"SELECT list(r ORDER BY b DESC, f) FROM (SELECT f, b, dense_rank() OVER (ORDER BY b DESC) AS r FROM {_CORN})",
        [1, 2, 3, 3, 4]),
@@ -856,6 +894,127 @@ CASES: tuple[Case, ...] = (
     _c("ARRAY_MAX", "Semi-structured", "SELECT array_max([20, 0, NULL, 10, NULL])", 20),
     _c("ARRAY_MIN", "Semi-structured", "SELECT array_min([20, 0, NULL, 10, NULL])", 0),
     _c("ARRAY_REMOVE", "Semi-structured", "SELECT array_size(array_remove([5, 5], 5))", 0),
+    # WR-331: PARSE_URL's examples from its page, read a key at a time
+    _c("PARSE_URL", "String", "SELECT parse_url('http://USER:PASS@EXAMPLE.INT:4345/HELLO.PHP?USER=1'):host::VARCHAR",
+       "USER:PASS@EXAMPLE.INT"),
+    _c("PARSE_URL (port, path, query)", "String",
+       "SELECT parse_url(u):port::VARCHAR || ' ' || parse_url(u):path::VARCHAR || ' ' || parse_url(u):query::VARCHAR "
+       "|| ' ' || parse_url(u):parameters:USER::VARCHAR || ' ' || parse_url(u):scheme::VARCHAR "
+       "FROM (SELECT 'http://USER:PASS@EXAMPLE.INT:4345/HELLO.PHP?USER=1' u)", "4345 HELLO.PHP USER=1 1 http",
+       page="parse_url"),
+    _c("PARSE_URL (mailto)", "String",
+       "SELECT parse_url('mailto:abc@xyz.com'):path::VARCHAR || ' ' || is_null_value(parse_url('mailto:abc@xyz.com'):host)",
+       "abc@xyz.com true", page="parse_url"),
+    _c("PARSE_URL (empty path)", "String", "SELECT parse_url('https://www.snowflake.com/'):path::VARCHAR", "",
+       page="parse_url"),
+    _c("PARSE_URL (NULL)", "String", "SELECT parse_url(NULL)", None, page="parse_url"),
+    _c("PARSE_URL (WHERE port)", "String",
+       f"SELECT listagg(id, ',') FROM {_URLS} WHERE parse_url(sample_url):port = '4345'", "3", page="parse_url"),
+    _c("PARSE_URL (WHERE host)", "String",
+       f"SELECT listagg(id, ',') FROM {_URLS} WHERE parse_url(sample_url):host = 'www.snowflake.com'", "2",
+       page="parse_url"),
+    _c("PARSE_URL (no scheme)", "String", "SELECT parse_url('example.int/hello.php?user=12#nofragment', 0)",
+       Raises("Error parsing URL: scheme not specified"), page="parse_url"),
+    _c("PARSE_URL (permissive)", "String",
+       "SELECT parse_url('example.int/hello.php?user=12#nofragment', 1):error::VARCHAR", "scheme not specified",
+       page="parse_url"),
+    # WR-333: PARSE_IP's examples from its page (each object as the page shows it), and its range lookups
+    _c("PARSE_IP", "String", "SELECT to_json(parse_ip('192.168.242.188/24', 'INET'))",
+       '{"family":4,"host":"192.168.242.188","ip_fields":[3232297660,0,0,0],"ip_type":"inet","ipv4":3232297660,'
+       '"ipv4_range_end":3232297727,"ipv4_range_start":3232297472,"netmask_prefix_length":24,'
+       '"snowflake$type":"ip_address"}'),
+    _c("PARSE_IP (second row)", "String",
+       "SELECT parse_ip(column1, 'INET'):ipv4::VARCHAR || ' ' || parse_ip(column1, 'INET'):ipv4_range_start::VARCHAR "
+       "|| ' ' || parse_ip(column1, 'INET'):ipv4_range_end::VARCHAR FROM VALUES ('192.168.243.189/24')",
+       "3232297917 3232297728 3232297983", page="parse_ip"),
+    _c("PARSE_IP (IPv6)", "String", "SELECT to_json(parse_ip('fe80::20c:29ff:fe2c:429/64', 'INET'))",
+       '{"family":6,"hex_ipv6":"FE80000000000000020C29FFFE2C0429","hex_ipv6_range_end":'
+       '"FE80000000000000FFFFFFFFFFFFFFFF","hex_ipv6_range_start":"FE800000000000000000000000000000",'
+       '"host":"fe80::20c:29ff:fe2c:429","ip_fields":[4269801472,0,34351615,4264297513],"ip_type":"inet",'
+       '"netmask_prefix_length":64,"snowflake$type":"ip_address"}', page="parse_ip"),
+    _c("PARSE_IP (IPv4 lookup)", "String",
+       "WITH lookup AS (SELECT column1 AS tag, parse_ip(column2, 'INET') AS obj FROM VALUES ('San Francisco', "
+       "'192.168.242.0/24'), ('New York', '192.168.243.0/24')), entries AS (SELECT parse_ip(column1, 'INET') AS ipv4 "
+       "FROM VALUES ('192.168.242.188/24'), ('192.168.243.189/24')) SELECT listagg(lookup.tag || ' ' || "
+       "entries.ipv4:host::VARCHAR, ',') FROM lookup, entries WHERE lookup.tag = 'San Francisco' AND "
+       "entries.ipv4:ipv4 BETWEEN lookup.obj:ipv4_range_start AND lookup.obj:ipv4_range_end",
+       "San Francisco 192.168.242.188", page="parse_ip"),
+    _c("PARSE_IP (IPv6 lookup)", "String",
+       "WITH lookup AS (SELECT column1 AS tag, parse_ip(column2, 'INET') AS obj FROM VALUES "
+       "('west', 'fe80:12:20c:29ff::/64'), ('east', 'fe80:12:1:29ff::/64')), entries AS (SELECT parse_ip(column1, "
+       "'INET') AS obj FROM VALUES ('fe80:12:20c:29ff:fe2c:430:370:2/64'), ('fe80:12:20c:29ff:fe2c:430:370:00F0/64'), "
+       "('fe80:12:20c:29ff:fe2c:430:370:0F00/64'), ('fe80:12:20c:29ff:fe2c:430:370:F000/64'), "
+       "('fe80:12:20c:29ff:fe2c:430:370:FFFF/64'), ('fe80:12:1:29ff:fe2c:430:370:FFFF/64'), "
+       "('fe80:12:1:29ff:fe2c:430:370:F000/64'), ('fe80:12:1:29ff:fe2c:430:370:0F00/64'), "
+       "('fe80:12:1:29ff:fe2c:430:370:00F0/64'), ('fe80:12:1:29ff:fe2c:430:370:2/64')) "
+       "SELECT listagg(entries.obj:host::VARCHAR, ',') WITHIN GROUP (ORDER BY entries.obj:hex_ipv6::VARCHAR DESC) "
+       "FROM lookup, entries WHERE lookup.tag = 'east' AND entries.obj:hex_ipv6 BETWEEN "
+       "lookup.obj:hex_ipv6_range_start AND lookup.obj:hex_ipv6_range_end",
+       "fe80:12:1:29ff:fe2c:430:370:FFFF,fe80:12:1:29ff:fe2c:430:370:F000,fe80:12:1:29ff:fe2c:430:370:0F00,"
+       "fe80:12:1:29ff:fe2c:430:370:00F0,fe80:12:1:29ff:fe2c:430:370:2", page="parse_ip"),
+    _c("PARSE_IP (no mask)", "String",
+       "SELECT parse_ip('10.0.0.1', 'inet'):ipv4::VARCHAR || ' ' || "
+       "(parse_ip('10.0.0.1', 'inet'):netmask_prefix_length IS NULL)", "167772161 true", page="parse_ip"),
+    _c("PARSE_IP (permissive)", "String", "SELECT parse_ip('not an address', 'INET', 1):error IS NOT NULL", True,
+       page="parse_ip"),
+    _c("PARSE_IP (NULL)", "String", "SELECT parse_ip(NULL, 'INET')", None, page="parse_ip"),
+    # WR-333: DECOMPRESS_BINARY's and DECOMPRESS_STRING's examples from their pages (SNAPPY, the bytes shown)
+    _c("DECOMPRESS_BINARY", "String",
+       "SELECT decompress_binary(to_binary('0920536E6F77666C616B65', 'HEX'), 'SNAPPY')", b"Snowflake"),
+    _c("DECOMPRESS_STRING", "String",
+       "SELECT decompress_string(to_binary('0920536E6F77666C616B65', 'HEX'), 'SNAPPY')", "Snowflake"),
+    _c("DECOMPRESS_STRING (method case, level)", "String",
+       "SELECT decompress_string(to_binary('0920536E6F77666C616B65', 'HEX'), 'snappy(3)')", "Snowflake",
+       page="decompress_string"),
+    _c("DECOMPRESS_BINARY (NULL)", "String", "SELECT decompress_binary(NULL, 'SNAPPY')", None,
+       page="decompress_binary"),
+    # WR-334: VARIANT values compare as their values: numbers as numbers, strings by text (DuckDB compared JSON text)
+    _c("< (VARIANT numbers)", "Operators",
+       "SELECT parse_json('{\"a\":10,\"b\":9}'):a < parse_json('{\"a\":10,\"b\":9}'):b", False,
+       page="../operators-comparison"),
+    _c("= (VARIANT 10 and 10.0)", "Operators", "SELECT parse_json('10') = parse_json('10.0')", True,
+       page="../operators-comparison"),
+    _c("BETWEEN (VARIANT)", "Operators", "SELECT parse_json('10') BETWEEN 9 AND 11", True, page="between"),
+    _c("MAX (VARIANT)", "Aggregate", "SELECT max(v)::INT FROM (SELECT parse_json(x) v FROM VALUES ('10'), ('9'), "
+       "('100') AS t(x))", 100, page="max"),
+    _c("MIN (VARIANT)", "Aggregate", "SELECT min(v)::VARCHAR FROM (SELECT parse_json(x) v FROM VALUES ('\"b\"'), "
+       "('\"a\"') AS t(x))", "a", page="min"),
+    _c("GREATEST (VARIANT)", "Conditional", "SELECT greatest(parse_json('10'), parse_json('9'))::INT", 10,
+       page="greatest"),
+    _c("LEAST (VARIANT)", "Conditional", "SELECT least(parse_json('10'), parse_json('9'))::INT", 9, page="least"),
+    # WR-331: ARRAY_UNION_AGG's example from its page (1 twice, as one array holds it twice), and its NULL rules
+    _c("ARRAY_UNION_AGG", "Semi-structured",
+       "SELECT array_size(array_union_agg(a)) FROM (SELECT parse_json('[ 1, 1, 2]') a UNION ALL "
+       "SELECT parse_json('[ 1, 2, 3]'))", 4),
+    _c("ARRAY_UNION_AGG (values)", "Semi-structured",
+       "SELECT array_contains(3::VARIANT, array_union_agg(a)) AND array_contains(1::VARIANT, array_union_agg(a)) "
+       "FROM (SELECT parse_json('[ 1, 1, 2]') a UNION ALL SELECT parse_json('[ 1, 2, 3]'))", True,
+       page="array_union_agg"),
+    _c("ARRAY_UNION_AGG (NULLs)", "Semi-structured",
+       "SELECT array_size(array_union_agg(a)) FROM (SELECT [1, NULL, 1] a UNION ALL SELECT [2, NULL] UNION ALL "
+       "SELECT NULL)", 3, page="array_union_agg"),
+    _c("ARRAY_UNION_AGG (none)", "Semi-structured",
+       "SELECT array_size(array_union_agg(a)) FROM (SELECT NULL::ARRAY a)", 0, page="array_union_agg"),
+    _c("ARRAY_UNION_AGG (text)", "Semi-structured",
+       "SELECT array_size(array_union_agg(a)) FROM (SELECT ['x', 'y'] a UNION ALL SELECT ['y', 'y'])", 3,
+       page="array_union_agg"),
+    _c("ARRAY_UNION_AGG (window)", "Semi-structured",
+       "SELECT array_size(array_union_agg(a) OVER ()) FROM (SELECT parse_json('[ 1, 1, 2]') a UNION ALL "
+       "SELECT parse_json('[ 1, 2, 3]')) LIMIT 1", 4, page="array_union_agg"),
+    # WR-331: MAP_INSERT's examples from its page, and its rules for an existing key and a NULL key
+    _c("MAP_INSERT", "Semi-structured",
+       "SELECT to_json(map_insert({'a':1,'b':2}::MAP(VARCHAR,NUMBER),'c',3))", '{"a":1,"b":2,"c":3}'),
+    _c("MAP_INSERT (update)", "Semi-structured",
+       "SELECT to_json(map_insert({'k1':100}::MAP(VARCHAR,VARCHAR), 'k1', 'string-value', TRUE))",
+       '{"k1":"string-value"}', page="map_insert"),
+    _c("MAP_INSERT (update adds)", "Semi-structured",
+       "SELECT to_json(map_insert({'brand':'Acme','color':'red','size':'M'}::MAP(VARCHAR,VARCHAR), 'material', "
+       "'cotton', TRUE))", '{"brand":"Acme","color":"red","material":"cotton","size":"M"}', page="map_insert"),
+    _c("MAP_INSERT (NULL key)", "Semi-structured",
+       "SELECT map_size(map_insert({'k1':'x'}::MAP(VARCHAR,VARCHAR), NULL, 'v'))", 1, page="map_insert"),
+    _c("MAP_INSERT (key there)", "Semi-structured",
+       "SELECT map_insert({'k1':'x'}::MAP(VARCHAR,VARCHAR), 'k1', 'v')", Raises("MAP_INSERT found the key"),
+       page="map_insert"),
     _c("MAP_SIZE", "Semi-structured", "SELECT map_size({'a':1,'b':2,'c':3}::MAP(VARCHAR,NUMBER))", 3),
     _c("MAP_CONTAINS_KEY", "Semi-structured",
        "SELECT map_contains_key('k1',{'k1':'v1','k2':'v2','k3':'v3'}::MAP(VARCHAR,VARCHAR))", True),
@@ -1117,6 +1276,15 @@ CASES: tuple[Case, ...] = (
     _c("OBJECT_CONSTRUCT_KEEP_NULL", "Semi-structured",
        "SELECT to_json(object_construct_keep_null('key_1','one','key_2',NULL))", '{"key_1":"one","key_2":null}'),
     _c("GET", "Semi-structured", "SELECT get(object_construct('Ukraine', 'Kyiv'), 'Ukraine')::VARCHAR", "Kyiv"),
+    # WR-331: an exact match first (the page's example), or else one that matches ignoring case
+    _c("GET_IGNORE_CASE", "Semi-structured",
+       "SELECT get_ignore_case(to_object(parse_json('{\"aa\":1, \"aA\":2, \"Aa\":3, \"AA\":4}')), 'aA')::INT", 2),
+    _c("GET_IGNORE_CASE (case)", "Semi-structured",
+       "SELECT get_ignore_case(object_construct('Ukraine', 'Kyiv'), 'UKRAINE')::VARCHAR", "Kyiv",
+       page="get_ignore_case"),
+    _c("GET_IGNORE_CASE (missing)", "Semi-structured",
+       "SELECT coalesce(get_ignore_case(object_construct('a', 1), 'b')::INT, get_ignore_case(NULL, 'a')::INT, -1)",
+       -1, page="get_ignore_case"),
     _c("GET_PATH", "Semi-structured",
        "SELECT get_path(parse_json('{\"array2\": [{\"id3\": \"value_b3\"}]}'), 'array2[0].id3')::VARCHAR", "value_b3"),
     _c("STRIP_NULL_VALUE", "Semi-structured", "SELECT strip_null_value(parse_json('{\"c\": null}'):c)", None),
@@ -1158,6 +1326,43 @@ CASES: tuple[Case, ...] = (
        page="regexp_substr_all"),
     _c("REGEXP_EXTRACT_ALL", "Regular expressions", "SELECT regexp_extract_all('a1_a2a3_a4A5a6', 'a[[:digit:]]')",
        ["a1", "a2", "a3", "a4", "a6"], page="regexp_substr_all"),
+    # WR-328: TIMESTAMP_LTZ and the clock in a session whose zone is set, as Snowflake's TIMEZONE parameter sets it.
+    # The clock's value can't be compared, so these check what each page documents about it: its zone, or that
+    # it is a synonym of CURRENT_TIMESTAMP. data-types-datetime gives '2024-01-02 16:00:00 +00:00' in an
+    # America/Los_Angeles session as hour 8.
+    _c("TO_TIMESTAMP_LTZ", "Date and time", "ALTER SESSION SET TIMEZONE = 'America/Los_Angeles'; "
+       "SELECT hour(to_timestamp_ltz('2024-01-02 16:00:00 +00:00'))", 8, page="to_timestamp"),
+    _c("TO_TIMESTAMP_LTZ (no offset)", "Date and time", "ALTER SESSION SET TIMEZONE = 'America/Los_Angeles'; "
+       "SELECT hour(to_timestamp_ltz('2024-01-01 16:00:00'))", 16, page="to_timestamp"),
+    _c("TO_TIMESTAMP_LTZ (to TIME)", "Date and time", "ALTER SESSION SET TIMEZONE = 'Asia/Tokyo'; "
+       "SELECT to_timestamp_ltz('2024-01-02 16:00:00 +00:00')::TIME", dt.time(1, 0), page="to_timestamp"),
+    _c("TRY_TO_TIMESTAMP_LTZ", "Conversion", "ALTER SESSION SET TIMEZONE = 'America/Los_Angeles'; "
+       "SELECT hour(try_to_timestamp_ltz('2024-01-02 16:00:00 +00:00'))", 8, page="try_to_timestamp"),
+    _c("TRY_TO_TIMESTAMP_LTZ (not a timestamp)", "Conversion", "SELECT try_to_timestamp_ltz('Invalid')", None,
+       page="try_to_timestamp"),
+    _c("CURRENT_TIMESTAMP", "Context", "ALTER SESSION SET TIMEZONE = 'Asia/Tokyo'; "
+       "SELECT date_part(timezone_hour, current_timestamp())", 9),
+    _c("CURRENT_TIMESTAMP (to TIME)", "Context", "SELECT current_time() = current_timestamp()::TIME", True,
+       page="current_timestamp"),
+    _c("GETDATE", "Context", "ALTER SESSION SET TIMEZONE = 'Asia/Tokyo'; "
+       "SELECT getdate() = current_timestamp() AND date_part(timezone_hour, getdate()) = 9", True),
+    _c("LOCALTIMESTAMP", "Context", "ALTER SESSION SET TIMEZONE = 'Asia/Tokyo'; "
+       "SELECT localtimestamp() = current_timestamp() AND date_part(timezone_hour, localtimestamp()) = 9", True),
+    _c("SYSTIMESTAMP", "Context", "ALTER SESSION SET TIMEZONE = 'Asia/Tokyo'; "
+       "SELECT systimestamp() = current_timestamp() AND date_part(timezone_hour, systimestamp()) = 9", True),
+    # WR-329: CURRENT_DATE, CURRENT_TIME and LOCALTIME are the date and time of CURRENT_TIMESTAMP in the
+    # session's zone, as their pages say. SYSDATE is UTC with no zone, so it is converted from UTC: the
+    # two-argument CONVERT_TIMEZONE would read it in the session's zone
+    _c("CURRENT_DATE", "Context", "ALTER SESSION SET TIMEZONE = 'Pacific/Kiritimati'; "
+       "SELECT current_date() = current_timestamp()::DATE AND current_date() = convert_timezone('UTC', "
+       "'Pacific/Kiritimati', sysdate())::DATE", True),
+    _c("CURRENT_TIME", "Context", "ALTER SESSION SET TIMEZONE = 'Asia/Tokyo'; "
+       "SELECT current_time() = current_timestamp()::TIME", True),
+    _c("LOCALTIME", "Context", "ALTER SESSION SET TIMEZONE = 'Asia/Tokyo'; SELECT localtime() = current_time()",
+       True),
+    # SYSDATE is the time in UTC, as a TIMESTAMP_NTZ, whatever the session's zone
+    _c("SYSDATE", "Context", "ALTER SESSION SET TIMEZONE = 'Asia/Tokyo'; "
+       "SELECT sysdate() = convert_timezone('UTC', current_timestamp())::TIMESTAMP_NTZ", True),
     _c("TIMESTAMP_LTZ_FROM_PARTS", "Date and time", "ALTER SESSION SET TIMEZONE='America/New_York'; "
        "SELECT date_part(epoch_second, timestamp_ltz_from_parts(2013, 4, 5, 12, 00, 00))", 1365177600,
        page="timestamp_from_parts"),
@@ -1302,6 +1507,8 @@ def run(case: Case, con: Any = None) -> tuple[str, Any]:
     if not translation.runnable:
         return "untranslated", translation.first_refusal()
     con = con or duckdb.connect()
+    from . import snowflake_udf
+    snowflake_udf.register(con)  # PARSE_IP and DECOMPRESS_*, as a Snowflake SQL cell's session has them
     try:
         row = first_row(con.execute(translation.duckdb_sql))
     except duckdb.Error as exc:

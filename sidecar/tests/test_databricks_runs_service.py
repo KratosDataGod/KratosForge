@@ -14,6 +14,7 @@ from fabric_desktop.engines import databricks_sql as dbsql
 
 import test_databricks_jobs as tj
 from test_databricks_discovery import HOST, TOKEN, Resp
+from tests.module_time import own_time
 
 CLI = {"path": "x", "found": True, "profiles": [
     {"name": "dev", "host": HOST, "auth_type": "databricks-cli", "cluster_id": "", "warehouse_id": "", "serverless": False, "warning": ""}]}
@@ -45,7 +46,7 @@ class Svc(es.EnginesMixin):
 @pytest.fixture(autouse=True)
 def cli(monkeypatch):
     monkeypatch.setattr(connprofiles, "databricks_cli_profiles", lambda path=None: CLI)
-    monkeypatch.setattr(tj.dj.time, "time", lambda: tj.NOW)
+    monkeypatch.setattr(own_time(monkeypatch, tj.dj), "time", lambda: tj.NOW)
 
 
 def test_both_calls_are_read_only_rpc_methods():

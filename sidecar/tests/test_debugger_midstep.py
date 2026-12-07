@@ -10,6 +10,7 @@ import pytest
 
 from fabric_desktop.kernel_proc import KernelGone, ProcessKernel
 from fabric_desktop.notebook import Kernel
+from tests._untraced import NO_HOOK
 
 # Line 6 runs for up to 60 s in the cell's own (traced) code, so a step over it is running, not paused.
 SLOW = ("import time\n"
@@ -65,7 +66,7 @@ def ended_in_time(k, seconds=10):
 
 
 def runs_untraced(k, expect):
-    k.start("import sys\nprint(sys.gettrace() is None, 'a' in dir(), 'b' in dir())")
+    k.start("import sys\nprint(" + NO_HOOK + ", 'a' in dir(), 'b' in dir())")
     snap = wait(k)
     assert snap["status"] == "ok", snap
     assert snap["outputs"][-1]["text"].strip() == expect
@@ -112,6 +113,7 @@ def test_the_kernel_process_dying_while_a_step_runs_ends_the_session_in_time():
         snap = ended_in_time(k)
         assert snap["status"] == "error"
         assert any("stopped" in (o.get("evalue") or "") for o in snap["outputs"] if o.get("type") == "error"), snap
+        # wall clock: waits on a kernel process
         assert time.monotonic() - started < 10
         assert proc.wait(5) is not None
         with pytest.raises((KernelGone, RuntimeError)):
@@ -133,4 +135,5 @@ def test_closing_the_kernel_process_while_a_step_runs_leaves_no_process():
     started = time.monotonic()
     k.close()
     assert proc.wait(15) is not None
+    # wall clock: waits on a kernel process
     assert time.monotonic() - started < 15

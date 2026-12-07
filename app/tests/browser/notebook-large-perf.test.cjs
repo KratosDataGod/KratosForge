@@ -19,6 +19,11 @@
 //   scroll down           mean frame ~85 -> ~63 ms, long tasks ~210 -> ~40 (a viewport per frame)
 //   scroll back up        mean frame ~30 -> ~23 ms over editors already built
 //   payload / save        ~2 ms / ~120 ms (mocked rpc), unchanged
+// WR-641: editors that come near go in one per frame, nearest the screen first (notebook.js attachNearest).
+// Each one makes CodeMirror read the layout two or three times, and a viewport per frame brought ~2.6 near,
+// so most frames' tasks sat just past 50 ms: on a CPU 1.3x slower long tasks went from ~130 to ~1,000.
+// Measured in a Linux container, before -> after: scroll down mean frame ~90 -> ~33 ms, long tasks
+// ~130-250 -> ~2; with the CPU throttled 1.3x, mean ~150 -> ~63 ms, long tasks ~1,000 -> ~260.
 // The timing budgets are 2.5-4x the measurement after, for a slow CI runner, so they catch a gross
 // regression (an O(n^2) pass, every editor built again) rather than noise; the editors-in-page check
 // is exact and pins the fix. Never widen a budget to make this pass: find what got slow instead.

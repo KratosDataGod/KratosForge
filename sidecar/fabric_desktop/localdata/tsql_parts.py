@@ -18,6 +18,8 @@ from collections.abc import Callable
 
 from sqlglot import exp
 
+from . import tsql_isdate
+
 _NOT_YET = "This T-SQL can't be run on the local engine: "
 _ARGUMENTS = {"DATETIME2FROMPARTS": 8, "SMALLDATETIMEFROMPARTS": 5}
 
@@ -115,11 +117,19 @@ def _smalldatetime(args: list[exp.Expression]) -> exp.Expression:
 
 
 def rewrite(tree: exp.Expression) -> None:
-    """Each ``DATETIME2FROMPARTS`` and ``SMALLDATETIMEFROMPARTS`` call in ``tree`` as DuckDB builds it, inner first.
+    """Each ``DATETIME2FROMPARTS``, ``SMALLDATETIMEFROMPARTS`` and ``ISDATE`` (tsql_isdate) call in ``tree`` as DuckDB
+    runs it, inner first.
     A call on a schema's own function (``dbo.DATETIME2FROMPARTS(...)``) is left alone."""
     for call in reversed(list(tree.find_all(exp.Anonymous))):
         name = call.name.upper()
-        if name not in _ARGUMENTS or isinstance(call.parent, exp.Dot):
+        if isinstance(call.parent, exp.Dot):
+            continue
+        if name == "ISDATE":  # WR-741
+            if len(call.expressions) != 1:
+                raise ValueError("The isdate function requires 1 argument(s), so nothing ran (T-SQL stops on it too).")
+            call.replace(tsql_isdate.isdate(call.expressions[0]))
+            continue
+        if name not in _ARGUMENTS:
             continue
         args = list(call.expressions)
         if len(args) != _ARGUMENTS[name]:

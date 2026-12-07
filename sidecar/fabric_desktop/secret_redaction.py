@@ -136,7 +136,10 @@ def wire(value: Any) -> dict[str, str] | None:
 
 WIRE_VALUES = 1000  # values the engine takes from kernels' processes; more are dropped
 WIRE_CHARS = 64 * 1024  # the longest value taken that way (characters, or bytes)
-WIRE_LINE = 8 * WIRE_CHARS  # the longest protocol line read as one, before it is decoded
+# The longest protocol line read as one, before it is decoded. A value of WIRE_CHARS characters fits:
+# json.dumps writes a character outside the BMP as two \u escapes (12 characters), and the message
+# adds its own keys.
+WIRE_LINE = 12 * WIRE_CHARS + 64
 _wired = 0
 
 

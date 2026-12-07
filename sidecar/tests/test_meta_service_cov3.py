@@ -224,8 +224,8 @@ def test_the_product_gate_judges_on_git_alone_without_the_catalog(bare, monkeypa
     monkeypatch.setattr(ms.mesh, "publish_problems", lambda p, saved: [f"saved={saved}"])
     # the text checks still run; a shared product can't be checked against its data's classification
     assert bare._product_gate(project) == [
-        "saved={}", "products/p: couldn't read the catalog's classifications, so the product can't be checked. "
-        "Check the catalog is reachable, then try again"]
+        "saved={}", ("products/p: couldn't read the catalog's classifications, so the product can't be checked. "
+                     "Check the catalog is reachable, then try again")]
 
 
 # ---------------------------------------------------------------- source systems

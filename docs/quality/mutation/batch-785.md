@@ -8,7 +8,7 @@ The run was at `main` 5d5a87c0e (2026-12-07). The script lists every candidate m
 
 | Module | Test files run | Mutants | Before: killed / survived | Before | After: killed / survived | After | Left |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `app/ui/sqlgrid.js` | `sqlgrid-coverage.test.cjs`, `sql-exec.test.cjs`, `tests/ui.test.cjs` (+ `sqlgrid-mut785.test.cjs`) | 60 of 359 | 36 / 24 | **60.0%** | 55 / 5 | **91.7%** | 5 equivalent |
+| `app/ui/sqlgrid.js` | `sqlgrid-coverage.test.cjs`, `sql-exec.test.cjs`, `tests/ui.test.cjs` (+ `sqlgrid-mut785.test.cjs`) | 60 of 359 | 36 / 24 | **60.0%** | 55 / 5 | **91.7%** | 4 equivalent, 1 not proven |
 
 No bugs were found.
 
@@ -29,7 +29,7 @@ Each "after" figure is a re-run with `--only` of every survivor, with the new te
 
 | Module | Line | Mutant | Why it is left |
 | --- | --- | --- | --- |
-| `app/ui/sqlgrid.js` | 64 | `0` to `1` | `timers[i]` is 1 in place of 0 after Enter; it is only passed to `clearTimeout`, and timer 1 is the page's first timer, long run. |
+| `app/ui/sqlgrid.js` | 64 | `0` to `1` | Not proven equivalent, and left. After Enter, `timers[i]` is 1 instead of 0, and it is only passed to `clearTimeout`. Timers and intervals share one id pool, so `clearTimeout(1)` would cancel id 1 if that were still a live interval. No test here shows which timer holds id 1 when the grid's filter runs. |
 | `app/ui/sqlgrid.js` | 64 | `450` to `451` | A filter box waits 451 ms in place of 450 before it filters; nothing can tell. |
 | `app/ui/sqlgrid.js` | 91 | `??` to `\|\|` | `r.all_rows ?? 0` to `\|\| 0`: the two differ only for a falsy count, and every falsy count gives 0 either way. |
 | `app/ui/sqlgrid.js` | 124 | `1` to `2` | The next grid id counts up by 2 in place of 1: ids stay unique, which is all they are for. |

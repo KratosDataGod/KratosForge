@@ -347,7 +347,7 @@ test("the About card scans for sensitive data and saves only what a person accep
   db.scan = { entity: "gold.customers", env: "dev", rows_asked: 10000, rows_read: 10000, found: 2, problem: null, columns: [
     col("id", null),
     col("email", { pattern: "email", label: "Email address", marker: "pii", classification: "confidential", matched: 9800, ratio: 0.98, by: "values" }),
-    col("tax_id", { pattern: "name", label: "Tax id in the name", marker: "pii", classification: "restricted", matched: 0, ratio: 0, by: "name" }),
+    col("tax_id", { pattern: "name", label: "Tax ID in the name", marker: "pii", classification: "restricted", matched: 0, ratio: 0, by: "name" }),
     col("phone", { pattern: "phone", label: "Phone number", marker: "pii", classification: "confidential", matched: 9100, ratio: 0.91, by: "values" },
       { classification: "confidential", markers: ["pii"], already: true })] };
   await mount(`aboutCard({ name: "gold.customers" })`);
@@ -357,7 +357,7 @@ test("the About card scans for sensitive data and saves only what a person accep
   const text = await box().textContent();
   assert.match(text, /The scan found 2 columns that look sensitive in 10,000 rows\. Nothing is saved until you accept\./);
   assert.match(text, /PII · Email address · 98% of 10,000 suggests Confidential/);
-  assert.match(text, /PII · Tax id in the name suggests Restricted/);
+  assert.match(text, /PII · Tax ID in the name suggests Restricted/);
   assert.match(text, /PII Already marked/);
   assert.match(text, /keeps only counts and the pattern it matched, never the values/);
   assert.strictEqual(await box().getByRole("button", { name: /^Accept for / }).count(), 2, "no Accept on a column with nothing new");

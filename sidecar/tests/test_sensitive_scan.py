@@ -136,7 +136,7 @@ def test_a_failing_column_names_the_column_and_kind_but_never_the_value(monkeypa
     monkeypatch.setattr(S, "_matched", boom)
     caplog.set_level(logging.DEBUG)
     [r] = S.scan(frame_of(secret), ["c"])
-    assert r["problem"] == "Couldn't scan column c (ValueError)."
+    assert r["problem"] == "Couldn't scan c (ValueError). Try Scan again."
     with pytest.raises(S.ScanError) as err:
         S.scan_column(frame_of(secret), "c")
     assert secret not in str(err.value) and err.value.__cause__ is None and err.value.__context__ is not None
@@ -230,7 +230,8 @@ def test_a_sample_that_cant_be_read_names_the_kind_of_error_only(svc, monkeypatc
     caplog.set_level(logging.DEBUG)
     with pytest.raises(RuntimeError) as err:
         svc.mesh_scan_sensitive("silver.customers")
-    assert str(err.value) == "Couldn't read a sample of silver.customers (ValueError)."
+    assert str(err.value) == ("Couldn't read a sample of silver.customers (ValueError). "
+                              "Check its Dev table opens in Data, then scan again.")
     assert err.value.__suppress_context__ and secret not in caplog.text
 
 

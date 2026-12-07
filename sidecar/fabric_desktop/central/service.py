@@ -1487,7 +1487,8 @@ class PlatformMixin:
         try:
             frame = lf.head(n).collect()
         except Exception as exc:  # noqa: BLE001 - its text can quote a value: only its kind is kept
-            raise RuntimeError(f"Couldn't read a sample of {name} ({type(exc).__name__}).") from None
+            raise RuntimeError(f"Couldn't read a sample of {name} ({type(exc).__name__}). "
+                               "Check its Dev table opens in Data, then scan again.") from None
         try:
             results = sensitive_scan.scan(frame, [c["name"] for c in cat["columns"]])
             out["rows_read"] = frame.height

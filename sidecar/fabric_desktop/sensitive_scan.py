@@ -116,8 +116,8 @@ PATTERNS: tuple[Pattern, ...] = (
 NAME_RULES: tuple[tuple[tuple[str, ...], str, str, str], ...] = (
     (("ssn",), "SSN in the name", "pii", "restricted"),
     (("social", "security"), "SSN in the name", "pii", "restricted"),
-    (("tax", "id"), "Tax id in the name", "pii", "restricted"),
-    (("national", "id"), "National id in the name", "pii", "restricted"),
+    (("tax", "id"), "Tax ID in the name", "pii", "restricted"),
+    (("national", "id"), "National ID in the name", "pii", "restricted"),
     (("passport",), "Passport in the name", "pii", "restricted"),
     (("card", "number"), "Card number in the name", "pci", "restricted"),
     (("credit", "card"), "Card number in the name", "pci", "restricted"),
@@ -211,7 +211,7 @@ class ScanError(Exception):
     """A column couldn't be scanned. Its message names the column and the kind of error only."""
 
     def __init__(self, column: str, kind: str):
-        super().__init__(f"Couldn't scan column {column} ({kind}).")
+        super().__init__(f"Couldn't scan {column} ({kind}). Try Scan again.")
         self.column = column
         self.kind = kind
 

@@ -631,7 +631,7 @@ function fillAbout(card, e, a, scan = null) {
           h("td", {}, r?.found && !r.already ? btn("Accept", null, () => accept([r]), "tool outline small", { "aria-label": `Accept for ${c.name}` }) : null)];
         return h("tr", {}, h("td", { class: "mono" }, c.name), h("td", { class: "mono muted-text" }, c.type), h("td", { class: "grow" }, input), h("td", {}, cls), ...extra);
       }))),
-    showScan ? h("p", { class: "muted-text small" }, `The scan reads up to ${scan.rows_asked.toLocaleString()} rows of the Dev table on this PC and keeps only counts and the pattern it matched, never the values. Accepting adds the marker (PII, PHI or PCI) and raises the column's classification in the catalog; it never lowers one.`) : null,
+    showScan ? h("p", { class: "muted-text small" }, `The scan reads up to ${scan.rows_asked.toLocaleString()} rows of the Dev table on this PC and keeps only counts and the pattern it matched, never the values. Accepting adds the marker (PII, PHI or PCI) and raises the column's classification in the catalog. It never lowers one.`) : null,
   ].filter(Boolean));
 }
 

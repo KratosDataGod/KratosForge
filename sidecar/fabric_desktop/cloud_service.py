@@ -224,8 +224,8 @@ class CloudMixin:
         # Listing a run while sign-in can't say who is signed in shows it (_logged_for_account), but
         # stopping it can't be undone, so a run logged for an account waits until sign-in can say.
         if logged and "account" in logged and account is _Unknown:
-            raise ValueError("The app couldn't tell who is signed in, so a job the run log keeps for an "
-                             "account wasn't cancelled. Try again once sign-in answers.")
+            raise ValueError("KratosForge couldn't tell who's signed in, so the job wasn't cancelled. "
+                             "Check you're online and signed in, then try again.")
         if logged and not self._logged_for_account(logged, account):
             raise ValueError("That job was started by another account in the app's run log, so it wasn't cancelled.")
         if logged and (logged.get("workspace_id"), logged.get("item_id")) != (workspace_id, item_id):

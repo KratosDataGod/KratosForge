@@ -110,7 +110,7 @@ def test_a_run_logged_for_an_account_is_not_cancelled_while_sign_in_cant_say_who
     svc.sign_in_as("ana@contoso.com", "t1")
     _run(svc, "a1")
     svc.offline()
-    with pytest.raises(ValueError, match="couldn't tell who is signed in"):
+    with pytest.raises(ValueError, match="couldn't tell who's signed in, so the job wasn't cancelled"):
         svc.cancel_fabric_run("w", "i", "a1")
     assert svc.jobs.cancelled == []
     svc.sign_in_as("ana@contoso.com", "t1")

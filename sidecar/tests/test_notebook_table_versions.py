@@ -1,65 +1,108 @@
 """notebook_table_versions: the latest Delta version of each table cells read, so the notebook
 screen marks a cell stale when one of its tables gets a new version (PB-085, deps.js)."""
 
+import threading
+from pathlib import Path
+
 import pyarrow as pa
 import pytest
-from deltalake import DeltaTable, write_deltalake
+from deltalake import write_deltalake
 
-from fabric_desktop import audit, lakehouse, prove_service
+from fabric_desktop import audit, lakehouse, onelake, prove_service, server
 from fabric_desktop.service import Service
 
 LH = {"workspace_id": "ws1", "lakehouse_id": "lh1", "name": "SalesLakehouse"}
 
 
-def _service(tmp_path, monkeypatch):
-    tables = tmp_path / "tables"
-    write_deltalake(str(tables / "sales"), pa.table({"id": [1, 2]}))
-    write_deltalake(str(tables / "regions"), pa.table({"id": [1]}))
-    opened = []
-
-    def open_table(name, record=True):
-        opened.append((name, record))
-        ref = lakehouse.table_ref(name)
-        return DeltaTable(str(tables / ref.table))
-
-    monkeypatch.setattr(lakehouse, "_open_table", open_table)
-    service = Service(client_id="x", root=tmp_path)
-    service._auth = type("Auth", (), {"storage_token": lambda self: "tok"})()
-    service._schema_cache = {LH["lakehouse_id"]: False}
-    return service, tables, opened
+def _attached(ws="ws1", lh="lh1", schemas=True):
+    return lakehouse.Attached(ws, lh, "SalesLakehouse", lambda: "tok", Path("."), schemas_enabled=lambda: schemas)
 
 
-def test_versions_follow_new_commits_and_reads_are_not_recorded_for_a_replay(tmp_path, monkeypatch):
-    service, tables, opened = _service(tmp_path, monkeypatch)
-    first = service.notebook_table_versions(LH, ["dbo.sales", "dbo.regions"])
-    assert first == {"versions": {"dbo.sales": 0, "dbo.regions": 0}, "problems": {}}
-    write_deltalake(str(tables / "sales"), pa.table({"id": [3]}), mode="append")
-    after = service.notebook_table_versions(LH, ["dbo.sales", "dbo.regions"])
-    assert after["versions"] == {"dbo.sales": 1, "dbo.regions": 0}
-    assert all(record is False for _, record in opened)  # checking a version isn't a read a replay bundle keeps
+def _service(tmp_path, monkeypatch, attached=None):
+    tables = tmp_path / "Tables"
+    write_deltalake(str(tables / "dbo" / "sales"), pa.table({"id": [1, 2]}))
+    write_deltalake(str(tables / "dbo" / "regions"), pa.table({"id": [1]}))
+    monkeypatch.setattr(onelake, "lakehouse_root", lambda ws, lh: str(tmp_path))
+    monkeypatch.setattr(lakehouse, "storage_options", lambda token: {})
+    monkeypatch.setattr(lakehouse, "_attached", attached if attached is not None else _attached())
+    service = Service(client_id="x", root=tmp_path / "app")
+    service._attach = lambda *a, **k: pytest.fail("a background check must not attach a lakehouse")
+    return service, tables
 
 
-def test_a_missing_table_is_a_problem_beside_the_others_never_a_guess(tmp_path, monkeypatch):
-    service, _, _ = _service(tmp_path, monkeypatch)
-    out = service.notebook_table_versions(LH, ["dbo.sales", "dbo.gone", "dbo.sales", " "])
+def test_versions_follow_new_commits(tmp_path, monkeypatch):
+    service, tables = _service(tmp_path, monkeypatch)
+    first = service.notebook_table_versions(LH, ["dbo.sales", "regions"])
+    assert first == {"versions": {"dbo.sales": 0, "regions": 0}, "problems": {}}
+    write_deltalake(str(tables / "dbo" / "sales"), pa.table({"id": [3]}), mode="append")
+    after = service.notebook_table_versions(LH, ["dbo.sales", "regions"])
+    assert after["versions"] == {"dbo.sales": 1, "regions": 0}
+
+
+def test_reading_a_version_is_not_a_replay_read_and_does_not_wait_on_writes(tmp_path, monkeypatch):
+    service, _ = _service(tmp_path, monkeypatch)
+    monkeypatch.setattr(lakehouse, "_record", lambda *a: pytest.fail("recorded for a replay"))
+    monkeypatch.setattr(lakehouse, "_see_own_writes", lambda: pytest.fail("waited on a cell's writes"))
+    assert service.notebook_table_versions(LH, ["dbo.sales"])["versions"] == {"dbo.sales": 0}
+
+
+def test_a_missing_or_bad_name_is_a_problem_beside_the_others_never_a_guess(tmp_path, monkeypatch):
+    service, _ = _service(tmp_path, monkeypatch)
+    out = service.notebook_table_versions(LH, ["dbo.sales", "dbo.gone", "dbo.sales", " ", "a/../b", "cat.dbo.sales"])
     assert out["versions"] == {"dbo.sales": 0}
-    assert list(out["problems"]) == ["dbo.gone"]
-    assert out["problems"]["dbo.gone"]
+    assert list(out["problems"]) == ["dbo.gone", "a/../b", "cat.dbo.sales"]
+    assert all(out["problems"].values())
 
 
-def test_nothing_asked_no_lakehouse_and_a_running_replay_open_nothing(tmp_path, monkeypatch):
-    service, _, opened = _service(tmp_path, monkeypatch)
+def test_nothing_asked_no_lakehouse_a_running_replay_or_another_attached_lakehouse_read_nothing(tmp_path, monkeypatch):
+    service, _ = _service(tmp_path, monkeypatch)
+    monkeypatch.setattr(lakehouse, "table_version", lambda *a: pytest.fail("read a table"))
     assert service.notebook_table_versions(LH, []) == {"versions": {}, "problems": {}}
     none = service.notebook_table_versions(None, ["dbo.sales"])
     assert none["versions"] == {} and "No lakehouse" in none["problems"]["dbo.sales"]
+    other = service.notebook_table_versions(LH | {"lakehouse_id": "lh2"}, ["dbo.sales"])
+    assert other["versions"] == {} and "isn't the one attached now" in other["problems"]["dbo.sales"]
+    monkeypatch.setattr(lakehouse, "_attached", None)
+    assert "isn't the one attached now" in service.notebook_table_versions(LH, ["dbo.sales"])["problems"]["dbo.sales"]
+    monkeypatch.setattr(lakehouse, "_attached", _attached())
     monkeypatch.setattr(lakehouse, "proof", object())
     replay = service.notebook_table_versions(LH, ["dbo.sales"])
     assert replay["versions"] == {} and "replay" in replay["problems"]["dbo.sales"]
-    assert opened == []
+
+
+def test_the_lakehouse_read_is_the_one_attached_when_asked_even_if_another_is_attached_meanwhile(tmp_path, monkeypatch):
+    service, _ = _service(tmp_path, monkeypatch)
+    seen = []
+
+    def version(name, lh):
+        seen.append(lh.lakehouse_id)
+        lakehouse._attached = _attached(lh="lh2")  # another notebook attaches its lakehouse mid-check
+        return 7
+    monkeypatch.setattr(lakehouse, "table_version", version)
+    out = service.notebook_table_versions(LH, ["dbo.sales", "dbo.regions"])
+    assert out["versions"] == {"dbo.sales": 7, "dbo.regions": 7} and set(seen) == {"lh1"}
+
+
+def test_a_slow_table_is_a_problem_and_the_answer_does_not_wait_for_it(tmp_path, monkeypatch):
+    service, _ = _service(tmp_path, monkeypatch)
+    release = threading.Event()
+
+    def version(name, lh):
+        if name == "dbo.slow":
+            release.wait(5)
+        return 1
+    monkeypatch.setattr(lakehouse, "table_version", version)
+    monkeypatch.setattr(prove_service, "VERSION_SECONDS", 0.2)
+    out = service.notebook_table_versions(LH, ["dbo.sales", "dbo.slow"])
+    release.set()
+    assert out["versions"] == {"dbo.sales": 1}
+    assert "wasn't read within" in out["problems"]["dbo.slow"]
 
 
 def test_too_many_tables_are_refused_before_any_is_opened(tmp_path, monkeypatch):
-    service, _, opened = _service(tmp_path, monkeypatch)
+    service, _ = _service(tmp_path, monkeypatch)
+    opened = []
+    monkeypatch.setattr(lakehouse, "table_version", lambda name, lh: opened.append(name) or 0)
     names = [f"dbo.t{i}" for i in range(prove_service.MAX_VERSION_TABLES + 1)]
     with pytest.raises(ValueError, match="at most"):
         service.notebook_table_versions(LH, names)
@@ -68,5 +111,7 @@ def test_too_many_tables_are_refused_before_any_is_opened(tmp_path, monkeypatch)
     assert len(opened) == prove_service.MAX_VERSION_TABLES
 
 
-def test_version_checks_are_read_only_for_the_audit_log():
+def test_version_checks_are_read_only_and_quick():
     assert "notebook_table_versions" in audit.READ_ONLY
+    assert "notebook_table_versions" in server.QUICK
+    assert prove_service.VERSION_SECONDS < 60  # the shell ends a quick call after 60 s (watchdog.rs QUICK_SECONDS)

@@ -195,6 +195,11 @@ test("a new Delta version of a table a cell read marks it and its dependents sta
   const graph = { cells: depsGraph.cells.map((g) => (g.cell_id === "b" ? { ...g, reads: [{ kind: "table", name: "dbo.orders" }] } : g)) };
   const seen = (v) => ({ b: { ran: { source: "sb", seq: 2, epoch: 0, versions: { "dbo.orders": v } } } });
   assert.deepStrictEqual([...depsReadTables(graph)], ["dbo.orders"]);
+  // Only tables have Delta versions: a file read is never asked about and never marks a cell.
+  const withFile = { cells: graph.cells.map((g) => (g.cell_id === "b" ? { ...g, reads: [{ kind: "file", name: "Files/a.csv" }, ...g.reads, { kind: "table", name: "dbo.orders" }] } : g)) };
+  assert.deepStrictEqual([...depsReadTables(withFile)], ["dbo.orders"]);
+  const fileSeen = { b: { ran: { source: "sb", seq: 2, epoch: 0, versions: { "Files/a.csv": 1, "dbo.orders": 4 } } } };
+  assert.deepStrictEqual(Object.keys(depsStale(ranCells(fileSeen), withFile, 0, { "Files/a.csv": 2, "dbo.orders": 4 })), []);
   assert.deepStrictEqual(Object.keys(depsStale(ranCells(seen(4)), graph, 0, { "dbo.orders": 4 })), [], "same version: not stale");
   const stale = depsStale(ranCells(seen(4)), graph, 0, { "dbo.orders": 5 });
   assert.deepStrictEqual(Object.keys(stale), ["b", "c", "d"]);

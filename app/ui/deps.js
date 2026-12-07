@@ -132,12 +132,12 @@ function depsRan(cell, ok) {
 
 async function depsRanVersions(nb, cell, ran) {
   const g = depsOn() && nb ? nb.deps?.byId.get(cell.cell_id) : null;
-  const tables = [...new Set((g?.reads || []).filter((r) => r.kind === "table").map((r) => r.name))];
+  const tables = g ? depsReadTables({ cells: [g] }) : [];
   const lakehouse_ref = nb && tables.length ? nbLakehouse(nb) : null;
   if (!lakehouse_ref) return;
   try {
     const out = await rpc("notebook_table_versions", { lakehouse_ref, tables });
-    if (cell.ran === ran) ran.versions = out?.versions || {};
+    ran.versions = out?.versions || {};  // on this run's record: a later run of the cell has its own
   } catch {
     // Unknown versions never mark a cell stale; the other reasons still do.
   }

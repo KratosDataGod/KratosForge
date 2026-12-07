@@ -120,12 +120,14 @@ def run_id(models: list[Mapping[str, Any]], checked_at: str, rows: list[dict[str
 
 
 def analysis_rows(models: Iterable[Mapping[str, Any]], *, checked_at: str,
-                  governed: Iterable[tuple[str, str, str | None, str]] = ()) -> dict[str, Any]:
+                  governed: Iterable[tuple[str, str, str | None, str]] = (),
+                  unread: Iterable[str] = ()) -> dict[str, Any]:
     """``record_analysis``'s arguments (run, artifacts, findings, recommendations) for one check of ``models``.
 
     Each model has ``workspace_id``, ``item_id``, ``display_name``, ``definition`` and, for a Semantic View, ``kind``.
     ``governed`` holds the (workspace_id, item_id, table, name) of governed metrics; every other metric is local. A model that
-    can't be read is a ValueError naming it."""
+    can't be read is a ValueError naming it. ``unread`` names models the caller couldn't read: the run is then
+    partial, and they are named in its scope."""
     models = _checked(models, checked_at)
     labels = _labels(models)
     by_label = dict(zip(labels, models, strict=True))
@@ -134,10 +136,11 @@ def analysis_rows(models: Iterable[Mapping[str, Any]], *, checked_at: str,
     label_of = {(str(m["workspace_id"]), str(m["item_id"])): lb for lb, m in by_label.items()}
     governed_rows = [(label_of[(str(w), str(i))], t, str(n)) for w, i, t, n in governed if (str(w), str(i)) in label_of]
     rows = mr.metrics(definitions, kinds=kinds, governed=governed_rows)
+    missing = [_text(mr._cut(u)) for u in unread]
 
     run = {"run_id": run_id(models, checked_at, rows), "started_at": checked_at, "finished_at": checked_at,
-           "status": "complete", "rule_set_version": RULE_SET_VERSION,
-           "scope": _json({"models": labels, "metrics": len(rows)})}
+           "status": "partial" if missing else "complete", "rule_set_version": RULE_SET_VERSION,
+           "scope": _json({"models": labels, "metrics": len(rows)} | ({"unread": missing} if missing else {}))}
     artifacts = [{"workspace_id": str(m["workspace_id"]), "item_id": str(m["item_id"]), "item_type": "SemanticModel",
                   "display_name": _text(m.get("display_name"))} for m in models]
     findings: list[dict[str, Any]] = []

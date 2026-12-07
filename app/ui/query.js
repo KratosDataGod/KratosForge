@@ -11,6 +11,16 @@ const WAREHOUSE_HINT = "-- T-SQL runs in Fabric on this warehouse and uses capac
 const sqlPage = { ref: null, tabs: [], active: 0, tables: null, cols: {}, open: {}, pending: {}, editor: null };
 // Warehouses whose first run this session the person has confirmed (a warehouse run uses capacity).
 const sqlWarehouseOk = new Set();
+// The lakehouse or warehouse on the page, its tables, columns, catalog and monitoring were read as the last
+// account, and Run would send its query as the next one, so they go and the page sends you to OneLake. The
+// tabs' text stays on this PC (queryTabsKey) and comes back when the item is opened again. The run
+// confirms and Allow changes (sqlchanges.js) were the last person's yes, so the next one is asked again.
+onAccountChange(() => {  // features.js
+  Object.assign(sqlPage, { ref: null, tabs: [], active: 0, tables: null, cols: {}, open: {}, pending: {}, catalog: null,
+    whOpen: null, whFocus: null, whFilter: "", whMonitor: null, whMonitorShown: false, whCompareShown: false });
+  sqlWarehouseOk.clear();
+  sqlChangesOn.clear();
+});
 
 // The Explorer beside the query collapses to a thin strip with an expand button. The choice is kept on
 // this PC for this Windows user; with none made yet, it starts collapsed in a window under 900 px wide,
@@ -181,8 +191,9 @@ function lakehouseSqlProvider(p, ref, changed) {
       if (p.cols[k]) return Promise.resolve(p.cols[k]);
       if (!p.pending[k]) {
         p.pending[k] = rpc("table_columns", { lakehouse_ref: ref, table: k })
-          .then((cols) => { p.cols[k] = cols || []; changed(); return p.cols[k]; })
-          .catch(() => { p.cols[k] = []; return []; });  // offline or no access: no column names, ask again after Refresh
+          // Kept only while the same item is open: after an account change (features.js) the page has none.
+          .then((cols) => { if (p.ref !== ref) return cols || []; p.cols[k] = cols || []; changed(); return p.cols[k]; })
+          .catch(() => { if (p.ref === ref) p.cols[k] = []; return []; });  // offline or no access: no column names, ask again after Refresh
       }
       return p.pending[k];
     },
@@ -1066,8 +1077,9 @@ function renderQuery() {
   function loadTables() {
     drawTables();
     rpc("list_tables", { workspace_id: ref.workspace_id, lakehouse_id: ref.lakehouse_id })
-      .then((t) => { p.tables = t; })
-      .catch((err) => { p.tables = {}; toast(`Could not list tables: ${friendlyError(err).text}`, true); })
+      // A list that lands once another item, or no item after an account change, is open isn't kept.
+      .then((t) => { if (p.ref === ref) p.tables = t; })
+      .catch((err) => { if (p.ref === ref) { p.tables = {}; toast(`Could not list tables: ${friendlyError(err).text}`, true); } })
       .then(() => { if (state.view === "query" && p.ref === ref) { drawTables(); if (here()) { editor.refresh(); editor.recheck(); } } });
   }
 

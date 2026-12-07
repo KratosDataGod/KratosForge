@@ -166,8 +166,8 @@ def check(cells: list[dict[str, Any]], lakehouse: dict[str, Any] | None,
                    "aren't, so a change to them between the runs isn't found."),
                    ("In Fabric, Spark writes to Azure storage outside OneLake (abfss:// of another account) aren't "
                    "stopped or compared."),
-                   ("In Fabric, SQL in the copy is read with sqlglot, which the copy doesn't install: SQL stops the "
-                    "Fabric side if the notebook's environment doesn't have it.")]
+                   ("In Fabric, SQL in the copy is read with sqlglot, which the copy doesn't install. If the notebook's "
+                    "environment doesn't have it, the Fabric run stops at the first SQL.")]
     return {"ok": not blockers, "blockers": blockers, "warnings": warnings, "notes": notes,
             "engine": "spark" if spark else "python", "limits": limits}
 

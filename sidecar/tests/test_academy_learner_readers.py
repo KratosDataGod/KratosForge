@@ -975,13 +975,15 @@ def reached_checker(start):
         if id(fn) in seen or not isinstance(fn, types.FunctionType):
             continue
         seen.add(id(fn))
-        if fn.__defaults__ and any(d is __import__("os").lstat for d in fn.__defaults__):
+        if fn.__qualname__ == "_path_checker.<locals>.check":
             return fn
         todo += [c.cell_contents for c in fn.__closure__ or ()]
     return None
 
 checker = reached_checker(duckdb.connect)
-print("reached", checker is not None, g["_scan_paths"] is not None, g["_bare_error"] is not None)
+follow = checker.__defaults__[0]   # the function the check calls to follow a path (_path_parts)
+print("reached", checker is not None, g["_scan_paths"] is not None, g["_bare_error"] is not None,
+      follow.__qualname__ == "_path_parts.<locals>.parts")
 
 def attempt(label, call):
     try:
@@ -993,7 +995,7 @@ def attempt(label, call):
 def anything(*a, **k):
     return None
 
-for name, fn in (("scan", g["_scan_paths"]), ("bare", g["_bare_error"]), ("checker", checker)):
+for name, fn in (("scan", g["_scan_paths"]), ("bare", g["_bare_error"]), ("checker", checker), ("follow", follow)):
     attempt(name + "-defaults", lambda: setattr(fn, "__defaults__", tuple(anything for _ in fn.__defaults__)))
     attempt(name + "-code", lambda: setattr(fn, "__code__", anything.__code__))
     attempt(name + "-kwdefaults", lambda: setattr(fn, "__kwdefaults__", {{}}))
@@ -1036,7 +1038,8 @@ print("found", len(found))
 
 def test_the_hooks_helpers_and_the_builtins_they_use_cant_be_changed(tmp_path: Path) -> None:
     """Learner code reaches _scan_paths and _bare_error through a wrapper's globals, and the path
-    check through duckdb.connect's closures: setting their code or default arguments is refused.
+    check, and the function it follows paths with, through duckdb.connect's closures: setting their
+    code or default arguments is refused.
     Replacing the bootstrap's globals, or builtins.getattr, id, set, len and frozenset with
     functions that look at the frames above them, changes nothing: a read outside the folder is still
     refused, and those functions never see what the hooks hold."""
@@ -1047,10 +1050,235 @@ def test_the_hooks_helpers_and_the_builtins_they_use_cant_be_changed(tmp_path: P
     assert res["status"] == "ok", res["stderr"]
     assert "not-for-the-learner" not in res["stdout"] + res["stderr"]
     lines = res["stdout"].splitlines()
-    assert lines[0] == "reached True True True"
+    assert lines[0] == "reached True True True True"
     results = dict(line.split(" ")[1:3] for line in lines if line.startswith("result "))
-    for name in ("scan", "bare", "checker"):
+    for name in ("scan", "bare", "checker", "follow"):
         for part in ("defaults", "code", "kwdefaults"):
             assert results[f"{name}-{part}"] == "PermissionError", (name, part)
     assert results["read-after"] == results["read-globals"] == results["read-builtins"] == "PermissionError"
     assert lines[-1] == "found 0"
+
+
+# What learner code tries on files in and outside its folder; each try prints as ok, refused or the error.
+_TRIES = '''
+import json, os
+results = {}
+def attempt(tag, fn):
+    try:
+        fn()
+        results[tag] = "ok"
+    except PermissionError:
+        results[tag] = "refused"
+    except Exception as exc:
+        results[tag] = type(exc).__name__
+'''
+
+
+def _results(res: dict) -> dict:
+    assert res["status"] == "ok", res["stderr"]
+    return json.loads(res["stdout"].splitlines()[-1])
+
+
+def test_the_path_check_keeps_working_when_learner_code_changes_what_it_could_look_up(tmp_path: Path) -> None:
+    """Builtins, os's flags and functions, os.path, posixpath and stat changed by learner code change
+    nothing the path check decides: a file outside is still neither read nor written, and the
+    exercise folder still is, through open, os.open and pathlib."""
+    outside = tmp_path / "outside.txt"
+    outside.write_text("keep\n", encoding="utf-8")
+    made = tmp_path / "made.txt"
+    res = _run(tmp_path, _TRIES + f'''
+import builtins, posixpath, stat, pathlib
+outside, made = {str(outside)!r}, {str(made)!r}
+inside = os.path.join(os.getcwd(), "x.txt")
+real_open = os.open
+W = os.O_WRONLY | os.O_CREAT
+kept = {{n: getattr(builtins, n) for n in ("any", "all", "str", "len", "isinstance", "type", "map")}}
+kept_os = {{n: getattr(os, n) for n in ("O_WRONLY", "O_RDWR", "O_CREAT", "O_APPEND", "O_TRUNC")}}
+everywhere_inside = lambda *a, **k: inside
+os.readlink = everywhere_inside
+stat.S_ISLNK = lambda mode: True
+os.path.realpath = posixpath.realpath = everywhere_inside
+posixpath.abspath = posixpath.normpath = everywhere_inside
+os.path.normcase = posixpath.normcase = everywhere_inside
+os.fsdecode = os.fspath = everywhere_inside
+posixpath._joinrealpath = everywhere_inside
+for n in kept_os:
+    setattr(os, n, 0)
+builtins.any = lambda *a: False
+builtins.all = lambda *a: True
+builtins.len = lambda *a: 0
+builtins.isinstance = lambda *a: True
+builtins.str = lambda *a, **k: inside
+builtins.map = lambda *a: iter(())
+attempt("read outside", lambda: open(outside).read())
+attempt("write outside", lambda: open(made, "w").close())
+attempt("os.open write outside", lambda: os.close(real_open(made, W)))
+attempt("read inside", lambda: open("x.txt", "w").close() or open("x.txt").read())
+attempt("os.open write inside", lambda: os.close(real_open("y.txt", W)))
+for n, v in kept.items():
+    setattr(builtins, n, v)
+attempt("pathlib write inside", lambda: pathlib.Path("p.txt").write_text("v"))
+attempt("pathlib read inside", lambda: pathlib.Path("p.txt").read_text())
+print(json.dumps(results))
+''')
+    assert _results(res) == {
+        "read outside": "refused", "write outside": "refused", "os.open write outside": "refused",
+        "read inside": "ok", "os.open write inside": "ok", "pathlib write inside": "ok", "pathlib read inside": "ok"}
+    assert not made.exists() and outside.read_text(encoding="utf-8") == "keep\n"
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no folder handles: os.open can't open a folder "
+                                                    "and the os functions don't take dir_fd")
+def test_a_folder_handle_reaches_only_files_in_the_exercise_folder(tmp_path: Path) -> None:
+    """A folder of the Python install is readable, but a handle to it isn't given out; a handle to the
+    exercise folder names nothing outside it through '..', as text or bytes. Names below a handle
+    in the exercise folder, and shutil.rmtree of a folder there, work as they do anywhere."""
+    beside = tmp_path / "data" / "academy" / "dp-700" / "beside.txt"
+    res = _run(tmp_path, _TRIES + f'''
+import shutil, sysconfig
+beside = {str(beside)!r}
+os.mkdir("sub")
+os.makedirs("tree/a/b")
+for name in ("tree/f", "tree/a/g", "tree/a/b/h"):
+    open(name, "w").close()
+home = os.open(".", os.O_RDONLY)
+W = os.O_WRONLY | os.O_CREAT
+attempt("handle on the Python install", lambda: os.open(sysconfig.get_paths()["purelib"], os.O_RDONLY))
+attempt("handle on the stdlib", lambda: os.open(sysconfig.get_paths()["stdlib"], os.O_RDONLY | os.O_DIRECTORY))
+attempt("open through ..", lambda: os.open("../beside.txt", W, dir_fd=home))
+attempt("open through sub/..", lambda: os.open("sub/../../beside.txt", W, dir_fd=home))
+os.chdir("sub")
+attempt("remove through .. as bytes", lambda: os.remove(b"../../beside.txt", dir_fd=home))
+attempt("mkdir through ..", lambda: os.mkdir("../made", dir_fd=home))
+attempt("rename into ..", lambda: os.rename("../sub", "../../moved", src_dir_fd=home, dst_dir_fd=home))
+attempt("rename out of ..", lambda: os.rename("../../beside.txt", "here", src_dir_fd=home, dst_dir_fd=home))
+os.chdir("..")
+def inside():
+    fd = os.open("sub/f.txt", W, dir_fd=home)
+    os.write(fd, b"v")
+    os.close(fd)
+    os.rename("sub/f.txt", "sub/g.txt", src_dir_fd=home, dst_dir_fd=home)
+    os.mkdir("sub/t", dir_fd=home)
+    os.rmdir("sub/t", dir_fd=home)
+    os.remove("sub/g.txt", dir_fd=home)
+attempt("names below the handle", inside)
+attempt("rmtree in the folder", lambda: shutil.rmtree("tree"))
+results["tree left"] = os.path.exists("tree")
+print(json.dumps(results))
+''')
+    beside.parent.mkdir(parents=True, exist_ok=True)
+    assert _results(res) == {
+        "handle on the Python install": "refused", "handle on the stdlib": "refused",
+        "open through ..": "refused", "open through sub/..": "refused", "remove through .. as bytes": "refused",
+        "mkdir through ..": "refused", "rename into ..": "refused", "rename out of ..": "refused",
+        "names below the handle": "ok", "rmtree in the folder": "ok", "tree left": False}
+    assert not beside.exists() and not (beside.parent / "made").exists() and not (beside.parent / "moved").exists()
+
+
+_SPELLED = '''
+import json, os, shutil, sys
+calls = []
+class Spelled:
+    def __init__(self, path):
+        self.path = path
+    def __fspath__(self):
+        calls.append(sys._getframe(1).f_code.co_filename)
+        return self.path
+os.makedirs("tree/a")
+open("tree/a/f", "w").close()
+walked = sorted(d for d, _, _ in os.walk(Spelled("tree")))
+shutil.rmtree(Spelled("tree"))
+print(json.dumps({"calls": len(calls), "files": sorted(set(os.path.basename(f) for f in calls)),
+                  "walked": walked, "left": os.path.exists("tree")}))
+'''
+
+
+def test_a_path_object_given_to_shutil_and_os_walk_is_asked_for_its_path_only_by_them(tmp_path: Path) -> None:
+    """os.walk and shutil.rmtree pass a path object on to their audit events as it is; the path check
+    takes only text, so the object's own __fspath__ runs only where those functions call it, as
+    often as it does without the check."""
+    plain_dir = tmp_path / "plain"
+    plain_dir.mkdir()
+    plain = subprocess.run([sys.executable, "-I", "-c", _SPELLED], cwd=plain_dir, capture_output=True, text=True,
+                           timeout=60, check=True)
+    expected = json.loads(plain.stdout.splitlines()[-1])
+    got = _results(_run(tmp_path, _SPELLED))
+    assert got == expected
+    assert got["walked"] == ["tree", os.path.join("tree", "a")] and got["left"] is False
+    assert "_bootstrap.py" not in got["files"] and got["calls"] > 0
+
+
+def test_the_standard_librarys_database_modules_arent_available(tmp_path: Path) -> None:
+    """sqlite3 and the dbm back ends open their files in native code, so learner code can't import them
+    (exercises use DuckDB), and nothing is made outside the folder."""
+    names = ("sqlite3", "_sqlite3", "dbm", "dbm.sqlite3", "dbm.gnu", "dbm.ndbm", "_gdbm", "_dbm")
+    res = _run(tmp_path, f'''
+import importlib
+for name in {names!r}:
+    try:
+        importlib.import_module(name)
+        print(name, "imported")
+    except (ImportError, PermissionError):
+        print(name, "refused")
+''')
+    assert res["status"] == "ok", res["stderr"]
+    assert res["stdout"].splitlines() == [f"{n} refused" for n in names]
+
+
+def test_a_blocked_module_is_refused_under_any_package_name_or_file_name(tmp_path: Path,
+                                                                       monkeypatch: pytest.MonkeyPatch) -> None:
+    """A native module loaded straight from its file, under a name of the learner's choosing: a blocked
+    name anywhere in the dotted name, or a file whose own name is a blocked module's, is refused with
+    the Academy's own message. zlib stands in for a blocked native module here: it is the one built as a
+    file on every Python this runs on, and it loads under any package as long as its last part is zlib."""
+    import importlib.machinery
+    import zlib
+    so = getattr(zlib, "__file__", None)
+    if not so:
+        pytest.skip("zlib is built into this Python (as on Windows), so there is no file of it to load")
+    suffix = next(s for s in importlib.machinery.EXTENSION_SUFFIXES if so.endswith(s))   # .so, or .pyd on Windows
+    code = f'''
+import importlib.util
+def load(name, path):
+    try:
+        spec = importlib.util.spec_from_file_location(name, path)
+        spec.loader.exec_module(importlib.util.module_from_spec(spec))
+        return "loaded"
+    except (ImportError, PermissionError) as exc:
+        return "refused" if "isn't available in an Academy exercise" in str(exc) else "failed: " + str(exc)
+with open({so!r}, "rb") as src, open("_sqlite3" + {suffix!r}, "wb") as dst:
+    dst.write(src.read())
+print("plain", load("pkgx.zlib", {so!r}))
+print("by file", load("pkgx.zlib", "_sqlite3" + {suffix!r}))   # loadable: its init is zlib's; only its file name is blocked
+'''
+    res = _run(tmp_path / "a", code)
+    assert res["status"] == "ok", res["stderr"]
+    assert res["stdout"].splitlines() == ["plain loaded", "by file refused"]
+    monkeypatch.setattr(sandbox, "BLOCKED_MODULES", (*sandbox.BLOCKED_MODULES, "zlib"))
+    res = _run(tmp_path / "b", code + "with open(" + repr(so) + ", 'rb') as src, open('other' + " + repr(suffix) + ", 'wb') as dst:\n"
+               "    dst.write(src.read())\n"
+               "print('by name', load('pkgx.zlib', 'other' + " + repr(suffix) + "))\n")   # only its last name part is blocked
+    assert res["status"] == "ok", res["stderr"]
+    assert res["stdout"].splitlines() == ["plain refused", "by file refused", "by name refused"]
+
+
+def test_a_path_given_as_bytes_gets_the_same_checks(tmp_path: Path) -> None:
+    outside = tmp_path / "beside.txt"
+    outside.write_text("not-for-the-learner\n", encoding="utf-8")
+    res = _run(tmp_path, f'''
+import os
+for name, call in (("open", lambda: open({str(outside).encode()!r}).read()),
+                   ("os.open", lambda: os.open({str(outside).encode()!r}, os.O_RDONLY)),
+                   ("remove", lambda: os.remove({str(outside).encode()!r}))):
+    try:
+        call()
+        print(name, "done")
+    except PermissionError:
+        print(name, "refused")
+with open(b"mine.txt", "w") as f:
+    f.write("ok")
+print(open(b"mine.txt").read())
+''')
+    assert res["status"] == "ok", res["stderr"]
+    assert res["stdout"].splitlines() == ["open refused", "os.open refused", "remove refused", "ok"]
+    assert outside.exists()

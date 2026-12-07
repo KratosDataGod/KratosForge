@@ -16,10 +16,11 @@ metadata, security and cursor functions aren't listed: they read the server's ow
     not checked it runs here, but no value check compares its answer with T-SQL's
 
 The value checks are the T-SQL contract cases with Fabric's expected rows (tsql_contract/cases.jsonl,
-warehouse and endpoint targets) and the documented answers in test_tsql_loud_gaps.py. A check counts
-for each listed function its SQL calls, and for each statement whose pattern it matches. Anything else
-is tried with its sample, or with 0 to 4 NULL arguments, on a small table, so "not checked" means only
-that it runs. Nothing here was run against a Fabric Warehouse.
+warehouse and endpoint targets) and the documented answers in the GAPS lists of _GAP_MODULES
+(test_tsql_loud_gaps.py and the WR-740 files). A check counts for each listed function its SQL
+calls, and for each statement whose pattern it matches. Anything else is tried with its sample, or
+with 0 to 4 NULL arguments, on a small table, so "not checked" means only that it runs.
+Nothing here was run against a Fabric Warehouse.
 
 ``docs/tsql-functions.md`` is ``markdown()``'s output; tests/test_tsql_coverage.py fails when it is
 stale. Run ``python -m tests.tsql_coverage`` in sidecar/ to write it again.
@@ -39,6 +40,8 @@ CASES = HERE / "cases.jsonl"
 STATUSES = ("runs", "differs", "refused", "fails", "not checked")
 WINDOW_GROUP = "Window"
 _LOCAL = "local engine"
+# Test modules whose GAPS list (case, T-SQL, SQL Server's documented first cell) counts as value checks
+_GAP_MODULES = ("test_tsql_loud_gaps", "test_tsql_from_parts", "test_tsql_isdate")
 _RESET = ("DROP VIEW IF EXISTS dbo.v; DROP TABLE IF EXISTS dbo.t; DROP TABLE IF EXISTS dbo.t2; "
           "DROP TABLE IF EXISTS dbo.t3; DROP TABLE IF EXISTS dbo.t_copy; "
           "CREATE TABLE dbo.t AS SELECT * FROM (VALUES (1, 2, 'x'), (2, 3, 'y')) v(a, b, s)")
@@ -56,8 +59,10 @@ def checks() -> list[dict[str, Any]]:
         fabric = case.get("fabric") or {}
         if case.get("target") in ("warehouse", "endpoint") and fabric.get("expect") == "accepts" and "rows" in fabric:
             out.append({"id": case["id"], "sql": case["sql"], "rows": fabric["rows"]})
-    from tests import test_tsql_loud_gaps as gaps
-    out += [{"id": name, "sql": sql, "first": want} for name, sql, want in gaps.GAPS]
+    import importlib
+    for module in _GAP_MODULES:
+        gaps = importlib.import_module(f"tests.{module}")
+        out += [{"id": name, "sql": sql, "first": want} for name, sql, want in gaps.GAPS]
     return out
 
 

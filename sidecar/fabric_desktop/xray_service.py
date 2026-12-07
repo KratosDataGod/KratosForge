@@ -295,17 +295,8 @@ class XRayMixin:
         try:
             safe = maintenance.skew_safe_days(DeltaTable(uri, storage_options=options), days)
         except Exception as exc:  # the dates can't be read: which files a version still reads isn't known
-            raise RuntimeError(f"Couldn't read the table's history ({type(exc).__name__}: {exc}), so whether its "
-                               "commits' dates can be trusted isn't known. Nothing was started. Try again when the "
-                               "table can be read.") from exc
-        # Refused only when the skew is what raised the days: a table's own long retention (or a layer's
-        # Keep history) past the bound, with its dates in order, is kept as asked.
-        if safe > days and safe > maintenance.MAX_SKEW_DAYS:
-            raise RuntimeError("A commit in this table's history is dated much earlier than the one before it, "
-                               "because a writer's clock was out of step. To keep the files its versions read, "
-                               f"Fabric's VACUUM would have to keep {safe:,} days of history, so it would remove "
-                               "nothing. Nothing was started. Run VACUUM from a notebook on this PC instead, which "
-                               "keeps exactly the files those versions read.")
+            raise RuntimeError(maintenance.history_unreadable(exc)) from exc
+        maintenance.check_skew(days, safe)
         if safe > days:
             return safe, "a commit dated earlier than the one before it (a writer's clock out of step)"
         return days, why
@@ -417,13 +408,20 @@ class XRayMixin:
         uri, options = self._xray_table(workspace_id, lakehouse_id, schema, table)
         days, why = self._xray_keep_days(workspace_id, lakehouse_name, self._xray_table_days(uri, options))
         days, why = self._xray_skew_days(uri, options, days, why)
-        doomed = maintenance.vacuum_preview(uri, days, options)
+        # Fabric's job is Spark's VACUUM, which also deletes old files no version names, not only removed ones.
+        doomed = maintenance.vacuum_preview(uri, days, options, full=True)
         folder = f"Tables/{schema}/{table}" if schema else f"Tables/{table}"
         size = None
         try:
             listed = FileStore(self.auth.storage_token).list(workspace_id, lakehouse_id, folder, recursive=True)  # type: ignore[attr-defined]
+            # The listing names each file as VACUUM does (its name in OneLake, a partition value escaped once).
             sizes = {e["path"][len(folder) + 1:]: e["size"] for e in listed if not e["is_dir"]}
-            size = sum(sizes.get(f, 0) for f in doomed)
+            unsized = [f for f in doomed if f not in sizes]
+            if unsized:  # a size of 0 for it would say less is deleted than is: no size rather than too small a one
+                _log.warning("Couldn't size %d of the %d files a vacuum would delete: the listing doesn't name them",
+                             len(unsized), len(doomed))
+            else:
+                size = sum(sizes[f] for f in doomed)
         except Exception as exc:  # noqa: BLE001 - the count still stands without the sizes
             _log.warning("Couldn't size the files a vacuum would delete: %s", describe(exc))
         return {"files": len(doomed), "bytes": size, "keep_days": days, "why": why,

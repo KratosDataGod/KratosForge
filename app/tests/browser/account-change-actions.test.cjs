@@ -3,7 +3,8 @@
 // dataflows (Run and Refresh in Fabric), the workspace and lakehouse pages and Back to them, a pipeline
 // read from a Fabric workspace, the KratosForge environment's pickers and check, and who you are on the
 // platform. The account changes the way Settings > Switch organization changes it (setSignedIn, then a
-// redraw). Every engine call is mocked; nothing reaches Fabric.
+// redraw). While Switch organization signs in, its wait covers the page until the switch answers, however
+// it ends, and nothing already running can take it away. Every engine call is mocked; nothing reaches Fabric.
 const { test, before, after } = require("node:test");
 const assert = require("node:assert");
 const { playwright, openApp } = require("./harness.cjs");
@@ -18,6 +19,8 @@ const DF_A = "d0d0d0d0-0000-0000-0000-00000000000a";
 let tenant = CONTOSO;
 let hold = null;  // while set, cp_discover and organization_switch wait for it before answering
 let refuse = false;  // while set, organization_switch fails, as when the sign-in window is closed
+let cancel = false;  // while set, organization_switch ends as a cancelled sign-in (auth.py SignInCancelled)
+let nbHold = null;  // while set, new_notebook waits for it before answering
 const mine = () => (tenant === CONTOSO ? WS_A : WS_B);
 const lake = (item) => ({ type: "LakehouseTable", connection_type: "Lakehouse", connection_id: "", workspace_id: WS_A.id, item_id: item,
   root_folder: "Tables", database: "" });
@@ -56,7 +59,10 @@ before(async () => {
       workload_act: () => ({ ok: true }),
       organization_status: () => ({ setting: "", fixed: false, current: null, user: "chris@contoso.com", tenant, home_tenant: CONTOSO,
         home_domain: "contoso.com", guest: tenant !== CONTOSO, recent: [{ tenant_id: NORTHWIND, domain: "northwind.com", name: "Northwind" }] }),
-      organization_switch: async (p) => { if (hold) await hold.promise; if (refuse) throw new Error("The sign-in window was closed"); tenant = p.tenant || CONTOSO;
+      notebook_places: () => ({ places: [] }),
+      new_notebook: async () => { if (nbHold) await nbHold.promise; return { name: "Notebook 1", cells: [{ type: "code", source: "", meta: {} }] }; },
+      organization_switch: async (p) => { if (hold) await hold.promise; if (refuse) throw new Error("The sign-in window was closed");
+        if (cancel) throw new Error("SignInCancelled: The sign-in was cancelled."); tenant = p.tenant || CONTOSO;
         return { user: "chris@contoso.com", tenant, guest: tenant !== CONTOSO, current: { tenant_id: tenant, domain: "northwind.com", name: "Northwind" } }; },
     },
   });
@@ -221,6 +227,60 @@ test("a sign-in that ends without signing in closes the wait, and the organizati
   refuse = false;
   assert.strictEqual(await page().locator("#dialog-root").evaluate((r) => r.childElementCount), 0, "nothing covers the page");
   assert.strictEqual(await page().evaluate(() => state.tenant), CONTOSO);
+});
+
+// Starts Switch organization to Northwind and waits for the wait dialog, with the switch held until release().
+async function startSwitch() {
+  let release;
+  hold = { promise: new Promise((r) => { release = r; }) };
+  const from = app.calls.length;
+  await page().evaluate(() => { switchOrganizationDialog(); });
+  await page().getByRole("dialog").getByRole("radio").nth(1).check();
+  await page().locator(".org-go").click();
+  while (!calls(from, "organization_switch").length) await page().waitForTimeout(20);
+  const wait = page().getByRole("dialog", { name: "Signing in to Northwind" });
+  await wait.waitFor();
+  return { wait, release: () => { hold = null; release(); } };
+}
+
+test("a sign-in cancelled in its window closes the wait with no error, and the organization stays", { skip }, async () => {
+  await signInTo(CONTOSO);
+  await page().evaluate(() => go("home"));
+  cancel = true;
+  const errorsBefore = await page().evaluate(() => activity.items.filter((i) => i.status === "error").length);
+  const { wait, release } = await startSwitch();
+  release();
+  await wait.waitFor({ state: "detached" });
+  cancel = false;
+  assert.strictEqual(await page().locator("#dialog-root").evaluate((r) => r.childElementCount), 0, "nothing covers the page");
+  assert.strictEqual(await page().evaluate(() => state.tenant), CONTOSO);
+  assert.strictEqual(await page().evaluate(() => activity.items.filter((i) => i.status === "error").length), errorsBefore,
+    "a cancelled sign-in isn't reported as a problem");
+});
+
+test("work started before Switch organization can't close the wait or open a dialog over it", { skip }, async () => {
+  await signInTo(CONTOSO);
+  await page().evaluate(() => go("home"));
+  // New notebook is asked for before the switch, and the engine answers it while the switch waits: it
+  // closes the dialog it expects to be open. A confirm opened meanwhile isn't shown, and counts as Cancel.
+  let releaseNb;
+  nbHold = { promise: new Promise((r) => { releaseNb = r; }) };
+  const from = app.calls.length;
+  const making = page().evaluate(() => newNotebook());
+  while (!calls(from, "new_notebook").length) await page().waitForTimeout(20);
+  const { wait, release } = await startSwitch();
+  nbHold = null;
+  releaseNb();
+  await making;
+  assert.strictEqual(await wait.count(), 1, "the wait still covers the page");
+  assert.strictEqual(await page().evaluate(() => confirmDialog("Go ahead?", "A confirm from a page", "Go ahead")), false);
+  assert.strictEqual(await wait.count(), 1, "the confirm didn't replace the wait");
+  assert.strictEqual(await page().getByRole("dialog").count(), 1);
+  release();
+  await wait.waitFor({ state: "detached" });
+  assert.strictEqual(await page().evaluate(() => state.tenant), NORTHWIND);
+  assert.strictEqual(await page().locator("#dialog-root").evaluate((r) => r.childElementCount), 0, "the switch closed its wait");
+  await page().evaluate(() => { state.notebook = null; go("home"); });
 });
 
 test("no page errors", { skip }, () => {

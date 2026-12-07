@@ -171,7 +171,7 @@ def run_bundle(bundle: str | Path, entities: str = "", backfill: str = "", casca
         results = engine.run_many(names, backfill=backfill or None)
     out = [r.to_dict() for r in results]
     if fabric_token and config.get("optimize_after_run", True):
-        _optimize(project, config, out, fabric_token)
+        _optimize(project, config, out, fabric_token, store)
     record = {"request_id": request_id, "env": env, "version": project.version, "compute": "fabric",
               "started_at": started.isoformat(timespec="seconds"),
               "finished_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), "results": out}
@@ -190,9 +190,10 @@ def run_bundle(bundle: str | Path, entities: str = "", backfill: str = "", casca
 
 
 def _optimize(project: Any, config: dict[str, Any], results: list[dict[str, Any]],
-              fabric_token: Callable[[], str]) -> None:
+              fabric_token: Callable[[], str], store: Any) -> None:
     from .fabric_api import FabricClient
-    from .maintenance import fabric_retention
+    from .maintenance import check_retention, fabric_keep_days, fabric_retention
+    from deltalake.exceptions import TableNotFoundError
     fabric = FabricClient(fabric_token)
     for r in results:
         e = project.entities.get(r["entity"])
@@ -203,9 +204,15 @@ def _optimize(project: Any, config: dict[str, Any], results: list[dict[str, Any]
         lakehouse_id = config["lakehouse_ids"].get(lakehouse)
         ws = (config.get("lakehouse_workspaces") or {}).get(lakehouse) or config["workspace_id"]
         try:
-            # VACUUM keeps the layer's Keep history days, as runs on this PC do (not Fabric's 7).
-            fabric.run_table_maintenance(ws, lakehouse_id, e.table, e.schema,
-                                         vacuum_retention=fabric_retention(layer.retention_days))
+            # VACUUM keeps the layer's Keep history days, as runs on this PC do (not Fabric's 7), or the table's
+            # own longer retention, and more for a commit dated out of step. A log that can't be read, or a skew
+            # past the bound, starts nothing (RuntimeError, its plain reason below).
+            check_retention(layer.retention_days)  # fewer than 7 days is refused before the table is read
+            _kept, keep = fabric_keep_days(store.uri(lakehouse, e.schema, e.table), layer.retention_days, store.options())
+            fabric.run_table_maintenance(ws, lakehouse_id, e.table, e.schema, vacuum_retention=fabric_retention(keep))
             r["maintenance"] = "queued"
+        except TableNotFoundError:  # not in OneLake yet: no job for a table that isn't there
+            r["maintenance"], r["maintenance_message"] = "Failed", (
+                f"{e.schema}.{e.table} isn't in OneLake yet, so there's nothing to optimize. Nothing was started.")
         except Exception as exc:  # noqa: BLE001 - the run itself succeeded; say why the optimize didn't start
             r["maintenance"], r["maintenance_message"] = "Failed", str(exc)

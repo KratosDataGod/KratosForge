@@ -1416,7 +1416,8 @@ def _spark_decimals(df: DataFrame, cols: Any) -> list[Any]:
         if compared is not None:  # text compared with a number as Spark compares them (WR-254)
             cols[i] = Column(duckdb.SQLExpression(compared[0]).alias(compared[1] or _bound_name(df, cols[i].expr)))
             texts[at.index(i)] = str(cols[i].expr)
-    for i, new in zip(at, spark_decimal_columns(texts, _types(df)), strict=True):
+    conn = getattr(getattr(df, "session", None), "conn", None)  # whether it has __kf_decimal_op (WR-190)
+    for i, new in zip(at, spark_decimal_columns(texts, _types(df), conn), strict=True):
         if new is not None:
             # The rewritten column keeps the column's name: its alias, or the name DuckDB gives the expression.
             cols[i] = Column(duckdb.SQLExpression(new[0]).alias(new[1] or _bound_name(df, cols[i].expr)))
@@ -1475,6 +1476,36 @@ def _agg(self: DataFrame, *exprs: Any) -> DataFrame:
     return DataFrame(self.relation.aggregate([c.expr for c in _spark_decimals(self, exprs)]), self.session)
 
 
+_FLOAT_TYPES = {"double": "DOUBLE", "float": "FLOAT"}
+
+
+def _zero_signed_keys(df: DataFrame, keys: list[str]) -> DataFrame:
+    """``df`` with its float and double ``keys`` written so -0.0 is 0.0, as Spark gives a grouping, DISTINCT or
+    dropDuplicates key back normalized (WR-173; spark_float_keys does it for SQL)."""
+    kinds = dict(df.dtypes)
+    floats = [k for k in keys if kinds.get(k) in _FLOAT_TYPES]
+    if not floats or len(set(df.columns)) < len(df.columns):
+        return df
+    parts = [f"({_col_sql(c)} + CAST(0 AS {_FLOAT_TYPES[kinds[c]]})) AS {_col_sql(c)}" if c in floats else _col_sql(c)
+             for c in df.columns]
+    return _frame(df, df.relation.project(", ".join(parts)))
+
+
+def _keys_given_back(fn: Any) -> Any:
+    """GroupedData's own aggregates (count and the like): its grouping columns, first, with -0.0 as 0.0."""
+    def api(self: GroupedData, *args: Any) -> DataFrame:
+        out = fn(self, *args)
+        return _zero_signed_keys(out, out.columns[:len(self._grouping._cols)])
+    return api
+
+
+def _distinct(fn: Any) -> Any:
+    def distinct(self: DataFrame) -> DataFrame:
+        return _zero_signed_keys(fn(self), self.columns)
+    distinct.__doc__ = fn.__doc__
+    return distinct
+
+
 def _grouped_agg(fn: Any) -> Any:
     """``df.groupBy("k").agg({"x": "avg"})``: DuckDB's GroupedData takes only columns."""
     def agg(self: GroupedData, *exprs: Any) -> DataFrame:
@@ -1486,7 +1517,8 @@ def _grouped_agg(fn: Any) -> Any:
         if not self._grouping._cols:  # groupBy() with no columns: one row over the whole frame, as in Spark
             return _agg(self._df, *exprs)
         exprs = tuple(_all_grouping_id(self, e) for e in exprs)
-        return fn(self, *_spark_decimals(self._df, exprs))
+        out = fn(self, *_spark_decimals(self._df, exprs))
+        return _zero_signed_keys(out, out.columns[:len(self._grouping._cols)])
     agg.__doc__ = fn.__doc__
     return agg
 
@@ -1982,7 +2014,8 @@ def _with_column_renamed(fn: Any) -> Any:
 def _drop_duplicates(fn: Any) -> Any:
     """An unknown column in ``subset`` is Spark's error, not DuckDB's binder error."""
     def dedupe(self: DataFrame, subset: Any = None) -> DataFrame:
-        return fn(self, _known(self, subset) if subset else subset)
+        known = _known(self, subset) if subset else subset
+        return _zero_signed_keys(fn(self, known), list(known) if known else self.columns)
     dedupe.__doc__ = fn.__doc__
     return dedupe
 
@@ -2711,6 +2744,13 @@ def install() -> None:
             setattr(DataFrame, name, _same)
     GroupedData.pivot = _pivot  # type: ignore[attr-defined]
     GroupedData.agg = _grouped_agg(GroupedData.agg)  # type: ignore[method-assign]
+    # count and the like: DuckDB 2's run through GroupedData._agg, DuckDB 1.5's through group._api_internal
+    if hasattr(GroupedData, "_agg"):
+        GroupedData._agg = _keys_given_back(GroupedData._agg)
+    else:
+        from duckdb.experimental.spark.sql import group as group_module
+        group_module._api_internal = _keys_given_back(group_module._api_internal)
+    DataFrame.distinct = _distinct(DataFrame.distinct)  # type: ignore[method-assign]
     DataFrame.select = _naming(DataFrame.select)  # type: ignore[method-assign]
     DataFrame.agg = _naming(DataFrame.agg)  # type: ignore[attr-defined]
     GroupedData.agg = _naming(GroupedData.agg)  # type: ignore[method-assign]

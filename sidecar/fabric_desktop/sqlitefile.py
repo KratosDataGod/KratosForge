@@ -30,8 +30,9 @@ import os
 import sqlite3
 import sys
 import threading
+import time
 from collections import deque
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from typing import IO, Callable, Iterator
 
@@ -181,7 +182,24 @@ def writer_lock(path: Path, timeout: float = 30) -> Iterator[None]:
 
     The OS's own wait can't be given a time limit, so in each process one thread (``_Line``) waits in
     it for every caller in line there, in the order they came, and the callers wait on it with theirs."""
-    lock_path = Path(str(path) + ".lock")
+    # A writer that has just let the lock go can take it again before the OS has woken the one waiting
+    # for it: on a busy PC the woken thread may not run for a while, and the next try (_lock_file
+    # without waiting) finds the lock free. A writer that keeps changing the file then keeps winning,
+    # and one in another process waits out its whole timeout. So every writer first takes a second
+    # lock, the gate, and keeps it while it waits for the first: a writer coming back finds the gate
+    # held by the one waiting and gets in line behind it. ".gate.lock", so backups leave it out as
+    # they do ".lock".
+    deadline = time.monotonic() + timeout
+    with ExitStack() as held:
+        with _os_turn(Path(str(path) + ".gate.lock"), timeout):
+            held.enter_context(_os_turn(Path(str(path) + ".lock"), max(0.0, deadline - time.monotonic())))
+        yield
+
+
+@contextmanager
+def _os_turn(lock_path: Path, timeout: float) -> Iterator[None]:
+    """The OS lock on ``lock_path``, in turn with the other callers in this process (_Line), within
+    ``timeout`` seconds or "database is locked"."""
     key = os.path.abspath(lock_path)
     with _lines_lock:
         line = _lines.get(key)

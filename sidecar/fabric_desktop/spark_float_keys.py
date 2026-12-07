@@ -81,7 +81,8 @@ def _structs_as_written(schema: MappingSchema) -> dict[str, exp.DataType]:
                 continue
             try:
                 kind = exp.DataType.from_str(written, dialect=schema.dialect)
-            except Exception:  # noqa: BLE001 - a type sqlglot can't read: its fields keep the lower case names
+            except Exception:  # noqa: BLE001 - a type sqlglot can't read: its fields keep the lower case names; logged
+                log.info("Spark float keys: a struct type couldn't be read, so its field names stay lower case")
                 continue
             for node in kind.find_all(exp.DataType):
                 if node.is_type(exp.DataType.Type.STRUCT):
@@ -123,7 +124,8 @@ def normalized_sql(column: str, duckdb_type: str) -> str | None:
     it, nested ones too, written so -0.0 is 0.0, or None when there's none: for the DataFrame API's keys."""
     try:
         kind = exp.DataType.from_str(duckdb_type, dialect="duckdb")
-    except Exception:  # noqa: BLE001 - a type sqlglot can't read: the key is left as it is
+    except Exception:  # noqa: BLE001 - a type sqlglot can't read: the key is left as it is; logged
+        log.info("Spark float keys: a key's type couldn't be read, so its -0.0 is left as it is")
         return None
     normalized = _normalized(exp.column(exp.to_identifier(column, quoted=True)), kind, {})
     if normalized is None:

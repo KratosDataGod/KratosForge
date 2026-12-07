@@ -183,7 +183,7 @@ rather than the environment.
 
 ## Verifying a fix
 
-`excellence/verification.py` (engine only; nothing on screen calls it yet) takes a finding, the
+`excellence/verification.py` (engine only, and nothing on screen calls it yet) takes a finding, the
 snapshot it was found in and a later snapshot, and gives one status:
 
 - **Verified fixed**: the control failed before and passes after, on evidence.
@@ -204,7 +204,9 @@ equally long periods, the after one starting between the two assessments, for a 
 snapshots covered, with a person's confirmation that the fix caused it. Even then the figure is only
 the billed difference, cited with its source. A capacity resize, pause or SKU change on its own is
 recorded but isn't a figure until a bill shows it. Capacity freed is not money saved, and on a
-reservation nothing is saved until it renews.
+reservation nothing is saved until it renews. A pricing model KratosForge doesn't know shows no saving.
+The figure is the whole capacity's bill, so findings verified on the same capacity in the same window
+each carry the same figure with the same `key`. Count each key once.
 
 ## What changed since the last read (engine only)
 

@@ -36,6 +36,7 @@ import math
 from typing import Any
 
 from .. import measurement as ms
+from ..savings import pricing as _pricing
 from ..timeutil import iso, parse_time
 from . import findings as fx
 from .evidence import canonical
@@ -48,7 +49,7 @@ LABELS = {VERIFIED_FIXED: "Verified fixed", STILL_FAILING: "Still failing", NOT_
 CAPACITY_CHANGES = ("resize", "pause", "sku_change")
 RESERVED = "reserved"
 SAVINGS_NOTE = ("Capacity freed is not money saved. Money is saved only when a capacity is resized, paused or its "
-                "SKU changed and the bill shows it; on a reservation, nothing is saved until it renews.")
+                "SKU changed and the bill shows it. On a reservation, nothing is saved until it renews.")
 _METRICS = {"cu_seconds": ("capacity", ms.CU_SECONDS, "CU seconds"), "run_seconds": ("time", ms.SECONDS, "run time")}
 _DECIDED = ("pass", "fail")
 
@@ -139,14 +140,14 @@ def _not_verified(code: str, reason: str) -> tuple[str, str, str]:
 def _status(finding: Any, before: Any, after: Any) -> tuple[tuple[str, str | None, str], dict | None, dict | None]:
     bad = _finding_problems(finding) + _snapshot_problems(before, "before") + _snapshot_problems(after, "after")
     if bad:
-        return _not_verified("malformed", "Can't verify: " + "; ".join(bad) + "."), None, None
+        return _not_verified("malformed", "Can't verify this fix (" + ", ".join(bad) + ")."), None, None
     control_id, rule_version = finding["rule"].split("@", 1)
     subject_id = finding["resource"]["id"]
     o_before, amb_b = _outcome(before, control_id, subject_id)
     o_after, amb_a = _outcome(after, control_id, subject_id)
     b, a = _brief(o_before), _brief(o_after)
     if amb_b or amb_a:
-        return _not_verified("malformed", f"Can't verify: {amb_b or amb_a}."), b, a
+        return _not_verified("malformed", f"Can't verify this fix ({amb_b or amb_a})."), b, a
     if _time(after["assessed_at"]) <= _time(before["assessed_at"]):
         return _not_verified("order", "The after snapshot isn't later than the before snapshot."), b, a
     if bool(before.get("fixture")) != bool(after.get("fixture")):
@@ -167,18 +168,18 @@ def _status(finding: Any, before: Any, after: Any) -> tuple[tuple[str, str | Non
         return _not_verified("missing_before", "The before snapshot has no outcome for this control on this "
                                                "resource."), b, a
     if o_after is None:
-        return _not_verified("missing_after", "The after snapshot has no outcome for this control on this resource: "
-                                              "it was removed or not assessed. That isn't a verified fix."), b, a
+        return _not_verified("missing_after", "The after snapshot has no outcome for this control on this resource, "
+                                              "because it was removed or not assessed. That isn't a verified fix."), b, a
     ob, oa = o_before.get("outcome"), o_after.get("outcome")
     if ob not in _DECIDED:
         why = ("it rested only on inferred evidence (advisory)" if o_before.get("advisory")
                else f"it was {ob or 'missing'}")
-        return _not_verified("before_undecided", f"The control didn't fail on evidence before: {why}."), b, a
+        return _not_verified("before_undecided", f"The control didn't fail on evidence before ({why})."), b, a
     if oa not in _DECIDED:
         text = f" ({o_after.get('text')})" if o_after.get("text") else ""
         return _not_verified(f"after_{oa if oa in ('not_evaluated', 'not_applicable', 'error') else 'undecided'}",
                              f"The control was {str(oa).replace('_', ' ')} after{text}. A control that couldn't be "
-                             "checked is not verified, never fixed."), b, a
+                             "checked isn't verified, and never counts as fixed."), b, a
     if not o_after.get("evidence_ids") or not o_before.get("evidence_ids"):
         return _not_verified("no_evidence", "An outcome cites no evidence."), b, a
     if ob == "fail" and oa == "pass":
@@ -246,7 +247,7 @@ def _compare(key: str, mb: dict[str, Any] | None, ma: dict[str, Any] | None) -> 
         return no(f"{label} was measured only {'after' if mb is None else 'before'}.")
     for m, which in ((mb, "before"), (ma, "after")):
         if "_invalid" in m:
-            return no(f"The {which} {label} isn't a valid measurement: {m['_invalid']}.")
+            return no(f"The {which} {label} isn't a valid measurement ({m['_invalid']}).")
         if m["classification"] != ms.MEASURED:
             return no(f"The {which} {label} is {m['classification']}, not measured.")
     if mb["metric"] != ma["metric"]:
@@ -272,8 +273,8 @@ def _compare(key: str, mb: dict[str, Any] | None, ma: dict[str, Any] | None) -> 
     return {**base, "comparable": True, "before": round(vb, 6), "after": round(va, 6), "change": change,
             "change_pct": round(change / vb * 100, 1) if vb else None, "window_seconds": lb,
             "sources": {"before": mb.get("source"), "after": ma.get("source")},
-            "text": f"Measured {label} {'down' if change < 0 else 'up' if change > 0 else 'unchanged'}: "
-                    f"{vb:g} to {va:g} over equal windows of {lb:g} s. This is capacity, not money."}
+            "text": f"Measured {label} {'went down' if change < 0 else 'went up' if change > 0 else 'stayed the same'}, "
+                    f"from {vb:g} to {va:g} over equal windows of {lb:g} s. This is capacity, not money."}
 
 
 def measured_change(before_measure: Any = None, after_measure: Any = None) -> dict[str, Any]:
@@ -321,7 +322,7 @@ def realized_savings(billing_evidence: Any, *, status: str, before_snapshot: Any
         return None, "The billing evidence isn't a record, so no saving is shown."
     bad = _billing_problems(billing_evidence)
     if bad:
-        return None, "The billing evidence can't be used: " + "; ".join(bad) + "."
+        return None, "The billing evidence can't be used (" + ", ".join(bad) + ")."
     if status != VERIFIED_FIXED:
         return None, "The fix isn't verified, so no saving is credited to it."
     e = billing_evidence
@@ -358,8 +359,11 @@ def realized_savings(billing_evidence: Any, *, status: str, before_snapshot: Any
         return None, "The billed period after doesn't start between the two assessments."
     if change is not None and not (eb <= _time(change["at"]) <= sa):
         return None, "The capacity change isn't between the two billed periods."
-    if e.get("pricing_model") == RESERVED and not (e.get("renewed_at") and _time(e["renewed_at"]) <= sa):
-        return None, ("The capacity is on a reservation that hasn't renewed before the billed period after: on a "
+    model = e.get("pricing_model")
+    if model is not None and model not in _pricing.MODELS:
+        return None, "The pricing model isn't one KratosForge knows, so no saving is shown."
+    if model == RESERVED and not (e.get("renewed_at") and _time(e["renewed_at"]) <= sa):
+        return None, ("The capacity is on a reservation that hasn't renewed before the billed period after. On a "
                       "reservation, nothing is saved until it renews.")
     if not _text(e.get("confirmed_by")):
         return None, "No one has confirmed that this billing change came from this fix, so no saving is credited."
@@ -367,7 +371,11 @@ def realized_savings(billing_evidence: Any, *, status: str, before_snapshot: Any
     if diff <= 0:
         return None, "The billed amount didn't go down, so there is no realized saving."
     cur = billed["currency"]
+    # One bill can back several verified findings on the same capacity: the key says which bill, so a
+    # caller adding savings up counts each key once.
+    key = f"bill:{e['capacity_id']}:{iso(pb['start'])}:{iso(pa['start'])}"
     return ({"classification": ms.MEASURED, "amount": diff, "currency": cur, "capacity_id": e["capacity_id"],
+             "key": key,
              "source": e["source"], "confirmed_by": e["confirmed_by"],
              "before": {"amount": pb["amount"], "start": iso(pb["start"]), "end": iso(pb["end"])},
              "after": {"amount": pa["amount"], "start": iso(pa["start"]), "end": iso(pa["end"])},

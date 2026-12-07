@@ -103,7 +103,7 @@ def test_fail_then_not_evaluated_is_never_fixed(after):
     r = vf.verify(FINDING, BEFORE, after)
     assert r["after"]["outcome"] == "not_evaluated"
     assert r["status"] == "not_verified" and r["reason_code"] == "after_not_evaluated"
-    assert "never fixed" in r["reason"]
+    assert "never counts as fixed" in r["reason"]
 
 
 def test_fail_then_not_applicable_or_error_is_not_verified():
@@ -380,3 +380,16 @@ def test_a_lone_surrogate_never_raises_and_is_never_a_figure(where):
     if where in ("billing source", "confirmed by"):
         assert r["realized_savings"] is None
     assert vf.verify(finding, before, snap("ok", T1), billing_evidence=e) == r
+
+
+
+@pytest.mark.parametrize("model", ["Reserved", "reservation", "RESERVED", "", 3])
+def test_an_unknown_pricing_model_shows_no_saving(model):
+    r = vf.verify(FINDING, BEFORE, snap("ok", T1), billing_evidence=billing(pricing_model=model))
+    assert r["realized_savings"] is None and "pricing model" in r["realized_savings_reason"]
+
+
+def test_savings_from_one_bill_share_a_key():
+    a = vf.verify(FINDING, BEFORE, snap("ok", T1), billing_evidence=billing())["realized_savings"]
+    b = vf.verify(FINDING, BEFORE, snap("ok", T1), billing_evidence=billing())["realized_savings"]
+    assert a["key"] == b["key"] and a["key"].startswith("bill:cap")

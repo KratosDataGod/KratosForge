@@ -56,3 +56,39 @@ def test_a_reserved_lambda_variable_name_is_refused_by_name(code):
 ])
 def test_other_names_and_this_pcs_own_lambdas_run(code, want):
     assert _value(code) == want
+
+
+CLASH = "Names that start with kf_, fj_ or __sf_ are kept for this PC's own rewrites, and this query needs that name"
+MAP = "OBJECT_CONSTRUCT('a', 1)::MAP(VARCHAR, NUMBER)"
+
+
+@pytest.mark.parametrize("code", [
+    f"SELECT MAP_INSERT({MAP}, 'k', kf_a) FROM (SELECT 5 AS kf_a)",  # MAP_INSERT's own kf_a: a binder error before
+    f"SELECT MAP_INSERT({MAP}, 'k', x), kf_a FROM (SELECT 5 AS x, 1 AS kf_a)",  # read elsewhere in the query
+    f"SELECT MAP_INSERT({MAP}, 'k', x) FROM (SELECT 5 AS x, 1 AS KF_A)",
+    "SELECT CEIL(kf_x, 1) FROM (SELECT 1.23 AS kf_x)",
+    "SELECT DIV0(ABS(__sf_once3), ABS(2)) FROM (SELECT 4 AS __sf_once3)",  # DIV0's own name at that height
+])
+def test_a_column_named_as_a_lambda_the_rewrites_wrote_is_refused_by_name(code):
+    translation = sf.translate(code)
+    assert not translation.runnable
+    assert CLASH in translation.first_refusal()
+
+
+def test_a_table_column_named_as_a_rewrites_lambda_is_refused_by_name():
+    """SELECT * or a view brings a column in without the query naming it: the session's tables are read too."""
+    tables = {("main", "t"): (("x", "INTEGER"), ("kf_a", "INTEGER"))}
+    translation = sf.translate(f"SELECT MAP_INSERT({MAP}, 'k', x) FROM t", tables)
+    assert not translation.runnable
+    assert "The column kf_a can't be read" in translation.first_refusal()
+
+
+@pytest.mark.parametrize("code, want", [
+    (f"SELECT MAP_INSERT({MAP}, 'k', x)['k']::INT FROM (SELECT 5 AS x)", 5),
+    ("SELECT DIV0(ABS(__sf_once2), ABS(2)) FROM (SELECT 4 AS __sf_once2)", 2.0),  # not the name DIV0 wrote
+    ("SELECT DIV0(DIV0(ABS(x), ABS(2)), ABS(1)) FROM (SELECT 4 AS x)", 2.0),  # DIV0's own names are its own
+    ("SELECT LENGTH(LENGTH(x::VARCHAR)) FROM (SELECT 4 AS x)", 1),
+    ("SELECT kf_c + 1 FROM (SELECT 1 AS kf_c)", 2),  # no rewrite writes a lambda here
+])
+def test_a_column_no_rewrite_needs_runs(code, want):
+    assert _value(code) == want

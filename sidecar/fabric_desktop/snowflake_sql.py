@@ -353,9 +353,14 @@ def _once(build: Any) -> Any:
             reads = {i: exp.func("struct_extract", exp.column(name), exp.Literal.number(j + 1))
                      for j, i in enumerate(bound)}
             listed = "ROW(" + ", ".join(f"__sf_value{j}" for j in range(len(bound))) + ")"
+        for read in reads.values():  # this PC's own names, not the person's (_refuse_lambda_clashes)
+            for ident in read.find_all(exp.Identifier):
+                ident.meta[_OWN_LAMBDA] = True
         body = build([reads.get(i, arg) for i, arg in enumerate(args)])
         once = cast(exp.Expression, sqlglot.parse_one(f"(LIST_TRANSFORM([{listed}], {name} -> __sf_body))[1]",
                                                       read="duckdb"))
+        for ident in once.find_all(exp.Identifier):
+            ident.meta[_OWN_LAMBDA] = True
         _swap(once, "__sf_body", body)
         for lambda_ in once.find_all(exp.Lambda):
             lambda_.meta[_OWN_LAMBDA] = True  # this PC's own, not the person's (_refuse_written_lambda_names)
@@ -940,6 +945,25 @@ def _refuse_written_lambda_names(statement: exp.Expression) -> None:
                     f"The lambda variable {variable.name} can't be used on this PC. Names that start with kf_, "
                     "fj_ or __sf_ are kept for this PC's own rewrites. Rename it, for example to x, and run it "
                     "again.")))
+
+
+def _refuse_lambda_clashes(statement: exp.Expression, written: list[exp.Expression], tables: Tables) -> None:
+    """WR-353: a column of the person's named as a lambda variable this PC's rewrites wrote (MAP_INSERT's kf_a,
+    DIV0's __sf_once3) is refused by name: DuckDB reads a column of that name before the lambda's own, which
+    stops the query or changes its answer. Names the query writes and the columns of the session's tables are
+    both checked, as SELECT * or a view can bring one in."""
+    own = {v.name.lower() for tree in written for lambda_ in tree.find_all(exp.Lambda) for v in lambda_.expressions
+           if _WRITTEN_LAMBDA.fullmatch(v.name)}
+    if not own:
+        return
+    names = {i.name.lower() for i in statement.find_all(exp.Identifier) if not i.meta.get(_OWN_LAMBDA)}
+    names.update(str(column).lower() for columns in tables.values() for column, _ in columns)
+    clash = sorted(own & names)
+    if clash:
+        raise _Untranslatable(_refuse("SFX-000", "Not rewritten for DuckDB", (
+            f"The column {clash[0]} can't be read in this query on this PC. Names that start with kf_, fj_ or "
+            "__sf_ are kept for this PC's own rewrites, and this query needs that name for one. Rename the column, "
+            "or select it AS another name in a view, and run it again.")))
 
 
 def _whole_microseconds(nanos: exp.Expression | None) -> bool:
@@ -4410,6 +4434,7 @@ def _statement(n: int, statement: exp.Expression, tables: Tables | None = None) 
         _rewrite_result_names(tree)
         tree = _sort_json_keys(_check_offsets(tree))
         _length_once(tree)
+        _refuse_lambda_clashes(statement, [*before, tree], tables or {})
         sql = ";\n".join([_duck(b) for b in before] + [_duck(tree)])
     except _Untranslatable as exc:
         return StatementReport(n, "not_translatable", None, (exc.note,))

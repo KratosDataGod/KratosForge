@@ -1408,9 +1408,11 @@ def _text_rules(texts: tuple[str, ...], types: tuple[tuple[str, str], ...]) -> t
 
 
 @functools.lru_cache(maxsize=32)
-def _decimal_rules(texts: tuple[str, ...], types: tuple[tuple[str, str], ...]) -> tuple[tuple[str, str | None] | None, ...]:
+def _decimal_rules(texts: tuple[str, ...], types: tuple[tuple[str, str], ...], past_max: bool
+                   ) -> tuple[tuple[str, str | None] | None, ...]:
+    # past_max is in the key: a connection without __kf_decimal_op (an Academy lab's) gets other answers (WR-190)
     from .spark_decimals import spark_decimal_columns
-    return tuple(spark_decimal_columns(list(texts), list(types)))
+    return tuple(spark_decimal_columns(list(texts), list(types), past_max=past_max))
 
 
 def _spark_decimals(df: DataFrame, cols: Any) -> list[Any]:
@@ -1430,7 +1432,12 @@ def _spark_decimals(df: DataFrame, cols: Any) -> list[Any]:
         if compared is not None:  # text compared with a number as Spark compares them (WR-254)
             cols[i] = Column(duckdb.SQLExpression(compared[0]).alias(compared[1] or _bound_name(df, cols[i].expr)))
             texts[at.index(i)] = str(cols[i].expr)
-    for i, new in zip(at, _decimal_rules(tuple(texts), types), strict=True):
+    from .spark_decimals import _has_decimal_op, decimal_rules_apply
+    if not decimal_rules_apply(texts, list(types)):
+        return cols
+    conn = getattr(getattr(df, "session", None), "conn", None)  # whether it has __kf_decimal_op (WR-190)
+    past_max = conn is None or _has_decimal_op(conn)
+    for i, new in zip(at, _decimal_rules(tuple(texts), types, past_max), strict=True):
         if new is not None:
             # The rewritten column keeps the column's name: its alias, or the name DuckDB gives the expression.
             cols[i] = Column(duckdb.SQLExpression(new[0]).alias(new[1] or _bound_name(df, cols[i].expr)))

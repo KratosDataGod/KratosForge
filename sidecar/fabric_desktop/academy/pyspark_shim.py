@@ -217,6 +217,23 @@ class AcademySession(SparkSession):
     def table(self, name: str) -> DataFrame:
         return self.read.table(name)
 
+    def createDataFrame(self, data: Any, schema: Any = None, *args: Any, **kwargs: Any) -> DataFrame:  # noqa: N802
+        """Spark infers every Python int as bigint, as DuckDB 2.0 does; DuckDB 1.x made an int that fits
+        INTEGER, so a table written from one said INT on 1.x and BIGINT on 2.0 (WR-179)."""
+        df = super().createDataFrame(data, schema, *args, **kwargs)
+        if not isinstance(data, (list, tuple)) or not (
+                schema is None or (isinstance(schema, (list, tuple)) and all(isinstance(n, str) for n in schema))):
+            return df
+        rel = df.relation
+        exprs = []
+        for name, kind in zip(rel.columns, rel.types, strict=True):
+            text, quoted = str(kind), '"' + name.replace('"', '""') + '"'
+            # only the type's own words: a struct field may be named INTEGER ("INTEGER" quoted)
+            wanted = "".join(part if part.startswith('"') else re.sub(r"\bINTEGER\b", "BIGINT", part)
+                             for part in re.split(r'("(?:[^"]|"")*")', text))
+            exprs.append(f"CAST({quoted} AS {wanted}) AS {quoted}" if wanted != text else quoted)
+        return DataFrame(rel.project(", ".join(exprs)), self)
+
     @property
     def readStream(self) -> pyspark_stream.StreamReader:  # type: ignore[override]  # noqa: N802 - PySpark's name
         return pyspark_stream.StreamReader(self)

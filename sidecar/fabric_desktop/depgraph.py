@@ -18,7 +18,7 @@ import builtins
 import re
 from typing import Any
 
-from . import magics
+from . import check_cache, magics
 
 _BUILTINS = set(dir(builtins)) | {"display", "spark", "notebookutils", "mssparkutils", "dbutils", "sc", "sqlContext",
                                   "__name__", "__file__", "get_ipython"}
@@ -196,6 +196,20 @@ class _Cell(ast.NodeVisitor):
 
 
 _SHELL = {"system", "sx", "sh"}
+# Levels of a cell's syntax tree the reader goes into: it recurses about twice per level, and a long
+# sum or concatenation (thousands of terms) is a tree that deep, which Python's stack can't take.
+MAX_DEPTH = 300
+
+
+def _deeper_than(tree: ast.AST, limit: int) -> bool:
+    """Whether ``tree`` goes more than ``limit`` levels down (read with a stack, not recursion)."""
+    stack = [(tree, 1)]
+    while stack:
+        node, level = stack.pop()
+        if level > limit:
+            return True
+        stack.extend((child, level + 1) for child in ast.iter_child_nodes(node))
+    return False
 
 
 def _python(source: str) -> tuple[str | None, list[int]]:
@@ -254,10 +268,16 @@ def analyze(source: str) -> dict[str, Any]:
             elif magic.name == "fs" and re.match(r"\s*(cp|mv|rm|mkdirs|put)\b", magic.rest):
                 out["effects"].append({"line": line, "text": "changes files with %fs"})
         try:
-            tree = ast.parse(code)
+            tree: ast.Module | None = ast.parse(code)
         except SyntaxError as exc:
             out["parsed"] = False
             out["dynamic"].append({"line": exc.lineno or 1, "text": f"doesn't parse: {exc.msg}"})
+            return out
+        except RecursionError:  # deeper than the parser builds (about 3000 levels on Windows): past MAX_DEPTH too
+            tree = None
+        if tree is None or _deeper_than(tree, MAX_DEPTH):
+            out["parsed"] = False
+            out["dynamic"].append({"line": 1, "text": f"is nested more than {MAX_DEPTH} levels deep, so it isn't read"})
             return out
         visitor = _Cell(out)
         if cell.header == "%%capture" and (name := next((w for w in cell.args.split() if not w.startswith("-")), None)):
@@ -272,6 +292,7 @@ def analyze(source: str) -> dict[str, Any]:
     return out
 
 
+@check_cache.once
 def graph(cells: list[dict[str, Any]]) -> dict[str, Any]:
     """Each code cell's analysis and the earlier cells it depends on.
 

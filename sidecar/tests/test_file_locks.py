@@ -17,6 +17,7 @@ import time
 import pytest
 
 from fabric_desktop import file_locks, jsonfile
+from tests.module_time import own_module, own_time
 
 
 def _locked(winerror: int = 32) -> PermissionError:
@@ -63,12 +64,12 @@ def test_off_windows_no_program_is_named(tmp_path):
 
 
 def test_a_replace_still_refused_after_the_wait_says_which_file_and_keeps_the_cause(tmp_path, monkeypatch):
-    monkeypatch.setattr(jsonfile.time, "sleep", lambda s: None)
+    monkeypatch.setattr(own_time(monkeypatch, jsonfile), "sleep", lambda s: None)
     monkeypatch.setattr(file_locks, "holders", lambda p: ["Microsoft Excel"])
 
     def held(a, b):
         raise _locked()
-    monkeypatch.setattr(jsonfile.os, "replace", held)
+    monkeypatch.setattr(own_module(monkeypatch, jsonfile, "os"), "replace", held)
     with pytest.raises(PermissionError) as caught:
         jsonfile.replace(tmp_path / "new", tmp_path / "sales.csv")
     # Only the message: no "[WinError 32]" before it and no path after it, as a toast or dialog shows it.
@@ -80,12 +81,12 @@ def test_a_replace_still_refused_after_the_wait_says_which_file_and_keeps_the_ca
 
 
 def test_a_refusal_windows_doesnt_code_as_a_held_file_is_raised_as_it_was(tmp_path, monkeypatch):
-    monkeypatch.setattr(jsonfile.time, "sleep", lambda s: None)
+    monkeypatch.setattr(own_time(monkeypatch, jsonfile), "sleep", lambda s: None)
     original = PermissionError(13, "busy")
 
     def busy(a, b):
         raise original
-    monkeypatch.setattr(jsonfile.os, "replace", busy)
+    monkeypatch.setattr(own_module(monkeypatch, jsonfile, "os"), "replace", busy)
     with pytest.raises(PermissionError) as caught:
         jsonfile.replace(tmp_path / "a", tmp_path / "b")
     assert caught.value is original
@@ -149,12 +150,12 @@ def test_a_read_only_file_is_named_as_read_only(tmp_path, monkeypatch):
 
 def test_a_file_windows_security_blocks_is_refused_at_once_and_names_it(tmp_path, monkeypatch):
     waits = []
-    monkeypatch.setattr(jsonfile.time, "sleep", waits.append)
+    monkeypatch.setattr(own_time(monkeypatch, jsonfile), "sleep", waits.append)
     virus = _windows_error(OSError, 22, 225, "Operation did not complete successfully because the file contains a virus")
 
     def blocked(a, b):
         raise virus
-    monkeypatch.setattr(jsonfile.os, "replace", blocked)
+    monkeypatch.setattr(own_module(monkeypatch, jsonfile, "os"), "replace", blocked)
     with pytest.raises(OSError) as caught:
         jsonfile.write_text(tmp_path / "sales.csv", "id\n1\n")
     assert str(caught.value) == ("sales.csv couldn't be saved because Windows Security blocked it. Check "
@@ -211,7 +212,7 @@ def test_other_failures_making_the_temporary_file_are_raised_as_they_were(tmp_pa
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows refuses to replace a read-only file; Linux renames over it")
 def test_saving_over_a_read_only_file_refuses_and_leaves_it_and_no_temporary_file(tmp_path, monkeypatch):
-    monkeypatch.setattr(jsonfile.time, "sleep", lambda s: None)
+    monkeypatch.setattr(own_time(monkeypatch, jsonfile), "sleep", lambda s: None)
     target = tmp_path / "project.toml"
     target.write_text("old")
     os.chmod(target, stat.S_IREAD)

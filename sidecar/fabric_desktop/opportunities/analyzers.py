@@ -8,6 +8,9 @@ validation steps instead of being assumed.
 - :func:`duplicate_notebooks`: notebooks whose code is the same once comments, docstrings, spacing
   and SQL letter case are set aside (Python is compared by its syntax tree, not its text). Names
   are never compared.
+- :func:`near_duplicate_notebooks`: notebooks that share most of their cells (the same once set aside
+  as above) but not all. Which cells differ is evidence; what that difference does isn't known from
+  the code, so nothing is marked to remove and no capacity is claimed.
 - :func:`repeated_copies`: Copy activities in different pipelines that read the same source,
   into the same sink (the same data moved twice) or into different sinks (extracted twice).
 - :func:`full_refreshes`: workloads that run on a schedule and rewrite whole tables: a notebook
@@ -18,11 +21,13 @@ validation steps instead of being assumed.
 from __future__ import annotations
 
 import ast
+import bisect
 import datetime as dt
 import hashlib
+import itertools
 import json
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 from typing import Any
 
@@ -255,6 +260,201 @@ def _same_code_other_data(same: list[dict[str, Any]], fp: str, reads: list[str],
         impact={"basis": "maintenance", "note": "No capacity is avoided: each copy processes its own data."})
 
 
+# ---- 3.1b near-identical notebooks
+
+NEAR_SHARE = 0.8  # at least this share of the larger notebook's cells is the same in the other
+NEAR_MIN_CELLS = 3  # fewer cells than this is too little code to call two notebooks near copies
+NEAR_COMMON = 50  # a cell in more notebooks than this doesn't make two of them candidates; see _template_groups
+NEAR_MAX = 200  # pairs reported per assessment, most alike first; the rest are counted in the last one's evidence
+
+
+def _cell_keys(cells: list[str]) -> list[str]:
+    return [hashlib.sha256(n.encode()).hexdigest()[:16] for n in (normalize_cell(c) for c in cells) if n]
+
+
+def near_duplicate_notebooks(workloads: list[dict[str, Any]], ctx: Context) -> list[dict[str, Any]]:
+    """Pairs of notebooks whose code is mostly the same, cell for cell, but not identical (those are
+    duplicate_notebooks'). Only pairs that share a cell outside common cells are compared, so the
+    work grows with what is shared, not with every pair. Notebooks made mostly of common cells (many
+    copies of one template) are reported as groups instead, by _template_groups."""
+    keyed = []
+    for w in workloads:
+        if w["type"] == "Notebook" and w["definition"] == "read":
+            keys = _cell_keys(w.get("cells") or [])
+            if len(keys) >= NEAR_MIN_CELLS:
+                keyed.append((w, keys, Counter(keys)))
+    holders: dict[str, list[int]] = defaultdict(list)
+    for i, (_, keys, _) in enumerate(keyed):
+        for k in set(keys):
+            holders[k].append(i)
+    common = {k for k, ids in holders.items() if len(ids) > NEAR_COMMON}
+    groups, grouped = _template_groups(keyed, common)
+    pairs: set[tuple[int, int]] = set()
+    for ids in holders.values():
+        if len(ids) <= NEAR_COMMON:
+            pairs.update((a, b) for n, a in enumerate(ids) for b in ids[n + 1:])
+    found = []
+    for a, b in pairs:
+        if grouped.get(a) is not None and grouped.get(a) == grouped.get(b):
+            continue  # both are in one template group, which is reported as a whole
+        (wa, ka, ca), (wb, kb, cb) = keyed[a], keyed[b]
+        if ka == kb:
+            continue  # identical: duplicate_notebooks reports it
+        shared = sum((ca & cb).values())
+        if shared / max(len(ka), len(kb)) >= NEAR_SHARE:
+            found.append((shared / max(len(ka), len(kb)), wa, ka, wb, kb, shared))
+    found.sort(key=lambda f: (-f[0], sorted((f[1]["item_id"], f[3]["item_id"]))))
+    return groups + [_near(wa, ka, wb, kb, shared, left=len(found) - NEAR_MAX if n == NEAR_MAX - 1 else 0)
+                     for n, (_, wa, ka, wb, kb, shared) in enumerate(found[:NEAR_MAX])]
+
+
+def _template_groups(keyed: list[tuple[dict[str, Any], list[str], Counter[str]]],
+                     common: set[str]) -> tuple[list[dict[str, Any]], dict[int, int]]:
+    """Notebooks whose cells are mostly common cells (each in more than NEAR_COMMON notebooks) are
+    copies of a template, which pairs can't find: report each template's copies once. The set of
+    common cells the most notebooks hold is the first template. A notebook joins the first template
+    that is at least NEAR_SHARE of its cells and of which it holds at least NEAR_SHARE, so a copy
+    missing a cell or two still counts, whatever order the copies are read in; one that joins none
+    starts a template of its own. Returns the findings and, for each grouped notebook, its group."""
+    by_set: dict[frozenset[str], list[int]] = defaultdict(list)
+    for i, (_, keys, _) in enumerate(keyed):
+        held = frozenset(k for k in keys if k in common)
+        if len(held) >= NEAR_MIN_CELLS and sum(k in held for k in keys) / len(keys) >= NEAR_SHARE:
+            by_set[held].append(i)
+    order = lambda ids: (-len(ids), sorted(keyed[i][0]["item_id"] for i in ids))  # noqa: E731
+    templates: list[tuple[frozenset[str], list[int]]] = []
+    by_use = sorted(by_set.items(), key=lambda g: (-len(g[1]), -len(g[0]), sorted(keyed[i][0]["item_id"] for i in g[1])))
+    for held, ids in by_use:
+        left_over = []
+        for i in ids:
+            keys = keyed[i][1]
+            for core, members in templates[:NEAR_MAX]:  # past these, groups are only counted
+                same = len(core & held)
+                if same >= NEAR_MIN_CELLS and same / max(len(keys), len(core)) >= NEAR_SHARE:
+                    members.append(i)
+                    break
+            else:
+                left_over.append(i)
+        if left_over:
+            templates.append((held, left_over))
+    groups = [(core, ids) for core, ids in templates
+              if len(ids) >= 2 and len({tuple(keyed[i][1]) for i in ids}) > 1]  # all identical: duplicate_notebooks
+    groups.sort(key=lambda g: order(g[1]))
+    grouped = {i: n for n, (_, ids) in enumerate(groups) for i in ids}
+    return [_near_group([keyed[i] for i in ids], core, left=len(groups) - NEAR_MAX if n == NEAR_MAX - 1 else 0)
+            for n, (core, ids) in enumerate(groups[:NEAR_MAX])], grouped
+
+
+def _near(wa: dict[str, Any], ka: list[str], wb: dict[str, Any], kb: list[str], shared: int, *, left: int) -> dict[str, Any]:
+    a, b = sorted(((wa, ka), (wb, kb)), key=lambda p: (p[0]["name"].lower(), p[0]["item_id"]))
+    (wa, ka), (wb, kb) = a, b
+    set_a, set_b = set(ka), set(kb)
+    only_a = [i + 1 for i, k in enumerate(ka) if k not in set_b]
+    only_b = [i + 1 for i, k in enumerate(kb) if k not in set_a]
+    same_lh = wa.get("default_lakehouse") is not None and wa.get("default_lakehouse") == wb.get("default_lakehouse")
+    differ = ", and ".join(f"{w['name']} has its own {_cells(xs)}" for w, xs in ((wa, only_a), (wb, only_b)) if xs)
+    ev = [model.evidence("near_identical_code", f"{shared} of {max(len(ka), len(kb))} code cells are the same once "
+                         "comments, spacing and docstrings are set aside. " + (f"{differ}." if differ else "They hold the same cells in another order."),
+                         INVENTORY, items=[wa["item_id"], wb["item_id"]], shared=shared, cells=[len(ka), len(kb)],
+                         only=[only_a, only_b]),
+          model.evidence("same_lakehouse" if same_lh else "lakehouses",
+                         "They have the same default lakehouse" if same_lh else
+                         "Their default lakehouses differ or aren't set, so they may process different data",
+                         INVENTORY, lakehouses=[wa.get("default_lakehouse"), wb.get("default_lakehouse")])]
+    ev += _run_evidence([wa, wb])
+    if left > 0:
+        more = "1 more near-identical pair wasn't listed" if left == 1 else f"{left} more near-identical pairs weren't listed"
+        ev.append(model.evidence("more_pairs", f"{more}, because only the {NEAR_MAX} most alike are.",
+                                 "near-identical notebook analyzer", left=left))
+    return model.make(
+        rule="OE-NEAR-NB", category="duplicate_processing", action="consolidate",
+        title=f"{wa['name']} and {wb['name']} are mostly the same code",
+        artifacts=[model.artifact(wa, "change"), model.artifact(wb, "change")],
+        current=f"{wa['name']} and {wb['name']} share {shared} code cells, and the rest differ.",
+        problem="Mostly copied code is changed and tested twice, and the copies drift apart.",
+        evidence=ev,
+        recommendation=("Compare the cells that differ. If one is an older copy of the other, keep one. If they differ "
+                        "on purpose, for example in a filter, a table or a lakehouse, make one notebook with that as a "
+                        "parameter."),
+        alternatives=["Leave them if each team owns its copy on purpose, and record why."],
+        effort="medium", risk="low", confidence="medium",
+        validation=["Read the differing cells in both notebooks before changing anything.",
+                    "Run the kept or parameterized notebook and compare its output tables with each copy's last run."],
+        rollback="Keep both notebooks until the kept one has run cleanly. This finding changes nothing.",
+        source="near-identical notebook analyzer", next_step=_open([wa, wb], "Compare the notebooks"), affects=[],
+        impact={"basis": "maintenance", "note": "No capacity saving is claimed, because the notebooks differ and the "
+                                                "code doesn't show what that difference does."})
+
+
+def _near_group(members: list[tuple[dict[str, Any], list[str], Counter[str]]], held: frozenset[str], *,
+                left: int) -> dict[str, Any]:
+    ws = sorted((w for w, _, _ in members), key=lambda w: (w["name"].lower(), w["item_id"]))
+    keys_of = {w["item_id"]: keys for w, keys, _ in members}
+    own = {i: [n + 1 for n, k in enumerate(keys) if k not in held] for i, keys in keys_of.items()}
+    with_own = sum(1 for w in ws if own[w["item_id"]])
+    missing = {i: len(held - set(keys)) for i, keys in keys_of.items()}
+    without = sum(1 for w in ws if missing[w["item_id"]])
+    own_text = ("1 of them also has cells of its own." if with_own == 1 else
+                f"All {with_own} also have cells of their own." if with_own == len(ws) else
+                f"{with_own} of them also have cells of their own." if with_own else "")
+    lakehouses = {w.get("default_lakehouse") for w in ws}
+    same_lh = len(lakehouses) == 1 and None not in lakehouses
+    if without:
+        code = " ".join(t for t in (
+            (f"Each of the {len(ws)} notebooks holds at least {NEAR_SHARE:.0%} of the same {len(held)} code cells "
+             "once comments, spacing and docstrings are set aside."),
+            ("1 of them leaves some of those cells out." if without == 1 else
+             f"{without} of them leave some of those cells out."), own_text) if t)
+    else:
+        code = (f"{len(held)} code cells are the same in all {len(ws)} notebooks once comments, spacing and "
+                "docstrings are set aside. " + (own_text or "Some hold those cells in another order or more than once."))
+    ev = [model.evidence("near_identical_code", code,
+                         INVENTORY, items=[w["item_id"] for w in ws], shared=len(held),
+                         cells=[len(keys_of[w["item_id"]]) for w in ws],
+                         only=[own[w["item_id"]] for w in ws], missing=[missing[w["item_id"]] for w in ws]),
+          model.evidence("same_lakehouse" if same_lh else "lakehouses",
+                         "They all have the same default lakehouse" if same_lh else
+                         "Their default lakehouses differ or aren't set, so they may process different data",
+                         INVENTORY, lakehouses=[w.get("default_lakehouse") for w in ws])]
+    ev += _run_evidence(ws)
+    if left > 0:
+        more = ("1 more group of near-identical notebooks wasn't listed" if left == 1 else
+                f"{left} more groups of near-identical notebooks weren't listed")
+        ev.append(model.evidence("more_groups", f"{more}, because only the {NEAR_MAX} largest are.",
+                                 "near-identical notebook analyzer", left=left))
+    return model.make(
+        rule="OE-NEAR-NB", category="duplicate_processing", action="consolidate",
+        title=f"{len(ws)} notebooks are mostly the same code",
+        artifacts=[model.artifact(w, "change") for w in ws],
+        current=(f"{len(ws)} notebooks are copies of the same {len(held)} code cells, though some leave a few of "
+                 "them out. Their other cells differ." if without else
+                 f"{len(ws)} notebooks share the same {len(held)} code cells, and the rest differ."),
+        problem="Mostly copied code is changed and tested once per copy, and the copies drift apart.",
+        evidence=ev,
+        recommendation=("Compare the cells that differ. If they differ on purpose, for example in a filter, a table "
+                        "or a lakehouse, make one notebook with that as a parameter and run it for each case. If "
+                        "some are older copies, keep one of those."),
+        alternatives=["Leave them if each team owns its copy on purpose, and record why."],
+        effort="high", risk="low", confidence="medium",
+        validation=["Read the differing cells in the notebooks before changing anything.",
+                    ("Run the parameterized notebook for each case and compare its output tables with that copy's "
+                     "last run.")],
+        rollback="Keep the notebooks until the parameterized one has run cleanly for each case. This finding "
+                 "changes nothing.",
+        source="near-identical notebook analyzer", next_step=_open(ws, "Compare the notebooks"), affects=[],
+        impact={"basis": "maintenance", "note": "No capacity saving is claimed, because the notebooks differ and the "
+                                                "code doesn't show what that difference does."})
+
+
+def _cells(numbers: list[int]) -> str:
+    """'cell 4', 'cells 3 and 7', 'cells 3, 7 and 9'; past ten, the rest are counted."""
+    shown = [str(n) for n in numbers[:10]]
+    if len(numbers) > 10:
+        shown.append(f"{len(numbers) - 10} more")
+    joined = shown[0] if len(shown) == 1 else f"{', '.join(shown[:-1])} and {shown[-1]}"
+    return f"{'cell' if len(numbers) == 1 else 'cells'} {joined}"
+
+
 # ---- 3.2 / 5 the same data copied twice
 
 
@@ -416,4 +616,122 @@ def full_refreshes(workloads: list[dict[str, Any]], ctx: Context) -> list[dict[s
     return out
 
 
-ANALYZERS = (duplicate_notebooks, repeated_copies, full_refreshes)
+# ---- 3.2 / 5 the same notebook run by two schedules (OE-011)
+
+NOTEBOOK_ACTIVITIES = ("TridentNotebook", "Notebook")
+
+
+def notebooks_run_twice(workloads: list[dict[str, Any]], ctx: Context) -> list[dict[str, Any]]:
+    """A notebook that runs on its own schedule and is also run by a pipeline that runs on a schedule.
+    Only an activity that names the notebook by id (not by an expression) counts, and only when both
+    job histories were read and show scheduled runs."""
+    notebooks = {(str(w.get("workspace_id") or "").lower(), w["item_id"].lower()): w
+                 for w in workloads if w["type"] == "Notebook"}
+    by_notebook: dict[str, list[tuple[dict[str, Any], dict[str, Any]]]] = defaultdict(list)
+    for p in workloads:
+        if p["type"] != "DataPipeline" or p["definition"] != "read" or not p["runs"]["read"] or not p["runs"]["scheduled"]:
+            continue
+        for a in p.get("activities") or []:
+            if a["type"] not in NOTEBOOK_ACTIVITIES or a["inactive"]:
+                continue
+            nb_id, ws_id = a["type_properties"].get("notebookId"), a["type_properties"].get("workspaceId")
+            if not isinstance(nb_id, str) or not isinstance(ws_id or "", str):
+                continue  # named by an expression: which notebook runs isn't known from the definition
+            n = notebooks.get((str(ws_id or p.get("workspace_id") or "").lower(), nb_id.lower()))
+            if n is not None and n["runs"]["read"] and n["runs"]["scheduled"]:
+                by_notebook[n["item_id"]].append((p, a))
+    out = []
+    for nb_id, runs in by_notebook.items():
+        n = next(w for w in workloads if w["item_id"] == nb_id and w["type"] == "Notebook")
+        runs.sort(key=lambda r: (r[0]["name"].lower(), r[0]["item_id"], r[1]["path"]))
+        own, during = _own_runs(n, list({p["item_id"]: p for p, _ in runs}.values()), ctx.now)
+        if own:
+            out.append(_run_twice(n, runs, own, during, ctx))
+    return out
+
+
+def _own_runs(n: dict[str, Any], pipelines: list[dict[str, Any]], now: dt.datetime) -> tuple[int, int]:
+    """How many of the notebook's scheduled runs its own schedule started, and how many started while
+    a pipeline that runs it was running (which may be that pipeline's run, however Fabric labels it).
+    (0, 0) when the run times weren't kept, so nothing is claimed."""
+    spans = [n["runs"].get("scheduled_spans")] + [p["runs"].get("scheduled_spans") for p in pipelines]
+    if any(s is None for s in spans):
+        return 0, 0
+    busy = sorted((dt.datetime.fromisoformat(a), dt.datetime.fromisoformat(b) if b else now) for p in spans[1:] for a, b in p)
+    starts, ends = [a for a, _ in busy], list(itertools.accumulate((b for _, b in busy), max))
+    during = 0
+    for a, _ in spans[0]:
+        t = dt.datetime.fromisoformat(a)
+        k = bisect.bisect_right(starts, t)
+        if k and ends[k - 1] >= t:
+            during += 1
+    return len(spans[0]) - during, during
+
+
+def _run_twice(n: dict[str, Any], runs: list[tuple[dict[str, Any], dict[str, Any]]], own: int, during: int,
+               ctx: Context) -> dict[str, Any]:
+    pipelines = list({p["item_id"]: p for p, _ in runs}.values())
+    ev = [model.evidence("own_schedule", f"{n['name']} ran {_times(own)} on its own schedule in the "
+                         f"last {n['runs']['days']} days", impact.JOB_HISTORY, item_id=n["item_id"],
+                         scheduled=own, during_pipeline=during)]
+    if during:
+        ev.append(model.evidence("during_pipeline", (
+            "One more of its scheduled runs started while a pipeline that runs it was running, so it isn't counted "
+            "as its own." if during == 1 else
+            f"Another {during} of its scheduled runs started while a pipeline that runs it was running, so they "
+            "aren't counted as its own."), impact.JOB_HISTORY, item_id=n["item_id"], runs=during))
+    unsure = False
+    for p, a in runs:
+        params = a["type_properties"].get("parameters")
+        names = sorted(params) if isinstance(params, dict) else []
+        unsure = unsure or bool(names) or bool(a.get("container"))
+        text = f"Pipeline {p['name']} runs it in activity {a['name']}"
+        if a.get("container"):
+            text += f", inside {a['container']}, so only when that branch or loop runs"
+        if names:
+            text += f", passing {_names(names)}, which may change what it reads or writes"
+        ev.append(model.evidence("run_by_pipeline", text, "pipeline definition", item_id=p["item_id"],
+                                 activity=a["name"], path=a["path"], container=a.get("container"), parameters=names))
+    for p in pipelines:
+        ev.append(model.evidence("pipeline_schedule", f"{p['name']} ran {_times(p['runs']['scheduled'])} on a schedule "
+                                 f"in the last {p['runs']['days']} days", impact.JOB_HISTORY, item_id=p["item_id"],
+                                 scheduled=p["runs"]["scheduled"]))
+    ev += _run_evidence([n])
+    by = pipelines[0]["name"] if len(pipelines) == 1 else f"{len(pipelines)} pipelines"
+    return model.make(
+        rule="OE-RUN-TWICE", category="scheduling", action="eliminate",
+        title=(f"{n['name']} runs on its own schedule and from scheduled pipeline {by}" if len(pipelines) == 1 else
+               f"{n['name']} runs on its own schedule and from {len(pipelines)} scheduled pipelines"),
+        artifacts=[model.artifact(n, "change")] + [model.artifact(p, "reads") for p in pipelines],
+        current=(f"{n['name']} ran {_times(own)} on its own schedule in the last {n['runs']['days']} "
+                 + (f"days, and {by}, which runs it, also ran on a schedule." if len(pipelines) == 1 else
+                    f"days, and {by} that run it also ran on a schedule.")),
+        problem="Two schedules run the same notebook, so the same data can be read and written twice.",
+        evidence=ev,
+        recommendation=("Keep one trigger. Remove the notebook's own schedule if the pipeline's run is enough, or take "
+                        "the notebook out of the pipeline if its own schedule is."),
+        alternatives=[("Keep both if the runs pass different parameters or must refresh at different times, and "
+                       "record why.")],
+        effort="low", risk="low", confidence="low" if unsure else "medium",
+        validation=["Check that the pipeline passes nothing that changes what the notebook reads or writes.",
+                    ("After removing one trigger, check that the notebook's output tables are still as fresh as "
+                     "the people who use them need.")],
+        rollback="Turn the removed schedule back on, or put the activity back in the pipeline.",
+        source="schedule analyzer (OE-011)", next_step=_open([n, *pipelines], "Open the notebook and pipeline" + ("s" if len(pipelines) > 1 else "")),
+        affects=[n["item_id"]],  # only the notebook's runs would be removed, not the pipelines' other work
+        impact=impact.avoidable([n], ctx.usage, ctx.now, price=ctx.price,
+                                partial_reason="Which of the runs are redundant depends on whether the data changed "
+                                               "between them, and that isn't measured yet."))
+
+
+def _times(n: int) -> str:
+    return "once" if n == 1 else f"{n} times"
+
+
+def _names(names: list[str]) -> str:
+    shown = names[:5] + ([f"{len(names) - 5} more"] if len(names) > 5 else [])
+    joined = shown[0] if len(shown) == 1 else f"{', '.join(shown[:-1])} and {shown[-1]}"
+    return f"parameter{'s' if len(names) > 1 else ''} {joined}"
+
+
+ANALYZERS = (duplicate_notebooks, near_duplicate_notebooks, repeated_copies, full_refreshes, notebooks_run_twice)

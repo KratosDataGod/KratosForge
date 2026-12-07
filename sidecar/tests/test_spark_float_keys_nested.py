@@ -108,3 +108,28 @@ def test_the_dataframe_api_gives_its_struct_and_array_keys_back_the_same_way(spa
         rows = out.collect()
         assert _all_positive(rows) and len(rows) == 1
     assert df.select("s").distinct().dtypes == df.select("s").dtypes  # names (In Name too) and types kept
+
+
+def test_a_struct_of_structs_key_grows_linearly_and_is_bound_once():
+    # each struct level is bound once (as WR-181's double), so its text grows linearly with nesting and a
+    # computed struct key is worked out once, not once per field (Fifth's review of #3768)
+    from fabric_desktop.spark_float_keys import normalized_sql
+
+    def struct_of(depth):
+        kind = "DOUBLE"
+        for i in range(depth):
+            kind = f"STRUCT(a{i} {kind}, b{i} INTEGER)"
+        return normalized_sql("k", kind)
+
+    sizes = [len(struct_of(d)) for d in (1, 2, 8)]
+    assert sizes[2] - sizes[1] == 6 * (sizes[1] - sizes[0])
+    assert struct_of(3).count('"k"') == 1
+
+
+def test_a_deep_struct_of_structs_key_is_0_for_minus_0(spark):
+    inner = f"named_struct('x', {NEG}, 'y', 1)"
+    for _ in range(5):
+        inner = f"named_struct('s', {inner}, 'y', 1)"
+    rows = spark.sql(f"SELECT k, count(*) FROM (SELECT {inner} AS k UNION ALL "
+                     f"SELECT {inner.replace(NEG, '0.0D')}) GROUP BY k").collect()
+    assert len(rows) == 1 and rows[0][1] == 2 and _all_positive(rows)

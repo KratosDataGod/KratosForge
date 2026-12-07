@@ -100,6 +100,9 @@ def _normalized(value: exp.Expr, kind: exp.DataType, written: dict[str, exp.Data
         body = _normalized(var.copy(), kind.expressions[0], written, depth + 1)
         return None if body is None else exp.Transform(this=value, expression=exp.Lambda(this=body, expressions=[var]))
     if kind.is_type(exp.DataType.Type.STRUCT) and kind.expressions:
+        # the struct is bound once, as kf_key_<depth>, so a struct of structs grows linearly and a computed
+        # struct is worked out once: [value] through a lambda, then its one element
+        var = exp.to_identifier(f"kf_key_{depth}")
         fields, changed = [], False
         names = [f.name for f in kind.expressions]
         as_written = written.get(kind.sql().lower())
@@ -108,14 +111,17 @@ def _normalized(value: exp.Expr, kind: exp.DataType, written: dict[str, exp.Data
         for name, field in zip(names, kind.expressions, strict=True):
             if not isinstance(field, exp.ColumnDef) or not isinstance(field.args.get("kind"), exp.DataType):
                 return None  # an unnamed or untyped field: left as it is
-            got = exp.Bracket(this=value.copy(), expressions=[exp.Literal.string(name)])
+            got = exp.Bracket(this=var.copy(), expressions=[exp.Literal.string(name)])
             done = _normalized(got, field.args["kind"], written, depth + 1)
             changed = changed or done is not None
             fields.append(exp.PropertyEQ(this=exp.to_identifier(name, quoted=True), expression=done or got))
         if not changed:
             return None
-        return exp.If(this=exp.Is(this=value.copy(), expression=exp.Null()), true=exp.Null(),
+        body = exp.If(this=exp.Is(this=var.copy(), expression=exp.Null()), true=exp.Null(),
                       false=exp.Struct(expressions=fields))
+        bound = exp.Transform(this=exp.Array(expressions=[value]), expression=exp.Lambda(this=body, expressions=[var]))
+        # list_extract by name: a bracket's index is shifted when sqlglot moves it between 0- and 1-based dialects
+        return exp.Anonymous(this="list_extract", expressions=[bound, exp.Literal.number(1)])
     return None
 
 

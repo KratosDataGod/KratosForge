@@ -570,13 +570,24 @@ class CloudMixin:
                     out.append({"table": label, "status": "Failed", **stop[ws]})  # type: ignore[dict-item]
                     continue
                 maintenance.check_retention(days)  # before the retention below, which only warns when it fails
-                try:  # so Fabric's own engines keep the same history; the job below vacuums with it too
-                    maintenance.set_retention(store.uri(t["lakehouse"], t["schema"], t["table"]), days, store.options())
-                except Exception as exc:  # noqa: BLE001 - the maintenance job still runs with the right retention
-                    _log.warning("Couldn't set Delta retention before table maintenance; the job still sets it: %s",
-                                 describe(exc))
+                uri = store.uri(t["lakehouse"], t["schema"], t["table"])
+                try:  # the table's own longer retention wins, and a clock out of step keeps more (the job keeps days only)
+                    kept, keep = maintenance.fabric_keep_days(uri, days, store.options())
+                except TableNotFoundError:  # not written in this environment yet: no job for a table that isn't there
+                    out.append({"table": label, "status": "Failed", "message": (
+                        f"{label} isn't in OneLake yet, so there's nothing to optimize. Nothing was started.")})
+                    continue
+                except RuntimeError as exc:  # its log can't be read, or the skew is past the bound: start nothing
+                    out.append({"table": label, "status": "Failed", "message": str(exc)})
+                    continue
+                if kept == days:  # never lower the table's own longer retention
+                    try:  # so Fabric's own engines keep the same history; the job below vacuums with it too
+                        maintenance.set_retention(uri, days, store.options())
+                    except Exception as exc:  # noqa: BLE001 - the maintenance job still runs with the right retention
+                        _log.warning("Couldn't set Delta retention before table maintenance; the job still sets it: %s",
+                                     describe(exc))
                 job_id = self.fabric_jobs.run_table_maintenance(  # type: ignore[attr-defined]
-                    ws, lh_id, t["table"], t["schema"], vacuum_retention=maintenance.fabric_retention(days))
+                    ws, lh_id, t["table"], t["schema"], vacuum_retention=maintenance.fabric_retention(keep))
                 out.append(self._log_fabric_run({
                     "kind": "Table maintenance", "name": f"{t['lakehouse']} {label}", "env": env, "table": label,
                     "workspace_id": ws, "item_id": lh_id, "job_id": job_id}))
@@ -722,10 +733,15 @@ class CloudMixin:
             config["landing"] = store.landing_map()  # each source's zone, resolved now like links
         files = bundle_files(project.root, config)
         digest = bundle_hash(files)
+        # Records that couldn't be read (held open, a share gone) mean the bundle is sent again, and these
+        # aren't saved: saving only this environment's would drop every other environment's runner.
         try:
-            state = jsonfile.read_json(self._bundles_file, {})
-        except OSError:
-            state = {}
+            state = jsonfile.read_store(self._bundles_file, {}, for_save=True)
+            readable = True
+        except OSError as exc:
+            _log.warning("The run bundle records (%s) couldn't be read, so the bundle is sent again and the "
+                         "records are left as they are: %s", self._bundles_file, exc)
+            state, readable = {}, False
         if not isinstance(state, dict):
             state = {}
         key = f"{env}:{ws}"
@@ -743,8 +759,9 @@ class CloudMixin:
                 raise LookupError(f"{RUNNER} was published but Fabric didn't return its id; try again")
             known = {"hash": digest, "runner_id": runner_id, "at": _now(), "version": project.version}
             state[key] = known
-            self.root.mkdir(parents=True, exist_ok=True)
-            jsonfile.write_text(self._bundles_file, json.dumps(state, indent=2))
+            if readable:
+                self.root.mkdir(parents=True, exist_ok=True)
+                jsonfile.write_text(self._bundles_file, json.dumps(state, indent=2))
         return {"workspace_id": ws, "meta_lakehouse_id": meta_id, "runner_id": known["runner_id"]}
 
     def _check_runnable(self, project: Any, store: Any) -> None:

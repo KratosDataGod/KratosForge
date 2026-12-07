@@ -1530,7 +1530,7 @@ def _java_narrowed(number: str, duck_type: str, from_double: bool = False) -> st
         top = 64 if bits == 64 else 32
         high, low = f"{2 ** (top - 1) - 1}", f"-{2 ** (top - 1)}"
         # the double bound once, so a nested floor or ceil grows linearly (each was written four times)
-        number = (f"(LIST_TRANSFORM([{number}], kf_jd -> CASE WHEN isnan(kf_jd) THEN 0 WHEN kf_jd >= {high}.0 "
+        number = (f"(LIST_TRANSFORM([{number}], lambda kf_jd: CASE WHEN isnan(kf_jd) THEN 0 WHEN kf_jd >= {high}.0 "
                   f"THEN {high} WHEN kf_jd <= {low}.0 THEN {low} ELSE CAST(trunc(kf_jd) AS HUGEINT) END))[1]")
     half, size = 2 ** (bits - 1), 2 ** bits
     return f"CAST(((CAST({number} AS HUGEINT) + {half}) % {size} + {size}) % {size} - {half} AS {duck_type})"

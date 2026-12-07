@@ -3,10 +3,15 @@
 The state of development at the end of the last product management cycle. It's replaced each
 cycle, and the history is in Git. The counts come from `python docs/product/tools/product_data.py summary`.
 
-**Product check of 2026-12-06 23:42 UTC, main 5d5a87c0.** Covers the PRs merged from #135 to #3718.
+**Product check of 2026-12-07 11:42 UTC, main 40082b8f.** Covers the PRs merged from #135 to #3740.
 
 ## Summary
 
+- Morning check, 2026-12-07: 29 PRs merged after 5d5a87c0. 1 was product data, and the other 28 were linked. PB-085
+  moved to In progress on Chris's 12-03 go: notebook cells now go stale when a table they read gets a new version
+  (#3726). The Excellence Assessment verifies remediation with billed savings only (#3723), table maintenance waits
+  for a running job (#3738), SQL translator sweep WR-281 covers T-SQL windows and paging (#3729), and ISDATE runs
+  locally (#3658). The rest was hardening, fuzzing and tests under PB-101.
 - Weekend checks, 2026-12-06 (morning run missed, folded into the evening run): 37 PRs merged after d126dc08. 1 was
   product data, and the other 36 were linked. The Excellence Assessment gained change-based reassessment, a planning
   handoff and an Academy lesson map (#3686, #3699, #3709). Academy added a study planner (#3666). SQL translator sweeps

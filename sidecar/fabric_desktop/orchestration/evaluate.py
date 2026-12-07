@@ -329,10 +329,13 @@ def _div(a: Any, b: Any) -> int | float:
     if b == 0:
         raise ExpressionError("div() can't divide by zero")
     if isinstance(a, int) and isinstance(b, int):
-        if max(abs(a), abs(b)) >= 2 ** 63:   # past .NET's long, as the float path refused before
+        if not all(-2 ** 63 <= x < 2 ** 63 for x in (a, b)):   # past .NET's long, as the float path refused before
             raise OverflowError
         q = abs(a) // abs(b)   # whole numbers divide to a whole number, rounded toward zero, exactly
-        return q if (a < 0) == (b < 0) else -q
+        q = q if (a < 0) == (b < 0) else -q
+        if q >= 2 ** 63:   # long.MinValue / -1 overflows in .NET too
+            raise OverflowError
+        return q
     return a / b
 
 

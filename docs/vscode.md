@@ -59,7 +59,7 @@ You can also run it in a terminal:
 kratosforge nb validate "notebooks\Daily sales.ipynb" [--runs-on pc|fabric] [--json]
 ```
 
-- Each finding is one line, `file:1:1: severity: message`. The message names the cell, because an `.ipynb` has no line per cell, so VS Code lists the finding against the notebook as a whole.
+- Each finding is one line, `file:line:1: severity: message`. The line is where the finding's code sits in the `.ipynb` file, so VS Code opens the notebook at it. A finding with no line of its own, such as a missing package, is on line 1. The message names the cell too.
 - **--runs-on** says where the notebook will run. Without it, the notebook's own **Runs on** is used. If that isn't set, anything that stops it running in one place or the other is a warning.
 - **--path-from-env NAME** reads the file's path from an environment variable instead. The task uses it (`KRATOSFORGE_FILE`), so no shell reads the notebook's name: a name with `&` or other characters a command line treats specially can't run anything.
 - It exits with 1 when there are errors, and 2 when the file isn't a notebook.
@@ -80,7 +80,7 @@ A `kratosforge://` link shows a notebook or a page in KratosForge, from VS Code,
 - A link can't name a notebook or path that has right-to-left or other text-direction marks in it, though a notebook's name may have them. Open that notebook from KratosForge itself.
 - A link only shows something. Nothing in it runs, publishes or changes anything. Unsaved edits in the open notebook are saved first, as when you open another notebook yourself. A link that isn't one of the forms above opens nothing: KratosForge only says it didn't open the link, and why.
 - `kratosforge nb open <file>` opens the link for a file, and `--print` prints it instead. The **Open notebook in KratosForge** task runs this command.
-- KratosForge registers `kratosforge://` for your Windows user (under `HKCU\Software\Classes`) each time it starts. Your organization can turn that off with `register_link_scheme` in its policy file ([the key](azure-setup.md#4-push-settings-to-everyone)).
+- KratosForge registers `kratosforge://` for your Windows user (under `HKCU\Software\Classes`) each time it starts. Your organization can turn that off with `register_link_scheme`, which IT changes in Group Policy or the policy file ([how](azure-setup.md#4-push-settings-to-everyone)).
 - A copy started for a link hands it to the open window over `127.0.0.1`, with a random token the open window wrote to your own data folder, and then closes. Without the token, nothing is shown.
 - With `register_link_scheme` set to `false`, the open window doesn't listen for links at all, and a link given on the command line only says links are turned off. Starting the app again while it's open then doesn't bring its window to the front: use the taskbar.
 
@@ -96,7 +96,7 @@ Preview. This needs the KratosForge extension for VS Code, which adds **KratosFo
 2. In VS Code, pick KratosForge as the notebook's kernel. KratosForge asks **Let VS Code run notebooks on this PC?** with the window's folder and a pairing code. Check VS Code shows the same code, choose how long to keep the pairing, and **Pair this window**.
 ![Let VS Code run notebooks on this PC?, with the window's folder, the pairing code and what it may do](images/editor-pairing.png)
 
-3. Cells you run in that window run in the notebook's own session here: the same variables, `spark`, default lakehouse and limits as running them in KratosForge. Stop in VS Code stops the cell, even one pressed before the cell reached KratosForge: a cell stopped while the window is still pairing isn't sent at all, and says it was stopped before it ran.
+3. Cells you run in that window run in the notebook's own session here: the same variables, `spark`, default lakehouse and limits as running them in KratosForge. Stop in VS Code stops the cell, even one pressed before the cell reached KratosForge: a cell stopped while the window is still pairing isn't sent at all, and says it was stopped before it ran. As in Jupyter, Run all stops at a cell that fails or is stopped, in VS Code or in KratosForge, and the cells after it don't run.
 
 What a paired window can and can't do:
 

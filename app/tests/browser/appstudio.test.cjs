@@ -9,6 +9,7 @@ const { playwright, openApp, axeSource, axeFindings } = require("./harness.cjs")
 
 const SHOTS = process.env.SCREENSHOT_DIR;
 const skip = !playwright && "Playwright is not installed";
+const noAxe = skip || (!axeSource && "axe-core is not installed");  // the cases that run axe
 const ENGINE = ["app_settings", "save_app_settings", "appstudio_home", "appstudio_create", "appstudio_open", "appstudio_change",
   "appstudio_undo", "appstudio_redo", "appstudio_history", "appstudio_versions", "appstudio_save_version",
   "appstudio_restore_version", "appstudio_save_as", "appstudio_export", "appstudio_import", "appstudio_preview",
@@ -113,8 +114,9 @@ test("the project is listed again when App Studio opens", { skip }, async () => 
   assert.match(await page().locator(".as-projects").textContent(), /Sales overview/);
 });
 
-test("Model connections keep where the key is, and Remove asks first", { skip }, async () => {
+test("Model connections keep where the key is, and Remove asks first", { skip: noAxe }, async () => {
   await page().locator(".head-actions button", { hasText: "Model connections" }).click();
+  await page().locator(".as-conn-byhand > summary").click();
   const form = page().locator(".as-conn-form");
   await form.waitFor();
   assert.match(await page().locator(".as-conn-list").textContent(), /No model connections yet/);

@@ -21,6 +21,7 @@ import datetime as dt
 from typing import Any
 
 from ..fabric_run import TERMINAL
+from .agents import _when as _beat
 from .agents import agent_state
 
 
@@ -29,9 +30,11 @@ def _when(text: Any) -> dt.datetime | None:
         return None
     try:
         t = dt.datetime.fromisoformat(str(text).replace("Z", "+00:00"))
-    except ValueError:
+        t = t if t.tzinfo is not None else t.astimezone()  # this PC's schedules are in local time
+        t.astimezone(dt.timezone.utc)  # a time at the calendar's edge (year 1, year 9999) can't be shown
+    except (ValueError, OverflowError, OSError):  # Windows raises OSError (Errno 22) for a local time out of its range
         return None
-    return t if t.tzinfo is not None else t.astimezone()  # this PC's schedules are in local time
+    return t
 
 
 def _iso(t: dt.datetime | None) -> str | None:
@@ -59,17 +62,18 @@ def agent_rows(by_env: dict[str, list[dict[str, Any]]], now: dt.datetime, until:
                 continue
             where, live = {"kind": "agent", "name": name}, state == "live"
             note = "" if live else "From its last report"
-            for j in r.get("running") or []:
+            for j in _objects(r.get("running")):
                 rows.append({"state": "running" if live else "unknown", "what": _what(j.get("entities"), "Every table"),
                              "env": env, "where": where, "owner": f"{name}'s queue", "at": j.get("started_at"),
                              "text": "", "started_by": _source(j.get("source")),
                              "note": note and f"{note}. Picked up again when {name} is back."})
-            queued = (r.get("counts") or {}).get("queued") or 0
+            counts = r.get("counts")
+            queued = (counts if isinstance(counts, dict) else {}).get("queued") or 0
             if queued:
                 rows.append({"state": "queued" if live else "unknown", "what": f"{queued} {'job' if queued == 1 else 'jobs'}",
                              "env": env, "where": where, "owner": f"{name}'s queue", "at": None, "text": "",
                              "started_by": "", "note": note or "The record counts queued jobs; it doesn't list them"})
-            for s in r.get("schedules") or []:
+            for s in _objects(r.get("schedules")):
                 at = _when(s.get("next"))
                 if at is None or at > until:
                     continue
@@ -102,7 +106,19 @@ def _shared_row(env: str, sid: str, held: list[tuple[str, bool, dt.datetime, Any
             "env": env, "where": {"kind": "agents", "name": ", ".join(names), "names": names},
             "owner": f"shared schedule {sid}", "at": _iso(at), "text": "", "started_by": "",
             "note": note + (". None of them is reporting" if not live else ""),
-            "as_of": max((str(h[4]) for h in held if h[4]), default=None)}
+            "as_of": _newest_beat([h[4] for h in held])}
+
+
+def _objects(value: Any) -> list[dict[str, Any]]:
+    """The objects in an agent record's list field; anything else in it (a hand-edited or damaged
+    record) is left out, so one odd record never stops the whole queue."""
+    return [v for v in value if isinstance(v, dict)] if isinstance(value, list) else []
+
+
+def _newest_beat(beats: list[Any]) -> Any:
+    """The latest heartbeat, compared as times as agents.fleet() does; one that can't be read never wins."""
+    readable = [(t, b) for b in beats if (t := _beat(b)) is not None]
+    return max(readable, key=lambda tb: tb[0])[1] if readable else None
 
 
 def _as_of(rows: list[dict[str, Any]], beat: Any) -> list[dict[str, Any]]:

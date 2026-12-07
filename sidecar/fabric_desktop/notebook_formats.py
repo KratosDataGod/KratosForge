@@ -57,7 +57,7 @@ _FROM_DATABRICKS = {"sql": "%%sql", "scala": "%%spark", "r": "%%sparkr", "sh": "
 _FABRIC_LANGUAGE = {"sql": "sparksql", "spark": "scala", "sparkr": "r", "html": "python"}
 _FABRIC_MAGIC = {"sparksql": "%%sql", "scala": "%%spark", "r": "%%sparkr"}
 
-_CELL_MAGIC = re.compile(r"^%%([A-Za-z_]+)[^\n]*(?:\n|$)")
+_CELL_MAGIC = re.compile(r"^%%([A-Za-z_]+)(?=\s|$)[^\n]*(?:\n|$)")  # %%sql2 is not %%sql
 
 
 def _magic(source: str) -> str | None:
@@ -133,6 +133,9 @@ def to_fabric_py(cells: list[dict[str, Any]], lakehouse: dict[str, Any] | None =
                                  "export as .ipynb.")
             out += [FABRIC_MARKDOWN, ""] + lines
             continue
+        # The blank lines before the code don't read back (see _magic_first and _trim in _parse_fabric),
+        # so the breakpoints are written as lines of the code that does.
+        blank = next((i for i, ln in enumerate(_lines(source)) if ln.strip()), 0)
         source = _magic_first(source)
         magic = _magic(source)
         language = _FABRIC_LANGUAGE.get(magic or "", "python")
@@ -140,9 +143,13 @@ def to_fabric_py(cells: list[dict[str, Any]], lakehouse: dict[str, Any] | None =
         lines = _lines(source)
         # A Python cell that would read back wrong is written as # MAGIC lines too, as a magic
         # cell is; its METADATA still says Python, so it reads back as the same code.
-        out += _prefixed("# MAGIC", lines) if magic or _misread(lines, _FABRIC_MARKERS) else lines
+        misread = not magic and _misread(lines, _FABRIC_MARKERS)
+        out += _prefixed("# MAGIC", lines) if magic or misread else lines
+        if misread:
+            blank = 0  # as # MAGIC lines its blank lines read back too
         cell_meta: dict[str, Any] = {"language": language, "language_group": "synapse_pyspark"}
-        breakpoints = breakpoints_meta((c.get("meta") or {}).get("breakpoints"))
+        breakpoints = breakpoints_meta([max(b - blank, 1) for b in
+                                        breakpoints_meta((c.get("meta") or {}).get("breakpoints"))])
         if breakpoints:  # KratosForge's own key in the cell's METADATA, read back by _parse_fabric
             cell_meta["fabric_desktop"] = {"breakpoints": breakpoints}
         out += [""] + _meta_block(cell_meta)
@@ -246,17 +253,21 @@ _HERE_CHECKS = (
      "dbutils.fs mounts are Databricks storage; there are no mounts on this PC."),
     (re.compile(r"\bdbutils\.library\.install"), "dbutils.library.install runs in Databricks; this PC's packages are fixed."),
     (re.compile(r"\bdbutils\.credentials\."), "dbutils.credentials is a Databricks on AWS feature; this PC signs in to Microsoft as you."),
-    (re.compile(r"(?i)(?:dbfs:/|[\"'\s(]/dbfs/|[\"'\s(]/Volumes/|[\"'\s(]/Workspace/)"),
-     ("A Databricks storage path (dbfs:/, /dbfs/, /Volumes/ or /Workspace/), which neither this PC nor Fabric "
+    # dbfs:/Volumes/... and /Volumes/... are Unity Catalog volumes, which run on this PC (databricks_volumes) and
+    # are listed in _FABRIC_CHECKS instead
+    (re.compile(r"(?i)(?:dbfs:/(?!(?-i:Volumes/))|[\"'\s(]/dbfs/|[\"'\s(]/Workspace/)"),
+     ("A Databricks storage path (dbfs:/, /dbfs/ or /Workspace/), which neither this PC nor Fabric "
      "can reach. Point it at Files/ or Tables/ in a lakehouse, or at a folder on this PC.")),
     # Delta Live Tables (Lakeflow declarative pipelines): Python decorators and SQL statements.
-    (re.compile(r"(?m)^\s*(?:import\s+dlt\b|from\s+dlt\s+import\b|@dlt\.)|(?i:\bCREATE\s+(?:OR\s+REFRESH\s+)?"
+    # A line's own blanks ([^\S\n]) rather than \s, which ran on over every blank line below it, again from
+    # each one: 25,000 blank lines took 3 s. Whether a cell has one is the same either way.
+    (re.compile(r"(?m)^[^\S\n]*(?:import\s+dlt\b|from\s+dlt\s+import\b|@dlt\.)|(?i:\bCREATE\s+(?:OR\s+REFRESH\s+)?"
                 r"(?:STREAMING|LIVE)\s+(?:TABLE|LIVE\s+TABLE|VIEW)\b|\bCREATE\s+OR\s+REFRESH\b|"
                 r"\b(?:APPLY\s+CHANGES|AUTO\s+CDC)\s+INTO\b|\bCONSTRAINT\s+\w+\s+EXPECT\s*\()"),
      ("Delta Live Tables code, which only a Databricks pipeline runs: neither this PC nor Fabric has it. "
      "Rewrite each dataset as a cell that writes its table, check the data in code instead of EXPECT, "
      "and run the cells in order from a pipeline.")),
-    (re.compile(r"(?m)^\s*%run\s+(?:\.{1,2}/|/)"),
+    (re.compile(r"(?m)^[^\S\n]*%run\s+(?:\.{1,2}/|/)"),
      "%run with a workspace path: on this PC it runs the notebook of that name from the notebooks folder, so import it too."),
 )
 
@@ -279,6 +290,9 @@ _FABRIC_CHECKS = (
     (re.compile(r"""["']spark\.databricks\.(?!delta\.)\w[\w.]*["']"""),
      ("A Databricks Runtime setting (spark.databricks., other than Delta's), which Fabric doesn't have: "
      "setting it does nothing there, and reading it fails unless the call gives a default.")),
+    (re.compile(r"(?:dbfs:|[\"'\s(])/Volumes/"),
+     ("A Unity Catalog volume path (/Volumes/...). On this PC it reads and writes a volume's folder here (Preview); "
+     "Fabric has no volumes, so before running it in Fabric point it at Files/ in a lakehouse.")),
     (re.compile(r"\.trigger\(\s*(?:processingTime|continuous)\s*="),
      ("A stream that keeps running. In Fabric it uses capacity for as long as it runs, and continuous "
      "triggers aren't supported there. The usual Fabric pattern is trigger(availableNow=True) run on a "
@@ -763,7 +777,8 @@ def parse_dbc(data: bytes) -> list[dict[str, Any]]:
 def notebook_name(name: str) -> str:
     """A notebook name from a file or archive name: characters a file name can't hold become -,
     and an empty result is "Imported notebook"."""
-    name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "-", name).strip().rstrip(".").strip()[:120]
+    # Cut first, then trimmed: a dot or space at the end (also one the cut leaves) is a name Windows can't keep.
+    name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "-", name).strip()[:120].rstrip(". ")
     if not name:
         return "Imported notebook"
     return check_notebook_name(name)

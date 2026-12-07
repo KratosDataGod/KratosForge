@@ -13,6 +13,7 @@ use serde_json::{json, Value};
 use tauri::webview::{NewWindowResponse, WebviewBuilder};
 use tauri::{Emitter, LogicalPosition, LogicalSize, Manager, Url, WebviewUrl};
 
+mod ai_signin;
 mod crash;
 mod deep_link;
 mod disk_space;
@@ -1669,12 +1670,13 @@ fn install_engine_into(app: &tauri::AppHandle) -> Result<String, String> {
     for tag in &tags {
         release_tag_used = tag.as_str();
         let mut curl = Command::new(system_tool("curl.exe"));
+        let zip_name = engine_patch::named_in(&mut curl, &root, &zip); // ASCII, whatever the profile is called
         // Give up on a dead or stalled connection (under 1 KB/s for a minute) instead of
         // leaving "Downloading the engine" up for ever; Retry is then shown.
         curl.args(["-L", "--proto", "=https", "--proto-redir", "=https"]);
         curl.args(["--fail", "-sS", "--connect-timeout", "20", "--speed-limit", "1024", "--speed-time", "60",
                    "--retry", "2", "-H", "Cache-Control: no-cache", "-o"])
-            .arg(&zip)
+            .arg(zip_name)
             .args(download_args(&release_file(tag, "fabric-desktop-engine.zip"), nocache));
         result = run_tool(curl, "download the engine");
         if result.as_ref().is_err_and(|e| !missing_release_file(e)) {
@@ -1684,10 +1686,11 @@ fn install_engine_into(app: &tauri::AppHandle) -> Result<String, String> {
             // Its checksum comes from the same release, fetched after the zip: CI uploads
             // version.json last, so it never names a zip older than the one just downloaded.
             let mut curl = Command::new(system_tool("curl.exe"));
+            let json_name = engine_patch::named_in(&mut curl, &root, &release_json);
             curl.args(["-L", "--proto", "=https", "--proto-redir", "=https"]);
             curl.args(["--fail", "-sS", "--connect-timeout", "20", "--max-time", "60", "-H",
                        "Cache-Control: no-cache", "-o"])
-                .arg(&release_json)
+                .arg(json_name)
                 .args(download_args(&release_file(tag, "version.json"), nocache));
             result = run_tool(curl, "read the engine's checksum");
             release = std::fs::read_to_string(&release_json)
@@ -1754,7 +1757,8 @@ fn install_engine_into(app: &tauri::AppHandle) -> Result<String, String> {
     let _ = std::fs::remove_dir_all(&staging);
     std::fs::create_dir_all(&staging).map_err(|e| e.to_string())?;
     let mut tar = Command::new(system_tool("tar.exe"));
-    tar.arg("-xf").arg(&zip).arg("-C").arg(&staging);
+    let (zip_name, into) = (engine_patch::named_in(&mut tar, &root, &zip), engine_patch::named_in(&mut tar, &root, &staging));
+    tar.arg("-xf").arg(zip_name).arg("-C").arg(into);
     run_tool(tar, "unpack the engine")?;
     let _ = std::fs::remove_file(&zip);
 
@@ -1784,9 +1788,7 @@ fn install_engine_into(app: &tauri::AppHandle) -> Result<String, String> {
 
 /// Moves a checked engine from `staging` to engine\<commit>, then removes other builds' engines.
 fn put_engine_in_place(root: &std::path::Path, staging: &std::path::Path, commit: &str) -> Result<(), String> {
-    let dest = root.join(commit);
-    let _ = std::fs::remove_dir_all(&dest);
-    std::fs::rename(staging, &dest).map_err(|e| format!("Could not put the engine in place: {e}"))?;
+    engine_patch::put_in_place(staging, &root.join(commit))?; // waits out a virus scanner holding a new file
 
     // Engines of other builds are no longer needed; one still in use goes next time.
     engine_patch::prune_engines(root, &[commit, BUILD_COMMIT]);
@@ -1807,10 +1809,11 @@ fn update_engine_code(root: &std::path::Path, nocache: u64, say: &dyn Fn(&str)) 
     let tags = engine_tags();
     for tag in &tags {
         let mut curl = Command::new(system_tool("curl.exe"));
+        let json_name = engine_patch::named_in(&mut curl, root, &release_json);
         curl.args(["-L", "--proto", "=https", "--proto-redir", "=https"]);
         curl.args(["--fail", "-sS", "--connect-timeout", "20", "--max-time", "60", "-H",
                    "Cache-Control: no-cache", "-o"])
-            .arg(&release_json)
+            .arg(json_name)
             .args(download_args(&release_file(tag, "version.json"), nocache));
         match run_tool(curl, "read the engine's release") {
             Ok(()) => {
@@ -1850,10 +1853,11 @@ fn update_engine_code(root: &std::path::Path, nocache: u64, say: &dyn Fn(&str)) 
     say("Python and its packages are unchanged, so only the engine's own code is downloaded (a few MB)…");
     let zip = root.join("update.zip");
     let mut curl = Command::new(system_tool("curl.exe"));
+    let zip_name = engine_patch::named_in(&mut curl, root, &zip);
     curl.args(["-L", "--proto", "=https", "--proto-redir", "=https"]);
     curl.args(["--fail", "-sS", "--connect-timeout", "20", "--speed-limit", "1024", "--speed-time", "60",
                "--retry", "2", "-H", "Cache-Control: no-cache", "-o"])
-        .arg(&zip)
+        .arg(zip_name)
         .args(download_args(&release_file(tag_used, engine_patch::UPDATE_ZIP), nocache));
     let checked = run_tool(curl, "download the engine update")
         .and_then(|()| sha256_file(&zip))
@@ -1869,7 +1873,8 @@ fn update_engine_code(root: &std::path::Path, nocache: u64, say: &dyn Fn(&str)) 
     let staging = root.join(".new");
     let staged = engine_patch::stage_runtime(&source, &staging).and_then(|()| {
         let mut tar = Command::new(system_tool("tar.exe"));
-        tar.arg("-xf").arg(&zip).arg("-C").arg(&staging);
+        let (zip_name, into) = (engine_patch::named_in(&mut tar, root, &zip), engine_patch::named_in(&mut tar, root, &staging));
+        tar.arg("-xf").arg(zip_name).arg("-C").arg(into);
         run_tool(tar, "unpack the engine update")
     });
     let _ = std::fs::remove_file(&zip);
@@ -2836,6 +2841,47 @@ async fn pop_out_open_in_fabric(app: tauri::AppHandle, page: String) -> Result<(
     main.set_focus().map_err(|e| e.to_string())
 }
 
+/// App Studio's AI tiles: opens the tile's key page in a window of its own (ai_signin.rs), or brings
+/// it forward. One at a time: another tile's window is closed first.
+#[tauri::command]
+async fn ai_sign_in_open(app: tauri::AppHandle, tile: String) -> Result<(), String> {
+    let (id, page, _) = ai_signin::tile(&tile).ok_or("Not an AI tile with a key page")?;
+    if let Some(window) = app.get_webview_window(ai_signin::LABEL) {
+        if window.url().ok().is_some_and(|u| ai_signin::allows(id, &u)) {
+            let _ = window.unminimize();
+            return window.set_focus().map_err(|e| e.to_string());
+        }
+        let _ = window.destroy();
+    }
+    let url = Url::parse(page).map_err(|e| e.to_string())?;
+    let tile_id = id.to_string();
+    tauri::WebviewWindowBuilder::new(&app, ai_signin::LABEL, WebviewUrl::External(url))
+        .title("Sign in")
+        .inner_size(1000.0, 760.0)
+        .center()
+        .devtools(false)
+        .data_directory(data_dir().join("ai-signin-webview"))
+        .on_navigation(move |u| ai_signin::allows(&tile_id, u))
+        .on_new_window(|_, _| NewWindowResponse::Deny)
+        .on_download(|_, _| false)
+        .on_document_title_changed(|window, title| {
+            let _ = window.set_title(&title);
+        })
+        .build()
+        .map_err(|e| e.to_string())?;
+    let _ = app.emit("ai-signin", json!({"tile": id, "open": true}));
+    Ok(())
+}
+
+/// Closes the AI tile's window, once its key is kept or the person cancels.
+#[tauri::command]
+async fn ai_sign_in_close(app: tauri::AppHandle) -> Result<(), String> {
+    match app.get_webview_window(ai_signin::LABEL) {
+        Some(window) => window.destroy().map_err(|e| e.to_string()),
+        None => Ok(()),
+    }
+}
+
 fn on_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
     match event {
         tauri::WindowEvent::CloseRequested { .. } => save_pop_out_place(window),
@@ -2843,6 +2889,8 @@ fn on_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
             let app = window.app_handle();
             if let Some(section) = window.label().strip_prefix(POP_OUT_PREFIX) {
                 let _ = app.emit("pop-out", json!({"section": section, "open": false}));
+            } else if window.label() == ai_signin::LABEL {
+                let _ = app.emit("ai-signin", json!({"open": false}));
             } else if window.label() == "main" {
                 // Pop-out windows don't outlive the app: closing the main window closes them.
                 for (label, other) in app.windows() {
@@ -3019,6 +3067,20 @@ async fn pick_sql_file(window: tauri::Window, start: Option<String>, save_name: 
     #[cfg(not(windows))]
     let owner = { let _ = &window; 0 };
     tauri::async_runtime::spawn_blocking(move || std::thread::spawn(move || folder_pick::pick_sql(owner, start, save_name)).join())
+        .await.map_err(|e| e.to_string())?
+        .map_err(|_| "The file dialog stopped unexpectedly".to_string())?
+}
+
+/// Volumes on this PC (Preview): the Windows file dialog for any file, to upload into a volume or, with
+/// `save_name`, where to save a volume's file. Returns the path, or None when the person cancels. The
+/// engine checks the path and copies the file.
+#[tauri::command]
+async fn pick_file(window: tauri::Window, start: Option<String>, save_name: Option<String>) -> Result<Option<String>, String> {
+    #[cfg(windows)]
+    let owner = window.hwnd().map_err(|e| e.to_string())?.0 as isize;
+    #[cfg(not(windows))]
+    let owner = { let _ = &window; 0 };
+    tauri::async_runtime::spawn_blocking(move || std::thread::spawn(move || folder_pick::pick_any(owner, start, save_name)).join())
         .await.map_err(|e| e.to_string())?
         .map_err(|_| "The file dialog stopped unexpectedly".to_string())?
 }
@@ -3234,8 +3296,8 @@ fn main() {
         .on_window_event(on_window_event)
         .invoke_handler(guarded(tauri::generate_handler![
             rpc, stop_kernel, check_components, confirm_started, check_for_update, update_sidecar, update_app,
-            fabric_view_show, fabric_view_hide, fabric_view_action, fabric_view_url, open_doc, fabric_view_sign_out, open_link, add_to_vscode, open_in_vscode, ssms_find, open_in_ssms, open_in_mssql, take_pending_link, pick_folder, pick_sql_file,
-            pop_out_open, pop_out_close, pop_out_on_top, pop_out_list, pop_out_open_in_fabric
+            fabric_view_show, fabric_view_hide, fabric_view_action, fabric_view_url, open_doc, fabric_view_sign_out, open_link, add_to_vscode, open_in_vscode, ssms_find, open_in_ssms, open_in_mssql, take_pending_link, pick_folder, pick_sql_file, pick_file,
+            pop_out_open, pop_out_close, pop_out_on_top, pop_out_list, pop_out_open_in_fabric, ai_sign_in_open, ai_sign_in_close
         ]))
         .run(tauri::generate_context!())
         .expect("error while running KratosForge");
@@ -3779,7 +3841,7 @@ mod embed_host_tests {
             assert!(chain.contains(".on_navigation(") && chain.contains(".on_new_window("), "{chain}");
             n += 1;
         }
-        assert_eq!(n, 3, "the main window, the pop-out windows and the Fabric view's pop-ups");
+        assert_eq!(n, 4, "the main window, the pop-out windows, the Fabric view's pop-ups and the AI tiles' sign-in window");
         // A new-window request always gets Deny; only a web link that isn't the app's own page goes to the browser.
         assert!(main_rs.split("fn app_new_window(").nth(1).unwrap().split("\n\u{7d}").next().unwrap().ends_with("NewWindowResponse::Deny"));
         let browser = |u: &str| new_window_opens_in_browser(&Url::parse(u).unwrap());

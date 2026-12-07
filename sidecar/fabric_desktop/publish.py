@@ -22,13 +22,14 @@ import pyarrow as pa
 from deltalake import CommitProperties, DeltaTable, WriterProperties, write_deltalake
 from deltalake.exceptions import TableNotFoundError
 
-from . import delta_profile, delta_read, runlog
+from . import delta_profile, delta_read, maintenance, runlog
 from .fabric_api import FabricClient
 from .jobs import Job, run_local
 from .leases import LeaseLost, LocalBackend, check_held, onelake_table_lease, table_lease
 from .onelake import TableRef, storage_options
 from .redact import describe
-from .retrying import write_token_refused
+from .retrying import data_upload_dropped, log_commit_dropped, write_token_refused
+from . import delta_history
 
 _log = logging.getLogger(__name__)
 
@@ -115,6 +116,35 @@ def writer_properties() -> WriterProperties:
     return WriterProperties(compression="ZSTD", compression_level=3)
 
 
+class CommitOutcomeUnknown(RuntimeError):
+    """A table write whose Delta log entry may or may not have gone in (retrying.log_commit_dropped)."""
+
+
+def commit_outcome_unknown(name: str) -> CommitOutcomeUnknown:
+    """The error for a write whose connection dropped while its Delta log entry was being written: never
+    written again by itself, since an append whose commit went in would be in the table twice."""
+    return CommitOutcomeUnknown(f"Writing {name}: the connection to OneLake dropped while the commit was being "
+                                "written, so it may or may not have gone in. Look at the table's history before "
+                                "writing it again, so an append isn't in the table twice.")
+
+
+class DataUploadDropped(ConnectionError):
+    """A table write whose data files' upload kept dropping (retrying.data_upload_dropped) after its tries:
+    nothing was committed. A ConnectionError, so a caller that tries passing outages again (is_retryable) does."""
+
+
+def data_upload_failed(name: str) -> DataUploadDropped:
+    return DataUploadDropped(f"Writing {name}: the connection to OneLake kept dropping while its data was uploading "
+                             "(Wi-Fi, a VPN or a proxy), even after trying again. Nothing was committed, so the table "
+                             "is as it was. Write it again once you're connected.")
+
+
+# A job's write whose data file upload was dropped is written again, whole (nothing of it was committed),
+# as a notebook's is (lakehouse.UPLOAD_ATTEMPTS): on top of object_store's own retries of each part.
+JOB_UPLOAD_ATTEMPTS = 3
+JOB_UPLOAD_RETRY_WAIT = 15.0  # seconds, then twice that
+
+
 class WriteTokenExpired(RuntimeError):
     """OneLake refused a table write's sign-in token partway through (retrying.write_token_refused) and
     nothing was committed, so the write can be sent again with a fresh token (HD-034)."""
@@ -125,7 +155,7 @@ def unchanged(table: DeltaTable | None, rows: str | None) -> bool:
     app made with the same fingerprint, so nothing has changed the table since."""
     if table is None or not rows:
         return False
-    last = (table.history(1) or [{}])[0]
+    last = (delta_history.history(table, 1) or [{}])[0]
     return last.get(ROWS_KEY) == rows and (last.get("operationParameters") or {}).get("mode") == "Overwrite"
 
 
@@ -169,14 +199,19 @@ def publish(data: Any, ref: TableRef, mode: str, storage_token: str | Callable[[
             before = table.version() if table is not None else None
             try:
                 write_deltalake(table if table is not None else ref.uri, data, mode=mode, storage_options=opts, schema_mode=how,  # type: ignore[call-overload]  # mode/how are checked strs, not Literals
-                                writer_properties=writer_properties(), commit_properties=meta, **extra)
+                                writer_properties=writer_properties(), commit_properties=meta,
+                                post_commithook_properties=maintenance.WRITE_HOOKS, **extra)
             except Exception as exc:
                 if write_token_refused(exc):
                     raise _after_refusal(ref, before, token, exc) from exc
+                if log_commit_dropped(exc):  # a job, a notebook cell or a live test: each says the same
+                    raise commit_outcome_unknown(f"{ref.schema}.{ref.table}") from exc
                 raise
             # A current token for the load after the commit: a long write may have outlasted the first one.
             committed = table if table is not None else DeltaTable(ref.uri, storage_options=storage_options(token()))
             table = committed
+            # Under the lease still: the log cleanup the commit's checkpoint left, keeping what time travel reads.
+            maintenance.after_write(ref.uri, before, committed, storage_options(token()))
     except LeaseLost:
         if committed is None:
             raise
@@ -308,24 +343,41 @@ def _queue_v_order(fabric: FabricClient | None, ref: TableRef, version: int,
 
 
 def run_job(job: Job, fabric: FabricClient, storage_token: Callable[[], str],
-            work_dir: Path, history_file: Path | None = None,
-            guard: Callable[[str, str, str, str], str | None] | None = None,
+            work_dir: Path, history_file: Path | None = None, *,
+            guard: Callable[[str, str, str, str], str | None],
             capacity_gate: Callable[[str, str], str | None] | None = None) -> RunRecord:
     """Run the job here and write its table. ``guard`` (workspace id, lakehouse, schema, table)
-    says why the target may not be written; then nothing runs or is written. ``capacity_gate`` is checked
-    before a V-Order (see _queue_v_order)."""
+    says why the target may not be written; then nothing runs or is written. It is required, so no caller
+    writes a table unchecked (service.run_job passes meta_service._job_guard, which refuses Test and Prod).
+    ``capacity_gate`` is checked before a V-Order (see _queue_v_order)."""
     t = job.target
-    if guard and (reason := guard(t.workspace_id, t.lakehouse, t.schema, t.table)):
+    if (reason := guard(t.workspace_id, t.lakehouse, t.schema, t.table)):
         raise PermissionError(reason)
     started = time.monotonic()
     data = run_local(job)
     stage_locally(data, work_dir / "staging", job.name)
     ref = resolve_target(job, fabric)
-    try:
-        table = publish(data, ref, job.target.mode, storage_token)
-    except WriteTokenExpired as exc:  # nothing was committed: once more, with a fresh token
-        _log.warning("Writing %s again with a fresh token: %s", job.name, describe(exc))
-        table = publish(data, ref, job.target.mode, storage_token)
+    # Written again when nothing was committed: once at once after a refused token (WriteTokenExpired),
+    # and up to JOB_UPLOAD_ATTEMPTS in all after a dropped data file upload.
+    refused, table = False, None
+    for attempt in range(JOB_UPLOAD_ATTEMPTS + 1):
+        try:
+            table = publish(data, ref, job.target.mode, storage_token)
+            break
+        except WriteTokenExpired as exc:  # nothing was committed: once more, with a fresh token
+            if refused:
+                raise
+            refused = True
+            _log.warning("Writing %s again with a fresh token: %s", job.name, describe(exc))
+        except Exception as exc:  # noqa: BLE001 - only a dropped data file upload is tried again
+            if not data_upload_dropped(exc):
+                raise
+            if attempt >= JOB_UPLOAD_ATTEMPTS - 1 + refused:
+                raise data_upload_failed(f"{ref.schema}.{ref.table}") from exc
+            wait = JOB_UPLOAD_RETRY_WAIT * (attempt + 1 - refused)
+            _log.warning("Writing %s again in %.0f s: a data file's upload was dropped (%s)", job.name, wait, describe(exc))
+            time.sleep(wait)
+    assert table is not None
     version = table.version()
     v_order_job, v_order_error = (_queue_v_order(fabric, ref, version, capacity_gate) if job.target.v_order else (None, None))
     record = RunRecord(

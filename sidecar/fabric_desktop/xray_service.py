@@ -98,10 +98,26 @@ class XRayMixin:
         return self.root / "xray.json"  # type: ignore[attr-defined]
 
     def _xray_saved(self) -> dict[str, Any] | None:
+        """The last scan's result; None when there is none, or it can't be read (a torn or edited file is
+        set aside, so the next scan starts clean and nothing in it is lost)."""
         try:
-            return json.loads(self._xray_file.read_text(encoding="utf-8"))
-        except (FileNotFoundError, ValueError):
+            saved = jsonfile.read_json(self._xray_file, None)
+        except OSError as exc:  # a folder where the file should be, or a file that can't be opened
+            _log.warning("The last X-ray scan can't be read, because %s. Scan again.", describe(exc))
             return None
+        if saved is None or _scan_shaped(saved):
+            return saved
+        try:
+            jsonfile.set_aside(self._xray_file)
+        except OSError as exc:
+            _log.warning("%s isn't a scan X-ray can read and could not be moved aside (%s).", self._xray_file, exc)
+        return None
+
+    def _xray_kept(self, key: str, entry: type = dict) -> dict[str, Any]:
+        """xray_dismissed, xray_submitted or xray_removed from the settings, by finding id. An entry of
+        another type (a hand edit) is left out, so one can't stop the scan's page from showing."""
+        kept = self._settings().get(key)  # type: ignore[attr-defined]
+        return {k: v for k, v in kept.items() if isinstance(v, entry)} if isinstance(kept, dict) else {}
 
     _xray_gate: threading.Event | None = None
 
@@ -210,8 +226,8 @@ class XRayMixin:
             prefix = f"abfss://{r['workspace_id']}@"
             n_adopted = sum(1 for a in adopted if a.startswith(prefix) and f"/{r['lakehouse_id']}/" in a)
             rows.append(r | {"managed": (r["workspace_id"], r["lakehouse_name"]) in managed, "adopted": n_adopted})
-        removed = self._settings().get("xray_removed") or {}  # type: ignore[attr-defined]
-        dismissed = self._settings().get("xray_dismissed") or {}  # type: ignore[attr-defined]
+        removed = self._xray_kept("xray_removed", str)
+        dismissed = self._xray_kept("xray_dismissed")
         findings = []
         for f in result.get("findings", []):
             fid = _finding_id(f)
@@ -230,7 +246,7 @@ class XRayMixin:
             raise ValueError("Which finding? It needs its id.")
         if len(finding_id) > DISMISS_ID_MAX:
             raise ValueError("That finding id is too long to be one of X-ray's.")
-        dismissed = dict(self._settings().get("xray_dismissed") or {})  # type: ignore[attr-defined]
+        dismissed = self._xray_kept("xray_dismissed")
         if reopen:
             dismissed.pop(finding_id, None)
         else:
@@ -279,17 +295,8 @@ class XRayMixin:
         try:
             safe = maintenance.skew_safe_days(DeltaTable(uri, storage_options=options), days)
         except Exception as exc:  # the dates can't be read: which files a version still reads isn't known
-            raise RuntimeError(f"Couldn't read the table's history ({type(exc).__name__}: {exc}), so whether its "
-                               "commits' dates can be trusted isn't known. Nothing was started. Try again when the "
-                               "table can be read.") from exc
-        # Refused only when the skew is what raised the days: a table's own long retention (or a layer's
-        # Keep history) past the bound, with its dates in order, is kept as asked.
-        if safe > days and safe > maintenance.MAX_SKEW_DAYS:
-            raise RuntimeError("A commit in this table's history is dated much earlier than the one before it, "
-                               "because a writer's clock was out of step. To keep the files its versions read, "
-                               f"Fabric's VACUUM would have to keep {safe:,} days of history, so it would remove "
-                               "nothing. Nothing was started. Run VACUUM from a notebook on this PC instead, which "
-                               "keeps exactly the files those versions read.")
+            raise RuntimeError(maintenance.history_unreadable(exc)) from exc
+        maintenance.check_skew(days, safe)
         if safe > days:
             return safe, "a commit dated earlier than the one before it (a writer's clock out of step)"
         return days, why
@@ -297,7 +304,7 @@ class XRayMixin:
     def _xray_mark_submitted(self, finding_id: str, job_id: str, workspace_id: str, item_id: str) -> None:
         """The fix's Fabric job, so the finding shows "submitted" until the job finishes."""
         if finding_id:
-            subs = dict(self._settings().get("xray_submitted") or {})  # type: ignore[attr-defined]
+            subs = self._xray_kept("xray_submitted")
             subs[finding_id] = {"job_id": job_id, "workspace_id": workspace_id, "item_id": item_id,
                                 "submitted_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")}
             self._save_settings(xray_submitted=subs)  # type: ignore[attr-defined]
@@ -306,7 +313,7 @@ class XRayMixin:
         """What became of each finding's fix job, from the Fabric runs log: "submitted" while it runs,
         "fixed" once it completed, "failed" with Fabric's reason. A job that finished before the
         scan began is superseded by that scan: if the scan still found the problem, it shows again."""
-        subs = self._settings().get("xray_submitted") or {}  # type: ignore[attr-defined]
+        subs = self._xray_kept("xray_submitted")
         if not subs:
             return {}
         runs = {r.get("job_id"): r for r in self.fabric_runs(limit=500, refresh=refresh)}  # type: ignore[attr-defined]
@@ -401,13 +408,20 @@ class XRayMixin:
         uri, options = self._xray_table(workspace_id, lakehouse_id, schema, table)
         days, why = self._xray_keep_days(workspace_id, lakehouse_name, self._xray_table_days(uri, options))
         days, why = self._xray_skew_days(uri, options, days, why)
-        doomed = maintenance.vacuum_preview(uri, days, options)
+        # Fabric's job is Spark's VACUUM, which also deletes old files no version names, not only removed ones.
+        doomed = maintenance.vacuum_preview(uri, days, options, full=True)
         folder = f"Tables/{schema}/{table}" if schema else f"Tables/{table}"
         size = None
         try:
             listed = FileStore(self.auth.storage_token).list(workspace_id, lakehouse_id, folder, recursive=True)  # type: ignore[attr-defined]
+            # The listing names each file as VACUUM does (its name in OneLake, a partition value escaped once).
             sizes = {e["path"][len(folder) + 1:]: e["size"] for e in listed if not e["is_dir"]}
-            size = sum(sizes.get(f, 0) for f in doomed)
+            unsized = [f for f in doomed if f not in sizes]
+            if unsized:  # a size of 0 for it would say less is deleted than is: no size rather than too small a one
+                _log.warning("Couldn't size %d of the %d files a vacuum would delete: the listing doesn't name them",
+                             len(unsized), len(doomed))
+            else:
+                size = sum(sizes[f] for f in doomed)
         except Exception as exc:  # noqa: BLE001 - the count still stands without the sizes
             _log.warning("Couldn't size the files a vacuum would delete: %s", describe(exc))
         return {"files": len(doomed), "bytes": size, "keep_days": days, "why": why,
@@ -485,7 +499,8 @@ class XRayMixin:
             out["why"][-1] += f", less than {xray.STAGING_QUIET_DAYS} days, so a dataflow may still be using it."
         out["dataflows"] = self._staging_dataflows(workspace_id, lakehouse_id, name, _when(last), out["why"])
         if not out["allowed"]:
-            out["why"].append("Your organization turned off removing staging lakehouses (allow_staging_cleanup in its policy file).")
+            out["why"].append("Your organization has turned off removing staging lakehouses. "
+                              + app_settings.ask_it("allow_staging_cleanup"))
         out["ok"] = not out["why"]
         return out
 
@@ -582,8 +597,8 @@ class XRayMixin:
                   lakehouse_name, lakehouse_id, workspace_name or workspace_id, check["kept"])
         if finding_id:
             cutoff = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=90)).isoformat(timespec="seconds")
-            removed = {k: v for k, v in (self._settings().get("xray_removed") or {}).items()  # type: ignore[attr-defined]
-                       if str(v) >= cutoff}  # long gone from every scan: no need to keep them
+            removed = {k: v for k, v in self._xray_kept("xray_removed", str).items()
+                       if v >= cutoff}  # long gone from every scan: no need to keep them
             removed[finding_id] = removed_at
             self._save_settings(xray_removed=removed)  # type: ignore[attr-defined]
         return check | {"removed_at": removed_at}
@@ -679,6 +694,18 @@ def _definition_text(definition: dict[str, Any]) -> str:
         raise ValueError("Fabric's definition couldn't be read, because Fabric returned no parts. Open the item in Fabric "
                          "to check it still loads.")
     return "\n".join(f"{data.decode('utf-8', 'replace')}\n{path}" for path, data in parts.items())
+
+
+def _scan_shaped(saved: Any) -> bool:
+    """Whether a saved scan has the shape its page is drawn from: lakehouse rows that name their
+    workspace, lakehouse and its name, and findings that are each an object with a plain action."""
+    if not isinstance(saved, dict):
+        return False
+    rows, findings = saved.get("lakehouse_rows", []), saved.get("findings", [])
+    return (isinstance(rows, list) and isinstance(findings, list)
+            and all(isinstance(r, dict) and all(isinstance(r.get(k), str) for k in ("workspace_id", "lakehouse_id", "lakehouse_name"))
+                    for r in rows)
+            and all(isinstance(f, dict) and isinstance(f.get("action"), (str, type(None))) for f in findings))
 
 
 def _finding_id(f: dict[str, Any]) -> str:

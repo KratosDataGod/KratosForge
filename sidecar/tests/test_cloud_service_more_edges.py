@@ -6,6 +6,7 @@ OneLake are stand-ins; nothing reaches a tenant."""
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -164,6 +165,7 @@ def test_onelake_maintenance_goes_on_when_retention_or_one_table_fails(svc, tmp_
         raise PermissionError("can't write the Delta log")
 
     monkeypatch.setattr(maintenance, "set_retention", no_retention)
+    monkeypatch.setattr(maintenance, "fabric_keep_days", lambda uri, days, options=None: (days, days))  # not written
     warned = []
     monkeypatch.setattr(cloud_service._log, "warning", lambda msg, *a: warned.append(msg % a))
 
@@ -224,6 +226,31 @@ def test_a_runner_fabric_returns_without_an_id_is_not_recorded(svc, tmp_path, mo
         svc._fabric_bundle(svc._project(), "test", store)
     assert uploads  # the bundle went up; only the runner's id is missing
     assert not svc._bundles_file.exists() or svc._bundles_file.read_text(encoding="utf-8") == "[]"
+
+
+def test_bundle_records_that_couldnt_be_read_are_sent_again_and_left_as_they_were(svc, tmp_path, monkeypatch):
+    # Saving only this environment's record after a failed read would drop every other environment's runner.
+    store = FolderOneLake(tmp_path / "onelake", "test", ["LH_Silver", "LH_Gold", "LH_Bronze", "LH_Meta"])
+    svc._bundles_file.parent.mkdir(parents=True, exist_ok=True)
+    svc._bundles_file.write_text(json.dumps({"prod:w-prod": {"hash": "h", "runner_id": "runner-prod"}}), encoding="utf-8")
+    before = svc._bundles_file.read_bytes()
+    real = cloud_service.jsonfile.read_json
+
+    def held(path, default):
+        if Path(path) == svc._bundles_file:
+            raise OSError("held")
+        return real(path, default)
+
+    monkeypatch.setattr(cloud_service.jsonfile, "read_json", held)
+    monkeypatch.setattr(Service, "auth", property(lambda self: SimpleNamespace(storage_token=lambda: "tok")))
+    uploads = []
+    monkeypatch.setattr(cloud_service.FileStore, "delete", lambda self, ws, lh, path: None)
+    monkeypatch.setattr(cloud_service.FileStore, "upload", lambda self, ws, lh, path, data: uploads.append(path))
+    monkeypatch.setattr(svc, "_uses_keys", lambda project, names=None: False)
+    svc.fake.save_notebook = lambda ws, name, data: {"id": "runner-1"}
+    assert svc._fabric_bundle(svc._project(), "test", store)["runner_id"] == "runner-1"
+    assert uploads  # sent again, as for a bundle never sent
+    assert svc._bundles_file.read_bytes() == before
 
 
 def test_a_project_that_doesnt_pass_its_checks_isnt_sent_to_fabric(svc, monkeypatch):

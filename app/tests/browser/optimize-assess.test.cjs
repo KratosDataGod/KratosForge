@@ -10,6 +10,7 @@ const { playwright, openApp, axeSource, axeFindings } = require("./harness.cjs")
 
 const SHOTS = process.env.SCREENSHOT_DIR;
 const skip = !playwright && "Playwright is not installed";
+const noAxe = skip || (!axeSource && "axe-core is not installed");  // the cases that run axe
 
 let app;
 
@@ -40,7 +41,7 @@ test("Assessment is a tab of Optimize and starts with what it reads", { skip }, 
   await shot("assess-before");
 });
 
-test("the demonstration fixture is labelled everywhere and its totals say incomplete", { skip }, async () => {
+test("the demonstration fixture is labelled everywhere and its totals say incomplete", { skip: noAxe }, async () => {
   await page().getByRole("button", { name: "See how it works with the demonstration fixture" }).click();
   await page().waitForSelector(".assess-table");
   const call = app.calls.find((c) => c.method === "optimization_assess");
@@ -61,7 +62,7 @@ test("the demonstration fixture is labelled everywhere and its totals say incomp
   await shot("assess-demo");
 });
 
-test("a row opens its evidence, validation and rollback, with nothing to open in Fabric for a fixture", { skip }, async () => {
+test("a row opens its evidence, validation and rollback, with nothing to open in Fabric for a fixture", { skip: noAxe }, async () => {
   await page().locator(".assess-table tbody tr").first().click();
   const sheet = page().locator(".dialog.assess-sheet");
   await sheet.waitFor();

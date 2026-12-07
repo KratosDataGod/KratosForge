@@ -90,6 +90,33 @@ def _structs_as_written(schema: MappingSchema) -> dict[str, exp.DataType]:
     return out
 
 
+# Each array level is rebuilt through a lambda, and so is a computed struct key (once, at the top). DuckDB's
+# binding time doubles with each nested lambda (DOUBLE[]^17 took 2 s, 1.5.6 and 2.0 alike), so a key that
+# would need more lambdas than this inside one another is left as it is (logged).
+_MAX_LAMBDAS = 6
+
+
+def _array_levels(kind: exp.DataType) -> int:
+    """The most arrays nested inside one another anywhere in ``kind``, through structs too."""
+    inner = max((_array_levels(t) for t in kind.expressions if isinstance(t, exp.DataType)), default=0)
+    fields = max((_array_levels(f.args["kind"]) for f in kind.expressions
+                  if isinstance(f, exp.ColumnDef) and isinstance(f.args.get("kind"), exp.DataType)), default=0)
+    return max(inner, fields) + (1 if kind.is_type(exp.DataType.Type.ARRAY) else 0)
+
+
+def _bound(value: exp.Expr, kind: exp.DataType) -> bool:
+    """Whether _normalized binds ``value``, a key of type ``kind``, through a lambda at the top."""
+    return kind.is_type(exp.DataType.Type.STRUCT) and not isinstance(value, (exp.Column, exp.Identifier, exp.Dot,
+                                                                             exp.Bracket))
+
+
+def _too_deep(value: exp.Expr, kind: exp.DataType) -> bool:
+    if _array_levels(kind) + _bound(value, kind) <= _MAX_LAMBDAS:
+        return False
+    log.info("Spark float keys: a key that needs more than %d nested lambdas keeps its -0.0", _MAX_LAMBDAS)
+    return True
+
+
 def _normalized(value: exp.Expr, kind: exp.DataType, written: dict[str, exp.DataType], depth: int = 0) -> exp.Expr | None:
     """``value`` (of type ``kind``) with every float or double in it, a nested one too, written so -0.0
     is 0.0, or None when there's none in it. A struct's fields keep their names as ``written``."""
@@ -103,7 +130,7 @@ def _normalized(value: exp.Expr, kind: exp.DataType, written: dict[str, exp.Data
         # A computed key (not a column, at the top) is bound once as kf_key_0, through a lambda over [value],
         # so it is worked out once and not once per field. Inner levels are plain lookups: a lambda per level
         # made DuckDB 2's binding double with each level of nesting.
-        bind = depth == 0 and not isinstance(value, (exp.Column, exp.Identifier, exp.Dot, exp.Bracket))
+        bind = depth == 0 and _bound(value, kind)
         var = exp.to_identifier(f"kf_key_{depth}") if bind else value
         fields, changed = [], False
         names = [f.name for f in kind.expressions]
@@ -137,7 +164,10 @@ def normalized_sql(column: str, duckdb_type: str) -> str | None:
     except Exception:  # noqa: BLE001 - a type sqlglot can't read: the key is left as it is; logged
         log.info("Spark float keys: a key's type couldn't be read, so its -0.0 is left as it is")
         return None
-    normalized = _normalized(exp.column(exp.to_identifier(column, quoted=True)), kind, {})
+    key = exp.column(exp.to_identifier(column, quoted=True))
+    if _too_deep(key, kind):
+        return None
+    normalized = _normalized(key, kind, {})
     if normalized is None:
         return None
     from .sql import duckdb_sql  # its dialect writes a lambda the way this DuckDB reads it (LAMBDA x: on 2.x)
@@ -179,7 +209,7 @@ def spark_float_keys(statement: exp.Expr, conn: Any, schema: MappingSchema | Non
         value = projection.this if isinstance(projection, exp.Alias) else projection
         if kind is not None and written is None and any(t.is_type(exp.DataType.Type.STRUCT) for t in kind.find_all(exp.DataType)):
             written = _structs_as_written(schema)
-        normalized = None if kind is None else _normalized(value.copy(), kind, written or {})
+        normalized = None if kind is None or _too_deep(value, kind) else _normalized(value.copy(), kind, written or {})
         if normalized is None:
             continue
         name = projection.alias_or_name

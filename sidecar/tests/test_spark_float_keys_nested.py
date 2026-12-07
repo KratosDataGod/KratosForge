@@ -136,3 +136,24 @@ def test_a_deep_struct_of_structs_key_is_0_for_minus_0(spark):
     rows = spark.sql(f"SELECT k, count(*) FROM (SELECT {inner} AS k UNION ALL "
                      f"SELECT {inner.replace(NEG, '0.0D')}) GROUP BY k").collect()
     assert len(rows) == 1 and rows[0][1] == 2 and _all_positive(rows)
+
+
+@pytest.mark.parametrize("wrap", [
+    "array(k)",                          # DOUBLE[]^n
+    "named_struct('a', array(k), 'b', 1)",  # a struct of arrays
+])
+def test_a_deep_array_key_is_quick_and_left_as_it_is_past_six_lambdas(spark, wrap):
+    # Each array level is a lambda, and DuckDB's binding time doubles with each nested one: DOUBLE[]^17 took 2 s
+    # and a 20-deep struct of arrays ran out of memory (Fifth's and Security's reviews of #3768). Past 6 nested
+    # lambdas the key isn't rewritten, so its -0.0 may stay, as before WR-180. Built through views, past the parser's depth limit.
+    import time
+
+    spark.sql(f"SELECT {NEG} AS k UNION ALL SELECT 0.0D").createOrReplaceTempView("deep0")
+    for depth in range(1, 21):
+        spark.sql(f"SELECT {wrap} AS k FROM deep{depth - 1}").createOrReplaceTempView(f"deep{depth}")
+    started = time.thread_time()  # DuckDB binds the query on this thread
+    deep = spark.sql("SELECT k, count(*) FROM deep20 GROUP BY k").collect()
+    assert time.thread_time() - started < 10  # milliseconds; doubling per level would run out of memory
+    assert len(deep) == 1 and deep[0][1] == 2  # one key either way: DuckDB compares -0.0 and 0.0 as equal
+    shallow = spark.sql("SELECT k, count(*) FROM deep6 GROUP BY k").collect()
+    assert len(shallow) == 1 and _all_positive(shallow)

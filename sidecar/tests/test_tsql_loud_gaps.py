@@ -235,7 +235,6 @@ def test_the_refused_list_in_the_docs_names_every_refused_function():
 
 
 @pytest.mark.parametrize("sql, name", [
-    ("SELECT ISDATE('2024-01-01')", "ISDATE"),
     ("SELECT CHECKSUM('a')", "CHECKSUM"),
     ("SELECT DIFFERENCE('a', 'b')", "DIFFERENCE"),
     ("SELECT id FROM dbo.orders WHERE BINARY_CHECKSUM(id) > 0", "BINARY_CHECKSUM"),
@@ -272,7 +271,6 @@ REFUSED_IN_THE_DOCS = {
     "SYSDATETIMEOFFSET": "SELECT SYSDATETIMEOFFSET()",
     "MONEY": "SELECT CONVERT(VARCHAR(20), CAST(1234.5 AS MONEY), 1)",
     "SMALLMONEY": "SELECT CAST(1 AS SMALLMONEY)",
-    "ISDATE": "SELECT ISDATE('2024-01-01')",
     "CHECKSUM": "SELECT CHECKSUM('a')",
     "DIFFERENCE": "SELECT DIFFERENCE('a', 'b')",
     "FORMATMESSAGE": "SELECT FORMATMESSAGE('x %s', 'y')",

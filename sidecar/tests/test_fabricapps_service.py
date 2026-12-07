@@ -8,10 +8,11 @@ from pathlib import Path
 
 import pytest
 
-from fabric_desktop import audit, server
+from fabric_desktop import audit, fabricapps_service, server
 from fabric_desktop.fabricapps import rayfin_project
 from fabric_desktop.fabricapps_service import METHODS, READ_ONLY, FabricAppsMixin
 
+from tests.module_time import own_time
 from test_fabricapps_import import SANTA  # the santa-tracker layout
 
 
@@ -121,3 +122,88 @@ def test_sign_in_wording_never_promises_safety():
     js = (UI / "appstudio-fabric.js").read_text(encoding="utf-8")
     assert "Rayfin's own tool from this project" in js
     assert not re.search(r"\bsafe(ly)?\b", js, re.IGNORECASE)
+
+
+WS_TEST = "22222222-3333-4444-5555-666666666666"
+WS_PROD = "33333333-4444-5555-6666-777777777777"
+
+
+class DeploySvc(Svc):
+    def __init__(self, root, prod=()):
+        super().__init__(root, [{"id": WS_TEST, "displayName": "kf_tenant_test", "capacityId": "c", "type": "Workspace"},
+                                {"id": WS_PROD, "displayName": "eagle", "capacityId": "c", "type": "Workspace"}])
+        self._prod = set(prod)
+        self.deployed = []
+
+    def _prod_marked(self, workspace_id):
+        return workspace_id in self._prod
+
+    def _fabricapps_cli(self, folder):
+        svc = self
+
+        class Cli:
+            root = Path(folder)
+
+            def dry_run(self, ws):
+                return {"plan": {"status": "ok"}}
+
+            def deploy(self, ws):
+                svc.deployed.append(ws)
+                return {"result": {"status": "ok"}}
+        return Cli()
+
+
+def test_deploy_runs_only_after_the_workspaces_name_is_typed_exactly(tmp_path):
+    svc = DeploySvc(tmp_path)
+    svc.fabricapps_dry_run("C:/x", WS_TEST)
+    for typed in ("", "KF_TENANT_TEST", "kf_tenant_test ", "eagle"):
+        got = svc.fabricapps_deploy("C:/x", WS_TEST, typed)
+        assert got == {"needs_confirm": True, "confirm_text": "kf_tenant_test", "done": False}
+    assert svc.deployed == []
+    got = svc.fabricapps_deploy("C:/x", WS_TEST.upper(), "kf_tenant_test")
+    assert got["done"] and got["workspace"] == "kf_tenant_test" and svc.deployed == [WS_TEST]
+
+
+def test_deploy_refuses_prod_and_workspaces_the_person_cant_see(tmp_path):
+    svc = DeploySvc(tmp_path, prod={WS_PROD})
+    with pytest.raises(Exception, match="marked Prod"):
+        svc.fabricapps_deploy("C:/x", WS_PROD, "eagle")
+    with pytest.raises(Exception, match="isn't one you can see"):
+        svc.fabricapps_deploy("C:/x", "44444444-5555-6666-7777-888888888888", "x")
+    assert svc.deployed == []
+
+
+def test_deploy_fails_closed_to_any_workspace_but_the_test_one(tmp_path):
+    # eagle isn't marked Prod on this PC, and is still refused: only kf_tenant_test is known to be safe
+    svc = DeploySvc(tmp_path)
+    svc.fabricapps_dry_run("C:/x", WS_PROD)
+    for typed in ("", "eagle"):
+        with pytest.raises(Exception, match="deploys only to kf_tenant_test"):
+            svc.fabricapps_deploy("C:/x", WS_PROD, typed)
+    assert svc.deployed == []
+    assert fabricapps_service.DEPLOY_WORKSPACES == ("kf_tenant_test",)
+
+
+def test_deploy_needs_a_recent_dry_run_of_the_same_app_and_workspace(tmp_path, monkeypatch):
+    svc = DeploySvc(tmp_path)
+    with pytest.raises(Exception, match="Run a dry run for kf_tenant_test first"):
+        svc.fabricapps_deploy("C:/x", WS_TEST, "kf_tenant_test")
+    svc.fabricapps_dry_run("C:/other", WS_TEST)  # another app's dry run doesn't count
+    with pytest.raises(Exception, match="Run a dry run"):
+        svc.fabricapps_deploy("C:/x", WS_TEST, "kf_tenant_test")
+    svc.fabricapps_dry_run("C:/x", WS_TEST)
+    now = fabricapps_service.time.monotonic()
+    clock = own_time(monkeypatch, fabricapps_service)
+    monkeypatch.setattr(clock, "monotonic", lambda: now + fabricapps_service.DRY_RUN_MINUTES * 60 + 1)
+    with pytest.raises(Exception, match="Run a dry run"):
+        svc.fabricapps_deploy("C:/x", WS_TEST, "kf_tenant_test")
+    monkeypatch.setattr(clock, "monotonic", lambda: now)
+    assert svc.fabricapps_deploy("C:/x", WS_TEST, "kf_tenant_test")["done"]
+    assert svc.deployed == [WS_TEST]
+
+
+def test_deploy_is_audited_and_reached_only_from_the_app():
+    assert "fabricapps_deploy" in METHODS and audit.audited("fabricapps_deploy")
+    allowed = {SIDECAR / "fabricapps_service.py", SIDECAR / "fabricapps" / "rayfin_cli.py"}  # the method, and the driver's docstring
+    assert not [p for p in SIDECAR.rglob("*.py") if p not in allowed and "fabricapps_deploy" in p.read_text(encoding="utf-8")]
+    assert sorted(p.name for p in UI.glob("*.js") if '"fabricapps_deploy"' in p.read_text(encoding="utf-8")) == ["appstudio-fabric.js"]

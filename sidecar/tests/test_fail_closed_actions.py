@@ -58,6 +58,7 @@ ACTIONS: dict[str, str] = {
     "xray_vacuum": ALWAYS,
     # Typed names: the Prod workspace's name, or a Databricks target's.
     "appstudio_publish": "confirm_name replace",
+    "fabricapps_deploy": "confirm_name",
     "cp_adopt": "confirm_name confirmed",
     "cp_create": "confirm_name confirmed",
     "cp_upgrade": "confirm_name confirmed",
@@ -119,6 +120,7 @@ ACTIONS: dict[str, str] = {
     "meta_optimize": "env risk_ids",
     "model_bpa_check": "env risk_id",
     "model_bpa_share": "env approve confirm",
+    "model_semantic_share": "env approve confirm",
     "notebook_validate_start": "allow_uncontained",
     "pipeline_run_start": "allow_uncontained",
     "risk_acknowledge": "env risk_id",
@@ -211,6 +213,7 @@ PREVIEWS: dict[str, str] = {
     "notebook_cleanup_apply": "returns the tidied cells; nothing is saved, the app puts them in the notebook",
     "notebook_delete_check": "what deleting would touch; notebook_delete makes the change",
     "model_bpa_share_preview": "what sharing the last check would add and its confirm; model_bpa_share writes it",
+    "model_semantic_share_preview": "what sharing the semantic models check would add and its confirm; model_semantic_share writes it",
     "notebook_formats_import_check": "what importing would create; nothing is written",
     "notebook_import_check": "what importing would create; nothing is written",
     "notebook_publish_check": "what publishing would do; publish_notebook makes the change",

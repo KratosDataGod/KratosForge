@@ -590,10 +590,10 @@ def _flat_svc(monkeypatch, roles=()):
     return svc, api
 
 
-@pytest.mark.parametrize("path", ["/Tables/dbo/kf_seed", "/Tables/dbo", "/Tables", "/Tables/missing"])
+@pytest.mark.parametrize("path", ["/Tables/dbo/kf_seed", "/Tables/dbo", "/Tables/missing"])
 def test_a_role_on_a_path_the_lakehouse_does_not_have_is_refused_before_the_write(monkeypatch, path):
     svc, api = _flat_svc(monkeypatch)
-    with pytest.raises(ValueError, match="isn't a table in this lakehouse.*/Tables/<table>.*Nothing was saved"):
+    with pytest.raises(ValueError, match="isn't a table in this lakehouse.*/Tables/<table>.*Nothing was saved. Check the path"):
         svc.access_save_role(WS, LH, "Sales", ["/Tables/kf_seed", path], [OID])
     assert api.put == []
 
@@ -602,7 +602,8 @@ def test_a_role_on_a_listed_table_or_outside_tables_is_written(monkeypatch):
     svc, api = _flat_svc(monkeypatch)
     assert svc.access_save_role(WS, LH, "Sales", ["/Tables/kf_seed", "Tables/orders/"], [OID]) == {"ok": True}
     assert svc.access_save_role(WS, LH, "Files", ["*", "/Files/raw"], [OID]) == {"ok": True}
-    assert api.put == [(["Sales"], "etag-1"), (["Files"], "etag-1")]
+    assert svc.access_save_role(WS, LH, "AllTables", ["/Tables"], [OID]) == {"ok": True}  # all its tables
+    assert api.put == [(["Sales"], "etag-1"), (["Files"], "etag-1"), (["AllTables"], "etag-1")]
 
 
 def test_a_schema_path_is_still_taken_in_a_lakehouse_with_schemas(monkeypatch):
@@ -630,7 +631,7 @@ def test_a_table_path_is_not_written_when_the_lakehouse_cannot_be_read(monkeypat
     def unknown(ws, item):
         raise RuntimeError("Couldn't ask Fabric whether this lakehouse uses schemas")
     svc._schemas_enabled = unknown
-    with pytest.raises(RuntimeError, match="table paths can't be checked. Nothing was saved"):
+    with pytest.raises(RuntimeError, match="table paths can't be checked. Nothing was saved. Try again."):
         svc.access_save_role(WS, LH, "Sales", ["/Tables/kf_seed"], [OID])
     assert api.put == []
     assert svc.access_save_role(WS, LH, "All", ["*"], [OID]) == {"ok": True}  # no table path to check

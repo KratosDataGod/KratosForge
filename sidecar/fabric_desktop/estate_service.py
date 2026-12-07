@@ -534,7 +534,8 @@ class EstateMixin:
                            keep: dict[str, Any] | None) -> None:
         """Refuses a table or schema path the lakehouse doesn't have, before anything is written: Fabric
         takes some of them without a word (a schema path in a lakehouse without schemas), and the role
-        then reads nothing. A path the role already has is kept as it is, so it can still be edited."""
+        then reads nothing. /Tables (all its tables) is taken as it is. A path the role already has is kept as
+        it is, so it can still be edited."""
         wanted = [p for p in access_mod.describe_role(role)["paths"] if p == "/Tables" or p.startswith("/Tables/")]
         had = set(access_mod.describe_role(keep)["paths"]) if keep else set()
         new = [p for p in wanted if p not in had]
@@ -544,12 +545,13 @@ class EstateMixin:
             schemas, tables = self._lakehouse_paths(workspace_id, item_id)
         except Exception as exc:
             raise RuntimeError(f"Couldn't read the lakehouse's tables ({describe(exc)}), so the role's table "
-                               "paths can't be checked. Nothing was saved; try again.") from exc
-        unknown = [p for p in new if p not in set(schemas) | set(tables)]
+                               "paths can't be checked. Nothing was saved. Try again.") from exc
+        unknown = [p for p in new if p not in {"/Tables", *schemas, *tables}]  # /Tables: all its tables
         if unknown:
             shape = "/Tables/<schema>/<table> or /Tables/<schema>" if schemas else "/Tables/<table>"
             raise ValueError(f"{', '.join(unknown)} isn't a table{' or schema' if schemas else ''} in this lakehouse "
-                             f"(its roles name {shape}). Nothing was saved.")
+                             f"(its roles name {shape}). Nothing was saved. Check the path against the lakehouse's "
+                             "tables, then save again.")
 
     def access_delete_role(self, workspace_id: str, item_id: str, name: str) -> dict[str, Any]:
         api = self._scoped(ONELAKE_SCOPES)

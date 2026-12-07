@@ -161,3 +161,17 @@ def test_a_timestamp_column_and_an_untyped_timestamp_still_run(engine):
         "2011-01-03 00:00:00.000000"
     assert first(engine, "SELECT CAST(DATE_BUCKET(DAY, 1, DATEADD(hour, 1, shipped)) AS DATE) FROM dbo.ships "
                  "WHERE id = 1") == "2011-01-03"
+
+
+def test_a_name_the_query_defines_again_is_checked_when_it_runs(engine):
+    # The CTE's day is a timestamp named like the table's date column: its type is read when the query runs
+    sql = ("WITH c AS (SELECT CAST(day AS DATETIME2) AS day FROM dbo.days) "
+           "SELECT CONVERT(varchar(30), DATE_BUCKET(WEEK, 1, day), 121) FROM c")
+    assert first(engine, sql).startswith("2020-04-13 00:00:00")
+    with pytest.raises(Exception, match="whose type the query doesn't show"):
+        engine.execute("WITH c AS (SELECT CAST(shipped AS DATE) AS shipped FROM dbo.ships) "
+                       "SELECT DATE_BUCKET(DAY, 1, shipped) FROM c", dialect="tsql")
+
+
+def test_an_output_named_like_its_date_column_stays_a_date(engine):
+    assert first(engine, "SELECT DATE_BUCKET(WEEK, 1, day) AS day FROM dbo.days") == "2020-04-13"

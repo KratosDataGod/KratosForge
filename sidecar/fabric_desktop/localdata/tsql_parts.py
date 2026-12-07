@@ -122,7 +122,7 @@ _NAMES = (*_ARGUMENTS, "ISDATE", "DATE_BUCKET")
 
 def _read_columns(tree: exp.Expression, columns: dict[str, dict[str, dict[str, str]]] | None) -> dict[str, set[str]]:
     """Each column of the tables ``tree`` reads (from ``columns``, as translate takes them), lower case, with the
-    DuckDB types it has in those tables, upper case."""
+    DuckDB types it has in those tables, upper case; a name a CTE or derived table also defines is left out."""
     read = {((t.db or "dbo").lower(), t.name.lower()) for t in tree.find_all(exp.Table)}
     found: dict[str, set[str]] = {}
     for schema, tables in (columns or {}).items():
@@ -130,7 +130,11 @@ def _read_columns(tree: exp.Expression, columns: dict[str, dict[str, dict[str, s
             if (schema.lower(), table.lower()) in read:  # only the tables this query reads
                 for name, kind in cols.items():
                     found.setdefault(str(name).lower(), set()).add(str(kind).upper())
-    return found
+    # A name a CTE or derived table defines may have another type than the base column of that name
+    inner = list(tree.find_all(exp.CTE, exp.Subquery))
+    defined = {a.alias.lower() for n in inner for a in n.find_all(exp.Alias) if a.alias}
+    defined |= {c.name.lower() for t in tree.find_all(exp.TableAlias) for c in t.columns}
+    return {name: kinds for name, kinds in found.items() if name not in defined}
 
 
 def _guard_lambda_names(tree: exp.Expression, columns: dict[str, dict[str, dict[str, str]]] | None) -> None:

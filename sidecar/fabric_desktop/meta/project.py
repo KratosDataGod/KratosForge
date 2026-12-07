@@ -1175,7 +1175,8 @@ def _dedupe_problems(e: Entity, rule: Any, available: set[str]) -> list[str]:
         return []
     which, _, order = keep.partition(":") if isinstance(keep, str) else ("", "", "")
     if not order:
-        return [f'{e.name}: [[clean]] dedupe_keep names the column to sort by, like dedupe_keep = "newest:modified_at"']
+        return [(f"{e.name}: [[clean]] dedupe_keep doesn't name a column to sort by. Name one after the colon, "
+                 'like dedupe_keep = "newest:modified_at"')]
     if which not in DEDUPE_KEEPS:  # the run keeps the last row of a key for newest, and the first for anything else
         return [(f"{e.name}: [[clean]] dedupe_keep starts with {json.dumps(which[:40])}, which isn't newest or oldest, "
                  'so the run would keep the oldest row of each key. Start it with newest: or oldest:, like '

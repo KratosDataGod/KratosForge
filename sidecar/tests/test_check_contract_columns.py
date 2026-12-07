@@ -251,7 +251,8 @@ def test_dedupe_keep_on_a_column_nothing_has_is_refused(proj):
 def test_dedupe_keep_without_a_column_is_refused(proj):
     proj.edit("silver.orders", 'dedupe_keep = "newest:modified_at"', 'dedupe_keep = "newest"')
     assert proj.errors() == [
-        'silver.orders: [[clean]] dedupe_keep names the column to sort by, like dedupe_keep = "newest:modified_at"']
+        ("silver.orders: [[clean]] dedupe_keep doesn't name a column to sort by. Name one after the colon, "
+         'like dedupe_keep = "newest:modified_at"')]
 
 
 @pytest.mark.parametrize("which", ["newst", "Newest", "last", " newest"])

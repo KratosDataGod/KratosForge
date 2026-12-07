@@ -400,7 +400,8 @@ def main(argv: list[str] | None = None) -> None:
         }[args.command]()
     except (FabricError, requests.RequestException, PermissionError, ValueError, OSError) as exc:
         # What Fabric, the job file or this PC refused: one line to read, not a traceback.
-        what = f"{args.command} {args.job}" if getattr(args, "job", None) else args.command
+        what = {"sign-in": "sign in", "preview": f"preview {getattr(args, 'job', '')}",
+                "run": f"run {getattr(args, 'job', '')}", "history": "show the run history"}[args.command]
         print(f"Couldn't {what}: {one_line(exc, 1000)}", file=sys.stderr)
         raise SystemExit(1) from None
     print(json.dumps(outcome, indent=2, default=str))

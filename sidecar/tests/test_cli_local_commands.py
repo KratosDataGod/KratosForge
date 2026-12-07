@@ -116,6 +116,9 @@ def test_a_job_that_fabric_refuses_ends_in_one_line_not_a_traceback(service, cap
     out = capsys.readouterr()
     assert out.out == "" and out.err == ("Couldn't run jobs/orders.toml: Fabric said 400 Bad Request: InvalidInput "
                                          "The workspace id isn't valid.\n")
+    monkeypatch.setattr(FakeService, "history", lambda self: refused(self, None))
+    assert _exit(["history"]) == 1
+    assert capsys.readouterr().err.startswith("Couldn't show the run history: Fabric said 400")
 
 
 def test_a_job_still_on_the_examples_placeholder_workspace_is_refused_before_it_runs(tmp_path, monkeypatch):

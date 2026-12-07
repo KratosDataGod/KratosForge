@@ -352,8 +352,8 @@ def run_job(job: Job, fabric: FabricClient, storage_token: Callable[[], str],
     t = job.target
     if str(t.workspace_id).strip("0-") == "":  # the examples' 00000000-0000-…: nowhere to write yet
         raise ValueError(f"{job.name} still has the example's placeholder workspace (target.workspace_id = "
-                         f"{t.workspace_id}). Set it to your workspace's id, from the workspace's address in Fabric, "
-                         "then run it again.")
+                         f"{t.workspace_id}). Set it to your workspace ID (the GUID after /groups/ in the workspace's "
+                         "address in Fabric), then run it again.")
     if (reason := guard(t.workspace_id, t.lakehouse, t.schema, t.table)):
         raise PermissionError(reason)
     started = time.monotonic()

@@ -357,7 +357,7 @@ def _check_fabric_runs_allowed(what: str) -> None:
                           f"{app_settings.policy_source('allow_fabric_runs')}.", POLICY_BLOCKED)
 
 
-_COOLDOWN_SECONDS = re.compile(r"wait (\d{1,4}) second", re.IGNORECASE)
+_COOLDOWN_SECONDS = re.compile(r"wait (\d{1,4}) ?(?:s\b|secs?\b|second)", re.IGNORECASE)
 PUBLISH_COOLDOWN_MAX = 180  # seconds; a longer cooldown is reported instead of waited out
 
 
@@ -848,7 +848,15 @@ class FabricClient:
                 # second(s) before publishing again"). Nothing was changed, so it's sent once more after
                 # the wait Fabric names.
                 self._sleep(wait)
-                self._wait(self._request("POST", url, json={"definition": definition}))
+                try:
+                    self._wait(self._request("POST", url, json={"definition": definition}))
+                except FabricError as again:
+                    # Still cooling down (Fabric's clock and ours differ): one more wait, then it's said.
+                    wait = _publish_cooldown(again)
+                    if wait is None:
+                        raise
+                    self._sleep(wait)
+                    self._wait(self._request("POST", url, json={"definition": definition}))
         return existing | {"created": False}
 
     def refresh_sql_endpoint(self, workspace_id: str, sql_endpoint_id: str) -> dict[str, Any]:

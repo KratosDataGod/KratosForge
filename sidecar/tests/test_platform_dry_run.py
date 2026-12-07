@@ -254,7 +254,7 @@ def test_setup_makes_each_environments_platform_and_the_admin_is_its_first_admin
     assert [a["user_name"] for a in admin.platform_admins()] == [ADMIN]
 
 
-def test_setup_again_keeps_every_item_and_only_refreshes_the_functions_and_variables(admin, tenant):
+def test_setup_again_keeps_every_item_and_only_refreshes_the_variables(admin, tenant):
     configs = _set_up(admin)
     before = [dict(i) for i in tenant.items]
     tenant.calls.clear()
@@ -267,7 +267,8 @@ def test_setup_again_keeps_every_item_and_only_refreshes_the_functions_and_varia
         assert admin._platform_config()[env] == configs[env]
     assert {i["id"] for i in tenant.items} == {i["id"] for i in before}
     assert not [c for c in tenant.calls if c[0].startswith("create")]
-    assert sorted(c[0] for c in tenant.calls) == ["update UserDataFunction"] * 3 + ["update VariableLibrary"] * 3
+    # UDF_Platform isn't published again when its functions haven't changed (WR-675)
+    assert sorted(c[0] for c in tenant.calls) == ["update VariableLibrary"] * 3
 
 
 def test_setup_by_someone_else_after_the_admin_doesnt_make_them_an_admin(admin, team, tenant):

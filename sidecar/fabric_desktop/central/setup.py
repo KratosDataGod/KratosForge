@@ -19,6 +19,7 @@ fails says what to do and the rest still run, so a half-made platform can be fin
 
 from __future__ import annotations
 
+import hashlib
 import json
 from typing import Any, Callable
 
@@ -49,6 +50,11 @@ def _varlib(cfg: dict[str, Any]) -> dict[str, str]:
         {"name": n, "note": "Set by KratosForge's platform setup", "type": "String", "value": v} for n, v in rows]},
         indent=2),
         "settings.json": json.dumps({"$schema": f"{schema}/settings/1.0.0/schema.json", "valueSetsOrder": []}, indent=2)}
+
+
+def _digest(parts: Any) -> str:
+    """A fingerprint of an item definition's files, to tell whether it changed since the last publish."""
+    return hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()
 
 
 def setup(fabric: Any, execute_token: Callable[[], str], env: str, name: str = "", capacity_id: str = "",
@@ -102,9 +108,16 @@ def setup(fabric: Any, execute_token: Callable[[], str], env: str, name: str = "
         return ("Created " if item.get("created") else "Kept ") + SQL
 
     def functions() -> str:
-        item = fabric.save_item(ws, UDF_TYPE, FUNCTIONS, udf.definition(ws, cfg["sql_id"]),
-                                "The platform's functions: keys and catalog")
-        cfg["functions_id"] = item["id"]
+        parts = udf.definition(ws, cfg["sql_id"])
+        digest = _digest(parts)
+        # The same functions as last time, and the item is still there: not published again. A publish
+        # makes UDF_Platform answer 500 for a while, and a second one soon after is refused
+        # (DeployCooldownBlock), so a Finish or repair run twice in a row would fail (WR-675).
+        if (cfg.get("functions_id") and cfg.get("functions_digest") == digest
+                and any(i.get("id") == cfg["functions_id"] for i in fabric.list_items(ws))):
+            return "Kept " + FUNCTIONS
+        item = fabric.save_item(ws, UDF_TYPE, FUNCTIONS, parts, "The platform's functions: keys and catalog")
+        cfg.update(functions_id=item["id"], functions_digest=digest)
         return ("Created " if item.get("created") else "Updated ") + FUNCTIONS
 
     def schema() -> str:

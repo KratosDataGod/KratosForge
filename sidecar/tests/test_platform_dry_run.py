@@ -17,6 +17,7 @@ Nothing here reaches a tenant.
 
 from __future__ import annotations
 
+import base64
 import itertools
 from pathlib import Path
 
@@ -104,6 +105,12 @@ class Tenant:
             found["definition"] = parts
             self.calls.append((f"update {item_type}", name))
         return dict(found) | {"created": False}
+
+    def get_item_definition(self, workspace_id, item_id, fmt=None):
+        item = next(i for i in self.items if i["id"] == item_id)
+        files = item.get("definition") or {}
+        return {"definition": {"parts": [{"path": p, "payload": base64.b64encode(t.encode()).decode()}
+                                         for p, t in files.items()]}}
 
     def save_variable_library(self, workspace_id, name, parts, description=""):
         return self.save_item(workspace_id, "VariableLibrary", name, parts, description)

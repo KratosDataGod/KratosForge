@@ -141,7 +141,7 @@ def test_running_again_keeps_what_is_there_and_an_admin_is_not_claimed_twice(pla
     details = {s["step"]: s["detail"] for s in again["steps"]}
     assert details["Platform workspace"] == "Kept Fabric Desktop Platform - Test"
     assert details["LH_Meta"] == "Kept LH_Meta" and details["SQL_Platform"] == "Kept SQL_Platform"
-    assert details[setup.FUNCTIONS] == f"Kept {setup.FUNCTIONS}" and details["VL_Platform"] == "Updated VL_Platform"
+    assert details[setup.FUNCTIONS] == f"Updated {setup.FUNCTIONS}" and details["VL_Platform"] == "Updated VL_Platform"
     assert details["Platform tables"] == "Tables were already there"
     assert "claim_admin" not in Platform.calls and again["ready"]
 

@@ -19,7 +19,7 @@ fails says what to do and the rest still run, so a half-made platform can be fin
 
 from __future__ import annotations
 
-import hashlib
+import base64
 import json
 from typing import Any, Callable
 
@@ -52,9 +52,18 @@ def _varlib(cfg: dict[str, Any]) -> dict[str, str]:
         "settings.json": json.dumps({"$schema": f"{schema}/settings/1.0.0/schema.json", "valueSetsOrder": []}, indent=2)}
 
 
-def _digest(parts: Any) -> str:
-    """A fingerprint of an item definition's files, to tell whether it changed since the last publish."""
-    return hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()
+# The files of UDF_Platform's definition that hold its code: what repair must put back if anyone changed them.
+_CODE_PARTS = ("function_app.py", "resources/functions.json")
+
+
+def _published_code(fabric: Any, workspace_id: str, item_id: str) -> dict[str, str] | None:
+    """UDF_Platform's code as Fabric has it published now, or None when it can't be read (then it's published)."""
+    try:
+        got = fabric.get_item_definition(workspace_id, item_id)
+        parts = {p.get("path"): p.get("payload") or "" for p in got["definition"].get("parts") or []}
+        return {path: base64.b64decode(parts[path]).decode() for path in _CODE_PARTS if path in parts}
+    except Exception:  # noqa: BLE001 - unreadable (or another shape) means publish again, as before WR-675
+        return None
 
 
 def setup(fabric: Any, execute_token: Callable[[], str], env: str, name: str = "", capacity_id: str = "",
@@ -109,15 +118,16 @@ def setup(fabric: Any, execute_token: Callable[[], str], env: str, name: str = "
 
     def functions() -> str:
         parts = udf.definition(ws, cfg["sql_id"])
-        digest = _digest(parts)
-        # The same functions as last time, and the item is still there: not published again. A publish
-        # makes UDF_Platform answer 500 for a while, and a second one soon after is refused
-        # (DeployCooldownBlock), so a Finish or repair run twice in a row would fail (WR-675).
-        if (cfg.get("functions_id") and cfg.get("functions_digest") == digest
-                and any(i.get("id") == cfg["functions_id"] for i in fabric.list_items(ws))):
-            return "Kept " + FUNCTIONS
+        # Fabric already runs exactly this build's code: not published again. A publish makes UDF_Platform
+        # answer 500 for a while, and a second one soon after is refused (DeployCooldownBlock), so a Finish or
+        # repair run twice in a row would fail (WR-675). The code is read from Fabric, never taken on trust
+        # from this PC: code changed in Fabric by anyone, or a definition that can't be read, is put back.
+        if cfg.get("functions_id") and any(i.get("id") == cfg["functions_id"] for i in fabric.list_items(ws)):
+            ours = {path: parts[path] for path in _CODE_PARTS if path in parts}
+            if ours and _published_code(fabric, ws, cfg["functions_id"]) == ours:
+                return "Kept " + FUNCTIONS
         item = fabric.save_item(ws, UDF_TYPE, FUNCTIONS, parts, "The platform's functions: keys and catalog")
-        cfg.update(functions_id=item["id"], functions_digest=digest)
+        cfg["functions_id"] = item["id"]
         return ("Created " if item.get("created") else "Updated ") + FUNCTIONS
 
     def schema() -> str:

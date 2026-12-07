@@ -1,11 +1,13 @@
 """WR-675, from live runs on the test workspace (2026-12-07): right after UDF_Platform was published it answered
 500 to ensure_schema and issue_keys, and a Finish or repair run again at once was refused with Fabric's publish
 cooldown (DeployCooldownBlock), because repair published the same functions again. Now setup publishes
-UDF_Platform only when its functions changed (or it's missing), and a call that is safe to repeat backs off
+UDF_Platform only when the code Fabric has differs from this build's (read back from Fabric, never trusted from
+this PC), or can't be read, or the item is missing, and a call that is safe to repeat backs off
 2, 4, 8 and 16 s on a 5xx before the error is said. Fabric is faked: nothing reaches a tenant."""
 
 from __future__ import annotations
 
+import base64
 import types
 
 import pytest
@@ -26,58 +28,94 @@ def _details(out):
     return {s["step"]: s["detail"] for s in out["steps"]}
 
 
-def _udf_saves(fabric, before):
-    return [c for c in fabric.created[before:] if c[0] == "UserDataFunction"]
+CODE = {"function_app.py": "def issue_keys(): ...", "resources/functions.json": "{}", "definition.json": "{}"}
 
 
 class Counting(Fabric):
-    def __init__(self, *a, **kw):
+    """Fabric with getDefinition: answers each UDF's definition as published, in Fabric's base64 parts."""
+
+    def __init__(self, *a, unreadable=False, **kw):
         super().__init__(*a, **kw)
         self.saved = []
+        self.unreadable = unreadable
 
     def save_item(self, ws, item_type, name, definition=None, description=""):
         self.saved.append(item_type)
         return super().save_item(ws, item_type, name, definition, description)
 
+    def get_item_definition(self, ws, item_id, fmt=None):
+        if self.unreadable:
+            raise RuntimeError("Fabric didn't send the item's definition")
+        files = next(i for i in self.items if i["id"] == item_id)["definition"]
+        return {"definition": {"parts": [{"path": p, "payload": base64.b64encode(t.encode()).decode(),
+                                          "payloadType": "InlineBase64"} for p, t in files.items()]}}
+
+
+@pytest.fixture
+def code(monkeypatch):
+    monkeypatch.setattr(udf, "definition", lambda ws, sql_id: dict(CODE))
+
+
+def _udf(fabric):
+    return next(i for i in fabric.items if i["type"] == "UserDataFunction")
+
 
 # --------------------------------------------------------------------------- publishing only what changed
 
-def test_repair_doesnt_publish_unchanged_functions_again():
+def test_repair_doesnt_publish_the_same_code_again(code):
     fabric = Counting()
     first = setup.setup(fabric, _token, "dev")
-    assert first["config"]["functions_digest"] and fabric.saved.count("UserDataFunction") == 1
     again = setup.setup(fabric, _token, "dev", existing=first["config"])
     assert _details(again)[setup.FUNCTIONS] == f"Kept {setup.FUNCTIONS}" and again["ready"]
     assert fabric.saved.count("UserDataFunction") == 1  # not published a second time
-    assert again["config"]["functions_digest"] == first["config"]["functions_digest"]
 
 
-def test_changed_functions_are_published(monkeypatch):
+def test_code_changed_in_fabric_is_put_back(code):
     fabric = Counting()
     first = setup.setup(fabric, _token, "dev")
-    monkeypatch.setattr(udf, "definition", lambda ws, sql_id: {"parts": [ws, sql_id, "a new function"]})
+    _udf(fabric)["definition"] = dict(CODE, **{"function_app.py": "def issue_keys(): return 'edited in Fabric'"})
     again = setup.setup(fabric, _token, "dev", existing=first["config"])
     assert _details(again)[setup.FUNCTIONS] == f"Updated {setup.FUNCTIONS}"
-    assert fabric.saved.count("UserDataFunction") == 2
-    assert again["config"]["functions_digest"] != first["config"]["functions_digest"]
+    assert _udf(fabric)["definition"]["function_app.py"] == CODE["function_app.py"]
 
 
-def test_a_platform_set_up_by_an_older_build_publishes_once_and_then_keeps_it():
+def test_function_metadata_changed_in_fabric_is_put_back(code):
     fabric = Counting()
     first = setup.setup(fabric, _token, "dev")
-    older = {k: v for k, v in first["config"].items() if k != "functions_digest"}
-    out = setup.setup(fabric, _token, "dev", existing=older)
-    assert _details(out)[setup.FUNCTIONS] == f"Updated {setup.FUNCTIONS}"
-    assert _details(setup.setup(fabric, _token, "dev", existing=out["config"]))[setup.FUNCTIONS] == f"Kept {setup.FUNCTIONS}"
+    _udf(fabric)["definition"] = dict(CODE, **{"resources/functions.json": '{"edited": true}'})
+    assert _details(setup.setup(fabric, _token, "dev", existing=first["config"]))[setup.FUNCTIONS] == (
+        f"Updated {setup.FUNCTIONS}")
 
 
-def test_a_udf_deleted_in_fabric_is_published_again_even_when_unchanged():
+def test_a_new_build_with_other_code_publishes_it(code, monkeypatch):
+    fabric = Counting()
+    first = setup.setup(fabric, _token, "dev")
+    monkeypatch.setattr(udf, "definition", lambda ws, sql_id: dict(CODE, **{"function_app.py": "def new(): ..."}))
+    assert _details(setup.setup(fabric, _token, "dev", existing=first["config"]))[setup.FUNCTIONS] == (
+        f"Updated {setup.FUNCTIONS}")
+
+
+def test_a_definition_fabric_wont_send_is_published_again(code):
+    fabric = Counting(unreadable=True)
+    first = setup.setup(fabric, _token, "dev")
+    again = setup.setup(fabric, _token, "dev", existing=first["config"])
+    assert _details(again)[setup.FUNCTIONS] == f"Updated {setup.FUNCTIONS}" and again["ready"]
+    assert fabric.saved.count("UserDataFunction") == 2
+
+
+def test_a_udf_deleted_in_fabric_is_created_again(code):
     fabric = Counting()
     first = setup.setup(fabric, _token, "dev")
     fabric.items = [i for i in fabric.items if i["type"] != "UserDataFunction"]
     out = setup.setup(fabric, _token, "dev", existing=first["config"])
     assert _details(out)[setup.FUNCTIONS] == f"Created {setup.FUNCTIONS}" and out["ready"]
-    assert fabric.saved.count("UserDataFunction") == 2
+
+
+def test_nothing_is_kept_on_this_pc_to_decide_it(code):
+    fabric = Counting()
+    first = setup.setup(fabric, _token, "dev")
+    assert set(first["config"]) == {"workspace_id", "workspace_name", "meta_id", "landing_id", "sql_id",
+                                    "functions_id", "varlib_id"}
 
 
 # --------------------------------------------------------------------------- backing off on a busy UDF

@@ -73,7 +73,7 @@ def check(tokens: list[Token]) -> None:
                 TokenType.IDENTIFIER, TokenType.STRING, TokenType.NATIONAL_STRING):
             continue
         if name == "CURRENT_DATE":
-            raise ValueError(_NOT_YET + "CURRENT_DATE takes no brackets in T-SQL. Write CURRENT_DATE on its own. "
+            raise ValueError(_NOT_YET + "CURRENT_DATE takes no parentheses in T-SQL. Write CURRENT_DATE on its own. "
                              "Nothing ran.")
         if (name not in ARITY and name not in _CASTS) or name in REWRITTEN:
             continue

@@ -1500,7 +1500,7 @@ def _datalength_of(value: exp.Expression, kind: exp.DataType | None) -> int | No
 
 
 def _refuse_size(kind: exp.DataType) -> int:
-    raise ValueError(_NOT_YET + f"DATALENGTH of this {kind.sql('tsql').lower()} isn't worked out here: its size "
+    raise ValueError(_NOT_YET + f"DATALENGTH of this {kind.sql('tsql').lower()} isn't worked out here, because its size "
                      "depends on the T-SQL type, which the local engine doesn't keep for it. Nothing ran. DATALENGTH "
                      "of a column of a number type, or of a CAST to int, bigint, smallint, float or date, runs.")
 

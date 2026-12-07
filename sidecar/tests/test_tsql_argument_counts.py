@@ -77,7 +77,7 @@ def test_tsqls_own_error_for_a_wrong_number_of_arguments(engine, sql: str, says:
     ("GROUPING_ID()", "GROUPING_ID takes at least 1 argument"),  # grouping-id-transact-sql
     ("TRY_CAST('a', 'b')", "TRY_CAST takes one value and the type"),  # was a DuckDB catalog error
     ("CAST('a', 'b')", "CAST takes one value and the type"),
-    ("CURRENT_DATE(1)", "CURRENT_DATE takes no brackets"),
+    ("CURRENT_DATE(1)", "CURRENT_DATE takes no parentheses"),
     ("GROUPING(1)", "GROUPING is used only in a query with GROUP BY"),  # grouping-transact-sql
     ("SELECT GROUPING_ID(i) FROM dbo.t", "GROUPING_ID is used only in a query with GROUP BY"),
     ("SELECT PERCENTILE_CONT(0.5) FROM dbo.t", "PERCENTILE_CONT takes WITHIN GROUP"),  # percentile-cont-transact-sql

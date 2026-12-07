@@ -22,7 +22,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from . import check_cache, magics, proof_runtime, proof_spark
+from . import check_cache, magics, proof_runtime, proof_spark, redact
 from .fabric_run import _SPARK_SQL_LITERAL, _in_comment, _literal_sql, compute_check, uses_local_module, uses_spark
 from .fabric_step import STEP_REFUSED, is_step
 
@@ -201,13 +201,17 @@ def fabric_cells(config: dict[str, Any], modules: list[str],
         "import json as _fd_json, sys as _fd_sys, types as _fd_types\n"
         # First, with the standard library only: a cell that fails stops the run before the last cell saves the
         # log, so the error is saved here instead, for the PC to say why the Fabric side stopped.
+        # The engine's own credential masks (redact.secrets), as text, so the error is saved masked.
+        f"_fd_masks = {[(p.pattern, int(p.flags), r) for p, r in redact._SECRETS]!r}\n"
         "def _fd_stopped(ip, etype, value, tb, tb_offset=None):\n"
-        "    import os, traceback\n"
+        "    import os, re, traceback\n"
         "    try:\n"
+        "        text = ''.join(traceback.format_exception_only(etype, value)).strip()\n"
+        "        for pattern, flags, repl in _fd_masks:\n"
+        "            text = re.sub(pattern, repl, text, flags=flags)\n"
         f"        os.makedirs(os.path.dirname({stopped!r}), exist_ok=True)\n"
         f"        with open({stopped!r}, 'w', encoding='utf-8') as f:\n"
-        f"            _fd_json.dump({{'proof': {config['id']!r}, 'side': 'fabric', 'error': ''.join(\n"
-        "                traceback.format_exception_only(etype, value)).strip()[-2000:]}, f)\n"
+        f"            _fd_json.dump({{'proof': {config['id']!r}, 'side': 'fabric', 'error': text[-2000:]}}, f)\n"
         "    except Exception:  # the error still shows in the notebook\n"
         "        pass\n"
         "    try:\n"

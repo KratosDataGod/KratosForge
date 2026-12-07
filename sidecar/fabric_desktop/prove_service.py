@@ -1098,7 +1098,7 @@ def _stopped_error(data: bytes, proof_id: str) -> str | None:
         return None
     if not isinstance(saved, dict) or saved.get("proof") != proof_id or not isinstance(saved.get("error"), str):
         return None
-    text = "".join(ch if ch.isprintable() or ch == "\n" else " " for ch in saved["error"]).strip()
+    text = redact.secrets("".join(ch if ch.isprintable() or ch == "\n" else " " for ch in saved["error"])).strip()
     return text[-2000:] or None
 
 

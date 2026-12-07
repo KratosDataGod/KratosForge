@@ -426,6 +426,9 @@ class ProofSpark:
                                             "or INSERT INTO.")
         for frame in frames:
             frame.writeTo = refuse("writeTo isn't supported in a proof. Use saveAsTable.")
+            if hasattr(frame, "mergeInto"):  # Spark 4: writes the named table through its own writer
+                frame.mergeInto = refuse("DataFrame.mergeInto isn't supported in a proof. Use MERGE INTO in SQL "
+                                         "or DeltaTable.forName(...).merge.")
         Catalog.createTable = refuse("spark.catalog.createTable isn't supported in a proof. Use saveAsTable.")
         Catalog.createExternalTable = refuse("spark.catalog.createExternalTable isn't supported in a proof.")
         from pyspark.sql.streaming import DataStreamWriter

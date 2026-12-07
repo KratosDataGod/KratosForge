@@ -10,12 +10,13 @@ import types
 
 import pytest
 
-from fabric_desktop import proof, proof_spark
+from fabric_desktop import proof, proof_spark, redact
 from fabric_desktop import prove_service as ps
 from fabric_desktop.proof_runtime import ProofRuntime
 from fabric_desktop.proof_spark import ProofRefused
 from test_prove_service_cov3 import CONFIG, REF, WS, Svc, _fabric, _record
 from test_prove_spark import ROOT
+from test_prove_spark_install import spark  # noqa: F401 - the Spark 3 stand-ins
 
 PROOF_ID = "20261207-141445-9b7617"
 
@@ -68,6 +69,17 @@ def test_a_failing_cell_saves_its_error_and_still_shows_its_traceback(tmp_path, 
         "proof": PROOF_ID, "side": "fabric", "error": "ValueError: no column 'k'"}
 
 
+def test_a_credential_in_the_error_is_masked_before_it_is_saved(tmp_path, monkeypatch):
+    shell = Shell()
+    stopped = first_cell(tmp_path, monkeypatch, shell)
+    shell.fail(ValueError("login failed: Authorization: Bearer abcdefghijklmnop.qrstuvwxyz0123 and "
+                          "Server=x;Password=hunter2pass;"))
+    error = json.loads(stopped.read_text(encoding="utf-8"))["error"]
+    assert "abcdefghijklmnop" not in error and "hunter2pass" not in error and "[removed]" in error
+    assert error == redact.secrets("ValueError: login failed: Authorization: Bearer abcdefghijklmnop.qrstuvwxyz0123 "
+                                   "and Server=x;Password=hunter2pass;")
+
+
 def test_a_long_error_keeps_its_end_and_a_missing_formatter_falls_back(tmp_path, monkeypatch):
     shell = Shell(tb_fails=True)
     stopped = first_cell(tmp_path, monkeypatch, shell)
@@ -113,12 +125,18 @@ def spark4(monkeypatch, tmp_path):
         def writeTo(self, table):  # noqa: N802
             raise NotImplementedError
 
+        def mergeInto(self, table, condition):  # noqa: N802
+            raise NotImplementedError
+
     class ClassicFrame(Frame):
         def createOrReplaceTempView(self, name):  # noqa: N802
             calls.append(("view", name))
 
         def writeTo(self, table):  # noqa: N802
             calls.append(("writeTo", table))
+
+        def mergeInto(self, table, condition):  # noqa: N802
+            calls.append(("mergeInto", table))
 
     class Plain:
         def __init__(self, *a, **k):
@@ -163,8 +181,14 @@ def spark4(monkeypatch, tmp_path):
 def test_on_spark_4_writeto_is_refused_and_temp_views_are_tracked(spark4):
     with pytest.raises(ProofRefused, match="writeTo isn't supported"):
         spark4.Frame().writeTo("dbo.orders")
+    with pytest.raises(ProofRefused, match="DataFrame.mergeInto isn't supported"):
+        spark4.Frame().mergeInto("dbo.orders", "s.id = t.id")
     spark4.Frame().createOrReplaceTempView("Recent")
     assert spark4.calls == [("view", "Recent")] and "recent" in spark4.ps.views
+
+
+def test_before_spark_4_there_is_no_mergeinto_to_refuse(spark):
+    assert not hasattr(spark.Frame, "mergeInto")
 
 
 def test_without_sqlglot_only_sql_is_refused(spark4, monkeypatch):
@@ -216,6 +240,13 @@ def test_a_missing_or_changed_stopped_file_keeps_the_plain_message(tmp_path, mon
     assert record["fabric"]["log_problem"] == "The Fabric run didn't save its log (it stops at a failing cell)."
     assert "stopped" not in record["fabric"]
     assert ps._verdict(record, [], [])["text"] == "The run failed on Fabric, so the results can't be compared."
+
+
+def test_a_credential_saved_unmasked_is_masked_on_the_pc(tmp_path, monkeypatch):
+    record, _ = _stopped_run(tmp_path, monkeypatch, {"stopped.json": json.dumps(
+        {"proof": PROOF_ID, "error": "KeyError: token ghp_" + "a" * 36})})
+    assert record["fabric"]["stopped"] == "KeyError: token [removed]"
+    assert "ghp_" not in ps._verdict(record, [], [])["text"] and "ghp_" not in record["fabric"]["log_problem"]
 
 
 def test_a_saved_error_is_shown_as_plain_text(tmp_path, monkeypatch):

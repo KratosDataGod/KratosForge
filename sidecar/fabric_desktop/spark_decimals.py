@@ -25,7 +25,9 @@ An integer operand counts as decimal(3,0), (5,0), (10,0) or (20,0) for TINYINT t
 literal as decimal(digits, 0); a number literal with a point is a decimal, as in Spark. Division and avg
 are exact, rounded half up as Spark rounds, whenever the scaled dividend fits in 38 digits; a larger
 one is computed through DOUBLE and cast to Spark's type. ``+``, ``-`` and ``*`` are exact when Spark's
-precision fits in 38 digits; otherwise they keep DuckDB's own type. An operand of any other type, or one
+precision fits in 38 digits; past it, Spark's exact result is worked out by __kf_decimal_op (a Python function
+each Spark SQL connection has, WR-174) and rounded half up to Spark's narrower scale, NULL when it doesn't fit
+(ANSI off) or Spark's NUMERIC_VALUE_OUT_OF_RANGE (ANSI on). An operand of any other type, or one
 whose type can't be worked out, leaves the expression as it was. What still differs is listed in
 docs/sql-compatibility.md (LOC-005).
 """
@@ -117,7 +119,7 @@ def _operands(node: exp.Expr) -> list[Any]:
 _KEY = "kf_decimal"
 # The rewrite's lambda parameters. DuckDB takes a column of the same name before a lambda parameter, so a
 # statement that can see a column of either name is left as it was.
-_LAMBDAS = ("kf_decv", "kf_decn", "kf_decsum", "kf_decd")
+_LAMBDAS = ("kf_decv", "kf_decn", "kf_decsum", "kf_decd", "kf_decq")
 
 
 def _adjust(precision: int, scale: int) -> tuple[int, int]:
@@ -195,9 +197,12 @@ def _unscaled(value: str, scale: int) -> str:
     return f"CAST(REPLACE(CAST(CAST({value} AS DECIMAL(38, {scale})) AS VARCHAR), '.', '') AS HUGEINT)"
 
 
-def _divide(dividend: str, divisor: str, s1: int, s2: int, precision: int, scale: int) -> str | None:
+def _divide(dividend: str, divisor: str, s1: int, s2: int, precision: int, scale: int, exact_op: bool = False,
+            ansi: bool = False) -> str | None:
     """DuckDB SQL for Spark's decimal division of ``dividend`` (scale s1) by ``divisor`` (scale s2),
-    as decimal(precision, scale), rounded half up; NULL for a zero divisor (ANSI off)."""
+    as decimal(precision, scale), rounded half up; NULL for a zero divisor (ANSI off). A dividend that, scaled,
+    needs more than 38 digits is worked out by __kf_decimal_op with ``exact_op`` (WR-190), else through DOUBLE; on
+    that path a quotient past the type is NULL, or with ``ansi`` Spark's NUMERIC_VALUE_OUT_OF_RANGE."""
     shift = scale + s2 - s1
     if shift < 0 or shift > MAX or scale >= MAX:
         return None
@@ -209,10 +214,95 @@ def _divide(dividend: str, divisor: str, s1: int, s2: int, precision: int, scale
              f"* CAST('{unit}' AS DECIMAL({scale + 1}, {scale})) AS DECIMAL({precision}, {scale}))")
     limit = "1" + "0" * (MAX - shift)
     rough = f"CAST(CAST(kf_decn.a AS DOUBLE) / CAST(kf_decn.b AS DOUBLE) AS DECIMAL({precision}, {scale}))"
+    if exact_op:
+        message = exp.Literal.string(_PAST_TYPE_CODE).sql("duckdb")
+        tail = exp.Literal.string(PAST_TYPE.format(precision=precision, scale=scale)).sql("duckdb")
+        over = f"ERROR({message} || ltrim(kf_decq, '!') || {tail})" if ansi else "NULL"
+        rough = (f"(LIST_TRANSFORM([__kf_decimal_op(CAST(kf_decn.a AS VARCHAR), CAST(kf_decn.b AS VARCHAR), '/', {scale})], "
+                 f"kf_decq -> CASE WHEN kf_decq IS NULL THEN NULL WHEN TRY_CAST(ltrim(kf_decq, '!') AS DECIMAL({precision}, "
+                 f"{scale})) IS NULL THEN {over} ELSE CAST(ltrim(kf_decq, '!') AS DECIMAL({precision}, {scale})) END))[1]")
     return (f"(LIST_TRANSFORM([{{'a': {dividend}, 'b': {divisor}}}], kf_decv -> "
             f"(LIST_TRANSFORM([{{'a': kf_decv.a, 'b': kf_decv.b, 'n': {_unscaled('kf_decv.a', s1)}, "
             f"'d': {_unscaled('kf_decv.b', s2)}}}], kf_decn -> CASE WHEN kf_decn.n IS NULL OR kf_decn.d IS NULL OR kf_decn.d = 0 "
             f"THEN NULL WHEN ABS(kf_decn.n) < {limit}::HUGEINT THEN {exact} ELSE {rough} END))[1]))[1]")
+
+
+# Spark's error for a decimal +, - or * whose rounded result doesn't fit its type, with ANSI mode on (Decimal.toPrecision,
+# as Databricks SQL runs); with ANSI off, as Fabric runs Spark, it is NULL. The value is put in front of it.
+PAST_TYPE = (" cannot be represented as Decimal({precision}, {scale}). If necessary set ansi_mode to \"false\" to "
+             "bypass this error, and return NULL instead.")
+_PAST_TYPE_CODE = "[NUMERIC_VALUE_OUT_OF_RANGE] "
+
+
+# The places each operand of a product past 38 digits is tried at natively, before __kf_decimal_op (_past_max)
+_NATIVE_PLACES = 9
+
+
+def _past_max(op: str, scale: int, ansi: bool, s1: int, s2: int) -> str:
+    """DuckDB SQL for Spark's ``fj_arg0 op fj_arg1`` (decimals of scale ``s1`` and ``s2``, or whole numbers) when its
+    exact result needs more than 38 digits: rounded half up to ``scale`` places as Spark 3.5 rounds, as
+    DECIMAL(38, scale). NULL when that doesn't fit, or with ``ansi`` Spark's error.
+
+    A row whose exact result DuckDB can hold is worked out natively: for ``+`` and ``-`` at the larger scale, for
+    ``*`` with each operand at no more than _NATIVE_PLACES places when it has no digits past them, while the
+    result is below half of what that type holds (checked in DOUBLE, so with room to spare). DuckDB's cast to
+    ``scale`` rounds half away from zero, as Spark's HALF_UP. Any other row is worked out by __kf_decimal_op."""
+    message = exp.Literal.string(_PAST_TYPE_CODE).sql("duckdb")
+    tail = exp.Literal.string(PAST_TYPE.format(precision=MAX, scale=scale)).sql("duckdb")
+    over = f"ERROR({message} || substr(kf_decv, 2) || {tail})" if ansi else "NULL"
+    a, b = "kf_decn.a", "kf_decn.b"
+    if op == "*":
+        u, v = min(s1, _NATIVE_PLACES), min(s2, _NATIVE_PLACES)
+        left, right = f"TRY_CAST({a} AS DECIMAL({MAX}, {u}))", f"TRY_CAST({b} AS DECIMAL({MAX}, {v}))"
+        room = MAX - max(u + v, scale)
+        fits = (f"abs(CAST({a} AS DOUBLE)) * abs(CAST({b} AS DOUBLE)) < 5e{room - 1} AND "
+                f"{left} = {a} AND {right} = {b}")  # the cheapest test first
+        native = f"CAST({left} * {right} AS DECIMAL({MAX}, {scale}))"
+    else:
+        room = MAX - max(s1, s2, scale)
+        fits = f"abs(CAST({a} AS DOUBLE)) + abs(CAST({b} AS DOUBLE)) < 5e{room - 1}"
+        native = f"CAST(CAST({a} AS DECIMAL({MAX}, {s1})) {op} CAST({b} AS DECIMAL({MAX}, {s2})) AS DECIMAL({MAX}, {scale}))"
+    exact = (f"(LIST_TRANSFORM([__kf_decimal_op(CAST({a} AS VARCHAR), CAST({b} AS VARCHAR), '{op}', {scale})], "
+             f"kf_decv -> CASE WHEN kf_decv IS NULL THEN NULL WHEN starts_with(kf_decv, '!') THEN {over} "
+             f"ELSE CAST(kf_decv AS DECIMAL({MAX}, {scale})) END))[1]")
+    return (f"(LIST_TRANSFORM([{{'a': fj_arg0, 'b': fj_arg1}}], kf_decn -> CASE WHEN {a} IS NULL OR {b} IS NULL "
+            f"THEN NULL WHEN {fits} THEN {native} ELSE {exact} END))[1]")
+
+
+def _decimal_op(left: Any, right: Any, op: Any, scale: Any) -> Any:
+    """__kf_decimal_op: each row's ``left op right`` (decimal text; op is +, -, * or /) exactly, rounded half up to
+    ``scale`` places, as plain text; the same with "!" in front when it has more than 38 digits; NULL when either side
+    is NULL, or for a zero divisor."""
+    import decimal
+
+    import pyarrow as pa
+    context = decimal.Context(prec=200, rounding=decimal.ROUND_HALF_UP)
+    out: list[str | None] = []
+    for a, b, o, s in zip(left.to_pylist(), right.to_pylist(), op.to_pylist(), scale.to_pylist(), strict=True):
+        if a is None or b is None or o is None or s is None:
+            out.append(None)
+            continue
+        x, y = decimal.Decimal(a), decimal.Decimal(b)
+        if o == "/":
+            if not y:
+                out.append(None)
+                continue
+            # cut, not rounded, at 200 digits (more than any quotient's whole digits and scale), so the one
+            # rounding below is the only one: a quotient just under a half stays under it
+            exact = decimal.Context(prec=200, rounding=decimal.ROUND_DOWN).divide(x, y)
+        else:
+            exact = context.multiply(x, y) if o == "*" else context.add(x, y) if o == "+" else context.subtract(x, y)
+        rounded = exact.quantize(decimal.Decimal(1).scaleb(-s), context=context)
+        text = format(rounded, "f")
+        out.append(text if abs(rounded) < decimal.Decimal(10) ** (MAX - s) else "!" + text)
+    return pa.array(out, pa.string())
+
+
+def register(con: Any) -> None:
+    """Add __kf_decimal_op (_decimal_op) to DuckDB connection ``con``, as each Spark SQL connection does."""
+    from duckdb.sqltypes import INTEGER, VARCHAR
+    con.create_function("__kf_decimal_op", _decimal_op, [VARCHAR, VARCHAR, VARCHAR, INTEGER], VARCHAR, type="arrow",
+                        null_handling="special", side_effects=False)
 
 
 # Spark's error for a decimal sum (or an average's) past its type with ANSI mode on, which Databricks SQL runs
@@ -279,7 +369,10 @@ def _schema(conn: Any) -> MappingSchema:
 def spark_decimal_types(statement: exp.Expr, conn: Any, ansi: bool = False) -> exp.Expr:
     """``statement`` with Spark's decimal result types (see the module docstring). Its tables must be
     bound to the connection's views already. A statement whose types can't be worked out is returned
-    as it was."""
+    as it was. median, percentile and percentile_cont of an interval are Spark's here too (WR-178), as this is
+    where each Spark SQL statement is typed against its connection."""
+    from .spark_aggregates import interval_quantiles
+    statement = interval_quantiles(statement, conn)
     targets = _targets(statement)
     if not targets or _too_nested(targets):
         return statement
@@ -291,7 +384,7 @@ def spark_decimal_types(statement: exp.Expr, conn: Any, ansi: bool = False) -> e
         names = _output_names(statement, conn, targets)
         if names is None:
             return statement
-        root = _retype(statement, targets, schema, ansi)
+        root = _retype(statement, targets, schema, ansi, past_max=_has_decimal_op(conn))
     except Refused:
         _unmark(statement)
         raise
@@ -309,17 +402,25 @@ def spark_decimal_types(statement: exp.Expr, conn: Any, ansi: bool = False) -> e
 _FRAME = "kf_frame"
 
 
-def spark_decimal_columns(expressions: list[str], columns: list[tuple[str, str]]
-                          ) -> list[tuple[str, str | None] | None]:
+def decimal_rules_apply(expressions: list[str], columns: list[tuple[str, str]]) -> bool:
+    """Whether spark_decimal_columns can change any of ``expressions``: Spark's rules only change an
+    expression with a decimal operand, or a double's round and bround (_double_round), which may be a
+    literal or a cast in a frame with no double."""
+    return bool(expressions) and (any(_ROUND_CALL.search(e) for e in expressions)
+                                  or any(t.upper().startswith("DECIMAL") for _, t in columns))
+
+
+def spark_decimal_columns(expressions: list[str], columns: list[tuple[str, str]], conn: Any = None,
+                          past_max: bool | None = None) -> list[tuple[str, str | None] | None]:
     """The DataFrame API's side of EA-004 (#1682): for each DuckDB SQL expression over a frame whose
     columns are ``columns`` (name, DuckDB type), the same expression with Spark's decimal result types
     as (DuckDB SQL, its ``AS`` name or None), or None when that changes nothing. Expressions whose
-    types can't be worked out are None too, and keep DuckDB's types (logged)."""
+    types can't be worked out are None too, and keep DuckDB's types (logged). ``conn`` is the frame's
+    connection: a result past 38 digits is worked out by __kf_decimal_op only when it has it (None: it has).
+    ``past_max``, when given, says that in place of reading ``conn``."""
     unchanged: list[tuple[str, str | None] | None] = [None] * len(expressions)
-    # round and bround of a double (_double_round), which may be a literal or a cast in a frame with no double
-    rounds = any(_ROUND_CALL.search(e) for e in expressions)
-    if not expressions or not (rounds or any(t.upper().startswith("DECIMAL") for _, t in columns)):
-        return unchanged  # Spark's rules only change an expression with a decimal operand, or a double's round
+    if not decimal_rules_apply(expressions, columns):
+        return unchanged
     from sqlglot import parse_one
 
     from .sql import duckdb_sql
@@ -339,7 +440,10 @@ def spark_decimal_columns(expressions: list[str], columns: list[tuple[str, str]]
         if _sees_lambda_name(statement, schema):
             log.info("Spark decimal types not applied: a column is named like the rewrite's lambdas %s", _LAMBDAS)
             return unchanged
-        root = _retype(statement, targets, schema)
+        # past 38 digits only through the frame's connection's __kf_decimal_op: an Academy lab's session has none
+        if past_max is None:
+            past_max = conn is None or _has_decimal_op(conn)
+        root = _retype(statement, targets, schema, past_max=past_max)
         if not isinstance(root, exp.Select):
             return unchanged
         out = unchanged.copy()
@@ -378,9 +482,22 @@ def _power_of_ten(node: exp.Expr, places: exp.Expr | None) -> bool:
             and node.this.this == "10" and node.expression == places)
 
 
-def _retype(statement: exp.Expr, targets: list[Any], schema: MappingSchema, ansi: bool = False) -> exp.Expr:
+def _has_decimal_op(conn: Any) -> bool:
+    """Whether ``conn`` has __kf_decimal_op (register), as every Spark SQL connection here does."""
+    try:
+        # fetchall, not fetchone: DuckDB 2 keeps an unfinished result on the connection until it is read to the end
+        return bool(conn.execute("SELECT count(*) FROM duckdb_functions() WHERE function_name = '__kf_decimal_op'"
+                                 ).fetchall()[0][0])
+    except Exception:  # noqa: BLE001 - without it, a result past 38 digits keeps DuckDB's type, as before; logged
+        log.info("Spark decimal types past 38 digits not applied: the connection's functions can't be read")
+        return False
+
+
+def _retype(statement: exp.Expr, targets: list[Any], schema: MappingSchema, ansi: bool = False,
+            past_max: bool = True) -> exp.Expr:
     """``statement`` with each of ``targets`` (its arithmetic and sums) given Spark's decimal type, typed
-    against ``schema``. Raises when sqlglot can't qualify or type it."""
+    against ``schema``. Raises when sqlglot can't qualify or type it. ``past_max``: a +, - or * past 38 digits
+    is worked out by __kf_decimal_op, which the connection has (else it keeps DuckDB's type)."""
     marked = 0
     for node in targets:
         for operand in _operands(node):
@@ -419,7 +536,7 @@ def _retype(statement: exp.Expr, targets: list[Any], schema: MappingSchema, ansi
             else:
                 node.replace(day)
             continue
-        replacement = _rewrite(node, typed, annotated, written.get(id(node)) or _operands(node), ansi)
+        replacement = _rewrite(node, typed, annotated, written.get(id(node)) or _operands(node), ansi, past_max)
         if replacement is None:
             continue
         top = replacement[1]
@@ -502,7 +619,8 @@ def _output_names(statement: exp.Expr, conn: Any, targets: list[Any]
 
 
 def _rewrite(node: exp.Expr, typed: dict[int, tuple[int, int] | tuple[str, int]], annotated: dict[int, exp.Expr],
-             operands: list[Any], ansi: bool = False) -> tuple[exp.Expr, exp.Expr, tuple[int, int] | tuple[str, int]] | None:
+             operands: list[Any], ansi: bool = False, past_max: bool = True
+             ) -> tuple[exp.Expr, exp.Expr, tuple[int, int] | tuple[str, int]] | None:
     if isinstance(node, _AGGREGATES):
         argument = node.this
         bare = argument.expressions[0] if isinstance(argument, exp.Distinct) and len(argument.expressions) == 1 \
@@ -524,7 +642,7 @@ def _rewrite(node: exp.Expr, typed: dict[int, tuple[int, int] | tuple[str, int]]
             return _with_args(_summed(value, total, ansi), [summed]), top, total
         result = (min(MAX, p + 4), min(MAX, s + 4))
         counted = _rewrap(top, node, exp.Count(this=argument.copy()))
-        mean = _divide(_summed(value, total, ansi), "fj_arg1", s, 0, *result)
+        mean = _divide(_summed(value, total, ansi), "fj_arg1", s, 0, *result, exact_op=past_max, ansi=ansi)
         if mean is None:
             return None
         return _with_args(mean, [summed, counted]), top, result
@@ -555,7 +673,7 @@ def _rewrite(node: exp.Expr, typed: dict[int, tuple[int, int] | tuple[str, int]]
     if isinstance(node, exp.Div):
         scale = max(6, s1 + p2 + 1)
         precision, scale = _adjust(p1 - s1 + s2 + scale, scale)
-        quotient = _divide("fj_arg0", "fj_arg1", s1, s2, precision, scale)
+        quotient = _divide("fj_arg0", "fj_arg1", s1, s2, precision, scale, exact_op=past_max, ansi=ansi)
         if quotient is None:
             return None
         return _with_args(quotient, [left, right]), node, (precision, scale)
@@ -566,8 +684,13 @@ def _rewrite(node: exp.Expr, typed: dict[int, tuple[int, int] | tuple[str, int]]
         precision = max(p1 - s1, p2 - s2) + scale + 1
     if precision > MAX:
         # Spark rounds to a narrower scale here (DecimalType.adjustPrecisionScale), and the exact result
-        # needs more than DuckDB's 38 digits: DuckDB's own type and value are kept (LOC-005).
-        return None
+        # needs more than DuckDB's 38 digits: it is worked out exactly by __kf_decimal_op (WR-174). A connection
+        # without that function keeps DuckDB's own type and value.
+        if not past_max:
+            return None
+        op = "*" if isinstance(node, exp.Mul) else "+" if isinstance(node, exp.Add) else "-"
+        precision, scale = _adjust(precision, scale)
+        return _with_args(_past_max(op, scale, ansi, s1, s2), [left, right]), node, (precision, scale)
     op = "*" if isinstance(node, exp.Mul) else "+" if isinstance(node, exp.Add) else "-"
     text = (f"CAST(CAST(fj_arg0 AS DECIMAL(38, {s1})) {op} CAST(fj_arg1 AS DECIMAL(38, {s2})) "
             f"AS DECIMAL({precision}, {scale}))")

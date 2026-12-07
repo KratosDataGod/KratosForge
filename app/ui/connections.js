@@ -287,6 +287,9 @@ async function cxRunCheck(el, row) {
     cx.shown = row.key;
   }
   if (el.isConnected) cxDraw(el);
+  // The result is drawn afresh with the page, so a status role on it isn't read; the window's polite region says it,
+  // once, while focus stays on the Check that was pressed (EA-030, Narrator checklist 2.11.4).
+  if (result && el.isConnected) announce(`${CX_WORD[cxTone(result)][1]}. ${cxHeadline(result)}`);
 }
 
 // What the check ran as, from the shared result and the platform's own fields.
@@ -321,19 +324,21 @@ function cxHeadline(r) {
   return `${CX_PLATFORM_LONG[r.platform]} didn't accept the sign-in, so nothing else was checked.`;
 }
 
+const CX_WORD = { ok: ["pass", "Ready"], warn: ["wrn", "Ready, with problems"], bad: ["fail", "Couldn't check"] };
+
 function cxCheckResult(el) {
   const shown = cx.checks[cx.shown];
   if (!shown) return null;
   const { result: r, row, at } = shown;
   const tone = cxTone(r);
-  const word = { ok: ["pass", "Ready"], warn: ["wrn", "Ready, with problems"], bad: ["fail", "Couldn't check"] }[tone];
+  const word = CX_WORD[tone];
   const may = (r.can || []).map((x) => x.replace(/\.$/, "")).join(" · ");
   return h("section", { class: "card pad cx-result", "aria-label": `Check: ${row.name}` },
     h("div", { class: "row" }, h("h2", { class: "grow" }, `Check: ${row.name}`),
       h("span", { class: "muted-text small" }, `${CX_PLATFORM_LONG[r.platform]} · ${cxWhen(at)}`),
       btn(cx.running[row.key] ? "Checking…" : "Check again", null, () => cxRunCheck(el, row), "tool outline small",
         { "aria-disabled": cx.running[row.key] ? "true" : null, "data-fkey": `again:${row.key}` })),
-    h("div", { class: `cx-status ${word[0]}`, role: "status" }, h("span", { class: `pill-s ${word[0]}` }, word[1]), h("span", {}, cxHeadline(r))),
+    h("div", { class: `cx-status ${word[0]}` }, h("span", { class: `pill-s ${word[0]}` }, word[1]), h("span", {}, cxHeadline(r))),
     r.signed_in ? h("dl", { class: "cx-check-kv" },
       h("dt", {}, "Signed in as"), h("dd", {}, cxSignedInAs(r, row) || "·"),
       h("dt", {}, "Scope"), h("dd", {}, cxScope(r) || "·"),

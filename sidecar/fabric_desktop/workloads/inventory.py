@@ -48,7 +48,12 @@ def meta_run(r: dict[str, Any], env: str, source_label: str) -> dict[str, Any]:
         where, label = "this_pc", "This PC"
     started = model.parse_time(r.get("started_at"))
     seconds = r.get("seconds")
-    ended = started + dt.timedelta(seconds=float(seconds)) if started and seconds not in (None, "") else None
+    try:
+        if isinstance(seconds, bool):  # true or false is not a duration
+            raise TypeError(seconds)
+        ended = started + dt.timedelta(seconds=float(seconds)) if started and seconds not in (None, "") else None
+    except (TypeError, ValueError, OverflowError, OSError):  # not a number, nan, inf, or past year 9999
+        ended = None
     return {"id": r.get("run_id") or "", "state": run_state(r.get("status")), "native_status": r.get("status"),
             "started_at": model.iso(started), "ended_at": model.iso(ended), "seconds": seconds, "env": env,
             "where": where, "ran_on": r.get("ran_on") or label, "message": r.get("message") or "",
@@ -110,6 +115,8 @@ def owners(declared: dict[str, tuple[str, str]], assigned: dict[str, dict[str, A
 def _extras(assigned: dict[str, dict[str, Any]]) -> tuple[dict[str, Any] | None, list[str]]:
     crit = assigned.get("criticality")
     tags = (assigned.get("tags") or {}).get("value") or []
+    if isinstance(tags, str):
+        tags = [tags]
     return ({"value": crit["value"], "source": "assigned", "where": "on this PC",
              "set_by": crit.get("set_by"), "set_at": crit.get("set_at")} if crit else None), list(tags)
 
@@ -130,6 +137,8 @@ def meta_workloads(project: dict[str, Any], *, version: str, impacts: dict[str, 
     pname = ident.get("name") or "project"
     team = ident.get("team") or ""
     contacts = ident.get("contacts") or []
+    if isinstance(contacts, str):
+        contacts = [contacts]
     envs_cfg = project.get("environments") or {}
     products = project.get("products") or []
     errors = project.get("errors") or []
@@ -207,7 +216,8 @@ def meta_workloads(project: dict[str, Any], *, version: str, impacts: dict[str, 
             "dependencies": {"upstream": [{"name": r, "declared": True} for r in e.get("reads") or []],
                              "downstream": [{"name": d, "declared": True} for d in downstream],
                              "products": feeds},
-            "search": " ".join([name, pname, team, e.get("owner", ""), e.get("layer") or "", e.get("description") or ""]),
+            "search": " ".join([name, pname, team, str(e.get("owner") or ""), e.get("layer") or "",
+                                str(e.get("description") or "")]),
         })
     return out
 
@@ -360,7 +370,8 @@ def pipeline_workloads(pipelines: list[dict[str, Any]], *, runs: list[dict[str, 
     names: dict[str, int] = {}
     for p in by_path.values():
         names[p["name"]] = names.get(p["name"], 0) + 1
-    runs_by_id = {r.get("run_id"): r for r in runs}
+    runs = [r for r in runs if r.get("run_id")]  # a record without an id can't be shown or opened
+    runs_by_id = {r["run_id"]: r for r in runs}
     pc_by_schedule: dict[Any, list[dict[str, Any]]] = {}
     for r in pc_runs:
         pc_by_schedule.setdefault(r.get("schedule_id"), []).append(r)

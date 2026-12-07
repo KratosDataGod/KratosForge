@@ -271,18 +271,38 @@ def _install(work: str, reads: "tuple[str, ...]", denied: "tuple[str, ...]", blo
                  "os.chown": ((0, 3),), "os.utime": ((0, 3),), "os.mkfifo": ((0, 2),), "os.mknod": ((0, 3),),
                  "os.rename": ((0, 2), (1, 3)), "os.replace": ((0, 2), (1, 3))}
 
-    def climbs(path: str, _sep: str = sep) -> bool:
-        """``path`` is relative and has a ``..`` in it."""
+    def climbs(path: str, _sep: str = sep, _win: bool = win) -> bool:
+        """``path`` is relative and has a ``..`` in it (on Windows, a path from a drive's root is whole)."""
         if path.startswith("/") or path.startswith(_sep):
+            return False
+        if _win and path[1:3] in (":\\", ":/"):
             return False
         for part in path.replace("\\", "/").split("/"):
             if part == "..":
                 return True
         return False
 
+    def listed(path: str, _len: "Callable[[Any], int]" = len, _win: bool = win) -> str:
+        """The folder a glob pattern (``data/*.csv``) lists: cut back to the folder before its first
+        wildcard, which Windows can't look up as a name."""
+        cut = _len(path)
+        for wild in ("*", "?", "["):
+            at = path.find(wild)
+            if at != -1 and at < cut:
+                cut = at
+        if cut == _len(path):
+            return path
+        head = path[:cut].replace("\\", "/") if _win else path[:cut]
+        folder, slash, _ = head.rpartition("/")
+        if not slash:
+            return "."
+        if folder == "" or (_win and folder.endswith(":")):
+            return folder + "/"   # the root, or a drive's root
+        return folder
+
     # The first hook's own helpers too, and every function any of them keeps as a default argument
     # (the library check's link-following, the QueryBuilder's helpers), however deep.
-    helpers += [real, text, under, named, climbs, norm]
+    helpers += [real, text, under, named, climbs, norm, listed]
     function = type(_install)
     protected_ids: "set[int]" = set()
     while helpers:
@@ -299,6 +319,7 @@ def _install(work: str, reads: "tuple[str, ...]", denied: "tuple[str, ...]", blo
              _real: "Callable[[str], str]" = real, _text: "Callable[[Any], str]" = text,
              _norm: "Callable[[str], str]" = norm, _under: "Callable[..., bool]" = under,
              _named: "Callable[..., bool]" = named, _mask: int = mask, _climbs: "Callable[[str], bool]" = climbs,
+             _listed: "Callable[[str], str]" = listed,
              _at: "dict[str, tuple[tuple[int, int], ...]]" = at_handle, _stat: "Callable[..., Any]" = os.stat,
              _oserror: "type[BaseException]" = OSError, _dict_get: "Callable[..., Any]" = dict.get,
              _err: "type[Exception]" = PermissionError, _end: int = end_addr, _duck: bool = duck is not None,
@@ -388,6 +409,7 @@ def _install(work: str, reads: "tuple[str, ...]", denied: "tuple[str, ...]", blo
             raise _err("An Academy exercise can't do that (" + event + ").")
         if _named(event, _write) or event in _list:
             changing = _named(event, _write)
+            pattern = event == "glob.glob" or event == "pathlib.Path.glob" or event == "pathlib.Path.rglob"
             for at_path, at_fd in _dict_get(_at, event, ()):
                 if _len(args) > at_fd and _type(args[at_fd]) is _int and args[at_fd] != -1:
                     try:
@@ -401,7 +423,7 @@ def _install(work: str, reads: "tuple[str, ...]", denied: "tuple[str, ...]", blo
                     t = _text(p)
                 except _wrong:
                     continue   # not a path: a mode, a flag, a file descriptor
-                full = _norm(_real(t))
+                full = _norm(_real(_listed(t) if pattern else t))
                 if changing and not _under(full, (_work,)):
                     raise _err("An Academy exercise can change files only in its own folder.")
                 if not changing and _under(full, _denied) and not _under(full, (_work,)):
@@ -1544,12 +1566,21 @@ def _lock_duckdb(db: "Any", work: str, check: "Callable[[Any, str], None]") -> "
         return "'" + text.replace("'", "''") + "'"
 
     no_extensions = os.path.join(os.path.splitdrive(work)[0] + os.sep, "kf-no-extensions-" + os.urandom(16).hex())
-    at_open = (("extension_directory", no_extensions), ("autoinstall_known_extensions", False),
-               ("autoload_known_extensions", False))
+    at_open: "tuple[tuple[str, Any], ...]" = (
+        ("extension_directory", no_extensions), ("autoinstall_known_extensions", False),
+        ("autoload_known_extensions", False))
+    async_threads: "tuple[str, ...]" = ()
+    if not str(getattr(db, "__version__", "1.0")).startswith(("0.", "1.")):
+        # DuckDB 2.0 starts 16 I/O threads with each connection, each with its own stack: about 150 MB
+        # a connection that the memory limit counts (RLIMIT_DATA on Linux), against 30 MB on DuckDB 1.x,
+        # so a few connections used most of an exercise's 1 GB. One is enough for files on this PC.
+        at_open += (("async_threads", 1),)
+        async_threads = ("SET async_threads = 1",)
     settings = ("SET extension_directory = " + quoted(no_extensions),
                 "SET autoinstall_known_extensions = false", "SET autoload_known_extensions = false",
                 "SET allowed_directories = [" + quoted(work) + "]",
-                "SET enable_external_access = false", "SET memory_limit = '1GB'", "SET lock_configuration = true")
+                "SET enable_external_access = false", "SET memory_limit = '1GB'", *async_threads,
+                "SET lock_configuration = true")
     native = sys.modules.get("_duckdb")
     connection = getattr(native, "DuckDBPyConnection", None) or getattr(db, "DuckDBPyConnection", None)
     execute = getattr(connection, "execute", None)   # unbound, taken now: the class can be changed later
@@ -1576,6 +1607,10 @@ def _lock_duckdb(db: "Any", work: str, check: "Callable[[Any, str], None]") -> "
         return box[0]
 
     try:
+        if async_threads and callable(getattr(db, "set_default_connection", None)):
+            # made by DuckDB, the default connection would start its 16 I/O threads before the SET below
+            # stops them, which a tight memory limit can't hold: it is opened here with one, like the rest
+            db.set_default_connection(original(":memory:", False, dict(at_open)))
         default = db.default_connection() if callable(getattr(db, "default_connection", None)) else db.default_connection
         if execute is None:
             raise LookupError("DuckDB's connection class")

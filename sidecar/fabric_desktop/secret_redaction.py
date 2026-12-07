@@ -53,10 +53,15 @@ _forward: Callable[[Any], None] | None = None
 
 def _text_forms(value: str) -> set[str]:
     """How the text ``value`` can appear in printed text: as itself, as the inside of its repr, its
-    ``ascii()`` and its UTF-8 bytes' repr, as a JSON string's inside (``\\u`` escapes, either case,
+    ``ascii()``, its unicode_escape and backslashreplace encodings and its UTF-8 bytes' repr (each of
+    those also escaped once more, as a repr of a repr prints it), as a JSON string's inside (``\\u`` escapes, either case,
     and without them) and percent-encoded as in a URL (either hex case)."""
-    forms = {value, repr(value)[1:-1], ascii(value)[1:-1],
-             repr(value.encode("utf-8", errors="surrogatepass"))[2:-1]}
+    base = {value, repr(value)[1:-1], ascii(value)[1:-1],
+            value.encode("unicode_escape", errors="backslashreplace").decode("ascii"),
+            value.encode("ascii", errors="backslashreplace").decode("ascii"),
+            repr(value.encode("utf-8", errors="surrogatepass"))[2:-1]}
+    # Each escaped once more, as a repr of a text or a list holding one prints it.
+    forms = base | {repr(f)[1:-1] for f in base}
     for ensure_ascii in (True, False):
         escaped = json.dumps(value, ensure_ascii=ensure_ascii)[1:-1]
         forms |= {escaped, _JSON_U.sub(lambda m: m.group(0)[:2] + m.group(0)[2:].upper(), escaped)}
@@ -131,7 +136,10 @@ def wire(value: Any) -> dict[str, str] | None:
 
 WIRE_VALUES = 1000  # values the engine takes from kernels' processes; more are dropped
 WIRE_CHARS = 64 * 1024  # the longest value taken that way (characters, or bytes)
-WIRE_LINE = 8 * WIRE_CHARS  # the longest protocol line read as one, before it is decoded
+# The longest protocol line read as one, before it is decoded. A value of WIRE_CHARS characters fits:
+# json.dumps writes a character outside the BMP as two \u escapes (12 characters), and the message
+# adds its own keys.
+WIRE_LINE = 12 * WIRE_CHARS + 64
 _wired = 0
 
 
@@ -273,6 +281,63 @@ def mask_cut(text: str, values: Any) -> str:
             if head.endswith(form[:k]):
                 return head[:-k] + REDACTED + tail
     return text
+
+
+def _forms_of(values: Any) -> list[str]:
+    return sorted({f for v in values for f in _forms(v)}, key=len, reverse=True)
+
+
+def _given_tail(text: str, forms: list[str]) -> int:
+    """``partial_tail`` for ``forms`` given rather than remembered: the length of the longest end of
+    ``text`` (MIN_CHARS or more) that is the start, but not the whole, of one of them. Each form is
+    searched from its longest possible start down, and only until one matches."""
+    if len(text) < MIN_CHARS:
+        return 0
+    last = text[-MIN_CHARS:]
+    best = 0
+    for form in forms:
+        end = min(len(form) - 1, len(text))  # form[:k] with k at most this
+        while end > best:
+            at = form.rfind(last, 0, end)
+            if at < 0:
+                break
+            k = at + MIN_CHARS  # this end would be form[:k]
+            if k <= best:
+                break
+            if text.endswith(form[:k]):
+                best = k
+                break
+            end = k - 1
+    return best
+
+
+_ELLIPSES = ("...", "\u2026")
+
+
+def mask_tail(text: str, values: Any = None) -> str:
+    """A message (an error's text, a traceback) with the end of each of its lines masked when it is
+    the start of a secret, as ``mask_cut`` masks a preview's cut: Python cuts some messages short
+    (``int()``'s ``%.200R``), with or without an ellipsis, inside the value they quote. ``values``
+    None: the values remembered. Run it after ``redact`` or ``redact_values``, which replace whole ones."""
+    if not text:
+        return text
+    forms: list[str] = []
+    if values is None:
+        if not _starts:
+            return text
+    else:
+        forms = _forms_of(values)
+        if not forms:
+            return text
+    out = []
+    for line in text.splitlines(keepends=True):
+        body = line.rstrip("\r\n")
+        end = line[len(body):]
+        dots = next((e for e in _ELLIPSES if body.endswith(e)), "")
+        body = body[:len(body) - len(dots)]
+        k = partial_tail(body) if values is None else _given_tail(body, forms)
+        out.append((body[:-k] + REDACTED if k >= MIN_CHARS else body) + dots + end)
+    return "".join(out)
 
 
 def redact_output(value: Any) -> Any:

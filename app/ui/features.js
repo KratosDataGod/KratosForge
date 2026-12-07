@@ -13,9 +13,19 @@ const features = { list: [], views: {}, commands: [] };
 // What a page keeps from Fabric belongs to the account that read it. A page registers how to drop it
 // here, and app.js workspacesForAccount runs every one when the signed-in account changes (Sign out,
 // someone else signing in, Switch organization), so nothing read for one account is shown to, or acted
-// on by, the next. Here, not in app.js, because some pages load before it.
+// on by, the next. Here, not in app.js, because some pages load before it. A reset is passed the last
+// account's key (app.js workspacesWho), which is "" the first time anyone signs in after the app starts.
 const accountResets = [];
 function onAccountChange(fn) { accountResets.push(fn); }
+
+// A read still out when the account changes answers for the last account, after the resets above have
+// run, so keeping that answer would bring the last account's data back. Call this before the await and
+// keep the answer only while the check it returns says true. app.js workspacesWho names the account; it
+// is read only when this runs, after every script has loaded.
+function sameAccount() {
+  const who = workspacesWho();
+  return () => workspacesWho() === who;
+}
 
 // f: {id, rail?: {label, icon, order, bottom?, also?: [view ids that light this rail item]},
 //     views?: {viewId: render function}, commands?: [{label, icon, keywords, run, preview}], preview?}
@@ -148,6 +158,7 @@ const PREVIEW_FEATURES = {
   platformParity: "Platform parity",
   ucVolumes: "Unity Catalog volumes on this PC",
   ucCatalog: "Unity Catalog in Workspaces",
+  dbxCompute: "Databricks compute",
 };
 
 function previewShown() {

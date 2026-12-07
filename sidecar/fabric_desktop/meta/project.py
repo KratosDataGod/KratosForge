@@ -31,6 +31,7 @@ from typing import Any
 import polars as pl
 
 from .. import delta_profile
+from ..filenames import WINDOWS_DEVICES  # Windows device names (NUL, CON, COM1 and the rest)
 from . import freshness as freshness_mod
 from . import objectives as objectives_mod
 from . import keys as keys_mod
@@ -71,6 +72,11 @@ _LAYER_NAME = re.compile(r"^[a-z][a-z0-9_]{0,30}$")
 # An entity's name is its file's name and, part by part, its table's folders: none may be empty or
 # hold a path separator, a drive colon, or another character Windows refuses in a file name.
 _PATH_CHARS = re.compile(r'[/\\:*?"<>|\x00-\x1f]')
+# Each part is also a folder of the table on this PC (<lakehouse>/Tables/<schema>/<table>), so not a name
+# Windows keeps for a device, and the whole name with .toml fits in a file name.
+# Windows device names. Windows drops spaces and dots at the end of a folder name, so "con " is CON too.
+_DEVICE_NAMES = WINDOWS_DEVICES
+MAX_ENTITY_NAME = 200
 _IGNORED = {".git", ".local", "__pycache__", ".pytest_cache"}
 # Where each environment writes and runs is deployment settings, not logic: changing it
 # mustn't make an environment look out of date and ask for another promote.
@@ -119,6 +125,69 @@ def parse_max_deletes(value: Any) -> tuple[str, float]:
     if not m or float(m.group(1)) > 100:
         raise ValueError(value)
     return "share", float(m.group(1)) / 100
+
+
+# The shape the code that reads an entity file expects of it. It is checked once, where the file is read,
+# so a hand edit such as source = "x" or keys = 5 is a load error instead of a crash wherever it is read.
+# ([model], [freshness], [objectives], [source] entity, files, landing and rename, a derive's or a check's
+# expr and the delta_ keys say what is wrong with them in the save gate, so they aren't checked here.)
+_SPEC_TABLES = ("source", "load", "contract", "hooks", "step", "scd")
+_SPEC_TABLE_LISTS: dict[str, tuple[str, ...]] = {  # [[section]], and the fields each one needs as a name
+    "clean": (), "derive": ("column",), "check": (), "lookup": ("dim", "as"), "keys": ()}
+# [load] watermark isn't here: validate names a watermark that isn't one column name (_watermark_problems).
+_SPEC_TEXT = {"source": ("link",), "hooks": ("after_clean", "before_write", "test"),
+              "step": ("custom", "test"), "scd": ("surrogate_key",)}
+_SPEC_TEXT_LISTS = {"contract": ("keys",), "hooks": ("adds",), "catalog": ("tags", "terms")}
+_SPEC_ITEM_TEXT = {"clean": ("column",), "derive": (), "check": ("column", "python", "test"),
+                   "lookup": ("on", "at"), "keys": ()}
+
+
+def _part(spec: dict[str, Any], section: str) -> dict[str, Any]:
+    value = spec.get(section)
+    return value if isinstance(value, dict) else {}
+
+
+def spec_shape_problem(spec: dict[str, Any]) -> str | None:
+    """Why an entity file's sections don't have the shape KratosForge reads them in, or None."""
+    if not isinstance(spec.get("name", ""), str):
+        return 'name must be text, like name = "silver.orders"'
+    for section in _SPEC_TABLES:
+        if not isinstance(spec.get(section, {}), dict):
+            return f"[{section}] must be a table of settings, with its lines under a [{section}] line"
+    for section, fields in _SPEC_TEXT.items():
+        for f in fields:
+            if not isinstance(_part(spec, section).get(f, ""), str):
+                return f"[{section}] {f} must be text"
+    for section, fields in _SPEC_TEXT_LISTS.items():
+        for f in fields:
+            value = _part(spec, section).get(f, [])
+            if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+                return f'[{section}] {f} must be a list of names, like {f} = ["id"]'
+    if not isinstance(_part(spec, "catalog").get("columns", {}), dict):
+        return "[catalog] columns must be one [catalog.columns.<column>] table for each column"
+    columns = _part(spec, "contract").get("columns", {})
+    if not isinstance(columns, dict) or not all(isinstance(v, str) for v in columns.values()):
+        return '[contract] columns maps each column to its type, like columns = { id = "int" }'
+    for section, needed in _SPEC_TABLE_LISTS.items():
+        items = spec.get(section, [])
+        if section == "keys" and not isinstance(items, list):
+            continue  # validate_keys says keys must be [[keys]] blocks
+        if not isinstance(items, list) or not all(isinstance(i, dict) for i in items):
+            return f"[[{section}]] must be a list of tables, each under its own [[{section}]] line"
+        for item in items:
+            for f in needed:
+                if not isinstance(item.get(f), str) or not item[f]:
+                    return f"each [[{section}]] needs {f} set to a name"
+            for f in _SPEC_ITEM_TEXT[section]:
+                if not isinstance(item.get(f, ""), str):
+                    return f"[[{section}]] {f} must be text"
+            if section == "check" and "exists_in" in item and (
+                    not isinstance(item["exists_in"], str) or "." not in item["exists_in"]):
+                return '[[check]] exists_in names an entity and column, like exists_in = "silver.customers.id"'
+            bk = item.get("business_key", []) if section == "keys" else []
+            if not all(isinstance(c, str) for c in as_list(bk)):
+                return '[[keys]] business_key names the source columns, like business_key = ["customer_id"]'
+    return None
 
 
 def as_list(v: Any) -> list:
@@ -342,6 +411,56 @@ def write_layers_file(root: Path, layers: list[Layer], rules: dict[str, Any]) ->
     write_text(Path(root) / "layers.toml", "\n".join(lines))
 
 
+# What tomllib can't read although it is TOML: it raises a plain ValueError for a number of more than
+# 4,300 digits and RecursionError for lists or tables nested a few hundred deep.
+TOML_LIMIT = "it holds a number too long or lists or tables nested too deep to read"
+
+
+def _project_toml(path: Path) -> dict[str, Any]:
+    """A project-wide TOML file. TOMLDecodeError (a ValueError) when it isn't TOML, and a ValueError
+    naming it when it is past what tomllib can read (TOML_LIMIT)."""
+    text = path.read_text(encoding="utf-8")
+    try:
+        return tomllib.loads(text)
+    except tomllib.TOMLDecodeError:
+        raise
+    except (ValueError, RecursionError):
+        raise ValueError(f"The project can't be opened, because {path.name} {TOML_LIMIT.removeprefix('it ')}. "
+                         "Fix the file, then open the project again.") from None
+
+
+_LAYER_FIELDS: dict[str, type] = {"name": str, "drift": str, "required_checks": list, "reads_from": list, "description": str,
+                 "require_keys": bool, "retention_days": int, "workspace": str}
+
+
+def _read_layers(cfg: dict[str, Any]) -> list[Layer]:
+    """The [[layer]] tables of layers.toml, or ValueError naming the first one that a hand edit broke."""
+    def refused(why: str) -> ValueError:
+        return ValueError(f"The project can't be opened, because in layers.toml {why}. "
+                          "Fix the file, then open the project again.")
+    if not isinstance(cfg.get("rules", {}), dict):
+        raise refused("[rules] must be a table of settings")
+    layers = cfg.get("layer", [])
+    if not isinstance(layers, list) or not all(isinstance(l, dict) for l in layers):
+        raise refused("each layer must be under its own [[layer]] line")
+    out = []
+    for n, l in enumerate(layers, 1):
+        if not isinstance(l.get("name"), str) or not l["name"]:
+            raise refused(f"layer {n} needs a name")
+        for k, v in l.items():
+            kind = _LAYER_FIELDS.get(k)
+            if k == "lakehouse":
+                continue
+            if kind is None:
+                raise refused(f"layer {l['name']} has a setting KratosForge doesn't know ({one_line(k, 40)})")
+            if not isinstance(v, kind) or (kind is int and isinstance(v, bool)) or (
+                    isinstance(v, list) and not all(isinstance(x, str) for x in v)):
+                raise refused(f"layer {l['name']} {k} must be " + {
+                    str: "text", list: "a list of names", bool: "true or false", int: "a whole number"}[kind])
+        out.append(Layer(**{k: v for k, v in l.items() if k != "lakehouse"}))
+    return out
+
+
 class Project:
     def __init__(self, root: Path | str, local_data: Path | None = None):
         self.root = Path(root)
@@ -357,8 +476,8 @@ class Project:
         return self._local_data or self.root / ".local"
 
     def reload(self) -> None:
-        cfg = tomllib.loads((self.root / "layers.toml").read_text(encoding="utf-8"))
-        self.layers = [Layer(**{k: v for k, v in l.items() if k != "lakehouse"}) for l in cfg.get("layer", [])]
+        cfg = _project_toml(self.root / "layers.toml")
+        self.layers = _read_layers(cfg)
         self.rules = cfg.get("rules", {})
         self.entities: dict[str, Entity] = {}
         self.load_errors: list[str] = []
@@ -371,18 +490,27 @@ class Project:
             except UnicodeDecodeError:
                 self.load_errors.append(f"{p.name}: not UTF-8 text")
                 continue
+            except (ValueError, RecursionError):  # tomllib's own limits: a 5,000-digit number, deep nesting
+                self.load_errors.append(f"{p.name} wasn't loaded, because {TOML_LIMIT}. Fix the file, then reload.")
+                continue
             except OSError as exc:  # a folder named like an entity file, one that can't be opened
                 self.load_errors.append(f"{p.name}: can't be read ({exc.strerror or type(exc).__name__})")
+                continue
+            if problem := spec_shape_problem(spec):
+                self.load_errors.append(f"{p.name} wasn't loaded, because {problem}. Fix the file, then reload.")
                 continue
             name = spec.get("name") or p.stem
             if p.stem != name:
                 self.load_errors.append(f"{p.name}: file name must match its name ({one_line(name, 80)})")
             self.entities[name] = Entity(name, spec, p)
         exc_file = self.root / "exceptions.toml"
-        self.exceptions = tomllib.loads(exc_file.read_text(encoding="utf-8")).get("exception", []) \
+        self.exceptions = _project_toml(exc_file).get("exception", []) \
             if exc_file.exists() else []
+        if not isinstance(self.exceptions, list) or not all(isinstance(x, dict) for x in self.exceptions):
+            raise ValueError("The project can't be opened, because exceptions.toml must list each exception "
+                             "under its own [[exception]] line. Fix the file, then open the project again.")
         env_file = self.root / "environments.toml"
-        self.environments = tomllib.loads(env_file.read_text(encoding="utf-8")) if env_file.exists() else {}
+        self.environments = _project_toml(env_file) if env_file.exists() else {}
         for env in ENVIRONMENTS:  # edited by hand (dev = "x"): said here, not an AttributeError wherever it is read
             if not isinstance(self.environments.get(env, {}), dict):
                 raise ValueError(f"environments.toml: [{env}] isn't a table of settings")
@@ -488,8 +616,13 @@ class Project:
         for e in self.exceptions:
             if e.get("entity") == entity and e.get("rule") == rule:
                 exp = str(e.get("expires", "permanent"))
-                if exp == "permanent" or dt.date.fromisoformat(exp) >= today:
+                if exp == "permanent":
                     return e
+                try:  # an expiry that isn't a date is in force for no one; the save gate says so
+                    if dt.date.fromisoformat(exp) >= today:
+                        return e
+                except ValueError:
+                    continue
         return None
 
     def summary(self, today: dt.date | None = None) -> dict[str, Any]:
@@ -604,6 +737,144 @@ def check_expr(expr: str, available: set[str]) -> list[str]:
     except Exception as ex:  # noqa: BLE001 - any parse failure is reported as a problem with the expression
         return [f"expression {expr!r} does not parse ({type(ex).__name__})"]
     return [f"uses unknown column {c}" for c in roots if c not in available]
+
+
+# Polars refuses an expression whose column types don't go together (a number compared with text, text in
+# arithmetic) with one of these, on an empty frame as on rows: the run fails the same way.
+_TYPE_ERRORS = (pl.exceptions.ComputeError, pl.exceptions.InvalidOperationError, pl.exceptions.SchemaError)
+
+
+def _kind(dtype: pl.DataType) -> str:
+    """A type in the words the save gate's messages use."""
+    if dtype == pl.Boolean:
+        return "true or false"
+    if dtype.is_numeric():
+        return "a number"
+    if dtype == pl.String:
+        return "text"
+    if dtype == pl.Date:
+        return "a date"
+    if isinstance(dtype, pl.Datetime):
+        return "a date and time"
+    if dtype == pl.Time:
+        return "a time of day"
+    if isinstance(dtype, pl.Duration):
+        return "a length of time"
+    if dtype == pl.Null:
+        return "only nulls"
+    if isinstance(dtype, (pl.List, pl.Array)):
+        return "a list"
+    return "a value of another kind"
+
+
+def _compared(subject: str, dtype: pl.DataType) -> str:
+    """An example comparison of ``subject`` that gives true or false."""
+    if dtype.is_numeric():
+        return f"{subject} > 0"
+    if dtype == pl.String:
+        return f"{subject} = 'some value'"
+    if dtype == pl.Date:
+        return f"{subject} > date '2026-01-01'"
+    if dtype == pl.Boolean:
+        return f"{subject} = true"
+    return f"{subject} is not null"
+
+
+def _known_types(columns: dict[str, str]) -> dict[str, pl.DataType]:
+    """Contract columns as the Polars types a run casts them to; a type that isn't known is left out
+    (and refused on its own)."""
+    from .engine import polars_type  # the engine imports this module
+    out: dict[str, pl.DataType] = {}
+    for c, t in columns.items():
+        try:
+            out[c] = polars_type(t)
+        except (ValueError, AttributeError):
+            continue
+    return out
+
+
+def expr_type(expr: str, types: dict[str, pl.DataType]) -> pl.DataType | str | None:
+    """What an expression gives on rows of these column types, worked out on an empty frame (quick:
+    ``sql_expr`` caps its size, and there are no rows): its type; ``"types"`` when Polars refuses its
+    column types, as a run would; ``"pattern"`` for a regular expression that doesn't compile; None when a
+    column's type isn't known or the empty frame can't tell, so the gate keeps to what it checked before."""
+    try:
+        parsed = sql_expr(expr)
+        roots = parsed.meta.root_names()
+    except Exception:  # noqa: BLE001  # silent-ok: check_expr reports an expression that doesn't parse
+        return None
+    if any(c not in types for c in roots):
+        return None
+    try:
+        out = pl.DataFrame(schema={c: types[c] for c in dict.fromkeys(roots)}).select(parsed)
+    except _TYPE_ERRORS as ex:  # its text is never shown: it can quote the expression's values
+        return "pattern" if "regex" in str(ex).lower() else "types"
+    except (Exception, pl.exceptions.PanicException):  # noqa: BLE001  # silent-ok: unsure, so the run decides, as before
+        return None
+    return out.dtypes[0] if out.width == 1 else None
+
+
+def _mixed_types(expr: str, types: dict[str, pl.DataType]) -> str:
+    roots = list(dict.fromkeys(sql_expr(expr).meta.root_names()))
+    said = f" ({', '.join(f'{c} is {_kind(types[c])}' for c in roots[:4])})" if roots else ""
+    like = f", like {_compared(roots[0], types[roots[0]])}" if roots else ""
+    return f"compares or combines values of different types{said}. Compare a column with a value of its own type{like}"
+
+
+def check_expr_type(expr: str, types: dict[str, pl.DataType]) -> str | None:
+    """Why a ``[[check]]`` expression that parses can't run as a check, or None. A run keeps the rows
+    whose check is true and fills nulls with false, so true or false, or only nulls, is a check."""
+    got = expr_type(expr, types)
+    if got is None or got in (pl.Boolean, pl.Null):
+        return None
+    if got == "types":
+        return _mixed_types(expr, types)
+    if got == "pattern":
+        return "has a pattern that isn't a valid regular expression. Fix the pattern"
+    assert isinstance(got, pl.DataType)
+    roots = sql_expr(expr).meta.root_names()
+    text = expr.strip()
+    like = _compared(text, got) if len(text) <= 40 or not roots else _compared(roots[0], types[roots[0]])
+    return f"gives {_kind(got)}, not true or false. Compare it, like {like}"
+
+
+def _stores_as(got: pl.DataType, target: pl.DataType) -> bool:
+    """Whether the output contract's cast takes values of type ``got`` to ``target``. That cast keeps
+    going on a value it can't read (the row goes to quarantine), but raises on a pair of types it doesn't
+    cast at all, and only once there is a row, so it is tried on one value."""
+    from .engine import _cast  # the engine imports this module
+    try:
+        one = pl.Series("v", [0]).cast(got, strict=False).to_frame()
+        if one["v"].null_count():
+            return True  # no value of this type to try: let the run decide, as before
+        one.select(_cast(one, "v", target))
+    except _TYPE_ERRORS:
+        return False
+    except (Exception, pl.exceptions.PanicException):  # noqa: BLE001  # silent-ok: unsure, so the run decides
+        return True
+    return True
+
+
+def _derive_types(project: Project, e: Entity) -> dict[str, pl.DataType]:
+    """The columns' types where ``[[derive]]`` runs, as far as they are known before a run: an entity
+    source's table has its contract's types (by the names [source] rename gives). A file, table or link
+    source's types are only known once read, a [[clean]] rule other than trim and case can change a
+    column's type, and the entity's own surrogate keys come from the key store, so those are left out."""
+    src = e.spec.get("source", {})
+    ups = e.sources()
+    if not isinstance(src.get("entity"), str) or not ups or ups[0] not in project.entities:
+        return {}
+    rename = src.get("rename")
+    mapping = {k: v for k, v in rename.items() if isinstance(v, str)} if isinstance(rename, dict) else {}
+    named = [mapping.get(c, c) for c in project.entities[ups[0]].columns]
+    types = {mapping.get(c, c): t for c, t in _known_types(project.entities[ups[0]].columns).items()
+             if named.count(mapping.get(c, c)) == 1}
+    for r in e.spec.get("clean", []):
+        if isinstance(r, dict) and set(r) - {"column", "trim", "case"} and isinstance(r.get("column"), str):
+            types.pop(r["column"], None)
+    for c in set(e.key_columns) | e.mode_columns():
+        types.pop(c, None)
+    return types
 
 
 def load_python(ref: str) -> Any:
@@ -796,6 +1067,11 @@ def entity_name_problem(name: str) -> str | None:
     if not all(parts) or _PATH_CHARS.search(name):
         return ("each part of the name needs at least one character, and none can hold / \\ : * ? \" < > | "
                 "or a control character")
+    if len(name) > MAX_ENTITY_NAME:
+        return f"name can be at most {MAX_ENTITY_NAME} characters, so its file name fits on every PC"
+    if any(p.rstrip(" .").upper() in _DEVICE_NAMES for p in parts):
+        return ("no part of the name can be con, prn, aux, nul, com0 to com9, lpt0 to lpt9 or another name "
+                "Windows keeps for devices, even with spaces after it")
     return None
 
 _DELTA_LINE = re.compile(r"^(" + "|".join(delta_profile.TABLE_KEYS) + r")\s*=")
@@ -899,7 +1175,9 @@ def validate(project: Project, today: dt.date | None = None) -> list[str]:
                               "or datetime")
         files = s.get("source", {}).get("files", "") or s.get("source", {}).get("landing", "")
         # rooted ("/data", "\\data", "\\\\server") or a drive: on Windows "/data" has no drive, so isn't is_absolute()
-        if files and (Path(files).is_absolute() or files.startswith(("/", "\\")) or re.match(r"^[A-Za-z]:", files)):
+        if files and not isinstance(files, str):
+            errors.append(f'{e.name}: source files and landing take one path pattern, like files = "landing/orders/*.csv"')
+        elif files and (Path(files).is_absolute() or files.startswith(("/", "\\")) or re.match(r"^[A-Za-z]:", files)):
             errors.append(f"{e.name}: source path {files} only exists on this PC; put the files in the "
                           f"lakehouse Files area and use a relative path")
         errors += freshness_mod.problems(e.name, s, ENVIRONMENTS)
@@ -951,10 +1229,32 @@ def validate(project: Project, today: dt.date | None = None) -> list[str]:
         # Columns used must exist upstream: catches renames, deletes and typos.
         available = source_columns(project, e)
         produced: set[str] = set()
+        # Types too, where they are known: an expression that parses can still fail on its columns' types.
+        typed, contract_types = _derive_types(project, e), _known_types(e.columns)
+        hooks = s.get("hooks", {})
+        rewritten = bool(s.get("step")) or (isinstance(hooks, dict) and bool({"after_clean", "before_write"} & set(hooks)))
+        looked_up = {lk.get("as") for lk in s.get("lookup", []) if isinstance(lk, dict)}
         for d in s.get("derive", []):
-            errors += [f"{e.name}: derive {d.get('column')}: {m}"
-                       for m in check_expr(d.get("expr", ""), available | produced)]
-            produced.add(d.get("column"))
+            col = d.get("column")
+            expr = d.get("expr", "")
+            problems = check_expr(expr, available | produced)
+            errors += [f"{e.name}: derive {col}: {m}" for m in problems]
+            got = None if problems else expr_type(expr, typed)
+            if got == "types":
+                errors.append(f"{e.name}: [[derive]] {col} {_mixed_types(expr, typed)}")
+            elif got == "pattern":
+                errors.append(f"{e.name}: [[derive]] {col} has a pattern that isn't a valid regular expression; "
+                              "fix the pattern")
+            elif (isinstance(got, pl.DataType) and col in contract_types and not rewritten and col not in looked_up
+                  and not _stores_as(got, contract_types[col])):
+                errors.append(f"{e.name}: [[derive]] {col} gives {_kind(got)}, which can't be stored as "
+                              f"its contract type {e.columns[col]}. Change the expression or the contract "
+                              f"type of {col}")
+            if isinstance(got, pl.DataType):
+                typed[col] = got
+            else:
+                typed.pop(col, None)
+            produced.add(col)
         for c in s.get("clean", []):
             col = c.get("column")
             if col and col not in available:
@@ -969,7 +1269,12 @@ def validate(project: Project, today: dt.date | None = None) -> list[str]:
         errors += _scd_list_problems(e, output)
         for c in s.get("check", []):
             if "expr" in c:
-                errors += [f"{e.name}: check {c.get('name', '')}: {m}" for m in check_expr(c["expr"], output)]
+                problems = check_expr(c["expr"], output)
+                errors += [f"{e.name}: check {c.get('name', '')}: {m}" for m in problems]
+                # A check runs on the output contract's rows, so its columns have the contract's types.
+                why = None if problems else check_expr_type(c["expr"], contract_types)
+                if why:
+                    errors.append(f"{e.name}: [[check]] {c.get('name') or repr(c['expr'])} {why}")
             if c.get("column") and c["column"] not in output:
                 errors.append(f"{e.name}: check on unknown column {c['column']}")
             if c.get("on_fail", "stop") not in ("stop", "quarantine", "warn"):

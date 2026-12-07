@@ -191,3 +191,26 @@ def test_many_threads_all_get_their_turn_in_one_process(tmp_path):
     finally:
         db.close()
     assert not sqlitefile._lines or all(not line.turns for line in sqlitefile._lines.values())
+
+
+def test_a_writer_waits_at_the_gate_while_another_waits_for_the_file(tmp_path):
+    # The gate is what keeps a writer coming back from taking the file before the one waiting for it:
+    # while someone holds it, a writer can't reach the file's own lock, even when that lock is free.
+    path = _file(tmp_path)
+    holding, release = threading.Event(), threading.Event()
+
+    def hold_the_gate() -> None:
+        with sqlitefile._os_turn(Path(str(path) + ".gate.lock"), 5):
+            holding.set()
+            release.wait(10)
+
+    holder = threading.Thread(target=hold_the_gate)
+    holder.start()
+    assert holding.wait(5)
+    with pytest.raises(sqlite3.OperationalError, match="database is locked"):
+        with sqlitefile.writer_lock(path, timeout=0.3):
+            pass
+    release.set()
+    holder.join()
+    with sqlitefile.writer_lock(path, timeout=5):
+        pass

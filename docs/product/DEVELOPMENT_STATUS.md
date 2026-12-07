@@ -3,10 +3,16 @@
 The state of development at the end of the last product management cycle. It's replaced each
 cycle, and the history is in Git. The counts come from `python docs/product/tools/product_data.py summary`.
 
-**Product check of 2026-12-05 23:42 UTC, main d126dc08.** Covers the PRs merged from #135 to #3676.
+**Product check of 2026-12-06 23:42 UTC, main 5d5a87c0.** Covers the PRs merged from #135 to #3718.
 
 ## Summary
 
+- Weekend checks, 2026-12-06 (morning run missed, folded into the evening run): 37 PRs merged after d126dc08. 1 was
+  product data, and the other 36 were linked. The Excellence Assessment gained change-based reassessment, a planning
+  handoff and an Academy lesson map (#3686, #3699, #3709). Academy added a study planner (#3666). SQL translator sweeps
+  WR-275, WR-277 and WR-279 landed (#3644, #3647, #3711), table maintenance keeps a table's own retention (#3708), and
+  Settings and the CLI save the same support bundle (#3714, PB-062). The rest was hardening, fuzzing and mutation
+  scores under PB-101. No item changed state.
 - Evening check, 2026-12-05: 30 PRs merged after 542d5a41 once the App Studio pause lifted, all linked. App Studio
   connects an AI from provider tiles and starts a new Fabric App with its own Node.js (#3675, #3676). Academy published
   DP-700 batch 1, fifteen SQL exercises that run on this PC (#3671). The approved lanes are landing: central platform

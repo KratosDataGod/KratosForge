@@ -95,10 +95,6 @@ def test_values_convert_as_tsql_converts_them(engine, sql: str, want: object) ->
     ("VAR(v)", '"Operand data type varchar is invalid for var operator."'),
     ("VARP(v)", '"Operand data type varchar is invalid for varp operator."'),
     ("STDEVP(v)", '"Operand data type varchar is invalid for stdevp operator."'),
-    ("VAR(bt)", '"Operand data type bit is invalid for var operator."'),
-    ("SUM(bt)", '"Operand data type bit is invalid for sum operator."'),
-    ("AVG(bt)", '"Operand data type bit is invalid for avg operator."'),
-    ("STDEV(bt)", '"Operand data type bit is invalid for stdev operator."'),
     ("VARP(d)", "VARP takes a number, and this is a date"),
     ("STDEVP(d2)", "STDEVP takes a number, and this is a datetime2"),
     # bit-count-transact-sql: tinyint, smallint, int, bigint, binary(n) and varbinary(n)
@@ -126,6 +122,13 @@ def test_what_tsql_stops_on_is_refused_by_name(engine, sql: str, says: str) -> N
     message = _says(engine, sql)
     assert says in message
     assert message.startswith("This T-SQL can't be run on the local engine: ")
+
+
+@pytest.mark.parametrize("function", ["VAR", "SUM", "AVG", "STDEV"])
+def test_an_aggregate_of_a_bit_is_tsqls_error_8117(engine, function: str) -> None:
+    # sum-transact-sql and var-transact-sql: "except for the bit data type"
+    assert _says(engine, f"{function}(bt)") == (
+        f"Msg 8117, Level 16: Operand data type bit is invalid for {function.lower()} operator.")
 
 
 def test_a_number_in_a_numeric_aggregate_still_runs(engine) -> None:

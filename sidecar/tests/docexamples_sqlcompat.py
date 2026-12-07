@@ -89,6 +89,11 @@ CLAIMS: list[Claim] = [
     # Local T-SQL ordering and window functions
     _ts("4.00", query="SELECT TOP 1 PERCENTILE_CONT(0.25) WITHIN GROUP (ORDER BY x) OVER () "
                       "FROM (VALUES (1.25), (2.50), (4.00)) AS t(x)"),
+    # WR-281: lag-transact-sql, the answer has the value's type; the offset is a bigint
+    _ts("LAG(int_column, 1, 2.5)", query="SELECT TOP 1 LAG(int_column, 1, 2.5) OVER (ORDER BY int_column) "
+                                         "FROM (VALUES (7)) AS t(int_column)"),
+    _ts("1.7", query="SELECT COUNT(*) FROM (SELECT LAG(x, 1.7) OVER (ORDER BY x) AS v "
+                     "FROM (VALUES (1), (2)) AS t(x)) AS a WHERE v = 1"),
     # Local T-SQL dates and times
     # WR-276: integers of different sizes, by data type precedence
     _ts("CAST(32767 AS SMALLINT) + 1"),
@@ -111,6 +116,10 @@ CLAIMS: list[Claim] = [
         query="SELECT CAST(DATETIME2FROMPARTS(2011, 8, 15, 14, 23, 44, 50, 2) AS varchar(30))"),
     _ts("SMALLDATETIMEFROMPARTS(2010, 12, 31, 23, 59)",
         query="SELECT CAST(SMALLDATETIMEFROMPARTS(2010, 12, 31, 23, 59) AS varchar(30))"),
+    # WR-741: ISDATE as a warehouse reads dates (us_english, mdy)
+    _ts("ISDATE('04/15/2008')"),
+    _ts("ISDATE('15/04/2008')"),
+    _ts("ISDATE('1752-12-31')"),
     _ts("datetime2(6)", query="SELECT CAST(CAST('2024-02-29 13:04:05' AS datetime2(6)) AS varchar(30))"),
     _ts("CAST('03:04:05.126' AS TIME(2))", query="SELECT CAST(CAST('03:04:05.126' AS TIME(2)) AS VARCHAR(30))"),
     _ts("DATENAME(hour, ...)", query="SELECT DATENAME(hour, CAST('2024-01-02 03:04:05.123' AS DATETIME2))"),

@@ -59,7 +59,7 @@ from sqlglot.tokens import Token, TokenType
 
 from ..sql import KfDuckDB, duckdb_sql
 from . import (tsql_arity, tsql_ctes, tsql_dates, tsql_format, tsql_hints, tsql_merge, tsql_parts, tsql_routines,
-               tsql_tables, tsql_types)
+               tsql_tables, tsql_types, tsql_windows)
 from .. import sql_dialects, tsql_clone
 
 _GO = re.compile(r"^[ \t]*GO[ \t]*(?:--[^\n]*)?\r?$", re.IGNORECASE | re.MULTILINE)
@@ -258,13 +258,14 @@ def _one(batch: str, tree: exp.Expression, columns: dict[str, dict[str, dict[str
     for parts in list(tree.find_all(exp.TimeFromParts)):  # before CONVERT's rewrite reads it again
         parts.replace(_timefromparts(parts))
     _text_dates(tree)  # WR-275: before the datetime rounding reads the text written in the query
-    tsql_parts.rewrite(tree)  # WR-740: before the casts' rounding and CONVERT's rewrite read its type
+    tsql_parts.rewrite(tree)  # WR-740, WR-741: before the casts' rounding and CONVERT's rewrite read its type
     tsql_types.round_datetimes(tree)  # before CONVERT's rewrite, which drops the type
     _null_dates(tree)  # WR-270: before CONVERT's rewrite and the casts' sizes, which hide a NULL
     _number_dates(tree)  # before CONVERT's rewrite and _big_integers, while the date arguments are as written
     notes += _converts(tree)
     _big_integers(tree)
     _regexps(tree)
+    tsql_windows.check(tree)  # WR-281: before TOP's rewrite and the types, which read the counts and windows
     notes += _types(tree, schema)
     _percentiles(tree)
     notes += _likes(tree)
@@ -1132,7 +1133,8 @@ def _typed(tree: exp.Expression, schema: Any) -> list[str]:
              exp.Extract, exp.Pow,
              exp.Ceil, exp.Floor, exp.Degrees, exp.Radians,
              tsql_format.TsqlFormat, exp.Concat, exp.ConcatWs, exp.Mod, exp.Round, exp.Coalesce, exp.WithinGroup,
-             exp.Case, exp.If, exp.TsOrDsToDate, exp.TimeStrToTime, *_ARGUMENT_KINDS)
+             exp.Case, exp.If, exp.TsOrDsToDate, exp.TimeStrToTime, exp.Min, exp.Max, exp.Sum, exp.Lag, exp.Lead,
+             exp.GroupConcat, *_ARGUMENT_KINDS)
     here = _typed_calls(_in_order(tree, kinds))
     compared = _in_order(tree, _COMPARISONS)
     sized_ints = _sized_ints(tree)
@@ -1227,7 +1229,14 @@ def _typed(tree: exp.Expression, schema: Any) -> list[str]:
             elif _unknown(a) or _unknown(b):
                 notes.append(f"Couldn't tell the types in {node.sql(dialect='tsql')}: it divides as DuckDB does, "
                              "and T-SQL divides two integers as integers.")
+        elif isinstance(node, (exp.Min, exp.Max, exp.Sum)):
+            _aggregate_operand(node, info)
+        elif isinstance(node, (exp.Lag, exp.Lead)):
+            _lag_types(node, info)
+        elif isinstance(node, exp.GroupConcat):
+            _string_agg_text(node, info)
         elif isinstance(node, exp.Avg):
+            _aggregate_operand(node, info)
             if _is(info.this.type, _INTEGERS):
                 # AVG(x) OVER (...) is a Window around the AVG: the whole window is what gets cut.
                 whole = node.parent if isinstance(node.parent, exp.Window) and node.parent.this is node else node
@@ -1395,12 +1404,12 @@ def _argument_types(node: exp.Expression, info: exp.Expression) -> None:
             value, kind = node.args.get(key), info.args[key].type if info.args.get(key) is not None else None
             if not isinstance(value, exp.Expression) or not isinstance(info.args.get(key), exp.Expression):
                 continue
-            if _is(kind, _DATES_AND_TIMES):
+            if isinstance(node, _AGGREGATES):
+                _aggregated(name, kind)
+            elif _is(kind, _DATES_AND_TIMES):
                 assert kind is not None
                 raise ValueError(_NOT_YET + f"{name} takes a number, and this is a {kind.sql('tsql').lower()} (T-SQL "
                                  "stops on it too, with \"Operand type clash\"). Nothing ran.")
-            if isinstance(node, _AGGREGATES):
-                _aggregated(name, kind)
             if _is(kind, _TEXT) and isinstance(node, _FLOAT_ARGS) and key == "this":
                 node.set(key, exp.Cast(this=value, to=exp.DataType.build("DOUBLE")))
 
@@ -1424,17 +1433,20 @@ def _as_text(value: exp.Expression, kind: exp.DataType | None, name: str) -> exp
 
 def _aggregated(name: str, kind: exp.DataType | None) -> None:
     """SUM, AVG, STDEV, VAR, VARP and STDEVP take "the exact numeric or approximate numeric data type category, except
-    for the bit data type" (functions/sum-transact-sql, var-transact-sql): text, a bit or a date is refused by name."""
+    for the bit data type" (functions/sum-transact-sql, var-transact-sql): text or a date is refused by name, and a
+    bit is T-SQL's error 8117. SUM and AVG are left to WR-281's _aggregate_operand, which gives the same answers."""
+    if name in ("SUM", "AVG"):
+        return
     if _is(kind, _DATES_AND_TIMES):
         assert kind is not None
         raise ValueError(_NOT_YET + f"{name} takes a number, and this is a {kind.sql('tsql').lower()} (T-SQL stops "
                          "on it too, with \"Operand type clash\"). Nothing ran.")
-    for group, written in ((_TEXT, "varchar"), (_BITS, "bit")):
-        if _is(kind, group):
-            what = "text" if written == "varchar" else "a bit"
-            raise ValueError(_NOT_YET + f"{name} takes numbers, and this is {what} (T-SQL stops on it too: \"Operand "
-                             f"data type {written} is invalid for {name.lower()} operator.\"). Nothing ran. CAST the "
-                             "value to a number type.")
+    if _is(kind, _BITS):  # T-SQL's own error 8117, as WR-281 gives it for MIN, MAX, SUM and AVG
+        raise ValueError(f"Operand data type bit is invalid for {name.lower()} operator.")
+    if _is(kind, _TEXT):
+        raise ValueError(_NOT_YET + f"{name} takes numbers, and this is text (T-SQL stops on it too: \"Operand "
+                         f"data type varchar is invalid for {name.lower()} operator.\"). Nothing ran. CAST the "
+                         "value to a number type.")
 
 
 # WR-280: DATALENGTH of a number or date is its type's size (data-types/int-bigint-smallint-and-tinyint-transact-sql,
@@ -3184,6 +3196,12 @@ def _percentiles(tree: exp.Expression) -> None:
       integers in a wider type, so the smallest one doesn't overflow, then returned to their own type."""
     for group in list(tree.find_all(exp.WithinGroup)):
         window = group.parent
+        order_kind: exp.DataType | None = group.meta.get(_ORDER_TYPE)
+        if isinstance(group.this, exp.PercentileCont) and not _unknown(order_kind) \
+                and not _is(order_kind, _NUMBERS | _BITS):
+            # WR-281: "The expression must evaluate to an exact or approximate numeric type" (percentile-cont-...)
+            raise ValueError("PERCENTILE_CONT takes numbers only in its WITHIN GROUP (ORDER BY ...), as in T-SQL. "
+                             "Use PERCENTILE_DISC for text or dates.")
         if not (isinstance(group.this, (exp.PercentileCont, exp.PercentileDisc)) and isinstance(window, exp.Window)
                 and window.this is group and isinstance(group.expression, exp.Order)
                 and len(group.expression.expressions) == 1):
@@ -3209,6 +3227,77 @@ def _percentiles(tree: exp.Expression) -> None:
             assert kind is not None
             answer = exp.Cast(this=answer, to=kind.copy())
         window.replace(answer)
+
+
+_OPERATORS: dict[type[exp.Expression], str] = {exp.Min: "min", exp.Max: "max", exp.Sum: "sum", exp.Avg: "avg"}
+
+
+def _operand(info: exp.Expression) -> exp.Expression:
+    """An aggregate's value, inside its DISTINCT or a WITHIN GROUP's ORDER BY."""
+    value = info.this
+    if isinstance(value, exp.Distinct) and value.expressions:
+        return value.expressions[0]
+    return value.this if isinstance(value, exp.Order) else value
+
+
+def _aggregate_operand(node: exp.Expression, info: exp.Expression) -> None:
+    """WR-281: MIN, MAX, SUM and AVG of a bit are T-SQL's error 8117 (min-transact-sql: "not with bit columns"),
+    where DuckDB gave False and True, and SUM a text '2'; SUM and AVG take numbers only (sum-transact-sql,
+    avg-transact-sql), where DuckDB stopped with its own binder error."""
+    kind = _operand(info).type
+    operator = _OPERATORS[type(node)]
+    if _is(kind, _BITS):
+        raise ValueError(f"Operand data type bit is invalid for {operator} operator.")
+    if operator in ("sum", "avg") and (_is(kind, _TEXT) or _is(kind, _TEMPORAL)):
+        what = "text" if _is(kind, _TEXT) else "a date or time"
+        raise ValueError(f"{operator.upper()} takes numbers only, as in T-SQL, and here its value is {what}. "
+                         "CAST it to a number first.")
+
+
+_TEMPORAL = set(exp.DataType.TEMPORAL_TYPES)
+_LAG_NEGATIVE = "The offset of {} can't be a negative value, as in T-SQL. Use {} to look the other way."
+
+
+def _lag_types(node: exp.Lag | exp.Lead, info: exp.Expression) -> None:
+    """WR-281: LAG and LEAD as lag-transact-sql has them.
+
+    - The answer has the type of the value, so a default is converted to it: LAG(int_column, 1, 2.5) is 2, cut toward
+      zero as T-SQL converts a decimal to an int. DuckDB rounded it to 3.
+    - The offset is converted to bigint (1.7 is 1; DuckDB rounded it to 2), and can't be negative: a negative
+      offset worked out as the query runs is an error, where DuckDB looked the other way."""
+    kind, default = info.this.type, node.args.get("default")
+    typed_default = info.args.get("default")
+    if default is not None and typed_default is not None and _is(kind, _INTEGERS - _BITS) \
+            and _is(typed_default.type, _NUMBERS) and not _is(typed_default.type, _INTEGERS):
+        assert kind is not None
+        node.set("default", exp.Cast(this=exp.Trunc(this=default.copy()), to=kind.copy()))
+    offset, typed_offset = node.args.get("offset"), info.args.get("offset")
+    if offset is None or typed_offset is None or tsql_windows.written_number(offset):
+        return
+    if _is(typed_offset.type, _NUMBERS) and not _is(typed_offset.type, _INTEGERS):
+        offset = exp.Cast(this=exp.Trunc(this=offset.copy()), to=exp.DataType.build("BIGINT"))
+    message = _LAG_NEGATIVE.format(*(("LAG", "LEAD") if isinstance(node, exp.Lag) else ("LEAD", "LAG")))
+
+    def build(v: exp.Expression) -> exp.Expression:
+        return exp.Case(ifs=[exp.If(this=exp.LT(this=v, expression=exp.Literal.number(0)),
+                                    true=exp.Anonymous(this="ERROR", expressions=[exp.Literal.string(message)]))],
+                        default=v.copy())
+    node.set("offset", _once([offset], build))
+
+
+def _string_agg_text(node: exp.GroupConcat, info: exp.Expression) -> None:
+    """WR-281: STRING_AGG converts each value to text as T-SQL converts it (string-agg-transact-sql): a float in
+    style 0 (3, not DuckDB's 3.0) and a bit as 1 or 0 (not true). A date and time's text is refused by name, since
+    datetime and datetime2 write it differently and a column's type here doesn't tell them apart."""
+    value = node.this.this if isinstance(node.this, exp.Order) else node.this
+    kind = _operand(info).type
+    if _is(kind, _FLOATS) and not _written_decimal(value):
+        value.replace(_float_text(value.copy()))
+    elif _is(kind, _BITS):
+        value.replace(_bit_text(value.copy()))
+    elif _is(kind, _TEMPORAL) and not _is(kind, {exp.DataType.Type.DATE}):
+        raise ValueError(_NOT_YET + "STRING_AGG of a time or a date with a time isn't mapped yet. CONVERT each "
+                         "value to text with a style first, as in STRING_AGG(CONVERT(VARCHAR(30), d, 126), ',').")
 
 
 _SPREADS = {"VAR": exp.Variance, "VARP": exp.VariancePop, "STDEVP": exp.StddevPop}
@@ -3658,7 +3747,7 @@ _NOT_CARRIED = frozenset("""
     ENCRYPTBYPASSPHRASE EVENTDATA FILE_ID FILE_IDEX FILE_NAME FILEGROUP_ID FILEGROUP_NAME FILEGROUPPROPERTY FILEPROPERTY
     FORMATMESSAGE FULLTEXTCATALOGPROPERTY FULLTEXTSERVICEPROPERTY GET_FILESTREAM_TRANSACTION_CONTEXT GETANSINULL
     HAS_DBACCESS HAS_PERMS_BY_NAME HASHBYTES HOST_ID HOST_NAME IDENT_CURRENT IDENT_INCR IDENT_SEED INDEX_COL
-    INDEXKEY_PROPERTY INDEXPROPERTY IS_MEMBER IS_OBJECTSIGNED IS_ROLEMEMBER IS_SRVROLEMEMBER ISDATE
+    INDEXKEY_PROPERTY INDEXPROPERTY IS_MEMBER IS_OBJECTSIGNED IS_ROLEMEMBER IS_SRVROLEMEMBER
     JARO_WINKLER_DISTANCE JARO_WINKLER_SIMILARITY JSON_MODIFY JSON_PATH_EXISTS KEY_GUID KEY_ID KEY_NAME LEFT_SHIFT
     LOGINPROPERTY MIN_ACTIVE_ROWVERSION NEWSEQUENTIALID OBJECT_DEFINITION OBJECT_NAME OBJECT_SCHEMA_NAME OBJECTPROPERTY
     OBJECTPROPERTYEX ORIGINAL_DB_NAME ORIGINAL_LOGIN PERMISSIONS PWDCOMPARE PWDENCRYPT RIGHT_SHIFT ROWCOUNT_BIG

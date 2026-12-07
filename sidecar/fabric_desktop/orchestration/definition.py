@@ -321,10 +321,17 @@ def _from_parts(wrapper: dict[str, Any], text: str, duplicates: list[str], name_
     prefix = "$.definition" if isinstance(wrapper.get("definition"), dict) else "$"
     parts = _parts(wrapper)
     content_text = platform = None
+    seen: set[str] = set()
     for i, part in enumerate(parts):
         if not isinstance(part, dict):
             raise DefinitionError("Each definition part must be an object.", "invalid_part", f"{prefix}.parts[{i}]")
         path = str(part.get("path", ""))
+        if path in (CONTENT_PART, PLATFORM_PART):
+            # Import would read one copy and an unchanged export write another, so neither is chosen.
+            if path in seen:
+                raise DefinitionError(f"The definition has more than one {path} part.", "duplicate_part",
+                                      f"{prefix}.parts[{i}]", hint=f"Keep one {path} part and import it again.")
+            seen.add(path)
         if path == CONTENT_PART:
             content_text = _decode(part, i, prefix)
         elif path == PLATFORM_PART:

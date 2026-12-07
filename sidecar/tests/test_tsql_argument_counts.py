@@ -87,8 +87,8 @@ def test_tsqls_own_error_for_a_wrong_number_of_arguments(engine, sql: str, says:
     ("ABS(CAST('2024-01-02' AS DATE))", "ABS takes a number, and this is a date"),
     ("SQRT(CAST('2024-01-02' AS DATE))", "SQRT takes a number, and this is a date"),
     ("LEFT('abc', CAST('2024-01-02' AS DATE))", "LEFT takes a whole number there, and this is a date"),
-    ("SELECT SUM(s) FROM dbo.t", "SUM takes numbers, and this is text"),
-    ("SELECT AVG(s) FROM dbo.t", "AVG takes numbers, and this is text"),
+    ("SELECT SUM(s) FROM dbo.t", "SUM takes numbers only, as in T-SQL, and here its value is text"),
+    ("SELECT AVG(s) FROM dbo.t", "AVG takes numbers only, as in T-SQL, and here its value is text"),
     ("LOWER(CAST('2024-01-02' AS DATETIME2))", "LOWER takes text, and T-SQL writes a datetime2"),
     # string-agg-transact-sql: the separator is "literal or variable"
     ("SELECT STRING_AGG(s, CAST(NEWID() AS VARCHAR(40))) FROM dbo.t", "STRING_AGG's separator has to be text"),

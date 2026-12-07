@@ -201,7 +201,7 @@ def load_source_systems(root: Path) -> tuple[list[SourceSystem], list[str]]:
         if (any(not isinstance(s.get(f, ""), str) for f in text) or not isinstance(s.get("active", True), bool)
                 or not isinstance(conns, dict) or not all(isinstance(c, dict) for c in conns.values())
                 or any(isinstance(v, bool) or not isinstance(v, (str, int)) or (isinstance(v, int) and f != "port")
-                       for c in conns.values() for f, v in c.items())):
+                       for c in conns.values() for f, v in c.items() if f in CONNECTION_FIELDS)):
             errors.append(f"keys/{SOURCE_SYSTEMS_FILE}: source system {one_line(str(s.get('code', '?')), 80)} can't "
                           "be read, because a field has the wrong type. Give text values in quotes, active as true "
                           "or false and port as a number")

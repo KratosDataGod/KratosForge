@@ -4,6 +4,8 @@ The second half of the accessibility pass (PB-063 part 2), done on a Windows PC 
 
 Each "Expect" line comes from what the app tells assistive technology on `main`, read in Chromium's accessibility tree, and the tabs are the ones the accessibility audit opens. Narrator words things in its own way ("button" or "Button", "current page" or "current"), and that's fine. Mark **Fail** when a name is missing, wrong or not read at all, or when focus lands somewhere you can't tell where it is.
 
+`narrator-rows.test.cjs` checks rows 2.3.5, 2.11.4, 2.11.5, 3.2 to 3.4 and 4.1 to 4.3 the same way on every pull request: the focused control's role, name and states in Chromium's accessibility tree, where focus lands, and that each message reaches a live region once. On those rows the Windows pass only listens for how Narrator says it.
+
 ## Before you start (2 minutes)
 
 - Use the Preview build, signed in to the test tenant `kf_tenant_test`. Nothing in this list writes to Fabric.
@@ -133,7 +135,7 @@ A dialog with a sentence under its title (3.4) reads that sentence too, as it op
 | # | How to open | Expect when it opens | Then | Result |
 |---|---|---|---|---|
 | 3.1 | Press **?** while focus isn't in a text box | "Keyboard shortcuts, dialog", then "Close, button" | In scan mode, H reads "Anywhere", "Moving around" and so on, and the table rows read the key and what it does | |
-| 3.2 | Press Ctrl+K, type `report`, press Enter | "Report a problem, dialog", then "Close, button" | Tab reaches "What happened, edit" and then "Sent with it…", which reads as a text box. Press Esc | |
+| 3.2 | Press Ctrl+K, type `report a problem`, press Enter | "Report a problem, dialog", then "Close, button" | Tab reaches "What happened, edit" and then "Sent with it…", which reads as a text box. Press Esc | |
 | 3.3 | Home › All notebooks. On any notebook, open "More actions for *name*" and choose Rename… | Opening the menu reads "menu" and its first item. The dialog reads "Rename notebook, dialog", then "Name, edit", with the current name selected | Press Esc. Nothing is renamed | |
 | 3.4 | On the same notebook, choose Delete… | "Delete *name*?, dialog", then the focused button. The sentence under the title should also be read, once on open or after Caps Lock+0 | **Press Cancel.** Nothing is deleted | |
 | 3.5 | Press Ctrl+K and type `mon` | "Command bar, dialog", then "Command bar, edit" | Press Down arrow twice. Each result you move to is read, for example "Monitor". Press Esc | |

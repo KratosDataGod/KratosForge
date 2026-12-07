@@ -63,6 +63,20 @@ function listenForPopOuts() {
   }).catch(() => {});
 }
 
+// A pop-out window reads who is signed in once, when it opens, and keeps its own page state from then
+// on: the Monitoring hub window holds a Fabric view for that organization, and the runs window its
+// list and any confirm open in it. So when the account changes, the main window docks both back:
+// closing a window is the shell's Dock back, and the section then reads again here as the new
+// account. Pop out opens it again. The notebook report window reads only this PC's run, so it stays.
+onAccountChange(() => {  // features.js
+  if (POP_OUT) return;
+  for (const section of ["runs", "fabric"]) {
+    if (!popOuts.has(section)) continue;
+    popOuts.delete(section);
+    invoke("pop_out_close", { section }).catch(() => {});
+  }
+});
+
 // Keep on top and Dock back, at the right of a pop-out window's top bar.
 function popOutControls() {
   const box = h("input", { type: "checkbox", checked: popOutOnTop(POP_OUT) ? true : null, onchange: (e) => {

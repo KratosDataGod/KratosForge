@@ -36,8 +36,10 @@ import json
 import os
 import re
 import subprocess
+import tempfile
 import threading
 import time
+import uuid
 from pathlib import Path
 from typing import Any, Callable
 
@@ -212,8 +214,12 @@ class RayfinCli:
     """The project's own Rayfin CLI, run with node. Make one per project folder."""
 
     def __init__(self, folder: str | Path, trust: TrustStore, run: Runner | None = None,
-                 environ: dict[str, str] | None = None):
+                 environ: dict[str, str] | None = None, node: str | None = None, no_git: str | Path | None = None):
         self.root = Path(folder)
+        self._bundled = node  # KratosForge's own Node.js (tools.py), used before one on PATH
+        # Where npm is pointed when this PC has no Git: a path in a folder KratosForge owns that doesn't exist,
+        # never under the project (an imported project isn't ours and could ship a program there).
+        self._no_git = Path(no_git) if no_git else Path(tempfile.gettempdir()) / f"kratosforge-no-git-{uuid.uuid4().hex}" / "git.exe"
         if not self.root.is_absolute() or not self.root.is_dir():
             raise CliError("Pick the folder that holds the app.")
         self._trust = trust
@@ -222,7 +228,7 @@ class RayfinCli:
         self._run = run or (lambda argv, cwd, env, seconds: run_process(argv, cwd, env, seconds, str(self.root.resolve())))
 
     def _node(self) -> str:
-        node = trusted_cli("node", self._environ)
+        node = self._bundled or trusted_cli("node", self._environ)
         if node is None:
             raise CliError("Node.js isn't installed (or isn't on PATH). Install Node.js 20 or later, then try again.")
         return node
@@ -256,7 +262,7 @@ class RayfinCli:
     def versions(self) -> dict[str, str | None]:
         """Node, Git and (for a trusted project) the Rayfin CLI's versions; None where it isn't installed."""
         out: dict[str, str | None] = {"node": None, "git": None, "rayfin": None}
-        node = trusted_cli("node", self._environ)
+        node = self._bundled or trusted_cli("node", self._environ)
         git = trusted_cli("git", self._environ)
         for name, argv in (("node", [node, "--version"] if node else None), ("git", [git, "--version"] if git else None)):
             if argv:
@@ -306,10 +312,10 @@ class RayfinCli:
         if why:
             raise CliError(why)
         node = self._node()
-        # By its full path: Windows looks for a bare "git" in the project folder first.
-        git = trusted_cli("git", self._environ)
-        if git is None:
-            raise CliError("Git isn't installed (or isn't on PATH). Install Git for Windows, then try again.")
+        # By its full path: Windows looks for a bare "git" in the project folder first. With no Git on this PC,
+        # npm is pointed at one that isn't there, outside the project: install_refusal already refused any git
+        # source, so none is needed.
+        git = trusted_cli("git", self._environ) or str(self._no_git)
         argv = [node, str(npm_cli(node)), "ci", "--ignore-scripts", "--no-audit", "--no-fund", f"--git={git}"]
         code, out, err = self._run(argv, self.root, self._env, INSTALL_SECONDS)
         tail = _tail(out, err)

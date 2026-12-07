@@ -1094,9 +1094,6 @@ class MetaMixin:
                 notes.append(note)
         if cfg.get("target", "onelake") == "local":
             return errors, notes  # tables on this PC: no workspace roles to check
-        auth = getattr(self, "_auth", None)  # already signed in by the store; never start a sign-in here
-        me = {v.lower() for v in (getattr(auth, "signed_in_object_id", lambda: None)(),
-                                  getattr(auth, "signed_in_user", lambda: None)()) if v}
         spaces = {cfg.get("workspace_id"): cfg.get("workspace_name")} | {
             (s or {}).get("id"): (s or {}).get("name") for s in (cfg.get("workspaces") or {}).values()}
         for ws, name in spaces.items():
@@ -1107,6 +1104,11 @@ class MetaMixin:
                 assignments, error = self.fabric.list_role_assignments(ws), None  # type: ignore[attr-defined]
             except Exception as exc:  # noqa: BLE001 - reading roles can need more than writing tables
                 assignments, error = None, str(exc)
+            # Who you are is read only now: in a new session the sign-in exists once Fabric has been
+            # called, and reading it before then found no one, so you were never on the list.
+            auth = getattr(self, "_auth", None)  # never start a sign-in here
+            me = {v.lower() for v in (getattr(auth, "signed_in_object_id", lambda: None)(),
+                                      getattr(auth, "signed_in_user", lambda: None)()) if v}
             e, n = duties.role_problems(label, assignments, me, error)
             errors += e
             notes += n

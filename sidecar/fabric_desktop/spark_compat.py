@@ -1398,6 +1398,21 @@ def _frame(df: DataFrame, relation: Any) -> DataFrame:
     return DataFrame(relation, df.session)
 
 
+# The rules read only the expressions' text and the frame's column types, and a frame's column is often
+# worked out again by a later select or withColumn: on DuckDB 2.x, whose text sqlglot reads (1.5's
+# "(lambda x: ...)" it doesn't), a long expression took a second each time (WR-181).
+@functools.lru_cache(maxsize=32)
+def _text_rules(texts: tuple[str, ...], types: tuple[tuple[str, str], ...]) -> tuple[tuple[str, str | None] | None, ...]:
+    from .spark_text_compare import spark_text_comparison_columns
+    return tuple(spark_text_comparison_columns(list(texts), list(types)))
+
+
+@functools.lru_cache(maxsize=32)
+def _decimal_rules(texts: tuple[str, ...], types: tuple[tuple[str, str], ...]) -> tuple[tuple[str, str | None] | None, ...]:
+    from .spark_decimals import spark_decimal_columns
+    return tuple(spark_decimal_columns(list(texts), list(types)))
+
+
 def _spark_decimals(df: DataFrame, cols: Any) -> list[Any]:
     """``cols`` (columns and column names over ``df``) with Spark's decimal result types for ``+ - * /``,
     ``sum`` and ``avg`` of decimals (EA-004, #1682), by the rules Spark SQL on this PC follows
@@ -1410,13 +1425,12 @@ def _spark_decimals(df: DataFrame, cols: Any) -> list[Any]:
     if not at or any(t.strip() == "*" or t.endswith(".*") for t in texts):
         return cols
     texts = [_unqualified(t, getattr(df.relation, "alias", "")) for t in texts]  # df.d is the frame's own d
-    from .spark_decimals import spark_decimal_columns
-    from .spark_text_compare import spark_text_comparison_columns
-    for i, compared in zip(at, spark_text_comparison_columns(texts, _types(df)), strict=True):
+    types = tuple(_types(df))
+    for i, compared in zip(at, _text_rules(tuple(texts), types), strict=True):
         if compared is not None:  # text compared with a number as Spark compares them (WR-254)
             cols[i] = Column(duckdb.SQLExpression(compared[0]).alias(compared[1] or _bound_name(df, cols[i].expr)))
             texts[at.index(i)] = str(cols[i].expr)
-    for i, new in zip(at, spark_decimal_columns(texts, _types(df)), strict=True):
+    for i, new in zip(at, _decimal_rules(tuple(texts), types), strict=True):
         if new is not None:
             # The rewritten column keeps the column's name: its alias, or the name DuckDB gives the expression.
             cols[i] = Column(duckdb.SQLExpression(new[0]).alias(new[1] or _bound_name(df, cols[i].expr)))

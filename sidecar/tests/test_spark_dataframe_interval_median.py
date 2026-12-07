@@ -79,3 +79,14 @@ def test_intervals_of_both_kinds_are_refused_by_name(spark):
     with pytest.raises(Exception, match="intervals are either year-month or day-time") as caught:
         df.select(F.median("x")).collect()
     assert MIXED_INTERVALS.format(name="median").split(":")[0] in str(caught.value)
+
+
+def test_the_rules_gate_lets_an_interval_median_through():
+    """decimal_rules_apply (WR-181's early return, and spark_compat's cache) passes F.median of an interval column on
+    to the rewrite, and still skips a frame with an interval but no quantile."""
+    from fabric_desktop.spark_decimals import decimal_rules_apply
+    columns = [("g", "VARCHAR"), ("x", "INTERVAL")]
+    assert decimal_rules_apply(["median(CAST(x AS DOUBLE))"], columns)
+    assert decimal_rules_apply(["quantile_cont(x, 0.5)"], columns)
+    assert not decimal_rules_apply(["x"], columns)
+    assert not decimal_rules_apply(["median(f)"], [("f", "DOUBLE")])

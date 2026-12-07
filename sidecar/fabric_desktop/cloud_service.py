@@ -61,6 +61,10 @@ def _seconds(started: Any, finished: Any) -> float:
     return max(0.0, round(between, 3)) if between is not None else 0.0
 
 
+class _Unknown:
+    """_fabric_account's answer when sign-in couldn't say who is signed in."""
+
+
 class CloudMixin:
     root: Path
 
@@ -81,30 +85,39 @@ class CloudMixin:
         self.root.mkdir(parents=True, exist_ok=True)
         jsonfile.write_text(self.fabric_runs_file, "".join(json.dumps(r) + "\n" for r in runs[-500:]))
 
-    def _fabric_account(self) -> str | None:
-        """Who is signed in, as "<user>|<tenant>", or None when no one is (or it can't be told)."""
+    def _fabric_account(self) -> str | None | type[_Unknown]:
+        """Who is signed in, as "<object id>|<tenant>" (an app identity, which has no object id, as
+        "<name>|<tenant>"); None when no one is; _Unknown when sign-in couldn't say (offline, or no
+        sign-in set up). The object id, not the email, so a renamed or reused name isn't someone else
+        and the log holds no email."""
         try:
-            user, tenant = self.auth.signed_in_user(), self.auth.signed_in_tenant()  # type: ignore[attr-defined]
-        except Exception as exc:  # noqa: BLE001 - no sign-in configured: no account to tell apart
+            auth = self.auth  # type: ignore[attr-defined]
+            user, tenant = auth.signed_in_user(), auth.signed_in_tenant()
+            oid = getattr(auth, "signed_in_object_id", lambda: None)()
+        except Exception as exc:  # noqa: BLE001 - can't tell is not the same as signed out
             _log.info("Couldn't tell who is signed in for the Fabric run log: %s", describe(exc))
-            return None
-        return f"{user}|{tenant}".lower() if user and tenant else None
+            return _Unknown
+        return f"{oid or user}|{tenant}".lower() if user and tenant else None
 
-    def _logged_for_account(self, record: dict[str, Any], account: str | None) -> bool:
+    def _logged_for_account(self, record: dict[str, Any], account: str | None | type[_Unknown]) -> bool:
         """A run logged for one account is the next one's to see or stop only if it is the same account.
-        Runs logged before runs carried an account were the only account's, so they stay."""
-        return "account" not in record or record["account"] == account
+        A run with no account (logged before runs carried one, or when sign-in couldn't say who) is
+        anyone's, signed out included; and when sign-in can't say who is signed in now, nothing is hidden."""
+        return account is _Unknown or "account" not in record or record["account"] == account
 
     def _log_fabric_run(self, record: dict[str, Any]) -> dict[str, Any]:
-        record = {"status": "NotStarted", "started_at": _now(), "finished_at": None, "message": "",
-                  "account": self._fabric_account()} | record
+        record = {"status": "NotStarted", "started_at": _now(), "finished_at": None, "message": ""} | record
+        account = self._fabric_account()
+        if account is not _Unknown:
+            record["account"] = account
         self._write_fabric_runs(self._read_fabric_runs() + [record])
         return record
 
     def fabric_runs(self, limit: int = 50, refresh: bool = True, job_ids: list[str] | None = None) -> list[dict[str, Any]]:
         """Jobs this app started in Fabric for the account signed in now, newest first; unfinished ones
         are asked for their status (only those in ``job_ids`` when it is given). Another account's runs
-        stay in the log, unseen: after Sign out or Switch organization they aren't this person's to see."""
+        stay in the log, unseen: after Sign out or Switch organization they aren't this person's to see.
+        Runs with no account stay visible to everyone (_logged_for_account)."""
         account = self._fabric_account()
         everything = self._read_fabric_runs()
         runs = [r for r in everything if self._logged_for_account(r, account)]

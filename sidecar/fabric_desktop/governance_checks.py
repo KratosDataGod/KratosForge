@@ -337,10 +337,15 @@ def _product_floor(item: dict[str, Any], settings: dict[str, Any]) -> list[dict[
     if not data:
         return []
     levels = ("", "public", "internal", "confidential", "restricted")
+
+    def rank(c: str) -> int:  # a hand-edited file can say "Restricted"
+        c = str(c).lower()
+        return levels.index(c) if c in levels else 0
+
     if not declared:
         return [finding(rule, s, "product", item["id"], f"Has no classification; it shares {where}, which is {data.title()}.",
                         fix=_edit_product(item))]
-    if levels.index(data) > (levels.index(declared) if declared in levels else 0):
+    if rank(data) > rank(declared):
         return [finding(rule, s, "product", item["id"], f"Says {declared.title()}, but it shares {where}, which is {data.title()}.",
                         fix=_edit_product(item))]
     return []

@@ -653,10 +653,14 @@ def publish_problems(project: Project, saved: dict[str, dict[str, Any]]) -> list
             cat = merged_catalog(project, e, saved)
             declared = str(p.spec.get("classification") or "")
             strictest, where = strictest_classification(cat)
-            if declared and class_level(strictest) > class_level(declared):
+            if strictest and not declared:
+                errors.append(f"products/{p.name}: port {port.get('name')} shares {where}, which is "
+                              f"{strictest.title()}; the product has no classification. Classify the product "
+                              f"as {strictest.title()} or stricter")
+            elif declared and class_level(strictest) > class_level(declared):
                 errors.append(f"products/{p.name}: port {port.get('name')} shares {where}, which is "
                               f"{strictest.title()}; the product says {declared.title()}. Raise the product's "
-                              "classification, or change the column's")
+                              f"classification, or change the {'table' if where == e.name else 'column'}'s")
             if not cat["description"]:
                 errors.append(f"{e.name}: port {p.name}.{port.get('name')} needs a table description")
             missing = [c["name"] for c in cat["columns"] if not c["description"]]

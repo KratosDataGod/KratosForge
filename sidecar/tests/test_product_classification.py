@@ -52,10 +52,33 @@ def test_publishing_data_stricter_than_the_product_says_is_refused(svc):
     assert svc.mesh_publish("dev")["published"] == ["c360"]
 
 
-def test_a_product_without_a_classification_still_publishes(svc):
-    svc.mesh_save_about("gold.dim_customer", {"classification": "restricted"}, "email")
+def test_a_product_without_a_classification_publishes_unclassified_data_only(svc):
     svc.mesh_save_product(PRODUCT)
     assert svc.mesh_publish("dev")["published"] == ["c360"]
+    svc.mesh_save_about("gold.dim_customer", {"classification": "restricted"}, "email")
+    with pytest.raises(GateError) as err:
+        svc.mesh_publish("dev")
+    assert err.value.errors == [("products/c360: port customers shares gold.dim_customer.email, which is "
+                                 "Restricted; the product has no classification. Classify the product as "
+                                 "Restricted or stricter")]
+
+
+def test_promote_refuses_a_product_that_shares_data_when_the_catalog_cant_be_read(svc, monkeypatch):
+    svc.mesh_save_product(PRODUCT | {"classification": "restricted"})
+    assert svc._product_gate(svc._project()) == []
+
+    class Down:
+        def call(self, *a, **k):
+            raise ConnectionError("catalog down")
+
+    monkeypatch.setattr(svc, "_catalog", lambda: Down())
+    problems = svc._product_gate(svc._project())
+    assert ("products/c360: couldn't read the catalog's classifications, so the product can't be checked. "
+            "Check the catalog is reachable, then try again") in problems
+    assert "catalog down" not in repr(problems)
+    with pytest.raises(GateError) as err:
+        svc.meta_promote("dev", "test")
+    assert any("couldn't read the catalog's classifications" in e for e in err.value.errors)
 
 
 def test_the_strictest_table_or_column_wins():
@@ -112,3 +135,19 @@ def test_a_check_run_gives_products_their_data_classification(svc):
         "internal", "confidential", "gold.dim_customer.email")
     [item] = svc._gc_product_items(svc._project(), False, False)
     assert "data_classification" not in item
+
+
+def test_a_stricter_table_is_named_as_the_table(svc):
+    svc.mesh_save_product(PRODUCT | {"classification": "internal"})
+    svc.mesh_save_about("gold.dim_customer", {"classification": "restricted"})
+    problems = mesh.publish_problems(svc._project(), svc._catalog().call("enrichment", project="crm"))
+    assert problems == [("products/c360: port customers shares gold.dim_customer, which is Restricted; the "
+                        "product says Internal. Raise the product's classification, or change the table's")]
+
+
+def test_the_product_floor_rule_reads_any_case():
+    item = _product(classification="Internal", data_classification="Restricted", data_from="gold.dim_customer.email")
+    [f] = gc.find_rule("classification.product_floor")[0].check(item, _settings())
+    assert f["description"] == "Says Internal, but it shares gold.dim_customer.email, which is Restricted."
+    item = _product(classification="RESTRICTED", data_classification="confidential", data_from="x")
+    assert gc.find_rule("classification.product_floor")[0].check(item, _settings()) == []

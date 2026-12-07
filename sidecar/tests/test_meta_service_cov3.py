@@ -216,11 +216,16 @@ def test_gates_that_cant_reach_the_catalog_are_notes(bare, monkeypatch):
 
 
 def test_the_product_gate_judges_on_git_alone_without_the_catalog(bare, monkeypatch):
-    project = SimpleNamespace(products={"p": object()})
+    shared = SimpleNamespace(name="p", status="published", access="public", ports=[{"name": "x"}])
+    private = SimpleNamespace(name="q", status="published", access="private", ports=[{"name": "x"}])
+    project = SimpleNamespace(products={"p": shared, "q": private})
     monkeypatch.setattr(bare, "_catalog", lambda: Cat(enrichment=RuntimeError("offline")))
     monkeypatch.setattr(ms.mesh, "project_name", lambda p: "crm")
     monkeypatch.setattr(ms.mesh, "publish_problems", lambda p, saved: [f"saved={saved}"])
-    assert bare._product_gate(project) == ["saved={}"]
+    # the text checks still run; a shared product can't be checked against its data's classification
+    assert bare._product_gate(project) == [
+        "saved={}", "products/p: couldn't read the catalog's classifications, so the product can't be checked. "
+        "Check the catalog is reachable, then try again"]
 
 
 # ---------------------------------------------------------------- source systems

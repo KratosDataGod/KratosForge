@@ -256,7 +256,7 @@ def test_division_multiplication_and_avg_together_in_one_query_through_spark_sql
 # ---- what still differs is listed and warned about
 
 STILL_DIFFERS = {
-    "division whose dividend": "SELECT CAST(x AS DECIMAL(38,18)) / CAST(y AS DECIMAL(38,18)) AS v FROM t",
+    "`div` past 38 digits": "SELECT CAST(x AS DECIMAL(38,18)) div CAST(y AS DECIMAL(38,18)) AS v FROM t",
 }
 
 

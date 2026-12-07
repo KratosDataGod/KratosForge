@@ -110,10 +110,11 @@ def test_no_expression_text_reaches_any_row():
     a, b = _conflicting()
     secret = "SUM('orders'[amount]) * 4242.4242"
     _measures(a).append({"name": "secret", "expression": secret})
-    _measures(b).append({"name": "secret", "expression": "SUM('orders'[amount]) * 1111"})
+    _measures(b).append({"name": "secret", "expression": "SUM('orders'[amount]) * 1111.1111"})
     rows = ss.analysis_rows([_model("a", a), _model("b", b)], checked_at=AT)
     text = json.dumps(rows)
-    for needle in ("4242", "1111", "COUNTROWS('orders')", "SUM('orders'[amount])"):
+    # Each needle has a dot or a quote, which no hex run id or fingerprint holds, so only a leak can match.
+    for needle in ("4242.4242", "1111.1111", "COUNTROWS('orders')", "SUM('orders'[amount])"):
         assert needle not in text
 
 

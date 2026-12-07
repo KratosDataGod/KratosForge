@@ -672,6 +672,19 @@ def test_a_dedupe_rule_keeps_the_newest_or_the_oldest_row_of_a_key(which, kept):
     assert out.filter(pl.col("id") == 1)["v"].to_list() == [kept] and changed == 1 and out.height == 2
 
 
+@pytest.mark.parametrize("which, kept", [("newest", "late"), ("oldest", "early")])
+@pytest.mark.parametrize("rows", [0, 1, 2])
+def test_a_dedupe_rule_never_keeps_an_empty_row_over_a_dated_one(which, kept, rows):
+    """WR-668: newest kept the row whose date was empty. The empty row sits at each place in the key's rows."""
+    dated = [("early", dt.date(2026, 1, 5)), ("late", dt.date(2026, 1, 9))]
+    order = [*dated[:rows], ("empty", None), *dated[rows:]]
+    df = pl.DataFrame({"id": [1, 1, 1, 2, 2], "v": [v for v, _ in order] + ["x", "y"],
+                       "at": [d for _, d in order] + [None, None]}, schema_overrides={"at": pl.Date})
+    out, changed = eng.apply_clean(df, [{"dedupe_keep": f"{which}:at"}], ["id"])
+    assert out.filter(pl.col("id") == 1)["v"].to_list() == [kept]
+    assert out.filter(pl.col("id") == 2).height == 1 and changed == 3  # a key with only empty dates keeps one row
+
+
 def test_an_unrecorded_run_starts_at_its_first_commit_and_at_1970_when_that_has_no_time():
     run, store = unlogged_store(20)
     newest = store.history()[0]

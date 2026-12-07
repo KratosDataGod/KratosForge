@@ -93,7 +93,7 @@ METHODS = {"environment", "pending_writes_left", "readiness_check", "readiness_w
            "replay_bundles_list", "replay_bundle_open", "replay_check", "replay_start", "replay_result", "replay_end",
            "replay_delete_outputs",
            "wizard_templates", "wizard_preview", "wizard_create", "kernel_sessions", "stop_kernel_process", "kernel_session_share", "kernel_session_leave", "notebook_environments", "environment_create", "environment_delete", "environment_attach", "environment_install", "environment_uninstall", "environment_job",
-           "notebook_dependencies", "side_by_side_writes", "side_by_side_cores", "side_by_side_cores_set",
+           "notebook_dependencies", "notebook_table_versions", "side_by_side_writes", "side_by_side_cores", "side_by_side_cores_set",
            "fabric_item_support", "fabric_git_links", "fabric_git_check", "fabric_git_link",
            "fabric_git_unlink", "fabric_git_overview", "fabric_git_status",
            "fabric_git_update",

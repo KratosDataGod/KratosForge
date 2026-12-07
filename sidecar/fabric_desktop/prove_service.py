@@ -21,6 +21,7 @@ import re
 import threading
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Callable
 
@@ -43,6 +44,7 @@ POLL_SECONDS = 5
 MAX_FABRIC_SECONDS = 6 * 3600
 RUNNING = ("preparing", "pc", "fabric", "verifying")
 PROOF_SUFFIX = "_proof"
+MAX_VERSION_TABLES = 100  # tables one notebook_table_versions call checks (each is a read of its Delta log)
 
 _log = logging.getLogger(__name__)
 _PROOFS_SAVING = threading.Lock()  # proofs.jsonl is read, changed and written whole
@@ -102,6 +104,39 @@ class ProveMixin:
     def notebook_dependencies(self, cells: list[dict[str, Any]]) -> dict[str, Any]:
         """How the cells depend on each other, read from their code (depgraph.py)."""
         return depgraph.graph(cells)
+
+    def notebook_table_versions(self, lakehouse_ref: dict[str, str] | None, tables: list[str]) -> dict[str, Any]:
+        """The latest Delta version of each table, so the notebook screen can mark a cell stale when
+        a table it read has a newer version than when it ran (deps.js). Only each table's log is read.
+        ``versions`` holds the tables that opened; ``problems`` says why the others didn't, never a guess."""
+        from . import lakehouse
+        names = list(dict.fromkeys(str(t).strip() for t in tables or [] if str(t).strip()))
+        if len(names) > MAX_VERSION_TABLES:
+            raise ValueError(f"{len(names)} tables were asked for; at most {MAX_VERSION_TABLES} are checked at once.")
+        if not names:
+            return {"versions": {}, "problems": {}}
+        if not lakehouse_ref:
+            return {"versions": {}, "problems": {n: "No lakehouse is attached, so its version isn't known." for n in names}}
+        if lakehouse.proof is not None:  # a replay reads pinned versions: nothing it reads can move on
+            return {"versions": {}, "problems": {n: "A replay is running, so tables are read at their pinned versions."
+                                                 for n in names}}
+        self._attach(lakehouse_ref)  # type: ignore[attr-defined]
+
+        def one(name: str) -> tuple[str, int | None, str | None]:
+            try:
+                return name, int(lakehouse._open_table(name, record=False).version()), None
+            except Exception as exc:  # noqa: BLE001 - said per table; one unreadable table doesn't hide the rest
+                return name, None, describe(exc)
+
+        versions: dict[str, int] = {}
+        problems: dict[str, str] = {}
+        with ThreadPoolExecutor(max_workers=min(8, len(names))) as pool:
+            for name, version, problem in pool.map(one, names):
+                if version is None:
+                    problems[name] = problem or "The table couldn't be opened."
+                else:
+                    versions[name] = version
+        return {"versions": versions, "problems": problems}
 
     def receipts_list(self, name: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
         return self.receipts.list(name, limit)

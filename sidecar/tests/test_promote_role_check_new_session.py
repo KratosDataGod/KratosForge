@@ -78,8 +78,8 @@ def test_no_one_signed_in_blocks_rather_than_noting(svc):
     svc._fabric_fake = _Fabric(svc, [assignment(ME, "Admin")])
     svc._auth = _NoOne()
     errors, notes = svc._duties_gate(svc._project(), "dev", "test")
-    assert errors == ["Couldn't tell who is signed in, so KratosForge can't check your role in "
-                      "Test workspace kf_tenant_test. Sign in again."]
+    assert errors == [("Couldn't tell who is signed in, so KratosForge can't check your role in "
+                       "Test workspace kf_tenant_test. Sign in again.")]
     assert notes == []
 
 

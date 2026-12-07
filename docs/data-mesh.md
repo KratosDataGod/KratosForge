@@ -301,7 +301,7 @@ classification = "confidential"
 
 ### A product's classification
 
-A data product can declare a classification (Public, Internal, Confidential or Restricted) in its dialog, or as `classification = "confidential"` in its file. It should be at least as strict as the strictest table or column it shares. When it isn't, publishing the product is refused with the table or column and its classification named, and the governance rule *Products are classified as their data* warns about a published product that declares none or one that's too low. A product that declares no classification publishes only while none of the data it shares is classified; once a table or column it shares is, classify the product. Promote also refuses a product that shares data when the catalog can't be read, because its classification can't be checked.
+A data product can declare a classification (Public, Internal, Confidential or Restricted) in its dialog, or as `classification = "confidential"` in its file. It should be at least as strict as the strictest table or column it shares. When it isn't, publishing the product is refused with the table or column and its classification named, and the governance rule *Products are as strict as their data* warns about a published product that declares none or one that's too low. A product that declares no classification publishes only while none of the data it shares is classified; once a table or column it shares is, classify the product. Promote also refuses a product that shares data when the catalog can't be read, because its classification can't be checked.
 
 ## At scale
 

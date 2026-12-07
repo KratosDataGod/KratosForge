@@ -44,8 +44,9 @@ def test_publishing_data_stricter_than_the_product_says_is_refused(svc):
     svc.mesh_save_product(PRODUCT | {"classification": "internal"})
     svc.mesh_save_about("gold.dim_customer", {"classification": "restricted"}, "email")
     problems = mesh.publish_problems(svc._project(), svc._catalog().call("enrichment", project="crm"))
-    assert problems == [("products/c360: port customers shares gold.dim_customer.email, which is Restricted; the "
-                        "product says Internal. Raise the product's classification, or change the column's")]
+    assert problems == [("products/c360: port customers shares gold.dim_customer.email, which is Restricted, but the "
+                        "product says Internal. Raise the product's classification, or change the column's on its "
+                        "entity's About card")]
     with pytest.raises(GateError):
         svc.mesh_publish("dev")
     svc.mesh_save_product(PRODUCT | {"classification": "restricted"})
@@ -102,7 +103,7 @@ def _product(**more):
 
 @pytest.mark.parametrize("item,message", [
     (_product(classification="", data_classification="restricted", data_from="gold.dim_customer.email"),
-     "Has no classification; it shares gold.dim_customer.email, which is Restricted."),
+     "Has no classification, but it shares gold.dim_customer.email, which is Restricted."),
     (_product(classification="internal", data_classification="confidential", data_from="gold.dim_customer.email"),
      "Says Internal, but it shares gold.dim_customer.email, which is Confidential."),
 ])
@@ -141,8 +142,9 @@ def test_a_stricter_table_is_named_as_the_table(svc):
     svc.mesh_save_product(PRODUCT | {"classification": "internal"})
     svc.mesh_save_about("gold.dim_customer", {"classification": "restricted"})
     problems = mesh.publish_problems(svc._project(), svc._catalog().call("enrichment", project="crm"))
-    assert problems == [("products/c360: port customers shares gold.dim_customer, which is Restricted; the "
-                        "product says Internal. Raise the product's classification, or change the table's")]
+    assert problems == [("products/c360: port customers shares gold.dim_customer, which is Restricted, but the "
+                        "product says Internal. Raise the product's classification, or change the table's on its "
+                        "entity's About card")]
 
 
 def test_the_product_floor_rule_reads_any_case():

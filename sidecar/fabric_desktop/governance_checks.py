@@ -322,7 +322,7 @@ CLASSIFICATION_RULES = [
     _rule("classification.required", "entity", "Warning", "classification", "Tables are classified",
           "Tables in the given layers have a classification.", "Set the classification on the entity's About card.",
           {"layers": ["gold"]}),
-    _rule("classification.product_floor", "product", "Warning", "classification", "Products are classified as their data",
+    _rule("classification.product_floor", "product", "Warning", "classification", "Products are as strict as their data",
           "A published product's classification is at least as strict as the strictest table or column it shares.",
           "Edit the product and raise its classification, or change the column's on its entity's About card."),
 ]
@@ -343,7 +343,7 @@ def _product_floor(item: dict[str, Any], settings: dict[str, Any]) -> list[dict[
         return levels.index(c) if c in levels else 0
 
     if not declared:
-        return [finding(rule, s, "product", item["id"], f"Has no classification; it shares {where}, which is {data.title()}.",
+        return [finding(rule, s, "product", item["id"], f"Has no classification, but it shares {where}, which is {data.title()}.",
                         fix=_edit_product(item))]
     if rank(data) > rank(declared):
         return [finding(rule, s, "product", item["id"], f"Says {declared.title()}, but it shares {where}, which is {data.title()}.",

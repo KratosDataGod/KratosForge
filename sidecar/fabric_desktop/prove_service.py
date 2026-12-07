@@ -45,7 +45,17 @@ MAX_FABRIC_SECONDS = 6 * 3600
 RUNNING = ("preparing", "pc", "fabric", "verifying")
 PROOF_SUFFIX = "_proof"
 MAX_VERSION_TABLES = 100  # tables one notebook_table_versions call checks (each is a read of its Delta log)
-VERSION_SECONDS = 20  # how long it waits for those reads: it's a quick call (server.QUICK, watchdog.rs)
+VERSION_SECONDS = 20  # how long it waits for those reads: it's a quick call (server.QUICK, watchdog.rs) on its own lane
+_VERSION_READS = threading.Lock()  # held while one check's reads run, finished or timed out (_release_after)
+
+
+def _release_after(futures: list[Any]) -> None:
+    """Lets the next table version check start once every read of the last one has ended."""
+    try:
+        wait(futures)
+    finally:
+        _VERSION_READS.release()
+
 
 _log = logging.getLogger(__name__)
 _PROOFS_SAVING = threading.Lock()  # proofs.jsonl is read, changed and written whole
@@ -117,7 +127,7 @@ class ProveMixin:
         from . import lakehouse
         names = list(dict.fromkeys(str(t).strip() for t in tables or [] if str(t).strip()))
         if len(names) > MAX_VERSION_TABLES:
-            raise ValueError(f"{len(names)} tables were asked for; at most {MAX_VERSION_TABLES} are checked at once.")
+            raise ValueError(f"{len(names)} tables were asked for, and at most {MAX_VERSION_TABLES} are checked at once.")
         if not names:
             return {"versions": {}, "problems": {}}
 
@@ -135,17 +145,27 @@ class ProveMixin:
         def one(name: str) -> int:
             return lakehouse.table_version(name, attached)
 
-        pool = ThreadPoolExecutor(max_workers=min(8, len(names)), thread_name_prefix="table-versions")
-        futures = {name: pool.submit(one, name) for name in names}
+        # One check's reads at a time: reads a timed-out check left running end before another starts,
+        # so repeated focus checks against a slow OneLake can't pile up threads.
+        if not _VERSION_READS.acquire(blocking=False):
+            return none("An earlier check is still reading table versions. Try again in a moment.")
+        try:
+            pool = ThreadPoolExecutor(max_workers=min(8, len(names)), thread_name_prefix="table-versions")
+            futures = {name: pool.submit(one, name) for name in names}
+        except BaseException:
+            _VERSION_READS.release()
+            raise
         wait(futures.values(), timeout=VERSION_SECONDS)
         pool.shutdown(wait=False, cancel_futures=True)  # a slow read finishes on its own; the answer doesn't wait
+        threading.Thread(target=_release_after, args=(list(futures.values()),), daemon=True,
+                         name="table-versions-release").start()
         versions: dict[str, int] = {}
         problems: dict[str, str] = {}
         for name, f in futures.items():
             if not f.done():
                 problems[name] = f"Its version wasn't read within {VERSION_SECONDS} seconds."
             elif f.cancelled():
-                problems[name] = "It wasn't read: the others took too long."
+                problems[name] = "It wasn't read, because the others took too long."
             elif (exc := f.exception()) is not None:
                 problems[name] = describe(exc)
             else:

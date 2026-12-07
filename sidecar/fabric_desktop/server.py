@@ -338,6 +338,9 @@ QUICK = frozenset({
 # Quick, but on a lane of their own: an Evaluate waits up to debugger.EVAL_SECONDS for its answer,
 # and Stop (interrupt_cell) and the cell's output (poll_cell) must not wait behind it.
 DEBUG = frozenset({"debug_cell"})
+# Quick for the shell's limit, but on a lane of their own: a table version check reads OneLake for up to
+# prove_service.VERSION_SECONDS in the background, and Stop and the cell's output must not wait behind it.
+VERSIONS = frozenset({"notebook_table_versions"})
 
 
 def handle(service: Service, line: str) -> dict:
@@ -505,7 +508,7 @@ def _reply_text(reply: dict[str, Any]) -> str:
 
 
 def serve(service: Service | None = None, stdin: IO[str] = sys.stdin, stdout: IO[str] = sys.stdout) -> None:
-    """Hands each request to its lane (DEBUG, the rest of QUICK, or everything else in order). Replies can come back
+    """Hands each request to its lane (DEBUG, VERSIONS, the rest of QUICK, or everything else in order). Replies can come back
     in a different order from the requests: each carries its request's id, which the shell matches."""
     service = service or Service()
     write = threading.Lock()  # one whole reply line at a time
@@ -520,7 +523,8 @@ def serve(service: Service | None = None, stdin: IO[str] = sys.stdin, stdout: IO
             stdout.write(text + "\n")
             stdout.flush()
 
-    lanes: dict[str, queue.Queue] = {"quick": queue.Queue(), "debug": queue.Queue(), "ordered": queue.Queue()}
+    lanes: dict[str, queue.Queue] = {"quick": queue.Queue(), "debug": queue.Queue(), "versions": queue.Queue(),
+                                     "ordered": queue.Queue()}
     workers = [threading.Thread(target=_lane, args=(q, answer), daemon=True, name=f"rpc-{name}")
                for name, q in lanes.items()]
     for worker in workers:
@@ -528,7 +532,8 @@ def serve(service: Service | None = None, stdin: IO[str] = sys.stdin, stdout: IO
     for line in stdin:
         if line.strip():
             method = _method(line)
-            lanes["debug" if method in DEBUG else "quick" if method in QUICK else "ordered"].put(line)
+            lane = "debug" if method in DEBUG else "versions" if method in VERSIONS else "quick" if method in QUICK else "ordered"
+            lanes[lane].put(line)
     for q in lanes.values():
         q.put(None)  # finish what was asked, then stop
     for worker in workers:

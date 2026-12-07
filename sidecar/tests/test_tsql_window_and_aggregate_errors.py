@@ -121,11 +121,11 @@ def test_tsqls_answer(engine, sql: str, want: list[list[object]]) -> None:
     # or equal to one", and both are part of ORDER BY
     ("SELECT id FROM dbo.t ORDER BY id OFFSET -1 ROWS", "The number of rows in the OFFSET clause has to be 0 or more"),
     ("SELECT id FROM dbo.t ORDER BY id OFFSET 1 ROWS FETCH NEXT 0 ROWS ONLY",
-     "The number of rows in a FETCH clause has to be 1 or more"),
+     "The number of rows in the FETCH clause has to be 1 or more"),
     ("SELECT id FROM dbo.t ORDER BY id OFFSET 1.5 ROWS",
      "The number of rows provided for a OFFSET clause must be an integer."),
     ("SELECT id FROM dbo.t OFFSET 1 ROWS", "OFFSET needs an ORDER BY, as in T-SQL."),
-    ("SELECT TOP (-1) id FROM dbo.t ORDER BY id", "The number of rows in a TOP clause has to be 0 or more"),
+    ("SELECT TOP (-1) id FROM dbo.t ORDER BY id", "The number of rows in the TOP clause has to be 0 or more"),
 ])
 def test_tsqls_error(engine, sql: str, says: str) -> None:
     with pytest.raises(Exception) as caught:

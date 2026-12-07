@@ -30,7 +30,7 @@ import pyarrow as pa
 from deltalake import DeltaTable
 from deltalake.exceptions import TableNotFoundError
 
-from . import runlog
+from . import pending_writes, runlog
 from .onelake import FileStore, TableRef, storage_options
 from .publish import CommitOutcomeUnknown  # noqa: F401 - lakehouse.CommitOutcomeUnknown, as before
 from .publish import WriteTokenExpired, commit_outcome_unknown, data_upload_failed, publish, refuse_conversions, resolve_schema_mode, stage_locally
@@ -742,8 +742,17 @@ def write_table(data: Any, table: str, mode: str = "overwrite", schema_mode: str
             if done.warning:
                 print(f"Warning: {done.warning}")  # in the cell's output, as well as its log
             return done
-        # Returns at once, unless the writes already waiting hold too much of this PC's memory.
-        future = queue.submit(ref.uri, name_, arrow.nbytes if arrow is not None else 0, commit)
+        # A note on disk while it waits: if the app ends first, the next start says so (pending_writes).
+        waiting = pending_writes.note(lh.work_dir, getattr(write_queue.cell_writes, "notebook", "") or "",
+                                      f"{lh.name}.{name_}" if lh.name else name_, mode, rows)
+        try:
+            # Returns at once, unless the writes already waiting hold too much of this PC's memory.
+            future = queue.submit(ref.uri, name_, arrow.nbytes if arrow is not None else 0, commit)
+        except BaseException:
+            pending_writes.done(waiting)  # never queued: the cell's error says so
+            raise
+    # Committed, failed or cancelled: the cell's flush reports which, so the note goes.
+    future.add_done_callback(lambda _f: pending_writes.done(waiting))
     if spill is not None:  # a write cancelled before it started never runs commit(), which removes it
         future.add_done_callback(lambda f: spill.remove() if f.cancelled() else None)
     return PendingWrite(name_, rows, ref.uri, future)

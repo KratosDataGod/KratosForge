@@ -11,6 +11,7 @@ import pytest
 from fabric_desktop import debugger, notebook
 from fabric_desktop.kernel_proc import ProcessKernel
 from fabric_desktop.notebook import Kernel, _preview
+from tests._untraced import NO_HOOK
 
 
 @pytest.fixture(params=["engine", "process"])
@@ -106,7 +107,7 @@ def test_a_restart_while_paused_leaves_no_stuck_state(kernel):
     snap = kernel.poll(-1, 0.3)
     assert snap.get("paused") is None and snap["status"] != "running"
     # The new kernel is clean (the stopped cell's line 3 never ran into it) and runs untraced.
-    kernel.start("import sys\nprint(sys.gettrace() is None, 'a' in dir(), 'c' in dir())")
+    kernel.start("import sys\nprint(" + NO_HOOK + ", 'a' in dir(), 'c' in dir())")
     snap = wait(kernel)
     assert snap["status"] == "ok", snap
     assert snap["outputs"][-1]["text"].strip() == "True False False"

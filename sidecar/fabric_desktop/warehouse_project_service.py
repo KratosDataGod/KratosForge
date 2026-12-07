@@ -75,8 +75,10 @@ SQLPROJ = """<?xml version="1.0" encoding="utf-8"?>
 
 _SEGMENT = re.compile(r"^[^\\/:*?\"<>|\x00-\x1f]{1,128}$")
 _RESERVED = re.compile(r"^(con|prn|aux|nul|com[0-9]|lpt[0-9])$", re.IGNORECASE)  # Windows device names
-_BLANKED = re.compile(r"--[^\n]*|/\*.*?\*/|N?'(?:[^']|'')*'", re.DOTALL)
-_PART = r"(\[(?:[^\]]|\]\])+\]|\"(?:[^\"]|\"\")+\"|[A-Za-z_@#][\w@#$]*)"
+# An unclosed comment runs to the end of the file, and a quoted name is at most 128 characters (a warehouse's
+# limit): either way each match is found in one pass, so a file of many unclosed ones isn't read in quadratic time.
+_BLANKED = re.compile(r"--[^\n]*|/\*(?:.*?\*/|.*)|N?'(?:[^']|'')*'", re.DOTALL)
+_PART = r"(\[(?:[^\]]|\]\]){1,128}\]|\"(?:[^\"]|\"\"){1,128}\"|[A-Za-z_@#][\w@#$]*)"
 _CREATE = re.compile(r"\bCREATE\s+(?:OR\s+ALTER\s+)?(TABLE|VIEW|PROC|PROCEDURE|FUNCTION|SCHEMA)\s+"
                      + _PART + r"(?:\s*\.\s*" + _PART + r")?", re.IGNORECASE)
 _KIND_WORD = {"TABLE": "table", "VIEW": "view", "PROC": "procedure", "PROCEDURE": "procedure",
@@ -130,6 +132,18 @@ def default_path(kind: str, schema: str, name: str) -> str:
     if kind == "schema":
         return f"Security/{name}.sql"
     return f"{schema}/{FOLDERS[kind]}/{name}.sql"
+
+
+def _check_objects(objects: Any, what: str) -> None:
+    """Refuses a list that isn't of {kind, schema, name, text} with text values: str() of a number, a list or a
+    dict would otherwise be written as an object's name or script."""
+    if not isinstance(objects, list) or len(objects) > MAX_OBJECTS:
+        raise ValueError(f"Send up to {MAX_OBJECTS} objects at a time.")
+    for o in objects:
+        if not isinstance(o, dict) or any(not isinstance(o.get(k), (str, type(None))) for k in ("kind", "schema", "name", "text")):
+            raise ValueError(f"Nothing was {what}, because an object sent isn't in the expected shape "
+                             "(kind, schema, name and text). "
+                             "Script the warehouse again.")
 
 
 def _normal(text: str) -> str:
@@ -356,8 +370,7 @@ class WarehouseProjectMixin:
         left as it is; one whose text differs is replaced only with ``replace``. No file is removed.
         ``create`` (the warehouse's name) makes <name>.Warehouse with its .platform and .sqlproj when
         ``folder`` isn't given. ``dry_run`` says what would happen and writes nothing."""
-        if not isinstance(objects, list) or len(objects) > MAX_OBJECTS:
-            raise ValueError(f"Send up to {MAX_OBJECTS} objects at a time.")
+        _check_objects(objects, "written")
         if not folder and not create:
             raise ValueError("Choose a project, or the warehouse to make one for.")
         project = self._wh_project_dir(repo, folder) if folder else None
@@ -438,8 +451,7 @@ class WarehouseProjectMixin:
         """Compares the project's files with the warehouse's objects ([{kind, schema, name, text}],
         scripted by the page from the catalog). Writes nothing. Files that can't be read, or define
         no object, are listed under ``unread``."""
-        if not isinstance(objects, list) or len(objects) > MAX_OBJECTS:
-            raise ValueError(f"Send up to {MAX_OBJECTS} objects at a time.")
+        _check_objects(objects, "compared")
         project = self._wh_project_dir(repo, folder)
         mine: dict[tuple[str, str, str], dict[str, str]] = {}
         unread: list[dict[str, str]] = []

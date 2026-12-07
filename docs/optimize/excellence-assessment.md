@@ -181,6 +181,33 @@ Comparing two snapshots gives score changes and new, resolved and recurring find
 used a different profile or rules, the comparison says so, because the change may come from the policy
 rather than the environment.
 
+## What changed since the last read (engine only)
+
+`excellence.changes.changes(previous, current)` compares a stored assessment with a later one, or with
+the evidence of a later read of the same scope, and lists what changed, per resource, with the controls
+to assess again. It's polling, which compares two reads after the fact, not event-driven monitoring. A change
+made and undone between the two reads is never seen. Nothing schedules it, stores it or shows it yet.
+
+| Change | Seen when |
+| --- | --- |
+| `item_added`, `item_removed` | An item id is in one workspace item list and not the other |
+| `definition_changed` | Evidence derived from an item's definition (`getDefinition`) differs |
+| `role_assignment_changed` | The set of principal, type, role and guest in the role assignments differs |
+| `capacity_changed` | The workspace's capacity id differs (reassignment), or a capacity's state, SKU or region |
+| `git_state_changed` | Git evidence (the workspace's Git connection and status) differs. When neither read has the Git connection, this is listed as not tracked |
+| `evidence_changed` | Anything else a control reads differs, such as a description or a display name |
+
+- No definition hash is kept and no definition text enters evidence, so `definition_changed` compares the evidence payload's hash as a proxy, made of the rule ids, names and counts derived from the definition. An
+  edit that changes none of these, such as a comment, isn't detected. The optimization evidence also
+  carries which peer items weren't read, so a peer's failed read can show here.
+- When one read has the evidence and the other doesn't (the read failed or wasn't allowed, or the
+  evidence was only insufficient or was tampered with), the change is `unknown`, never unchanged.
+- Order doesn't count, because lists are compared sorted. The same inputs always give the same result.
+- The controls to assess again come from each control's declared evidence kinds, and for item controls
+  the item's type, not from a hand-kept list.
+- At most 50 changes are listed, in a fixed order, with the full `count`. Names are cut to 256
+  characters and control characters are removed.
+
 ### Trends and capacity scores (engine only, not on screen yet)
 
 Two engine functions are built and tested but nothing on screen or over RPC uses them yet, because
@@ -214,6 +241,18 @@ discovered, why it matters, the recommended solution and steps, the expected ben
 a promised saving), effort, risk of change, how to validate, how to roll back, references, evidence
 confidence and the exact rule version. Findings are ranked by severity first, so a critical security
 finding is never listed below a minor one with a bigger estimate.
+
+### Where to learn the fix (Academy mapping)
+
+Each finding also carries `learn`, which lists the Learn lessons (`LM-32`, `LAB-07`) and Academy exercises
+(`dp-700` `E10`) that teach its fix, in `excellence/academy_map.py`. The mapping is static and reviewed. It names only lessons and exercises that ship in the app, with their own titles, and a test
+fails if one is unknown, retired or renamed, or if a control is neither mapped nor listed as unmapped.
+A control that no lesson teaches yet is listed as unmapped with the reason, and its `learn` is empty. It's never given a loosely related lesson. Today 27 of the 41 controls are mapped and 14 are not.
+
+Progress follows one rule (`credit_for`), which gives credit only for a validated fix (the control assessed again
+and passed, on measured or configuration evidence, for the same finding) or a passed exercise. A
+dismissal, an accepted risk or a rerun that couldn't evaluate the control earns nothing, so hiding a
+finding never looks like learning. The rule is engine only. Nothing stores progress from it yet.
 
 ### Change templates
 
@@ -532,6 +571,34 @@ commits, never updates the workspace from Git and never resolves a conflict.
 
 Deployment pipeline stages and drift between stages aren't checked yet. The app makes no deployment
 pipeline read, so a control for them could only ever be not evaluated.
+
+## Optimization planning handoff
+
+`excellence.handoff.handoff(findings, approved_ids, optimization_result=None)` (FEA-604, engine only, with no screen, storage or Fabric read) hands the findings a person approved to the optimization engine
+and the F64 planner without counting anything twice.
+
+- **Only approved findings.** Others are counted in `dedup.not_approved`. An approved id that names no finding is listed in `dedup.unknown_approved_ids`.
+- **Explicit matching.** `MATCHES` maps each control to the optimization engine rules that report the
+  same concern: FEA-PERF-001 to OE-DUP-NB and OE-DUP-NB-SUSPECT, FEA-PERF-002 to OE-DUP-COPY and
+  OE-REPEAT-EXTRACT, FEA-DE-001 to OE-FULL-REFRESH, FEA-DE-002 to OE-DUP-NB-PARAM. FEA-CAP-002, 003
+  and 004 are handed on with no engine rule yet. A finding is linked to an opportunity when the rule
+  matches and the opportunity's artifacts include the finding's resource (same workspace). A control
+  with no entry (security, governance and the rest) is listed in `dedup.unmapped`, never guessed.
+- **Linked, not duplicated.** Each item is `already_in_optimization` (with its `opportunity_ids`) or
+  `new_candidate`. Several findings on one opportunity become one planner input
+  (`dedup.shared_opportunities`).
+- **No double counting.** Nothing is added up. A planner input cites only the optimization engine's
+  own monthly run time and CU, as the engine's measurements with their basis, and only for an opportunity the engine counts in its totals. An overlapping one carries no figure and names the
+  opportunity it is counted under. A new candidate carries no figure. No money is handed on, because capacity freed isn't money saved.
+- **Advisory findings never plan.** A finding resting on inferred or insufficient evidence is listed
+  but never becomes a planner input. Without an optimization result, a finding whose control has
+  engine rules is `not_checked` and held back too.
+- Malformed findings are listed in `dedup.rejected`; malformed opportunities are skipped and counted.
+  A demonstration fixture is never matched with a real assessment.
+
+Each planner input is `{key, source, opportunity_id, finding_ids, rule, affects, basis, realizable,
+realizable_reason, counted_in_optimization_totals, run_seconds_per_month, cu_per_month,
+counted_under, reason}`. The F64 planner (OE-040, OE-041) isn't built yet, so nothing consumes these inputs. The result says so in `planner.consumed: false`.
 
 ## The scorecard
 

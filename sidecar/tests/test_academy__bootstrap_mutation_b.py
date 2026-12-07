@@ -68,8 +68,8 @@ def test_outside_an_appcontainer_a_path_is_made_absolute_then_its_links_followed
     (tmp_path / "link").symlink_to(tmp_path / "real")
     monkeypatch.chdir(tmp_path)
     resolve = b["_resolver"](False)
-    assert resolve("link/x.txt") == str(tmp_path / "real" / "x.txt")
-    assert resolve("a/../b") == str(tmp_path / "b")
+    assert resolve("link/x.txt") == N(str(tmp_path / "real" / "x.txt"))   # lowercase on Windows
+    assert resolve("a/../b") == N(str(tmp_path / "b"))
 
 
 class WinFolders:
@@ -310,6 +310,31 @@ def test_the_hook_keeps_listings_out_of_the_apps_folders_but_not_its_own(b, plac
             h(event, (None, str(places.app)))
         assert h(event, (str(places.work),)) is None
         assert h(event, (str(places.other), 3)) is None
+
+
+def test_a_glob_pattern_is_checked_by_the_folder_before_its_first_wildcard(b, places):
+    """Windows can't look up a name with a wildcard in it, so a pattern is checked as the folder it lists."""
+    h = hook(b, places.work, denied=[places.app])
+    for event in ("glob.glob", "pathlib.Path.glob", "pathlib.Path.rglob"):
+        for pattern in ("*.csv", "data/*.csv", "data/sub?/[ab].csv", str(places.work / "**" / "*.csv")):
+            assert h(event, (pattern, True)) is None
+        assert h(event, (str(places.app) + "?",)) is None   # lists the folder app is in, not app
+        for pattern in (str(places.app / "*"), str(places.app / "sub*" / "x")):
+            with pytest.raises(PermissionError, match="^An Academy exercise can't look in the app's folders.$"):
+                h(event, (pattern,))
+    with pytest.raises(PermissionError, match="look in the app's folders"):
+        h("os.listdir", (str(places.app / "a[1]"),))   # a listing names a folder as it is
+
+
+def test_the_folder_of_a_glob_pattern(b, places):
+    h = hook(b, places.work)
+    code = h.__code__
+    listed = dict(zip(code.co_varnames[code.co_argcount - len(h.__defaults__):code.co_argcount], h.__defaults__, strict=True))["_listed"]
+    win = sys.platform == "win32"
+    assert listed("data/x.csv") == "data/x.csv" and listed("*.csv") == "." and listed("/*") == "/"
+    assert listed("a/b/c*d/e") == "a/b" and listed("a/b?") == "a" and listed("a[") == "."
+    assert listed("C:/*") == ("C:/" if win else "C:")
+    assert listed("a\\b\\*") == ("a/b" if win else ".")
 
 
 # --------------------------------------------------------------------------- the import guard and kf_end_now
@@ -1939,6 +1964,11 @@ def main_env(b, tmp_path, monkeypatch, no_exit):
     return run, rec
 
 
+# The POSIX branch of _main follows the workspace as POSIX paths, which a Windows host's paths aren't.
+posix_branch = pytest.mark.skipif(sys.platform == "win32", reason="POSIX branch of _main; Windows paths aren't POSIX")
+
+
+@posix_branch
 def test_main_runs_the_steps_in_order_then_the_learners_script(main_env, b):
     run, rec = main_env
     run()
@@ -1955,6 +1985,7 @@ def test_main_runs_the_steps_in_order_then_the_learners_script(main_env, b):
     assert os.getcwd() == str(rec.work)
 
 
+@posix_branch
 def test_main_without_learner_libraries_adds_nothing_to_the_path(main_env):
     run, rec = main_env
     run(lib_roots=[])
@@ -2045,6 +2076,7 @@ def test_main_on_windows_uses_the_appcontainer_resolver_for_its_paths(main_env, 
     assert rec.steps[3][2] == (N("/resolved" + str(rec.work / "r")),)
 
 
+@posix_branch
 def test_main_follows_a_linked_workspace_and_needs_no_library_list(main_env, b):
     run, rec = main_env
     (rec.tmp / "wl").symlink_to(rec.work)

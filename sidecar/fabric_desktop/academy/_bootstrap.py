@@ -279,9 +279,27 @@ def _install(work: str, reads: "tuple[str, ...]", denied: "tuple[str, ...]", blo
                 return True
         return False
 
+    def listed(path: str, _len: "Callable[[Any], int]" = len, _win: bool = win) -> str:
+        """The folder a glob pattern (``data/*.csv``) lists: cut back to the folder before its first
+        wildcard, which Windows can't look up as a name."""
+        cut = _len(path)
+        for wild in ("*", "?", "["):
+            at = path.find(wild)
+            if at != -1 and at < cut:
+                cut = at
+        if cut == _len(path):
+            return path
+        head = path[:cut].replace("\\", "/") if _win else path[:cut]
+        folder, slash, _ = head.rpartition("/")
+        if not slash:
+            return "."
+        if folder == "" or (_win and folder.endswith(":")):
+            return folder + "/"   # the root, or a drive's root
+        return folder
+
     # The first hook's own helpers too, and every function any of them keeps as a default argument
     # (the library check's link-following, the QueryBuilder's helpers), however deep.
-    helpers += [real, text, under, named, climbs, norm]
+    helpers += [real, text, under, named, climbs, norm, listed]
     function = type(_install)
     protected_ids: "set[int]" = set()
     while helpers:
@@ -298,6 +316,7 @@ def _install(work: str, reads: "tuple[str, ...]", denied: "tuple[str, ...]", blo
              _real: "Callable[[str], str]" = real, _text: "Callable[[Any], str]" = text,
              _norm: "Callable[[str], str]" = norm, _under: "Callable[..., bool]" = under,
              _named: "Callable[..., bool]" = named, _mask: int = mask, _climbs: "Callable[[str], bool]" = climbs,
+             _listed: "Callable[[str], str]" = listed,
              _at: "dict[str, tuple[tuple[int, int], ...]]" = at_handle, _stat: "Callable[..., Any]" = os.stat,
              _oserror: "type[BaseException]" = OSError, _dict_get: "Callable[..., Any]" = dict.get,
              _err: "type[Exception]" = PermissionError, _end: int = end_addr, _duck: bool = duck is not None,
@@ -378,6 +397,7 @@ def _install(work: str, reads: "tuple[str, ...]", denied: "tuple[str, ...]", blo
             raise _err("An Academy exercise can't do that (" + event + ").")
         if _named(event, _write) or event in _list:
             changing = _named(event, _write)
+            pattern = event == "glob.glob" or event == "pathlib.Path.glob" or event == "pathlib.Path.rglob"
             for at_path, at_fd in _dict_get(_at, event, ()):
                 if _len(args) > at_fd and _type(args[at_fd]) is _int and args[at_fd] != -1:
                     try:
@@ -391,7 +411,7 @@ def _install(work: str, reads: "tuple[str, ...]", denied: "tuple[str, ...]", blo
                     t = _text(p)
                 except _wrong:
                     continue   # not a path: a mode, a flag, a file descriptor
-                full = _norm(_real(t))
+                full = _norm(_real(_listed(t) if pattern else t))
                 if changing and not _under(full, (_work,)):
                     raise _err("An Academy exercise can change files only in its own folder.")
                 if not changing and _under(full, _denied) and not _under(full, (_work,)):

@@ -21,6 +21,8 @@ silent answer, or its own error, for each of these:
 
 from __future__ import annotations
 
+import math
+
 from sqlglot import exp
 
 _NOT_YET = "This T-SQL can't be run on the local engine: "
@@ -44,9 +46,13 @@ def _literal(node: exp.Expression | None) -> tuple[bool, float | None]:
         node, sign = node.this, -1.0
     if isinstance(node, exp.Literal) and not node.is_string:
         try:
-            return True, sign * float(node.name)
+            value = float(node.name)
         except ValueError:
             return False, None
+        if not math.isfinite(value):  # 1e999: T-SQL stops on the literal itself
+            raise ValueError(f"The floating point value '{node.name}' is out of the range of computer representation "
+                             "(8 bytes), as in T-SQL.")
+        return True, sign * value
     return False, None
 
 

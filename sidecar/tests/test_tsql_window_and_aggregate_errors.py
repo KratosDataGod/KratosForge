@@ -157,3 +157,14 @@ def test_refused_by_name(engine, sql: str, says: str) -> None:
 def test_a_computed_lag_offset_is_read_once() -> None:
     texts, _ = tsql.translate("SELECT LAG(x, ABS(CAST(y AS INT) - 1)) OVER (ORDER BY y) FROM (VALUES (1, 2)) AS v(x, y)")
     assert texts[-1].count("ABS(") == 1
+
+
+@pytest.mark.parametrize("sql", [
+    "SELECT TOP (1e999) id FROM dbo.t ORDER BY id",
+    "SELECT id FROM dbo.t ORDER BY id OFFSET 1e999 ROWS",
+    "SELECT NTILE(1e999) OVER (ORDER BY id) FROM dbo.t",
+    "SELECT LAG(id, -1e999) OVER (ORDER BY id) FROM dbo.t",
+])
+def test_a_number_past_a_float_is_tsqls_error_not_pythons(sql: str) -> None:
+    with pytest.raises(ValueError, match="out of the range of computer representation"):
+        tsql.translate(sql)

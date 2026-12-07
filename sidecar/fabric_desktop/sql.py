@@ -1085,7 +1085,7 @@ def _from_json_schema(schema: exp.Expression) -> exp.DataType:
     if not whole and (dtype.this != _T.STRUCT or dtype.expressions):  # struct<> is refused for having no fields
         # sqlglot reads a struct's fields leniently: 'a INT, b' and 'a INT b INT' came back as just a, and the
         # rest was dropped without a word. Spark stops on such a schema (ParseException).
-        raise ValueError(f"from_json's schema {ddl!r} isn't a schema Spark reads: Spark stops on it, so nothing "
+        raise ValueError(f"from_json's schema {ddl!r} isn't a schema Spark reads. Spark stops on it, so nothing "
                          "ran here either. Write each field as a name and a type, with commas between them, "
                          "such as 'a INT, b STRING'.")
     return dtype

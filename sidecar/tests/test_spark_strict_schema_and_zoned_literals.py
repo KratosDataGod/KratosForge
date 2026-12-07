@@ -21,7 +21,7 @@ def _translate(query: str) -> str:
 @pytest.mark.parametrize("schema", ["a INT, b", "a INT b INT", "a INT,", "s struct<x int y int>", "a: INT, b: STRING",
                                     "a array<int b>"])
 def test_a_schema_spark_cant_read_stops(schema: str) -> None:
-    with pytest.raises(ValueError, match="isn't a schema Spark reads: Spark stops on it, so nothing ran"):
+    with pytest.raises(ValueError, match="isn't a schema Spark reads. Spark stops on it, so nothing ran"):
         _translate(f"""SELECT from_json('{{"a": 1}}', '{schema}') AS j""")
 
 

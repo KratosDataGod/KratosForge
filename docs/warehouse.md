@@ -108,6 +108,7 @@ The left side lists the warehouse's schemas, and in each its **Tables**, **Views
 - Click a table or view to run `SELECT TOP (100) *` on it (in the current tab when it's empty, else a new one).
 - Open a table or view to see its columns with their T-SQL types, such as `decimal(18,2)` or `nvarchar(100)`. Click a column, procedure or function to type its quoted name in the editor.
 - **Script as** (an object's **⋯** button, or right-click): **Select top 100 rows**, **Script as CREATE**, **Script as ALTER** (views, procedures and functions) and **Script as DROP**. The script opens in a new tab, headed *Opened, not run*: running it is up to you, and a script that changes the warehouse needs **Allow changes** and a confirm ([Changing the warehouse](#changing-the-warehouse)). Objects in Fabric's own schemas (`queryinsights`, `_rsc`, `sys`) have no ALTER or DROP. A table's CREATE is built from the columns already listed, so it asks Fabric nothing. A view, procedure or function's definition is read from `sys.sql_modules` (one catalog query in Fabric), and ALTER turns its leading `CREATE` or `CREATE OR ALTER` into `ALTER`. A table's CREATE carries column names, types and NULL or NOT NULL only, not constraints.
+- **Compare data** (Preview), under the tree, or **Compare with…** on a table or view's **⋯** menu, compares the rows of two tables, views or queries. Each runs in Fabric as a read after a confirm, and the rows are compared on this PC ([Compare data](sql-execution.md#compare-data-preview)).
 - **Filter objects** narrows the tree by name or schema. **Refresh** lists them again.
 - **With the keyboard:** Tab reaches the tree, the up and down arrows move, right opens a row (or goes into it), left closes it (or goes to its parent), Home and End jump to the first and last row, and Enter does what a click does. Shift+F10 or the menu key opens **Script as** on an object.
 - The editor completes table, view and column names from the same list, without asking Fabric again.
@@ -189,6 +190,8 @@ SELECT Region, SUM(Amount) AS Revenue FROM dbo.FactSales GROUP BY Region;
 ```
 
 If the file changed after you opened it (a Git pull, or another editor), **Save query** leaves it alone and says so: open it again to see the change, or use **Save as new** to keep yours. The same rules as your own templates keep these files in their place: a folder or file that is a link to somewhere else is skipped, and each place lists up to 200 queries by name, saying so when there are more.
+
+A query saved on a lakehouse's SQL page (see [Saved queries on a lakehouse](sql-execution.md#saved-queries-on-a-lakehouse)) has `-- lakehouse:` and `-- lakehouse_id:` lines in place of `-- warehouse:`. The Warehouse page doesn't list it, and the SQL best practices check leaves it out, since it isn't T-SQL.
 
 ## History and query insights
 

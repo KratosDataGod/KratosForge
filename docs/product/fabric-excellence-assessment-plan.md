@@ -331,7 +331,7 @@ coverage and Critical Risk flag built from evidence the app already reads.
 
 ### Phase 4: Remediation
 
-- **FEA-401 Remediation plan builder**: permissions check, affected resources, blast radius from
+- **FEA-401 Remediation plan builder**: **Built** (engine only: no screen, no engine call, no execution; `excellence/plans.py`; blast radius only from a graph the caller gives, otherwise not known). Permissions check, affected resources, blast radius from
   depgraph and lineage, dependencies, proposed change, rollback, validation steps.
 - **FEA-402 Templates**: SQL, Python, notebook and TMDL change templates per control, generated
   deterministically and shown as proposals.
@@ -364,7 +364,7 @@ coverage and Critical Risk flag built from evidence the app already reads.
 - **FEA-602 Remediation verification**: before and after measurements; realized savings only
   with billing or capacity change evidence. **Built** (engine only): `excellence/verification.py`.
 - **FEA-603 Trend analysis and regressions** across snapshots.
-- **FEA-604 Optimization planning**: hand approved findings to the optimization engine and the
+- **FEA-604 Optimization planning**: **Built** (engine only): `excellence/handoff.py`. Planner inputs aren't consumed until OE-040/041 land. Hand approved findings to the optimization engine and the
   F64 planner without double counting.
 
 ## 8. Mapping to the brief's acceptance criteria

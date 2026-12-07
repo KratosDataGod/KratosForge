@@ -112,13 +112,13 @@ function, with common operators and statements, and whether each runs, differs, 
 here, kept current by CI.
 
 <!-- Generated from snowflake_sql.docs_table(); a test keeps this table equal to the code. -->
-Rules 2026.11.23.
+Rules 2026.12.06.
 
 | Id | What | Applies to |
 | --- | --- | --- |
 | SFX-001 | Rewritten | LATERAL FLATTEN and TABLE(FLATTEN(...)) become DuckDB's json_each, with Snowflake's columns: KEY is NULL for an array element and INDEX for an object field, PATH is written as Snowflake writes it (b, b[0], c.d), THIS is the value flattened, OUTER gives one row of NULLs for a value with nothing to flatten, and PATH => takes plain names and [n]. A scalar has nothing to flatten (no row, or the OUTER row). A key that isn't a plain name is written in PATH as it is, since Snowflake's docs don't show how it writes one. SEQ, RECURSIVE and MODE aren't rewritten; SFD-005 is retired. The columns are named KEY, PATH, INDEX, VALUE and THIS (SFX-073). |
 | SFX-002 | Rewritten | TO_VARCHAR and TO_CHAR with a date or time format written in the query become strftime. Elements with no equivalent (quarter, week) aren't rewritten. |
-| SFX-003 | Runs only in Snowflake | TO_VARCHAR and TO_CHAR with a number format. |
+| SFX-003 | Runs only in Snowflake | TO_VARCHAR and TO_CHAR with a number format other than SFX-033's: TM, TM9, TME, EE, X, B, quoted text, or a sign or $ in another place. |
 | SFX-004 | Rewritten | OBJECT_CONSTRUCT drops a pair whose value is SQL NULL and keeps JSON null, as Snowflake does. OBJECT_CONSTRUCT(*) isn't rewritten. |
 | SFX-005 | Rewritten | A VALUES list in FROM gets Snowflake's column names COLUMN1, COLUMN2..., unless its alias names the columns. |
 | SFX-006 | Rewritten | SOUNDEX becomes American Soundex in DuckDB SQL (the first letter and three digits). Text that starts with a non-letter comes back as it is, as in Spark; Snowflake doesn't document that case. |
@@ -145,6 +145,11 @@ Rules 2026.11.23.
 | SFX-027 | Rewritten | CREATE TABLE makes a table as Snowflake does: PRIMARY KEY, UNIQUE and FOREIGN KEY aren't enforced, so they are dropped, and a PRIMARY KEY column keeps NOT NULL, which the constraint implies. AUTOINCREMENT and IDENTITY columns take their DEFAULT from a sequence that starts and steps as written (1 and 1 unless given); Snowflake's values are unique but not always one after another, so these are among those it could give. The sequence stays in the session when the table is replaced or dropped. TRANSIENT and CLUSTER BY are dropped, as they don't change what a query reads. In MERGE, UPDATE SET target.column = ... names the target's column. START TRANSACTION is BEGIN. |
 | SFX-028 | Rewritten | The regular expression parameters m (^ and $ match at each line) and s (. matches a line break) are read as Snowflake reads them, also together ('sm'), in REGEXP_LIKE, RLIKE, REGEXP_REPLACE, REGEXP_SUBSTR and REGEXP_SUBSTR_ALL. The c parameter is taken in REGEXP_COUNT and REGEXP_INSTR too. An empty pattern matches nothing, except in REGEXP_LIKE and its aliases, where it matches only an empty subject. |
 | SFX-029 | Rewritten | A timestamp or time cast to text (::VARCHAR, CAST, TRY_CAST, and TO_VARCHAR or TO_CHAR with no format), or joined with || or CONCAT, is written in Snowflake's default output formats: TIMESTAMP_NTZ as YYYY-MM-DD HH24:MI:SS.FF3, TIMESTAMP_LTZ and TIMESTAMP_TZ with the session time zone's offset as TZHTZM after it, and TIME as HH24:MI:SS. |
+| SFX-032 | Rewritten | A FLOAT written as text (TO_VARCHAR, TO_CHAR with no format, a cast to VARCHAR) has no trailing zeros and up to 15 significant digits, with an exponent past them, as Snowflake writes it: 100 is '100', 1e15 is '1e+15', 1/3 is '0.333333333333333', and inf, -inf and NaN. A column is written so when it holds a DOUBLE when the query runs. |
+| SFX-033 | Rewritten | TO_VARCHAR and TO_CHAR of a number with a fixed-position format of 9, 0, '.', D, ',', G, $, S or MI at the start or end, and FM: a 9 leaves a leading or trailing zero blank (a zero whole part is one 0), a place is kept for the sign before the first digit, and the value is rounded to the format's places. More whole digits than places stop the query (SFN-037). |
+| SFX-034 | Rewritten | REAL and FLOAT4 are 64-bit, as every Snowflake FLOAT is. A cast to INT, INTEGER, BIGINT, SMALLINT, TINYINT or BYTEINT reads the value as NUMBER(38, 0): hexadecimal text is not a number, and a FLOAT or a fraction rounds half away from zero (2.5 is 3). The value is a 64-bit BIGINT (SFX-080), and one past 64 bits stops the query (SFN-036). |
+| SFX-035 | Rewritten | /, DIV0 and DIV0NULL of two NUMBER values the statement shows (numbers written in the query, casts to NUMBER or a whole-number type, and arithmetic on them) give a NUMBER with the numerator's scale plus 6, at most 12, rounded half away from zero (2 / 7 is 0.285714); * keeps at most 12 places unless an input has more; whole numbers written in the query whose arithmetic passes 32 bits are NUMBER(38, 0). Division of a column of unknown type is SFD-003. |
+| SFX-036 | Rewritten | ROUND with a negative scale works on a value widened to 128 bits first, so ROUND(2147483647, -1) is 2147483650. |
 | SFX-070 | Rewritten | TO_JSON writes an object's keys in sorted order at every level, as Snowflake keeps an OBJECT's keys, and writes an object a VARIANT column holds as JSON (DuckDB 1.x's TO_JSON wrote it as quoted text). SFD-014 is retired. |
 | SFX-071 | Rewritten | TO_TIMESTAMP_TZ and TRY_TO_TIMESTAMP_TZ of a column run as a cast to TIMESTAMP_TZ. A cast to TIMESTAMP_TZ (and TO_TIMESTAMP_TZ, TRY_TO_TIMESTAMP_TZ) of text with no offset, or with the session zone's own offset at that time, gives Snowflake's value; text with another offset stops the query (SFN-071). |
 | SFX-072 | Rewritten | CREATE TABLE, CREATE TEMPORARY TABLE, CREATE VIEW, CREATE SCHEMA and ALTER TABLE store an unquoted name in upper case, as Snowflake does (MyCol becomes MYCOL): the object and the schema it is made in (mysch.tab), its columns, a column list (CREATE VIEW v (a, b) AS), a column or alias of CREATE ... AS and CREATE VIEW, an alias column list of VALUES (AS t(c1, c2), SFX-073), a renamed table or column, an added column. A quoted name keeps its case. |
@@ -152,12 +157,19 @@ Rules 2026.11.23.
 | SFX-074 | Rewritten | INSERT, UPDATE and MERGE check each value they write to a TIMESTAMP_TZ column that a Snowflake cell in this session made (this cell or an earlier one), as SFX-071 checks a cast: text with no offset, or the session zone's own, is stored as Snowflake stores it; text with another offset stops the query (SFN-071). Any other value, and a column whose Snowflake type isn't known here, is SFD-002. INSERT ... SELECT * reads the query's columns by place. |
 | SFX-075 | Rewritten | An array written with both text and numbers in it (ARRAY_CONSTRUCT, ARRAY_CONSTRUCT_COMPACT, and ARRAY_INSERT, ARRAY_PREPEND or ARRAY_APPEND of the other kind to one) is a list of VARIANT values, as an ARRAY column is (SFX-024), so each element keeps its own type. SFN-025, which refused it, is retired. |
 | SFX-076 | Rewritten | CURRENT_TIME(p) and LOCALTIME(p), with p a whole number from 0 to 9, give the time cut to p digits after the second; DuckDB keeps 6, so 6 to 9 keep them all. |
+| SFX-077 | Rewritten | ::BOOLEAN, CAST, TRY_CAST, TO_BOOLEAN and TRY_TO_BOOLEAN of text read it as Snowflake does, with case ignored. 'true', 't', 'yes', 'y', 'on' and '1' are TRUE, 'false', 'f', 'no', 'n', 'off' and '0' are FALSE, and other text stops the query (NULL with TRY_CAST and TRY_TO_BOOLEAN). A number is FALSE for 0 and TRUE for any other, as before. |
+| SFX-078 | Rewritten | DATE_PART and EXTRACT with epoch_second (or epoch, epoch_seconds), epoch_millisecond, epoch_microsecond and epoch_nanosecond give a whole number, with the fraction of the unit cut off, as Snowflake's DATE_PART example shows. epoch_millisecond, epoch_microsecond and epoch_nanosecond of a DATE stop the query, as Snowflake doesn't support them for a DATE. A time before 1970 with a fraction of the unit is SFN-077. |
+| SFX-080 | Rewritten | INT, INTEGER, BIGINT, SMALLINT, TINYINT and BYTEINT are Snowflake's NUMBER(38, 0). A cast to one rounds as a cast to NUMBER does, half away from zero (2.5::FLOAT::INT and PARSE_JSON('2.5')::INT are 3, where DuckDB rounded a DOUBLE half to even), and a column or cast of one is a 64-bit BIGINT, so 3000000000::INT and an INT column hold 3000000000. Past 64 bits it stops (SFN-036). |
+| SFX-081 | Rewritten | MONTHS_BETWEEN counts the time of day in the fraction of a month, as Snowflake does (a month is 31 days). Before, it was worked out from the dates alone. |
+| SFX-082 | Rewritten | ROUND(x, scale, 'HALF_TO_EVEN') of a NUMBER rounds a value exactly half way to the even neighbor in decimal arithmetic, on both DuckDB versions (DuckDB 1.x went through DOUBLE). A FLOAT with a rounding mode stops, as Snowflake doesn't take one (SFN-081). |
+| SFX-083 | Rewritten | ARRAY_CAT with a NULL argument is NULL, also when the first is written with ARRAY_CONSTRUCT. ARRAY_AGG of no rows, or of only NULLs, is an empty array. LISTAGG with no delimiter joins with an empty string (DuckDB's default is a comma), and of no rows or only NULLs is an empty string. |
+| SFX-087 | Rewritten | =, <>, <, >, BETWEEN, GREATEST, LEAST, MIN, MAX and ORDER BY of VARIANT values compare numbers as numbers (10 > 9, 10 = 10.0), strings by their text and booleans false before true; DuckDB compared their JSON text. Values of different types stop (SFN-086), but = and <> call them unequal. Two arrays or objects are equal when their JSON text is, so an object's keys count in the order they're written. A whole number past 2^53 compared with a decimal is compared as a DOUBLE. |
 | SFX-086 | Rewritten | $1, $2, ... read a column of the FROM clause by its position (SELECT $1, $2 FROM VALUES (1, 'one')), in the SELECT list, WHERE and ON. A bare $1 in the SELECT list is named $1, as in Snowflake. |
 | SFX-000 | Runs only in Snowflake | Anything else sqlglot can't write for DuckDB. |
 | SFD-001 | Runs, with a difference: A column made by an expression keeps DuckDB's name | Snowflake stores and resolves an unquoted name in upper case, and so does this PC (SFX-072, SFX-073). A column made by an expression with no alias (a + 1) gets a name Snowflake writes its own way, and here it keeps DuckDB's. It's raised for CREATE TABLE ... AS and CREATE VIEW, where the name is stored. A query's result shows such a column under DuckDB's name too. |
 | SFD-002 | Runs, with a difference: TIMESTAMP_TZ loses its offset | DuckDB stores TIMESTAMP_TZ as TIMESTAMPTZ, an instant, so the offset Snowflake keeps with each value is lost. Raised for a TIMESTAMP_TZ column, a TIMESTAMP_TZ made from a number, and an INSERT, UPDATE or MERGE that writes a value other than text to a TIMESTAMP_TZ column (or to a timestamp column with a time zone that no Snowflake cell in this session made). TO_TIMESTAMP_TZ, TRY_TO_TIMESTAMP_TZ, a cast to TIMESTAMP_TZ and text written to a TIMESTAMP_TZ column check the offset instead (SFX-071, SFX-074, SFN-071). |
-| SFD-003 | Runs, with a difference: Division returns DOUBLE | DuckDB returns DOUBLE for /, where Snowflake returns NUMBER with its own scale rules. |
-| SFD-004 | Runs, with a difference: Local time zone is this PC's | TIMESTAMP_LTZ and CURRENT_TIMESTAMP use this PC's time zone here, not Snowflake's TIMEZONE parameter. |
+| SFD-003 | Runs, with a difference: Division returns DOUBLE | DuckDB returns DOUBLE for / of a value whose type the statement doesn't show (a column), where Snowflake returns NUMBER with its own scale rules. Division of numbers written in the query and of casts to NUMBER gives Snowflake's NUMBER (SFX-035). |
+| SFD-004 | Runs, with a difference: Local time zone is this PC's | TIMESTAMP_LTZ and CURRENT_TIMESTAMP use the session's time zone. ALTER SESSION SET TIMEZONE sets it here as in Snowflake; until a cell sets it, it is this PC's zone, where Snowflake uses the account's TIMEZONE parameter (America/Los_Angeles unless the account changes it). SYSDATE is UTC in both. |
 | SFD-006 | Runs, with a difference: Date arithmetic on a DATE returns a TIMESTAMP | DATEADD and TIMESTAMPADD by a date unit (day and longer), and DATE_TRUNC, of a value whose type isn't known here keep a DATE as a DATE in Snowflake; here the result is a TIMESTAMP at midnight. The date is the same. Raised when the value may be a DATE (a column's type isn't known here); a value that is plainly a DATE (a cast, TO_DATE, CURRENT_DATE) is cast back to DATE instead, and a TIMESTAMP cast or function raises nothing. |
 | SFD-007 | Runs, with a difference: TYPEOF can't always name Snowflake's type | TYPEOF gives Snowflake's type names here (SFX-009). A JSON number with a fraction or an exponent that isn't read from PARSE_JSON of text written in the query stops the query (SFN-072), and so does a timestamp with a time zone whose Snowflake type isn't known (SFN-073). A type with no Snowflake name keeps DuckDB's name (INTERVAL, UUID, STRUCT, MAP). Raised when the value's type isn't known here: a column, a path or a computed value. |
 | SFD-009 | Runs, with a difference: [i] on a value whose type isn't known | [i] is 0-based in Snowflake. Here [i] on a table's column whose type the statement doesn't show is taken for an ARRAY: a literal index such as [0] is moved to DuckDB's 1-based lists, and an integer column or expression as the index isn't. On a JSON (VARIANT) column [0] then reads the second element, and v['a']::string keeps the JSON quotes ('"Pine"', not 'Pine'). |
@@ -177,7 +189,7 @@ Rules 2026.11.23.
 | SFN-011 | Runs only in Snowflake | Snowflake-only objects: stages, pipes, warehouses, roles, users, shares, integrations, file formats, sequences, policies, tags. |
 | SFN-012 | Runs only in Snowflake | Cortex AI functions. |
 | SFN-013 | Runs only in Snowflake | TIMESTAMP_TZ text with an offset after a space; DuckDB reads it as a time zone name. |
-| SFN-014 | Runs only in Snowflake | Context functions about the Snowflake account, session or client: CURRENT_ACCOUNT, CURRENT_ACCOUNT_NAME, CURRENT_AVAILABLE_ROLES, CURRENT_CLIENT, CURRENT_IP_ADDRESS, CURRENT_ORGANIZATION_NAME, CURRENT_REGION, CURRENT_ROLE_TYPE, CURRENT_SECONDARY_ROLES, CURRENT_SESSION, CURRENT_STATEMENT, CURRENT_TRANSACTION, CURRENT_WAREHOUSE and LAST_QUERY_ID. |
+| SFN-014 | Runs only in Snowflake | Context functions about the Snowflake account, session or client: CURRENT_ACCOUNT, CURRENT_ACCOUNT_NAME, CURRENT_AVAILABLE_ROLES, CURRENT_CLIENT, CURRENT_IP_ADDRESS, CURRENT_ORGANIZATION_NAME, CURRENT_REGION, CURRENT_ROLE_TYPE, CURRENT_SECONDARY_ROLES, CURRENT_SESSION, CURRENT_STATEMENT, CURRENT_TRANSACTION, CURRENT_WAREHOUSE and LAST_QUERY_ID, and CURRENT_USER, CURRENT_ROLE, CURRENT_DATABASE and CURRENT_SCHEMA, for which DuckDB would name its own session. |
 | SFN-015 | Runs only in Snowflake | IS_TIMESTAMP_LTZ, IS_TIMESTAMP_TZ, AS_TIMESTAMP_LTZ and AS_TIMESTAMP_TZ: DuckDB keeps one kind of timestamp with a time zone. |
 | SFN-016 | Runs only in Snowflake | Sketch and bitmap states in Snowflake's own format: HLL_ACCUMULATE, HLL_COMBINE, HLL_ESTIMATE, HLL_EXPORT, HLL_IMPORT, the DATASKETCHES_HLL_ACCUMULATE, _COMBINE and _ESTIMATE functions, APPROX_TOP_K and its _ACCUMULATE, _COMBINE and _ESTIMATE, the APPROX_PERCENTILE_ACCUMULATE, _COMBINE and _ESTIMATE functions, MINHASH, MINHASH_COMBINE, APPROXIMATE_SIMILARITY, APPROXIMATE_JACCARD_INDEX, BITMAP_CONSTRUCT_AGG, BITMAP_COUNT and BITMAP_OR_AGG. |
 | SFN-017 | Runs only in Snowflake | SEARCH and SEARCH_IP (Snowflake's search analyzers), COLLATE (Snowflake collation specifications), HASH and HASH_AGG (Snowflake's own hash), and XML: CHECK_XML, PARSE_XML, XMLGET, TO_XML. |
@@ -193,9 +205,12 @@ Rules 2026.11.23.
 | SFN-028 | Runs only in Snowflake | TRUNCATE TABLE IF EXISTS: DuckDB's TRUNCATE has no IF EXISTS. |
 | SFN-029 | Runs only in Snowflake | ALTER TABLE with more than one column, and ALTER TABLE ... SWAP WITH: DuckDB's ALTER TABLE changes one column at a time and has no SWAP. |
 | SFN-030 | Runs only in Snowflake | CREATE, ALTER or DROP after BEGIN in the same cell: Snowflake commits the open transaction first, and DuckDB doesn't. |
-| SFN-031 | Runs only in Snowflake | A regular expression written with a non-greedy quantifier ('*?', '+?', '??') or a backreference ('\1') in the pattern, which Snowflake doesn't support, or with a lookahead or lookbehind, which RE2 can't read. |
+| SFN-031 | Runs only in Snowflake | A regular expression written with a non-greedy quantifier ('*?', '+?', '??') or a backreference ('\1') in the pattern, which Snowflake doesn't support, or with what RE2 can't read or reads another way: a lookahead or lookbehind, an atomic group ('(?>'), a quantifier right after another ('a**'), '\Z', '\C', a word start or end ('\<', '\>'), a repeat with no lower bound ('{,3}'), or a collating element or equivalence class ('[[.x.]]', '[[=x=]]'). With DuckDB 1.x, also REGEXP_COUNT, REGEXP_INSTR, REGEXP_SUBSTR_ALL and REGEXP_SUBSTR with an occurrence, with a pattern that can match empty text at ^, $, \b or \B, whose empty matches DuckDB 1.x counts twice. See Regular expressions in Snowflake SQL. |
 | SFN-032 | Runs only in Snowflake | A UNION, INTERSECT or MINUS with text written in one SELECT and a number in another in the same column: Snowflake converts the text to a number (and stops on text that isn't one), and DuckDB makes the column text. |
 | SFN-033 | Runs only in Snowflake | Nanoseconds: text with a nonzero digit of a second past the sixth cast to a timestamp or time, DATEADD, TIMEADD or TIMESTAMPADD by NANOSECOND, a nanosecond part of TIMESTAMP_FROM_PARTS or TIME_FROM_PARTS, and TO_TIMESTAMP with scale 7 to 9, unless the nanoseconds are written as whole microseconds. Snowflake keeps nanoseconds; DuckDB keeps microseconds. |
+| SFN-035 | Runs only in Snowflake | TO_NUMBER, TO_DECIMAL, TO_NUMERIC and their TRY_ forms with a format: Snowflake's rules for reading text by a format aren't rewritten. |
+| SFN-036 | Runs only in Snowflake | A cast to INT, INTEGER, BIGINT, SMALLINT, TINYINT or BYTEINT of a whole number past 64 bits (the query stops at that row). Snowflake's NUMBER(38, 0) holds 38 digits, so cast to NUMBER(38, 0) instead. |
+| SFN-037 | Runs only in Snowflake | TO_CHAR of a number with more whole digits than its format has places (the query stops at that row), which Snowflake prints as #. |
 | SFN-070 | Runs only in Snowflake | JAROWINKLER_SIMILARITY: Snowflake doesn't document its score, and DuckDB's differs from it for pairs in Snowflake's own example. SFD-012 is retired. |
 | SFN-071 | Runs only in Snowflake | TIMESTAMP_TZ from text with a UTC offset other than the session zone's (the query stops at that row; also text written to a TIMESTAMP_TZ column, SFX-074), and TO_TIMESTAMP_TZ with TZH or TZM in its format, because DuckDB keeps the instant, not the offset. |
 | SFN-072 | Runs only in Snowflake | TYPEOF, IS_DECIMAL, AS_DECIMAL and AS_NUMBER of a JSON number with a fraction or exponent read from a column or a path (the query stops at that row), because Snowflake's answer depends on how the number was written, which DuckDB doesn't keep. Of PARSE_JSON(text) itself, of a path into PARSE_JSON of text in the query, or of a TO_VARIANT value, they run. SFD-008 is retired. |
@@ -203,8 +218,45 @@ Rules 2026.11.23.
 | SFN-074 | Runs only in Snowflake | CURRENT_VERSION: it gives Snowflake's version, and DuckDB's own version would come back in its place. |
 | SFN-075 | Runs only in Snowflake | CURRENT_SCHEMAS: Snowflake gives its session's search path as JSON text of database.schema names; DuckDB's is a list of its own search path. |
 | SFN-076 | Runs only in Snowflake | RANDOM with a seed: Snowflake's series for a seed comes from its own generator (MT19937-64), which DuckDB doesn't reproduce. RANDOM() runs. |
+| SFN-077 | Runs only in Snowflake | DATE_PART and EXTRACT with epoch_second (epoch) or epoch_millisecond of a time before 1970 with a fraction of the unit (the query stops at that row), because Snowflake doesn't document whether the fraction goes toward 0 or down there. A whole number of the unit runs (SFX-078). |
+| SFN-081 | Runs only in Snowflake | ROUND with a rounding mode other than 'HALF_AWAY_FROM_ZERO' or 'HALF_TO_EVEN' as written there, or given by a column; 'HALF_TO_EVEN' with a scale that isn't a whole number written in the query; and a FLOAT with a rounding mode, which Snowflake doesn't take (the query stops at that row). |
+| SFN-082 | Runs only in Snowflake | REGR_SLOPE where VAR_POP(x) is 0 (the query stops at that row). Snowflake's page doesn't say what it gives, and DuckDB gives NaN. |
+| SFN-083 | Runs only in Snowflake | LN or LOG of 0 or a negative number, LOG to base 1, and SQRT of a negative number (the query stops at that row). Snowflake's pages don't say what they give, and the two DuckDB versions give an error or -inf and NaN. |
+| SFN-084 | Runs only in Snowflake | MOD or % by zero (the query stops at that row). Snowflake's page doesn't say what it gives, and the two DuckDB versions give NULL or an error. |
 | SFN-085 | Runs only in Snowflake | $1 in ORDER BY, GROUP BY, HAVING or QUALIFY, where DuckDB reads a column position as the SELECT list's, not the FROM clause's (SFX-086). Also t.$1, the position of one named table's column, which DuckDB has no way to write. |
+| SFN-086 | Runs only in Snowflake | <, >, BETWEEN, GREATEST, LEAST, MIN, MAX or ORDER BY of VARIANT values of different types, or of arrays and objects: Snowflake documents no order between them (SFX-087), so the query stops on the first such pair. |
 | SFN-099 | Runs only in Snowflake | Any other Snowflake command sqlglot can't read as a statement. |
+
+### Regular expressions in Snowflake SQL
+
+Snowflake's regular expressions follow "most of the POSIX ERE (Extended Regular Expression) syntax", plus the Perl sequences `\d`, `\D`, `\s`, `\S`, `\w`, `\W`, `\b` and `\B` (Snowflake's [regular expression functions](https://docs.snowflake.com/en/sql-reference/functions-regexp) page, read 2026-11-30). On this PC DuckDB runs them with RE2. Each construct below is checked in `sidecar/tests/test_snowflake_regex_differences.py`. A pattern taken from a column isn't checked, so RE2 reads it as it is.
+
+| Construct | Snowflake (POSIX ERE) | RE2 | On this PC |
+| --- | --- | --- | --- |
+| Literals, `.`, `*`, `+`, `?`, `{n}`, `{n,}`, `{n,m}`, `\|`, `( )`, `^`, `$`, brackets with ranges and `^` | POSIX ERE | The same | Runs, with the same answer |
+| `\d \D \s \S \w \W \b \B` | Perl's, as Snowflake lists them | The same | Runs |
+| POSIX classes such as `[[:alpha:]]` and `[[:digit:]]` | POSIX | The same | Runs |
+| `.` and a line break, and the `m`, `s`, `i`, `c` parameters | `.` doesn't match `\n` unless `s`; `m` makes `^` and `$` match at each line | Read through `(?s)`, `(?m)` and `(?i)` (SFX-028) | Runs, with the same answer |
+| An empty pattern | Matches nothing, except in REGEXP_LIKE and its aliases, where it is `^$` | Matches at every position | Rewritten (SFX-028) |
+| Non-greedy `*?`, `+?`, `??` | Not supported | Supported | Refused by name (SFN-031) |
+| A backreference `\1` in the pattern | Not supported | Not supported | Refused by name (SFN-031) |
+| Lookahead and lookbehind `(?=`, `(?!`, `(?<=`, `(?<!` | Not stated | Not supported | Refused by name (SFN-031) |
+| An atomic group `(?>` | Not in POSIX | Not supported | Refused by name (SFN-031) |
+| A quantifier right after another (`a**`, `a*+`, `a{2}{3}`) | Not defined by POSIX | An error | Refused by name (SFN-031). Write `(a*)*` |
+| A repeat with no lower bound `{,3}` | Not defined by POSIX | The characters `{,3}` themselves | Refused by name (SFN-031). Write `{0,3}` |
+| Collating elements `[[.x.]]` and equivalence classes `[[=x=]]` | The character x | `[.x` and then a literal `]` | Refused by name (SFN-031). Write `[x]` |
+| `\<` and `\>` (word start and end) | Not in POSIX ERE (a GNU extension) | The characters `<` and `>` | Refused by name (SFN-031). Use `\b` |
+| `\Z` | Not listed | Not supported | Refused by name (SFN-031). Use `\z` |
+| `\C` | Not listed | Any one byte, which can split a character | Refused by name (SFN-031). Use `.` |
+| REGEXP_COUNT, REGEXP_INSTR, REGEXP_SUBSTR_ALL, and REGEXP_SUBSTR with an occurrence, with a pattern that can match empty text at `^`, `$`, `\b` or `\B` | Each empty match counts once, so `REGEXP_COUNT('one two', '\\b')` is 4 | DuckDB 1.x counts some of them twice (6); DuckDB 2.0 counts them once | Refused by name with DuckDB 1.x (SFN-031), unless the pattern can only match at the start. Runs with DuckDB 2.0 |
+
+These can still differ, and aren't refused, because Snowflake's page doesn't say how it reads them:
+
+| Construct | POSIX ERE | RE2, on this PC |
+| --- | --- | --- |
+| Alternation, as in `REGEXP_SUBSTR('ab', 'a\|ab')` | The longest match at the leftmost place: `ab` | The first alternative that matches: `a` |
+| A backslash inside brackets, as in `[\d]` | A backslash or `d` | A digit |
+| Perl syntax Snowflake doesn't list: `(?i)`, `\A`, `\z`, `\x41`, `\p{L}`, `\Q...\E`, named groups `(?P<n>...)` | Not POSIX | Read as Perl reads them |
 
 ### Snowflake functions checked value by value
 
@@ -213,7 +265,7 @@ with the value Snowflake's SQL reference documents for it. A function that answe
 always labelled as a difference when it runs, never as translated.
 
 <!-- Generated from snowflake_sql_parity.table_markdown(); a test keeps this table equal to the code. -->
-Of 666 checks on commonly used Snowflake functions, against the values Snowflake's SQL reference documents (no Snowflake account was used), these don't answer the same way on this PC.
+Of 736 checks on commonly used Snowflake functions, against the values Snowflake's SQL reference documents (no Snowflake account was used), these don't answer the same way on this PC.
 
 | Function | Group | On this PC | What to know |
 | --- | --- | --- | --- |
@@ -235,7 +287,7 @@ Of 666 checks on commonly used Snowflake functions, against the values Snowflake
 | `INSERT (TIMESTAMP_TZ column, text with an offset)` | Statements | Runs only in Snowflake | Refused by SFN-013: DuckDB can't keep the +00:00 Snowflake keeps with the value (SFX-074). Text with another offset and no space stops the query (SFN-071). |
 | `INSERT (TIMESTAMP_TZ column, another session zone)` | Statements | Different result | SFD-002: in Snowflake the value keeps -08:00. Here it's an instant, shown in the session's new zone (19). In the zone it was written in, it reads as in Snowflake. |
 
-These 649 checks answer as Snowflake documents: `IFF`, `NVL`, `NVL2 (NULL)`, `NVL2 (value)`, `IFNULL`, `NULLIF`, `ZEROIFNULL`, `NULLIFZERO`, `DIV0`, `DIV0NULL`, `DECODE`, `DECODE (NULL matches NULL)`, `EQUAL_NULL`, `COALESCE`, `GREATEST`, `GREATEST (any NULL)`, `LEAST (any NULL)`, `CONCAT (any NULL)`, `|| (NULL)`, `CONCAT_WS (any NULL)`, `SPLIT_PART`, `SPLIT_PART (negative part)`, `SPLIT_PART (part 0)`, `SPLIT`, `STRTOK`, `REGEXP_SUBSTR`, `REGEXP_COUNT`, `REGEXP_REPLACE (every match)`, `REGEXP_LIKE (whole string)`, `RLIKE (whole string)`, `LEFT`, `RIGHT`, `LENGTH`, `LEN`, `UPPER`, `INITCAP`, `TRIM`, `LTRIM (characters)`, `LPAD`, `REPLACE`, `REVERSE`, `REPEAT`, `SPACE`, `INSERT`, `CONTAINS`, `STARTSWITH`, `ENDSWITH`, `POSITION`, `CHARINDEX`, `SUBSTR`, `TRANSLATE`, `ASCII`, `CHR`, `EDITDISTANCE`, `SOUNDEX`, `SOUNDEX (same code for similar names)`, `SOUNDEX (adjacent same codes)`, `SOUNDEX (first letter's code)`, `SOUNDEX (H between same codes)`, `SOUNDEX (padded with zeros)`, `TIME`, `TIME (fraction)`, `TIMESTAMPADD (years)`, `TIMESTAMPADD (hours on a date)`, `TIMESTAMPADD (month end)`, `TIMESTAMPADD (hours on a time)`, `SOUNDEX_P123 (docs example)`, `SOUNDEX_P123 (same first two codes)`, `OCTET_LENGTH`, `OCTET_LENGTH (two-byte letter)`, `OCTET_LENGTH (binary)`, `TRY_BASE64_DECODE_STRING`, `TRY_BASE64_DECODE_STRING (garbage)`, `TRY_BASE64_DECODE_BINARY`, `TRY_HEX_DECODE_STRING`, `TRY_HEX_DECODE_STRING (garbage)`, `TRY_HEX_DECODE_BINARY`, `MD5_NUMBER_LOWER64`, `MD5_NUMBER_UPPER64`, `WIDTH_BUCKET (docs example)`, `WIDTH_BUCKET (below min)`, `WIDTH_BUCKET (at max)`, `WIDTH_BUCKET (NULL)`, `MD5`, `SHA2 (256 by default)`, `ABS`, `CEIL`, `FLOOR`, `ROUND (half away from zero)`, `ROUND (negative half)`, `TRUNC`, `MOD (negative dividend)`, `% (modulo)`, `SQUARE`, `SQRT`, `POWER`, `SIGN`, `BITAND`, `/ (by zero)`, `/ (by a zero column)`, `TO_NUMBER (scale 0)`, `TRY_TO_NUMBER`, `TRY_CAST`, `TO_VARCHAR`, `TO_BOOLEAN`, `TO_DATE`, `TO_DATE (format)`, `TO_TIME`, `DATE_FROM_PARTS`, `DATE_TRUNC (DATE)`, `DATEADD (DATE, month end)`, `ADD_MONTHS (month end)`, `LAST_DAY`, `DATEDIFF (day)`, `DATEDIFF (month boundary)`, `TIMESTAMPDIFF (hour)`, `TIMEADD`, `TIME_SLICE`, `DAYOFWEEK (Sunday is 0)`, `YEAR`, `HOUR`, `DATE_PART`, `MONTHNAME`, `DAYNAME`, `PARSE_JSON path`, `PARSE_JSON path (cast to a string)`, `PARSE_JSON path (a number cast to a string)`, `TO_VARCHAR (a JSON string)`, `PARSE_JSON path (brackets cast to a string)`, `TO_VARCHAR (a JSON null)`, `PARSE_JSON path ([1] on a stored array)`, `ARRAY_CONSTRUCT ([i] with an index column)`, `ARRAY_SIZE`, `ARRAY_CONTAINS`, `ARRAY_TO_STRING`, `ARRAY_SLICE`, `ARRAY_CAT`, `OBJECT_KEYS`, `OBJECT_CONSTRUCT (constant)`, `OBJECT_DELETE`, `OBJECT_DELETE (nested path)`, `OBJECT_PICK`, `OBJECT_PICK (array of keys)`, `OBJECT_INSERT (docs example)`, `OBJECT_INSERT (update)`, `OBJECT_INSERT (existing key)`, `OBJECT_AGG (docs example)`, `TO_OBJECT`, `TO_OBJECT (JSON null)`, `ARRAYS_TO_OBJECT`, `ARRAYS_TO_OBJECT (NULL key)`, `ARRAYS_TO_OBJECT (NULL value)`, `ARRAY_EXCEPT`, `ARRAY_EXCEPT (copies)`, `ARRAY_EXCEPT (NULLs)`, `ARRAY_EXCEPT (NULL argument)`, `ARRAY_INTERSECTION`, `ARRAY_INTERSECTION (NULLs)`, `ARRAY_INTERSECTION (objects in another order)`, `FILTER`, `FILTER (objects)`, `TRANSFORM`, `TRANSFORM (objects)`, `MAP_CAT`, `MAP_CAT (the second map wins)`, `IS_NULL_VALUE`, `IS_NULL_VALUE (vartab)`, `IS_BOOLEAN (vartab)`, `IS_INTEGER (vartab)`, `IS_DOUBLE (vartab)`, `IS_REAL (vartab)`, `IS_VARCHAR (vartab)`, `IS_CHAR (vartab)`, `IS_ARRAY (vartab)`, `IS_OBJECT (vartab)`, `IS_DECIMAL (PARSE_JSON with an exponent)`, `IS_DECIMAL (PARSE_JSON with a fraction)`, `IS_DECIMAL`, `IS_DECIMAL (a DOUBLE)`, `IS_DECIMAL (an integer)`, `IS_INTEGER (a DECIMAL)`, `IS_INTEGER (a DOUBLE)`, `IS_DOUBLE (a BOOLEAN)`, `IS_DOUBLE (a DECIMAL)`, `IS_REAL`, `IS_DATE`, `IS_DATE_VALUE`, `IS_TIME`, `IS_TIMESTAMP_NTZ`, `IS_BINARY`, `AS_REAL (vartab)`, `AS_DOUBLE`, `AS_ARRAY`, `AS_BOOLEAN`, `AS_CHAR`, `AS_VARCHAR`, `AS_VARCHAR (not a string)`, `AS_DECIMAL`, `AS_NUMBER`, `AS_DECIMAL (a DOUBLE)`, `AS_INTEGER`, `AS_INTEGER (a DECIMAL)`, `AS_OBJECT`, `AS_OBJECT (an array)`, `AS_INTEGER (of an AS_OBJECT path)`, `IS_INTEGER (of AS_INTEGER)`, `AS_DATE`, `AS_TIME`, `AS_TIMESTAMP_NTZ`, `AS_BINARY`, `TYPEOF`, `TYPEOF (JSON null)`, `TYPEOF (SQL NULL)`, `TYPEOF (BOOLEAN)`, `TYPEOF (INTEGER)`, `TYPEOF (DECIMAL)`, `TYPEOF (DOUBLE)`, `TYPEOF (VARCHAR)`, `TYPEOF (ARRAY)`, `TYPEOF (OBJECT)`, `TYPEOF (VARCHAR cast to VARIANT)`, `TYPEOF (TIMESTAMP cast to VARIANT)`, `TYPEOF (path to an exponent)`, `TYPEOF (path to a fraction)`, `TYPEOF (TIMESTAMP_TZ)`, `TYPEOF (TIMESTAMP_LTZ)`, `TYPEOF (TIMESTAMP_NTZ)`, `TYPEOF (DATE)`, `LISTAGG`, `ARRAY_AGG`, `COUNT_IF`, `MEDIAN`, `BOOLOR_AGG`, `ANY_VALUE`, `GROUPING (grouping sets, docs example)`, `GROUPING (rollup, docs example)`, `GROUPING_ID (docs example)`, `APPROX_COUNT_DISTINCT`, `HLL`, `HLL (DISTINCT has no effect)`, `BITMAP_BUCKET_NUMBER`, `BITMAP_BUCKET_NUMBER (last of bucket 1)`, `BITMAP_BUCKET_NUMBER (first of bucket 2)`, `BITMAP_BIT_POSITION`, `BITMAP_BIT_POSITION (last of bucket 1)`, `BITMAP_BIT_POSITION (first of bucket 2)`, `STDDEV_SAMP`, `RATIO_TO_REPORT`, `RATIO_TO_REPORT (docs example)`, `RATIO_TO_REPORT (null value)`, `RATIO_TO_REPORT (sum is 0)`, `RATIO_TO_REPORT (by partition)`, `HAVERSINE`, `HAVERSINE (docs example)`, `LATERAL FLATTEN (docs example)`, `LATERAL FLATTEN (PATH, docs example)`, `LATERAL FLATTEN (empty array, docs example)`, `LATERAL FLATTEN (OUTER, docs example)`, `LATERAL FLATTEN (nested, docs example)`, `CONDITIONAL_CHANGE_EVENT (docs example)`, `CONDITIONAL_CHANGE_EVENT (of a condition)`, `CONDITIONAL_CHANGE_EVENT (power changes)`, `CONDITIONAL_TRUE_EVENT (docs example)`, `CONDITIONAL_TRUE_EVENT (of a condition)`, `CONDITIONAL_TRUE_EVENT (of LAG)`, `INTERPOLATE_FFILL (docs example)`, `INTERPOLATE_BFILL (docs example)`, `INTERPOLATE_LINEAR (between two values)`, `BIT_LENGTH`, `BIT_LENGTH (two-byte character)`, `RPAD`, `RPAD (cut to length)`, `RPAD (two-character pad)`, `RTRIM`, `RTRIM (spaces)`, `RTRIM (characters)`, `RTRIMMED_LENGTH`, `STRTOK_TO_ARRAY`, `STRTOK_TO_ARRAY (two delimiters)`, `UNICODE`, `UNICODE (snowflake)`, `UNICODE (first character)`, `UNICODE (empty)`, `LOWER`, `LOWER (accents)`, `LOWER (Cyrillic)`, `SUBSTRING`, `SUBSTRING (to the end)`, `BASE64_ENCODE`, `BASE64_ENCODE (HELLO)`, `BASE64_DECODE_STRING`, `HEX_ENCODE`, `HEX_ENCODE (lower case)`, `HEX_DECODE_STRING`, `HEX_DECODE_STRING (lower case)`, `TIME_FROM_PARTS`, `TIME_FROM_PARTS (seconds over 59)`, `TIMESTAMP_FROM_PARTS`, `TIMESTAMP_NTZ_FROM_PARTS`, `EXTRACT`, `QUARTER`, `MONTH`, `DAY`, `DAYOFMONTH`, `DAYOFYEAR`, `WEEK`, `WEEKISO`, `WEEKOFYEAR`, `YEAROFWEEK`, `YEAROFWEEKISO`, `DAYOFWEEKISO`, `MINUTE`, `SECOND`, `MONTHS_BETWEEN`, `MONTHS_BETWEEN (month ends)`, `MONTHS_BETWEEN (backwards)`, `TIMEDIFF`, `TIMEDIFF (months)`, `DATE`, `DATE (format)`, `DATE (month first)`, `TO_TIMESTAMP (milliseconds)`, `TO_TIMESTAMP (seconds as text)`, `TO_TIMESTAMP_NTZ`, `TO_TIMESTAMP_NTZ (seconds)`, `BOOLAND`, `BOOLAND (zero and NULL)`, `BOOLAND (NULL)`, `BOOLAND (rounded to zero)`, `BOOLNOT`, `BOOLNOT (non-zero)`, `BOOLNOT (rounded to zero)`, `BOOLOR`, `BOOLOR (non-zero and NULL)`, `BOOLOR (NULL)`, `BOOLOR (rounded to zero)`, `BOOLXOR`, `BOOLXOR (both true)`, `BOOLXOR (NULL)`, `BOOLXOR (rounded to zero)`, `GREATEST_IGNORE_NULLS`, `GREATEST_IGNORE_NULLS (float)`, `LEAST_IGNORE_NULLS`, `LEAST_IGNORE_NULLS (float)`, `MAX_BY`, `MAX_BY (top 3)`, `MIN_BY`, `MIN_BY (bottom 3)`, `MODE`, `MODE (NULL)`, `PERCENTILE_CONT`, `PERCENTILE_CONT (four values)`, `PERCENTILE_DISC`, `PERCENTILE_DISC (five values)`, `BITAND_AGG`, `BITAND_AGG (decimals)`, `BITOR_AGG`, `BITOR_AGG (decimals)`, `BITXOR_AGG`, `BITXOR_AGG (decimals)`, `BOOLAND_AGG`, `BOOLAND_AGG (all true)`, `BOOLXOR_AGG`, `BOOLXOR_AGG (two true)`, `KURTOSIS`, `KURTOSIS (k)`, `REGR_AVGX`, `REGR_SLOPE`, `REGR_INTERCEPT`, `REGR_R2`, `CORR`, `COVAR_POP`, `COVAR_SAMP`, `VAR_POP`, `VAR_POP (one value)`, `VAR_SAMP`, `VAR_SAMP (one value)`, `STDDEV`, `AVG`, `AVG (decimals)`, `BITNOT`, `BITNOT (large)`, `BITOR`, `BITXOR`, `BITSHIFTLEFT`, `BITSHIFTRIGHT`, `GETBIT`, `GETBIT (zero bit)`, `GETBIT (high bit)`, `MD5_HEX`, `SHA1`, `SHA1_HEX`, `SHA2_HEX`, `CBRT`, `CBRT (negative)`, `FACTORIAL`, `FACTORIAL (0)`, `FACTORIAL (10)`, `LOG`, `LOG (fraction)`, `LOG (base 10)`, `LN`, `LN (1)`, `COT`, `ATAN2`, `DEGREES`, `DEGREES (1)`, `TRY_TO_BOOLEAN`, `TRY_TO_BOOLEAN (not valid)`, `TO_DECIMAL`, `TO_DECIMAL (scale)`, `TO_NUMERIC`, `TO_NUMERIC (scale)`, `TRY_TO_DATE`, `TRY_TO_DATE (not a date)`, `TRY_TO_DATE (format)`, `TRY_TO_DATE (other format)`, `TO_DOUBLE`, `TO_DOUBLE (decimal)`, `CHAR`, `CHAR (snowflake)`, `COUNT`, `COUNT (star)`, `COUNT (distinct)`, `MIN`, `MAX`, `SUM`, `VARIANCE`, `REGR_COUNT`, `REGR_AVGY`, `REGR_SXX`, `REGR_SXY`, `REGR_SYY`, `EXP`, `EXP (of LN)`, `POW`, `POW (fraction)`, `POW (negative)`, `ACOS`, `ACOS (1)`, `ASIN`, `ATAN`, `SIN`, `SIN (90 degrees)`, `COS`, `COS (0)`, `TAN`, `SINH`, `COSH`, `TANH`, `ASINH`, `ACOSH`, `ATANH`, `RADIANS`, `RADIANS (720)`, `PI`, `TRUNCATE`, `TRUNCATE (scale)`, `TRUNCATE (negative scale)`, `RANK`, `DENSE_RANK`, `LAG`, `LAG (default)`, `NTH_VALUE`, `MD5_BINARY`, `SHA1_BINARY`, `SHA2_BINARY`, `HEX_DECODE_BINARY`, `TO_BINARY`, `ARRAY_MAX`, `ARRAY_MIN`, `ARRAY_REMOVE`, `MAP_SIZE`, `MAP_CONTAINS_KEY`, `MAP_DELETE`, `VARIANCE_SAMP`, `VARIANCE_SAMP (one row)`, `VARIANCE_POP`, `VARIANCE_POP (one row)`, `FIRST_VALUE (IGNORE NULLS)`, `FIRST_VALUE (RESPECT NULLS)`, `LAST_VALUE`, `LEAD`, `LEAD (IGNORE NULLS)`, `ROW_NUMBER`, `REGR_VALX`, `REGR_VALX (NULL y)`, `REGR_VALY`, `REGR_VALY (NULL x)`, `BETWEEN (decimal)`, `BETWEEN (text)`, `CASE`, `CASE (no ELSE)`, `LIKE`, `LIKE (NOT LIKE '')`, `LIKE (ESCAPE)`, `ILIKE`, `ILIKE (ESCAPE)`, `LIKE ANY`, `LIKE ALL`, `ILIKE ANY`, `REGEXP`, `REGEXP (whole string)`, `IS DISTINCT FROM`, `:: (to a decimal)`, `CAST`, `CAST (number to integer)`, `QUALIFY`, `PIVOT`, `PIVOT (a missing cell)`, `UNPIVOT`, `UNPIVOT (row count)`, `UNPIVOT (INCLUDE NULLS)`, `GENERATOR`, `SEQ4`, `UNIFORM`, `WITH (RECURSIVE)`, `VALUES ($1, $2)`, `VALUES ($1 summed)`, `UNION ALL (BY NAME)`, `MERGE`, `MERGE (values)`, `UPDATE`, `UPDATE FROM`, `DELETE`, `DELETE USING`, `TRUNCATE TABLE`, `MERGE (UPDATE SET target.column)`, `MERGE (NOT MATCHED, source duplicates)`, `MERGE (NOT MATCHED AND)`, `CREATE TABLE (stored names)`, `CREATE TEMPORARY TABLE (stored names)`, `CREATE VIEW (stored names)`, `CREATE SCHEMA (stored name)`, `ALTER TABLE ADD COLUMN (stored name)`, `ALTER TABLE RENAME (stored name)`, `CREATE TABLE AS (column list)`, `CREATE TRANSIENT TABLE`, `AUTOINCREMENT`, `PRIMARY KEY (not enforced)`, `START TRANSACTION`, `BEGIN (COMMIT)`, `ALTER TABLE RENAME (column and table)`, `ARRAY_APPEND`, `ARRAY_APPEND (ARRAY column)`, `ARRAY_APPEND (element types)`, `ARRAY_COMPACT`, `ARRAY_INSERT (docs example)`, `ARRAY_INSERT (negative position, docs example)`, `ARRAY_PREPEND (docs example)`, `ARRAY_CONSTRUCT_COMPACT (docs example)`, `ARRAY_DISTINCT`, `ARRAY_DISTINCT (NULL)`, `ARRAY_FLATTEN`, `ARRAY_FLATTEN (a NULL element)`, `ARRAY_FLATTEN (a NULL inside)`, `ARRAY_GENERATE_RANGE`, `ARRAY_GENERATE_RANGE (step)`, `ARRAY_GENERATE_RANGE (negative step)`, `ARRAY_POSITION`, `ARRAY_POSITION (first)`, `ARRAY_POSITION (missing)`, `ARRAY_REMOVE_AT`, `ARRAY_REMOVE_AT (from the end)`, `ARRAY_REMOVE_AT (past the end)`, `ARRAY_REVERSE`, `ARRAY_SORT`, `ARRAY_SORT (descending)`, `ARRAY_SORT (NULLs first)`, `UUID_STRING (named)`, `TO_JSON`, `PARSE_JSON`, `TO_ARRAY`, `OBJECT_CONSTRUCT_KEEP_NULL`, `GET`, `GET_PATH`, `STRIP_NULL_VALUE`, `STRIP_NULL_VALUE (a value)`, `BASE64_DECODE_BINARY`, `REGEXP_INSTR`, `REGEXP_INSTR (start)`, `REGEXP_INSTR (occurrence)`, `REGEXP_INSTR (after the match)`, `REGEXP_INSTR (no such occurrence)`, `REGEXP_INSTR (word boundary)`, `REGEXP_INSTR (POSIX class)`, `REGEXP_SUBSTR_ALL`, `REGEXP_SUBSTR_ALL (start)`, `REGEXP_SUBSTR_ALL (occurrence)`, `REGEXP_SUBSTR_ALL (i)`, `REGEXP_SUBSTR_ALL (group)`, `REGEXP_SUBSTR (group)`, `REGEXP_SUBSTR_ALL (no match)`, `REGEXP_EXTRACT_ALL`, `TIMESTAMP_LTZ_FROM_PARTS`, `TIMESTAMP_TZ_FROM_PARTS`, `CONVERT_TIMEZONE`, `CONVERT_TIMEZONE (to UTC)`, `TO_CHAR`, `TRY_TO_BINARY`, `TRY_TO_DECIMAL`, `TRY_TO_DECIMAL (scale)`, `TRY_TO_DECIMAL (out of range)`, `TRY_TO_DECIMAL (not a number)`, `TRY_TO_NUMERIC`, `TRY_TO_DOUBLE`, `TRY_TO_DOUBLE (not a number)`, `TRY_TO_TIME`, `TRY_TO_TIME (not a time)`, `INSERT (TIMESTAMP_LTZ column)`, `INSERT (TIMESTAMP_LTZ column, another session zone)`, `INSERT (TIMESTAMP_TZ column)`, `TO_TIMESTAMP_TZ`, `TO_TIMESTAMP_TZ (its instant)`, `TO_TIMESTAMP_TZ (format)`, `TO_TIMESTAMP_TZ (day first)`, `TRY_TO_TIMESTAMP_TZ`, `TRY_TO_TIMESTAMP_TZ (not a timestamp)`, `TRY_TO_TIMESTAMP`, `TRY_TO_TIMESTAMP (not a timestamp)`, `TO_TIMESTAMP (milliseconds in a string)`, `TO_TIMESTAMP (nanoseconds in a string)`, `TO_TIMESTAMP (scale)`, `ARRAYS_OVERLAP`, `ARRAYS_OVERLAP (none)`, `ARRAYS_OVERLAP (NULLs match)`, `ARRAYS_ZIP`, `ARRAYS_ZIP (NULL)`, `MAP_KEYS`, `MAP_PICK`, `MAP_ENTRIES`, `MAP_ENTRIES (NULL)`, `NEXT_DAY`, `PREVIOUS_DAY`, `INSERT INTO`, `INSERT INTO (SELECT)`, `TO_VARIANT`, `CHECK_JSON`, `TRY_PARSE_JSON`, `TRY_TO_TIMESTAMP_NTZ`, `TRY_TO_TIMESTAMP_NTZ (not a timestamp)`, `JSON_EXTRACT_PATH_TEXT`, `JSON_EXTRACT_PATH_TEXT (two levels)`, `JSON_EXTRACT_PATH_TEXT (array index)`, `ARRAY_UNIQUE_AGG`, `SAMPLE (ROW 0)`, `SAMPLE (TABLESAMPLE 100)`, `DROP TABLE`, `DROP TABLE (IF EXISTS)`.
+These 719 checks answer as Snowflake documents: `IFF`, `NVL`, `NVL2 (NULL)`, `NVL2 (value)`, `IFNULL`, `NULLIF`, `ZEROIFNULL`, `NULLIFZERO`, `DIV0`, `DIV0NULL`, `DECODE`, `DECODE (NULL matches NULL)`, `EQUAL_NULL`, `COALESCE`, `GREATEST`, `GREATEST (any NULL)`, `LEAST (any NULL)`, `CONCAT (any NULL)`, `|| (NULL)`, `CONCAT_WS (any NULL)`, `SPLIT_PART`, `SPLIT_PART (negative part)`, `SPLIT_PART (part 0)`, `SPLIT`, `STRTOK`, `REGEXP_SUBSTR`, `REGEXP_COUNT`, `REGEXP_REPLACE (every match)`, `REGEXP_LIKE (whole string)`, `RLIKE (whole string)`, `LEFT`, `RIGHT`, `LENGTH`, `LEN`, `UPPER`, `INITCAP`, `TRIM`, `LTRIM (characters)`, `LPAD`, `REPLACE`, `REVERSE`, `REPEAT`, `SPACE`, `INSERT`, `CONTAINS`, `STARTSWITH`, `ENDSWITH`, `POSITION`, `CHARINDEX`, `SUBSTR`, `TRANSLATE`, `ASCII`, `CHR`, `EDITDISTANCE`, `SOUNDEX`, `SOUNDEX (same code for similar names)`, `SOUNDEX (adjacent same codes)`, `SOUNDEX (first letter's code)`, `SOUNDEX (H between same codes)`, `SOUNDEX (padded with zeros)`, `TIME`, `TIME (fraction)`, `TIMESTAMPADD (years)`, `TIMESTAMPADD (hours on a date)`, `TIMESTAMPADD (month end)`, `TIMESTAMPADD (hours on a time)`, `SOUNDEX_P123 (docs example)`, `SOUNDEX_P123 (same first two codes)`, `OCTET_LENGTH`, `OCTET_LENGTH (two-byte letter)`, `OCTET_LENGTH (binary)`, `TRY_BASE64_DECODE_STRING`, `TRY_BASE64_DECODE_STRING (garbage)`, `TRY_BASE64_DECODE_BINARY`, `TRY_HEX_DECODE_STRING`, `TRY_HEX_DECODE_STRING (garbage)`, `TRY_HEX_DECODE_BINARY`, `MD5_NUMBER_LOWER64`, `MD5_NUMBER_UPPER64`, `WIDTH_BUCKET (docs example)`, `WIDTH_BUCKET (below min)`, `WIDTH_BUCKET (at max)`, `WIDTH_BUCKET (NULL)`, `MD5`, `SHA2 (256 by default)`, `ABS`, `CEIL`, `FLOOR`, `ROUND (half away from zero)`, `ROUND (negative half)`, `TRUNC`, `MOD (negative dividend)`, `% (modulo)`, `SQUARE`, `SQRT`, `POWER`, `SIGN`, `BITAND`, `/ (by zero)`, `/ (by a zero column)`, `TO_NUMBER (scale 0)`, `TRY_TO_NUMBER`, `TRY_CAST`, `TO_VARCHAR`, `TO_BOOLEAN`, `TO_DATE`, `TO_DATE (format)`, `TO_TIME`, `DATE_FROM_PARTS`, `DATE_TRUNC (DATE)`, `DATEADD (DATE, month end)`, `ADD_MONTHS (month end)`, `LAST_DAY`, `DATEDIFF (day)`, `DATEDIFF (month boundary)`, `TIMESTAMPDIFF (hour)`, `TIMEADD`, `TIME_SLICE`, `DAYOFWEEK (Sunday is 0)`, `YEAR`, `HOUR`, `DATE_PART`, `MONTHNAME`, `DAYNAME`, `PARSE_JSON path`, `PARSE_JSON path (cast to a string)`, `PARSE_JSON path (a number cast to a string)`, `TO_VARCHAR (a JSON string)`, `PARSE_JSON path (brackets cast to a string)`, `TO_VARCHAR (a JSON null)`, `PARSE_JSON path ([1] on a stored array)`, `ARRAY_CONSTRUCT ([i] with an index column)`, `ARRAY_SIZE`, `ARRAY_CONTAINS`, `ARRAY_TO_STRING`, `ARRAY_SLICE`, `ARRAY_CAT`, `OBJECT_KEYS`, `OBJECT_CONSTRUCT (constant)`, `OBJECT_DELETE`, `OBJECT_DELETE (nested path)`, `OBJECT_PICK`, `OBJECT_PICK (array of keys)`, `OBJECT_INSERT (docs example)`, `OBJECT_INSERT (update)`, `OBJECT_INSERT (existing key)`, `OBJECT_AGG (docs example)`, `TO_OBJECT`, `TO_OBJECT (JSON null)`, `ARRAYS_TO_OBJECT`, `ARRAYS_TO_OBJECT (NULL key)`, `ARRAYS_TO_OBJECT (NULL value)`, `ARRAY_EXCEPT`, `ARRAY_EXCEPT (copies)`, `ARRAY_EXCEPT (NULLs)`, `ARRAY_EXCEPT (NULL argument)`, `ARRAY_INTERSECTION`, `ARRAY_INTERSECTION (NULLs)`, `ARRAY_INTERSECTION (objects in another order)`, `FILTER`, `FILTER (objects)`, `REDUCE`, `REDUCE (plus 10)`, `REDUCE (squares)`, `REDUCE (skip NULL)`, `REDUCE (text)`, `REDUCE (IFF)`, `REDUCE (column)`, `REDUCE (empty)`, `REDUCE (NULL)`, `TRANSFORM`, `TRANSFORM (objects)`, `MAP_CAT`, `MAP_CAT (the second map wins)`, `IS_NULL_VALUE`, `IS_NULL_VALUE (vartab)`, `IS_BOOLEAN (vartab)`, `IS_INTEGER (vartab)`, `IS_DOUBLE (vartab)`, `IS_REAL (vartab)`, `IS_VARCHAR (vartab)`, `IS_CHAR (vartab)`, `IS_ARRAY (vartab)`, `IS_OBJECT (vartab)`, `IS_DECIMAL (PARSE_JSON with an exponent)`, `IS_DECIMAL (PARSE_JSON with a fraction)`, `IS_DECIMAL`, `IS_DECIMAL (a DOUBLE)`, `IS_DECIMAL (an integer)`, `IS_INTEGER (a DECIMAL)`, `IS_INTEGER (a DOUBLE)`, `IS_DOUBLE (a BOOLEAN)`, `IS_DOUBLE (a DECIMAL)`, `IS_REAL`, `IS_DATE`, `IS_DATE_VALUE`, `IS_TIME`, `IS_TIMESTAMP_NTZ`, `IS_BINARY`, `AS_REAL (vartab)`, `AS_DOUBLE`, `AS_ARRAY`, `AS_BOOLEAN`, `AS_CHAR`, `AS_VARCHAR`, `AS_VARCHAR (not a string)`, `AS_DECIMAL`, `AS_NUMBER`, `AS_DECIMAL (a DOUBLE)`, `AS_INTEGER`, `AS_INTEGER (a DECIMAL)`, `AS_OBJECT`, `AS_OBJECT (an array)`, `AS_INTEGER (of an AS_OBJECT path)`, `IS_INTEGER (of AS_INTEGER)`, `AS_DATE`, `AS_TIME`, `AS_TIMESTAMP_NTZ`, `AS_BINARY`, `TYPEOF`, `TYPEOF (JSON null)`, `TYPEOF (SQL NULL)`, `TYPEOF (BOOLEAN)`, `TYPEOF (INTEGER)`, `TYPEOF (DECIMAL)`, `TYPEOF (DOUBLE)`, `TYPEOF (VARCHAR)`, `TYPEOF (ARRAY)`, `TYPEOF (OBJECT)`, `TYPEOF (VARCHAR cast to VARIANT)`, `TYPEOF (TIMESTAMP cast to VARIANT)`, `TYPEOF (path to an exponent)`, `TYPEOF (path to a fraction)`, `TYPEOF (TIMESTAMP_TZ)`, `TYPEOF (TIMESTAMP_LTZ)`, `TYPEOF (TIMESTAMP_NTZ)`, `TYPEOF (DATE)`, `LISTAGG`, `ARRAY_AGG`, `COUNT_IF`, `MEDIAN`, `BOOLOR_AGG`, `ANY_VALUE`, `GROUPING (grouping sets, docs example)`, `GROUPING (rollup, docs example)`, `GROUPING_ID (docs example)`, `APPROX_COUNT_DISTINCT`, `HLL`, `HLL (DISTINCT has no effect)`, `BITMAP_BUCKET_NUMBER`, `BITMAP_BUCKET_NUMBER (last of bucket 1)`, `BITMAP_BUCKET_NUMBER (first of bucket 2)`, `BITMAP_BIT_POSITION`, `BITMAP_BIT_POSITION (last of bucket 1)`, `BITMAP_BIT_POSITION (first of bucket 2)`, `STDDEV_SAMP`, `RATIO_TO_REPORT`, `RATIO_TO_REPORT (docs example)`, `RATIO_TO_REPORT (null value)`, `RATIO_TO_REPORT (sum is 0)`, `RATIO_TO_REPORT (by partition)`, `HAVERSINE`, `HAVERSINE (docs example)`, `LATERAL FLATTEN (docs example)`, `LATERAL FLATTEN (PATH, docs example)`, `LATERAL FLATTEN (empty array, docs example)`, `LATERAL FLATTEN (OUTER, docs example)`, `LATERAL FLATTEN (nested, docs example)`, `CONDITIONAL_CHANGE_EVENT (docs example)`, `CONDITIONAL_CHANGE_EVENT (of a condition)`, `CONDITIONAL_CHANGE_EVENT (power changes)`, `CONDITIONAL_TRUE_EVENT (docs example)`, `CONDITIONAL_TRUE_EVENT (of a condition)`, `CONDITIONAL_TRUE_EVENT (of LAG)`, `INTERPOLATE_FFILL (docs example)`, `INTERPOLATE_BFILL (docs example)`, `INTERPOLATE_LINEAR (between two values)`, `BIT_LENGTH`, `BIT_LENGTH (two-byte character)`, `RPAD`, `RPAD (cut to length)`, `RPAD (two-character pad)`, `RTRIM`, `RTRIM (spaces)`, `RTRIM (characters)`, `RTRIMMED_LENGTH`, `STRTOK_TO_ARRAY`, `STRTOK_TO_ARRAY (two delimiters)`, `UNICODE`, `UNICODE (snowflake)`, `UNICODE (first character)`, `UNICODE (empty)`, `LOWER`, `LOWER (accents)`, `LOWER (Cyrillic)`, `SUBSTRING`, `SUBSTRING (to the end)`, `BASE64_ENCODE`, `BASE64_ENCODE (HELLO)`, `BASE64_DECODE_STRING`, `HEX_ENCODE`, `HEX_ENCODE (lower case)`, `HEX_DECODE_STRING`, `HEX_DECODE_STRING (lower case)`, `TIME_FROM_PARTS`, `TIME_FROM_PARTS (seconds over 59)`, `TIMESTAMP_FROM_PARTS`, `TIMESTAMP_NTZ_FROM_PARTS`, `EXTRACT`, `QUARTER`, `MONTH`, `DAY`, `DAYOFMONTH`, `DAYOFYEAR`, `WEEK`, `WEEKISO`, `WEEKOFYEAR`, `YEAROFWEEK`, `YEAROFWEEKISO`, `DAYOFWEEKISO`, `MINUTE`, `SECOND`, `MONTHS_BETWEEN`, `MONTHS_BETWEEN (month ends)`, `MONTHS_BETWEEN (backwards)`, `TIMEDIFF`, `TIMEDIFF (months)`, `DATE`, `DATE (format)`, `DATE (month first)`, `TO_TIMESTAMP (milliseconds)`, `TO_TIMESTAMP (seconds as text)`, `TO_TIMESTAMP_NTZ`, `TO_TIMESTAMP_NTZ (seconds)`, `BOOLAND`, `BOOLAND (zero and NULL)`, `BOOLAND (NULL)`, `BOOLAND (rounded to zero)`, `BOOLNOT`, `BOOLNOT (non-zero)`, `BOOLNOT (rounded to zero)`, `BOOLOR`, `BOOLOR (non-zero and NULL)`, `BOOLOR (NULL)`, `BOOLOR (rounded to zero)`, `BOOLXOR`, `BOOLXOR (both true)`, `BOOLXOR (NULL)`, `BOOLXOR (rounded to zero)`, `GREATEST_IGNORE_NULLS`, `GREATEST_IGNORE_NULLS (float)`, `LEAST_IGNORE_NULLS`, `LEAST_IGNORE_NULLS (float)`, `MAX_BY`, `MAX_BY (top 3)`, `MIN_BY`, `MIN_BY (bottom 3)`, `MODE`, `MODE (NULL)`, `PERCENTILE_CONT`, `PERCENTILE_CONT (four values)`, `PERCENTILE_DISC`, `PERCENTILE_DISC (five values)`, `BITAND_AGG`, `BITAND_AGG (decimals)`, `BITOR_AGG`, `BITOR_AGG (decimals)`, `BITXOR_AGG`, `BITXOR_AGG (decimals)`, `BOOLAND_AGG`, `BOOLAND_AGG (all true)`, `BOOLXOR_AGG`, `BOOLXOR_AGG (two true)`, `KURTOSIS`, `KURTOSIS (k)`, `REGR_AVGX`, `REGR_SLOPE`, `REGR_INTERCEPT`, `REGR_R2`, `CORR`, `COVAR_POP`, `COVAR_SAMP`, `VAR_POP`, `VAR_POP (one value)`, `VAR_SAMP`, `VAR_SAMP (one value)`, `STDDEV`, `AVG`, `AVG (decimals)`, `BITNOT`, `BITNOT (large)`, `BITOR`, `BITXOR`, `BITSHIFTLEFT`, `BITSHIFTRIGHT`, `GETBIT`, `GETBIT (zero bit)`, `GETBIT (high bit)`, `MD5_HEX`, `SHA1`, `SHA1_HEX`, `SHA2_HEX`, `CBRT`, `CBRT (negative)`, `FACTORIAL`, `FACTORIAL (0)`, `FACTORIAL (10)`, `LOG`, `LOG (fraction)`, `LOG (base 10)`, `LN`, `LN (1)`, `COT`, `ATAN2`, `DEGREES`, `DEGREES (1)`, `TRY_TO_BOOLEAN`, `TRY_TO_BOOLEAN (not valid)`, `TO_DECIMAL`, `TO_DECIMAL (scale)`, `TO_NUMERIC`, `TO_NUMERIC (scale)`, `TRY_TO_DATE`, `TRY_TO_DATE (not a date)`, `TRY_TO_DATE (format)`, `TRY_TO_DATE (other format)`, `TO_DOUBLE`, `TO_DOUBLE (decimal)`, `CHAR`, `CHAR (snowflake)`, `COUNT`, `COUNT (star)`, `COUNT (distinct)`, `MIN`, `MAX`, `SUM`, `VARIANCE`, `REGR_COUNT`, `REGR_AVGY`, `REGR_SXX`, `REGR_SXY`, `REGR_SYY`, `EXP`, `EXP (of LN)`, `POW`, `POW (fraction)`, `POW (negative)`, `ACOS`, `ACOS (1)`, `ASIN`, `ATAN`, `SIN`, `SIN (90 degrees)`, `COS`, `COS (0)`, `TAN`, `SINH`, `COSH`, `TANH`, `ASINH`, `ACOSH`, `ATANH`, `RADIANS`, `RADIANS (720)`, `PI`, `TRUNCATE`, `TRUNCATE (scale)`, `TRUNCATE (negative scale)`, `RANK`, `PERCENT_RANK`, `CUME_DIST`, `NTILE`, `NTILE (more buckets than rows)`, `NTILE (partition)`, `DENSE_RANK`, `LAG`, `LAG (default)`, `NTH_VALUE`, `MD5_BINARY`, `SHA1_BINARY`, `SHA2_BINARY`, `HEX_DECODE_BINARY`, `TO_BINARY`, `ARRAY_MAX`, `ARRAY_MIN`, `ARRAY_REMOVE`, `PARSE_URL`, `PARSE_URL (port, path, query)`, `PARSE_URL (mailto)`, `PARSE_URL (empty path)`, `PARSE_URL (NULL)`, `PARSE_URL (WHERE port)`, `PARSE_URL (WHERE host)`, `PARSE_URL (no scheme)`, `PARSE_URL (permissive)`, `PARSE_IP`, `PARSE_IP (second row)`, `PARSE_IP (IPv6)`, `PARSE_IP (IPv4 lookup)`, `PARSE_IP (IPv6 lookup)`, `PARSE_IP (no mask)`, `PARSE_IP (permissive)`, `PARSE_IP (NULL)`, `DECOMPRESS_BINARY`, `DECOMPRESS_STRING`, `DECOMPRESS_STRING (method case, level)`, `DECOMPRESS_BINARY (NULL)`, `< (VARIANT numbers)`, `= (VARIANT 10 and 10.0)`, `BETWEEN (VARIANT)`, `MAX (VARIANT)`, `MIN (VARIANT)`, `GREATEST (VARIANT)`, `LEAST (VARIANT)`, `ARRAY_UNION_AGG`, `ARRAY_UNION_AGG (values)`, `ARRAY_UNION_AGG (NULLs)`, `ARRAY_UNION_AGG (none)`, `ARRAY_UNION_AGG (text)`, `ARRAY_UNION_AGG (window)`, `MAP_INSERT`, `MAP_INSERT (update)`, `MAP_INSERT (update adds)`, `MAP_INSERT (NULL key)`, `MAP_INSERT (key there)`, `MAP_SIZE`, `MAP_CONTAINS_KEY`, `MAP_DELETE`, `VARIANCE_SAMP`, `VARIANCE_SAMP (one row)`, `VARIANCE_POP`, `VARIANCE_POP (one row)`, `FIRST_VALUE (IGNORE NULLS)`, `FIRST_VALUE (RESPECT NULLS)`, `LAST_VALUE`, `LEAD`, `LEAD (IGNORE NULLS)`, `ROW_NUMBER`, `REGR_VALX`, `REGR_VALX (NULL y)`, `REGR_VALY`, `REGR_VALY (NULL x)`, `BETWEEN (decimal)`, `BETWEEN (text)`, `CASE`, `CASE (no ELSE)`, `LIKE`, `LIKE (NOT LIKE '')`, `LIKE (ESCAPE)`, `ILIKE`, `ILIKE (ESCAPE)`, `LIKE ANY`, `LIKE ALL`, `ILIKE ANY`, `REGEXP`, `REGEXP (whole string)`, `IS DISTINCT FROM`, `:: (to a decimal)`, `CAST`, `CAST (number to integer)`, `QUALIFY`, `PIVOT`, `PIVOT (a missing cell)`, `UNPIVOT`, `UNPIVOT (row count)`, `UNPIVOT (INCLUDE NULLS)`, `GENERATOR`, `SEQ4`, `UNIFORM`, `WITH (RECURSIVE)`, `VALUES ($1, $2)`, `VALUES ($1 summed)`, `UNION ALL (BY NAME)`, `MERGE`, `MERGE (values)`, `UPDATE`, `UPDATE FROM`, `DELETE`, `DELETE USING`, `TRUNCATE TABLE`, `MERGE (UPDATE SET target.column)`, `MERGE (NOT MATCHED, source duplicates)`, `MERGE (NOT MATCHED AND)`, `CREATE TABLE (stored names)`, `CREATE TEMPORARY TABLE (stored names)`, `CREATE VIEW (stored names)`, `CREATE SCHEMA (stored name)`, `ALTER TABLE ADD COLUMN (stored name)`, `ALTER TABLE RENAME (stored name)`, `CREATE TABLE AS (column list)`, `CREATE TRANSIENT TABLE`, `AUTOINCREMENT`, `PRIMARY KEY (not enforced)`, `START TRANSACTION`, `BEGIN (COMMIT)`, `ALTER TABLE RENAME (column and table)`, `ARRAY_APPEND`, `ARRAY_APPEND (ARRAY column)`, `ARRAY_APPEND (element types)`, `ARRAY_COMPACT`, `ARRAY_INSERT (docs example)`, `ARRAY_INSERT (negative position, docs example)`, `ARRAY_PREPEND (docs example)`, `ARRAY_CONSTRUCT_COMPACT (docs example)`, `ARRAY_DISTINCT`, `ARRAY_DISTINCT (NULL)`, `ARRAY_FLATTEN`, `ARRAY_FLATTEN (a NULL element)`, `ARRAY_FLATTEN (a NULL inside)`, `ARRAY_GENERATE_RANGE`, `ARRAY_GENERATE_RANGE (step)`, `ARRAY_GENERATE_RANGE (negative step)`, `ARRAY_POSITION`, `ARRAY_POSITION (first)`, `ARRAY_POSITION (missing)`, `ARRAY_REMOVE_AT`, `ARRAY_REMOVE_AT (from the end)`, `ARRAY_REMOVE_AT (past the end)`, `ARRAY_REVERSE`, `ARRAY_SORT`, `ARRAY_SORT (descending)`, `ARRAY_SORT (NULLs first)`, `UUID_STRING (named)`, `TO_JSON`, `PARSE_JSON`, `TO_ARRAY`, `OBJECT_CONSTRUCT_KEEP_NULL`, `GET`, `GET_IGNORE_CASE`, `GET_IGNORE_CASE (case)`, `GET_IGNORE_CASE (missing)`, `GET_PATH`, `STRIP_NULL_VALUE`, `STRIP_NULL_VALUE (a value)`, `BASE64_DECODE_BINARY`, `REGEXP_INSTR`, `REGEXP_INSTR (start)`, `REGEXP_INSTR (occurrence)`, `REGEXP_INSTR (after the match)`, `REGEXP_INSTR (no such occurrence)`, `REGEXP_INSTR (word boundary)`, `REGEXP_INSTR (POSIX class)`, `REGEXP_SUBSTR_ALL`, `REGEXP_SUBSTR_ALL (start)`, `REGEXP_SUBSTR_ALL (occurrence)`, `REGEXP_SUBSTR_ALL (i)`, `REGEXP_SUBSTR_ALL (group)`, `REGEXP_SUBSTR (group)`, `REGEXP_SUBSTR_ALL (no match)`, `REGEXP_EXTRACT_ALL`, `TO_TIMESTAMP_LTZ`, `TO_TIMESTAMP_LTZ (no offset)`, `TO_TIMESTAMP_LTZ (to TIME)`, `TRY_TO_TIMESTAMP_LTZ`, `TRY_TO_TIMESTAMP_LTZ (not a timestamp)`, `CURRENT_TIMESTAMP`, `CURRENT_TIMESTAMP (to TIME)`, `GETDATE`, `LOCALTIMESTAMP`, `SYSTIMESTAMP`, `CURRENT_DATE`, `CURRENT_TIME`, `LOCALTIME`, `SYSDATE`, `TIMESTAMP_LTZ_FROM_PARTS`, `TIMESTAMP_TZ_FROM_PARTS`, `CONVERT_TIMEZONE`, `CONVERT_TIMEZONE (to UTC)`, `TO_CHAR`, `TRY_TO_BINARY`, `TRY_TO_DECIMAL`, `TRY_TO_DECIMAL (scale)`, `TRY_TO_DECIMAL (out of range)`, `TRY_TO_DECIMAL (not a number)`, `TRY_TO_NUMERIC`, `TRY_TO_DOUBLE`, `TRY_TO_DOUBLE (not a number)`, `TRY_TO_TIME`, `TRY_TO_TIME (not a time)`, `INSERT (TIMESTAMP_LTZ column)`, `INSERT (TIMESTAMP_LTZ column, another session zone)`, `INSERT (TIMESTAMP_TZ column)`, `TO_TIMESTAMP_TZ`, `TO_TIMESTAMP_TZ (its instant)`, `TO_TIMESTAMP_TZ (format)`, `TO_TIMESTAMP_TZ (day first)`, `TRY_TO_TIMESTAMP_TZ`, `TRY_TO_TIMESTAMP_TZ (not a timestamp)`, `TRY_TO_TIMESTAMP`, `TRY_TO_TIMESTAMP (not a timestamp)`, `TO_TIMESTAMP (milliseconds in a string)`, `TO_TIMESTAMP (nanoseconds in a string)`, `TO_TIMESTAMP (scale)`, `ARRAYS_OVERLAP`, `ARRAYS_OVERLAP (none)`, `ARRAYS_OVERLAP (NULLs match)`, `ARRAYS_ZIP`, `ARRAYS_ZIP (NULL)`, `MAP_KEYS`, `MAP_PICK`, `MAP_ENTRIES`, `MAP_ENTRIES (NULL)`, `NEXT_DAY`, `PREVIOUS_DAY`, `INSERT INTO`, `INSERT INTO (SELECT)`, `TO_VARIANT`, `CHECK_JSON`, `TRY_PARSE_JSON`, `TRY_TO_TIMESTAMP_NTZ`, `TRY_TO_TIMESTAMP_NTZ (not a timestamp)`, `JSON_EXTRACT_PATH_TEXT`, `JSON_EXTRACT_PATH_TEXT (two levels)`, `JSON_EXTRACT_PATH_TEXT (array index)`, `ARRAY_UNIQUE_AGG`, `SAMPLE (ROW 0)`, `SAMPLE (TABLESAMPLE 100)`, `DROP TABLE`, `DROP TABLE (IF EXISTS)`.
 
 ## Snowpark API compatibility check (Preview)
 
@@ -411,6 +463,11 @@ test runs them again, so the table changes when an upgrade fixes or breaks one.
 shares with Spark 3.5 the same way, each run through a Databricks SQL cell's translation and kept
 current by CI.
 
+`current_user()`, `user()`, `session_user()` and `version()` are refused by name in a Databricks SQL cell, as in a
+Spark SQL or Snowflake cell, because on Databricks they name the signed-in user and the Spark build, and DuckDB would name
+itself. `user` written without brackets, where no column has that name, still gives `duckdb`. `current_catalog()`
+gives `main`, the session's catalog here, as in a workspace whose default catalog is main.
+
 Translated Spark SQL and Databricks SQL run with the session time zone set to UTC, the default for Spark sessions in Fabric and Databricks, so a timestamp reads the same here as there whatever this PC's time zone. DuckDB SQL cells keep the session's own zone.
 
 Casts to STRING write a timestamp as Spark does, in the session time zone with no offset (`2026-01-02 03:04:05`), and a double or float as Java writes it (`1.0E20`), in Spark SQL, Databricks SQL and `F.expr`. `Column.cast("string")` writes both the same way. `concat` and `||` with a text literal in them write their other parts the same way (`'at ' || ts` is `at 2026-01-02 03:04:05`); a `concat` of columns alone, which may join arrays, writes a timestamp with DuckDB's `+00`: cast it to STRING first.
@@ -449,6 +506,29 @@ A table a Databricks SQL cell makes on this PC is a DuckDB table in the session.
 - **ALTER TABLE ... ADD COLUMNS (a, b)** and **DROP COLUMNS (a, b)** change each column in turn, and an added column's `COMMENT` is kept. Added columns are NULL in the rows already there. `ADD COLUMN ... DEFAULT` is refused, because Databricks takes no default when it adds a column to a Delta table (the rows already there stay NULL) and DuckDB would fill them. Add the column, then `ALTER COLUMN ... SET DEFAULT`, which changes new rows only, as on Databricks. `FIRST` and `AFTER` are refused, since DuckDB adds a column at the end only.
 - **Session variables** (`DECLARE VARIABLE`, `SET VAR`) are refused, because a query reads a Databricks variable by its name and DuckDB can't, so write the value into the query.
 - **CACHE TABLE**, **UNCACHE TABLE**, **OPTIMIZE** (with or without `ZORDER BY`) and **VACUUM** are refused by name, because they work on Apache Spark's cache or a Delta table's files, which a table here doesn't have. Leave them out. For `CACHE TABLE name AS query`, write `CREATE TEMPORARY VIEW name AS query`.
+
+### Unity Catalog browser (Preview)
+
+The engine can list what you may see in a workspace's Unity Catalog (`engines/databricks_catalog.py`),
+and **Workspaces > Databricks > Catalog** shows it (below). There is no command for it yet.
+
+- **Read only.** It reads the Unity Catalog API the warehouse's **Catalog** already reads: catalogs,
+  the schemas in a catalog, the tables and views in a schema (each marked table or view from its
+  table type, and unknown for a type this version doesn't know), the volumes in a schema, and a
+  table's or view's columns. Nothing is started or changed, so it bills no DBUs.
+- **Long lists say so.** Each list is read a page at a time, up to 1,000 items. A longer list says
+  it was cut, and Catalog Explorer in Databricks shows the rest.
+- **Names are checked first.** A one- or two-part name is completed with the session's catalog and
+  schema (`main` and `default` unless the connection names others). A name Unity Catalog can't hold
+  (a period, a space, a slash or a control character in one part, or more than three parts) is
+  refused before anything is sent. Backticks quote a part, and two backticks stand for one.
+- **The workspace's table isn't this PC's.** `main.default.orders` in the workspace and the same
+  name on this PC are two different things. There is no Unity Catalog on this PC, and nothing listed
+  here is read into a local table or taken for one.
+- **Refusals say what to do.** A refused sign-in or a missing privilege gives Databricks' own reason
+  and the next step. It never shows the token.
+
+It's tested against fakes of the Unity Catalog API, not yet against a live workspace.
 
 ## Snowflake SQL warehouse (Preview)
 
@@ -503,8 +583,9 @@ lists Snowflake connections.
 
 ### Snowflake objects and query history (Preview)
 
-Two engine calls read a Snowflake connection's objects and your own recent queries. There's no screen
-for them in the app yet, so for now they are engine calls only.
+Two engine calls read a Snowflake connection's objects and your own recent queries. Workspaces >
+Snowflake and Monitor > Snowflake show them (see
+[Snowflake in Workspaces, Monitor and Optimize > Cost](#snowflake-in-workspaces-monitor-and-optimize-cost-preview)).
 
 - **Objects** (`engines/snowflake_objects.py`) lists databases, schemas, tables and views, and the
   columns of a table or view you pick, with `SHOW` commands as the connection's role. They never send
@@ -531,7 +612,8 @@ for them in the app yet, so for now they are engine calls only.
 ### Snowflake warehouse credits (Preview)
 
 An engine call (`engines/snowflake_credits.py`) reads the credits each warehouse used per day from
-`SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_METERING_HISTORY`. There's no screen for it in the app yet.
+`SNOWFLAKE.ACCOUNT_USAGE.WAREHOUSE_METERING_HISTORY`. Optimize > Cost and savings shows the last 30
+days in its Snowflake credits section.
 
 - **What you get.** One row per warehouse per UTC day, newest first, with credits used and their
   compute and cloud services split, and totals. It covers 1 to 31 days, today included (7 unless asked),
@@ -551,6 +633,121 @@ An engine call (`engines/snowflake_credits.py`) reads the credits each warehouse
 - **Not confirmed yet.** Tested against a fake of the SQL API, not a live account. The error codes for a
   role that can't read `ACCOUNT_USAGE` come from Snowflake's usual "does not exist or not authorized"
   and "insufficient privileges" errors, not from a live run.
+
+### Snowflake in Workspaces, Monitor and Optimize > Cost (Preview)
+
+Three screens use a Snowflake connection from Settings > Connections. With no Snowflake connection, each
+says so and points to Settings > Connections.
+
+- **Workspaces > Snowflake.** Pick a connection to see its databases, schemas, tables and views as a
+  tree, read with `SHOW` as the connection's role. No warehouse is used, so nothing resumes, no credits
+  are used and nothing asks first. Long lists are paged (More...). The filter is Snowflake's
+  `STARTS WITH`, so it is case sensitive, and it applies to tables and views when you press Enter or
+  Refresh. A table shows its rows, size, owner, created date, clustering key and columns. A view shows
+  its owner, whether it is secure, its definition (up to 4,000 characters, with anything that looks like
+  a password or token removed) and its columns. Copy name copies the quoted name. Copy a SELECT
+  copies `SELECT * FROM <name> LIMIT 100;` to paste into a Snowflake worksheet. A database your role can't see
+  says so, and what to ask for.
+- **Monitor > Snowflake.** Your own queries from the last 24 hours or 7 days, newest first. Reading
+  runs one query on the connection's warehouse, so Read history... first asks, naming the warehouse,
+  the account, the role and the warehouse's own auto-suspend. Nothing but `SHOW WAREHOUSES` is sent
+  before you confirm. The confirm can remember your answer for that account and warehouse on this PC
+  (Don't ask again). Even then it asks again whenever `SHOW WAREHOUSES` says the warehouse is suspended,
+  or its state can't be read, because reading would resume it. Ask again before reading, beside Read
+  history..., undoes it. Credits always ask. Pick a query to see its warehouse, role, database, full text and, for a failed query, Snowflake's own
+  error.
+- **Optimize > Cost and savings > Snowflake credits.** Credits each warehouse used per day for the last
+  30 days, Measured, from Snowflake's metering. Read credits... asks first in the same way. Credits stay
+  credits: no price is applied and nothing is called a saving.
+- **Your profile's policy decides too.** A profile whose policy never allows remote compute refuses the
+  read before anything is sent. A policy that allows the Snowflake SQL engine reads without asking.
+  Results stay on screen for this session only.
+- **Not confirmed yet.** The screens are tested against fakes of the engine calls, which are tested
+  against a fake of the SQL API, not a live account.
+
+## Snowflake tasks, streams and dynamic tables (Preview)
+
+CREATE TASK, CREATE STREAM and CREATE DYNAMIC TABLE statements can be checked on this PC before they go
+to Snowflake. This is validation only: nothing runs, refreshes or is scheduled here, nothing is sent to
+Snowflake, and every result is labeled as a local check, not Snowflake's own. No screen offers it yet,
+and deploying the checked statements through the Snowflake SQL warehouse engine, after a confirm,
+comes in a later increment (SF-008).
+
+For each statement the check gives its kind, its name, the properties it sets and its findings. An
+error is something Snowflake's documentation says it refuses, and a warning is something worth a look.
+Each finding is a sentence that says what to do next. What it checks, from Snowflake's reference pages:
+
+- **Names** are valid Snowflake identifiers. An unquoted name starts with a letter or an underscore
+  and holds letters, digits, underscores and dollar signs. A quoted name may hold anything, and each
+  part is at most 255 characters.
+- **Tasks** name a WAREHOUSE or a serverless USER_TASK_MANAGED_INITIAL_WAREHOUSE_SIZE (up to
+  XXLARGE), not both. A SCHEDULE is 10 to 691,200 seconds, 1 to 11,520 minutes or 1 to 192 hours, or
+  USING CRON with five fields (minute, hour, day of month, month, day of week) and a time zone. A child
+  task (AFTER) has no SCHEDULE, and a finalizer (FINALIZE) has neither. WHEN takes only
+  SYSTEM$STREAM_HAS_DATA, SYSTEM$GET_PREDECESSOR_RETURN_VALUE, SYSTEM$PREDECESSORS_STATE and
+  SYSTEM$TASK_COMPLETION_STATE, with constants, casts, comparisons, AND, OR and NOT. The body after AS
+  is read as Snowflake SQL, one statement or a CALL. A Snowflake Scripting block gets a warning,
+  because it isn't read here.
+- **Task graphs** across the statements. Each AFTER name is found among the statements, or reported as
+  a task that must already exist on Snowflake. A cycle is an error, and so are more than 100
+  predecessors or 100 children for one task, or more than 1,000 tasks in one graph.
+- **Streams** are on a TABLE, VIEW, EXTERNAL TABLE, STAGE, DYNAMIC TABLE or EVENT TABLE, with only the
+  options that source takes. APPEND_ONLY, SHOW_INITIAL_ROWS and AT or BEFORE are for tables and views,
+  and an external table's stream needs INSERT_ONLY = TRUE.
+- **Dynamic tables** name a WAREHOUSE and a TARGET_LAG of at least 60 seconds, or DOWNSTREAM. Their
+  REFRESH_MODE and INITIALIZE take the documented values, and the query after AS is read as Snowflake SQL.
+
+A statement that passes may still be refused by Snowflake. The check doesn't know your objects, roles
+or privileges, nor whether a stream named in SYSTEM$STREAM_HAS_DATA exists. Cron forms Snowflake's
+documentation doesn't list, such as a question mark or a hash, get a warning rather than a verdict.
+
+## Snowflake stages, file formats and COPY INTO (Preview)
+
+CREATE STAGE, CREATE FILE FORMAT and COPY INTO statements can be checked on this PC before they go to
+Snowflake, the same way as tasks, streams and dynamic tables above and with the same label. This is
+validation only: nothing loads or unloads, no file moves, nothing is sent to Snowflake, and no screen
+offers it yet. Running the checked statements through the Snowflake SQL warehouse engine, after a
+confirm, comes in a later increment (SF-009).
+
+For each statement the check gives its kind, its name, the properties it sets and its findings, each a
+sentence that says what to do next. What it checks, from Snowflake's reference pages:
+
+- **Stages.** An internal stage (no URL) takes SNOWFLAKE_FULL or SNOWFLAKE_SSE encryption and a
+  directory table. An external stage's URL is quoted and is an s3, s3gov, s3china, gcs, azure or
+  s3compat address. Each cloud gets its own credentials, encryption types and directory options, and
+  a STORAGE_INTEGRATION and CREDENTIALS are alternatives. A folder path without a closing slash gets a
+  warning, because it matches every name with that prefix. COPY_OPTIONS on a stage gets a warning,
+  since Snowflake's reference asks for them on each COPY INTO, and a temporary stage gets one too.
+- **File formats.** TYPE is CSV, JSON, AVRO, ORC, PARQUET or XML (CSV when left out), and each option
+  belongs to the types Snowflake documents it for. SKIP_HEADER on a JSON format, for example, is an
+  error that names the types that take it. Values are checked too, as are SKIP_HEADER with
+  PARSE_HEADER and delimiters that overlap.
+- **COPY INTO a table** reads from a stage, an external location or a SELECT from a stage. FILES (at
+  most 1,000), PATTERN (which must compile as a regular expression), every ON_ERROR form, SIZE_LIMIT,
+  PURGE, MATCH_BY_COLUMN_NAME, ENFORCE_LENGTH and TRUNCATECOLUMNS, FORCE, LOAD_UNCERTAIN_FILES and
+  VALIDATION_MODE are checked, with the combinations Snowflake refuses, such as MATCH_BY_COLUMN_NAME
+  with a transform or with VALIDATION_MODE.
+- **COPY INTO a location** unloads CSV, JSON or Parquet only and refuses loading options. PARTITION BY
+  can't go with SINGLE or OVERWRITE, and MAX_FILE_SIZE is at most 5 GB.
+- **PUT and GET** are named as client commands. Snowflake's SQL API doesn't run them, so neither can
+  the engine here. Run them from the Snowflake CLI or a driver.
+- **Across statements**, a COPY, PUT or GET naming a stage, and a COPY or stage naming a file format,
+  resolve to one created in the same set. Any other name gets a warning that it must already exist on
+  Snowflake. A file format found this way also drives the type checks, and PUT or GET on an external
+  stage is an error.
+
+Keys in a statement, such as AWS_KEY_ID, AWS_SECRET_KEY, AWS_TOKEN, AZURE_SAS_TOKEN or a MASTER_KEY,
+are an error that asks for a storage integration (a warning for a MASTER_KEY, and for keys on
+S3-compatible storage, which has none). Their values never come back from the check. The statement
+text, the properties and the messages show `[removed]` in their place, and a query string on a storage
+address, where a SAS token travels, is removed too. When a key's name isn't followed by one value, or the
+SQL can't be read, everything after the name is removed.
+
+The check reads up to 1,000,000 characters of SQL, and up to 50 credentials in one statement.
+
+A statement that passes may still be refused by Snowflake. The check doesn't know your stages, file
+formats, integrations or privileges unless the same set creates them, and it reads PATTERN with
+Python's regular expressions, which differ from Snowflake's in places.
 
 ## Unity Catalog volumes on this PC (Preview)
 
@@ -598,7 +795,7 @@ Databricks, and nothing here reaches cloud storage. They are made and used from 
   its folder on this PC. The volume's own folder can't be removed or moved with them: use `DROP VOLUME`.
   `spark.read...load('/Volumes/...')` and `df.write...save('/Volumes/...')` read and write files in a
   volume as they do any folder on this PC. Python's own `open()` and `os` calls don't map `/Volumes` paths
-  yet.
+  yet. For those files, use `dbutils.fs` or the Volumes on this PC screen.
 - **Refused by name:** external volumes (`CREATE EXTERNAL VOLUME`, `LOCATION`), `ALTER VOLUME ... OWNER TO`,
   `SET TAGS` and `UNSET TAGS`, `UNDROP VOLUME`, `LIST ... WITH (CREDENTIAL ...)`, `LIST` or `read_files` of
   any other URL, and `PUT INTO`, `GET` and `REMOVE` (Databricks runs those only through its SQL connectors).
@@ -608,6 +805,27 @@ Databricks, and nothing here reaches cloud storage. They are made and used from 
   stream), a name Windows changes (a final dot or space, a device name such as `NUL`) is refused before
   anything is read, and so is a path whose real location, links and junctions followed, is outside the
   volume. A folder that holds a link isn't copied, moved, removed or read whole.
+
+### Unity Catalog in Workspaces (Preview)
+
+**Workspaces > Databricks** has four views: **Catalog**, [Compute](#databricks-compute-preview),
+**Synced folders** and [Volumes on this PC](#unity-catalog-volumes-on-this-pc-preview). The tab opens the
+one you last used.
+
+- **The workspace's catalog, not this PC's.** Pick a workspace connection from Settings > Connections.
+  A banner says it's the catalog of the Databricks workspace, read with your sign-in, and that a notebook
+  on this PC reads the attached lakehouse, never these tables. This PC's `main.default` never appears here.
+- **A tree.** Catalogs, then schemas, then each schema's Tables, Views and Volumes. Every request is a
+  GET, so nothing starts and no DBUs are billed. Refresh reads the tree again.
+- **A table or view** shows its type and format (for example Managed table and Delta), owner, storage
+  location, when it was last updated, and its columns with their types and comments (the first 100 on
+  screen). Copy name copies the name with each part in backticks. Copy a SELECT copies
+  `SELECT * FROM <name> LIMIT 100;` to paste into a Databricks SQL editor.
+- **A volume** shows its type, its `/Volumes/...` path and owner, and the files and folders at its top
+  (up to 200), read with the Files API's directory listing.
+- **No access.** A catalog you can see but not read says so and what to ask for: USE CATALOG on it,
+  from the catalog's owner.
+- **Not confirmed yet.** Tested against fakes of the Unity Catalog and Files APIs, not a live workspace.
 
 ## Databricks workspace discovery (Preview)
 
@@ -635,6 +853,31 @@ warehouse and a cluster to try first.
   it couldn't sign in. Use `--no-catalogs` to leave the catalogs out.
 
 It's tested against fakes of those APIs, not yet against a live workspace.
+
+### Databricks compute (Preview)
+
+**Workspaces > Databricks > Compute** lists a workspace's all-purpose clusters and SQL warehouses
+(`engines/databricks_compute.py`, read by the `databricks_compute` call). It uses the same Workspace
+picker as Catalog. Select a cluster's name to see its detail. There is no command for it.
+
+- **Read only.** It reads the Clusters API list and the SQL Warehouses API list, a page at a time, up
+  to 1,000 of each. A longer list says it was cut. Nothing is started, stopped or changed, so it bills
+  no DBUs. Starting compute will always ask you to confirm first.
+- **What each shows.** Its ID, name, state and what the state means for billing, its size (node type
+  and workers, or the warehouse size), its auto-termination or auto-stop, and its runtime. Job
+  clusters are left out, as discovery leaves them out.
+- **Databricks Connect, by runtime.** Each cluster gets one verdict from the same rule Databricks
+  Connect uses here (runtime lines 16.4 and 17.3 in this version): compatible, needs a newer runtime
+  (with the lowest line that works), or unknown when the runtime can't be read (a custom image, a
+  missing version) or is newer than this version knows. It never guesses. An access mode without
+  Unity Catalog is a separate note. A SQL warehouse runs SQL, not Databricks Connect.
+- **Refusals say what to do.** A refused sign-in or a missing permission gives Databricks' own reason
+  and the next step, and never the token. A list you can't read doesn't hide the other one.
+- **On screen.** A banner says the view only reads. Each cluster's Databricks Connect column says
+  Works with Databricks Connect, Needs Runtime 16.4 or later (or whichever line works), Can't tell, or
+  Needs another access mode, and the cluster's detail says why. A cluster that works says to pick it in
+  the notebook's engine picker. Copy cluster ID copies its ID.
+- **Not confirmed yet.** Tested against fakes of the Clusters and SQL Warehouses APIs, not a live workspace.
 
 ## Connection profiles in Settings (Preview)
 
@@ -673,6 +916,49 @@ Databricks connection: yours by default, or everyone's, for the last 24 hours or
 
 Repair run and opening a failed task's notebook on this PC come later: repair starts compute, so it
 will confirm first and say which cluster.
+
+## Databricks job authoring (Preview)
+
+There is no screen for this yet: the engine can create, validate and start Databricks jobs, and a
+screen comes once its design is approved. Until then nothing in the app calls it. Tested against
+fakes of the Jobs API 2.2, not a live workspace.
+
+- **Validate and plan send nothing.** A job spec is checked on this PC against the fields this
+  version supports: `name`, `tasks` (each a `notebook_task`, `sql_task` or `python_wheel_task`, on a
+  job cluster from `job_clusters`, an `existing_cluster_id`, a serverless `environments` entry, or a
+  SQL warehouse), one of `schedule`, `trigger` or `continuous`, `max_concurrent_runs` and `tags`. Any
+  other field is refused by name, with what to do next. Plan shows the exact request create would send.
+- **Jobs are created paused.** A job is never created to start runs on its own. A `schedule`,
+  `trigger` or `continuous` block set to `UNPAUSED` is refused, and one with no `pause_status` is sent
+  as `PAUSED` (Databricks' own default is unpaused). Unpause the job in Databricks when it's ready.
+- **Each create and each start needs its own confirm.** You confirm in the app for that action and
+  that workspace, within the last two minutes, and a confirm is used once. A profile's execution
+  policy can't stand in for it. Creating a job doesn't run it, and every run bills DBUs.
+- **Never sent twice.** If Databricks doesn't answer, or answers with a server error, the job may
+  have been created or the run may have started, so the request isn't sent again. Check the Jobs
+  list, or the job's runs in Monitor, before you try again. Every start carries an idempotency
+  token: starting again with the same token can't start a second run.
+
+## Databricks pipeline updates (Preview)
+
+There is no screen for this yet: the engine can start an update of a Lakeflow declarative pipeline,
+and a screen comes once its design is approved. Until then nothing in the app calls it. Tested against
+fakes of the Pipelines API, not a live workspace. Checking a pipeline's files, deploying it and
+watching its updates have their own places: [Databricks Asset Bundles in Source control](#databricks-asset-bundles-in-source-control-preview)
+and [Databricks jobs and Lakeflow in Monitor](#databricks-jobs-and-lakeflow-in-monitor-preview).
+
+- **What an update can do.** Refresh the whole pipeline, refresh some tables (`refresh_selection`),
+  reset all tables (`full_refresh`) or some (`full_refresh_selection`) first, only validate the
+  source code (`validate_only`, which materializes nothing), and run in development mode. Any other
+  option is refused by name. `full_refresh` isn't combined with a selection, and a validation isn't
+  combined with a reset.
+- **A reset asks for the name.** Resetting clears the tables' state, so type the pipeline's name
+  exactly as Databricks shows it.
+- **One confirm, one start.** You confirm in the app for that action and that workspace, within the
+  last two minutes, and a confirm is used once. The pipeline is read first: if an update is already
+  active, nothing is sent. An update may start compute, which bills DBUs.
+- **Never sent twice.** If Databricks doesn't answer, or answers with a server error, the update may
+  have started, so the request isn't sent again. Check the pipeline's updates in Monitor first.
 
 ## Databricks workspace sync (Preview)
 
@@ -815,6 +1101,8 @@ Fabric, on Databricks and on Snowflake, side by side.
   assumptions. A figure that wasn't recorded shows as not known, never as zero.
 - **Money only under a pricing scenario.** One scenario version holds the Fabric CU hour rate, the
   per-DBU rates by SKU and the per-credit rate. Without one, the cards show native units only.
+- **Known limits:** saved pricing scenarios can't be deleted yet, this PC keeps at most 50 (saving
+  a new name past that is refused), and saving one with the same name replaces it.
 
 ## Databricks Connect (Preview)
 
@@ -843,6 +1131,13 @@ the rest of the cell's Python runs on this PC.
   needs the Databricks CLI on PATH; without it the session doesn't start. A service principal's
   secret is removed from the process once the session has signed in, but cells still run with that
   principal's rights in the workspace, so give it only the access the notebook needs.
+- **Secrets stay masked.** A value a cell reads with `dbutils.secrets.get` or `getBytes` (through
+  `WorkspaceClient().dbutils` or `databricks.sdk.runtime`), or with the SDK's
+  `WorkspaceClient().secrets.get_secret` (its base64 `value` and the decoded secret both), shows as
+  [REDACTED] in that cell's output and later ones, as in a Databricks notebook. It is masked in the
+  engine's log, receipt exports and support bundles too. Values longer than 64 KB, and those after the
+  first 1,000, are masked in the cells' output but not in the engine's log and exports. A value read
+  another way, such as a direct call to the Databricks REST API, isn't masked.
 - **Limits:** Spark Connect has no RDDs or SparkContext. Results show the first rows only, because
   counting them all would run another Spark job. Cancel stops the session's Spark jobs, not plain
   Python. Serverless compute isn't offered yet.
@@ -1009,6 +1304,35 @@ metadata as that role, not that queries on the warehouse will. A key-pair token 
 lasts under an hour and is never stored. A token Snowflake refuses ends the check. The next check reads the token from its reference again. Running
 queries on Snowflake comes in a later release. This has been tested against a fake of the SQL API,
 not a live Snowflake account.
+
+### One answer from every connection check (Preview)
+
+The Fabric, Databricks and Snowflake checks each keep their own steps: Fabric's sign-in and
+workspace rows from Home's **Ready to work** list, Databricks workspace discovery, and the Snowflake
+check above. Each one also answers in the same shape, so every platform says the same four things:
+
+- **Who you are.** The account the check signed in as.
+- **Which role or workspace.** The Snowflake role the check ran as, the Databricks workspace, or the
+  Fabric workspaces you can see.
+- **What you may do.** What the check found you can use, such as the warehouses and catalogs you can
+  see.
+- **Each problem and its fix.** In the platform's own words, with its code when it gave one (an Entra
+  `AADSTS` code, an HTTP status, a Snowflake error code), and the next step to take.
+
+Everything else stays as the platform has it: the Snowflake account, role and warehouse, the
+Databricks workspace address, the Fabric tenant. An expired or refused sign-in on any platform names
+that platform's reason and what to do, and a result never holds a token or a secret. The engine part
+is `fabric_desktop/connection_check.py`. It's tested against fakes of each platform, not against a
+live account.
+
+**Settings > Connections** lists every connection you can check: **Your sign-in** (Fabric), then each
+Databricks and Snowflake connection in your profiles. **Check** on a row reads who you are and what you
+may do. It starts no job, resumes no warehouse and uses no compute. **Last check** shows **Ready**, the
+number of problems, or **Couldn't check** when the sign-in was refused, and when it ran. The result
+underneath shows **Signed in as**, **Scope** and **You may**, then each problem in the platform's own
+words with its fix, such as asking for `USAGE` in Snowflake or `CAN USE` in Databricks. **Check again**
+runs it once more. Results stay until KratosForge closes. **Add connection...** goes to
+[Add a connection](#connection-profiles-in-settings-preview).
 
 Profiles that use only Fabric and Databricks are still saved in the format older versions of
 KratosForge read, so a profile shared with someone who hasn't updated still opens for them. A

@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from fabric_desktop import jsonfile
+from tests.module_time import own_time
 
 
 def _replace_after_temp_vanished(src, dst):
@@ -41,7 +42,7 @@ def test_unlink_waits_out_a_busy_file_doubling_each_time(tmp_path, monkeypatch):
 
     waits: list[float] = []
     monkeypatch.setattr(Path, "unlink", unlink)
-    monkeypatch.setattr(jsonfile.time, "sleep", waits.append)
+    monkeypatch.setattr(own_time(monkeypatch, jsonfile), "sleep", waits.append)
     jsonfile.unlink(target)
     assert not target.exists()
     assert waits == [0.05, 0.1, 0.2]

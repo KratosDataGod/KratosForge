@@ -22,7 +22,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from . import magics, proof_runtime, proof_spark
+from . import check_cache, magics, proof_runtime, proof_spark
 from .fabric_run import _SPARK_SQL_LITERAL, _in_comment, _literal_sql, compute_check, uses_local_module, uses_spark
 from .fabric_step import STEP_REFUSED, is_step
 
@@ -85,6 +85,7 @@ def _line(source: str, pos: int) -> tuple[int, str]:
     return n, text if len(text) <= 80 else text[:77] + "..."
 
 
+@check_cache.once(follows=("load", "resources"))
 def check(cells: list[dict[str, Any]], lakehouse: dict[str, Any] | None,
           load: Callable[[str], Any] | None = None, resources: str | None = None) -> dict[str, Any]:
     """Whether a proof can run this notebook, and what it should tell the person first. ``load``

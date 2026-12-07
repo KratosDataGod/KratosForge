@@ -96,12 +96,11 @@ class Telemetry:
 
     # ---------- the file ----------
 
-    def _load(self) -> dict[str, Any]:
-        try:
-            data = jsonfile.read_json(self.path, {})
-            return data if isinstance(data, dict) else {}
-        except (OSError, ValueError):
-            return {}
+    def _load(self, for_save: bool = False) -> dict[str, Any]:
+        """The counts and the install id. ``for_save``: a file that couldn't be read raises
+        (jsonfile.read_store), so a save can't drop the counts or give this PC a new install id."""
+        data = jsonfile.read_store(self.path, {}, for_save)
+        return data if isinstance(data, dict) else {}
 
     def _save(self, data: dict[str, Any]) -> None:
         jsonfile.write_text(self.path, json.dumps(data, indent=1, sort_keys=True))
@@ -119,7 +118,7 @@ class Telemetry:
             return
         day = self._today().isoformat()
         with self._lock:
-            data = self._load()
+            data = self._load(for_save=True)
             self._install_id(data)
             today = data.setdefault("days", {}).setdefault(day, {"features": {}, "errors": {}})
             f = today["features"].setdefault(method, {"count": 0, "errors": 0, "seconds": 0.0})
@@ -134,14 +133,14 @@ class Telemetry:
     def discard(self) -> None:
         """Turned off: forget every day not yet sent (the install id stays, it isn't about anyone)."""
         with self._lock:
-            data = self._load()
+            data = self._load(for_save=True)
             if data.get("days"):
                 data["days"] = {}
                 self._save(data)
 
     def new_install_id(self) -> str:
         with self._lock:
-            data = self._load()
+            data = self._load(for_save=True)
             data["install_id"] = str(uuid.uuid4())
             self._save(data)
             return data["install_id"]
@@ -177,7 +176,7 @@ class Telemetry:
         today = self._today()
         cutoff = (today - dt.timedelta(days=KEEP_DAYS)).isoformat()
         with self._lock:
-            data = self._load()
+            data = self._load(for_save=True)
             days = data.get("days", {})
             for old in [d for d in days if d < cutoff]:
                 del days[old]
@@ -190,7 +189,7 @@ class Telemetry:
             payloads = [self.payload(d, days[d], install_id) for d in due]
         (post or _post)(conn, [envelope(conn, p) for p in payloads])
         with self._lock:
-            data = self._load()
+            data = self._load(for_save=True)
             for d in due:
                 data.get("days", {}).pop(d, None)
             data["last_sent"] = due[-1]

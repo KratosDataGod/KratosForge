@@ -54,7 +54,7 @@ foundational), and any item that needs a live platform stays gated on Chris typi
 | DBX-005 Compute | 3 | 2 | 3 | 4 | 4 | 4 | 2 | 3.10 | P2 | S | Platform parity |
 | FAB-005 Governance assessments | 3 | 2 | 5 | 2 | 3 | 4 | 3 | 3.05 | P2 | M | Governance |
 | SF-008 Tasks, streams, dynamic tables | 3 | 2 | 4 | 3 | 2 | 3 | 3 | 2.85 | P2 | L | unassigned |
-| DBX-004 Lakeflow development | 3 | 2 | 4 | 3 | 2 | 3 | 3 | 2.85 | P2 | L | unassigned |
+| DBX-004 Lakeflow development | 3 | 2 | 4 | 3 | 2 | 3 | 3 | 2.85 | P2 | L | Platform parity (update start) |
 | SF-009 Stages and loading | 3 | 2 | 3 | 3 | 3 | 3 | 2 | 2.75 | P2 | M | unassigned |
 
 Effort: S under a week of agent work, M one to two weeks, L more.
@@ -191,9 +191,21 @@ the runtime's packages.
 
 After SF-001..005. Author and validate locally; deploy only through Snowflake's own statements.
 
+- **First increment (validation on this PC):** `sidecar/fabric_desktop/snowflake_objects_validate.py`
+  checks CREATE TASK, CREATE STREAM and CREATE DYNAMIC TABLE statements and their task graphs against
+  Snowflake's documented rules, labeled as a local check. No screen, no RPC, nothing sent.
+- **Next increment:** deploy the checked CREATE statements through the SF-003 engine after a confirm.
+
 ### SF-009 Stages and data loading (P2)
 
 Stages, file formats and `COPY INTO`, after SF-004.
+
+- **First increment (validation on this PC):** `sidecar/fabric_desktop/snowflake_loading_validate.py`
+  checks CREATE STAGE, CREATE FILE FORMAT, COPY INTO a table and COPY INTO a location against
+  Snowflake's documented rules, resolves stages and file formats across the statements, names PUT and
+  GET as client commands the SQL API doesn't run, and flags and hides inline keys. Labeled as a local
+  check. No screen, no RPC, nothing sent.
+- **Next increment:** run the checked statements through the SF-003 engine after a confirm.
 
 ## Databricks
 
@@ -218,12 +230,17 @@ read-only Monitor.
 
 ### DBX-004 Lakeflow development (P2)
 
-Develop, validate, deploy and monitor Lakeflow declarative pipelines, building on bundles.
+Develop, validate, deploy and monitor Lakeflow declarative pipelines, building on bundles. Checking a
+pipeline's files (WR-322, #3422), deploying it (bundles) and watching its updates (Monitor) are built in
+other workstreams. This program adds starting an update (engine side, Preview): a confirm used once, a
+typed name for a reset, sent once. A screen needs a mockup.
 
-### DBX-005 Compute (P2)
+### DBX-005 Compute (P2) **Built, read only** (engine #3515; Workspaces > Databricks > Compute, Preview)
 
 Show clusters and warehouses with state, runtime version and its compatibility with Databricks Connect.
-Read-only first; never start compute without a confirm.
+Read-only first; never start compute without a confirm. The engine lists them (#3515), and Workspaces >
+Databricks > Compute shows them from the approved mockup (ux/dbx-compute-jobs, screens 1a to 1e). Starting
+or stopping compute is not built and needs its own mockup and go.
 
 ### DBX-006 DBU cost intelligence (P1)
 

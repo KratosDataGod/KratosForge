@@ -267,6 +267,7 @@ def test_a_refused_requests_body_sent_slowly_doesnt_hold_the_answer(paired, monk
             sock.sendall(b" ")
             time.sleep(0.15)
         answer = sock.recv(65536)  # without the deadline it comes only after the 5 s idle timeout
+        # wall clock: waits on a socket and the server's deadline
         assert answer.startswith(b"HTTP/1.0 401 ") and time.monotonic() - start < 3
 
 
@@ -548,12 +549,14 @@ def test_malformed_requests_are_refused_cleanly_and_the_channel_keeps_serving(pa
         started = time.monotonic()
         reply = _raw(port, data)
         assert _status(reply) in want, (name, reply[:200])
+        # wall clock: waits on a socket and the server's deadline
         assert time.monotonic() - started < 10, name
         if b"application/json" in reply:
             json.loads(reply.split(b"\r\n\r\n", 1)[1])  # a refusal the extension can read
     # Truncated: a body shorter than its Content-Length is closed after the idle timeout, not held.
     started = time.monotonic()
     reply = _raw(port, post(b'{"path": "x"', length=500), half_close=True)
+    # wall clock: waits on a socket and the server's deadline
     assert time.monotonic() - started < 10 and (reply == b"" or _status(reply) in {400, 403, 408, 500}), reply[:200]
     # Random bytes after a valid start: never a crash, always an answer or a close.
     rng = random.Random(7)
@@ -686,3 +689,33 @@ def test_a_folder_that_would_show_as_another_is_refused(paired, odd):
     status, res = window.call("POST", "/v1/pair", {"window": folder, "client": "t"}, {"X-KratosForge-Hello": window.hello})
     assert status == 403 and f"U+{ord(odd):04X}" in res["error"]["message"]
     assert call(svc, "editor_pending")["pairing"] == []
+
+
+def test_a_cell_is_only_ever_in_a_status_the_extension_reads_and_both_name_the_same_ones(paired):
+    import re
+    from pathlib import Path
+
+    from fabric_desktop.editor_channel import RUN_STATUSES
+
+    svc, window, path = paired
+    window.pair(svc)
+    seen = {window.call("GET", f"/v1/run?path={_q(path)}")[1]["result"]["status"]}  # nothing run yet: idle
+    seen.add(window.run(path, "print(1)")["status"])
+    seen.add(window.run(path, "1/0")["status"])
+    status, started = window.call("POST", "/v1/run", {"path": path, "code": "import time\nwhile True: time.sleep(0.05)"})
+    assert status == 200, started
+    seen.add(started["result"]["status"])
+    window.call("POST", "/v1/interrupt", {"path": path})
+    seen.add(_settle(window, path))  # stopped: cancelled
+    assert seen == set(RUN_STATUSES), seen
+    ts = (Path(__file__).parents[2] / "vscode" / "src" / "channel.ts").read_text(encoding="utf-8")
+    [names] = re.findall(r"export const STATUSES = \[([^\]]*)\];", ts)
+    assert tuple(re.findall(r'"([a-z]+)"', names)) == RUN_STATUSES
+
+
+def _settle(window, path, timeout=30):
+    deadline = time.monotonic() + timeout
+    snap = window.call("GET", f"/v1/run?path={_q(path)}&wait=0.5")[1]["result"]
+    while snap["status"] == "running" and time.monotonic() < deadline:
+        snap = window.call("GET", f"/v1/run?path={_q(path)}&wait=0.5")[1]["result"]
+    return snap["status"]

@@ -80,15 +80,23 @@ def test_the_builder_gives_the_local_session_before_install():
 @pytest.mark.parametrize("frequency", ["", ", 2"])
 def test_the_check_reads_deep_nesting_in_one_pass(frequency):
     # it walked from each percentile( to its closing bracket: 8000 nested calls took 15 s, quadratic
+    import gc
     import time
 
     from fabric_desktop.sql_dialects import _check_tokens
     n = 8000
     sql = "SELECT " + "percentile(" * n + "x" + f", 0.5{frequency})" * n
-    started = time.thread_time()  # CPU time on this thread: other suites sharing the CPU do not count
-    if frequency:
-        with pytest.raises(Exception, match=REFUSED):
+    collecting = gc.isenabled()
+    gc.disable()  # a full collection of a long test run's heap would count as this thread's CPU time
+    try:
+        started = time.thread_time()  # CPU time on this thread: other suites sharing the CPU do not count
+        if frequency:
+            with pytest.raises(Exception, match=REFUSED):
+                _check_tokens(sql, "spark")
+        else:
             _check_tokens(sql, "spark")
-    else:
-        _check_tokens(sql, "spark")
-    assert time.thread_time() - started < 2
+        spent = time.thread_time() - started
+    finally:
+        if collecting:
+            gc.enable()
+    assert spent < 5  # about 0.2 s on Linux; the quadratic walk took 15 s

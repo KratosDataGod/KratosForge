@@ -24,7 +24,7 @@ from deltalake.exceptions import DeltaError, TableNotFoundError
 from . import fabric_step, jsonfile, maintenance, notebook_files, profiling, retrying, risk, semantic
 from .auth import FABRIC_SCOPES, STORAGE_SCOPES
 from .errors import NotSetUp
-from .fabric_api import FabricClient, FabricError, definition_text
+from .fabric_api import MAINTENANCE_BUSY, FabricClient, FabricError, definition_text
 from .fabric_compute import BUNDLE_DIR, RESULTS_DIR, RUNNER, bundle_files, bundle_hash, run_parameters, runner_ipynb
 from .fabric_run import TERMINAL, describe_schedule, fabric_ipynb, schedule_configuration, uses_local_module, uses_spark
 from .meta.engine import Engine, RunResult, apply_clean
@@ -592,6 +592,9 @@ class CloudMixin:
                     "kind": "Table maintenance", "name": f"{t['lakehouse']} {label}", "env": env, "table": label,
                     "workspace_id": ws, "item_id": lh_id, "job_id": job_id}))
             except Exception as exc:  # noqa: BLE001 - one table failing doesn't stop the rest
+                if getattr(exc, "code", None) == MAINTENANCE_BUSY:  # its own plain message: nothing was started
+                    out.append({"table": label, "status": "Failed", "busy": True, "message": str(exc)})
+                    continue
                 out.append({"table": label, "status": "Failed", "message": f"{type(exc).__name__}: {exc}"})
         return out
 

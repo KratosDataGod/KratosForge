@@ -8,7 +8,7 @@ The run was at `main` 5d5a87c0e (2026-12-07). The script lists every candidate m
 
 | Module | Test files run | Mutants | Before: killed / survived | Before | After: killed / survived | After | Left |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `app/ui/mesh-requests.js` | mesh-requests, data-requests, requests-core-four, platform-coverage, platform-coverage2 (+ mesh-requests-mut767) | 18 of 18 | 13 / 5 | **72.2%** | 16 / 2 | **88.9%** | 2 equivalent |
+| `app/ui/mesh-requests.js` | mesh-requests, data-requests, requests-core-four, platform-coverage, platform-coverage2 (+ mesh-requests-mut767) | 18 of 18 | 13 / 5 | **72.2%** | 17 / 1 | **94.4%** | 1 equivalent |
 
 No bugs were found.
 
@@ -17,6 +17,7 @@ No bugs were found.
 - With nothing waiting on you but something you sent, Requests opens on Sent by you.
 - The view picked is the one drawn as on, and only that one.
 - Requests that can't be read leave the error message and no error on the page (the list is not drawn from nothing).
+- An answer for an earlier drawing of the tab, coming back after the newer one, doesn't put its old counts on the views ("Waiting on you (0)" stays).
 - → `app/tests/browser/mesh-requests-mut767.test.cjs`.
 
 Each "after" figure is a re-run with `--only` of every survivor, with the new test file in the set. Adding a test can't revive a killed mutant.
@@ -26,4 +27,3 @@ Each "after" figure is a re-run with `--only` of every survivor, with the new te
 | Module | Line | Mutant | Why it is left |
 | --- | --- | --- | --- |
 | `app/ui/mesh-requests.js` | 13 | `state.view !== "metadata" \|\| state.meta.tab !== "requests"` to `&&` | Each render of a Data mesh tab makes a new `body` (`meta.js`), so whenever the view or the tab has changed, `!body.isConnected` is true and the guard still returns. |
-| `app/ui/mesh-requests.js` | 13 | `state.meta.tab !== "requests" \|\| !body.isConnected` to `&&` | The same: a changed tab always comes with a disconnected `body`, so the guard returns in the same cases. |

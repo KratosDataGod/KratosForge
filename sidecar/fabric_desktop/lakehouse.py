@@ -37,6 +37,7 @@ from .publish import WriteTokenExpired, commit_outcome_unknown, data_upload_fail
 from .redact import describe
 from .retrying import (data_upload_dropped, held_file_message, local_commit, log_commit_dropped, lost_commit,
                        windows_file_held, windows_log_race)
+from . import delta_history
 
 _log = logging.getLogger(__name__)
 
@@ -430,7 +431,7 @@ def open_table(table: str, version: Any = None, timestamp: Any = None) -> DeltaT
 
 def table_history(table: str, limit: int | None = None) -> pl.DataFrame:
     """DESCRIBE HISTORY: the table's versions, newest first, from its Delta log (only reads)."""
-    rows = _open_table(table).history(limit)
+    rows = delta_history.history(_open_table(table), limit)
     cols = ("version", "timestamp", "operation", "operationParameters", "operationMetrics", "userName",
             "engineInfo", "isBlindAppend", "readVersion")
     out = {c: [r.get(c) for r in rows] for c in cols}

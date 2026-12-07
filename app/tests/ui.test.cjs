@@ -2009,7 +2009,7 @@ test("a failed shortcut rules check isn't swallowed and an incomplete reader lis
 // Plan step 7: OneLake > Access > All workspaces reads the access cache and flags what's worth a look.
 test("the access cache view flags what's worth a look and asks before setting anything up", () => {
   const src = fs.readFileSync(path.join(ui, "access-cache.js"), "utf8");
-  const ctx = {};
+  const ctx = { onAccountChange: () => {} };  // features.js, which the page registers its reset with
   vm.runInNewContext(`${src}\nthis.flags = accessCacheFlags; this.filters = ACCESS_CACHE_FILTERS;`, ctx);
   const w = {
     people: [{ name: "Ann", type: "User", role: "Admin", guest: false }, { name: "Readers", type: "Group", role: "Viewer", guest: false },

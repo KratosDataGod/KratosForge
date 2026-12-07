@@ -67,6 +67,7 @@ _NOT_YET = "This T-SQL can't be run on the local engine: "
 
 def check(tokens: list[Token]) -> None:
     """Raise ValueError for a built-in function called with a number of arguments T-SQL doesn't take."""
+    calls = _calls(tokens)
     for at, token in enumerate(tokens[:-1]):
         name = token.text.upper()
         if tokens[at + 1].token_type != TokenType.L_PAREN or token.token_type in (
@@ -81,9 +82,9 @@ def check(tokens: list[Token]) -> None:
         if before in _NAMING or (before in _FROM and name not in _TABLE_FUNCTIONS) or (
                 before == TokenType.ON and at >= 3 and tokens[at - 3].text.upper() in ("INDEX", "STATISTICS")):
             continue
-        count, end = _arguments(tokens, at + 1)
-        if end is None:
+        if at + 1 not in calls:
             return  # unbalanced: the parse reports it
+        count, end = calls[at + 1]
         after = tokens[end + 1:end + 3]
         if after and after[0].token_type == TokenType.ALIAS and len(after) > 1 and \
                 after[1].token_type == TokenType.L_PAREN:
@@ -113,22 +114,25 @@ def _message(name: str, count: int, fewest: int, most: int | None) -> str:
     return f"The {name.lower()} function requires {fewest} to {most} arguments."  # Msg 189
 
 
-def _arguments(tokens: list[Token], open_at: int) -> tuple[int, int | None]:
-    """The number of arguments of the call whose ``(`` is at ``open_at``, and where its ``)`` is."""
-    depth, commas, empty = 0, 0, True
-    for at in range(open_at, len(tokens)):
-        kind = tokens[at].token_type
+def _calls(tokens: list[Token]) -> dict[int, tuple[int, int]]:
+    """For each ``(`` or ``[`` that is closed: the number of arguments between it and its ``)``, and where that is.
+    One pass with a stack, so the check stays linear with nesting (a scan per call was quadratic)."""
+    found: dict[int, tuple[int, int]] = {}
+    stack: list[list[int]] = []  # [where it opened, commas at its own depth, whether anything is inside]
+    for at, token in enumerate(tokens):
+        kind = token.token_type
+        if stack and kind not in (TokenType.R_PAREN, TokenType.R_BRACKET):
+            stack[-1][2] = 1
         if kind in (TokenType.L_PAREN, TokenType.L_BRACKET):
-            depth += 1
+            stack.append([at, 0, 0])
         elif kind in (TokenType.R_PAREN, TokenType.R_BRACKET):
-            depth -= 1
-            if depth == 0:
-                return (0 if empty else commas + 1), at
-        elif depth == 1 and kind == TokenType.COMMA:
-            commas += 1
-        if at > open_at:
-            empty = False
-    return 0, None
+            if not stack:
+                return found
+            opened, commas, inside = stack.pop()
+            found[opened] = ((commas + 1) if inside else 0, at)
+        elif kind == TokenType.COMMA and stack:
+            stack[-1][1] += 1
+    return found
 
 
 def _over_follows(tokens: list[Token], at: int) -> bool:

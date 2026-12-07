@@ -11,10 +11,13 @@ by name.
 
 from __future__ import annotations
 
+import time
+
 import pytest
+from sqlglot.dialects.tsql import TSQL
 
 from fabric_desktop.localdata import LocalData, tsql
-from fabric_desktop.localdata import tsql_errors
+from fabric_desktop.localdata import tsql_arity, tsql_errors
 
 DOCS = "https://learn.microsoft.com/en-us/sql/t-sql/functions/"
 
@@ -165,3 +168,17 @@ def test_the_numbers_are_sql_servers() -> None:
 def test_a_wrong_count_never_reaches_sqlglot() -> None:
     with pytest.raises(ValueError, match=r"^The day function requires 1 argument\(s\)\.$"):
         tsql.translate("SELECT DAY()")
+
+
+
+def test_the_count_check_stays_linear_with_nested_calls() -> None:
+    # Each call's brackets are matched in one pass; a scan per call was quadratic (8000 deep took 13 s).
+    def nested(depth: int, inner: str = "1") -> list:
+        return TSQL().tokenize("SELECT " + "ABS(" * depth + inner + ")" * depth)
+
+    tokens = nested(8000)
+    start = time.thread_time()
+    tsql_arity.check(tokens)
+    assert time.thread_time() - start < 1.0
+    with pytest.raises(ValueError, match="The abs function requires 1 argument"):
+        tsql_arity.check(nested(500, "1, 2"))

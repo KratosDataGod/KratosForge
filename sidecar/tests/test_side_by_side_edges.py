@@ -17,6 +17,7 @@ from fabric_desktop import jsonfile
 from fabric_desktop import side_by_side as sbs
 from fabric_desktop import side_by_side_service as sbss
 from fabric_desktop.side_by_side_service import OneLakeTables, SideBySideMixin
+from fabric_desktop.benchmark import BENCHMARK_NOTEBOOK as BENCH  # side by side runs only these (PB-076)
 from tests.module_time import own_time
 
 
@@ -32,7 +33,7 @@ def bare(tmp_path):
 
 
 def record(**over: Any) -> dict[str, Any]:
-    r = {"id": "r1", "name": "NB", "state": "local", "started_at": "2026-11-07T10:00:00+00:00",
+    r = {"id": "r1", "name": BENCH, "state": "local", "started_at": "2026-11-07T10:00:00+00:00",
          "finished_at": None, "message": "", "_cancel": False,
          "local": {"status": "pending", "seconds": None, "cell": None, "cells_total": 1, "cells": {}},
          "fabric": {"status": "pending", "engine": "python", "vcores": 4}, "tables": [], "verdict": None, "speed": {}}
@@ -156,14 +157,14 @@ def test_a_cores_choice_that_cant_be_read_falls_back_to_the_default(bare):
         raise OSError("not saved yet")
 
     bare.notebooks = SimpleNamespace(extra=missing)
-    assert bare._sbs_cores_choice("NB") == sbs.DEFAULT_CORES
+    assert bare._sbs_cores_choice(BENCH) == sbs.DEFAULT_CORES
 
 
 @pytest.mark.parametrize("bad", [True, 0, "half", 10 ** 6])
 def test_cores_set_refuses_anything_but_all_match_or_a_count_this_pc_has(bare, bad):
     bare.notebooks = SimpleNamespace(set_extra=lambda *a: pytest.fail("saved a bad choice"))
     with pytest.raises(ValueError, match="Cores must be"):
-        bare.side_by_side_cores_set("NB", [], bad)
+        bare.side_by_side_cores_set(BENCH, [], bad)
 
 
 # ---- refusals before anything runs
@@ -187,24 +188,24 @@ def test_start_refuses_while_another_run_is_going(tmp_path):
     s = Starter(tmp_path)
     s._sbs_state()["x"] = record(state="checking")
     with pytest.raises(RuntimeError, match="already going"):
-        s.side_by_side_start("NB", [], LAKEHOUSE)
+        s.side_by_side_start(BENCH, [], LAKEHOUSE)
 
 
 def test_start_refuses_while_a_replay_has_the_kernel(tmp_path):
     with pytest.raises(RuntimeError, match="replay is using the kernel"):
-        Starter(tmp_path, replay_live=True).side_by_side_start("NB", [], LAKEHOUSE)
+        Starter(tmp_path, replay_live=True).side_by_side_start(BENCH, [], LAKEHOUSE)
 
 
 def test_start_needs_a_lakehouse(tmp_path):
     with pytest.raises(ValueError, match="Attach a lakehouse first"):
-        Starter(tmp_path).side_by_side_start("NB", [], None)
+        Starter(tmp_path).side_by_side_start(BENCH, [], None)
 
 
 def test_start_refuses_a_notebook_with_a_fabric_step(tmp_path, monkeypatch):
     monkeypatch.setattr(sbss, "is_step", lambda c: c.get("step") is True)
     cells = [{"type": "code", "source": "x = 1"}, {"type": "code", "source": "", "step": True}]
     with pytest.raises(ValueError, match="Cell 2"):
-        Starter(tmp_path).side_by_side_start("NB", cells, LAKEHOUSE)
+        Starter(tmp_path).side_by_side_start(BENCH, cells, LAKEHOUSE)
 
 
 # ---- Cancel
@@ -507,3 +508,14 @@ def test_onelake_versions_skip_folders_that_arent_delta_tables(monkeypatch):
     assert t.history("dbo.sales") == [{"version": 3, "limit": 200}]
     assert t.dataset("dbo.sales", 2) == "dataset"
     assert any(u.endswith("/l/Tables/sales") and v == 2 and o == {"token": "tok"} for u, v, o in opened)
+
+
+@pytest.mark.parametrize("name", ["NB", "tpc-h benchmark", "folder/TPC-H benchmark", ""])
+def test_any_notebook_but_the_benchmark_is_sent_to_prove_before_anything_runs(tmp_path, name):
+    # PB-076: Side by side wrote a notebook's real tables twice; Prove checks it in a sandbox instead.
+    from fabric_desktop.side_by_side_service import BENCHMARK_ONLY
+    s = Starter(tmp_path)
+    with pytest.raises(ValueError) as e:
+        s.side_by_side_start(name, [], LAKEHOUSE)
+    assert str(e.value) == BENCHMARK_ONLY and "Prove" in BENCHMARK_ONLY
+    assert s._sbs_state() == {}

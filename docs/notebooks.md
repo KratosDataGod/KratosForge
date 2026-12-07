@@ -341,7 +341,7 @@ The ribbon has four tabs:
 | --- | --- |
 | **Home** | Run all, Cancel, **Engine** (**Runs on** when Preview features are hidden), **Check** (Side by side, Validate, Prove), Add data items, Format notebook, Save, **Share** (Save a copy, Versions, Export, Open as report (Preview)), Open in VS Code, **Schedule** (Schedule, Recent runs), **Publish to OneLake**. The buttons under Check and Schedule are also on the Run tab |
 | **Edit** | Add Code or Markdown cells, Move up or down, Split cell, Merge with below, Delete cell, Undo delete, **Parameter cell**, **Freeze**, Find and replace (every cell), Format notebook, Clear all outputs |
-| **Run** | Run all, Run cell, Run all above, Run cell and below, Run selected cells, Run stale cells (Preview), Cancel, Engine or Runs on, Side by side, Validate, Prove, Restart kernel, Restart and run all, Schedule, Recent runs |
+| **Run** | Run all, Run cell, Run all above, Run cell and below, Run selected cells, Run stale cells (Preview), Cancel, Engine or Runs on, Side by side (TPC-H benchmark notebooks), Validate, Prove, Restart kernel, Restart and run all, Schedule, Recent runs |
 | **View** | Explorer, **Outline** (Markdown headings; click to jump), **Present** (Preview), **Variables** (name, type, size and value of each variable, secrets hidden; click one to display it), Scratch (Preview), Dependencies (Preview), Comments, Best practices (Preview), collapse or expand all inputs, outputs and sections, line numbers |
 
 **Run all** is the solid button: running is what you do most in a notebook. **Publish to OneLake** stays on the Home tab with its options arrow.
@@ -426,7 +426,7 @@ Not listed: cells you run in the notebook window, and runs a Fabric schedule sta
 
 ## Side by side (Preview)
 
-Turn on **Side by side** in the ribbon and **Run all** runs the notebook on this PC, then in Fabric, and shows the time of each and whether both wrote the same tables (rows, columns and a checksum of every row). Both runs write your real tables, so it lists the tables it will overwrite and asks first; **Prove** is the sandboxed way. The TPC-H benchmark notebooks test it at scale. See [Side by side: this PC vs Fabric](side-by-side.md).
+On the TPC-H benchmark notebooks, turn on **Side by side** in the ribbon and **Run all** runs the benchmark on this PC, then in Fabric, and shows the time of each and whether both wrote the same tables (rows, columns and a checksum of every row). Other notebooks don't show the button: **Prove** checks them against Fabric in a sandbox, so none of their tables is written twice. See [Side by side: this PC vs Fabric](side-by-side.md).
 
 ## Prove this notebook (Preview)
 

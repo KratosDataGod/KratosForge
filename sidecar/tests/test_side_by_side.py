@@ -19,6 +19,7 @@ from fabric_desktop import side_by_side_service
 from fabric_desktop.notebook import Kernel
 from fabric_desktop.server import handle
 from fabric_desktop.service import Service
+from fabric_desktop.benchmark import BENCHMARK_NOTEBOOK as BENCH, DATA_NOTEBOOK as DATA_NB  # side by side runs only these (PB-076)
 
 LAKEHOUSE = {"workspace_id": "ws", "workspace_name": "Data", "lakehouse_id": "lh", "name": "LH_Bench"}
 
@@ -280,7 +281,7 @@ CELLS = [{"type": "markdown", "source": "# Test", "meta": {}},
 
 def payload(cells=CELLS):
     # Exactly what the notebook screen sends (notebookPayload in app.js).
-    return {"name": "NB", "cells": cells, "lakehouse_ref": LAKEHOUSE, "compute": "default", "workspace": None,
+    return {"name": BENCH, "cells": cells, "lakehouse_ref": LAKEHOUSE, "compute": "default", "workspace": None,
             "confirm_writes": ["bench.q01"]}
 
 
@@ -301,9 +302,9 @@ def test_side_by_side_end_to_end_same_results(svc, tables):
     # Fabric got the timing cells; the notebook on this PC didn't.
     published = ["".join(c["source"]) for c in svc.fake.saved[-1]["cells"]]
     assert any("start the clock" in s for s in published) and any(out["id"] in s for s in published)
-    assert not any("start the clock" in c["source"] for c in svc.notebooks.load("NB")["cells"])
+    assert not any("start the clock" in c["source"] for c in svc.notebooks.load(BENCH)["cells"])
     # Kept for later, without the cell outputs; shows in Monitor's Fabric runs.
-    listed = call(svc, "side_by_side_list", name="NB")
+    listed = call(svc, "side_by_side_list", name=BENCH)
     assert listed[0]["id"] == out["id"] and "cells" not in listed[0]["local"]
     assert svc.fabric_runs(refresh=False)[0]["side_by_side"] == out["id"]
 
@@ -312,7 +313,7 @@ def test_a_matching_side_by_side_run_earns_proof_forged_and_a_differing_one_noth
     # Rules v5: every table the same on this PC and in Fabric is a proof, as a Prove run is.
     from fabric_desktop import progress
     svc.fake = FakeFabric(tables, lambda t: t.write(pa.table({"id": [1, 3]}), "bench.q01"))
-    out = wait(svc, call(svc, "side_by_side_start", **payload() | {"name": "Differs"})["id"])
+    out = wait(svc, call(svc, "side_by_side_start", **payload() | {"name": DATA_NB})["id"])
     assert out["verdict"]["same"] is False and "earned" not in out
     assert call(svc, "profile_get")["evidence"] == []
     svc.fake = FakeFabric(tables, lambda t: t.write(pa.table({"id": [2, 1]}), "bench.q01"))
@@ -323,7 +324,7 @@ def test_a_matching_side_by_side_run_earns_proof_forged_and_a_differing_one_noth
     assert row["type"] == "prove.match" and row["ref"] == {"source": "side_by_side", "id": out["id"],
                                                            "revision": out["code_revision"]}
     assert row["rules_version"] == progress.RULES_VERSION >= 5
-    assert call(svc, "side_by_side_list", name="NB")[0]["earned"][0]["id"] == "proof-forged"  # kept with the run
+    assert call(svc, "side_by_side_list", name=BENCH)[0]["earned"][0]["id"] == "proof-forged"  # kept with the run
 
 
 def test_side_by_side_uses_the_repository_location_without_saving_it_into_the_notebook(svc, tables):
@@ -333,7 +334,7 @@ def test_side_by_side_uses_the_repository_location_without_saving_it_into_the_no
     out = wait(svc, started["id"])
     assert out["state"] == "done", out["message"]
     assert out["lakehouse"]["lakehouse_id"] == LAKEHOUSE["lakehouse_id"]
-    assert svc.notebooks.load("NB").get("lakehouse") is None  # it keeps following the environment
+    assert svc.notebooks.load(BENCH).get("lakehouse") is None  # it keeps following the environment
 
 
 def test_side_by_side_names_the_code_it_ran_as_a_receipt_does(svc, tables):
@@ -341,7 +342,7 @@ def test_side_by_side_names_the_code_it_ran_as_a_receipt_does(svc, tables):
     svc.fake = FakeFabric(tables, lambda t: t.write(pa.table({"id": [2, 1]}), "bench.q01"))
     cells = [dict(c) | {"cell_id": f"c{i}"} for i, c in enumerate(CELLS)]  # the app sends the ids it was given
     out = wait(svc, call(svc, "side_by_side_start", **payload(cells))["id"])
-    assert call(svc, "side_by_side_list", name="NB")[0]["code_revision"] == receipts.code_revision(cells)["revision"]
+    assert call(svc, "side_by_side_list", name=BENCH)[0]["code_revision"] == receipts.code_revision(cells)["revision"]
     cells[1]["source"] += "\n# changed"  # so a comparison counts only while the notebook is unchanged
     assert out["code_revision"] != receipts.code_revision(cells)["revision"]
 
@@ -478,7 +479,7 @@ def test_side_by_side_runs_its_own_notebooks_kernel_not_the_open_one(svc, tables
     svc.fake = FakeFabric(tables, lambda t: t.write(pa.table({"id": [2, 1]}), "bench.q01"))
     out = wait(svc, call(svc, "side_by_side_start", **payload())["id"])
     assert out["state"] == "done", out["message"]
-    assert svc.sessions.kernel("NB").run("print(x)")["outputs"][0]["text"] == "2\n"
+    assert svc.sessions.kernel(BENCH).run("print(x)")["outputs"][0]["text"] == "2\n"
     assert other.run("print(y)")["outputs"][0]["text"] == "1\n"  # the open notebook wasn't restarted
 
 
@@ -487,17 +488,17 @@ def test_both_runs_use_the_parameters_bar_values(svc, tables):
     svc.fake = FakeFabric(tables, lambda t: t.write(pa.table({"id": [5, 1]}), "bench.q01"))
     cells = [dict(c) | {"cell_id": f"c{i}"} for i, c in enumerate(CELLS)]
     cells[1] = cells[1] | {"meta": {"tags": ["parameters"]}}
-    call(svc, "save_notebook", name="NB", cells=cells, lakehouse_ref=LAKEHOUSE)
-    call(svc, "notebook_inputs_set", name="NB", cells=cells, values={"parameters": {"x": "5"}})
+    call(svc, "save_notebook", name=BENCH, cells=cells, lakehouse_ref=LAKEHOUSE)
+    call(svc, "notebook_inputs_set", name=BENCH, cells=cells, values={"parameters": {"x": "5"}})
     out = wait(svc, call(svc, "side_by_side_start", **payload(cells))["id"])
     assert out["state"] == "done", out["message"]
     assert svc.fake.execution_data == {"parameters": {"x": {"value": 5, "type": "int"}}}
     assert out["verdict"]["same"] is True
     # The code kept its own value; the bar's was added only to the run.
-    assert svc.notebooks.load("NB")["cells"][1]["source"].endswith("x = 2")
+    assert svc.notebooks.load(BENCH)["cells"][1]["source"].endswith("x = 2")
     assert "_parameters" not in out and "_suffixes" not in out
     # A value the bar shows in red stops both runs before either starts.
-    call(svc, "notebook_inputs_set", name="NB", cells=cells, values={"parameters": {"x": "five"}})
+    call(svc, "notebook_inputs_set", name=BENCH, cells=cells, values={"parameters": {"x": "five"}})
     refused = handle(svc, json.dumps({"id": 1, "method": "side_by_side_start", "params": payload(cells)}))
     assert "Type a whole number" in refused["error"]
 

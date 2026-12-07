@@ -29,6 +29,12 @@ NOTEBOOK_JOB = "RunNotebook"
 POLL_SECONDS = 5
 MAX_FABRIC_SECONDS = 6 * 3600
 
+# Side by side runs only the TPC-H benchmark notebooks (benchmark.py), whose tables are the benchmark's
+# own. Any other notebook is checked against Fabric with Prove, which keeps both runs' writes in a
+# sandbox, so no real table is written twice (PB-076, FD-112).
+BENCHMARK_ONLY = ("Side by side now runs only the TPC-H benchmark notebooks. To check this notebook on this PC "
+                  "against Fabric, use Prove: both runs write to a sandbox, so none of your tables is written twice.")
+
 
 
 
@@ -175,7 +181,8 @@ class SideBySideMixin:
                            compute: str | None = None, workspace: dict[str, str] | None = None,
                            confirm_writes: list[str] | None = None, confirm_unknown: bool = False,
                            location_ref: dict[str, str] | None = None) -> dict[str, Any]:
-        """Run the notebook on this PC, then publish and run it in Fabric, then compare. Returns at once;
+        """Run a TPC-H benchmark notebook on this PC, then publish and run it in Fabric, then compare (any
+        other notebook is refused with BENCHMARK_ONLY: Prove checks it in a sandbox). Returns at once;
         side_by_side_status reports progress. Takes what the notebook screen sends (publishPayload):
         ``location_ref`` is the repository location's lakehouse, used when the notebook has none and
         never saved into it.
@@ -183,6 +190,9 @@ class SideBySideMixin:
         Both runs write the attached lakehouse's real tables (Prove is the sandboxed way). So a notebook
         that writes tables runs only when the caller confirms exactly the tables side_by_side_writes
         lists, and confirm_unknown when that says reading can't tell."""
+        from .benchmark import BENCHMARK_NOTEBOOK, DATA_NOTEBOOK
+        if name not in (DATA_NOTEBOOK, BENCHMARK_NOTEBOOK):
+            raise ValueError(BENCHMARK_ONLY)
         saved_ref, lakehouse_ref = lakehouse_ref, lakehouse_ref or location_ref
         runs = self._sbs_state()
         if any(r["state"] in ("local", "fabric", "checking") for r in runs.values()):

@@ -106,6 +106,15 @@ CLAIMS: list[Claim] = [
     _ts("LEFT('abc', NULL)"),
     _ts("DATEDIFF(week, Saturday, Sunday)", query="SELECT DATEDIFF(week, '2024-03-02', '2024-03-03')"),
     _ts("EOMONTH('2024-01-31', 1)"),
+    # WR-740: DATETIME2FROMPARTS and SMALLDATETIMEFROMPARTS
+    _ts("DATETIME2FROMPARTS(2011, 8, 15, 14, 23, 44, 50, 2)",
+        query="SELECT CAST(DATETIME2FROMPARTS(2011, 8, 15, 14, 23, 44, 50, 2) AS varchar(30))"),
+    _ts("SMALLDATETIMEFROMPARTS(2010, 12, 31, 23, 59)",
+        query="SELECT CAST(SMALLDATETIMEFROMPARTS(2010, 12, 31, 23, 59) AS varchar(30))"),
+    # WR-741: ISDATE as a warehouse reads dates (us_english, mdy)
+    _ts("ISDATE('04/15/2008')"),
+    _ts("ISDATE('15/04/2008')"),
+    _ts("ISDATE('1752-12-31')"),
     _ts("datetime2(6)", query="SELECT CAST(CAST('2024-02-29 13:04:05' AS datetime2(6)) AS varchar(30))"),
     _ts("CAST('03:04:05.126' AS TIME(2))", query="SELECT CAST(CAST('03:04:05.126' AS TIME(2)) AS VARCHAR(30))"),
     _ts("DATENAME(hour, ...)", query="SELECT DATENAME(hour, CAST('2024-01-02 03:04:05.123' AS DATETIME2))"),
@@ -118,6 +127,13 @@ CLAIMS: list[Claim] = [
     _ts("PARSE('1.234,5' AS DECIMAL(10, 2) USING 'de-DE')"),
     _ts("STR(1234.5)"),
     _ts("YEAR(5)"),
+    # Local T-SQL text and numbers read as dates (WR-275)
+    _ts("CAST('20240115' AS DATE)"),
+    _ts("CAST('Jan 15, 2024' AS DATE)"),
+    _ts("CAST('01/15/49' AS DATE)"),
+    _ts("DATEADD(hour, 1, '20240131 10:30')"),
+    _ts("CAST('1900-01-10' AS DATETIME) + 1.25"),
+    _ts("CAST(45000 AS DATETIME)"),
     # Local T-SQL text
     _ts("'a' = 'a  '"),
     _ts("'a' = 'A'"),

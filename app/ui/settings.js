@@ -176,16 +176,17 @@ async function switchOrganizationDialog() {
     const t = target();
     if (!t) return;
     // Sign-in can wait on a window for a while. Until it answers, a dialog that can't be dismissed covers
-    // the page, so nothing is started in the organization being left.
+    // the page, so nothing is started in the organization being left. It is held (app.js dialogHeld), so
+    // code still running from before can't close it or put another dialog in its place.
     const wait = showDialog(`Signing in to ${t.name}`,
       h("p", { class: "text" }, "Finish signing in using the window that opened. If you can't see it, it may be behind KratosForge. This closes when you're signed in or close that window."),
-      [], null, { dismiss: false });
+      [], null, { dismiss: false, hold: true });
     let result;
     try {
       result = await attempt(() => rpc("organization_switch", { tenant: t.tenant, domain: t.domain || "" }),
         "Couldn't sign in to that organization");
     } finally {
-      if (wait.isConnected) closeDialog();
+      releaseDialog(wait);  // app.js
     }
     if (!result) return;  // the engine kept the organization it had
     setSignedIn({ user: result.user, tenant: result.tenant, guest: result.guest, organization: result.guest ? orgName(result.current) : "" });
@@ -349,7 +350,9 @@ const BUNDLE_FILES = {
   "about.json": "App and engine build, Python, Windows version, and where each setting comes from",
   "sidecar.log": "The last 2,000 lines of the engine's log",
   "sidecar.prev.log": "The last 2,000 lines of the engine's log from the run before",
+  "app-crash.log": "When the app crashed, which build it was and where in the code",
   "agent.log": "The last 2,000 lines of the agent's log, on this server",
+  "agent-crash.log": "Where the agent crashed, by file and function, on this server",
   "CONTENTS.txt": "What is in the zip and what was taken out",
 };
 const BUNDLE_MISSING = {

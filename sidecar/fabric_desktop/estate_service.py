@@ -160,9 +160,7 @@ class EstateMixin:
         cfg = self._cost_settings()
         for key, value in (("price_per_cu_hour", price_per_cu_hour), ("python_cu", python_cu), ("spark_cu", spark_cu)):
             if value not in (None, ""):
-                if float(value) <= 0:
-                    raise ValueError(f"{key.replace('_', ' ')} must be more than 0")
-                cfg[key] = float(value)
+                cfg[key] = costs_mod.positive(value, key)
         if currency:
             cfg["currency"] = str(currency).strip().upper()[:5]
         self._save_settings(cost=cfg)  # type: ignore[attr-defined]
@@ -560,8 +558,13 @@ class EstateMixin:
             result = self._run_tests(project)
         else:
             try:
-                result = json.loads(self._test_results_file(project).read_text(encoding="utf-8"))
-            except (OSError, ValueError):
+                saved = json.loads(self._test_results_file(project).read_text(encoding="utf-8"))
+            except (OSError, ValueError, RecursionError):
+                saved = None
+            if isinstance(saved, dict) and isinstance(saved.get("tests"), list) \
+                    and isinstance(saved.get("missing", []), list):
+                result = saved
+            else:  # torn or edited: as if never run
                 result = {"tests": [], "passed": 0, "failed": 0, "missing": [], "at": None, "version": None}
         files = [p.relative_to(project.root).as_posix() for p in testing_mod.discover(project)]
         return result | {"files": files, "references": testing_mod.referenced(project),
@@ -591,7 +594,8 @@ class EstateMixin:
                                             "Source system connections, managed by KratosForge")
         if item.get("id"):
             fabric.set_active_value_set(ws, item["id"], varlib_mod.active_set(env))
-        published = self._settings().get("varlib_published", {})  # type: ignore[attr-defined]
+        published = self._settings().get("varlib_published")  # type: ignore[attr-defined]
+        published = dict(published) if isinstance(published, dict) else {}  # a hand edit can't fail a done publish
         published[env] = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
         self._save_settings(varlib_published=published)  # type: ignore[attr-defined]
         return {"env": env, "workspace_id": ws, "workspace_name": cfg.get("workspace_name", ""),

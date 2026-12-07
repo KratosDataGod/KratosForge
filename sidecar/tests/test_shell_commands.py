@@ -94,6 +94,9 @@ COMMANDS: dict[str, dict[str, tuple[str | None, str]]] = {
     "pop_out_on_top": NONE,
     "pop_out_list": NONE,
     "pop_out_open_in_fabric": {"page": ("fabric_page(&page, None)?", FABRIC)},
+    "ai_sign_in_open": {"tile": ('ai_signin::tile(&tile).ok_or(', ("one of the fixed AI tiles; the page it opens and the hosts "
+                                                                   "its window may visit are the shell's own (ai_signin.rs)"))},
+    "ai_sign_in_close": NONE,
 }
 
 

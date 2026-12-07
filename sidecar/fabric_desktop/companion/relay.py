@@ -31,6 +31,13 @@ Limits before a peer has signed in: 5 s to upgrade and 5 s for the hello, 8 KB o
 most MAX_UNAUTHENTICATED at once and PER_IP new connections a minute from one address. After:
 at most MAX_PHONES per PC, PER_KEY connections a minute per phone key (behind a relay every phone
 can share one address), frames of at most MAX_FRAME, and IDLE seconds without a frame ends one.
+A frame longer than MAX_FRAME is refused from its header, before its body is read. Frames from the
+PC for a phone wait in that phone's own queue (PHONE_QUEUE frames), so a slow phone never holds up
+the others; a phone that falls further behind is dropped.
+
+Hosting (the PoC): run it on a private address on your own network. The command line refuses every
+address and public ones, because the PoC relay has no TLS. An organization-hosted relay on the
+internet waits for wss and the hosting guide in MC-201.
 """
 
 from __future__ import annotations
@@ -43,7 +50,6 @@ import hashlib
 import json
 import secrets
 import time
-from collections import deque
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -53,6 +59,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 from . import ws
+from .ratelimit import RateTable
 
 PATH = "/v1/relay"
 DEADLINE = 5.0
@@ -64,6 +71,8 @@ MAX_PCS = 1000
 MAX_PHONES = 16
 MAX_LIST = 64
 MAX_FRAME = 65535 + 9
+RATE_KEYS = 4096  # addresses and phone keys remembered for the per-minute limits
+PHONE_QUEUE = 64  # frames waiting for one phone; a phone that falls further behind is dropped
 DATA, OPEN, CLOSE, PHONES = 0, 1, 2, 3
 
 
@@ -121,6 +130,9 @@ class Peer:
     async def recv(self, timeout: float) -> bytes:
         async def one() -> bytes:
             while True:
+                sized = ws.frame_size(self.buffer[:10])
+                if sized is not None and sized[1] > MAX_FRAME:
+                    raise Refused("too_large")  # refused from its header, before its body is read
                 got = ws.decode(self.buffer)
                 if got is None:
                     chunk = await self.reader.read(65536)
@@ -158,6 +170,11 @@ class Peer:
         with contextlib.suppress(Exception):
             self.writer.close()
 
+    def abort(self) -> None:
+        """Close now, dropping what is still unsent: close() waits for a slow peer to read it all."""
+        with contextlib.suppress(Exception):
+            self.writer.transport.abort()
+
 
 @dataclass
 class PC:
@@ -173,6 +190,22 @@ class Phone:
     key_hash: str
     peer: Peer
     pc: PC
+    outbox: asyncio.Queue[bytes] = field(default_factory=lambda: asyncio.Queue(PHONE_QUEUE))
+
+    def deliver(self, payload: bytes) -> None:
+        """Queue a frame from the PC for this phone without waiting on it: a slow phone never holds
+        up the PC's other phones. One that falls PHONE_QUEUE frames behind is dropped."""
+        try:
+            self.outbox.put_nowait(payload)
+        except asyncio.QueueFull:
+            self.peer.abort()
+
+    async def pump(self) -> None:
+        try:
+            while True:
+                await self.peer.send(await self.outbox.get())
+        except Exception:  # noqa: BLE001 - a phone that can't be written to is closed  # silent-ok: its reader then ends
+            self.peer.abort()
 
 
 class Relay:
@@ -180,30 +213,17 @@ class Relay:
         self.clock = clock
         self.pcs: dict[str, PC] = {}
         self._unauthenticated = 0
-        self._ips: dict[str, deque[float]] = {}
-        self._keys: dict[str, deque[float]] = {}
+        self._ips = RateTable(PER_IP, RATE_KEYS, lambda: self.clock())
+        self._keys = RateTable(PER_KEY, RATE_KEYS, lambda: self.clock())
         self._next_channel = 1
         self.stats = {"pcs": 0, "phones": 0, "refused": 0, "bytes": 0}  # counts only: never a frame
-
-    def _rate(self, table: dict[str, deque[float]], key: str, limit: int) -> bool:
-        now = self.clock()
-        recent = table.setdefault(key, deque())
-        while recent and now - recent[0] > 60:
-            recent.popleft()
-        if len(recent) >= limit:
-            return False
-        recent.append(now)
-        if len(table) > 4096:
-            for k in [k for k, v in table.items() if not v]:
-                del table[k]
-        return True
 
     async def serve(self, host: str, port: int) -> asyncio.Server:
         return await asyncio.start_server(self.accept, host, port, limit=ws.MAX_HEADER + 64)
 
     async def accept(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         ip = str((writer.get_extra_info("peername") or ("?",))[0])
-        if not self._rate(self._ips, ip, PER_IP) or self._unauthenticated >= MAX_UNAUTHENTICATED:
+        if not self._ips.allow(ip, PER_IP) or self._unauthenticated >= MAX_UNAUTHENTICATED:
             self.stats["refused"] += 1
             writer.close()
             return
@@ -279,8 +299,7 @@ class Relay:
                 if kind == DATA:
                     phone = pc.channels.get(channel)
                     if phone is not None:
-                        with contextlib.suppress(Exception):
-                            await phone.peer.send(payload)
+                        phone.deliver(payload)
                 elif kind == CLOSE:
                     phone = pc.channels.pop(channel, None)
                     if phone is not None:
@@ -315,7 +334,7 @@ class Relay:
         except (InvalidSignature, ValueError):
             raise Refused("bad_signature") from None
         kh = phone_hash(key)
-        if not self._rate(self._keys, kh, PER_KEY):
+        if not self._keys.allow(kh, PER_KEY):
             raise Refused("rate_limited")
         pc = self.pcs.get(rid)
         if pc is None:
@@ -329,28 +348,50 @@ class Relay:
         phone = Phone(channel, kh, peer, pc)
         pc.channels[channel] = phone
         self.stats["phones"] += 1
+        pump: asyncio.Task[None] | None = None
         try:
             await pc.peer.send(pc_frame(OPEN, channel, bytes.fromhex(kh)))
             await peer.send_json({"t": "ready", "id": rid})
+            pump = asyncio.ensure_future(phone.pump())
             while True:
                 payload = await peer.recv(IDLE)
                 if pc.channels.get(channel) is not phone:
                     raise Refused("closed")
                 await pc.peer.send(pc_frame(DATA, channel, payload))
         finally:
+            if pump is not None:
+                pump.cancel()
             if pc.channels.pop(channel, None) is not None:
                 with contextlib.suppress(Exception):
                     await pc.peer.send(pc_frame(CLOSE, channel))
 
 
+def host_problem(host: str) -> str:
+    """Why the PoC relay won't listen on ``host``, or "" when it may: one private (LAN) address only.
+    Python counts CGNAT (100.64.0.0/10, which Tailscale uses) as not private, so it is refused too."""
+    import ipaddress
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return "give an IP address, not a name"
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        ip = ip.ipv4_mapped  # older 3.12 patches judge ::ffff:a.b.c.d by its IPv6 form
+    if ip.is_unspecified:
+        return "give the one address to listen on; the PoC never listens on every address"
+    if not ip.is_private:
+        return ("the PoC relay listens only on a private (LAN) address: it has no TLS yet. "
+                "An internet-facing relay waits for wss (MC-201)")
+    return ""
+
+
 def main() -> None:  # pragma: no cover - a command line for the PoC
     parser = argparse.ArgumentParser(description="KratosForge companion relay (PoC): forwards ciphertext only.")
-    parser.add_argument("--host", required=True, help="the one address to listen on, never 0.0.0.0 in the PoC")
+    parser.add_argument("--host", required=True, help="one private address to listen on, never 0.0.0.0 in the PoC")
     parser.add_argument("--port", type=int, default=51516)
     args = parser.parse_args()
-    import ipaddress
-    if ipaddress.ip_address(args.host).is_unspecified:
-        parser.error("give the one address to listen on; the PoC never listens on every address")
+    problem = host_problem(args.host)
+    if problem:
+        parser.error(problem)
 
     async def run() -> None:
         relay = Relay()

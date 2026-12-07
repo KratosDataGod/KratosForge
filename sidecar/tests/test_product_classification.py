@@ -45,8 +45,7 @@ def test_publishing_data_stricter_than_the_product_says_is_refused(svc):
     svc.mesh_save_about("gold.dim_customer", {"classification": "restricted"}, "email")
     problems = mesh.publish_problems(svc._project(), svc._catalog().call("enrichment", project="crm"))
     assert problems == [("products/c360: port customers shares gold.dim_customer.email, which is Restricted, but the "
-                        "product says Internal. Raise the product's classification, or change the column's on its "
-                        "entity's About card")]
+                        "product says Internal. Raise the product's classification, or change the column's")]
     with pytest.raises(GateError):
         svc.mesh_publish("dev")
     svc.mesh_save_product(PRODUCT | {"classification": "restricted"})
@@ -60,7 +59,7 @@ def test_a_product_without_a_classification_publishes_unclassified_data_only(svc
     with pytest.raises(GateError) as err:
         svc.mesh_publish("dev")
     assert err.value.errors == [("products/c360: port customers shares gold.dim_customer.email, which is "
-                                 "Restricted; the product has no classification. Classify the product as "
+                                 "Restricted, but the product has no classification. Classify the product as "
                                  "Restricted or stricter")]
 
 
@@ -143,8 +142,7 @@ def test_a_stricter_table_is_named_as_the_table(svc):
     svc.mesh_save_about("gold.dim_customer", {"classification": "restricted"})
     problems = mesh.publish_problems(svc._project(), svc._catalog().call("enrichment", project="crm"))
     assert problems == [("products/c360: port customers shares gold.dim_customer, which is Restricted, but the "
-                        "product says Internal. Raise the product's classification, or change the table's on its "
-                        "entity's About card")]
+                        "product says Internal. Raise the product's classification, or change the table's")]
 
 
 def test_the_product_floor_rule_reads_any_case():

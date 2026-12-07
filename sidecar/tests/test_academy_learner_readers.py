@@ -1223,28 +1223,58 @@ for name in {names!r}:
     assert res["stdout"].splitlines() == [f"{n} refused" for n in names]
 
 
-def test_a_blocked_module_is_refused_under_any_package_name_or_file_name(tmp_path: Path) -> None:
-    """A module loaded straight from its file, under a name of the learner's choosing: a blocked name
-    anywhere in the dotted name, or a file whose own name is a blocked module's, is refused."""
+def test_a_blocked_module_is_refused_under_any_package_name_or_file_name(tmp_path: Path,
+                                                                       monkeypatch: pytest.MonkeyPatch) -> None:
+    """A native module loaded straight from its file, under a name of the learner's choosing: a blocked
+    name anywhere in the dotted name, or a file whose own name is a blocked module's, is refused with
+    the Academy's own message. zlib stands in for a blocked native module here: it is the one built as a
+    file on every Python this runs on, and it loads under any package as long as its last part is zlib."""
     import zlib
     so = getattr(zlib, "__file__", None)
     if not so:
         pytest.skip("zlib is built into this Python")
-    res = _run(tmp_path, f'''
+    code = f'''
 import importlib.util
 def load(name, path):
     try:
         spec = importlib.util.spec_from_file_location(name, path)
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
+        spec.loader.exec_module(importlib.util.module_from_spec(spec))
         return "loaded"
-    except (ImportError, PermissionError):
-        return "refused"
-print("plain", load("pkgx.zlib", {so!r}))
-print("by name", load("pkgx._sqlite3", {so!r}))
+    except (ImportError, PermissionError) as exc:
+        return "refused" if "isn't available in an Academy exercise" in str(exc) else "failed: " + str(exc)
 with open({so!r}, "rb") as src, open("_sqlite3.cpython-x.so", "wb") as dst:
     dst.write(src.read())
-print("by file", load("pkgx.other", "_sqlite3.cpython-x.so"))
+print("plain", load("pkgx.zlib", {so!r}))
+print("by file", load("pkgx.zlib", "_sqlite3.cpython-x.so"))   # loadable: its init is zlib's; only its file name is blocked
+'''
+    res = _run(tmp_path / "a", code)
+    assert res["status"] == "ok", res["stderr"]
+    assert res["stdout"].splitlines() == ["plain loaded", "by file refused"]
+    monkeypatch.setattr(sandbox, "BLOCKED_MODULES", (*sandbox.BLOCKED_MODULES, "zlib"))
+    res = _run(tmp_path / "b", code + "with open(" + repr(so) + ", 'rb') as src, open('other.cpython-x.so', 'wb') as dst:\n"
+               "    dst.write(src.read())\n"
+               "print('by name', load('pkgx.zlib', 'other.cpython-x.so'))\n")   # only its last name part is blocked
+    assert res["status"] == "ok", res["stderr"]
+    assert res["stdout"].splitlines() == ["plain refused", "by file refused", "by name refused"]
+
+
+def test_a_path_given_as_bytes_gets_the_same_checks(tmp_path: Path) -> None:
+    outside = tmp_path / "beside.txt"
+    outside.write_text("not-for-the-learner\n", encoding="utf-8")
+    res = _run(tmp_path, f'''
+import os
+for name, call in (("open", lambda: open({str(outside).encode()!r}).read()),
+                   ("os.open", lambda: os.open({str(outside).encode()!r}, os.O_RDONLY)),
+                   ("remove", lambda: os.remove({str(outside).encode()!r}))):
+    try:
+        call()
+        print(name, "done")
+    except PermissionError:
+        print(name, "refused")
+with open(b"mine.txt", "w") as f:
+    f.write("ok")
+print(open(b"mine.txt").read())
 ''')
     assert res["status"] == "ok", res["stderr"]
-    assert res["stdout"].splitlines() == ["plain loaded", "by name refused", "by file refused"]
+    assert res["stdout"].splitlines() == ["open refused", "os.open refused", "remove refused", "ok"]
+    assert outside.exists()

@@ -198,6 +198,14 @@ def test_the_hook_refuses_an_import_of_a_blocked_package_only(b, places):
             h("import", (name, None, None, None, None))
     assert h("import", ("msal_extensions", None, None, None, None)) is None
     assert h("import", ("json", None, None, None, None)) is None
+    for name in ("pkg.msal", "a.fabric_desktop.b"):   # any part of the name
+        with pytest.raises(PermissionError, match=f"^{re.escape(name)} isn't available in an Academy exercise.$"):
+            h("import", (name, None, None, None, None))
+    for file in ("/site/msal.cpython-313.so", "C:\\site\\msal.pyd", b"/site/msal.so"):   # the file's own name
+        with pytest.raises(PermissionError, match=r"^msal isn't available in an Academy exercise\.$"):
+            h("import", ("pkg.other", file, None, None, None))
+    assert h("import", ("pkg.other", "/site/msalx.so", None, None, None)) is None
+    assert h("import", ("pkg.other", "/site/msal/x.so", None, None, None)) is None
 
 
 def test_the_hook_lets_its_own_folder_be_read_and_written(b, places):
@@ -317,6 +325,8 @@ def test_the_import_guard_drops_blocked_modules_and_refuses_them_from_then_on(b)
     with pytest.raises(ImportError, match=r"^fabric_desktop\.x isn't available in an Academy exercise\.$"):
         guard.find_spec("fabric_desktop.x")
     assert guard.find_spec("msalx") is None and guard.find_spec("json", None, None) is None
+    with pytest.raises(ImportError, match=r"^pkg\.msal\.x isn't available in an Academy exercise\.$"):
+        guard.find_spec("pkg.msal.x")
 
 
 class Stream:
@@ -1708,6 +1718,12 @@ def test_the_hooks_helpers_keep_their_code_and_defaults(b, tmp_path):
         assert first("object.__setattr__", (fn, Text("__code__"), None)) is None
     for fn in (lib, b["_plain"], b["_through"], lambda: 1):
         assert first("object.__setattr__", (fn, "__defaults__", None)) is None
+    # The first hook's own helpers, and what they keep in turn (the path routine under _real).
+    own_helpers = [kept(first)[n] for n in ("_real", "_text", "_under", "_named", "_climbs", "_norm")]
+    own_helpers.append(kept(own_helpers[0])["_follow"])
+    for fn in own_helpers:
+        with pytest.raises(PermissionError, match=message):
+            first("object.__setattr__", (fn, "__defaults__", None))
 
 
 # --------------------------------------------------------------------------- what the hooks call

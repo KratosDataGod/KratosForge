@@ -55,12 +55,20 @@ class Scope:
 def evaluate(value: Any, scope: Scope) -> Any:
     """A property value with its expressions evaluated: an Expression object, a string starting
     with @, a string with @{...} parts, or a list or object of those. Other values come back as is."""
+    try:
+        return _evaluate(value, scope)
+    except RecursionError:
+        raise ExpressionError("the value is nested too deeply to evaluate, because its arrays and objects go "
+                              "hundreds of levels down. Flatten the value") from None
+
+
+def _evaluate(value: Any, scope: Scope) -> Any:
     if isinstance(value, dict):
         if value.get("type") == "Expression" and isinstance(value.get("value"), str):
             return _string(value["value"], scope)
-        return {k: evaluate(v, scope) for k, v in value.items()}
+        return {k: _evaluate(v, scope) for k, v in value.items()}
     if isinstance(value, list):
-        return [evaluate(v, scope) for v in value]
+        return [_evaluate(v, scope) for v in value]
     if isinstance(value, str):
         return _string(value, scope)
     return value
@@ -184,6 +192,9 @@ class _Parser:
                     args.append(self.value())
                     if self.peek() == ",":
                         self.take(",")
+                        if self.peek() == ")":
+                            raise ExpressionError(f"{name}() has a comma with nothing after it. "
+                                                  "Remove the comma or add the argument")
                     elif self.peek() != ")":
                         raise ExpressionError(f"expected , or ) in {name}()")
                 self.take(")")
@@ -224,6 +235,9 @@ def _member(value: Any, key: Any, safe: bool) -> Any:
             return None
         raise ExpressionError(f"index {key} is outside an array of {len(value)}")
     if isinstance(value, dict):
+        if isinstance(key, (list, dict)):
+            raise ExpressionError("can't read a property named by an array or object, because a property name is "
+                                  "text. Put the name in quotes inside [ ]")
         if key in value:
             return value[key]
         lowered = {str(k).lower(): k for k in value}   # property names are case-insensitive
@@ -248,7 +262,14 @@ def _text(v: Any) -> str:
         return ""
     if isinstance(v, (dict, list)):
         return json.dumps(v, separators=(",", ":"))
-    return str(v)
+    try:
+        return str(v)
+    except ValueError:   # an int past Python's 4,300-digit limit for text
+        raise ExpressionError(_TOO_LONG) from None
+
+
+_TOO_LONG = ("the number is too long to use, because it has more than 4,300 digits. Use a shorter number or keep it "
+             "as text")
 
 
 def _num(v: Any, fn: str) -> int | float:
@@ -308,7 +329,10 @@ def _div(a: Any, b: Any) -> int | float:
     if b == 0:
         raise ExpressionError("div() can't divide by zero")
     if isinstance(a, int) and isinstance(b, int):
-        return int(a / b)   # whole numbers divide to a whole number, rounded toward zero
+        if max(abs(a), abs(b)) >= 2 ** 63:   # past .NET's long, as the float path refused before
+            raise OverflowError
+        q = abs(a) // abs(b)   # whole numbers divide to a whole number, rounded toward zero, exactly
+        return q if (a < 0) == (b < 0) else -q
     return a / b
 
 
@@ -316,7 +340,9 @@ def _mod(a: Any, b: Any) -> int | float:
     a, b = _num(a, "mod"), _num(b, "mod")
     if b == 0:
         raise ExpressionError("mod() can't divide by zero")
-    return math.fmod(a, b) if isinstance(a, float) or isinstance(b, float) else int(math.fmod(a, b))
+    if isinstance(a, int) and isinstance(b, int):
+        return a - b * _div(a, b)   # the sign of a, as .NET's %, exactly
+    return math.fmod(a, b)
 
 
 def _compare(fn: str, a: Any, b: Any) -> tuple[Any, Any]:
@@ -776,7 +802,9 @@ def call(name: str, args: list[Any], scope: Scope) -> Any:
         # These can multiply a value's size in one call, so they are checked before they run.
         if fn == "replace" and len(args) == 3:
             text, old, new = (_text(a) for a in args)
-            if old and len(text) + text.count(old) * (len(new) - len(old)) > MAX_TEXT:
+            if not old:   # .NET's String.Replace refuses an empty oldValue; Python's would insert between characters
+                raise ExpressionError("replace() can't find empty text. Give replace() the text to find")
+            if len(text) + text.count(old) * (len(new) - len(old)) > MAX_TEXT:
                 raise ExpressionError(f"replace() would make a value over {MAX_TEXT:,} characters, the limit")
         if fn == "join" and len(args) == 2 and isinstance(args[0], list):
             if (len(args[0]) - 1) * len(_text(args[1])) > MAX_TEXT or _too_big(args[0]):

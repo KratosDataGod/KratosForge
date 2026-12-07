@@ -22,6 +22,13 @@ const pbiPage = { filter: "all", favoritesOnly: false, find: "", workspace: "", 
 // The item open in Embed Studio ({workspace_id, workspace_name, item_id, type, name}); Back and Forward keep it.
 // troubleshoot: the Details panel and Events are for troubleshooting, so they stay hidden until asked for.
 const pbiStudio = { item: null, side: "details", session: null, troubleshoot: false };
+// The workspace picked on Power BI, the ones that failed to read, and the item open in Embed Studio were
+// the last account's. Embed Studio would embed that item again as the next account, so it closes.
+onAccountChange(() => {  // features.js
+  Object.assign(pbiPage, { workspace: "", failed: new Set() });
+  pbiStudio.session?.stop?.();
+  Object.assign(pbiStudio, { item: null, session: null });
+});
 
 // The host's origin, as the shell serves it next to the app: http(s)://pbiembed.localhost on Windows,
 // pbiembed://localhost elsewhere.

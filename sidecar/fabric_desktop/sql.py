@@ -24,7 +24,7 @@ from sqlglot.dialects.duckdb import DuckDB
 from sqlglot.errors import ParseError, TokenError, UnsupportedError
 from sqlglot.tokens import TokenType
 
-from . import (spark_aggregates, spark_branch_types, spark_builtins_sql, spark_complex, spark_datetime, spark_decimals,
+from . import (spark_aggregates, spark_branch_types, spark_builtins_sql, spark_complex, spark_datetime, spark_decimals, spark_float_keys,
                spark_hash, spark_sql_names, spark_strings, spark_time_zone, spark_windows, sql_dialects)
 from .duckdb_rows import arrow_reader, duckdb_major, for_arrow, keep_try_cast, run_through
 
@@ -1529,8 +1529,9 @@ def _java_narrowed(number: str, duck_type: str, from_double: bool = False) -> st
     if from_double:
         top = 64 if bits == 64 else 32
         high, low = f"{2 ** (top - 1) - 1}", f"-{2 ** (top - 1)}"
-        number = (f"CASE WHEN isnan({number}) THEN 0 WHEN {number} >= {high}.0 THEN {high} WHEN {number} <= {low}.0 "
-                  f"THEN {low} ELSE CAST(trunc({number}) AS HUGEINT) END")
+        # the double bound once, so a nested floor or ceil grows linearly (each was written four times)
+        number = (f"(LIST_TRANSFORM([{number}], lambda kf_jd: CASE WHEN isnan(kf_jd) THEN 0 WHEN kf_jd >= {high}.0 "
+                  f"THEN {high} WHEN kf_jd <= {low}.0 THEN {low} ELSE CAST(trunc(kf_jd) AS HUGEINT) END))[1]")
     half, size = 2 ** (bits - 1), 2 ** bits
     return f"CAST(((CAST({number} AS HUGEINT) + {half}) % {size} + {size}) % {size} - {half} AS {duck_type})"
 
@@ -2899,6 +2900,7 @@ written from its argument's type as Spark writes it (spark_json), and a shift of
         return statement
     from . import spark_text_compare
     statement = cast(exp.Expression, spark_branch_types.spark_branch_types(statement, con))
+    statement = cast(exp.Expression, spark_float_keys.spark_float_keys(statement, con))
     statement = cast(exp.Expression, spark_text_compare.spark_text_comparisons(statement, con))
     statement = cast(exp.Expression, spark_text_compare.spark_concat_decimals(statement, con))
     statement = cast(exp.Expression, spark_decimals.spark_decimal_types(statement, con))

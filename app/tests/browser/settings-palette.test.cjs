@@ -97,16 +97,16 @@ test("Guide for IT admins opens the permissions guide, as its button does", { sk
   assert.deepStrictEqual(await page().evaluate(() => window.__fdShellCalls.filter((c) => c.cmd === "open_doc").map((c) => c.args)), [{ page: "permissions.md" }]);
 });
 
-test("the folder of files on this PC opens in File Explorer, as Open folder does", { skip }, async () => {
-  assert.match(await find("local writes"), /^Open the folder of files on this PC/);
+test("the folder of local writes opens in File Explorer, as Open folder does", { skip }, async () => {
+  assert.match(await find("local writes"), /^Open the folder of local writes/);
   app.calls.length = 0;
   await page().keyboard.press("Enter");
   await page().waitForFunction(() => document.getElementById("toast").textContent.startsWith("Opened"));
   assert.deepStrictEqual(app.calls.filter((c) => c.method === "local_writes_reveal").map((c) => c.params), [{}]);
 });
 
-test("Settings: Connections and Settings: Environment open their tab, selected", { skip }, async () => {
-  for (const [words, label, tab] of [["settings connections", "Settings: Connections", "Connections"], ["settings environment", "Settings: Environment", "Environment"]]) {
+test("Open Settings: Connections and Open Settings: Environment open their tab, selected", { skip }, async () => {
+  for (const [words, label, tab] of [["settings connections", "Open Settings: Connections", "Connections"], ["settings environment", "Open Settings: Environment", "Environment"]]) {
     assert.match(await find(words), new RegExp(`^${label}`));
     await page().keyboard.press("Enter");
     const selected = page().locator('.page.settings [role="tab"][aria-selected="true"]');
@@ -121,7 +121,7 @@ test("with preview features hidden, the Preview-only commands aren't offered; si
   await page().evaluate(() => { state.settings.show_preview.value = false; });
   try {
     const off = await labels();
-    for (const l of ["Settings: Connections", "Settings: Environment", "Switch organization"]) assert.ok(!off.includes(l), `${l} is offered`);
+    for (const l of ["Open Settings: Connections", "Open Settings: Environment", "Switch organization"]) assert.ok(!off.includes(l), `${l} is offered`);
     assert.ok(off.includes("Save support bundle"));
   } finally { await page().evaluate(() => { state.settings.show_preview.value = true; }); }
   await page().evaluate(() => { state.user = null; });

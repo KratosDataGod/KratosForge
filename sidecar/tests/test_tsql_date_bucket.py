@@ -18,6 +18,7 @@ def engine(tmp_path_factory):
     e = local.engine(local.create("Bucket")["id"])
     e.execute("CREATE TABLE dbo.ships AS SELECT * FROM (VALUES (1, TIMESTAMP '2011-01-03 08:00:00', 5), "
               "(2, TIMESTAMP '2011-01-09 23:00:00', 7), (3, TIMESTAMP '2011-01-10 00:00:00', 2)) v(id, shipped, qty)")
+    e.execute("CREATE TABLE dbo.days AS SELECT DATE '2020-04-15' AS day, TIME '10:00:00' AS t")
     yield e
     local.close_all()
 
@@ -129,3 +130,34 @@ def test_an_unread_tables_lambda_named_column_doesnt_stop_the_query():
     translate("SELECT DATE_BUCKET(DAY, 1, d) FROM dbo.t", columns)
     with pytest.raises(ValueError, match="a column named __kf_bucket"):
         translate("SELECT DATE_BUCKET(DAY, 1, d) FROM dbo.t JOIN other ON 1 = 1", columns)
+
+
+@pytest.mark.parametrize("sql, want", [
+    ("SELECT CONVERT(varchar(30), DATE_BUCKET(WEEK, 1, day), 121) FROM dbo.days", "2020-04-13"),
+    ("SELECT CONVERT(varchar(30), DATE_BUCKET(MONTH, 1, day), 121) FROM dbo.days", "2020-04-01"),
+    ("SELECT CONVERT(varchar(30), DATE_BUCKET(WEEK, 1, d.day), 121) FROM dbo.days d", "2020-04-13"),
+])
+def test_a_date_columns_bucket_is_a_date(engine, sql, want):
+    assert first(engine, sql) == want
+
+
+def test_a_date_columns_value_is_a_date(engine):
+    assert first(engine, "SELECT DATE_BUCKET(WEEK, 1, day) FROM dbo.days") == "2020-04-13"  # no time: a date
+
+
+@pytest.mark.parametrize("sql, words", [
+    ("SELECT DATE_BUCKET(HOUR, 1, day) FROM dbo.days", "DATE_BUCKET by hour of a date value"),
+    ("SELECT DATE_BUCKET(MINUTE, 5, day) FROM dbo.days", "DATE_BUCKET by minute of a date value"),
+    ("SELECT DATE_BUCKET(MINUTE, 5, t) FROM dbo.days", "DATE_BUCKET of a time or datetimeoffset"),
+    ("SELECT DATE_BUCKET(DAY, 1, DATEADD(day, 1, day)) FROM dbo.days", "whose type the query doesn't show"),
+])
+def test_a_date_or_time_column_is_refused_as_its_type_says(engine, sql, words):
+    with pytest.raises(Exception, match=f"on the local engine: .*{words}"):
+        engine.execute(sql, dialect="tsql")
+
+
+def test_a_timestamp_column_and_an_untyped_timestamp_still_run(engine):
+    assert first(engine, text("DATE_BUCKET(WEEK, 1, shipped)") + " FROM dbo.ships WHERE id = 2") == \
+        "2011-01-03 00:00:00.000000"
+    assert first(engine, "SELECT CAST(DATE_BUCKET(DAY, 1, DATEADD(hour, 1, shipped)) AS DATE) FROM dbo.ships "
+                 "WHERE id = 1") == "2011-01-03"

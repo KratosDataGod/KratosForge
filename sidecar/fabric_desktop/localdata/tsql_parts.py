@@ -120,17 +120,25 @@ _LAMBDA_PREFIX = "__kf_"  # how the lambda names (__kf_parts, __kf_isdate, __kf_
 _NAMES = (*_ARGUMENTS, "ISDATE", "DATE_BUCKET")
 
 
+def _read_columns(tree: exp.Expression, columns: dict[str, dict[str, dict[str, str]]] | None) -> dict[str, set[str]]:
+    """Each column of the tables ``tree`` reads (from ``columns``, as translate takes them), lower case, with the
+    DuckDB types it has in those tables, upper case."""
+    read = {((t.db or "dbo").lower(), t.name.lower()) for t in tree.find_all(exp.Table)}
+    found: dict[str, set[str]] = {}
+    for schema, tables in (columns or {}).items():
+        for table, cols in tables.items():
+            if (schema.lower(), table.lower()) in read:  # only the tables this query reads
+                for name, kind in cols.items():
+                    found.setdefault(str(name).lower(), set()).add(str(kind).upper())
+    return found
+
+
 def _guard_lambda_names(tree: exp.Expression, columns: dict[str, dict[str, dict[str, str]]] | None) -> None:
     """Refuse by name when a name the query reads, or a column of a table it may read, starts like a rewrite's lambda
     name: DuckDB reads a column of that name before the lambda's own, which would change the answer."""
     if not (tree.find(exp.Soundex) or any(c.name.upper() in _NAMES for c in tree.find_all(exp.Anonymous))):
         return
-    names = {i.name.lower() for i in tree.find_all(exp.Identifier)}
-    read = {((t.db or "dbo").lower(), t.name.lower()) for t in tree.find_all(exp.Table)}
-    for schema, tables in (columns or {}).items():
-        for table, cols in tables.items():
-            if (schema.lower(), table.lower()) in read:  # only the tables this query reads
-                names.update(str(c).lower() for c in cols)
+    names = {i.name.lower() for i in tree.find_all(exp.Identifier)} | set(_read_columns(tree, columns))
     clash = sorted(n for n in names if n.startswith(_LAMBDA_PREFIX))
     if clash:
         raise ValueError(_NOT_YET + f"a column named {clash[0]} next to a T-SQL date or SOUNDEX function: names "
@@ -142,8 +150,10 @@ def rewrite(tree: exp.Expression, columns: dict[str, dict[str, dict[str, str]]] 
     """Each ``DATETIME2FROMPARTS``, ``SMALLDATETIMEFROMPARTS``, ``ISDATE`` (tsql_isdate) and ``SOUNDEX``
     (tsql_soundex) and ``DATE_BUCKET`` (tsql_datebucket) call in ``tree`` as DuckDB runs it, inner first;
     ``DIFFERENCE`` is refused with its reason. A call on a schema's own function (``dbo.DATETIME2FROMPARTS(...)``) is
-    left alone. ``columns`` is the tables' columns, as translate takes them, for the lambda-name guard."""
+    left alone. ``columns`` is the tables' columns, as translate takes them, for the lambda-name guard and
+    DATE_BUCKET's column types."""
     _guard_lambda_names(tree, columns)
+    types = _read_columns(tree, columns)
     for sound in reversed(list(tree.find_all(exp.Soundex))):  # WR-742: sqlglot reads SOUNDEX as its own node
         sound.replace(tsql_soundex.soundex(sound.this))
     for call in reversed(list(tree.find_all(exp.Anonymous))):
@@ -151,7 +161,7 @@ def rewrite(tree: exp.Expression, columns: dict[str, dict[str, dict[str, str]]] 
         if isinstance(call.parent, exp.Dot):
             continue
         if name == "DATE_BUCKET":  # WR-743
-            call.replace(tsql_datebucket.date_bucket(list(call.expressions)))
+            call.replace(tsql_datebucket.date_bucket(list(call.expressions), types))
             continue
         if name == "DIFFERENCE":  # WR-742: refused with the reason and an alternative
             raise ValueError(tsql_soundex.DIFFERENCE)

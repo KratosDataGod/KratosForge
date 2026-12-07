@@ -14,6 +14,8 @@ T-SQL's own error, and text for ``origin`` is refused with the cast to write. Ea
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 from sqlglot import exp
 
 from . import tsql_types
@@ -31,6 +33,10 @@ _PARTS = {  # T-SQL's names and abbreviations: (DuckDB's interval function, its 
     **dict.fromkeys(("SECOND", "SS", "S"), ("TO_SECONDS", 1)),
     **dict.fromkeys(("MILLISECOND", "MS"), ("TO_MILLISECONDS", 1)),
 }
+_TIME = (_NOT_YET + "DATE_BUCKET of a time or datetimeoffset value isn't mapped yet. Bucket a datetime2 "
+         "(CAST(x AS datetime2)) and take its time.")
+_UNKNOWN = (_NOT_YET + "DATE_BUCKET of a date, time or datetimeoffset value whose type the query doesn't show: "
+            "cast it, as CAST(x AS date) or CAST(x AS datetime2).")
 _WIDTH = "Invalid bucket width value passed to DATE_BUCKET function. Only positive values are allowed."
 _BEFORE = (_NOT_YET + "DATE_BUCKET of a date before its origin: Microsoft Learn's page doesn't say which bucket that "
            "is. Give an origin on or before the earliest date (DATE_BUCKET(..., date, CAST('1753-01-01' AS datetime2))), "
@@ -45,8 +51,25 @@ def _error(message: str) -> exp.Expression:
     return exp.Anonymous(this="ERROR", expressions=[exp.Literal.string(message)])
 
 
-def date_bucket(args: list[exp.Expression]) -> exp.Expression:
-    """``DATE_BUCKET(datepart, number, date [, origin])`` as DuckDB SQL."""
+def _column_kind(date: exp.Expression, column_types: Mapping[str, set[str]]) -> tuple[exp.DataType | None, bool]:
+    """A column's type, from the tables the query reads: (``date`` for a DATE column, else None; whether the type is
+    known). A time or time zone column is refused here, as when it's written."""
+    if not isinstance(date, exp.Column):
+        return None, False
+    found = column_types.get(date.name.lower(), set())
+    if len(found) != 1:  # not a column of a table we know, or one name with two types
+        return None, False
+    kind = next(iter(found))
+    if kind == "DATE":
+        return exp.DataType.build("DATE"), True
+    if kind.startswith("TIMESTAMP") and "TIME ZONE" not in kind and kind != "TIMESTAMPTZ":
+        return None, True
+    raise ValueError(_TIME)
+
+
+def date_bucket(args: list[exp.Expression], column_types: Mapping[str, set[str]] | None = None) -> exp.Expression:
+    """``DATE_BUCKET(datepart, number, date [, origin])`` as DuckDB SQL. ``column_types`` is the read tables' columns,
+    lower case, with their DuckDB types, so a DATE column buckets as a date."""
     if len(args) not in (3, 4):
         raise ValueError("The date_bucket function requires 3 to 4 arguments, so nothing ran (T-SQL stops on it too).")
     part, number, date = args[0], args[1], args[2]
@@ -71,8 +94,10 @@ def date_bucket(args: list[exp.Expression]) -> exp.Expression:
     origin_kind = tsql_types.written_type(origin) if origin is not None else None
     for k in (kind, origin_kind):
         if k is not None and k.this in (T.TIME, T.TIMESTAMPTZ):  # T.TIMESTAMPTZ is datetimeoffset
-            raise ValueError(_NOT_YET + "DATE_BUCKET of a time or datetimeoffset value isn't mapped yet. Bucket a "
-                             "datetime2 (CAST(x AS datetime2)) and take its time.")
+            raise ValueError(_TIME)
+    known = kind is not None
+    if kind is None:
+        kind, known = _column_kind(date, column_types or {})
     if kind is not None and origin_kind is not None and kind.this != origin_kind.this:
         raise ValueError("DATE_BUCKET's date and origin have to be of one type, so nothing ran (T-SQL stops on it too).")
     is_date = kind is not None and kind.this == T.DATE
@@ -92,6 +117,12 @@ def date_bucket(args: list[exp.Expression]) -> exp.Expression:
     ifs = [exp.If(this=exp.or_(*(exp.Is(this=v.copy(), expression=exp.Null()) for v in x.values())), true=exp.Null()),
            exp.If(this=exp.LTE(this=x["n"].copy(), expression=exp.Literal.number(0)), true=_error(_WIDTH)),
            exp.If(this=exp.LT(this=x["d"].copy(), expression=x["o"].copy()), true=_error(_BEFORE))]
+    if not known:  # an expression or column of a type not known here: a date value would get a timestamp's answer
+        typeof = exp.Anonymous(this="TYPEOF", expressions=[x["d"].copy()])
+        a_timestamp = exp.and_(exp.Anonymous(this="STARTS_WITH", expressions=[typeof, exp.Literal.string("TIMESTAMP")]),
+                               exp.Not(this=exp.Anonymous(this="CONTAINS", expressions=[
+                                   typeof.copy(), exp.Literal.string("TIME ZONE")])))
+        ifs.insert(1, exp.If(this=exp.Not(this=a_timestamp), true=_error(_UNKNOWN)))  # after the NULL check
     if unit == "TO_MONTHS" and origin is not None:
         o = exp.Cast(this=x["o"].copy(), to=exp.DataType.build("TIMESTAMP"))
         ifs.append(exp.If(this=exp.NEQ(this=o, expression=exp.Anonymous(this="DATE_TRUNC", expressions=[

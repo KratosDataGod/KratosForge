@@ -31,7 +31,7 @@ from typing import Any
 import polars as pl
 
 from .. import delta_profile
-from ..tmdl import _RESERVED as _TMDL_DEVICE_NAMES  # Windows device names (NUL, CON, COM1 and the rest)
+from ..filenames import WINDOWS_DEVICES  # Windows device names (NUL, CON, COM1 and the rest)
 from . import freshness as freshness_mod
 from . import objectives as objectives_mod
 from . import keys as keys_mod
@@ -75,7 +75,7 @@ _PATH_CHARS = re.compile(r'[/\\:*?"<>|\x00-\x1f]')
 # Each part is also a folder of the table on this PC (<lakehouse>/Tables/<schema>/<table>), so not a name
 # Windows keeps for a device, and the whole name with .toml fits in a file name.
 # Windows device names. Windows drops spaces and dots at the end of a folder name, so "con " is CON too.
-_DEVICE_NAMES = frozenset({*_TMDL_DEVICE_NAMES, "COM0", "LPT0"})
+_DEVICE_NAMES = WINDOWS_DEVICES
 MAX_ENTITY_NAME = 200
 _IGNORED = {".git", ".local", "__pycache__", ".pytest_cache"}
 # Where each environment writes and runs is deployment settings, not logic: changing it

@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated": "2026-12-06",
+  "updated": "2026-12-07",
   "scoring": {
     "benefit_weights": {
       "developer_value": 0.25,
@@ -3803,7 +3803,8 @@
       "capability": "UI to declare a dependency and staleness driven by Delta versions.",
       "evidence": [
         "depgraph.py depends_on",
-        "deps.js"
+        "deps.js",
+        "Started on Chris's go (card tap 2026-12-03 23:45Z, 'Start the 5 P2 items only'); notebook cells go stale when a table they read gets a new version (#3726) on main at 40082b8f"
       ],
       "features": [
         "FEAT-NB-09"
@@ -3825,13 +3826,16 @@
       "owner": "Prove",
       "effort": "S",
       "confidence": "Medium",
-      "state": "Proposed",
+      "state": "In progress",
       "computed": {
         "benefit": 2.55,
         "cost": 2.0,
         "score": 2.04,
         "priority": "P2"
-      }
+      },
+      "prs": [
+        3726
+      ]
     },
     {
       "id": "PB-086",
@@ -4731,7 +4735,8 @@
         "Reads cached for a connection or account are dropped when it changes (#3605, WR-650); Snowflake objects survive a page redraw during a list read (#3604, WR-649); wide select read bounded by its ratio to a narrower one (#3611, WR-654); tests hold the ports they pick (#3601, WR-647); soak counts held AnyIO workers only (#3597, WR-645); receipt masking scan skips the receipt id hash (#3599, WR-646) on main at aa25ca38",
         "Pages drop what they read for a Fabric account when it changes (#3618, WR-651); the Variables listing budget counts the hidden share (#3665, WR-658); wide-select ratio test reads the two sizes in turn (#3616, WR-655); mutation batch 223 (localdata/tsql.py, 66.9% to 93.9%) and re-scores 551 to 575 (#3623, #3624) on main at afdd92f3",
         "Fuzzing of metadata, mesh, outbox, X-ray, estate, pipeline expression, export and App Studio readers (#3661, #3664); work queue tolerates odd agent records and calendar-edge times (#3636, #3640); mutation batches 576-625 re-scores and 676-689 first scores (#3628, #3655, #3657, #3670) on main at d126dc08",
-        "Saved queries on the lakehouse SQL page, Preview (#3638, S37); Windows hardening round 9 (#3653); notebook watches mask secrets like the Variables pane (#3642); AI tools page large notebooks and findings (#3641); Explorer scroll keeps focus in view (#3692, WR-660); fuzzing (#3688, #3690, #3718); workload error-path and bad-record tests (#3685, #3702, #3712); UI, debugger and CPU-bound test fixes (#3677, #3680, #3681); mutation batches 176, 627-650, 651-675, 690-739 (#3679, #3689, #3691, #3693, #3707) on main at 5d5a87c0"
+        "Saved queries on the lakehouse SQL page, Preview (#3638, S37); Windows hardening round 9 (#3653); notebook watches mask secrets like the Variables pane (#3642); AI tools page large notebooks and findings (#3641); Explorer scroll keeps focus in view (#3692, WR-660); fuzzing (#3688, #3690, #3718); workload error-path and bad-record tests (#3685, #3702, #3712); UI, debugger and CPU-bound test fixes (#3677, #3680, #3681); mutation batches 176, 627-650, 651-675, 690-739 (#3679, #3689, #3691, #3693, #3707) on main at 5d5a87c0",
+        "Account change drops every page's Fabric data and late answers (#3710, WR-653); run log keeps the starting account (#3733, WR-662); SQLite writer turn fairness (#3734, WR-663); pipelines refuse two content parts (#3706, WR-661); workloads and source systems tolerate bad settings (#3716, #3735, #3739); one Windows device-name list (#3732); fuzzing (#3713, #3736); tests and mutation batches (#3698, #3705, #3721, #3725, #3730, #3740) on main at 40082b8f"
       ],
       "features": [
         "FEAT-SHL-09",
@@ -5470,10 +5475,26 @@
         3691,
         3692,
         3693,
+        3698,
         3702,
+        3705,
+        3706,
         3707,
+        3710,
         3712,
-        3718
+        3713,
+        3716,
+        3718,
+        3721,
+        3725,
+        3730,
+        3732,
+        3733,
+        3734,
+        3735,
+        3736,
+        3739,
+        3740
       ],
       "issues": [
         910,
@@ -5665,7 +5686,8 @@
         "Local Spark: window keys and named windows (plain and chained) holding ANSI casts bind on DuckDB 2 (#3593, #3606, #3608, WR-164, WR-167, WR-168); arrays, maps and structs cast to string as Spark writes them (#3600, WR-165); a dollar-quoted string column is left as is (#3603, WR-166); array set functions read a nested argument once (#3595, WR-644) on main at aa25ca38",
         "Local Spark median and percentile of a decimal give Spark's exact double (#3615, WR-172); chained named windows keep the partition on DuckDB 1.5 and bind in any order on 2.0 (#3609, WR-170, WR-176) on main at afdd92f3",
         "Decimal +, - and * past 38 digits and interval median/percentile match Spark (#3656, #3660, WR-174, WR-178) on main at d126dc08",
-        "-0.0 float keys from GROUP BY or DISTINCT come back as 0.0 (#3668, WR-173); the DuckDB 2 lane runs exercises on DuckDB 2 too (#3619, WR-179) on main at 5d5a87c0"
+        "-0.0 float keys from GROUP BY or DISTINCT come back as 0.0 (#3668, WR-173); the DuckDB 2 lane runs exercises on DuckDB 2 too (#3619, WR-179) on main at 5d5a87c0",
+        "Spark percentile() with a frequency is refused instead of giving a wrong answer (#3717, WR-177) on main at 40082b8f"
       ],
       "features": [
         "FEAT-NB-04",
@@ -5985,7 +6007,8 @@
         3619,
         3656,
         3660,
-        3668
+        3668,
+        3717
       ]
     },
     {
@@ -6010,7 +6033,8 @@
         "Share with your team on the Best practices card (#3475, Preview) on main at e034465c",
         "Near-identical notebooks and template copies grouped with their fixed template (#3514, #3524, #3530); the share line and dialog fit the narrowest window (#3494) on main at ef315da8",
         "Optimization engine finds a notebook run both by its own schedule and by a scheduled pipeline (#3643, OE-RUN-TWICE) on main at d126dc08",
-        "Table maintenance keeps a table's own longer retention and clock-skew days and starts no job for a table not yet in OneLake (#3708); X-ray Vacuum counts what Fabric's VACUUM deletes and never undersizes it (#3626) on main at 5d5a87c0"
+        "Table maintenance keeps a table's own longer retention and clock-skew days and starts no job for a table not yet in OneLake (#3708); X-ray Vacuum counts what Fabric's VACUUM deletes and never undersizes it (#3626) on main at 5d5a87c0",
+        "Table maintenance waits while a run is going on the table (#3738, WR-664); review follow-ups: redacted history error, 7-day refusal pinned, bounded state, partly listed vacuum stays unsized (#3715); optimization engine flags scheduled notebooks whose code makes Spark do more work (#3694, OE-SLOW-CODE) on main at 40082b8f"
       ],
       "features": [
         "FEAT-ADM-01"
@@ -6080,7 +6104,10 @@
         3530,
         3626,
         3643,
-        3708
+        3694,
+        3708,
+        3715,
+        3738
       ]
     },
     {
@@ -6195,7 +6222,8 @@
         "Compare data between two tables or queries on the SQL page (#3304, S34, Preview) on main at f679a9ca",
         "Local T-SQL MERGE after WITH gets a warehouse's checks, error 8672 included (#3446, WR-259); DEFAULT flagged as unsupported on Warehouse and the endpoint (#3445, WR-700); Compare data tolerance and page counts fixed (#3431) on main at 26c78c04",
         "Compare data on the warehouse SQL page with its browser tests (#3437, S34, Preview) on main at c8511f1b",
-        "DATETIME2FROMPARTS and SMALLDATETIMEFROMPARTS run on the local engine (#3649, WR-740) on main at d126dc08"
+        "DATETIME2FROMPARTS and SMALLDATETIMEFROMPARTS run on the local engine (#3649, WR-740) on main at d126dc08",
+        "ISDATE runs on the local engine with a warehouse's rules (#3658, WR-741) on main at 40082b8f"
       ],
       "features": [
         "FEAT-FAB-11",
@@ -6353,7 +6381,8 @@
         3437,
         3445,
         3446,
-        3649
+        3649,
+        3658
       ],
       "mandatory": "none",
       "state": "In progress",
@@ -6633,7 +6662,8 @@
         "Every pairing and handshake failure names a next step; a cell setting changed in VS Code isn't overwritten (#2923) on main at 7be2906d",
         "A notebook changed in VS Code and here merges by cell (#3306, Preview); the extension's inputs from the app are fuzzed and checked (#3322) on main at 84a36dd6",
         "The extension never sends a garbled kept token, cuts long app messages and names a broken table (#3365); an unknown cell status isn't ok and polls are paced (#3385) on main at 3b422564",
-        "The VS Code extension accepts only the cell statuses the app sends (#3413, WR-510) on main at ba0bcac7"
+        "The VS Code extension accepts only the cell statuses the app sends (#3413, WR-510) on main at ba0bcac7",
+        "Notebook merge by cell never applies picks to an unseen VS Code save (#3622, WR-514) on main at 40082b8f"
       ],
       "features": [
         "FEAT-EXT-01",
@@ -6699,7 +6729,8 @@
         3322,
         3365,
         3385,
-        3413
+        3413,
+        3622
       ],
       "mandatory": "none",
       "computed": {
@@ -6732,7 +6763,8 @@
         "A deployment record for each confirmed Ossie import (#3441, OSSIE-015b, engine only) on main at c8511f1b",
         "Metric registry across models with conflict detection (#3442, OSSIE-008a, engine only) on main at e034465c",
         "Direct Lake card covers a failed check and one unreadable table, with tests (#3495, #3343 Preview-exit gaps) on main at ba0bcac7",
-        "Semantic findings for Optimize: metric conflicts, duplicate measures and tables (#3632, OSSIE-009a, engine only) on main at d126dc08"
+        "Semantic findings for Optimize: metric conflicts, duplicate measures and tables (#3632, OSSIE-009a, engine only) on main at d126dc08",
+        "Semantic findings preview and share through the Optimize consent step, engine methods (#3682, OSSIE-009a) on main at 40082b8f"
       ],
       "features": [
         "FEAT-META-19",
@@ -6793,7 +6825,8 @@
         3441,
         3442,
         3495,
-        3632
+        3632,
+        3682
       ],
       "mandatory": "none",
       "computed": {
@@ -7362,7 +7395,8 @@
         3647,
         3659,
         3669,
-        3711
+        3711,
+        3729
       ],
       "problem": "Each engine claimed its own capabilities, and nothing said how far each platform was really proven.",
       "capability": "A conformance check every engine adapter passes, one manifest per platform with support levels from evidence, SQL portability per statement, and comparing one query on two engines.",
@@ -7406,7 +7440,8 @@
         "Databricks stops by name on a set, ordering, or array, struct or map of VARIANTs, and a column declared VARIANT is treated as one by every stop (#3594, #3602, #3607, #3610, WR-342, WR-343, WR-345, WR-346); a typed column's VARIANT stop is removed so DuckDB 2 decorrelates EXISTS (#3596, WR-344) on main at aa25ca38",
         "Databricks VARIANT passed on by a lambda, aggregate or window stops by name (#3620, WR-347, WR-349) on main at afdd92f3",
         "Databricks lambda variables with reserved prefixes stop by name (#3669, WR-351) on main at d126dc08",
-        "SQL translator sweeps WR-275, WR-277, WR-279: T-SQL date text and datetime arithmetic, Snowflake text to BOOLEAN, epoch date parts, INT as NUMBER(38, 0), MONTHS_BETWEEN and NULLs in LISTAGG (#3644, #3647, #3711); reverse() of an array in Databricks and Spark SQL cells (#3659, WR-348) on main at 5d5a87c0"
+        "SQL translator sweeps WR-275, WR-277, WR-279: T-SQL date text and datetime arithmetic, Snowflake text to BOOLEAN, epoch date parts, INT as NUMBER(38, 0), MONTHS_BETWEEN and NULLs in LISTAGG (#3644, #3647, #3711); reverse() of an array in Databricks and Spark SQL cells (#3659, WR-348) on main at 5d5a87c0",
+        "SQL translator sweep WR-281: T-SQL window functions, aggregates, TOP and OFFSET/FETCH (#3729) on main at 40082b8f"
       ],
       "features": [
         "FEAT-EXT-05",
@@ -7655,7 +7690,8 @@
         "Enterprise hardening WR-420 to WR-428 all merged: policy keys follow their documented classification (#3520, WR-423), list restrictions take their safest value while Group Policy can't be read (#3526, WR-425), receipt exports mask secrets a kernel read (#3503, WR-426), a Windows check that a failed update rolls back (#3502, WR-427, EA-024; Chris still runs it on his PC), each Group Policy template setting reaches the app (#3517, WR-428) on main at ef315da8",
         "Reviewer follow-ups for WR-426 to WR-428 (#3631, WR-430) on main at afdd92f3",
         "A secret a Databricks Connect cell reads is masked by the engine (#3630, WR-429) on main at d126dc08",
-        "A secret read through the SDK's secrets.get_secret is masked too (#3678, WR-431) on main at 5d5a87c0"
+        "A secret read through the SDK's secrets.get_secret is masked too (#3678, WR-431) on main at 5d5a87c0",
+        "Secret masking: unpadded secrets API values decoded, every value sent to the engine fits a line it reads (#3722, #3737, WR-432, WR-433) on main at 40082b8f"
       ],
       "features": [
         "FEAT-SHL-01"
@@ -7958,7 +7994,9 @@
         3526,
         3630,
         3631,
-        3678
+        3678,
+        3722,
+        3737
       ],
       "issues": [],
       "computed": {
@@ -8877,7 +8915,8 @@
         "Excellence coverage per item type (#3394, FEA-306) on main at f679a9ca",
         "Change templates per control shown as proposals on findings (#3425, FEA-402); trends across snapshots and capacity scores (#3417, FEA-603, FEA-503; engine only) on main at 42631cfc",
         "Remediation plans for findings (#3627, FEA-401) and organization policy packs (#3639, FEA-504), engine only on main at d126dc08",
-        "Change-based reassessment engine (#3686, FEA-506), optimization planning handoff without double counting (#3709, FEA-604), controls mapped to Academy lessons and exercises with a progress rule (#3699, FEA-601) on main at 5d5a87c0"
+        "Change-based reassessment engine (#3686, FEA-506), optimization planning handoff without double counting (#3709, FEA-604), controls mapped to Academy lessons and exercises with a progress rule (#3699, FEA-601) on main at 5d5a87c0",
+        "Remediation verification: before/after, billed savings only (#3723, FEA-602) on main at 40082b8f"
       ],
       "features": [
         "FEAT-ADM-11"
@@ -8928,7 +8967,8 @@
         3639,
         3686,
         3699,
-        3709
+        3709,
+        3723
       ],
       "computed": {
         "benefit": 4.3,

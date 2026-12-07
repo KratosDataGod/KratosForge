@@ -18,7 +18,7 @@ import builtins
 import re
 from typing import Any
 
-from . import magics
+from . import check_cache, magics
 
 _BUILTINS = set(dir(builtins)) | {"display", "spark", "notebookutils", "mssparkutils", "dbutils", "sc", "sqlContext",
                                   "__name__", "__file__", "get_ipython"}
@@ -292,6 +292,7 @@ def analyze(source: str) -> dict[str, Any]:
     return out
 
 
+@check_cache.once
 def graph(cells: list[dict[str, Any]]) -> dict[str, Any]:
     """Each code cell's analysis and the earlier cells it depends on.
 

@@ -10,6 +10,7 @@ import pytest
 
 from fabric_desktop.kernel_proc import KernelGone, ProcessKernel
 from fabric_desktop.notebook import Kernel
+from tests._untraced import NO_HOOK
 
 # Line 6 runs for up to 60 s in the cell's own (traced) code, so a step over it is running, not paused.
 SLOW = ("import time\n"
@@ -65,7 +66,7 @@ def ended_in_time(k, seconds=10):
 
 
 def runs_untraced(k, expect):
-    k.start("import sys\nprint(sys.gettrace() is None, 'a' in dir(), 'b' in dir())")
+    k.start("import sys\nprint(" + NO_HOOK + ", 'a' in dir(), 'b' in dir())")
     snap = wait(k)
     assert snap["status"] == "ok", snap
     assert snap["outputs"][-1]["text"].strip() == expect

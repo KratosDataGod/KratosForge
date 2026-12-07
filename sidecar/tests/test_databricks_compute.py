@@ -174,7 +174,7 @@ def test_a_cluster_row_has_size_auto_termination_and_runtime():
     one, two = rows
     assert one["kind"] == "cluster" and one["node_type"] == "Standard_DS3_v2" and one["driver_node_type"] == "Standard_DS4_v2"
     assert one["workers"] == "2" and one["auto_stop_mins"] == 30 and one["spark_version"] == "16.4.x-scala2.12"
-    assert one["access_mode"] == "Dedicated" and one["notes"] == []
+    assert one["access_mode"] == "Dedicated" and one["notes"] == [] and one["access_ok"] is True
     assert two["workers"] == "1 to 8" and two["auto_stop_mins"] == 0
     assert any("No auto-termination" in n for n in two["notes"])
 
@@ -192,6 +192,7 @@ def test_a_warehouse_row_has_size_auto_stop_and_its_channel_and_connect_doesnt_a
 def test_an_access_mode_without_unity_catalog_is_a_note_with_a_next_step():
     row = comp.compute_cluster(cluster(1, data_security_mode="NONE"))
     assert row["connect"]["verdict"] == comp.COMPATIBLE, "the verdict is about the runtime"
+    assert row["access_ok"] is False, "so the Compute view can say the access mode rules it out"
     assert any("Dedicated or Standard" in n and "pick another cluster" in n for n in row["notes"])
 
 
@@ -327,3 +328,58 @@ def test_a_list_of_mostly_job_clusters_stops_after_the_page_limit_and_says_it_wa
     part = run(ws)["parts"]["clusters"]
     assert part["value"] == [] and part["truncated"] and "at most 3 pages" in part["note"]
     assert len([1 for _, p, _ in ws.calls if p == comp.CLUSTERS]) == 3
+
+
+# --- the RPC behind Workspaces > Databricks > Compute -------------------------------------------
+
+def _svc(ws, conn=None):
+    from fabric_desktop import engines_service as es
+
+    class Svc(es.EnginesMixin):
+        def _connection(self, key):
+            return conn or {"platform": "databricks", "id": "dev", "host": HOST, "method": "cli-profile"}, {}, "Team"
+
+        def _discovery_client(self, connection):
+            return dbsql.Client(tokens(), ws, sleep=lambda s: None)
+    return Svc()
+
+
+def test_the_rpc_reads_both_lists_with_gets_and_never_returns_the_token():
+    ws = FakeWorkspace([cluster(1)], [warehouse(1)], refuse={comp.WAREHOUSES: (403, "PERMISSION_DENIED")})
+    out = _svc(ws).databricks_compute("cli:dev")
+    assert out["schema"] == comp.SCHEMA and out["started"] is False and out["signed_in"]
+    assert out["parts"]["clusters"]["value"][0]["id"] == "c-1" and out["parts"]["warehouses"]["status"] == 403
+    assert {m for m, _, _ in ws.calls} == {"GET"}
+    assert TOKEN not in json.dumps(out)
+
+
+def test_the_rpc_refuses_a_connection_that_isnt_a_workspace_and_sends_nothing():
+    ws = FakeWorkspace()
+    with pytest.raises(ValueError, match="isn't a Databricks workspace connection"):
+        _svc(ws, {"platform": "snowflake", "id": "sf"}).databricks_compute("profile:x:sf")
+    assert ws.calls == []
+
+
+def test_a_failed_sign_in_is_an_answer_not_an_error():
+    from fabric_desktop import engines_service as es
+
+    class Svc(es.EnginesMixin):
+        def _connection(self, key):
+            return {"platform": "databricks", "id": "dev", "host": HOST}, {}, "Team"
+
+        def _discovery_client(self, connection):
+            raise dba.DatabricksAuthError(f"Sign in again: databricks auth login. token {TOKEN}")
+    out = Svc().databricks_compute("cli:dev")
+    assert out["signed_in"] is False and out["parts"] == {} and out["started"] is False
+    assert "Sign in again" in out["error"] and TOKEN not in out["error"]
+
+
+def test_the_rpc_is_listed_and_an_unaudited_read():
+    from fabric_desktop import audit, server
+    from fabric_desktop import engines_service as es
+    assert "databricks_compute" in es.METHODS and "databricks_compute" in server.METHODS
+    assert "databricks_compute" not in server.QUICK and "databricks_compute" in audit.READ_ONLY
+
+
+def test_the_runtime_lines_read_as_a_list_in_the_reason():
+    assert "works with Databricks Runtime 16.4 and 17.3, not 15.4." in comp.connect_verdict("15.4.x-scala2.12")["reason"]

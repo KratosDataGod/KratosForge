@@ -174,7 +174,8 @@ class PlatformRouting:
         still read (Quiet.parse_saved). Without it (saving), quiet hours are hours and minutes."""
         given = raw.get("routes") if isinstance(raw, dict) else None
         if not isinstance(raw, dict) or not isinstance(given or [], list) or not all(isinstance(r, dict) for r in given or []):
-            raise ValueError("routes is a list of routes")
+            raise ValueError("The saved notification routes aren't a list of routes. Set the routes again, then save."
+                             if saved else "routes is a list of routes")
         routes = [PlatformRoute.parse(r) for r in given or []]
         names = [r.name for r in routes]
         if len(set(names)) != len(names):

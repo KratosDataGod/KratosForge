@@ -1,0 +1,8 @@
+{
+  "name": "kratosforge-app-tools",
+  "private": true,
+  "description": "The Rayfin CLI KratosForge runs for Fabric Apps it builds. Installed with npm ci --ignore-scripts.",
+  "dependencies": {
+    "@microsoft/rayfin-cli": "2.1.0"
+  }
+}

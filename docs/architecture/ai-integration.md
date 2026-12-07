@@ -214,7 +214,7 @@ MCP resources give context without moving data. A read-only capability that does
 | `fabric-desktop://notebooks/{name}/validation`, `/dependencies`, `/environment`, `/proof-plan` | Checks that run no code |
 | `fabric-desktop://proofs`, `.../proofs/{id}`, `fabric-desktop://receipts`, `.../receipts/{id}`, `fabric-desktop://side-by-side`, `.../side-by-side/{id}` | Prove this notebook, without cell outputs or example rows |
 
-Every resource needs only `READ_METADATA`. Rows of data need `READ_DATA` and go through a tool. Results are size-limited (1 MB) and every string in every result passes through secret redaction. MCP prompts carry the reusable workflow templates ([workflows](../ai/workflows.md), PR-AI-009): text only, each step a tool call with the usual checks.
+Every resource needs only `READ_METADATA`. Rows of data need `READ_DATA` and go through a tool. Results are size-limited (1 MB) and every string in every result passes through secret redaction. So that large local data still fits, a notebook's cells, its outline, its cell dependencies and Validate's findings, and a project's notebooks or entities, come up to 500 at a time (`offset`, `total`, `next_offset`), like the lists; `sidecar/tests/test_integrations_at_scale.py` holds every file-backed tool to the limit and to a time budget on thousands of notebooks, a notebook of 20,000 cells, 3,000 local tables, a Delta table of 5,000 versions, 10,000 receipts, 50,000 proofs and 2,000 entities. MCP prompts carry the reusable workflow templates ([workflows](../ai/workflows.md), PR-AI-009): text only, each step a tool call with the usual checks.
 
 ## 7a. Audit
 

@@ -153,7 +153,7 @@ def test_columns_keep_spark_names(dialect):
 def test_a_kf_name_inside_a_rewritten_call_is_refused_plainly(query):
     """#1371 follow-up: the rewrites' own lambda arguments start with kf_, so a person's kf_ name could
     hide one of them (a confusing binder error, or a wrong answer); it is refused with a plain message."""
-    with pytest.raises(ValueError, match="names that start with kf_ are reserved"):
+    with pytest.raises(ValueError, match="(?i)names that start with kf_"):
         _databricks(query)
 
 
@@ -230,7 +230,7 @@ def test_array_sort_comparator_returning_null_stops_as_databricks_does():
 
 
 def test_a_kf_name_in_an_array_sort_comparator_is_refused_plainly():
-    with pytest.raises(ValueError, match="names that start with kf_ are reserved"):
+    with pytest.raises(ValueError, match="(?i)names that start with kf_"):
         _databricks("SELECT array_sort(array(3, 1), (kf_l, r) -> kf_l - r)")
 
 

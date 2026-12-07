@@ -207,9 +207,9 @@ def test_every_tool_that_runs_past_its_limit_times_out_over_mcp():
                 took = time.monotonic() - started
                 assert out.is_error and out.structured_content["error"]["code"] == "timeout", cap.id
                 assert out.structured_content["error"]["retryable"] is True, cap.id
-                # wall clock: the tool's time limit, which runs on the wall clock. At least the limit,
-                # and well short of what the handler would take, so the limit cut it off. Not
-                # "the limit plus a little": a loaded Windows runner once took 2.7 s for one call.
+                # At least the limit, and well short of what the handler would take, so the limit cut
+                # it off. Not "the limit plus a little": a loaded Windows runner once took 2.7 s for one call.
+                # wall clock: the tool's time limit, which runs on the wall clock
                 assert SLOW_LIMIT <= took < CUT_OFF, (cap.id, took)
     anyio.run(go)
     assert sorted(ran) == sorted(c.id for c in reg.all())

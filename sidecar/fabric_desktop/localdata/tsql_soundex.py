@@ -22,10 +22,10 @@ from sqlglot import exp
 
 _NOT_YET = "This T-SQL can't be run on the local engine: "
 _VAR = "__kf_soundex"
-_UNSURE = (_NOT_YET + "SOUNDEX here takes text of letters A to Z: Microsoft Learn's page doesn't say what T-SQL gives "
+_UNSURE = (_NOT_YET + "SOUNDEX here takes only text of letters A to Z, because Microsoft Learn's page doesn't say what T-SQL gives "
            "for empty text, or for text with a space, a digit, a hyphen or an accented letter before the code is "
            "full. Run it in a Fabric Warehouse, or take those characters out first (REPLACE or TRANSLATE).")
-DIFFERENCE = (_NOT_YET + "DIFFERENCE isn't mapped yet: Microsoft Learn gives its 0 to 4 scale but not how it scores "
+DIFFERENCE = (_NOT_YET + "DIFFERENCE isn't mapped yet, because Microsoft Learn gives its 0 to 4 scale but not how it scores "
               "two SOUNDEX codes, so a local answer could differ from a warehouse's. Compare SOUNDEX(a) = SOUNDEX(b) "
               "here, or run it in a Fabric Warehouse.")
 _FROM = "BFPVCGJKQSXZDTLMNRAEIOUYHW"  # pragma: allowlist secret (the alphabet in Soundex code order)

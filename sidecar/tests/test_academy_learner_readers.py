@@ -1127,6 +1127,8 @@ print(json.dumps(results))
     assert not made.exists() and outside.read_text(encoding="utf-8") == "keep\n"
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no folder handles: os.open can't open a folder "
+                                                    "and the os functions don't take dir_fd")
 def test_a_folder_handle_reaches_only_files_in_the_exercise_folder(tmp_path: Path) -> None:
     """A folder of the Python install is readable, but a handle to it isn't given out; a handle to the
     exercise folder names nothing outside it through '..', as text or bytes. Names below a handle
@@ -1229,10 +1231,12 @@ def test_a_blocked_module_is_refused_under_any_package_name_or_file_name(tmp_pat
     name anywhere in the dotted name, or a file whose own name is a blocked module's, is refused with
     the Academy's own message. zlib stands in for a blocked native module here: it is the one built as a
     file on every Python this runs on, and it loads under any package as long as its last part is zlib."""
+    import importlib.machinery
     import zlib
     so = getattr(zlib, "__file__", None)
     if not so:
-        pytest.skip("zlib is built into this Python")
+        pytest.skip("zlib is built into this Python (as on Windows), so there is no file of it to load")
+    suffix = next(s for s in importlib.machinery.EXTENSION_SUFFIXES if so.endswith(s))   # .so, or .pyd on Windows
     code = f'''
 import importlib.util
 def load(name, path):
@@ -1242,18 +1246,18 @@ def load(name, path):
         return "loaded"
     except (ImportError, PermissionError) as exc:
         return "refused" if "isn't available in an Academy exercise" in str(exc) else "failed: " + str(exc)
-with open({so!r}, "rb") as src, open("_sqlite3.cpython-x.so", "wb") as dst:
+with open({so!r}, "rb") as src, open("_sqlite3" + {suffix!r}, "wb") as dst:
     dst.write(src.read())
 print("plain", load("pkgx.zlib", {so!r}))
-print("by file", load("pkgx.zlib", "_sqlite3.cpython-x.so"))   # loadable: its init is zlib's; only its file name is blocked
+print("by file", load("pkgx.zlib", "_sqlite3" + {suffix!r}))   # loadable: its init is zlib's; only its file name is blocked
 '''
     res = _run(tmp_path / "a", code)
     assert res["status"] == "ok", res["stderr"]
     assert res["stdout"].splitlines() == ["plain loaded", "by file refused"]
     monkeypatch.setattr(sandbox, "BLOCKED_MODULES", (*sandbox.BLOCKED_MODULES, "zlib"))
-    res = _run(tmp_path / "b", code + "with open(" + repr(so) + ", 'rb') as src, open('other.cpython-x.so', 'wb') as dst:\n"
+    res = _run(tmp_path / "b", code + "with open(" + repr(so) + ", 'rb') as src, open('other' + " + repr(suffix) + ", 'wb') as dst:\n"
                "    dst.write(src.read())\n"
-               "print('by name', load('pkgx.zlib', 'other.cpython-x.so'))\n")   # only its last name part is blocked
+               "print('by name', load('pkgx.zlib', 'other' + " + repr(suffix) + "))\n")   # only its last name part is blocked
     assert res["status"] == "ok", res["stderr"]
     assert res["stdout"].splitlines() == ["plain refused", "by file refused", "by name refused"]
 

@@ -268,9 +268,11 @@ def _install(work: str, reads: "tuple[str, ...]", denied: "tuple[str, ...]", blo
                  "os.chown": ((0, 3),), "os.utime": ((0, 3),), "os.mkfifo": ((0, 2),), "os.mknod": ((0, 3),),
                  "os.rename": ((0, 2), (1, 3)), "os.replace": ((0, 2), (1, 3))}
 
-    def climbs(path: str, _sep: str = sep) -> bool:
-        """``path`` is relative and has a ``..`` in it."""
+    def climbs(path: str, _sep: str = sep, _win: bool = win) -> bool:
+        """``path`` is relative and has a ``..`` in it (on Windows, a path from a drive's root is whole)."""
         if path.startswith("/") or path.startswith(_sep):
+            return False
+        if _win and path[1:3] in (":\\", ":/"):
             return False
         for part in path.replace("\\", "/").split("/"):
             if part == "..":

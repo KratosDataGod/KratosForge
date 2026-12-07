@@ -24,6 +24,7 @@ import pytest
 from fabric_desktop.academy import sandbox
 
 BLOCKED = frozenset({"fabric_desktop", "msal"})
+WIN = sys.platform == "win32"
 N = os.path.normcase   # _main hands the hook its folders in Windows' case: lower, with backslashes
 
 
@@ -170,9 +171,9 @@ def test_in_an_appcontainer_the_resolver_keeps_what_it_was_made_with(b, monkeypa
 
 # --------------------------------------------------------------------------- the audit hook
 
-def hook(b, work, reads=(), denied=(), libs=(), end_addr=0):
+def hook(b, work, reads=(), denied=(), libs=(), end_addr=0, platform=sys.platform):
     added = []
-    b["sys"] = SimpleNamespace(addaudithook=added.append, platform=sys.platform,
+    b["sys"] = SimpleNamespace(addaudithook=added.append, platform=platform,
                                getfilesystemencoding=sys.getfilesystemencoding)
     def roots(ps):   # as _main hands them over: followed, and in Windows' case
         return tuple(N(os.path.realpath(p)) for p in ps)
@@ -1944,7 +1945,7 @@ def test_main_runs_the_steps_in_order_then_the_learners_script(main_env, b):
     libs = str(rec.tmp / "libs")
     assert rec.steps[0] == "ender" and rec.steps[1] == ("guard", frozenset({"msal"}))
     real = rec.steps[2][2]
-    assert real.__qualname__ == "_real_path.<locals>.real" and real(str(rec.tmp / "link")) == libs
+    assert real.__qualname__ == "_real_path.<locals>.real" and N(real(str(rec.tmp / "link"))) == N(libs)
     assert rec.steps[2] == ("wrap", str(rec.work), real)
     assert rec.steps[3] == ("install", N(str(rec.work)), (N(libs),), (N(str(rec.tmp)),), frozenset({"msal"}),
                             (N(libs),), real, 55, rec.held, rec.duck)
@@ -2504,7 +2505,11 @@ def test_the_hooks_text_takes_only_str_and_bytes_and_their_subclasses_by_their_c
     text = kept(first)["_text"]
     assert text("a/b") == "a/b" and type(text(Text("a/b"))) is str and text(Text("a/b")) == "a/b"
     assert text(b"a/b") == "a/b" and text(Bytes(b"a/b")) == "a/b"
-    assert text(b"a\xff") == "a\udcff"   # undecodable bytes kept, as os.fsdecode keeps them
+    if WIN:   # Windows decodes a path strictly (surrogatepass), as os.fsdecode does there
+        with pytest.raises(UnicodeDecodeError):
+            text(b"a\xff")
+    else:
+        assert text(b"a\xff") == "a\udcff"   # undecodable bytes kept, as os.fsdecode keeps them
     assert called == []
     path = Spelled("x")
     for value in (path, PurePosixPath("x"), 3, None, ["x"]):
@@ -2515,16 +2520,20 @@ def test_the_hooks_text_takes_only_str_and_bytes_and_their_subclasses_by_their_c
 
 def test_the_hooks_text_keeps_the_encoding_it_was_made_with(first, monkeypatch):
     text = kept(first)["_text"]
-    assert kept(text)["_enc"] == sys.getfilesystemencoding() and kept(text)["_errors"] == "surrogateescape"
+    errors = "surrogatepass" if WIN else "surrogateescape"
+    assert kept(text)["_enc"] == sys.getfilesystemencoding() and kept(text)["_errors"] == errors
     monkeypatch.setattr(sys, "getfilesystemencoding", lambda: "latin-1")
     assert text("é".encode()) == "é"
 
 
 def test_under_takes_a_root_itself_and_what_is_below_it_only(first):
     under = kept(first)["_under"]
-    assert under("/r", ("/r",)) and under("/r/x", ("/q", "/r")) and under("/r/x", ("/r/",))
-    assert not under("/r2", ("/r",)) and not under("/", ("/r",)) and not under("/r", ())
-    assert under("/x", ("/",))
+
+    def p(path):   # the hook compares paths with the platform's separator
+        return path.replace("/", os.sep)
+    assert under(p("/r"), (p("/r"),)) and under(p("/r/x"), (p("/q"), p("/r"))) and under(p("/r/x"), (p("/r/"),))
+    assert not under(p("/r2"), (p("/r"),)) and not under(p("/"), (p("/r"),)) and not under(p("/r"), ())
+    assert under(p("/x"), (p("/"),))
 
 
 def test_named_takes_an_event_or_a_family_that_ends_with_a_dot(first):
@@ -2540,6 +2549,14 @@ def test_climbs_finds_a_dotdot_in_a_relative_path_only(first):
         assert climbs(path), path
     for path in ("/a/../b", "a/b", "..a", "a..", "a/...", "", ".", "a/.b"):
         assert not climbs(path), path
+
+
+def test_climbs_on_windows_takes_a_path_from_a_drives_root_as_whole(b, places):
+    climbs = kept(hook(b, places.work, platform="win32"))["_climbs"]
+    for path in ("C:\\a\\..\\b", "c:/a/../b", "\\a\\..\\b", "/a/../b"):
+        assert not climbs(path), path
+    for path in ("C:a\\..\\b", "a\\..\\b", "..", "a/../b"):   # C:name is under that drive's current folder
+        assert climbs(path), path
 
 
 def test_the_hook_takes_its_folder_handle_table_as_it_was_made(first):
@@ -2603,7 +2620,7 @@ def test_os_open_of_a_folder_outside_its_own_is_refused(first, places, monkeypat
     (places.reads / "pkg").mkdir()
     (places.reads / "f.py").write_text("")
     (places.work / "sub").mkdir()
-    (places.work / "out").symlink_to(places.reads)
+    (places.work / "out").symlink_to(places.reads, target_is_directory=True)
     for path in (str(places.reads), str(places.reads / "pkg"), "out", str(places.reads).encode()):
         with pytest.raises(PermissionError, match=FOLDERS):
             first("open", (path, None, os.O_RDONLY))
@@ -2611,9 +2628,9 @@ def test_os_open_of_a_folder_outside_its_own_is_refused(first, places, monkeypat
     assert first("open", (str(places.reads / "f.py"), None, os.O_RDONLY)) is None
     assert first("open", (str(places.reads / "gone"), None, os.O_RDONLY)) is None
     assert first("open", ("sub", None, os.O_RDONLY)) is None and first("open", (".", None, os.O_RDONLY)) is None
-    monkeypatch.setattr(os, "stat", lambda *a, **k: SimpleNamespace(st_mode=FILE))
-    with pytest.raises(PermissionError, match=FOLDERS):   # os.stat as it was when the hook was made
-        first("open", (str(places.reads), None, os.O_RDONLY))
+    with monkeypatch.context() as m, pytest.raises(PermissionError, match=FOLDERS):
+        m.setattr(os, "stat", lambda *a, **k: SimpleNamespace(st_mode=FILE))
+        first("open", (str(places.reads), None, os.O_RDONLY))   # os.stat as it was when the hook was made
 
 
 def test_os_open_of_what_cant_be_looked_at_is_not_a_folder(b, places, monkeypatch):
@@ -2622,10 +2639,12 @@ def test_os_open_of_what_cant_be_looked_at_is_not_a_folder(b, places, monkeypatc
     def stat(p):
         seen.append(p)
         raise PermissionError("denied")
-    monkeypatch.setattr(os, "stat", stat)
     monkeypatch.chdir(places.work)
-    h = hook(b, places.work, reads=[places.reads])
-    assert h("open", (str(places.reads), None, os.O_RDONLY)) is None and seen == [str(places.reads)]
+    with monkeypatch.context() as m:   # only while the hook is made: it keeps the os.stat it finds then
+        m.setattr(os, "stat", stat)
+        h = hook(b, places.work, reads=[places.reads])
+    assert h("open", (str(places.reads), None, os.O_RDONLY)) is None
+    assert [os.path.normcase(p) for p in seen] == [os.path.normcase(str(places.reads))]
     assert h("open", (str(places.work), None, os.O_RDONLY)) is None and len(seen) == 1   # its own: not looked at
     with pytest.raises(PermissionError, match="read only its own folder"):
         h("open", (str(places.other), None, os.O_RDONLY))
@@ -2651,12 +2670,15 @@ def test_the_open_check_reads_the_mode_and_flags_as_given(first, places):
 
 def test_the_open_check_uses_the_flags_it_was_made_with(first, places, monkeypatch):
     target = str(places.reads / "x")
-    for name in ("O_WRONLY", "O_RDWR", "O_CREAT", "O_APPEND", "O_TRUNC"):
+    names = ("O_WRONLY", "O_RDWR", "O_CREAT", "O_APPEND", "O_TRUNC")
+    flags = [getattr(os, name) for name in names]   # this platform's values, as the hook took them
+    reading = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)   # not a write
+    for name in names:
         monkeypatch.setattr(os, name, 0)
-    for flag in (1, 2, 0o100, 0o1000, 0o2000):   # POSIX's O_WRONLY, O_RDWR, O_CREAT, O_TRUNC, O_APPEND
+    for flag in flags:
         with pytest.raises(PermissionError, match=WRITE_ONLY):
             first("open", (target, None, flag))
-    assert first("open", (target, None, 0o4000)) is None   # O_NONBLOCK: not a write
+    assert first("open", (target, None, reading)) is None
 
 
 def test_the_open_check_takes_no_path_object(first, called):
@@ -2803,12 +2825,15 @@ def test_home_parts_gives_the_parts_path_parts_compares(b):
 
 def test_real_path_follows_links_under_the_current_folder(b, tmp_path, monkeypatch):
     (tmp_path / "d").mkdir()
-    (tmp_path / "l").symlink_to(tmp_path / "d")
-    real = b["_real_path"](False)
+    (tmp_path / "l").symlink_to(tmp_path / "d", target_is_directory=True)
+    real = b["_real_path"](WIN)   # the real disk, so this platform's rules (lowercase on Windows)
     monkeypatch.chdir(tmp_path)
-    assert real("l/x") == str(tmp_path.resolve() / "d" / "x") and real("/") == "/"
-    assert real(str(tmp_path / "l")) == str(tmp_path.resolve() / "d") and real("l/../x") == str(tmp_path.resolve() / "x")
-    d = str(tmp_path.resolve() / "d")
+    home = tmp_path.resolve()
+    root = os.path.abspath(os.sep)   # "/", or the current drive's root on Windows
+    assert real("l/x") == N(str(home / "d" / "x")) and real(root) == N(root)
+    assert real(str(tmp_path / "l")) == N(str(home / "d"))
+    assert real("l/../x") == N(str(home / "x"))   # POSIX follows l first, Windows takes ".." out first: the same here
+    d = N(str(home / "d"))
     with monkeypatch.context() as m:
         m.setattr(os, "getcwd", lambda: "/elsewhere")
         m.setattr(os, "lstat", None)

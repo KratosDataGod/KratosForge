@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import re
+import threading
 import time
 from typing import Any, Callable, Mapping, cast
 from urllib.parse import parse_qsl, urlencode, urljoin, urlsplit, urlunsplit
@@ -337,6 +338,14 @@ def followable_url(url: str, came_from: str) -> str:
 
 
 POLICY_BLOCKED = "PolicyBlocked"
+
+MAINTENANCE_BUSY = "TableMaintenanceRunning"
+_JOB_GOING = ("NotStarted", "InProgress")
+# The table maintenance jobs this app started, by job id: (lakehouse id, schema, table), folded. Fabric's
+# list of an item's job runs doesn't say which table a TableMaintenance run is on, so a running job is
+# matched to its table here; one this app didn't start (another PC, a schedule, Fabric's own page) can't be.
+_MAINTENANCE_STARTED: dict[str, tuple[str, str, str]] = {}
+_MAINTENANCE_LOCK = threading.Lock()
 
 
 def _check_fabric_runs_allowed(what: str) -> None:
@@ -723,7 +732,8 @@ class FabricClient:
                               vacuum_retention: str | None = "7.01:00:00", optimize: bool = True) -> str:
         """OPTIMIZE (with V-Order) and VACUUM one table on Fabric capacity. Returns the job id.
 
-        ``optimize=False`` runs VACUUM alone; ``vacuum_retention=None`` runs OPTIMIZE alone."""
+        ``optimize=False`` runs VACUUM alone; ``vacuum_retention=None`` runs OPTIMIZE alone. Nothing starts
+        while another table maintenance job may be on the table (FabricError, code MAINTENANCE_BUSY)."""
         data: dict[str, Any] = {"tableName": table}
         if optimize:
             data["optimizeSettings"] = {"vOrder": "true" if v_order else "false"}
@@ -733,7 +743,35 @@ class FabricClient:
             data["optimizeSettings"]["zOrderBy"] = list(z_order_by)
         if vacuum_retention:
             data["vacuumSettings"] = {"retentionPeriod": vacuum_retention}
-        return self.run_item_job(workspace_id, lakehouse_id, "TableMaintenance", data, item_path="lakehouses")
+        _check_fabric_runs_allowed("starting jobs in Fabric")  # before the list below, so a blocked run sends nothing
+        # No schema is dbo in a lakehouse with schemas (and a lakehouse without them has no other schema)
+        key = (lakehouse_id.casefold(), (schema or "dbo").casefold(), table.casefold())
+        with _MAINTENANCE_LOCK:  # one start at a time here, so two clicks can't both pass the check
+            self._check_no_maintenance_running(workspace_id, lakehouse_id, key, f"{schema}.{table}" if schema else table)
+            job_id = self.run_item_job(workspace_id, lakehouse_id, "TableMaintenance", data, item_path="lakehouses")
+            _MAINTENANCE_STARTED[job_id] = key
+        return job_id
+
+    def _check_no_maintenance_running(self, workspace_id: str, lakehouse_id: str, key: tuple[str, str, str],
+                                      label: str) -> None:
+        """Raise FabricError (MAINTENANCE_BUSY) when a table maintenance job that may be on this table is
+        queued or running: two at once rewrite the same files. A run this app started on another table
+        doesn't stop it; a run it can't place (started elsewhere) does, since it may be on this table.
+        When the runs can't be listed, nothing starts either: the check is never skipped."""
+        try:
+            runs = self.list_job_instances(workspace_id, lakehouse_id)
+        except FabricError as exc:
+            raise FabricError(f"Couldn't check whether table maintenance is already running on {label} "
+                              f"({exc}), so nothing was started. Try again in a few minutes.",
+                              exc.code, exc.status, exc.request_id) from None
+        going = [r for r in runs if r.get("jobType") == "TableMaintenance" and r.get("status") in _JOB_GOING]
+        if any(_MAINTENANCE_STARTED.get(str(r.get("id") or "")) == key for r in going):
+            raise FabricError(f"Table maintenance is already running on {label} in Fabric, so nothing was started. "
+                              "Try again once that run has finished.", MAINTENANCE_BUSY)
+        if any(str(r.get("id") or "") not in _MAINTENANCE_STARTED for r in going):
+            raise FabricError(f"Table maintenance that KratosForge didn't start is running in this lakehouse in Fabric. "
+                              f"Fabric doesn't say which table it's on, so nothing was started on {label}. "
+                              "Try again once that run has finished.", MAINTENANCE_BUSY)
 
     # ---- semantic models and the SQL analytics endpoint
 

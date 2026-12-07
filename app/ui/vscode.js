@@ -99,12 +99,16 @@ async function nbSyncApplied(nb, res) {
 // if the file changed again meanwhile, the person is asked again about the newer file. `saved` runs
 // once the merge is on disk, before the notebook is read back, so the screen never shows a saved
 // notebook behind a still-open chooser.
-async function nbSyncSave(nb, choices, saved = () => {}) {
-  const res = await attempt(() => rpc("notebook_sync_merge", { ...notebookPayload(), disk_stamp: nb.diskStamp, choices }),
+// `seen` is the file's stamp when its side was shown: a file saved again after that is merged and
+// shown again, so no pick is ever applied to a version the person didn't see.
+async function nbSyncSave(nb, choices, seen, saved = () => {}) {
+  const res = await attempt(() => rpc("notebook_sync_merge", { ...notebookPayload(), disk_stamp: nb.diskStamp, choices, seen_stamp: seen || null }),
     "Couldn't save the merged notebook");
   if (!res) return null;
   if (res.changed_on_disk) {
-    nbSyncMerge(nb, res);
+    const shown = !!nb.diskConflictOpen;
+    if (shown) closeDialog();  // the chooser for the older file
+    nbSyncMerge(nb, res, shown);
     return null;
   }
   if (!res.resolved) return res;
@@ -113,11 +117,11 @@ async function nbSyncSave(nb, choices, saved = () => {}) {
   return res;
 }
 
-function nbSyncMerge(nb, out) {
+function nbSyncMerge(nb, out, again = false) {
   const merge = out.merge;
   if (!merge || nbRunning(nb) || nb.diskConflictOpen) return nbDiskConflict(nb, out);  // a running cell's screen isn't replaced
   if (merge.resolved) {
-    nbSyncSave(nb, {}, () => toast(`Merged the changes saved in VS Code with yours in ${nb.name}. Both versions are under Versions.`));
+    nbSyncSave(nb, {}, out.disk_stamp, () => toast(`Merged the changes saved in VS Code with yours in ${nb.name}. Both versions are under Versions.`));
     return;
   }
   nb.diskConflictOpen = true;
@@ -166,7 +170,7 @@ function nbSyncMerge(nb, out) {
   const cellConflicts = conflicts.filter((c) => c.cell_id).length;
   const run = async () => {
     save.disabled = true;
-    const res = await nbSyncSave(nb, { ...picks }, () => {
+    const res = await nbSyncSave(nb, { ...picks }, out.disk_stamp, () => {
       nb.diskConflictOpen = false;
       closeDialog();
       toast(`Saved ${nb.name} with your picks. Both full versions are under Versions.`);
@@ -175,11 +179,12 @@ function nbSyncMerge(nb, out) {
   };
   const overlay = showDialog("This notebook changed in both places", h("div", { class: "scroll sync-chooser" },
     h("p", { class: "sync-banner" }, previewTag(), h("b", {}, "This notebook also changed in VS Code. "),
-      `${cellConflicts ? `${cellConflicts} cell${cellConflicts === 1 ? "" : "s"} differ${cellConflicts === 1 ? "s" : ""}` : "The cell order differs"}. Pick a version for each, then save.`,
+      `${cellConflicts ? `${cellConflicts} cell${cellConflicts === 1 ? "" : "s"} differ${cellConflicts === 1 ? "s" : ""}` : "The cell order differs"}. Pick a version${conflicts.length === 1 ? "" : " for each"}, then save.`,
       h("span", { class: "sync-all" }, btn("Use all mine", null, () => setAll("mine"), "tool outline small"),
         btn("Use all VS Code's", null, () => setAll("theirs"), "tool outline small"))),
+    again ? h("p", { class: "sync-again" }, "VS Code saved this notebook again, so the differences now show its latest version. Pick a version for each one again.") : null,
     others.length ? h("details", { class: "sync-same" },
-      h("summary", {}, `${others.length} other cell${others.length === 1 ? " needs" : "s need"} no pick: the same on both sides, or changed on one side only. Show them`),
+      h("summary", {}, `${others.length} other cell${others.length === 1 ? " needs" : "s need"} no pick, because ${others.length === 1 ? "it's" : "they're"} the same on both sides or changed on one side only. Show them`),
       h("ol", {}, others.map((c) => h("li", { value: position.get(c.cell_id) }, labels.get(c.cell_id))))) : null,
     conflicts.map(card)),
     [left, btn("Cancel", null, () => closeDialog(), "tool outline"), save],

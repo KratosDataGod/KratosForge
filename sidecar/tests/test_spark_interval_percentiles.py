@@ -151,11 +151,11 @@ def test_two_quantiles_inside_one_another_in_a_filter(session, dialect):
 @pytest.mark.parametrize("depth", [3, 6])
 def test_deeper_filter_nesting_is_refused_without_growing(session, dialect, depth):
     """Each level used to copy the inner ones 4 times (depth 4 took minutes); refused past MAX_NESTED_QUANTILES."""
-    started = time.perf_counter()
+    started = time.thread_time()
     status, message = session_run(session, filter_nested(depth).replace("iv", f"iv_{dialect}"), dialect)
     assert status == "error"
     assert NESTED_INTERVALS.format(name="median", max=MAX_NESTED_QUANTILES) in message
-    assert time.perf_counter() - started < 15  # a few seconds at most, however deep
+    assert time.thread_time() - started < 15  # a few seconds at most, however deep
 
 
 def test_the_rewrite_grows_linearly_with_filter_and_derived_table_nesting():

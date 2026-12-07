@@ -7389,3 +7389,30 @@ test("each write left waiting is an Activity notice, and the toast says it or ho
   none.showPendingWrites(undefined);
   assert.deepStrictEqual([none.activity, none.toasts], [[], []]);
 });
+
+// WR-441: Fabric's endTimeUtc has no zone (2026-12-07T21:07:44.8566415) and Date reads that as local
+// time, so on a PC at UTC-6 a 27 s run read as "Took 6h 0m". Run where the clock isn't UTC.
+test("Monitor > Runs reads a Fabric run's end time with no zone as UTC", () => {
+  const { spawnSync } = require("node:child_process");
+  const activity = fs.readFileSync(path.join(ui, "activity.js"), "utf8");
+  const helpers = `${activity.match(/const fabricUtc = .*\n/)[0]}${activity.match(/function fabricRunSeconds\([\s\S]*?\n}\n/)[0]}`;
+  const script = `${helpers}
+const out = {
+  offset: new Date("2026-12-07T21:07:44").getTimezoneOffset(),
+  naive: fabricRunSeconds({ started_at: "2026-12-07T21:07:17+00:00", finished_at: "2026-12-07T21:07:44.8566415" }),
+  zoned: fabricRunSeconds({ started_at: "2026-12-07T21:07:17+00:00", finished_at: "2026-12-07T15:07:44-06:00" }),
+  open: fabricRunSeconds({ started_at: "2026-12-07T21:07:17+00:00", finished_at: null }),
+  utc: [fabricUtc("2026-12-07T21:07:44.8566415"), fabricUtc("2026-12-07T21:07:44Z"), fabricUtc("2026-12-07T21:07:44+0100"), fabricUtc("")],
+};
+process.stdout.write(JSON.stringify(out));`;
+  const run = spawnSync(process.execPath, ["-e", script], { env: { ...process.env, TZ: "America/Chicago" }, encoding: "utf8" });
+  assert.strictEqual(run.status, 0, run.stderr);
+  const out = JSON.parse(run.stdout);
+  assert.strictEqual(out.offset, 360, "the child runs at UTC-6");
+  assert.ok(Math.abs(out.naive - 27.857) < 0.001, `took ${out.naive} s`);
+  assert.ok(Math.abs(out.zoned - 27) < 0.001, `took ${out.zoned} s`);
+  assert.strictEqual(out.open, "");
+  assert.deepStrictEqual(out.utc, ["2026-12-07T21:07:44.8566415Z", "2026-12-07T21:07:44Z", "2026-12-07T21:07:44+0100", ""]);
+  const app = fs.readFileSync(path.join(ui, "app.js"), "utf8");
+  assert.match(app, /\.\.\.\(cloud \|\| \[\]\)\.map\(\(r\) => \(\{[\s\S]{0,400}seconds: fabricRunSeconds\(r\)/, "the Fabric rows use fabricRunSeconds");
+});

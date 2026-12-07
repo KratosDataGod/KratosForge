@@ -36,6 +36,7 @@ The scores below were re-measured on `main` 3b42256 (2026-11-28), after #3382 (E
 | `debugger.py` | the 14 above (+ test_debugger_mutation) | 241 of 241 (228 + 13) | 195 / 46 | **80.9%** | 188/228 → 219/228 | 7/13 → 10/13 | 229 / 12 | **95.0%** | 12 equivalent |
 | `notebook.py` (debugger parts) | the 14 above (+ test_debugger_mutation) | 113 of 2011 (112 + 1) | 96 / 17 | **85.0%** | 96/112 → 108/112 | 0/1 → 1/1 | 109 / 4 | **96.5%** | 4 equivalent |
 | `app/ui/debugging.js` (by hand) | debugger.test.cjs (+ ui.test.cjs, and one new test in debugger.test.cjs) | 13 | 10 / 3 | **76.9%** | | | 12 / 1 | **92.3%** | 1 equivalent |
+| `app/ui/debugging.js` (by hand, re-scored after #3412) | debugger.test.cjs (+ ui.test.cjs) | 18 | 13 / 5 | **72.2%** | | | 16 / 2 | **88.9%** | 2 equivalent |
 
 At c9716c4, before #3382 and #3384, the figures were: `debugger.py` 181 / 43 of 224 (80.8%) → 215 / 9 (96.0%), `notebook.py` 96 / 17 (85.0%) → 109 / 4 (96.5%), and `debugging.js` 10 / 3 (76.9%) → 12 / 1 (92.3%). The lines #3382 added or changed have 19 mutants (the module has 17 more in all): 16 are killed by the 14 test files, which now hold the tests #3382 added to test_debugger_eval, and 3 are left, all in the version test (see Left), so `debugger.py`'s "after" figure falls to 95.0% though no mutant of the code that was there before now survives. Apart from those 3, 43 mutants survive before, as at c9716c4, and the batch's tests kill 34 of them, as they did then; no new mutant survives the batch's tests that a test could kill on 3.12, so no test was added in the re-run. Every test file passed on 3.12.3 and 3.13.18 on 3b42256.
 
@@ -70,6 +71,18 @@ No bugs were found.
   - `dbgSpanGone` with an empty span (`end > start` to `>=`) survived the browser test, and is killed by the existing `ui.test.cjs` test "a line counts as deleted only when one change takes all of it and its line break".
   - A snapshot with no pause while a step is on its way (`dbgGap`): when the next pause comes before the step's answer, it is said once, and the answer doesn't make the next poll of the same pause say it again. → a new test in `debugger.test.cjs`, which drives `dbgSnapshot` the way the engine's answers would arrive.
 
+### debugging.js re-scored after #3412
+
+#3412 (merged after the figures above) changed how the app ends a step or Evaluate on its way: each pause carries the engine's `seq`, and `dbgSnapshot` ends the command at the first snapshot whose pause has another `seq`. The hand mutants were re-run on `main` 5d5a87c0e (2026-12-07), with the same procedure, on Python 3.12 with the real engine:
+- Two of the 13 mutants moved with the code they mutate: `"sent" || (sent && gap)` to `&&` is now in the branch for an engine without `seq`, and Evaluate's answer treated as a step's drops `action !== "eval"` from the new condition.
+- Five mutants were added for #3412's code: the `seq` comparison in `dbgSnapshot` reversed (`!==` to `===`), the `moved` check in `dbgCommand` dropped, `dbgFrom` never set (so the `seq` path is never taken), `dbgCleanPause` dropping `seq`, and `dbgCommand`'s check that the answer is its own command's (`dbgCommands === n`) dropped.
+
+Against `debugger.test.cjs` alone, 13 of the 18 are killed. Of the 5 survivors, 3 are killed by `ui.test.cjs`:
+- `dbgSpanGone` with an empty span, as before.
+- `dbgFrom` never set, and the `dbgCommands === n` check dropped, are both killed by "a debugger command's answer coming after the pause it led to leaves the keys working", the test #3412 added.
+
+The other 2 are equivalent (see Left). No test was added and no bugs were found.
+
 Each "after" figure is a re-run with `--only` of every survivor (for JS, each survivor again), with the new tests in the set. Adding a test can't revive a killed mutant.
 
 ### Left
@@ -89,6 +102,7 @@ Each "after" figure is a re-run with `--only` of every survivor (for JS, each su
 | `notebook.py` | 728 | `if not pause_here(frame): return None` negated | Equivalent: both branches return `None`. |
 | `notebook.py` | 1861 | `("", False)` to `("", True)` for a hidden value in `_describe` | Equivalent: the flag is only used as `hidden or holds_secret`, and `hidden` is already true there. |
 | `notebook.py` | 2166 | `timer.daemon = True` to `False` in `_bounded` | Equivalent: the timer is always cancelled in the `finally` before `_bounded` returns, so its thread ends at once and never holds up the process's exit. |
-| `debugging.js` | 547 | `if (snap?.status !== "running") cell.dbgSent = null` removed | Equivalent: `dbgStartArgs` sets `dbgSent` to null before every run, and a cell that isn't running is never paused, so `dbgCommand` never reads the stale value. |
+| `debugging.js` | 550 | `if (snap?.status !== "running") cell.dbgSent = null` removed | Equivalent: `dbgStartArgs` sets `dbgSent` to null before every run, and a cell that isn't running is never paused, so `dbgCommand` never reads the stale value. (Line 547 before #3412.) |
+| `debugging.js` | 624 | `&& !moved` dropped from `dbgCommand`'s answer (after #3412) | Equivalent: `moved` is true only when `cell.paused` has a `seq` other than the command's `dbgFrom`, and only `dbgSnapshot` sets such a pause. When it does, it ends the command first (`dbgSent` null), so `dbgSent` is no longer `"waiting"` when the answer comes and the line is never reached with `moved` true. A restart sets `cell.paused` to null, which makes `moved` false. The check guards against a future change that sets a pause elsewhere. |
 
 On Python 3.12, a function's local that another thread changes while the function is paused, after an Evaluate assigned it in the same pause, ends with the Evaluate's value: the frame's newer value wins only when it changed during an expression (a function the expression called). On 3.13 the other thread's value wins. This needs a thread started by the cell to write the paused function's variable during the pause; it is how 3.12's snapshot of `f_locals` is written back, not a mutant's survivor, and the batch leaves it as it is. To see it, pause at `r = 2` in a function `f` that sets `q = 1` and starts a thread running a nested `bump` (`nonlocal q`, waiting on an event, then `q += 10`), Evaluate `(q := 5)`, then `ev.set()`, then `q`: 3.12 answers 5 and `f` returns 5; 3.13 answers 15 and returns 15.

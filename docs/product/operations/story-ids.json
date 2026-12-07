@@ -58,7 +58,7 @@
       "thread": "Finish governance follow-ups",
       "workstream": "enterprise",
       "blocks": [{"first": "WR-400", "last": "WR-499"}],
-      "next": "WR-435"
+      "next": "WR-438"
     },
     {
       "key": "devex",

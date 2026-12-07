@@ -16,6 +16,7 @@ import pytest
 from deltalake import DeltaTable, write_deltalake
 
 import fabric_desktop.xray_service as xs
+from fabric_desktop import maintenance
 from fabric_desktop.service import Service
 
 from test_xray import vacuum_svc  # noqa: F401 - the fixture is used by name
@@ -181,6 +182,18 @@ def test_a_vacuum_is_sized_from_a_recursive_listing_and_files_not_listed_leave_i
     monkeypatch.setattr(xs, "FileStore", lambda _t: SimpleNamespace(list=files))
     out = s.xray_vacuum_preview("ws-dev", "lh-silver", "orders", "dbo", "LH_Silver")
     assert out["files"] == 2 and out["bytes"] is None  # nothing listed: 0 would say less goes than does
+
+
+def test_a_vacuum_with_one_of_its_files_missing_from_the_listing_is_left_unsized_not_summed(vacuum_svc, monkeypatch):
+    s, _, _ = vacuum_svc
+    monkeypatch.setattr(s, "_wl_token", lambda _s: "token", raising=False)
+    monkeypatch.setattr(s, "_risk_capacity", lambda *a: None, raising=False)
+    monkeypatch.setattr(maintenance, "vacuum_preview", lambda *a, **k: ["part-a.parquet", "part-b.parquet"])
+    folder = "Tables/dbo/orders"
+    listed = [{"path": f"{folder}/part-a.parquet", "size": 1000, "is_dir": False}]  # part-b isn't listed
+    monkeypatch.setattr(xs, "FileStore", lambda _t: SimpleNamespace(list=lambda *a, **k: listed))
+    out = s.xray_vacuum_preview("ws-dev", "lh-silver", "orders", "dbo", "LH_Silver")
+    assert out["files"] == 2 and out["bytes"] is None  # never 1000: that's less than goes
 
 
 # ---- adopt

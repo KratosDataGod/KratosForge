@@ -242,6 +242,18 @@ a promised saving), effort, risk of change, how to validate, how to roll back, r
 confidence and the exact rule version. Findings are ranked by severity first, so a critical security
 finding is never listed below a minor one with a bigger estimate.
 
+### Where to learn the fix (Academy mapping)
+
+Each finding also carries `learn`, which lists the Learn lessons (`LM-32`, `LAB-07`) and Academy exercises
+(`dp-700` `E10`) that teach its fix, in `excellence/academy_map.py`. The mapping is static and reviewed. It names only lessons and exercises that ship in the app, with their own titles, and a test
+fails if one is unknown, retired or renamed, or if a control is neither mapped nor listed as unmapped.
+A control that no lesson teaches yet is listed as unmapped with the reason, and its `learn` is empty. It's never given a loosely related lesson. Today 27 of the 41 controls are mapped and 14 are not.
+
+Progress follows one rule (`credit_for`), which gives credit only for a validated fix (the control assessed again
+and passed, on measured or configuration evidence, for the same finding) or a passed exercise. A
+dismissal, an accepted risk or a rerun that couldn't evaluate the control earns nothing, so hiding a
+finding never looks like learning. The rule is engine only. Nothing stores progress from it yet.
+
 ### Change templates
 
 Some findings also carry `templates`: proposed changes as text, for you to read, copy and apply
@@ -559,6 +571,34 @@ commits, never updates the workspace from Git and never resolves a conflict.
 
 Deployment pipeline stages and drift between stages aren't checked yet. The app makes no deployment
 pipeline read, so a control for them could only ever be not evaluated.
+
+## Optimization planning handoff
+
+`excellence.handoff.handoff(findings, approved_ids, optimization_result=None)` (FEA-604, engine only, with no screen, storage or Fabric read) hands the findings a person approved to the optimization engine
+and the F64 planner without counting anything twice.
+
+- **Only approved findings.** Others are counted in `dedup.not_approved`. An approved id that names no finding is listed in `dedup.unknown_approved_ids`.
+- **Explicit matching.** `MATCHES` maps each control to the optimization engine rules that report the
+  same concern: FEA-PERF-001 to OE-DUP-NB and OE-DUP-NB-SUSPECT, FEA-PERF-002 to OE-DUP-COPY and
+  OE-REPEAT-EXTRACT, FEA-DE-001 to OE-FULL-REFRESH, FEA-DE-002 to OE-DUP-NB-PARAM. FEA-CAP-002, 003
+  and 004 are handed on with no engine rule yet. A finding is linked to an opportunity when the rule
+  matches and the opportunity's artifacts include the finding's resource (same workspace). A control
+  with no entry (security, governance and the rest) is listed in `dedup.unmapped`, never guessed.
+- **Linked, not duplicated.** Each item is `already_in_optimization` (with its `opportunity_ids`) or
+  `new_candidate`. Several findings on one opportunity become one planner input
+  (`dedup.shared_opportunities`).
+- **No double counting.** Nothing is added up. A planner input cites only the optimization engine's
+  own monthly run time and CU, as the engine's measurements with their basis, and only for an opportunity the engine counts in its totals. An overlapping one carries no figure and names the
+  opportunity it is counted under. A new candidate carries no figure. No money is handed on, because capacity freed isn't money saved.
+- **Advisory findings never plan.** A finding resting on inferred or insufficient evidence is listed
+  but never becomes a planner input. Without an optimization result, a finding whose control has
+  engine rules is `not_checked` and held back too.
+- Malformed findings are listed in `dedup.rejected`; malformed opportunities are skipped and counted.
+  A demonstration fixture is never matched with a real assessment.
+
+Each planner input is `{key, source, opportunity_id, finding_ids, rule, affects, basis, realizable,
+realizable_reason, counted_in_optimization_totals, run_seconds_per_month, cu_per_month,
+counted_under, reason}`. The F64 planner (OE-040, OE-041) isn't built yet, so nothing consumes these inputs. The result says so in `planner.consumed: false`.
 
 ## The scorecard
 

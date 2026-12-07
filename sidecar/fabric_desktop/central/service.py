@@ -17,7 +17,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from .. import app_settings, jsonfile
+from .. import app_settings, jsonfile, sensitive_scan
 from .. import governance_notices as notices
 from ..auth import EXECUTE_SCOPES, TENANT_READ_SCOPES, TENANT_WRITE_SCOPES
 from ..fabric_api import FabricClient, FabricError
@@ -1459,6 +1459,106 @@ class PlatformMixin:
         allowed = {"description", "tags", "classification", "terms", "steward", "certified"}
         self._catalog().call("save_enrichment", target=target, fields={k: v for k, v in fields.items() if k in allowed})
         return self.mesh_about(name)
+
+    # ---- sensitive data: scan on this PC, a person accepts (PB-060)
+
+    def mesh_scan_sensitive(self, name: str, env: str = "dev",
+                            sample_rows: int = sensitive_scan.DEFAULT_ROWS) -> dict[str, Any]:
+        """Which of an entity's columns look like personal, health or payment data, from a sample of
+        its table in ``env`` read on this PC. Only counts and the pattern's name come back; the sample
+        is dropped when the call ends. Nothing is saved: mesh_accept_sensitive saves what a person
+        accepts. Started from the About card's button only: it isn't an integration capability, and
+        the audit line names the entity and the rows asked for."""
+        n = sensitive_scan.sample_rows(sample_rows)
+        if env not in ENVIRONMENTS:
+            raise ValueError(f"environment must be one of {', '.join(ENVIRONMENTS)}")
+        project = self._project()  # type: ignore[attr-defined]
+        if name not in project.entities:
+            raise LookupError(f"{name} isn't an entity in this project")
+        e = project.entities[name]
+        saved, problem = self._saved_enrichment(project)
+        cat = mesh.merged_catalog(project, e, saved)
+        out: dict[str, Any] = {"entity": name, "env": env, "rows_asked": n, "rows_read": 0, "columns": [],
+                               "found": 0, "problem": problem,
+                               "scanned_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")}
+        lf = self._store(project, env).scan(project.layer(e.layer).lakehouse, e.schema, e.table)  # type: ignore[attr-defined]
+        if lf is None:
+            return out | {"reason": f"{name} has no table in {env.title()} yet. Run it, then scan again."}
+        try:
+            frame = lf.head(n).collect()
+        except Exception as exc:  # noqa: BLE001 - its text can quote a value: only its kind is kept
+            raise RuntimeError(f"Couldn't read a sample of {name} ({type(exc).__name__}).") from None
+        try:
+            results = sensitive_scan.scan(frame, [c["name"] for c in cat["columns"]])
+            out["rows_read"] = frame.height
+        finally:
+            del frame
+        key = cat["target"]
+        known = {c["name"]: c for c in cat["columns"]}
+        for r in results:
+            r["classification"] = known[r["column"]].get("classification") or ""
+            r["markers"] = self._column_markers(e, saved, key, r["column"])
+            f = r["found"]
+            r["already"] = bool(f) and f["marker"] in r["markers"] and \
+                sensitive_scan.level(r["classification"]) >= sensitive_scan.level(f["classification"])
+        out["columns"] = results
+        out["found"] = sum(1 for r in results if r["found"] and not r["already"])
+        return out
+
+    def mesh_accept_sensitive(self, name: str, columns: list[dict[str, Any]]) -> dict[str, Any]:
+        """Save scan suggestions a person accepted: each {column, marker, classification} adds the
+        marker to the column's tags and raises its classification to at least the one given. A
+        classification is never lowered, and nothing else about the column changes."""
+        project = self._project()  # type: ignore[attr-defined]
+        if name not in project.entities:
+            raise LookupError(f"{name} isn't an entity in this project")
+        e = project.entities[name]
+        if not isinstance(columns, list) or not columns or len(columns) > 2000:
+            raise ValueError("Pick at least one column to accept")
+        saved, problem = self._saved_enrichment(project)
+        if problem:
+            raise RuntimeError(problem)
+        cat = mesh.merged_catalog(project, e, saved)
+        known = {c["name"]: c for c in cat["columns"]}
+        changes = []
+        for item in columns:
+            col = str((item or {}).get("column") or "")
+            marker = str((item or {}).get("marker") or "").lower()
+            cls = str((item or {}).get("classification") or "").lower()
+            if col not in known:
+                raise LookupError(f"{col or 'That column'} isn't a column of {name}")
+            if marker not in sensitive_scan.MARKERS:
+                raise ValueError(f"marker must be one of {', '.join(sensitive_scan.MARKERS)}")
+            if cls not in mesh.CLASSIFICATIONS:
+                raise ValueError(f"classification must be one of {', '.join(mesh.CLASSIFICATIONS)}")
+            have = known[col].get("classification") or ""
+            tags = sorted(set(self._column_tags(e, saved, cat["target"], col)) | {marker})
+            changes.append((col, {"tags": tags, "classification": sensitive_scan.stricter(have, cls)}))
+        for col, fields in changes:
+            self._catalog().call("save_enrichment", target=f"{cat['target']}#{col}", fields=fields)
+        return self.mesh_about(name)
+
+    def _saved_enrichment(self, project: Any) -> tuple[dict[str, dict[str, Any]], str | None]:
+        try:
+            return self._catalog().call("enrichment", project=mesh.project_name(project)), None
+        except Exception as exc:  # noqa: BLE001 - an unreadable catalog is shown as the problem
+            return {}, str(exc)
+
+    @staticmethod
+    def _column_tags(e: Any, saved: dict[str, dict[str, Any]], key: str, column: str) -> list[str]:
+        s = saved.get(f"{key}#{column}") or {}
+        tags = s.get("tags")
+        if not tags:
+            tags = (mesh.entity_catalog(e)["columns"].get(column) or {}).get("tags") or []
+        if isinstance(tags, str):
+            tags = tags.split(",")
+        return [str(t).strip().lower() for t in tags if str(t).strip()]
+
+    @classmethod
+    def _column_markers(cls, e: Any, saved: dict[str, dict[str, Any]], key: str, column: str) -> list[str]:
+        base = mesh.entity_catalog(e)["columns"].get(column) or {}
+        flags = {m for m in ("pii", "phi") if base.get(m) is True}
+        return sorted((set(cls._column_tags(e, saved, key, column)) | flags) & set(sensitive_scan.MARKERS))
 
     # ---- workspaces by designation
 

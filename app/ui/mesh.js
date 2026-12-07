@@ -545,7 +545,28 @@ function aboutCard(e) {
   return card;
 }
 
-function fillAbout(card, e, a) {
+// ---------- sensitive data scan on the About card (PB-060, Preview) ----------
+
+const MARKER_LABEL = { pii: "PII", phi: "PHI", pci: "PCI" };
+
+// The scan reads a sample of the table on this PC and returns counts only; nothing is saved
+// until a person accepts. scan is the last result for this entity, kept while the card is open.
+function sensitiveFound(r) {
+  const f = r.found;
+  if (r.problem) return h("span", { class: "fail-text small" }, r.problem);
+  if (!f) return h("span", { class: "muted-text small" }, "Nothing found");
+  const what = f.by === "values" ? `${MARKER_LABEL[f.marker]} · ${f.label} · ${Math.round(f.ratio * 100)}% of ${r.sampled.toLocaleString()}`
+    : `${MARKER_LABEL[f.marker]} · ${f.label}`;
+  const tone = f.classification === "restricted" ? "fail" : "warn";
+  if (r.already) return h("span", { class: "small" }, h("span", { class: "pill-s pass" }, `${MARKER_LABEL[f.marker]}`), " Already marked");
+  return h("span", { class: "small" }, h("span", { class: `pill-s ${tone}` }, what), " suggests ", h("b", {}, CLASS_LABEL[f.classification]));
+}
+
+function sensitiveRows(scan) {
+  return Object.fromEntries((scan?.columns || []).map((r) => [r.column, r]));
+}
+
+function fillAbout(card, e, a, scan = null) {
   const description = h("textarea", { rows: 2, placeholder: "What one row is, and when to use this table" }, a.description || "");
   const tags = h("input", { value: (a.tags || []).join(", "), placeholder: "Like pii, finance" });
   const classification = h("select", {}, Object.entries(CLASS_LABEL).map(([id, label]) => h("option", { value: id, selected: (a.classification || "") === id ? true : null }, label)));
@@ -562,12 +583,38 @@ function fillAbout(card, e, a) {
         ok = await metaCall("mesh_save_about", { name: e.name, column: c.name, fields: { description: input.value.trim(), classification: cls.value } }, "Not saved");
       }
     }
-    if (ok) { toast("Saved to the catalog"); fillAbout(card, e, ok); }
+    if (ok) { toast("Saved to the catalog"); fillAbout(card, e, ok, scan); }
   };
+  const runScan = async (button) => {
+    button.disabled = true;
+    button.textContent = "Scanning…";
+    const s = await attempt(() => rpc("mesh_scan_sensitive", { name: e.name, env: "dev" }), "Not scanned");
+    fillAbout(card, e, a, s || scan);
+  };
+  const accept = async (rows) => {
+    const columns = rows.map((r) => ({ column: r.column, marker: r.found.marker, classification: r.found.classification }));
+    const ok = await metaCall("mesh_accept_sensitive", { name: e.name, columns }, "Not saved");
+    if (!ok) return;
+    toast(columns.length === 1 ? `Marked ${columns[0].column}` : `Marked ${columns.length} columns`);
+    const again = await attempt(() => rpc("mesh_scan_sensitive", { name: e.name, env: "dev" }), "Not scanned");
+    fillAbout(card, e, ok, again || scan);
+  };
+  const found = sensitiveRows(scan);
+  const pending = (scan?.columns || []).filter((r) => r.found && !r.already);
+  const scanBtn = btn(scan ? "Scan again" : "Scan for sensitive data", null, (ev) => runScan(ev.currentTarget), "tool outline small",
+    { "data-fkey": "sensitive-scan" });
+  const scanNote = !scan ? null
+    : scan.reason ? h("p", { class: "muted-text small" }, scan.reason)
+      : h("div", { class: "note small row" }, h("span", { class: "grow" },
+        pending.length ? `The scan found ${pending.length} column${pending.length === 1 ? "" : "s"} that look${pending.length === 1 ? "s" : ""} sensitive in ${scan.rows_read.toLocaleString()} rows. Nothing is saved until you accept.`
+          : `The scan found nothing new that looks sensitive in ${scan.rows_read.toLocaleString()} rows.`),
+      pending.length > 1 ? btn(`Accept all ${pending.length}`, null, () => accept(pending), "tool primary small") : null);
+  const showScan = scan && !scan.reason;
+  const headers = showScan ? ["Column", "Type", "Description", "Classification", "Found by the scan", ""] : ["Column", "Type", "Description", "Classification"];
   card.replaceChildren(...[
     h("div", { class: "row" }, h("b", { class: "grow" }, "About ", previewTag()),
       a.products.length ? a.products.map((x) => h("span", { class: "pill-s info" }, `${x.product} · ${x.port}`)) : null,
-      btn("Save", "save", save, "tool primary small")),
+      scanBtn, btn("Save", "save", save, "tool primary small")),
     h("p", { class: "muted-text small" }, "Anyone can describe this table and its columns here; it's saved in the catalog, not in the entity file, so no Git change is needed. Text in the entity's [catalog] block shows until someone writes their own."),
     a.problem ? h("p", { class: "fail-text small" }, a.problem) : null,
     a.publish_problems?.length ? h("div", { class: "problems" }, h("b", {}, "Needed before this port can be published"), gateList(a.publish_problems)) : null,
@@ -575,9 +622,16 @@ function fillAbout(card, e, a) {
     h("div", { class: "form-grid" }, h("label", { class: "field" }, "Tags", tags), h("label", { class: "field" }, "Classification", classification),
       h("label", { class: "field" }, "Steward", steward), h("label", { class: "field" }, "Glossary terms", terms)),
     h("datalist", { id: `terms-${e.name}` }, a.glossary.map((t) => h("option", { value: t }))),
-    h("table", { class: "list" }, h("thead", {}, h("tr", {}, ["Column", "Type", "Description", "Classification"].map((c) => h("th", {}, c)))),
-      h("tbody", {}, colInputs.map(({ c, input, cls }) => h("tr", {},
-        h("td", { class: "mono" }, c.name), h("td", { class: "mono muted-text" }, c.type), h("td", { class: "grow" }, input), h("td", {}, cls)))))].filter(Boolean));
+    scanNote,
+    h("table", { class: "list" }, h("thead", {}, h("tr", {}, headers.map((c) => h("th", {}, c)))),
+      h("tbody", {}, colInputs.map(({ c, input, cls }) => {
+        const r = found[c.name];
+        const extra = !showScan ? [] : [h("td", {}, r ? sensitiveFound(r) : null),
+          h("td", {}, r?.found && !r.already ? btn("Accept", null, () => accept([r]), "tool outline small", { "aria-label": `Accept for ${c.name}` }) : null)];
+        return h("tr", {}, h("td", { class: "mono" }, c.name), h("td", { class: "mono muted-text" }, c.type), h("td", { class: "grow" }, input), h("td", {}, cls), ...extra);
+      }))),
+    showScan ? h("p", { class: "muted-text small" }, `The scan reads up to ${scan.rows_asked.toLocaleString()} rows of the Dev table on this PC and keeps only counts and the pattern it matched, never the values. Accepting adds the marker (PII, PHI or PCI) and raises the column's classification in the catalog; it never lowers one.`) : null,
+  ].filter(Boolean));
 }
 
 // ---------- Platform > Settings ----------

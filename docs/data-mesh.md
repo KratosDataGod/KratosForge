@@ -297,6 +297,14 @@ description = "Primary email address"
 classification = "confidential"
 ```
 
+### Scan for sensitive data (Preview)
+
+**Scan for sensitive data** on the About card reads up to 10,000 rows of the entity's Dev table on this PC and suggests which columns hold personal (PII), health (PHI) or payment (PCI) data, from the values (email addresses, phone numbers, US SSNs, card numbers that pass the Luhn check, IBANs that pass their check digits, IP addresses) or, when the values say nothing, from the column's name. A column is suggested when at least 80% of its non-empty sampled values match one pattern.
+
+Nothing is saved until someone clicks **Accept** (or **Accept all**). Accepting adds the marker (`pii`, `phi` or `pci`) to the column's tags and raises its classification to the one suggested: Confidential for contact details and IP addresses, Restricted for SSNs, card numbers, IBANs and health data. A classification is never lowered, and nothing else about the column changes. The rule *Sensitive columns are labelled* in [Governance policies](governance.md) then checks that PII and PHI columns stay Confidential or Restricted.
+
+What the scan keeps: for each column, how many values were read, how many matched and which pattern. The values themselves are read only for the scan; they aren't saved, logged, cached or shown, and an error names the column and the kind of error, never a value. Every value is cut to 256 characters before it is matched, so a table of very long values can't stall the scan. A scan starts only from the button: it isn't offered to tools through the local API or MCP. Each scan and each accept is a line in the audit trail with the entity and the number of rows asked for.
+
 **Glossary** (**Platform > Set up > Glossary**) holds shared terms like *Active customer*. Platform admins keep shared terms and a domain's owners keep their domain's. Tag a table or column with terms on the entity's About tab. Recent changes in the catalog, and who made them, are on **Platform > Govern > Audit**.
 
 ## At scale

@@ -83,6 +83,8 @@ before(async () => {
     list_capacities: () => [{ id: "cap-1", displayName: "F8 West", sku: "F8" }],
     mesh_about: () => { if (db.about instanceof Error) throw db.about; return structuredClone(db.about); },
     mesh_save_about: (p) => ({ ...structuredClone(db.about), description: p.fields.description ?? db.about.description }),
+    mesh_scan_sensitive: () => structuredClone(db.scan),
+    mesh_accept_sensitive: () => structuredClone(db.about),
     meta_keys_to_lakehouse: () => ({ ok: true }),
     meta_keys_to_platform: () => db.keysMove,
     platform_import_fabric_domains: () => db.imported,
@@ -335,6 +337,41 @@ test("an entity's About card saves the table's text and only the columns that ch
   db.about = new Error("HTTPError: 403 Client Error: Forbidden for url: https://api.fabric.microsoft.com/v1/x");
   await mount(`aboutCard({ name: "gold.customers" })`);
   await box().getByText(/You don't have permission/).waitFor();
+});
+
+test("the About card scans for sensitive data and saves only what a person accepts", { skip }, async () => {
+  db.about = { description: "", tags: [], classification: "", steward: "", terms: [], glossary: [], products: [], problem: null, publish_problems: [],
+    columns: [{ name: "id", type: "bigint", description: "", classification: "" }, { name: "email", type: "string", description: "", classification: "" },
+      { name: "tax_id", type: "string", description: "", classification: "" }, { name: "phone", type: "string", description: "", classification: "confidential" }] };
+  const col = (column, found, more = {}) => ({ column, sampled: 10000, found, classification: "", markers: [], already: false, ...more });
+  db.scan = { entity: "gold.customers", env: "dev", rows_asked: 10000, rows_read: 10000, found: 2, problem: null, columns: [
+    col("id", null),
+    col("email", { pattern: "email", label: "Email address", marker: "pii", classification: "confidential", matched: 9800, ratio: 0.98, by: "values" }),
+    col("tax_id", { pattern: "name", label: "Tax id in the name", marker: "pii", classification: "restricted", matched: 0, ratio: 0, by: "name" }),
+    col("phone", { pattern: "phone", label: "Phone number", marker: "pii", classification: "confidential", matched: 9100, ratio: 0.91, by: "values" },
+      { classification: "confidential", markers: ["pii"], already: true })] };
+  await mount(`aboutCard({ name: "gold.customers" })`);
+  await box().getByRole("button", { name: "Scan for sensitive data" }).click();
+  await box().getByRole("button", { name: "Accept all 2" }).waitFor();
+  assert.deepStrictEqual(callsOf("mesh_scan_sensitive").at(-1).params, { name: "gold.customers", env: "dev" });
+  const text = await box().textContent();
+  assert.match(text, /The scan found 2 columns that look sensitive in 10,000 rows\. Nothing is saved until you accept\./);
+  assert.match(text, /PII · Email address · 98% of 10,000 suggests Confidential/);
+  assert.match(text, /PII · Tax id in the name suggests Restricted/);
+  assert.match(text, /PII Already marked/);
+  assert.match(text, /keeps only counts and the pattern it matched, never the values/);
+  assert.strictEqual(await box().getByRole("button", { name: /^Accept for / }).count(), 2, "no Accept on a column with nothing new");
+  await box().getByRole("button", { name: "Accept for email" }).click();
+  await toast(/^Marked email$/);
+  assert.deepStrictEqual(callsOf("mesh_accept_sensitive").at(-1).params,
+    { name: "gold.customers", columns: [{ column: "email", marker: "pii", classification: "confidential" }] });
+  await box().getByRole("button", { name: "Accept all 2" }).click();
+  await toast(/^Marked 2 columns$/);
+  assert.deepStrictEqual(callsOf("mesh_accept_sensitive").at(-1).params.columns.map((c) => c.column), ["email", "tax_id"]);
+  db.scan = { ...db.scan, rows_read: 0, columns: [], found: 0, reason: "gold.customers has no table in Dev yet. Run it, then scan again." };
+  await box().getByRole("button", { name: "Scan again" }).click();
+  await box().getByText(/has no table in Dev yet/).waitFor();
+  assert.doesNotMatch(await box().textContent(), /Found by the scan/);
 });
 
 test("keys in the platform's database can go back to LH_Keys, after a confirm", { skip }, async () => {

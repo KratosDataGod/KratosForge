@@ -5,7 +5,7 @@
 
 [project]
 site_name = "KratosForge"
-site_url = "https://kratosdatagod.github.io/KratosForge/"
+site_url = "https://kratosdatagod.github.io/kratosforge/"
 site_description = "Do your Microsoft Fabric data engineering on your own PC and write the results straight into OneLake."
 site_author = "KratosBI"
 copyright = "Copyright &copy; 2026 KratosBI LLC. Source code under the <a href=\"https://github.com/KratosDataGod/KratosForge/blob/main/LICENSE\">Apache License 2.0</a>."

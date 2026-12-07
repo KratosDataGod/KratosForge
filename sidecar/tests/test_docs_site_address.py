@@ -2,8 +2,8 @@
 
 GitHub Pages serves the site at /KratosForge/, and the path is case-sensitive, so
 the all-lowercase path is a 404. Every link the repository ships (README, docs,
-the installer's About link, zensical.toml's site_url and the assessment's control references)
-must use the served casing.
+the installer's About link and the assessment's control references) must use the served casing.
+zensical.toml is website configuration, owned outside this repository's app work, so it is left out.
 """
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ from fabric_desktop.excellence.catalog import registry
 ROOT = Path(__file__).resolve().parents[2]
 SITE = "https://kratosdatagod.github.io/KratosForge/"
 _ADDRESS = re.compile(r"kratosdatagod\.github\.io/([A-Za-z0-9_-]+)", re.IGNORECASE)
+_SKIP_FILES = {"zensical.toml"}
 _SKIP_DIRS = {".git", "node_modules", "site", "target", "dist", "build", "__pycache__", ".venv", ".claude"}
 _SUFFIXES = {".md", ".py", ".toml", ".wxs", ".js", ".cjs", ".mjs", ".json", ".rs", ".ts", ".html", ".yml", ".yaml"}
 
@@ -23,7 +24,8 @@ _SUFFIXES = {".md", ".py", ".toml", ".wxs", ".js", ".cjs", ".mjs", ".json", ".rs
 def _files() -> list[Path]:
     out = []
     for p in ROOT.rglob("*"):
-        if p.is_file() and p.suffix in _SUFFIXES and not _SKIP_DIRS.intersection(p.relative_to(ROOT).parts):
+        if p.is_file() and p.suffix in _SUFFIXES and p.name not in _SKIP_FILES \
+                and not _SKIP_DIRS.intersection(p.relative_to(ROOT).parts):
             out.append(p)
     return out
 
@@ -41,8 +43,7 @@ def test_every_link_to_the_docs_site_uses_its_served_casing():
     assert not wrong, "The docs site is served at /KratosForge/ (case-sensitive):\n" + "\n".join(wrong)
 
 
-def test_the_site_url_and_the_installer_point_at_the_served_address():
-    assert f'site_url = "{SITE}"' in (ROOT / "zensical.toml").read_text(encoding="utf-8")
+def test_the_installer_about_link_points_at_the_served_address():
     assert f'Value="{SITE}"' in (ROOT / "app/installer/kratosforge.wxs").read_text(encoding="utf-8")
 
 

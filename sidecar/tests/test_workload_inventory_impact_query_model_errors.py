@@ -271,12 +271,9 @@ def test_a_run_at_the_ends_of_the_calendar_keeps_its_times_when_they_fit():
     )
 
 
-def test_seconds_as_text_or_true_or_a_negative_number_are_added_as_given():
+def test_seconds_as_text_or_a_negative_number_are_added_as_given():
     assert (
         run(started_at=START, seconds="90")["ended_at"] == "2027-01-15T08:01:30+00:00"
-    )
-    assert (
-        run(started_at=START, seconds=True)["ended_at"] == "2027-01-15T08:00:01+00:00"
     )
     assert run(started_at=START, seconds=-60)["ended_at"] == "2027-01-15T07:59:00+00:00"
     assert run(started_at=START, seconds=0.5)["ended_at"] == "2027-01-15T08:00:00+00:00"

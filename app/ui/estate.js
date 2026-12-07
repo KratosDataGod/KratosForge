@@ -686,7 +686,13 @@ async function drawLakehouseAccess(slot) {
   fill(slot, h("div", { class: "row wrap" }, h("label", { class: "field grow" }, "Lakehouse", sel)), out);
   const lh = lakehouses.find((l) => l.item_id === ap.lakehouse);
   if (!lh) { fill(out, h("p", { class: "muted-text" }, "No lakehouses yet.")); return; }
-  if (!ap.lh || ap.lh.item_id !== lh.item_id) ap.lh = await attempt(() => rpc("access_lakehouse", { workspace_id: lh.workspace_id, item_id: lh.item_id }), "Could not read table access");
+  if (!ap.lh || ap.lh.item_id !== lh.item_id) {
+    // The roles of a lakehouse the last account read aren't kept for the next one (features.js).
+    const same = sameAccount();
+    const read = await attempt(() => rpc("access_lakehouse", { workspace_id: lh.workspace_id, item_id: lh.item_id }), "Could not read table access");
+    if (!same()) return;
+    ap.lh = read;
+  }
   if (!ap.lh || !out.isConnected) return;
   fill(out, ...lakehouseAccessBody(ap.lh, lh, () => drawLakehouseAccess(slot)));
 }

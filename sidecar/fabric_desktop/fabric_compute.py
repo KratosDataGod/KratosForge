@@ -212,9 +212,10 @@ def _optimize(project: Any, config: dict[str, Any], results: list[dict[str, Any]
             job_id = fabric.run_table_maintenance(ws, lakehouse_id, e.table, e.schema,
                                                   vacuum_retention=fabric_retention(keep))
             r["maintenance"] = "queued"
-            # So the app knows this job as its own when it reads the results (maintenance_jobs.remember_results):
+            # So the app knows this job as its own when it reads the results (cloud_service._remember_run_maintenance, once Fabric confirms it):
             # Fabric's list of running jobs doesn't say which table one is on.
-            r["maintenance_job"] = {"id": str(job_id), "lakehouse_id": lakehouse_id, "schema": e.schema, "table": e.table}
+            r["maintenance_job"] = {"id": str(job_id), "workspace_id": ws, "lakehouse_id": lakehouse_id,
+                                    "schema": e.schema, "table": e.table}
         except TableNotFoundError:  # not in OneLake yet: no job for a table that isn't there
             r["maintenance"], r["maintenance_message"] = "Failed", (
                 f"{e.schema}.{e.table} isn't in OneLake yet, so there's nothing to optimize. Nothing was started.")

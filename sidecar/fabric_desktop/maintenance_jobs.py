@@ -3,8 +3,8 @@
 Fabric's list of a lakehouse's job runs doesn't say which table a TableMaintenance run is on, so
 FabricClient.run_table_maintenance matches a running job to its table by this record. A job the app,
 a scheduled run or an agent started on this PC is written here when it starts. A job a metadata run
-queued in Fabric (Optimize after a run, fabric_compute) comes back with the run's results and is
-written here when the app reads them (remember_results). Entries are kept for KEEP_DAYS.
+queued in Fabric (Optimize after a run, fabric_compute) comes back with the run's results (claimed) and
+is written here once Fabric confirms it (cloud_service._remember_run_maintenance). Entries are kept for KEEP_DAYS.
 
 A record that can't be read counts as empty: an unmatched running job still stops a start, so a lost
 record only ever stops more, never less. A record that can't be written is logged and the start goes on."""
@@ -81,12 +81,24 @@ def remember(jobs: dict[str, Key], now: dt.datetime | None = None) -> None:
         _log.warning("Couldn't record table maintenance job(s) %s: %s", ", ".join(jobs), exc)
 
 
-def remember_results(results: list[dict[str, Any]]) -> None:
-    """Record the table maintenance jobs a metadata run in Fabric started (each result's maintenance_job)."""
-    jobs: dict[str, Key] = {}
+def claimed(results: list[dict[str, Any]]) -> list[dict[str, str]]:
+    """The table maintenance jobs a metadata run in Fabric says it started (each result's maintenance_job), as
+    written in its results file. Not trusted: anyone who can write that lakehouse's Files can write them, so
+    the caller checks each with Fabric before remember (cloud_service._verified_maintenance_jobs). An entry
+    without every field, or a job id given twice, is left out; at most one per result."""
+    seen: dict[str, int] = {}
+    entries: list[dict[str, str]] = []
     for r in results or []:
         job = r.get("maintenance_job") if isinstance(r, dict) else None
-        if isinstance(job, dict) and job.get("id") and job.get("lakehouse_id") and job.get("table"):
-            jobs[str(job["id"])] = key(str(job["lakehouse_id"]), job.get("schema"), str(job["table"]))
-    remember(jobs)
-
+        fields = ("id", "workspace_id", "lakehouse_id", "table")
+        if not isinstance(job, dict) or not all(isinstance(job.get(f), str) and job.get(f) for f in fields):
+            continue
+        if not isinstance(job.get("schema"), (str, type(None))):
+            continue
+        seen[job["id"]] = seen.get(job["id"], 0) + 1
+        entries.append({f: job[f] for f in fields} | {"schema": job.get("schema") or ""})
+    twice = {j for j, n in seen.items() if n > 1}
+    if twice:
+        _log.info("Not recording table maintenance job(s) named more than once in a run's results: %s",
+                  ", ".join(sorted(twice)))
+    return [e for e in entries if e["id"] not in twice][:len(results or [])]

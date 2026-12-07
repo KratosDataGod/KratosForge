@@ -232,17 +232,54 @@ def test_a_job_another_process_on_this_pc_started_is_known():
     assert client(fabric).run_table_maintenance("ws1", "lh1", "lines") == "job-1"
 
 
-def test_a_job_a_fabric_run_queued_is_known_once_its_results_are_read(monkeypatch):
+RUN = {"request_id": "r1", "status": "Completed", "workspace_id": "ws1", "meta_lakehouse_id": "meta",
+       "started_at": "2026-12-07T10:00:00+00:00", "finished_at": "2026-12-07T10:30:00Z"}
+
+
+def _job(job_id="fabric-orders", lakehouse="lh1", table="orders", schema="dbo", workspace="ws1"):
+    return {"id": job_id, "workspace_id": workspace, "lakehouse_id": lakehouse, "schema": schema, "table": table}
+
+
+def _instance(job_id="fabric-orders", item="lh1", kind="TableMaintenance", start="2026-12-07T10:29:00Z"):
+    return {"id": job_id, "itemId": item, "jobType": kind, "status": "InProgress", "startTimeUtc": start}
+
+
+def _read(monkeypatch, results, instances, run=RUN):
+    """meta_fabric_result for a run whose results file holds ``results``, with Fabric answering each job
+    instance from ``instances`` (job id: its instance, or an exception). Returns the instances asked for."""
+    asked = []
+
+    class Files:
+        def __init__(self, token):
+            pass
+
+        def read_bytes(self, ws, lh, path):
+            return json.dumps({"results": results}).encode()
+
+    def job_instance(ws, item, job_id):
+        asked.append((ws, item, job_id))
+        found = instances[job_id]
+        if isinstance(found, Exception):
+            raise found
+        return found
+
+    monkeypatch.setattr(cloud_service, "FileStore", Files)
+    svc = SimpleNamespace(fabric_runs=lambda n: [run], auth=SimpleNamespace(storage_token=lambda: "t"),
+                          fabric=SimpleNamespace(job_instance=job_instance))
+    svc._remember_run_maintenance = lambda *a: CloudMixin._remember_run_maintenance(svc, *a)
+    assert CloudMixin.meta_fabric_result(svc, run["request_id"])["results"] == results
+    return asked
+
+
+def test_a_job_a_fabric_run_queued_is_known_once_fabric_confirms_it(monkeypatch):
     """Optimize after a run in Fabric: the runner says which job it started on which table, and reading the
-    results records it, so the app's own Optimize isn't told KratosForge didn't start it (META-12)."""
-    jobs = []
+    results records it once Fabric confirms it, so the app's own Optimize isn't refused for it (META-12)."""
 
     class Runner:  # the runner's client, in Fabric
         def __init__(self, token):
             pass
 
         def run_table_maintenance(self, ws, lh, table, schema=None, **kw):
-            jobs.append(table)
             return f"fabric-{table}"
 
     monkeypatch.setattr(fabric_api, "FabricClient", Runner)
@@ -252,36 +289,60 @@ def test_a_job_a_fabric_run_queued_is_known_once_its_results_are_read(monkeypatc
     results = [{"entity": "orders", "status": "ok", "rows_written": 3}]
     fabric_compute._optimize(project, {"lakehouse_ids": {"LH_Silver": "lh1"}, "workspace_id": "ws1"}, results,
                              lambda: "t", SimpleNamespace(uri=lambda *a: "abfss://x", options=lambda: {}))
-    assert results[0]["maintenance_job"] == {"id": "fabric-orders", "lakehouse_id": "lh1", "schema": "dbo",
-                                             "table": "orders"}
+    assert results[0]["maintenance_job"] == _job()
     monkeypatch.setattr(fabric_api, "FabricClient", FabricClient)  # back on this PC
-    record = maintenance_jobs.path()
-    assert not record.exists()  # nothing known yet
+    assert not maintenance_jobs.path().exists()  # nothing known yet
     fabric = Fabric(others=[{"id": "fabric-orders", "jobType": "TableMaintenance", "status": "InProgress"}])
     with pytest.raises(FabricError, match="wasn't started from KratosForge"):
         client(fabric).run_table_maintenance("ws1", "lh1", "lines", "dbo")
-
-    class Files:
-        def __init__(self, token):
-            pass
-
-        def read_bytes(self, ws, lh, path):
-            return json.dumps({"results": results}).encode()
-
-    monkeypatch.setattr(cloud_service, "FileStore", Files)
-    svc = SimpleNamespace(fabric_runs=lambda n: [{"request_id": "r1", "status": "Completed", "workspace_id": "ws1",
-                                                 "meta_lakehouse_id": "meta"}],
-                          auth=SimpleNamespace(storage_token=lambda: "t"))
-    assert CloudMixin.meta_fabric_result(svc, "r1")["results"] == results
+    assert _read(monkeypatch, results, {"fabric-orders": _instance()}) == [("ws1", "lh1", "fabric-orders")]
     assert client(fabric).run_table_maintenance("ws1", "lh1", "lines", "dbo") == "job-1"  # its own, on another table
     with pytest.raises(FabricError, match="already running on dbo.orders"):
         client(fabric).run_table_maintenance("ws1", "lh1", "orders", "dbo")
 
 
-def test_results_without_a_whole_job_record_nothing():
-    maintenance_jobs.remember_results([{"entity": "a"}, {"maintenance_job": {"id": "j1", "table": "t"}},
-                                       {"maintenance_job": "j2"}, "x"])
+@pytest.mark.parametrize("instance", [
+    _instance(start="2026-12-07T09:59:59Z"),  # started before the run did: someone else's
+    _instance(start="2026-12-07T10:30:01Z"),  # after the run ended
+    _instance(start=None),
+    _instance(kind="RunNotebook"),
+    _instance(item="lh-other"),  # on another lakehouse
+    _instance(job_id="another-id"),
+    OSError("404 not found"),  # Fabric doesn't know it
+    "not a job",
+], ids=["before", "after", "no start", "notebook", "other lakehouse", "other id", "unknown", "not a dict"])
+def test_a_forged_results_file_records_nothing_fabric_doesnt_confirm(monkeypatch, caplog, instance):
+    """Anyone who can write the meta lakehouse's Files can write a results file: a job named there that Fabric
+    doesn't show as table maintenance on that lakehouse, started while this run ran, isn't recorded, so it
+    still stops a start as a job nobody recorded."""
+    with caplog.at_level(logging.INFO, logger="fabric_desktop.cloud_service"):
+        _read(monkeypatch, [{"entity": "orders", "maintenance_job": _job()}], {"fabric-orders": instance})
     assert maintenance_jobs.known() == {}
+    assert "Not recording table maintenance job fabric-orders" in caplog.text
+    fabric = Fabric(others=[{"id": "fabric-orders", "jobType": "TableMaintenance", "status": "InProgress"}])
+    with pytest.raises(FabricError, match="wasn't started from KratosForge"):
+        client(fabric).run_table_maintenance("ws1", "lh1", "lines", "dbo")
+
+
+def test_a_job_named_twice_or_past_one_per_result_isnt_recorded(monkeypatch):
+    twice = [{"entity": "a", "maintenance_job": _job()}, {"entity": "b", "maintenance_job": _job(table="b")}]
+    assert _read(monkeypatch, twice, {"fabric-orders": _instance()}) == []
+    assert maintenance_jobs.known() == {}
+    many = [{"entity": "a", "maintenance_job": [_job("j1"), _job("j2")]}]  # one result can't hold several
+    assert _read(monkeypatch, many, {}) == []
+
+
+def test_a_run_whose_end_isnt_known_records_nothing(monkeypatch):
+    run = RUN | {"finished_at": None}
+    assert _read(monkeypatch, [{"entity": "orders", "maintenance_job": _job()}], {}, run=run) == []
+    assert maintenance_jobs.known() == {}
+
+
+def test_results_without_a_whole_job_claim_nothing():
+    assert maintenance_jobs.claimed([{"entity": "a"}, {"maintenance_job": {"id": "j1", "table": "t"}},
+                                     {"maintenance_job": "j2"}, "x",
+                                     {"maintenance_job": _job() | {"schema": 3}},
+                                     {"maintenance_job": _job() | {"lakehouse_id": ""}}]) == []
 
 
 def test_a_damaged_record_counts_as_empty_so_an_unknown_job_still_stops_it():

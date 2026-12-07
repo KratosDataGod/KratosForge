@@ -63,8 +63,8 @@ def _published_code(fabric: Any, workspace_id: str, item_id: str) -> dict[str, s
     try:
         got = fabric.get_item_definition(workspace_id, item_id)
         parts = {p.get("path"): p.get("payload") or "" for p in got["definition"].get("parts") or []}
+        return {path: base64.b64decode(parts[path]).decode() for path in (*_CODE_PARTS, _SETTINGS_PART) if path in parts}
     except Exception:  # noqa: BLE001  # silent-ok: unreadable (or another shape) means publish again, as before WR-675
-    except Exception:  # noqa: BLE001 - unreadable (or another shape) means publish again, as before WR-675
         return None
 
 

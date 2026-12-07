@@ -9,7 +9,10 @@ from fabric_desktop.meta.project import SCD2_COLUMNS
 
 
 def entity(name, columns, spec=None, mode="append", mode_columns=(), surrogate_key=None, sources=("bronze.raw",)):
-    return SimpleNamespace(name=name, columns=list(columns), spec=spec or {"source": {"entity": list(sources)}},
+    spec = spec or {"source": {"entity": list(sources)}}
+    return SimpleNamespace(hook_adds=list(spec.get("hooks", {}).get("adds", [])),
+                           derived=[d.get("column") for d in spec.get("derive", []) if isinstance(d, dict)],
+                           name=name, columns=list(columns), spec=spec,
                            mode=mode, mode_columns=lambda: set(mode_columns), surrogate_key=surrogate_key,
                            sources=lambda: list(sources), table_columns=lambda: set(columns) | set(mode_columns))
 

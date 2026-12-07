@@ -159,6 +159,17 @@ def entity_columns_names(project: Project, name: str) -> list[str]:
     return names + [c for c in RUN_COLUMNS if c not in names]
 
 
+def _not_written(e: Entity, col: str) -> str:
+    """Why lineage has no record of ``e.col``: a hook or derived column the contract leaves out is dropped by
+    the run before the write (the save gate refuses that by name), which "doesn't write" alone didn't say."""
+    if col not in e.columns and col in e.hook_adds:
+        return (f"{e.name} doesn't write {col}. Its [hooks] adds {col}, but [contract.columns] doesn't list it, "
+                "so the run drops it before the write")
+    if col not in e.columns and col in e.derived:
+        return (f"{e.name} doesn't write {col}. Its [[derive]] makes {col}, but [contract.columns] doesn't list it, "
+                "so the run drops it before the write")
+    return f"{e.name} doesn't write {col}"
+
 def upstream(project: Project, name: str, column: str) -> list[dict[str, Any]]:
     """Every step back from ``name.column`` to where it starts, nearest first (depth first, each step once).
     Walked with a stack, not recursion, so a chain of any length (or a cycle in hand-written files) ends."""
@@ -176,7 +187,7 @@ def upstream(project: Project, name: str, column: str) -> list[dict[str, Any]]:
         rec = cols[ent].get(col)
         if rec is None:
             steps.append({"entity": ent, "column": col, "how": "unknown", "label": "inferred", "inputs": [],
-                          "note": f"{ent} doesn't write {col}"})
+                          "note": _not_written(project.entities[ent], col)})
             continue
         steps.append({"entity": ent, "column": col, **rec})
         todo += [(i["entity"], i["column"]) for i in reversed(rec["inputs"]) if not i.get("missing") and "entity" in i]

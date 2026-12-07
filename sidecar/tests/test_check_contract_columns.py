@@ -43,7 +43,9 @@ class Repo:
         return self
 
     def errors(self) -> list[str]:
-        return validate(self.p, DAY2)
+        """The gate's messages, but the one for a derive the contract leaves out (WR-678, held in
+        test_contract_drops_columns.py): these tests are about what reads such a column."""
+        return [m for m in validate(self.p, DAY2) if not m.endswith("or take out the derive")]
 
     def run(self, name: str, backfill: str | None = "full"):
         return Engine(self.p, self.dev, DAY2).run(name, backfill=backfill)

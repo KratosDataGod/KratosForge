@@ -269,7 +269,9 @@ def test_a_derive_from_an_earlier_derive_knows_its_type(proj):
     proj.edit("silver.orders", SAMPLE_DERIVE, 'expr = "status"\n\n[[derive]]\ncolumn = "flag"\nexpr = "net_amount > 0"')
     assert proj.errors() == [
         ("silver.orders: [[derive]] flag compares or combines values of different types (net_amount is text). "
-        "Compare a column with a value of its own type, like net_amount = 'some value'")]
+        "Compare a column with a value of its own type, like net_amount = 'some value'"),
+        ("silver.orders: [[derive]] flag isn't in [contract.columns], so the run drops it before writing "
+         "silver.orders. Add flag to [contract.columns], or take out the derive")]
 
 
 def test_a_renamed_source_column_keeps_its_type(proj):

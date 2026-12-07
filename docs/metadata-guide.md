@@ -111,7 +111,7 @@ The entity page opens. From there:
 Simplest first. The framework still runs every other step, checks the result and writes it.
 
 1. **An expression:** `[[derive]]` adds a column from a SQL expression; `[[check]]` with `expr` is a row-level rule.
-2. **A hook:** `[hooks] after_clean` or `before_write` names a function `(df, ctx)` that returns rows. Declare the tables it `reads` and the columns it `adds`.
+2. **A hook:** `[hooks] after_clean` or `before_write` names a function `(df, ctx)` that returns rows. Declare the tables it `reads` and the columns it `adds`. A column it adds is written only if `[contract.columns]` lists it, as a `[[derive]]` column is. The save gate refuses one the contract leaves out, unless a later derive or lookup reads it.
 3. **A custom check:** `[[check]] python = "transforms.checks:valid_email"` returns true for each good row.
 4. **A custom step:** `[step] custom = "transforms.sales:build"` replaces this table's transform.
 

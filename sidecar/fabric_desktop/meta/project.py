@@ -935,6 +935,42 @@ def _made(up: Entity) -> set[str]:
     return set(up.columns) | set(up.derived) | set(up.hook_adds) | up.mode_columns()
 
 
+def read_in_derives(spec: dict[str, Any]) -> set[str]:
+    """The columns the entity's own derives and lookups read: a derived or hook column they use isn't lost
+    when the contract leaves it out, since it was used before the write."""
+    reads: set[str] = set()
+    for d in spec.get("derive", []):
+        try:
+            reads |= set(sql_expr(d.get("expr", "")).meta.root_names())
+        except Exception:  # noqa: BLE001 - an expression that doesn't parse is refused on its own
+            continue
+    for lk in spec.get("lookup", []):
+        if isinstance(lk, dict):
+            reads |= {c for c in (lk.get("on"), lk.get("at")) if isinstance(c, str)}
+    return reads
+
+
+def _unwritten_problems(e: Entity, reads: set[str], rewritten: bool) -> list[str]:
+    """A hook or derived column that [contract.columns] leaves out is dropped before the write (_contract_out
+    keeps the contract's columns). Unless a later step reads it, that loses data without a word, so it is
+    refused by name. With a custom step, or hooks at both points, a column may be read where the gate can't
+    see, so only a before_write hook's columns are sure to be lost then and nothing is said."""
+    kept = set(e.columns) | e.mode_columns()
+    spec = e.spec
+    hooks = spec.get("hooks", {}) if isinstance(spec.get("hooks"), dict) else {}
+    opaque_hooks = bool(spec.get("step")) or {"after_clean", "before_write"} <= set(hooks)
+    errors = []
+    for c in dict.fromkeys(e.hook_adds):
+        if isinstance(c, str) and c not in kept and c not in reads and not opaque_hooks:
+            errors.append(f"{e.name}: [hooks] adds {c}, but [contract.columns] doesn't list it, so the run drops "
+                          f"it before writing {e.name}. Add {c} to [contract.columns], or take it out of adds")
+    for c in dict.fromkeys(e.derived):
+        if isinstance(c, str) and c not in kept and c not in reads and not rewritten:
+            errors.append(f"{e.name}: [[derive]] {c} isn't in [contract.columns], so the run drops it before "
+                          f"writing {e.name}. Add {c} to [contract.columns], or take out the derive")
+    return errors
+
+
 def keeps_new_columns(project: Project, e: Entity) -> bool:
     """Whether a run of ``e`` keeps the source columns its contract doesn't know (drift = "evolve", its own
     or its layer's), as _contract_in decides."""
@@ -1387,6 +1423,12 @@ def validate(project: Project, today: dt.date | None = None) -> list[str]:
             for c in sorted(missing - set(not_written)):
                 errors.append(f"{e.name}: contract column {c} is not in the source and nothing derives it")
         output = set(e.columns) | produced | set(e.hook_adds) | e.mode_columns()
+        # A check on such a column is refused on its own, by its name, below. So is a [catalog.columns] entry
+        # for one (mesh.validate_catalog).
+        check_reads = {col for c in s.get("check", []) if isinstance(c, dict) for col in _check_reads(c)}
+        catalog = s.get("catalog")
+        described = set((catalog.get("columns") or {}) if isinstance(catalog, dict) else {})
+        errors += _unwritten_problems(e, read_in_derives(s) | check_reads | described, rewritten)
         wm_renamed = isinstance(renames, dict) and isinstance(wm, str) and wm in renames
         errors += _watermark_problems(e, seen, wm_renamed)  # reading a dropped one is said on its own
         # Checks, and a dimension's merge after them, see only the rows _contract_out leaves.

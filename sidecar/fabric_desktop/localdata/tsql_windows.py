@@ -155,7 +155,7 @@ def _count(node: exp.Expression, key: str, clause: str, low: int) -> None:
         raise ValueError(_NOT_YET + f"{clause} (NULL) isn't mapped yet. Give {clause} a whole number of rows.")
     if value < low:
         least = "0 or more" if low == 0 else "1 or more"
-        raise ValueError(f"The number of rows in a {clause} clause has to be {least}, as in T-SQL. Here it was "
+        raise ValueError(f"The number of rows in the {clause} clause has to be {least}, as in T-SQL. Here it was "
                          f"{shown}.")
     if value != int(value):
         if clause != "TOP":

@@ -119,7 +119,7 @@ def test_tsqls_answer(engine, sql: str, want: list[list[object]]) -> None:
     ("SELECT g, COUNT(*) FROM dbo.t GROUP BY g WITH CUBE", "Write GROUP BY CUBE (a, b) instead."),
     # queries/select-order-by-clause-transact-sql: OFFSET is "greater than or equal to zero", FETCH "greater than
     # or equal to one", and both are part of ORDER BY
-    ("SELECT id FROM dbo.t ORDER BY id OFFSET -1 ROWS", "The number of rows in a OFFSET clause has to be 0 or more"),
+    ("SELECT id FROM dbo.t ORDER BY id OFFSET -1 ROWS", "The number of rows in the OFFSET clause has to be 0 or more"),
     ("SELECT id FROM dbo.t ORDER BY id OFFSET 1 ROWS FETCH NEXT 0 ROWS ONLY",
      "The number of rows in a FETCH clause has to be 1 or more"),
     ("SELECT id FROM dbo.t ORDER BY id OFFSET 1.5 ROWS",

@@ -81,22 +81,40 @@ class CloudMixin:
         self.root.mkdir(parents=True, exist_ok=True)
         jsonfile.write_text(self.fabric_runs_file, "".join(json.dumps(r) + "\n" for r in runs[-500:]))
 
+    def _fabric_account(self) -> str | None:
+        """Who is signed in, as "<user>|<tenant>", or None when no one is (or it can't be told)."""
+        try:
+            user, tenant = self.auth.signed_in_user(), self.auth.signed_in_tenant()  # type: ignore[attr-defined]
+        except Exception as exc:  # noqa: BLE001 - no sign-in configured: no account to tell apart
+            _log.info("Couldn't tell who is signed in for the Fabric run log: %s", describe(exc))
+            return None
+        return f"{user}|{tenant}".lower() if user and tenant else None
+
+    def _logged_for_account(self, record: dict[str, Any], account: str | None) -> bool:
+        """A run logged for one account is the next one's to see or stop only if it is the same account.
+        Runs logged before runs carried an account were the only account's, so they stay."""
+        return "account" not in record or record["account"] == account
+
     def _log_fabric_run(self, record: dict[str, Any]) -> dict[str, Any]:
-        record = {"status": "NotStarted", "started_at": _now(), "finished_at": None, "message": ""} | record
+        record = {"status": "NotStarted", "started_at": _now(), "finished_at": None, "message": "",
+                  "account": self._fabric_account()} | record
         self._write_fabric_runs(self._read_fabric_runs() + [record])
         return record
 
     def fabric_runs(self, limit: int = 50, refresh: bool = True, job_ids: list[str] | None = None) -> list[dict[str, Any]]:
-        """Jobs this app started in Fabric, newest first; unfinished ones are asked for their status
-        (only those in ``job_ids`` when it is given)."""
-        runs = self._read_fabric_runs()
+        """Jobs this app started in Fabric for the account signed in now, newest first; unfinished ones
+        are asked for their status (only those in ``job_ids`` when it is given). Another account's runs
+        stay in the log, unseen: after Sign out or Switch organization they aren't this person's to see."""
+        account = self._fabric_account()
+        everything = self._read_fabric_runs()
+        runs = [r for r in everything if self._logged_for_account(r, account)]
         if refresh:
             open_runs = [r for r in runs[-limit:] if r.get("status") not in TERMINAL
                          and (job_ids is None or r.get("job_id") in job_ids)]
             fabric = self._quiet_fabric() if open_runs else None
             if fabric is not None:
                 unchecked = self._refresh_fabric_runs(fabric, open_runs)
-                self._write_fabric_runs(runs)
+                self._write_fabric_runs(everything)  # the same dicts, refreshed in place
                 if unchecked:
                     # Said only in this answer, not saved: the next refresh may well reach them.
                     note = "Status not checked this time: Fabric was slow or unreachable, so this is the last known status."
@@ -189,6 +207,8 @@ class CloudMixin:
         """Ask Fabric to stop a job. Fabric stops it in its own time, so a run this app logged is
         marked ``cancel_requested`` until fabric_runs reads Cancelled (or how it really ended)."""
         logged = next((r for r in self._read_fabric_runs() if r.get("job_id") == job_id), None)
+        if logged and not self._logged_for_account(logged, self._fabric_account()):
+            raise ValueError("That job was started by another account in the app's run log, so it wasn't cancelled.")
         if logged and (logged.get("workspace_id"), logged.get("item_id")) != (workspace_id, item_id):
             raise ValueError("That job belongs to another item in the app's run log, so it wasn't cancelled.")
         if logged and logged.get("status") in TERMINAL:

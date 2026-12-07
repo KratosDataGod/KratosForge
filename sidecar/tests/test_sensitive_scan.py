@@ -7,7 +7,7 @@ import time
 import polars as pl
 import pytest
 
-from fabric_desktop import audit, sensitive_scan as S
+from fabric_desktop import audit, sensitive_scan as S, server
 from fabric_desktop.integrations import capabilities
 from fabric_desktop.service import Service
 
@@ -214,6 +214,7 @@ def test_accept_needs_a_column(svc):
 
 
 def test_scan_and_accept_are_audited_and_not_offered_to_tools():
+    assert {"mesh_scan_sensitive", "mesh_accept_sensitive"} <= server.METHODS, "the About card calls them"
     assert "mesh_scan_sensitive" not in audit.READ_ONLY and "mesh_accept_sensitive" not in audit.READ_ONLY
     assert audit.target({"name": "silver.customers", "env": "dev", "sample_rows": 10000}) == {
         "name": "silver.customers", "env": "dev", "sample_rows": 10000}

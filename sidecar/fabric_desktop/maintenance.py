@@ -31,6 +31,7 @@ from deltalake import CommitProperties, DeltaTable, PostCommitHookProperties
 from deltalake.exceptions import TableNotFoundError
 
 from . import durable, retrying
+from . import delta_history
 
 _log = logging.getLogger(__name__)
 
@@ -148,7 +149,7 @@ def health(uri: str, options: dict[str, str] | None = None, local: bool = False,
     actions = table.get_add_actions(flatten=True)
     sizes = cast(list[int], actions.column("size_bytes").to_pylist()) if actions.num_rows else []
     files, total = len(sizes), sum(sizes)
-    history = table.history(200)  # newest first
+    history = delta_history.history(table, 200)  # newest first
     version = table.version()
     last_optimize = next((h for h in history if h.get("operation") == "OPTIMIZE"), None)
     last_vacuum = next((h for h in history if str(h.get("operation", "")).startswith("VACUUM")), None)
@@ -227,7 +228,7 @@ def skewed_versions(table: DeltaTable, hours: float, now: float | None = None) -
     now_ms = (time.time() if now is None else now) * 1000
     cutoff = now_ms - hours * 3_600_000 + 300_000  # five minutes later than VACUUM's own, which reads the clock after
     stamps = sorted((int(h["version"]), now_ms if h.get("timestamp") is None else float(h["timestamp"]))
-                    for h in table.history() if "version" in h)
+                    for h in delta_history.history(table) if "version" in h)
     earliest_after = [math.inf] * (len(stamps) + 1)  # [i]: the earliest date from commit i on
     for i in range(len(stamps) - 1, -1, -1):
         earliest_after[i] = min(stamps[i][1], earliest_after[i + 1])
@@ -458,7 +459,7 @@ def keep_log(uri: str, hours: float, options: dict[str, str] | None = None, now:
     # A version's date is the later of its file's and its commitInfo's, so the oldest version inside the history
     # kept is found by either clock; the one before it was current at its start.
     dated = dict(commits)
-    for h in table.history():
+    for h in delta_history.history(table):
         if "version" in h and h.get("timestamp") is not None and int(h["version"]) in dated:
             dated[int(h["version"])] = max(dated[int(h["version"])], float(h["timestamp"]) / 1000)
     inside = [v for v, when in dated.items() if when > start]
@@ -877,7 +878,7 @@ def stopped_run_leftovers(uri: str, since: float) -> dict[str, Any]:
     if table is not None:
         since_ms = since * 1000
         # A commit with no time can't be shown to come before the run: it counts as after.
-        if any(c.get("timestamp") is None or int(c["timestamp"]) >= since_ms for c in table.history(20)):
+        if any(c.get("timestamp") is None or int(c["timestamp"]) >= since_ms for c in delta_history.history(table, 20)):
             return {"files": [], "bytes": 0,
                     "refused": "a commit was made to the table after the stopped run started, so its files "
                                "can't be told from another writer's: they're left for Compact"}

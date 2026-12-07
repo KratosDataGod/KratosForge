@@ -41,7 +41,7 @@ STATUSES = ("runs", "differs", "refused", "fails", "not checked")
 WINDOW_GROUP = "Window"
 _LOCAL = "local engine"
 # Test modules whose GAPS list (case, T-SQL, SQL Server's documented first cell) counts as value checks
-_GAP_MODULES = ("test_tsql_loud_gaps", "test_tsql_from_parts", "test_tsql_isdate")
+_GAP_MODULES = ("test_tsql_loud_gaps", "test_tsql_from_parts", "test_tsql_isdate", "test_tsql_soundex")
 _RESET = ("DROP VIEW IF EXISTS dbo.v; DROP TABLE IF EXISTS dbo.t; DROP TABLE IF EXISTS dbo.t2; "
           "DROP TABLE IF EXISTS dbo.t3; DROP TABLE IF EXISTS dbo.t_copy; "
           "CREATE TABLE dbo.t AS SELECT * FROM (VALUES (1, 2, 'x'), (2, 3, 'y')) v(a, b, s)")

@@ -35,7 +35,7 @@
       "workstream": "fabric",
       "blocks": [{"first": "WR-740", "last": "WR-749"}],
       "next": "WR-744",
-      "note": "An extra Warehouse lane (Chris's card 2026-12-03 23:45Z), inside Warehouse's WR-700 to WR-749 block. WR-740 DATETIME2FROMPARTS and SMALLDATETIMEFROMPARTS, WR-741 ISDATE."
+      "note": "An extra Warehouse lane (Chris's card 2026-12-03 23:45Z), inside Warehouse's WR-700 to WR-749 block. WR-740 DATETIME2FROMPARTS and SMALLDATETIMEFROMPARTS, WR-741 ISDATE, WR-742 SOUNDEX (DIFFERENCE refused with its reason)."
     },
     {
       "key": "sql-translator",

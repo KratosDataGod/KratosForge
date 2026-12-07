@@ -12,6 +12,8 @@ fixture. The plan is docs/product/fabric-excellence-assessment-plan.md.
 - :mod:`.findings`  the finding record built from a failed control
 - :mod:`.templates` change proposals (text, never run) for some failed controls (FEA-402)
 - :mod:`.assess`    one assessment run, its snapshot, rescoring and comparison
+- :mod:`.rankings`  workspace rankings by assured score within workload categories
+- :mod:`.verification`  whether a finding was fixed between two snapshots; realized savings only from billing
 - :mod:`.handoff`   approved findings handed to the optimization engine and F64 planner, counted once
 - :mod:`.changes`   what changed between two reads (polling) and which controls to assess again
 - :mod:`.plans`     remediation plans for findings (engine only: proposals, never run)

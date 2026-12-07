@@ -245,7 +245,9 @@ Renaming a notebook keeps its session. Scheduled runs and Validate still run in 
 
 **View > Dependencies** shows under each code cell what it depends on, read from its code: the variables it uses and which cell defined them, the tables and `Files/` paths it reads and which cell wrote them, what it writes, and which later cells use it. Names no cell defines are listed, so a typo or a missing import shows before you run. A dependency you know about but the code doesn't show can be declared in the cell's metadata as `depends_on` (a list of cell ids).
 
-A cell gets a **Stale** tag when its output may not match the code above it: its code changed since it ran, a cell it depends on is stale or ran again after it, or the kernel restarted. Cells that use `exec`, `%run` or `from x import *` can depend on anything, so they're stale after any change above them. Cells that haven't run aren't counted.
+A cell gets a **Stale** tag when its output may not match the code and data above it: its code changed since it ran, a lakehouse table it reads has a newer Delta version than when it ran ("Stale: dbo.orders has a new version"), a cell it depends on is stale or ran again after it, or the kernel restarted. Cells that use `exec`, `%run` or `from x import *` can depend on anything, so they're stale after any change above them. Cells that haven't run aren't counted.
+
+Table versions are read from each table's Delta log right after a cell runs, again at most every 15 seconds while you edit, when you come back to the window, and before **Run stale cells**. Only the tables the cells name in their code are checked, in the attached lakehouse. A table whose version can't be read (OneLake can't be reached, or the table isn't there) never marks a cell stale, and versions are only kept for cells that ran with Dependencies on.
 
 **Run > Run stale cells** runs the stale cells again, in order. If any of them writes a table or file, installs packages or calls the network, it asks first and lists what each does, and offers to run only the cells before the first one.
 

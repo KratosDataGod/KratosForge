@@ -49,6 +49,8 @@ def meta_run(r: dict[str, Any], env: str, source_label: str) -> dict[str, Any]:
     started = model.parse_time(r.get("started_at"))
     seconds = r.get("seconds")
     try:
+        if isinstance(seconds, bool):  # true or false is not a duration
+            raise TypeError(seconds)
         ended = started + dt.timedelta(seconds=float(seconds)) if started and seconds not in (None, "") else None
     except (TypeError, ValueError, OverflowError, OSError):  # not a number, nan, inf, or past year 9999
         ended = None

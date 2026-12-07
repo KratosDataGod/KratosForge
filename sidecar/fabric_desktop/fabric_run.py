@@ -1120,6 +1120,8 @@ def schedule_configuration(kind: str, times: list[str] | None = None, every_minu
     if kind == "cron":
         minutes = int(every_minutes) if isinstance(every_minutes, str) and every_minutes.strip().isascii() \
             and every_minutes.strip().isdigit() else every_minutes
+        if isinstance(minutes, float) and minutes.is_integer():   # 60.0 from a hand-written TOML or saved schedule
+            minutes = int(minutes)
         # int() would make 1.5 one minute and True every minute: a schedule quietly not the one picked
         if isinstance(minutes, bool) or not isinstance(minutes, int) or not 1 <= minutes <= MAX_EVERY_MINUTES:
             raise ValueError("The schedule wasn't saved, because the minutes between runs aren't a whole number "

@@ -618,7 +618,11 @@ class Store:
             raise CommitFailedError(f"{table} changed since version {version}")
         predicate = " AND ".join(f"t.{c} = s.{c}" for c in on)
         check_held()
+        # No retry: delta-rs (1.7 on) commits a MERGE on top of another writer's commit that only added rows
+        # it didn't match, but the rows here were worked out from ``version`` (the next surrogate key), so
+        # any commit since must fail (WR-182).
         target.merge(data, predicate, source_alias="s", target_alias="t",
+                     commit_properties=CommitProperties(max_commit_retries=0) if version is not None else None,
                      post_commithook_properties=maintenance.WRITE_HOOKS).when_not_matched_insert_all().execute()
         committed = DeltaTable(uri, storage_options=self.options())
         version = self._committed(uri, committed)
@@ -663,9 +667,13 @@ class Store:
         check_held()
         evolve = delta_read.schema_mode_for(current, data.schema.names, "merge", f"{schema}.{table}") is not None
         before = current.version() if current is not None else None
+        # Worked out from read_version: no retry on top of a commit since then, which delta-rs (1.7 on) makes
+        # when that commit only added rows the MERGE didn't read (WR-182, as merge_insert).
+        retries = 0 if read_version is not None else None
         merger = target.merge(data, predicate, source_alias="s", target_alias="t", merge_schema=evolve,
                               post_commithook_properties=maintenance.WRITE_HOOKS,
-                              commit_properties=CommitProperties(custom_metadata=metadata) if metadata else None)
+                              commit_properties=CommitProperties(custom_metadata=metadata, max_commit_retries=retries)
+                              if metadata or retries is not None else None)
         if delete_flag:
             # Rows flagged in df remove their match from the table; the flag itself is never written.
             flag = f"coalesce(s.`{delete_flag}`, false)"  # a null flag is a row to keep, never one dropped

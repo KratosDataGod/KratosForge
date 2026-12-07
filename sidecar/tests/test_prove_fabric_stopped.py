@@ -278,3 +278,40 @@ def test_a_log_that_couldnt_be_read_isnt_replaced_by_the_stopped_error(tmp_path,
     record = _record(id=PROOF_ID)
     svc._proof_fabric(record, [{"type": "code", "source": "x = 1"}], REF, WS, CONFIG, [])
     assert record["fabric"]["log_problem"] == "The Fabric run's log couldn't be read: 403"
+
+
+def test_a_long_saved_error_is_cut_to_its_last_2000_characters(tmp_path, monkeypatch):
+    record, _ = _stopped_run(tmp_path, monkeypatch, {"stopped.json": json.dumps(
+        {"proof": PROOF_ID, "error": "x" * 60_000 + " the end"})})
+    stopped = record["fabric"]["stopped"]
+    assert len(stopped) == 2000 and stopped.endswith(" the end")
+
+
+def test_the_verdict_shows_only_the_last_500_characters():
+    record = _record(id=PROOF_ID, fabric={"status": "failed", "stopped": "a" * 1000 + "b" * 500})
+    assert ps._verdict(record, [], [])["text"].endswith(": " + "b" * 500)
+
+
+def test_a_failure_on_the_pc_only_doesnt_show_a_fabric_error():
+    record = _record(id=PROOF_ID, pc={"cells": {}, "status": "failed"}, fabric={"status": "ok", "stopped": "boom"})
+    assert ps._verdict(record, [], [])["text"] == "The run failed on this PC, so the results can't be compared."
+
+
+def test_deeply_nested_json_within_the_size_cap_is_refused():
+    assert ps._stopped_error(("[" * 60_000).encode(), PROOF_ID) is None
+
+
+def test_a_credential_in_fabrics_failure_message_is_masked(tmp_path, monkeypatch):
+    svc = Svc(tmp_path)
+    _fabric(svc, monkeypatch, [{"status": "Failed", "failureReason": {"message": "denied: Bearer abcdefghijklmnopqrstu"}}])
+    monkeypatch.setattr(svc, "_proof_read_file", lambda ref, path: None, raising=False)
+    record = _record(id=PROOF_ID)
+    svc._proof_fabric(record, [{"type": "code", "source": "x = 1"}], REF, WS, CONFIG, [])
+    assert record["fabric"]["message"] == "denied: Bearer [removed]"
+
+
+def test_masking_happens_before_the_cut_so_a_token_across_it_is_still_masked(tmp_path, monkeypatch):
+    token = "ghp_" + "a" * 36
+    error = "x" * 3000 + " " + token + " " + "y" * 1990
+    record, _ = _stopped_run(tmp_path, monkeypatch, {"stopped.json": json.dumps({"proof": PROOF_ID, "error": error})})
+    assert "aaaaaa" not in record["fabric"]["stopped"] and "[removed]" in record["fabric"]["stopped"]

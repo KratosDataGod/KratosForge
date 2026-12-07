@@ -966,7 +966,7 @@ class ProveMixin:
         f["job_seconds"] = round((b - a).total_seconds(), 2) if a and b else None
         f["status"] = {"Completed": "ok", "Cancelled": "cancelled"}.get(job.get("status", ""), "failed")
         reason = job.get("failureReason") or {}
-        f["message"] = reason.get("message", "") if isinstance(reason, dict) else str(reason)
+        f["message"] = redact.secrets(reason.get("message", "") if isinstance(reason, dict) else str(reason))
         data = None
         try:
             data = self._proof_read_file(lakehouse_ref, f"{PROOF_ROOT}/{record['id']}/fabric/log.json")

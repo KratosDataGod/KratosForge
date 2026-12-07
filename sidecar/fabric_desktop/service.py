@@ -255,9 +255,8 @@ class Service(NotebookBatchMixin, TrustMixin, AccessCacheMixin, LocalWritesMixin
     # to a folder the user picks and they decide who gets it. Every file is redacted (support_bundle).
     def _bundle_agent_home(self) -> Path | None:
         """The agent's folder when this PC runs the agent and it has written a log; else None."""
-        from .agent_config import default_home
-        home = default_home()
-        return home if (home / "logs" / "agent.log").is_file() else None
+        from . import support_bundle
+        return support_bundle.default_agent_home()
 
     def support_bundle_preview(self) -> dict[str, Any]:
         from . import support_bundle
@@ -331,6 +330,19 @@ class Service(NotebookBatchMixin, TrustMixin, AccessCacheMixin, LocalWritesMixin
         guest = bool(organization)
         return {"python": platform.python_version(), "user": account.get("username"), "tenant": tenant,
                 "guest": guest, "organization": organization}
+
+    def pending_writes_left(self) -> dict[str, Any]:
+        """Notebook writes that were still waiting to reach OneLake when the engine last ended
+        (pending_writes.py), each said once: the main window asks once at start and shows them."""
+        from . import pending_writes
+        if getattr(self, "_pending_writes_said", False):
+            return {"notes": []}
+        self._pending_writes_said = True
+        try:
+            return {"notes": pending_writes.leftovers(self.root)}
+        except OSError as exc:  # the folder can't be listed: nothing is said, and the notes stay for next time
+            _log.warning("Couldn't read the notes of writes left waiting: %s", describe(exc))
+            return {"notes": []}
 
     def _saved_account(self) -> dict[str, Any]:
         """The signed-in account from the saved sign-in, read without the network, so the app starts

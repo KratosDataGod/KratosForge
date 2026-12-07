@@ -327,3 +327,12 @@ def test_a_secret_line_longer_than_the_engine_takes_is_not_decoded(monkeypatch):
     monkeypatch.setattr(rt.json, "loads", loads)
     s = _reader([long])
     assert _queued(s) == [None] and not secret_redaction.active()
+
+
+@pytest.mark.parametrize("value", ["\U0001F600" * runtime_worker.SECRET_CHARS, "\x01" * runtime_worker.SECRET_CHARS,
+                                   b"\xff" * runtime_worker.SECRET_CHARS], ids=["astral", "control", "bytes"])
+def test_the_longest_value_the_worker_sends_fits_a_line_the_engine_reads(wire, value):
+    runtime_worker._send_secret(value)
+    assert len(wire.getvalue().rstrip("\n")) <= secret_redaction.WIRE_LINE
+    s = _reader([wire.getvalue()])
+    assert _queued(s) == [None] and secret_redaction.active()

@@ -1072,6 +1072,15 @@ def _arrays_zip(node: exp.Expression, args: list[exp.Expression]) -> exp.Express
     if not args:
         return _with_args("[]", [])
     names = [a.name if isinstance(a, exp.Column) else str(i) for i, a in enumerate(args)]
+    seen: set[str] = set()
+    for name in names:  # WR-359: Spark keeps two fields of one name; DuckDB's struct can't
+        if name.lower() in seen:
+            raise ValueError(f"arrays_zip() can't run on this PC the way it runs in Fabric, so nothing ran: two of "
+                             f"its arrays are columns named {name}, and Spark names each field of the struct after "
+                             f"its column, so the struct would have two fields named {name}, which this PC can't "
+                             "hold. Give one of them another name in a subquery (SELECT a, a AS b ...). Run the cell "
+                             "in Fabric to keep both names.")
+        seen.add(name.lower())
     longest = "GREATEST(" + ", ".join(f"LEN(fj_arg{i})" for i in range(len(args))) + ")"
     tree = _with_args(f"CASE WHEN {' OR '.join(f'fj_arg{i} IS NULL' for i in range(len(args)))} THEN NULL "
                       f"ELSE LIST_TRANSFORM(RANGE({longest}), kf_i -> kf_struct) END", args)

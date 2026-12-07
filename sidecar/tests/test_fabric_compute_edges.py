@@ -9,7 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from fabric_desktop import fabric_api, meta
+from fabric_desktop import fabric_api, maintenance, meta
 from fabric_desktop.central import client as central_client
 from fabric_desktop.fabric_compute import bundle_files, run_bundle
 from fabric_desktop.meta.templates import init_project
@@ -115,13 +115,15 @@ def test_after_a_run_each_written_table_gets_maintenance_queued_in_its_workspace
             raise fabric_api.FabricError("capacity paused", status=430)
 
     monkeypatch.setattr(fabric_api.FabricClient, "run_table_maintenance", maintain)
+    monkeypatch.setattr(maintenance, "fabric_keep_days", lambda uri, days, options=None: (days, days))  # no tables
 
     def run_many(self, names, backfill=None):
         return [Result("silver.orders"), Result("gold.fact_sales"), Result("silver.customers", rows=0),
                 Result("gold.dim_customer", status="failed", message="bad"), Result("not.an_entity")]
 
     monkeypatch.setattr(FakeEngine, "run_many", run_many)
-    out = run_bundle(bundle(CONFIG), stores=("s", None), fabric_token=lambda: "fab", results_dir=tmp_path / "r")
+    store = SimpleNamespace(uri=lambda lh, schema, table: f"{lh}/{schema}/{table}", options=lambda: None)
+    out = run_bundle(bundle(CONFIG), stores=(store, None), fabric_token=lambda: "fab", results_dir=tmp_path / "r")
     by = {r["entity"]: r for r in out["results"]}
     assert by["silver.orders"]["maintenance"] == "queued"
     assert by["gold.fact_sales"]["maintenance"] == "Failed" and "capacity paused" in by["gold.fact_sales"]["maintenance_message"]

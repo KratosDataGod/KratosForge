@@ -1699,7 +1699,9 @@ function renderFabric() {
     h("p", { class: "muted-text" }, "Opening Fabric. Sign in once and the app keeps it between launches."));
   const action = (name) => attempt(() => invoke("fabric_view_action", { action: name, page: fabricPage.page }), "Fabric view");
   const full = fabricFullScreen();
-  setView(h("div", { class: "page monitor fabric-page" }, workspacesTabs("fabric"), withHowItWorks(
+  // The portal fills the page, so its Workspaces heading is for screen readers only: Narrator's H and the
+  // page change's focus find the same level 1 heading as on the page's other tabs (EA-030).
+  setView(h("div", { class: "page monitor fabric-page" }, h("h1", { class: "sr-only" }, "Workspaces"), workspacesTabs("fabric"), withHowItWorks(
     h("section", { class: "card monitor-fabric" },
       h("div", { class: "monitor-band" },
         h("h2", {}, "Fabric"),
@@ -3164,9 +3166,9 @@ registerFeature({
   ],
 });
 registerFeature({
-  id: "workspaces", rail: { label: "Workspaces", icon: "workspaces", order: 30, also: ["workspace", "lakehouse", "query", "fabric", "databricks_sync", "databricks_volumes", "databricks_catalog", "snowflake_objects", "powerbi", "embedstudio"] },
+  id: "workspaces", rail: { label: "Workspaces", icon: "workspaces", order: 30, also: ["workspace", "lakehouse", "query", "fabric", "databricks_sync", "databricks_volumes", "databricks_catalog", "databricks_compute", "snowflake_objects", "powerbi", "embedstudio"] },
   views: { workspaces: renderWorkspaces, workspace: renderWorkspace, lakehouse: renderLakehouse, query: renderQuery,
-    databricks_sync: () => renderDatabricksSync(), databricks_catalog: () => renderDatabricksCatalog(), snowflake_objects: () => renderSnowflakeObjects() },
+    databricks_sync: () => renderDatabricksSync(), databricks_catalog: () => renderDatabricksCatalog(), databricks_compute: () => renderDatabricksCompute(), snowflake_objects: () => renderSnowflakeObjects() },
 });
 registerFeature({
   id: "onelake", rail: { label: "OneLake", icon: "onelake", order: 40 }, views: { onelake: renderOneLake },
@@ -3447,6 +3449,14 @@ renderChrome();
 if (POP_OUT) addEventListener("DOMContentLoaded", () => startPopOut());
 else startMain();
 
+// Notebook writes still waiting for OneLake when the engine last ended (pending_writes.py): each line
+// is kept in Activity as a notice, and a toast says it (or how many there are). The engine says them once.
+function showPendingWrites(res) {
+  const notes = (res?.notes || []).filter(Boolean);
+  for (const n of notes) logActivity({ status: "info", notice: true, title: "A table write may not have been written", text: n });
+  if (notes.length) toast(notes.length === 1 ? notes[0] : `${notes.length} table writes may not have been written. Activity lists them.`, true);
+}
+
 function startMain() {
   // Nothing may start the sidecar until the check is done: pip cannot replace files it has open.
   // Home draws at once with placeholders while the check runs (UX-020), then fills in when it returns.
@@ -3473,6 +3483,7 @@ function startMain() {
       render();
       trackFabricJobs();
       checkFreshness();
+      rpc("pending_writes_left").then(showPendingWrites).catch(() => {});  // the main window only, once
       scheduleUpdateWatch();  // settings.js: the new build banner, every 4 hours while open
       // After an update the engine lives in a new folder: point this PC's scheduled runs at it.
       rpc("sync_pc_schedules").then((r) => r.error && toast(`Scheduled runs on this PC: ${friendlyError(r.error).text}`, true)).catch(() => {});

@@ -264,6 +264,18 @@ a promised saving), effort, risk of change, how to validate, how to roll back, r
 confidence and the exact rule version. Findings are ranked by severity first, so a critical security
 finding is never listed below a minor one with a bigger estimate.
 
+### Where to learn the fix (Academy mapping)
+
+Each finding also carries `learn`, which lists the Learn lessons (`LM-32`, `LAB-07`) and Academy exercises
+(`dp-700` `E10`) that teach its fix, in `excellence/academy_map.py`. The mapping is static and reviewed. It names only lessons and exercises that ship in the app, with their own titles, and a test
+fails if one is unknown, retired or renamed, or if a control is neither mapped nor listed as unmapped.
+A control that no lesson teaches yet is listed as unmapped with the reason, and its `learn` is empty. It's never given a loosely related lesson. Today 27 of the 41 controls are mapped and 14 are not.
+
+Progress follows one rule (`credit_for`), which gives credit only for a validated fix (the control assessed again
+and passed, on measured or configuration evidence, for the same finding) or a passed exercise. A
+dismissal, an accepted risk or a rerun that couldn't evaluate the control earns nothing, so hiding a
+finding never looks like learning. The rule is engine only. Nothing stores progress from it yet.
+
 ### Change templates
 
 Some findings also carry `templates`: proposed changes as text, for you to read, copy and apply

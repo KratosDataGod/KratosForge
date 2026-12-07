@@ -296,10 +296,11 @@ def name_parts(table: str) -> list[str]:
     return [*parts, "".join(part)]
 
 
-def table_ref(table: str) -> TableRef:
+def table_ref(table: str, lh: Attached | None = None) -> TableRef:
     """``table``, ``schema.table``, or either with the lakehouse name in front, as Spark in Fabric allows.
-    Parts may be in backticks. Another catalog (a Unity Catalog name such as main.sales.orders) is refused."""
-    lh = _current()
+    Parts may be in backticks. Another catalog (a Unity Catalog name such as main.sales.orders) is refused.
+    Names a table in ``lh``, or in the attached lakehouse."""
+    lh = lh or _current()
     parts = name_parts(table)
     if any("." in p for p in parts):
         dotted = next(p for p in parts if "." in p)
@@ -441,6 +442,13 @@ def table_history(table: str, limit: int | None = None) -> pl.DataFrame:
     return pl.DataFrame(out, schema={"version": pl.Int64, "timestamp": pl.Datetime("us"), "operation": pl.Utf8,
                                      "operationParameters": pl.Utf8, "operationMetrics": pl.Utf8, "userName": pl.Utf8,
                                      "engineInfo": pl.Utf8, "isBlindAppend": pl.Boolean, "readVersion": pl.Int64})
+
+
+def table_version(table: str, lh: Attached) -> int:
+    """The latest Delta version of ``table`` in ``lh``, read from its log. Not a read a replay keeps,
+    and it doesn't wait on a cell's writes: the notebook screen asks it to mark stale cells (deps.js)."""
+    ref = table_ref(table, lh)
+    return int(DeltaTable(ref.uri, storage_options=storage_options(lh.storage_token())).version())
 
 
 def _open_table(table: str, record: bool = True) -> DeltaTable:

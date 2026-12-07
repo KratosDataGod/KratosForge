@@ -110,10 +110,11 @@ def test_no_expression_text_reaches_any_row():
     a, b = _conflicting()
     secret = "SUM('orders'[amount]) * 4242.4242"
     _measures(a).append({"name": "secret", "expression": secret})
-    _measures(b).append({"name": "secret", "expression": "SUM('orders'[amount]) * 1111"})
+    _measures(b).append({"name": "secret", "expression": "SUM('orders'[amount]) * 1111.1111"})
     rows = ss.analysis_rows([_model("a", a), _model("b", b)], checked_at=AT)
     text = json.dumps(rows)
-    for needle in ("4242", "1111", "COUNTROWS('orders')", "SUM('orders'[amount])"):
+    # Each needle has a dot or a quote, which no hex run id or fingerprint holds, so only a leak can match.
+    for needle in ("4242.4242", "1111.1111", "COUNTROWS('orders')", "SUM('orders'[amount])"):
         assert needle not in text
 
 
@@ -212,3 +213,115 @@ def test_recorded_twice_it_adds_nothing(tmp_path: Path):
     assert later["run"]["run_id"] != rows["run"]["run_id"]
     me.record_analysis(later["run"], later["artifacts"], later["findings"], later["recommendations"])
     assert len(me.findings()) == len(rows["findings"]), "the next check's findings are the same findings"
+
+
+# The engine methods: a preview and a share through the Optimize consent step.
+
+from fabric_desktop import audit, server  # noqa: E402
+from test_optimize_service import svc  # noqa: E402,F401 - the fixture is used by name
+
+
+def _wire(svc, monkeypatch, models: dict[str, Any], broken: tuple[str, ...] = ()) -> list[str]:  # noqa: F811
+    """The test workspace holds ``models`` (name -> model.bim); ``broken`` ones can't be read. Returns the reads."""
+    reads: list[str] = []
+    listed = [{"id": f"id-{n}", "displayName": n} for n in models]
+    monkeypatch.setattr(svc.fake, "list_semantic_models", lambda ws: listed, raising=False)
+    monkeypatch.setattr(type(svc), "_ossie_workspace",
+                        lambda self, env: (None, {"workspace_id": "w1", "workspace_name": "Sales"}), raising=False)
+
+    def bim(self, ws, m):
+        reads.append(m["displayName"])
+        if m["displayName"] in broken:
+            raise RuntimeError("Couldn't read it (FabricError: busy). Try again.")
+        return copy.deepcopy(models[m["displayName"]])
+
+    monkeypatch.setattr(type(svc), "_model_bim", bim, raising=False)
+    if not svc.optimize_registry.active():
+        svc.optimize_create("w1", workspace_name="Platform")
+    return reads
+
+
+def test_the_methods_are_registered_and_sharing_is_audited():
+    assert {"model_semantic_share", "model_semantic_share_preview"} <= set(server.METHODS)
+    assert "model_semantic_share_preview" in audit.READ_ONLY and "model_semantic_share" not in audit.READ_ONLY
+    assert audit.audited("model_semantic_share")
+    assert audit.fails_closed("model_semantic_share", {"env": "test", "approve": True, "confirm": "abc"})
+
+
+def test_the_preview_asks_and_the_share_writes_exactly_what_it_showed(svc, monkeypatch):  # noqa: F811
+    a, b = _conflicting()
+    reads = _wire(svc, monkeypatch, {"Sales": a, "Sales copy": b})
+    seen = svc.model_semantic_share_preview("test")
+    assert seen["rules"][ss.RULE_CONFLICT] == 2 and seen["unread"] == []
+    assert "from the semantic models check" in seen["text"] and "their names and ids" in seen["text"]
+    assert seen["connected"] and seen["lakehouse"] and seen["confirm"]
+    assert len(svc._optimize_shared().rows("findings")) == 0, "the preview wrote nothing"
+    before = len(reads)
+    out = svc.model_semantic_share("test", approve=True, confirm=seen["confirm"])
+    assert out["shared"] == seen["findings"] and len(reads) == before, "it shared the rows shown, not a new read"
+    assert ss.RULE_CONFLICT in set(svc._optimize_shared().rows("findings")["rule_id"].to_list())
+
+
+def test_without_the_confirm_it_reads_again_asks_and_writes_nothing(svc, monkeypatch):  # noqa: F811
+    a, b = _conflicting()
+    _wire(svc, monkeypatch, {"Sales": a, "Sales copy": b})
+    with pytest.raises(PermissionError, match="Confirm to continue"):
+        svc.model_semantic_share("test")
+    with pytest.raises(PermissionError, match="changed since you looked"):
+        svc.model_semantic_share("test", approve=True, confirm="not-the-one")
+    assert len(svc._optimize_shared().rows("findings")) == 0
+
+
+def test_a_preview_is_used_once(svc, monkeypatch):  # noqa: F811
+    a, b = _conflicting()
+    reads = _wire(svc, monkeypatch, {"Sales": a, "Sales copy": b})
+    seen = svc.model_semantic_share_preview("test")
+    svc.model_semantic_share("test", approve=True, confirm=seen["confirm"])
+    assert svc._semantic_share_shown is None
+    before = len(reads)
+    try:
+        svc.model_semantic_share("test", approve=True, confirm=seen["confirm"])
+    except PermissionError:
+        pass  # a later second: a new run, so it asks again; the same second: the same rows, which add nothing
+    assert len(reads) == before + 2, "the second share read the models again"
+
+
+def test_a_model_that_cant_be_read_is_named_and_the_run_is_partial(svc, monkeypatch):  # noqa: F811
+    a, b = _conflicting()
+    _wire(svc, monkeypatch, {"Sales": a, "Sales copy": b, "Broken": _bim()}, broken=("Broken",))
+    seen = svc.model_semantic_share_preview("test")
+    assert seen["unread"] == ["Broken"] and seen["items"] == 2
+    rows, unread = svc._semantic_share_rows("test", None)
+    assert unread == ["Broken"] and rows["run"]["status"] == "partial"
+    assert json.loads(rows["run"]["scope"])["unread"] == ["Broken"]
+
+
+def test_named_models_only_and_a_missing_name_is_refused(svc, monkeypatch):  # noqa: F811
+    a, b = _conflicting()
+    reads = _wire(svc, monkeypatch, {"Sales": a, "Sales copy": b, "Other": _bim()})
+    seen = svc.model_semantic_share_preview("test", names=["Sales", "Sales copy"])
+    assert seen["items"] == 2 and "Other" not in reads
+    with pytest.raises(LookupError, match="Nope isn't in Sales"):
+        svc.model_semantic_share_preview("test", names=["Sales", "Nope"])
+    with pytest.raises(LookupError, match="7 isn't in Sales"):
+        svc.model_semantic_share_preview("test", names=["Sales", 7])  # not a name: refused by name, not a crash
+
+
+def test_no_models_none_readable_or_too_many_are_refused(svc, monkeypatch):  # noqa: F811
+    _wire(svc, monkeypatch, {})
+    with pytest.raises(LookupError, match="no semantic models"):
+        svc.model_semantic_share_preview("test")
+    _wire(svc, monkeypatch, {"Broken": _bim()}, broken=("Broken",))
+    with pytest.raises(RuntimeError, match="None of the semantic models"):
+        svc.model_semantic_share_preview("test")
+    many = {f"M{i}": {} for i in range(ss.MAX_MODELS + 1)}
+    reads = _wire(svc, monkeypatch, many)
+    with pytest.raises(ValueError, match="Name the models"):
+        svc.model_semantic_share_preview("test")
+    assert reads == [], "nothing is read past the cap"
+
+
+def test_a_check_with_nothing_found_has_nothing_to_share(svc, monkeypatch):  # noqa: F811
+    _wire(svc, monkeypatch, {"Only": _bim()})
+    seen = svc.model_semantic_share_preview("test")
+    assert seen["findings"] == 0 and "confirm" not in seen and seen["text"] == ""

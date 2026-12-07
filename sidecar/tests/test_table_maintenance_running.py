@@ -324,6 +324,14 @@ def test_a_forged_results_file_records_nothing_fabric_doesnt_confirm(monkeypatch
         client(fabric).run_table_maintenance("ws1", "lh1", "lines", "dbo")
 
 
+def test_a_job_in_another_workspace_than_the_runs_isnt_even_looked_up(monkeypatch, caplog):
+    with caplog.at_level(logging.INFO, logger="fabric_desktop.cloud_service"):
+        asked = _read(monkeypatch, [{"entity": "orders", "maintenance_job": _job(workspace="ws-other")}],
+                      {"fabric-orders": _instance()})
+    assert asked == [] and maintenance_jobs.known() == {}
+    assert "names another workspace than run r1's" in caplog.text
+
+
 def test_a_job_named_twice_or_past_one_per_result_isnt_recorded(monkeypatch):
     twice = [{"entity": "a", "maintenance_job": _job()}, {"entity": "b", "maintenance_job": _job(table="b")}]
     assert _read(monkeypatch, twice, {"fabric-orders": _instance()}) == []

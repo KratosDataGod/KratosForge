@@ -858,6 +858,11 @@ class CloudMixin:
             return
         confirmed: dict[str, maintenance_jobs.Key] = {}
         for job in maintenance_jobs.claimed(results):
+            if job["workspace_id"].casefold() != str(run.get("workspace_id") or "").casefold():
+                # only the run's own workspace, by this app's record of the run: the file can't point the check elsewhere
+                _log.info("Not recording table maintenance job %s: it names another workspace than run %s's",
+                          job["id"], run.get("request_id"))
+                continue
             try:
                 found = self.fabric.job_instance(job["workspace_id"], job["lakehouse_id"], job["id"])  # type: ignore[attr-defined]
             except Exception as exc:  # noqa: BLE001 - not confirmed: not recorded

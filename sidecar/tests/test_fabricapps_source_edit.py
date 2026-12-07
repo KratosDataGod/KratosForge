@@ -30,7 +30,7 @@ def _app(tmp_path: Path) -> Path:
     }.items():
         p = root / rel
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(text, encoding="utf-8")
+        p.write_text(text, encoding="utf-8", newline="\n")  # the same bytes on Windows
     return root
 
 

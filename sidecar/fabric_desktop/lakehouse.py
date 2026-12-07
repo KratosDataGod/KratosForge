@@ -471,7 +471,7 @@ def _open_table(table: str, record: bool = True) -> DeltaTable:
         lh, folder = _current().name, ref.uri.split("/Tables/", 1)[1]
         shown = ref.table if ref.flat else f"{ref.schema}.{ref.table}"
         # Nothing there (delta-rs says "No files in log segment" for an empty or missing folder in
-        # OneLake): say so plainly. Anything else keeps delta-rs's words.
+        # OneLake, and 1.7 on "No table version found."): say so plainly. Anything else keeps delta-rs's words.
         detail = "" if any(m in str(e) for m in _MISSING) else f" ({e})"
         raise TableNotFoundError(f"{shown} isn't in {lh}: there's no Delta table at Tables/{folder}{detail}. "
                                  f"Check the name in the Explorer, or run the notebook that creates it "
@@ -479,7 +479,7 @@ def _open_table(table: str, record: bool = True) -> DeltaTable:
 
 
 # delta-rs's words for a table folder with no Delta log in it.
-_MISSING = ("No files in log segment", "does not exist")
+_MISSING = ("No files in log segment", "No table version found", "does not exist")  # WR-183: 1.7's words
 
 
 def table_exists(table: str) -> bool:

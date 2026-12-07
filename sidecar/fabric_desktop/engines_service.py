@@ -59,6 +59,7 @@ The choice lasts while the app is open. Sessions close when the notebook goes ba
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import threading
@@ -371,7 +372,7 @@ class EnginesMixin:
         if not conn.get("host"):
             raise ValueError("That connection isn't a Databricks workspace connection. Pick a Databricks workspace above.")
         cred = conn.get("credential") or {}
-        key = json.dumps([conn.get("host", ""), cred], sort_keys=True)
+        key = hashlib.sha256(json.dumps([conn.get("host", ""), cred], sort_keys=True).encode()).hexdigest()  # no credential value kept
         with _JOB_AUTHORING_LOCK:
             found = _JOB_AUTHORING.get(key)
             if found is None:

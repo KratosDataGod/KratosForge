@@ -26,6 +26,7 @@ from . import check_cache, magics, proof_runtime, proof_spark
 from .fabric_run import _SPARK_SQL_LITERAL, _in_comment, _literal_sql, compute_check, uses_local_module, uses_spark
 from .fabric_step import STEP_REFUSED, is_step
 
+STOPPED_FILE = "stopped.json"  # the error a Fabric run stopped on, saved in place of its log
 RUNTIME_SOURCE = Path(proof_runtime.__file__).read_text(encoding="utf-8")
 SPARK_SOURCE = Path(proof_spark.__file__).read_text(encoding="utf-8")
 
@@ -165,7 +166,8 @@ def check(cells: list[dict[str, Any]], lakehouse: dict[str, Any] | None,
                    "aren't, so a change to them between the runs isn't found."),
                    ("In Fabric, Spark writes to Azure storage outside OneLake (abfss:// of another account) aren't "
                    "stopped or compared."),
-                   "In Fabric, the copy needs sqlglot in the notebook's environment to read its SQL; it installs nothing."]
+                   ("In Fabric, SQL in the copy is read with sqlglot, which the copy doesn't install: SQL stops the "
+                    "Fabric side if the notebook's environment doesn't have it.")]
     return {"ok": not blockers, "blockers": blockers, "warnings": warnings, "notes": notes,
             "engine": "spark" if spark else "python", "limits": limits}
 
@@ -193,9 +195,29 @@ def fabric_cells(config: dict[str, Any], modules: list[str],
     ``spark`` (the lakehouse's workspace_id, lakehouse_id, name and schemas) is given for a Spark
     notebook: the first cell then also loads proof_spark and binds Fabric's ``spark`` to the same
     runtime, and the last lets it drop tables that were only opened."""
+    stopped = f"/lakehouse/default/{proof_runtime.PROOF_ROOT}/{config['id']}/fabric/{STOPPED_FILE}"
     source = (
         "# Fabric Desktop proof: pinned inputs, outputs in the proof's own folder. Added for a proof run only.\n"
         "import json as _fd_json, sys as _fd_sys, types as _fd_types\n"
+        # First, with the standard library only: a cell that fails stops the run before the last cell saves the
+        # log, so the error is saved here instead, for the PC to say why the Fabric side stopped.
+        "def _fd_stopped(ip, etype, value, tb, tb_offset=None):\n"
+        "    import os, traceback\n"
+        "    try:\n"
+        f"        os.makedirs(os.path.dirname({stopped!r}), exist_ok=True)\n"
+        f"        with open({stopped!r}, 'w', encoding='utf-8') as f:\n"
+        f"            _fd_json.dump({{'proof': {config['id']!r}, 'side': 'fabric', 'error': ''.join(\n"
+        "                traceback.format_exception_only(etype, value)).strip()[-2000:]}, f)\n"
+        "    except Exception:  # the error still shows in the notebook\n"
+        "        pass\n"
+        "    try:\n"
+        "        return ip.InteractiveTB.structured_traceback(etype, value, tb, tb_offset=tb_offset)\n"
+        "    except Exception:\n"
+        "        return traceback.format_exception(etype, value, tb)\n"
+        "try:\n"
+        "    get_ipython().set_custom_exc((Exception,), _fd_stopped)  # noqa: F821 - the notebook's IPython\n"
+        "except Exception:\n"
+        "    pass\n"
         f"_fd_source = {RUNTIME_SOURCE!r}\n"
         "_fd_mod = _fd_types.ModuleType('fabric_desktop_proof')\n"
         "exec(compile(_fd_source, 'fabric_desktop_proof', 'exec'), _fd_mod.__dict__)\n"
@@ -207,11 +229,6 @@ def fabric_cells(config: dict[str, Any], modules: list[str],
         from .onelake import lakehouse_root
         root = lakehouse_root(spark["workspace_id"], spark["lakehouse_id"])
         source += (
-            "try:\n"
-            "    import sqlglot as _fd_sqlglot  # nothing is installed here: a proof brings no code from outside\n"
-            "except ImportError:\n"
-            "    raise RuntimeError('A Spark proof reads the notebook SQL with sqlglot, which this Fabric runtime '\n"
-            "                       'doesn\\'t have. Add sqlglot to the notebook\\'s environment and prove it again.') from None\n"
             f"_fd_spark_where = ({root!r}, '/lakehouse/default')\n"
             "if 'fabric_desktop.lakehouse' in _fd_sys.modules:  # the notebook also uses the lakehouse module\n"
             "    _fd_sys.modules['fabric_desktop.lakehouse']._bind_proof(_fd_proof)\n"

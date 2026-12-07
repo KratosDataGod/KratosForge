@@ -52,8 +52,10 @@ def _varlib(cfg: dict[str, Any]) -> dict[str, str]:
         "settings.json": json.dumps({"$schema": f"{schema}/settings/1.0.0/schema.json", "valueSetsOrder": []}, indent=2)}
 
 
-# The files of UDF_Platform's definition that hold its code: what repair must put back if anyone changed them.
+# The files of UDF_Platform's definition that repair must put back if anyone changed them: its code, its
+# functions, and definition.json (the "platform" connection to SQL_Platform, public endpoints, libraries).
 _CODE_PARTS = ("function_app.py", "resources/functions.json")
+_SETTINGS_PART = "definition.json"
 
 
 def _published_code(fabric: Any, workspace_id: str, item_id: str) -> dict[str, str] | None:
@@ -61,9 +63,22 @@ def _published_code(fabric: Any, workspace_id: str, item_id: str) -> dict[str, s
     try:
         got = fabric.get_item_definition(workspace_id, item_id)
         parts = {p.get("path"): p.get("payload") or "" for p in got["definition"].get("parts") or []}
-        return {path: base64.b64decode(parts[path]).decode() for path in _CODE_PARTS if path in parts}
+        return {path: base64.b64decode(parts[path]).decode() for path in (*_CODE_PARTS, _SETTINGS_PART) if path in parts}
     except Exception:  # noqa: BLE001 - unreadable (or another shape) means publish again, as before WR-675
         return None
+
+
+def _published_as_built(parts: dict[str, str], published: dict[str, str] | None) -> bool:
+    """Whether Fabric runs exactly this build's UDF_Platform: the code files the same text, and every setting
+    this build puts in definition.json (connectedDataSources, each function's isPublicEndpointEnabled,
+    libraries, ...) the same value, compared as JSON. Anything missing or unreadable is not the same."""
+    if published is None or any(path not in parts or published.get(path) != parts[path] for path in _CODE_PARTS):
+        return False
+    try:
+        ours, theirs = json.loads(parts[_SETTINGS_PART]), json.loads(published[_SETTINGS_PART])
+    except (KeyError, ValueError, TypeError):
+        return False
+    return isinstance(ours, dict) and isinstance(theirs, dict) and all(theirs.get(k) == v for k, v in ours.items())
 
 
 def setup(fabric: Any, execute_token: Callable[[], str], env: str, name: str = "", capacity_id: str = "",
@@ -123,8 +138,7 @@ def setup(fabric: Any, execute_token: Callable[[], str], env: str, name: str = "
         # repair run twice in a row would fail (WR-675). The code is read from Fabric, never taken on trust
         # from this PC: code changed in Fabric by anyone, or a definition that can't be read, is put back.
         if cfg.get("functions_id") and any(i.get("id") == cfg["functions_id"] for i in fabric.list_items(ws)):
-            ours = {path: parts[path] for path in _CODE_PARTS if path in parts}
-            if ours and _published_code(fabric, ws, cfg["functions_id"]) == ours:
+            if _published_as_built(parts, _published_code(fabric, ws, cfg["functions_id"])):
                 return "Kept " + FUNCTIONS
         item = fabric.save_item(ws, UDF_TYPE, FUNCTIONS, parts, "The platform's functions: keys and catalog")
         cfg["functions_id"] = item["id"]

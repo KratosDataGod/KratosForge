@@ -8,6 +8,7 @@ this PC), or can't be read, or the item is missing, and a call that is safe to r
 from __future__ import annotations
 
 import base64
+import json
 import types
 
 import pytest
@@ -28,7 +29,17 @@ def _details(out):
     return {s["step"]: s["detail"] for s in out["steps"]}
 
 
-CODE = {"function_app.py": "def issue_keys(): ...", "resources/functions.json": "{}", "definition.json": "{}"}
+SETTINGS = {"runtime": "PYTHON",
+            "connectedDataSources": [{"alias": "platform", "artifactId": "sql-1", "artifactType": "SqlDbNative",
+                                      "workspaceId": "ws-1"}],
+            "functions": [{"name": "issue_keys", "isPublicEndpointEnabled": True}],
+            "libraries": {"public": [], "private": []}}
+CODE = {"function_app.py": "def issue_keys(): ...", "resources/functions.json": "{}",
+        "definition.json": json.dumps(SETTINGS)}
+
+
+def _settings(**changed):
+    return json.dumps(dict(SETTINGS, **changed))
 
 
 class Counting(Fabric):
@@ -83,6 +94,47 @@ def test_function_metadata_changed_in_fabric_is_put_back(code):
     fabric = Counting()
     first = setup.setup(fabric, _token, "dev")
     _udf(fabric)["definition"] = dict(CODE, **{"resources/functions.json": '{"edited": true}'})
+    assert _details(setup.setup(fabric, _token, "dev", existing=first["config"]))[setup.FUNCTIONS] == (
+        f"Updated {setup.FUNCTIONS}")
+
+
+@pytest.mark.parametrize("edited", [
+    {"connectedDataSources": [{"alias": "platform", "artifactId": "another-db", "artifactType": "SqlDbNative",
+                               "workspaceId": "ws-1"}]},
+    {"connectedDataSources": [{"alias": "platform", "artifactId": "sql-1", "artifactType": "SqlDbNative",
+                               "workspaceId": "another-ws"}]},
+    {"connectedDataSources": []},
+    {"functions": [{"name": "issue_keys", "isPublicEndpointEnabled": False}]},
+    {"libraries": {"public": [], "private": [{"name": "someone-elses.whl"}]}},
+])
+def test_a_connection_or_setting_changed_in_fabric_is_put_back(code, edited):
+    fabric = Counting()
+    first = setup.setup(fabric, _token, "dev")
+    _udf(fabric)["definition"] = dict(CODE, **{"definition.json": _settings(**edited)})
+    again = setup.setup(fabric, _token, "dev", existing=first["config"])
+    assert _details(again)[setup.FUNCTIONS] == f"Updated {setup.FUNCTIONS}"
+    assert json.loads(_udf(fabric)["definition"]["definition.json"]) == SETTINGS
+
+
+def test_settings_fabric_adds_of_its_own_dont_cause_a_publish(code):
+    fabric = Counting()
+    first = setup.setup(fabric, _token, "dev")
+    _udf(fabric)["definition"] = dict(CODE, **{"definition.json": json.dumps(dict(SETTINGS, **{"$schema": "x"}),
+                                                                           indent=4)})
+    assert _details(setup.setup(fabric, _token, "dev", existing=first["config"]))[setup.FUNCTIONS] == (
+        f"Kept {setup.FUNCTIONS}")
+
+
+@pytest.mark.parametrize("published", ["not json", "[]", None])
+def test_a_definition_json_that_cant_be_read_is_put_back(code, published):
+    fabric = Counting()
+    first = setup.setup(fabric, _token, "dev")
+    files = dict(CODE)
+    if published is None:
+        del files["definition.json"]
+    else:
+        files["definition.json"] = published
+    _udf(fabric)["definition"] = files
     assert _details(setup.setup(fabric, _token, "dev", existing=first["config"]))[setup.FUNCTIONS] == (
         f"Updated {setup.FUNCTIONS}")
 

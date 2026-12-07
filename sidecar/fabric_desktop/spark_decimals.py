@@ -402,12 +402,13 @@ def spark_decimal_types(statement: exp.Expr, conn: Any, ansi: bool = False) -> e
 _FRAME = "kf_frame"
 
 
-def spark_decimal_columns(expressions: list[str], columns: list[tuple[str, str]]
+def spark_decimal_columns(expressions: list[str], columns: list[tuple[str, str]], conn: Any = None
                           ) -> list[tuple[str, str | None] | None]:
     """The DataFrame API's side of EA-004 (#1682): for each DuckDB SQL expression over a frame whose
     columns are ``columns`` (name, DuckDB type), the same expression with Spark's decimal result types
     as (DuckDB SQL, its ``AS`` name or None), or None when that changes nothing. Expressions whose
-    types can't be worked out are None too, and keep DuckDB's types (logged)."""
+    types can't be worked out are None too, and keep DuckDB's types (logged). ``conn`` is the frame's
+    connection: a result past 38 digits is worked out by __kf_decimal_op only when it has it (None: it has)."""
     unchanged: list[tuple[str, str | None] | None] = [None] * len(expressions)
     # round and bround of a double (_double_round), which may be a literal or a cast in a frame with no double
     rounds = any(_ROUND_CALL.search(e) for e in expressions)
@@ -432,7 +433,8 @@ def spark_decimal_columns(expressions: list[str], columns: list[tuple[str, str]]
         if _sees_lambda_name(statement, schema):
             log.info("Spark decimal types not applied: a column is named like the rewrite's lambdas %s", _LAMBDAS)
             return unchanged
-        root = _retype(statement, targets, schema)
+        # past 38 digits only through the frame's connection's __kf_decimal_op: an Academy lab's session has none
+        root = _retype(statement, targets, schema, past_max=conn is None or _has_decimal_op(conn))
         if not isinstance(root, exp.Select):
             return unchanged
         out = unchanged.copy()

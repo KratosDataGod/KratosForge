@@ -87,3 +87,16 @@ def test_the_function_divides_and_cuts_before_it_rounds():
     out = spark_decimals._decimal_op(pa.array(["1", "2", "1", None]), pa.array(["3", "3", "0", "1"]),
                                      pa.array(["/"] * 4), pa.array([2, 0, 2, 2])).to_pylist()
     assert out == ["0.33", "1", None, None]
+
+
+def test_a_frame_whose_connection_lacks_the_function_keeps_duckdbs_division():
+    # an Academy lab's PySpark session runs on a plain DuckDB connection, which has no __kf_decimal_op (WR-190)
+    import duckdb
+
+    columns = [("x", "DECIMAL(38,18)"), ("y", "DECIMAL(38,18)")]
+    plain = duckdb.connect()
+    [without] = spark_decimals.spark_decimal_columns(["x / y"], columns, plain)
+    assert without is None or "__kf_decimal_op" not in without[0].lower()
+    spark_decimals.register(plain)
+    [with_op] = spark_decimals.spark_decimal_columns(["x / y"], columns, plain)
+    assert with_op is not None and "__kf_decimal_op" in with_op[0].lower()

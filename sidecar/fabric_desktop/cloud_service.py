@@ -35,7 +35,7 @@ from .notebook import leaf_name
 from .meta.store import META_LAKEHOUSE, META_SCHEMAS, LocalStore, OneLakeStore
 from .onelake import FileStore, TableRef, storage_options
 from .redact import describe, one_line
-from .timeutil import now_iso as _now, parse_time, seconds_between
+from .timeutil import fabric_iso, now_iso as _now, parse_time, seconds_between
 
 _log = logging.getLogger(__name__)
 # How long Monitor waits for Fabric to say how its open runs are doing before showing the rest as last known.
@@ -156,7 +156,7 @@ class CloudMixin:
             was = r.get("status")
             status = job.get("status")
             r["status"] = status if isinstance(status, str) and status else r["status"]  # junk isn't a status
-            r["finished_at"] = job.get("endTimeUtc") or r.get("finished_at")
+            r["finished_at"] = fabric_iso(job.get("endTimeUtc")) or r.get("finished_at")
             reason = job.get("failureReason") or {}
             r["message"] = one_line((reason.get("message") or "") if isinstance(reason, dict) else reason, 1000)
             if was not in TERMINAL and r["status"] in TERMINAL:  # first seen ending: the start already has its line

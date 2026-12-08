@@ -50,6 +50,15 @@ function when(iso) {
   return h("span", { title: dateTimeText(iso, { seconds: true }) }, relTime(iso));
 }
 
+// Fabric's job times (endTimeUtc and the like) often carry no zone; they are UTC, and Date reads
+// a time with no zone as local. Only for Fabric's times: this PC's own times keep their reading.
+const fabricUtc = (iso) => (iso && !/(Z|[+-]\d\d:?\d\d)$/.test(iso) ? `${iso}Z` : iso);
+
+// Seconds a Fabric run started from this app took, or "" while it hasn't ended.
+function fabricRunSeconds(r) {
+  return r.finished_at ? (new Date(fabricUtc(r.finished_at)) - new Date(fabricUtc(r.started_at))) / 1000 : "";
+}
+
 function took(seconds) {
   if (seconds === null || seconds === undefined || seconds === "") return "";
   const s = Number(seconds);
@@ -353,7 +362,7 @@ async function trackFabricJobs() {
       const ok = r.status === "Completed";
       const cancelled = r.status === "Cancelled";  // someone stopped it: not a problem
       logActivity({ id, status: ok ? "ok" : cancelled ? "cancelled" : "failed",
-        text: ok ? "Finished in Fabric" : `${r.status} in Fabric. ${r.message || ""}`.trim(), at: r.finished_at || new Date().toISOString() });
+        text: ok ? "Finished in Fabric" : `${r.status} in Fabric. ${r.message || ""}`.trim(), at: fabricUtc(r.finished_at) || new Date().toISOString() });
       toast(`${item.title}: ${ok ? "finished" : r.status.toLowerCase()} in Fabric`, !ok && !cancelled, { quiet: true });
     }
   }

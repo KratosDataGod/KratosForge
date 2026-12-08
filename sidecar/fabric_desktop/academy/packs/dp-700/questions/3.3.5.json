@@ -321,7 +321,7 @@
       "id": "3.3.5-q11",
       "type": "hotarea",
       "stem": "A notebook must run on the native execution engine. One query in cell 5 must run on the regular Spark engine, and cell 6 onward must use the native engine again. Complete the cells.",
-      "snippet": "Cell 1\n{{1}}\n{ \"conf\": { \"{{2}}\": \"true\" } }\n\nCell 5\n%%sql\nSET spark.native.enabled={{3}};\n-- the query that must use the regular engine\n\nCell 6\n%%sql\nSET spark.native.enabled={{4}};",
+      "snippet": "Cell 1\n{{1}}\n{ \"conf\": { \"{{2}}\": \"true\" } }\n\nCell 5\n%%sql\nSET <the property from cell 1>={{3}};\n-- the query that must use the regular engine\n\nCell 6\n%%sql\nSET <the property from cell 1>={{4}};",
       "snippet_label": "Notebook cells",
       "parts": [
         {

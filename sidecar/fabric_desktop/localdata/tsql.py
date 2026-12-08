@@ -4546,8 +4546,8 @@ def _datetrunc_of(node: exp.TimestampTrunc, kind: exp.DataType | None) -> None:
     """``DATETRUNC`` by the type of its value, as functions/datetrunc-transact-sql gives it: a date stays a date
     (_stays_a_date); a part finer than the type keeps (millisecond of a datetime2(2), microsecond of a datetime) is
     T-SQL's error 9810, as is a date part of a time; a time is truncated as a time (DuckDB's DATE_TRUNC takes no
-    TIME); and text "that can resolve to a datetime2(7)" is read as one (DuckDB took only text written in the query).
-    A column whose type isn't known is left as it is."""
+    TIME). Text "that can resolve to a datetime2(7)" is WR-270's, read before this as a timestamp. A column whose
+    type isn't known is left as it is."""
     if kind is None:
         return
     if _is(kind, {exp.DataType.Type.DATE}):
@@ -4573,8 +4573,6 @@ def _datetrunc_of(node: exp.TimestampTrunc, kind: exp.DataType | None) -> None:
                 wrapper = exp.Cast(to=exp.DataType.build("TIME"))
                 node.replace(wrapper)
                 wrapper.set("this", node)  # the same node, so _functions still sets its DuckDB part
-    elif _is(kind, _TEXT) and not (isinstance(node.this, exp.Literal) and node.this.is_string):
-        node.set("this", exp.cast(node.this, "TIMESTAMP"))
 
 
 def _null_text(node: exp.Expression | None) -> bool:

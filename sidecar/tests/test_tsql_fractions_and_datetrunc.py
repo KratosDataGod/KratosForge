@@ -128,3 +128,11 @@ def test_nested_fraction_starts_grow_the_sql_linearly() -> None:
 def test_a_computed_start_is_read_once() -> None:
     assert tsql.translate("SELECT SUBSTRING('abc', RAND() * 3, RAND() * 2)")[0][-1].upper().count("RANDOM()") == 2
     assert tsql.translate("SELECT CHARINDEX('a', 'abc', RAND() * 3)")[0][-1].upper().count("RANDOM()") == 1
+
+
+def test_datetrunc_of_a_text_column_reads_it_as_a_datetime2(engine):
+    # datetrunc-transact-sql: the date "can be ... a string literal that can resolve to a datetime2(7)"; a varchar
+    # column is converted the same way
+    got = engine.execute("SELECT DATETRUNC(month, s) AS v FROM (SELECT CAST('1998-03-04 10:11:12' AS VARCHAR(30)) "
+                         "AS s) AS x", dialect="tsql")["rows"][0][0]
+    assert str(got) == "1998-03-01 00:00:00"

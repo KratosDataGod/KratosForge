@@ -126,3 +126,18 @@ def test_a_call_inside_the_same_call_is_rewritten_too(sql, want):
     # each call is rewritten, the innermost first, so the inner one doesn't reach DuckDB as written
     [(got,)] = _run(sql)
     assert want is None or got == want
+
+
+def test_a_variant_holding_json_null_cuts_to_null():
+    # as a VARIANT's text is read for ::VARCHAR (SFX-025): a JSON null is NULL, not the text 'null'
+    con = duckdb.connect()
+    sql = sf.translate("SELECT LEFT(v, 2), SUBSTR(v, 1) FROM (SELECT PARSE_JSON('null') AS v)").duckdb_sql
+    assert con.execute(sql).fetchall() == [(None, None)]
+    sql = sf.translate("SELECT LEFT(v, 2) FROM (SELECT PARSE_JSON('\"abc\"') AS v)").duckdb_sql
+    assert con.execute(sql).fetchall() == [("ab",)]
+
+
+@pytest.mark.parametrize(("sql", "want"), [("SELECT LEFT(LENGTH(SUBSTR(i, 1, 2)), 1) FROM t", "2"),
+                                           ("SELECT LEFT(i + LENGTH(SUBSTR(i, 1, 2)), 3) FROM t", "170")])
+def test_a_cut_inside_a_number_is_rewritten_too(sql, want):
+    assert _run(sql) == [(want,)]

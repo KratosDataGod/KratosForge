@@ -3,10 +3,14 @@
 The state of development at the end of the last product management cycle. It's replaced each
 cycle, and the history is in Git. The counts come from `python docs/product/tools/product_data.py summary`.
 
-**Product check of 2026-12-07 23:42 UTC, main bf801dd7.** Covers the PRs merged from #135 to #3770.
+**Product check of 2026-12-08 11:42 UTC, main c4b71696.** Covers the PRs merged from #135 to #3796.
 
 ## Summary
 
+- Morning check, 2026-12-08: 27 PRs merged after bf801dd7. 4 were product data, weekly review or docs, and the other 23
+  were linked. The PB-052 live harness now checks the caller, concurrent keys, join and domain import, and retries
+  UDF_Platform 500s (#3695, #3784). App Studio can ask for a change to a Fabric App (#3703). Promote finds the caller's
+  role in a new session (#3773), and no page shows null or undefined as text (#3789). No item changed state.
 - Evening check, 2026-12-07: 35 PRs merged after 40082b8f. 1 was product data, and the other 34 were linked. Local
   Spark now matches Spark on decimal division, integer casts, -0.0 in nested keys and MERGE on one table version, and
   Delta reads match on deltalake 1.6 and 1.7 (#3696, #3741, #3749, #3763, #3768, PB-103). App Studio deploys a Fabric

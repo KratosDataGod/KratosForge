@@ -430,6 +430,9 @@ def main(argv: list[str] | None = None) -> None:
         # The traceback, for when that line isn't enough: at debug level for a caller that logs, and on stderr
         # with FABRIC_DESKTOP_DEBUG=1. Credential-shaped values are removed from it either way.
         trace = secrets("".join(traceback.format_exception(exc)))
+        # As one_line does: a control character between a keyword and its value hides the pair from the first
+        # pass, so fold them (keeping line breaks and tabs) and remove again.
+        trace = secrets("".join(c if c.isprintable() or c in "\n\t" else " " for c in trace))
         logging.getLogger(__name__).debug("%s failed: %s", args.command, trace)
         if os.environ.get("FABRIC_DESKTOP_DEBUG") == "1":
             print(trace, end="", file=sys.stderr)

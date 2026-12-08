@@ -140,6 +140,27 @@ def test_a_refused_job_shows_its_redacted_traceback_only_when_asked(service, cap
     assert "in refused" in err and "eyJhbGciOiJSUzI1NiJ9" not in err and "eyJhbGciOiJSUzI1NiJ9" not in record.getMessage()
 
 
+def test_the_debug_traceback_folds_control_characters_and_redacts_chained_causes(service, capsys, monkeypatch):
+    import requests
+
+    # Built apart from the raise lines, which the traceback quotes as source: the values must reach it only as messages.
+    url = "https://onelake.dfs.fabric.microsoft.com/w/f?sv=2024&sig=SECRETSIG123%3D"
+    split = "password\x1b: hunter2-SECRETPW and Bearer\x07 eyJhbGciOiJSUzI1NiJ9.SECRETJWT.x"
+
+    def refused(self, job):
+        try:
+            raise requests.HTTPError(f"403 for {url}")
+        except requests.HTTPError as cause:
+            raise ValueError(split) from cause
+    monkeypatch.setattr(FakeService, "run_job", refused)
+    monkeypatch.setenv("FABRIC_DESKTOP_DEBUG", "1")
+    assert _exit(["run", "jobs/orders.toml"]) == 1
+    err = capsys.readouterr().err
+    assert "The above exception was the direct cause" in err and "HTTPError" in err
+    for secret in ("SECRETSIG123", "hunter2-SECRETPW", "SECRETJWT"):
+        assert secret not in err, secret
+
+
 def test_a_job_with_no_workspace_is_told_so_not_that_it_is_the_placeholder(tmp_path):
     from pathlib import Path
 

@@ -1,7 +1,7 @@
-from pathlib import Path
 """Mutation batch 263: sql_exec.py, first score (docs/quality/mutation-testing.md)."""
 
 import subprocess
+from pathlib import Path
 import pyarrow as pa
 import pyarrow.ipc as ipc
 import pytest

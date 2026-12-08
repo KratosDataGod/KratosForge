@@ -8,13 +8,12 @@ windows-latest runner, with a second Python process holding the file.
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import os
 import stat
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 import pytest
 

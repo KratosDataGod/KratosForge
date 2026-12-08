@@ -1244,8 +1244,8 @@ def _typed(tree: exp.Expression, schema: Any) -> list[str]:
                 # AVG(x) OVER (...) is a Window around the AVG: the whole window is what gets cut. avg-transact-sql:
                 # of a tinyint, smallint or int it is an int, of a bigint a bigint (it can't pass either)
                 whole = node.parent if isinstance(node.parent, exp.Window) and node.parent.this is node else node
-                to = "INT" if _is(_int_kind(info.this), _SUMMED_AS_INT) else "BIGINT"
-                whole.replace(exp.Cast(this=exp.Trunc(this=whole.copy()), to=exp.DataType.build(to)))
+                kept = "INT" if _is(_int_kind(info.this), _SUMMED_AS_INT) else "BIGINT"
+                whole.replace(exp.Cast(this=exp.Trunc(this=whole.copy()), to=exp.DataType.build(kept)))
         elif isinstance(node, exp.Mod):
             if _is(info.this.type, _NUMBERS) and _is(info.expression.type, _NUMBERS):
                 _by_zero(node, "%")
@@ -1712,11 +1712,12 @@ def _checked(node: exp.Expression, case: str) -> None:
     v = exp.to_identifier("kf_value")
     bound = exp.func("LIST_TRANSFORM", exp.Array(expressions=[exp.column("kf_holder")]),
                      exp.Lambda(this=sqlglot.parse_one(case, read="duckdb"), expressions=[v]))
-    at: exp.Expression = exp.Bracket(this=bound, expressions=[exp.Literal.number(1)], offset=1)  # lists count from 1
+    at = exp.Bracket(this=bound, expressions=[exp.Literal.number(1)], offset=1)  # DuckDB lists count from 1
     if isinstance(node.parent, exp.Select) and node.arg_key == "expressions":
         # an unnamed column keeps the name T-SQL gives it (COUNT(*)), not the SQL written for it here
-        at = exp.alias_(at, node.sql(dialect="tsql"), quoted=True, copy=False)
-    node.replace(at)
+        node.replace(exp.alias_(at, node.sql(dialect="tsql"), quoted=True, copy=False))
+    else:
+        node.replace(at)
     next(c for c in at.find_all(exp.Column) if c.name == "kf_holder").replace(node)
 
 

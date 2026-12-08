@@ -3743,8 +3743,9 @@ def _regexp_arguments(tree: exp.Expression) -> None:
     {c,i,s,m} flags are valid." (DuckDB stopped with its own "Unrecognized Regex option"), and return_option is "0
     for the beginning, and 1 for the end ... The query returns error for any other value" (sqlglot took any other
     value as 0)."""
+    node: exp.Expression
     for node in tree.find_all(*_REGEXP_FLAGS):
-        flags = node.args.get(_REGEXP_FLAGS[type(node)])
+        flags: object = node.args.get(_REGEXP_FLAGS[type(node)])
         if isinstance(flags, exp.Literal) and flags.is_string:
             wrong = sorted(set(flags.name) - set("cism "))
             if wrong:
@@ -4083,8 +4084,8 @@ def _int_literal(node: exp.Expression | None) -> exp.Expression | None:
     (functions/cast-and-convert-transact-sql, "Truncating and rounding results": decimal and float to an integer
     type truncate). Past a bigint is T-SQL's overflow error. Anything else is returned as it is."""
     value = _number(node)
-    if node is None or value is None or _whole(node, 0):
-        return node
+    if node is None or value is None or _whole(node, 0) or isinstance(node, exp.Neg) and _whole(node.this, 0):
+        return node  # a whole number is _bigint_literal's, read from its digits
     return exp.Literal.number(_in_range(int(value) if math.isfinite(value) else _INFINITE, "bigint"))
 
 

@@ -4373,8 +4373,7 @@ def _differences(statement: exp.Expression) -> list[Note]:
         notes.append(SFD_CASE)  # a column made by an expression with no alias or column list (SFX-072 names the rest)
     types = {d.this for d in statement.find_all(exp.DataType)}
     called = {str(n.this).upper() for n in statement.find_all(exp.Anonymous)}  # TO_TIMESTAMP_LTZ(column) (SFX-030)
-    if any(d.this == exp.DataType.Type.TIMESTAMPTZ and not _offset_checked(d) for d in statement.find_all(exp.DataType)) \
-            or "TO_TIMESTAMP_TZ" in called:
+    if any(d.this == exp.DataType.Type.TIMESTAMPTZ and not _offset_checked(d) for d in statement.find_all(exp.DataType)):
         notes.append(SFD_TZ)
     if any(not any(isinstance(side, exp.Literal) and not side.is_string and "." in side.name
                    for side in (d.this, d.expression)) and _fixed(d) is None
@@ -4383,7 +4382,7 @@ def _differences(statement: exp.Expression) -> list[Note]:
     # SYSDATE is UTC in Snowflake and here, whatever the session's zone, so it isn't labelled
     if exp.DataType.Type.TIMESTAMPLTZ in types or any(not t.args.get("sysdate")
                                                        for t in statement.find_all(exp.CurrentTimestamp)) \
-            or called & {"TO_TIMESTAMP_LTZ", "TO_TIMESTAMP_TZ"}:
+            or "TO_TIMESTAMP_LTZ" in called:
         notes.append(SFD_LTZ)
     if any(str(getattr(n.args.get("unit"), "name", "") or "").upper() in _DATE_UNITS and _may_be_date(n.this)
            and not _date_trunc_of_a_date(n)

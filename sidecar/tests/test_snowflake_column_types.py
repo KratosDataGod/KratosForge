@@ -51,8 +51,6 @@ def test_to_timestamp_ltz_of_a_column_is_an_instant_in_any_session_zone():
 def test_to_timestamp_ltz_of_a_column_notes_the_session_time_zone():
     ids = [n.id for s in sf.translate("SELECT TO_TIMESTAMP_LTZ(c) FROM t").statements for n in s.notes]
     assert "SFD-004" in ids
-    ids = [n.id for s in sf.translate("SELECT TO_TIMESTAMP_TZ(c) FROM t").statements for n in s.notes]
-    assert {"SFD-002", "SFD-004"} <= set(ids)
 
 
 def test_left_right_and_substr_cut_the_text_of_another_type():

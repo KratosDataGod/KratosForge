@@ -685,6 +685,40 @@ def test_a_dedupe_rule_never_keeps_an_empty_row_over_a_dated_one(which, kept, ro
     assert out.filter(pl.col("id") == 2).height == 1 and changed == 3  # a key with only empty dates keeps one row
 
 
+@pytest.mark.parametrize("which, kept", [("newest", "late"), ("oldest", "early")])
+@pytest.mark.parametrize("rows", [0, 1, 2])
+def test_a_dedupe_rule_never_keeps_a_nan_row_over_a_numbered_one(which, kept, rows):
+    """WR-681: Polars sorts NaN above every number, so newest kept the NaN row. It counts as empty now."""
+    numbered = [("early", 1.5), ("late", 9.5)]
+    order = [*numbered[:rows], ("nan", float("nan")), *numbered[rows:]]
+    df = pl.DataFrame({"id": [1, 1, 1], "v": [v for v, _ in order], "at": [x for _, x in order]})
+    out, changed = eng.apply_clean(df, [{"dedupe_keep": f"{which}:at"}], ["id"])
+    assert out["v"].to_list() == [kept] and changed == 2
+
+
+@pytest.mark.parametrize("which, kept", [("newest", "fourth"), ("oldest", "first")])
+def test_a_dedupe_rule_keeps_the_same_row_of_a_tie_every_time(which, kept):
+    """WR-681: on a tie newest keeps the tied row read last and oldest the one read first, run after run.
+    Many rows make an unstable sort's reordering show."""
+    names = ["first", "second", "third", "fourth"]
+    filler = 5_000
+    df = pl.DataFrame({"id": [1] * 4 + list(range(2, filler + 2)), "v": names + ["x"] * filler,
+                       "at": [dt.date(2026, 1, 9)] * 4 + [dt.date(2026, 1, 1)] * filler})
+    for _ in range(20):
+        out, _ = eng.apply_clean(df, [{"dedupe_keep": f"{which}:at"}], ["id"])
+        assert out.filter(pl.col("id") == 1)["v"].to_list() == [kept]
+
+
+def test_a_dedupe_rule_asks_for_a_stable_sort(monkeypatch):
+    """WR-681: Polars only promises a stable sort with maintain_order=True. Without it a tie's kept row
+    depends on how the sort happens to run, which no small frame shows, so the request itself is held."""
+    calls = []
+    real = pl.DataFrame.sort
+    monkeypatch.setattr(pl.DataFrame, "sort", lambda self, *a, **k: calls.append(k) or real(self, *a, **k))
+    eng.apply_clean(pl.DataFrame({"id": [1, 1], "at": [1, 1]}), [{"dedupe_keep": "newest:at"}], ["id"])
+    assert calls and all(k.get("maintain_order") is True for k in calls)
+
+
 def test_an_unrecorded_run_starts_at_its_first_commit_and_at_1970_when_that_has_no_time():
     run, store = unlogged_store(20)
     newest = store.history()[0]

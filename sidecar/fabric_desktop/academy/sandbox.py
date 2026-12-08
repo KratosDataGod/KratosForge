@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import sysconfig
@@ -146,6 +147,15 @@ def run(work: Path, script: str, data_root: Path, time_limit: float = TIME_LIMIT
     return _run(work, path, data_root, libs, time_limit, memory_limit, cpu_limit, None)
 
 
+def _as_workspace(text: str, copy: Path, work: Path) -> str:
+    """``text`` with the AppContainer's copy of the workspace (``copy``) written as ``work``, however
+    the process spelled it (either slash, any case, its short or long form)."""
+    for form in sorted({str(copy), str(Path(copy).resolve())}, key=len, reverse=True):
+        pattern = r"[\\/]".join(re.escape(part) for part in re.split(r"[\\/]", form))
+        text = re.sub(pattern + r"(?=[\\/'\"\s:)]|$)", lambda _m: str(work), text, flags=re.IGNORECASE)
+    return text
+
+
 def _box(work: Path, libs: list[str], data_root: Path) -> appcontainer.Box | None:
     """This run's AppContainer, or None for the v1 learner process (not Windows, turned off, or
     Windows refused a step; status() then says why)."""
@@ -219,7 +229,10 @@ def _run(work: Path, path: Path, data_root: Path, libs: list[str], time_limit: f
         status = "refused"
     else:
         status = "ok" if code == 0 else "error"
-    return {"status": status, "exit_code": code, "stdout": out.get("stdout", b"").decode("utf-8", "replace"),
+    stdout = out.get("stdout", b"").decode("utf-8", "replace")
+    if box is not None:   # the learner's files are named where the person keeps them, not in the profile's copy
+        stdout, stderr = _as_workspace(stdout, box.work, work), _as_workspace(stderr, box.work, work)
+    return {"status": status, "exit_code": code, "stdout": stdout,
             "stderr": stderr, "seconds": seconds,
             "limits": {"seconds": time_limit, "memory_bytes": memory_limit, "cpu_seconds": cpu_limit},
             "runs_as": appcontainer.RUNS_AS if box else RUNS_AS}

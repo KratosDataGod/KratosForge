@@ -1492,7 +1492,8 @@
       "problem": "The wizard can't be launched from a lakehouse table, where most people start.",
       "capability": "Open the wizard pre-filled from a table in the catalog or explorer.",
       "evidence": [
-        "wizard.js entry points"
+        "wizard.js entry points",
+        "Started on Chris's go (card tap 2026-12-03 23:45Z, 'Start the 5 P2 items only'; mockup approved 2026-12-08); New notebook from this table opens the wizard on the table's templates (#3808, WR-526) on main at aff1deb3"
       ],
       "features": [
         "FEAT-NB-10"
@@ -1516,13 +1517,16 @@
       ],
       "effort": "S",
       "confidence": "High",
-      "state": "Proposed",
+      "state": "In progress",
       "computed": {
         "benefit": 2.4,
         "cost": 1.0,
         "score": 2.4,
         "priority": "P2"
-      }
+      },
+      "prs": [
+        3808
+      ]
     },
     {
       "id": "PB-035",
@@ -2761,7 +2765,7 @@
         "Narrator checklist rows for Platform parity, Connections Check and Databricks Catalog (#3562) on main at d5980e9d",
         "Narrator checklist rows checked against the accessibility tree, 10 rows automated, catalog tree names and Check announcement fixed (#3650, #3672, WR-656, WR-657); EA-030 still needs Chris's Narrator pass on main at d126dc08",
         "Settings actions found with Ctrl+K (#3775, WR-519); Power BI find box keeps focus (#3776, WR-520); no page shows null or undefined as text (#3789, WR-524) on main at c4b71696",
-        "No stray null under Quiet hours (#3798, WR-523); New notebook from this table opens the wizard on its templates (#3808, WR-526); axe checks a lakehouse table's menu (#3815, WR-527) on main at aff1deb3"
+        "No stray null under Quiet hours (#3798, WR-523); axe checks a lakehouse table's menu (#3815, WR-527) on main at aff1deb3"
       ],
       "features": [
         "FEAT-SHL-07",
@@ -2839,7 +2843,6 @@
         3776,
         3789,
         3798,
-        3808,
         3815
       ],
       "issues": [

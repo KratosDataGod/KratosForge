@@ -9,7 +9,8 @@ cycle, and the history is in Git. The counts come from `python docs/product/tool
 
 - Evening check, 2026-12-08: 24 PRs merged after c4b71696. 1 was product data, and the other 23 were linked. PB-060
   moved to In progress on Chris's 12-03 go: KratosForge now scans an entity for sensitive columns and carries
-  classification to data products (#3777, #3778). Academy added 40 DP-700 practice questions in four new types (#3804),
+  classification to data products (#3777, #3778). PB-034 moved to In progress on the same go: New notebook from this
+  table opens the wizard on the table's templates (#3808). Academy added 40 DP-700 practice questions in four new types (#3804),
   and a priority main fix lets the Academy sandbox start on Windows when Pillow can't be read (#3805). Two SQL translator
   sweeps landed (#3802, #3818).
 - Morning check, 2026-12-08: 27 PRs merged after bf801dd7. 4 were product data, weekly review or docs, and the other 23

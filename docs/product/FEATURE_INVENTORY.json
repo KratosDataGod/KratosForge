@@ -792,7 +792,6 @@
         3776,
         3789,
         3798,
-        3808,
         3815
       ],
       "workstream": "Enterprise readiness (FD-139)",
@@ -3369,7 +3368,8 @@
       ],
       "prs": [
         65,
-        1332
+        1332,
+        3808
       ],
       "workstream": "Prove",
       "next_action": "Add the entry point from a lakehouse table (plan Stage 3).",

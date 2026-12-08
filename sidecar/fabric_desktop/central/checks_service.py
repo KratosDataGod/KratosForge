@@ -320,7 +320,8 @@ class ChecksMixin:
             problems.append(f"The semantic model couldn't be planned, so it wasn't checked: {describe(exc)}")
             return []
 
-    def _gc_product_items(self, project: Any, need_load: bool, need_trust: bool, offline: bool = False) -> list[dict[str, Any]]:
+    def _gc_product_items(self, project: Any, need_load: bool, need_trust: bool, offline: bool = False,
+                          saved: dict[str, dict[str, Any]] | None = None) -> list[dict[str, Any]]:
         pname = mesh.project_name(project)
         runs, unavailable = self._gc_runs() if need_load and project.products and not offline else ([], {})
         out = []
@@ -328,7 +329,10 @@ class ChecksMixin:
             entities = [str(x.get("entity") or "") for x in p.ports if x.get("entity")]
             item = {"kind": "product", "id": f"{pname}/{name}", "name": name, "project": pname, "status": p.status,
                     "owner": str(p.spec.get("owner") or ""), "steward": str(p.spec.get("steward") or ""),
-                    "description": str(p.spec.get("description") or ""), "entities": entities}
+                    "description": str(p.spec.get("description") or ""), "entities": entities,
+                    "classification": str(p.spec.get("classification") or "")}
+            if saved is not None:
+                item["data_classification"], item["data_from"] = mesh.product_data_classification(project, p, saved)
             if need_load and offline:
                 item |= {"last_load": None, "last_rows": None, "load_reason": OFFLINE_LOADS}
             elif need_load:
@@ -455,7 +459,7 @@ class ChecksMixin:
                 saved = {}
                 problems.append(f"The platform's catalog text couldn't be read, so only the text in the project's files was checked: {describe(exc)}")
         items = entity_items(project, saved) + self._gc_product_items(
-            project, bool(wanted & _LOAD_RULES), bool(wanted & _TRUST_RULES), offline)
+            project, bool(wanted & _LOAD_RULES), bool(wanted & _TRUST_RULES), offline, saved)
         kinds = {found[0].kind for found in map(gc.find_rule, wanted) if found}
         if "notebook" in kinds:
             items += self._gc_notebook_items(problems)

@@ -402,6 +402,7 @@ function productDialog(p, x, done) {
   const access = h("select", {}, Object.entries(ACCESS_LABEL).map(([id, label]) => h("option", { value: id, selected: (x?.access || "domain") === id ? true : null }, label)));
   const status = h("select", {}, Object.entries(STATUS_LABEL).map(([id, label]) => h("option", { value: id, selected: (x?.status || "draft") === id ? true : null }, label)));
   const deprecated = h("input", { type: "date", value: x?.deprecated_on || "" });
+  const classification = h("select", {}, Object.entries(CLASS_LABEL).map(([id, label]) => h("option", { value: id, selected: (x?.classification || "") === id ? true : null }, label)));
   // What readers can count on ([promise] in the product file). A broken promise opens an incident.
   const pr = x?.promise || {};
   const within = h("input", { type: "number", min: "0", step: "any", value: pr.within_hours ?? "", placeholder: "Like 24" });
@@ -432,7 +433,9 @@ function productDialog(p, x, done) {
   showDialog(x ? `Edit ${x.title}` : "New data product", h("div", { class: "scroll" },
     h("div", { class: "form-grid" }, h("label", { class: "field" }, "Name", name), h("label", { class: "field" }, "Title", title),
       h("label", { class: "field" }, "Owner", owner), h("label", { class: "field" }, "Steward", steward), h("label", { class: "field" }, "Open to", access),
-      h("label", { class: "field" }, "Status", status), h("label", { class: "field" }, "Ends on (deprecated only)", deprecated)),
+      h("label", { class: "field" }, "Status", status), h("label", { class: "field" }, "Ends on (deprecated only)", deprecated),
+      h("label", { class: "field" }, "Classification", classification)),
+    h("p", { class: "muted-text small" }, "At least as strict as the strictest table or column it shares. Publishing is refused when its data is stricter."),
     h("label", { class: "field" }, "Description", description),
     h("fieldset", { class: "field product-promise-fields" }, h("legend", {}, "Promise to readers (optional, Preview)"),
       h("div", { class: "form-grid" }, h("label", { class: "field" }, "Loaded at least every (hours)", within),
@@ -449,7 +452,7 @@ function productDialog(p, x, done) {
       const ports = portRows.filter((r) => r.box.checked).map((r) => ({ name: r.port.value.trim(), entity: r.e.name }));
       const res = await metaCall("mesh_save_product", { product: { name: name.value.trim(), title: title.value.trim(),
         description: description.value.trim(), owner: owner.value.trim(), steward: steward.value.trim(), access: access.value, status: status.value,
-        deprecated_on: deprecated.value, version: x?.version || 1, promise: promiseOf(), ports }, original: x?.name || "" }, "Not saved");
+        deprecated_on: deprecated.value, classification: classification.value, version: x?.version || 1, promise: promiseOf(), ports }, original: x?.name || "" }, "Not saved");
       if (res) { closeDialog(); toast("Saved"); done(); }
     }, "tool primary")].filter(Boolean));
 }

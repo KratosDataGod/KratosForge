@@ -1194,7 +1194,13 @@ class MetaMixin:
         try:
             saved = self._catalog().call("enrichment", project=mesh.project_name(project))  # type: ignore[attr-defined]
         except Exception:  # noqa: BLE001 - the catalog is unreachable: judge on the text in Git alone
-            saved = {}
+            # Text checks still run on the files, but a product that shares data can't be checked
+            # against its data's classification without the catalog, so it doesn't move on.
+            shared = [p.name for p in project.products.values()
+                      if p.status == "published" and p.access != "private" and p.ports]
+            return mesh.publish_problems(project, {}) + [
+                f"products/{n}: couldn't read the catalog's classifications, so the product can't be checked. "
+                "Check the catalog is reachable, then try again" for n in shared]
         return mesh.publish_problems(project, saved)
 
     # ---- surrogate keys and source systems

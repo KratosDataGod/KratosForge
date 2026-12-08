@@ -1440,7 +1440,9 @@ function fabricPill(r) {
 // over the slot's box. It is a native view, so it is hidden whenever the slot isn't showing or a
 // dialog is open over it. owner is the app view showing it; page is "monitor", "catalog" or a
 // Fabric item link.
-const fabricView = { slot: null, observer: null, frame: 0, owner: null, page: "monitor", force: false };
+// open: the person chose Open Fabric here, after the shell held the view back because the last run
+// ended with it open (main.rs, FABRIC_HELD_BACK).
+const fabricView = { slot: null, observer: null, frame: 0, owner: null, page: "monitor", force: false, open: false };
 
 function dockFabricView(slot, owner, page) {
   fabricView.observer?.disconnect();
@@ -1449,6 +1451,12 @@ function dockFabricView(slot, owner, page) {
   fabricView.page = page;
   fabricView.observer = new ResizeObserver(placeFabricView);
   fabricView.observer.observe(slot);
+}
+
+// The shell's own sentences (held back after a freeze, didn't start in time) say what happened
+// themselves; anything else gets a short lead-in.
+function fabricViewFailed(text) {
+  return /^(KratosForge closed with Fabric|The Fabric view)/.test(text) ? text : `The Fabric view couldn't open. ${text}`;
 }
 
 function placeFabricView() {
@@ -1462,11 +1470,17 @@ function placeFabricView() {
     }
     const r = slot.getBoundingClientRect();
     if (r.width < 2 || r.height < 2) return;
-    const force = fabricView.force;
+    const { force, open } = fabricView;
     fabricView.force = false;
+    fabricView.open = false;
     invoke("fabric_view_show", { x: r.left, y: r.top, width: r.width, height: r.height, tenant: state.tenant || null,
-      page: fabricView.page, force }).catch((err) => {
-      slot.replaceChildren(h("p", { class: "muted-text" }, `The Fabric view could not open: ${friendlyError(err).text}`));
+      page: fabricView.page, force, open }).then(() => {
+      slot.querySelector(".fabric-view-failed")?.remove();
+    }).catch((err) => {
+      // Open Fabric here asks again, and starts the view even when the shell held it back.
+      slot.replaceChildren(h("div", { class: "fabric-view-failed" },
+        h("p", { class: "muted-text" }, fabricViewFailed(friendlyError(err).text)),
+        btn("Open Fabric here", "open", () => { fabricView.open = true; placeFabricView(); }, "tool outline")));
     });
   });
 }

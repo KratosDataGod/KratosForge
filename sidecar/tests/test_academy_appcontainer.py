@@ -84,7 +84,7 @@ def test_a_script_runs_in_its_appcontainer_and_its_files_come_home(tmp_path):
         "Path('out.txt').write_text(Path('data/in.txt').read_text() + ' done')\n"
         "print('ran')\n", encoding="utf-8")
     got = sandbox.run(work, "main.py", tmp_path, time_limit=60)
-    assert got["status"] == "ok", got["stderr"]
+    assert got["status"] == "ok", _why_not_ok(got)
     assert got["runs_as"] == appcontainer.RUNS_AS
     assert "ran" in got["stdout"]
     assert (work / "out.txt").read_text(encoding="utf-8") == "orders done"

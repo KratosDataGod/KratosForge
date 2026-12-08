@@ -22,7 +22,8 @@ function appStudioOpen(name = null) {
 }
 
 function appStudioLeave() {
-  Object.assign(appStudio, { project: null, opened: null, page: null, selection: {}, connections: false, fabric: false, editing: null, tested: null, plan: null, change: null });
+  if (typeof appStudioAiReset === "function") appStudioAiReset();
+  Object.assign(appStudio, { project: null, opened: null, page: null, selection: {}, connections: false, byHand: false, fabric: false, editing: null, tested: null, plan: null, change: null });
   render();
 }
 
@@ -627,11 +628,19 @@ async function renderAppStudioConnections() {
       changes: "Save and Remove change appstudio/connections.json under this PC's KratosForge data. The key itself stays where you keep it.",
       results: "This page. Test spends no tokens and sends no app or data.",
     }))));
-  const got = await rpc("appstudio_connections").catch((err) => { if (body.isConnected) fill(body, h("p", { class: "muted-text" }, friendlyError(err).text)); return null; });
+  const [got, tiles] = await Promise.all([
+    rpc("appstudio_connections").catch((err) => { if (body.isConnected) fill(body, h("p", { class: "muted-text" }, friendlyError(err).text)); return null; }),
+    rpc("appstudio_ai_tiles").catch(() => null)]);
   if (!got || state.view !== "appStudio" || !appStudio.connections || !body.isConnected) return;
-  const split = h("div", { class: "as-conn-split" }, appStudioConnectionList(got), appStudioConnectionForm(got));
+  // By hand: for a server of your own or a key kept in an environment variable. The tiles above are the usual way.
+  const byHand = h("details", { class: "as-conn-byhand", open: appStudio.editing || appStudio.byHand ? true : null,
+    ontoggle: (e) => { appStudio.byHand = e.target.open; } },
+    h("summary", {}, appStudio.editing ? "Edit a connection" : "Add a connection by hand (your own server or an environment variable)"),
+    appStudioConnectionForm(got));
+  const split = h("div", { class: "as-conn-split" }, appStudioConnectionList(got), byHand);
   fill(body, got.policy.enabled ? null : h("div", { class: "callout warn", role: "status" }, icon("warning", 20),
-    h("span", {}, "Your organization's policy turns off AI model connections in App Studio. Templates and Design still work.")), split);
+    h("span", {}, "Your organization's policy turns off AI model connections in App Studio. Templates and Design still work.")),
+  got.policy.enabled && tiles ? appStudioAiSection(tiles) : null, split);
 }
 
 const AS_KEYLESS = new Set(["ollama"]);
@@ -684,7 +693,7 @@ function appStudioConnectionList(got) {
   return h("section", { class: "as-conn-list", "aria-label": "Your connections" }, h("h2", {}, "Your connections"),
     got.connections.length ? h("ul", { class: "as-conn-rows" }, got.connections.map(row))
       : h("p", { class: "muted-text" }, "No model connections yet. Add one to describe apps and ask for changes in your own words."),
-    appStudio.editing ? btn("Add a model connection", "add", () => { appStudio.editing = null; render(); }, "tool outline") : null);
+    appStudio.editing ? btn("Add a model connection", "add", () => { appStudio.editing = null; appStudio.byHand = true; render(); }, "tool outline") : null);
 }
 
 // A key reference as App Studio keeps it: credman:KratosForge/<name> or env:<NAME>.

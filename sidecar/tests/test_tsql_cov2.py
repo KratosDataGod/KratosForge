@@ -59,14 +59,14 @@ def test_delete_from_a_join_deletes_the_matching_rows(engine):
 
 def test_isjson_with_three_arguments_is_refused():
     with pytest.raises(
-        ValueError, match=r"^ISJSON takes the text, and optionally VALUE"
+        ValueError, match=r"^The isjson function requires 1 to 2 arguments\.$"  # WR-278: Msg 189
     ):
         translate("SELECT ISJSON('{}', VALUE, 1)")
 
 
 def test_string_split_with_one_argument_is_refused():
     with pytest.raises(
-        ValueError, match=r"^STRING_SPLIT takes text, a separator of one character"
+        ValueError, match=r"^The string_split function requires 2 to 3 arguments\.$"  # WR-278: Msg 189
     ):
         translate("SELECT * FROM STRING_SPLIT('a,b')")
 
@@ -158,8 +158,9 @@ def test_update_from_a_join_on_the_target_updates_the_matching_rows(engine):
 
 
 def test_text_plus_a_date_is_left_to_duckdb():
-    assert translate("SELECT '1' + CAST(1 AS DATE)")[0] == [
-        "SELECT '1' + CAST(1 AS DATE)"
+    # WR-275: CAST(1 AS DATE) is T-SQL's "Explicit conversion from data type int to date is not allowed."
+    assert translate("SELECT '1' + CAST('2024-01-01' AS DATE)")[0] == [
+        "SELECT '1' + CAST('2024-01-01' AS DATE)"
     ]
 
 

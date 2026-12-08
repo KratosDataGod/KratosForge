@@ -183,6 +183,22 @@ function errorPanel(err, { retry = null, label = "", hint = "" } = {}) {
 // Items: {id, status: info|ok|error|failed|running, title, text, details, at, progress, results, url, request}.
 // Kept on this PC so the history survives a restart; nothing in them is needed to work.
 const activity = { items: [], open: false, filter: "all", seenAt: 0, pollTimer: null, platform: null, incidents: null };
+// Jobs started in Fabric (fabric:…) ran as the last account, and the policy exceptions about to end
+// (policy-exception:…, governance.js) were that person's, so they leave the tray and Fabric jobs stop
+// being followed. Runs and problems on this PC stay: they are this PC's history. The platform notices
+// and incidents for you are read again when the tray opens. The first sign-in after the app starts has
+// no last account to compare with, so the tray kept from the last session stays, as it did before.
+onAccountChange((before) => {  // features.js
+  if (!before) return;
+  clearTimeout(activity.pollTimer);
+  const kept = activity.items.filter((i) => !/^(fabric|policy-exception):/.test(String(i.id || "")));
+  Object.assign(activity, { pollTimer: null, platform: null, incidents: null });
+  if (kept.length === activity.items.length) return;
+  activity.items = kept;
+  saveActivity();
+  renderBell();
+  if (activity.open) renderTray();
+});
 
 (function loadActivity() {
   try {
@@ -323,8 +339,9 @@ function runningBar(i) {
 // Jobs the app started in Fabric: follow every unfinished one until it ends, wherever the user is.
 async function trackFabricJobs() {
   clearTimeout(activity.pollTimer);
+  const same = sameAccount();  // features.js: runs read as the last account aren't put back in the tray
   const runs = await rpc("fabric_runs", { limit: 50 }).catch(() => null);
-  if (!runs) return;
+  if (!runs || !same()) return;
   let open = 0;
   for (const r of runs) {
     const id = `fabric:${r.job_id}`;

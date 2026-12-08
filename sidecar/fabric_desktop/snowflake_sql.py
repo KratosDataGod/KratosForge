@@ -32,7 +32,7 @@ from sqlglot.errors import ParseError, SqlglotError, TokenError
 
 from . import sql_dialects
 
-RULES_VERSION = "2026.11.24"
+RULES_VERSION = "2026.12.06"
 _DOCS = "https://docs.snowflake.com/en/sql-reference"
 
 VERDICTS = ("translated", "difference", "not_translatable")
@@ -1277,6 +1277,178 @@ def _rewrite_documented_edges(statement: exp.Expression) -> None:
                 call.replace(_date_literal(epoch))
 
 
+# ---------------------------------------------------------------- WR-279: whole numbers, NULLs and domains
+
+# SFX-080 to SFX-083 and SFN-081 to SFN-084 (2026.11.28). A whole number past 64 bits stops by SFN-036.
+_WHOLE_TYPES = (exp.DataType.Type.TINYINT, exp.DataType.Type.SMALLINT, exp.DataType.Type.INT)
+_WHOLE_CAST = "kf_sf_whole_cast"    # a cast to INT, INTEGER, BIGINT, SMALLINT, TINYINT or BYTEINT the query wrote
+_EDGE = "kf_sf_wr279_edge"          # a call the query wrote, which _rewrite_user_edges rewrites
+_EDGE_NODES = (exp.MonthsBetween, exp.Round, exp.ArrayConcat, exp.ArrayAgg, exp.GroupConcat, exp.RegrSlope,
+               exp.Ln, exp.Log, exp.Sqrt, exp.Mod)
+_BIGINT_MIN, _BIGINT_MAX = -2**63, 2**63 - 1
+
+_ROUND_MODE = _refuse(
+    "SFN-081", "ROUND with this rounding mode", "Snowflake's ROUND takes 'HALF_AWAY_FROM_ZERO' or 'HALF_TO_EVEN', "
+    "and only for a NUMBER. A mode written any other way, or given by a column, and 'HALF_TO_EVEN' with a scale "
+    "that isn't a whole number written in the query, aren't rewritten. A FLOAT with a rounding mode stops, as "
+    "Snowflake doesn't take one.", f"{_DOCS}/functions/round")
+_FLAT_SLOPE = _refuse(
+    "SFN-082", "REGR_SLOPE when x doesn't vary", "Snowflake's page gives REGR_SLOPE as COVAR_POP(x, y) / "
+    "VAR_POP(x) and doesn't say what it gives when VAR_POP(x) is 0 (one pair, or every x the same). DuckDB "
+    "gives NaN, so the query stops there. IFF(REGR_SXX(y, x) = 0, NULL, REGR_SLOPE(y, x)) gives NULL for it, "
+    "as REGR_R2 and REGR_INTERCEPT do.", f"{_DOCS}/functions/regr_slope")
+_OUT_OF_DOMAIN = _refuse(
+    "SFN-083", "LN, LOG or SQRT outside its domain", "Snowflake's pages don't say what LN or LOG of 0 or a "
+    "negative number, LOG to base 1, or SQRT of a negative number give, and the two DuckDB versions this PC "
+    "runs give an error or -inf and NaN, so the query stops there.", f"{_DOCS}/functions/ln")
+_MOD_ZERO = _refuse(
+    "SFN-084", "MOD or % by zero", "Snowflake's MOD page doesn't say what a zero divisor gives, and the two DuckDB "
+    "versions this PC runs give NULL or an error, so the query stops there. Use IFF(b = 0, NULL, MOD(a, b)) "
+    "for NULL.", f"{_DOCS}/functions/mod")
+
+
+def _whole_literal(node: exp.Expression) -> bool:
+    """A whole number written in the query that a 64-bit cast holds as it is."""
+    negative = isinstance(node, exp.Neg)
+    value = node.this if negative else node
+    if not (isinstance(value, exp.Literal) and not value.is_string and value.name.isdigit()):
+        return False
+    return _BIGINT_MIN <= (-1 if negative else 1) * int(value.name) <= _BIGINT_MAX
+
+
+def _mark_user_edges(statement: exp.Expression) -> None:
+    """Before the rewrites: the calls and casts the query wrote, which _rewrite_user_edges rewrites after
+    them (a call another rule writes, such as HAVERSINE's SQRT, isn't one). SFX-080: INT, INTEGER, SMALLINT,
+    TINYINT and BYTEINT, which Snowflake keeps as NUMBER(38, 0), are 64-bit (BIGINT) everywhere, so a table's
+    INT column holds 3000000000 as Snowflake's does."""
+    for node in statement.find_all(*_EDGE_NODES):
+        node.meta[_EDGE] = True
+    for cast_ in statement.find_all(exp.Cast):
+        if cast_.to.this in (*_WHOLE_TYPES, exp.DataType.Type.BIGINT) and not cast_.to.expressions:
+            cast_.meta[_WHOLE_CAST] = True
+    for kind in list(statement.find_all(exp.DataType)):
+        if kind.this in _WHOLE_TYPES and not kind.expressions:
+            kind.set("this", exp.DataType.Type.BIGINT)
+
+
+def _stop(note: Note) -> str:
+    return _stop_sql(note)
+
+
+def _whole_cast(node: exp.Cast) -> None:
+    """SFX-080: a cast to INT and its synonyms is a cast to NUMBER(38, 0) (data-types-numeric: "Synonymous with
+    NUMBER, except that precision and scale can't be specified"), so 2.5::FLOAT::INT and PARSE_JSON('2.5')::INT
+    are 3, as ::NUMBER is; DuckDB's cast of a DOUBLE to a whole number rounded half to even (2). The value is
+    then a BIGINT, and one past 64 bits stops by name (SFN-036), where TRY_CAST gave NULL."""
+    value = node.this
+    if _whole_literal(value):
+        return
+    read = "TRY_CAST" if isinstance(node, exp.TryCast) else "CAST"
+    _put(node, f"list_extract(list_transform([{read}(fj_arg0 AS DECIMAL(38, 0))], __sf_n -> CASE WHEN __sf_n IS NULL "
+               f"OR __sf_n BETWEEN {_BIGINT_MIN} AND {_BIGINT_MAX} THEN CAST(__sf_n AS BIGINT) "
+               f"ELSE {_stop(_INT_RANGE)} END), 1)", [value])
+
+
+# months_between: "the fractional portion is calculated using the day and time parts of the input values", with
+# each month 31 days long; zero when the days of the month are the same or both are the last day of a month.
+_MONTHS_BETWEEN = (
+    "list_extract(list_transform([[CAST(fj_arg0 AS TIMESTAMP), CAST(fj_arg1 AS TIMESTAMP)]], __sf_m -> "
+    "CAST((year(__sf_m[1]) * 12 + month(__sf_m[1])) - (year(__sf_m[2]) * 12 + month(__sf_m[2])) + CASE "
+    "WHEN day(__sf_m[1]) = day(__sf_m[2]) OR (CAST(__sf_m[1] AS DATE) = last_day(__sf_m[1]) "
+    "AND CAST(__sf_m[2] AS DATE) = last_day(__sf_m[2])) THEN 0 "
+    "ELSE ((day(__sf_m[1]) - day(__sf_m[2])) * 86400 + (epoch(__sf_m[1]) - epoch(date_trunc('day', __sf_m[1]))) "
+    "- (epoch(__sf_m[2]) - epoch(date_trunc('day', __sf_m[2])))) / 2678400.0 END AS DOUBLE)), 1)")
+
+
+def _round_mode(node: exp.Round) -> None:
+    """SFX-082: ROUND(x, scale, 'HALF_TO_EVEN') of a NUMBER rounds a value exactly half way to the even
+    neighbor, in decimal arithmetic: DuckDB 1.x's ROUND_EVEN went through DOUBLE, so ROUND(1.005, 2,
+    'HALF_TO_EVEN') was 1.01. A FLOAT with a rounding mode stops, as Snowflake doesn't take one (SFN-081)."""
+    from .sql import _bround
+    mode = node.args.get("truncate")
+    if mode is None:
+        return
+    if not (isinstance(mode, exp.Literal) and mode.is_string and mode.name in ("HALF_AWAY_FROM_ZERO", "HALF_TO_EVEN")):
+        raise _Untranslatable(_ROUND_MODE)
+    scale = node.args.get("decimals")
+    if mode.name == "HALF_AWAY_FROM_ZERO":
+        body = "ROUND(__sf_r)" if scale is None else "ROUND(__sf_r, fj_arg1)"
+    else:
+        places = 0 if scale is None else scale
+        sign, digits = (-1, places.this) if isinstance(places, exp.Neg) else (1, places)
+        if isinstance(digits, exp.Expression):
+            if not (isinstance(digits, exp.Literal) and not digits.is_string and digits.name.isdigit()):
+                raise _Untranslatable(_ROUND_MODE)
+            k = sign * int(digits.name)
+        else:
+            k = 0
+        body = _bround(max(-38, min(38, k))).replace("{0}", "__sf_r")
+    _put(node, "list_extract(list_transform([fj_arg0], __sf_r -> CASE WHEN TYPEOF(__sf_r) IN ('FLOAT', 'DOUBLE') "
+               f"THEN {_stop(_ROUND_MODE)} ELSE {body} END), 1)",
+         [node.this] + ([] if scale is None else [scale]))
+
+
+def _outer(node: exp.Expression) -> exp.Expression:
+    """The aggregate with its WITHIN GROUP and OVER, which a wrapper goes around."""
+    while isinstance(node.parent, (exp.WithinGroup, exp.Window)) and node.parent.this is node:
+        node = node.parent
+    return node
+
+
+def _guard(node: exp.Expression, test: str, note: Note) -> None:
+    """``node`` worked out once, stopping by ``note`` where ``test`` (of __sf_g) holds."""
+    _put(node, f"list_extract(list_transform([fj_arg0], __sf_g -> CASE WHEN {test} THEN {_stop(note)} "
+               "ELSE __sf_g END), 1)", [node])
+
+
+def _rewrite_user_edges(statement: exp.Expression) -> None:
+    """SFX-080 to SFX-083, SFN-036 and SFN-081 to SFN-084, after the other rewrites, on what the query wrote. Each argument is
+    read once."""
+    for cast_ in reversed(list(statement.find_all(exp.Cast))):
+        if cast_.meta.get(_WHOLE_CAST):
+            _whole_cast(cast_)
+    for node in reversed(list(statement.find_all(*_EDGE_NODES))):
+        if not node.meta.get(_EDGE):
+            continue
+        if isinstance(node, exp.MonthsBetween):  # SFX-081
+            _put(node, _MONTHS_BETWEEN, [node.this, node.expression])
+        elif isinstance(node, exp.Round):
+            _round_mode(node)
+        elif isinstance(node, exp.ArrayConcat) and len(node.expressions) == 1 \
+                and not (isinstance(node.this, exp.Array) and isinstance(node.expressions[0], exp.Array)):
+            # SFX-083: array_cat: "If either argument is NULL, the function returns NULL"; sqlglot left out the
+            # check when the first argument is written as an array (ARRAY_CAT(ARRAY_CONSTRUCT(1), NULL) was [1])
+            _put(node, "list_extract(list_transform([ROW(fj_arg0, fj_arg1)], __sf_c -> CASE WHEN "
+                       "struct_extract(__sf_c, 1) IS NULL OR struct_extract(__sf_c, 2) IS NULL THEN NULL ELSE "
+                       "LIST_CONCAT(struct_extract(__sf_c, 1), struct_extract(__sf_c, 2)) END), 1)",
+                 [node.this, node.expressions[0]])
+        elif isinstance(node, exp.ArrayAgg):
+            # SFX-083: array_agg: "If the input is empty, the function returns an empty array"; NULLs are omitted
+            outer = _outer(node)
+            _put(outer, "COALESCE(fj_arg0, [])", [outer])
+        elif isinstance(node, exp.GroupConcat):
+            # SFX-083: listagg: "If no delimiter is specified, an empty string is used" (DuckDB's is ','), and
+            # "If the input is empty, an empty string is returned", as when every value is NULL
+            if node.args.get("separator") is None:
+                node.set("separator", exp.Literal.string(""))
+            outer = _outer(node)
+            _put(outer, "COALESCE(fj_arg0, '')", [outer])
+        elif isinstance(node, exp.RegrSlope):
+            _guard(_outer(node), "isnan(__sf_g)", _FLAT_SLOPE)
+        elif isinstance(node, (exp.Ln, exp.Sqrt)):
+            test = "__sf_g < 0" if isinstance(node, exp.Sqrt) else "__sf_g <= 0"
+            _put(node.this, f"list_extract(list_transform([fj_arg0], __sf_g -> CASE WHEN {test} THEN "
+                            f"{_stop(_OUT_OF_DOMAIN)} ELSE __sf_g END), 1)", [node.this])
+        elif isinstance(node, exp.Log) and node.expression is not None:
+            _put(node, "list_extract(list_transform([ROW(fj_arg0, fj_arg1)], __sf_l -> CASE WHEN "
+                       "struct_extract(__sf_l, 1) <= 0 OR struct_extract(__sf_l, 1) = 1 OR struct_extract(__sf_l, 2) "
+                       f"<= 0 THEN {_stop(_OUT_OF_DOMAIN)} ELSE LOG(struct_extract(__sf_l, 1), "
+                       "struct_extract(__sf_l, 2)) END), 1)", [node.this, node.expression])
+        elif isinstance(node, exp.Mod) and not _nonzero_number(node.expression):
+            _put(node.expression, f"list_extract(list_transform([fj_arg0], __sf_g -> CASE WHEN __sf_g = 0 THEN "
+                                  f"{_stop(_MOD_ZERO)} ELSE __sf_g END), 1)", [node.expression])
+
+
 def _variant_arrays(statement: exp.Expression) -> None:
     """SFX-075: an array written in the query with both text and numbers in it is a list of VARIANT values, as
     an ARRAY column is (SFX-024), so each element keeps its own type, as in Snowflake's array; a DuckDB list of
@@ -1737,10 +1909,26 @@ def _keep_name(node: exp.Expr) -> None:
         if select is None:
             return
         if not isinstance(item, exp.Alias) and any(e is item for e in select.expressions):
-            named = exp.Alias(alias=exp.to_identifier(sql.duckdb_sql(item), quoted=True))
+            named = exp.Alias(alias=exp.to_identifier(sql.duckdb_sql(_as_named(item)), quoted=True))
             item.replace(named)
             named.set("this", item)
         item = select
+
+
+def _as_named(item: exp.Expr) -> exp.Expr:
+    """``item`` with each TO_BOOLEAN written as the call it is (WR-283). sqlglot writes TO_BOOLEAN(v) in DuckDB
+    SQL as a CASE that holds v four times, so a name taken from it grew four times with each TO_BOOLEAN nested in
+    another, and 8 deep was 30 MB; this way the name grows by the length of each call."""
+    if not any(True for _ in item.find_all(exp.ToBoolean)):
+        return item
+    item = item.copy()
+    for node in reversed(list(item.find_all(exp.ToBoolean))):  # the innermost first
+        call = exp.Anonymous(this="TRY_TO_BOOLEAN" if node.args.get("safe") else "TO_BOOLEAN",
+                             expressions=[node.this])
+        if node is item:
+            return call
+        node.replace(call)
+    return item
 
 
 def _rewrite_semi_structured_types(statement: exp.Expression) -> None:
@@ -2009,6 +2197,101 @@ def _rewrite_timestamp_parts(statement: exp.Expression) -> None:
                 _put(anonymous, "CAST(TO_TIMESTAMP(fj_arg0) AT TIME ZONE 'UTC' AS TIMESTAMP)", [anonymous.expressions[0]])
             else:  # a column or expression, whose type is known only when the query runs
                 _put(anonymous, _TIMESTAMP_OF_ANY, [anonymous.expressions[0]])
+
+
+# SFX-077 (2026.11.28): data-types-logical, "Conversion to BOOLEAN": text is TRUE for 'true', 't', 'yes', 'y', 'on'
+# and '1', FALSE for 'false', 'f', 'no', 'n', 'off' and '0', case ignored; other text can't be converted. DuckDB's
+# cast takes all of these but 'on' and 'off', and stops with its own message on any other text.
+_TRUE_TEXT, _FALSE_TEXT = ("true", "t", "yes", "y", "on", "1"), ("false", "f", "no", "n", "off", "0")
+
+
+def _boolean_of_text(text: str, safe: bool) -> str:
+    """DuckDB SQL for Snowflake's BOOLEAN of the VARCHAR ``text`` (SQL that is cheap to repeat): NULL for other
+    text under TRY_CAST, else Snowflake's own error."""
+    def listed(words: tuple[str, ...]) -> str:
+        return ", ".join(f"'{w}'" for w in words)
+    other = "NULL" if safe else f"error('Boolean value ''' || {text} || ''' is not recognized')"
+    return (f"CASE WHEN LOWER({text}) IN ({listed(_TRUE_TEXT)}) THEN TRUE "
+            f"WHEN LOWER({text}) IN ({listed(_FALSE_TEXT)}) THEN FALSE ELSE {other} END")
+
+
+_WRITTEN_BOOLEAN = "kf_sf_boolean"  # a conversion to BOOLEAN the query wrote, which SFX-077 rewrites last
+_WRITTEN_EPOCH = "kf_sf_epoch"      # an epoch part the query wrote (its size in microseconds), for SFX-078
+
+
+def _mark_booleans_and_epochs(statement: exp.Expression) -> None:
+    """SFX-077 and SFX-078, before the rewrites: the conversions to BOOLEAN and the epoch parts the query wrote
+    are marked, and rewritten last, so the TYPEOF and the cast to text in their rewrites stay DuckDB's own."""
+    for node in statement.find_all(exp.Cast, exp.ToBoolean, exp.Extract):
+        if isinstance(node, exp.Extract):
+            part = node.this
+            unit = _EPOCH_PARTS.get(part.name.upper()) if isinstance(part, (exp.Var, exp.Literal)) else None
+            if unit is not None:
+                node.meta[_WRITTEN_EPOCH] = unit
+        elif isinstance(node, exp.ToBoolean) or cast(exp.Cast, node).to.is_type(exp.DataType.Type.BOOLEAN):
+            node.meta[_WRITTEN_BOOLEAN] = True
+
+
+def _rewrite_booleans(statement: exp.Expression) -> None:
+    """SFX-077: ::BOOLEAN, CAST, TRY_CAST, TO_BOOLEAN and TRY_TO_BOOLEAN of text read it as Snowflake does. Text
+    written in the query is read here; any other value is read once, and by its type when the query runs: text by
+    Snowflake's words, anything else (a number: 0 is FALSE, any other is TRUE) as before. A JSON value is left
+    as it is."""
+    for node in reversed(list(statement.find_all(exp.Cast, exp.ToBoolean))):  # the innermost first
+        if not node.meta.get(_WRITTEN_BOOLEAN):
+            continue
+        value, safe = node.this, bool(node.args.get("safe")) or isinstance(node, exp.TryCast)
+        if value is None or isinstance(value, (exp.Null, exp.Boolean)) or _json_valued(value) \
+                or (isinstance(value, exp.Literal) and not value.is_string):
+            continue
+        if isinstance(value, exp.Literal):
+            word = value.name.lower()
+            if word in _TRUE_TEXT or word in _FALSE_TEXT:
+                node.replace(exp.Boolean(this=word in _TRUE_TEXT))
+            else:
+                text = "'" + value.name.replace("'", "''") + "'"
+                _put(node, f"CAST({_boolean_of_text(text, safe)} AS BOOLEAN)", [])
+            continue
+        other = cast(exp.Expression, node.copy())
+        other.set("this", exp.column("kf_bool"))
+        _put(node, "(LIST_TRANSFORM([fj_arg0], kf_bool -> CASE WHEN TYPEOF(kf_bool) = 'VARCHAR' THEN "
+                   f"{_boolean_of_text('CAST(kf_bool AS VARCHAR)', safe)} ELSE fj_arg1 END))[1]", [value, other])
+
+
+# SFX-078 (2026.11.28): functions-date-time, "Supported date and time parts": epoch (also epoch_seconds) is
+# epoch_second; date_part returns NUMBER, and its example gives 1712619560 for 2024-04-08T23:39:20.123-07:00, the
+# whole seconds with the fraction cut off. DuckDB's EXTRACT(epoch) gave a DOUBLE with the fraction, and its
+# epoch_second rounded (1.7 seconds was 2). Each part's size in microseconds; 0 for nanoseconds, read as DuckDB's.
+_EPOCH_PARTS = {"EPOCH": 1000000, "EPOCH_SECOND": 1000000, "EPOCH_SECONDS": 1000000, "EPOCH_MILLISECOND": 1000,
+                "EPOCH_MILLISECONDS": 1000, "EPOCH_MICROSECOND": 1, "EPOCH_MICROSECONDS": 1,
+                "EPOCH_NANOSECOND": 0, "EPOCH_NANOSECONDS": 0}
+_EPOCH_BEFORE_1970 = _refuse(
+    "SFN-077", "An epoch part of a time before 1970 with a fraction", "DATE_PART and EXTRACT with epoch_second "
+    "(epoch) or epoch_millisecond give a whole number, and Snowflake's example cuts the fraction off a time after "
+    "1970. Snowflake doesn't document whether a time before 1970 with a fraction of the unit (1969-12-31 23:59:59.5 "
+    "is -0.5 seconds) goes toward 0 or down, so the query stops at that row. A whole number of the unit before 1970 "
+    "runs.", f"{_DOCS}/functions/date_part")
+
+
+def _rewrite_epoch_parts(statement: exp.Expression) -> None:
+    """SFX-078: DATE_PART and EXTRACT with epoch_second (epoch, epoch_seconds), epoch_millisecond,
+    epoch_microsecond and epoch_nanosecond give a whole number, the value read once: the fraction is cut off a time
+    after 1970, and a time before 1970 with a fraction stops by name (SFN-077). date_part: epoch_millisecond,
+    epoch_microsecond and epoch_nanosecond aren't supported for a DATE, so a DATE stops there as in Snowflake."""
+    for node in reversed(list(statement.find_all(exp.Extract))):  # the innermost first
+        part, unit = node.this, node.meta.get(_WRITTEN_EPOCH)
+        if unit is None or node.expression is None:
+            continue
+        name = part.name.upper().rstrip("S")
+        no_date = (f"error('DATE_PART: {name} isn''t supported for a DATE value in Snowflake (date_part usage "
+                   "notes). Cast the value to TIMESTAMP first.')")
+        if unit == 0:
+            whole = "EPOCH_NS(kf_epoch)"
+        else:
+            whole = ("(LIST_TRANSFORM([EPOCH_US(kf_epoch)], kf_us -> CASE WHEN kf_us < 0 AND kf_us % "
+                     f"{unit} <> 0 THEN {_stop_sql(_EPOCH_BEFORE_1970)} ELSE kf_us // {unit} END))[1]")
+        body = whole if unit == 1000000 else f"CASE WHEN TYPEOF(kf_epoch) = 'DATE' THEN {no_date} ELSE {whole} END"
+        _put(node, f"(LIST_TRANSFORM([fj_arg0], kf_epoch -> {body}))[1]", [node.expression])
 
 
 # TO_TIMESTAMP and TO_TIMESTAMP_NTZ of a value whose type isn't known here (a column), by its type when the query
@@ -3280,16 +3563,18 @@ def _rewrite_division(statement: exp.Expression) -> None:
 _NUMERIC_DOCS = f"{_DOCS}/data-types-numeric"
 _FLOAT_KINDS = {exp.DataType.Type.DOUBLE, exp.DataType.Type.FLOAT}
 # Snowflake's INT, INTEGER, BIGINT, SMALLINT, TINYINT and BYTEINT are all NUMBER(38, 0) ("Synonymous with NUMBER,
-# except that precision and scale can't be specified", data-types-numeric); DuckDB's are 8 to 64 bits wide.
+# except that precision and scale can't be specified", data-types-numeric). A cast the query writes to any of them
+# is a BIGINT by now (SFX-080, _mark_user_edges), so it holds 64 bits; one another rule writes keeps DuckDB's width.
 _WHOLE_RANGES = {exp.DataType.Type.TINYINT: ("TINYINT", 2 ** 7), exp.DataType.Type.SMALLINT: ("SMALLINT", 2 ** 15),
                  exp.DataType.Type.INT: ("INTEGER", 2 ** 31), exp.DataType.Type.BIGINT: ("BIGINT", 2 ** 63)}
 _FLOAT_FUNCTIONS = (exp.ToDouble, exp.Sqrt, exp.Exp, exp.Ln, exp.Pow)
 _JSONISH = (exp.JSONExtract, exp.JSONExtractScalar, exp.Bracket, exp.ParseJSON)
 
 _INT_RANGE = _refuse(
-    "SFN-036", "A whole number too big for the type DuckDB casts to",
-    "In Snowflake, INT, BIGINT, SMALLINT and TINYINT all hold 38 digits, but DuckDB's hold 8 to 64 bits, so the query "
-    "stopped at a value that doesn't fit and nothing after it ran. Cast to NUMBER (or NUMBER(38, 0)) instead.",
+    "SFN-036", "A whole number past 64 bits",
+    "In Snowflake, INT, INTEGER, BIGINT, SMALLINT, TINYINT and BYTEINT are all NUMBER(38, 0) and hold 38 digits. Here "
+    "they are 64-bit whole numbers (BIGINT), so the query stopped at a value past -9223372036854775808 to "
+    "9223372036854775807 and nothing after it ran. Cast to NUMBER (or NUMBER(38, 0)) instead.",
     _NUMERIC_DOCS)
 _FORMAT_OVERFLOW = _refuse(
     "SFN-037", "A number with more digits than its format",
@@ -3451,8 +3736,8 @@ def _rewrite_number_types(statement: exp.Expression) -> None:
       text in hexadecimal isn't a number (to_decimal: hex is read only with the X format element), where
       DuckDB read '0x1F'::INT as 31; and "Converting a FLOAT value to an INTEGER value rounds the value"
       (data-type-conversion), half away from zero as NUMBER rounds, where DuckDB rounded 2.5 to 2. The type
-      stays DuckDB's, so it still works as a function's argument; a value outside it stops by name (SFN-036),
-      where Snowflake's 38 digits would hold it."""
+      is a BIGINT (SFX-080), so it still works as a function's argument; a value past 64 bits stops by name
+      (SFN-036), where Snowflake's 38 digits would hold it."""
     from .sql import _from_template
     for kind in statement.find_all(exp.DataType):
         if kind.this == exp.DataType.Type.FLOAT:
@@ -3461,6 +3746,9 @@ def _rewrite_number_types(statement: exp.Expression) -> None:
         if cast_.to.this not in _WHOLE_RANGES or cast_.to.expressions or isinstance(cast_.this, _JSONISH):
             continue
         name, bound = _WHOLE_RANGES[cast_.to.this]
+        written = _literal_whole(cast_.this) if isinstance(cast_.this, (exp.Literal, exp.Neg)) else None
+        if written is not None and -bound <= written < bound:
+            continue  # a whole number written in the query that the type holds: cast as it is
         read = "TRY_CAST" if isinstance(cast_, exp.TryCast) else "CAST"
         cast_.replace(_from_template(
             f"(LIST_TRANSFORM([{read}({{0}} AS DECIMAL(38, 0))], kf_w -> CASE WHEN kf_w < -{bound} OR "
@@ -4142,8 +4430,8 @@ CATALOG = (
                 "format's places. More whole digits than places stop the query (SFN-037).")),
     ("SFX-034", "Rewritten", ("REAL and FLOAT4 are 64-bit, as every Snowflake FLOAT is. A cast to INT, INTEGER, BIGINT, "
                 "SMALLINT, TINYINT or BYTEINT reads the value as NUMBER(38, 0): hexadecimal text is not a number, and "
-                "a FLOAT or a fraction rounds half away from zero (2.5 is 3). A value outside DuckDB's type stops the "
-                "query (SFN-036).")),
+                "a FLOAT or a fraction rounds half away from zero (2.5 is 3). The value is a 64-bit BIGINT (SFX-080), "
+                "and one past 64 bits stops the query (SFN-036).")),
     ("SFX-035", "Rewritten", ("/, DIV0 and DIV0NULL of two NUMBER values the statement shows (numbers written in the "
                 "query, casts to NUMBER or a whole-number type, and arithmetic on them) give a NUMBER with the "
                 "numerator's scale plus 6, at most 12, rounded half away from zero (2 / 7 is 0.285714); * keeps at "
@@ -4178,6 +4466,29 @@ CATALOG = (
                 "SFN-025, which refused it, is retired.")),
     ("SFX-076", "Rewritten", ("CURRENT_TIME(p) and LOCALTIME(p), with p a whole number from 0 to 9, give the time "
                 "cut to p digits after the second; DuckDB keeps 6, so 6 to 9 keep them all.")),
+    ("SFX-077", "Rewritten", ("::BOOLEAN, CAST, TRY_CAST, TO_BOOLEAN and TRY_TO_BOOLEAN of text read it as "
+                "Snowflake does, with case ignored. 'true', 't', 'yes', 'y', 'on' and '1' are TRUE, 'false', 'f', "
+                "'no', 'n', 'off' and '0' are FALSE, and other text stops the query (NULL with TRY_CAST and "
+                "TRY_TO_BOOLEAN). A number is FALSE for 0 and TRUE for any other, as before.")),
+    ("SFX-078", "Rewritten", ("DATE_PART and EXTRACT with epoch_second (or epoch, epoch_seconds), "
+                "epoch_millisecond, epoch_microsecond and epoch_nanosecond give a whole number, with the fraction "
+                "of the unit cut off, as Snowflake's DATE_PART example shows. epoch_millisecond, epoch_microsecond "
+                "and epoch_nanosecond of a DATE stop the query, as Snowflake doesn't support them for a DATE. A "
+                "time before 1970 with a fraction of the unit is SFN-077.")),
+    ("SFX-080", "Rewritten", ("INT, INTEGER, BIGINT, SMALLINT, TINYINT and BYTEINT are Snowflake's NUMBER(38, 0). A "
+                "cast to one rounds as a cast to NUMBER does, half away from zero (2.5::FLOAT::INT and "
+                "PARSE_JSON('2.5')::INT are 3, where DuckDB rounded a DOUBLE half to even), and a column or cast of one "
+                "is a 64-bit BIGINT, so 3000000000::INT and an INT column hold 3000000000. Past 64 bits it stops "
+                "(SFN-036).")),
+    ("SFX-081", "Rewritten", ("MONTHS_BETWEEN counts the time of day in the fraction of a month, as Snowflake does "
+                "(a month is 31 days). Before, it was worked out from the dates alone.")),
+    ("SFX-082", "Rewritten", ("ROUND(x, scale, 'HALF_TO_EVEN') of a NUMBER rounds a value exactly half way to the even "
+                "neighbor in decimal arithmetic, on both DuckDB versions (DuckDB 1.x went through DOUBLE). A FLOAT "
+                "with a rounding mode stops, as Snowflake doesn't take one (SFN-081).")),
+    ("SFX-083", "Rewritten", ("ARRAY_CAT with a NULL argument is NULL, also when the first is written with "
+                "ARRAY_CONSTRUCT. ARRAY_AGG of no rows, or of only NULLs, is an empty array. LISTAGG with no delimiter "
+                "joins with an empty string (DuckDB's default is a comma), and of no rows or only NULLs is an empty "
+                "string.")),
     ("SFX-087", "Rewritten", ("=, <>, <, >, BETWEEN, GREATEST, LEAST, MIN, MAX and ORDER BY of VARIANT values "
                 "compare numbers as numbers (10 > 9, 10 = 10.0), strings by their text and booleans false before "
                 "true; DuckDB compared their JSON text. Values of different types stop (SFN-086), but = and <> "
@@ -4270,8 +4581,9 @@ CATALOG = (
                 "microseconds.")),
     ("SFN-035", "Runs only in Snowflake", ("TO_NUMBER, TO_DECIMAL, TO_NUMERIC and their TRY_ forms with a format: "
                 "Snowflake's rules for reading text by a format aren't rewritten.")),
-    ("SFN-036", "Runs only in Snowflake", ("A cast to INT, BIGINT, SMALLINT or TINYINT of a value outside DuckDB's type "
-                "(the query stops at that row). Snowflake's hold 38 digits, so cast to NUMBER instead.")),
+    ("SFN-036", "Runs only in Snowflake", ("A cast to INT, INTEGER, BIGINT, SMALLINT, TINYINT or BYTEINT of a whole "
+                "number past 64 bits (the query stops at that row). Snowflake's NUMBER(38, 0) holds 38 digits, so "
+                "cast to NUMBER(38, 0) instead.")),
     ("SFN-037", "Runs only in Snowflake", ("TO_CHAR of a number with more whole digits than its format has places (the "
                 "query stops at that row), which Snowflake prints as #.")),
     ("SFN-070", "Runs only in Snowflake", ("JAROWINKLER_SIMILARITY: Snowflake doesn't document its score, and "
@@ -4293,6 +4605,21 @@ CATALOG = (
                 "of database.schema names; DuckDB's is a list of its own search path.")),
     ("SFN-076", "Runs only in Snowflake", ("RANDOM with a seed: Snowflake's series for a seed comes from its own "
                 "generator (MT19937-64), which DuckDB doesn't reproduce. RANDOM() runs.")),
+    ("SFN-077", "Runs only in Snowflake", ("DATE_PART and EXTRACT with epoch_second (epoch) or epoch_millisecond "
+                "of a time before 1970 with a fraction of the unit (the query stops at that row), because Snowflake "
+                "doesn't document whether the fraction goes toward 0 or down there. A whole number of the unit runs "
+                "(SFX-078).")),
+    ("SFN-081", "Runs only in Snowflake", ("ROUND with a rounding mode other than 'HALF_AWAY_FROM_ZERO' or "
+                "'HALF_TO_EVEN' as written there, or given by a column; 'HALF_TO_EVEN' with a scale that isn't a "
+                "whole number written in the query; and a FLOAT with a rounding mode, which Snowflake doesn't take "
+                "(the query stops at that row).")),
+    ("SFN-082", "Runs only in Snowflake", ("REGR_SLOPE where VAR_POP(x) is 0 (the query stops at that row). "
+                "Snowflake's page doesn't say what it gives, and DuckDB gives NaN.")),
+    ("SFN-083", "Runs only in Snowflake", ("LN or LOG of 0 or a negative number, LOG to base 1, and SQRT of a "
+                "negative number (the query stops at that row). Snowflake's pages don't say what they give, and "
+                "the two DuckDB versions give an error or -inf and NaN.")),
+    ("SFN-084", "Runs only in Snowflake", ("MOD or % by zero (the query stops at that row). Snowflake's page "
+                "doesn't say what it gives, and the two DuckDB versions give NULL or an error.")),
     ("SFN-085", "Runs only in Snowflake", ("$1 in ORDER BY, GROUP BY, HAVING or QUALIFY, where DuckDB reads a "
                 "column position as the SELECT list's, not the FROM clause's (SFX-086). Also t.$1, the position "
                 "of one named table's column, which DuckDB has no way to write.")),
@@ -4340,9 +4667,11 @@ def _statement(n: int, statement: exp.Expression, tables: Tables | None = None) 
     written = {id(b) for b in brackets}
     try:
         _refuse_nanoseconds(tree)
+        _mark_booleans_and_epochs(tree)
         _refuse_nested_aggregates(tree)
         as_text = list(tree.find_all(*_TEXT_NODES))
         _mark_result_names(tree)
+        _mark_user_edges(tree)
         if _rewrite_zoned_writes(tree, tables or {}) and SFD_TZ not in notes:
             notes.append(SFD_TZ)
         _ltz_text_unspaced(tree)
@@ -4384,8 +4713,11 @@ def _statement(n: int, statement: exp.Expression, tables: Tables | None = None) 
         _rewrite_division(tree)
         _rewrite_time_text(tree, as_text)
         _json_of_variant_lists(tree)
+        _rewrite_user_edges(tree)
         _rewrite_result_names(tree)
         tree = _sort_json_keys(_check_offsets(tree))
+        _rewrite_booleans(tree)
+        _rewrite_epoch_parts(tree)
         _length_once(tree)
         sql = ";\n".join([_duck(b) for b in before] + [_duck(tree)])
     except _Untranslatable as exc:

@@ -110,3 +110,236 @@ def empty_array(sql: str) -> str:
 def wide_ints_as_long(type_map: dict[str, Any], long_type: Any) -> None:
     """The DataFrame schema's name for DuckDB's 128-bit integer: Spark's long (see the module docstring)."""
     type_map["hugeint"] = long_type
+
+
+# median, percentile and percentile_cont of an interval (WR-178). Spark's Percentile takes an ANSI interval and
+# gives one of the same kind: a year-month interval's months, or a day-time interval's microseconds, are read as
+# doubles, interpolated, and cut toward zero (toInt, toLong). DuckDB's quantile_cont takes no INTERVAL, and its
+# INTERVAL holds months, days and microseconds together, where Spark's is one kind or the other.
+_MONTHS = "CAST(datepart('year', fj_arg0) * 12 + datepart('month', fj_arg0) AS DOUBLE)"
+_MICROS = ("(CAST(datepart('day', fj_arg0) AS DOUBLE) * 86400000000 + CAST(datepart('hour', fj_arg0) AS DOUBLE) * "
+           "3600000000 + CAST(datepart('minute', fj_arg0) AS DOUBLE) * 60000000 + datepart('microseconds', fj_arg0))")
+_DAY_US = 86400000000
+MIXED_INTERVALS = ("{name} of intervals that mix months with days or time is refused here: Spark's intervals are "
+                   "either year-month or day-time, and its {name} takes one kind. Use intervals of one kind.")
+# Each rewritten quantile reads its FILTER, OVER and argument 4 times, so one inside another's grows 4x a level:
+# a quantile of an interval with more than this many inside one another is refused (WR-191).
+MAX_NESTED_QUANTILES = 2
+NESTED_INTERVALS = ("{name} of an interval with more than {max} interval quantiles inside one another (in a FILTER, "
+                    "OVER or argument) is refused here. Work the inner ones out in a subquery or a CTE first.")
+_DEPTH = "kf_interval_quantile_depth"
+
+
+def _quantile_argument(node: exp.Expr) -> exp.Expr | None:
+    """The column a median, percentile or percentile_cont reads, inside the cast to DOUBLE _as_double put on it."""
+    if isinstance(node, exp.PercentileCont):
+        order = node.parent.args.get("expression") if isinstance(node.parent, exp.WithinGroup) else None
+        ordered = order.expressions if isinstance(order, exp.Order) else []
+        value = ordered[0].this if len(ordered) == 1 else None
+    elif isinstance(node, exp.Anonymous):
+        value = node.expressions[0] if node.expressions else None
+    else:
+        value = node.this
+    return _inside_double(value)
+
+
+def _inside_double(value: exp.Expr | None) -> exp.Expr | None:
+    """``value`` inside the cast to DOUBLE _as_double put on it, as sql.parse wrote it (a CAST, or
+    LIST_TRANSFORM([value], kf_cast -> ...)[1]). The encodings below are doubles already, so the cast stays."""
+    if isinstance(value, exp.Cast) and value.to.is_type("double"):
+        return value.this
+    paren = value.this if isinstance(value, exp.Bracket) else None
+    call = paren.this if isinstance(paren, exp.Paren) else None
+    if isinstance(call, exp.Anonymous) and call.name.upper() == "LIST_TRANSFORM" and len(call.expressions) == 2:
+        items, lam = call.expressions
+        if (isinstance(items, exp.Array) and len(items.expressions) == 1 and isinstance(lam, exp.Lambda)
+                and [p.name for p in lam.expressions] == ["kf_cast"]):
+            return items.expressions[0]
+    return _inside_list_cast(value)
+
+
+def _inside_list_cast(value: exp.Expr | None) -> exp.Expr | None:
+    """``value`` inside the cast to DOUBLE F.median puts on its column (WR-192), as DuckDB writes the column back:
+    list_transform(main.list_value(value), (lambda kf_cast: ...))[1] (DuckDB 1.5), or
+    (LIST_TRANSFORM([(value)], LAMBDA kf_cast : ...))[1] (DuckDB 2), read by sqlglot as a Transform."""
+    transform = value.this if isinstance(value, exp.Bracket) else None
+    transform = transform.this if isinstance(transform, exp.Paren) else transform
+    if not isinstance(transform, exp.Transform):
+        return value
+    items, lam = transform.this, transform.expression
+    lam = lam.this if isinstance(lam, exp.Paren) else lam
+    if not (isinstance(lam, exp.Lambda) and [p.name for p in lam.expressions] == ["kf_cast"]):
+        return value
+    items = items.expression if isinstance(items, exp.Dot) and items.this.name.lower() == "main" else items
+    if isinstance(items, exp.Array) or (isinstance(items, exp.Anonymous) and items.name.lower() == "list_value"):
+        if len(items.expressions) == 1:
+            item = items.expressions[0]
+            return item.this if isinstance(item, exp.Paren) else item
+    return value
+
+
+def _quantile_calls(statement: exp.Expr) -> list[exp.Expr]:
+    """median, percentile and percentile_cont calls, as sql.parse writes them (not percentile_approx)."""
+    return [n for n in statement.walk()
+            if (isinstance(n, (exp.Median, exp.Quantile, exp.PercentileCont)) and not isinstance(n, exp.ApproxQuantile))
+            or (isinstance(n, exp.Anonymous) and n.name.upper() == "QUANTILE_CONT")]
+
+
+def _double_wrapper(top: exp.Expr) -> tuple[exp.Expr, bool]:
+    """The cast to DOUBLE (or DOUBLE[]) spark_aggregate_results put around ``top``, as sql.parse wrote it (a CAST, or
+    LIST_TRANSFORM([top], kf_cast -> ...)[1]), and whether it is an array's; ``top`` itself when there is none."""
+    parent = top.parent
+    if isinstance(parent, exp.Cast) and parent.this is top:
+        return parent, parent.to.is_type("array")
+    call = parent.parent if isinstance(parent, exp.Array) else None
+    paren = call.parent if isinstance(call, exp.Anonymous) and call.name.upper() == "LIST_TRANSFORM" else None
+    bracket = paren.parent if isinstance(paren, exp.Paren) else None
+    if isinstance(bracket, exp.Bracket) and bracket.this is paren:
+        return bracket, False
+    return top, False
+
+
+def interval_quantiles(statement: exp.Expr, conn: Any, schema: Any = None) -> exp.Expr:
+    """``statement`` with each median, percentile and percentile_cont of an INTERVAL column worked out as Spark does
+    (see above), typed against ``conn``'s tables (or ``schema``, a MappingSchema, for a DataFrame's columns). A
+    statement whose types can't be worked out is left as it was.
+
+    Innermost first, one pass at a time, each typed again (WR-191): a quantile inside another one's FILTER, argument or
+    subquery is rewritten before the outer one is typed, and its result is cast to INTERVAL so the outer one reads it
+    as an interval. A pass rewrites only calls with no other unrewritten call inside them, and passes go on while one
+    changes something (a quantile over a subquery's quantile is typed once the inner one is an interval)."""
+    root = statement
+    for _ in range(len(_quantile_calls(statement)) + 1):  # each pass rewrites at least one call, or stops
+        calls = [c for c in _quantile_calls(root) if not c.meta.get(_DONE)]
+        leaves = [c for c in calls if not any(o is not c and _inside(o, c) for o in calls)]
+        if not leaves:
+            break
+        root, changed = _interval_pass(root, conn, leaves, schema)
+        if not changed:  # a call left unrewritten is typed again only once something inside the statement changes
+            break
+    for node in root.walk():
+        node.meta.pop(_DONE, None)
+        node.meta.pop(_DEPTH, None)
+    return root
+
+
+_DONE = "kf_interval_quantile_done"
+
+
+def _inside(node: exp.Expr, outer: exp.Expr) -> bool:
+    """Whether ``node`` sits in ``outer``'s whole call: under it, or in its FILTER, OVER or WITHIN GROUP."""
+    top = _outer(outer.parent if isinstance(outer, exp.PercentileCont) and outer.parent is not None else outer)
+    parent = node.parent
+    while parent is not None:
+        if parent is top:
+            return True
+        parent = parent.parent
+    return False
+
+
+def _interval_pass(root: exp.Expr, conn: Any, calls: list[exp.Expr], schema: Any = None) -> tuple[exp.Expr, bool]:
+    """``root`` with those of ``calls`` that read an INTERVAL rewritten, and whether any was."""
+    from sqlglot.optimizer.annotate_types import annotate_types
+    from sqlglot.optimizer.qualify import qualify
+
+    from .spark_decimals import _schema
+    arguments = {id(c): _quantile_argument(c) for c in calls}
+    for i, call in enumerate(calls):
+        if arguments[id(call)] is not None:
+            arguments[id(call)].meta[_INTERVAL_KEY] = i  # type: ignore[union-attr]
+    try:
+        schema = schema if schema is not None else _schema(conn)
+        copy = qualify(root.copy(), schema=schema, dialect="spark", validate_qualify_columns=False,
+                       quote_identifiers=False, identify=False)
+        annotate_types(copy, schema=schema, dialect="spark")
+        kinds = {n.meta[_INTERVAL_KEY]: n.type for n in copy.walk() if _INTERVAL_KEY in n.meta}
+    except Exception as exc:  # noqa: BLE001 - a type fix only: the statement runs as it was (DuckDB's error); logged
+        import logging
+        logging.getLogger(__name__).info("Spark interval percentiles not applied: %s: %s", type(exc).__name__, exc)
+        kinds = {}
+    finally:
+        for argument in arguments.values():
+            if argument is not None:
+                argument.meta.pop(_INTERVAL_KEY, None)
+    changed = False
+    for i, call in enumerate(calls):
+        kind = kinds.get(i)
+        if not (isinstance(kind, exp.DataType) and kind.is_type(exp.DataType.Type.INTERVAL)):
+            continue
+        call.meta[_DONE] = True
+        replaced = _interval_quantile(call, arguments[id(call)])  # type: ignore[arg-type]
+        changed = True
+        if replaced is not None and replaced[0] is root:
+            root = replaced[1]
+    return root, changed
+
+
+_INTERVAL_KEY = "kf_interval_quantile"
+
+
+def _interval_quantile(call: exp.Expr, argument: exp.Expr) -> tuple[exp.Expr, exp.Expr] | None:
+    from .spark_decimals import _with_args
+    aggregate: exp.Expr = call.parent if isinstance(call, exp.PercentileCont) and call.parent is not None else call
+    top = _outer(aggregate)
+    wrapper, many = _double_wrapper(top)
+
+    def inner(copy: exp.Expr) -> exp.Expr:
+        """The aggregate inside a copy of ``top``, under its FILTER and OVER."""
+        while isinstance(copy, (exp.Filter, exp.Window)) and copy is not aggregate:
+            copy = copy.this
+        return copy
+
+    def over(encoding: str) -> exp.Expr:
+        """``top`` reading ``encoding`` of the argument in its place (not in its FILTER or OVER clause)."""
+        copy = top.copy()
+        target = inner(copy) if top is not aggregate else copy
+        for node in list(target.walk()):
+            if node == argument and node is not target:
+                node.replace(_with_args(encoding, [argument.copy()]))
+        return copy
+
+    def flag(encoding: str) -> exp.Expr:
+        """bool_or(encoding <> 0) with ``top``'s FILTER and OVER."""
+        test = exp.func("BOOL_OR", exp.NEQ(this=_with_args(encoding, [argument.copy()]), expression=exp.Literal.number(0)))
+        if top is aggregate:
+            return test
+        copy = top.copy()
+        inner(copy).replace(test)
+        return copy
+
+    name = "median" if isinstance(call, exp.Median) else "percentile_cont" if isinstance(call, exp.PercentileCont) \
+        else "percentile"
+    depth = 1 + max((n.meta.get(_DEPTH, 0) for n in top.walk()), default=0)
+    if depth > MAX_NESTED_QUANTILES:  # refused, reading its FILTER and OVER once: linear however deep it goes
+        refusal = NESTED_INTERVALS.format(name=name, max=MAX_NESTED_QUANTILES)
+        test = exp.func("MAX", exp.func("ERROR", exp.Literal.string(refusal)))
+        refused: exp.Expr = test
+        if top is not aggregate:
+            refused = top.copy()
+            inner(refused).replace(test)
+        return _typed(wrapper, refused, many, depth)
+    stop = "ERROR(" + exp.Literal.string(MIXED_INTERVALS.format(name=name)).sql("duckdb") + ")"
+    months = "to_months(CAST(trunc({v}) AS INTEGER))"
+    micros = (f"(to_days(CAST(CAST(trunc({{v}}) AS BIGINT) // {_DAY_US} AS INTEGER)) + "
+              f"to_microseconds(CAST(trunc({{v}}) AS BIGINT) % {_DAY_US}))")
+    if many:
+        as_months = f"list_transform(fj_arg0, kf_iq -> {months.format(v='kf_iq')})"
+        as_micros = f"list_transform(fj_arg1, kf_iq -> {micros.format(v='kf_iq')})"
+    else:
+        as_months, as_micros = months.format(v="fj_arg0"), micros.format(v="fj_arg1")
+    text = f"CASE WHEN fj_arg2 AND fj_arg3 THEN {stop} WHEN fj_arg2 THEN {as_months} ELSE {as_micros} END"
+    replacement = exp.paren(_with_args(text, [over(_MONTHS), over(_MICROS), flag(_MONTHS), flag(_MICROS)]))
+    return _typed(wrapper, replacement, many, depth)
+
+
+def _typed(wrapper: exp.Expr, replacement: exp.Expr, many: bool, depth: int) -> tuple[exp.Expr, exp.Expr] | None:
+    """``wrapper`` replaced by ``replacement``, which holds ``depth`` interval quantiles inside one another."""
+    for node in replacement.walk():  # its own calls read doubles: never rewritten again
+        node.meta[_DONE] = True
+    if not many:  # typed INTERVAL, so a quantile around it reads an interval (an array's elements are left as they are)
+        replacement = exp.cast(replacement, exp.DataType.build("INTERVAL"))
+    replacement.meta[_DEPTH] = depth
+    if wrapper.parent is None:
+        return wrapper, replacement
+    wrapper.replace(replacement)
+    return None

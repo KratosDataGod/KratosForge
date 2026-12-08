@@ -263,11 +263,13 @@ def _variants_as_json(rel: Any) -> Any:
 
 
 def _refusal_text(text: str) -> str:
-    """A refusal written into the query (an error(...) with a Databricks error class, such as MERGE's) without
-    the "Invalid Input Error: " DuckDB puts in front of it, so it reads as Databricks writes it."""
+    """A refusal written into the query (an error(...) with a Databricks error class, such as MERGE's, or a CAST's
+    CAST_INVALID_INPUT and CAST_OVERFLOW) without the "Invalid Input Error: " DuckDB puts in front of it, so it reads
+    as Databricks writes it, and as a cast error DuckDB raised itself reads once given Spark's class (WR-175)."""
     from ..databricks_volumes import MESSAGE_STARTS
     prefix = "Invalid Input Error: "
-    starts = (prefix + "[DELTA_", prefix + "[SCHEMA_NOT_FOUND]", *(prefix + s for s in MESSAGE_STARTS))
+    starts = (prefix + "[DELTA_", prefix + "[SCHEMA_NOT_FOUND]", prefix + "[CAST_INVALID_INPUT]", prefix + "[CAST_OVERFLOW]",
+              *(prefix + s for s in MESSAGE_STARTS))
     return text[len(prefix):] if text.startswith(starts) else text
 
 
@@ -501,7 +503,7 @@ class DuckDBSession(_SqlSession):
         In both, an array, map or struct holding a decimal cast to STRING is written as Spark writes it (WR-163)."""
         from ..spark_complex import spark_complex_types
         return spark_complex_types(statement, self._con,
-                                   kinds=("text",) if dialect == "databricks" else ("to_json", "int_shift", "text"))
+                                   kinds=("text", "reverse") if dialect == "databricks" else ("to_json", "int_shift", "text", "reverse"))
 
     def _run(self, request: CellRequest) -> tuple[pa.Table | None, int]:
         try:
@@ -532,6 +534,7 @@ class DuckDBSession(_SqlSession):
                 raise duckdb.BinderException(message) from None
         if request.dialect not in ("spark", "databricks"):
             return self._execute(code, request)
+        import duckdb
         # Spark's TIMESTAMP is read in the session's time zone, which is UTC in Fabric and Databricks
         # unless a notebook changes it; sqlglot makes it DuckDB's TIMESTAMPTZ, which DuckDB reads in
         # this PC's zone. So translated cells run in UTC, and the cell after gets the zone back.
@@ -539,6 +542,14 @@ class DuckDBSession(_SqlSession):
         self._con.execute("SET TimeZone = 'UTC'")
         try:
             return self._execute(code, request)
+        except duckdb.ConversionException as exc:
+            # Databricks SQL runs with ANSI mode on: a CAST that can't be made stops it with Spark's error class
+            # (CAST_INVALID_INPUT, CAST_OVERFLOW) where DuckDB gives its own conversion error (WR-175)
+            from ..databricks_errors import spark_cast_error
+            spark = spark_cast_error(str(exc)) if request.dialect == "databricks" else None
+            if spark is None:
+                raise
+            raise duckdb.ConversionException(spark) from None
         finally:
             if zone:
                 self._con.execute("SET TimeZone = ?", [str(zone[0])])

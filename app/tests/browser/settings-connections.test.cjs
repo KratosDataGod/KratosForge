@@ -31,7 +31,7 @@ const FOUND = {
     warehouses: { ok: true, value: [
       { id: "wh-run", name: "Shared SQL", state: "RUNNING", size: "Small", serverless: true, auto_stop_mins: 10, notes: [] },
       { id: "wh-stop", name: "Big SQL", state: "STOPPED", size: "Large", serverless: false, auto_stop_mins: 0,
-        notes: ["No auto-stop: once started, it bills DBUs until someone stops it."] }] },
+        notes: ["No auto-stop. Once started, it bills DBUs until someone stops it."] }] },
     clusters: { ok: true, value: [
       { id: "c-ok", name: "dev", state: "TERMINATED", spark_version: "16.4.x-scala2.12", access_mode: "Dedicated", auto_stop_mins: 30,
         connect: { usable: true, problems: [] }, notes: [] },
@@ -90,7 +90,7 @@ test("Check workspace shows warehouses, clusters and catalogs, with the suggeste
   assert.deepStrictEqual(call.params, { connection: "cli:dev" });
   assert.match(await page().locator(".cx-found").textContent(), /Signed in as dev@contoso\.com\./);
   assert.ok(await page().locator('input[aria-label="Shared SQL"]').isChecked());
-  assert.match(await page().locator(".cx-warehouses").textContent(), /No auto-stop: once started, it bills DBUs/);
+  assert.match(await page().locator(".cx-warehouses").textContent(), /No auto-stop. Once started, it bills DBUs/);
   assert.ok(await page().locator('input[aria-label="dev"]').isChecked());
   assert.strictEqual(await page().locator('input[aria-label="no uc"]').count(), 0);  // Databricks Connect can't use it
   assert.match(await page().locator(".cx-clusters").textContent(), /has no Unity Catalog/);

@@ -23,11 +23,10 @@ class Registry:
         self.path = Path(folder) / "connections.json"
         self._lock = threading.Lock()
 
-    def _load(self) -> dict[str, Any]:
-        try:
-            data = jsonfile.read_json(self.path, {})
-        except (OSError, ValueError):
-            data = {}
+    def _load(self, for_save: bool = False) -> dict[str, Any]:
+        """``for_save``: a file that couldn't be read raises (jsonfile.read_store), so adding, activating
+        or forgetting one lakehouse doesn't replace the others."""
+        data = jsonfile.read_store(self.path, {}, for_save)
         if not isinstance(data, dict) or not isinstance(data.get("connections"), list):
             data = {"connections": [], "active": None}
         return data
@@ -50,7 +49,7 @@ class Registry:
         if not conn.get("workspace_id") or not conn.get("lakehouse_id"):
             raise ValueError("A connection needs a workspace and a lakehouse")
         with self._lock:
-            data = self._load()
+            data = self._load(for_save=True)
             old: dict[str, Any] = next((c for c in data["connections"] if c["lakehouse_id"] == conn["lakehouse_id"]), {})
             entry = old | {k: conn[k] for k in conn if k in FIELDS or k in ("schema_version", "access", "checked_at")}
             entry.setdefault("added_at", now())
@@ -62,7 +61,7 @@ class Registry:
 
     def activate(self, lakehouse_id: str) -> dict[str, Any]:
         with self._lock:
-            data = self._load()
+            data = self._load(for_save=True)
             if not any(c["lakehouse_id"] == lakehouse_id for c in data["connections"]):
                 raise LookupError("This PC isn't connected to that lakehouse. Connect to it first.")
             data["active"] = lakehouse_id
@@ -72,7 +71,7 @@ class Registry:
     def forget(self, lakehouse_id: str) -> None:
         """Disconnect this PC. The lakehouse and everything in it stay as they are."""
         with self._lock:
-            data = self._load()
+            data = self._load(for_save=True)
             data["connections"] = [c for c in data["connections"] if c["lakehouse_id"] != lakehouse_id]
             if data.get("active") == lakehouse_id:
                 data["active"] = data["connections"][-1]["lakehouse_id"] if data["connections"] else None

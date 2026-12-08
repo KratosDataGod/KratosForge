@@ -353,6 +353,8 @@ const BUNDLE_FILES = {
   "app-crash.log": "When the app crashed, which build it was and where in the code",
   "agent.log": "The last 2,000 lines of the agent's log, on this server",
   "agent-crash.log": "Where the agent crashed, by file and function, on this server",
+  "engine-crash.log": "Where the engine crashed, by file and function",
+  "engine-crash.prev.log": "Older engine crash reports, set aside past 1 MB",
   "CONTENTS.txt": "What is in the zip and what was taken out",
 };
 const BUNDLE_MISSING = {

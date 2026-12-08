@@ -1244,7 +1244,8 @@ fn main_window_only<R: tauri::Runtime>(webview: &tauri::Webview<R>) -> Result<()
     if from_main_window(webview) { Ok(()) } else { Err("Only the main window can do this.".into()) }
 }
 
-const MAIN_WINDOW_ONLY: [&str; 6] = ["check_components", "confirm_started", "check_for_update", "update_sidecar", "update_app", "take_pending_link"];
+const MAIN_WINDOW_ONLY: [&str; 7] = ["check_components", "confirm_started", "check_for_update", "update_sidecar", "update_app", "take_pending_link",
+    "close_ready"];
 
 const INVOKE_REFUSED: &str = "Only KratosForge's own page can use the app's commands.";
 
@@ -2240,6 +2241,36 @@ fn forget_fabric_view_marker(app: &tauri::AppHandle, closing: Option<&str>) {
     }
 }
 
+/// The main window's close waits for its page to save (view_guard::CloseGate, WR-829).
+static MAIN_CLOSE: view_guard::CloseGate = view_guard::CloseGate::new();
+
+/// The main window asks its page to save what it must keep (app.js, app-closing), waits for its
+/// close_ready for a few seconds at most, then closes. A second X while it waits does nothing more.
+fn close_main_after_save(window: &tauri::Window) {
+    if MAIN_CLOSE.requested() == view_guard::OnClose::AlreadyWaiting {
+        return;
+    }
+    if let Err(e) = window.emit_to("main", "app-closing", ()) {
+        eprintln!("Could not ask the page to save before closing ({e})");
+        MAIN_CLOSE.page_ready();
+    }
+    let window = window.clone();
+    std::thread::spawn(move || {
+        if !MAIN_CLOSE.wait(view_guard::SAVE_BEFORE_CLOSE) {
+            eprintln!("The page didn't say it had saved within {} seconds; closing anyway", view_guard::SAVE_BEFORE_CLOSE.as_secs());
+        }
+        close_window(&window);
+    });
+}
+
+/// The main window's page has saved what it must keep, so the window may close.
+#[tauri::command]
+fn close_ready(webview: tauri::Webview) -> Result<(), String> {
+    main_window_only(&webview)?;
+    MAIN_CLOSE.page_ready();
+    Ok(())
+}
+
 /// Closes a window of the app. A window holding a Fabric view closes that view first, as WebView2
 /// asks: destroying the window under a live view could leave the main thread stuck, so Dock back and
 /// the title bar's X did nothing and the main window stopped answering (WR-824).
@@ -2978,7 +3009,11 @@ fn on_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
         // The title bar's X, Alt+F4 or WM_CLOSE: the window closes the same way as Dock back.
         tauri::WindowEvent::CloseRequested { api, .. } => {
             api.prevent_close();
-            close_window(window);
+            if window.label() == "main" {
+                close_main_after_save(window);
+            } else {
+                close_window(window);
+            }
         }
         tauri::WindowEvent::Destroyed => {
             let app = window.app_handle();
@@ -3394,7 +3429,7 @@ fn main() {
         .invoke_handler(guarded(tauri::generate_handler![
             rpc, stop_kernel, check_components, confirm_started, check_for_update, update_sidecar, update_app,
             fabric_view_show, fabric_view_hide, fabric_view_action, fabric_view_url, open_doc, fabric_view_sign_out, open_link, add_to_vscode, open_in_vscode, ssms_find, open_in_ssms, open_in_mssql, take_pending_link, pick_folder, pick_sql_file, pick_file,
-            pop_out_open, pop_out_close, pop_out_on_top, pop_out_list, pop_out_open_in_fabric, ai_sign_in_open, ai_sign_in_close
+            close_ready, pop_out_open, pop_out_close, pop_out_on_top, pop_out_list, pop_out_open_in_fabric, ai_sign_in_open, ai_sign_in_close
         ]))
         .run(tauri::generate_context!())
         .expect("error while running KratosForge");

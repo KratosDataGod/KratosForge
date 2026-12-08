@@ -190,12 +190,14 @@ def _guard_imports(blocked: "frozenset[str]") -> None:
 
 def _install(work: str, reads: "tuple[str, ...]", denied: "tuple[str, ...]", blocked: "frozenset[str]", libs: "tuple[str, ...]" = (),
              real: "Callable[[str], str]" = os.path.realpath, end_addr: int = 0,
-             originals: "tuple[Any, ...]" = (), duck: "tuple[Any, Any, Any, str, Any] | None" = None) -> None:
+             originals: "tuple[Any, ...]" = (), duck: "tuple[Any, Any, Any, str, Any] | None" = None,
+             locked: "tuple[tuple[str, ...], tuple[str, ...]]" = ((), ())) -> None:
     """The audit hook. Its state is bound as default arguments of immutable values, and the
     function is kept nowhere the learner's code can name. A second hook holds the data libraries'
     own readers and writers (``originals``, from _wrap_native) and runs them for the wrappers. With
     DuckDB (``duck``, from _lock_duckdb), a third hook opens its connections, and DuckDB's modules
-    can't be imported again."""
+    can't be imported again. Nor can the other native modules _wrap_native replaced names in
+    (``locked``: their names and files), and native code loads only from the Python install."""
     refuse_names = ("socket.", "subprocess.", "os.system", "os.exec", "os.spawn", "os.posix_spawn",
                     "os.fork", "os.forkpty", "os.startfile", "os.kill", "os.killpg", "signal.pthread_kill",
                     "pty.", "ctypes.", "winreg.", "_winapi.", "msvcrt.", "gc.get_objects", "gc.get_referrers",
@@ -226,6 +228,7 @@ def _install(work: str, reads: "tuple[str, ...]", denied: "tuple[str, ...]", blo
         return p.replace("/", "\\").lower() if _win else p   # Windows paths compare without case
 
     work, reads, denied, libs = norm(work), tuple(map(norm, reads)), tuple(map(norm, denied)), tuple(map(norm, libs))
+    locked_names, locked_files = frozenset(locked[0]), frozenset(norm(real(f)) for f in locked[1])
     sep = "\\" if win else "/"
     mask = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_TRUNC
 
@@ -324,7 +327,8 @@ def _install(work: str, reads: "tuple[str, ...]", denied: "tuple[str, ...]", blo
              _len: "Callable[[Any], int]" = len, _wrong: "tuple[type[BaseException], ...]" = (TypeError, ValueError),
              _frames: "frozenset[str]" = frozenset(("tb_frame", "gi_frame", "cr_frame", "ag_frame", "f_back")),
              _held_state: "frozenset[str]" = frozenset(("__code__", "__defaults__", "__kwdefaults__")),
-             _protected: "frozenset[int]" = protected, _id: "Callable[[Any], int]" = id) -> None:
+             _protected: "frozenset[int]" = protected, _id: "Callable[[Any], int]" = id,
+             _locked_names: "frozenset[str]" = locked_names, _locked_files: "frozenset[str]" = locked_files) -> None:
         if _busy[0] and (event == "sys._getframe" or event == "sys._getframemodulename"
                          or (event == "object.__getattr__" and _type(args[1]) is _str and args[1] in _frames)):
             # While the DuckDB or library hook checks a call, nothing may look at the frames above.
@@ -353,6 +357,14 @@ def _install(work: str, reads: "tuple[str, ...]", denied: "tuple[str, ...]", blo
                           or (args[1] is not None and _text(args[1]).replace("\\", "/").rpartition("/")[2]
                               .startswith("_duckdb."))):
                 raise _err("An Academy exercise uses the duckdb module it starts with.")
+            if name in _locked_names:
+                raise _err("An Academy exercise uses the " + name + " module it starts with.")
+            if args[1] is not None:   # native code, from a file (a module the import system loads)
+                full = where(args[1])
+                if full in _locked_files:
+                    raise _err("An Academy exercise uses the native modules it starts with.")
+                if _under(full, (_work,)) or not _under(full, _reads):
+                    raise _err("An Academy exercise loads native modules only from the Python install.")
             return
         if event == "open":
             path, mode, flags = args[0], args[1], args[2]
@@ -705,7 +717,7 @@ def _library_hook(originals: "tuple[Any, ...]", busy: "list[int]") -> "Callable[
 _ARG_NAMES = frozenset(("source", "file", "path", "target", "table_or_uri", "table_uri", "where", "database", "base_dir",
                         "path_or_paths", "uri", "filepath_or_buffer", "path_or_buf", "io", "input_file", "dest",
                         "sink", "src", "destination", "output_file", "root_path", "filename", "output_path",
-                        "path_or_buffer", "sources", "paths_or_selector"))
+                        "path_or_buffer", "sources", "paths_or_selector", "paths", "metadata_path", "stream"))
 
 _MRO = type.__dict__["__mro__"].__get__
 _TYPE_DICT = type.__dict__["__dict__"].__get__
@@ -815,8 +827,8 @@ def _through(index: int, args: "tuple[Any, ...]", kwargs: "dict[str, Any]",
     return value
 
 
-def _wrap_native(work: str,
-                 resolve: "Callable[[str], str]" = os.path.realpath) -> "tuple[tuple[Any, ...], tuple[Any, Any, Any, str, Any] | None]":
+def _wrap_native(work: str, resolve: "Callable[[str], str]" = os.path.realpath
+                 ) -> "tuple[tuple[Any, ...], tuple[Any, Any, Any, str, Any] | None, tuple[tuple[str, ...], tuple[str, ...]]]":
     """Polars, DuckDB, delta-rs, pyarrow and pandas read and write files from native code the audit
     hook never sees. Their entry points refuse a URL, ``storage_options`` and a path outside the
     workspace. Only modules that are installed are wrapped; each import is checked by the hook.
@@ -824,8 +836,9 @@ def _wrap_native(work: str,
     A wrapper holds no reference to the function it stands for: not as ``__wrapped__``, a closure
     cell, a default or a global. It holds only that function's number, and _through asks the second
     audit hook (_install), the only holder of the originals, to run it. Returns the originals, in
-    that order, for that hook, and what _install's DuckDB hook needs (_lock_duckdb), or None without
-    DuckDB."""
+    that order, for that hook, what _install's DuckDB hook needs (_lock_duckdb), or None without
+    DuckDB, and the native modules whose names were replaced, with their files (_install refuses
+    importing them again)."""
     import importlib
 
     del resolve   # the path check follows links itself, with functions that can't be changed (_path_checker)
@@ -867,6 +880,8 @@ def _wrap_native(work: str,
         return wrapper
 
     swapped: dict[int, object] = {}   # id(original) -> wrapped, so the same function reached through a submodule is wrapped too
+    class_pairs: "list[tuple[Any, Any]]" = []   # (class, its stand-in) for every pyarrow module (_lock_pyarrow)
+    locked: "tuple[str, ...]" = ()   # native modules whose names were replaced: not to be imported again
 
     def wrap_all(module: "Any", prefixes: "tuple[str, ...]", what: str) -> None:
         for name in dir(module):
@@ -911,6 +926,7 @@ def _wrap_native(work: str,
         del write
         _guard_init(dl.DeltaTable, "a Delta table", held, (1, "table_uri"))   # DeltaTable takes str() of anything
         _lock_query_builder(held, check_path)
+        locked += _lock_deltalake(held, check_path)
     for modname in ("pyarrow.parquet", "pyarrow.dataset", "pyarrow.csv", "pyarrow.feather", "pyarrow.orc",
                     "pyarrow.json", "pyarrow.ipc"):
         mod = maybe(modname)
@@ -924,7 +940,9 @@ def _wrap_native(work: str,
                     try:
                         _guard_init(cls, "a pyarrow file", held)
                     except (AttributeError, TypeError):
-                        setattr(mod, cls_name, guard(cls, "a pyarrow file"))
+                        wrapped = guard(cls, "a pyarrow file")
+                        setattr(mod, cls_name, wrapped)
+                        class_pairs.append((cls, wrapped))   # pyarrow's native module has it too
     pa_fs = maybe("pyarrow.fs")
     if pa_fs is not None:
         # A file system object can't be confined by SubTreeFileSystem (it lets ".." through), so the
@@ -995,6 +1013,9 @@ def _wrap_native(work: str,
                 if lib is not None and getattr(lib, name, None) is fn:
                     setattr(lib, name, wrapped)   # pyarrow.lib.OSFile is a class, so rewire skips it
                 swapped[id(fn)] = wrapped
+    if pa is not None:
+        locked += _lock_pyarrow(held, guard, class_pairs)
+    locked += _lock_plugins(held)
     pd = maybe("pandas")
     if pd is not None:
         wrap_all(pd, ("read_",), "a pandas read")
@@ -1006,7 +1027,8 @@ def _wrap_native(work: str,
         rewire(package)
     out = tuple(originals)
     originals.clear()   # the hook gets the tuple; this list, which held() closes over, keeps nothing
-    return out, duck
+    files = tuple(str(getattr(sys.modules.get(name), "__file__", "") or "") for name in locked)
+    return out, duck, (locked, tuple(f for f in files if f))
 
 
 def _describe(wrapper: "Any", fn: "Any") -> None:
@@ -1197,6 +1219,332 @@ def _lock_query_builder(held: "Callable[..., int]", check_path: "Callable[[str, 
         mod = _sys.modules.get(modname)
         if mod is not None and getattr(mod, "PyQueryBuilder", None) is real:
             setattr(mod, "PyQueryBuilder", refuse)  # noqa: B010 - replaces deltalake's own
+
+
+def _swap_everywhere(packages: "tuple[str, ...]", pairs: "list[tuple[Any, Any]]") -> None:
+    """Every module of ``packages`` (their native modules too) that holds one of the originals in
+    ``pairs`` gets its stand-in instead: a library's Python code looks its native functions and
+    classes up there when it runs."""
+    by_id = {id(original): (original, stand_in) for original, stand_in in pairs}
+    for modname, mod in list(sys.modules.items()):
+        if mod is None or not any(modname == p or modname.startswith(p + ".") for p in packages):
+            continue
+        try:
+            items = list(vars(mod).items())
+        except TypeError:
+            continue
+        for name, value in items:
+            pair = by_id.get(id(value))
+            if pair is not None and value is pair[0]:
+                try:
+                    setattr(mod, name, pair[1])
+                except (AttributeError, TypeError):
+                    pass
+
+
+def _by_position(fn: "Any", index: int) -> "Callable[..., Any]":
+    """A stand-in for native ``fn`` that takes its arguments as ``fn`` does and hands them to the
+    bootstrap's own function ``index`` (held by the library hook) by position, defaults filled in."""
+    import inspect
+    signature = inspect.signature(fn)
+
+    def call(*args: "Any", **kwargs: "Any") -> "Any":
+        bound = signature.bind(*args, **kwargs)
+        bound.apply_defaults()
+        return _through(index, tuple(bound.arguments.values()), {})
+    _describe(call, fn)
+    return call
+
+
+def _native_entry(fn: "Any", count: int, path_at: "int | None", options_at: "tuple[int, ...]", what: str,
+                  check_path: "Callable[[str, str], None]") -> "Callable[..., Any]":
+    """The bootstrap's own function that runs native ``fn`` for the library hook: ``count`` values by
+    position, the one at ``path_at`` plain text naming a place in the workspace, and the storage
+    options at ``options_at`` None or empty. It calls only what it was given when it was made."""
+    def run(*args: "Any", _fn: "Any" = fn, _count: int = count, _at: "int | None" = path_at,
+            _options: "tuple[int, ...]" = options_at, _what: str = what, _check: "Callable[[str, str], None]" = check_path,
+            _type: type = type, _str: type = str, _dict: type = dict, _len: "Callable[[Any], int]" = len,
+            _err: "type[Exception]" = PermissionError) -> "Any":
+        if _len(args) != _count:
+            raise _err("An Academy exercise can't call that.")
+        if _at is not None:
+            if _type(args[_at]) is not _str:
+                raise _err("An Academy exercise names " + _what + " in plain text.")
+            _check(args[_at], _what)
+        for i in _options:
+            if args[i] is not None and (_type(args[i]) is not _dict or args[i]):
+                raise _err("An Academy exercise can't use remote storage options.")
+        return _fn(*args)
+    return run
+
+
+def _lock_deltalake(held: "Callable[..., int]", check_path: "Callable[[str, str], None]") -> "tuple[str, ...]":
+    """deltalake's native module (deltalake._internal) opens tables, writes, creates and converts them,
+    and opens files under a table's folder (DeltaFileSystemHandler), all from Rust. Each of those is
+    held by the second audit hook (_wrap_native) with the bootstrap's own function that checks its
+    path, and every deltalake module, the native one too, gets a stand-in by the same name. Returns the
+    native module's name: it can't be imported again."""
+    import datetime
+    import importlib
+    internal = sys.modules.get("deltalake._internal")
+    if internal is None:
+        return ()
+    try:
+        importlib.import_module("deltalake.fs")   # imported by DeltaTable.to_pyarrow_dataset; it names the handler
+    except ImportError:
+        pass
+    pairs: "list[tuple[Any, Any]]" = []
+    what = "a Delta table"
+
+    # The functions: (name, how many arguments, where the path is, where storage options are)
+    for name, count, path_at, options_at in (("write_to_deltalake", 15, 0, (11,)), ("create_deltalake", 11, 0, (8,)),
+                                             ("convert_to_deltalake", 10, 0, (6,)),
+                                             ("create_table_with_add_actions", 11, 0, (8,))):
+        fn = getattr(internal, name, None)
+        if fn is not None:
+            pairs.append((fn, _by_position(fn, held(_native_entry(fn, count, path_at, options_at, what, check_path)))))
+    for name in ("init_tracing", "shutdown_tracing"):   # sends traces to a network endpoint
+        fn = getattr(internal, name, None)
+        if fn is not None:
+            pairs.append((fn, _refused("deltalake." + name)))
+
+    raw = getattr(internal, "RawDeltaTable", None)
+    if raw is not None:
+        versions = (type(None), int, str, datetime.datetime)
+
+        def open_table(table_uri: "Any", version: "Any", storage_options: "Any", *, _raw: "Any" = raw,
+                       _check: "Callable[[str, str], None]" = check_path, _type: type = type, _str: type = str,
+                       _dict: type = dict, _versions: "tuple[type, ...]" = versions,
+                       _err: "type[Exception]" = PermissionError) -> "Any":
+            if _type(table_uri) is not _str:
+                raise _err("An Academy exercise names a Delta table in plain text.")
+            _check(table_uri, "a Delta table")
+            if _type(version) not in _versions:
+                raise _err("An Academy exercise gives a Delta table's version as a number, text or a datetime.")
+            if storage_options is not None and (_type(storage_options) is not _dict or storage_options):
+                raise _err("An Academy exercise can't use remote storage options.")
+            return _raw(table_uri, version, storage_options)
+
+        opens = held(open_table)
+        is_table = held(_native_entry(raw.is_deltatable, 2, 0, (1,), what, check_path))
+        table_signature = _by_position(raw.is_deltatable, is_table)
+
+        def new(cls: "Any", table_uri: "Any", version: "Any" = None, storage_options: "Any" = None) -> "Any":
+            return _through(opens, (table_uri, version, storage_options), {})
+
+        stand_in = _stand_in_meta(raw)("RawDeltaTable", (), {
+            "__new__": new, "__doc__": raw.__doc__,
+            "is_deltatable": staticmethod(table_signature),
+            "get_table_uri_from_data_catalog": staticmethod(_refused("a data catalog"))})
+        pairs.append((raw, stand_in))
+
+    handler = getattr(internal, "DeltaFileSystemHandler", None)
+    if handler is not None and raw is not None:
+        def from_table(table: "Any", options: "Any", known_sizes: "Any", *, _handler: "Any" = handler,
+                       _raw: "Any" = raw, _type: type = type, _dict: type = dict,
+                       _err: "type[Exception]" = PermissionError) -> "Any":
+            if _type(table) is not _raw:
+                raise _err("An Academy exercise opens a Delta table's files from a deltalake.DeltaTable.")
+            if options is not None and (_type(options) is not _dict or options):
+                raise _err("An Academy exercise can't use remote storage options.")
+            if known_sizes is not None and _type(known_sizes) is not _dict:
+                raise _err("An Academy exercise can't call that.")
+            return _handler.from_table(table, options, known_sizes)
+
+        opens_root = held(_native_entry(handler, 3, 0, (1,), "a Delta table's folder", check_path))
+        opens_table = held(from_table)
+
+        def new_handler(cls: "Any", table_uri: "Any", options: "Any" = None, known_sizes: "Any" = None) -> "Any":
+            return _through(opens_root, (table_uri, options, known_sizes), {})
+
+        def handler_from_table(cls: "Any", table: "Any", options: "Any" = None, known_sizes: "Any" = None) -> "Any":
+            return _through(opens_table, (table, options, known_sizes), {})
+
+        pairs.append((handler, _stand_in_meta(handler)("DeltaFileSystemHandler", (), {
+            "__new__": new_handler, "__doc__": handler.__doc__,
+            "from_table": classmethod(handler_from_table)})))
+    _swap_everywhere(("deltalake",), pairs)
+    return ("deltalake._internal",)
+
+
+def _stand_in_meta(original: type, base: type = type) -> type:
+    """A metaclass for a class that stands in for ``original`` by name: isinstance and issubclass
+    answer for ``original`` too, so the library's own checks of its objects go on working."""
+    class StandIn(base):
+        def __instancecheck__(cls, obj: object) -> bool:
+            return isinstance(obj, original)
+
+        def __subclasscheck__(cls, sub: type) -> bool:
+            return issubclass(sub, original)
+    return StandIn
+
+
+def _refused_class(original: type, name: str) -> type:
+    """A class by ``original``'s name that can't be made (or used to make anything)."""
+    refuse = _refused(name)
+
+    def __new__(cls: "Any", *_a: "Any", **_k: "Any") -> "NoReturn":
+        refuse()
+    members = {"__new__": __new__, "__doc__": original.__doc__}
+    for attr, value in vars(original).items():
+        if isinstance(value, (classmethod, staticmethod)):
+            members[attr] = staticmethod(refuse)
+    return _stand_in_meta(original)(original.__name__, (), members)
+
+
+def _checked_subclass(cls: type, what: str, held: "Callable[..., int]", methods: "tuple[str, ...]" = (),
+                      classmethods: "tuple[str, ...]" = (), new: bool = False, init: bool = False,
+                      selector: "Any" = None) -> "type | None":
+    """A subclass of native ``cls`` whose ``methods`` and ``classmethods`` that take a path, and its
+    making (``new``: the arguments go to the native type; ``init``: to its __init__), are run by the
+    second audit hook with the path check (_wrap_native). The library's own code makes and uses it by
+    the name of ``cls``. None if ``cls`` can't be subclassed."""
+    members: "dict[str, Any]" = {"__module__": cls.__module__, "__doc__": cls.__doc__}
+
+    def method(index: int, name: str) -> "Callable[..., Any]":
+        def call(self: "Any", *args: "Any", **kwargs: "Any") -> "Any":
+            return _through(index, (self, *args), kwargs)
+        call.__name__ = call.__qualname__ = name
+        return call
+
+    def class_method(index: int, name: str) -> "Any":
+        def call(_cls: "Any", *args: "Any", **kwargs: "Any") -> "Any":
+            return _through(index, args, kwargs)
+        call.__name__ = call.__qualname__ = name
+        return classmethod(call)
+
+    for name in methods:
+        members[name] = method(held(getattr(cls, name), what, selector), name)
+    for name in classmethods:
+        members[name] = class_method(held(getattr(cls, name), what, selector), name)
+    if new:
+        makes = held(cls.__new__, what, selector)
+
+        def __new__(sub: "Any", *args: "Any", **kwargs: "Any") -> "Any":
+            return _through(makes, (sub, *args), kwargs)
+        members["__new__"] = __new__
+    if init:
+        starts = held(cls.__init__, what, selector)  # type: ignore[misc]  # cls is a class here, so its own __init__
+
+        def __init__(self: "Any", *args: "Any", **kwargs: "Any") -> None:
+            _through(starts, (self, *args), kwargs)
+        members["__init__"] = __init__
+    elif new:
+        def __init__(self: "Any", *args: "Any", **kwargs: "Any") -> None:   # noqa: F811 - the type made it
+            pass
+        members["__init__"] = __init__
+    try:
+        return _stand_in_meta(cls, type(cls))(cls.__name__, (cls,), members)
+    except TypeError:
+        return None
+
+
+def _lock_pyarrow(held: "Callable[..., int]", guard: "Callable[..., Any]", class_pairs: "list[tuple[Any, Any]]") -> "tuple[str, ...]":
+    """pyarrow's native modules (pyarrow.lib, pyarrow._csv, _parquet, _feather, _orc, _dataset, _fs,
+    ...) hold the classes and functions its Python modules call, and some of them open a path
+    themselves. Those get stand-ins that check the path in every pyarrow module, the native ones
+    too (with the classes _wrap_native already replaced, in ``class_pairs``); file systems other
+    than the local one, and copying between file systems, are refused. Returns the native modules'
+    names: they can't be imported again."""
+    what = "a pyarrow file"
+    pairs: "list[tuple[Any, Any]]" = list(class_pairs)
+    mods = {name: sys.modules.get(name) for name in ("pyarrow.lib", "pyarrow._feather", "pyarrow._parquet",
+                                                    "pyarrow._orc", "pyarrow._dataset", "pyarrow._dataset_parquet",
+                                                    "pyarrow._dataset_orc", "pyarrow._fs", "pyarrow._json", "pyarrow._csv")}
+
+    def get(mod: str, name: str) -> "Any":
+        return getattr(mods.get(mod), name, None)
+
+    for mod, name in (("pyarrow._feather", "write_feather"), ("pyarrow._dataset", "_filesystemdataset_write")):
+        fn = get(mod, name)
+        if callable(fn):
+            pairs.append((fn, guard(fn, what)))
+    selector = get("pyarrow._fs", "FileSelector")
+    subclasses = (   # (module, class, methods, class methods, new, init)
+        ("pyarrow.lib", "MemoryMappedFile", (), ("create",), False, False),
+        ("pyarrow.lib", "CompressedInputStream", (), (), True, True),
+        ("pyarrow.lib", "CompressedOutputStream", (), (), True, True),
+        ("pyarrow.lib", "_RecordBatchFileWriter", ("_open",), (), False, False),
+        ("pyarrow.lib", "_RecordBatchStreamWriter", ("_open",), (), False, False),
+        ("pyarrow.lib", "_RecordBatchFileReader", ("_open",), (), False, False),
+        ("pyarrow.lib", "_RecordBatchStreamReader", ("_open",), (), False, False),
+        ("pyarrow._feather", "FeatherReader", (), (), True, False),
+        ("pyarrow._parquet", "ParquetReader", ("open",), (), False, False),
+        ("pyarrow._parquet", "ParquetWriter", (), (), True, False),
+        ("pyarrow._orc", "ORCReader", ("open",), (), False, False),
+        ("pyarrow._orc", "ORCWriter", ("open",), (), False, False),
+        ("pyarrow._dataset", "FileSystemDataset", (), ("from_paths",), False, False),
+        ("pyarrow._dataset", "FileSystemDatasetFactory", (), (), False, True),
+        ("pyarrow._dataset_parquet", "ParquetDatasetFactory", (), (), False, True),
+        ("pyarrow._dataset", "IpcFileFormat", ("make_fragment",), (), False, False),
+        ("pyarrow._dataset", "CsvFileFormat", ("make_fragment",), (), False, False),
+        ("pyarrow._dataset", "JsonFileFormat", ("make_fragment",), (), False, False),
+        ("pyarrow._dataset_parquet", "ParquetFileFormat", ("make_fragment",), (), False, False),
+        ("pyarrow._dataset_orc", "OrcFileFormat", ("make_fragment",), (), False, False),
+    )
+    for mod, name, methods, classmethods, new, init in subclasses:
+        cls = get(mod, name)
+        if not isinstance(cls, type) or not all(hasattr(cls, m) for m in methods + classmethods):
+            continue
+        stand_in = _checked_subclass(cls, what, held, methods, classmethods, new, init, selector)
+        if stand_in is None:
+            stand_in = guard(cls, what) if (new or init) else _refused_class(cls, "pyarrow." + name)
+        pairs.append((cls, stand_in))
+    fs_mod = mods.get("pyarrow._fs")
+    for modname, loaded in list(sys.modules.items()):
+        if loaded is None or not modname.startswith("pyarrow"):
+            continue
+        for name, value in list(vars(loaded).items()):
+            if (isinstance(value, type) and name.endswith("FileSystem") and value.__module__.startswith("pyarrow._")
+                    and value.__name__ not in ("FileSystem", "LocalFileSystem")):
+                pairs.append((value, _refused_class(value, "pyarrow's " + value.__name__ + "; read and write files by their names")))
+    for name in ("_copy_files", "_copy_files_selector"):
+        fn = getattr(fs_mod, name, None)
+        if fn is not None:
+            pairs.append((fn, _refused("pyarrow.fs.copy_files")))
+    _swap_everywhere(("pyarrow",), pairs)
+    return tuple(sorted(name for name, mod in sys.modules.items()
+                        if mod is not None and (name == "pyarrow.lib" or name.startswith("pyarrow._"))
+                        and str(getattr(mod, "__file__", "") or "").endswith((".so", ".pyd"))))
+
+
+def _lock_plugins(held: "Callable[..., int]") -> "tuple[str, ...]":
+    """Libraries that load native code or open a file from native code by a name they are given:
+    Polars plugins (a shared library named by its path) are refused, and Pillow's FreeType fonts are
+    read through Python's open (checked by the audit hook) and handed to FreeType as bytes. Returns
+    the native modules whose names were replaced."""
+    import importlib
+    locked: "list[str]" = []
+    runtime = sys.modules.get("polars._plr")
+    plugin = getattr(runtime, "register_plugin_function", None)
+    if plugin is not None:
+        roots = tuple(sorted({n.partition(".")[0] for n, m in sys.modules.items() if m is runtime}))
+        _swap_everywhere(("polars", *roots), [(plugin, _refused("Polars plugins"))])
+        locked += [n for n, m in sys.modules.items() if m is runtime]
+    try:
+        ft = importlib.import_module("PIL._imagingft")
+    except ImportError:
+        ft = None
+    getfont = getattr(ft, "getfont", None)
+    if getfont is not None:
+        def from_bytes(size: "Any", index: "Any", encoding: "Any", font_bytes: "Any", layout_engine: "Any", *,
+                       _getfont: "Any" = getfont, _type: type = type, _bytes: type = bytes,
+                       _err: "type[Exception]" = PermissionError) -> "Any":
+            if _type(font_bytes) is not _bytes or not font_bytes:
+                raise _err("An Academy exercise opens a font through Python's open.")
+            return _getfont("", size, index, encoding, font_bytes, layout_engine)
+        loads = held(from_bytes)
+
+        def font(filename: "Any", size: "Any", index: "Any" = 0, encoding: "Any" = "", font_bytes: "Any" = b"",
+                 layout_engine: "Any" = 0) -> "Any":
+            """Pillow's FreeType font, read with Python's open when it is named by its path."""
+            if not font_bytes:
+                with open(filename, "rb") as fh:
+                    font_bytes = fh.read()
+            return _through(loads, (size, index, encoding, font_bytes, layout_engine), {})
+        _swap_everywhere(("PIL",), [(getfont, font)])
+        locked.append("PIL._imagingft")
+    return tuple(locked)
 
 
 def _lock_duckdb(db: "Any", work: str, check: "Callable[[Any, str], None]") -> "tuple[Any, Any, Any, str, Any] | None":

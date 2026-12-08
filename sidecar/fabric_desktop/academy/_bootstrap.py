@@ -1525,6 +1525,10 @@ def _lock_plugins(held: "Callable[..., int]") -> "tuple[str, ...]":
         ft = importlib.import_module("PIL._imagingft")
     except ImportError:
         ft = None
+    except OSError:
+        # Installed but not readable here (an AppContainer is granted only the learner packages): its
+        # fonts module can't be imported later either, and is refused by name if it ever could be.
+        return (*locked, "PIL._imagingft")
     getfont = getattr(ft, "getfont", None)
     if getfont is not None:
         def from_bytes(size: "Any", index: "Any", encoding: "Any", font_bytes: "Any", layout_engine: "Any", *,

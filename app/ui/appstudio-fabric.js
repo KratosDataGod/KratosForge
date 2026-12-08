@@ -402,7 +402,7 @@ function appStudioFabricAsk() {
   const propose = btn(st.busy === "propose" ? "Proposing…" : "Propose a change", null, () => appStudioFabricPropose(model.value, connName()),
     "tool primary", { disabled: !!st.busy, "data-fab-focus": "propose" });
   // One model: the line names it. Several: the picker chooses, so the line would only repeat it.
-  card.append(
+  card.append(...[  // Element.append shows null as text, unlike h(): leave the absent parts out
     usable.length > 1 ? h("div", { class: "row wrap" }, h("label", { class: "field" }, "Model", model)) : null,
     h("div", { class: "muted-text small" }, usable.length > 1 ? "" : `Using ${connName()} · `,
       h("a", { href: "#", onclick: (e) => { e.preventDefault(); appStudio.fabric = false; appStudio.connections = true; render(); } }, "Change AI")),
@@ -412,7 +412,7 @@ function appStudioFabricAsk() {
     h("div", { class: "row wrap" }, propose,
       st.undo ? btn(st.busy === "undo" ? "Undoing…" : "Undo last change", "undo", () => appStudioFabricUndo(), "tool outline",
         { disabled: !!st.busy, "data-fab-focus": "undo" }) : null),
-    h("p", { class: "muted-text small" }, "Runs inside KratosForge with sample data. Nothing in Fabric changes until you deploy."));
+    h("p", { class: "muted-text small" }, "Runs inside KratosForge with sample data. Nothing in Fabric changes until you deploy.")].filter((n) => n != null));
   return card;
 }
 

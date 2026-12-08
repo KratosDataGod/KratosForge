@@ -26,6 +26,7 @@ import logging
 import re
 from statistics import median
 from typing import Any, Callable
+from .. import delta_history
 
 BASELINE = 20  # loads the usual is taken from
 MINIMUM = 10  # readable loads needed before a load can be called unusual
@@ -224,7 +225,7 @@ def check(open_at: Callable[[int | None], Any], within_hours: float | None = Non
     latest with None). A part that can't be read says so; the others still report."""
     now = now or dt.datetime.now(dt.timezone.utc)
     table = open_at(None)
-    history = table.history(HISTORY)
+    history = delta_history.history(table, HISTORY)
     result: dict[str, Any] = {"version": table.version(), "checked_at": _iso(now),
                               "freshness": freshness(history, within_hours, now), "volume": volume(history)}
     seen = result["volume"]["loads"]

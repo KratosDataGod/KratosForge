@@ -40,9 +40,11 @@ from .project import (
     Entity,
     GateError,
     Project,
+    entity_makes,
     impact,
     load_python,
     parse_lookback,
+    renamed,
     run_order,
     validate,
 )
@@ -77,6 +79,21 @@ def _out_of_memory(exc: BaseException) -> bool:
             return True
         cur = cur.__cause__ or cur.__context__
     return False
+
+
+_LOG_TABLE = re.compile(r"/Tables/([^/?#\s]+)/([^/?#\s]+)/_delta_log/")
+
+
+def _commit_dropped_message(exc: BaseException, entity_table: str) -> str:
+    """What to say when the connection dropped while a Delta log entry was being written
+    (retrying.log_commit_dropped): the table the log is in (the run's own, unless the error names another)."""
+    found = _LOG_TABLE.search(str(exc))
+    name = ".".join(found.groups()) if found else entity_table
+    return (f"The connection to OneLake dropped while the commit to {name} was being written, so it may or may "
+            "not have gone in. Look at the table's history before running this again, so an append isn't in "
+            "the table twice.")
+
+
 # What this app writes in a commit's metadata (new_run_id, Project.version, Project.fingerprint). Any
 # writer to the table can set commit metadata, so a run is recorded from it only in these formats.
 _RUN_ID = re.compile(r"r-\d{8}-\d{6}-[0-9a-f]{12}")
@@ -289,8 +306,7 @@ class HookContext:
         self.notes: list[str] = []
 
     def read_table(self, name: str) -> pl.DataFrame:
-        allowed = self._entity.spec.get("hooks", {}).get("reads", []) + self._entity.spec.get("step", {}).get("reads", [])
-        if name not in allowed:
+        if name not in self._entity.code_reads():
             raise PermissionError(f"{self._entity.name} custom code read {name} without declaring it in reads")
         df = self._engine.read_entity(name)
         if df is None:
@@ -321,6 +337,7 @@ class Engine:
         # Each table's own Delta features choice (delta_features), checked by every write to it.
         if project is not None and store is not None:  # some callers only want its helpers
             store.delta_policies = project.delta_policies()
+            store.history_days = {l.lakehouse: l.retention_days for l in project.layers}
         # Incremental and replayed rows go into the table with a Delta MERGE (or an append), which
         # rewrites only the files they touch. False always reads the whole table and overwrites it,
         # as before 0.20; kept for comparison (examples/benchmark/large_tables.py).
@@ -521,6 +538,9 @@ class Engine:
                 res.message = disk_full.message(
                     self._local_path((self.lakehouse(e), e.schema, e.table)),
                     "The table was not changed." if res.delta_version is None else "")
+            elif retrying.log_commit_dropped(ex):  # object_store's words; and the run mustn't be rerun blind
+                res.steps.append(Step("error", 0, 0.0, res.message[:2000]))
+                res.message = _commit_dropped_message(ex, f"{e.schema}.{e.table}")
             elif _out_of_memory(ex):  # a bare "MemoryError: " says nothing the user can act on
                 res.steps.append(Step("error", 0, 0.0, res.message[:2000]))
                 res.message = " ".join(part for part in (
@@ -830,7 +850,8 @@ class Engine:
                     if not todo:
                         raise NothingNew(f"no new files: all {plural(len(listed), 'file')} matching {pattern} are loaded")
                 self._files_read = (where, todo)  # a full rebuild has loaded every file too
-            read, names = self.store.read_files(where, pattern, todo)
+            guard = e.spec.get("load", {}).get("memory_guard", True) is not False
+            read, names = self.store.read_files(where, pattern, todo, before_read=self._files_fit if guard else None)
             if read is None:
                 raise CheckStop(f"no files match {pattern} in {where}/Files")
             df = read
@@ -847,6 +868,14 @@ class Engine:
         res.rows_read = df.height
         self._step(res, "read", t0, df.height, detail)
         return df
+
+    def _files_fit(self, paths: list[Path]) -> None:
+        """Stop before landing files are read when their Parquet files alone won't fit in free memory
+        (preflight.files_too_big); a CSV or JSON file's size in memory can't be told, so it isn't checked."""
+        est = preflight.parquet_estimate(paths)
+        why = preflight.files_too_big(est, self.available_memory()) if est is not None else ""
+        if why:
+            raise CheckStop(why)
 
     @staticmethod
     def _renamed(src: dict[str, Any], df: pl.DataFrame, detail: str) -> tuple[pl.DataFrame, str]:
@@ -1274,9 +1303,8 @@ class Engine:
         """The source columns the contract expects, and those this entity uses."""
         own = set(e.columns) | set(e.derived) | set(e.hook_adds)
         src = e.spec.get("source", {})
-        if "entity" in src:
-            up = self.project.entities[src["entity"]]
-            expected = set(up.columns) | set(up.derived) | set(up.hook_adds) | up.mode_columns()
+        if "entity" in src:  # by the names [source] rename gives them, as the rows have them once read
+            expected = set(renamed(entity_makes(self.project.entities[src["entity"]]), src.get("rename")))
         else:
             expected = own
         lookups = {c for lk in e.spec.get("lookup", []) for c in (lk.get("on"), lk.get("at")) if c}
@@ -1856,8 +1884,11 @@ def apply_clean(df: pl.DataFrame, rules: list[dict[str, Any]], keys: list[str]) 
         if "dedupe_keep" in r:
             which, _, order = r["dedupe_keep"].partition(":")
             before = df.height
-            df = df.sort(order, nulls_last=True).unique(subset=keys, keep="last" if which == "newest" else "first",
-                                                        maintain_order=True)
+            # Empty values sort to the far end from the kept row, so a dated row always wins
+            # over an empty one and a key whose rows are all empty still keeps one.
+            newest = which == "newest"
+            df = df.sort(order, nulls_last=not newest).unique(subset=keys, keep="last" if newest else "first",
+                                                              maintain_order=True)
             changed += before - df.height
             continue
         if col not in df.columns:

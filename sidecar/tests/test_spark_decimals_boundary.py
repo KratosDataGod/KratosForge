@@ -62,6 +62,10 @@ def test_ceil_and_floor_at_their_places_edges():
     zero = sd._ceil_floor("CEIL", 10, 2, 0)
     assert zero == "CEIL(CAST(fj_arg0 AS DECIMAL(38, 2)) * CAST('1' AS DECIMAL(1, 0))) * CAST('1' AS DECIMAL(1, 0))"
     assert sd._ceil_floor("FLOOR", 30, 10, 8) is not None  # 30 + 8 = 38 digits still fit
-    assert sd._ceil_floor("FLOOR", 31, 10, 8) is None
+    assert sd._ceil_floor("FLOOR", 31, 10, 8) == sd._ceil_floor_by_remainder("FLOOR", 8)  # 39: by the remainder
     assert sd._ceil_floor("FLOOR", 38, 30, -8) is not None  # 30 + 8 = 38 digits still fit
-    assert sd._ceil_floor("FLOOR", 38, 31, -8) is None
+    assert sd._ceil_floor("FLOOR", 38, 31, -8) == sd._ceil_floor_by_remainder("FLOOR", -8)
+    assert sd._ceil_floor("FLOOR", 30, 10, 8) != sd._ceil_floor_by_remainder("FLOOR", 8)
+    assert sd._ceil_floor("FLOOR", 38, 30, -8) != sd._ceil_floor_by_remainder("FLOOR", -8)
+    assert sd._ceil_floor_by_remainder("CEIL", 1 - sd.MAX) is not None  # a unit of 10 ** 37 is a DECIMAL(38)
+    assert sd._ceil_floor_by_remainder("CEIL", -sd.MAX) is None

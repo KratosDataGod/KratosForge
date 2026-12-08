@@ -28,7 +28,8 @@ NOT_CALLED: dict[str, str] = {
     "database.windows.net": _AUDIENCE,
     "kusto.kusto.windows.net": _AUDIENCE,
     "storage.azure.com": _AUDIENCE,
-    "vault.azure.net": _AUDIENCE,  # Key Vault calls go to <name>.vault.azure.net, which the table lists
+    "vault.azure.net": _AUDIENCE,
+    "cognitiveservices.azure.com": _AUDIENCE,  # Azure AI calls go to <name>.cognitiveservices.azure.com or <name>.openai.azure.com, which the table lists  # Key Vault calls go to <name>.vault.azure.net, which the table lists
     "adaptivecards.io": _SCHEMA,  # the Teams card's $schema
     "developer.microsoft.com": _SCHEMA,  # Fabric item definition $schema
     "schemas.microsoft.com": _SCHEMA,  # Task Scheduler XML namespace
@@ -44,9 +45,11 @@ NOT_CALLED: dict[str, str] = {
     "raw.githubusercontent.com": _LINK,  # ossie_validate/ossie_profiles: where each vendored Ossie schema came from
     "spark.apache.org": _LINK,
     "www.apache.org": _LINK,  # licence text in vendored code
+    "noiseprotocol.org": _LINK,  # companion/noise.py: the specification its docstring cites
     "evil.example": _EXAMPLE,  # a docstring on how a lookalike host is refused
     "files.contoso.com": _EXAMPLE,  # engine_download_url
     "contoso.com": _EXAMPLE,  # orchestration/coverage.py: the reference's encodeUriComponent examples
+    "www.snowflake.com": _EXAMPLE,  # snowflake_sql_parity: PARSE_URL's documented example URLs, parsed as text
 }
 
 

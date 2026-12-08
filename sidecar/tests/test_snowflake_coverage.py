@@ -54,8 +54,11 @@ def test_a_refusal_a_difference_and_a_failure_are_told_apart(rows):
     status = {r["name"]: r["status"] for r in rows}
     assert status["IFF"] == "runs"
     assert status["/"] == "runs"  # it stops on a zero divisor, as in Snowflake (SFX-010)
-    assert status["TYPEOF"] == "differs" and status["LATERAL FLATTEN"] == "runs"  # SFD-007; SFX-001 checks
-    assert status["CREATE STREAM"] == "refused" and status["PARSE_URL"] == "refused"
+    assert status["SKEW"] == "differs" and status["LATERAL FLATTEN"] == "runs"  # SFD-013; SFX-001 checks
+    # a refusal only the run can tell (a stored JSON number with a fraction, SFN-072) is a refusal too
+    assert status["TYPEOF"] == "refused" and status["IS_DECIMAL"] == "refused"
+    assert status["CREATE STREAM"] == "refused" and status["SEARCH_IP"] == "refused"  # PARSE_IP runs (WR-333)
+    assert status["PARSE_IP"] == status["DECOMPRESS_BINARY"] == status["DECOMPRESS_STRING"] == "runs"
     assert status["TO_DECFLOAT"] == "refused" and status["GROUPING"] == "runs"  # SFN-018; probes need groups
     assert status["CONDITIONAL_CHANGE_EVENT"] == "runs" and status["INTERPOLATE_LINEAR"] == "runs"  # SFX-018
     assert status["SOUNDEX_P123"] == "runs" and status["PARSE_XML"] == "refused"  # SFX-015, SFN-017
@@ -94,3 +97,29 @@ def test_the_docs_page_is_up_to_date(rows):
 def test_the_docs_link_the_list():
     assert "snowflake-functions.md" in (ROOT / "docs" / "engines.md").read_text(encoding="utf-8")
     assert re.search(r'=\s*"snowflake-functions\.md"', (ROOT / "zensical.toml").read_text(encoding="utf-8"))
+
+
+def test_every_function_that_differs_says_why_it_stays(rows):
+    differs = {r["name"] for r in rows if r["status"] == "differs"}
+    assert differs == set(snowflake_coverage.STAYS), "give Snowflake's value, refuse it by name, or add a STAYS reason"
+    for r in rows:
+        if r["status"] == "differs":
+            assert r["note"].endswith(snowflake_coverage.STAYS[r["name"]] + ".")
+
+
+@pytest.mark.parametrize("name", ["TO_TIMESTAMP_LTZ", "TRY_TO_TIMESTAMP_LTZ", "CURRENT_TIMESTAMP", "GETDATE",
+                                  "LOCALTIMESTAMP", "SYSTIMESTAMP", "SYSDATE"])
+def test_the_session_zone_functions_run_with_their_value_checks(rows, name):
+    row = next(r for r in rows if r["name"] == name)
+    assert row["status"] == "runs", row["note"]
+
+
+def test_only_random_is_left_not_checked(rows):
+    assert [r["name"] for r in rows if r["status"] == "not checked"] == ["RANDOM"]
+    assert set(snowflake_coverage.NOT_CHECKED) == {"RANDOM"}
+
+
+@pytest.mark.parametrize("name", ["CURRENT_USER", "CURRENT_ROLE", "CURRENT_DATABASE", "CURRENT_SCHEMA"])
+def test_the_session_names_are_refused_by_name(rows, name):
+    row = next(r for r in rows if r["name"] == name)
+    assert row["status"] == "refused" and row["note"].startswith(f"{name}: Snowflake account and session")

@@ -13,6 +13,7 @@ from fabric_desktop.meta.templates import init_project
 from fabric_desktop.notebook import Kernel
 
 from test_meta import DAY1, DAY2, append_entity, edit_entity, landing, write
+from tests.module_time import own_time
 
 
 @pytest.fixture
@@ -201,7 +202,7 @@ def test_the_windows_delta_log_race_is_retried(tmp_path, monkeypatch, step):
         return real(self, *a, **kw)
 
     monkeypatch.setattr(Store, step, flaky)
-    monkeypatch.setattr(retrying.time, "sleep", lambda s: None)
+    monkeypatch.setattr(own_time(monkeypatch, retrying), "sleep", lambda s: None)
     assert K.merge_keys(store, kt, pl.Series(["B"]))["inserted"] == 1
     assert len(calls) >= 2 and retrying.is_retryable(WINDOWS_RACE)
     keys = dict(K.read_keys(store, kt).select("customer_bk", "customer_sk").iter_rows())

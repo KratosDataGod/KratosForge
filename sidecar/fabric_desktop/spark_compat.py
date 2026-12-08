@@ -389,6 +389,12 @@ def percentile_approx(col: Any, percentage: Any, accuracy: int = 10000) -> Colum
     return _call(f"percentile_approx({{0}}, {_lit(percentage)})", col)
 
 
+def median(col: Any) -> Column:
+    """The values read as doubles, as Spark's Percentile reads them (WR-172): DuckDB's median of a decimal kept
+    its scale, so the median of 1 and 2 as DECIMAL(10,0) was 1, not 1.5."""
+    return _call("median(CAST({0} AS DOUBLE))", col)
+
+
 def kurtosis(col: Any) -> Column:
     return _call("kurtosis({0})", col)
 
@@ -688,6 +694,21 @@ def power(col1: Any, col2: Any) -> Column:
     return pow(col1, col2)
 
 
+def ceil(col: Any) -> Column:
+    """Spark's ceil: a BIGINT of a double, float, whole number or text, and decimal(p - s + 1, 0) of a
+    decimal(p, s), as the frame types it (spark_decimals). DuckDB 2.0's own makes even a decimal's a BIGINT."""
+    return _sql(f"CEIL({_arg(col)})")
+
+
+def ceiling(col: Any) -> Column:
+    return ceil(col)
+
+
+def floor(col: Any) -> Column:
+    """Spark's floor, typed as ceil is."""
+    return _sql(f"FLOOR({_arg(col)})")
+
+
 def factorial(col: Any) -> Column:
     """n! as a BIGINT, NULL below 0 or above 20, as in Spark."""
     x = _arg(col)
@@ -981,6 +1002,20 @@ def _operand_sql(value: Any) -> str:
     if isinstance(value, float) and (value != value or value in (float("inf"), float("-inf"))):
         return f"CAST('{value!r}' AS DOUBLE)"
     return str(duckdb.ConstantExpression(value))
+
+
+def _double_lit(fn: Any) -> Any:
+    """F.lit of a Python float is a DOUBLE in Spark. DuckDB 1.5 writes its constant as bare digits (0.285), which
+    the decimal rules (spark_decimals.spark_decimal_columns) read back as a decimal literal, so round(lit(0.285),
+    2) came back a Decimal; DuckDB 2.0 writes 0.285::DOUBLE. Written as a cast, it reads as a double on both."""
+    @functools.wraps(fn)
+    def lit(col: Any) -> Any:
+        if isinstance(col, float):
+            text = f"CAST('{col!r}' AS DOUBLE)" if col != col or col in (float("inf"), float("-inf")) else \
+                f"CAST({col!r} AS DOUBLE)"
+            return Column(duckdb.SQLExpression(text))
+        return fn(col)
+    return lit
 
 
 def _between(self: Column, lowerBound: Any, upperBound: Any) -> Column:  # noqa: N803 - PySpark's names
@@ -1363,6 +1398,23 @@ def _frame(df: DataFrame, relation: Any) -> DataFrame:
     return DataFrame(relation, df.session)
 
 
+# The rules read only the expressions' text and the frame's column types, and a frame's column is often
+# worked out again by a later select or withColumn: on DuckDB 2.x, whose text sqlglot reads (1.5's
+# "(lambda x: ...)" it doesn't), a long expression took a second each time (WR-181).
+@functools.lru_cache(maxsize=32)
+def _text_rules(texts: tuple[str, ...], types: tuple[tuple[str, str], ...]) -> tuple[tuple[str, str | None] | None, ...]:
+    from .spark_text_compare import spark_text_comparison_columns
+    return tuple(spark_text_comparison_columns(list(texts), list(types)))
+
+
+@functools.lru_cache(maxsize=32)
+def _decimal_rules(texts: tuple[str, ...], types: tuple[tuple[str, str], ...], past_max: bool
+                   ) -> tuple[tuple[str, str | None] | None, ...]:
+    # past_max is in the key: a connection without __kf_decimal_op (an Academy lab's) gets other answers (WR-190)
+    from .spark_decimals import spark_decimal_columns
+    return tuple(spark_decimal_columns(list(texts), list(types), past_max=past_max))
+
+
 def _spark_decimals(df: DataFrame, cols: Any) -> list[Any]:
     """``cols`` (columns and column names over ``df``) with Spark's decimal result types for ``+ - * /``,
     ``sum`` and ``avg`` of decimals (EA-004, #1682), by the rules Spark SQL on this PC follows
@@ -1374,17 +1426,32 @@ def _spark_decimals(df: DataFrame, cols: Any) -> list[Any]:
     texts = [str(cols[i].expr) for i in at]
     if not at or any(t.strip() == "*" or t.endswith(".*") for t in texts):
         return cols
-    from .spark_decimals import spark_decimal_columns
-    from .spark_text_compare import spark_text_comparison_columns
-    for i, compared in zip(at, spark_text_comparison_columns(texts, _types(df)), strict=True):
+    texts = [_unqualified(t, getattr(df.relation, "alias", "")) for t in texts]  # df.d is the frame's own d
+    types = tuple(_types(df))
+    for i, compared in zip(at, _text_rules(tuple(texts), types), strict=True):
         if compared is not None:  # text compared with a number as Spark compares them (WR-254)
             cols[i] = Column(duckdb.SQLExpression(compared[0]).alias(compared[1] or _bound_name(df, cols[i].expr)))
             texts[at.index(i)] = str(cols[i].expr)
-    for i, new in zip(at, spark_decimal_columns(texts, _types(df)), strict=True):
+    from .spark_decimals import _has_decimal_op, decimal_rules_apply
+    if not decimal_rules_apply(texts, list(types)):
+        return cols
+    conn = getattr(getattr(df, "session", None), "conn", None)  # whether it has __kf_decimal_op (WR-190)
+    past_max = conn is None or _has_decimal_op(conn)
+    for i, new in zip(at, _decimal_rules(tuple(texts), types, past_max), strict=True):
         if new is not None:
             # The rewritten column keeps the column's name: its alias, or the name DuckDB gives the expression.
             cols[i] = Column(duckdb.SQLExpression(new[0]).alias(new[1] or _bound_name(df, cols[i].expr)))
     return cols
+
+
+def _unqualified(text: str, alias: str) -> str:
+    """``text`` with the frame's own name taken off its columns (df.d is written <relation>.d), outside
+    string literals, so the rules over the frame's columns (spark_decimals) see them by name."""
+    if not alias:
+        return text
+    own = re.compile(r'(?<![\w"])(?:"' + re.escape(alias.replace('"', '""')) + r'"|' + re.escape(alias) + r')\.(?=["\w])')
+    parts = text.split("'")
+    return "'".join(own.sub("", part) if i % 2 == 0 else part for i, part in enumerate(parts))
 
 
 def _bound_name(df: DataFrame, expression: Any) -> str:
@@ -1429,6 +1496,37 @@ def _agg(self: DataFrame, *exprs: Any) -> DataFrame:
     return DataFrame(self.relation.aggregate([c.expr for c in _spark_decimals(self, exprs)]), self.session)
 
 
+def _zero_signed_keys(df: DataFrame, keys: list[str]) -> DataFrame:
+    """``df`` with its float and double ``keys``, and those inside a struct or array key, written so -0.0 is 0.0,
+    as Spark gives a grouping, DISTINCT or dropDuplicates key back normalized (WR-173, WR-180; spark_float_keys
+    does it for SQL)."""
+    if len(set(df.columns)) < len(df.columns):
+        return df
+    from .spark_float_keys import normalized_sql
+    # a struct or array key's floats too, field by field and element by element (WR-180)
+    written = dict(zip(df.columns, (str(t) for t in df.relation.types), strict=True))
+    given = {k: normalized_sql(k, written[k]) for k in keys if k in written}
+    if not any(given.values()):
+        return df
+    parts = [f"({given[c]}) AS {_col_sql(c)}" if given.get(c) else _col_sql(c) for c in df.columns]
+    return _frame(df, df.relation.project(", ".join(parts)))
+
+
+def _keys_given_back(fn: Any) -> Any:
+    """GroupedData's own aggregates (count and the like): its grouping columns, first, with -0.0 as 0.0."""
+    def api(self: GroupedData, *args: Any) -> DataFrame:
+        out = fn(self, *args)
+        return _zero_signed_keys(out, out.columns[:len(self._grouping._cols)])
+    return api
+
+
+def _distinct(fn: Any) -> Any:
+    def distinct(self: DataFrame) -> DataFrame:
+        return _zero_signed_keys(fn(self), self.columns)
+    distinct.__doc__ = fn.__doc__
+    return distinct
+
+
 def _grouped_agg(fn: Any) -> Any:
     """``df.groupBy("k").agg({"x": "avg"})``: DuckDB's GroupedData takes only columns."""
     def agg(self: GroupedData, *exprs: Any) -> DataFrame:
@@ -1440,7 +1538,8 @@ def _grouped_agg(fn: Any) -> Any:
         if not self._grouping._cols:  # groupBy() with no columns: one row over the whole frame, as in Spark
             return _agg(self._df, *exprs)
         exprs = tuple(_all_grouping_id(self, e) for e in exprs)
-        return fn(self, *_spark_decimals(self._df, exprs))
+        out = fn(self, *_spark_decimals(self._df, exprs))
+        return _zero_signed_keys(out, out.columns[:len(self._grouping._cols)])
     agg.__doc__ = fn.__doc__
     return agg
 
@@ -1853,7 +1952,8 @@ def _drop_cols(fn: Any) -> Any:  # noqa: ARG001 - DuckDB's drop is replaced; kep
       drops the column named ``a.b.c``; a name that isn't there is skipped.
     - A column drops that column: after ``df.join(df2, ...)``, ``drop(df2.name)`` drops df2's name and
       keeps df's. ``col("name")`` that two columns answer to is Spark's AMBIGUOUS_REFERENCE error, and
-      a column the frame doesn't have, or an expression that isn't a column, is skipped.
+      a column the frame doesn't have, or an expression that isn't a column, is skipped. After a join on
+      names (``df.join(df2, "k")``), ``drop(df.k)`` and ``drop(df2.k)`` both drop the one merged key.
     - Once the frame was selected or changed after the join, this PC no longer knows which DataFrame
       a column came from, so ``drop(df2.name)`` drops the one column called name, as before; with
       two columns of that name it is refused by name rather than guessing. (Spark would also keep a
@@ -1884,6 +1984,10 @@ def _drop_cols(fn: Any) -> Any:  # noqa: ARG001 - DuckDB's drop is replaced; kep
             if not matches:
                 continue
             ref = ".".join(_ident(p) for p in parts)
+            if len(parts) > 1 and matches == 1:
+                # one column of that name: after df.join(df2, "k"), df.k and df2.k both name the one merged
+                # key, as in Spark (DuckDB's EXCLUDE (df.k) would drop it and bring back df2's hidden k)
+                parts = [name]
             if len(parts) > 1:
                 try:
                     self.relation.project(f"* EXCLUDE ({ref})")
@@ -1931,7 +2035,8 @@ def _with_column_renamed(fn: Any) -> Any:
 def _drop_duplicates(fn: Any) -> Any:
     """An unknown column in ``subset`` is Spark's error, not DuckDB's binder error."""
     def dedupe(self: DataFrame, subset: Any = None) -> DataFrame:
-        return fn(self, _known(self, subset) if subset else subset)
+        known = _known(self, subset) if subset else subset
+        return _zero_signed_keys(fn(self, known), list(known) if known else self.columns)
     dedupe.__doc__ = fn.__doc__
     return dedupe
 
@@ -2007,6 +2112,23 @@ def _unpivot(self: DataFrame, ids: Any, values: Any, variableColumnName: str, va
     return _frame(self, out.project(", ".join(_col_sql(c) for c in keep)))
 
 
+def _keys_first(df: DataFrame, keys: list[str]) -> DataFrame:
+    """A join on column names puts the keys first, in ``on``'s order, then the rest of the left's columns,
+    then the right's, as Spark does; DuckDB keeps the left's order. So the left goes in keys first (under
+    its own alias, so ``df.col`` still finds its columns). A key missing or named twice is left for the
+    join to report, and a left with a repeated name is left as it is."""
+    cols = df.columns
+    lower = [c.lower() for c in cols]
+    if len(set(lower)) != len(lower) or any(lower.count(k.lower()) != 1 for k in keys):
+        return df
+    front = list(dict.fromkeys(lower.index(k.lower()) for k in keys))
+    order = front + [i for i in range(len(cols)) if i not in front]
+    if order == list(range(len(cols))):
+        return df
+    rel = df.relation.project(", ".join(_col_sql(cols[i]) for i in order)).set_alias(df.relation.alias)
+    return DataFrame(rel, df.session)
+
+
 def _same_self(fn: Any) -> Any:
     """A join of a DataFrame with itself: DuckDB needs the two sides named apart. A join with no
     condition pairs every row with every row, as in Spark (``df.join(df2)``, any ``how``), and
@@ -2022,7 +2144,11 @@ def _same_self(fn: Any) -> Any:
                 given["how"] = "inner"
             if given.get("on") is None and given.get("how") is None:
                 given["how"] = "inner"  # DuckDB's join needs a condition; with a how it joins on true
-            return fn(self, other, given.get("on"), given.get("how"), *args[2:], **kwargs)
+            on, how = given.get("on"), given.get("how")
+            keys = [on] if isinstance(on, str) else on if isinstance(on, list) and all(isinstance(k, str) for k in on) else []
+            if keys:  # a semi or anti join too: the left's keys, then the rest of its columns
+                self = _keys_first(self, keys)
+            return fn(self, other, on, how, *args[2:], **kwargs)
         return fn(self, other, *args, **kwargs)
     join.__doc__ = fn.__doc__
     return join
@@ -2219,8 +2345,28 @@ _ESCAPES = str.maketrans({"\n": "\\n", "\r": "\\r", "\t": "\\t", "\f": "\\f", "\
                           "\x07": "\\a"})
 
 
+def _java_len(text: str) -> int:
+    """``text.length()`` in Java: UTF-16 units, so a character past U+FFFF (an emoji) counts two."""
+    return len(text) + sum(ord(c) > 0xFFFF for c in text)
+
+
+def _java_prefix(text: str, units: int) -> str:
+    """``text.substring(0, units)`` in Java. A cut through a character past U+FFFF leaves half of it (a lone
+    surrogate), which reaches Python as "?" when the JVM encodes it, so that half is "?": one unit, and the
+    column stays as wide as Spark's."""
+    out, used = [], 0
+    for c in text:
+        used += 2 if ord(c) > 0xFFFF else 1
+        if used > units:
+            if used - units == 1 and ord(c) > 0xFFFF:
+                out.append("?")
+            break
+        out.append(c)
+    return "".join(out)
+
+
 def _half_width(text: str) -> int:
-    return len(text) + len(_WIDE.findall(text))
+    return _java_len(text) + len(_WIDE.findall(text))
 
 
 def _java_double(value: float, digits: str | None = None) -> str:
@@ -2318,11 +2464,13 @@ def show_string(df: DataFrame, n: int = 20, truncate: bool | int = True, vertica
     """What ``df.show(n, truncate, vertical)`` prints in Spark 3.5."""
     if not isinstance(n, int) or isinstance(n, bool):
         raise TypeError(f"Argument `n` should be an int, got {type(n).__name__}.")
-    if not isinstance(truncate, (bool, int)):
-        raise TypeError(f"Argument `truncate` should be a bool or an int, got {type(truncate).__name__}.")
     if not isinstance(vertical, bool):
         raise TypeError(f"Argument `vertical` should be a bool, got {type(vertical).__name__}.")
-    width = (20 if truncate else 0) if isinstance(truncate, bool) else truncate
+    # PySpark 3.5: truncate=True is 20, anything else goes through int(), so "5" and 5.9 are 5.
+    try:
+        width = 20 if truncate is True else int(truncate)
+    except ValueError:
+        raise TypeError(f"Argument `truncate` should be a bool, got {type(truncate).__name__}.") from None
     n = max(n, 0)
     fields = df.schema.fields
     taken = df.limit(n + 1).collect()
@@ -2330,8 +2478,8 @@ def show_string(df: DataFrame, n: int = 20, truncate: bool | int = True, vertica
 
     def cell(value: Any, data_type: Any) -> str:
         text = _pretty(value, data_type).translate(_ESCAPES)
-        if width > 0 and len(text) > width:
-            text = text[:width] if width < 4 else text[:width - 3] + "..."
+        if width > 0 and _java_len(text) > width:
+            text = _java_prefix(text, width) if width < 4 else _java_prefix(text, width - 3) + "..."
         return text
 
     rows = [[f.name.translate(_ESCAPES) for f in fields]] + [[cell(v, f.dataType) for v, f in zip(r, fields, strict=True)] for r in taken[:n]]
@@ -2427,6 +2575,25 @@ _INT_CAST_NAMES = {"tinyint": ("TINYINT", "TINYINT"), "byte": ("TINYINT", "TINYI
 _INT_CAST_TYPES = {"ByteType": "tinyint", "ShortType": "smallint", "IntegerType": "int", "LongType": "bigint"}
 
 
+# Read on the stripped text, with possessive runs: blanks can't be split between two runs (linear time)
+_DECIMAL_CAST_NAME = re.compile(r"(?:decimal|dec|numeric)\s*+(?:\(\s*+(\d++)\s*+(?:,\s*+(\d++)\s*+)?\))?", re.I)
+
+
+def _decimal_cast_target(data_type: Any) -> tuple[int, int] | None:
+    """(precision, scale) when Column.cast's type is a decimal: "decimal", "decimal(p)", "decimal(p, s)" or a
+    DecimalType (decimal(10, 0) when not given, as in Spark)."""
+    if isinstance(data_type, str):
+        found = _DECIMAL_CAST_NAME.fullmatch(data_type.strip())
+        if found is None:
+            return None
+        precision, scale = int(found.group(1) or 10), int(found.group(2) or 0)
+    elif type(data_type).__name__ == "DecimalType":
+        precision, scale = int(data_type.precision), int(data_type.scale)
+    else:
+        return None
+    return (precision, scale) if 0 < precision <= 38 and scale <= precision else None
+
+
 def _int_cast(original: Any) -> Any:
     def cast(self: Column, dataType: Any) -> Column:
         name = dataType.strip().lower() if isinstance(dataType, str) else _INT_CAST_TYPES.get(type(dataType).__name__)
@@ -2437,11 +2604,14 @@ def _int_cast(original: Any) -> Any:
             stamp = str(dataType.duckdb_type)
         else:
             stamp = None
-        if target is None and stamp is None:
+        decimal = _decimal_cast_target(dataType)
+        if target is None and stamp is None and decimal is None:
             return original(self, dataType)
         named = original(self, dataType).expr.get_name()   # the name DuckDB's own cast would give the column
         # A number cast to a timestamp is its seconds since 1970 (EA-014), as spark_timestamp_cast writes it.
-        if stamp is not None:
+        if decimal is not None:  # text with an exponent read exactly (WR-158)
+            cast_sql = spark_sql.spark_decimal_cast("kf_cast", decimal[0], decimal[1], "legacy")
+        elif stamp is not None:
             cast_sql = spark_sql.spark_timestamp_cast("kf_cast", stamp, "legacy")
         else:
             duck_type, spark_type = target  # type: ignore[misc]  # not None here: one of the two is set
@@ -2520,8 +2690,9 @@ def install() -> None:
     for name, fn in FUNCTIONS.items():
         if name in ("count", "substring", "concat", "initcap", "first", "last", "slice", "add_months",
                     "months_between", "element_at", "to_date", "to_timestamp", "ln", "log2", "pow", "factorial",
+                    "ceil", "ceiling", "floor",
                     "split", "rand", "isnan", "printf", "collect_list", "collect_set", "approx_count_distinct",
-                    "array_contains", "array_position", "flatten", "reverse", "sequence", "cardinality",
+                    "array_contains", "array_position", "flatten", "reverse", "sequence", "cardinality", "median",
                     ) or not hasattr(F, name):
             setattr(F, name, fn)
     vars(F).update(expr=expr)  # Spark SQL, translated (DuckDB's own expr takes DuckDB SQL)
@@ -2554,6 +2725,7 @@ def install() -> None:
         if hasattr(F, name):
             setattr(F, name, _text_argument(name, at, getattr(F, name)))
     _install_java_regex()
+    F.lit = _double_lit(F.lit)
     _install_spark_names()  # after every other Column patch, so it names what they give
     DataFrame.agg = _agg  # type: ignore[attr-defined]
     DataFrame.show = _show  # type: ignore[method-assign,assignment]
@@ -2593,6 +2765,13 @@ def install() -> None:
             setattr(DataFrame, name, _same)
     GroupedData.pivot = _pivot  # type: ignore[attr-defined]
     GroupedData.agg = _grouped_agg(GroupedData.agg)  # type: ignore[method-assign]
+    # count and the like: DuckDB 2's run through GroupedData._agg, DuckDB 1.5's through group._api_internal
+    if hasattr(GroupedData, "_agg"):
+        GroupedData._agg = _keys_given_back(GroupedData._agg)
+    else:
+        from duckdb.experimental.spark.sql import group as group_module
+        group_module._api_internal = _keys_given_back(group_module._api_internal)
+    DataFrame.distinct = _distinct(DataFrame.distinct)  # type: ignore[method-assign]
     DataFrame.select = _naming(DataFrame.select)  # type: ignore[method-assign]
     DataFrame.agg = _naming(DataFrame.agg)  # type: ignore[attr-defined]
     GroupedData.agg = _naming(GroupedData.agg)  # type: ignore[method-assign]

@@ -10,6 +10,7 @@ check again, so this page changes when a function is fixed or breaks.
 
 - **Runs**: every value check for it gives the value Snowflake documents.
 - **Differs**: runs, with a known difference (a value check differs, or the translation labels it).
+  The note says why it stays.
 - **Refused**: stops with a message saying it runs only in Snowflake, so nothing runs with another answer.
 - **Fails**: stops with an error, usually because DuckDB has no function of that name. Run it in Snowflake.
 - **Not checked**: DuckDB runs it, but no check compares its value with Snowflake's yet. Check
@@ -21,12 +22,12 @@ the known differences in more detail.
 
 | Status | Functions |
 | --- | ---: |
-| Runs | 380 |
-| Differs | 22 |
-| Refused | 88 |
+| Runs | 414 |
+| Differs | 4 |
+| Refused | 90 |
 | Fails | 0 |
-| Not checked | 16 |
-| **All** | **506** |
+| Not checked | 1 |
+| **All** | **509** |
 
 ## String and binary
 
@@ -38,14 +39,14 @@ the known differences in more detail.
 | `CHAR` | Runs | 2 value checks |
 | `CONCAT` | Runs | 1 value check |
 | `CONCAT_WS` | Runs | 1 value check |
-| `INSERT` | Runs | 1 value check |
+| `INSERT` | Refused | INSERT (TIMESTAMP_TZ column, text with an offset): Statement 3 runs only in Snowflake: TIMESTAMP_TZ text with an offset. DuckDB can't read an offset written after a space ('2026-01-01 10:00:00 +05:00'): it takes it for a time zone name. |
 | `LENGTH` | Runs | 1 value check |
 | `LEN` | Runs | 1 value check |
 | `LPAD` | Runs | 1 value check |
 | `LTRIM` | Runs | 1 value check |
 | `OCTET_LENGTH` | Runs | 3 value checks |
-| `PARSE_IP` | Refused | Not rewritten for DuckDB. PARSE_IP is not supported in DuckDB. |
-| `PARSE_URL` | Refused | Not rewritten for DuckDB. PARSE_URL is not supported in DuckDB. |
+| `PARSE_IP` | Runs | 8 value checks |
+| `PARSE_URL` | Runs | 9 value checks |
 | `REPEAT` | Runs | 1 value check |
 | `REVERSE` | Runs | 1 value check |
 | `RPAD` | Runs | 3 value checks |
@@ -71,7 +72,7 @@ the known differences in more detail.
 | `CONTAINS` | Runs | 1 value check |
 | `EDITDISTANCE` | Runs | 1 value check |
 | `ENDSWITH` | Runs | 1 value check |
-| `JAROWINKLER_SIMILARITY` | Differs | JAROWINKLER_SIMILARITY (phrase): Snowflake's reference shows 56; DuckDB's Jaro-Winkler gives 57 (SFD-012). |
+| `JAROWINKLER_SIMILARITY` | Refused | JAROWINKLER_SIMILARITY: Statement 1 runs only in Snowflake: JAROWINKLER_SIMILARITY. Snowflake doesn't document how it works out its score, and DuckDB's Jaro-Winkler gives other scores for pairs in Snowflake's own example: 'Gute nacht' and 'Ich weis nicht' score 56 there and 57 here, 'Ich weiß nicht' and 'Ich weiss nicht' 97 there and 94 here, 'święta' and 'swieta' 77 there and 72 here. A threshold tuned on Snowflake's scores would match other rows. EDITDISTANCE runs here. |
 | `LEFT` | Runs | 1 value check |
 | `POSITION` | Runs | 1 value check |
 | `REPLACE` | Runs | 1 value check |
@@ -80,8 +81,8 @@ the known differences in more detail.
 | `SUBSTR` | Runs | 1 value check |
 | `SUBSTRING` | Runs | 2 value checks |
 | `COMPRESS` | Refused | Not rewritten for DuckDB. DuckDB does not support the COMPRESS() function. |
-| `DECOMPRESS_BINARY` | Refused | Not rewritten for DuckDB. DECOMPRESS_BINARY is not supported in DuckDB. |
-| `DECOMPRESS_STRING` | Refused | Not rewritten for DuckDB. DECOMPRESS_STRING is not supported in DuckDB. |
+| `DECOMPRESS_BINARY` | Runs | 2 value checks |
+| `DECOMPRESS_STRING` | Runs | 2 value checks |
 | `BASE64_DECODE_BINARY` | Runs | 1 value check |
 | `BASE64_DECODE_STRING` | Runs | 1 value check |
 | `BASE64_ENCODE` | Runs | 2 value checks |
@@ -130,8 +131,8 @@ the known differences in more detail.
 
 | Function | Status | Note |
 | --- | --- | --- |
-| `DIV0` | Runs | 1 value check; labelled SFD-003 Division returns DOUBLE |
-| `DIV0NULL` | Runs | 1 value check; labelled SFD-003 Division returns DOUBLE |
+| `DIV0` | Runs | 1 value check |
+| `DIV0NULL` | Runs | 1 value check |
 | `ABS` | Runs | 1 value check |
 | `CEIL` | Runs | 1 value check |
 | `FLOOR` | Runs | 1 value check |
@@ -217,9 +218,9 @@ the known differences in more detail.
 | `TO_TIME` | Runs | 1 value check |
 | `TIME` | Runs | 2 value checks |
 | `TO_TIMESTAMP` | Runs | 5 value checks |
-| `TO_TIMESTAMP_LTZ` | Differs | SFD-004 Local time zone is this PC's |
+| `TO_TIMESTAMP_LTZ` | Runs | 3 value checks; labelled SFD-004 Local time zone is this PC's |
 | `TO_TIMESTAMP_NTZ` | Runs | 2 value checks |
-| `TO_TIMESTAMP_TZ` | Differs | SFD-002 TIMESTAMP_TZ loses its offset; SFD-004 Local time zone is this PC's |
+| `TO_TIMESTAMP_TZ` | Runs | 4 value checks |
 | `CONVERT_TIMEZONE` | Runs | 2 value checks |
 
 ## Conversion
@@ -247,111 +248,111 @@ the known differences in more detail.
 | `TRY_TO_DATE` | Runs | 4 value checks |
 | `TRY_TO_TIME` | Runs | 2 value checks |
 | `TRY_TO_TIMESTAMP` | Runs | 2 value checks |
-| `TRY_TO_TIMESTAMP_LTZ` | Differs | SFD-004 Local time zone is this PC's |
+| `TRY_TO_TIMESTAMP_LTZ` | Runs | 2 value checks; labelled SFD-004 Local time zone is this PC's |
 | `TRY_TO_TIMESTAMP_NTZ` | Runs | 2 value checks |
-| `TRY_TO_TIMESTAMP_TZ` | Differs | SFD-002 TIMESTAMP_TZ loses its offset |
+| `TRY_TO_TIMESTAMP_TZ` | Runs | 2 value checks |
 | `TO_ARRAY` | Runs | 1 value check |
 | `TO_OBJECT` | Runs | 2 value checks |
 | `TO_VARIANT` | Runs | 1 value check |
 
 ## Semi-structured
 
-| Name | Status | Sample | Note |
-| --- | --- | --- | --- |
-| `CHECK_JSON` | Runs |  | 1 value check |
-| `CHECK_XML` | Refused |  | CHECK_XML: a Snowflake feature DuckDB lacks. DuckDB has no XML type. |
-| `JSON_EXTRACT_PATH_TEXT` | Runs |  | 3 value checks; labelled SFD-001 Unquoted names keep their case |
-| `PARSE_JSON` | Runs |  | 1 value check; labelled SFD-014 TO_JSON keeps an object's keys in their order |
-| `TRY_PARSE_JSON` | Runs |  | 1 value check |
-| `PARSE_XML` | Refused |  | PARSE_XML: a Snowflake feature DuckDB lacks. DuckDB has no XML type. |
-| `STRIP_NULL_VALUE` | Runs |  | 2 value checks |
-| `ARRAY_AGG` | Runs |  | 1 value check |
-| `ARRAY_APPEND` | Runs |  | 3 value checks; labelled SFD-001 Unquoted names keep their case, SFD-007 TYPEOF can't always name Snowflake's type |
-| `ARRAY_CAT` | Runs |  | 1 value check |
-| `ARRAY_COMPACT` | Runs |  | 1 value check |
-| `ARRAY_CONSTRUCT` | Runs |  | 1 value check |
-| `ARRAY_CONSTRUCT_COMPACT` | Not checked |  | its page's examples put values of different types in one array, which a DuckDB list can't hold |
-| `ARRAY_CONTAINS` | Runs |  | 1 value check |
-| `ARRAY_DISTINCT` | Runs |  | 2 value checks |
-| `ARRAY_EXCEPT` | Runs |  | 4 value checks |
-| `ARRAY_FLATTEN` | Runs |  | 3 value checks |
-| `ARRAY_GENERATE_RANGE` | Runs |  | 3 value checks |
-| `ARRAY_INSERT` | Not checked | `SELECT ARRAY_INSERT(ARRAY_CONSTRUCT(1, 2), 0, 3)` | its page's examples put values of different types in one array, which a DuckDB list can't hold |
-| `ARRAY_INTERSECTION` | Runs |  | 3 value checks |
-| `ARRAY_MAX` | Runs |  | 1 value check |
-| `ARRAY_MIN` | Runs |  | 1 value check |
-| `ARRAY_POSITION` | Runs |  | 3 value checks |
-| `ARRAY_PREPEND` | Not checked |  | its page's examples put values of different types in one array, which a DuckDB list can't hold |
-| `ARRAY_REMOVE` | Runs |  | 1 value check |
-| `ARRAY_REMOVE_AT` | Runs |  | 3 value checks |
-| `ARRAY_REVERSE` | Runs |  | 1 value check |
-| `ARRAY_SIZE` | Runs |  | 1 value check |
-| `ARRAY_SLICE` | Runs |  | 1 value check |
-| `ARRAY_SORT` | Runs |  | 3 value checks |
-| `ARRAY_TO_STRING` | Runs |  | 1 value check |
-| `ARRAY_UNION_AGG` | Refused |  | Not rewritten for DuckDB. ARRAY_UNION_AGG is not supported in DuckDB. |
-| `ARRAY_UNIQUE_AGG` | Runs |  | 1 value check; labelled SFD-001 Unquoted names keep their case |
-| `ARRAYS_OVERLAP` | Runs |  | 3 value checks |
-| `ARRAYS_TO_OBJECT` | Runs |  | 3 value checks |
-| `ARRAYS_ZIP` | Runs |  | 2 value checks |
-| `OBJECT_AGG` | Runs |  | 1 value check |
-| `OBJECT_CONSTRUCT` | Runs |  | 1 value check |
-| `OBJECT_CONSTRUCT_KEEP_NULL` | Runs |  | 1 value check; labelled SFD-014 TO_JSON keeps an object's keys in their order |
-| `OBJECT_DELETE` | Runs |  | 2 value checks |
-| `OBJECT_INSERT` | Runs |  | 3 value checks |
-| `OBJECT_PICK` | Runs |  | 2 value checks |
-| `OBJECT_KEYS` | Runs |  | 1 value check |
-| `FILTER` | Runs |  | 2 value checks |
-| `REDUCE` | Refused |  | Not rewritten for DuckDB. Argument 'finish' is not supported for expression 'Reduce' when targeting KfDuckDB.. |
-| `TRANSFORM` | Runs |  | 2 value checks |
-| `MAP_CAT` | Runs |  | 2 value checks |
-| `MAP_CONTAINS_KEY` | Runs |  | 1 value check |
-| `MAP_DELETE` | Runs |  | 1 value check; labelled SFD-014 TO_JSON keeps an object's keys in their order |
-| `MAP_ENTRIES` | Runs |  | 2 value checks |
-| `MAP_INSERT` | Refused |  | Not rewritten for DuckDB. Argument 'update_flag' is not supported for expression 'MapInsert' when targeting KfDuckDB.. |
-| `MAP_KEYS` | Runs |  | 1 value check |
-| `MAP_PICK` | Runs |  | 1 value check; labelled SFD-014 TO_JSON keeps an object's keys in their order |
-| `MAP_SIZE` | Runs |  | 1 value check |
-| `GET` | Runs |  | 1 value check |
-| `GET_IGNORE_CASE` | Refused |  | Not rewritten for DuckDB. DuckDB does not support the GET_IGNORE_CASE() function. |
-| `GET_PATH` | Runs |  | 1 value check |
-| `XMLGET` | Refused |  | XMLGET: a Snowflake feature DuckDB lacks. DuckDB has no XML type. |
-| `AS_ARRAY` | Runs |  | 1 value check |
-| `AS_BOOLEAN` | Runs |  | 1 value check |
-| `AS_BINARY` | Runs |  | 1 value check |
-| `AS_CHAR` | Runs |  | 1 value check |
-| `AS_VARCHAR` | Runs |  | 2 value checks |
-| `AS_DATE` | Runs |  | 1 value check |
-| `AS_DECIMAL` | Runs |  | 2 value checks; labelled SFD-008 A JSON fraction counts as a decimal |
-| `AS_NUMBER` | Runs |  | 1 value check; labelled SFD-008 A JSON fraction counts as a decimal |
-| `AS_DOUBLE` | Runs |  | 1 value check |
-| `AS_REAL` | Runs |  | 1 value check |
-| `AS_INTEGER` | Runs |  | 3 value checks |
-| `AS_OBJECT` | Runs |  | 2 value checks |
-| `AS_TIME` | Runs |  | 1 value check |
-| `AS_TIMESTAMP_LTZ` | Refused |  | AS_TIMESTAMP_LTZ: VARIANT timestamps with a time zone. DuckDB keeps one kind of timestamp with a time zone, so a VARIANT here can't tell TIMESTAMP_LTZ from TIMESTAMP_TZ. |
-| `AS_TIMESTAMP_NTZ` | Runs |  | 1 value check |
-| `AS_TIMESTAMP_TZ` | Refused |  | AS_TIMESTAMP_TZ: VARIANT timestamps with a time zone. DuckDB keeps one kind of timestamp with a time zone, so a VARIANT here can't tell TIMESTAMP_LTZ from TIMESTAMP_TZ. |
-| `TO_JSON` | Differs |  | TO_JSON: Snowflake sorts an object's keys; here they keep their order (SFD-014). |
-| `TO_XML` | Refused |  | TO_XML: a Snowflake feature DuckDB lacks. DuckDB has no XML type. |
-| `IS_ARRAY` | Runs |  | 1 value check |
-| `IS_BOOLEAN` | Runs |  | 1 value check |
-| `IS_BINARY` | Runs |  | 1 value check |
-| `IS_CHAR` | Runs |  | 1 value check |
-| `IS_VARCHAR` | Runs |  | 1 value check |
-| `IS_DATE` | Runs |  | 1 value check |
-| `IS_DATE_VALUE` | Runs |  | 1 value check |
-| `IS_DECIMAL` | Differs |  | IS_DECIMAL (vartab): SFD-008: 1.912e2 from PARSE_JSON counts as a decimal here, so row 6 is TRUE too. |
-| `IS_DOUBLE` | Runs |  | 3 value checks |
-| `IS_REAL` | Runs |  | 2 value checks |
-| `IS_INTEGER` | Runs |  | 4 value checks |
-| `IS_NULL_VALUE` | Runs |  | 2 value checks |
-| `IS_OBJECT` | Runs |  | 1 value check |
-| `IS_TIME` | Runs |  | 1 value check |
-| `IS_TIMESTAMP_LTZ` | Refused |  | IS_TIMESTAMP_LTZ: VARIANT timestamps with a time zone. DuckDB keeps one kind of timestamp with a time zone, so a VARIANT here can't tell TIMESTAMP_LTZ from TIMESTAMP_TZ. |
-| `IS_TIMESTAMP_NTZ` | Runs |  | 1 value check |
-| `IS_TIMESTAMP_TZ` | Refused |  | IS_TIMESTAMP_TZ: VARIANT timestamps with a time zone. DuckDB keeps one kind of timestamp with a time zone, so a VARIANT here can't tell TIMESTAMP_LTZ from TIMESTAMP_TZ. |
-| `TYPEOF` | Differs |  | TYPEOF (stored value with an exponent): A JSON number with a fraction or exponent read from a column or a stored value is 'DECIMAL or DOUBLE' here: DuckDB doesn't keep how it was written (SFD-007). TYPEOF of PARSE_JSON, or of a path into PARSE_JSON of text in the query, is exact. |
+| Function | Status | Note |
+| --- | --- | --- |
+| `CHECK_JSON` | Runs | 1 value check |
+| `CHECK_XML` | Refused | CHECK_XML: a Snowflake feature DuckDB lacks. DuckDB has no XML type. |
+| `JSON_EXTRACT_PATH_TEXT` | Runs | 3 value checks |
+| `PARSE_JSON` | Runs | 1 value check |
+| `TRY_PARSE_JSON` | Runs | 1 value check |
+| `PARSE_XML` | Refused | PARSE_XML: a Snowflake feature DuckDB lacks. DuckDB has no XML type. |
+| `STRIP_NULL_VALUE` | Runs | 2 value checks |
+| `ARRAY_AGG` | Runs | 1 value check |
+| `ARRAY_APPEND` | Runs | 3 value checks; labelled SFD-007 TYPEOF can't always name Snowflake's type |
+| `ARRAY_CAT` | Runs | 1 value check |
+| `ARRAY_COMPACT` | Runs | 1 value check |
+| `ARRAY_CONSTRUCT` | Runs | 1 value check |
+| `ARRAY_CONSTRUCT_COMPACT` | Runs | 1 value check |
+| `ARRAY_CONTAINS` | Runs | 1 value check |
+| `ARRAY_DISTINCT` | Runs | 2 value checks |
+| `ARRAY_EXCEPT` | Runs | 4 value checks |
+| `ARRAY_FLATTEN` | Runs | 3 value checks |
+| `ARRAY_GENERATE_RANGE` | Runs | 3 value checks |
+| `ARRAY_INSERT` | Runs | 2 value checks |
+| `ARRAY_INTERSECTION` | Runs | 3 value checks |
+| `ARRAY_MAX` | Runs | 1 value check |
+| `ARRAY_MIN` | Runs | 1 value check |
+| `ARRAY_POSITION` | Runs | 3 value checks |
+| `ARRAY_PREPEND` | Runs | 1 value check |
+| `ARRAY_REMOVE` | Runs | 1 value check |
+| `ARRAY_REMOVE_AT` | Runs | 3 value checks |
+| `ARRAY_REVERSE` | Runs | 1 value check |
+| `ARRAY_SIZE` | Runs | 1 value check |
+| `ARRAY_SLICE` | Runs | 1 value check |
+| `ARRAY_SORT` | Runs | 3 value checks |
+| `ARRAY_TO_STRING` | Runs | 1 value check |
+| `ARRAY_UNION_AGG` | Runs | 6 value checks |
+| `ARRAY_UNIQUE_AGG` | Runs | 1 value check |
+| `ARRAYS_OVERLAP` | Runs | 3 value checks |
+| `ARRAYS_TO_OBJECT` | Runs | 3 value checks |
+| `ARRAYS_ZIP` | Runs | 2 value checks |
+| `OBJECT_AGG` | Runs | 1 value check |
+| `OBJECT_CONSTRUCT` | Runs | 1 value check |
+| `OBJECT_CONSTRUCT_KEEP_NULL` | Runs | 1 value check |
+| `OBJECT_DELETE` | Runs | 2 value checks |
+| `OBJECT_INSERT` | Runs | 3 value checks |
+| `OBJECT_PICK` | Runs | 2 value checks |
+| `OBJECT_KEYS` | Runs | 1 value check |
+| `FILTER` | Runs | 2 value checks |
+| `REDUCE` | Runs | 9 value checks |
+| `TRANSFORM` | Runs | 2 value checks |
+| `MAP_CAT` | Runs | 2 value checks |
+| `MAP_CONTAINS_KEY` | Runs | 1 value check |
+| `MAP_DELETE` | Runs | 1 value check |
+| `MAP_ENTRIES` | Runs | 2 value checks |
+| `MAP_INSERT` | Runs | 5 value checks |
+| `MAP_KEYS` | Runs | 1 value check |
+| `MAP_PICK` | Runs | 1 value check |
+| `MAP_SIZE` | Runs | 1 value check |
+| `GET` | Runs | 1 value check |
+| `GET_IGNORE_CASE` | Runs | 3 value checks |
+| `GET_PATH` | Runs | 1 value check |
+| `XMLGET` | Refused | XMLGET: a Snowflake feature DuckDB lacks. DuckDB has no XML type. |
+| `AS_ARRAY` | Runs | 1 value check |
+| `AS_BOOLEAN` | Runs | 1 value check |
+| `AS_BINARY` | Runs | 1 value check |
+| `AS_CHAR` | Runs | 1 value check |
+| `AS_VARCHAR` | Runs | 2 value checks |
+| `AS_DATE` | Runs | 1 value check |
+| `AS_DECIMAL` | Runs | 2 value checks |
+| `AS_NUMBER` | Runs | 1 value check |
+| `AS_DOUBLE` | Runs | 1 value check |
+| `AS_REAL` | Runs | 1 value check |
+| `AS_INTEGER` | Runs | 3 value checks |
+| `AS_OBJECT` | Runs | 2 value checks |
+| `AS_TIME` | Runs | 1 value check |
+| `AS_TIMESTAMP_LTZ` | Refused | AS_TIMESTAMP_LTZ: VARIANT timestamps with a time zone. DuckDB keeps one kind of timestamp with a time zone, so a VARIANT here can't tell TIMESTAMP_LTZ from TIMESTAMP_TZ. |
+| `AS_TIMESTAMP_NTZ` | Runs | 1 value check |
+| `AS_TIMESTAMP_TZ` | Refused | AS_TIMESTAMP_TZ: VARIANT timestamps with a time zone. DuckDB keeps one kind of timestamp with a time zone, so a VARIANT here can't tell TIMESTAMP_LTZ from TIMESTAMP_TZ. |
+| `TO_JSON` | Runs | 1 value check |
+| `TO_XML` | Refused | TO_XML: a Snowflake feature DuckDB lacks. DuckDB has no XML type. |
+| `IS_ARRAY` | Runs | 1 value check |
+| `IS_BOOLEAN` | Runs | 1 value check |
+| `IS_BINARY` | Runs | 1 value check |
+| `IS_CHAR` | Runs | 1 value check |
+| `IS_VARCHAR` | Runs | 1 value check |
+| `IS_DATE` | Runs | 1 value check |
+| `IS_DATE_VALUE` | Runs | 1 value check |
+| `IS_DECIMAL` | Refused | IS_DECIMAL (vartab): SFN-072 The type of a JSON number with a fraction: Snowflake's PARSE_JSON keeps a number written with a fraction (123.12) as DECIMAL and one written with an exponent (1.912e2) as DOUBLE. DuckDB's JSON keeps neither way of writing it once the value is stored or read from a path, so TYPEOF, IS_DECIMAL, AS_DECIMAL and AS_NUMBER of such a value stop. Of PARSE_JSON(text) itself, of a path into PARSE_JSON of text in the query, or of a TO_VARIANT value, they run. Runs only in Snowflake. |
+| `IS_DOUBLE` | Runs | 3 value checks |
+| `IS_REAL` | Runs | 2 value checks |
+| `IS_INTEGER` | Runs | 4 value checks |
+| `IS_NULL_VALUE` | Runs | 2 value checks |
+| `IS_OBJECT` | Runs | 1 value check |
+| `IS_TIME` | Runs | 1 value check |
+| `IS_TIMESTAMP_LTZ` | Refused | IS_TIMESTAMP_LTZ: VARIANT timestamps with a time zone. DuckDB keeps one kind of timestamp with a time zone, so a VARIANT here can't tell TIMESTAMP_LTZ from TIMESTAMP_TZ. |
+| `IS_TIMESTAMP_NTZ` | Runs | 1 value check |
+| `IS_TIMESTAMP_TZ` | Refused | IS_TIMESTAMP_TZ: VARIANT timestamps with a time zone. DuckDB keeps one kind of timestamp with a time zone, so a VARIANT here can't tell TIMESTAMP_LTZ from TIMESTAMP_TZ. |
+| `TYPEOF` | Refused | TYPEOF (stored value with an exponent): SFN-072 The type of a JSON number with a fraction: Snowflake's PARSE_JSON keeps a number written with a fraction (123.12) as DECIMAL and one written with an exponent (1.912e2) as DOUBLE. DuckDB's JSON keeps neither way of writing it once the value is stored or read from a path, so TYPEOF, IS_DECIMAL, AS_DECIMAL and AS_NUMBER of such a value stop. Of PARSE_JSON(text) itself, of a path into PARSE_JSON of text in the query, or of a TO_VARIANT value, they run. Runs only in Snowflake. |
 
 ## Aggregate
 
@@ -365,17 +366,17 @@ the known differences in more detail.
 | `COVAR_POP` | Runs | 1 value check |
 | `COVAR_SAMP` | Runs | 1 value check |
 | `LISTAGG` | Runs | 1 value check |
-| `MAX` | Runs | 1 value check |
+| `MAX` | Runs | 2 value checks |
 | `MAX_BY` | Runs | 2 value checks |
 | `MEDIAN` | Runs | 1 value check |
-| `MIN` | Runs | 1 value check |
+| `MIN` | Runs | 2 value checks |
 | `MIN_BY` | Runs | 2 value checks |
 | `MODE` | Runs | 2 value checks |
 | `PERCENTILE_CONT` | Runs | 2 value checks |
 | `PERCENTILE_DISC` | Runs | 2 value checks |
 | `STDDEV` | Runs | 1 value check |
 | `STDDEV_SAMP` | Runs | 1 value check |
-| `STDDEV_POP` | Differs | STDDEV_POP: Snowflake's reference shows 3.265986375; the square root of 32/3 is 3.265986324 (SFD-013). |
+| `STDDEV_POP` | Differs | STDDEV_POP: Snowflake's reference shows 3.265986375; the square root of 32/3 is 3.265986324 (SFD-013); it stays: the reference's digits differ from the exact value, and no Snowflake account was used to learn how Snowflake rounds them. |
 | `SUM` | Runs | 1 value check |
 | `VAR_POP` | Runs | 2 value checks |
 | `VAR_SAMP` | Runs | 2 value checks |
@@ -398,7 +399,7 @@ the known differences in more detail.
 | `REGR_SXY` | Runs | 1 value check |
 | `REGR_SYY` | Runs | 1 value check |
 | `KURTOSIS` | Runs | 2 value checks |
-| `SKEW` | Differs | SKEW: Snowflake's reference shows 0.05240788515; the exact sample skewness is 0.05240784322 (SFD-013). |
+| `SKEW` | Differs | SKEW: Snowflake's reference shows 0.05240788515; the exact sample skewness is 0.05240784322 (SFD-013); it stays: the reference's digits differ from the exact value, and no Snowflake account was used to learn how Snowflake rounds them. |
 | `GROUPING` | Runs | 2 value checks |
 | `GROUPING_ID` | Runs | 1 value check |
 
@@ -413,7 +414,7 @@ the known differences in more detail.
 | `HLL_ESTIMATE` | Refused | HLL_ESTIMATE: Snowflake sketch and bitmap states. It builds, merges or reads a sketch or bitmap in Snowflake's own format, which DuckDB can't make or read. HLL, DATASKETCHES_HLL, APPROX_COUNT_DISTINCT and APPROX_PERCENTILE run here; COUNT(DISTINCT ...) gives what BITMAP_COUNT(BITMAP_CONSTRUCT_AGG(...)) counts. |
 | `HLL_EXPORT` | Refused | HLL_EXPORT: Snowflake sketch and bitmap states. It builds, merges or reads a sketch or bitmap in Snowflake's own format, which DuckDB can't make or read. HLL, DATASKETCHES_HLL, APPROX_COUNT_DISTINCT and APPROX_PERCENTILE run here; COUNT(DISTINCT ...) gives what BITMAP_COUNT(BITMAP_CONSTRUCT_AGG(...)) counts. |
 | `HLL_IMPORT` | Refused | HLL_IMPORT: Snowflake sketch and bitmap states. It builds, merges or reads a sketch or bitmap in Snowflake's own format, which DuckDB can't make or read. HLL, DATASKETCHES_HLL, APPROX_COUNT_DISTINCT and APPROX_PERCENTILE run here; COUNT(DISTINCT ...) gives what BITMAP_COUNT(BITMAP_CONSTRUCT_AGG(...)) counts. |
-| `DATASKETCHES_HLL` | Differs | DATASKETCHES_HLL (docs example): SFD-010: DuckDB's estimate is 4.0, where Snowflake's sketch gives 4.00000003. |
+| `DATASKETCHES_HLL` | Differs | DATASKETCHES_HLL (docs example): SFD-010: DuckDB's estimate is 4.0, where Snowflake's sketch gives 4.00000003; it stays: Snowflake's estimator isn't documented closely enough to give its digits here; use an exact function where the answer must match. |
 | `DATASKETCHES_HLL_ACCUMULATE` | Refused | DATASKETCHES_HLL_ACCUMULATE: Snowflake sketch and bitmap states. It builds, merges or reads a sketch or bitmap in Snowflake's own format, which DuckDB can't make or read. HLL, DATASKETCHES_HLL, APPROX_COUNT_DISTINCT and APPROX_PERCENTILE run here; COUNT(DISTINCT ...) gives what BITMAP_COUNT(BITMAP_CONSTRUCT_AGG(...)) counts. |
 | `DATASKETCHES_HLL_COMBINE` | Refused | DATASKETCHES_HLL_COMBINE: Snowflake sketch and bitmap states. It builds, merges or reads a sketch or bitmap in Snowflake's own format, which DuckDB can't make or read. HLL, DATASKETCHES_HLL, APPROX_COUNT_DISTINCT and APPROX_PERCENTILE run here; COUNT(DISTINCT ...) gives what BITMAP_COUNT(BITMAP_CONSTRUCT_AGG(...)) counts. |
 | `DATASKETCHES_HLL_ESTIMATE` | Refused | DATASKETCHES_HLL_ESTIMATE: Snowflake sketch and bitmap states. It builds, merges or reads a sketch or bitmap in Snowflake's own format, which DuckDB can't make or read. HLL, DATASKETCHES_HLL, APPROX_COUNT_DISTINCT and APPROX_PERCENTILE run here; COUNT(DISTINCT ...) gives what BITMAP_COUNT(BITMAP_CONSTRUCT_AGG(...)) counts. |
@@ -425,7 +426,7 @@ the known differences in more detail.
 | `APPROX_TOP_K_ACCUMULATE` | Refused | APPROX_TOP_K_ACCUMULATE: Snowflake sketch and bitmap states. It builds, merges or reads a sketch or bitmap in Snowflake's own format, which DuckDB can't make or read. HLL, DATASKETCHES_HLL, APPROX_COUNT_DISTINCT and APPROX_PERCENTILE run here; COUNT(DISTINCT ...) gives what BITMAP_COUNT(BITMAP_CONSTRUCT_AGG(...)) counts. |
 | `APPROX_TOP_K_COMBINE` | Refused | APPROX_TOP_K_COMBINE: Snowflake sketch and bitmap states. It builds, merges or reads a sketch or bitmap in Snowflake's own format, which DuckDB can't make or read. HLL, DATASKETCHES_HLL, APPROX_COUNT_DISTINCT and APPROX_PERCENTILE run here; COUNT(DISTINCT ...) gives what BITMAP_COUNT(BITMAP_CONSTRUCT_AGG(...)) counts. |
 | `APPROX_TOP_K_ESTIMATE` | Refused | APPROX_TOP_K_ESTIMATE: Snowflake sketch and bitmap states. It builds, merges or reads a sketch or bitmap in Snowflake's own format, which DuckDB can't make or read. HLL, DATASKETCHES_HLL, APPROX_COUNT_DISTINCT and APPROX_PERCENTILE run here; COUNT(DISTINCT ...) gives what BITMAP_COUNT(BITMAP_CONSTRUCT_AGG(...)) counts. |
-| `APPROX_PERCENTILE` | Differs | APPROX_PERCENTILE (docs example, 0.1): SFD-010: DuckDB's approx_quantile gives 1.0. |
+| `APPROX_PERCENTILE` | Differs | APPROX_PERCENTILE (docs example, 0.1): SFD-010: DuckDB's approx_quantile gives 1.0; it stays: Snowflake's estimator isn't documented closely enough to give its digits here; use an exact function where the answer must match. |
 | `APPROX_PERCENTILE_ACCUMULATE` | Refused | APPROX_PERCENTILE_ACCUMULATE: Snowflake sketch and bitmap states. It builds, merges or reads a sketch or bitmap in Snowflake's own format, which DuckDB can't make or read. HLL, DATASKETCHES_HLL, APPROX_COUNT_DISTINCT and APPROX_PERCENTILE run here; COUNT(DISTINCT ...) gives what BITMAP_COUNT(BITMAP_CONSTRUCT_AGG(...)) counts. |
 | `APPROX_PERCENTILE_COMBINE` | Refused | APPROX_PERCENTILE_COMBINE: Snowflake sketch and bitmap states. It builds, merges or reads a sketch or bitmap in Snowflake's own format, which DuckDB can't make or read. HLL, DATASKETCHES_HLL, APPROX_COUNT_DISTINCT and APPROX_PERCENTILE run here; COUNT(DISTINCT ...) gives what BITMAP_COUNT(BITMAP_CONSTRUCT_AGG(...)) counts. |
 | `APPROX_PERCENTILE_ESTIMATE` | Refused | APPROX_PERCENTILE_ESTIMATE: Snowflake sketch and bitmap states. It builds, merges or reads a sketch or bitmap in Snowflake's own format, which DuckDB can't make or read. HLL, DATASKETCHES_HLL, APPROX_COUNT_DISTINCT and APPROX_PERCENTILE run here; COUNT(DISTINCT ...) gives what BITMAP_COUNT(BITMAP_CONSTRUCT_AGG(...)) counts. |
@@ -445,15 +446,15 @@ the known differences in more detail.
 | `INTERPOLATE_FFILL` | Runs | 1 value check |
 | `INTERPOLATE_LINEAR` | Runs | 1 value check; labelled SFD-011 INTERPOLATE_LINEAR gives a DOUBLE |
 | `RATIO_TO_REPORT` | Runs | 5 value checks |
-| `CUME_DIST` | Not checked | its page's only example reads a trades table the page doesn't create |
+| `CUME_DIST` | Runs | 1 value check |
 | `DENSE_RANK` | Runs | 1 value check |
 | `FIRST_VALUE` | Runs | 2 value checks |
 | `LAG` | Runs | 2 value checks |
 | `LAST_VALUE` | Runs | 1 value check |
 | `LEAD` | Runs | 2 value checks |
 | `NTH_VALUE` | Runs | 1 value check |
-| `NTILE` | Not checked | its page's only example reads a trades table the page doesn't create |
-| `PERCENT_RANK` | Not checked | its page's only example reads a trades table the page doesn't create |
+| `NTILE` | Runs | 3 value checks |
+| `PERCENT_RANK` | Runs | 1 value check |
 | `RANK` | Runs | 1 value check |
 | `ROW_NUMBER` | Runs | 1 value check |
 
@@ -468,9 +469,9 @@ the known differences in more detail.
 | `COALESCE` | Runs | 1 value check |
 | `DECODE` | Runs | 2 value checks |
 | `EQUAL_NULL` | Runs | 1 value check |
-| `GREATEST` | Runs | 2 value checks |
+| `GREATEST` | Runs | 3 value checks |
 | `GREATEST_IGNORE_NULLS` | Runs | 2 value checks |
-| `LEAST` | Runs | 1 value check |
+| `LEAST` | Runs | 2 value checks |
 | `LEAST_IGNORE_NULLS` | Runs | 2 value checks |
 | `IFF` | Runs | 1 value check |
 | `IFNULL` | Runs | 1 value check |
@@ -499,34 +500,34 @@ the known differences in more detail.
 | Function | Status | Note |
 | --- | --- | --- |
 | `CURRENT_CLIENT` | Refused | CURRENT_CLIENT: Snowflake account and session. It reads the Snowflake account, session or client running the query; this PC has none. |
-| `CURRENT_DATE` | Not checked | its value is the clock's, so there's no documented value to compare |
+| `CURRENT_DATE` | Runs | 1 value check; labelled SFD-004 Local time zone is this PC's |
 | `CURRENT_IP_ADDRESS` | Refused | CURRENT_IP_ADDRESS: Snowflake account and session. It reads the Snowflake account, session or client running the query; this PC has none. |
 | `CURRENT_REGION` | Refused | CURRENT_REGION: Snowflake account and session. It reads the Snowflake account, session or client running the query; this PC has none. |
-| `CURRENT_TIME` | Not checked | its value is the clock's, so there's no documented value to compare |
-| `CURRENT_TIMESTAMP` | Differs | SFD-004 Local time zone is this PC's |
-| `CURRENT_VERSION` | Not checked | its value describes the Snowflake session or account, which this PC doesn't have |
+| `CURRENT_TIME` | Runs | 1 value check; labelled SFD-004 Local time zone is this PC's |
+| `CURRENT_TIMESTAMP` | Runs | 2 value checks; labelled SFD-004 Local time zone is this PC's |
+| `CURRENT_VERSION` | Refused | CURRENT_VERSION. It gives the version of Snowflake running the query (10.15.100 in Snowflake's example); this PC runs DuckDB, whose own version would come back in its place. |
 | `CURRENT_ACCOUNT` | Refused | CURRENT_ACCOUNT: Snowflake account and session. It reads the Snowflake account, session or client running the query; this PC has none. |
 | `CURRENT_ACCOUNT_NAME` | Refused | CURRENT_ACCOUNT_NAME: Snowflake account and session. It reads the Snowflake account, session or client running the query; this PC has none. |
 | `CURRENT_ORGANIZATION_NAME` | Refused | CURRENT_ORGANIZATION_NAME: Snowflake account and session. It reads the Snowflake account, session or client running the query; this PC has none. |
-| `CURRENT_ROLE` | Not checked | its value describes the Snowflake session or account, which this PC doesn't have |
+| `CURRENT_ROLE` | Refused | CURRENT_ROLE: Snowflake account and session. It reads the Snowflake account, session or client running the query; this PC has none. |
 | `CURRENT_AVAILABLE_ROLES` | Refused | CURRENT_AVAILABLE_ROLES: Snowflake account and session. It reads the Snowflake account, session or client running the query; this PC has none. |
 | `CURRENT_SECONDARY_ROLES` | Refused | CURRENT_SECONDARY_ROLES: Snowflake account and session. It reads the Snowflake account, session or client running the query; this PC has none. |
 | `CURRENT_SESSION` | Refused | CURRENT_SESSION: Snowflake account and session. It reads the Snowflake account, session or client running the query; this PC has none. |
 | `CURRENT_STATEMENT` | Refused | CURRENT_STATEMENT: Snowflake account and session. It reads the Snowflake account, session or client running the query; this PC has none. |
 | `CURRENT_TRANSACTION` | Refused | CURRENT_TRANSACTION: Snowflake account and session. It reads the Snowflake account, session or client running the query; this PC has none. |
-| `CURRENT_USER` | Not checked | its value describes the Snowflake session or account, which this PC doesn't have |
-| `CURRENT_DATABASE` | Not checked | its value describes the Snowflake session or account, which this PC doesn't have |
+| `CURRENT_USER` | Refused | CURRENT_USER: Snowflake account and session. It reads the Snowflake account, session or client running the query; this PC has none. |
+| `CURRENT_DATABASE` | Refused | CURRENT_DATABASE: Snowflake account and session. It reads the Snowflake account, session or client running the query; this PC has none. |
 | `CURRENT_ROLE_TYPE` | Refused | CURRENT_ROLE_TYPE: Snowflake account and session. It reads the Snowflake account, session or client running the query; this PC has none. |
-| `CURRENT_SCHEMA` | Not checked | its value describes the Snowflake session or account, which this PC doesn't have |
-| `CURRENT_SCHEMAS` | Not checked | its value describes the Snowflake session or account, which this PC doesn't have |
+| `CURRENT_SCHEMA` | Refused | CURRENT_SCHEMA: Snowflake account and session. It reads the Snowflake account, session or client running the query; this PC has none. |
+| `CURRENT_SCHEMAS` | Refused | CURRENT_SCHEMAS. It gives the schemas Snowflake's session searches, as JSON text of database.schema names (["TEST_DB1.BILLING", "TEST_DB1.PUBLIC"] in Snowflake's example); DuckDB's gives a list of its own search path, with pg_catalog and the same schema more than once. |
 | `CURRENT_WAREHOUSE` | Refused | CURRENT_WAREHOUSE: Snowflake account and session. It reads the Snowflake account, session or client running the query; this PC has none. |
-| `GETDATE` | Differs | SFD-004 Local time zone is this PC's |
-| `LOCALTIME` | Not checked | its value is the clock's, so there's no documented value to compare |
-| `LOCALTIMESTAMP` | Differs | SFD-004 Local time zone is this PC's |
-| `SYSDATE` | Differs | SFD-004 Local time zone is this PC's |
-| `SYSTIMESTAMP` | Differs | SFD-004 Local time zone is this PC's |
+| `GETDATE` | Runs | 1 value check; labelled SFD-004 Local time zone is this PC's |
+| `LOCALTIME` | Runs | 1 value check |
+| `LOCALTIMESTAMP` | Runs | 1 value check; labelled SFD-004 Local time zone is this PC's |
+| `SYSDATE` | Runs | 1 value check; labelled SFD-004 Local time zone is this PC's |
+| `SYSTIMESTAMP` | Runs | 1 value check; labelled SFD-004 Local time zone is this PC's |
 | `LAST_QUERY_ID` | Refused | LAST_QUERY_ID: Snowflake account and session. It reads the Snowflake account, session or client running the query; this PC has none. |
-| `RANDOM` | Not checked | its values are random; RANDOM with a seed is refused |
+| `RANDOM` | Not checked | its values are random; RANDOM with a seed is refused (SFN-076) |
 | `UNIFORM` | Runs | 1 value check |
 | `SEQ4` | Runs | 1 value check |
 
@@ -539,11 +540,13 @@ the known differences in more detail.
 | `%` | Runs |  | 1 value check |
 | `::` | Runs |  | 1 value check |
 | `CASE` | Runs |  | 2 value checks |
-| `BETWEEN` | Runs |  | 2 value checks |
-| `LIKE` | Runs |  | 3 value checks; labelled SFD-001 Unquoted names keep their case |
-| `ILIKE` | Runs |  | 2 value checks; labelled SFD-001 Unquoted names keep their case |
-| `LIKE ANY` | Runs |  | 1 value check; labelled SFD-001 Unquoted names keep their case |
-| `LIKE ALL` | Runs |  | 1 value check; labelled SFD-001 Unquoted names keep their case |
+| `BETWEEN` | Runs |  | 3 value checks |
+| `=` | Runs |  | 1 value check |
+| `<` | Runs |  | 1 value check |
+| `LIKE` | Runs |  | 3 value checks |
+| `ILIKE` | Runs |  | 2 value checks |
+| `LIKE ANY` | Runs |  | 1 value check |
+| `LIKE ALL` | Runs |  | 1 value check |
 | `ILIKE ANY` | Runs |  | 1 value check |
 | `REGEXP` | Runs |  | 2 value checks |
 | `IS DISTINCT FROM` | Runs |  | 1 value check |
@@ -552,7 +555,7 @@ the known differences in more detail.
 | `PIVOT` | Runs |  | 2 value checks |
 | `UNPIVOT` | Runs |  | 3 value checks |
 | `LATERAL FLATTEN` | Runs |  | 5 value checks |
-| `SAMPLE` | Runs |  | 2 value checks; labelled SFD-001 Unquoted names keep their case |
+| `SAMPLE` | Runs |  | 2 value checks |
 | `MATCH_RECOGNIZE` | Refused | `SELECT * FROM t MATCH_RECOGNIZE (ORDER BY a MEASURES FIRST(a) AS f ONE ROW PER MATCH PATTERN (x+) DEFINE x AS a > 0)` | MATCH_RECOGNIZE. DuckDB has no row pattern matching. |
 | `GENERATOR` | Runs |  | 1 value check |
 
@@ -560,34 +563,35 @@ the known differences in more detail.
 
 | Name | Status | Sample | Note |
 | --- | --- | --- | --- |
-| `CREATE TABLE` | Differs | `CREATE TABLE n (a INT, b VARCHAR)` | SFD-001 Unquoted names keep their case |
-| `CREATE TABLE AS` | Runs |  | 1 value check; labelled SFD-001 Unquoted names keep their case |
-| `CREATE VIEW` | Differs | `CREATE VIEW v AS SELECT * FROM t` | SFD-001 Unquoted names keep their case |
-| `CREATE SCHEMA` | Differs | `CREATE SCHEMA n` | SFD-001 Unquoted names keep their case |
-| `CREATE TEMPORARY TABLE` | Differs | `CREATE TEMPORARY TABLE n (a INT)` | SFD-001 Unquoted names keep their case |
-| `CREATE TRANSIENT TABLE` | Runs |  | 1 value check; labelled SFD-001 Unquoted names keep their case |
-| `INSERT INTO` | Runs |  | 2 value checks; labelled SFD-001 Unquoted names keep their case |
+| `CREATE TABLE` | Runs |  | 1 value check |
+| `CREATE TABLE AS` | Runs |  | 1 value check |
+| `CREATE VIEW` | Runs |  | 1 value check |
+| `CREATE SCHEMA` | Runs |  | 1 value check |
+| `CREATE TEMPORARY TABLE` | Runs |  | 1 value check |
+| `CREATE TRANSIENT TABLE` | Runs |  | 1 value check |
+| `INSERT INTO` | Runs |  | 2 value checks |
 | `INSERT OVERWRITE` | Refused | `INSERT OVERWRITE INTO t SELECT * FROM s` | INSERT OVERWRITE. Snowflake empties the table and inserts in one statement inside the current transaction; DuckDB has no INSERT OVERWRITE, and a DELETE then INSERT written here wouldn't be one statement. |
-| `UPDATE` | Runs |  | 1 value check; labelled SFD-001 Unquoted names keep their case |
-| `UPDATE FROM` | Runs |  | 1 value check; labelled SFD-001 Unquoted names keep their case |
-| `DELETE` | Runs |  | 1 value check; labelled SFD-001 Unquoted names keep their case |
-| `DELETE USING` | Runs |  | 1 value check; labelled SFD-001 Unquoted names keep their case |
-| `MERGE` | Runs |  | 5 value checks; labelled SFD-001 Unquoted names keep their case |
-| `TRUNCATE TABLE` | Runs |  | 1 value check; labelled SFD-001 Unquoted names keep their case |
-| `DROP TABLE` | Runs |  | 2 value checks; labelled SFD-001 Unquoted names keep their case |
-| `ALTER TABLE ADD COLUMN` | Differs | `ALTER TABLE t ADD COLUMN c INT` | SFD-001 Unquoted names keep their case |
-| `ALTER TABLE RENAME` | Runs |  | 1 value check; labelled SFD-001 Unquoted names keep their case |
+| `UPDATE` | Runs |  | 1 value check |
+| `UPDATE FROM` | Runs |  | 1 value check |
+| `DELETE` | Runs |  | 1 value check |
+| `DELETE USING` | Runs |  | 1 value check |
+| `MERGE` | Runs |  | 5 value checks |
+| `TRUNCATE TABLE` | Runs |  | 1 value check |
+| `DROP TABLE` | Runs |  | 2 value checks |
+| `ALTER TABLE ADD COLUMN` | Runs |  | 1 value check |
+| `ALTER TABLE RENAME` | Runs |  | 2 value checks |
 | `CREATE TABLE LIKE` | Refused |  | CREATE TABLE LIKE: Statement 2 runs only in Snowflake: CREATE TABLE ... LIKE. Snowflake copies the other table's column names, types, defaults and constraints, and the rewrite can't see that table's definition. Write the column definitions out in CREATE TABLE. |
-| `AUTOINCREMENT` | Runs |  | 1 value check; labelled SFD-001 Unquoted names keep their case |
-| `PRIMARY KEY` | Runs |  | 1 value check; labelled SFD-001 Unquoted names keep their case |
+| `AUTOINCREMENT` | Runs |  | 1 value check |
+| `PRIMARY KEY` | Runs |  | 1 value check |
 | `INSERT ALL` | Refused | `INSERT ALL INTO t INTO s SELECT 1, 2` | INSERT ALL. DuckDB has no multi-table INSERT, and separate INSERT statements written here wouldn't be one statement. Write one INSERT ... SELECT for each table, with a WHERE that picks the rows it takes. |
 | `INSERT FIRST` | Refused |  | INSERT FIRST: Statement 5 runs only in Snowflake: INSERT FIRST. DuckDB has no multi-table INSERT, and separate INSERT statements written here wouldn't be one statement. Write one INSERT ... SELECT for each table, with a WHERE that picks the rows it takes. |
 | `TRUNCATE TABLE IF EXISTS` | Refused |  | TRUNCATE TABLE IF EXISTS: Statement 3 runs only in Snowflake: TRUNCATE TABLE IF EXISTS. DuckDB's TRUNCATE has no IF EXISTS, and the rewrite can't tell whether the table is there. Leave out IF EXISTS when you know the table is there. |
 | `ALTER TABLE DROP COLUMN A, B` | Refused |  | ALTER TABLE DROP COLUMN A, B: Statement 2 runs only in Snowflake: ALTER TABLE with more than one column. DuckDB's ALTER TABLE changes one column at a time, and separate statements written here wouldn't change the table in one step. Write one ALTER TABLE for each column. |
 | `ALTER TABLE SWAP WITH` | Refused | `ALTER TABLE t SWAP WITH s` | ALTER TABLE ... SWAP WITH. DuckDB has no SWAP WITH. Rename the two tables one at a time with ALTER TABLE ... RENAME TO. |
-| `BEGIN` | Runs |  | 1 value check; labelled SFD-001 Unquoted names keep their case |
-| `START TRANSACTION` | Runs |  | 1 value check; labelled SFD-001 Unquoted names keep their case |
+| `BEGIN` | Runs |  | 1 value check |
+| `START TRANSACTION` | Runs |  | 1 value check |
 | `DDL INSIDE BEGIN` | Refused |  | DDL INSIDE BEGIN: Statement 4 runs only in Snowflake: CREATE, ALTER or DROP inside a transaction. Snowflake commits the open transaction before a CREATE, ALTER or DROP and runs it as its own transaction, where DuckDB keeps it inside the open one, so a later ROLLBACK would undo different work here. Put COMMIT before the statement. |
+| `VALUES` | Runs |  | 2 value checks |
 | `WITH` | Runs |  | 1 value check |
 | `UNION ALL` | Runs |  | 1 value check |
 | `CREATE STREAM` | Refused | `CREATE STREAM st ON TABLE t` | Streams. A stream tracks changes inside Snowflake; DuckDB has no equivalent. |

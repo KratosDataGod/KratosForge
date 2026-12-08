@@ -32,7 +32,7 @@ def test_to_timestamp_ltz_and_tz_of_a_column_read_it_by_its_type():
     # functions/to_timestamp: a number is "the number of seconds since the start of the Unix epoch (1970-01-01
     # 00:00:00 UTC)"; text holding an integer is read by its size; a value without a time zone (text, DATE,
     # TIMESTAMP_NTZ) is in the session's time zone (TIMEZONE), and a time zone written in the value is kept.
-    for fn in ("TO_TIMESTAMP_LTZ", "TO_TIMESTAMP_TZ"):
+    for fn in ("TO_TIMESTAMP_LTZ",):  # TO_TIMESTAMP_TZ of a column is SFX-071's cast, with its own tests
         got = _run(f"SELECT CAST({fn}(ts) AS VARCHAR), CAST({fn}(tz) AS VARCHAR), CAST({fn}(s) AS VARCHAR), "
                    f"CAST({fn}(s_offset) AS VARCHAR), CAST({fn}(s_ms) AS VARCHAR), CAST({fn}(n) AS VARCHAR), "
                    f"CAST({fn}(d) AS VARCHAR), CAST({fn}(i) AS VARCHAR) FROM t")
@@ -68,8 +68,10 @@ def test_left_right_and_substr_cut_the_text_of_another_type():
 
 
 def test_left_of_a_text_value_is_left_as_it_was():
-    assert "LIST_TRANSFORM" not in sf.translate("SELECT LEFT('abc', 2), RIGHT(UPPER(c), 1), SUBSTR(c::VARCHAR, 2) "
-                                                "FROM t").duckdb_sql
+    assert "LIST_TRANSFORM" not in sf.translate("SELECT LEFT('abc', 2), RIGHT(UPPER(c), 1) FROM t").duckdb_sql
+    # c::VARCHAR is written by its own rule (a VARIANT's text); SUBSTR adds nothing to it
+    cut, cast = (sf.translate(f"SELECT {e} FROM t").duckdb_sql for e in ("SUBSTR(c::VARCHAR, 2)", "c::VARCHAR"))
+    assert cut.count("LIST_TRANSFORM") == cast.count("LIST_TRANSFORM")
 
 
 def test_a_binary_value_is_refused_by_name():

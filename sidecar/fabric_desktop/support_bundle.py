@@ -11,6 +11,9 @@
     agent.log       the last lines of the headless agent's log, on a server with an agent
     agent-crash.log the agent's native crashes (where each happened, by file and function) and its starts,
                     when it has a crash
+    engine-crash.log  the same for the desktop engine (and engine-crash.prev.log, set aside past 1 MB).
+                    In these, only each start's last fault report is in full; faults the process ran
+                    on after are counted
     CONTENTS.txt    what is in the zip and what was taken out
 
 Every file passes through :func:`redact.for_support` (no tokens, keys, passwords, email
@@ -30,7 +33,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from . import __version__, app_settings, policy_watch, secret_redaction, win_paths
+from . import __version__, app_settings, jsonfile, policy_watch, secret_redaction, win_paths
 from .redact import for_support, secret_key
 
 log = logging.getLogger(__name__)
@@ -105,7 +108,7 @@ def about(data_dir: Path | None = None) -> dict[str, Any]:
             value = "Microsoft's Fabric sign-in" if value == app_settings.MICROSOFT_CLIENT_ID else "own app registration"
         elif key == "platform":
             value = sorted(value) if isinstance(value, dict) else []
-        elif key in ("support_url", "dbconnect_index_url") or secret_key(key):  # a connection string is a secret whatever it looks like
+        elif key in ("support_url", "dbconnect_index_url", "snowpark_index_url") or secret_key(key):  # a connection string is a secret whatever it looks like
             value = "set" if value else ""  # an internal help desk or package mirror names the organization by its host
         elif key in ("sql_temp_dir", "notebook_package_folder") and isinstance(value, str) and win_paths.is_share(value):
             value = "a network folder"  # a share's server name is the organization's
@@ -133,9 +136,11 @@ def long_paths_enabled() -> bool | None:
     try:
         import winreg
         with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\FileSystem") as key:
-            return bool(winreg.QueryValueEx(key, "LongPathsEnabled")[0])
+            value, kind = winreg.QueryValueEx(key, "LongPathsEnabled")
     except OSError:
         return False  # not set: off
+    # Windows reads only a DWORD; any other type (a REG_SZ "0" or "1" left by a script) is off to it.
+    return kind == winreg.REG_DWORD and value != 0
 
 
 def path_facts(data_dir: Path) -> dict[str, Any]:
@@ -182,15 +187,57 @@ def policy_record(data_dir: Path) -> dict[str, Any]:
     return record
 
 
+_STARTED = re.compile(r" (agent|engine) started, pid \d+$")
+_FAULT = re.compile(r"^(Fatal Python error|Windows fatal exception|Windows exception)\b")
+
+
 def _has_trace(text: str) -> bool:
-    """Whether faulthandler wrote anything there, beyond the line the agent writes at each start."""
-    from .logs import START_LINE
-    return any(line.strip() and START_LINE not in line for line in text.splitlines())
+    """Whether faulthandler wrote anything there, beyond the line the process writes at each start."""
+    from .logs import CRASH_LOG_TRIMMED
+    return any(line.strip() and not _STARTED.search(line) and line != CRASH_LOG_TRIMMED for line in text.splitlines())
+
+
+def _last_faults(text: str) -> str:
+    """A crash log with, for each start, only the last fault report in full: the one a crash would
+    have written. On Windows faulthandler also reports faults native code handled itself, the process
+    running on after each; those earlier in a start are counted, so thousands don't fill the bundle."""
+    out: list[str] = []
+    reports: list[list[str]] = []
+
+    def close_start() -> None:
+        if len(reports) > 1:
+            out.append(f"({len(reports) - 1} earlier fault reports left out, because the process ran on after them)")
+        if reports:
+            out.extend(reports[-1])
+        reports.clear()
+
+    for line in text.splitlines():
+        if _STARTED.search(line):
+            close_start()
+            out.append(line)
+        elif _FAULT.match(line):
+            reports.append([line])
+        elif reports:
+            reports[-1].append(line)
+        else:
+            out.append(line)  # a trim note, or a report whose start was cut off
+    close_start()
+    return "\n".join(out) + "\n"
+
+
+def _crash_log(path: Path) -> str | None:
+    """A crash log as the bundle holds it (_last_faults), its last LOG_LINES lines; None when it holds
+    no fault report. Summed up from all of it that _tail reads, so a start line stays with its reports."""
+    text = _tail(path, lines=sys.maxsize)
+    if not text or not _has_trace(text):
+        return None
+    return _without_cut_key("".join(_last_faults(text).splitlines(keepends=True)[-LOG_LINES:]))
 
 
 def _files(data_dir: Path, agent_home: Path | None) -> dict[str, str]:
     """Each file of the bundle by name, already redacted: what create() writes and preview() shows."""
-    files: dict[str, str] = {"about.json": json.dumps(about(data_dir), indent=2)}
+    # Not escaped as \u00eb: redaction reads the text, and an escaped user name in a path was only half taken out.
+    files: dict[str, str] = {"about.json": json.dumps(about(data_dir), indent=2, ensure_ascii=False)}
     logs = {"sidecar.log": data_dir / "sidecar.log"}
     if agent_home:
         logs["agent.log"] = agent_home / "logs" / "agent.log"
@@ -207,9 +254,13 @@ def _files(data_dir: Path, agent_home: Path | None) -> dict[str, str]:
     crashes = _tail(data_dir / "app-crash.log")  # only there once the app itself has crashed
     if crashes is not None:
         files["app-crash.log"] = crashes
-    agent_crashes = _tail(agent_home / "logs" / "agent-crash.log") if agent_home else None
-    if agent_crashes and _has_trace(agent_crashes):  # start lines alone: the agent never crashed
+    agent_crashes = _crash_log(agent_home / "logs" / "agent-crash.log") if agent_home else None
+    if agent_crashes:  # start lines alone: the agent never crashed
         files["agent-crash.log"] = agent_crashes
+    for name in ("engine-crash.prev.log", "engine-crash.log"):  # the engine's native crash reports (server.py)
+        engine_crashes = _crash_log(data_dir / name)
+        if engine_crashes:
+            files[name] = engine_crashes
     contents = ["KratosForge support bundle", "",
                 *[f"{name}" for name in files], *[f"{name} (not found on this PC)" for name in missing], "",
                 "Taken out of every file: tokens, keys, passwords, email addresses (a guest's too), the tenant's",
@@ -223,9 +274,58 @@ def _files(data_dir: Path, agent_home: Path | None) -> dict[str, str]:
                 f"Logs are the last {LOG_LINES} lines."]
     files["CONTENTS.txt"] = "\n".join(contents) + "\n"
     # Values dbutils.secrets read are remembered by the kernel process that read them, which redacts its
-    # own output and stderr before sidecar.log gets it (kernel_host.py). This engine remembers only
-    # what a kernel running inside it read, so here it is a second pass, not the protection.
-    return {name: secret_redaction.redact(for_support(text)) for name, text in files.items()}
+    # own output and stderr before sidecar.log gets it (kernel_host.py). This engine remembers what a
+    # kernel running inside it read and what a kernel process passed it, so here it is a second pass,
+    # not the protection.
+    return {name: secret_redaction.redact(for_support(_plain(text))) for name, text in files.items()}
+
+
+# A value written escaped: JSON's \u00e9 (a pair for one past \uffff; not after an escaped backslash),
+# a bytes repr's \xc3\xa9 and a URL's %C3%A9 or %40 (twice over, as %25C3).
+_ESCAPED = re.compile(r"(?<!\\)((?:\\\\)*)(\\u[dD][89abAB][0-9a-fA-F]{2}\\u[dD][c-fC-F][0-9a-fA-F]{2}|\\u[0-9a-fA-F]{4}"
+                      r"|(?:\\x[0-9a-fA-F]{2})+)|(?:%[0-9a-fA-F]{2})+")
+
+
+def _unescaped(m: re.Match[str]) -> str:
+    text, escape = m.group(0), m.group(2)
+    if escape is None or escape[1] == "x":  # bytes: each character comes out plain or escaped as it was
+        data = bytes.fromhex(re.sub(r"%|\\x", "", escape or text)).decode("utf-8", "surrogateescape")
+        plain = (m.group(1) or "") + "".join(_byte_char(c, "%" if escape is None else "\\x") for c in data)
+        return text if plain.lower() == text.lower() else plain  # nothing to show plainly: as it was
+    try:
+        plain = escape.encode("ascii").decode("unicode_escape").encode("utf-16", "surrogatepass").decode("utf-16")
+    except UnicodeError:  # half a pair
+        return text
+    return m.group(1) + plain if plain.isprintable() and not plain.isascii() else text
+
+
+def _byte_char(c: str, escape: str) -> str:
+    """One character of escaped bytes as a bundle shows it. A quote, a character that isn't printable or a
+    byte that isn't UTF-8 stays escaped, so a JSON string doesn't end early; a URL's backslash reads as /,
+    since a lone one starts an escape in JSON. An ASCII byte a bytes repr escaped stays escaped too."""
+    if c == "\\" and escape == "%":
+        return "/"
+    if c.isprintable() and c != '"' and not "\udc80" <= c <= "\udcff" and (escape == "%" or not c.isascii()):
+        return c
+    return "".join(f"{escape}{b:02X}" for b in c.encode("utf-8", "surrogateescape"))
+
+
+def _plain(text: str) -> str:
+    """``text`` with each value written escaped written plainly, so redaction finds it: an email address,
+    a user name or an organization in a URL's query or a JSON log line is taken out like any other."""
+    for _ in range(4):  # a URL inside a URL is escaped twice, and each round undoes one
+        before, text = text, _ESCAPED.sub(_unescaped, text)
+        if text == before:
+            break
+    return text
+
+
+def default_agent_home() -> Path | None:
+    """The agent's folder when this PC runs the agent and it has written a log; else None. Settings and
+    ``support-bundle`` without ``--agent-home`` both use it, so the two bundles hold the same files."""
+    from .agent_config import default_home
+    home = default_home()
+    return home if (home / "logs" / "agent.log").is_file() else None
 
 
 def preview(data_dir: Path | None = None, agent_home: Path | None = None) -> dict[str, Any]:
@@ -239,12 +339,14 @@ def preview(data_dir: Path | None = None, agent_home: Path | None = None) -> dic
 
 def create(out_dir: Path, data_dir: Path | None = None, agent_home: Path | None = None) -> Path:
     files = _files(data_dir or _data_dir(), agent_home)
-    out_dir.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+    with jsonfile.long_path_named(out_dir / f"fabric-desktop-support-{stamp}.zip", "written"):
+        out_dir.mkdir(parents=True, exist_ok=True)
     for n in range(1, 100):  # a new file every time: never replaces one, even within the same second
         path = out_dir / f"fabric-desktop-support-{stamp}{'' if n == 1 else f'-{n}'}.zip"
         try:
-            handle = path.open("xb")
+            with jsonfile.long_path_named(path, "written"):  # a path past Windows' 260 without long paths: named
+                handle = path.open("xb")
         except FileExistsError:
             continue
         break

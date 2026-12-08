@@ -67,10 +67,11 @@ def run(example: str, con: Any) -> list[Any]:
     """``example``'s rows as a Databricks SQL cell gets them here, compared as spark_coverage does."""
     from . import sql
     from .engines.local_sql import _databricks
+    from .databricks_builtins_sql import string_paths
     statements = _databricks(example)
     for statement in statements[:-1]:
-        con.execute(sql.duckdb_sql(statement))
-    relation = con.sql(sql.duckdb_sql(statements[-1]))
+        con.execute(sql.duckdb_sql(string_paths(statement, con)))
+    relation = con.sql(sql.duckdb_sql(string_paths(statements[-1], con)))
     kinds = relation.types
     rows = [[canonical(v, k) for v, k in zip(row, kinds, strict=True)] for row in relation.fetchall()]
     if any(name in example for name in spark_coverage.ORDER_FREE):
@@ -88,6 +89,8 @@ def connect() -> Any:
     from . import databricks_bytes, databricks_ip, databricks_variant
     databricks_ip.register(con)  # as engines.local_sql's DuckDB session does
     databricks_bytes.register(con)
+    from . import spark_hash
+    spark_hash.register(con)  # url_decode
     databricks_variant.register(con)
     return con
 
@@ -101,28 +104,45 @@ _REF = "docs.databricks.com/aws/en/sql/language-manual/functions/"
 #   pattern  a regular expression each value must match, for the clock and versions, where the reference
 #            documents the form of the value, not one that can be compared
 #   error    text the example must stop with, as Databricks' does
-# and a ``note`` for the page when the check alone doesn't say what differs. A seeded random function is
-# checked with the reference's seeded example, whose series Databricks documents.
+# and a ``note`` for the page when the check alone doesn't say what differs. One that differs on purpose
+# carries ``stays`` instead: the recorded reason it keeps this PC's answer, shown as its note. A test keeps
+# every Differs row to one with that reason. A seeded random function is checked with the reference's
+# seeded example, whose series Databricks documents.
 DATABRICKS_CHECKS: dict[str, dict[str, Any]] = {
     "aes_encrypt": {"example": "SELECT base64(aes_encrypt('Spark SQL', '1234567890abcdef', 'ECB', 'PKCS'))",
                     "value": [["3lmwu+Mw0H3fi5NDvcu9lg=="]]},
+    "try_zstd_decompress": {"example": "SELECT try_zstd_decompress('invalid input')", "value": [[None]]},
+    # the reference's vector_avg data isn't given: this table gives its per-category and overall centroids
+    "vector_avg": {"example": ("SELECT category, vector_avg(embedding) FROM VALUES ('A', array(2.0f, 4.0f, 6.0f)), "
+                               "('A', array(4.0f, 8.0f, 12.0f)), ('B', array(1.0f, 2.0f, 3.0f)), "
+                               "('B', array(3.0f, 6.0f, 9.0f)) AS vector_data(category, embedding) GROUP BY category"),
+                   "value": [["A", ["float:3", "float:6", "float:9"]], ["B", ["float:2", "float:4", "float:6"]]],
+                   "note": "worked out in DOUBLE, given back as ARRAY<FLOAT>; an ARRAY<DOUBLE> runs here, where Databricks stops"},
+    # nor is vector_sum's: this table gives its per-category and overall sums
+    "vector_sum": {"example": ("SELECT category, vector_sum(embedding) FROM VALUES ('A', array(1.0f, 2.0f, 3.0f)), "
+                               "('A', array(4.0f, 5.0f, 6.0f)), ('B', array(1.0f, 1.0f, 1.0f)), "
+                               "('B', array(4.0f, 2.0f, 4.0f)) AS vector_data(category, embedding) GROUP BY category"),
+                   "value": [["A", ["float:5", "float:7", "float:9"]], ["B", ["float:5", "float:3", "float:5"]]],
+                   "note": "worked out in DOUBLE, given back as ARRAY<FLOAT>; an ARRAY<DOUBLE> runs here, where Databricks stops"},
+    "zstd_compress": {"example": "SELECT base64(zstd_compress(repeat('Apache Spark ', 10)))",
+                      "value": [["KLUv/SCCpQAAaEFwYWNoZSBTcGFyayABABLS+QU="]],
+                      "note": "with streaming_mode true it is refused: Databricks' stream frame has other bytes"},
+    "zstd_decompress": {"example": "SELECT string(zstd_decompress(unbase64('KLUv/SCCpQAAaEFwYWNoZSBTcGFyayABABLS+QU=')))",
+                        "value": [["Apache Spark " * 10]]},
     "cube": {"example": ("SELECT name, age, count(*) FROM VALUES (2, 'Alice'), (5, 'Bob') people(age, name) "
                          "GROUP BY cube(name, age)"),
              "value": [["Bob", 5, 1], ["Alice", 2, 1], ["Alice", None, 1], [None, 2, 1], [None, None, 2],
                        ["Bob", None, 1], [None, 5, 1]]},
     "current_catalog": {"example": "SELECT current_catalog()", "value": [["spark_catalog"]],
-                        "note": "'memory' here, DuckDB's own catalog; the session's catalog in Databricks"},
-    "current_database": {"example": "SELECT current_database()", "value": [["default"]],
-                         "note": "'memory' here, DuckDB's own catalog; the session's schema in Databricks"},
-    "current_schema": {"example": "SELECT current_schema()", "value": [["default"]],
-                       "note": "'main' here, DuckDB's own schema; the session's schema in Databricks"},
-    "current_time": {"example": "SELECT current_time(0)", "pattern": r"time:\d\d:\d\d:\d\d",
-                     "note": ("a TIME WITH TIME ZONE here, with its microseconds: the precision isn't applied. "
-                              "Databricks gives a TIME (16:57:04 in its reference)")},
+                        "stays": ("'main' here, the session's catalog, as in a workspace with Unity Catalog; "
+                                 "spark_catalog in Databricks' reference, a workspace without it")},
+    "current_database": {"example": "SELECT current_database()", "value": [["default"]]},
+    "current_schema": {"example": "SELECT current_schema()", "value": [["default"]]},
+    # a TIME in the session's zone, cut to the precision: 16:57:04 in the reference
+    "current_time": {"example": "SELECT current_time(0)", "pattern": r"time:\d\d:\d\d:\d\d"},
     # the session's zone: a Databricks SQL warehouse's starts in UTC, as this PC's does
     "current_timezone": {"example": "SELECT current_timezone()", "value": [["UTC"]]},
-    "current_user": {"example": "SELECT current_user()", "value": [["user1"]],
-                     "note": "'duckdb' here, the engine's name; the signed-in user in Databricks (user1 in its reference)"},
+    "current_user": {"example": "SELECT current_user()", "value": [["user1"]]},  # refused by name
     # a synonym of current_timestamp(), and both are the time the query started
     "getdate": {"example": "SELECT getdate() = current_timestamp()", "value": [[True]]},
     "input_file_block_length": {"example": "SELECT input_file_block_length()", "value": [[-1]]},
@@ -132,32 +152,29 @@ DATABRICKS_CHECKS: dict[str, dict[str, Any]] = {
                         "note": "Databricks SQL no longer supports it either (17.3 LTS and above): use _metadata.file_name"},
     "java_method": {"example": "SELECT java_method('java.util.UUID', 'fromString', 'a5cf6c42-0c85-418f-af6c-3e4e5b1328f2')",
                     "value": [["A5cf6c42-0c85-418f-af6c-3e4e5b1328f2"]]},
-    "localtime": {"example": "SELECT localtime(3)", "pattern": r"time:\d\d:\d\d:\d\d\.\d{3}",
-                  "note": "localtime() with no precision runs, as a TIME"},
+    # a synonym of current_time: three digits after the second, then zeros (canonical writes six, and none
+    # when the fraction is zero)
+    "localtime": {"example": "SELECT localtime(3)", "pattern": r"time:\d\d:\d\d:\d\d(\.\d{3}000)?"},
     "monotonically_increasing_id": {"example": "SELECT monotonically_increasing_id()", "value": [[0]],
                                     "note": "0, 1, 2 ... here; Databricks' ids are unique and increasing, with gaps"},
     "raise_error": {"example": "SELECT raise_error('custom error message')", "error": "custom error message",
                     "note": "stops with the message; Databricks' error class is USER_RAISED_EXCEPTION"},
+    # refused with a seed (databricks_builtins_sql._RANDOM_SEED); without one each row gets its own draw
     "randstr": {"example": "SELECT randstr(10, 0), randstr(10, 0) FROM VALUES(1), (2), (3)",
-                "value": [["ceV0PXaR2I", "ceV0PXaR2I"], ["lBhHi56d0u", "lBhHi56d0u"], ["CtuwSOTLiL", "CtuwSOTLiL"]],
-                "note": ("10 letters and digits, as in Databricks, but a seed gives another series here, the same "
-                         "string on every row")},
+                "value": [["ceV0PXaR2I", "ceV0PXaR2I"], ["lBhHi56d0u", "lBhHi56d0u"], ["CtuwSOTLiL", "CtuwSOTLiL"]]},
     "reflect": {"example": "SELECT reflect('java.util.UUID', 'fromString', 'a5cf6c42-0c85-418f-af6c-3e4e5b1328f2')",
                 "value": [["A5cf6c42-0c85-418f-af6c-3e4e5b1328f2"]]},
-    "session_user": {"example": "SELECT session_user()", "value": [["user1"]],
-                     "note": "'duckdb' here, the engine's name; the signed-in user in Databricks (user1 in its reference)"},
+    "session_user": {"example": "SELECT session_user()", "value": [["user1"]]},  # refused by name
     # no reference page was read: Spark 3.5's example and value
     "spark_partition_id": {"example": "SELECT spark_partition_id()", "value": [[0]]},
     "sql_keywords": {"example": "SELECT keyword, reserved FROM sql_keywords() ORDER BY keyword LIMIT 2",
                      "value": [["ACTION", False], ["ADD", False]]},
+    # as randstr: refused with a seed
     "uniform": {"example": "SELECT uniform(10, 20, 0), uniform(10, 20, 0) FROM range(10)",
                 "value": [[10, 10], [11, 11], [19, 19], [18, 18], [19, 19], [14, 14], [18, 18], [14, 14], [10, 10],
-                          [17, 17]],
-                "note": "values stay between the bounds, but a seed gives another series here"},
-    "user": {"example": "SELECT user()", "value": [["user1"]],
-             "note": "'duckdb' here, the engine's name; the signed-in user in Databricks (user1 in its reference)"},
-    "version": {"example": "SELECT version()", "pattern": r"\d+\.\d+\.\d+ [0-9a-f]{40}",
-                "note": "DuckDB's version here (v1.5.6); Databricks gives Apache Spark's and its git revision"},
+                          [17, 17]]},
+    "user": {"example": "SELECT user()", "value": [["user1"]]},  # refused by name
+    "version": {"example": "SELECT version()", "pattern": r"\d+\.\d+\.\d+ [0-9a-f]{40}"},  # refused by name
 }
 
 
@@ -186,7 +203,7 @@ def _stopped(exc: BaseException) -> tuple[str, str]:
 
 def _listed(listed: dict[str, Any], con: Any) -> tuple[str, str]:
     """The status of a DATABRICKS_CHECKS entry's example: its value, pattern or error."""
-    note = listed.get("note", "")
+    note = listed.get("note") or listed.get("stays", "")
     try:
         got = run(listed["example"], con)
     except Exception as exc:  # noqa: BLE001  # silent-ok: every error is a status for the coverage list

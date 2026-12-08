@@ -60,7 +60,7 @@ def test_a_start_past_a_bigint_is_the_overflow_error(engine) -> None:
     ("DATETRUNC(millisecond, CAST('2021-12-12 12:12:12' AS SMALLDATETIME))", "millisecond", "smalldatetime"),
     ("DATETRUNC(millisecond, CAST('12:12:12' AS TIME(0)))", "millisecond", "time"),
     # "The datepart year is not supported by date function datetrunc for data type time."
-    ("DATETRUNC(year, CAST('12:12:12.1234567' AS TIME))", "year", "time"),
+    ("DATETRUNC(year, CAST('12:12:12.123456' AS TIME))", "year", "time"),
     ("DATETRUNC(hour, CAST('2024-01-01' AS DATE))", "hour", "date"),
 ])
 def test_a_datepart_the_type_cant_hold_is_tsqls_error(engine, expression: str, part: str, kind: str) -> None:

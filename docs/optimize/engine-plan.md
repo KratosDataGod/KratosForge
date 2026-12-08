@@ -73,12 +73,12 @@ Phase 1, foundation
 
 Phase 2, duplication
 - OE-010 near-duplicate notebooks: same normalized reads and writes, different code = "suspected", needs validation.
-- OE-011 pipelines: overlapping schedules for the same source; same pipeline run by two schedules.
+- OE-011 pipelines: overlapping schedules for the same source; same pipeline run by two schedules. Started: a notebook run by its own schedule and by a scheduled pipeline (OE-RUN-TWICE).
 - OE-012 duplicate data assets across lakehouses (schema + row count + Delta stats from X-ray), shortcuts as the alternative, legitimate isolation recorded.
-- OE-013 semantic models: repeated measures (normalized DAX) and duplicate tables across models (TMDL).
+- OE-013 semantic models: repeated measures (normalized DAX) and duplicate tables across models (TMDL). Owned by the TMDL thread as OSSIE-009a (semantic_share.py).
 
 Phase 3, performance
-- OE-020 notebook rules into opportunities (NB003, NB007, NB010, NB011, NB018) weighted by measured run time.
+- OE-020 notebook rules into opportunities (NB003, NB007, NB010, NB011, NB018) weighted by measured run time. NB007 is OE-FULL-REFRESH; the rest are OE-SLOW-CODE, with the run history as evidence (weighting waits on a measured before and after).
 - OE-021 SQL: repeated queries and heavy scans from warehouse query insights (where monitoring is on), SQ rules.
 - OE-022 X-ray Delta findings into the opportunity shape (no duplicate scanning).
 - OE-023 BPA and Direct Lake results into opportunities.

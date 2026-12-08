@@ -159,7 +159,7 @@ function depsHelpers() {
   const src = fs.readFileSync(path.join(ui, "deps.js"), "utf8");
   const code = src.slice(0, src.indexOf("// ---------- state ----------"));
   const ctx = {};
-  vm.runInNewContext(`${code}; Object.assign(this, { depsStale, depsPlan, depsList, depsLines });`, ctx);
+  vm.runInNewContext(`${code}; Object.assign(this, { depsStale, depsPlan, depsList, depsLines, depsReadTables });`, ctx);
   return ctx;
 }
 
@@ -188,6 +188,30 @@ test("a cell is stale when a cell it depends on ran again after it, or the kerne
   assert.strictEqual(depsStale(cells, depsGraph, 0).b.text, "Stale: cell 1 ran again");
   assert.deepStrictEqual(Object.keys(depsStale(ranCells(), depsGraph, 1)), ["a", "b", "c", "d"]);
   assert.deepStrictEqual(Object.keys(depsStale(ranCells({ a: { ran: null } }), depsGraph, 0)), [], "a cell that hasn't run isn't stale");
+});
+
+test("a new Delta version of a table a cell read marks it and its dependents stale (PB-085)", () => {
+  const { depsStale, depsReadTables } = depsHelpers();
+  const graph = { cells: depsGraph.cells.map((g) => (g.cell_id === "b" ? { ...g, reads: [{ kind: "table", name: "dbo.orders" }] } : g)) };
+  const seen = (v) => ({ b: { ran: { source: "sb", seq: 2, epoch: 0, versions: { "dbo.orders": v } } } });
+  assert.deepStrictEqual([...depsReadTables(graph)], ["dbo.orders"]);
+  // Only tables have Delta versions: a file read is never asked about and never marks a cell.
+  const withFile = { cells: graph.cells.map((g) => (g.cell_id === "b" ? { ...g, reads: [{ kind: "file", name: "Files/a.csv" }, ...g.reads, { kind: "table", name: "dbo.orders" }] } : g)) };
+  assert.deepStrictEqual([...depsReadTables(withFile)], ["dbo.orders"]);
+  const fileSeen = { b: { ran: { source: "sb", seq: 2, epoch: 0, versions: { "Files/a.csv": 1, "dbo.orders": 4 } } } };
+  assert.deepStrictEqual(Object.keys(depsStale(ranCells(fileSeen), withFile, 0, { "Files/a.csv": 2, "dbo.orders": 4 })), []);
+  assert.deepStrictEqual(Object.keys(depsStale(ranCells(seen(4)), graph, 0, { "dbo.orders": 4 })), [], "same version: not stale");
+  const stale = depsStale(ranCells(seen(4)), graph, 0, { "dbo.orders": 5 });
+  assert.deepStrictEqual(Object.keys(stale), ["b", "c", "d"]);
+  assert.strictEqual(stale.b.text, "Stale: dbo.orders has a new version");
+  assert.strictEqual(stale.b.why, "table");
+  assert.strictEqual(stale.c.text, "Stale: cell 2 is out of date");
+  // A version that isn't known on either side never marks a cell (a RESTORE is a new commit, so it does).
+  assert.deepStrictEqual(Object.keys(depsStale(ranCells(seen(4)), graph, 0, {})), []);
+  assert.deepStrictEqual(Object.keys(depsStale(ranCells(), graph, 0, { "dbo.orders": 9 })), [], "versions not read when it ran");
+  assert.deepStrictEqual(Object.keys(depsStale(ranCells(seen(4)), graph, 0)), [], "no versions passed: as before");
+  assert.strictEqual(depsStale(ranCells({ b: { source: "edited", ran: seen(4).b.ran } }), graph, 0, { "dbo.orders": 5 }).b.why, "code",
+    "an edit is said before a table version");
 });
 
 test("a cell reading can't follow depends on every cell above it", () => {
@@ -246,6 +270,28 @@ test("Report a problem takes out secrets, emails, user names and ids (same cases
   for (const c of cases) {
     const input = Array.isArray(c.in) ? c.in.join("") : c.in;
     assert.strictEqual(ctx.redactReport(input, c.level), c.out, input);
+  }
+});
+
+test("Report a problem reads long dotted or dashed text once, not once per word (as the engine's rules do)", () => {
+  // Eight rules restarted from every word of a long run, so 50,000 characters took over ten seconds.
+  // Read once, eight times the text takes about eight times as long; restarted, about sixty-four.
+  const src = fs.readFileSync(path.join(ui, "settings.js"), "utf8");
+  const ctx = {};
+  vm.runInNewContext(`${src.match(/function redactReport\([\s\S]*?\n}\n/)[0]}; this.redactReport = redactReport;`, ctx);
+  const quickest = (text) => {
+    let best = Infinity;
+    for (let i = 0; i < 5; i++) {
+      const started = process.hrtime.bigint();
+      ctx.redactReport(text);
+      best = Math.min(best, Number(process.hrtime.bigint() - started));
+    }
+    return best;
+  };
+  for (const unit of ["a.", "a-", "-a", "a", "aB", "x_token-", "sk-", "a.onmicrosoft."]) {
+    const small = quickest(unit.repeat(Math.ceil(2000 / unit.length)));
+    const large = quickest(unit.repeat(Math.ceil(16000 / unit.length)));
+    assert.ok(large / Math.max(small, 200000) < 30, `${unit}: ${small} ns, then ${large} ns for 8x the text`);
   }
 });
 
@@ -1148,7 +1194,7 @@ function dbgHelpers() {
   const src = fs.readFileSync(path.join(ui, "debugging.js"), "utf8");
   const code = src.slice(0, src.indexOf("// ---------- state ----------"));
   const ctx = {};
-  vm.runInNewContext(`${code}; Object.assign(this, { dbgDiff, dbgHidden, dbgTrail, dbgBpMap, dbgBpRematch, dbgDroppedText, dbgPausedLine, dbgCleanPause, dbgStackText, dbgKeyAction });`, ctx);
+  vm.runInNewContext(`${code}; Object.assign(this, { dbgDiff, dbgHidden, dbgTrail, dbgBpMap, dbgBpRematch, dbgDroppedText, dbgPausedLine, dbgCleanPause, dbgStackText, dbgKeyAction, dbgSpanGone, dbgBpLimit });`, ctx);
   return ctx;
 }
 
@@ -1563,7 +1609,7 @@ test("Optimize is a rail page in Fabric's old slot, and the rail stays within it
   assert.ok(!rails.includes("Fabric"), "Fabric is a Workspaces tab, not a rail page");
   assert.ok(rails.length <= 8, rails.join(", "));
   const app = fs.readFileSync(path.join(ui, "app.js"), "utf8");
-  assert.match(app, /also: \["workspace", "lakehouse", "query", "fabric", "databricks_sync", "powerbi", "embedstudio"\]/);  // Databricks sync and Power BI are Workspaces tabs too
+  assert.match(app, /also: \["workspace", "lakehouse", "query", "fabric", "databricks_sync", "databricks_volumes", "databricks_catalog", "databricks_compute", "snowflake_objects", "powerbi", "embedstudio"\]/);  // Databricks (sync, volumes, catalog, compute), Snowflake and Power BI are Workspaces tabs too
   assert.match(app, /label: "Fabric portal"/);  // still found with Ctrl+K
   const opt = fs.readFileSync(path.join(ui, "optimize.js"), "utf8");
   assert.match(opt, /id: "optimize", preview: true/);
@@ -1987,7 +2033,7 @@ test("a failed shortcut rules check isn't swallowed and an incomplete reader lis
 // Plan step 7: OneLake > Access > All workspaces reads the access cache and flags what's worth a look.
 test("the access cache view flags what's worth a look and asks before setting anything up", () => {
   const src = fs.readFileSync(path.join(ui, "access-cache.js"), "utf8");
-  const ctx = {};
+  const ctx = { onAccountChange: () => {} };  // features.js, which the page registers its reset with
   vm.runInNewContext(`${src}\nthis.flags = accessCacheFlags; this.filters = ACCESS_CACHE_FILTERS;`, ctx);
   const w = {
     people: [{ name: "Ann", type: "User", role: "Admin", guest: false }, { name: "Readers", type: "Group", role: "Viewer", guest: false },
@@ -2564,7 +2610,7 @@ test("each table has a Delta table features at publish select, tagged Preview, t
   assert.strictEqual(d.select.value, "", "no setting shows the default");
   assert.ok(d.text(d.card).includes("Preview:deltaPerTable"), "the heading carries the Preview tag");
   assert.ok(d.text(d.card).includes("Checked against Fabric's SQL analytics endpoint and Fabric pipelines."));
-  assert.strictEqual(deltaUi({ shown: false }).card, null, "hidden with the other Preview features");
+  assert.strictEqual(deltaUi({ shown: false }).card, "", "hidden with the other Preview features (nothing, not the word null)");
   const features = fs.readFileSync(path.join(ui, "features.js"), "utf8");
   assert.match(features, /\n  deltaPerTable: "Delta table features at publish",/);
   const meta = fs.readFileSync(path.join(ui, "meta.js"), "utf8");
@@ -3142,6 +3188,20 @@ test("breakpoints follow their lines, and the debugger keys match VS Code", () =
   assert.strictEqual(key("Enter"), null);
 });
 
+test("a line counts as deleted only when one change takes all of it and its line break", () => {
+  const { dbgSpanGone, dbgBpLimit } = dbgHelpers();
+  // "a=1\nb=2\nc=3": line 2 is [4, 7), its line break 7.
+  assert.strictEqual(dbgSpanGone(4, 8, [[4, 8]]), true);    // Ctrl+Shift+K on line 2
+  assert.strictEqual(dbgSpanGone(4, 8, [[0, 9]]), true);    // a selection over it
+  assert.strictEqual(dbgSpanGone(4, 8, [[4, 7]]), false);   // its text only: an empty line keeps the breakpoint
+  assert.strictEqual(dbgSpanGone(4, 8, [[7, 8]]), false);   // its line break only: lines joined
+  assert.strictEqual(dbgSpanGone(4, 8, [[4, 6], [6, 8]]), false);
+  assert.strictEqual(dbgSpanGone(4, 4, [[0, 9]]), false);
+  assert.strictEqual(dbgBpLimit, 100);  // debugger.py MAX_BREAKPOINTS
+  const engine = fs.readFileSync(path.join(__dirname, "..", "..", "sidecar", "fabric_desktop", "debugger.py"), "utf8");
+  assert.match(engine, new RegExp(`^MAX_BREAKPOINTS = ${dbgBpLimit}$`, "m"));
+});
+
 test("a cell replaced whole keeps its breakpoints by line text, and names the ones it can't", () => {
   const { dbgBpRematch, dbgDroppedText } = dbgHelpers();
   const old = ["x=1", "", "def f(a):", "    return a*2", "y = f(x)"];
@@ -3166,12 +3226,12 @@ test("a garbled or oversized pause from the engine is cleaned to what the panel 
     assert.strictEqual(dbgCleanPause(bad), null, JSON.stringify(bad));
   }
   // A good pause reads as sent.
-  const good = { line: 3, reason: "breakpoint", stack: [{ function: "(cell)", line: 5 }, { function: "f", line: 3 }],
+  const good = { seq: 4, line: 3, reason: "breakpoint", stack: [{ function: "(cell)", line: 5 }, { function: "f", line: 3 }],
     variables: [{ name: "n", type: "int", size: "", value: "2" }], watches: [{ expr: "n", value: "2", type: "int", size: "" }],
     evals: [{ expr: "m", error: "NameError: m" }], variables_total: 250, skipped: ["json.dumps"] };
   assert.deepStrictEqual(plain(dbgCleanPause(good)), {
     line: 3, reason: "breakpoint", stack: good.stack, variables: good.variables, watches: good.watches,
-    evals: [{ expr: "m", value: "", type: "", size: "", error: "NameError: m" }], variables_total: 250, skipped: ["json.dumps"] });
+    evals: [{ expr: "m", value: "", type: "", size: "", error: "NameError: m" }], seq: 4, variables_total: 250, skipped: ["json.dumps"] });
   // Wrong types: lists that aren't lists, rows that aren't objects, values that are objects.
   const odd = plain(dbgCleanPause({ line: 2, reason: { x: 1 }, stack: "(cell) line 2", variables: [null, 3, "x", [1], { name: { a: 1 }, value: 5 }],
     watches: {}, evals: "e", variables_total: "9", skipped: [1, null, "ok"] }));
@@ -3185,6 +3245,84 @@ test("a garbled or oversized pause from the engine is cleaned to what the panel 
   assert.strictEqual(big.skipped.length, 20);
   const dbg = fs.readFileSync(path.join(ui, "debugging.js"), "utf8");
   assert.match(dbg, /const now = snap\?\.status === "running" \? dbgCleanPause\(snap\.paused\) : null;/);
+});
+
+// dbgSnapshot and dbgCommand, with the engine's answers given by the test in the order it picks.
+function dbgCommandMachine(src = fs.readFileSync(path.join(ui, "debugging.js"), "utf8")) {
+  const fn = (name) => {
+    const at = src.search(new RegExp(`^(async )?function ${name}\\(`, "m"));
+    return src.slice(at, src.indexOf("\n}\n", at) + 3);
+  };
+  const ctx = { sent: [], shown: [], replies: [] };
+  vm.runInNewContext(`${["dbgCleanPause", "dbgSnapshot", "dbgCommand", "dbgPausedCell"].map(fn).join("\n")}
+    const DBG_MAX_ROWS = 500;
+    const state = { notebook: { name: "nb", cells: [], dbgRun: null } };
+    function dbgRepaintMarks() {}
+    function dbgPauseShown(cell) { shown.push(cell.paused.line); }
+    const attempt = (f) => f().catch(() => null);
+    function rpc(method, params) { sent.push(params.action); return new Promise((resolve) => replies.push(resolve)); }
+    Object.assign(this, { dbgSnapshot, dbgCommand, state });`, ctx);
+  const cell = { status: "running", paused: null };
+  ctx.state.notebook.cells.push(cell);
+  const pause = (line, seq) => ({ status: "running", paused: { line, ...(seq != null ? { seq } : {}) } });
+  const answer = async (value) => { ctx.replies.shift()(value); await new Promise((r) => setImmediate(r)); };
+  return { ...ctx, cell, pause, answer, snap: (s) => ctx.dbgSnapshot(cell, s) };
+}
+
+test("a debugger command's answer coming after the pause it led to leaves the keys working (debug_cell on its own lane)", async () => {
+  // As traced in debugger.test.cjs: poll_cell, on the quick lane, answered with the next pause
+  // before debug_cell, on the debug lane, answered "resumed".
+  let m = dbgCommandMachine();
+  m.snap(m.pause(3, 3));
+  m.dbgCommand("next");
+  m.snap(m.pause(4, 4));  // the pause it led to, first
+  await m.answer({ resumed: "next" });
+  assert.strictEqual(m.cell.dbgSent, null);
+  m.dbgCommand("eval", "a + c");  // the next key is sent, not dropped
+  assert.deepStrictEqual(m.sent, ["next", "eval"]);
+  m.snap(m.pause(4, 4));  // polls go on: the same pause isn't said again
+  assert.deepStrictEqual(m.shown, [3, 4]);
+
+  // A poll answered before the step took effect, read after its answer: still the pause it left,
+  // so a key pressed again is still held back, until the new pause comes.
+  m = dbgCommandMachine();
+  m.snap(m.pause(1, 1));
+  m.dbgCommand("next");
+  await m.answer({ resumed: "next" });
+  m.snap(m.pause(1, 1));
+  assert.strictEqual(await m.dbgCommand("next"), null);
+  m.snap(m.pause(2, 2));
+  assert.strictEqual(m.cell.dbgSent, null);
+  assert.deepStrictEqual(m.sent, ["next"]);
+  assert.deepStrictEqual(m.shown, [1, 2]);
+
+  // An earlier step's late answer doesn't take over the command sent after it.
+  m = dbgCommandMachine();
+  m.snap(m.pause(1, 1));
+  m.dbgCommand("next");
+  m.snap(m.pause(2, 2));
+  m.dbgCommand("eval", "x");
+  await m.answer({ resumed: "next" });
+  assert.strictEqual(m.cell.dbgSent, "waiting");
+  await m.answer({ pending: true });
+  assert.strictEqual(m.cell.dbgSent, null);
+
+  // The same line paused again (a loop) is a new pause by its seq, with no gap seen.
+  m = dbgCommandMachine();
+  m.snap(m.pause(2, 1));
+  m.dbgCommand("continue");
+  await m.answer({ resumed: "continue" });
+  m.snap(m.pause(2, 2));
+  assert.strictEqual(m.cell.dbgSent, null);
+  assert.deepStrictEqual(m.shown, [2, 2]);
+
+  // An engine without seq: as before, the answer, then the next pause.
+  m = dbgCommandMachine();
+  m.snap(m.pause(1));
+  m.dbgCommand("next");
+  await m.answer({ resumed: "next" });
+  m.snap(m.pause(1));
+  assert.strictEqual(m.cell.dbgSent, null);
 });
 
 test("a pause in a cell edited mid-run is marked on its code, never on another line", () => {
@@ -3767,7 +3905,7 @@ function errorHelpers() {
   const timers = [];
   const toastEl = node("div");
   const ctx = {
-    h: node, btn: (label, _i, onClick, cls, attrs = {}) => node("button", { class: cls, onclick: onClick, ...attrs }, label),
+    h: node, btn: (label, _i, onClick, cls, attrs = {}) => node("button", { class: cls, onclick: onClick, ...attrs }, label), icon: () => null,
     copied: [], toasts: [], logged: [], state: { view: "home" },
     navigator: { clipboard: { writeText: async (t) => { ctx.copied.push(t); } } },
     logActivity: (i) => ctx.logged.push(i),
@@ -3776,7 +3914,8 @@ function errorHelpers() {
     clearTimeout: (id) => { if (timers[id - 1]) timers[id - 1].live = false; },
   };
   const code = activity.match(/function friendlyError\([\s\S]*?\n}\n/)[0] + activity.match(/function errorPanel\([\s\S]*?\n}\n/)[0] +
-    app.match(/function toast\([\s\S]*?\n}\n/)[0] + app.match(/async function attempt\([\s\S]*?\n}\n/)[0];
+    app.match(/function toast\([\s\S]*?\n}\n/)[0] + app.match(/function toastClose\([\s\S]*?\n}\n/)[0] + app.match(/function toastReturnFocus\([\s\S]*?\n}\n/)[0] +
+    app.match(/async function attempt\([\s\S]*?\n}\n/)[0];
   vm.runInNewContext(`${code}; Object.assign(this, { friendlyError, errorPanel, realToast: toast, attempt });`, ctx);
   return { ctx, node, find, timers, toastEl, live: () => timers.filter((t) => t.live) };
 }
@@ -3841,7 +3980,7 @@ test("errorPanel says what happened, what to do, and keeps the raw text under De
   assert.strictEqual(ctx.errorPanel("SignInCancelled: cancelled: closed"), null, "a cancelled sign-in shows nothing");
 });
 
-test("an error toast is an alert with Retry, and stays while the pointer is on it", async () => {
+test("an error toast is an alert with Retry, and a toast with a button isn't timed (WCAG 2.2.1)", async () => {
   const { ctx, find, toastEl, live } = errorHelpers();
   let calls = 0;
   const failing = async () => { calls++; throw "RuntimeError: 429 TooManyRequests"; };
@@ -3850,17 +3989,22 @@ test("an error toast is an alert with Retry, and stays while the pointer is on i
   assert.match(toastEl.textContent, /^Couldn't load runs: Fabric is busy/);
   const retry = find(toastEl, (n) => n.tag === "button" && n.textContent === "Retry");
   assert.ok(retry, "the toast has Retry");
-  assert.strictEqual(live().at(-1).ms, 8000);
+  assert.ok(find(toastEl, (n) => n.tag === "button" && n.attrs["aria-label"] === "Close"), "and a named ×");
+  assert.strictEqual(live().length, 0, "a toast with a button stays until it is closed");
   toastEl.fire("mouseenter");
-  assert.strictEqual(live().length, 0, "hovering pauses the auto-dismiss");
   toastEl.fire("mouseleave");
-  assert.strictEqual(live().length, 1, "leaving starts it again");
+  assert.strictEqual(live().length, 0, "leaving it doesn't start a timer either");
   await retry.fire("click");
   await new Promise((r) => setImmediate(r));
   assert.strictEqual(calls, 2, "Retry runs the same call again");
 
   await ctx.attempt(failing, "No retry here");
   assert.ok(!find(toastEl, (n) => n.tag === "button"), "no Retry unless the caller asks for one");
+  assert.strictEqual(live().at(-1).ms, 8000, "an error toast without a button goes by itself after 8 seconds");
+  toastEl.fire("mouseenter");
+  assert.strictEqual(live().length, 0, "hovering pauses it");
+  toastEl.fire("mouseleave");
+  assert.strictEqual(live().length, 1, "leaving starts it again");
   ctx.realToast("Saved");
   assert.strictEqual(toastEl.attrs.role, "status");
   assert.strictEqual(live().at(-1).ms, 4000);
@@ -4488,7 +4632,8 @@ test("notebook find matches every cell with case, whole word and regex, and repl
   assert.deepStrictEqual([...found.map((f) => findReplacement(f, "(?<=x)a", "B", { regex: true }))], ["B", "B"]);
   assert.strictEqual(findApply(xa[0].source, found.map((f) => ({ from: f.from, to: f.to, insert: "B" }))), "xB ya xB");
   const lines = [{ type: "code", source: "a1\nb2" }];
-  assert.strictEqual(findMatches(lines, "^b(\\d)", { regex: true }).matches.length, 0);  // ^ is the start of the cell
+  assert.strictEqual(findMatches(lines, "^b(\\d)", { regex: true }).matches.length, 1);  // ^ is the start of each line (WR-138)
+  assert.strictEqual(findMatches([{ type: "code", source: "café = xcafé" }], "café", { word: true }).matches.length, 1);  // any script's letters
   const [start] = findMatches(lines, "^(a)(\\d)", { regex: true }).matches;
   assert.strictEqual(findReplacement(start, "^(a)(\\d)", "$2$1", { regex: true }), "1a");
   assert.strictEqual(findApply("ab ab", [{ from: 0, to: 2, insert: "xyz" }, { from: 3, to: 5, insert: "q" }]), "xyz q");
@@ -4661,7 +4806,7 @@ this.payload = nbfExportPayload; this.menu = nbfExportMenu; this.b64 = nbfBase64
   const bytes = new Uint8Array(70000).map((_, i) => i % 251);
   assert.strictEqual(ctx.b64(bytes.buffer), Buffer.from(bytes).toString("base64"));
   assert.match(fs.readFileSync(path.join(ui, "notebook.js"), "utf8"), /ribbonMenu\("Share", [^\n]*btn\("Save a copy", "add", \(\) => nbSaveCopyDialog\(nb\.name\)\),[^\n]*nbfExportButton\(menu\),/);
-  assert.match(fs.readFileSync(path.join(ui, "app.js"), "utf8"), /btn\("Import from Fabric or Databricks", "arrowUpload", nbfImportDialog, "tool outline"\)/);
+  assert.match(fs.readFileSync(path.join(ui, "settings.js"), "utf8"), /"Bring your notebooks", "Import from Fabric or Databricks and run them here\.", "Import", \(\) => nbfImportDialog\(\)/);
   assert.match(fs.readFileSync(path.join(ui, "features.js"), "utf8"), /nbFormats: "Notebook import and export formats"/);
   assert.match(src, /changes: "Writes one new notebook file \(\.ipynb\) for each notebook in the file/);
 });
@@ -5094,7 +5239,10 @@ test("Python cells get hover, signature help, syntax errors and completion docs"
   const intel = fs.readFileSync(path.join(ui, "nbintel.js"), "utf8");
   assert.match(intel, /rpc\("kernel_inspect", \{ code: line\.text, cursor: pos - line\.from, notebook: state\.notebook\?\.name \}\)/);
   assert.match(intel, /rpc\("kernel_inspect", \{ code, call: true, notebook: state\.notebook\?\.name \}\)/);
-  assert.match(intel, /rpc\("notebook_syntax", \{ source \}\)/);
+  assert.match(intel, /rpc\("notebook_syntax", ctx \? \{ source, cells: ctx\.cells, cell: ctx\.cell, settings \} : \{ source \}\)/);
+  // Lint (nblint.py) is amber or blue, never red; nothing is checked while Present covers the notebook.
+  assert.match(intel, /const severity = p\.severity === "warning" \|\| p\.severity === "info" \? p\.severity : "error";/);
+  assert.match(intel, /if \(nbPresent\.root \|\| nbPresent\.opening\) return intelLastLint\.get\(view\) \|\| \[\];/);
   assert.match(intel, /function intelLive\(\) \{\n\s+return state\.notebook && !nbWhere\(state\.notebook\)\.fabric;/);
   const html = fs.readFileSync(path.join(ui, "index.html"), "utf8");
   assert.ok(html.indexOf('src="nbintel.js"') > html.indexOf('src="notebook.js"'));
@@ -5259,7 +5407,7 @@ test("a workload page says whether its actions reached the platform's audit", ()
 });
 
 test("the notebook, several-cells and find keys are listed in the Keyboard shortcuts dialog", () => {
-  for (const [file, group, key] of [["notebook.js", "Notebook", "Shift+Enter"], ["nbselect.js", "Notebook: several cells", "Shift+M"], ["nbfind.js", "Notebook: find and replace", "Ctrl+H"], ["nbsymbols.js", "Notebook: names in Python cells", "F12"]]) {
+  for (const [file, group, key] of [["notebook.js", "Notebook", "Shift+Enter"], ["nbselect.js", "Notebook: several cells", "Shift+Down"], ["nbfind.js", "Notebook: find and replace", "Ctrl+H"], ["nbsymbols.js", "Notebook: names in Python cells", "F12"]]) {
     const src = fs.readFileSync(path.join(ui, file), "utf8");
     const at = src.indexOf(`registerShortcuts(${JSON.stringify(group)}`);
     assert.ok(at > 0, `${file} registers ${group}`);
@@ -5440,7 +5588,9 @@ test("Format code (nbformat.js): the engine call, its hooks in notebook.js and t
   assert.match(src, /rpc\("notebook_format", \{ sources: sent \}\)/);
   assert.match(src, /c\.source === sent\[i\]/, "a cell typed in while formatting keeps what was typed");
   assert.match(nb, /\{ id: "format", key: "Shift-Alt-f", run: \(\) => \{ formatCells\(\[cell\]\); return true; \} \}/);
-  assert.match(nb, /btn\("Format notebook", "code", formatNotebook/);
+  // Format notebook on the Home tab and the Edit tab; a Format button on every code cell.
+  assert.strictEqual(nb.match(/btn\("Format notebook", "code", formatNotebook, "tool", \{ title: FORMAT_NOTEBOOK_TITLE \}\)/g).length, 2);
+  assert.match(nb, /cell\.type === "code" \? h\("button", \{ class: "tool small", title: "Format this cell \(Shift\+Alt\+F\)", "data-format-cell": true,\s*onclick: \(\) => formatCells\(\[cell\]\) \}, icon\("braces", 14\), "Format"\)/);
   assert.match(nb, /label: "Format cell"/);
   assert.match(src, /registerShortcuts\("Notebook", \[\s*\{ keys: \["Shift\+Alt\+F"\]/);
 });
@@ -6156,12 +6306,13 @@ test("the Direct Lake check is a Preview card that only reads, with fixes that o
   for (const method of ["meta_model_directlake_setup", "meta_model_directlake_check"]) {
     assert.match(card, new RegExp(`"${method}"`), `${method} has a caller`);
   }
-  const calls = [...card.matchAll(/metaCall\("([a-z_]+)"/g)].map((x) => x[1]).sort();
+  const calls = [...card.matchAll(/\b(?:metaCall|rpc)\("([a-z_]+)"/g)].map((x) => x[1]).sort();
   assert.deepStrictEqual(calls, ["meta_model_directlake_check", "meta_model_directlake_setup", "meta_model_ossie_models"], "it calls nothing that writes");
+  assert.match(card, /errorPanel\(err, \{ label: "Couldn't check the model", retry: run \}\)/, "a failed check says so on the card, with Retry");
   assert.match(card, /reading from OneLake uses capacity/, "capacity wording (QA-008)");
   assert.match(card, /goMeta\("health"\)/, "compacting happens in Table health");
   const features = fs.readFileSync(path.join(ui, "features.js"), "utf8");
-  assert.match(features, /directLakeCheck: "Direct Lake check"/);
+  assert.match(features, /directLakeCheck: "Direct Lake fallback risk"/);
 });
 
 test("the data dictionary is a Preview card whose import saves only from its preview", () => {
@@ -6290,14 +6441,14 @@ test("every feature the docs call Preview has a Preview id, or the docs say why 
   const ids = new Set([...features.match(/const PREVIEW_FEATURES = \{([\s\S]*?)\n\};/)[1].matchAll(/^ {2}(\w+): "/gm)].map(([, id]) => id));
   // A "(Preview)" heading's text (without the tag) and the id that hides its screens.
   const BY_ID = {
-    runSeveral: ["Run several notebooks"], itemPins: ["Pinned items"], skins: ["Choosing a skin", "Notebook commands", "Look", "Color mode"],
-    validate: ["Validate a notebook"], sqlPractices: ["SQL best practices"], nbConsole: ["Scratch console"], nbReport: ["Notebook as a read-only report"], sqlDiagram: ["Table diagram"], nbFormats: ["Fabric and Databricks notebook formats"],
+    runSeveral: ["Run several notebooks"], modelBpa: ["Semantic model best practices"], itemPins: ["Pinned items"], skins: ["Choosing a skin", "Notebook commands", "Look", "Color mode"],
+    validate: ["Validate a notebook"], sqlPractices: ["SQL best practices"], nbConsole: ["Scratch console"], nbReport: ["Notebook as a read-only report"], nbPresent: ["Present mode"], mdToolbar: ["Formatting Markdown cells"], sqlDiagram: ["Table diagram"], nbFormats: ["Fabric and Databricks notebook formats"],
     sessions: ["Notebook sessions"], environments: ["Notebook environments"], deps: ["Cell dependencies and stale outputs"],
     debug: ["Variable history, watches and hidden state", "Breakpoints and stepping", "Debug a notebook"], replay: ["Failure replay bundles"],
     fabricRun: ["Run in Fabric and schedules", "W6 Publish or run a notebook in Fabric"], notebookRuns: ["Recent runs", "Notebook runs"],
     sideBySide: ["Side by side"], prove: ["Prove this notebook"], fabricEdit: ["Edit a Fabric notebook on this PC", "When Publish finds changes made in Fabric"],
     notebookFolderPublish: ["Publishing a notebook from a folder"], practices: ["Notebook best practices"], fabricStep: ["Run the last cell on Fabric"],
-    incidents: ["Incidents and your service desk", "Who's affected", "Incidents"],
+    incidents: ["Incidents and your service desk", "Who's affected", "Incidents"], incidentReports: ["SLA reports"],
     agents: ["Agents", "Taking over from a lost agent", "Which pipeline asked"], workloads: ["Workloads"], queue: ["Queue"], runAs: ["Run as"], dataHealth: ["Data health"],
     warehouse: ["Warehouses", "Monitoring", "Queries on a warehouse", "Warehouse queries", "Warehouse monitoring", "Table detail"],
     pipelines: ["Pipeline definitions", "Pipeline activity compatibility", "Running pipelines on your PC", "Local pipeline coverage", "Pipelines",
@@ -6307,20 +6458,25 @@ test("every feature the docs call Preview has a Preview id, or the docs say why 
       "Platform notices", "Semantic model rules"],
     mesh: ["Home: the mesh for who you are", "Products", "Requests", "Domains", "Members and joining a domain", "Follow a product",
       "Tables, semantic models and reports", "Data products", "Entra ID groups per domain", "Copy jobs from requests",
-      "Promises to readers"],
+      "Promises to readers", "Scan for sensitive data"],
     trustBadges: ["Endorsement"], tests: ["Tests"], health: ["Table health"], model: ["10. Semantic model"],
     lineage: ["Column lineage", "Impact of a column change", "Export lineage as OpenLineage"], xray: ["Estate X-ray"], itemPreview: ["Item preview"], shortcuts: ["Shortcuts"], access: ["Access"],
-    bestPractices: ["Best practices: checks and templates"], optimize: ["Optimize"], popOut: ["Pop-out windows"],
+    bestPractices: ["Best practices: checks and templates"], optimize: ["Optimize"], popOut: ["Pop-out windows"], appStudio: ["Connect an AI"],
     updateBanner: ["A new build while the app is open"], vscode: ["VS Code and KratosForge"],
     learn: ["Learn", "Writing a Learn lesson", "Decision patterns"], academy: ["Academy"],
     engines: ["Engines and connection profiles", "Databricks SQL warehouse", "Snowflake SQL warehouse", "Databricks Connect", "Fabric Spark", "Engine picker",
       "Databricks workspace discovery", "Connection profiles in Settings",
-      "Databricks jobs and Lakeflow in Monitor", "Databricks DBUs in Optimize > Cost",
-      "Databricks workspace sync", "Databricks Asset Bundles in Source control", "Checking a Snowflake connection"],
-    embedStudio: ["Embed Studio"], sqlStatements: ["Several statements in one run"], sqlParams: ["Query parameters"],
+      "Databricks jobs and Lakeflow in Monitor", "Databricks job authoring", "Databricks pipeline updates", "Databricks DBUs in Optimize > Cost", "Compare platforms for one workload",
+      "Databricks workspace sync", "Databricks Asset Bundles in Source control", "Checking a Snowflake connection",
+      "Snowflake objects and query history", "Snowflake warehouse credits", "Snowpark API compatibility check",
+      "Snowpark on this PC", "One answer from every connection check", "Snowflake tasks, streams and dynamic tables",
+      "Snowflake in Workspaces, Monitor and Optimize > Cost", "Snowflake stages, file formats and COPY INTO",
+      "Unity Catalog browser", "Unity Catalog in Workspaces"],
+    embedStudio: ["Embed Studio"], sqlStatements: ["Several statements in one run"], sqlParams: ["Query parameters"], sqlCompare: ["Compare data"],
     sqlHistory: ["Result history and pinned results"], sqlFiles: [".sql files on this PC"],
     semanticView: ["Semantic View files", "Publish the view in Fabric"], ossie: ["Ossie file to TMDL"],
-    kfEnvironment: ["KratosForge Environment"], deltaPerTable: ["Each table's own choice"],
+    kfEnvironment: ["KratosForge Environment"], deltaPerTable: ["Each table's own choice"], ucVolumes: ["Unity Catalog volumes on this PC"], ucCatalog: ["Unity Catalog in Workspaces"],
+    dbxCompute: ["Databricks compute"], platformParity: ["Platform parity in Settings"],
   };
   // A "(Preview)" heading with no id, and the words in its own page that say why.
   const NO_ID = {
@@ -6332,10 +6488,11 @@ test("every feature the docs call Preview has a Preview id, or the docs say why 
     "Local data projects": ["docs/local-data.md", /the screens for it come next/],
     "Snowflake SQL on this PC": ["docs/engines.md", /No screen can pick Snowflake SQL yet/],
     "Where to run a notebook": ["docs/finops/placement-advice.md", /has no screen in the app yet/],
-    "Semantic model best practices": ["docs/semantic-model-best-practices.md", /The screens [\s\S]*? come next/],
     "Compare with a Fabric Environment item": ["docs/notebooks.md", /a command, with no screen in the app yet/],
     "Keep the engine in a folder only administrators can write": ["docs/enterprise-install.md", /a setting in the policy file, not a screen/],
     "Notebook templates for Silver and Gold": ["docs/notebook-templates.md", /There is no page in the app to pick a template/],
+    "Check a bundle on this PC": ["docs/engines.md", /a command, with no screen in the app yet/],
+    "Continuous access evaluation": ["docs/permissions.md", /part of sign-in rather than a screen/],
   };
   const idOf = new Map(Object.entries(BY_ID).flatMap(([id, names]) => names.map((n) => [n, id])));
   for (const id of Object.keys(BY_ID)) assert.ok(ids.has(id), `${id} is in PREVIEW_FEATURES`);
@@ -6695,6 +6852,8 @@ const FABRIC_WRITES = {
   start_cell: ["notebook.js", null, "delta.concurrent"], // notebook writes go through the path that check runs
   run_notebook_in_fabric: ["app.js", "fabricRun", "notebook.run", "meta.js"],
   run_notebook_fabric_step: ["fabricstep.js", "fabricStep", null],
+  model_bpa_check: ["meta.js", "modelBpa", null],
+  model_bpa_share: ["meta.js", "modelBpa", null], // Share with your team on the Preview-only Best practices card
   cancel_fabric_run: ["activity.js", "cancelFabricRun", null],
   add_notebook_schedule: ["app.js", "schedules", null, "notebook.js"],
   delete_notebook_schedule: ["app.js", "schedules", null, "notebook.js"],
@@ -6753,6 +6912,7 @@ const FABRIC_WRITES = {
   workload_assign: ["workloads.js", "workloads", null],
   workload_link: ["workloads.js", "workloads", null],
   appstudio_publish: ["appstudio.js", "page", null],
+  fabricapps_deploy: ["appstudio-fabric.js", "page", null, "appstudio.js"],
   // Settings' Motion sample also starts a run, but only Wait and SetVariable steps on this PC (checked below)
   pipeline_run_start: ["pipelines.js", "page", null],
   // Settings > Environment (CP-010): shown only with preview features on, its heading tagged Preview
@@ -6763,6 +6923,7 @@ const FABRIC_WRITES = {
   optimize_create: ["optimize.js", "page", null],
   optimize_connect: ["optimize.js", "page", null],
   optimize_set_recommendation: ["optimize.js", "page", null],
+  optimization_share: ["optimize-assess.js", "page", null, "optimize.js"], // Share on the Preview-only Assessment tab
   capacity_settings_read: ["optimize.js", "page", null], // reads Fabric, writes the central lakehouse
   tenant_settings_read: ["optimize.js", "page", null],
   platform_decide: ["platform.js", "page", null],
@@ -6783,10 +6944,13 @@ const FABRIC_WRITES = {
   set_fabric_schedule_enabled: ["schedules.js", "schedules", null, 'app.js: ["fabric_schedules", ["Schedules", previewTag()]'],
   delete_fabric_schedule: ["schedules.js", "schedules", null, 'app.js: ["fabric_schedules", ["Schedules", previewTag()]'],
   run_fabric_item_now: ["schedules.js", "schedules", null, 'app.js: ["fabric_schedules", ["Schedules", previewTag()]'],
+  // Monitor > Incidents > Reports copies new incident changes to the central lakehouse before it measures
+  incidents_measures: ["incidents.js", "incidentReports", null],
 };
 // Listed as "Fabric or OneLake" because they call Fabric, but they change nothing there.
 const FABRIC_READS = {
   meta_openlineage_export: "reads the run log; writes a new file in Downloads, nothing in Fabric",
+  mesh_scan_sensitive: "reads a sample of one table and keeps only counts; nothing in Fabric or OneLake changes",
   list_capacities: "reads", list_files: "reads", list_items: "reads", list_lakehouses: "reads", list_tables: "reads",
   list_workspaces: "reads", readiness_check: "reads only, never opens a sign-in window", sign_in: "gets a token",
   wh_monitoring_view: "reads the monitoring database", appstudio_plan: "asks the person's model; nothing goes to Fabric",
@@ -6795,6 +6959,7 @@ const FABRIC_READS = {
   meta_model_tmdl_save: "reads the model from Fabric, writes files in the project folder",
   notebook_from_fabric: "reads a Fabric notebook into a file on this PC", shortcut_export: "a CSV in Downloads",
   xray_pause: "pauses this PC's scan",
+  organization_switch: "signs the same account in to another organization (a token there); nothing in Fabric changes",
 };
 // Untested writes still to tag or run live. Taking one out of this list is the goal; adding one needs a reason.
 const NOT_YET = [
@@ -6867,4 +7032,418 @@ test("every Fabric write in the UI carries a Preview tag or has a recorded live 
     "pipeline_run_start is called from Pipelines and the Motion sample only");
   // The access cache's writes are drawn only from the Access tab.
   assert.deepStrictEqual(files.filter((f) => f !== "access-cache.js" && /renderAccessAll\(/.test(text[f])), ["estate.js"], "only the Access tab draws the access cache");
+});
+
+test("Compare data (S34) says its verdict, tiles and the rows listed as the mockup does", () => {
+  const ctx = {};
+  vm.runInNewContext(`${fs.readFileSync(path.join(ui, "sqlcompare.js"), "utf8")}; Object.assign(this, { sqlCompareSideQuery, sqlCompareTiles, sqlCompareVerdict, sqlCompareShowing, sqlCompareTable, sqlCompareCell, sqlCompareIsId });`, ctx);
+  const { sqlCompareSideQuery, sqlCompareTiles, sqlCompareVerdict, sqlCompareShowing, sqlCompareTable, sqlCompareCell, sqlCompareIsId } = ctx;
+  assert.strictEqual(sqlCompareSideQuery({ kind: "table", name: "silver.orders" }), "SELECT * FROM silver.orders");
+  assert.strictEqual(sqlCompareSideQuery({ kind: "query", sql: "  SELECT 1;  \n" }), "SELECT 1");
+  assert.strictEqual(sqlCompareSideQuery({ kind: "table", name: "" }), "");
+  const keyed = { result: "differs", method: "keyed", keys: ["order_id"], seconds: 3.4, rows: { a: 48210, b: 48207 }, offset: 0, status: null, listed: 22,
+    counts: { same: 48190, only_a: 5, only_b: 2, changed: 15 },
+    common: [{ name: "order_id" }, { name: "amount" }, { name: "status" }],
+    examples: [{ status: "changed", key: { order_id: 1 }, columns: { amount: { a: 1, b: 2 } }, same: { status: { a: "x", b: "x" } } },
+      { status: "only_b", key: { order_id: 2 } }] };
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(sqlCompareVerdict(keyed))), { word: "Differs", text: "48,210 rows in A, 48,207 in B. Compared on this PC in 3.4 s. Both only read, so nothing was changed." });
+  assert.strictEqual(sqlCompareVerdict({ ...keyed, result: "same", rows: { a: 1, b: 1 }, seconds: 12.6 }).text, "1 row in A, 1 in B. Compared on this PC in 13 s. Both only read, so nothing was changed.");
+  assert.match(sqlCompareVerdict({ ...keyed, level: "fingerprint" }).text, / A or B has more than 5,000,000 rows, so only checksums were compared\. /,
+    "the checksum-only verdict names the limit");
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(sqlCompareTiles(keyed))).map((t) => [t.label, t.count]), [["Same", 48190], ["Only in A", 5], ["Only in B", 2], ["Changed", 15]]);
+  assert.deepStrictEqual([...sqlCompareTiles({ counts: { same: 1, only_a: 1, only_b: 0, changed: null } }).map((t) => t.label)], ["Same", "Only in A", "Only in B"]);
+  assert.strictEqual(sqlCompareTiles({ counts: null }).length, 0, "a checksum-only compare has no tiles");
+  assert.strictEqual(sqlCompareShowing(keyed), "Showing 1–2 of 22 rows that differ.");
+  assert.strictEqual(sqlCompareShowing({ ...keyed, status: "changed", listed: 2 }), "Showing 2 of 2 changed rows.");
+  assert.strictEqual(sqlCompareShowing({ ...keyed, status: "only_a", listed: 1, examples: [{}] }), "Showing 1 of 1 row only in A.");
+  assert.strictEqual(sqlCompareShowing({ ...keyed, status: "only_b", listed: 0, examples: [] }), "No rows only in B.");
+  assert.strictEqual(sqlCompareShowing({ ...keyed, offset: 50, listed: 120, examples: Array(50).fill({}) }), "Showing 51–100 of 120 rows that differ.");
+  const t = sqlCompareTable(keyed, false);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify([t.cols, t.hidden])), [["amount"], 1], "only the columns that differ, unless Show all columns");
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(t.rows[0].cells)), [{ a: 1, b: 2, changed: true }]);
+  assert.deepStrictEqual([...sqlCompareTable(keyed, true).cols], ["amount", "status"]);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(sqlCompareTable(keyed, true).rows[0].cells[1])), { a: "x", b: "x", changed: false });
+  const whole = sqlCompareTable({ method: "whole rows", common: [{ name: "a" }], examples: [{ status: "only_a", row: { a: 5 }, times: 2 }] });
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(whole)), { keyed: false, names: ["a"], rows: [{ status: "only_a", times: 2, values: [5] }],
+    how: [{ number: false, scale: 0 }] });
+  assert.deepStrictEqual([sqlCompareCell(null), sqlCompareCell(undefined), sqlCompareCell(1240.5), sqlCompareCell("x")], ["NULL", "", "1,240.5", "x"]);
+  // Keys and integer ids as written; numbers at their column's scale; a decimal's text keeps its digits (#3304 review).
+  const ids = sqlCompareTable({ ...keyed, common: [{ name: "order_id", kind: "integer" }, { name: "amount", kind: "number", number: true },
+    { name: "customer_id", kind: "integer", number: true }, { name: "qty", kind: "integer", number: true }, { name: "price", kind: "number", number: true }],
+  examples: [{ status: "changed", key: { order_id: 100482 }, columns: { amount: { a: 1204.5, b: 310.25 }, customer_id: { a: 12345, b: 12346 },
+    qty: { a: 1000, b: 2000 }, price: { a: "1204.50", b: "-88.00" } } }] }, false);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(ids.colHow)), [{ number: true, scale: 2 }, { raw: true }, { number: true, scale: 0 }, { number: true, scale: 2 }]);
+  const cells = ids.rows[0].cells.map((c, i) => [sqlCompareCell(c.a, ids.colHow[i]), sqlCompareCell(c.b, ids.colHow[i])]);
+  assert.deepStrictEqual(cells, [["1,204.50", "310.25"], ["12345", "12346"], ["1,000", "2,000"], ["1,204.50", "-88.00"]]);
+  assert.strictEqual(sqlCompareCell(100482, { raw: true }), "100482");
+  assert.strictEqual(sqlCompareCell("1234567.5", { number: false }), "1234567.5", "text that isn't a number column stays as it is");
+  assert.deepStrictEqual(["id", "ID", "order_id", "CustomerID", "customerId", "paid", "grid", "Width"].map(sqlCompareIsId),
+    [true, true, true, true, true, false, false, false]);
+  // A warehouse: its tables and views as [schema].[name], with the primary key the catalog knows, never a guessed one.
+  const wh = {};
+  vm.runInNewContext(`${fs.readFileSync(path.join(ui, "sqlcompare.js"), "utf8")}; Object.assign(this, { sqlCompareWarehouseTables, sqlCompareFabricConfirm });`, wh);
+  const q = (s, n) => `[${s}].[${n}]`;
+  const cat = { objects: [{ schema: "dbo", name: "orders", type: "U" }, { schema: "dbo", name: "v", type: "V" }, { schema: "dbo", name: "p", type: "P" },
+    { schema: "s", name: "t", type: "U" }], cols: { "dbo.orders": [{ name: "id", type: "int" }] }, pks: { "dbo.orders": ["id"], "dbo.v": ["x"] } };
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(wh.sqlCompareWarehouseTables(cat, q))), [
+    { name: "[dbo].[orders]", columns: [{ name: "id", type: "int" }], keys: ["id"] },
+    { name: "[dbo].[v]", columns: [], keys: [] }, { name: "[s].[t]", columns: [], keys: [] }], "no procedure; a view and a table with no known key have none");
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(wh.sqlCompareWarehouseTables({ ...cat, pks: undefined }, q).map((t) => t.keys))), [[], [], []],
+    "before the Diagram reads the keys, no key");
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(wh.sqlCompareFabricConfirm({ name: "WH_Gold", kind: "warehouse" }))), { title: "Run A and B in Fabric on WH_Gold?",
+    text: "Compare runs A, then B, on the warehouse. Both only read, and both use capacity. Nothing is changed." });
+  assert.match(wh.sqlCompareFabricConfirm({ name: "Sales", kind: "endpoint" }).text, /on the SQL analytics endpoint\./);
+});
+
+// Academy board 5: an exercise's How this works. Only python_lab names the AppContainer; delta_lab and
+// pyspark_lab run in the learner process only (docs/academy/grading-sandbox.md), and SQL never says sandboxed.
+test("an Academy exercise's How this works names the AppContainer only for python_lab", () => {
+  const src = fs.readFileSync(path.join(ui, "academy.js"), "utf8");
+  const consts = ["ACADEMY_CLASS", "ACADEMY_SQL_ADAPTERS", "ACADEMY_PY_ADAPTERS", "ACADEMY_CLASS_MEANS"]
+    .map((n) => src.match(new RegExp(`const ${n} = [\\s\\S]*?;\\n`))[0]).join("");
+  const fn = src.match(/function academyExerciseHow\(ex\) \{[\s\S]*?\n\}\n/)[0];
+  const ctx = { howItWorks: (id, parts) => ({ id, ...parts }) };
+  vm.runInNewContext(`${consts}${fn}; this.how = academyExerciseHow;`, ctx);
+  const reach = (adapter) => Object.fromEntries(ctx.how({ adapter, class: "local_verified" }).more)["What your answer can reach"];
+  assert.match(reach("python_lab"), /AppContainer/);
+  for (const a of ["delta_lab", "pyspark_lab"]) {
+    assert.match(reach(a), /runs as you on this PC, without your sign-in, with time and memory limits/, a);
+    assert.doesNotMatch(reach(a), /AppContainer/, a);
+  }
+  assert.match(reach("duckdb_lab"), /no file or network access/);
+  for (const a of ["python_lab", "delta_lab", "pyspark_lab", "duckdb_lab", "config_model"]) {
+    assert.doesNotMatch(JSON.stringify(ctx.how({ adapter: a, class: "local_verified" })), /sandboxed/i, a);
+  }
+});
+
+// ---------- breakpoints follow their lines through random edits (seeded, story S3) ----------
+// dbgEdited runs on real CodeMirror transactions (codemirror.js needs no page for EditorState). A
+// model of the cell, a list of lines that each remember which old lines they hold, says where every
+// breakpoint must be after the edit. Each failure names its seed, so dbgEditCase(seed) replays it.
+const DBG_EDIT_SEEDS = Array.from({ length: 300 }, (_, i) => 3300 + i);
+
+function dbgEditorHelpers() {
+  const src = fs.readFileSync(path.join(ui, "debugging.js"), "utf8");
+  const head = src.slice(0, src.indexOf("// ---------- state ----------"));
+  const fn = (name) => src.match(new RegExp(`function ${name}\\([\\s\\S]*?\\n}\\n`))[0];
+  const ctx = { toasts: [], queueMicrotask: () => {}, dbgRepaintMarks: () => {}, dbgPausedEdited: () => {} };
+  ctx.toast = (t) => ctx.toasts.push(t);
+  const cm = fs.readFileSync(path.join(ui, "vendor", "codemirror", "codemirror.js"), "utf8");
+  vm.runInNewContext(`${cm};\n${head}\n${fn("dbgSetLines")}\n${fn("dbgEdited")}\n` +
+    "Object.assign(this, { EditorState: CM.EditorState, dbgEdited, dbgDroppedText, dbgBpRematch });", ctx);
+  return ctx;
+}
+
+function dbgRandom(seed) {  // mulberry32: small, seeded, the same on every machine
+  let a = seed >>> 0;
+  const next = () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const int = (lo, hi) => lo + Math.floor(next() * (hi - lo + 1));
+  return { next, int, pick: (xs) => xs[int(0, xs.length - 1)] };
+}
+
+// A random cell, random breakpoints, and one edit of random whole-line inserts, whole-line deletes,
+// edits inside a line and joins of a line with the next, none of them touching another.
+function dbgEditCase(seed) {
+  const r = dbgRandom(seed);
+  const count = r.int(1, 12);
+  const old = Array.from({ length: count }, (_, i) => r.next() < 0.2 ? r.pick(["", "    ", "# note"]) : `${r.pick(["x", "total", "if y", "    z"])}${i + 1} = ${r.int(0, 99)}`);
+  const bps = [...new Set(Array.from({ length: r.int(1, count) }, () => r.int(1, count)))].sort((a, b) => a - b);
+  const act = old.map(() => r.pick(["keep", "keep", "keep", "delete", "edit", "join"]));
+  const before = old.map(() => (r.next() < 0.2 ? Array.from({ length: r.int(1, 2) }, (_, k) => `new${k} = 0`) : []));
+  // Added after the last line, when it has text (on an empty last line that's the same place as above it).
+  const atEnd = r.next() < 0.2 && old[count - 1] ? ["tail = 1"] : [];
+  for (let i = 0; i < count; i++) {
+    const next = act[i + 1];
+    // An empty line joined to the next is that line deleted, so only a line with text is joined.
+    if (act[i] === "join" && (i === count - 1 || !old[i] || !["keep", "edit"].includes(next) || before[i + 1].length)) act[i] = "keep";
+    if (act[i] === "edit" && old[i].length < 2) act[i] = "keep";
+  }
+  if (act.every((a) => a === "delete")) act[0] = "keep";  // all of it would be the whole cell replaced
+  // A run of deleted lines ending the cell takes the line break before it: the line above isn't joined.
+  let end = count - 1;
+  while (end >= 0 && act[end] === "delete") end--;
+  if (end >= 0 && end < count - 1 && act[end] === "join") act[end] = "keep";
+  for (let i = end + 1; i < count; i++) before[i] = [];  // that range starts inside the line above
+
+  const from = [];
+  old.reduce((at, t, i) => { from[i] = at; return at + t.length + 1; }, 0);
+  const to = (i) => from[i] + old[i].length;
+  const changes = [];
+  const edited = [];
+  for (let i = 0; i < count; i++) {
+    if (before[i].length) changes.push({ from: from[i], insert: before[i].join("\n") + "\n" });
+    if (act[i] === "delete" && (i === 0 || act[i - 1] !== "delete")) {
+      let j = i;
+      while (j + 1 < count && act[j + 1] === "delete") j++;
+      changes.push(j < count - 1 ? { from: from[i], to: from[j + 1] } : { from: to(i - 1), to: to(j) });
+    }
+    if (act[i] === "edit") {  // strictly inside the line, so it never touches another change
+      const a = r.int(1, old[i].length - 1), b = r.int(a, old[i].length - 1);
+      const insert = r.pick(["", "Q", "  + 1"]);
+      changes.push({ from: from[i] + a, to: from[i] + b, insert });
+      edited[i] = old[i].slice(0, a) + insert + old[i].slice(b);
+    }
+    if (act[i] === "join") changes.push({ from: to(i), to: from[i + 1] });
+  }
+  if (atEnd.length) changes.push({ from: to(count - 1), insert: "\n" + atEnd.join("\n") });
+
+  // The model: each new line, with the old lines it holds.
+  const model = [];
+  for (let i = 0; i < count; i++) {
+    for (const t of before[i]) model.push({ text: t, holds: [] });
+    if (act[i] === "delete") continue;
+    const line = { text: edited[i] ?? old[i], holds: [i + 1] };
+    if (i > 0 && act[i - 1] === "join") {
+      model[model.length - 1].text += line.text;
+      model[model.length - 1].holds.push(i + 1);
+    } else model.push(line);
+  }
+  for (const t of atEnd) model.push({ text: t, holds: [] });
+  return { old, bps, changes, model, act };
+}
+
+test("seeded: breakpoints follow their lines through random edits, and a deleted line's is named", () => {
+  const ctx = dbgEditorHelpers();
+  let skipped = 0;
+  const seen = { dropped: 0, moved: 0, merged: 0, blank: 0 };
+  for (const seed of DBG_EDIT_SEEDS) {
+    const { old, bps, changes, model, act } = dbgEditCase(seed);
+    const why = `seed ${seed}: ${JSON.stringify({ old, bps, act, changes })}`;
+    const start = ctx.EditorState.create({ doc: old.join("\n") });
+    const tr = start.update({ changes });
+    assert.deepStrictEqual(tr.state.doc.toString().split("\n"), model.map((m) => m.text), `the model is wrong, ${why}`);
+    let whole = false;  // the edits merged into one over the whole cell: that's the other test's path
+    tr.changes.iterChanges((a, b) => { whole ||= a === 0 && b === start.doc.length; });
+    if (whole) { skipped++; continue; }
+    const cell = { type: "code", source: tr.state.doc.toString(), meta: { breakpoints: [...bps] } };
+    ctx.toasts.length = 0;
+    ctx.dbgEdited(cell, { startState: start, state: tr.state, changes: tr.changes, transactions: [tr] });
+    const where = (n) => model.findIndex((m) => m.holds.includes(n)) + 1;  // 0: its line was deleted
+    const landed = bps.map(where);
+    const want = [...new Set(landed.filter((m) => m > 0))].sort((a, b) => a - b);
+    const dropped = bps.filter((n, i) => landed[i] === 0 || landed.indexOf(landed[i]) !== i);
+    assert.deepStrictEqual([...(cell.meta.breakpoints || [])], want, why);
+    seen.dropped += landed.includes(0);
+    seen.moved += bps.some((n, i) => landed[i] && landed[i] !== n);
+    seen.merged += dropped.some((n) => where(n) > 0);
+    seen.blank += bps.some((n, i) => landed[i] && !old[n - 1].trim());
+    // Each one kept is on the line of text it was set on (edited inside, or joined onto the line above).
+    for (const [i, n] of bps.entries()) {
+      if (landed[i] && act[n - 1] === "keep" && !(n > 1 && act[n - 2] === "join")) {
+        assert.strictEqual(tr.state.doc.line(landed[i]).text, old[n - 1], why);
+      }
+    }
+    assert.deepStrictEqual(ctx.toasts, dropped.length ? [ctx.dbgDroppedText(dropped, dropped.length === 1 ? "its line was deleted" : "their lines were deleted")] : [], why);
+    assert.strictEqual(cell.dbgDropped?.at(-1)?.lines.join() ?? "", dropped.join(), why);
+  }
+  assert.ok(skipped < DBG_EDIT_SEEDS.length / 10, `${skipped} seeds replaced the whole cell`);
+  for (const [what, n] of Object.entries(seen)) assert.ok(n >= 10, `only ${n} cases where a breakpoint was ${what}`);
+});
+
+test("seeded: a cell replaced whole keeps each breakpoint on its line's text, and names the rest", () => {
+  const ctx = dbgEditorHelpers();
+  for (const seed of DBG_EDIT_SEEDS) {
+    const r = dbgRandom(seed);
+    const count = r.int(1, 12);
+    // Lines with different text each, so there's one place for each to go; some blank.
+    const old = Array.from({ length: count }, (_, i) => (r.next() < 0.2 ? r.pick(["", "   "]) : `v${i}=f(${i},${r.int(0, 9)})`));
+    const bps = [...new Set(Array.from({ length: r.int(1, count) }, () => r.int(1, count)))].sort((a, b) => a - b);
+    // Format cell: spacing changed, blank lines added or taken out, a line's code sometimes gone.
+    const kept = old.map(() => r.next() > 0.15);
+    const now = [];
+    old.forEach((t, i) => {
+      if (r.next() < 0.2) now.push("");
+      if (kept[i] && t.trim()) now.push(r.pick([t, t.replace("=", " = "), t.replace(",", ", "), `    ${t}`]));
+    });
+    if (!now.length) now.push("pass");
+    const why = `seed ${seed}: ${JSON.stringify({ old, bps, now })}`;
+    const start = ctx.EditorState.create({ doc: old.join("\n") });
+    const doc = now.join("\n");
+    if (doc === start.doc.toString() || start.doc.length === 0) continue;  // not a whole replacement
+    const tr = start.update({ changes: { from: 0, to: start.doc.length, insert: doc } });
+    const cell = { type: "code", source: doc, meta: { breakpoints: [...bps] } };
+    ctx.toasts.length = 0;
+    ctx.dbgEdited(cell, { startState: start, state: tr.state, changes: tr.changes, transactions: [tr] });
+    const key = (t) => t.replace(/\s+/g, "");
+    const go = bps.map((n) => (key(old[n - 1]) && kept[n - 1] ? now.findIndex((t) => key(t) === key(old[n - 1])) + 1 : 0));
+    const want = [...new Set(go.filter((m) => m > 0))].sort((a, b) => a - b);
+    const dropped = bps.filter((n, i) => !go[i]);
+    assert.deepStrictEqual([...(cell.meta.breakpoints || [])], want, why);
+    assert.deepStrictEqual(ctx.toasts, dropped.length ? [ctx.dbgDroppedText(dropped, dropped.length === 1 ? "that line isn't in the cell any more" : "those lines aren't in the cell any more")] : [], why);
+  }
+});
+
+// Found by the seeded test above (seeds 3302 and 3455): Ctrl+Shift+K on a last line takes the line
+// break before it, so the change starts where an empty line above starts; a deleted block's last line
+// break ends where an empty last line starts. Neither deletes the empty line.
+test("an empty line next to deleted lines keeps its breakpoint", () => {
+  const ctx = dbgEditorHelpers();
+  for (const [doc, change, bp, line] of [
+    ["x = 1\n\ny = 2", { from: 6, to: 12 }, 2, 2],  // Ctrl+Shift+K on line 3: "x = 1\n" with line 2 still there
+    ["x = 1\ny = 2\n", { from: 6, to: 12 }, 3, 2],  // Ctrl+Shift+K on line 2: the empty last line is line 2 now
+  ]) {
+    const start = ctx.EditorState.create({ doc });
+    const tr = start.update({ changes: change });
+    const cell = { type: "code", source: tr.state.doc.toString(), meta: { breakpoints: [bp] } };
+    ctx.toasts.length = 0;
+    ctx.dbgEdited(cell, { startState: start, state: tr.state, changes: tr.changes, transactions: [tr] });
+    assert.deepStrictEqual([...(cell.meta.breakpoints || [])], [line], JSON.stringify(doc));
+    assert.deepStrictEqual(ctx.toasts, []);
+  }
+});
+
+// S37: a lakehouse lists only its own saved queries; a warehouse lists every query not saved on a lakehouse.
+test("saved queries keep to the lakehouse they were saved on (S37)", () => {
+  const ctx = {};
+  vm.createContext(ctx);
+  const q = fs.readFileSync(path.join(ui, "query.js"), "utf8");
+  const s = fs.readFileSync(path.join(ui, "sqlqueries.js"), "utf8");
+  vm.runInContext(/function isWarehouseRef\(ref\) \{[\s\S]*?\n}\n/.exec(q)[0] + /function sqlQueriesFor\([\s\S]*?\n}\n/.exec(s)[0] + "\nthis.f = sqlQueriesFor;", ctx);
+  const qs = [{ name: "wh.sql", warehouse: "WH_Gold" }, { name: "plain.sql" }, { name: "lh1.sql", lakehouse_id: "lh1" }, { name: "lh2.sql", lakehouse_id: "lh2" }];
+  const names = (ref) => ctx.f(ref, qs).map((x) => x.name);
+  assert.deepStrictEqual(names({ workspace_id: "ws1", lakehouse_id: "lh1", name: "Sales" }), ["lh1.sql"]);
+  assert.deepStrictEqual(names({ workspace_id: "ws1", lakehouse_id: "lh2", name: "Sales" }), ["lh2.sql"]);
+  assert.deepStrictEqual(names({ workspace_id: "ws1", lakehouse_id: "lh3", name: "Other" }), []);
+  assert.deepStrictEqual(names({ workspace_id: "ws1", name: "No id" }), [], "a lakehouse without an id lists nothing");
+  assert.deepStrictEqual(names({ kind: "warehouse", item_id: "wh1", name: "WH_Gold" }), ["wh.sql", "plain.sql"]);
+  assert.deepStrictEqual(names({ kind: "endpoint", item_id: "lh1", name: "Sales" }), ["wh.sql", "plain.sql"]);
+});
+
+// MC-006: the pairing QR code (qr.js) matches python-qrcode's matrix for the same text and mask, for
+// versions 1, 5, 8 and 12 (single and two-group blocks, version information); with its own mask choice
+// it still fits the text.
+test("qr.js draws the same QR matrix as python-qrcode", () => {
+  const ctx = { TextEncoder };
+  vm.createContext(ctx);
+  vm.runInContext(`${fs.readFileSync(path.join(ui, "qr.js"), "utf8")}; this.qrMatrix = qrMatrix;`, ctx);
+  const golden = JSON.parse(fs.readFileSync(path.join(__dirname, "qr-golden.json"), "utf8"));
+  for (const g of golden) {
+    const rows = ctx.qrMatrix(g.text, g.mask).map((r) => r.map((v) => (v ? "1" : "0")).join(""));
+    assert.strictEqual(rows.join("\n"), g.rows.join("\n"), `version ${g.version}: ${g.text.slice(0, 20)}`);
+    assert.strictEqual(ctx.qrMatrix(g.text).length, g.version * 4 + 17);
+  }
+  assert.throws(() => ctx.qrMatrix("x".repeat(700)), /Too much text/);
+});
+
+// Notebook writes left waiting for OneLake when the engine last ended (pending_writes.py): the main window
+// asks the engine once at start, a pop-out window never does, and each line is an Activity notice.
+function startupHarness(popOut) {
+  const app = fs.readFileSync(path.join(ui, "app.js"), "utf8");
+  const pop = fs.readFileSync(path.join(ui, "popout.js"), "utf8");
+  const fn = (src, name) => src.match(new RegExp(`(?:async )?function ${name}\\([\\s\\S]*?\\n}\\n`))[0];
+  const calls = [], activity = [], toasts = [], listeners = [];
+  const noop = () => {};
+  const answers = { environment: { python: "3", user: null, tenant: null }, meta_project: null, sync_pc_schedules: {},
+    pending_writes_left: { notes: [] } };
+  const ctx = {
+    calls, activity, toasts, answers, POP_OUT: popOut, POP_OUT_REFRESH_MS: 1000, state: { view: "home", meta: {} }, monitorPage: {}, nav: {},
+    rpc: (m) => { calls.push(m); return Promise.resolve(answers[m]); },
+    attempt: (f) => f(), checkComponents: () => Promise.resolve(), invoke: () => Promise.resolve(),
+    logActivity: (item) => activity.push(item), toast: (text, isError) => toasts.push([text, isError]),
+    addEventListener: (ev, f) => listeners.push(f), setInterval: noop, setTimeout: noop, friendlyError: (e) => ({ text: String(e) }),
+    navShown: () => true, showRenameSplash: () => false, loadSettings: () => Promise.resolve(), setSignedIn: () => {},
+    document: { body: { classList: { add: noop } }, querySelector: () => null },
+  };
+  for (const name of ["renderHome", "listenForPopOuts", "listenForLinks", "navRestore", "render", "showWhatsNew",
+    "showUpdateSplash", "trackFabricJobs", "checkFreshness", "scheduleUpdateWatch", "popOutControls", "navEntry",
+    "startReportWindow", "popOutRefresh"]) ctx[name] = noop;
+  vm.createContext(ctx);
+  const dispatch = app.match(/\nif \(POP_OUT\) addEventListener[^\n]*\nelse startMain\(\);\n/)[0];
+  vm.runInContext(`${fn(app, "showPendingWrites")}${fn(app, "startMain")}${fn(pop, "startPopOut")}
+    this.showPendingWrites = showPendingWrites; this.start = () => { ${dispatch} };`, ctx);
+  ctx.settle = async () => { for (const f of listeners.splice(0)) f(); for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r)); };
+  return ctx;
+}
+
+test("the main window asks once at start for writes left waiting; a pop-out window never does", async () => {
+  for (const [popOut, want] of [[null, 1], ["runs", 0], ["fabric", 0]]) {
+    const ctx = startupHarness(popOut);
+    ctx.start();
+    await ctx.settle();
+    assert.ok(ctx.calls.includes("environment"), `${popOut}: started`);
+    assert.strictEqual(ctx.calls.filter((m) => m === "pending_writes_left").length, want, `${popOut}`);
+  }
+});
+
+test("each write left waiting is an Activity notice, and the toast says it or how many", async () => {
+  const one = "A write to LH.dbo.sales from notebook \"Daily\" (append, 3 rows) was still waiting to reach OneLake. It may not have been written.";
+  const ctx = startupHarness(null);
+  ctx.answers.pending_writes_left = { notes: [one] };
+  ctx.start();
+  await ctx.settle();
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(ctx.activity)), [{ status: "info", notice: true, title: "A table write may not have been written", text: one }]);
+  assert.deepStrictEqual(ctx.toasts, [[one, true]]);
+
+  const many = startupHarness(null);
+  many.showPendingWrites({ notes: ["first", "second", "third"] });
+  assert.deepStrictEqual(many.activity.map((a) => [a.text, a.notice, a.status]), [["first", true, "info"], ["second", true, "info"], ["third", true, "info"]]);
+  assert.deepStrictEqual(many.toasts, [["3 table writes may not have been written. Activity lists them.", true]]);
+
+  const none = startupHarness(null);
+  none.showPendingWrites({ notes: [] });
+  none.showPendingWrites(undefined);
+  assert.deepStrictEqual([none.activity, none.toasts], [[], []]);
+});
+
+// WR-824: the Fabric view that fails to open, or that the shell holds back because the last run ended
+// with it open (a freeze), says why and offers Open Fabric here, which asks the shell with open: true.
+function fabricViewHarness(answers) {
+  const src = fs.readFileSync(path.join(ui, "app.js"), "utf8");
+  const pick = (re) => src.match(re)[0];
+  const calls = [];
+  const node = (tag, attrs, ...kids) => ({ tag, attrs: attrs || {}, kids: kids.flat().filter((k) => k != null) });
+  const slot = { isConnected: true, kids: [], getBoundingClientRect: () => ({ left: 10, top: 20, width: 300, height: 200 }),
+    replaceChildren(...k) { this.kids = k; }, querySelector(sel) { return this.kids.find((k) => sel === `.${k.attrs?.class}`) && { remove: () => { this.kids = []; } }; } };
+  const ctx = {
+    calls, slot, state: { view: "monitor", tenant: "t1" }, activity: { open: false },
+    document: { getElementById: () => ({ childElementCount: 0 }) },
+    cancelAnimationFrame: () => {}, requestAnimationFrame: (f) => f(),
+    friendlyError: (e) => ({ text: String(e) }), h: node,
+    btn: (label, icon, onclick) => node("button", { onclick }, label),
+    invoke: (cmd, args) => { calls.push({ cmd, args }); const a = answers.shift(); return a instanceof Error ? Promise.reject(a.message) : Promise.resolve(a); },
+  };
+  vm.runInNewContext(`${pick(/const fabricView = \{[^\n]*\};/)}\n${pick(/function fabricViewFailed\(text\) \{[\s\S]*?\n\}\n/)}\n${pick(/function placeFabricView\(\) \{[\s\S]*?\n\}\n/)}
+    fabricView.slot = slot; fabricView.owner = "monitor"; this.placeFabricView = placeFabricView; this.fabricView = fabricView;`, ctx);
+  return ctx;
+}
+
+const tick = () => new Promise((r) => setImmediate(r));
+
+test("a Fabric view held back after a freeze offers Open Fabric here, which opens it", async () => {
+  const held = "KratosForge closed with Fabric still open last time, so Fabric wasn't opened again by itself. Select Open Fabric here to open it.";
+  const ctx = fabricViewHarness([new Error(held), undefined]);
+  ctx.placeFabricView();
+  await tick();
+  assert.strictEqual(ctx.calls[0].cmd, "fabric_view_show");
+  assert.strictEqual(ctx.calls[0].args.open, false, "the page never opens a held-back view by itself");
+  const box = ctx.slot.kids[0];
+  assert.strictEqual(box.attrs.class, "fabric-view-failed");
+  assert.strictEqual(texts(box.kids[0]), held, "held back on purpose: the shell's sentence alone, not 'could not open'");
+  const open = findAll(box, (n) => n.tag === "button")[0];
+  assert.strictEqual(texts(open), "Open Fabric here");
+  open.attrs.onclick();
+  await tick();
+  assert.strictEqual(ctx.calls[1].args.open, true);
+  assert.deepStrictEqual(ctx.slot.kids, [], "the message goes once the view opens");
+  assert.strictEqual(ctx.fabricView.open, false, "open counts for that one ask only");
+});
+
+test("the shell is told where the Fabric view goes and is never asked to open it unasked", async () => {
+  const ctx = fabricViewHarness([undefined, new Error("The Fabric view didn't start within 30 seconds.")]);
+  ctx.placeFabricView();
+  await tick();
+  assert.deepStrictEqual({ ...ctx.calls[0].args }, { x: 10, y: 20, width: 300, height: 200, tenant: "t1", page: "monitor", force: false, open: false });
+  ctx.placeFabricView();
+  await tick();
+  assert.strictEqual(texts(ctx.slot.kids[0].kids[0]), "The Fabric view didn't start within 30 seconds.");
+  const other = fabricViewHarness([new Error("unknown action")]);
+  other.placeFabricView();
+  await tick();
+  assert.strictEqual(texts(other.slot.kids[0].kids[0]), "The Fabric view couldn't open. unknown action");
 });

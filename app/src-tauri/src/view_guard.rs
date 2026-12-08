@@ -14,6 +14,7 @@
 //! itself: it says so and offers to open it.
 
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::Duration;
 
@@ -24,6 +25,29 @@ pub const START_LIMIT: Duration = Duration::from_secs(30);
 /// What the page shows, with an Open Fabric here button, when the last run ended with a Fabric view open.
 pub const HELD_BACK: &str = "KratosForge closed with Fabric still open last time, so Fabric wasn't \
     opened again by itself. Select Open Fabric here to open it.";
+
+/// Whether a Fabric view may start now. While the start is held back (`held`), it starts only when the
+/// person asked (`open`, Open Fabric here), and that lifts the hold for the rest of the run.
+pub fn may_start(held: &AtomicBool, open: bool) -> Result<(), &'static str> {
+    if open {
+        held.store(false, Ordering::SeqCst);
+        Ok(())
+    } else if held.load(Ordering::SeqCst) {
+        Err(HELD_BACK)
+    } else {
+        Ok(())
+    }
+}
+
+#[cfg_attr(not(windows), allow(dead_code))]
+/// Why [`wait_for`] has no answer.
+#[derive(Debug, PartialEq, Eq)]
+pub enum NoAnswer {
+    /// Nothing came within the limit: WebView2 isn't answering.
+    Late(String),
+    /// The answer was an error, or the sender went away.
+    Failed(String),
+}
 
 /// True when the last run left the marker behind. Either way, the marker is gone afterwards.
 pub fn take_at_start(marker: &Path) -> bool {
@@ -45,15 +69,15 @@ pub fn mark_closed(marker: &Path) {
 
 /// The answer from `rx`, waiting at most `limit`. On time-out, the error says what didn't start.
 #[cfg_attr(not(windows), allow(dead_code))]
-pub fn wait_for<T>(rx: &Receiver<Result<T, String>>, limit: Duration, what: &str) -> Result<T, String> {
+pub fn wait_for<T>(rx: &Receiver<Result<T, String>>, limit: Duration, what: &str) -> Result<T, NoAnswer> {
     match rx.recv_timeout(limit) {
-        Ok(answer) => answer,
-        Err(RecvTimeoutError::Timeout) => Err(format!(
+        Ok(answer) => answer.map_err(NoAnswer::Failed),
+        Err(RecvTimeoutError::Timeout) => Err(NoAnswer::Late(format!(
             "{what} didn't start within {} seconds. Close KratosForge, wait a minute, then open it again. \
              If it happens again, restart Windows.",
             limit.as_secs()
-        )),
-        Err(RecvTimeoutError::Disconnected) => Err(format!("{what} stopped before it started.")),
+        ))),
+        Err(RecvTimeoutError::Disconnected) => Err(NoAnswer::Failed(format!("{what} stopped before it started."))),
     }
 }
 
@@ -92,15 +116,29 @@ mod tests {
         tx.send(Ok(7)).unwrap();
         assert_eq!(wait_for(&rx, Duration::from_millis(50), "The Fabric view"), Ok(7));
         tx.send(Err("refused".into())).unwrap();
-        assert_eq!(wait_for(&rx, Duration::from_millis(50), "The Fabric view"), Err("refused".into()));
+        assert_eq!(wait_for(&rx, Duration::from_millis(50), "The Fabric view"), Err(NoAnswer::Failed("refused".into())));
 
         let started = std::time::Instant::now();
-        let late = wait_for(&rx, Duration::from_millis(100), "The Fabric view").unwrap_err();
+        let Err(NoAnswer::Late(late)) = wait_for(&rx, Duration::from_millis(100), "The Fabric view") else { panic!("not late") };
         assert!(started.elapsed() < Duration::from_secs(5), "a silent WebView2 doesn't hold the caller");
         assert!(late.starts_with("The Fabric view didn't start within 0 seconds."), "{late}");
 
         drop(tx);
-        assert_eq!(wait_for(&rx, Duration::from_secs(5), "The Fabric view"), Err("The Fabric view stopped before it started.".into()));
+        assert_eq!(wait_for(&rx, Duration::from_secs(5), "The Fabric view"),
+                   Err(NoAnswer::Failed("The Fabric view stopped before it started.".into())));
+    }
+
+    #[test]
+    fn a_held_back_view_starts_only_when_the_person_asks_and_then_stays_allowed() {
+        let held = AtomicBool::new(true);
+        assert_eq!(may_start(&held, false), Err(HELD_BACK), "the reopened page doesn't start it by itself");
+        assert_eq!(may_start(&held, false), Err(HELD_BACK), "however often it asks");
+        assert_eq!(may_start(&held, true), Ok(()), "Open Fabric here starts it");
+        assert!(!held.load(Ordering::SeqCst));
+        assert_eq!(may_start(&held, false), Ok(()), "and lifts the hold for the rest of the run");
+        let clean = AtomicBool::new(false);
+        assert_eq!(may_start(&clean, false), Ok(()), "after a clean end, it starts as usual");
+        assert_eq!(may_start(&clean, true), Ok(()));
     }
 
     #[test]

@@ -1484,6 +1484,7 @@ fn watch_start(app: tauri::AppHandle) {
     if let Err(e) = Command::new(&exe).spawn() {
         eprintln!("put the previous build back but could not start it: {e}");
     }
+    view_guard::mark_closed(&fabric_view_marker()); // a chosen exit, not a freeze
     app.exit(0);
 }
 
@@ -1982,6 +1983,7 @@ impl update_guard::Handover for ExeHandover<'_> {
     }
 
     fn exit(&mut self) {
+        view_guard::mark_closed(&fabric_view_marker()); // a chosen exit (an update), not a freeze
         self.app.exit(0);
     }
 }
@@ -2293,11 +2295,7 @@ async fn fabric_view_show(
     }
     // The last run ended with a Fabric view open (it may have frozen there, WR-824): the page the app
     // reopened on doesn't start the view by itself. open is the person's Open Fabric here.
-    if open.unwrap_or(false) {
-        FABRIC_HELD_BACK.store(false, Ordering::SeqCst);
-    } else if FABRIC_HELD_BACK.load(Ordering::SeqCst) {
-        return Err(view_guard::HELD_BACK.into());
-    }
+    view_guard::may_start(&FABRIC_HELD_BACK, open.unwrap_or(false))?;
     // One start at a time for each view: the page asks again on every resize while it starts, and
     // WebView2 may take a while to answer. The start under way shows it.
     let Some(_starting) = Starting::begin(label) else { return Ok(()) };
@@ -2318,11 +2316,11 @@ async fn fabric_view_show(
     let builder = match sso::environment(&app) {
         Ok(environment) => builder.with_environment(environment),
         // It didn't start in time: WebView2 isn't answering, and the view would hang on it too.
-        Err(e) if e.starts_with(sso::LATE) => {
+        Err(view_guard::NoAnswer::Late(e)) => {
             forget_fabric_view_marker(&app, None);
-            return Err(e[sso::LATE.len()..].to_string());
+            return Err(e);
         }
-        Err(e) => {
+        Err(view_guard::NoAnswer::Failed(e)) => {
             eprintln!("Fabric view: Windows sign-in is not available ({e}); Fabric will ask for the account.");
             builder
         }
@@ -2652,14 +2650,11 @@ mod sso {
     struct OnMainThread(ICoreWebView2Environment);
     unsafe impl Send for OnMainThread {}
 
-    /// Starts an error that means WebView2 didn't answer in time, rather than that Windows sign-in is off.
-    pub const LATE: &str = "late: ";
-
     /// The environment, started on the main thread and waited for here, off it (a command's thread):
     /// the main thread goes back to its own message loop, which delivers WebView2's answer. Before,
     /// the main thread waited in a loop of its own with no time limit, so a WebView2 that never
     /// answered froze the app (WR-824).
-    pub fn environment(app: &tauri::AppHandle) -> Result<ICoreWebView2Environment, String> {
+    pub fn environment(app: &tauri::AppHandle) -> Result<ICoreWebView2Environment, super::view_guard::NoAnswer> {
         let folder = super::data_dir().join("fabric-view");
         let (tx, rx) = std::sync::mpsc::channel();
         app.run_on_main_thread(move || {
@@ -2670,12 +2665,8 @@ mod sso {
                 let _ = tx.send(Err(e));
             }
         })
-        .map_err(|e| e.to_string())?;
-        match super::view_guard::wait_for(&rx, super::view_guard::START_LIMIT, "The Fabric view") {
-            Ok(env) => Ok(env.0),
-            Err(e) if e.contains("didn't start within") => Err(format!("{LATE}{e}")),
-            Err(e) => Err(e),
-        }
+        .map_err(|e| super::view_guard::NoAnswer::Failed(e.to_string()))?;
+        super::view_guard::wait_for(&rx, super::view_guard::START_LIMIT, "The Fabric view").map(|env| env.0)
     }
 
     /// Asks WebView2 for the environment; `done` gets the answer later, from the main thread's loop.

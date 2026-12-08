@@ -171,8 +171,8 @@ def started(monkeypatch, tmp_path):
         fdopen=lambda fd, *a, **k: {11: rpc_out, 10: rpc_in.get("stream")}.get(fd) or pytest.fail(f"fdopen {fd}"),
         open=lambda path, flags: dups.append(("open", path)) or 12, O_RDONLY=os.O_RDONLY,
         close=lambda fd: dups.append(("close", fd))))
-    crashes = []
-    monkeypatch.setattr(server, "_report_native_crashes", crashes.append)
+    crashes, folders = [], []
+    monkeypatch.setattr(server, "_report_native_crashes", lambda log, folder: crashes.append(log) or folders.append(folder))
     monkeypatch.setattr(server, "_log_to_stderr", lambda: None)
     monkeypatch.setattr(server, "_refresh_integration_launcher", lambda: pytest.fail("no store may open"))
 
@@ -186,7 +186,7 @@ def started(monkeypatch, tmp_path):
         server.main()
         return [json.loads(line) for line in rpc_out.getvalue().splitlines()]
 
-    return SimpleNamespace(start=start, stderr=stderr, dups=dups, crashes=crashes)
+    return SimpleNamespace(start=start, stderr=stderr, dups=dups, crashes=crashes, folders=folders)
 
 
 def test_main_answers_every_call_with_why_when_the_data_is_a_newer_builds(started, monkeypatch):
@@ -200,6 +200,7 @@ def test_main_answers_every_call_with_why_when_the_data_is_a_newer_builds(starte
     # fd 1 now goes to stderr, and fd 0 is the null device; requests and replies have their own handles
     assert started.dups == [("dup", 1), ("dup2", 2, 1), ("dup", 0), ("open", server.devnull), ("dup2", 12, 0), ("close", 12)]
     assert started.crashes == [started.stderr]
+    assert started.folders == [server.data_dir()]  # native crash reports go to engine-crash.log there (WR-825)
     assert isinstance(sys.stderr, server._RedactedStream) and sys.stdout is sys.stderr
     assert sys.stdin.encoding == "utf-8"  # the requests are read as UTF-8 whatever the code page
 

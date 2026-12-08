@@ -51,7 +51,7 @@ def test_a_folder_with_every_bundle_name_from_this_second_taken_says_so(tmp_path
     real_open = Path.open
 
     def taken(self, mode="r", *args, **kwargs):
-        if mode == "xb":
+        if mode == "xb" and self.is_relative_to(tmp_path):  # not another thread's file: the patch is process-wide
             raise FileExistsError(str(self))
         return real_open(self, mode, *args, **kwargs)
 

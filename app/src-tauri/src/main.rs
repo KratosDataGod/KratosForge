@@ -3002,7 +3002,8 @@ fn on_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
                         close_window(&other);
                     }
                 }
-                forget_fabric_view_marker(app, None);
+                // The app is ending cleanly, with every Fabric view closed above.
+                view_guard::mark_closed(&fabric_view_marker());
             }
         }
         _ => {}

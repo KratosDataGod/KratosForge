@@ -21,7 +21,7 @@ from typing import Any
 import polars as pl
 from deltalake.exceptions import DeltaError, TableNotFoundError
 
-from . import fabric_step, jsonfile, maintenance, notebook_files, profiling, retrying, risk, semantic
+from . import fabric_step, jsonfile, maintenance, maintenance_jobs, notebook_files, profiling, retrying, risk, semantic
 from .auth import FABRIC_SCOPES, STORAGE_SCOPES
 from .errors import NotSetUp
 from .fabric_api import MAINTENANCE_BUSY, FabricClient, FabricError, definition_text
@@ -35,7 +35,7 @@ from .notebook import leaf_name
 from .meta.store import META_LAKEHOUSE, META_SCHEMAS, LocalStore, OneLakeStore
 from .onelake import FileStore, TableRef, storage_options
 from .redact import describe, one_line
-from .timeutil import now_iso as _now, seconds_between
+from .timeutil import now_iso as _now, parse_time, seconds_between
 
 _log = logging.getLogger(__name__)
 # How long Monitor waits for Fabric to say how its open runs are doing before showing the rest as last known.
@@ -842,7 +842,43 @@ class CloudMixin:
                 run["workspace_id"], run["meta_lakehouse_id"], f"{RESULTS_DIR}/{request_id}.json")
             if data:
                 out["results"] = json.loads(data)["results"]
+                self._remember_run_maintenance(run, out["results"])  # its Optimize after the run is this app's own
         return out
+
+    def _remember_run_maintenance(self, run: dict[str, Any], results: list[dict[str, Any]]) -> None:
+        """Record the table maintenance jobs a metadata run in Fabric started, once Fabric confirms each one
+        (WR-676). The results file can be written by anyone who can write the meta lakehouse's Files, so a job
+        named there is recorded only when Fabric says it is a TableMaintenance job on that lakehouse that
+        started while this run ran, by this app's own record of the run. Anything else is left out (logged),
+        so it keeps stopping a start as a job nobody recorded. Never raises: the results still show."""
+        since, until = parse_time(run.get("started_at")), parse_time(run.get("finished_at"))
+        if since is None or until is None:
+            _log.info("Not recording the table maintenance of Fabric run %s: its start or end isn't known",
+                      run.get("request_id"))
+            return
+        confirmed: dict[str, maintenance_jobs.Key] = {}
+        for job in maintenance_jobs.claimed(results):
+            if job["workspace_id"].casefold() != str(run.get("workspace_id") or "").casefold():
+                # only the run's own workspace, by this app's record of the run: the file can't point the check elsewhere
+                _log.info("Not recording table maintenance job %s: it names another workspace than run %s's",
+                          job["id"], run.get("request_id"))
+                continue
+            try:
+                found = self.fabric.job_instance(job["workspace_id"], job["lakehouse_id"], job["id"])  # type: ignore[attr-defined]
+            except Exception as exc:  # noqa: BLE001 - not confirmed: not recorded
+                _log.info("Not recording table maintenance job %s: Fabric didn't confirm it (%s)", job["id"], describe(exc))
+                continue
+            began = parse_time(found.get("startTimeUtc")) if isinstance(found, dict) else None
+            ok = (isinstance(found, dict) and found.get("jobType") == "TableMaintenance"
+                  and str(found.get("itemId") or "").casefold() == job["lakehouse_id"].casefold()
+                  and str(found.get("id") or job["id"]) == job["id"]
+                  and began is not None and since <= began <= until)
+            if not ok:
+                _log.info("Not recording table maintenance job %s: Fabric doesn't show it as a TableMaintenance "
+                          "job on that lakehouse started during run %s", job["id"], run.get("request_id"))
+                continue
+            confirmed[job["id"]] = maintenance_jobs.key(job["lakehouse_id"], job["schema"] or None, job["table"])
+        maintenance_jobs.remember(confirmed)
 
     def meta_schedules(self, env: str) -> dict[str, Any]:
         project = self._project()  # type: ignore[attr-defined]

@@ -74,7 +74,8 @@ Spark SQL and the DataFrame API on this PC run with ANSI mode off (`spark.sql.an
 | --- | --- | --- |
 | A `CAST` of text that isn't a number, a boolean, a date or a timestamp, such as `CAST('abc' AS INT)`, `CAST('2' AS BOOLEAN)` or `CAST('2024-02-30' AS DATE)` | NULL | Stops with `[CAST_INVALID_INPUT]` (WR-175) |
 | A typed literal that isn't a date or a timestamp, such as `DATE '2026-13-01'` or `TIMESTAMP '2026-13-01 00:00:00'` | Stops, as Spark does even with ANSI off (Spark's error is `[INVALID_TYPED_LITERAL]`, this PC's is DuckDB's conversion error) | Stops |
-| A `CAST` of a number past the type's range | A whole number keeps its low bits, as Java's cast does: `CAST(2147483648 AS INT)` is -2147483648. A double past the range becomes the range's nearest end: `CAST(1e10 AS INT)` is 2147483647, and NaN is 0. Text past the range is NULL | Stops with `[CAST_OVERFLOW]` for a whole number or a double (a `float` or `decimal` keeps DuckDB's error text), and with `[CAST_INVALID_INPUT]` for text (WR-175). A double past `float`'s range stops with DuckDB's error here, where Spark gives Infinity |
+| A `CAST` of a decimal to a whole number (`CAST(2.7 AS INT)`) | Cut toward zero: 2. With ANSI off, a decimal past the range keeps its low bits, as a whole number does | The same (WR-193): DuckDB's own cast rounded, to 3 |
+| A `CAST` of a number past the type's range | A whole number keeps its low bits, as Java's cast does: `CAST(2147483648 AS INT)` is -2147483648. A double past `float`'s range is Infinity (WR-194). A double past the range becomes the range's nearest end: `CAST(1e10 AS INT)` is 2147483647, and NaN is 0. Text past the range is NULL | Stops with `[CAST_OVERFLOW]` for a whole number, a double, a `float` or a `decimal`, naming the value as Spark does (`1.0E20D`, `NaN`, `3.0E9` for a `float`, `99999.5BD`, checked against Spark 3.5.3 and 4.0.1), and with `[CAST_INVALID_INPUT]` for text (WR-175, WR-193). A double past `float`'s range is Infinity, as Spark's cast to `float` doesn't check the range (WR-194) |
 | A division by zero (`/`, `div`, `%`) | NULL | Stops with `[DIVIDE_BY_ZERO]` |
 | `try_cast`, `try_divide` | NULL | NULL |
 | `try_divide` of decimals | A decimal, typed as `/` is: `decimal(23,13)` for two `decimal(10,2)` | The same |
@@ -270,7 +271,7 @@ Spark SQL and the DataFrame API run on this PC give Spark's values and types for
 | `collect_list`, `collect_set`, `array_agg` | NULLs are left out, and no value at all (no rows, or only NULLs) gives `[]`, not NULL, as an aggregate, with `FILTER` and over a window. The order of the values isn't fixed (LOC-006) |
 | `first`, `last` | NULLs count unless `ignoreNulls` is true (`first(x, true)`, `first(x) IGNORE NULLS`, `F.first(x, ignorenulls=True)`) |
 | `count(a, b)`, `count(DISTINCT a, b)` | Count the rows where none of the columns is NULL |
-| `percentile`, `median`, `percentile_cont` | Interpolated, and a `double` (an array of doubles for an array of percentages), whatever the column's numeric type. Of an interval column, an interval of the same kind, cut toward zero as Spark cuts it: the median of 1 and 2 months is 1 month, of 1 and 2 days 1 day 12 hours. A column that mixes months with days or time is refused by name, as Spark's intervals are one kind or the other (WR-178). `percentile_disc` and `percentile_approx` give a value from the column, in its type |
+| `percentile`, `median`, `percentile_cont` | Interpolated, and a `double` (an array of doubles for an array of percentages), whatever the column's numeric type. Of an interval column, an interval of the same kind, cut toward zero as Spark cuts it: the median of 1 and 2 months is 1 month, of 1 and 2 days 1 day 12 hours. A column that mixes months with days or time is refused by name, as Spark's intervals are one kind or the other (WR-178). This holds for a quantile inside another one's argument, FILTER or subquery (WR-191) and for the DataFrame `F.median` of an interval column (WR-192). More than 2 interval quantiles inside one another's FILTER, OVER or argument are refused by name; nesting through derived tables isn't limited. `percentile_disc` and `percentile_approx` give a value from the column, in its type |
 | `stddev`, `stddev_samp`, `variance`, `var_samp` | NULL for a group of one row; `stddev_pop` and `var_pop` give 0.0 |
 | `sum` of an `int` or `bigint`, `count_if`, `regr_count` | A `bigint`, in the schema and in `typeof`. A table written from them has a `bigint` column |
 | `grouping` | A `tinyint`; `grouping_id` is a `bigint` |
@@ -607,6 +608,7 @@ When a project runs T-SQL on this PC, text compares as it does with a Fabric War
 | `STRING_AGG` with a separator from a column | Refused by name: T-SQL takes a separator written as text or a variable |
 | `ORDER BY`, `STRING_AGG(...) WITHIN GROUP (ORDER BY ...)` | Code point order (`A`, `B`, `a`, `b`). `STRING_AGG` skips `NULL`s, and is `NULL` over no rows |
 | `LEN`, `DATALENGTH` | `LEN('ab  ')` is `2`, and `DATALENGTH('ab  ')` is `4`. `DATALENGTH` counts UTF-8 bytes (`'é'` is `2`) and two per character for `N'...'` |
+| `SOUNDEX`, `DIFFERENCE` | `SOUNDEX('Smith')` is `S530` and `SOUNDEX('Pfister')` is `P236`, the first letter and three digits, by the Soundex Indexing System Microsoft Learn's page points to (letters of one code side by side count once, H and W don't keep them apart, vowels do). Text of letters A to Z runs, with trailing spaces left out. Empty text, text that starts with something else, and text with a space, digit, hyphen or accented letter before the code is full, is refused by name, since Learn doesn't say what T-SQL does with it. `DIFFERENCE` is refused, because Learn gives its 0 to 4 scale but not how it scores two codes. Compare `SOUNDEX(a) = SOUNDEX(b)` instead |
 | `CHARINDEX`, `PATINDEX` | Case counts, and the answer is `0` when the text isn't found. A `CHARINDEX` start of 0 or below searches from the start, and an empty search text gives `0` |
 | `CONCAT`, `CONCAT_WS`, `+` | `CONCAT` skips `NULL`, and `+` gives `NULL`. A number written with a point keeps its digits (`CONCAT('a', 1.50)` is `a1.50`), and a `bit` is `1` or `0` |
 | `N'...'` text | The same as `'...'` in comparisons, `LIKE` and `+`: `WHERE name = N'abc'` finds `'abc  '`, and `N'a' + N'b'` is `ab`. Only `DATALENGTH` counts it as nvarchar, two bytes a character, and only for an `N'...'` written directly inside it: `DATALENGTH(N'ab')` is `4`, but `DATALENGTH(N'a' + N'b')` is `2` here, where T-SQL gives `4` |
@@ -915,13 +917,47 @@ These keep the local engine's words, with no number, because SQL Server's words 
 - A number written in the query cast to a smaller type, such as `CAST(300 AS TINYINT)` or `CAST(2147483648 AS INT)`: SQL Server says error 220 or 8115, by the constant's type.
 - A cast to a smaller decimal, such as `CAST(123.45 AS DECIMAL(4,2))` and `CAST('99999' AS DECIMAL(5,2))`: SQL Server's 8115 names the source type (`converting numeric to data type numeric`).
 - Whole-number text too big for a `bigint`, `smallint` or `tinyint` (SQL Server's 244 or 8114), and an expression (not a column) cast to a smaller integer type.
-- `+`, `-` or `*` past a `smallint` or `tinyint`, and an `int`'s smallest value divided by `-1` (`Overflow in division of -2147483648 / -1` here; the local engine says the same for `%`).
+- `+`, `-` or `*` past a `smallint` or `tinyint`, and a type's smallest value with `%` and `-1` (`Overflow in division of -2147483648 / -1` here, the words the local engine uses for `/` too).
+
+An integer type's smallest value divided by `-1` (`CAST(-32768 AS SMALLINT) / CAST(-1 AS SMALLINT)`, and the same for `int` and `bigint`), and `-x` of a `smallint`'s smallest value, are `Msg 8115` naming the type (WR-278), since only that value overflows.
 
 One word can differ: `N'...'` text that isn't a number, to a decimal or a float, shows `Msg 8114` naming `varchar`, where SQL Server says `nvarchar`, because the local engine's message doesn't say which it was.
 
 A statement of a script that the local engine refuses (one it can't translate, or Msg 239) is named by its place, such as "Statement 2 of 3 (WITH) was refused: Msg 239, Level 16: …". The local engine checks the whole script before it runs any of it, so the message ends by saying none of the script ran. A warehouse also stops a batch before its first statement for an error it finds while compiling it, such as Msg 239. A script of one statement shows the refusal on its own.
 
 `@@ERROR`, `ERROR_NUMBER()`, `ERROR_MESSAGE()`, `ERROR_SEVERITY()`, `ERROR_STATE()`, `ERROR_LINE()` and `ERROR_PROCEDURE()` read an error after it happened, in `TRY...CATCH` or the next statement. The local engine doesn't run `TRY...CATCH` yet, so each is refused by name. Run the batch in a Fabric Warehouse to handle the error in T-SQL.
+
+## Local T-SQL function arguments
+
+When a project runs T-SQL on this PC, a built-in function called with a number of arguments its syntax on Microsoft Learn doesn't take stops with SQL Server's own error, before anything runs (WR-278). Before, some stopped the translator with an internal error (`DAY()`), reached the local engine as SQL it couldn't read (`CEILING(1, 2, 3)`, `GROUPING_ID()`), or gave an answer where SQL Server stops (`LEN('a', 'b')`, `ROUND(1)`, `ISNULL(1)`).
+
+| A warehouse says | When |
+| --- | --- |
+| `Msg 174, Level 16: The ceiling function requires 1 argument(s).` | A function that takes a fixed number of arguments, called with another number: `CEILING(1, 2, 3)`, `DAY()`, `GETDATE(1)` |
+| `Msg 189, Level 16: The round function requires 2 to 3 arguments.` | A function with optional arguments, called with too few or too many: `ROUND(1)`, `EOMONTH()`, `CONCAT('a')` (2 to 254) |
+| `The function 'RANK' must have an OVER clause.` | `ROW_NUMBER`, `RANK`, `DENSE_RANK`, `NTILE`, `CUME_DIST`, `PERCENT_RANK`, `LAG`, `LEAD`, `FIRST_VALUE` or `LAST_VALUE` without `OVER` |
+
+Refused by name, with the local engine's own words: `CAST` or `TRY_CAST` with a comma (`TRY_CAST('a', 'b')`), `GROUPING_ID()` with no column, `CURRENT_DATE(...)` with brackets, `GROUPING` and `GROUPING_ID` in a query with no `GROUP BY`, and `PERCENTILE_CONT` or `PERCENTILE_DISC` without `WITHIN GROUP`.
+
+Arguments of another type are converted on the way in, as T-SQL converts them:
+
+- A number where a text function takes text is written as text first, as `CAST` writes it, so `LOWER(1)` is `'1'`. `LEFT`, `RIGHT`, `SUBSTRING`, `CHARINDEX`, `REPLACE`, `STUFF`, `TRANSLATE`, `REVERSE`, `LTRIM`, `RTRIM`, `TRIM`, `ASCII`, `UNICODE` and `CONCAT_WS` do the same. A float is written with at most 6 significant digits, and a `bit` as `1` or `0`. A `date` is written as `yyyy-mm-dd`. Any other date or time type is refused by name, because T-SQL's text for it isn't carried here, so `CONVERT` it with a style first.
+- Text for a length or a start position (`LEFT('abc', '2')`) is made an `int` as `CAST` makes it, so empty text gives 0 and `'a'` stops with `Msg 245`.
+- Text in `ABS`, `CEILING`, `FLOOR`, `SIGN` or `ROUND` is made a float, so `ABS('-1.5')` is 1.5, while `ABS('a')` stops with `Msg 8114` (`Error converting data type varchar to float.`).
+- A date or time where a math function or an aggregate takes a number (`ABS`, `SQRT`, `POWER`, `SUM`, `AVG` …), or text in `SUM`, `AVG` or `STDEV`, is refused by name. SQL Server stops on these too ("Operand type clash", "Operand data type varchar is invalid for sum operator").
+
+`ROUND` of a decimal to `-(1)` works as `ROUND(x, -1)` does. A decimal rounded to a length worked out as the query runs, such as `-ABS(1)`, is refused by name. A `STRING_AGG` separator that isn't text written in the query (`CAST(NEWID() AS VARCHAR(40))`, a window, a subquery) is refused by name, as before.
+
+More functions convert their arguments the same way (WR-280):
+
+- A number, a `bit` or a `date` where `REGEXP_LIKE`, `REGEXP_REPLACE`, `REGEXP_COUNT`, `REGEXP_INSTR`, `JSON_VALUE`, `JSON_QUERY`, `ISJSON`, `QUOTENAME`, `PATINDEX` or a `JSON_OBJECT` key takes text is written as text first, as above, so `REGEXP_REPLACE(12, '1', 'z')` is `z2`, and `QUOTENAME(12)` is `[12]`. Text for `REGEXP_*`'s start, occurrence, return option or group is made an `int`. Flags that aren't text, such as `REGEXP_LIKE(s, 'a', 1)`, are refused by name.
+- `DATALENGTH` of a number, a `bit` or a `date` is its type's size in bytes: `DATALENGTH(12)` is `4`. A `bigint` is 8, a `smallint` 2, a `tinyint` and a `bit` 1, a `float` 8, a `real` 4 and a `date` 3. A decimal column, or a `CAST` to a decimal with its precision, takes 5, 9, 13 or 17 bytes by precision. Other values are refused by name: a decimal worked out in the query, a number too big for an `int` written in the query, or a time type, because their T-SQL type isn't kept here.
+- `BIT_COUNT` takes an integer or binary value, as Microsoft Learn lists. A decimal, a float, a `bit`, text or a date there is refused by name.
+- `VAR`, `VARP` and `STDEVP` of text, a `bit` or a date are refused by name, as are `SUM`, `AVG` and `STDEV` of a `bit`. T-SQL stops on these too ("Operand data type bit is invalid for sum operator"). `SUM` of a `bit` used to give an answer here.
+- A `STRING_AGG` separator written as a number, or as a `CAST` to a type that isn't text, is refused by name. Microsoft Learn says the separator is `nvarchar` or `varchar`.
+- `JARO_WINKLER_SIMILARITY` is refused by name. T-SQL gives an `int` from 0 to 100 (`97` for `'Colour'` and `'Color'`) and doesn't document how it gets the score. The local engine's function of that name gave a fraction (`0.9667`).
+
+JSON text that isn't valid, such as `JSON_VALUE('a', '$')`, still stops with the local engine's words (`Malformed JSON at byte 0 of input`). SQL Server stops on it too.
 
 ## Local T-SQL wide tables and long values
 

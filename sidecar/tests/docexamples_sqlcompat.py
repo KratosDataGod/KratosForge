@@ -120,6 +120,9 @@ CLAIMS: list[Claim] = [
     _ts("ISDATE('04/15/2008')"),
     _ts("ISDATE('15/04/2008')"),
     _ts("ISDATE('1752-12-31')"),
+    # WR-742: SOUNDEX
+    _ts("SOUNDEX('Smith')"),
+    _ts("SOUNDEX('Pfister')"),
     _ts("datetime2(6)", query="SELECT CAST(CAST('2024-02-29 13:04:05' AS datetime2(6)) AS varchar(30))"),
     _ts("CAST('03:04:05.126' AS TIME(2))", query="SELECT CAST(CAST('03:04:05.126' AS TIME(2)) AS VARCHAR(30))"),
     _ts("DATENAME(hour, ...)", query="SELECT DATENAME(hour, CAST('2024-01-02 03:04:05.123' AS DATETIME2))"),
@@ -171,6 +174,11 @@ CLAIMS: list[Claim] = [
     _ts("ISNULL(int_column, 2.7)", query="SELECT ISNULL(int_column, 2.7) FROM (VALUES (CAST(NULL AS INT))) AS t(int_column)"),
     _ts("ROUND(150.75, 0)"),
     _ts("ROUND(748.58, -1)"),
+    _ts("LOWER(1)"),  # WR-278
+    _ts("ABS('-1.5')"),
+    _ts("REGEXP_REPLACE(12, '1', 'z')"),  # WR-280
+    _ts("QUOTENAME(12)"),
+    _ts("DATALENGTH(12)"),
     # Local T-SQL JSON
     _ts("ISJSON('1')"),
     _ts("ISJSON('\"text\"', SCALAR)"),

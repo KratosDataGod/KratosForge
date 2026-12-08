@@ -689,7 +689,15 @@ class ProveMixin:
         when the notebook has none of its own (as a run of its cells does)."""
         lakehouse_ref = lakehouse_ref or location_ref
         check = proof.check(cells, lakehouse_ref, **self._checks(name))  # type: ignore[attr-defined]
-        env = envprofile.check(cells, self._fabric_observed())
+        observed = self._fabric_observed()
+        env = envprofile.check(cells, observed)
+        sql_at = proof.first_sql_cell(cells) if check.get("engine") == "spark" else None
+        if sql_at is not None and "sqlglot" not in observed:
+            check["warnings"].append({
+                "cell": sql_at, "cell_id": cells[sql_at - 1].get("cell_id"),
+                "text": ("has SQL, which the Fabric copy reads with sqlglot. Fabric's Spark runtime may not have "
+                         "sqlglot, and no earlier proof here has seen it there. If it's missing, the Fabric run "
+                         "stops at this cell. To avoid that, add sqlglot to the notebook's environment first.")})
         ws = None
         try:
             ws = self._publish_workspace(name, lakehouse_ref, workspace)  # type: ignore[attr-defined]
@@ -928,6 +936,8 @@ class ProveMixin:
         f["status"] = "publishing"
         schemas = not config["flat"]
         spark = proof.runs_spark(cells)
+        if spark and proof.first_sql_cell(cells) is not None:  # its log then says whether Fabric had sqlglot
+            modules = sorted(set(modules) | {"sqlglot"})
         first, last = proof.fabric_cells(config, modules, {
             "workspace_id": lakehouse_ref["workspace_id"], "lakehouse_id": lakehouse_ref["lakehouse_id"],
             "name": lakehouse_ref.get("name", ""), "schemas": schemas} if spark else None)
@@ -966,14 +976,20 @@ class ProveMixin:
         f["job_seconds"] = round((b - a).total_seconds(), 2) if a and b else None
         f["status"] = {"Completed": "ok", "Cancelled": "cancelled"}.get(job.get("status", ""), "failed")
         reason = job.get("failureReason") or {}
-        f["message"] = reason.get("message", "") if isinstance(reason, dict) else str(reason)
+        f["message"] = redact.secrets(reason.get("message", "") if isinstance(reason, dict) else str(reason))
         data = None
         try:
             data = self._proof_read_file(lakehouse_ref, f"{PROOF_ROOT}/{record['id']}/fabric/log.json")
         except Exception as exc:  # noqa: BLE001 - a log that can't be read is recorded on the finding
             f["log_problem"] = f"The Fabric run's log couldn't be read: {exc}"
         if not data:
-            f.setdefault("log_problem", "The Fabric run didn't save its log (it stops at a failing cell).")
+            if "log_problem" not in f:
+                stopped = self._fabric_stopped(lakehouse_ref, record["id"])
+                f["log_problem"] = (f"The Fabric run stopped at a cell that failed, so it didn't save its log. "
+                                    f"The error: {stopped}" if stopped else
+                                    "The Fabric run didn't save its log (it stops at a failing cell).")
+                if stopped:
+                    f["stopped"] = stopped
             return None
         log = _fabric_log(data)
         if log is None:
@@ -987,6 +1003,14 @@ class ProveMixin:
         if log.get("environment"):
             self._remember_fabric_environment(log["environment"], modules)
         return log
+
+    def _fabric_stopped(self, lakehouse_ref: dict[str, str], proof_id: str) -> str | None:
+        """The error the Fabric side stopped on, as its first cell saved it, or None when there is none to read."""
+        try:
+            data = self._proof_read_file(lakehouse_ref, f"{PROOF_ROOT}/{proof_id}/fabric/{proof.STOPPED_FILE}")
+        except Exception:  # noqa: BLE001  # silent-ok: the run's own failure message is still shown
+            return None
+        return _stopped_error(data, proof_id) if data else None
 
     def _proof_verify(self, record: dict[str, Any], pins: dict[str, int], after: dict[str, int],
                       pc_log: dict[str, Any], fabric_log: dict[str, Any] | None, root: str,
@@ -1075,6 +1099,19 @@ class ProveMixin:
             limitations=limits)
 
 
+def _stopped_error(data: bytes, proof_id: str) -> str | None:
+    """The error in a stopped.json, as plain text of at most 2000 characters, or None when it isn't one this
+    proof's first cell wrote: anyone who can write the workspace's Files can change it, so it is only shown."""
+    try:
+        saved = json.loads(data) if len(data) <= 65536 else None
+    except (ValueError, RecursionError):
+        return None
+    if not isinstance(saved, dict) or saved.get("proof") != proof_id or not isinstance(saved.get("error"), str):
+        return None
+    text = redact.secrets("".join(ch if ch.isprintable() or ch == "\n" else " " for ch in saved["error"])).strip()
+    return text[-2000:] or None
+
+
 def _fabric_log(data: bytes) -> dict[str, Any] | None:
     """The proof's log.json from the lakehouse, or None when it isn't the shape the proof runtime writes:
     anyone who can write the workspace's Files can change it, and verifying reads every part of it."""
@@ -1121,8 +1158,10 @@ def _verdict(record: dict[str, Any], rows: list[dict[str, Any]], problems: list[
     if failed:
         stopped = record["pc"].get("stopped_by")
         why = f" (stopped by {stopped})" if stopped and "this PC" in failed else ""
-        return {"verdict": "failed", "text": f"The run failed on {' and '.join(failed)}{why}, so the results can't be compared.",
-                "problems": problems}
+        text = f"The run failed on {' and '.join(failed)}{why}, so the results can't be compared."
+        if "Fabric" in failed and (error := record["fabric"].get("stopped")):
+            text += f" In Fabric, a cell failed with: {error[-500:]}"
+        return {"verdict": "failed", "text": text, "problems": problems}
     if problems:
         return {"verdict": "inconclusive", "text": "Inconclusive: " + problems[0], "problems": problems}
     if not rows:

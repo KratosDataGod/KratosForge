@@ -99,6 +99,15 @@ def no_interactive_sign_in(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_sign_in_announcement(monkeypatch):
+    """cli.main sets auth.announce for the rest of the process (a command says whose sign-in it uses). In
+    tests each test starts without it, so one test's command line doesn't print lines into another's."""
+    from fabric_desktop import auth, cli
+    monkeypatch.setattr(auth, "announce", None)
+    monkeypatch.setattr(cli, "_identity_said", False)
+
+
+@pytest.fixture(autouse=True)
 def no_remembered_secrets():
     """dbutils.secrets keeps the values it read for the process, so one test's secret would be
     redacted in the next test's output."""

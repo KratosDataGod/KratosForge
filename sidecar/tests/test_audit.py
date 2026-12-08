@@ -429,13 +429,30 @@ def test_an_error_does_not_show_a_value_a_notebook_read_from_secrets(tmp_path):
 
         def list_workspaces(self):
             raise RuntimeError(f"no workspace named {value}")
+
+        def poll_cell(self, run_id):  # a gate's error: its message lists every reason
+            raise Gate(f"refused: the target {value} isn't allowed")
+
+        def sql_start(self, query, lakehouse_ref=None):
+            raise RuntimeError(f"login failed for {tokenlike}")
+
+    class Gate(Exception):
+        def __init__(self, message):
+            super().__init__(message)
+            self.errors = [message]
+    # A remembered value holding a credential-shaped part is masked whole: remembered values go first,
+    # so removing the part can't leave the rest of the value showing.
+    tokenlike = "made-up-dapi" + "0" * 32 + "-tail-9Q"
     secret_redaction.forget_all()
     try:
         secret_redaction.remember(value)
+        secret_redaction.remember(tokenlike)
         s = Failing(tmp_path)
         reply = call(s, "meta_promote", env="test", target="prod", entities=["sales"])
         assert reply["error"] == "RuntimeError: login failed for password [REDACTED] and Bearer [removed]"
         assert call(s, "list_workspaces")["error"] == "RuntimeError: no workspace named [REDACTED]"
+        assert call(s, "poll_cell", run_id="r1")["error"] == "refused: the target [REDACTED] isn't allowed"
+        assert call(s, "sql_start", query="SELECT 1")["error"] == "RuntimeError: login failed for [REDACTED]"
         recorded = json.dumps(s.audit.recent())
         assert value not in recorded and JWT not in recorded and "[REDACTED]" in recorded
     finally:

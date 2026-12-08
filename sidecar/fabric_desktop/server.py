@@ -344,6 +344,11 @@ DEBUG = frozenset({"debug_cell"})
 VERSIONS = frozenset({"notebook_table_versions"})
 
 
+def _masked(text: str) -> str:
+    """An error for the UI: without credential-shaped text or a value read with dbutils.secrets."""
+    return secrets(secret_redaction.redact_all(text))
+
+
 def handle(service: Service, line: str) -> dict:
     if _NOT_UTF8.search(line):  # a byte _rpc_stdin couldn't read: refused, never run with a changed value
         return {"id": None, "error": "invalid request: the line isn't UTF-8"}
@@ -365,9 +370,10 @@ def handle(service: Service, line: str) -> dict:
             _audit_started(service, method, params)  # raises when the line can't be written: nothing runs
         reply = {"id": req_id, "result": call(**params)}
     except Exception as exc:  # noqa: BLE001 - report every failure to the UI rather than dying
-        # Errors can quote a request (a URL with a signature, a header): never pass a token on.
+        # Errors can quote a request (a URL with a signature, a header): never pass a token on, nor a value
+        # a notebook read with dbutils.secrets (_masked), as the log doesn't. The audit trail copies this error.
         if hasattr(exc, "errors"):  # a gate: its message already lists every reason
-            reply = {"id": req_id, "error": _short(_home(secrets(str(exc))))}
+            reply = {"id": req_id, "error": _short(_home(_masked(str(exc))))}
         else:
             text = f"{type(exc).__name__}: {exc}"
             # A certificate, proxy or timeout, a full or read-only profile disk, a store file another
@@ -377,7 +383,7 @@ def handle(service: Service, line: str) -> dict:
                     or sqlitefile.busy_message(exc) or file_locks.unavailable(exc, doing="opened"))
             if hint:
                 text = f"{hint} ({text})"
-            reply = {"id": req_id, "error": _short(_home(secrets(text)))}
+            reply = {"id": req_id, "error": _short(_home(_masked(text)))}
     if audit.audited(method):
         seconds = time.monotonic() - started
         _audit(service, method, params, reply, seconds)

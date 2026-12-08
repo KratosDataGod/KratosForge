@@ -1,8 +1,10 @@
 """spark_decimals.py's remaining paths: operands too wide for Spark's rule (DuckDB's type is kept), whole
-numbers past BIGINT, avg with FILTER and OVER, round/ceil/floor places that can't be read or don't fit,
+numbers past BIGINT, avg with FILTER and OVER, round/ceil/floor places that can't be read, ceil/floor places that don't fit,
 a bare expression as the statement, and pmod/bround CASEs whose ELSE isn't what sql.parse writes."""
 
 from __future__ import annotations
+
+from decimal import Decimal
 
 import duckdb
 import pytest
@@ -62,11 +64,13 @@ def test_places_that_arent_a_literal_number_leave_round_as_it_was(conn):
     assert sd._places(exp.Neg(this=exp.Literal.number(2))) == -2
 
 
-def test_ceil_and_floor_to_places_that_dont_fit_38_digits_keep_duckdbs_type(conn):
-    assert unchanged(conn, "ceil(wide, 5)")       # 38 digits moved left by 5
-    assert unchanged(conn, "floor(fine, -10)")    # scale 30 moved right by 10
-    assert sd._ceil_floor("CEIL", 38, 10, 5) is None
-    assert sd._ceil_floor("FLOOR", 38, 30, -10) is None
+def test_ceil_and_floor_to_places_that_dont_fit_38_digits_go_by_the_remainder(conn):
+    # 38 digits moved left by 5, and scale 30 moved right by 10, don't fit: the value less its remainder
+    assert run(conn, "ceil(wide, 5)") == ("DECIMAL(34,5)", Decimal("5.00000"))
+    assert run(conn, "floor(fine, -10)") == ("DECIMAL(11,0)", Decimal("0"))
+    assert run(conn, "ceil(fine, -10)") == ("DECIMAL(11,0)", Decimal("10000000000"))
+    assert sd._ceil_floor("CEIL", 38, 10, 5) == sd._ceil_floor_by_remainder("CEIL", 5)
+    assert sd._ceil_floor("FLOOR", 38, 30, -10) == sd._ceil_floor_by_remainder("FLOOR", -10)
     assert sd._ceil_floor("CEIL", 10, 2, 2) == "fj_arg0"
     kind, value = run(conn, "ceil(x, 1)")
     assert kind == "DECIMAL(10,1)" and str(value) == "2.3"

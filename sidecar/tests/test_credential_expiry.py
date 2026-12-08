@@ -17,6 +17,7 @@ from fabric_desktop.engines import databricks_auth as dba
 from fabric_desktop.engines import databricks_sql as dbsql
 from fabric_desktop.fabric_api import FabricClient
 from fabric_desktop.powerbi_embed import EmbedClient
+from tests.module_time import own_time
 
 OWN_APP = "11111111-2222-3333-4444-555555555555"
 HOME = "uid.tid"
@@ -257,7 +258,7 @@ def test_an_agent_whose_credential_expired_says_what_to_change_and_stops_asking(
     app = Confidential({"error": "invalid_client", "error_description": f"{code}: refused. Trace ID: x"})
     sp = credentials.ServicePrincipal("tid", "cid", app=app)
     clock = [1000.0]
-    monkeypatch.setattr(credentials.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(own_time(monkeypatch, credentials), "monotonic", lambda: clock[0])
     for _ in range(10):
         with pytest.raises(auth.SignInRequired, match=says):
             sp.fabric_token()

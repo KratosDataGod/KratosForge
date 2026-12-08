@@ -7,6 +7,8 @@
 // `panel` is the Excellence panel on screen now: a run redraws that one when it ends, so switching views
 // or leaving Optimize while it runs never leaves a new panel stuck on "Reading...".
 const optimizeExcellence = { view: "excellence", workspaceId: "", days: 30, result: null, running: false, error: "", panel: null };
+// The last scorecard, and the workspace picked for it, were the last account's.
+onAccountChange(() => Object.assign(optimizeExcellence, { workspaceId: "", result: null, error: "" }));  // features.js
 
 const EXC_VIEWS = [["excellence", "Excellence"], ["opportunities", "Opportunities"], ["gaps", "Gaps"]];
 const EXC_DIMS = {
@@ -23,7 +25,9 @@ const EXC_KIND = { "workspace.info": "Workspace settings", "workspace.inventory"
   "workspace.naming": "Workspace and item names", "lakehouse.properties": "Lakehouse properties",
   "item.binding": "Default lakehouse", "item.inspection": "Notebook and pipeline definitions",
   "item.model": "Semantic model definition", "capacity.usage": "Imported Capacity Metrics exports",
-  "workspace.git": "Workspace Git connection and status", "lakehouse.tables": "Lakehouse table layout" };
+  "workspace.git": "Workspace Git connection and status", "lakehouse.tables": "Lakehouse table layout",
+  "sqlendpoint.properties": "SQL analytics endpoint status", "warehouse.properties": "Warehouse properties",
+  "workspace.warehouses": "Warehouse collations" };
 // What a control needed, in words: evidence kinds become their names; free text passes through.
 // Only the first letter is lowered, so a product name inside ("Capacity Metrics") keeps its capitals.
 const excLow = (s) => s[0].toLowerCase() + s.slice(1);
@@ -49,6 +53,10 @@ function excRating(s) {
   if (!s || s.status === "insufficient_evidence") return h("span", { class: "exc-rating none" }, "Insufficient evidence");
   if (s.status === "provisional") return h("span", { class: "exc-rating prov", title: s.rating?.label || "" }, "Provisional");
   if (!s.rating) return h("span", { class: "exc-rating none" }, EXC_STATUS[s.status] || "Not rated");
+  if (s.rating.capped === "critical_risk") {
+    return h("span", { class: "exc-rating", title: "Capped below Exemplary because a critical control failed" },
+      s.rating.label, h("small", {}, " (capped)"));
+  }
   return h("span", { class: "exc-rating" }, s.rating.label);
 }
 
@@ -90,10 +98,12 @@ function excellencePanel(body, showGaps) {
   };
   const run = async (params) => {
     e.running = true; e.error = ""; draw(); drawScope();
+    const same = sameAccount();  // features.js: a scorecard that lands for the last account isn't kept
     try {
-      e.result = await rpc("excellence_assess", params);
+      const result = await rpc("excellence_assess", params);
+      if (same()) e.result = result;
     } catch (err) {
-      e.error = friendlyError(err).text;
+      if (same()) e.error = friendlyError(err).text;
     } finally {
       e.running = false;
     }
@@ -158,7 +168,7 @@ function excResult(r, showGaps) {
   if (s.critical_risk) {
     const f = r.findings.find((x) => x.severity === "critical" && !x.advisory);
     out.push(h("div", { class: "exc-crit", role: "alert" },
-      h("span", {}, h("b", {}, "Critical Risk. "), `A critical control failed${f ? `: ${f.discovered}` : "."} This flag stands whatever the score.`),
+      h("span", {}, h("b", {}, "Critical Risk. "), `A critical control failed${f ? `: ${f.discovered}` : "."} This flag stands whatever the score, and the rating can't be Exemplary while the flag is set.`),
       f ? btn("Open the finding", null, () => excFinding(r, f), "tool outline") : null));
   }
   const stat = (k, v, ...rest) => h("div", { class: "exc-stat" }, h("span", { class: "exc-k" }, k), h("span", { class: "exc-v" }, v), ...rest);

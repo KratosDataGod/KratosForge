@@ -1805,6 +1805,16 @@
   "probe": "SELECT 2 BETWEEN 1 AND 3"
  },
  {
+  "name": "=",
+  "group": "Operators",
+  "probe": "SELECT 2 = 2"
+ },
+ {
+  "name": "<",
+  "group": "Operators",
+  "probe": "SELECT 1 < 2"
+ },
+ {
   "name": "LIKE",
   "group": "Operators",
   "probe": "SELECT 'abc' LIKE 'a%'"
@@ -2018,6 +2028,11 @@
   "name": "DDL INSIDE BEGIN",
   "group": "Statements",
   "probe": "BEGIN; CREATE TABLE n (a INT); COMMIT"
+ },
+ {
+  "name": "VALUES",
+  "group": "Statements",
+  "probe": "SELECT $1, $2 FROM VALUES (1, 'one')"
  },
  {
   "name": "WITH",

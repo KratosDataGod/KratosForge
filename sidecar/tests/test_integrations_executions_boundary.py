@@ -12,6 +12,7 @@ from fabric_desktop.integrations.executions import shape_outputs
 import pytest
 
 from test_integrations_executions import call, no_policy, svc  # noqa: F401  (fixtures)
+from tests.module_time import own_time
 
 
 @pytest.fixture(autouse=True)
@@ -37,7 +38,7 @@ def test_a_result_of_exactly_max_rows_is_not_truncated(svc):  # noqa: F811
 
 def test_interrupting_stops_at_exactly_its_deadline(monkeypatch):
     times = iter([0.0])
-    monkeypatch.setattr(executions.time, "monotonic", lambda: next(times, 30.0))
+    monkeypatch.setattr(own_time(monkeypatch, executions), "monotonic", lambda: next(times, 30.0))
 
     class Con:
         calls = 0

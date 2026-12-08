@@ -26,6 +26,8 @@ const ACCESS_CACHE_FILTERS = [
 ];
 
 const accessCachePage = { data: null, filter: "all", query: "", open: null, busy: false };
+// The cache's rows are the workspaces the last account can open, with their people.
+onAccountChange(() => Object.assign(accessCachePage, { data: null, open: null }));  // features.js
 
 // A call that may answer "... Confirm to continue.": ask with that text, then call again with approve
 // (and, with sendShown, the text the person saw, so a plan that changed since is refused).
@@ -84,7 +86,12 @@ async function protectAccessCache(conn) {
 
 async function renderAccessAll(slot) {
   const ac = accessCachePage;
-  if (!ac.data) ac.data = await attempt(() => rpc("access_cache"), "Could not read the access cache");
+  if (!ac.data) {
+    const same = sameAccount();  // features.js: rows read for the last account aren't kept
+    const read = await attempt(() => rpc("access_cache"), "Could not read the access cache");
+    if (!same()) return;
+    ac.data = read;
+  }
   if (!slot.isConnected) return;
   const d = ac.data;
   if (!d) { fill(slot, h("p", { class: "muted-text" }, "Couldn't read the access cache. Details are in Activity (the bell).")); return; }
@@ -140,7 +147,7 @@ function accessCacheDetail(w, flags) {
   const fixButton = (f) => (f.fix === "fabric"
     ? btn("Open the lakehouse in Fabric", "open", () => openInFabric(fabricItemLink({ type: "Lakehouse", workspace_id: w.workspace_id, item_id: f.lakehouse.item_id })), "tool outline small")
     : btn("Review in Workspace roles", null, toRoles, "tool outline small"));
-  const pathLabel = (p) => (p === "*" ? "Everything" : p.replace(/^\/Tables\//, "").replace(/\//g, ".").replace(/^\/Files/, "Files"));
+  const pathLabel = (p) => (p === "*" ? "Everything" : p.replace(/^\/Tables\//, "").replace(/^\/Files/, "Files").replace(/\//g, "."));
   return h("div", { class: "card pad" },
     h("div", { class: "row wrap" }, h("h2", { class: "flush grow" }, w.workspace_name),
       btn("Open in Fabric", "open", () => openInFabric(fabricItemLink({ type: "", workspace_id: w.workspace_id })), "tool small link"),

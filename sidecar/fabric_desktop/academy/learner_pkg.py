@@ -33,6 +33,7 @@ SOURCES: dict[str, Path] = {
     "spark_text_compare.py": _ENGINE / "spark_text_compare.py",
     "spark_coercion.py": _ENGINE / "spark_coercion.py",
     "spark_hash.py": _ENGINE / "spark_hash.py",
+    "databricks_bytes.py": _ENGINE / "databricks_bytes.py",  # url_decode, which spark_hash.register adds
     "spark_number_format.py": _ENGINE / "spark_number_format.py",
     "spark_struct_fields.py": _ENGINE / "spark_struct_fields.py",
     "spark_aggregates.py": _ENGINE / "spark_aggregates.py",
@@ -42,12 +43,15 @@ SOURCES: dict[str, Path] = {
     "spark_datetime.py": _ENGINE / "spark_datetime.py",
     "spark_time_zone.py": _ENGINE / "spark_time_zone.py",
     "spark_windows.py": _ENGINE / "spark_windows.py",
+    "spark_branch_types.py": _ENGINE / "spark_branch_types.py",
+    "spark_float_keys.py": _ENGINE / "spark_float_keys.py",
     "spark_replace_where.py": _ENGINE / "spark_replace_where.py",
     "notebook_dag.py": _ENGINE / "notebook_dag.py",
     "pyspark_shim.py": _HERE / "pyspark_shim.py",
     "pyspark_stream.py": _HERE / "pyspark_stream.py",
     "pyspark_delta.py": _HERE / "pyspark_delta.py",
     "notebookutils_lab.py": _HERE / "notebookutils_lab.py",
+    "duckdb_nul.py": _ENGINE / "duckdb_nul.py",  # DuckDB 1.x stops reading SQL at a NUL; __init__ installs it
 }
 REWRITES = {"pyspark_shim.py": (("from .. import spark_compat, spark_replace_where", "from . import spark_compat, spark_replace_where"),
                                 ("from ..duckdb_rows import", "from .duckdb_rows import")),
@@ -55,7 +59,7 @@ REWRITES = {"pyspark_shim.py": (("from .. import spark_compat, spark_replace_whe
 # Top-level packages the copied files may import, besides the standard library and each other.
 ALLOWED_IMPORTS = ("duckdb", "sqlglot", "pyarrow", "deltalake", "typing_extensions")
 # Imported lazily, inside functions a learner's exercise never reaches; absent from kf_learner, so they fail.
-LAZY_ENGINE_ONLY = ("lakehouse",)
+LAZY_ENGINE_ONLY = ("lakehouse", "spark_aes")
 
 
 def text(name: str) -> str:
@@ -73,7 +77,8 @@ def build(dest: Path) -> Path:
     Files are written whole and renamed into place, so a half-written package is never imported."""
     pkg = Path(dest) / PACKAGE
     pkg.mkdir(parents=True, exist_ok=True)
-    files = {"__init__.py": '"""KratosForge code a learner exercise may import (generated; see academy/learner_pkg.py)."""\n',
+    files = {"__init__.py": '"""KratosForge code a learner exercise may import (generated; see academy/learner_pkg.py)."""\n'
+                            "from . import duckdb_nul\nduckdb_nul.install()\n",
              **{name: text(name) for name in SOURCES}}
     for name, body in files.items():
         jsonfile.write_text(pkg / name, body)

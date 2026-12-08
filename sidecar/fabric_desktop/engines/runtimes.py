@@ -34,6 +34,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
+from .. import secret_redaction
 from .contract import CellRequest, CellResult, OutputSink, SessionClosed, SessionConfig, Unsupported
 
 WORKER = Path(__file__).with_name("runtime_worker.py")
@@ -42,7 +43,7 @@ CELL_SECONDS = 2 * 60 * 60       # as the SQL warehouse engine's statement limit
 STOP_SECONDS = 10                # after a cancel, before the process is ended
 # What pip may see of this PC: enough to find a temp folder and a proxy, nothing that changes what it
 # installs (PIP_*, PYTHON*, a config file) or that it could pass on.
-PIP_ENV = ("SYSTEMROOT", "WINDIR", "TEMP", "TMP", "PATH", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY")
+PIP_ENV = ("SYSTEMROOT", "WINDIR", "TEMP", "TMP", "PATH", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "PYTHONIOENCODING")
 _LINE = re.compile(r"\d{1,2}\.\d{1,2}")
 DRIVE = re.compile(r"[A-Za-z]:[\\/]")
 
@@ -114,13 +115,16 @@ class LockedRuntimes:
         """Download the packages for ``line``, hash-checked. Takes minutes."""
         from .. import app_settings, net_trust, redact
         if app_settings.value(self.allow_key) is False:
-            raise PermissionError(f"Your organization doesn't allow installing {self.label} from KratosForge.")
+            raise PermissionError(f"Your organization doesn't allow installing {self.label} from KratosForge. "
+                                  f"{app_settings.ask_it(self.allow_key)}")
         command = self.install_command(line, str(app_settings.value(self.index_key) or ""))
         folder = self.folder(line)
         folder.mkdir(parents=True, exist_ok=True)
         env = {k: v for k, v in (os.environ if base is None else base).items() if k.upper() in PIP_ENV}
+        env["PYTHONIOENCODING"] = "utf-8"  # not the ANSI code page, which can't spell every folder (C:\Users\日本)
         try:
-            done = self._run(command, capture_output=True, text=True, timeout=INSTALL_SECONDS, env=env, cwd=str(folder),
+            done = self._run(command, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                             timeout=INSTALL_SECONDS, env=env, cwd=str(folder),
                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), check=False)
         except subprocess.TimeoutExpired:
             return {"ok": False, "log": f"pip didn't finish within {INSTALL_SECONDS // 60} minutes, so it was stopped."}
@@ -218,8 +222,20 @@ class WorkerSession:
     def _read(self) -> None:
         assert self.proc.stdout is not None
         for line in self.proc.stdout:
-            with contextlib.suppress(ValueError):  # silent-ok: a stray line from a library isn't a message
-                self._lines.put(json.loads(line))
+            if len(line) > secret_redaction.WIRE_LINE and line.lstrip().startswith('{"secret"'):
+                continue  # a value longer than the engine takes: not decoded at all
+            try:
+                message = json.loads(line)
+            except ValueError:
+                continue  # a stray line from a library isn't a message
+            if not isinstance(message, dict):
+                continue  # JSON, but not a message
+            if "secret" in message:
+                # A secret a cell read (runtime_worker._send_secret): masked in the engine from now on,
+                # here on the reader thread so it is known before the cell's result that follows it.
+                secret_redaction.remember_wire(message["secret"])
+                continue
+            self._lines.put(message)
         self._lines.put(None)
 
     def _send(self, message: dict[str, Any]) -> None:
@@ -281,7 +297,8 @@ class WorkerSession:
             self._closed = True
             raise SessionClosed(f"The {self.label} process ended while the cell ran. Start the engine again.")
         raw = reply.get("outputs") or []
-        outputs = [self.output(o) for o in raw]
+        # A secret value the cell read is masked, as in a Databricks notebook (runtime_worker._send_secret).
+        outputs = [self.output(secret_redaction.redact_output(o)) for o in raw]
         if on_output:
             for o in outputs:
                 on_output(o)

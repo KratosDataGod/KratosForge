@@ -26,6 +26,12 @@ FABRIC_LIMIT = ("Reads Fabric with your own account, so you see exactly what you
 WORKSPACE = schema({"id": STR, "name": STR, "type": STR, "capacity_id": {"type": ["string", "null"]}}, extra=True)
 ARTIFACT = schema({"id": STR, "name": STR, "type": STR, "description": STR}, extra=True)
 NOTEBOOK_ROW = schema({"name": STR, "modified": {"type": "number"}}, extra=True)
+# A notebook's cells, a page at a time: most notebooks fit in one page.
+CELL_PAGING = {"offset": {"type": "integer", "minimum": 0, "default": 0,
+                          "description": "The first cell to return, counted from 0; use next_offset from the last page."},
+               "limit": {"type": "integer", "minimum": 1, "maximum": 500, "default": 500,
+                         "description": "How many cells to return (at most 500)."}}
+CELL_PAGE = {"total": {"type": "integer"}, "offset": {"type": "integer"}, "next_offset": {"type": ["integer", "null"]}}
 CHECK = schema({"ok": {"type": "boolean"}, "status": {"enum": ["ok", "blocked", "unknown"]}, "reasons": {"type": "array"},
                 "unknown": {"type": "array"}}, extra=True)
 
@@ -66,9 +72,15 @@ def register_core(reg: Registry) -> None:
         Capability(
             "fabric_desktop_get_project", "Get project",
             "One project's structure: the notebooks in the notebooks folder, or the metadata project's layers, "
-            "environments, entities (tables with their source, keys, columns and checks) and run order.",
-            schema({"id": {"enum": ["notebooks", "metadata"], "description": "From fabric_desktop_list_projects."}}, ["id"]),
-            schema({"id": STR, "kind": STR}, ["id", "kind"], extra=True),
+            "environments, entities (tables with their source, keys, columns and checks) and run order. The "
+            "notebooks or entities come up to 500 at a time: total counts them, and next_offset, when not null, is "
+            "the offset of the next page.",
+            schema({"id": {"enum": ["notebooks", "metadata"], "description": "From fabric_desktop_list_projects."},
+                    "offset": CELL_PAGING["offset"] | {"description": "The first notebook or entity to return, counted "
+                                                                      "from 0; use next_offset."},
+                    "limit": CELL_PAGING["limit"] | {"description": "How many notebooks or entities to return (at most 500)."}},
+                   ["id"]),
+            schema({"id": STR, "kind": STR, **CELL_PAGE}, ["id", "kind"], extra=True),
             "READ_METADATA", services.get_project, workspaces=scope.project, timeout=30,
             resource="fabric-desktop://projects/{id}"),
         Capability(
@@ -131,9 +143,11 @@ def register_core(reg: Registry) -> None:
         Capability(
             "fabric_desktop_get_notebook", "Get notebook",
             "A notebook's cells (code and markdown, with anything that looks like a secret removed; never outputs), "
-            "its attached lakehouse and where it runs.",
-            schema({"name": NAME, "include_source": {"type": "boolean", "default": True}}, ["name"]),
-            schema({"name": STR, "cells": {"type": "array"}, "lakehouse": {"type": ["object", "null"]}}, ["name", "cells"], extra=True),
+            "its attached lakehouse and where it runs. Cells come up to 500 at a time: total counts them, and "
+            "next_offset, when not null, is the offset of the next page.",
+            schema({"name": NAME, "include_source": {"type": "boolean", "default": True}, **CELL_PAGING}, ["name"]),
+            schema({"name": STR, "cells": {"type": "array"}, "lakehouse": {"type": ["object", "null"]}, **CELL_PAGE},
+                   ["name", "cells"], extra=True),
             "READ_METADATA", services.get_notebook, workspaces=scope.notebook, artifact_types=("Notebook",),
             limitations=("Secret removal recognises common token and password shapes, not every secret.",), timeout=30,
             resource="fabric-desktop://notebooks/{name}"),
@@ -142,10 +156,17 @@ def register_core(reg: Registry) -> None:
             "Whether a notebook can run on this PC and in Fabric and which cells stop it, what a proof would refuse, "
             "how its cells depend on each other, and Validate's findings (errors, warnings and info, each with its cell "
             "and a fix): the checks the notebook screen runs. Runs no code. ok is false when nothing stops it but some "
-            "cells can't be read (status unknown).",
-            schema({"name": NAME}, ["name"]),
+            "cells can't be read (status unknown). Findings come up to 500 at a time, most severe first: total "
+            "counts them, counts counts them by severity, and next_offset, when not null, is the offset of the next "
+            "page. The dependencies are of the first 500 code cells; fabric_desktop_get_notebook_dependencies pages "
+            "the rest.",
+            schema({"name": NAME, "offset": CELL_PAGING["offset"] | {"description": "The first finding to return, "
+                                                                                    "counted from 0; use next_offset."},
+                    "limit": CELL_PAGING["limit"] | {"description": "How many findings to return (at most 500)."}},
+                   ["name"]),
             schema({"ok": {"type": "boolean"}, "this_pc": CHECK, "fabric": CHECK, "proof": {"type": "object"},
-                    "dependencies": {"type": "object"}}, ["ok", "this_pc", "fabric"], extra=True),
+                    "dependencies": {"type": "object"}, "findings": {"type": "array"}, **CELL_PAGE},
+                   ["ok", "this_pc", "fabric"], extra=True),
             "READ_METADATA", services.validate_notebook, workspaces=scope.notebook, artifact_types=("Notebook",), timeout=60,
             resource="fabric-desktop://notebooks/{name}/validation"),
         Capability(
@@ -469,8 +490,10 @@ def _prove() -> list[Capability]:
         Capability(
             "fabric_desktop_get_notebook_dependencies", "Get notebook cell dependencies",
             "Which cells of a notebook depend on which, read from their code (variables, tables and files each "
-            "cell defines and uses). Runs no code.",
-            notebook, schema({"name": STR, "dependencies": {"type": "object"}}, ["name", "dependencies"], extra=True),
+            "cell defines and uses). Runs no code. Up to 500 code cells at a time: total counts the code cells, "
+            "and next_offset, when not null, is the offset of the next page.",
+            schema({"name": NAME, **CELL_PAGING}, ["name"]),
+            schema({"name": STR, "dependencies": {"type": "object"}, **CELL_PAGE}, ["name", "dependencies"], extra=True),
             "READ_METADATA", services.get_notebook_dependencies, workspaces=scope.notebook, artifact_types=("Notebook",), timeout=30,
             resource="fabric-desktop://notebooks/{name}/dependencies"),
         Capability(

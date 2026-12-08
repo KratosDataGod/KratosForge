@@ -21,7 +21,7 @@ fabric-desktop smoke-test --workspace <workspace id> --run-in-fabric        # as
 
 - It signs in the way the app does, with Microsoft's Fabric CLI client and the Windows sign-in. If the app isn't signed in, the sign-in window opens.
 - `--run-in-fabric` also runs the test notebook in Fabric (flow 6), which spends Spark capacity. Without it, that step is skipped.
-- `--platform` adds the central platform flows 11 to 16 (see [The platform flows](#the-platform-flows-11-to-16)).
+- `--platform` adds the central platform flows 11 to 16, 18 and 19 (see [The platform flows](#the-platform-flows-11-to-16)).
 - `--warehouse <warehouse id>` adds flow 17, the warehouse live check (see [Flow 17](#flow-17-the-warehouse-live-check)).
 - `--yes` skips the question. `--out` picks the results folder (default `smoke-test-results`).
 - The exit code is 0 when every automated step passed, 1 when one failed, and 2 when it wasn't run.
@@ -42,7 +42,7 @@ It writes `smoke-test-results/<run id>/summary.md` and `smoke.json`, with the li
 | 6 | Publish the notebook and Run in Fabric; see it in Monitor | FEAT-FAB-06, FEAT-FAB-07 | Publish a notebook and read its cells back; with `--run-in-fabric`, run it in Fabric | Publish and Run in Fabric from the app; the run shows in Monitor › Runs |
 | 7 | Prove the notebook on the PC and in Fabric | FEAT-PRV-01 | Nothing | Prove on the notebook from flow 5 |
 | 8 | Metadata project: run Dev on the PC, promote to Test | FEAT-META-02, FEAT-META-09, FEAT-META-14 | Nothing | Run Dev on This PC; promote to Test mapped to the test workspace |
-| 9 | The live test: dry run, run, cleanup | FEAT-OPS-04, FEAT-FAB-01, FEAT-ORC-04 | The whole live test with every opt-in check, including the pipeline mailbox; it must pass and leave nothing behind | Optional: `live-test --agent-config` as the agent's identity (FEAT-AUTH-04) |
+| 9 | The live test: dry run, run, cleanup | FEAT-OPS-04, FEAT-FAB-01, FEAT-ORC-04 | The whole live test with every opt-in check that `--all` runs, including the pipeline mailbox (not `model.bpa`, which needs a semantic model); it must pass and leave nothing behind | Optional: `live-test --agent-config` as the agent's identity (FEAT-AUTH-04) |
 | 10 | Report a problem and save a support bundle; nothing personal in either | FEAT-SHL-10, FEAT-SHL-11 | A support bundle holds no token, user name, tenant id or workspace id | Read the Report a problem draft |
 
 A flow counts as passed only when its automated part passed **and** every by-hand box is ticked. Flows 7 and 8 are by hand only.
@@ -59,6 +59,8 @@ With `--platform` (PB-052), the smoke test also sets up the central platform in 
 | 14 | Issue and look up surrogate keys | FEAT-MESH-02, FEAT-META-05 | Make a key table, issue keys for two business keys twice (same keys back), look one up | None |
 | 15 | A policy exception, asked for, approved and ended | FEAT-GOV-03, FEAT-GOV-08 | Publish a warn-only policy, ask for an exception, approve it, see it active, end it | The same in Data mesh › Requests |
 | 16 | Restrict a central lakehouse family | FEAT-ADM-11 | Only when a central lakehouse is set up in the test workspace; otherwise skipped | By hand only, for now: Optimize › Access › Who may read it (needs OneLake security on and a lakehouse with schemas), then check the OneLake security role in Fabric |
+| 18 | Join the platform, as a team would | FEAT-MESH-01 | Join the platform the run made by workspace id (read only); it finds the same items setup made | On a second PC, Platform › Settings › Join shows it as ready |
+| 19 | Import Fabric's domains | FEAT-MESH-04 | As a Fabric administrator: read Fabric's domains (nothing in Fabric changes), import them into the run's SQL_Platform, import again and see nothing change. Skipped, not failed, for someone who isn't a Fabric administrator | The counts flow 19 reports match the domains and subdomains in Fabric's Admin portal › Domains |
 
 How a platform run goes:
 

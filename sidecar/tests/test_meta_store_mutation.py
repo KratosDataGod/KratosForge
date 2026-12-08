@@ -12,6 +12,7 @@ from deltalake.exceptions import CommitFailedError
 from fabric_desktop.leases import LeaseLost
 from fabric_desktop.meta import store as S
 from fabric_desktop.meta.store import LocalStore
+from tests.module_time import own_time
 
 LH = "LH_Silver"
 
@@ -110,7 +111,7 @@ def test_a_stream_into_a_new_table_another_writer_made_is_a_conflict(store):
 @pytest.fixture
 def sleeps(monkeypatch):
     slept: list[float] = []
-    monkeypatch.setattr(S.time, "sleep", slept.append)
+    monkeypatch.setattr(own_time(monkeypatch, S), "sleep", slept.append)
     return slept
 
 

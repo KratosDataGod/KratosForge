@@ -72,8 +72,10 @@ Spark SQL and the DataFrame API on this PC run with ANSI mode off (`spark.sql.an
 
 | Case | Spark SQL here (ANSI off, as Fabric) | Databricks SQL here (ANSI on) |
 | --- | --- | --- |
-| A `CAST` of text that isn't a number or a date, such as `CAST('abc' AS INT)` or `CAST('2024-02-30' AS DATE)` | NULL | Stops (`[CAST_INVALID_INPUT]` for a number) |
-| A `CAST` of a number past the type's range | A whole number keeps its low bits, as Java's cast does: `CAST(2147483648 AS INT)` is -2147483648. A double past the range becomes the range's nearest end: `CAST(1e10 AS INT)` is 2147483647, and NaN is 0. Text past the range is NULL | Stops |
+| A `CAST` of text that isn't a number, a boolean, a date or a timestamp, such as `CAST('abc' AS INT)`, `CAST('2' AS BOOLEAN)` or `CAST('2024-02-30' AS DATE)` | NULL | Stops with `[CAST_INVALID_INPUT]` (WR-175) |
+| A typed literal that isn't a date or a timestamp, such as `DATE '2026-13-01'` or `TIMESTAMP '2026-13-01 00:00:00'` | Stops, as Spark does even with ANSI off (Spark's error is `[INVALID_TYPED_LITERAL]`, this PC's is DuckDB's conversion error) | Stops |
+| A `CAST` of a decimal to a whole number (`CAST(2.7 AS INT)`) | Cut toward zero: 2. With ANSI off, a decimal past the range keeps its low bits, as a whole number does | The same (WR-193): DuckDB's own cast rounded, to 3 |
+| A `CAST` of a number past the type's range | A whole number keeps its low bits, as Java's cast does: `CAST(2147483648 AS INT)` is -2147483648. A double past `float`'s range is Infinity (WR-194). A double past the range becomes the range's nearest end: `CAST(1e10 AS INT)` is 2147483647, and NaN is 0. Text past the range is NULL | Stops with `[CAST_OVERFLOW]` for a whole number, a double, a `float` or a `decimal`, naming the value as Spark does (`1.0E20D`, `NaN`, `3.0E9` for a `float`, `99999.5BD`, checked against Spark 3.5.3 and 4.0.1), and with `[CAST_INVALID_INPUT]` for text (WR-175, WR-193). A double past `float`'s range is Infinity, as Spark's cast to `float` doesn't check the range (WR-194) |
 | A division by zero (`/`, `div`, `%`) | NULL | Stops with `[DIVIDE_BY_ZERO]` |
 | `try_cast`, `try_divide` | NULL | NULL |
 | `try_divide` of decimals | A decimal, typed as `/` is: `decimal(23,13)` for two `decimal(10,2)` | The same |
@@ -88,20 +90,17 @@ These cases still differ:
 | `abs(-2147483648)` or `-(-2147483648)` on an int, with ANSI off | Wraps around: -2147483648 | 2147483648, a `bigint` |
 | A notebook in Databricks Runtime 17.0 or later, which runs Spark SQL with ANSI mode on | A failed `CAST` or a division by zero stops | Gives NULL, as with ANSI mode off. The first use of `dbutils` in a session prints a note saying so, since which runtime a notebook is meant for isn't known here. Run it as Databricks SQL on the DuckDB engine, or on Databricks |
 | `pmod(x, 0)` in Databricks SQL | Stops with `[DIVIDE_BY_ZERO]` | NULL |
-| A decimal `sum` or `avg` whose running total passes about 1.7 × 10^38 | NULL with ANSI off, `[ARITHMETIC_OVERFLOW]` with ANSI on | Stops with DuckDB's "Overflow in HUGEINT addition" |
-| On DuckDB 2.0 (not yet the version this PC installs): a decimal `sum` or `avg` of a `decimal(38, s)` column past its type | NULL with ANSI off, `[ARITHMETIC_OVERFLOW]` with ANSI on | Stops with DuckDB's "Overflow in SUM of DECIMAL" |
+| On DuckDB 1.5, which this PC installs, or on DuckDB 2.0 for a column with precision under 28: a decimal `sum` or `avg` whose running total passes about 1.7 × 10^38 | NULL with ANSI off, `[ARITHMETIC_OVERFLOW]` with ANSI on | Stops with DuckDB's "Overflow in HUGEINT addition" |
 | On DuckDB 2.0: `pmod(x, 0)` in Databricks SQL | Stops with `[DIVIDE_BY_ZERO]` | Stops with DuckDB's own division-by-zero error |
 
 ## Decimal results on this PC (LOC-005)
 
-Spark SQL run on this PC, in a notebook or on the DuckDB engine, and Databricks SQL on the DuckDB engine, give Spark's decimal type and value for division, multiplication, addition, subtraction, `%`, `pmod`, `div`, `avg`, `sum`, `round`, `bround`, `ceil` and `floor`. These follow Spark's own rules: DecimalPrecision with `spark.sql.decimalOperations.allowPrecisionLoss` on, the default. A division by zero gives NULL, as Spark does with ANSI mode off; Databricks SQL stops on it, as with ANSI mode on. For example, `CAST(1 AS DECIMAL(10,2)) / 3` is `decimal(14,6)` 0.333333 here, as in Fabric Spark. A local data project's Spark SQL doesn't use these rules yet: it keeps DuckDB's types, so the same division gives a double there. These results are checked against Spark's published rules in `sidecar/tests/test_spark_decimal_rules.py`. They haven't been compared with a Fabric run since the change, so treat them as UNVERIFIED in Fabric.
+Spark SQL run on this PC, in a notebook or on the DuckDB engine, and Databricks SQL on the DuckDB engine, give Spark's decimal type and value for division, multiplication, addition, subtraction, `%`, `pmod`, `div`, `avg`, `sum`, `round`, `bround`, `ceil` and `floor`. These follow Spark's own rules: DecimalPrecision with `spark.sql.decimalOperations.allowPrecisionLoss` on, the default. A division by zero gives NULL, as Spark does with ANSI mode off; Databricks SQL stops on it, as with ANSI mode on. For example, `CAST(1 AS DECIMAL(10,2)) / 3` is `decimal(14,6)` 0.333333 here, as in Fabric Spark. A division whose dividend, scaled, needs more than 38 digits, such as two `decimal(38,18)` columns divided, is worked out exactly too and rounded half up to Spark's scale. Before, it went through DOUBLE, so all but about 16 digits could be wrong: `12345678901234567890.123456789012345678 / 3.000000000000000001` gave `...748.252160` where Spark gives `4115226300411522628.669410` (WR-190). A sum, difference or product past 38 digits, such as two `decimal(38,18)` columns multiplied, is worked out exactly and rounded half up to Spark's narrower scale, `decimal(38,6)` for that product: NULL when it doesn't fit, or with ANSI mode on (Databricks SQL) Spark's `[NUMERIC_VALUE_OUT_OF_RANGE]` error. Before, it kept DuckDB's `DECIMAL(38,36)` and the query failed for any product of 100 or more (WR-174). A row whose exact result DuckDB can hold (for a product, operands with at most 9 decimal places, not counting trailing zeros) is worked out by DuckDB, and any other in Python. Both are slower than arithmetic within 38 digits: over a million `decimal(38,18)` rows, a product took about 3 to 5 seconds where a `decimal(18,2)` product took 0.3, mostly DuckDB's own cost of rescaling a 38-digit decimal. A local data project's Spark SQL doesn't use these rules yet: it keeps DuckDB's types, so the same division gives a double there. These results are checked against Spark's published rules in `sidecar/tests/test_spark_decimal_rules.py`. They haven't been compared with a Fabric run since the change, so treat them as UNVERIFIED in Fabric.
 
 These cases can still differ, and LOC-005 notes them:
 
 | Case | Spark | This PC |
 | --- | --- | --- |
-| A sum, difference or product past 38 digits, such as two `DECIMAL(38,18)` columns multiplied | Rounds the scale down, to no fewer than 6 places, for example `decimal(38,6)`; NULL when the result doesn't fit | DuckDB's own type, for example `DECIMAL(38,36)`; the query fails when the result doesn't fit |
-| A division whose dividend, scaled, needs more than 38 digits | The exact quotient | Worked out through DOUBLE and cast to Spark's type, so the last digits can differ |
 | `div` past 38 digits | The exact quotient | Worked out through DOUBLE |
 | `div` whose quotient is past the BIGINT range | Wraps around (ANSI off) | NULL |
 | `spark.sql.ansi.enabled` set to true in a notebook | A division by zero is an error | NULL |
@@ -126,6 +125,17 @@ Spark SQL run on this PC, and the DataFrame API's filters and columns, compare t
 | A statement whose types can't be worked out | Casts the text to the number's type | DuckDB's own comparison, which can round the text or stop on it |
 | `IN` with a subquery | Casts to the wider type | DuckDB's own comparison |
 | `CASE x WHEN ...` whose values mix text and numbers, or numbers of two types | Casts each pair | DuckDB's own comparison |
+
+## CASE, coalesce and UNION result types on this PC (WR-259)
+
+Spark SQL run on this PC gives `CASE`, `if`, `coalesce`, `nvl`, `ifnull`, `nvl2`, `greatest`, `least`, `UNION`, `INTERSECT` and `EXCEPT` the result type Spark gives them with ANSI mode off. Text with a number, a date or a timestamp is text, so `CASE WHEN c THEN 1 ELSE 'a' END` is the string `'1'` and `coalesce(1.0D, 'x')` is `'1.0'`, written as Spark's `CAST` to `STRING` writes it. An integer with a decimal is the decimal that holds both, with a `bigint` counted as `decimal(20,0)`: `coalesce(1L, 2.5)` is a `decimal(21,1)`, and a value too large for a 38-digit decimal is NULL. A `UNION` widens each column the same way, pair by pair from the left, so `SELECT 1L UNION ALL SELECT 1.5 UNION ALL SELECT 'x'` gives `'1.0'`. Before, DuckDB cast the text to the number instead (1, or a stop on `'a'`), and turned a boolean into a number. A boolean with a number or text, binary with text, a date with a number, and `greatest` or `least` of a number and text are refused by name, because Spark stops on them too. These are checked against Apache Spark 3.5.3's own answers in `sidecar/tests/test_spark_branch_types.py`. None has been compared with a Fabric run, so treat them as UNVERIFIED in Fabric.
+
+| Case | Spark | This PC |
+| --- | --- | --- |
+| A statement whose types can't be worked out, or a `UNION` with `*` | Spark's result type | DuckDB's own type |
+| A tiny decimal turned to text, such as `CAST(0.00000001 AS DECIMAL(9,8))` in a `CASE` with `'a'` | `'1E-8'` | `'0.00000001'`, as this PC's `CAST` to `STRING` writes it |
+| `array`, `map` and `IN` with values of two types | Spark's wider type, or an error for a boolean and a number | DuckDB's own type, or its error |
+| The DataFrame API's `when`, `coalesce` and `union` | Spark's result type | DuckDB's own type |
 
 ## Whole-number arithmetic on this PC
 
@@ -158,6 +168,7 @@ Spark SQL run on this PC gives Spark's values and types for its date and time fu
 | `unix_seconds`, `unix_millis` | Rounded down, as Spark does: `unix_seconds(TIMESTAMP'2024-05-17 13:45:12.9')` is `1715953512` |
 | `hour`, `minute`, `second` of text | Text that is a time of day only, such as `'13:45:12'` or `'T09:08'`, is read as that time |
 | `from_utc_timestamp`, `to_utc_timestamp` | A zone written as an offset, as Java reads one: `GMT+2`, `UTC+05:30`, `-08:00`, `Z` |
+| `date_add`, `add_months`, `make_date`, `+ INTERVAL` past the year 9999 | A date, as in Spark: `year(date_add(DATE'9999-12-31', 1))` is `10000`. Past what the local engine holds (dates to the year 5881580, timestamps to 294247), the cell stops with a message that says so and what to check, where Spark gives a wrapped value or its own overflow error |
 | `try_to_date` | Refused by name, and nothing runs. Spark 3.5 (Fabric Runtime 1.3) doesn't have it, so Fabric stops on it too. Use `to_date`, which gives NULL for text that isn't a date. Databricks SQL on this PC still runs it |
 
 Patterns that Spark refuses are refused here by name, and nothing runs: the week-based letters (`Y`, `w`, `W`, `u`, `e`, `c`), `F`, optional sections (`[ ]`), letters that aren't pattern letters, and the runs Spark stops on with "Too many pattern letters": five or more of `G`, `M`, `L`, `E`, `Q` or `q`, and seven or more `y`. These are refused too, because this PC can't give Spark's text for them:
@@ -169,7 +180,6 @@ These cases can still differ. LOC-003 warns wherever a pattern is used:
 
 | Case | Spark | This PC |
 | --- | --- | --- |
-| Text with more fraction digits than the pattern's `S` letters, such as `.123` with `ss.SS` | NULL | Read, up to 6 digits |
 | Text with one digit where the pattern has two, such as `2024-2-9` with `yyyy-MM-dd` | Not read: see the next row | Read |
 | A DATE column plus an interval of whole days or months, where the column's type isn't known before the query runs (a column of a subquery's or a DataFrame's expression) | `date` | `timestamp` at midnight. Cast it: `CAST(d + INTERVAL 1 MONTH AS DATE)` |
 | `from_utc_timestamp` and `to_utc_timestamp` with the zone from a column, written as an offset such as `GMT+2` | Read as that offset | Stops (`Unknown TimeZone`), or for `UTC+05:30` moves by 5 hours only. A zone id such as `Europe/Paris` gives Spark's answer |
@@ -177,7 +187,33 @@ These cases can still differ. LOC-003 warns wherever a pattern is used:
 | `make_ym_interval` | A year-month interval | Refused by name, and nothing runs, because this PC has no year-month interval type |
 | Text the pattern doesn't read the Spark 3 way, with `spark.sql.legacy.timeParserPolicy` at its default `EXCEPTION` | Stops with `SparkUpgradeException` when Spark 2's parser would have read it | NULL, as with the policy `CORRECTED`. The setting isn't read here |
 
+A date past the year 9999 written as text, by a cast to `string` or `show()`, starts with `+` in Spark (`+10000-01-01`) and has no `+` here; a date before the year 1 is written `-0005-01-01` in Spark and `0006-01-01 (BC)` here. No rule warns about it yet.
+
 A cast of text that is only a year or a year and month, such as `CAST('2024-02' AS DATE)` or `to_timestamp('2024')`, also still differs. Spark reads it as the month's or the year's first day; here it is NULL. No rule warns about it yet.
+
+## Times below a second on this PC (WR-258)
+
+Spark keeps a timestamp to the microsecond, and Spark SQL run on this PC gives its answers where the fraction of a second matters, with ANSI mode off as Fabric runs it. The queries in `sidecar/tools/spark_value_cases/subseconds.txt` were run in Apache Spark 3.5.3 and are checked against this PC in `sidecar/tests/test_spark_subsecond_values.py`. None has been compared with a Fabric run, so treat them as UNVERIFIED in Fabric.
+
+| Query | On this PC, as in Spark |
+| --- | --- |
+| `CAST(x AS TIMESTAMP)` of a decimal or double, `timestamp_seconds` of a double | Cut to the microsecond toward zero: `CAST(1.23456789 AS TIMESTAMP)` is `1970-01-01 00:00:01.234567` (it was rounded to `.234568`). `timestamp_seconds` of NaN or infinity is NULL |
+| `timestamp_seconds` of a decimal with more than 6 places, such as `timestamp_seconds(1.23456789)` | Stops, as Spark stops with "Rounding necessary" (it was rounded) |
+| `CAST(CAST(x AS TIMESTAMP) AS STRING)` | The time with no offset after it (it had `+00`) |
+| `CAST(a_timestamp AS DOUBLE)` and `FLOAT` | Its seconds since 1970 with the microseconds as a fraction (it was NULL) |
+| `unix_seconds`, `unix_millis` | Whole units counted down: `unix_millis(TIMESTAMP'1969-12-31 23:59:59.9995')` is -1 (it was 0) |
+| `unix_timestamp` | Whole seconds toward zero: `unix_timestamp(TIMESTAMP'1969-12-31 23:59:59.9995')` is 0 (it was -1) |
+| `to_timestamp`, `to_date`, `unix_timestamp` with `S` letters | At most as many digits of a second as the pattern has `S`: `.123456` with `ss.SSS` is NULL. Seven to nine `S` letters read up to nine digits and keep six |
+| `date_trunc` | Always Spark's `timestamp`, also of a `timestamp_ntz` or a date. A unit Spark doesn't take, such as `'MS'`, gives NULL |
+| `timestampadd`, `dateadd` with `MICROSECOND` to `HOUR` | The count is read as Spark's `int` (`86400000001` microseconds is `500654081`), and a date or text becomes Spark's `timestamp` first |
+| `extract`, `date_part` | `SECOND` of an interval keeps its fraction (it was NULL). A field Spark doesn't take, such as `'MILLISECONDS'` or `MICROSECOND`, stops, as in Spark |
+
+Refused by name, and nothing runs:
+
+| Case | Why |
+| --- | --- |
+| `CAST(a_difference AS STRING)` of two timestamps, such as `CAST(t1 - t2 AS STRING)` | Spark writes it as `INTERVAL '0 00:00:00.2' DAY TO SECOND`, which this PC's interval doesn't carry. Use `extract()` for its parts |
+| `to_timestamp`, `to_date` or `unix_timestamp` with more than six `S` letters and an offset (`X`, `x` or `Z`) | This PC can't cut the fraction to the microsecond there. Use at most six `S` letters |
 
 ## The session time zone on this PC (WR-120)
 
@@ -243,7 +279,7 @@ Spark SQL and the DataFrame API run on this PC give Spark's values and types for
 | `collect_list`, `collect_set`, `array_agg` | NULLs are left out, and no value at all (no rows, or only NULLs) gives `[]`, not NULL, as an aggregate, with `FILTER` and over a window. The order of the values isn't fixed (LOC-006) |
 | `first`, `last` | NULLs count unless `ignoreNulls` is true (`first(x, true)`, `first(x) IGNORE NULLS`, `F.first(x, ignorenulls=True)`) |
 | `count(a, b)`, `count(DISTINCT a, b)` | Count the rows where none of the columns is NULL |
-| `percentile`, `median`, `percentile_cont` | Interpolated, and a `double` (an array of doubles for an array of percentages), whatever the column's type. `percentile_disc` and `percentile_approx` give a value from the column, in its type |
+| `percentile`, `median`, `percentile_cont` | Interpolated, and a `double` (an array of doubles for an array of percentages), whatever the column's numeric type. Of an interval column, an interval of the same kind, cut toward zero as Spark cuts it: the median of 1 and 2 months is 1 month, of 1 and 2 days 1 day 12 hours. A column that mixes months with days or time is refused by name, as Spark's intervals are one kind or the other (WR-178). This holds for a quantile inside another one's argument, FILTER or subquery (WR-191) and for the DataFrame `F.median` of an interval column (WR-192). More than 2 interval quantiles inside one another's FILTER, OVER or argument are refused by name; nesting through derived tables isn't limited. `percentile_disc` and `percentile_approx` give a value from the column, in its type |
 | `stddev`, `stddev_samp`, `variance`, `var_samp` | NULL for a group of one row; `stddev_pop` and `var_pop` give 0.0 |
 | `sum` of an `int` or `bigint`, `count_if`, `regr_count` | A `bigint`, in the schema and in `typeof`. A table written from them has a `bigint` column |
 | `grouping` | A `tinyint`; `grouping_id` is a `bigint` |
@@ -299,7 +335,7 @@ These cases still differ:
 | Plain values (not arrays or maps) of more than one type in `coalesce`, `nvl`, `CASE`, `if`, `greatest` and `least`, such as `coalesce(1, 'a')` | The string `'1'` | DuckDB's own: it casts `'a'` to a number and stops with a conversion error. Cast the values to one type first |
 | A decimal written as text in a mix, such as `array(CAST(0.00000001 AS DECIMAL(9,8)), 'a')` | `'1E-8'` | `'0.00000001'` |
 | The DataFrame API's `F.size`, `F.cardinality`, `F.reverse` and `F.sequence` used in `agg`, `groupBy` or `orderBy`, and `F.explode` or `F.posexplode` of a map used anywhere but `select` | As in Spark SQL | They're read as arrays here: a map stops with a DuckDB error, and a count down gives `[]`. In `select`, `withColumn`, `withColumns` and `filter` they give Spark's answer. Work the column out in a `select` first |
-| Databricks SQL on the DuckDB engine | As in Spark SQL | The fixes that don't need column types apply; `size`, `explode` and `reverse` of a map or array column keep DuckDB's forms |
+| Databricks SQL on the DuckDB engine | As in Spark SQL | The fixes that don't need column types apply; `size` and `explode` of a map column keep DuckDB's forms. `reverse` of an array works (WR-348) |
 | `explode` of a map that holds `rand()` or `shuffle()`, in a select list | The map is read once | Its keys and values are read separately, so they can come from different reads. Use `LATERAL VIEW explode`, which reads it once |
 
 ## JSON functions on this PC (WR-118)
@@ -343,6 +379,7 @@ Spark SQL run on this PC gives Spark's answers for these array and string functi
 | `array_size`, `size` | `array_size` of NULL is NULL; `size` of NULL is -1 |
 | `array_insert` | A position past the end pads with NULLs; a negative one counts from the end (-1 is after the last element) and pads at the front; 0 is an error |
 | `locate`, `instr`, `position` | An empty search text is found at 1 from any start of 1 or more |
+| `substring`, `substr` (WR-256) | A number is read as its text. With no length, from position -2147483648 it ends one character before the end, as Spark's `Int.MaxValue` length does (it kept the whole text). Zero, negative, NULL and past-the-end positions and lengths, empty text and characters past ASCII are checked in `sidecar/tests/test_spark_substring_values.py` |
 | `substring_index` | A delimiter that overlaps itself is counted at each place it starts (`substring_index('aaa', 'aa', -1)` is `''`) |
 | `concat_ws` | With only a separator it is `''` (NULL for a NULL separator) |
 | `format_number` | A whole number or a decimal keeps every digit; a decimal rounds half-even and keeps a `-` that rounds to 0 (`-0`) |
@@ -359,6 +396,8 @@ Refused by name, and nothing runs:
 | `format_number` with more than 18 decimal places | A decimal here keeps at most 38 digits in all |
 | `array_insert` that would pad the array with more than 10,000,000 NULLs | Spark pads up to its array limit, but that many would use up this PC's memory |
 | `format_string` and `printf` with `%s` of an array, map or struct | Spark writes them as text its own way (`[1,2]`) |
+| `substring`, `substr`, `left` and `right` of binary | Spark gives binary bytes back; this PC reads these functions' argument as text. Cast it to string first, or run the cell in Fabric |
+| `length`, `char_length` and `character_length` of binary | Spark counts the bytes; this PC reads the argument as text. Use `octet_length`, which counts a binary's bytes here as in Spark |
 
 ## Hashing and encoding on this PC (WR-119)
 
@@ -414,17 +453,18 @@ To get the same answer from both, cast the argument to `bigint` first.
 
 ## Session, reflection and error functions on this PC (WR-122)
 
-Spark SQL run on this PC answers as Spark does for `raise_error`, or refuses the function by name, with ANSI mode off as Fabric runs it. 42 queries were run in Apache Spark 3.5.3 and are checked against this PC in `sidecar/tests/test_spark_functions_values.py`. None has been compared with a Fabric run, so treat them as UNVERIFIED in Fabric.
+Spark SQL run on this PC answers as Spark does for `raise_error`, `aes_encrypt`, `aes_decrypt` and `try_aes_decrypt` (WR-330), or refuses the function by name, with ANSI mode off as Fabric runs it. 42 queries were run in Apache Spark 3.5.3 and are checked against this PC in `sidecar/tests/test_spark_functions_values.py`. None has been compared with a Fabric run, so treat them as UNVERIFIED in Fabric.
 
 | Function | On this PC, as in Spark |
 | --- | --- |
+| `aes_encrypt`, `aes_decrypt`, `try_aes_decrypt` | A key of 16, 24 or 32 bytes; ECB or CBC with PKCS padding, or GCM (the default) with none. GCM writes a 12-byte IV, the ciphertext and a 16-byte tag, CBC a 16-byte IV and the ciphertext. An IV that isn't given is random, so GCM and CBC give other bytes each run. Only GCM takes AAD, and ECB takes no IV. Another choice, or bytes that don't decrypt, stop with Spark's error class; `try_aes_decrypt` gives NULL wherever `aes_decrypt` stops |
 | `raise_error` | Stops the query only when a row reaches it, so a `CASE`, `if` or `coalesce` that doesn't reach it gives its other value. A NULL message stops it too. `typeof(raise_error(...))` is `void` |
 
 Refused by name, and nothing runs:
 
 | Case | Why |
 | --- | --- |
-| `aes_encrypt`, `aes_decrypt`, `try_aes_encrypt`, `try_aes_decrypt` | AES isn't available in the engine on this PC |
+| `try_aes_encrypt` | It isn't a Spark 3.5 function. Use `aes_encrypt` |
 | `java_method`, `reflect` | They call a Java method by reflection, and this PC runs no Java |
 | `input_file_name`, `input_file_block_start`, `input_file_block_length` | This PC doesn't track the file each row was read from. Spark gives `''`, `-1` and `-1` for a row that wasn't read from a file |
 | `sql_keywords()` | This PC doesn't have Spark's list of SQL keywords and which of them are reserved |
@@ -469,9 +509,12 @@ When a project runs a T-SQL `MERGE` on this PC, on a database table or on one of
 | Two `WHEN MATCHED` clauses, or two `WHEN NOT MATCHED BY SOURCE` | The first clause whose condition holds takes the row, and the second takes only what the first leaves. The clauses can be written in any order |
 | A third `WHEN MATCHED` or `WHEN NOT MATCHED BY SOURCE`, a second `WHEN NOT MATCHED [BY TARGET]`, a first of two clauses with no `AND` condition, or two clauses that both `UPDATE` or both `DELETE` | Refused by name, with the rule it breaks |
 | `WHEN NOT MATCHED BY SOURCE` that reads a source column, or `WHEN NOT MATCHED [BY TARGET]` that reads a table column (`s.x` or `t.x`) | Refused by name, because there is no such row to read |
+| The same column without `s.` or `t.` | Placed by the table's columns and the source's. A column both have is refused with SQL Server's error 209, "Ambiguous column name 'x'.", in any `WHEN` clause. A column only the table has, in `WHEN NOT MATCHED [BY TARGET]`, and a column only the source has, in `WHEN NOT MATCHED BY SOURCE`, are refused by name, because there is no such row to read. The source's columns are a table's, a CTE's or a subquery's, with `SELECT *` and `x.*` read from the tables they name, or the alias's own list, as in `USING (VALUES (2, 'Q')) AS s(k, w)`. A source whose columns are known only when it runs, such as a temporary table (`#src`), a table the script creates or a table-valued function (`STRING_SPLIT`, `GENERATE_SERIES`), is placed the same way by the columns it has when the `MERGE` runs, before anything is written |
 | `UPDATE SET t.v = ...` with the table's alias | Runs as `SET v = ...`. A column set twice in one clause, or named twice in an `INSERT`, is refused by name (SQL Server's error 264) |
 | `INSERT VALUES (...)` with no column list | A value for each of the table's columns, in order. A different number of values is refused by name |
 | `INSERT DEFAULT VALUES` | Refused by name, because a warehouse's `MERGE` doesn't take it |
+| A `MERGE` after `WITH`, with a CTE as its source | Checked as any other `MERGE`, error 8672 included, on a database table and a Delta table alike. A `MERGE` into a CTE, or one that reads a CTE outside `USING`, is refused by name |
+| A `MERGE` whose clauses a warehouse refuses, such as `WHEN NOT MATCHED BY SOURCE THEN INSERT` or a source without an alias | Refused by name on a database table too, and nothing changes |
 | A `MERGE` without a semicolon after it | Refused by name, as SQL Server's error 10713 does |
 
 What can still differ:
@@ -489,12 +532,26 @@ When a project runs T-SQL on this PC, NULLs, ties and window functions give a wa
 | `CUME_DIST`, `PERCENT_RANK` | Ties share a value, as in T-SQL |
 | `LAG`, `LEAD` | `NULL` past the edge of the partition, or the default you give: `LAG(x, 1, 0)` |
 | `SUM`, `COUNT`, `MAX` and the other aggregates `OVER (ORDER BY ...)` | The default frame is `RANGE`, so rows that tie share a running total. Write `ROWS UNBOUNDED PRECEDING` for one total per row |
+| `RANGE` with a number of rows, such as `RANGE BETWEEN 1 PRECEDING AND CURRENT ROW` | Refused by name, as a warehouse refuses it, because T-SQL takes `RANGE` only with `UNBOUNDED` and `CURRENT ROW`. Use `ROWS` |
 | `PERCENTILE_CONT` | A `float`, with `NULL`s left out, for a decimal column too: 0.25 of `1.25`, `2.50` and `4.00` is `1.875` |
 | `PERCENTILE_CONT` and `PERCENTILE_DISC` with `ORDER BY ... DESC` | p counts from the largest value: 0.25 of 1 to 5 descending is `4`. `PERCENTILE_DISC` keeps its value's type |
+
+| `NTILE(n)` | Groups that differ by one row, the larger ones first: `NTILE(2)` of 5 rows is 1, 1, 1, 2, 2. `NTILE(0)`, a negative `n` and `NTILE(2.5)` stop, as T-SQL takes a positive `int` or `bigint` (WR-281) |
+| `LAG` and `LEAD` of a value of another type than the default | The answer has the value's type, so `LAG(int_column, 1, 2.5)` gives `2`, cut toward zero as T-SQL converts it. An offset of `1.7` is `1` (a `bigint`), and a negative offset stops, written or worked out as the query runs, where the local engine looked the other way |
+| A ranking or analytic function without `ORDER BY` in `OVER`: `ROW_NUMBER() OVER ()` | `Msg 4112, Level 16: The function 'ROW_NUMBER' must have an OVER clause with ORDER BY.` For `RANK`, `DENSE_RANK`, `NTILE`, `CUME_DIST`, `PERCENT_RANK`, `LAG`, `LEAD`, `FIRST_VALUE` and `LAST_VALUE` too |
+| `COUNT(DISTINCT x) OVER ()` | `Msg 10759, Level 16: Use of DISTINCT is not allowed with the OVER clause.` |
+| `PERCENTILE_CONT` and `PERCENTILE_DISC` checks | The percentile must be from `0.0` to `1.0` (the local engine read `-0.5` as counted from the other end), `PERCENTILE_CONT` takes numbers (a `bit` too) in its `ORDER BY`, and the `OVER` takes only `PARTITION BY`. Without `OVER` each is an aggregate, as in a Fabric Warehouse |
+| `MIN`, `MAX`, `SUM`, `AVG` of a `bit` | `Msg 8117, Level 16: Operand data type bit is invalid for min operator.` (`max`, `sum`, `avg`). `SUM` and `AVG` of text or a date stop too |
+| `STRING_AGG` of a number, a `float` or a `bit` | Each value as T-SQL's text: a float in style 0 (`3`, `1e+007`), a bit as `1` or `0`, and `NULL`s left out with their separator |
+| `TOP (2.7)` | 2 rows, as the count is a `bigint`. A negative count, `OFFSET -1 ROWS`, `FETCH NEXT 0 ROWS` and `OFFSET 1.5 ROWS` stop, and `OFFSET` without `ORDER BY` stops, as in T-SQL. `TOP (n) PERCENT` rounds a fraction of a row up |
+| `GROUP BY g WITH ROLLUP`, `WITH CUBE` | Stopped, as a Fabric Warehouse takes only `GROUP BY ROLLUP (g)` and `CUBE (g)` |
 
 What can still differ:
 
 - `PERCENTILE_DISC` with `ORDER BY ... DESC` on a date or text column is refused by name. Run it in a Fabric Warehouse.
+- `LAG` with a `NULL` offset, `NTILE (NULL)`, `PERCENTILE_CONT (NULL)`, `TOP (NULL)`, `OFFSET NULL ROWS`, `GROUP BY ALL` and `STRING_AGG` of a time or a date with a time are refused by name. Give a number, group by the columns, or `CONVERT` the time to text with a style first.
+- `STRING_AGG` of text that isn't `VARCHAR(MAX)` or `NVARCHAR(MAX)` stops in a warehouse past 8,000 bytes; here the whole text comes back.
+- `GROUPING(x)` of a column that isn't grouped, and an `NTILE` count worked out as the query runs that isn't positive, stop with the local engine's own words.
 - Rows that tie in an `ORDER BY` can come back in any order, in a warehouse as here. Add a column that tells them apart when the order matters.
 
 ## Local T-SQL dates and times
@@ -506,18 +563,31 @@ When a project runs T-SQL on this PC, these date and time functions are checked 
 | `DATEADD` | Month and year steps end on the last day of a shorter month: `DATEADD(month, 1, '2024-01-31')` is `2024-02-29 00:00:00`, `DATEADD(year, 1, '2024-02-29')` is `2025-02-28 00:00:00`. Text is read as a `datetime`, so the answer is one, as in T-SQL. A minute or hour added to a `date` is an error, as in T-SQL |
 | `DATEDIFF` | Boundaries crossed, not whole spans: `DATEDIFF(year, '2023-12-31', '2024-01-01')` is `1`, `DATEDIFF(week, Saturday, Sunday)` is `1`. The answer is an `int`, and a count past an int's range stops with T-SQL's "The datediff function resulted in an overflow" (`DATEDIFF(millisecond, ...)` over more than 24 days) |
 | `DATEDIFF_BIG` | The same counts as a `bigint`, with no overflow |
+| `DATETRUNC` | The type of the value it truncates, as T-SQL keeps it: a `time` is truncated as a `time`, and text, written in the query or held in a column, is read as a `datetime2`: `DATETRUNC(month, '1998-03-04')` is `1998-03-01 00:00:00`. A part finer than the type keeps (`millisecond` of a `datetime2(2)`, `microsecond` of a `datetime`, `millisecond` of a `smalldatetime`), and a date part of a `time`, stop with T-SQL's error: "The datepart microsecond is not supported by date function datetrunc for data type datetime2." |
+| `DATENAME` | The month's and the weekday's names, and every other part as its number written as text: `DATENAME(hour, '2024-02-29 13:04:05')` is `13`, `DATENAME(month, '2024-02-29')` is `February` |
+| A `NULL` argument | `NULL`, whether it is written `NULL`, cast to a type or a column holding `NULL`: `DATEPART(hour, NULL)` is `NULL`, `DATEDIFF(day, NULL, '2024-01-01')` is `NULL`, `DATEADD(day, 1, NULL)` is `NULL`, and so are `DATETRUNC`, `DATENAME`, `EOMONTH`, the `...FROMPARTS` functions and `CONVERT` with a style |
 | `EOMONTH` | The month's last day, with or without months to add: `EOMONTH('2024-01-31', 1)` is `2024-02-29` |
 | `DATEFROMPARTS` | A date, an error for a day that doesn't exist (`2023, 2, 29`), `NULL` for a `NULL` part |
+| `DATETIME2FROMPARTS` and `SMALLDATETIMEFROMPARTS` | A `datetime2(precision)` or a `smalldatetime`: `DATETIME2FROMPARTS(2011, 8, 15, 14, 23, 44, 50, 2)` is `2011-08-15 14:23:44.50` (fractions are hundredths at precision 2, thousandths at 3), `SMALLDATETIMEFROMPARTS(2010, 12, 31, 23, 59)` is `Dec 31 2010 11:59PM`. A part that isn't valid (month 13, 30 February, hour 24, fractions too many for the precision, a `smalldatetime` outside 1900-01-01 to 2079-06-06 23:59) is T-SQL's error "Cannot construct data type ..., some of the arguments have values which are not valid.", and a `NULL` part gives `NULL`. The precision has to be written in the query, from 0 to 7, as in T-SQL; 7 runs here only with fractions that end in 0 |
+| `ISDATE` | `1` when a warehouse reads the text as a `datetime`, in its `us_english` and `mdy` defaults: `ISDATE('04/15/2008')` is `1`, `ISDATE('15/04/2008')` is `0`, `ISDATE('1752-12-31')` is `0` (only `datetime2` goes back before 1753). Numeric dates in mdy, ymd or myd order, month names, ISO 8601 and `yyyyMMdd`, each with or without a time, and a time alone are read; more than three digits of a second, a day the month doesn't have and other letters (`'1995-10-1a'`) are `0`, as is `NULL`; a number is refused by name (Learn says both `0` and that it's read as text). Text of a shape Microsoft Learn's pages don't settle (`'2008'`, `'4/15'`, mixed separators, an ODBC `{ts ...}`) stops with a message naming `ISDATE`, and so does a `date`, `time` or `datetime2` argument |
 | `FORMAT` | .NET's date formats in `en-US`, `en-GB` or `de-DE`, on a `date` or a date-and-time column. See [Local T-SQL formatting](#local-t-sql-formatting) |
-| `CONVERT` to text, styles 101, 103, 112, 120, 121, 126 | `02/29/2024`, `29/02/2024`, `20240229`, `2024-02-29 13:04:05`, `2024-02-29 13:04:05.123000`, `2024-02-29T13:04:05.123000`. A `date` gives only its date in 120, 121 and 126, and 126 leaves off a fraction of zero |
-| `CAST` of a `datetime2(n)` or `time(n)` to text | Its `n` digits of a second, zeros too: a `datetime2(6)` is `2024-02-29 13:04:05.000000`, as a Fabric Warehouse gave it in live run 11 |
+| `CONVERT` to text, styles 101, 103, 112, 120, 121, 126 | `02/29/2024`, `29/02/2024`, `20240229`, `2024-02-29 13:04:05`, `2024-02-29 13:04:05.123000`, `2024-02-29T13:04:05.123000` for a `datetime2(6)`. 121 and 126 write a `datetime2(n)` or `time(n)` with its `n` digits, as `CAST` does, and a `datetime` to the millisecond. A `date` gives only its date in 120, 121 and 126, and 126 leaves off a fraction of zero |
+| `CAST` of a `datetime2(n)` or `time(n)` to text | Its `n` digits of a second, zeros too: a `datetime2(6)` is `2024-02-29 13:04:05.000000`, as a Fabric Warehouse gave it in live run 11, and `datetime2` or `time` with no precision is `(7)`, so seven digits (`.1200000`) |
+| `CAST` of a `datetime` or `smalldatetime` to text, and style 0 or 100 | T-SQL's default for them, `mon dd yyyy hh:miAM`, where the day and the hour take two places, as in `Jan  2 2024  3:04PM` |
+| `datetime2(n)` and `time(n)` with `n` below 6 | Rounded to `n` digits, half up, from text or from another time: `CAST('03:04:05.126' AS TIME(2))` is `03:04:05.13`, and `DATEADD` of one keeps its `n` |
+| `DATEADD` and `DATETIMEFROMPARTS` of a `datetime` | A `datetime`, rounded to 1/300 of a second again: adding 1 millisecond to `.000` leaves `.000`, and adding 2 gives `.003`. `microsecond` or `nanosecond` on a `datetime` is T-SQL's error |
+| `DATENAME` | The month's and the weekday's names, and every other part as `DATEPART`'s number written as text: `DATENAME(hour, ...)` is `'3'`, `DATENAME(millisecond, ...)` is `'123'` |
 | `CONVERT` and `TRY_CONVERT` from text, the same styles | The date the style reads (`'29/02/2024'` with 103), to a `date`, `datetime` or `datetime2`. A date that doesn't exist is an error with `CONVERT` and `NULL` with `TRY_CONVERT`. Styles 120, 121 and 126 read ISO text with or without its time |
+| Text read as a date, with no style | As T-SQL reads it with `DATEFORMAT mdy` (`us_english`), in `CAST`, `CONVERT` with no style and their `TRY_` forms, in a date function's date, and compared with a date or date-and-time: `'yyyymmdd'` and `'yymmdd'` (ymd), `m/d/yyyy`, `m-d-yyyy`, `m.d.yyyy` and `m/d/yy` (mdy), `yyyy-mm-dd`, `yyyy/mm/dd`, `'Jan 15 2024'`, `'Jan 15, 2024'`, `'15 Jan 2024'` and `'January 15, 2024'`, each with an optional time after (`hh:mm`, `hh:mm:ss`, a fraction, `AM` or `PM`). `CAST('20240115' AS DATE)` is `2024-01-15`, `CAST('Jan 15, 2024' AS DATE)` is `2024-01-15`, and a two-digit year takes T-SQL's cutoff, 2049: `CAST('01/15/49' AS DATE)` is `2049-01-15`. Empty text reads as 1900-01-01, and a time alone falls on that day. Text from a column is read the same way when the query runs. A day or time that doesn't exist (`'20240230'`, `'13/01/2024'`) is T-SQL's conversion error, `NULL` with `TRY_`. `DATEADD` of text is a `datetime` with the text's time: `DATEADD(hour, 1, '20240131 10:30')` is `2024-01-31 11:30:00` |
+| A number and a `datetime` | `+` and `-` add days, a fraction being part of a day, and the answer is a `datetime`: `CAST('1900-01-10' AS DATETIME) + 1.25` is `1900-01-11 06:00:00`. A number cast or converted to `datetime` or `smalldatetime` is that many days after 1900-01-01: `CAST(45000 AS DATETIME)` is `2023-03-17 00:00:00`. `GETDATE()` and `CURRENT_TIMESTAMP` are a `datetime`; `SYSDATETIME()` and a table's date-and-time column are a `datetime2`. A number with a `datetime2`, `date` or `time` is T-SQL's error ("Operand type clash: datetime2 is incompatible with int"), and so is a number cast to one ("Explicit conversion from data type int to date is not allowed") |
 
 What can still differ:
 
-- A date-and-time here is a warehouse's `datetime2(6)`: six digits of fraction (`.123000`), which is also the most a Fabric Warehouse column keeps. T-SQL's default `datetime2` has seven.
+- A date-and-time here is a warehouse's `datetime2(6)`: six digits of fraction (`.123000`), which is also the most a Fabric Warehouse column keeps. T-SQL's default `datetime2` has seven: written as text it has a 7th digit of `0` here, text whose 7th digit isn't `0` is refused by name in `CAST` and `CONVERT` to `datetime2`, `datetime2(6)`, `datetime2(7)` or `time` (T-SQL keeps or rounds on it), and text with more than seven digits is T-SQL's conversion error (`NULL` with `TRY_CAST`).
+- Text with a digit in another shape where T-SQL reads a date (`'15-Jan-2024'`, `'Jan 2024'`, `'10:30:00:123'`) is refused by name, with a hint to write `'YYYY-MM-DD'`, rather than guessed: so a `TRY_` form gives `NULL` only for text that isn't a date. From a column, the refusal comes when the query meets such a value. Text with no digit (`'abc'`) is not a date: T-SQL's error, `NULL` with `TRY_`.
+- A number minus a `datetime` (`1 - GETDATE()`) is refused by name, and so is a number with a date-and-time whose type here can't be told (a `datetime` or a `datetime2`). Use `DATEADD(day, n, x)`.
 - Any other `CONVERT` date style runs as translated, but its values haven't been checked. The run's `translation.notes` says so ("CONVERT style 104 runs as a translation that hasn't been checked ...").
-- `CAST(a_datetime AS VARCHAR)` with no style, and `nanosecond` in `DATEADD`, `DATEDIFF` and `DATETRUNC`: see [Local data](local-data.md#t-sql).
+- `nanosecond` in `DATEADD`, `DATEDIFF` and `DATETRUNC`: see [Local data](local-data.md#t-sql).
 
 ## Local T-SQL formatting
 
@@ -541,6 +611,8 @@ Refused, each by name:
 - `FORMAT`'s `E`, `G` and `R` number formats, a precision of more than two digits, a custom format with a third section, scientific notation, `‰`, more than one `%`, `,` right before the point (which divides by 1,000), text among the digits with `#` or `,`, and `FORMAT` of a `float`, `money` or `time`.
 - `PARSE` and `TRY_PARSE` of text .NET may read another way: a currency sign, parentheses, an exponent, a sign at the end, `Infinity`, decimals for an integer type, or separators away from groups of three. Text with no digit at all gives T-SQL's answer.
 - `PARSE` and `TRY_PARSE` to a date or time (use `CONVERT` with a style), and to `money`, which isn't carried (use `DECIMAL(19, 4)`). `CONVERT`'s `money` styles are refused with `money`.
+- A `CONVERT` style that isn't a number written in the query, such as one from a column: it would be ignored here. Write the style as a number, such as `101`.
+- A number with a fraction where a date function takes a date (`DAY(1.5)`), which T-SQL reads as a datetime part of a day after 1900-01-01. A whole number is carried as T-SQL reads it, that many days after 1900-01-01: `YEAR(5)` is `1900`, and `DATEADD(day, DATEDIFF(day, 0, d), 0)` is the date of `d`. That holds for `YEAR`, `MONTH`, `DAY`, `EOMONTH`, `DATENAME`, `DATEPART`, `DATEADD`, `DATEDIFF` and `DATETRUNC`.
 
 The static check and **Format SQL** can't read `PARSE`'s `AS ... USING` yet: they mark the query unverified and leave it as written. The live check (`fabric-desktop smoke-test`, flow 17) asks a test warehouse for the answers .NET's versions disagree on, so they can be carried once known.
 
@@ -550,12 +622,17 @@ When a project runs T-SQL on this PC, text compares as it does with a Fabric War
 
 | What | Here, as in a warehouse |
 | --- | --- |
-| `=`, `<>`, `<`, `IN`, `JOIN ... ON` | `'a' = 'a  '` is true and `'a' = 'A'` is false. Only spaces are taken off: `'a' = 'a' + NCHAR(160)` (a no-break space) is false |
+| `=`, `<>`, `<`, `IN`, `ALL`, `ANY`, `JOIN ... ON` | `'a' = 'a  '` is true, `'a ' = ALL (SELECT 'a')` is true, and `'a' = 'A'` is false. Only spaces are taken off: `'a' = 'a' + NCHAR(160)` (a no-break space) is false |
 | `LIKE` | Case counts. The text's trailing spaces don't count, any number of them, but the pattern's do: `'abc  ' LIKE 'abc'`, `'abc  ' LIKE 'abc_'` and `'abc  ' LIKE 'abc__'` are true, and `'abc' LIKE 'abc '` is false |
 | `CHARINDEX` with a `NULL` start | `NULL` |
+| `LEFT` and `RIGHT` with a `NULL` length | `NULL`, as in T-SQL: `LEFT('abc', NULL)` is `NULL` (it was the whole text here) |
+| `STRING_AGG` with a separator from a column | Refused by name: T-SQL takes a separator written as text or a variable |
 | `ORDER BY`, `STRING_AGG(...) WITHIN GROUP (ORDER BY ...)` | Code point order (`A`, `B`, `a`, `b`). `STRING_AGG` skips `NULL`s, and is `NULL` over no rows |
 | `LEN`, `DATALENGTH` | `LEN('ab  ')` is `2`, and `DATALENGTH('ab  ')` is `4`. `DATALENGTH` counts UTF-8 bytes (`'é'` is `2`) and two per character for `N'...'` |
+| `SOUNDEX`, `DIFFERENCE` | `SOUNDEX('Smith')` is `S530` and `SOUNDEX('Pfister')` is `P236`, the first letter and three digits, by the Soundex Indexing System Microsoft Learn's page points to (letters of one code side by side count once, H and W don't keep them apart, vowels do). Text of letters A to Z runs, with trailing spaces left out. Empty text, text that starts with something else, and text with a space, digit, hyphen or accented letter before the code is full, is refused by name, since Learn doesn't say what T-SQL does with it. `DIFFERENCE` is refused, because Learn gives its 0 to 4 scale but not how it scores two codes. Compare `SOUNDEX(a) = SOUNDEX(b)` instead |
 | `CHARINDEX`, `PATINDEX` | Case counts, and the answer is `0` when the text isn't found. A `CHARINDEX` start of 0 or below searches from the start, and an empty search text gives `0` |
+| `SUBSTRING`, `CHARINDEX`, `LEFT`, `RIGHT` with a decimal or float start or length | Made a `bigint` first, cut toward zero as T-SQL converts a decimal or float to an integer: `SUBSTRING('abcdef', 2.7, 2.9)` is `bc` and `CHARINDEX('c', 'abcabc', 3.9)` is `3` |
+| A flag other than `c`, `i`, `m` and `s` in a `REGEXP_*` function, such as `'x'` | T-SQL's own error: "Invalid flag provided. 'x' are not valid flags. Only {c,i,s,m} flags are valid." `REGEXP_INSTR`'s return_option must be 0 or 1, as in T-SQL. Its group argument (other than 0), and a return_option worked out from a column, are refused by name |
 | `CONCAT`, `CONCAT_WS`, `+` | `CONCAT` skips `NULL`, and `+` gives `NULL`. A number written with a point keeps its digits (`CONCAT('a', 1.50)` is `a1.50`), and a `bit` is `1` or `0` |
 | `N'...'` text | The same as `'...'` in comparisons, `LIKE` and `+`: `WHERE name = N'abc'` finds `'abc  '`, and `N'a' + N'b'` is `ab`. Only `DATALENGTH` counts it as nvarchar, two bytes a character, and only for an `N'...'` written directly inside it: `DATALENGTH(N'ab')` is `4`, but `DATALENGTH(N'a' + N'b')` is `2` here, where T-SQL gives `4` |
 | `TRIM`, `LTRIM`, `RTRIM`, `REPLACE` | Spaces only, or the characters you give. `REPLACE` matches case and leaves the text alone for an empty search |
@@ -661,7 +738,7 @@ These cases can still differ. LOC-002 warns wherever a pattern is used:
 
 ## Rules
 
-Rule set **2026.10.3**, from Microsoft Learn and the Apache Spark 3.5 reference as they read on 2026-10-17. Each Microsoft page's "last updated" date is kept in `sidecar/fabric_desktop/sqlcompat/profiles.py`. DDL-007 (ALTER TABLE) is an error except ALTER COLUMN, which is a warning because it is in preview. 2026.10.3 stops reading T-SQL's `GRANT`, `DENY` or `REVOKE ... ON SCHEMA::name` (and the other securable classes after `ON`) as a Spark `::` cast, and `UPDATE STATISTICS` (with no `SET`) as an UPDATE without WHERE.
+Rule set **2026.11.1**, from Microsoft Learn and the Apache Spark 3.5 reference as they read on 2026-10-17 (the table constraints page on 2026-11-23). Each Microsoft page's "last updated" date is kept in `sidecar/fabric_desktop/sqlcompat/profiles.py`. DDL-007 (ALTER TABLE) is an error except ALTER COLUMN, which is a warning because it is in preview. 2026.10.3 stops reading T-SQL's `GRANT`, `DENY` or `REVOKE ... ON SCHEMA::name` (and the other securable classes after `ON`) as a Spark `::` cast, and `UPDATE STATISTICS` (with no `SET`) as an UPDATE without WHERE. 2026.11.1 makes DDL-012 an error on Warehouse and the SQL analytics endpoint, because Microsoft Learn says they don't support default constraints: it marks DEFAULT in CREATE TABLE and ALTER TABLE ... ADD (inline or as `CONSTRAINT name DEFAULT`), `INSERT ... DEFAULT VALUES`, DEFAULT in an `INSERT ... VALUES` row, and `UPDATE ... SET col = DEFAULT` (MERGE's INSERT and UPDATE too). DEFAULT for a procedure argument (`EXEC p @a = DEFAULT`) is left alone. CREATE INDEX, which DDL-012 used to mark as not checked, is now DDL-016.
 
 | Rule | Finding | Severity | Engines | Confidence | Source |
 | --- | --- | --- | --- | --- | --- |
@@ -697,10 +774,11 @@ Rule set **2026.10.3**, from Microsoft Learn and the Apache Spark 3.5 reference 
 | DDL-009 | More than 1,024 columns | error | Warehouse | high | [source](https://learn.microsoft.com/fabric/data-warehouse/tables) |
 | DDL-010 | Multi-column statistics aren't supported | error | Warehouse, Endpoint | high | [source](https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area) |
 | DDL-011 | CREATE USER isn't supported | error | Warehouse, Endpoint | high | [source](https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area) |
-| DDL-012 | Not checked: *name* | unverified | Warehouse | low | [source](https://learn.microsoft.com/fabric/data-warehouse/tables) |
+| DDL-012 | DEFAULT isn't supported | error | Warehouse, Endpoint | high | [source](https://learn.microsoft.com/fabric/data-warehouse/table-constraints) |
 | DDL-013 | External tables aren't supported | error | Warehouse, Endpoint | high | [source](https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area) |
 | DDL-014 | Column name '*name*' isn't allowed | error | SQL database | high | [source](https://learn.microsoft.com/fabric/database/sql/limitations) |
 | DDL-015 | Logins aren't supported | error | Warehouse, Endpoint, SQL database | high | [source](https://learn.microsoft.com/fabric/database/sql/limitations) |
+| DDL-016 | Not checked: *name* | unverified | Warehouse | low | [source](https://learn.microsoft.com/fabric/data-warehouse/tables) |
 | EP-001 | The SQL analytics endpoint can't change tables | error | Endpoint | high | [source](https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area) |
 | DB-001 | *name* isn't supported | error | SQL database | high | [source](https://learn.microsoft.com/fabric/database/sql/limitations) |
 | DML-001 | *name* isn't supported | error | Warehouse, Endpoint | high | [source](https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area) |
@@ -842,9 +920,67 @@ When a T-SQL statement on this PC names a column or table that isn't there, the 
 
 Any other error from the local engine keeps its own words, without a "Did you mean" that names one of DuckDB's system tables (such as `pg_catalog.pg_settings`), which a warehouse project never has. `DROP TABLE` of a table that isn't there, and a column prefixed by a table alias that isn't in `FROM` (`x.id`), keep the local engine's words too, because a warehouse answers those with other errors (3701 and 4104) whose text the local engine can't give in full.
 
-Where SQL Server's number is certain, the error shows it and its severity as SQL Server prints them, such as `Msg 207, Level 16: Invalid column name 'x'.` That covers 207, 208 and 209 above, `Msg 239` for two CTEs of one name and `Msg 8134` for `Divide by zero error encountered.`. In a script, the error also names the statement and what ran before it: `Statement 2 of 3 (SELECT) failed: Msg 8134, Level 16: Divide by zero error encountered. Statement 1 ran, and what it changed is kept; the last statement didn't run.` No number is guessed for any other error. SQL Server's state and line aren't shown, and the statement number takes the line's place.
+Where SQL Server's number is certain, the error shows it and its severity as SQL Server prints them, such as `Msg 207, Level 16: Invalid column name 'x'.` That covers 207, 208 and 209 above, `Msg 239` for two CTEs of one name, `Msg 8134` for `Divide by zero error encountered.` (`/` and `%`, for integers, decimals and floats), `Msg 8117`, `Msg 4112` and `Msg 10759` for a `bit` in `MIN`, `MAX`, `SUM` or `AVG`, a ranking function without `ORDER BY` and `DISTINCT` in a window (see Local T-SQL ordering and window functions), and the arithmetic and conversion errors below. In a script, the error also names the statement and what ran before it: `Statement 2 of 3 (SELECT) failed: Msg 8134, Level 16: Divide by zero error encountered. Statement 1 ran, and what it changed is kept; the last statement didn't run.` No number is guessed for any other error. SQL Server's state and line aren't shown, and the statement number takes the line's place.
+
+Arithmetic and conversion errors (WR-247), with SQL Server's words as Microsoft Learn's T-SQL pages and SQL Server's message list give them:
+
+| A warehouse says | When |
+| --- | --- |
+| `Msg 8115, Level 16: Arithmetic overflow error converting expression to data type int.` (or `bigint`, `numeric`) | `+`, `-`, `*`, `ABS` or `-x` past an `int` or `bigint`, or a decimal past 38 digits: `SELECT 2147483647 + 1`, `ABS(CAST(-2147483648 AS INT))`. `SUM` of an `int`, `smallint` or `tinyint` is an `int`, and of a `bigint` a `bigint`, so a total past it stops too (it came back as a wider number before). A column's value cast to a smaller integer type names that type (`smallint`, `tinyint`) |
+| `Msg 232, Level 16: Arithmetic overflow error for type int, value = 2147483648.000000.` | `POWER` of an integer past an `int`: `POWER(2, 31)` |
+| `Msg 245, Level 16: Conversion failed when converting the varchar value 'x' to data type int.` | Text that isn't a whole number, to `int`, `bigint`, `smallint` or `tinyint`, in a `CAST`, `CONVERT`, `+` or a comparison: `CAST('1.5' AS INT)`. `N'...'` text is named `nvarchar` |
+| `Msg 248, Level 16: The conversion of the varchar value '3000000000' overflowed an int column.` | A whole number in text too big for an `int` |
+| `Msg 8114, Level 16: Error converting data type varchar to numeric.` (or `float`, `real`) | Text that isn't a number, to a decimal or a float: `CAST('abc' AS DECIMAL(5,2))`, and `''` to a decimal |
+| `Msg 241, Level 16: Conversion failed when converting date and/or time from character string.` | Text that isn't a date or time, to `date`, `time`, `datetime2` or `datetime`, or a date that isn't there (`'2024-02-30'`) to `date` or `datetime2`. For `datetime` and `smalldatetime` that's `Msg 242` (`The conversion of a varchar data type to a datetime data type resulted in an out-of-range value.`) |
+
+A whole number written in a query that's too big for an `int` is a `decimal` of its digits, as in T-SQL, so `9223372036854775807 + 1` is `9223372036854775808` and `ABS(-2147483648)` is `2147483648`, where the local engine overflowed a `bigint`. A result column that is only such a number is a `decimal` too, not a `bigint`, so a query that reads it as an integer may need a `CAST`. When an error shows a value, it shows the value's first 1,000 characters.
+
+These keep the local engine's words, with no number, because SQL Server's words depend on what the local engine's message doesn't say:
+
+- A number written in the query cast to a smaller type, such as `CAST(300 AS TINYINT)` or `CAST(2147483648 AS INT)`: SQL Server says error 220 or 8115, by the constant's type.
+- A cast to a smaller decimal, such as `CAST(123.45 AS DECIMAL(4,2))` and `CAST('99999' AS DECIMAL(5,2))`: SQL Server's 8115 names the source type (`converting numeric to data type numeric`).
+- Whole-number text too big for a `bigint`, `smallint` or `tinyint` (SQL Server's 244 or 8114), and an expression (not a column) cast to a smaller integer type.
+- `+`, `-` or `*` past a `smallint` or `tinyint`, and a type's smallest value with `%` and `-1` (`Overflow in division of -2147483648 / -1` here, the words the local engine uses for `/` too).
+
+An integer type's smallest value divided by `-1` (`CAST(-32768 AS SMALLINT) / CAST(-1 AS SMALLINT)`, and the same for `int` and `bigint`), and `-x` of a `smallint`'s smallest value, are `Msg 8115` naming the type (WR-278), since only that value overflows.
+
+One word can differ: `N'...'` text that isn't a number, to a decimal or a float, shows `Msg 8114` naming `varchar`, where SQL Server says `nvarchar`, because the local engine's message doesn't say which it was.
+
+A statement of a script that the local engine refuses (one it can't translate, or Msg 239) is named by its place, such as "Statement 2 of 3 (WITH) was refused: Msg 239, Level 16: …". The local engine checks the whole script before it runs any of it, so the message ends by saying none of the script ran. A warehouse also stops a batch before its first statement for an error it finds while compiling it, such as Msg 239. A script of one statement shows the refusal on its own.
 
 `@@ERROR`, `ERROR_NUMBER()`, `ERROR_MESSAGE()`, `ERROR_SEVERITY()`, `ERROR_STATE()`, `ERROR_LINE()` and `ERROR_PROCEDURE()` read an error after it happened, in `TRY...CATCH` or the next statement. The local engine doesn't run `TRY...CATCH` yet, so each is refused by name. Run the batch in a Fabric Warehouse to handle the error in T-SQL.
+
+## Local T-SQL function arguments
+
+When a project runs T-SQL on this PC, a built-in function called with a number of arguments its syntax on Microsoft Learn doesn't take stops with SQL Server's own error, before anything runs (WR-278). Before, some stopped the translator with an internal error (`DAY()`), reached the local engine as SQL it couldn't read (`CEILING(1, 2, 3)`, `GROUPING_ID()`), or gave an answer where SQL Server stops (`LEN('a', 'b')`, `ROUND(1)`, `ISNULL(1)`).
+
+| A warehouse says | When |
+| --- | --- |
+| `Msg 174, Level 16: The ceiling function requires 1 argument(s).` | A function that takes a fixed number of arguments, called with another number: `CEILING(1, 2, 3)`, `DAY()`, `GETDATE(1)` |
+| `Msg 189, Level 16: The round function requires 2 to 3 arguments.` | A function with optional arguments, called with too few or too many: `ROUND(1)`, `EOMONTH()`, `CONCAT('a')` (2 to 254) |
+| `The function 'RANK' must have an OVER clause.` | `ROW_NUMBER`, `RANK`, `DENSE_RANK`, `NTILE`, `CUME_DIST`, `PERCENT_RANK`, `LAG`, `LEAD`, `FIRST_VALUE` or `LAST_VALUE` without `OVER` |
+
+Refused by name, with the local engine's own words: `CAST` or `TRY_CAST` with a comma (`TRY_CAST('a', 'b')`), `GROUPING_ID()` with no column, `CURRENT_DATE(...)` with brackets, `GROUPING` and `GROUPING_ID` in a query with no `GROUP BY`, and `PERCENTILE_CONT` or `PERCENTILE_DISC` without `WITHIN GROUP`.
+
+Arguments of another type are converted on the way in, as T-SQL converts them:
+
+- A number where a text function takes text is written as text first, as `CAST` writes it, so `LOWER(1)` is `'1'`. `LEFT`, `RIGHT`, `SUBSTRING`, `CHARINDEX`, `REPLACE`, `STUFF`, `TRANSLATE`, `REVERSE`, `LTRIM`, `RTRIM`, `TRIM`, `ASCII`, `UNICODE` and `CONCAT_WS` do the same. A float is written with at most 6 significant digits, and a `bit` as `1` or `0`. A `date` is written as `yyyy-mm-dd`. Any other date or time type is refused by name, because T-SQL's text for it isn't carried here, so `CONVERT` it with a style first.
+- Text for a length or a start position (`LEFT('abc', '2')`) is made an `int` as `CAST` makes it, so empty text gives 0 and `'a'` stops with `Msg 245`.
+- Text in `ABS`, `CEILING`, `FLOOR`, `SIGN` or `ROUND` is made a float, so `ABS('-1.5')` is 1.5, while `ABS('a')` stops with `Msg 8114` (`Error converting data type varchar to float.`).
+- A date or time where a math function or an aggregate takes a number (`ABS`, `SQRT`, `POWER`, `SUM`, `AVG` …), or text in `SUM`, `AVG` or `STDEV`, is refused by name. SQL Server stops on these too ("Operand type clash", "Operand data type varchar is invalid for sum operator").
+
+`ROUND` of a decimal to `-(1)` works as `ROUND(x, -1)` does. A decimal rounded to a length worked out as the query runs, such as `-ABS(1)`, is refused by name. A `STRING_AGG` separator that isn't text written in the query (`CAST(NEWID() AS VARCHAR(40))`, a window, a subquery) is refused by name, as before.
+
+More functions convert their arguments the same way (WR-280):
+
+- A number, a `bit` or a `date` where `REGEXP_LIKE`, `REGEXP_REPLACE`, `REGEXP_COUNT`, `REGEXP_INSTR`, `JSON_VALUE`, `JSON_QUERY`, `ISJSON`, `QUOTENAME`, `PATINDEX` or a `JSON_OBJECT` key takes text is written as text first, as above, so `REGEXP_REPLACE(12, '1', 'z')` is `z2`, and `QUOTENAME(12)` is `[12]`. Text for `REGEXP_*`'s start, occurrence, return option or group is made an `int`. Flags that aren't text, such as `REGEXP_LIKE(s, 'a', 1)`, are refused by name.
+- `DATALENGTH` of a number, a `bit` or a `date` is its type's size in bytes: `DATALENGTH(12)` is `4`. A `bigint` is 8, a `smallint` 2, a `tinyint` and a `bit` 1, a `float` 8, a `real` 4 and a `date` 3. A decimal column, or a `CAST` to a decimal with its precision, takes 5, 9, 13 or 17 bytes by precision. Other values are refused by name: a decimal worked out in the query, a number too big for an `int` written in the query, or a time type, because their T-SQL type isn't kept here.
+- `BIT_COUNT` takes an integer or binary value, as Microsoft Learn lists. A decimal, a float, a `bit`, text or a date there is refused by name.
+- `VAR`, `VARP` and `STDEVP` of text, a `bit` or a date are refused by name, as are `SUM`, `AVG` and `STDEV` of a `bit`. T-SQL stops on these too ("Operand data type bit is invalid for sum operator"). `SUM` of a `bit` used to give an answer here.
+- A `STRING_AGG` separator written as a number, or as a `CAST` to a type that isn't text, is refused by name. Microsoft Learn says the separator is `nvarchar` or `varchar`.
+- `JARO_WINKLER_SIMILARITY` is refused by name. T-SQL gives an `int` from 0 to 100 (`97` for `'Colour'` and `'Color'`) and doesn't document how it gets the score. The local engine's function of that name gave a fraction (`0.9667`).
+
+JSON text that isn't valid, such as `JSON_VALUE('a', '$')`, still stops with the local engine's words (`Malformed JSON at byte 0 of input`). SQL Server stops on it too.
 
 ## Local T-SQL wide tables and long values
 
@@ -898,7 +1034,7 @@ T-SQL run on this PC takes the data types Microsoft's "Data types in Fabric Data
 | Type | In a table or view | In a query (`CAST`, `CONVERT`) |
 | --- | --- | --- |
 | `bit`, `smallint`, `int`, `bigint`, `decimal`/`numeric`, `float`, `real`, `date`, `char`, `varchar`, `varbinary`, `uniqueidentifier` | Yes | Yes |
-| `datetime2(n)`, `time(n)` | Only with n up to 6: `datetime2` with no precision is `datetime2(7)` and is refused, naming `datetime2(6)` | Yes, kept to the microsecond (a 7th digit is cut) |
+| `datetime2(n)`, `time(n)` | Only with n up to 6. `datetime2` with no precision is `datetime2(7)` and is refused, naming `datetime2(6)` | Yes, kept to the microsecond and rounded to `n` digits. Text with a 7th digit that isn't 0 is refused by name; more than 7 is T-SQL's conversion error |
 | `datetime` | Refused: use `datetime2(6)` | Yes, rounded as T-SQL rounds it, to 1/300 of a second (`.002` is `.003`, `.005` is `.007`, `23:59:59.999` is the next day). Before 1753 or after 9999-12-31 23:59:59.997 is T-SQL's out-of-range error (`NULL` with `TRY_CAST` and `TRY_CONVERT`), and text with more than three digits of a second is T-SQL's conversion error. `CONVERT` with style 121 or 126 writes it to the millisecond, as T-SQL does |
 | `smalldatetime` | Refused: use `datetime2(0)` | Yes, rounded to the minute (29.998 seconds rounds down, 29.999 up), from 1900-01-01 to 2079-06-06 23:59 |
 | `nchar`, `nvarchar`, `text`, `ntext` | Refused: use `char`, `varchar` or `varchar(max)` | Yes, as text |
@@ -919,7 +1055,7 @@ Sizes T-SQL doesn't take stop with T-SQL's message: `varchar(8001)` is "The size
 What can still differ:
 
 - `CHAR(n)` isn't padded with spaces (see [Local T-SQL tables](#local-t-sql-tables)).
-- `GETDATE()` and `CURRENT_TIMESTAMP` give the time to the microsecond here. In T-SQL they're `datetime`, in 1/300-second steps.
+- `GETDATE()` and `CURRENT_TIMESTAMP` give the time to the microsecond here. In T-SQL they're `datetime`, in 1/300-second steps, and written as text in style 0.
 - A Delta table's own length limits aren't kept: a `varchar(10)` column written to Delta is text of any length there, as in a Spark table.
 
 ## Local T-SQL decimals
@@ -945,11 +1081,14 @@ When a project runs T-SQL on this PC, these are checked against T-SQL's referenc
 | --- | --- |
 | `/` and `%` on integers | Cut toward zero, and the remainder takes the dividend's sign: `-7 / 2` is `-3`, and `-7 % 2` is `-1` |
 | Dividing by zero | `/` and `%` stop with "Msg 8134, Level 16: Divide by zero error encountered.", for integers, decimals and floats. `NULL / 0` is `NULL` |
-| A result past `int` or `bigint` | An error, as in T-SQL. The message is DuckDB's ("Overflow in addition of INT32"), not T-SQL's "Arithmetic overflow error" |
-| Text meets a number | The number's type wins: `'1' + 1` is `2` and `'' + 1` is `1`, while `'1.5' + 1` and `'x' + 1` stop with "Conversion failed". Two texts are concatenated (`'1' + '1'` is `'11'`). In a comparison with an integer or a float, the text is converted as a `CAST` would: `0 = ''` is true, and `2 = '1.5'` is a conversion error |
-| `ISNULL(a, b)`, `COALESCE(a, b)` | `ISNULL` takes `a`'s type, so `b` is converted to it: `ISNULL(CAST(NULL AS VARCHAR(2)), 'abcd')` is `'ab'`, and `ISNULL(int_column, 2.7)` is `2`. `COALESCE` takes the type that ranks highest: `2.7` and `'abcd'` |
+| A result past `int` or `bigint` | An error, as in T-SQL, in its words: `Msg 8115, Level 16: Arithmetic overflow error converting expression to data type int.` `SUM` of an integer keeps an `int` (or a `bigint`), and a total past it stops the same way (see Local T-SQL errors) |
+| Integers of different sizes | The smaller type is converted to the larger first, as T-SQL's data type precedence says, so a `smallint` or `tinyint` with an `int` is an `int`: `CAST(32767 AS SMALLINT) + 1` is `32768`, and `CAST(255 AS TINYINT) + 1` is `256`. Two of the same type keep it, as in T-SQL, so `CAST(32767 AS SMALLINT) + CAST(1 AS SMALLINT)` stops with `Msg 8115` naming `smallint`. `-x` of a `tinyint` is a `smallint`: `-CAST(255 AS TINYINT)` is `-255` |
+| Text meets a number | The number's type wins: `'1' + 1` is `2` and `'' + 1` is `1`, while `'1.5' + 1` and `'x' + 1` stop with `Msg 245`, "Conversion failed when converting the varchar value 'x' to data type int." Two texts are concatenated (`'1' + '1'` is `'11'`). In a comparison with an integer or a float, the text is converted as a `CAST` would: `0 = ''` is true, and `2 = '1.5'` is a conversion error |
+| `NULL` in `+` and `CONCAT` | `+` with a `NULL` side is `NULL`, for text and numbers (`'a' + NULL`, and a text column `+ NULL`, which is text, as `CONCAT_NULL_YIELDS_NULL ON` has it). `CONCAT` takes a `NULL` as `''` (`CONCAT('a', NULL)` is `'a'`, and `CONCAT(NULL, NULL)` is `''`), and `CONCAT_WS` skips it (`CONCAT_WS('-', 'a', NULL, 'b')` is `'a-b'`) |
+| `ISNULL(a, b)`, `COALESCE(a, b)` | `ISNULL` takes `a`'s type, so `b` is converted to it: `ISNULL(CAST(NULL AS VARCHAR(2)), 'abcd')` is `'ab'`, and `ISNULL(int_column, 2.7)` is `2`. A number too long for `a`'s text stops, as `CAST(12345 AS VARCHAR(2))` does here, rather than being cut to `'12'`. `COALESCE` takes the type that ranks highest: `2.7` and `'abcd'` |
+| Text in a `CASE`, `IIF`, `COALESCE`, `UNION`, `INTERSECT` or `EXCEPT` with an integer, `bit` or date | Converted to the type that ranks highest, as T-SQL's data type precedence says: `CASE WHEN c THEN 1 ELSE '2' END` is the int `2`, `'2.5'` or `'a'` there stops with "Conversion failed", and `SELECT 1 EXCEPT SELECT ' 1'` is empty. A `UNION` of an int column and a text column is an int column, sorted as numbers. Text with a decimal or a float is converted as DuckDB converts it, and a `UNION` whose first `SELECT` has an unnamed column that isn't a plain column keeps DuckDB's type |
 | `CAST`, `TRY_CAST` | A value that doesn't convert stops `CAST` and is `NULL` with `TRY_CAST`. A decimal or float to an integer is cut toward zero, and a decimal to a narrower decimal rounds |
-| `ROUND` | Keeps its value's type: `ROUND(150.75, 0)` is `151.00`, `ROUND(748.58, -1)` is `750.00`, and `ROUND(150.75, 0, 1)` cuts to `150.00`. A result that no longer fits the type stops with "Arithmetic overflow error" (`ROUND(748.58, -3)`, `ROUND(999.5, 0)`) |
+| `ROUND` | Keeps its value's type: `ROUND(150.75, 0)` is `151.00`, `ROUND(748.58, -1)` is `750.00`, and `ROUND(150.75, 0, 1)` cuts to `150.00`. A result that no longer fits the type stops with "Arithmetic overflow error" (`ROUND(748.58, -3)`, `ROUND(999.5, 0)`). A `NULL` length gives `NULL`, and a `bigint` length works as an `int` one does. A decimal rounded to a length read from a column is refused by name. Write the length as a number. |
 
 ## Local T-SQL JSON
 
@@ -1127,8 +1266,8 @@ Fabric Warehouse loads files with `COPY INTO`, `BULK INSERT` and `OPENROWSET(BUL
 Besides the hand-picked cases above, three tests generate queries from a fixed seed and compare each answer here with the target's:
 
 - **Spark SQL** (`sidecar/tests/test_spark_differential.py` and `_more.py`): about 1,580 random scalar expressions over the functions this page lists (arithmetic, `div`, `pmod`, casts, text, dates, `LIKE`, three-valued logic), with NULLs mixed in. Each was run in Apache Spark 3.5.3 (local mode, UTC, ANSI mode off, as Fabric) by `sidecar/tools/capture_spark_differential.py`, and its answer is kept in `sidecar/tests/fixtures/spark_3_5_3_differential.json`. CI has no Spark, so the capture is run by hand and the fixture is checked in.
-- **T-SQL** (`sidecar/tests/test_tsql_rules_differential.py`): about 1,700 inputs for `SUBSTRING`, `LEFT`, `RIGHT`, `CHARINDEX`, `REPLICATE`, `SPACE`, `ASCII`, `UNICODE`, `CHAR`, `LEN`, integer `/` and `%`, `ROUND`, `CAST` to `int`, `=` and `<` with trailing spaces, `LIKE` with `[a-c]` ranges, `DATEDIFF`, `DATEADD`, `EOMONTH`, `DATEPART`, `CONCAT`, `CONCAT_WS`, `+`, and `REGEXP_LIKE`, `REGEXP_REPLACE`, `REGEXP_COUNT` and `REGEXP_INSTR` with their `c`, `i`, `m` and `s` flags on text with line breaks, each with `'...'` and with `N'...'` text. The expected answer is a short model of the rule in T-SQL's reference. No warehouse was used. `SPACE` and `REPLICATE` of a negative count are `NULL` here, as SQL Server answers them (Microsoft's `SPACE` page says only "null string").
-- **Snowflake** (`sidecar/tests/test_snowflake_rules_differential.py`): about 1,700 inputs for `SUBSTR`, `LEFT`, `RIGHT`, `REPEAT`, `CONCAT`, `||`, `CONCAT_WS`, `MOD`, `DIV0`, `DIV0NULL`, `ROUND` (both modes), `DATEDIFF`, `DAYOFWEEK`, `DAYOFWEEKISO`, `DATE_TRUNC('week')`, `WEEKISO`, `LAST_DAY`, `POSITION`, `CHARINDEX`, `SPLIT_PART`, `LPAD`, `RPAD`, `ORDER BY`'s NULL order, and `REGEXP_LIKE`, `REGEXP_SUBSTR`, `REGEXP_SUBSTR_ALL`, `REGEXP_COUNT` and `REGEXP_REPLACE` with the `c`, `i`, `m` and `s` parameters and with an empty pattern, modeled on Snowflake's SQL reference with the default session parameters. No Snowflake account was used.
+- **T-SQL** (`sidecar/tests/test_tsql_rules_differential.py`): about 4,200 inputs for `SUBSTRING`, `LEFT`, `RIGHT`, `CHARINDEX`, `REPLICATE`, `SPACE`, `ASCII`, `UNICODE`, `CHAR`, `LEN`, integer `/` and `%`, `ROUND`, `CAST` to `int`, `=` and `<` with trailing spaces, `LIKE` with `[a-c]` ranges, `DATEDIFF`, `DATEADD`, `EOMONTH`, `DATEPART`, `CONCAT`, `CONCAT_WS`, `+`, text meeting an int in `CASE`, `IIF`, `COALESCE`, `UNION` and `EXCEPT`, `LEFT` and `RIGHT` with a `NULL` length, times below a second (`datetime2(n)` and `time(n)` rounded to `n` digits and written as text, `datetime` after `DATEADD` and in style 0, and `DATENAME`), `ISNULL`, a `NULL` (written, cast, or a column's) in each argument of the date and text functions, `REGEXP_LIKE`, `REGEXP_REPLACE`, `REGEXP_COUNT` and `REGEXP_INSTR` with their `c`, `i`, `m` and `s` flags on text with line breaks, `+`, `-` and `*` on `tinyint` and `smallint` (and `-` of a `tinyint`), `NCHAR`, `STRING_ESCAPE`, and text read as a date (`'yyyymmdd'`, `m/d/yyyy`, `'Jan 15, 2024'` and the other carried shapes) and a number of days added to a `datetime`, each with `'...'` and with `N'...'` text. The expected answer is a short model of the rule in T-SQL's reference. No warehouse was used. `SPACE` and `REPLICATE` of a negative count are `NULL` here, as SQL Server answers them (Microsoft's `SPACE` page says only "null string").
+- **Snowflake** (`sidecar/tests/test_snowflake_rules_differential.py`): about 4,300 inputs for `SUBSTR`, `LEFT`, `RIGHT`, `REPEAT`, `CONCAT`, `||`, `CONCAT_WS`, `MOD`, `DIV0`, `DIV0NULL`, `ROUND` (both modes), `DATEDIFF`, `DAYOFWEEK`, `DAYOFWEEKISO`, `DATE_TRUNC('week')`, `WEEKISO`, `LAST_DAY`, `POSITION`, `CHARINDEX`, `SPLIT_PART`, `LPAD`, `RPAD`, `ORDER BY`'s NULL order, window functions' default frames, a set operation of text and numbers, and `REGEXP_LIKE`, `REGEXP_SUBSTR`, `REGEXP_SUBSTR_ALL`, `REGEXP_COUNT` and `REGEXP_REPLACE` with the `c`, `i`, `m` and `s` parameters and with an empty pattern, a `FLOAT` written as text, `TO_CHAR` with a number format, `TO_NUMBER` with a scale, text cast to `INT`, `NUMBER` `*`, `/`, `+` and `DIV0` scales, and `ROUND` and `TRUNC` with a negative scale, modeled on Snowflake's SQL reference with the default session parameters. No Snowflake account was used.
 
 A different answer, or an error where the target answers, fails these tests unless it is named in the test's `KNOWN` list. An entry that no case needs any more fails too, so each list is what still differs. Today they are:
 
@@ -1137,4 +1276,4 @@ A different answer, or an error where the target answers, fails these tests unle
 | Spark SQL | `date_add` by about 2^31 days (past DuckDB's timestamp range) | This stops here with an error, where Spark gives a date millions of years away |
 | Spark SQL | `split_part(s, d, 0)` | Refused by name before the query runs; Spark stops only when the call is reached |
 
-Fixed since the first run, each with a test named after its case in `sidecar/tests/test_spark_differential_fixes.py` and `test_spark_string_edges.py`: `substring` with a negative length, `overlay` before the first character, `locate` on NULL text, `levenshtein` on text outside ASCII (characters are counted, as in Spark, and a third argument is Spark's threshold), `bit_count` of a negative `int` (64 bits), `pmod(x, 0.0D)` inside another `pmod`, `a div b` of decimals in the SQL editor, `isnan(NULL)` (false), `to_date` and `CAST(... AS DATE)` of text (Spark's reading: a year of 4 to 7 digits, so `'24-02-29'` is NULL), `date_format` past year 9999 (a leading `+`), `ceil` and `floor` of a double or a whole number (a `bigint`, as in Spark, so `CAST(ceil(1.0E3D) AS STRING)` is `1000`), and `shiftleft`/`shiftright` (Java's rules: the count mod 32 for an `int`, mod 64 for a `bigint`). A shift whose value isn't an `int` literal is typed `bigint` here when the value's type is only known as the query runs. Later fixes: `initcap`, `soundex` of a cast, `trunc` and `make_date` inside another call, `sqrt` below 0 (NaN), `sign` of NaN and of -0.0 (themselves, as in Spark), and `div` by 0 (NULL), tested in `test_spark_error_edges.py` and `test_spark_make_date_div_zero.py`.
+Fixed since the first run, each with a test named after its case in `sidecar/tests/test_spark_differential_fixes.py` and `test_spark_string_edges.py`: `substring` with a negative length, `overlay` before the first character, `locate` on NULL text, `levenshtein` on text outside ASCII (characters are counted, as in Spark, and a third argument is Spark's threshold), `bit_count` of a negative `int` (64 bits), `pmod(x, 0.0D)` inside another `pmod`, `a div b` of decimals in the SQL editor, `isnan(NULL)` (false), `to_date` and `CAST(... AS DATE)` of text (Spark's reading: a year of 4 to 7 digits, so `'24-02-29'` is NULL), `date_format` past year 9999 (a leading `+`), `ceil` and `floor` of a double or a whole number (a `bigint`, as in Spark, so `CAST(ceil(1.0E3D) AS STRING)` is `1000`), and `shiftleft`/`shiftright` (Java's rules: the count mod 32 for an `int`, mod 64 for a `bigint`). `shiftleft`, `shiftright` and `shiftrightunsigned` of a `tinyint`, `smallint` or `int` column give an `int`, as in Spark, and `typeof` names it `int`. Later fixes: `initcap`, `soundex` of a cast, `trunc` and `make_date` inside another call, `sqrt` below 0 (NaN), `sign` of NaN and of -0.0 (themselves, as in Spark), and `div` by 0 (NULL), tested in `test_spark_error_edges.py` and `test_spark_make_date_div_zero.py`.

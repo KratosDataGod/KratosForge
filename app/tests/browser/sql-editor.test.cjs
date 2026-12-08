@@ -339,7 +339,8 @@ test("hovering a column, a table or a function shows what it is, and typing a ca
     await card.waitFor({ timeout: 15000 });  // the first answer starts the engine's DuckDB
     return card.innerText();
   };
-  const away = () => page().mouse.move(5, 5);
+  // The card stays a moment after the pointer leaves, so it can be pointed at (WCAG 1.4.13): wait for it to go.
+  const away = async () => { await page().mouse.move(5, 5); await page().locator(".nb-intel.hover").waitFor({ state: "hidden" }); };
   assert.match(await hoverAt(text.indexOf("amount") + 2), /amount[\s\S]*decimal\(18,2\)[\s\S]*Column of sales/);
   await away();
   const fn = await hoverAt(text.indexOf("date_trunc") + 2);
@@ -496,7 +497,7 @@ test("T-SQL is formatted but not run on this PC, and the dialect is kept with th
 });
 
 test("Messages, Chart, Plan, Profile and History carry the Preview tag on a lakehouse page and go when preview features are hidden", { skip }, async () => {
-  const views = () => page().locator(".sql-views [role=tab]").allTextContents();
+  const views = () => page().locator('.sql-views[aria-label="Result views"] [role=tab]').allTextContents();
   assert.deepStrictEqual(await views(), ["Results", "MessagesPreview", "ChartPreview", "PlanPreview", "ProfilePreview", "HistoryPreview"]);
   await page().evaluate(() => { state.settings = { ...state.settings, show_preview: { value: false } }; sqlPage.redraw(); });
   assert.deepStrictEqual(await views(), ["Results"]);

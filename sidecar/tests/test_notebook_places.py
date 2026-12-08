@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import pytest
 
@@ -167,21 +168,21 @@ def test_a_delete_character_is_refused(svc, tmp_path):
         svc.git_set_locations(root, {"test": TEST | {"workspace_name": "Sales\x7fTest"}})
 
 
-def test_a_failed_copy_leaves_nothing_behind(svc, tmp_path, monkeypatch):
+def test_a_failed_copy_leaves_nothing_behind(svc, tmp_path):
     root = repo_of(svc, tmp_path)
     name = svc.new_notebook()["name"]
     real_open = open
 
     def short_write(path, mode="r", *a, **k):
         f = real_open(path, mode, *a, **k)
-        if mode == "xb":
+        if mode == "xb" and Path(path).is_relative_to(tmp_path):  # not another thread's file: open is process-wide
             f.write = lambda data: real_open.__call__  # writes nothing: the check sees a mismatch
         return f
 
-    monkeypatch.setattr("builtins.open", short_write)
-    with pytest.raises(OSError, match="still where it was"):
-        svc.move_notebook(name, root)
-    monkeypatch.undo()
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr("builtins.open", short_write)
+        with pytest.raises(OSError, match="still where it was"):
+            svc.move_notebook(name, root)
     assert not (tmp_path / "sales-notebooks" / "notebooks" / f"{name}.ipynb").exists()
     assert svc.move_notebook(name, root)["moved"]  # a retry works
 

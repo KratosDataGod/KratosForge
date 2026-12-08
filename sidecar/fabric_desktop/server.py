@@ -344,6 +344,11 @@ DEBUG = frozenset({"debug_cell"})
 VERSIONS = frozenset({"notebook_table_versions"})
 
 
+def _masked(text: str) -> str:
+    """An error for the UI: without credential-shaped text or a value read with dbutils.secrets."""
+    return secrets(secret_redaction.redact_all(text))
+
+
 def handle(service: Service, line: str) -> dict:
     if _NOT_UTF8.search(line):  # a byte _rpc_stdin couldn't read: refused, never run with a changed value
         return {"id": None, "error": "invalid request: the line isn't UTF-8"}
@@ -365,9 +370,10 @@ def handle(service: Service, line: str) -> dict:
             _audit_started(service, method, params)  # raises when the line can't be written: nothing runs
         reply = {"id": req_id, "result": call(**params)}
     except Exception as exc:  # noqa: BLE001 - report every failure to the UI rather than dying
-        # Errors can quote a request (a URL with a signature, a header): never pass a token on.
+        # Errors can quote a request (a URL with a signature, a header): never pass a token on, nor a value
+        # a notebook read with dbutils.secrets (_masked), as the log doesn't. The audit trail copies this error.
         if hasattr(exc, "errors"):  # a gate: its message already lists every reason
-            reply = {"id": req_id, "error": _short(_home(secrets(str(exc))))}
+            reply = {"id": req_id, "error": _short(_home(_masked(str(exc))))}
         else:
             text = f"{type(exc).__name__}: {exc}"
             # A certificate, proxy or timeout, a full or read-only profile disk, a store file another
@@ -377,7 +383,7 @@ def handle(service: Service, line: str) -> dict:
                     or sqlitefile.busy_message(exc) or file_locks.unavailable(exc, doing="opened"))
             if hint:
                 text = f"{hint} ({text})"
-            reply = {"id": req_id, "error": _short(_home(secrets(text)))}
+            reply = {"id": req_id, "error": _short(_home(_masked(text)))}
     if audit.audited(method):
         seconds = time.monotonic() - started
         _audit(service, method, params, reply, seconds)
@@ -603,13 +609,23 @@ def _log_to_stderr() -> None:
     logger.setLevel(logging.INFO)
 
 
-def _report_native_crashes(log: IO[str]) -> None:
+def _report_native_crashes(log: IO[str], folder: Path | None = None) -> None:
     """A crash in native code (DuckDB, Polars, delta-rs: an access violation, say) ends the process
-    without a Python traceback. ``faulthandler`` writes one to the engine's log first, for every thread:
-    file names, function names and line numbers only, never a value. It writes to the file itself,
-    which the redacting stream can't sit in front of; the support bundle redacts it with the rest."""
+    without a Python traceback. ``faulthandler`` writes one first, for every thread: file names,
+    function names and line numbers only, never a value. It goes to ``engine-crash.log`` in ``folder``
+    (logs.report_native_crashes, under a line per start), not to the engine's log: on Windows it also
+    reports faults native code handles itself, thousands of them when Delta tables are opened on
+    OneLake, and they buried the engine's own lines (WR-825). That file is kept under 1 MB while the
+    engine runs (logs.watch_crash_log). Only when it can't be kept does the report go to ``log``, as
+    before. It writes to the file itself, which the redacting stream can't sit in front of; the support
+    bundle redacts it with the rest."""
     import faulthandler
-    try:
+
+    from . import logs
+    if folder is not None and logs.report_native_crashes(folder, logs.ENGINE_CRASH_LOG, "engine"):
+        logs.watch_crash_log(folder / logs.ENGINE_CRASH_LOG)
+        return
+    try:  # with PYTHONFAULTHANDLER set too (report_native_crashes leaves that alone), as before WR-825
         faulthandler.enable(file=log, all_threads=True)
     except (AttributeError, OSError, ValueError) as exc:  # a stream without a real file: no report, the engine still runs
         print(f"engine: native crashes won't be reported: {exc}", file=log)
@@ -624,7 +640,7 @@ def main() -> None:
     # anything a notebook cell or a native library prints cannot corrupt the protocol.
     rpc_out = os.fdopen(os.dup(sys.stdout.fileno()), "w", encoding="utf-8", newline="\n")
     os.dup2(sys.stderr.fileno(), sys.stdout.fileno())
-    _report_native_crashes(sys.stderr)
+    _report_native_crashes(sys.stderr, data_dir())
     sys.stderr = _RedactedStream(sys.stderr)
     sys.stdout = sys.stderr
     # The same for requests: a private handle on fd 0, then fd 0 is the null device, so a cell's pdb,

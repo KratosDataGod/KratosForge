@@ -258,6 +258,7 @@ def _one(batch: str, tree: exp.Expression, columns: dict[str, dict[str, dict[str
     for parts in list(tree.find_all(exp.TimeFromParts)):  # before CONVERT's rewrite reads it again
         parts.replace(_timefromparts(parts))
     _text_dates(tree)  # WR-275: before the datetime rounding reads the text written in the query
+    _regexp_arguments(tree)  # the REGEXP_* calls the query wrote, before ISDATE's rewrite writes its own
     tsql_parts.rewrite(tree, columns)  # WR-740 to WR-743: before the casts' rounding and CONVERT's rewrite read its type
     tsql_types.round_datetimes(tree)  # before CONVERT's rewrite, which drops the type
     _null_dates(tree)  # WR-270: before CONVERT's rewrite and the casts' sizes, which hide a NULL
@@ -1272,6 +1273,8 @@ def _typed(tree: exp.Expression, schema: Any) -> list[str]:
                 # WR-275's _text_or_number_date has already read it the way T-SQL reads date text.
                 if not (isinstance(value, exp.Cast) and value.to.is_type(exp.DataType.Type.TIMESTAMP)):
                     node.set(key, exp.cast(value, "TIMESTAMP"))
+            elif isinstance(node, exp.TimestampTrunc):
+                _datetrunc_of(node, info.this.type)
             elif not isinstance(node, exp.Extract) and _is(info.this.type, {exp.DataType.Type.DATE}):
                 _stays_a_date(node)
         elif isinstance(node, exp.Add):
@@ -3733,6 +3736,39 @@ def _refused_by_name(tree: exp.Expression) -> None:
                              "a Fabric Warehouse stops on it. Use ROWS BETWEEN n PRECEDING AND CURRENT ROW to count rows.")
 
 
+def _regexp_arguments(tree: exp.Expression) -> None:
+    """The REGEXP_* arguments T-SQL refuses, refused with its own error, and REGEXP_INSTR's group, refused by name
+    (sqlglot dropped it, so the position of the whole match came back instead). functions/regexp-instr-transact-sql:
+    a flag outside c, i, s and m gives "Invalid flag provided. '<invalid character>' are not valid flags. Only
+    {c,i,s,m} flags are valid." (DuckDB stopped with its own "Unrecognized Regex option"), and return_option is "0
+    for the beginning, and 1 for the end ... The query returns error for any other value" (sqlglot took any other
+    value as 0)."""
+    node: exp.Expression
+    for node in tree.find_all(*_REGEXP_FLAGS):
+        flags: object = node.args.get(_REGEXP_FLAGS[type(node)])
+        if isinstance(flags, exp.Literal) and flags.is_string:
+            wrong = sorted(set(flags.name) - set("cism "))
+            if wrong:
+                raise ValueError(f"{_NOT_YET}Invalid flag provided. '{''.join(wrong)}' are not valid flags. Only "
+                                 "{c,i,s,m} flags are valid. T-SQL gives the same error, so nothing ran. Use only c, i, s and "
+                                 "m.")
+    for found in tree.find_all(exp.RegexpInstr):
+        option, group = found.args.get("option"), found.args.get("group")
+        if option is not None and not isinstance(option, exp.Null):
+            value = _number(option)
+            if value is None:
+                raise ValueError(_NOT_YET + "REGEXP_INSTR with a return_option worked out from a column or an "
+                                 "expression isn't mapped yet, so nothing ran. Write 0 (where the match begins) or "
+                                 "1 (just after it) in the query.")
+            if value not in (0, 1):
+                raise ValueError(_NOT_YET + "REGEXP_INSTR's return_option must be 0 (where the match begins) or 1 "
+                                 "(just after it). T-SQL stops with an error for any other value too, so nothing ran.")
+        if group is not None and _number(group) != 0:
+            raise ValueError(_NOT_YET + "REGEXP_INSTR with a group argument other than 0 isn't mapped yet, so "
+                             "nothing ran. Leave the group out to get the position of the whole match, or run it in "
+                             "a Fabric Warehouse.")
+
+
 # WR-276: T-SQL's built-in functions (Microsoft Learn's function lists) that aren't carried yet. Each reached DuckDB
 # as written and stopped with its catalog error, or, for JARO_WINKLER_SIMILARITY, ran DuckDB's function of that name,
 # a float from 0 to 1 where T-SQL's is an int from 0 to 100. They're refused by name whether or not the caller passes
@@ -4043,6 +4079,16 @@ def _translate_lists(node: exp.Translate) -> None:
     node.replace(_once([node.this, source, target], build))
 
 
+def _int_literal(node: exp.Expression | None) -> exp.Expression | None:
+    """A number literal with a fraction (``2.7``, ``-0.5``, ``1e1``) as the bigint T-SQL makes it: cut toward zero
+    (functions/cast-and-convert-transact-sql, "Truncating and rounding results": decimal and float to an integer
+    type truncate). Past a bigint is T-SQL's overflow error. Anything else is returned as it is."""
+    value = _number(node)
+    if node is None or value is None or _whole(node, 0) or isinstance(node, exp.Neg) and _whole(node.this, 0):
+        return node  # a whole number is _bigint_literal's, read from its digits
+    return exp.Literal.number(_in_range(int(value) if math.isfinite(value) else _INFINITE, "bigint"))
+
+
 def _bigint_literal(node: exp.Expression | None) -> None:
     """T-SQL's overflow error for a whole literal, or a negated one, that a bigint can't hold: a bigint count,
     start or length past one, which DuckDB would read as a HUGEINT or a decimal and answer in its own words."""
@@ -4054,7 +4100,12 @@ def _bigint_literal(node: exp.Expression | None) -> None:
 
 
 def _substring(node: exp.Substring) -> None:
-    """``SUBSTRING`` at a start below 1 or with a negative length (see _string_edges)."""
+    """``SUBSTRING`` at a start below 1 or with a negative length (see _string_edges). A start or length with a
+    fraction is made a bigint first, toward zero, as T-SQL converts it (DuckDB's SUBSTRING didn't bind a decimal
+    or a float)."""
+    for key in ("start", "length"):
+        if node.args.get(key) is not None:
+            node.set(key, _int_literal(node.args[key]))
     start, length = node.args.get("start"), node.args.get("length")
     _bigint_literal(start)
     _bigint_literal(length)
@@ -4062,6 +4113,7 @@ def _substring(node: exp.Substring) -> None:
         return
 
     def build(text: exp.Expression, st: exp.Expression, n: exp.Expression) -> exp.Expression:
+        st, n = (v if _number(v) is not None else _whole_count(v) for v in (st, n))
         cut: exp.Expression = exp.Substring(this=text, start=st.copy(), length=n.copy())
         if not _whole(start, 1):
             first = exp.func("GREATEST", st.copy(), exp.Literal.number(1))
@@ -4366,6 +4418,8 @@ def _sharp_s(tree: exp.Expression) -> None:
 
 def _charindex(node: exp.StrPosition) -> None:
     """``CHARINDEX`` as T-SQL answers it at its edges (see _string_edges)."""
+    if node.args.get("position") is not None:  # a start with a fraction is cut toward zero (see _int_literal)
+        node.set("position", _int_literal(node.args["position"]))
     start, find, text = node.args.get("position"), node.args["substr"], node.this
     value = _number(start)
     if start is not None and value is not None and value <= 1:
@@ -4380,7 +4434,7 @@ def _charindex(node: exp.StrPosition) -> None:
         if st is not None and value is None and not isinstance(start, exp.Null):
             # A NULL start keeps the answer NULL, as GREATEST alone (which skips NULLs) wouldn't.
             position = exp.Case(ifs=[exp.If(this=exp.Is(this=st.copy(), expression=exp.null()), true=exp.null())],
-                                default=exp.func("GREATEST", st.copy(), exp.Literal.number(1)))
+                                default=exp.func("GREATEST", _whole_count(st), exp.Literal.number(1)))
         call = exp.StrPosition(this=t.copy(), substr=f.copy(), position=position)
         if plain_find:
             return call
@@ -4464,11 +4518,61 @@ def _stays_a_date(node: exp.Expression) -> None:
     unit = node.args.get("unit")
     name = unit.name.upper() if unit is not None else "DAY"
     if _DATEPARTS.get(name) in _TIME_PARTS:
-        function = "DATEADD" if isinstance(node, exp.DateAdd) else "DATETRUNC"
-        raise ValueError(f"{function} doesn't take the date part {name.lower()} for a date.")
+        raise _unsupported_part(name, "DATEADD" if isinstance(node, exp.DateAdd) else "DATETRUNC", "date")
     wrapper = exp.Cast(to=exp.DataType.build("DATE"))
     node.replace(wrapper)
     wrapper.set("this", node)  # the same node, so a later step still finds what's inside it
+
+
+# The digits of a second each type keeps (DATETIME to 1/300 of a second, three digits; SMALLDATETIME to the minute),
+# and how many each DATETRUNC part needs (functions/datetrunc-transact-sql: "to truncate to the millisecond datepart,
+# the fractional time scale must be at least 3 ... microsecond ... at least 6").
+_SCALES = {exp.DataType.Type.DATETIME2: ("datetime2", 7), exp.DataType.Type.TIME: ("time", 7),
+           exp.DataType.Type.TIMESTAMPTZ: ("datetimeoffset", 7), exp.DataType.Type.DATETIME: ("datetime", 3),
+           exp.DataType.Type.SMALLDATETIME: ("smalldatetime", 0)}
+_PART_SCALE = {"MILLISECOND": 3, "MICROSECOND": 6}
+_DAY_PARTS = {"YEAR", "QUARTER", "MONTH", "DAYOFYEAR", "DAY", "WEEK", "ISO_WEEK"}
+
+
+def _unsupported_part(name: str, function: str, kind: str) -> ValueError:
+    """T-SQL's Msg 9810, as functions/datetrunc-transact-sql shows it."""
+    part = name.lower()
+    return ValueError(f"{_NOT_YET}{function} doesn't take the date part {part} for a {kind}: \"The datepart {part} is "
+                      f"not supported by date function {function.lower()} for data type {kind}.\" T-SQL gives the "
+                      f"same error, so nothing ran. Use a date part that a {kind} keeps.")
+
+
+def _datetrunc_of(node: exp.TimestampTrunc, kind: exp.DataType | None) -> None:
+    """``DATETRUNC`` by the type of its value, as functions/datetrunc-transact-sql gives it: a date stays a date
+    (_stays_a_date); a part finer than the type keeps (millisecond of a datetime2(2), microsecond of a datetime) is
+    T-SQL's error 9810, as is a date part of a time; a time is truncated as a time (DuckDB's DATE_TRUNC takes no
+    TIME). Text "that can resolve to a datetime2(7)" is WR-270's, read before this as a timestamp. A column whose
+    type isn't known is left as it is."""
+    if kind is None:
+        return
+    if _is(kind, {exp.DataType.Type.DATE}):
+        _stays_a_date(node)
+        return
+    unit = node.args.get("unit")
+    name = unit.name.upper() if unit is not None else "DAY"
+    part = _DATEPARTS.get(name)
+    if kind.this in _SCALES:
+        written, scale = _SCALES[kind.this]
+        params = [p.this for p in kind.expressions if isinstance(p, exp.DataTypeParam)]
+        if written in ("datetime2", "time", "datetimeoffset") and params and isinstance(params[0], exp.Literal) \
+                and params[0].name.isdigit():
+            scale = int(params[0].name)
+        if part in _PART_SCALE and scale < _PART_SCALE[part]:
+            raise _unsupported_part(name, "DATETRUNC", written)
+        if written == "time":
+            if part in _DAY_PARTS:
+                raise _unsupported_part(name, "DATETRUNC", written)
+            if part in _TIME_PARTS:
+                day = exp.cast(exp.Literal.string("1970-01-01"), "DATE")
+                node.set("this", exp.Add(this=day, expression=node.this))
+                wrapper = exp.Cast(to=exp.DataType.build("TIME"))
+                node.replace(wrapper)
+                wrapper.set("this", node)  # the same node, so _functions still sets its DuckDB part
 
 
 def _null_text(node: exp.Expression | None) -> bool:

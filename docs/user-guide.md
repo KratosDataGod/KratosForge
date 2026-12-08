@@ -540,6 +540,8 @@ More than three running runs adds **N more running, see the table below**. When 
 
 Each window has **Keep on top** and **Dock back**. Closing the window docks the section back too, and closing the main window closes them all. The app remembers each window's size and place on this PC (`pop-out-windows.json` in the app's folder) and whether it stays on top; a window last left on a screen that is no longer there opens in the middle of the main screen. A pop-out window starts nothing of its own: it uses the engine the main window started, and checks for no updates.
 
+If KratosForge ends while Fabric's view is open (for example, it stopped answering and you ended it in Task Manager), the next start doesn't open Fabric's view again by itself. The Fabric tab says so and shows **Open Fabric here**. If Fabric's view takes more than 30 seconds to start, the tab says that instead, and the rest of the app keeps working.
+
 ### Workloads (Preview)
 
 A workload is something you build and run: a metadata entity (one per table, in each environment it is configured for), a notebook on this PC (with its Fabric item when it has one), or a pipeline, notebook or Spark job definition in the workspaces the app works in (the ones you pinned, your environments' workspaces and the ones your notebooks publish to). KratosForge never reads your whole tenant.

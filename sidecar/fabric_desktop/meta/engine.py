@@ -1884,8 +1884,16 @@ def apply_clean(df: pl.DataFrame, rules: list[dict[str, Any]], keys: list[str]) 
         if "dedupe_keep" in r:
             which, _, order = r["dedupe_keep"].partition(":")
             before = df.height
-            df = df.sort(order, nulls_last=True).unique(subset=keys, keep="last" if which == "newest" else "first",
-                                                        maintain_order=True)
+            # Empty values sort to the far end from the kept row, so a dated row always wins
+            # over an empty one and a key whose rows are all empty still keeps one. A NaN counts as
+            # empty (Polars sorts it above every number). The sort is stable, so on a tie newest
+            # keeps the tied row that came last in the rows read and oldest the one that came first.
+            newest = which == "newest"
+            by = pl.col(order)
+            if order in df.columns and df.schema[order].is_float():
+                by = by.fill_nan(None)
+            df = df.sort(by, nulls_last=not newest, maintain_order=True).unique(
+                subset=keys, keep="last" if newest else "first", maintain_order=True)
             changed += before - df.height
             continue
         if col not in df.columns:

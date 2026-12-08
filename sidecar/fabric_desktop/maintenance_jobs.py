@@ -84,7 +84,8 @@ def remember(jobs: dict[str, Key], now: dt.datetime | None = None) -> None:
 def claimed(results: list[dict[str, Any]]) -> list[dict[str, str]]:
     """The table maintenance jobs a metadata run in Fabric says it started (each result's maintenance_job), as
     written in its results file. Not trusted: anyone who can write that lakehouse's Files can write them, so
-    the caller checks each with Fabric before remember (cloud_service._verified_maintenance_jobs). An entry
+    the caller checks each with Fabric before remember (cloud_service._remember_run_maintenance). Fabric
+    confirms the job, its lakehouse and when it started, but not its table, so the table named is the file's. An entry
     without every field, or a job id given twice, is left out; at most one per result."""
     seen: dict[str, int] = {}
     entries: list[dict[str, str]] = []
@@ -101,4 +102,4 @@ def claimed(results: list[dict[str, Any]]) -> list[dict[str, str]]:
     if twice:
         _log.info("Not recording table maintenance job(s) named more than once in a run's results: %s",
                   ", ".join(sorted(twice)))
-    return [e for e in entries if e["id"] not in twice][:len(results or [])]
+    return [e for e in entries if e["id"] not in twice]

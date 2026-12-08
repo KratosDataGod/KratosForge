@@ -220,7 +220,7 @@ def test_the_engines_crash_log_keeps_each_starts_last_report_and_counts_the_rest
         + "2026-12-08T10:00:00Z engine started, pid 8\n" + _fault("later.py"))
     text = _bundle(tmp_path / "again")["engine-crash.log"]
     assert text.count("crashed.py") == 1 and "survived.py" not in text and text.count("later.py") == 1
-    assert "(3000 earlier fault reports left out: the process ran on after them)" in text
+    assert "(3000 earlier fault reports left out, because the process ran on after them)" in text
     assert text.index("pid 7") < text.index("3000 earlier") < text.index("crashed.py") < text.index("pid 8") < text.index("later.py")
     assert len(text) < 2000
 

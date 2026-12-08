@@ -206,7 +206,7 @@ def _last_faults(text: str) -> str:
 
     def close_start() -> None:
         if len(reports) > 1:
-            out.append(f"({len(reports) - 1} earlier fault reports left out: the process ran on after them)")
+            out.append(f"({len(reports) - 1} earlier fault reports left out, because the process ran on after them)")
         if reports:
             out.extend(reports[-1])
         reports.clear()

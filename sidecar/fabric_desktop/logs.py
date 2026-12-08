@@ -75,7 +75,7 @@ ENGINE_CRASH_LOG = "engine-crash.log"  # the desktop engine's, in its data folde
 CRASH_LOG_BYTES = 1 << 20  # past this at a start, the file becomes agent-crash.prev.log
 # While it runs, past CRASH_LOG_BYTES only the newest CRASH_LOG_KEEP is kept (trim_crash_log).
 CRASH_LOG_KEEP = 256 << 10
-CRASH_LOG_TRIMMED = "(earlier fault reports in this file were dropped: the process ran on after them)"
+CRASH_LOG_TRIMMED = "(earlier fault reports in this file were dropped, because the process ran on after them)"
 _crash_file: IO[str] | None = None  # kept open for as long as the agent runs
 
 

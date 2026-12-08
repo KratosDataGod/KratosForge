@@ -403,11 +403,11 @@ function appStudioFabricAsk() {
     "tool primary", { disabled: !!st.busy, "data-fab-focus": "propose" });
   // One model: the line names it. Several: the picker chooses, so the line would only repeat it.
   card.append(
-    usable.length > 1 ? h("div", { class: "row wrap" }, h("label", { class: "field" }, "Model", model)) : null,
+    usable.length > 1 ? h("div", { class: "row wrap" }, h("label", { class: "field" }, "Model", model)) : "",
     h("div", { class: "muted-text small" }, usable.length > 1 ? "" : `Using ${connName()} · `,
       h("a", { href: "#", onclick: (e) => { e.preventDefault(); appStudio.fabric = false; appStudio.connections = true; render(); } }, "Change AI")),
-    st.change ? appStudioFabricProposal(st.change, connName()) : null,
-    st.note ? h("p", { class: "small", role: "status" }, st.note) : null,
+    st.change ? appStudioFabricProposal(st.change, connName()) : "",
+    st.note ? h("p", { class: "small", role: "status" }, st.note) : "",
     h("label", { class: "field" }, "Describe a change", text),
     h("div", { class: "row wrap" }, propose,
       st.undo ? btn(st.busy === "undo" ? "Undoing…" : "Undo last change", "undo", () => appStudioFabricUndo(), "tool outline",

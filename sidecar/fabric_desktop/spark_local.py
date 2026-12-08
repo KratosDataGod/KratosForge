@@ -603,7 +603,7 @@ def _tblproperties_refusal(query: str) -> str | None:
         return None
     return (f"ALTER TABLE {m['table']} {m['verb'].upper()} TBLPROPERTIES isn't run from notebook code on this PC, "
             "so nothing was changed. To change how long a table keeps its history, set Keep history on its layer, "
-            "then run Optimize on it from Table health: Optimize sets its retention properties. Change other table "
+            "then run Optimize on it from Table health, which sets its retention properties. Change other table "
             "properties in Fabric.")
 
 

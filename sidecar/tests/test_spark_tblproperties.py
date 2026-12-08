@@ -10,7 +10,7 @@ from deltalake import DeltaTable
 from test_time_travel import lake, run  # noqa: F401 - the attached lakehouse with dbo.sales
 
 REFUSED = ("isn't run from notebook code on this PC, so nothing was changed. To change how long a table keeps "
-           "its history, set Keep history on its layer, then run Optimize on it from Table health: Optimize sets "
+           "its history, set Keep history on its layer, then run Optimize on it from Table health, which sets "
            "its retention properties. Change other table properties in Fabric.")
 
 

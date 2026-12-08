@@ -3518,6 +3518,16 @@ def test_pillow_fonts_are_read_through_pythons_open(plugins, tmp_path, monkeypat
     assert len(n.log) == 2 and n.kept[0][1] is None
 
 
+def test_pillow_that_cant_be_read_is_locked_by_name_and_the_bootstrap_goes_on(b, monkeypatch):
+    """In an AppContainer, Pillow is installed but not granted: importing it is refused with an OSError."""
+    def denied(name):
+        raise PermissionError(13, "Access is denied", name)
+    monkeypatch.setattr(importlib, "import_module", denied)
+    stand_in(b, [], {})
+    kept, held = holder(b)
+    assert b["_lock_plugins"](held) == ("PIL._imagingft",) and kept == []
+
+
 def test_without_polars_or_pillow_nothing_is_locked(b, monkeypatch):
     monkeypatch.setattr(importlib, "import_module", lambda name: (_ for _ in ()).throw(ImportError(name)))
     stand_in(b, [], {})

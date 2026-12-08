@@ -22,6 +22,26 @@ from .service import Service
 DATA_COMMANDS = {"mcp", "integrations", "run-schedule", "run-notebooks", "run-notebook", "clean-local", "restore"}
 
 
+# Commands that don't say whose sign-in they use: the app's own processes (serve, mcp, integrations,
+# the agent) and the runs no one watches, whose output goes to a log file.
+QUIET_SIGN_IN = {"serve", "mcp", "integrations", "agent", "run-schedule", "run-notebooks", "run-notebook"}
+_identity_said = False
+
+
+def _say_identity(credential: Any) -> None:
+    """Before a command's first Fabric call, one line on stderr naming the account and tenant it uses.
+    Windows sign-in can sign in with no window at all, even with an empty data folder."""
+    global _identity_said
+    if _identity_said:
+        return
+    _identity_said = True
+    user = credential.signed_in_user() or "an account with no user name"
+    tenant = credential.signed_in_tenant()
+    where = (f"a guest in tenant {tenant}" if credential.is_guest() else f"tenant {tenant}") if tenant else "tenant not known"
+    how = "your Windows sign-in" if getattr(credential, "broker", False) else "your sign-in"
+    print(f"Using {how}: {user} ({where})", file=sys.stderr, flush=True)
+
+
 def main(argv: list[str] | None = None) -> None:
     from . import net_trust
     net_trust.use_system_store()  # before any HTTPS: a network that inspects HTTPS signs with a root Windows trusts
@@ -302,6 +322,9 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--by", required=True, help="who in the enterprise accepts it")
     p.add_argument("--record", help="the handover record the enterprise reviewed (default: <notebook>.handover.json)")
     args = parser.parse_args(argv)
+    if args.command not in QUIET_SIGN_IN:
+        from . import auth
+        auth.announce = _say_identity
 
     if args.command in DATA_COMMANDS:
         from . import data_format
@@ -385,13 +408,25 @@ def main(argv: list[str] | None = None) -> None:
     if args.command in ("run-notebooks", "run-notebook"):
         _run_notebooks(args)
         return
+    import requests
+
+    from .fabric_api import FabricError
+    from .redact import one_line
+
     service = Service()
-    outcome = {
-        "sign-in": lambda: service.sign_in(),
-        "preview": lambda: service.preview_job(args.job, limit=10),
-        "run": lambda: service.run_job(args.job),
-        "history": lambda: service.history(),
-    }[args.command]()
+    try:
+        outcome = {
+            "sign-in": lambda: service.sign_in(),
+            "preview": lambda: service.preview_job(args.job, limit=10),
+            "run": lambda: service.run_job(args.job),
+            "history": lambda: service.history(),
+        }[args.command]()
+    except (FabricError, requests.RequestException, PermissionError, ValueError, OSError) as exc:
+        # What Fabric, the job file or this PC refused: one line to read, not a traceback.
+        what = {"sign-in": "sign in", "preview": f"preview {getattr(args, 'job', '')}",
+                "run": f"run {getattr(args, 'job', '')}", "history": "show the run history"}[args.command]
+        print(f"Couldn't {what}: {one_line(exc, 1000)}", file=sys.stderr)
+        raise SystemExit(1) from None
     print(json.dumps(outcome, indent=2, default=str))
 
 
@@ -596,15 +631,19 @@ def _smoke_test(args: argparse.Namespace) -> int:
                                  run_in_fabric=args.run_in_fabric)
 
     def platform(out: Path) -> platformtest.PlatformTest:
-        from .auth import EXECUTE_SCOPES
+        from .auth import EXECUTE_SCOPES, TENANT_READ_SCOPES
         from .central.client import FabricPlatform
+        from .fabric_api import FabricClient
         execute = lambda: credential._token(EXECUTE_SCOPES)  # noqa: E731 - UDF_Platform runs as the signed-in person
         return platformtest.PlatformTest(args.workspace, fabric, execute, out,
                                          client=lambda ws, fid: FabricPlatform(execute, ws, fid),
                                          user=lambda: credential.signed_in_user() or "",
                                          protected_ids=livetest.policy_workspace_ids(), upgrade=args.platform_upgrade,
                                          keep=args.platform_keep,
-                                         pause=None if args.yes else lambda text: input(f"{text}\n"))
+                                         pause=None if args.yes else lambda text: input(f"{text}\n"),
+                                         # Flow 19 reads Fabric's domains with Tenant.Read.All; skipped on a 401/403.
+                                         domains=lambda: FabricClient(
+                                             lambda: credential._token(TENANT_READ_SCOPES)).list_admin_domains())
 
     def warehouse(out: Path) -> object:
         from . import warehouse as wh

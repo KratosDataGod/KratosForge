@@ -106,6 +106,33 @@ def test_job_commands_print_the_services_answer_as_json(service, capsys, argv, e
     assert service.made == [{"headless": False}]
 
 
+def test_a_job_that_fabric_refuses_ends_in_one_line_not_a_traceback(service, capsys, monkeypatch):
+    from fabric_desktop.fabric_api import FabricError
+
+    def refused(self, job):
+        raise FabricError("Fabric said 400 Bad Request: InvalidInput\nThe workspace id isn't valid.", "InvalidInput", 400)
+    monkeypatch.setattr(FakeService, "run_job", refused)
+    assert _exit(["run", "jobs/orders.toml"]) == 1
+    out = capsys.readouterr()
+    assert out.out == "" and out.err == ("Couldn't run jobs/orders.toml: Fabric said 400 Bad Request: InvalidInput "
+                                         "The workspace id isn't valid.\n")
+    monkeypatch.setattr(FakeService, "history", lambda self: refused(self, None))
+    assert _exit(["history"]) == 1
+    assert capsys.readouterr().err.startswith("Couldn't show the run history: Fabric said 400")
+
+
+def test_a_job_still_on_the_examples_placeholder_workspace_is_refused_before_it_runs(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    from fabric_desktop import publish
+    from fabric_desktop.jobs import Job
+    monkeypatch.setattr(publish, "run_local", lambda job: pytest.fail("the job ran"))
+    example = Job.load(Path(__file__).resolve().parents[2] / "examples" / "top_products.toml")
+    with pytest.raises(ValueError, match=r"top_products still has the example's placeholder workspace "
+                                         r"\(target.workspace_id = 00000000-0000-0000-0000-000000000000\)"):
+        publish.run_job(example, None, lambda: "", tmp_path, guard=lambda *a: pytest.fail("the guard was asked"))
+
+
 def test_a_schedule_runs_headless_and_is_audited_with_its_outcome(service, capsys):
     assert _exit(["run-schedule", "0a1b2c3d4e5f", "--manual"]) == 0
     assert service.made == [{"headless": True}]

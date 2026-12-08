@@ -351,6 +351,8 @@ Below the cards are **Promote Dev to Test** and **Promote Test to Prod**. Each s
 
 Promote copies **configuration**, never data and never keys. With one keys database, Dev, Test and Prod issue from the same key tables, so a business key has the same surrogate key everywhere; otherwise each environment issues its own: in its `SQL_Platform`, in `LH_Keys` in its Keys workspace, or, for an environment that runs on this PC, in key tables on this PC. Test and Prod load from their own sources. After a promote, run the target to load it.
 
+Promote doesn't copy landing files either. If an entity reads files from landing, the first run in Test or Prod fails and names the missing path. Put the target's own source files at that path, then run again.
+
 ### Release records
 
 *Preview.* Every promote records which Git commit it came from, so you can tell later exactly which files are running in Test or Prod. KratosForge reads Git with the `git` installed on your PC: it never signs in, never fetches and never stores a remote's address. "Not pushed" and "behind" are counted against your upstream branch as of your last fetch.

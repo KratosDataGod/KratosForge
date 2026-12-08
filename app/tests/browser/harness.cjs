@@ -185,7 +185,9 @@ async function openApp({ mocks = {}, engine = [], storage = {}, viewport = { wid
 // Every page opened here is watched: a text node that is only "null" or "undefined", and a node method handed
 // null or undefined as a child, are recorded with where they were added, and close() fails the test for them.
 // A test that shows the word on purpose (a SQL cell's value, say) names where: `nullText` takes CSS selectors
-// whose elements may hold it. NULLTEXT_REPORT=<file> appends what was found there instead of failing.
+// whose elements may hold it; that excuses the text only, never a node method handed null or undefined. The
+// check runs in close(), so a test that never calls it isn't checked. NULLTEXT_REPORT=<file> appends what was
+// found there instead of failing.
 async function watchNullText(page) {
   const found = [];
   await page.exposeFunction("__fdNullText", (hit) => { found.push(hit); });

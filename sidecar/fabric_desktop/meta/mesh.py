@@ -238,6 +238,7 @@ class Product:
                 "access": self.access,
                 "status": self.status, "version": str(s.get("version", 1)), "deprecated_on": s.get("deprecated_on", ""),
                 "ports": [{"name": p.get("name", ""), "entity": p.get("entity", "")} for p in self.ports],
+                "classification": str(s.get("classification") or ""),
                 "promise": self.promise, "path": str(self.path)}
 
 
@@ -441,7 +442,7 @@ def write_product(root: Path, p: dict[str, Any]) -> Path:
     name = product_name(p.get("name", ""))
     lines = ["# A data product: the tables (ports) other teams may read, and the promise that comes with them.",
              f"name = {json.dumps(name)}"]
-    for key in ("title", "description", "owner", "steward", "access", "status", "deprecated_on"):
+    for key in ("title", "description", "owner", "steward", "access", "status", "deprecated_on", "classification"):
         if p.get(key):
             lines.append(f"{key} = {json.dumps(str(p[key]))}")
     lines.append(f"version = {int(p.get('version') or 1)}")
@@ -532,6 +533,8 @@ def validate(project: Project) -> list[str]:
             errors.append(f"{where}: status must be one of {', '.join(STATUS)}")
         if not p.ports:
             errors.append(f"{where}: a product needs at least one [[port]]")
+        if p.spec.get("classification") and p.spec["classification"] not in CLASSIFICATIONS:
+            errors.append(f"{where}: classification must be one of {', '.join(CLASSIFICATIONS)}")
         seen = set()
         for port in p.ports:
             pn, ent = port.get("name", ""), port.get("entity", "")
@@ -607,6 +610,36 @@ def merged_catalog(project: Project, e: Any, saved: dict[str, dict[str, Any]]) -
     return out
 
 
+def class_level(classification: str) -> int:
+    """0 for none, then 1 (public) to 4 (restricted)."""
+    c = str(classification or "").lower()
+    return CLASSIFICATIONS.index(c) + 1 if c in CLASSIFICATIONS else 0
+
+
+def strictest_classification(cat: dict[str, Any]) -> tuple[str, str]:
+    """The strictest classification in an entity's merged catalog (the table's or a column's) and where it
+    is: ("restricted", "silver.customers.tax_id"). ("", "") when nothing is classified."""
+    name = str(cat.get("target") or "").split(":", 1)[-1]
+    best, where = str(cat.get("classification") or ""), name
+    for c in cat.get("columns") or []:
+        if class_level(c.get("classification") or "") > class_level(best):
+            best, where = str(c["classification"]), f"{name}.{c['name']}"
+    return (best, where) if best else ("", "")
+
+
+def product_data_classification(project: Project, p: Product, saved: dict[str, dict[str, Any]]) -> tuple[str, str]:
+    """The strictest classification of any table or column a product shares, and where it is."""
+    best, where = "", ""
+    for port in p.ports:
+        e = project.entities.get(port.get("entity", ""))
+        if e is None:
+            continue
+        c, w = strictest_classification(merged_catalog(project, e, saved))
+        if class_level(c) > class_level(best):
+            best, where = c, w
+    return best, where
+
+
 def publish_problems(project: Project, saved: dict[str, dict[str, Any]]) -> list[str]:
     """Promote's rule for products other teams read: every port documented and owned."""
     errors = []
@@ -622,6 +655,16 @@ def publish_problems(project: Project, saved: dict[str, dict[str, Any]]) -> list
             if e is None:
                 continue
             cat = merged_catalog(project, e, saved)
+            declared = str(p.spec.get("classification") or "")
+            strictest, where = strictest_classification(cat)
+            if strictest and not declared:
+                errors.append(f"products/{p.name}: port {port.get('name')} shares {where}, which is "
+                              f"{strictest.title()}, but the product has no classification. Classify the product "
+                              f"as {strictest.title()} or stricter")
+            elif declared and class_level(strictest) > class_level(declared):
+                errors.append(f"products/{p.name}: port {port.get('name')} shares {where}, which is "
+                              f"{strictest.title()}, but the product says {declared.title()}. Raise the product's "
+                              f"classification, or change the {'table' if where == e.name else 'column'}'s")
             if not cat["description"]:
                 errors.append(f"{e.name}: port {p.name}.{port.get('name')} needs a table description")
             missing = [c["name"] for c in cat["columns"] if not c["description"]]

@@ -307,6 +307,10 @@ What the scan keeps: for each column, how many values were read, how many matche
 
 **Glossary** (**Platform > Set up > Glossary**) holds shared terms like *Active customer*. Platform admins keep shared terms and a domain's owners keep their domain's. Tag a table or column with terms on the entity's About tab. Recent changes in the catalog, and who made them, are on **Platform > Govern > Audit**.
 
+### A product's classification
+
+A data product can declare a classification (Public, Internal, Confidential or Restricted) in its dialog, or as `classification = "confidential"` in its file. It should be at least as strict as the strictest table or column it shares. When it isn't, publishing the product is refused with the table or column and its classification named, and the governance rule *Products are as strict as their data* warns about a published product that declares none or one that's too low. A product that declares no classification publishes only while none of the data it shares is classified. Once a table or column it shares has a classification, the product needs one too. Promote also refuses a product that shares data when the catalog can't be read, because its classification can't be checked.
+
 ## At scale
 
 - **Hundreds of projects.** Each project is its own repository and its own workspaces; the platform holds only small catalog rows and keys, and every write is one function call.

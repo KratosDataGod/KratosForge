@@ -351,6 +351,13 @@ def run_job(job: Job, fabric: FabricClient, storage_token: Callable[[], str],
     writes a table unchecked (service.run_job passes meta_service._job_guard, which refuses Test and Prod).
     ``capacity_gate`` is checked before a V-Order (see _queue_v_order)."""
     t = job.target
+    if not str(t.workspace_id).strip():
+        raise ValueError(f"{job.name} has no workspace (target.workspace_id is empty). Set it to your workspace ID "
+                         "(the GUID after /groups/ in the workspace's address in Fabric), then run it again.")
+    if str(t.workspace_id).strip("0-") == "":  # the examples' 00000000-0000-…: nowhere to write yet
+        raise ValueError(f"{job.name} still has the example's placeholder workspace (target.workspace_id = "
+                         f"{t.workspace_id}). Set it to your workspace ID (the GUID after /groups/ in the workspace's "
+                         "address in Fabric), then run it again.")
     if (reason := guard(t.workspace_id, t.lakehouse, t.schema, t.table)):
         raise PermissionError(reason)
     started = time.monotonic()

@@ -1027,10 +1027,11 @@ line, column). It checks:
   are named, because YAML would quietly keep the second).
 - `bundle.name` is set.
 - Unknown keys at the top level and under `bundle`, `targets.<name>`, `variables.<name>`, a job, a job
-  task, a pipeline, an alert, an app, a catalog, an experiment, a model and a SQL warehouse, and unknown
-  resource types. These are **warnings**, because Databricks adds fields, and a newer one isn't wrong. The other
-  resource types' own fields aren't checked yet, because their field lists couldn't all be read
-  from the documentation.
+  task, a pipeline, an alert, an app, a catalog, a cluster, a dashboard, an experiment, a model, a model
+  serving endpoint, a quality monitor, a registered model, a schema, a secret scope, a SQL warehouse and a
+  volume, and unknown resource types. These are **warnings**, because Databricks adds fields, and a newer
+  one isn't wrong. The other resource types' own fields (such as instance pools and the database and
+  Postgres types) aren't checked yet.
 - Field types: a job's `max_concurrent_runs` and `timeout_seconds` are integers, `tasks` is a list and
   `email_notifications` a mapping; a task's `depends_on` and `libraries` are lists, `timeout_seconds` and
   `max_retries` integers and `email_notifications` a mapping; a pipeline's `libraries`, `clusters` and

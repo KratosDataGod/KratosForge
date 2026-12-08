@@ -14,7 +14,8 @@ from fabric_desktop.central import setup as setup_mod
 from tests.test_platformtest import Fabric, harness
 
 RUN = [(11, "platform.finish_empty"), (12, "platform.repair"), (13, "platform.product"), (14, "platform.keys"),
-       (15, "platform.exception"), (16, "platform.restrict")]
+       (15, "platform.exception"), (16, "platform.restrict"), (18, "platform.join"),
+       (19, "platform.domains")]
 
 
 def test_a_platform_items_own_sql_endpoint_isnt_a_clash_but_one_named_like_another_item_is():
@@ -75,7 +76,8 @@ def test_a_platform_that_isnt_ready_skips_flows_13_to_15(tmp_path):
     result = test.run()
     assert [(c["flow"], c["id"], c["status"]) for c in result["checks"]] == [
         (11, "platform.finish_empty", "failed"), (12, "platform.repair", "failed"), (13, "platform.product", "skipped"),
-        (14, "platform.keys", "skipped"), (15, "platform.exception", "skipped"), (16, "platform.restrict", "skipped")]
+        (14, "platform.keys", "skipped"), (15, "platform.exception", "skipped"), (16, "platform.restrict", "skipped"),
+        (18, "platform.join", "skipped"), (19, "platform.domains", "skipped")]
     assert {c["detail"] for c in result["checks"][2:5]} == {"Not run: the platform isn't ready (flow 12)."}
 
 

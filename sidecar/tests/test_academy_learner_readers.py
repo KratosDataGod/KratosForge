@@ -437,7 +437,7 @@ tree = ast.parse(sandbox.BOOTSTRAP.read_text(encoding="utf-8"))
 scope = {"__name__": "kf_bootstrap_under_test", "__builtins__": __builtins__}
 exec(compile(ast.Module([n for n in tree.body if not isinstance(n, ast.Try)], []), str(sandbox.BOOTSTRAP), "exec"), scope)
 import polars, pandas, pyarrow, deltalake
-held, _ = scope["_wrap_native"](tempfile.mkdtemp())
+held, _, _ = scope["_wrap_native"](tempfile.mkdtemp())
 out = []
 for fn, check, what, names, selector, text in held:
     if check is None:
@@ -462,12 +462,14 @@ _NOT_FILE_NAMES = frozenset({
     "accept_root_dir", "missing_dir_ok", "create_dir", "mkdir", "exclude_invalid_files",   # flags
     "buffer_size", "log_buffer_size", "pre_buffer",    # read buffering
     "file_options", "file_version", "file_visitor",    # format options, a version, a callback
+    "file_size",                # a fragment's size in bytes
     "include_file_paths",       # the name of a column to add
     "infer_schema_files",       # how many files to read the schema from
     "hidden_file_prefix",       # a prefix of names to skip
     "max_open_files", "max_rows_per_file", "target_file_size",   # limits
     "partition_base_dir",       # a prefix stripped from paths already found
     "root_name",                # the XML root element's name
+    "root_partition",           # a dataset's partition expression
     "sinked_paths_callback",    # a callback
     "without_files",            # a flag
     "xpath",                    # an XPath expression

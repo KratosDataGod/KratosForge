@@ -244,7 +244,7 @@ def source_entity(e: Entity) -> str:
 
 def validate_keys(project: Project, today: dt.date | None = None) -> list[str]:
     """Key tables, source systems and every entity's [[keys]] (part of the save gate)."""
-    from .project import source_columns
+    from .project import source_columns, upstream_dropped
 
     errors = list(project.key_errors)
     for name in project.key_tables:
@@ -286,7 +286,7 @@ def validate_keys(project: Project, today: dt.date | None = None) -> list[str]:
             source_entity(e)
         except ValueError:
             continue  # validate names the problem once, for every entity
-        available = source_columns(project, e)
+        available = source_columns(project, e) | set(upstream_dropped(project, e))  # a dropped one: validate says
         seen = set()
         for b in blocks:
             if b["table"] not in project.key_tables:

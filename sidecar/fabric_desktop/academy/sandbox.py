@@ -56,10 +56,12 @@ RUNS_AS = "you on this PC, without your sign-in, with time and memory limits"
 # the v1 process (appcontainer_ok), and a setup that fails falls back to it.
 USE_APPCONTAINER = os.environ.get("KRATOSFORGE_ACADEMY_APPCONTAINER", "1") != "0"
 PACKAGE_DIR = Path(__file__).resolve().parent.parent       # fabric_desktop, grading/ included
-# Packages that hold or reach the person's sign-in, and the engine itself. Then the standard
+# Packages that hold or reach the person's sign-in, and the engine itself. Then cffi, which calls
+# any native library's functions (C's own file functions among them) from Python, and the standard
 # library's database modules, which open their files in native code (exercises use DuckDB).
 BLOCKED_MODULES = ("fabric_desktop", "msal", "msal_extensions", "pymsalruntime", "azure", "keyring",
-                   "win32cred", "mssql_python", "mcp", "sqlite3", "_sqlite3", "_gdbm", "_dbm")
+                   "win32cred", "mssql_python", "mcp", "cffi", "_cffi_backend", "sqlite3", "_sqlite3", "_gdbm",
+                   "_dbm")
 # Only these come from the engine's environment; all else is set here. Matched without case on Windows.
 _ENV_KEEP = ("PATH", "PATHEXT", "SYSTEMROOT", "WINDIR", "COMSPEC", "PROCESSOR_ARCHITECTURE",
              "NUMBER_OF_PROCESSORS", "LANG", "LC_ALL", "TZ")

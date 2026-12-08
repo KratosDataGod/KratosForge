@@ -269,7 +269,9 @@ def test_a_derive_from_an_earlier_derive_knows_its_type(proj):
     proj.edit("silver.orders", SAMPLE_DERIVE, 'expr = "status"\n\n[[derive]]\ncolumn = "flag"\nexpr = "net_amount > 0"')
     assert proj.errors() == [
         ("silver.orders: [[derive]] flag compares or combines values of different types (net_amount is text). "
-        "Compare a column with a value of its own type, like net_amount = 'some value'")]
+        "Compare a column with a value of its own type, like net_amount = 'some value'"),
+        ("silver.orders: [[derive]] flag isn't in [contract.columns], so the run drops it before writing "
+         "silver.orders. Add flag to [contract.columns], or take out the derive")]
 
 
 def test_a_renamed_source_column_keeps_its_type(proj):
@@ -305,9 +307,13 @@ def test_a_derive_overwritten_by_a_hook_is_not_cast_checked(proj):
 
 
 def test_a_check_on_a_column_a_hook_adds_is_not_type_checked(proj):
+    # Left out of the contract, the run drops it before checks: that is the one thing said (see
+    # test_check_contract_columns.py), not a type problem as well.
     proj.edit("silver.orders", SAMPLE_CHECK, 'name = "rule"\nexpr = "score + \'x\' > 0"')
     proj.edit("silver.orders", "[[derive]]", '[hooks]\nadds = ["score"]\nafter_clean = "transforms.x:y"\n\n[[derive]]')
-    assert not [m for m in proj.errors() if "[[check]]" in m]
+    assert [m for m in proj.errors() if "[[check]]" in m] == [
+        ("silver.orders: [[check]] rule uses score, which isn't in [contract.columns], so the run drops it before "
+        "checks. Add score to the contract or check a contract column")]
 
 
 def test_a_check_on_a_derived_column_with_a_contract_type_is_type_checked(proj):
@@ -351,3 +357,51 @@ def test_the_largest_expressions_the_caps_allow_are_typed_quickly(proj, expr, re
     errs = proj.errors()
     assert time.thread_time() - t0 < 5
     assert len(errs) == 1 and refused in errs[0], errs
+
+
+# ---- projects that run, which the derive type check must not refuse (mutation survivors on #3635)
+
+
+def test_a_derive_the_lookup_overwrites_is_not_checked_against_its_contract_type(repo):
+    # A list can't be stored as int64, but the [[lookup]] runs after the derive and puts the dimension's
+    # key in customer_sk, so the run stores a number.
+    repo.edit("gold.fact_sales", "[[lookup]]", '[[derive]]\ncolumn = "customer_sk"\n'
+              "expr = \"string_to_array(status, ',')\"\n\n[[lookup]]")
+    assert repo.errors() == []
+    res = repo.run("gold.fact_sales", backfill="full")
+    assert res.status == "ok", res.message
+
+
+def test_the_entity_s_own_key_column_has_the_key_store_s_type_not_the_source_s(repo):
+    # bronze.orders writes customer_sk as text, but silver.orders' [[keys]] puts a whole-number key in it
+    # before [[derive]] runs, so customer_sk * 0 adds a number.
+    repo.edit("bronze.orders", 'status = "string"', 'status = "string"\ncustomer_sk = "string"')
+    f = repo.root / "metadata" / "entities" / "bronze.orders.toml"
+    f.write_text(f.read_text(encoding="utf-8") + "\n[[derive]]\ncolumn = \"customer_sk\"\n"
+                 "expr = \"concat('c', cast(customer_id as varchar))\"\n", encoding="utf-8")
+    repo.p.reload()
+    with_derive(repo, "amount - coalesce(discount, 0) + customer_sk * 0")
+    assert repo.errors() == []
+    for name in ("bronze.orders", "silver.orders"):
+        res = repo.run(name, backfill="full")
+        assert res.status == "ok", (name, res.message)
+
+
+def test_two_columns_renamed_onto_one_name_are_said_once_as_a_clash(proj):
+    # The clash is what the run fails on. Which of the two columns' types the name has isn't known, so the
+    # derive that reads it isn't refused for a type as well (status's text taken for amount's number).
+    proj.edit("gold.fact_sales", '[source]\nentity = "silver.orders"', '[source]\nentity = "silver.orders"\n'
+              'rename = { status = "amount" }\n\n[[derive]]\ncolumn = "net_amount"\nexpr = "amount - 1"')
+    assert proj.errors() == [
+        ("gold.fact_sales: source rename gives two columns the name amount (status and amount itself), and a "
+         "table can't hold both; rename amount too, or pick another new name")]
+
+
+def test_a_derive_whose_type_isn_t_known_forgets_the_column_s_earlier_type(repo):
+    # status is text in silver.orders, but the first derive gives it a number (customer_sk, gold.fact_sales'
+    # own lookup key, has no known type here). The second derive mustn't be checked against text.
+    repo.edit("gold.fact_sales", "[[check]]", '[[derive]]\ncolumn = "status"\nexpr = "customer_sk + 0"\n\n'
+              '[[derive]]\ncolumn = "net_amount"\nexpr = "status * 1.0"\n\n[[check]]')
+    assert repo.errors() == []
+    res = repo.run("gold.fact_sales", backfill="full")
+    assert res.status == "ok", res.message

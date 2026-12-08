@@ -2610,7 +2610,7 @@ test("each table has a Delta table features at publish select, tagged Preview, t
   assert.strictEqual(d.select.value, "", "no setting shows the default");
   assert.ok(d.text(d.card).includes("Preview:deltaPerTable"), "the heading carries the Preview tag");
   assert.ok(d.text(d.card).includes("Checked against Fabric's SQL analytics endpoint and Fabric pipelines."));
-  assert.strictEqual(deltaUi({ shown: false }).card, null, "hidden with the other Preview features");
+  assert.strictEqual(deltaUi({ shown: false }).card, "", "hidden with the other Preview features (nothing, not the word null)");
   const features = fs.readFileSync(path.join(ui, "features.js"), "utf8");
   assert.match(features, /\n  deltaPerTable: "Delta table features at publish",/);
   const meta = fs.readFileSync(path.join(ui, "meta.js"), "utf8");

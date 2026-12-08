@@ -4,11 +4,13 @@ import json
 from pathlib import Path
 import random
 import uuid
+import tomllib
 
 import pytest
 
 from fabric_desktop import known_folders
 from fabric_desktop.meta import openlineage
+from fabric_desktop.meta.project import sql_expr
 from fabric_desktop.service import Service
 
 
@@ -445,6 +447,13 @@ def test_a_double_quoted_path_is_a_column_to_sql_and_is_cleaned_as_one(svc, tmp_
     expr = 'amount + 0 * length(\\"C:\\\\\\\\Users\\\\\\\\ann\\\\\\\\x.csv\\") + 0 * length(\\"https://h/x?k=zqv\\")'
     f.write_text(f.read_text(encoding="utf-8").replace('expr = "amount - coalesce(discount, 0)"', f'expr = "{expr}"'),
                  encoding="utf-8")
+    # bronze.orders writes both: a column the upstream doesn't write has no edge at all.
+    derive = tomllib.loads(f.read_text(encoding="utf-8"))["derive"][0]["expr"]
+    odd = [c for c in sql_expr(derive).meta.root_names() if c != "amount"]
+    up = tmp_path / "crm" / "metadata" / "entities" / "bronze.orders.toml"
+    up.write_text(up.read_text(encoding="utf-8").replace(
+        "[contract.columns]\n", "[contract.columns]\n" + "".join(f'{json.dumps(c)} = "string"\n' for c in odd)),
+        encoding="utf-8")
     runs = [{"run_id": "a", "entity": "silver.orders", "status": "failed", "started_at": "2026-11-14T10:00:00Z"}]
     ev = by_job(events(svc, runs))["silver.orders"]
     fields = {f["field"] for f in ev["outputs"][0]["facets"]["columnLineage"]["fields"]["net_amount"]["inputFields"]}

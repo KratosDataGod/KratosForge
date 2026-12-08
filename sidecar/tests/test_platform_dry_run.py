@@ -17,6 +17,7 @@ Nothing here reaches a tenant.
 
 from __future__ import annotations
 
+import base64
 import itertools
 from pathlib import Path
 
@@ -104,6 +105,12 @@ class Tenant:
             found["definition"] = parts
             self.calls.append((f"update {item_type}", name))
         return dict(found) | {"created": False}
+
+    def get_item_definition(self, workspace_id, item_id, fmt=None):
+        item = next(i for i in self.items if i["id"] == item_id)
+        files = item.get("definition") or {}
+        return {"definition": {"parts": [{"path": p, "payload": base64.b64encode(t.encode()).decode()}
+                                         for p, t in files.items()]}}
 
     def save_variable_library(self, workspace_id, name, parts, description=""):
         return self.save_item(workspace_id, "VariableLibrary", name, parts, description)
@@ -254,7 +261,7 @@ def test_setup_makes_each_environments_platform_and_the_admin_is_its_first_admin
     assert [a["user_name"] for a in admin.platform_admins()] == [ADMIN]
 
 
-def test_setup_again_keeps_every_item_and_only_refreshes_the_functions_and_variables(admin, tenant):
+def test_setup_again_keeps_every_item_and_only_refreshes_the_variables(admin, tenant):
     configs = _set_up(admin)
     before = [dict(i) for i in tenant.items]
     tenant.calls.clear()
@@ -267,7 +274,8 @@ def test_setup_again_keeps_every_item_and_only_refreshes_the_functions_and_varia
         assert admin._platform_config()[env] == configs[env]
     assert {i["id"] for i in tenant.items} == {i["id"] for i in before}
     assert not [c for c in tenant.calls if c[0].startswith("create")]
-    assert sorted(c[0] for c in tenant.calls) == ["update UserDataFunction"] * 3 + ["update VariableLibrary"] * 3
+    # UDF_Platform isn't published again when its functions haven't changed (WR-675)
+    assert sorted(c[0] for c in tenant.calls) == ["update VariableLibrary"] * 3
 
 
 def test_setup_by_someone_else_after_the_admin_doesnt_make_them_an_admin(admin, team, tenant):

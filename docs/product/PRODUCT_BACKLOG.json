@@ -4736,7 +4736,8 @@
         "Pages drop what they read for a Fabric account when it changes (#3618, WR-651); the Variables listing budget counts the hidden share (#3665, WR-658); wide-select ratio test reads the two sizes in turn (#3616, WR-655); mutation batch 223 (localdata/tsql.py, 66.9% to 93.9%) and re-scores 551 to 575 (#3623, #3624) on main at afdd92f3",
         "Fuzzing of metadata, mesh, outbox, X-ray, estate, pipeline expression, export and App Studio readers (#3661, #3664); work queue tolerates odd agent records and calendar-edge times (#3636, #3640); mutation batches 576-625 re-scores and 676-689 first scores (#3628, #3655, #3657, #3670) on main at d126dc08",
         "Saved queries on the lakehouse SQL page, Preview (#3638, S37); Windows hardening round 9 (#3653); notebook watches mask secrets like the Variables pane (#3642); AI tools page large notebooks and findings (#3641); Explorer scroll keeps focus in view (#3692, WR-660); fuzzing (#3688, #3690, #3718); workload error-path and bad-record tests (#3685, #3702, #3712); UI, debugger and CPU-bound test fixes (#3677, #3680, #3681); mutation batches 176, 627-650, 651-675, 690-739 (#3679, #3689, #3691, #3693, #3707) on main at 5d5a87c0",
-        "Account change drops every page's Fabric data and late answers (#3710, WR-653); run log keeps the starting account (#3733, WR-662); SQLite writer turn fairness (#3734, WR-663); pipelines refuse two content parts (#3706, WR-661); workloads and source systems tolerate bad settings (#3716, #3735, #3739); one Windows device-name list (#3732); fuzzing (#3713, #3736); tests and mutation batches (#3698, #3705, #3721, #3725, #3730, #3740) on main at 40082b8f"
+        "Account change drops every page's Fabric data and late answers (#3710, WR-653); run log keeps the starting account (#3733, WR-662); SQLite writer turn fairness (#3734, WR-663); pipelines refuse two content parts (#3706, WR-661); workloads and source systems tolerate bad settings (#3716, #3735, #3739); one Windows device-name list (#3732); fuzzing (#3713, #3736); tests and mutation batches (#3698, #3705, #3721, #3725, #3730, #3740) on main at 40082b8f",
+        "Save gate refuses check and derive expressions that can't run on their column types (#3635); nb validate fixes (#3770); signature help defaults (#3751, WR-434); data mesh map No domain card (#3663); Fabric runs not cancelled while sign-in can't say who is signed in (#3750); serde_json for RUSTSEC-2026-0649 (#3748, WR-669); test timing fixes (#3742, #3758, #3760); coverage and mutation batches (#3745, #3747, #3754, #3757, #3759) on main at bf801dd7"
       ],
       "features": [
         "FEAT-SHL-09",
@@ -5452,6 +5453,7 @@
         3623,
         3624,
         3628,
+        3635,
         3636,
         3638,
         3640,
@@ -5461,6 +5463,7 @@
         3655,
         3657,
         3661,
+        3663,
         3664,
         3665,
         3670,
@@ -5494,7 +5497,19 @@
         3735,
         3736,
         3739,
-        3740
+        3740,
+        3742,
+        3745,
+        3747,
+        3748,
+        3750,
+        3751,
+        3754,
+        3757,
+        3758,
+        3759,
+        3760,
+        3770
       ],
       "issues": [
         910,
@@ -5687,7 +5702,8 @@
         "Local Spark median and percentile of a decimal give Spark's exact double (#3615, WR-172); chained named windows keep the partition on DuckDB 1.5 and bind in any order on 2.0 (#3609, WR-170, WR-176) on main at afdd92f3",
         "Decimal +, - and * past 38 digits and interval median/percentile match Spark (#3656, #3660, WR-174, WR-178) on main at d126dc08",
         "-0.0 float keys from GROUP BY or DISTINCT come back as 0.0 (#3668, WR-173); the DuckDB 2 lane runs exercises on DuckDB 2 too (#3619, WR-179) on main at 5d5a87c0",
-        "Spark percentile() with a frequency is refused instead of giving a wrong answer (#3717, WR-177) on main at 40082b8f"
+        "Spark percentile() with a frequency is refused instead of giving a wrong answer (#3717, WR-177) on main at 40082b8f",
+        "Spark answers: decimal division past 38 digits (#3696, WR-190), number-to-integer casts and CAST_OVERFLOW (#3763, WR-193/194), struct and array keys normalize -0.0 (#3768, WR-180), floor/ceil linear with nesting (#3724, WR-181), MERGE commits only on the version it read (#3741, WR-182), Delta reads match on deltalake 1.6 and 1.7 (#3749, #3764, #3767, WR-183, WR-184, WR-665) on main at bf801dd7"
       ],
       "features": [
         "FEAT-NB-04",
@@ -6008,7 +6024,15 @@
         3656,
         3660,
         3668,
-        3717
+        3696,
+        3717,
+        3724,
+        3741,
+        3749,
+        3763,
+        3764,
+        3767,
+        3768
       ]
     },
     {
@@ -6223,7 +6247,8 @@
         "Local T-SQL MERGE after WITH gets a warehouse's checks, error 8672 included (#3446, WR-259); DEFAULT flagged as unsupported on Warehouse and the endpoint (#3445, WR-700); Compare data tolerance and page counts fixed (#3431) on main at 26c78c04",
         "Compare data on the warehouse SQL page with its browser tests (#3437, S34, Preview) on main at c8511f1b",
         "DATETIME2FROMPARTS and SMALLDATETIMEFROMPARTS run on the local engine (#3649, WR-740) on main at d126dc08",
-        "ISDATE runs on the local engine with a warehouse's rules (#3658, WR-741) on main at 40082b8f"
+        "ISDATE runs on the local engine with a warehouse's rules (#3658, WR-741) on main at 40082b8f",
+        "SOUNDEX runs on the local engine and DIFFERENCE is refused with its reason (#3701, WR-742) on main at bf801dd7"
       ],
       "features": [
         "FEAT-FAB-11",
@@ -6382,7 +6407,8 @@
         3445,
         3446,
         3649,
-        3658
+        3658,
+        3701
       ],
       "mandatory": "none",
       "state": "In progress",
@@ -6663,7 +6689,8 @@
         "A notebook changed in VS Code and here merges by cell (#3306, Preview); the extension's inputs from the app are fuzzed and checked (#3322) on main at 84a36dd6",
         "The extension never sends a garbled kept token, cuts long app messages and names a broken table (#3365); an unknown cell status isn't ok and polls are paced (#3385) on main at 3b422564",
         "The VS Code extension accepts only the cell statuses the app sends (#3413, WR-510) on main at ba0bcac7",
-        "Notebook merge by cell never applies picks to an unseen VS Code save (#3622, WR-514) on main at 40082b8f"
+        "Notebook merge by cell never applies picks to an unseen VS Code save (#3622, WR-514) on main at 40082b8f",
+        "VS Code extension tests: kernel controller, Run all stops at a failed or stopped cell, Stop during a finishing cell (#3743, #3761) on main at bf801dd7"
       ],
       "features": [
         "FEAT-EXT-01",
@@ -6730,7 +6757,9 @@
         3365,
         3385,
         3413,
-        3622
+        3622,
+        3743,
+        3761
       ],
       "mandatory": "none",
       "computed": {
@@ -7395,8 +7424,12 @@
         3647,
         3659,
         3669,
+        3684,
         3711,
-        3729
+        3729,
+        3731,
+        3753,
+        3755
       ],
       "problem": "Each engine claimed its own capabilities, and nothing said how far each platform was really proven.",
       "capability": "A conformance check every engine adapter passes, one manifest per platform with support levels from evidence, SQL portability per statement, and comparing one query on two engines.",
@@ -7441,7 +7474,8 @@
         "Databricks VARIANT passed on by a lambda, aggregate or window stops by name (#3620, WR-347, WR-349) on main at afdd92f3",
         "Databricks lambda variables with reserved prefixes stop by name (#3669, WR-351) on main at d126dc08",
         "SQL translator sweeps WR-275, WR-277, WR-279: T-SQL date text and datetime arithmetic, Snowflake text to BOOLEAN, epoch date parts, INT as NUMBER(38, 0), MONTHS_BETWEEN and NULLs in LISTAGG (#3644, #3647, #3711); reverse() of an array in Databricks and Spark SQL cells (#3659, WR-348) on main at 5d5a87c0",
-        "SQL translator sweep WR-281: T-SQL window functions, aggregates, TOP and OFFSET/FETCH (#3729) on main at 40082b8f"
+        "SQL translator sweep WR-281: T-SQL window functions, aggregates, TOP and OFFSET/FETCH (#3729) on main at 40082b8f",
+        "SQL translator sweeps WR-278/280 (T-SQL argument counts and types) and WR-283 (nested TO_BOOLEAN linear) (#3731, #3753); Databricks SQL cast stops carry Spark's error class (#3684, WR-175); div() and mod() take long.MinValue as .NET does (#3755) on main at bf801dd7"
       ],
       "features": [
         "FEAT-EXT-05",
@@ -8146,7 +8180,8 @@
         3654,
         3673,
         3675,
-        3676
+        3676,
+        3697
       ],
       "problem": "People can't describe an application and get a Power BI report or app they can preview, change, save in Git and publish.",
       "capability": "Describe an application, have the person's own AI model turn it into a structured specification, preview it on this PC, edit it by asking or by hand, save it as a Git-friendly project and publish it to a destination Microsoft supports (docs/architecture/app-studio.md).",
@@ -8165,7 +8200,8 @@
         "Two components added in one change don't share a row (#3059) on main at 1719d5db",
         "App Studio program plan for Microsoft Fabric Apps (#3652, WR-770, docs only); a Rayfin project read into an App Studio app manifest in the engine (#3654, WR-771) on main at afdd92f3",
         "App Studio opens, checks and dry-runs a Fabric App project (#3673, WR-772, WR-773, WR-775) on main at 542d5a41",
-        "App Studio connects an AI from provider tiles with in-app sign-in and starts a new Fabric App with its own Node.js (#3675, #3676, WR-776, WR-777) on main at d126dc08"
+        "App Studio connects an AI from provider tiles with in-app sign-in and starts a new Fabric App with its own Node.js (#3675, #3676, WR-776, WR-777) on main at d126dc08",
+        "Deploy a Fabric App after the workspace's name is typed (#3697, WR-782) on main at bf801dd7"
       ],
       "features": [
         "FEAT-FAB-05"
@@ -8303,7 +8339,9 @@
         3625,
         3666,
         3667,
-        3671
+        3671,
+        3727,
+        3752
       ],
       "problem": "Learn teaches concepts, but people preparing for DP-700 or the Databricks Data Engineer Associate exam can't practise each exam objective, get graded on what they build, or see how ready they are.",
       "capability": "An Academy over Learn: objective registries per certification, exercises graded on the tables and files a learner writes on this PC, practice exams on one exam engine, and readiness by objective (docs/academy/).",
@@ -8336,7 +8374,8 @@
         "Academy program plan: current state, certification catalog, capability matrix, architecture and backlog (#3613, WR-750, docs only) on main at aa25ca38",
         "Academy spaced review engine (#3617, WR-752); DP-600, PL-300 and DP-900 as planned packs hidden from learners (#3614, WR-751); finished exams count toward Readiness and a signed-in learner keeps their profile offline (#3612) on main at afdd92f3",
         "DP-700 batch 1 published: fifteen SQL exercises that run on this PC (#3671); multi-industry dataset generator (#3667, WR-754) on main at d126dc08",
-        "Academy study planner (#3666, WR-753); learner data readers open only files in the exercise folder (#3625) on main at 5d5a87c0"
+        "Academy study planner (#3666, WR-753); learner data readers open only files in the exercise folder (#3625) on main at 5d5a87c0",
+        "Learner process file checks use only what they captured (#3727); dbx E02 reads Delta history as a list on deltalake 1.7 (#3752, WR-755) on main at bf801dd7"
       ],
       "features": [
         "FEAT-DEV-04"
@@ -8916,7 +8955,8 @@
         "Change templates per control shown as proposals on findings (#3425, FEA-402); trends across snapshots and capacity scores (#3417, FEA-603, FEA-503; engine only) on main at 42631cfc",
         "Remediation plans for findings (#3627, FEA-401) and organization policy packs (#3639, FEA-504), engine only on main at d126dc08",
         "Change-based reassessment engine (#3686, FEA-506), optimization planning handoff without double counting (#3709, FEA-604), controls mapped to Academy lessons and exercises with a progress rule (#3699, FEA-601) on main at 5d5a87c0",
-        "Remediation verification: before/after, billed savings only (#3723, FEA-602) on main at 40082b8f"
+        "Remediation verification: before/after, billed savings only (#3723, FEA-602) on main at 40082b8f",
+        "Workspace rankings by assured score within workload categories (#3719, FEA-502) on main at bf801dd7"
       ],
       "features": [
         "FEAT-ADM-11"
@@ -8968,6 +9008,7 @@
         3686,
         3699,
         3709,
+        3719,
         3723
       ],
       "computed": {

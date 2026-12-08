@@ -18,6 +18,7 @@ from fabric_desktop import http_session, kernel_proc
 from fabric_desktop.kernel_proc import ProcessKernel
 from fabric_desktop.kernel_sessions import KernelSessions
 from fabric_desktop.notebook import Kernel
+from tests._untraced import no_hook
 
 
 @pytest.fixture(params=["engine", "process"])
@@ -102,6 +103,7 @@ def test_a_value_that_never_finishes_describing_doesnt_hold_up_the_pause(kernel,
     started = time.monotonic()
     kernel.start(f"v = {make}\nx = 1\ny = 2\nz = 3", breakpoints=[3])
     p = wait(kernel, 15)["paused"]
+    # wall clock: waits on the kernel thread
     assert p and p["line"] == 3 and time.monotonic() - started < 10
     assert row(p, "x")["value"] == "1"
     kernel.debug("next")
@@ -117,6 +119,7 @@ def test_many_slow_values_dont_add_up_to_a_slow_pause(kernel):
     started = time.monotonic()
     kernel.start("vals = None\n" + "".join(f"s{i} = Slow()\n" for i in range(12)) + "x = 1", breakpoints=[14])
     p = wait(kernel, 20)["paused"]
+    # wall clock: waits on the kernel thread
     assert p["line"] == 14 and time.monotonic() - started < 8  # 12 one-second reprs, read for a few seconds at most
     assert len([v for v in p["variables"] if v["name"].startswith("s")]) == 12  # every one still listed
     kernel.debug("continue")
@@ -315,6 +318,7 @@ def test_a_thread_printing_while_paused_doesnt_slow_the_debugger(kernel):
     for _ in range(5):
         assert in_time(lambda: kernel.poll(-1, 0.0), 5).get("paused")
     assert in_time(lambda: kernel.debug("eval", "x + 1"), 15)["value"] == "2"
+    # wall clock: waits on the kernel thread
     assert time.monotonic() - started < 15
     kernel.debug("continue")
     assert wait(kernel)["status"] == "ok"
@@ -447,7 +451,7 @@ def test_restart_racing_an_evaluation_in_the_engine_kernel_ends_the_cell():
     t.start()
     time.sleep(0.3)
     in_time(k.restart, 15)
-    assert k.poll()["status"] == "cancelled" and sys.gettrace() is None
+    assert k.poll()["status"] == "cancelled" and no_hook()
     t.join(15)
     assert not t.is_alive()
     assert k.run("print(1)")["status"] == "ok"

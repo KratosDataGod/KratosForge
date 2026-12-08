@@ -142,7 +142,10 @@ _TIME_TO = {
 
 def _time_from(name: str, value: exp.Expression) -> exp.Expression:
     scale = _TIME_FROM[name]
-    micros = "CAST(trunc(_a * 1000000) AS BIGINT)" if scale == 1_000_000 else f"CAST(_a AS BIGINT) * {scale}"
+    # The scale is a BIGINT, so a whole-number INTEGER count is multiplied as BIGINT, not INT32 (which
+    # overflows from 2,148 seconds); a DECIMAL count stays exact and is truncated, as before.
+    micros = ("CAST(trunc(_a * CAST(1000000 AS BIGINT)) AS BIGINT)" if scale == 1_000_000
+              else f"CAST(_a AS BIGINT) * {scale}")
     limit = _DAY_MICROS // scale
     return _template(f"CASE WHEN _a IS NULL THEN NULL WHEN _a >= 0 AND _a < {limit} "
                      f"THEN TIME '00:00:00' + to_microseconds({micros}) "
@@ -326,7 +329,7 @@ _TRY_MAKE = ("try_make_timestamp", "try_make_timestamp_ntz", "try_make_timestamp
 # INT, as Databricks' are) fails and TRY gives NULL
 _INTERVAL_PARTS = ("to_years(CAST(_a AS INTEGER))", "to_months(CAST(_b AS INTEGER))", "to_days(CAST(_c * 7 AS INTEGER))",
                    "to_days(CAST(_d AS INTEGER))", "to_hours(CAST(_e AS BIGINT))", "to_minutes(CAST(_f AS BIGINT))",
-                   "to_microseconds(CAST(round(_g * 1000000) AS BIGINT))")
+                   "to_microseconds(CAST(round(_g * CAST(1000000 AS BIGINT)) AS BIGINT))")
 
 
 def _try_make_interval(args: list[exp.Expression]) -> exp.Expression:
@@ -459,6 +462,21 @@ _STRINGS = {
     "try_url_decode": "__kf_url_decode(_a, true)",
 }
 _ZSTD = ("zstd_compress", "zstd_decompress", "try_zstd_decompress")
+
+
+def _zstd(name: str, args: list[exp.Expression]) -> exp.Expression:
+    """zstd_compress(value [, level [, streaming_mode]]), zstd_decompress and try_zstd_decompress (WR-330), through
+    databricks_bytes.zstd: the value's bytes in and out as hex, text as its UTF-8 bytes."""
+    compress = name == "zstd_compress"
+    _arity(name, args, 1, 3 if compress else 1)
+    level = args[1] if len(args) > 1 else exp.Literal.number(3)
+    streaming = args[2] if len(args) > 2 else exp.false()
+    if isinstance(streaming, exp.Boolean) and streaming.this:  # as written; a column's is refused as it's read
+        raise _refusal(name, "with streaming_mode true Databricks writes its own stream frame, whose bytes this PC "
+                             "doesn't make.", "leave streaming_mode false: zstd_decompress reads either frame")
+    operation = {"zstd_compress": "compress", "zstd_decompress": "decompress"}.get(name, "try_decompress")
+    return _template(f"unhex(__kf_zstd('{operation}', hex(_a), CAST(_b AS INTEGER), CAST(_c AS BOOLEAN)))",
+                     a=args[0], b=level, c=streaming)
 _INTEGERS = (exp.DataType.Type.TINYINT, exp.DataType.Type.SMALLINT, exp.DataType.Type.INT, exp.DataType.Type.BIGINT)
 
 
@@ -545,8 +563,31 @@ def _explode(node: exp.Anonymous) -> exp.Expression:
 _XML = ("from_xml", "to_xml", "schema_of_xml")
 
 
-# Element-wise aggregates over vectors: DuckDB has no aggregate that sums lists element by element.
+# vector_sum and vector_avg (WR-330), element by element over the group's vectors, in DOUBLE as the other vector
+# functions here, given back as ARRAY<FLOAT>. As Databricks documents: a NULL vector, or one with a NULL element,
+# is left out; NULL when none is left; [] when every vector is empty; VECTOR_DIMENSION_MISMATCH when two differ
+# in length. The group's vectors are listed once (kf_l) and the CASE reads that list.
 _VECTOR_AGGREGATES = {"vector_sum", "vector_avg"}
+_VECTOR_LIST = ("list_filter(list(CAST(_v AS DOUBLE[])){filter}, __kf_x -> __kf_x IS NOT NULL "
+                "AND len(list_filter(__kf_x, __kf_e -> __kf_e IS NOT NULL)) = len(__kf_x))")
+_VECTOR_AGGREGATE = (
+    "list_transform([{vectors}], __kf_l -> CASE WHEN len(__kf_l) = 0 THEN NULL "
+    "WHEN len(list_distinct(list_transform(__kf_l, __kf_x -> len(__kf_x)))) > 1 THEN CAST(error("
+    "'[VECTOR_DIMENSION_MISMATCH] {name}() got vectors of different lengths in one group; every vector it adds "
+    "must have the same number of elements.') AS FLOAT[]) "
+    "ELSE CAST(list_transform(range(len(__kf_l[1])), __kf_i -> list_sum(list_transform(__kf_l, "
+    "__kf_x -> __kf_x[__kf_i + 1])){mean}) AS FLOAT[]) END)[1]")
+
+
+def _vector_aggregate(node: exp.Anonymous, condition: exp.Expression | None = None) -> exp.Expression:
+    name, args = node.name.lower(), list(node.expressions)
+    _arity(name, args, 1, 1)
+    if isinstance(node.parent, exp.Window) or isinstance(node.parent, exp.Filter) and condition is None:
+        raise _refusal(name, "this PC runs it as a plain aggregate, or with FILTER, but not over a window.",
+                       "aggregate in a subquery and join it back")
+    vectors = _VECTOR_LIST.format(filter=" FILTER (WHERE _c)" if condition is not None else "")
+    sql = _VECTOR_AGGREGATE.format(vectors=vectors, name=name, mean=" / len(__kf_l)" if name == "vector_avg" else "")
+    return _template(sql, v=args[0], **({"c": condition} if condition is not None else {}))
 
 
 def _arity(name: str, args: list[exp.Expression], low: int, high: int) -> None:
@@ -593,8 +634,7 @@ def _function(node: exp.Anonymous) -> exp.Expression:
     if name == "bit_reverse":
         return _bit_reverse(args)
     if name in _ZSTD:
-        raise _refusal(name, "this PC has no Zstandard codec.", "use base64 or hex for text that has to "
-                                                                "travel as bytes")
+        return _zstd(name, args)
     if name == "try_parse_json":
         _arity(name, args, 1, 1)
         return _parse_json(args[0], safe=True)
@@ -635,13 +675,605 @@ def _function(node: exp.Anonymous) -> exp.Expression:
         raise _refusal(name, "this PC has no XML reader that infers and converts values the way Databricks' "
                              "XML source does.", "use from_json and to_json for data you can keep as JSON")
     if name in _VECTOR_AGGREGATES:
-        raise _refusal(name, "DuckDB has no aggregate that adds vectors element by element.",
-                       "posexplode the vectors and GROUP BY the position")
+        return _vector_aggregate(node)
     return node
+
+
+# Databricks' session functions this PC refuses by name, as a Spark SQL cell (sql._SESSION_REFUSED) and a
+# Snowflake one do: DuckDB would answer for itself ('duckdb', its own version), not the workspace
+_USER_REFUSED = "in Databricks it names the signed-in user, and here it would name DuckDB"
+_SESSION_REFUSED = {
+    "current_user": _USER_REFUSED, "user": _USER_REFUSED, "session_user": _USER_REFUSED,
+    "version": "in Databricks it gives the Spark version and git revision, and here it would give DuckDB's version",
+}
+
+
+def _refuse_session_functions(statement: exp.Expression) -> None:
+    for node in statement.find_all(exp.CurrentUser, exp.SessionUser, exp.Anonymous):
+        name = ("current_user" if isinstance(node, exp.CurrentUser) else "session_user"
+                if isinstance(node, exp.SessionUser) else node.name.lower())
+        if name in _SESSION_REFUSED:
+            raise _refusal(name, _SESSION_REFUSED[name] + ".")
+
+
+# WR-335: Databricks: "The VARIANT data type cannot be used for comparisons, grouping, ordering, and set
+# operations" (docs.databricks.com/aws/en/semi-structured/variant). A VARIANT is DuckDB JSON here, which DuckDB
+# orders by its text (10 < 9), so an ordering of one stops by name instead of answering
+_VARIANT_ORDER = ("{what} can't order a VARIANT value on this PC, as it can't in Databricks, which doesn't compare, "
+                  "group or order VARIANT values. Cast the value to a type first, as v:a::int or "
+                  "variant_get(v, '$.a', 'int').")
+
+
+_VARIANT_GROUP = ("{what} can't group a VARIANT value on this PC, as it can't in Databricks, which doesn't compare, "
+                  "group or order VARIANT values. Cast the value to a type first, as v:a::int or "
+                  "variant_get(v, '$.a', 'int').")
+
+
+_VARIANT_COMPARE = ("{what} can't compare a VARIANT value on this PC, as it can't in Databricks, which doesn't "
+                    "compare, group or order VARIANT values. Cast the value to a type first, as v:a::int or "
+                    "variant_get(v, '$.a', 'int').")
+
+
+# typeof of a VARIANT here: JSON, or DuckDB's own VARIANT in a table made before WR-345
+_VARIANT_KINDS = ("JSON", "VARIANT")
+
+# WR-346: a VARIANT anywhere in a value's type (JSON[], STRUCT(a JSON, b INTEGER), MAP(VARCHAR, JSON)), read off
+# typeof with each quoted name taken out first, so a field named "JSON" or "a (JSON)" isn't taken for one
+_QUOTED_NAME = '"([^"]|"")*"'
+_HOLDS_VARIANT = "(^|[ (])(JSON|VARIANT)($|[),[])"
+
+
+def _variant_type_test(checked: exp.Expression) -> exp.Expression:
+    """Whether the type of ``checked`` is a VARIANT or holds one, known when the query is planned."""
+    names_out = exp.Anonymous(this="regexp_replace", expressions=[
+        exp.Anonymous(this="typeof", expressions=[checked]), exp.Literal.string(_QUOTED_NAME),
+        exp.Literal.string(""), exp.Literal.string("g")])
+    return exp.Anonymous(this="regexp_matches", expressions=[names_out, exp.Literal.string(_HOLDS_VARIANT)])
+
+
+def _call_args(node: exp.Expression, name: str, kind: type[exp.Expression], *args: str) -> list[Any] | None:
+    """The arguments of a call to ``name``, as written here (an Anonymous) or read back from SQL (``kind``, with
+    ``args``), else None."""
+    if isinstance(node, exp.Anonymous) and node.name.lower() == name:
+        return list(node.expressions)
+    if isinstance(node, kind):
+        return [node.args.get(arg) for arg in args]
+    return None
+
+
+def _tested(test: exp.Expression) -> exp.Expression | None:
+    """The value ``_variant_type_test`` tests in ``test``, else None."""
+    matches = _call_args(test, "regexp_matches", exp.RegexpLike, "this", "expression")
+    if not matches or len(matches) != 2 or not (isinstance(matches[1], exp.Literal) and matches[1].is_string
+                                                and matches[1].name == _HOLDS_VARIANT):
+        return None
+    replaced = _call_args(matches[0], "regexp_replace", exp.RegexpReplace, "this")
+    typeof = _call_args(replaced[0], "typeof", exp.Typeof, "this") if replaced else None
+    return typeof[0] if typeof and len(typeof) == 1 else None
+
+
+def _is_variant_test(value: exp.Expression, aggregate: bool = False) -> exp.Expression:
+    """Whether ``value`` is a VARIANT or holds one (an array, struct or map of them). A : path is read off the value
+    it starts from: v:a is a VARIANT only when v is (on a STRING column, Databricks' v:a is a STRING, which orders
+    and groups as text, where DuckDB's typeof says JSON). ``aggregate``: the value under any_value, for a HAVING."""
+    checked, node = value, value
+    while isinstance(node, (exp.JSONExtract, exp.JSONExtractScalar, exp.Bracket, exp.Dot, exp.Paren)):
+        if isinstance(node, (exp.JSONExtract, exp.JSONExtractScalar)):
+            checked = node.this
+        node = node.this
+    while isinstance(checked, exp.Paren):
+        checked = checked.this
+    return _variant_type_test(exp.AnyValue(this=checked.copy()) if aggregate else exp.Paren(this=checked.copy()))
+
+
+def _no_variant(value: exp.Expression, what: str, template: str = _VARIANT_ORDER) -> exp.Expression:
+    """``value`` as it is, but a stop by name on the first row when it is a VARIANT (DuckDB JSON): typeof is known
+    when the query is planned, so any other value is passed through unchanged."""
+    message = exp.Literal.string(template.format(what=what))
+    return exp.Case(ifs=[exp.If(this=_is_variant_test(value),
+                                true=exp.Anonymous(this="error", expressions=[message]))],
+                    default=value.copy())
+
+
+_VARIANT_MAKERS = ("parse_json", "try_parse_json", "variant_get", "try_variant_get", "to_variant_object")
+
+
+# the names this PC's own rewrites give their lambdas' variables (from_json's fj_j, kf_x, __kf_i, __sf_e)
+_WRITTEN_LAMBDA = re.compile(r"(?:_*kf_|fj_|__sf_)\w*", re.IGNORECASE)
+
+
+def _lambda_variable(node: exp.Expression) -> bool:
+    """Whether ``node`` names a variable of a lambda one of this PC's rewrites wrote (fj_j in from_json's), which
+    holds what that rewrite put there, never a VARIANT of the person's. WR-341: a variable of the person's own
+    lambda (x in filter(arr, x -> x:a = 1)) can hold one, and is checked as a column is."""
+    if not isinstance(node, (exp.Column, exp.Identifier)) or (isinstance(node, exp.Column) and node.table):
+        return False
+    if not _WRITTEN_LAMBDA.fullmatch(node.name):
+        return False
+    lambda_ = node.find_ancestor(exp.Lambda)
+    while lambda_ is not None:
+        if node.name in {v.name for v in lambda_.expressions}:
+            return True
+        lambda_ = lambda_.find_ancestor(exp.Lambda)
+    return False
+
+
+def _maybe_variant(node: exp.Expression) -> bool:
+    """Whether ``node`` can be a VARIANT: a column (not a lambda's own variable), a : path or [...] on one,
+    parse_json and the other functions that give one, or a cast to VARIANT. Anything else (a literal, a
+    function with a fixed type) is left as written."""
+    while isinstance(node, exp.Paren):
+        node = node.this
+    if isinstance(node, exp.Column):
+        if node.name.upper() == "ALL" and not node.this.args.get("quoted"):
+            return False  # ORDER BY ALL
+        return not _lambda_variable(node)
+    if isinstance(node, exp.Identifier):  # WR-347: a lambda's variable as its body or a side (x -> x, x = x)
+        return not _lambda_variable(node)
+    if isinstance(node, (exp.JSONExtract, exp.JSONExtractScalar, exp.Bracket, exp.Dot)):
+        root = node.this
+        while isinstance(root, (exp.JSONExtract, exp.JSONExtractScalar, exp.Bracket, exp.Dot, exp.Paren)):
+            root = root.this
+        # a path on a lambda's own variable is left as written, as the variable is: from_json's own rewrite
+        # reads its JSON through one (fj_j -> '$.a')
+        return not _lambda_variable(root)
+    if isinstance(node, exp.ParseJSON):
+        return True
+    if isinstance(node, exp.Cast):  # to VARIANT, or to an array, struct or map of one
+        return any(part.this in (exp.DataType.Type.VARIANT, exp.DataType.Type.JSON)
+                   for part in node.to.find_all(exp.DataType))
+    if isinstance(node, exp.Anonymous) and node.name.lower() in _VARIANT_MAKERS:
+        return True
+    # WR-346: a value that holds or passes on one of its arguments (array(v), named_struct('a', v), map('k', v),
+    # coalesce, CASE, if, slice, concat of arrays) can hold a VARIANT when that argument can. A stop already
+    # written is a CASE too, and is never checked twice
+    return _stop_root(node) is None and not _is_stop(node) and any(_maybe_variant(held) for held in _held(node))
+
+
+def _is_stop(node: exp.Expression) -> bool:
+    """Whether ``node`` is a stop ``_no_variant`` wrote (CASE WHEN <test> THEN error(...) ELSE value END)."""
+    return (isinstance(node, exp.Case) and len(node.args.get("ifs") or []) == 1
+            and _tested(node.args["ifs"][0].this) is not None)
+
+
+# the values that pass on the one they are given (each argument named): an array, struct or map made of it, a
+# pick among several, a part of an array
+_HELD: dict[type[exp.Expression], tuple[str, ...]] = {
+    exp.Array: ("expressions",), exp.Struct: ("expressions",), exp.VarMap: ("keys", "values"),
+    exp.Map: ("keys", "values"), exp.Coalesce: ("this", "expressions"), exp.Nullif: ("this",),
+    exp.If: ("true", "false"), exp.Nvl2: ("true", "false"), exp.Case: ("ifs", "default"),
+    exp.ArraySlice: ("this",), exp.Reverse: ("this",), exp.Concat: ("expressions",), exp.ArrayFilter: ("this",),
+    exp.ArrayDistinct: ("this",), exp.ArrayCompact: ("this",), exp.Flatten: ("this",),
+    exp.ArrayAppend: ("this", "expression"), exp.ArrayExcept: ("this",), exp.ArraysZip: ("expressions",),
+    exp.ArraySort: ("this",), exp.MapFromEntries: ("this",), exp.PropertyEQ: ("expression",),
+    exp.Alias: ("this",),
+    # WR-347: a lambda's result (transform(l, x -> x), aggregate(l, v0, (a, x) -> x)): x -> x::int gives no
+    # VARIANT; an aggregate or window that gives back one of its rows' values
+    exp.Transform: ("expression",), exp.Reduce: ("merge", "finish"), exp.ArrayAgg: ("this",), exp.First: ("this",),
+    exp.Last: ("this",), exp.AnyValue: ("this",), exp.ArgMax: ("this",), exp.ArgMin: ("this",),
+    exp.Window: ("this",), exp.Lag: ("this",), exp.Lead: ("this",), exp.FirstValue: ("this",),
+    exp.LastValue: ("this",), exp.NthValue: ("this",),
+}
+_HELD_CALLS = ("get", "map_values", "array_repeat", "array_prepend", "array_insert", "array_remove", "map_concat",
+               "try_element_at", "element_at", "map_from_arrays", "named_struct", "struct", "array", "map",
+               "zip_with", "map_filter", "transform_values", "transform_keys", "map_zip_with", "collect_list",
+               "array_agg", "first", "last", "any_value", "first_value", "last_value", "nth_value", "lag", "lead",
+               "max_by", "min_by", "map_entries")
+
+
+def _held(node: exp.Expression) -> list[exp.Expression]:
+    """The arguments ``node`` passes on (see _HELD), else none."""
+    if isinstance(node, exp.Anonymous):
+        return list(node.expressions) if node.name.lower() in _HELD_CALLS else []
+    held: list[exp.Expression | None] = []
+    for name in _HELD.get(type(node), ()):
+        value = node.args.get(name)
+        for part in value if isinstance(value, list) else [value] if value is not None else []:
+            if isinstance(part, exp.If) and isinstance(node, exp.Case):
+                part = part.args.get("true")
+            held.append(part.this if isinstance(part, exp.Lambda) else part)
+    return [part for part in held if part is not None]
+
+
+def _refuse_variant_ordering(statement: exp.Expression) -> None:
+    """WR-335: <, <=, >, >=, BETWEEN, MIN, MAX, GREATEST, LEAST and ORDER BY of a VARIANT stop by name, where
+    DuckDB ordered its JSON text and gave a wrong answer (MAX of 10, 9 and 100 was 9)."""
+    names = {exp.LT: "<", exp.LTE: "<=", exp.GT: ">", exp.GTE: ">="}
+    for kind, what in names.items():
+        for compare in list(statement.find_all(kind)):
+            for side in ("this", "expression"):
+                part = compare.args.get(side)
+                if part is not None and _maybe_variant(part):
+                    part.replace(_no_variant(part, what))
+    for between in list(statement.find_all(exp.Between)):
+        for side in ("this", "low", "high"):
+            part = between.args.get(side)
+            if part is not None and _maybe_variant(part):
+                part.replace(_no_variant(part, "BETWEEN"))
+    for aggregate, what in ((exp.Max, "max()"), (exp.Min, "min()")):
+        for agg in list(statement.find_all(aggregate)):
+            if not agg.expressions and _maybe_variant(agg.this):
+                agg.this.replace(_no_variant(agg.this, what))
+    for pick, what in ((exp.Greatest, "greatest()"), (exp.Least, "least()")):
+        for call in list(statement.find_all(pick)):
+            for part in [call.this, *call.expressions]:
+                if _maybe_variant(part):
+                    part.replace(_no_variant(part, what))
+    for ordered in list(statement.find_all(exp.Ordered)):
+        holder = ordered.parent.parent if isinstance(ordered.parent, exp.Order) else None
+        # a query's own ORDER BY of a column or path; not DISTINCT's or a set operation's, which DuckDB takes only
+        # from the select list, nor a window's or an aggregate's
+        if isinstance(holder, exp.Select) and not holder.args.get("distinct") and _maybe_variant(ordered.this):
+            output = _output_named(holder, ordered.this)
+            if output is None:
+                ordered.this.replace(_no_variant(ordered.this, "ORDER BY"))
+            elif isinstance(output, exp.Alias):
+                output.this.replace(_no_variant(output.this, "ORDER BY"))
+            else:
+                output.replace(exp.alias_(_no_variant(output, "ORDER BY"), output.alias_or_name, quoted=True))
+
+
+def _refuse_variant_grouping(statement: exp.Expression) -> None:
+    """WR-336: GROUP BY, SELECT DISTINCT, UNION (not UNION ALL), INTERSECT and EXCEPT of a VARIANT stop by name, as
+    in Databricks, where DuckDB grouped JSON by its text (10 and 10.0 were two groups)."""
+    for group in list(statement.find_all(exp.Group)):
+        select = group.parent
+        if not isinstance(select, exp.Select):
+            continue
+        checks = []
+        for key in _group_keys(group):
+            if key.is_int and 0 < int(key.name) <= len(select.expressions):  # GROUP BY 1: the first output
+                picked = select.expressions[int(key.name) - 1]
+                key = picked.this if isinstance(picked, exp.Alias) else picked
+            if not _maybe_variant(key):
+                continue
+            output = _output_named(select, key)
+            value = output.this if isinstance(output, exp.Alias) else key
+            # a stop in HAVING, on any_value of the grouped value: a stop in the key itself would no longer match the
+            # select list, and DuckDB doesn't match typeof(v -> '$.a') in HAVING to the key v -> '$.a'
+            checks.append(exp.Case(ifs=[exp.If(this=_is_variant_test(value, aggregate=True),
+                                               true=exp.Anonymous(this="error", expressions=[
+                                                   exp.Literal.string(_VARIANT_GROUP.format(what="GROUP BY"))]))],
+                                   default=exp.true()))
+        if checks:
+            having = select.args.get("having")
+            condition = exp.and_(*checks, *([having.this] if having else []))
+            select.set("having", exp.Having(this=condition))
+    for distinct in list(statement.find_all(exp.Distinct)):  # count(DISTINCT v) and other DISTINCT aggregates
+        if isinstance(distinct.parent, exp.AggFunc):
+            what = f"{distinct.parent.sql_name().lower()}(DISTINCT)"
+            for part in list(distinct.expressions):
+                if _maybe_variant(part):
+                    part.replace(_no_variant(part, what, _VARIANT_GROUP))
+    for select in list(statement.find_all(exp.Select)):
+        if select.args.get("distinct") and not select.args["distinct"].args.get("on"):
+            _guard_outputs(select, "SELECT DISTINCT")
+    for operation in list(statement.find_all(exp.Union, exp.Intersect, exp.Except)):
+        if isinstance(operation, exp.Union) and not operation.args.get("distinct"):
+            continue  # UNION ALL keeps every row: nothing is compared
+        what = {exp.Union: "UNION", exp.Intersect: "INTERSECT", exp.Except: "EXCEPT"}[type(operation)]
+        for side in (operation.this, operation.expression):
+            while isinstance(side, exp.Subquery):
+                side = side.this
+            if isinstance(side, exp.Select):
+                _guard_outputs(side, what)
+
+
+def _group_keys(group: exp.Group) -> list[exp.Expression]:
+    """Every key ``group`` groups by: its own, and those in ROLLUP, CUBE and GROUPING SETS, out of their brackets."""
+    keys: list[exp.Expression] = []
+    pending = list(group.expressions) + [part for name in ("rollup", "cube", "grouping_sets")
+                                         for part in (group.args.get(name) or [])]
+    while pending:
+        key = pending.pop(0)
+        if isinstance(key, (exp.Rollup, exp.Cube, exp.GroupingSets, exp.Tuple)):
+            pending[:0] = key.expressions
+        elif isinstance(key, exp.Paren):
+            pending.insert(0, key.this)
+        else:
+            keys.append(key)
+    return keys
+
+
+def _refuse_variant_equality(statement: exp.Expression) -> None:
+    """WR-338: =, <>, <=> and IN of a VARIANT stop by name, as in Databricks, where DuckDB compared JSON as its text
+    (parse_json('10') = parse_json('10.0') was false). UPDATE's and SET's = assigns, and is left as it is."""
+    names = {exp.EQ: "=", exp.NEQ: "<>", exp.NullSafeEQ: "<=>"}
+    for kind, what in names.items():
+        for compare in list(statement.find_all(kind)):
+            if isinstance(compare.parent, (exp.Update, exp.SetItem)):
+                continue
+            for side in ("this", "expression"):
+                part = compare.args.get(side)
+                if part is not None and _maybe_variant(part):
+                    part.replace(_no_variant(part, what, _VARIANT_COMPARE))
+    for in_ in list(statement.find_all(exp.In)):
+        for part in [in_.this, *in_.expressions]:
+            if part is not None and _maybe_variant(part):
+                part.replace(_no_variant(part, "IN", _VARIANT_COMPARE))
+
+
+_VARIANT_SET = "__kf_vset_"
+_VARIANT_CHECK = "__kf_vset_check"
+# WR-342: Databricks' functions that compare an array's elements, or group them as a set: each refuses a VARIANT
+# there, as = and GROUP BY do. (name, the arguments holding arrays, the argument holding one element)
+_SET_FUNCTIONS: dict[type[exp.Expression], tuple[str, tuple[str, ...], str | None]] = {
+    exp.ArrayContains: ("array_contains", ("this",), "expression"),
+    exp.ArrayPosition: ("array_position", ("this",), "expression"),
+    exp.ArrayRemove: ("array_remove", ("this",), "expression"),
+    exp.ArrayDistinct: ("array_distinct", ("this",), None),
+    exp.ArrayExcept: ("array_except", ("this", "expression"), None),
+    exp.ArrayIntersect: ("array_intersect", ("expressions",), None),
+    exp.ArrayUniqueAgg: ("collect_set", (), "this"),
+    # WR-343: and those that order them
+    exp.ArgMax: ("max_by", (), "expression"),
+    exp.ArgMin: ("min_by", (), "expression"),
+    exp.ArraySort: ("array_sort", ("this",), None),
+    exp.ArrayMax: ("array_max", ("this",), None),
+    exp.ArrayMin: ("array_min", ("this",), None),
+}
+# sort_array: its own expression in sqlglot 30.23, an ArraySort with nulls_first (or asc) in 30.27 (_set_parts)
+_SORT_ARRAY: tuple[type[exp.Expression], ...] = tuple(k for k in [getattr(exp, "SortArray", None)] if k is not None)
+_SET_FUNCTIONS.update({kind: ("sort_array", ("this",), None) for kind in _SORT_ARRAY})
+_SET_ORDERS = {"max_by", "min_by", "sort_array", "array_sort", "array_max", "array_min", "OVER (ORDER BY)"}
+_SET_AGGREGATES = (exp.ArrayUniqueAgg, exp.ArgMax, exp.ArgMin)
+_SET_ANONYMOUS = {"array_union", "arrays_overlap"}
+_SET_GROUPS = {"collect_set", "array_distinct", "array_union", "array_except", "array_intersect", "arrays_overlap"}
+
+
+def _checked_set(part: exp.Expression) -> bool:
+    """Whether ``part`` is the array a set function gives (array_distinct, array_union, ...): its elements come from
+    arrays that are checked themselves, so it is left as written, and a set function nested in another isn't
+    checked again at each level."""
+    while isinstance(part, exp.Paren):
+        part = part.this
+    if isinstance(part, exp.Anonymous):
+        return part.name.lower() == "array_union"
+    return (isinstance(part, (exp.ArrayDistinct, exp.ArrayExcept, exp.ArrayIntersect, exp.ArrayRemove, *_SORT_ARRAY))
+            or isinstance(part, exp.ArraySort) and part.args.get("expression") is None)
+
+
+def _set_parts(node: exp.Expression) -> tuple[str, list[exp.Expression], exp.Expression | None] | None:
+    """(name, the arguments holding arrays, the argument holding one element) of set function ``node``, else None."""
+    if isinstance(node, exp.Anonymous):
+        if node.name.lower() not in _SET_ANONYMOUS:
+            return None
+        return node.name.lower(), list(node.expressions), None
+    if type(node) not in _SET_FUNCTIONS:
+        return None
+    if isinstance(node, exp.ArraySort) and node.args.get("expression") is not None:
+        return None  # the person's own comparator orders it, and a VARIANT compared there stops (WR-341)
+    name, keys, key = _SET_FUNCTIONS[type(node)]
+    nulls_first = node.args.get("nulls_first")
+    if isinstance(node, exp.ArraySort) and (node.args.get("asc") is not None or (
+            isinstance(nulls_first, exp.Boolean) and nulls_first.this is True)):
+        name = "sort_array"  # sqlglot 30.27 reads sort_array(x) as an ArraySort that puts NULLs first
+    arrays: list[exp.Expression] = []
+    for k in keys:
+        held = node.args.get(k)
+        arrays.extend(held if isinstance(held, list) else [held] if held is not None else [])
+    return name, arrays, node.args.get(key) if key else None
+
+
+def _type_only(part: exp.Expression) -> exp.Expression:
+    """A copy of ``part`` for its type only (typeof), with each set function inside it that gives an array put as
+    the first array it reads, which holds the same elements: array_union(slice(array_union(a, b), 1, 2), c) is
+    checked as slice(a, 1, 2). That set function has its own check of all its arrays, and Spark's rewrites
+    write it several times over, so a whole copy in the check grew the query again at each level."""
+    copy = part.copy()
+    for node in reversed(list(copy.find_all(exp.Expression))):
+        if isinstance(node, exp.Anonymous) and node.name.lower() == _VARIANT_CHECK and node.expressions:
+            node = node.replace(node.expressions[0])
+        if _checked_set(node):
+            arrays = cast(tuple, _set_parts(node))[1]
+            if arrays:
+                replaced = node.replace(arrays[0])
+                if node is copy:
+                    copy = replaced
+    return copy
+
+
+def _refuse_written_lambda_names(statement: exp.Expression) -> None:
+    """WR-351: a lambda variable of the person's own named as this PC's rewrites name theirs (kf_x, fj_j, __sf_e)
+    is refused by name, as it would be taken for one of them and skip the VARIANT stops (transform(l, kf_x ->
+    kf_x) ordered by JSON text). Checked on the statement as written, before any rewrite adds its own."""
+    for lambda_ in statement.find_all(exp.Lambda):
+        for variable in lambda_.expressions:
+            if _WRITTEN_LAMBDA.fullmatch(variable.name):
+                raise ValueError(f"The lambda variable {variable.name} can't be used on this PC. Names that start "
+                                 "with kf_, fj_ or __sf_ are kept for this PC's own rewrites. Rename it, for "
+                                 "example to x, and run it again.")
+
+
+def mark_variant_sets(statement: exp.Expression) -> exp.Expression:
+    """Before Spark's own rewrites, which write these functions over again (some through their SQL text, so a
+    mark in the tree wouldn't last): each set function, with those nested in it (array_distinct(
+    array_union(a, b))), is put in __kf_vset_check(call, __kf_vset_<kind>_<name>(argument), ...), one for each
+    argument there that can hold VARIANTs, and ``_refuse_variant_sets`` turns that into its stops once the
+    rewrites are done. The stops sit outside the call, so Spark's rewrites, which write a call's arguments
+    several times over (and a nested call's at each level), don't write them over too."""
+    _refuse_written_lambda_names(statement)
+    nodes = [n for n in statement.find_all(*_SET_FUNCTIONS, exp.Anonymous) if _set_parts(n) is not None]
+    ids = {id(n) for n in nodes}
+    owned: dict[int, list[exp.Expression]] = {}  # a set function's, by id: those inside it checked with it
+    inner: set[int] = set()
+    for node in nodes:
+        if isinstance(node, _SET_AGGREGATES):
+            continue
+        # a set function anywhere inside another (array_union(slice(array_union(a, b), 1, 2), c)) is checked with
+        # the outer one, unless a lambda, an aggregate, a window or a query comes between: their values can't be
+        # read outside them
+        up = node.parent
+        while up is not None and not isinstance(up, (exp.Lambda, exp.AggFunc, exp.Window, exp.Query,
+                                                     exp.Subquery)):
+            if id(up) in ids and not isinstance(up, _SET_AGGREGATES):
+                owned.setdefault(id(up), []).append(node)
+                inner.add(id(node))
+                break
+            up = up.parent
+    for window in list(statement.find_all(exp.Window)):
+        # a window's PARTITION BY groups by its keys, and its ORDER BY orders by them (WR-343)
+        order = window.args.get("order")
+        window_keys = [("over_partition_by", key) for key in window.args.get("partition_by") or []]
+        window_keys += [("over_order_by", ordered.this) for ordered in (order.expressions if order else [])
+                        if isinstance(ordered, exp.Ordered)]
+        for what, key in window_keys:
+            if _maybe_variant(key):
+                wrapper = exp.Anonymous(this=f"{_VARIANT_SET}element_{what}", expressions=[])
+                key.replace(wrapper)
+                wrapper.set("expressions", [key])
+    for node in nodes:
+        if id(node) in inner:
+            continue
+        if isinstance(node, _SET_AGGREGATES):
+            # collect_set(v), max_by(x, v): an aggregate stays where it is (its list is sorted, ...); its value gets
+            # the stop
+            name, _, value = cast(tuple, _set_parts(node))
+            wrapper = exp.Anonymous(this=f"{_VARIANT_SET}element_{name}", expressions=[])
+            value.replace(wrapper)
+            wrapper.set("expressions", [value])
+            continue
+        checks: list[exp.Expression] = []
+        pending = [node]
+        while pending:
+            call = pending.pop(0)
+            pending.extend(owned.get(id(call), []))
+            name, arrays, element = cast(tuple, _set_parts(call))
+            for part in arrays:
+                bare = part
+                while isinstance(bare, exp.Paren):
+                    bare = bare.this
+                if id(bare) not in inner:
+                    checks.append(exp.Anonymous(this=f"{_VARIANT_SET}array_{name}", expressions=[_type_only(part)]))
+            if element is not None and _maybe_variant(element):
+                checks.append(exp.Anonymous(this=f"{_VARIANT_SET}element_{name}", expressions=[element.copy()]))
+        if not checks:
+            continue
+        wrapper = exp.Anonymous(this=_VARIANT_CHECK, expressions=[])
+        node.replace(wrapper)
+        wrapper.set("expressions", [node, *checks])
+    return statement
+
+
+def _refuse_variant_sets(statement: exp.Expression) -> None:
+    """Each __kf_vset_check call ``mark_variant_sets`` wrote, as its set function with a stop by name for each
+    argument that holds VARIANTs: an array of them (typeof JSON[]) or one (JSON), where DuckDB compared their
+    JSON text. typeof is known when the query is planned, so a typed argument costs nothing when it runs."""
+    for check in reversed(list(statement.find_all(exp.Anonymous))):
+        label = check.name.lower()
+        if label.startswith(f"{_VARIANT_SET}element_") and len(check.expressions) == 1:
+            # an aggregate's value, or a window's key
+            name = label[len(f"{_VARIANT_SET}element_"):]
+            name = {"over_partition_by": "OVER (PARTITION BY)", "over_order_by": "OVER (ORDER BY)"}.get(name, name)
+            value = check.expressions[0]
+            template = (_VARIANT_ORDER if name in _SET_ORDERS else
+                        _VARIANT_GROUP if name in _SET_GROUPS or name.startswith("OVER") else _VARIANT_COMPARE)
+            if not name.startswith("OVER"):
+                check.replace(_no_variant(value, name, template) if _maybe_variant(value) else value)
+                continue
+            # DuckDB 2 refuses a window key with a side effect (the stop) even on a typed value, so the key stays
+            # as it is and its query's QUALIFY checks it: QUALIFY reads a name as the window does (a FROM column
+            # before an output of the same name), sees aggregates and windows, and each row the window orders
+            check.replace(value)
+            select = value.find_ancestor(exp.Select)
+            if select is None:
+                continue
+            row_check = exp.Case(ifs=[exp.If(this=_is_variant_test(value), true=exp.Anonymous(
+                this="error", expressions=[exp.Literal.string(template.format(what=name))]))], default=exp.true())
+            select.qualify(row_check, copy=False)
+            continue
+        if check.name.lower() != _VARIANT_CHECK or len(check.expressions) < 2:
+            continue
+        call, *parts = check.expressions
+        ifs = []
+        for part in parts:
+            label = part.name.lower() if isinstance(part, exp.Anonymous) else ""
+            if not label.startswith(_VARIANT_SET) or len(part.expressions) != 1:
+                continue
+            kind, _, name = label[len(_VARIANT_SET):].partition("_")
+            value = part.expressions[0]
+            template = (_VARIANT_ORDER if name in _SET_ORDERS else
+                        _VARIANT_GROUP if name in _SET_GROUPS else _VARIANT_COMPARE)
+            if kind == "element":
+                test = _is_variant_test(value)
+            else:
+                test = _variant_type_test(exp.Paren(this=value))
+            stop = exp.Anonymous(this="error", expressions=[exp.Literal.string(template.format(what=name))])
+            ifs.append(exp.If(this=test, true=stop))
+        once = {i.sql(): i for i in ifs}  # array_union(array_union(a, a), a): a is checked once
+        check.replace(exp.Case(ifs=list(once.values()), default=call) if ifs else call)
+
+
+def _guard_outputs(select: exp.Select, what: str) -> None:
+    """Each output of ``select`` that can be a VARIANT, with the stop of ``_no_variant`` and its own name kept."""
+    # each value a path starts from is tested once (300 paths on v are one test), in the clause that can read it:
+    # WHERE a row's value, HAVING an aggregate's (max(v):a), QUALIFY a window's (max(v) OVER ():a)
+    tested: dict[str, dict[str, exp.Expression]] = {"where": {}, "having": {}, "qualify": {}}
+    for item in list(select.expressions):
+        value = item.this if isinstance(item, exp.Alias) else item
+        if isinstance(value, exp.Star) or not _maybe_variant(value):
+            continue
+        if isinstance(item, exp.Alias):
+            value.replace(_no_variant(value, what, _VARIANT_GROUP))
+        elif isinstance(item, exp.Column):
+            item.replace(exp.alias_(_no_variant(item, what, _VARIANT_GROUP), item.alias_or_name, quoted=True))
+        else:
+            # an unnamed v:a keeps the name it would have: the stop goes in a clause, on the same value
+            test = _is_variant_test(item)
+            clause = "qualify" if test.find(exp.Window) else "having" if test.find(exp.AggFunc) else "where"
+            tested[clause].setdefault(test.sql(), test)
+    stop = exp.Anonymous(this="error", expressions=[exp.Literal.string(_VARIANT_GROUP.format(what=what))])
+    for clause, tests in tested.items():
+        if not tests:
+            continue
+        # one flat CASE for every test: a chain of ANDs nests as deep as there are roots
+        check = exp.Case(ifs=[exp.If(this=test, true=stop.copy()) for test in tests.values()], default=exp.true())
+        getattr(select, clause)(check, copy=False)
+
+
+def _output_named(select: exp.Select, key: exp.Expression) -> exp.Expression | None:
+    """The select item an ORDER BY key names, as ORDER BY id names "... AS id": DuckDB 2 doesn't take a key with
+    a side effect (the stop) that names an output, so the stop goes on the output itself."""
+    if not isinstance(key, exp.Column) or key.table:
+        return None
+    return next((item for item in select.expressions
+                 if not isinstance(item, exp.Star) and item.alias_or_name.lower() == key.name.lower()), None)
+
+
+def _variants_as_json(statement: exp.Expression) -> None:
+    """WR-345: a VARIANT type in ``statement`` (a column's in CREATE TABLE or ALTER TABLE ... ADD COLUMN, or a
+    cast's) is DuckDB JSON, as every VARIANT on this PC is: DuckDB's own VARIANT type, which the type name gave,
+    has typeof VARIANT, so none of this PC's VARIANT stops saw it (a table's v = v compared, its ORDER BY v
+    ordered), and v:a or variant_get couldn't read it. CAST(x AS VARIANT) is to_json(x) as JSON: the string 'a'
+    is the VARIANT string "a", as in Databricks, not a JSON text to read. A cast to an array or map of VARIANTs
+    is to_json(x) cast to that type, so each element is a VARIANT of its own value (array('1') is ["1"], not [1]);
+    a cast to a struct that holds one stops by name, as DuckDB would match its fields by name, not by place."""
+    for cast_ in list(statement.find_all(exp.Cast, exp.TryCast)):
+        to = cast_.args.get("to")
+        if not isinstance(to, exp.DataType) or not any(part.this == exp.DataType.Type.VARIANT
+                                                       for part in to.find_all(exp.DataType)):
+            continue
+        for struct in to.find_all(exp.DataType):
+            if struct.this == exp.DataType.Type.STRUCT and any(
+                    part.this == exp.DataType.Type.VARIANT for part in struct.find_all(exp.DataType)):
+                raise _statement_refusal(
+                    f"CAST to {to.sql('databricks')}", "this PC can't cast a struct's fields to VARIANT one by one "
+                    "in order", "make the struct with each field cast on its own, as "
+                    "named_struct('a', CAST(x AS VARIANT))")
+        cast_.set("this", exp.Anonymous(this="to_json", expressions=[cast_.this]))
+    for kind in list(statement.find_all(exp.DataType)):
+        if kind.this == exp.DataType.Type.VARIANT:
+            kind.replace(exp.DataType.build("JSON"))
 
 
 def rewrite(statement: exp.Expression) -> exp.Expression:
     """``statement`` with Databricks' own functions written for DuckDB, or ValueError for one this PC refuses."""
+    _variants_as_json(statement)
+    _refuse_session_functions(statement)
+    _refuse_variant_ordering(statement)
+    _refuse_variant_grouping(statement)
+    _refuse_variant_equality(statement)
+    _refuse_variant_sets(statement)
     # current_timezone() is the session's zone (DuckDB's TimeZone setting, UTC unless the cell sets another);
     # DuckDB has no function of that name
     for zone in list(statement.find_all(exp.CurrentTimezone)):
@@ -666,6 +1298,13 @@ def rewrite(statement: exp.Expression) -> exp.Expression:
     for node in list(statement.find_all(exp.Anonymous)):  # table and window functions first: they replace their parent
         if node.name.lower() == "counter_diff" and isinstance(node.parent, exp.Window):
             node.parent.replace(_counter_diff(node))
+        elif (node.name.lower() in _VECTOR_AGGREGATES and isinstance(node.parent, exp.Filter)
+              and node.parent.this is node and isinstance(node.parent.expression, exp.Where)):
+            filtered = node.parent
+            aggregate = _vector_aggregate(node, filtered.expression.this)
+            if filtered is statement:
+                return aggregate
+            filtered.replace(aggregate)
         elif node.name.lower() in _EXPLODE and isinstance(node.parent, (exp.Table, exp.Lateral)):
             rows = exp.Subquery(this=_explode(node))
             if isinstance(node.parent, exp.Table):
@@ -964,6 +1603,188 @@ def _written_columns(statement: exp.Expression) -> tuple[exp.Table, list[set[str
                               else {e.this.name.lower() for e in then.expressions if isinstance(e, exp.EQ)})
         return target, writes
     return None
+
+
+_TYPED_STOP = "kf_typed_stop"
+
+
+def _stop_root(case: exp.Expression) -> exp.Column | None:
+    """The column a VARIANT stop (CASE WHEN regexp_matches(regexp_replace(typeof((c)), ...), ...) THEN error(...)
+    ELSE ... END) tests, else None."""
+    if not isinstance(case, exp.Case) or len(case.args.get("ifs") or []) != 1:
+        return None
+    test = case.args["ifs"][0]
+    stop = test.args.get("true")
+    if not (isinstance(stop, exp.Anonymous) and stop.name.lower() == "error"):
+        return None
+    checked = _tested(test.this)
+    while isinstance(checked, exp.Paren):
+        checked = checked.this
+    return checked if type(checked) is exp.Column else None
+
+
+_EVERY_TABLE = "*"
+
+
+def cell_tables(statements: list[exp.Expression]) -> set[str]:
+    """The names (lower case) of the tables and views ``statements`` create, replace, alter or drop: the session's
+    types for them hold only until that statement runs. Every table (*) when one is USE or SET, which can move
+    the schema a bare name reads."""
+    names: set[str] = set()
+    for statement in statements:
+        if isinstance(statement, (exp.Use, exp.Set)):
+            return {_EVERY_TABLE}  # a bare name may read another schema's table once it has run
+        for kind in (exp.Create, exp.Alter, exp.Drop):
+            for node in statement.find_all(kind):
+                target = node.this
+                while isinstance(target, exp.Schema):
+                    target = target.this
+                if isinstance(target, exp.Table):
+                    names.add(target.name.lower())
+    return names
+
+
+def _typing_columns(con: Any) -> tuple[dict[tuple[str, str, str], dict[str, str]], tuple[str, str]]:
+    """The session's columns by (database, schema, table), lower case, with each one's DuckDB type; and the current
+    (database, schema)."""
+    columns: dict[tuple[str, str, str], dict[str, str]] = {}
+    for database, schema, table, column, kind in con.execute(
+            "SELECT database_name, schema_name, table_name, column_name, data_type FROM duckdb_columns() "
+            "WHERE NOT internal").fetchall():
+        columns.setdefault((database.lower(), schema.lower(), table.lower()), {})[column.lower()] = kind
+    database, schema = con.execute("SELECT current_database(), current_schema()").fetchall()[0]
+    return columns, (str(database).lower(), str(schema).lower())
+
+
+def _column_type(columns: dict[tuple[str, str, str], dict[str, str]], here: tuple[str, str], table: exp.Table,
+                 column: str) -> exp.DataType | None:
+    """The type of ``column`` of ``table`` as the session has it, read by the table's whole name (a bare name is
+    the current schema's, or a temp table's); None when that is more than one table, or none."""
+    name, schema, database = table.name.lower(), table.db.lower(), table.catalog.lower()
+    found = [key for key in columns if key[2] == name
+             and (key[0] == database if database else key[0] in (here[0], "temp") if not schema else True)
+             and (key[1] == schema if schema else (key[0], key[1]) in (here, ("temp", "main")))]
+    if len(found) != 1 or column.lower() not in columns[found[0]]:
+        return None
+    try:
+        return exp.DataType.build(columns[found[0]][column.lower()], dialect="duckdb")
+    except Exception:  # noqa: BLE001  # silent-ok: a type sqlglot can't read keeps the stop
+        return None
+
+
+def typed_stops(statement: exp.Expression, con: Any, changed: set[str] | frozenset[str] = frozenset()) -> exp.Expression:
+    """WR-344: a VARIANT stop on a column the session's tables give a type other than VARIANT (DuckDB JSON) is
+    taken out, as it can never stop there: CASE WHEN typeof((a.id)) = 'JSON' THEN error(...) ELSE a.id END is
+    a.id. error() is volatile, so with the stop in place DuckDB 2.0 couldn't decorrelate a NOT EXISTS (or EXISTS,
+    IN) on b.id = a.id, and ran it row by row. Only a column read straight from a table is typed; one from a CTE,
+    a subquery, a function or a lambda keeps its stop, as does any statement that can't be typed, and a column of
+    a table in ``changed`` (one the cell itself creates, replaces, alters or drops: see cell_tables)."""
+    # a lambda's own variable (x in filter(arr, x -> x = 1)) is never one of a scope's columns, so it keeps its stop
+    stops = [case for case in statement.find_all(exp.Case) if _stop_root(case) is not None]
+    if not stops or _EVERY_TABLE in changed:
+        return statement
+    for i, case in enumerate(stops):
+        cast(exp.Column, _stop_root(case)).meta[_TYPED_STOP] = i
+    typed: set[int] = set()
+    try:
+        from sqlglot.optimizer.qualify import qualify
+        from sqlglot.optimizer.scope import traverse_scope
+
+        from .spark_decimals import _schema
+        schema = _schema(con)
+        columns, here = _typing_columns(con)
+        copy = qualify(statement.copy(), schema=schema, dialect="duckdb", validate_qualify_columns=False,
+                       quote_identifiers=False, identify=False)
+        for scope in traverse_scope(copy):
+            for column in scope.columns:
+                mark = column.meta.get(_TYPED_STOP)
+                if mark is None or not column.table:
+                    continue
+                outer: Any = scope
+                while outer is not None and column.table not in outer.sources:
+                    outer = outer.parent
+                source = outer.sources[column.table] if outer is not None else None
+                if not isinstance(source, exp.Table) or source.name.lower() in changed:
+                    continue
+                kind = _column_type(columns, here, source, column.name)
+                # WR-346: a VARIANT inside the type (VARIANT[], a struct of one) keeps the stop too
+                if kind is not None and not any(
+                        part.is_type(exp.DataType.Type.UNKNOWN, exp.DataType.Type.JSON, exp.DataType.Type.VARIANT,
+                                     exp.DataType.Type.NULL, exp.DataType.Type.USERDEFINED)
+                        for part in kind.find_all(exp.DataType)):
+                    typed.add(mark)
+    except Exception as exc:  # noqa: BLE001  # silent-ok: a stop that can't be typed stays, as before; logged
+        import logging
+        logging.getLogger(__name__).info("Databricks VARIANT stops not typed: %s: %s", type(exc).__name__, exc)
+    finally:
+        for case in stops:
+            root = _stop_root(case)
+            if root is not None:
+                root.meta.pop(_TYPED_STOP, None)
+    for i in sorted(typed):
+        default = stops[i].args.get("default")
+        stops[i].replace(default.copy() if default is not None else exp.null())
+    return statement
+
+
+_STRING_PATH = "kf_string_path"
+
+
+def string_paths(statement: exp.Expression, con: Any) -> exp.Expression:
+    """WR-339: a : path on a STRING column reads as Databricks reads it, as a STRING: s:a of {"a":"p"} is p, an
+    object or array is its JSON text, and a JSON null is NULL. DuckDB's -> gave JSON ("p", in quotes). On a
+    VARIANT the path stays JSON. Which root is a STRING is known only from the session's tables, so the statement
+    is typed against them (as spark_decimals does); a path whose root can't be typed stays as it was."""
+    paths = [path for path in statement.find_all(exp.JSONExtract) if path.args.get("variant_extract")]
+    if not paths:
+        return statement
+    for i, path in enumerate(paths):
+        path.meta[_STRING_PATH] = i
+    text: set[int] = set()
+    try:
+        from sqlglot.optimizer.annotate_types import annotate_types
+        from sqlglot.optimizer.qualify import qualify
+
+        from .spark_decimals import _schema
+        schema = _schema(con)
+        typed = qualify(statement.copy(), schema=schema, dialect="spark", validate_qualify_columns=False,
+                        quote_identifiers=False, identify=False)
+        annotate_types(typed, schema=schema, dialect="spark")
+        for path in typed.find_all(exp.JSONExtract):
+            mark = path.meta.get(_STRING_PATH)
+            kind = path.this.type
+            if mark is not None and kind is not None and kind.is_type(*exp.DataType.TEXT_TYPES):
+                text.add(mark)
+    except Exception as exc:  # noqa: BLE001  # silent-ok: a path that can't be typed keeps its JSON reading; logged
+        import logging
+        logging.getLogger(__name__).info("Databricks STRING paths not typed: %s: %s", type(exc).__name__, exc)
+    finally:
+        for path in paths:
+            path.meta.pop(_STRING_PATH, None)
+    if not text:
+        return statement
+    names = _output_names_now(statement, con)
+    for i in sorted(text):
+        path = paths[i]
+        path.replace(exp.JSONExtractScalar(this=path.this, expression=path.expression))
+    if names:  # an unnamed s:a keeps the name it had: ->> in place of -> would change it
+        for item, name in zip(list(statement.expressions), names, strict=True):
+            if not isinstance(item, exp.Alias) and item.find(exp.JSONExtractScalar) and name != item.alias_or_name:
+                item.replace(exp.alias_(item, name, quoted=True))
+    return statement
+
+
+def _output_names_now(statement: exp.Expression, con: Any) -> list[str] | None:
+    """The names DuckDB gives ``statement``'s outputs as it is written now, for a SELECT with no *; else None."""
+    if not isinstance(statement, exp.Select) or any(isinstance(item, exp.Star) or item.find(exp.Star)
+                                                     for item in statement.expressions):
+        return None
+    from . import sql
+    try:
+        names = list(con.sql(sql.duckdb_sql(statement.copy())).columns)
+    except Exception:  # noqa: BLE001  # silent-ok: the query's own error comes when it runs
+        return None
+    return names if len(names) == len(statement.expressions) else None
 
 
 def table_writes(statements: list[exp.Expression], con: Any) -> list[exp.Expression]:

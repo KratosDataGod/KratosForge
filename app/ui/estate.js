@@ -545,7 +545,9 @@ async function costSettingsDialog(cfg) {
 
 async function onelakeCatalog() {
   if (catalogPage.data) return catalogPage.data;
+  const who = workspacesWho();  // app.js: an answer for an account that has since changed isn't kept
   const data = await attempt(() => rpc("catalog", { all_types: true }), "Could not list the catalog");
+  if (workspacesWho() !== who) return null;
   if (data) { catalogPage.data = data; state.workspaces = data.workspaces; }
   return data;
 }
@@ -592,7 +594,12 @@ async function renderAccess() {
   if (!state.user) return;
   if (view === "all") { renderAccessAll(allSlot); return; }
   if (view === "tables") { drawLakehouseAccess(lhSlot); return; }
-  if (!ap.data) ap.data = await attempt(() => rpc("access_review", { extra: ap.extra }), "Could not read workspace roles");
+  if (!ap.data) {
+    const who = workspacesWho();  // app.js
+    const read = await attempt(() => rpc("access_review", { extra: ap.extra }), "Could not read workspace roles");
+    if (workspacesWho() !== who) return;
+    ap.data = read;
+  }
   if (state.view !== "onelake" || catalogPage.tab !== "access") return;
   if (!ap.data) { fill(people, h("p", { class: "muted-text" }, "Couldn't read the workspace roles. Details are in Activity (the bell).")); return; }
   fill(people, ...accessTable(ap.data));
@@ -679,7 +686,13 @@ async function drawLakehouseAccess(slot) {
   fill(slot, h("div", { class: "row wrap" }, h("label", { class: "field grow" }, "Lakehouse", sel)), out);
   const lh = lakehouses.find((l) => l.item_id === ap.lakehouse);
   if (!lh) { fill(out, h("p", { class: "muted-text" }, "No lakehouses yet.")); return; }
-  if (!ap.lh || ap.lh.item_id !== lh.item_id) ap.lh = await attempt(() => rpc("access_lakehouse", { workspace_id: lh.workspace_id, item_id: lh.item_id }), "Could not read table access");
+  if (!ap.lh || ap.lh.item_id !== lh.item_id) {
+    // The roles of a lakehouse the last account read aren't kept for the next one (features.js).
+    const same = sameAccount();
+    const read = await attempt(() => rpc("access_lakehouse", { workspace_id: lh.workspace_id, item_id: lh.item_id }), "Could not read table access");
+    if (!same()) return;
+    ap.lh = read;
+  }
   if (!ap.lh || !out.isConnected) return;
   fill(out, ...lakehouseAccessBody(ap.lh, lh, () => drawLakehouseAccess(slot)));
 }

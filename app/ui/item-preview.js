@@ -65,14 +65,15 @@ function previewLayout(main, onChange) {
 
 async function loadPreview(t) {
   const key = previewKey(t);
-  if (itemPreview.cache.has(key)) return itemPreview.cache.get(key);
+  const cache = itemPreview.cache;  // a new account gets a new cache (app.js workspacesForAccount); a late answer stays in the old one
+  if (cache.has(key)) return cache.get(key);
   let call = null;
   if (t.kind === "table") call = rpc("preview_table", { lakehouse_ref: t.ref, table: `${t.schema}.${t.table}` });
   else if (t.kind === "file") call = rpc("preview_file", { lakehouse_ref: t.ref, path: t.path, size: t.size || 0 });
   else if (t.item.type === "Notebook") call = rpc("preview_notebook", { workspace_id: t.item.workspace_id, item_id: t.item.item_id });
   if (!call) return null;
   const result = await call.then((data) => ({ data }), (err) => ({ error: friendlyError(err).text }));
-  if (result.data) itemPreview.cache.set(key, result);
+  if (result.data) cache.set(key, result);
   return result;
 }
 
@@ -141,7 +142,7 @@ async function drawPreview(panel) {
   if (d.kind === "other") { body.replaceChildren(h("p", { class: "muted-text" }, "This kind of file can't be previewed. Data files (CSV, Parquet, JSON) and text files can.")); return; }
   if (d.kind === "too_big") { body.replaceChildren(h("p", { class: "muted-text" }, `This file is ${sizeText(d.size)}, too big to download for a preview.`)); return; }
   if (d.kind === "text") {
-    body.replaceChildren(h("pre", { class: "preview-text" }, d.text), d.truncated ? h("p", { class: "muted-text" }, "Showing the start of the file.") : null);
+    body.replaceChildren(h("pre", { class: "preview-text" }, d.text), d.truncated ? h("p", { class: "muted-text" }, "Showing the start of the file.") : "");
     return;
   }
   drawRowsPreview(panel, body, d);

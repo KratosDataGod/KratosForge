@@ -263,11 +263,13 @@ def _variants_as_json(rel: Any) -> Any:
 
 
 def _refusal_text(text: str) -> str:
-    """A refusal written into the query (an error(...) with a Databricks error class, such as MERGE's) without
-    the "Invalid Input Error: " DuckDB puts in front of it, so it reads as Databricks writes it."""
+    """A refusal written into the query (an error(...) with a Databricks error class, such as MERGE's, or a CAST's
+    CAST_INVALID_INPUT and CAST_OVERFLOW) without the "Invalid Input Error: " DuckDB puts in front of it, so it reads
+    as Databricks writes it, and as a cast error DuckDB raised itself reads once given Spark's class (WR-175)."""
     from ..databricks_volumes import MESSAGE_STARTS
     prefix = "Invalid Input Error: "
-    starts = (prefix + "[DELTA_", prefix + "[SCHEMA_NOT_FOUND]", *(prefix + s for s in MESSAGE_STARTS))
+    starts = (prefix + "[DELTA_", prefix + "[SCHEMA_NOT_FOUND]", prefix + "[CAST_INVALID_INPUT]", prefix + "[CAST_OVERFLOW]",
+              *(prefix + s for s in MESSAGE_STARTS))
     return text[len(prefix):] if text.startswith(starts) else text
 
 
@@ -333,7 +335,8 @@ def _databricks_statements(code: str) -> list[Any]:
     # the Academy's learner package carries without them
     from .. import databricks_builtins_sql
     try:
-        rewritten = [databricks_builtins_sql.rewrite(sql.spark_fixes(s, databricks=True)) for s in statements]
+        rewritten = [databricks_builtins_sql.rewrite(sql.spark_fixes(databricks_builtins_sql.mark_variant_sets(s),
+                                                                     databricks=True)) for s in statements]
     except ParseError as exc:  # a rewrite reads its own SQL again, and sqlglot misread the query the first time
         raise ValueError(f"Could not read the query: {sql_dialects.parse_problem(exc)}") from None
     except ValueError as exc:  # a Spark refusal names Fabric: this cell runs as Databricks SQL
@@ -428,6 +431,8 @@ class DuckDBSession(_SqlSession):
         databricks_ip.register(self._con)  # Databricks SQL's IP address functions (databricks_builtins_sql)
         databricks_bytes.register(self._con)  # its byte-level string functions
         databricks_variant.register(self._con)  # and its VARIANT ones
+        from .. import snowflake_udf
+        snowflake_udf.register(self._con)  # PARSE_IP and DECOMPRESS_* in Snowflake SQL cells (WR-333)
         from .. import spark_hash
         spark_hash.register(self._con)  # sha2 at 224, 384 and 512 bits
         from .. import databricks_volumes
@@ -466,6 +471,11 @@ class DuckDBSession(_SqlSession):
             except ValueError as exc:
                 raise Unsupported(str(exc)) from None
             statements = self._read_volumes(statements)
+            from ..databricks_builtins_sql import cell_tables, typed_stops
+            changed = cell_tables(statements)  # WR-344: the session's types for these hold only until the cell runs
+            statements = [typed_stops(s, self._con, changed) for s in statements]
+            from ..databricks_builtins_sql import string_paths
+            statements = [string_paths(s, self._con) for s in statements]  # WR-339: s:a on a STRING is a STRING
         try:
             # Spark's (and Databricks') decimal result types, from the session's tables as they are now: a
             # table the same cell creates isn't there yet, so a statement reading it keeps DuckDB's types
@@ -489,11 +499,11 @@ class DuckDBSession(_SqlSession):
 
     def _spark_types(self, statement: Any, dialect: str) -> Any:
         """Spark SQL's to_json, written from its argument's type as Spark writes it (spark_json), and a shift of
-        an int typed int, as in Spark. Databricks SQL keeps DuckDB's to_json, as listed in docs/sql-compatibility.md."""
-        if dialect == "databricks":
-            return statement
+        an int typed int, as in Spark. Databricks SQL keeps DuckDB's to_json, as listed in docs/sql-compatibility.md.
+        In both, an array, map or struct holding a decimal cast to STRING is written as Spark writes it (WR-163)."""
         from ..spark_complex import spark_complex_types
-        return spark_complex_types(statement, self._con, kinds=("to_json", "int_shift"))
+        return spark_complex_types(statement, self._con,
+                                   kinds=("text", "reverse") if dialect == "databricks" else ("to_json", "int_shift", "text", "reverse"))
 
     def _run(self, request: CellRequest) -> tuple[pa.Table | None, int]:
         try:
@@ -524,6 +534,7 @@ class DuckDBSession(_SqlSession):
                 raise duckdb.BinderException(message) from None
         if request.dialect not in ("spark", "databricks"):
             return self._execute(code, request)
+        import duckdb
         # Spark's TIMESTAMP is read in the session's time zone, which is UTC in Fabric and Databricks
         # unless a notebook changes it; sqlglot makes it DuckDB's TIMESTAMPTZ, which DuckDB reads in
         # this PC's zone. So translated cells run in UTC, and the cell after gets the zone back.
@@ -531,6 +542,14 @@ class DuckDBSession(_SqlSession):
         self._con.execute("SET TimeZone = 'UTC'")
         try:
             return self._execute(code, request)
+        except duckdb.ConversionException as exc:
+            # Databricks SQL runs with ANSI mode on: a CAST that can't be made stops it with Spark's error class
+            # (CAST_INVALID_INPUT, CAST_OVERFLOW) where DuckDB gives its own conversion error (WR-175)
+            from ..databricks_errors import spark_cast_error
+            spark = spark_cast_error(str(exc)) if request.dialect == "databricks" else None
+            if spark is None:
+                raise
+            raise duckdb.ConversionException(spark) from None
         finally:
             if zone:
                 self._con.execute("SET TimeZone = ?", [str(zone[0])])

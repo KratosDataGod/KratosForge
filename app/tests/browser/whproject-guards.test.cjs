@@ -158,7 +158,7 @@ test("taking the warehouse's version into a file that holds another script write
   await panel().getByRole("button", { name: "Compare with WH_Gold" }).click();
   await page().getByRole("heading", { name: /Compare the project with WH_Gold/ }).waitFor();
   await page().getByRole("button", { name: "Take the warehouse's version" }).click();
-  await toastSays(/dbo\/Views\/vSales\.sql already holds another script, so dbo\.vSales wasn't written/);
+  await page().locator(".wh-cmp-actions [role=alert]").getByText(/dbo\/Views\/vSales\.sql already holds another script, so dbo\.vSales wasn't written/).waitFor();
   assert.strictEqual(await page().getByRole("button", { name: "Only in warehouse 1" }).count(), 1, "the object keeps its state");
   assert.strictEqual(await page().getByRole("button", { name: "Same 0" }).count(), 1);
   S.writeOut = null;

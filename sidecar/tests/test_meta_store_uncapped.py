@@ -14,6 +14,7 @@ from deltalake.exceptions import CommitFailedError
 from fabric_desktop.leases import LeaseLost
 from fabric_desktop.meta import store as S
 from fabric_desktop.meta.store import LocalStore, OneLakeStore
+from tests.module_time import own_time
 
 LH = "LH_Silver"
 
@@ -296,7 +297,7 @@ def test_onelake_files_are_listed_by_pattern_in_order_and_fetched_to_the_cache(t
 def _lose_first_to(monkeypatch, store, other: pl.DataFrame):
     real = S.write_deltalake
     calls = []
-    monkeypatch.setattr(S.time, "sleep", lambda s: None)
+    monkeypatch.setattr(own_time(monkeypatch, S), "sleep", lambda s: None)
 
     def lose_once(target, data, **kw):
         calls.append(target)
@@ -323,7 +324,7 @@ def test_a_table_is_created_in_a_folder_that_is_already_there(store):
 
 
 def test_an_append_made_again_after_the_table_went_away_raises_the_conflict(store, monkeypatch):
-    monkeypatch.setattr(S.time, "sleep", lambda s: None)
+    monkeypatch.setattr(own_time(monkeypatch, S), "sleep", lambda s: None)
 
     def lose(target, data, **kw):
         raise CommitFailedError("Protocol changed")

@@ -11,6 +11,10 @@
 const kfe = { mode: "status", status: null, check: null, checkedAt: null, plan: null, form: null, workspaces: null,
   capacities: null, lakehouses: null, loadingWs: false, loadingCaps: false, planBox: null, upgrade: null, inside: null, filter: "", adopt: null, adoptName: "", done: null, error: "",
   lastKnown: {} };
+// The workspaces, capacities and lakehouses offered, the plan and the last check were read as the signed-in
+// account: another account starts over. lastKnown is per environment on this PC and stays.
+onAccountChange(() => Object.assign(kfe, { mode: "status", check: null, checkedAt: null, plan: null, form: null, workspaces: null,
+  capacities: null, lakehouses: null, upgrade: null, inside: null, adopt: null, adoptName: "", done: null, error: "" }));  // features.js
 
 const KFE_TONE = { Connected: "pass", "Working offline": "wrn", Synchronizing: "info", "Upgrade required": "wrn",
   "Limited permissions": "wrn", "Connection failed": "fail" };
@@ -67,7 +71,9 @@ function kfeStatusLine(tone, label, text, extra) {
 async function kfeValidate(el) {
   kfe.check = { checking: true };
   kfeDraw(el);
+  const who = workspacesWho();  // app.js
   const got = await attempt(() => rpc("cp_check"), "Couldn't check the environment");
+  if (workspacesWho() !== who) return;
   kfe.check = got || null;
   kfe.checkedAt = got ? new Date() : kfe.checkedAt;
   const id = kfe.status?.active?.environment_id;
@@ -162,12 +168,15 @@ async function kfeLoadChoices(el, capacities = false) {
   const jobs = [];
   if (kfe.workspaces === null && !kfe.loadingWs) {
     kfe.loadingWs = true;
-    jobs.push(attempt(() => rpc("cp_discover"), "Couldn't list your workspaces").then((ns) => { kfe.workspaces = ns?.namespaces || []; })
+    const who = workspacesWho();  // app.js: a list read for the last account isn't kept
+    jobs.push(attempt(() => rpc("cp_discover"), "Couldn't list your workspaces").then((ns) => { if (workspacesWho() === who) kfe.workspaces = ns?.namespaces || []; })
       .finally(() => { kfe.loadingWs = false; }));
   }
   if (capacities && kfe.capacities === null && !kfe.loadingCaps) {
     kfe.loadingCaps = true;
+    const who = workspacesWho();
     jobs.push(rpc("list_capacities").catch(() => []).then((caps) => {
+      if (workspacesWho() !== who) return;
       kfe.capacities = caps || [];
       if (kfe.capacities.length && !kfeForm().capacity) kfeForm().capacity = kfe.capacities[0].id;
     }).finally(() => { kfe.loadingCaps = false; }));
@@ -202,7 +211,10 @@ function kfeCreate(el) {
   const wsChoice = h("select", { onchange: async (e) => {
     f.workspace = e.target.value; f.lakehouse = "new"; kfe.plan = null; kfe.lakehouses = null; kfeDraw(el);
     if (f.workspace !== "new") {
-      kfe.lakehouses = await rpc("list_lakehouses", { workspace_id: f.workspace }).catch(() => []);
+      const who = workspacesWho();  // app.js
+      const lakehouses = await rpc("list_lakehouses", { workspace_id: f.workspace }).catch(() => []);
+      if (workspacesWho() !== who || kfe.form !== f) return;
+      kfe.lakehouses = lakehouses;
       if (el.isConnected) kfeDraw(el);
     }
   } }, h("option", { value: "new", selected: f.workspace === "new" ? true : null }, `New: ${f.workspaceName || KFE_DEFAULT_WS}`),
@@ -239,14 +251,14 @@ function kfeShowPlanState(el) {
   const f = kfeForm();
   const cancel = btn("Cancel", null, () => { kfe.form = null; kfeGo(el, "status"); }, "tool outline");
   if (!kfe.plan) {
-    box.replaceChildren(kfe.error ? kfeStatusLine("fail", "Not created", kfe.error) : null,
+    box.replaceChildren(kfe.error ? kfeStatusLine("fail", "Not created", kfe.error) : "",
       h("div", { class: "row kfe-buttons" }, cancel,
         btn("Show what will happen", null, () => kfePlan(el), "tool primary", { disabled: f.name.trim() ? null : true })));
     return;
   }
   const p = kfe.plan;
   box.replaceChildren(h("h4", {}, "What will happen"), kfePlanTable(p.steps, kfeNames()),
-    p.token ? h("p", { class: "small muted-text" }, "Nothing is created until you confirm.") : null,
+    p.token ? h("p", { class: "small muted-text" }, "Nothing is created until you confirm.") : "",
     h("div", { class: "row kfe-buttons" }, cancel,
       btn("Create environment...", null, () => kfeCreateRun(el), "tool primary", { disabled: p.token ? null : true })));
 }

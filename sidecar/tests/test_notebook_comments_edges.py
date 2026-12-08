@@ -4,6 +4,7 @@ import pytest
 
 from fabric_desktop import comments_service
 from tests.test_notebook_comments import Auth, call, error, saved, svc  # noqa: F401  (svc is a fixture)
+from tests.module_time import own_time
 
 
 def test_a_cell_id_that_is_not_one_is_refused_before_the_file_is_read(svc):
@@ -36,7 +37,7 @@ def test_a_pc_id_file_left_empty_by_another_writer_is_refused_after_the_wait(tmp
     path = tmp_path / "comment-author-id"
     path.write_text("", encoding="utf-8")  # the other writer created it and never wrote
     clock = iter([0.0, 0.0, 5.0])
-    monkeypatch.setattr(comments_service.time, "monotonic", lambda: next(clock))
-    monkeypatch.setattr(comments_service.time, "sleep", lambda s: None)
+    monkeypatch.setattr(own_time(monkeypatch, comments_service), "monotonic", lambda: next(clock))
+    monkeypatch.setattr(own_time(monkeypatch, comments_service), "sleep", lambda s: None)
     with pytest.raises(ValueError, match="is empty. Delete it and try again"):
         comments_service._make_pc_id(path)

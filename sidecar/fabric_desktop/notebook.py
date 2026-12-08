@@ -44,7 +44,7 @@ from typing import TYPE_CHECKING, Any, Callable, Iterator, NoReturn, cast
 
 import pyarrow as pa
 
-from . import app_control, chart_output, disk_full, file_locks, jsonfile, notebook_cells
+from . import app_control, b64, chart_output, disk_full, file_locks, jsonfile, notebook_cells
 from . import notebook_resources
 from .awake_timer import AwakeTimer
 from . import magics
@@ -611,11 +611,18 @@ class _OutputSink:
 
 
 def capped_error(output: dict[str, Any]) -> dict[str, Any]:
-    """An error output with its message and traceback each kept to ERROR_CHARS, saying so where cut."""
+    """An error output with its message and traceback each kept to ERROR_CHARS, saying so where cut.
+    A line of either that ends in the start of a secret dbutils.secrets or getSecret read (a message
+    Python cut short) has that start masked (secret_redaction.mask_tail)."""
     evalue, tb = output.get("evalue"), output.get("traceback")
     if isinstance(tb, list):
         tb = "".join(str(t) for t in tb)
     cut = dict(output)
+    if secret_redaction.active():
+        if isinstance(evalue, str):
+            evalue = cut["evalue"] = secret_redaction.mask_tail(secret_redaction.redact(evalue))
+        if isinstance(tb, str):
+            tb = cut["traceback"] = secret_redaction.mask_tail(secret_redaction.redact(tb))
     if isinstance(evalue, str) and len(evalue) > ERROR_CHARS:
         cut["evalue"] = evalue[:ERROR_CHARS] + f"\n[KratosForge kept the first {ERROR_CHARS:,} of this message's {len(evalue):,} characters.]"
     if isinstance(tb, str) and len(tb) > ERROR_CHARS:
@@ -853,6 +860,7 @@ class Kernel:
             value = get_secret(*args, **kwargs)
             with self._secrets_lock:
                 self._secrets.add(value)
+            secret_redaction.remember(value)  # masked in printed output, as dbutils.secrets.get's are
             return value
         utils.credentials.getSecret = remembered_secret
 
@@ -1194,6 +1202,7 @@ class Kernel:
         history.record_input(self.namespace, run.count, code)
         writes = None
         write_queue.cell_writes.stats = run.onelake
+        write_queue.cell_writes.notebook = run.notebook or ""  # named in a queued write's note (pending_writes)
         try:
             with run.cancel_lock:
                 run.armed = True
@@ -1203,6 +1212,7 @@ class Kernel:
                 raise KeyboardInterrupt
             writes = self._write_queue()
             try:
+                tracer = sys.gettrace()  # put back after the cell: a coverage or profiling tool's, say
                 if run.debugger is not None:
                     sys.settrace(run.debugger.trace)
                 try:
@@ -1211,7 +1221,7 @@ class Kernel:
                         run.add({"type": "text", "text": _DEBUG_LOST})
                 finally:
                     if run.debugger is not None:
-                        sys.settrace(None)
+                        sys.settrace(tracer)
                 self._flush_figures(run)
             except NotebookExit as done:
                 status = "ok"
@@ -1239,6 +1249,7 @@ class Kernel:
                 write_queue.cell_writes.queue = None
                 writes.flush(cancel=True)  # only left after a second Cancel: drop what hasn't started
             write_queue.cell_writes.stats = None
+            write_queue.cell_writes.notebook = ""
             out.targets.pop(ident, None)
             err.targets.pop(ident, None)
             from . import lakehouse as _lakehouse
@@ -1297,14 +1308,16 @@ class Kernel:
             started = time.monotonic()
             try:
                 value = eval(compile(expr, "<watch>", "eval"), self.namespace)  # noqa: S307 - the person's own notebook code
-                shown = "hidden" if self._hidden(expr, value) else _redacted(_preview(value))
+                # As the Variables pane and a paused cell's watches show it: hidden when it holds a secret.
+                preview, holds_secret = ("", True) if self._hidden(expr, value) else self._secret_preview(value)
+                shown = "hidden" if holds_secret else preview
                 results.append({"expr": expr, "value": shown, "type": type(value).__name__})
             except KeyboardInterrupt:
                 run.interrupted = True
                 results += [{"expr": e, "skipped": True} for e in watches[i:]]
                 break
             except BaseException as exc:  # noqa: BLE001 - exit() and the like too: shown next to the watch
-                results.append({"expr": expr, "error": _redacted(f"{type(exc).__name__}: {exc}")})
+                results.append({"expr": expr, "error": self._debug_redacted(f"{type(exc).__name__}: {exc}")})
             results[-1]["seconds"] = round(time.monotonic() - started, 3)
         with run.lock:
             run.watches = results
@@ -1319,7 +1332,7 @@ class Kernel:
             self._emit(run, {"type": "html", "html": cell.body})
             return "ok"
         if cell.language == "markdown":
-            self._emit(run, {"type": "markdown", "text": cell.body.strip("\n").removeprefix(" ")})
+            self._emit(run, {"type": "markdown", "text": cell.body.strip("\r\n").removeprefix(" ")})
             return "ok"
         if cell.language == "shell":
             return self._run_script(cell, run)
@@ -1362,7 +1375,7 @@ class Kernel:
                 warnings.filterwarnings("ignore", message=".*non-interactive.*")
                 tree = ast.parse(code, _CELL_FILE)
                 if self.resources_dir and os.path.isdir(self.resources_dir):  # a notebook with resources
-                    tree = ast.fix_missing_locations(_BuiltinPaths(self.resources_dir).visit(tree))
+                    tree = _fix_missing_locations(_BuiltinPaths(self.resources_dir).visit(tree))
                 end = tree.body[-1] if tree.body else None
                 last = end if isinstance(end, ast.Expr) else None
                 if last is not None:
@@ -1424,7 +1437,11 @@ class Kernel:
     def _capture(self, args: str, code: str, namespace: dict[str, Any], run: _Run | None, debugger: Any = None) -> str:
         """``%%capture [name]``: the cell's output is kept instead of shown; ``name.show()`` shows it.
         An error still shows, so a failing cell isn't silent."""
-        captured = _Run(0)
+        # The cell's own run under another target: its count, debugger and thread, so breakpoint() in
+        # it pauses or carries on with the note as in any cell (count 0 is a watch's run).
+        captured = _Run(run.count if run is not None else 0)
+        if run is not None:
+            captured.debugger, captured.thread = run.debugger, run.thread
         out, err = _routers()
         ident = threading.get_ident()
         before = out.targets.get(ident), err.targets.get(ident), getattr(self._local, "run", None)
@@ -1452,10 +1469,8 @@ class Kernel:
         SQL database. That engine is in Fabric, so here the cell is checked against its rules
         (sqlcompat, nothing sent anywhere) and stops, as a Scala cell does."""
         from . import sqlcompat
-        typed = re.search(r"-type\s+(\w+)", cell.args)
-        kind = (typed[1] if typed else "Warehouse").lower()
-        target = {"warehouse": "warehouse", "lakehouse": "endpoint", "sqlanalyticsendpoint": "endpoint",
-                  "sqldatabase": "sqldb", "sqldb": "sqldb"}.get(kind, "warehouse")
+        from .code_format import tsql_dialect
+        target = tsql_dialect(cell.args)
         report = sqlcompat.analyze(cell.body, target)
         found = [f"- line {d['line']}: {d['title']}. {d.get('action') or ''}".rstrip()
                  for d in report["diagnostics"] if d["severity"] in ("error", "warning")]
@@ -1616,8 +1631,9 @@ class Kernel:
                              "own environment.")
         if name == "time":
             started = time.monotonic()
+            line = line.strip()  # "%time  f()": the spaces before the code aren't an indent
             try:
-                value = eval(compile(line, _CELL_FILE, "eval"), self.namespace) if line.strip() else None  # noqa: S307 - the person's %time line
+                value = eval(compile(line, _CELL_FILE, "eval"), self.namespace) if line else None  # noqa: S307 - the person's %time line
             except SyntaxError:  # a statement, such as x = f()
                 exec(compile(line, _CELL_FILE, "exec"), self.namespace)  # noqa: S102 - the person's %time line
                 value = None
@@ -1820,9 +1836,10 @@ class Kernel:
             proof.restore()
 
     def finish_proof(self, modules: list[str]) -> dict[str, Any]:
-        if self._proof is None:
+        proof: ProofRuntime | None = getattr(self, "_proof", None)  # unset until a proof is first bound
+        if proof is None:
             raise RuntimeError("No proof is running in this session.")
-        log = self._proof.finish(modules)
+        log = proof.finish(modules)
         self._proof = None
         return log
 
@@ -1874,7 +1891,7 @@ class Kernel:
         cut short, and a cut that falls inside one hides the start of it too."""
         secrets = self._secret_values()
         if not secrets:
-            return secret_redaction.redact(_preview(value)), False
+            return _redacted(_preview(value)), False
         found = False
 
         def clean(text: str) -> str:
@@ -1884,13 +1901,16 @@ class Kernel:
             return out
         text = _preview(value, clean)
         cut = secret_redaction.mask_cut(text, secrets)
-        return secret_redaction.redact(cut), found or cut != text
+        return _redacted(cut), found or cut != text
 
     def _debug_redacted(self, text: str) -> str:
         """What the debugger shows of a value or an error: ``_redacted``, and without the values
         getSecret read, so one held in a list, a longer text, an object's repr or an error's message
-        while a cell is paused shows as [REDACTED]."""
-        return secret_redaction.redact_values(_redacted(text), self._secret_values())
+        while a cell is paused shows as [REDACTED]. A message Python cut short inside one has the start
+        of it masked too (secret_redaction.mask_tail), for those values and the ones remembered."""
+        secrets = self._secret_values()
+        text = secret_redaction.redact_values(_redacted(text), secrets)
+        return secret_redaction.mask_tail(secret_redaction.mask_tail(text, secrets))
 
     def _secret_values(self) -> tuple[str, ...]:
         """The values getSecret read so far, copied under the lock: a cell can read one while the
@@ -1941,7 +1961,7 @@ class Kernel:
             # A dict keyed by a secret: the key is replaced as values are, and its item is hidden too.
             shown_key = secret_redaction.redact_values(key, self._secret_values())
             holds_secret = holds_secret or shown_key != key
-            return {"key": secret_redaction.redact(shown_key), "type": type(v).__name__, "size": _size(v),
+            return {"key": _redacted(shown_key), "type": type(v).__name__, "size": _size(v),
                     "value": "hidden" if holds_secret else preview}
         # Too slow to read: its key isn't shown either, since a key's text could be a secret's.
         unknown = {"key": "?" if keyed else str(k), "type": type(v).__name__, "size": "", "value": "?"}
@@ -2014,7 +2034,13 @@ class Kernel:
                 return None
             name, index, kw = found
             obj = self._lookup(name)
-            return None if obj is _MISSING else intellisense.call_help(obj, name, index, kw)
+            sig = None if obj is _MISSING else intellisense.call_help(obj, name, index, kw)
+            if sig is None:
+                return None
+            # A default argument is shown as the hover card shows it: without credential-shaped text or a
+            # value dbutils.secrets read.
+            sig["params"] = [_redacted(p) for p in sig["params"]]
+            return secret_redaction.redact_output(sig)
         at = intellisense.dotted_at(code, cursor)
         if not at:
             return None
@@ -2203,6 +2229,37 @@ def _databricks_runtime(dbutils: Any) -> None:
     sys.modules.update({"databricks": root, "databricks.sdk": sdk, "databricks.sdk.runtime": runtime})
 
 
+def _fix_missing_locations(tree: ast.Module) -> ast.Module:
+    """ast.fix_missing_locations with a stack rather than recursion, which a cell's long expression
+    (a sum of thousands of terms) would take past Python's limit: each node without a position takes
+    its parent's."""
+    stack: list[tuple[ast.AST, int, int, int, int]] = [(tree, 1, 0, 1, 0)]
+    while stack:
+        node, lineno, col, end_lineno, end_col = stack.pop()
+        if "lineno" in node._attributes:
+            if not hasattr(node, "lineno"):
+                node.lineno = lineno  # type: ignore[attr-defined]
+            else:
+                lineno = node.lineno
+        if "end_lineno" in node._attributes:
+            if getattr(node, "end_lineno", None) is None:
+                node.end_lineno = end_lineno  # type: ignore[attr-defined]
+            else:
+                end_lineno = node.end_lineno  # type: ignore[attr-defined]
+        if "col_offset" in node._attributes:
+            if not hasattr(node, "col_offset"):
+                node.col_offset = col  # type: ignore[attr-defined]
+            else:
+                col = node.col_offset
+        if "end_col_offset" in node._attributes:
+            if getattr(node, "end_col_offset", None) is None:
+                node.end_col_offset = end_col  # type: ignore[attr-defined]
+            else:
+                end_col = node.end_col_offset  # type: ignore[attr-defined]
+        stack.extend((child, lineno, col, end_lineno, end_col) for child in ast.iter_child_nodes(node))
+    return tree
+
+
 class _BuiltinPaths(ast.NodeTransformer):
     """``"builtin/x.csv"`` in a cell's code becomes the path of x.csv in the notebook's resources
     folder, as Fabric's working folder makes it. Rewriting the cell's string literals, rather than
@@ -2223,9 +2280,34 @@ class _BuiltinPaths(ast.NodeTransformer):
         self._parents: dict[int, ast.AST] | None = None
 
     def visit(self, node: ast.AST) -> Any:
+        """``node`` with its paths rewritten: every node is visited, but with a stack rather than
+        ast.NodeTransformer's recursion, which a long expression (a sum of thousands of terms, which
+        Python itself runs) would take past Python's limit. Only string constants are replaced, so
+        the order nodes are visited in doesn't matter: each decision reads the tree as it was."""
         if self._parents is None:  # the tree being rewritten: where each node sits
             self._parents = {id(c): n for n in ast.walk(node) for c in ast.iter_child_nodes(n)}
-        return super().visit(node)
+        top = [node]
+        stack: list[tuple[Any, Any]] = [(top, 0)]  # where a node sits: (its list, index) or (its parent, field)
+        while stack:
+            where, key = stack.pop()
+            here = where[key] if isinstance(where, list) else getattr(where, key)
+            if isinstance(here, ast.Constant):
+                new = self.visit_Constant(here)
+                if isinstance(where, list):
+                    where[key] = new
+                else:
+                    setattr(where, key, new)
+                continue
+            if isinstance(here, ast.JoinedStr):  # only the code in its braces; not its text or format spec
+                self.visit_JoinedStr(here)
+                stack.extend((part, "value") for part in here.values if isinstance(part, ast.FormattedValue))
+                continue
+            for field, value in ast.iter_fields(here):
+                if isinstance(value, list):
+                    stack.extend((value, i) for i, item in enumerate(value) if isinstance(item, ast.AST))
+                elif isinstance(value, ast.AST):
+                    stack.append((here, field))
+        return top[0]
 
     def _parent(self, node: ast.AST) -> ast.AST | None:
         return (self._parents or {}).get(id(node))
@@ -2269,9 +2351,7 @@ class _BuiltinPaths(ast.NodeTransformer):
         return node
 
     def visit_JoinedStr(self, node: ast.JoinedStr) -> ast.AST:  # noqa: N802 - ast's name
-        for part in node.values:
-            if isinstance(part, ast.FormattedValue):
-                part.value = self.visit(part.value)  # the code in the braces; not its format spec
+        """An f-string's leading text; visit() goes into the code in its braces (not its format spec)."""
         first = node.values[0] if node.values else None
         if isinstance(first, ast.Constant) and isinstance(first.value, str) and self._starts_a_path(node):
             path = notebook_resources.resolve(first.value, self.folder)
@@ -2292,7 +2372,7 @@ def _run_target(line: str, keep_path: bool = False) -> tuple[str, dict[str, Any]
     if text[:1] in ("'", '"') and (end := text.find(text[0], 1)) > 0:
         name, rest = text[1:end], text[end + 1:]
     else:
-        m = re.search(r"\s+(?=\{|\$\w+\s*=)", text)
+        m = re.search(r"(?<!\s)\s+(?=\{|\$\w+\s*=)", text)  # where blanks start: a long run is read once
         name, rest = (text[:m.start()], text[m.end():]) if m else (text, "")
     if not name:
         raise ValueError("%run needs a notebook name, like: %run Load sales")
@@ -2334,15 +2414,19 @@ _CONFIGURE_KEYS = {
 def configure_report(body: str) -> str:
     """A %%configure cell on this PC: its JSON is checked as Fabric would, and the report says what
     each setting does in Fabric and why nothing changes here. Nothing on this PC is changed."""
-    text = body.strip()
-    flags = re.match(r"^(-f|--force)?\s*", text)
-    text = text[flags.end():] if flags else text
+    flags = re.match(r"^\s*(-f|--force)?\s*", body)
+    start = flags.end() if flags else 0
+    text = body[start:].rstrip()
     if not text:
         raise ValueError("%%configure needs a JSON object, like: %%configure\n{\"driverMemory\": \"28g\"}")
     try:
         settings = json.loads(text)
     except json.JSONDecodeError as exc:
-        raise ValueError(f"%%configure isn't valid JSON (line {exc.lineno}, column {exc.colno}: {exc.msg}). "
+        # Where the cell shows it: the body's first line is the %%configure line's own.
+        line = body.count("\n", 0, start) + exc.lineno
+        column = exc.colno + (start - body.rfind("\n", 0, start) - 1 + (len("%%configure") if line == 1 else 0)
+                              if exc.lineno == 1 else 0)
+        raise ValueError(f"%%configure isn't valid JSON (line {line}, column {column}: {exc.msg}). "
                          "Fabric would stop the session start on it too.") from exc
     if not isinstance(settings, dict):
         raise ValueError("%%configure takes a JSON object of settings.")
@@ -2741,7 +2825,7 @@ COMPUTE = ("default", "local", "fabric")
 
 def _cell_metadata(meta: dict[str, Any]) -> dict[str, Any]:
     """A cell's settings as Jupyter and Fabric store them: the parameters tag, hidden input or
-    output, and frozen (can't be edited or run); a collapsed heading section as JupyterLab stores it,
+    output, and frozen (can't be edited or run); a collapsed heading section and scrolled output as JupyterLab stores them,
     and a cell title where Databricks keeps it, so both read them back. KratosForge's own settings
     (a chart, the Fabric step, breakpoints, a slide start) go under fabric_desktop."""
     md: dict[str, Any] = {}
@@ -2755,6 +2839,8 @@ def _cell_metadata(meta: dict[str, Any]) -> dict[str, Any]:
         md.update(editable=False, deletable=False, run_control={"frozen": True})
     if meta.get("heading_collapsed"):
         md[_HEADING_COLLAPSED] = True
+    if meta.get("scrolled"):  # Scroll output, where JupyterLab keeps it
+        md["scrolled"] = True
     title = meta.get("title")
     if isinstance(title, str) and title.strip():
         md[_DATABRICKS_CELL] = {"title": title.strip()[:200]}
@@ -2824,6 +2910,8 @@ def _cell_meta(md: Any) -> dict[str, Any]:
         meta["frozen"] = True
     if md.get(_HEADING_COLLAPSED) is True:
         meta["heading_collapsed"] = True
+    if md.get("scrolled") is True:  # JupyterLab's false and "auto" stay in the file as they are
+        meta["scrolled"] = True
     title = (md.get(_DATABRICKS_CELL) or {}).get("title") if isinstance(md.get(_DATABRICKS_CELL), dict) else None
     if isinstance(title, str) and title.strip():
         meta["title"] = title.strip()
@@ -2903,6 +2991,8 @@ def _merge_cell_metadata(ours: dict[str, Any], before: dict[str, Any]) -> dict[s
             del keep[k]
     if keep.get(_HEADING_COLLAPSED) is True:
         del keep[_HEADING_COLLAPSED]
+    if keep.get("scrolled") is True:
+        del keep["scrolled"]
     owned = {_DATABRICKS_CELL: ("title",), "jupyter": ("source_hidden", "outputs_hidden"), "run_control": ("frozen",)}
     for key, names in owned.items():
         if isinstance(keep.get(key), dict) and keep[key]:
@@ -2936,8 +3026,9 @@ ATTACHMENT_IMAGE_MAX = 10 * 1024 * 1024  # base64 characters for one image, as t
 
 def _attachment_images(attachments: Any, source: str) -> dict[str, dict[str, str]] | None:
     """The images pasted into a Markdown cell (its ``attachments``) that its source shows, for the app
-    to draw: one image type each, base64 as text, each under ATTACHMENT_IMAGE_MAX. Saving never writes
-    these back; merge_saved keeps the file's own attachments."""
+    to draw: one image type each, base64 as text, each under ATTACHMENT_IMAGE_MAX. Saving writes the
+    file's own attachments back as they were (merge_saved); only names the file didn't have are taken
+    from the app, through _app_attachments."""
     used = _attachments_used(attachments, source) or {}
     out: dict[str, dict[str, str]] = {}
     for name, bundle in used.items():
@@ -2953,6 +3044,53 @@ def _attachment_images(attachments: Any, source: str) -> dict[str, dict[str, str
     return out or None
 
 
+# What an image pasted or dropped into a Markdown cell in the app may be when it is saved: never SVG
+# (the app only pastes raster images), a plain file name, and base64 that decodes.
+PASTED_IMAGE_TYPES = ("image/png", "image/jpeg", "image/gif", "image/webp")
+_PASTED_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}")
+_BASE64 = re.compile(r"[A-Za-z0-9+/]*={0,2}")
+
+
+def _image_signature_ok(mime: str, head: bytes) -> bool:
+    """Whether the decoded bytes start as a ``mime`` picture does (its file signature)."""
+    if mime == "image/png":
+        return head.startswith(b"\x89PNG\r\n\x1a\n")
+    if mime == "image/jpeg":
+        return head.startswith(b"\xff\xd8\xff")
+    if mime == "image/gif":
+        return head.startswith((b"GIF87a", b"GIF89a"))
+    return head[:4] == b"RIFF" and head[8:12] == b"WEBP"
+
+
+def _app_attachments(attachments: Any, source: str) -> dict[str, dict[str, str]] | None:
+    """The images the app sends with a Markdown cell that are fit to write into the file: each one
+    its source still shows, under a plain name, one allowed image type, valid base64 of at most
+    ATTACHMENT_IMAGE_MAX characters that decodes to that type's file signature. Anything else is left
+    out, never written."""
+    if not isinstance(attachments, dict):
+        return None
+    out: dict[str, dict[str, str]] = {}
+    for name, bundle in attachments.items():
+        if not isinstance(name, str) or not _PASTED_NAME.fullmatch(name) or f"attachment:{name}" not in source:
+            continue
+        if not isinstance(bundle, dict) or len(bundle) != 1:
+            continue
+        ((mime, data),) = bundle.items()
+        if mime not in PASTED_IMAGE_TYPES or not isinstance(data, str) or not data or len(data) > ATTACHMENT_IMAGE_MAX:
+            continue
+        if len(data) % 4 or not _BASE64.fullmatch(data):
+            continue
+        try:
+            head = b64.decode_exact(data[:32])
+            b64.decode_exact(data)
+        except ValueError:
+            continue
+        if not _image_signature_ok(mime, head):
+            continue
+        out[name] = {mime: data}
+    return out or None
+
+
 def merge_saved(new: dict[str, Any], before: dict[str, Any]) -> dict[str, Any]:
     """``new`` (from to_ipynb) with what Fabric Desktop doesn't own carried over from the notebook
     as it was on disk: notebook-level keys (its kernel and language among them), other tools'
@@ -2961,7 +3099,9 @@ def merge_saved(new: dict[str, Any], before: dict[str, Any]) -> dict[str, Any]:
 
     - a cell whose type, source and settings didn't change is kept exactly as it was in the file,
       its outputs, execution count, attachments and every other tool's metadata with it;
-    - a changed cell keeps the other tools' metadata and the attachments its source still shows.
+    - a changed cell keeps the other tools' metadata and the attachments its source still shows,
+      as the file has them; images the app added under new names (to_ipynb checked them) join them,
+      and an attachment the source no longer shows is dropped, as Jupyter does.
       Its outputs and execution count are dropped: they came from code that isn't there any more."""
     saved_meta = before.get("metadata")
     old_meta = saved_meta if isinstance(saved_meta, dict) else {}
@@ -3018,9 +3158,11 @@ def merge_saved(new: dict[str, Any], before: dict[str, Any]) -> dict[str, Any]:
             continue
         cell["metadata"] = _merge_cell_metadata(cell["metadata"], old_md)
         if cell["cell_type"] == "markdown":
-            used = _attachments_used(old.get("attachments"), "".join(cell["source"]))
+            used = (cell.get("attachments") or {}) | (_attachments_used(old.get("attachments"), "".join(cell["source"])) or {})
             if used:
                 cell["attachments"] = used
+            else:
+                cell.pop("attachments", None)
         cells.append({k: cell[k] for k in old if k in cell} | cell)  # the file's key order, so the diff is the edit
     minor = before.get("nbformat_minor")
     # In the file's key order (Fabric writes nbformat first and its own "notebookName"), so the rest
@@ -3090,6 +3232,10 @@ def to_ipynb(cells: list[dict[str, Any]], lakehouse: dict[str, Any] | None,
                 "metadata": _cell_metadata(c.get("meta") or {}), "source": c.get("source", "").splitlines(keepends=True)}
         if cell["cell_type"] == "code":
             cell.update(execution_count=None, outputs=[])
+        else:
+            images = _app_attachments(c.get("attachments"), c.get("source", ""))
+            if images:
+                cell["attachments"] = images
         nb_cells.append(cell)
     metadata: dict[str, Any] = {
         "kernelspec": {"name": "python3", "display_name": "Python 3", "language": "python"},
@@ -3247,18 +3393,20 @@ class NotebookStore:
                    "file has been left as it is. Fix it in a text editor, or put back an earlier copy.")
         try:
             nb = json.loads(self.path(name).read_text(encoding="utf-8"))
+        except UnicodeEncodeError as exc:  # the name can't be a file name here (a lone surrogate on Linux): the
+            raise ValueError(damaged) from exc  # argument, not the file, so a plain ValueError (invalid_input), as before
         except (ValueError, RecursionError) as exc:  # cut off by a power cut, NUL bytes, Git conflict markers
-            raise ValueError(damaged) from exc
+            raise jsonfile.damaged(damaged) from exc
         problem = ipynb_cell_problem(nb["cells"]) if isinstance(nb, dict) and isinstance(nb.get("cells"), list) else None
         if problem:
-            raise ValueError(f"{self.path(name).name} can't be opened, because {problem}. The file has been left as it "
-                             "is. Fix that cell in a text editor or Jupyter, then open it again.")
+            raise jsonfile.damaged(f"{self.path(name).name} can't be opened, because {problem}. The file has been left "
+                                   "as it is. Fix that cell in a text editor or Jupyter, then open it again.")
         try:
             loaded = _loaded_notebook(nb)
             stamp = disk_stamp(nb)
         except (ValueError, TypeError, AttributeError, RecursionError) as exc:
             # JSON that isn't a notebook (a list, a lakehouse that is text): left as it is
-            raise ValueError(damaged) from exc
+            raise jsonfile.damaged(damaged) from exc
         return {"name": name, **loaded, "disk_stamp": stamp}
 
     def save(self, name: str, cells: builtins.list[dict[str, Any]], lakehouse: dict[str, Any] | None = None,

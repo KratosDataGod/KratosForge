@@ -10,7 +10,8 @@ original text, so support can still read it.
 A message that has a SQL Server number with certainty is shown as SQL Server prints it, "Msg 207, Level 16:
 Invalid column name 'x'.", alone or in a script. Others show no number, because none is guessed.
 
-WR-247: arithmetic and conversion errors too. An int, bigint or decimal that overflows in + - * or ABS is 8115,
+WR-247: arithmetic and conversion errors too. An int, bigint, smallint, tinyint (WR-276) or decimal that
+overflows in + - * or ABS is 8115,
 "Arithmetic overflow error converting expression to data type int."; text that isn't a number for an integer is
 245, for a decimal or float 8114, and for a date or time 241. The translator (tsql.py) raises some of these
 itself with SQL Server's words (DuckDB adds "Invalid Input Error: "), such as 8115 for SUM of ints and 245 with
@@ -37,9 +38,14 @@ _OBJECT = [
 _RAISED = "Invalid Input Error: "  # how DuckDB's error() gives a message the translator wrote in SQL Server's words
 _INTEGERS = {"INT32": "int", "INT64": "bigint", "INT16": "smallint", "UINT8": "tinyint"}
 _ARITHMETIC = re.compile(r"^Out of Range Error: Overflow in (?:addition|subtraction|multiplication) of "
-                         r"(?P<kind>INT32|INT64|DECIMAL\(\d+\)) \(")
+                         r"(?P<kind>INT32|INT64|INT16|UINT8|DECIMAL\(\d+\)) \(")
 _ABS = re.compile(r"^Out of Range Error: Overflow on abs\((?P<value>-\d+)\)$")
 _ABS_KINDS = {str(-2 ** 31): "int", str(-2 ** 63): "bigint"}  # the one value of each whose ABS overflows
+# WR-278: x / -1 overflows only for a type's smallest value, so the value names the type (a tinyint is never negative).
+# DuckDB says the same for %, which this leaves in DuckDB's words.
+_DIVISION = re.compile(r"^Out of Range Error: Overflow in division of (?P<value>-\d+) / -1$")
+_DIVISION_KINDS = {str(-2 ** 15): "smallint", **_ABS_KINDS}
+_QUOTED = re.compile(r"'(?:[^']|'')*'")
 # A column's value that doesn't fit an integer type; a constant has its own words in SQL Server (220).
 _COLUMN_CAST = re.compile(r"^Conversion Error: Type (?:U?INT\d+|DECIMAL\(\d+,\d+\)|DOUBLE|FLOAT) with value \S+ "
                           r"can't be cast because the value is out of range for the destination type "
@@ -59,8 +65,14 @@ _NUMBERS = [
     (re.compile(r"^Ambiguous column name '"), 209),
     (re.compile(r"^Duplicate common table expression name '.*' was specified\.$"), 239),
     (re.compile(r"^Divide by zero error encountered\.$"), 8134),
+    # WR-281: the translator's own words for these (tsql.py, tsql_windows.py)
+    (re.compile(r"^Operand data type bit is invalid for (?:min|max|sum|avg|stdev|stdevp|var|varp) operator\.$"), 8117),
+    (re.compile(r"^The function '[A-Z_]+' must have an OVER clause with ORDER BY\.$"), 4112),
+    (re.compile(r"^Use of DISTINCT is not allowed with the OVER clause\.$"), 10759),
     (re.compile(r"^Arithmetic overflow error converting expression to data type \w+\.$"), 8115),
     (re.compile(r"^Arithmetic overflow error for type int, value = -?\d+\.\d{6}\.$"), 232),
+    (re.compile(r"^The \w+ function requires \d+ argument\(s\)\.$"), 174),  # WR-278 (tsql_arity)
+    (re.compile(r"^The \w+ function requires \d+ to \d+ arguments\.$"), 189),
     (re.compile(r"^Conversion failed when converting the n?varchar value '.*' to data type \w+\.$", re.DOTALL), 245),
     (re.compile(r"^The conversion of the n?varchar value '.*' overflowed an int column\.$", re.DOTALL), 248),
     (re.compile(r"^Error converting data type varchar to (?:numeric|float|real)\.$"), 8114),
@@ -102,6 +114,8 @@ def _arithmetic(first: str, sql: str) -> str | None:
     overflow = "Arithmetic overflow error converting expression to data type {}."
     if found := _ARITHMETIC.match(first):
         return overflow.format(_INTEGERS.get(found["kind"], "numeric"))
+    if (found := _DIVISION.fullmatch(first)) and found["value"] in _DIVISION_KINDS and "%" not in _QUOTED.sub("", sql):
+        return overflow.format(_DIVISION_KINDS[found["value"]])
     if (found := _ABS.fullmatch(first)) and found["value"] in _ABS_KINDS:
         return overflow.format(_ABS_KINDS[found["value"]])
     if found := _COLUMN_CAST.match(first):

@@ -8,6 +8,8 @@ import logging
 import os
 import re
 import sys
+import traceback
+import typing
 import uuid
 from pathlib import Path
 from typing import Any
@@ -19,6 +21,26 @@ from .service import Service
 # The commands that open or change the stores in the app's data folder: refused there when a newer
 # build's data format marks it (data_format.py). `serve` checks in server.main, the agent in its home.
 DATA_COMMANDS = {"mcp", "integrations", "run-schedule", "run-notebooks", "run-notebook", "clean-local", "restore"}
+
+
+# Commands that don't say whose sign-in they use: the app's own processes (serve, mcp, integrations,
+# the agent) and the runs no one watches, whose output goes to a log file.
+QUIET_SIGN_IN = {"serve", "mcp", "integrations", "agent", "run-schedule", "run-notebooks", "run-notebook"}
+_identity_said = False
+
+
+def _say_identity(credential: Any) -> None:
+    """Before a command's first Fabric call, one line on stderr naming the account and tenant it uses.
+    Windows sign-in can sign in with no window at all, even with an empty data folder."""
+    global _identity_said
+    if _identity_said:
+        return
+    _identity_said = True
+    user = credential.signed_in_user() or "an account with no user name"
+    tenant = credential.signed_in_tenant()
+    where = (f"a guest in tenant {tenant}" if credential.is_guest() else f"tenant {tenant}") if tenant else "tenant not known"
+    how = "your Windows sign-in" if getattr(credential, "broker", False) else "your sign-in"
+    print(f"Using {how}: {user} ({where})", file=sys.stderr, flush=True)
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -137,6 +159,10 @@ def main(argv: list[str] | None = None) -> None:
                                             "file:line:column: severity: path: message; exit 1 if there are errors")
     p.add_argument("folder", help="the folder that holds databricks.yml")
     p.add_argument("--json", action="store_true", help="print the findings as JSON")
+    g = dab_sub.add_parser("pipelines", help="list each pipeline's datasets, flows and reads, from its source "
+                                             "files on this PC (read, never run)")
+    g.add_argument("folder", help="the folder that holds databricks.yml")
+    g.add_argument("--json", action="store_true", help="print them as JSON")
     p = sub.add_parser("directlake-check", help="predict whether a semantic model will fall back to DirectQuery, from "
                                                 "its definition and local Delta tables (no network, OneLake or Fabric); "
                                                 "exit 0 within limits, 1 will or might fall back, 2 not checked or bad "
@@ -152,7 +178,8 @@ def main(argv: list[str] | None = None) -> None:
     bundle = sub.add_parser("support-bundle", help="save a zip of versions, settings sources and recent logs, "
                                                    "with secrets and personal details taken out")
     bundle.add_argument("--out", default=".", help="folder to save it in (default: here)")
-    bundle.add_argument("--agent-home", help="also include this agent's log (its FABRIC_DESKTOP_HOME)")
+    bundle.add_argument("--agent-home", help="also include this agent's log (its FABRIC_DESKTOP_HOME). "
+                                                 "Without it, this PC's agent log is included when there is one")
     bundle.add_argument("--preview", action="store_true", help="say what the bundle would hold, without saving it")
     trail = sub.add_parser("audit", help="show this PC's audit trail, or check that no line was changed or removed")
     trail.add_argument("--verify", action="store_true", help="check the hash chain and exit 1 if it is broken")
@@ -169,9 +196,18 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--client", default="", help="the client id Settings > Integrations gave this tool")
     sub.add_parser("capabilities", help="print every capability external tools can use, with schemas, as JSON")
     p = sub.add_parser("parity-check", help="run the cross-platform verification cases on this PC (local evidence only; "
-                                            "no network)")
+                                            "no network), or with --on on a platform's warehouse")
     p.add_argument("--case", help="one case id (default: every case)")
     p.add_argument("--dialect", help="one dialect: spark, databricks, snowflake, tsql or duckdb")
+    p.add_argument("--on", choices=("snowflake", "databricks"),
+                   help="run the cases on this platform's warehouse instead, read-only (it may resume or start a "
+                        "warehouse that bills). Needs --connection and an approval")
+    p.add_argument("--connection", default="", metavar="NAME",
+                   help="with --on: the connection, as Settings > Connections names it (profile:<id>:<connection>, "
+                        "or cli:<name> for a Databricks CLI profile)")
+    p.add_argument("--approve", action="store_true",
+                   help="with --on: approve this run on the connection's warehouse for 60 minutes. It may resume "
+                        "or start a warehouse that bills")
     p.add_argument("--out", help="a folder to write the run records to as JSON (default: write nothing)")
     p.add_argument("--json", action="store_true", help="print the records as JSON")
     integ = sub.add_parser("integrations", help="external AI tools: the local HTTP API")
@@ -287,6 +323,9 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--by", required=True, help="who in the enterprise accepts it")
     p.add_argument("--record", help="the handover record the enterprise reviewed (default: <notebook>.handover.json)")
     args = parser.parse_args(argv)
+    if args.command not in QUIET_SIGN_IN:
+        from . import auth
+        auth.announce = _say_identity
 
     if args.command in DATA_COMMANDS:
         from . import data_format
@@ -349,8 +388,9 @@ def main(argv: list[str] | None = None) -> None:
     if args.command == "support-bundle":
         from pathlib import Path
 
-        from .support_bundle import create, preview
-        agent_home = Path(args.agent_home) if args.agent_home else None
+        from .support_bundle import create, default_agent_home, preview
+        # The agent found as Settings finds it (PB-062: the two bundles hold the same files).
+        agent_home = Path(args.agent_home) if args.agent_home else default_agent_home()
         if args.preview:
             shown = preview(agent_home=agent_home)
             print("\n".join(f"{f['name']}  {f['bytes']:,} bytes" for f in shown["files"]))
@@ -369,13 +409,34 @@ def main(argv: list[str] | None = None) -> None:
     if args.command in ("run-notebooks", "run-notebook"):
         _run_notebooks(args)
         return
+    import requests
+
+    from .fabric_api import FabricError
+    from .redact import one_line, secrets
+
     service = Service()
-    outcome = {
-        "sign-in": lambda: service.sign_in(),
-        "preview": lambda: service.preview_job(args.job, limit=10),
-        "run": lambda: service.run_job(args.job),
-        "history": lambda: service.history(),
-    }[args.command]()
+    try:
+        outcome = {
+            "sign-in": lambda: service.sign_in(),
+            "preview": lambda: service.preview_job(args.job, limit=10),
+            "run": lambda: service.run_job(args.job),
+            "history": lambda: service.history(),
+        }[args.command]()
+    except (FabricError, requests.RequestException, PermissionError, ValueError, OSError) as exc:
+        # What Fabric, the job file or this PC refused: one line to read, not a traceback.
+        what = {"sign-in": "sign in", "preview": f"preview {getattr(args, 'job', '')}",
+                "run": f"run {getattr(args, 'job', '')}", "history": "show the run history"}[args.command]
+        print(f"Couldn't {what}: {one_line(exc, 1000)}", file=sys.stderr)
+        # The traceback, for when that line isn't enough: at debug level for a caller that logs, and on stderr
+        # with FABRIC_DESKTOP_DEBUG=1. Credential-shaped values are removed from it either way.
+        trace = secrets("".join(traceback.format_exception(exc)))
+        # As one_line does: a control character between a keyword and its value hides the pair from the first
+        # pass, so fold them (keeping line breaks and tabs) and remove again.
+        trace = secrets("".join(c if c.isprintable() or c in "\n\t" else " " for c in trace))
+        logging.getLogger(__name__).debug("%s failed: %s", args.command, trace)
+        if os.environ.get("FABRIC_DESKTOP_DEBUG") == "1":
+            print(trace, end="", file=sys.stderr)
+        raise SystemExit(1) from None
     print(json.dumps(outcome, indent=2, default=str))
 
 
@@ -570,7 +631,8 @@ def _smoke_test(args: argparse.Namespace) -> int:
         print("Dry run: nothing was signed in to, created or written.")
         return 0
     client_id = app_settings.value("client_id")
-    credential = Authenticator(client_id)
+    tenant = app_settings.value("sign_in_tenant")
+    credential = Authenticator(client_id, **({"tenant": tenant} if tenant else {}))
     fabric = FabricClient(credential.fabric_token)
 
     def live(out: Path) -> livetest.LiveTest:
@@ -579,15 +641,19 @@ def _smoke_test(args: argparse.Namespace) -> int:
                                  run_in_fabric=args.run_in_fabric)
 
     def platform(out: Path) -> platformtest.PlatformTest:
-        from .auth import EXECUTE_SCOPES
+        from .auth import EXECUTE_SCOPES, TENANT_READ_SCOPES
         from .central.client import FabricPlatform
+        from .fabric_api import FabricClient
         execute = lambda: credential._token(EXECUTE_SCOPES)  # noqa: E731 - UDF_Platform runs as the signed-in person
         return platformtest.PlatformTest(args.workspace, fabric, execute, out,
                                          client=lambda ws, fid: FabricPlatform(execute, ws, fid),
                                          user=lambda: credential.signed_in_user() or "",
                                          protected_ids=livetest.policy_workspace_ids(), upgrade=args.platform_upgrade,
                                          keep=args.platform_keep,
-                                         pause=None if args.yes else lambda text: input(f"{text}\n"))
+                                         pause=None if args.yes else lambda text: input(f"{text}\n"),
+                                         # Flow 19 reads Fabric's domains with Tenant.Read.All; skipped on a 401/403.
+                                         domains=lambda: FabricClient(
+                                             lambda: credential._token(TENANT_READ_SCOPES)).list_admin_domains())
 
     def warehouse(out: Path) -> object:
         from . import warehouse as wh
@@ -619,6 +685,12 @@ def _parity_check(args: argparse.Namespace) -> int:
     """Runs the parity cases on this PC. Exit 2 for a case file or argument that isn't valid, else 0: a
     difference is a finding the records report, not a failure of the run."""
     from . import parity_harness
+    if args.on:
+        return _parity_check_remote(args)
+    if args.connection or args.approve:
+        print("--connection and --approve go with --on snowflake or --on databricks. Add --on, or leave them out "
+              "to run on this PC.", file=sys.stderr)
+        return 2
     try:
         records = parity_harness.run(case_id=args.case, dialect=args.dialect)
     except parity_harness.CaseError as exc:
@@ -635,6 +707,102 @@ def _parity_check(args: argparse.Namespace) -> int:
     return 0
 
 
+def _parity_connection(key: str) -> tuple[dict[str, Any], dict[str, Any], str]:
+    """(connection, execution policy, profile name) for a Settings > Connections key. Reads files only."""
+    return Service(headless=True)._connection(key)
+
+
+def _parity_adapter(platform: str) -> Any:
+    """The engine adapter a run on ``platform`` opens its session with (tests put a fake here)."""
+    from .engines import databricks_sql, snowflake_warehouse
+    return databricks_sql.DatabricksSqlAdapter() if platform == "databricks" else snowflake_warehouse.SnowflakeSqlAdapter()
+
+
+def _parity_check_remote(args: argparse.Namespace) -> int:
+    """Runs the parity cases on a platform's warehouse, read-only, with an approval the way engines take one
+    (ADR-003). Exit 2 when refused or not started, else 0."""
+    import getpass
+
+    from . import parity_harness, parity_remote
+    from .engines import authorization as auth
+    from .engines import registry
+    from .engines.contract import SessionConfig, Unsupported
+    from .engines.databricks_auth import DatabricksAuthError
+    from .engines.databricks_sql import DatabricksError
+    from .engines.snowflake_auth import SnowflakeAuthError
+    from .engines.snowflake_remote import SnowflakeError
+
+    platform = args.on
+    dialect, engine, _connector = parity_remote.PLATFORMS[platform]
+    label = platform.capitalize()
+    if args.dialect not in (None, dialect):
+        print(f"A run on {label} runs the {dialect} statements. Leave out --dialect, or set it to {dialect}.",
+              file=sys.stderr)
+        return 2
+    if not args.connection:
+        print(f"Name the {label} connection with --connection. Settings > Connections lists them.", file=sys.stderr)
+        return 2
+    try:
+        conn, policy, profile = _parity_connection(args.connection)
+    except ValueError as exc:
+        print(f"{exc} Check the name in Settings > Connections.", file=sys.stderr)
+        return 2
+    if conn.get("platform") != platform:
+        print(f"That connection is for {conn.get('platform') or 'another platform'}, not {label}. Pick a {label} "
+              "connection.", file=sys.stderr)
+        return 2
+    if platform == "databricks":
+        target = str((conn.get("compute") or {}).get("warehouse_id") or "")
+        options: dict[str, Any] = {"connection": conn, "warehouse_id": target}
+    else:
+        from .engines.snowflake_warehouse import target_for
+        warehouse = str(conn.get("warehouse") or "")
+        target = target_for(conn, warehouse) if warehouse else ""
+        options = {"connection": conn}
+    if not target:
+        print("The connection names no warehouse. Add one to it in Settings > Connections.", file=sys.stderr)
+        return 2
+    try:
+        approval = auth.from_policy(policy, profile, engine, target)
+    except (auth.RemoteNotAuthorized, ValueError) as exc:   # ValueError: an unknown remote_compute mode
+        print(f"{exc} Nothing was sent.", file=sys.stderr)
+        return 2
+    if approval is None and args.approve:
+        approval = auth.confirmed(engine, target, getpass.getuser())
+    if approval is None:
+        print(f"A live run on {label} needs an approval, because it may resume or start a warehouse that bills. "
+              f"Nothing was sent. Run this again with --approve, or allow {engine} in the profile's execution "
+              f"policy.", file=sys.stderr)
+        return 2
+    adapter = _parity_adapter(platform)
+    try:
+        records = parity_remote.run_remote(
+            platform, lambda: adapter.open_session(SessionConfig("parity-check", options=options), approval),
+            case_id=args.case, authorization=approval)
+    except parity_harness.CaseError as exc:
+        print(exc, file=sys.stderr)
+        return 2
+    except (auth.RemoteNotAuthorized, Unsupported, DatabricksError, DatabricksAuthError, SnowflakeError,
+            SnowflakeAuthError) as exc:
+        print(f"The run didn't start. {exc}", file=sys.stderr)
+        return 2
+    if args.out:
+        print(f"Records written to {parity_harness.write(records, Path(args.out))}", file=sys.stderr)
+    if args.json:
+        print(json.dumps(records, indent=2))
+        return 0
+    for r in records:
+        print(f"{r['case']:<20} {r['engine']['dialect']:<11} {r['outcome']}")
+    if not records:
+        print(f"No case has a {dialect} statement to run. Pick another --case.", file=sys.stderr)
+        return 0
+    level = records[0]["evidence_level"]
+    print(f"Evidence level {level} on {registry.get(engine).label}." + (
+        " Only a matching live run can mark an area Verified." if level == "live" else
+        " These runs were against a fake, so they can't mark a platform Verified."))
+    return 0
+
+
 def _env_drift(args: argparse.Namespace) -> int:
     """0 no drift, 1 drift, 2 the item couldn't be read."""
     from . import fabric_environment
@@ -645,15 +813,18 @@ def _env_drift(args: argparse.Namespace) -> int:
 
 def _databricks_bundle_validate(args: argparse.Namespace) -> int:
     """databricks-bundle validate: the local checks (engines/databricks_bundle_check.py). 0 no errors,
-    1 errors, 2 the folder isn't there."""
+    1 errors, 2 the folder isn't there. databricks-bundle pipelines prints each pipeline's datasets too."""
     from pathlib import Path
 
+    from .engines.databricks_bundle_check import pipelines
     from .engines.databricks_bundle_check import validate as check_bundle
 
     folder = Path(args.folder).resolve()
     if not folder.is_dir():
         print(f"{folder} isn't a folder.")
         return 2
+    if args.databricks_bundle_command == "pipelines":
+        return _databricks_bundle_pipelines(folder, pipelines(folder), args.json)
     findings = check_bundle(folder)
     errors = sum(f.severity == "error" for f in findings)
     if args.json:
@@ -665,6 +836,28 @@ def _databricks_bundle_validate(args: argparse.Namespace) -> int:
         warnings = len(findings) - errors
         print(f"{errors} error{'' if errors == 1 else 's'}, {warnings} warning{'' if warnings == 1 else 's'} "
               "(checked on this PC; not databricks bundle validate)")
+    return 1 if errors else 0
+
+
+def _databricks_bundle_pipelines(folder: object, result: dict[str, typing.Any], as_json: bool) -> int:
+    """0 no errors, 1 errors."""
+    errors = sum(f["severity"] == "error" for f in result["findings"])
+    if as_json:
+        print(json.dumps({"folder": str(folder), **result}, indent=2))
+        return 1 if errors else 0
+    if not result["pipelines"]:
+        print("No pipeline in this bundle has source files on this PC.")
+    for path, graph in result["pipelines"].items():
+        print(path)
+        for d in graph["datasets"]:
+            print(f"  {d['kind']} {d['name']}  ({d['file']}:{d['line']})")
+        for f in graph["flows"]:
+            if not f["default"]:
+                print(f"  flow {f['name']} into {f['target']}  ({f['file']}:{f['line']})")
+        outside = sorted({r["name"] for r in graph["reads"] if not r["defined_here"]})
+        if outside:
+            print(f"  reads from outside this pipeline: {', '.join(outside)}")
+    print(f"{errors} error{'' if errors == 1 else 's'} (databricks-bundle validate lists them)")
     return 1 if errors else 0
 
 
@@ -902,7 +1095,8 @@ def _live_test(args: argparse.Namespace) -> int:
     else:
         from . import app_settings
         from .auth import Authenticator
-        credential = Authenticator(app_settings.value("client_id"))
+        tenant = app_settings.value("sign_in_tenant")
+        credential = Authenticator(app_settings.value("client_id"), **({"tenant": tenant} if tenant else {}))
     fabric = FabricClient(credential.fabric_token)
     if args.cleanup:
         result = livetest.cleanup_from_ledger(Path(args.cleanup), fabric, credential)
@@ -1031,10 +1225,10 @@ def _templates(args: argparse.Namespace) -> int:
         return 0
     path = Path(args.path)
     try:
-        nb = json.loads(path.read_text(encoding="utf-8"))
+        nb = json.loads(path.read_text(encoding="utf-8-sig"))
         if not isinstance(nb, dict) or not isinstance(nb.get("cells"), list):
             raise ValueError("it isn't a Jupyter notebook (.ipynb) file")
-    except (OSError, UnicodeDecodeError, ValueError) as exc:
+    except (OSError, UnicodeDecodeError, ValueError, RecursionError) as exc:
         print(f"Can't read {path}: {exc}")
         return 2
     if args.templates_command == "check":
@@ -1076,10 +1270,94 @@ def _templates(args: argparse.Namespace) -> int:
     return 0
 
 
+def _ipynb_source_lines(text: str) -> list[list[int]]:
+    """Where each cell's source lines sit in an .ipynb file's text, as 1-based file lines: one list per
+    cell, one entry per line of code. Jupyter and VS Code write a source as a list with one string per
+    line, so each line of code is a line of the file; a source written as one string is all on one line.
+    It walks the file's JSON with the decoder, reading only the top-level "cells" and each cell's
+    "source", wherever they come and whatever the other keys hold. What it can't follow gives []."""
+    decoder = json.JSONDecoder()
+    space = re.compile(r"[ \t\r\n]*")
+
+    def skip(i: int) -> int:
+        return space.match(text, i).end()  # type: ignore[union-attr]
+
+    def expect(i: int, mark: str) -> int:
+        i = skip(i)
+        if not text.startswith(mark, i):
+            raise ValueError(f"expected {mark!r} at {i}")
+        return skip(i + 1)
+
+    def value(i: int) -> int:  # where the JSON value at i ends
+        return decoder.raw_decode(text, skip(i))[1]
+
+    def items(i: int, close: str, read: typing.Callable[[int], int]) -> int:  # an array's or object's items, read(i) -> end
+        i = skip(i)
+        while not text.startswith(close, i):
+            if i >= len(text):
+                raise ValueError("the file ends inside the notebook")
+            i = skip(read(i))
+            if text.startswith(",", i):
+                i = expect(i, ",")
+        return i + 1
+
+    mark = [0, 1]  # a position the walk has passed and its line, so counting lines stays linear in the file
+
+    def line(i: int) -> int:  # the walk only moves forward
+        mark[1] += text.count("\n", mark[0], i)
+        mark[0] = i
+        return mark[1]
+
+    out: list[list[int]] = []
+
+    def source(i: int) -> int:
+        if text.startswith("[", i):
+            # nbformat lets a list split the code anywhere: an entry may hold several lines, or end mid-line
+            # and the next entry go on with it. Each line of code starts in some entry, on that entry's file line.
+            ended = [True]  # the code so far ends with a line break, so the next entry starts a line
+
+            def entry(j: int) -> int:
+                part, end = decoder.raw_decode(text, j)
+                if not isinstance(part, str):
+                    raise ValueError("a source entry isn't text")
+                here = line(j)
+                starts = part.count("\n") - part.endswith("\n") + (1 if ended[0] else 0)
+                if part:
+                    out[-1].extend([here] * starts)
+                    ended[0] = part.endswith("\n")
+                return end
+            return items(i + 1, "]", entry)
+        found, end = decoder.raw_decode(text, i)
+        out[-1].extend([line(i)] * (found.count("\n") + 1) if isinstance(found, str) else [])
+        return end
+
+    def member(on: dict[str, typing.Callable[[int], int]]) -> typing.Callable[[int], int]:
+        def read(i: int) -> int:
+            key, i = decoder.raw_decode(text, i)
+            i = expect(i, ":")
+            return on.get(key, value)(i)
+        return read
+
+    def cell(i: int) -> int:
+        out.append([])
+        return items(expect(i, "{"), "}", member({"source": source}))
+
+    def cells(i: int) -> int:
+        return items(expect(i, "["), "]", cell)
+
+    try:
+        items(expect(0, "{"), "}", member({"cells": cells}))
+    except (ValueError, RecursionError):
+        if out:
+            out[-1] = []  # the cell it stopped in may be only partly read
+    return out
+
+
 def _nb_validate(args: argparse.Namespace) -> int:
     """Validate's code checks on one file (validate.check), printed the way VS Code's problem
-    matcher in .vscode/tasks.json reads them (vscode_setup.PROBLEM_PATTERN). Findings point at the
-    file's first line and name the cell in the message, since an .ipynb has no line per cell."""
+    matcher in .vscode/tasks.json reads them (vscode_setup.PROBLEM_PATTERN). A finding about a line
+    of a cell points at that line in the file (_ipynb_source_lines); any other points at the file's
+    first line. The message names the cell and its line either way."""
     from pathlib import Path
 
     from . import validate
@@ -1091,11 +1369,12 @@ def _nb_validate(args: argparse.Namespace) -> int:
         return 2
     path = Path(raw).resolve()
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        text = path.read_text(encoding="utf-8-sig")
+        data = json.loads(text)
         if not isinstance(data, dict) or not isinstance(data.get("cells"), list):
             raise ValueError("it isn't a Jupyter notebook (.ipynb) file")
         nb = from_ipynb(data)
-    except (OSError, UnicodeDecodeError, ValueError, AttributeError, TypeError) as exc:
+    except (OSError, UnicodeDecodeError, ValueError, AttributeError, TypeError, RecursionError) as exc:
         print(f"{path}:1:1: error: KratosForge can't read this notebook: {exc}")
         return 2
     try:
@@ -1108,7 +1387,7 @@ def _nb_validate(args: argparse.Namespace) -> int:
     from .notebook_resources import folder_for
 
     def sibling(name: str) -> dict:  # %run Name: the notebook next to this file, as in the app's folder
-        other = from_ipynb(json.loads((path.parent / f"{check_notebook_name(name)}.ipynb").read_text(encoding="utf-8")))
+        other = from_ipynb(json.loads((path.parent / f"{check_notebook_name(name)}.ipynb").read_text(encoding="utf-8-sig")))
         return {"cells": other["cells"], "lakehouse": other["lakehouse"]}
 
     resources = folder_for(path)  # <name>.resources beside the file, where %run -b finds its files
@@ -1117,12 +1396,15 @@ def _nb_validate(args: argparse.Namespace) -> int:
     if args.json:
         print(json.dumps({"path": str(path), "runs_on": runs_on} | result, indent=2, default=str))
     else:
+        where = _ipynb_source_lines(text)
         for f in result["findings"]:
             title = f["title"] + (f" (line {f['line']})" if f.get("line") else "")
             if f.get("cell") and not title.startswith(f"Cell {f['cell']}"):
                 title = f"Cell {f['cell']}: {title}"
-            text = " ".join(t for t in (title + ".", f["text"], f["fix"]) if t)
-            print(f"{path}:1:1: {f['severity']}: {' '.join(text.split())}")
+            message = " ".join(t for t in (title + ".", f["text"], f["fix"]) if t)
+            lines = where[f["cell"] - 1] if f.get("cell") and f["cell"] <= len(where) else []
+            line = lines[f["line"] - 1] if f.get("line") and 0 < f["line"] <= len(lines) else 1
+            print(f"{path}:{line}:1: {f['severity']}: {' '.join(message.split())}")
         c = result["counts"]
         print(f"{c.get('error', 0)} errors, {c.get('warning', 0)} warnings, {c.get('info', 0)} notes"
               + ("" if runs_on else " (Runs on isn't set, so what stops either place is a warning)"))

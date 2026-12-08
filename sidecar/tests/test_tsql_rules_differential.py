@@ -266,8 +266,177 @@ def cases(prefix: str) -> list[tuple[str, str, object]]:
         # MAX of an int column is the larger number; of a text column, the later text ('9' after '10').
         out.append(("UNION_TEXT", f"(SELECT MAX(a) FROM (SELECT {n} AS a UNION ALL SELECT {q(t)}) AS u)", max(n, whole)))
         out.append(("EXCEPT_TEXT", f"(SELECT COUNT(*) FROM (SELECT {whole} AS a EXCEPT SELECT {q(t)}) AS u)", 0))
-    return out + _regex_cases(random.Random(SEED + 3), q) + _null_cases(random.Random(SEED + 5), q)
+    return (out + _regex_cases(random.Random(SEED + 3), q) + _null_cases(random.Random(SEED + 5), q)
+            + _sizes_and_codes(random.Random(SEED + 6), q) + _text_date_cases(random.Random(SEED + 7), q)
+            + _argument_cases(random.Random(SEED + 8), q) + _text_argument_cases(random.Random(SEED + 9), q)
+            + _window_cases(random.Random(SEED + 10)))
 
+
+# WR-278: (name, fewest, most) from each function's syntax on Microsoft Learn (functions/<name>-transact-sql)
+_COUNTS = [("DAY", 1, 1), ("MONTH", 1, 1), ("YEAR", 1, 1), ("FLOOR", 1, 1), ("CEILING", 1, 1), ("SQUARE", 1, 1),
+           ("LEN", 1, 1), ("UPPER", 1, 1), ("ABS", 1, 1), ("ISNULL", 2, 2), ("LEFT", 2, 2), ("REPLICATE", 2, 2),
+           ("ROUND", 2, 3), ("CHARINDEX", 2, 3), ("EOMONTH", 1, 2), ("LTRIM", 1, 2), ("REPLACE", 3, 3),
+           ("DATEADD", 3, 3), ("STUFF", 4, 4), ("CONCAT", 2, 254), ("GETDATE", 0, 0), ("PI", 0, 0)]
+
+
+def _argument_cases(r: random.Random, q) -> list[tuple[str, str, object]]:
+    out: list[tuple[str, str, object]] = []
+    for _ in range(60):
+        # Msg 174 "The %ls function requires %d argument(s)." and Msg 189 "... requires %d to %d arguments."
+        name, fewest, most = r.choice(_COUNTS)
+        n = r.choice([k for k in range(0, 6) if not fewest <= k <= most])
+        args = ", ".join(r.choice(["1", q("a"), "CAST('2024-01-02' AS DATE)"]) for _ in range(n))
+        said = (f"Msg 174, Level 16: The {name.lower()} function requires {fewest} argument(s)." if fewest == most else
+                f"Msg 189, Level 16: The {name.lower()} function requires {fewest} to {most} arguments.")
+        out.append(("ARITY", f"{name}({args})", f"error: {said}"))
+        # data-type-conversion-database-engine: an int meeting a function that takes text is written as its digits
+        v, k = r.randint(-999, 99999), r.randint(0, 4)
+        t = str(v)
+        out.append(("NUMBER_AS_TEXT", f"LOWER({v}) + '|'", t + "|"))
+        out.append(("NUMBER_AS_TEXT", f"REVERSE({v}) + '|'", t[::-1] + "|"))
+        out.append(("NUMBER_AS_TEXT", f"LEFT({v}, {k}) + '|'", t[:k] + "|"))
+        out.append(("NUMBER_AS_TEXT", f"RIGHT({v}, {k}) + '|'", (t[-k:] if k else "") + "|"))
+        out.append(("NUMBER_AS_TEXT", f"REPLACE({v}, 9, {q('x')}) + '|'", t.replace("9", "x") + "|"))
+        out.append(("NUMBER_AS_TEXT", f"CHARINDEX(9, {v})", t.find("9") + 1))
+        # cast-and-convert-transact-sql: text for an int is a whole number with spaces around it, '' being 0
+        c = r.choice(["", " 2 ", "3", "0", "1"])
+        w = "abcdef"
+        out.append(("TEXT_AS_INT", f"LEFT({q(w)}, {q(c)}) + '|'", w[:int(c) if c.strip() else 0] + "|"))
+    return out
+
+
+# WR-280: data-types/int-bigint-smallint-and-tinyint-transact-sql, float-and-real-transact-sql, bit-transact-sql
+_BYTES = {"INT": 4, "BIGINT": 8, "SMALLINT": 2, "TINYINT": 1, "FLOAT": 8, "REAL": 4, "BIT": 1}
+
+
+def _text_argument_cases(r: random.Random, q) -> list[tuple[str, str, object]]:
+    out: list[tuple[str, str, object]] = []
+    for _ in range(40):
+        # data-type-conversion-database-engine: an int where regexp-replace-, regexp-count-, quotename- and
+        # patindex-transact-sql take text is written as its digits
+        v, digit = r.randint(-999, 99999), str(r.randint(0, 9))
+        t = str(v)
+        out.append(("NUMBER_AS_TEXT_2", f"REGEXP_REPLACE({v}, {q(digit)}, {q('x')}) + '|'", t.replace(digit, "x") + "|"))
+        out.append(("NUMBER_AS_TEXT_2", f"REGEXP_COUNT({v}, {digit})", t.count(digit)))
+        out.append(("NUMBER_AS_TEXT_2", f"QUOTENAME({v})", f"[{t}]"))
+        out.append(("NUMBER_AS_TEXT_2", f"PATINDEX({q('%' + digit + '%')}, {v})", t.find(digit) + 1))
+        # datalength-transact-sql: "An expression of any data type", so a number's size in bytes; decimal-and-
+        # numeric-transact-sql: precision 1-9 is 5 bytes, 10-19 9, 20-28 13 and 29-38 17
+        kind = r.choice(sorted(_BYTES))
+        out.append(("DATALENGTH_NUMBER", f"DATALENGTH(CAST({r.randint(0, 1)} AS {kind}))", _BYTES[kind]))
+        p = r.randint(1, 38)
+        out.append(("DATALENGTH_NUMBER", f"DATALENGTH(CAST(0 AS DECIMAL({p}, 0)))",
+                    5 if p <= 9 else 9 if p <= 19 else 13 if p <= 28 else 17))
+    return out
+
+
+_INT_RANGES = {"TINYINT": (0, 255), "SMALLINT": (-2 ** 15, 2 ** 15 - 1), "INT": (-2 ** 31, 2 ** 31 - 1)}
+_JSON_ESCAPED = {'"': '\\"', "\\": "\\\\", "/": "\\/", "\b": "\\b", "\f": "\\f", "\n": "\\n", "\r": "\\r",
+                 "\t": "\\t"}
+
+
+def _overflow(kind: str) -> str:
+    return f"error: Msg 8115, Level 16: Arithmetic overflow error converting expression to data type {kind.lower()}."
+
+
+def _sizes_and_codes(r: random.Random, q) -> list[tuple[str, str, object]]:
+    """WR-276: integers of different sizes, NCHAR and STRING_ESCAPE."""
+    out: list[tuple[str, str, object]] = []
+    ops = {"+": lambda a, b: a + b, "-": lambda a, b: a - b, "*": lambda a, b: a * b}
+    for _ in range(60):
+        # data-types/data-type-precedence-transact-sql: "the data type with the lower precedence is first converted
+        # to the data type with the higher precedence", and two of the same type keep it. A literal such as 2 is
+        # an int; past the result's type is error 8115 in that type's name.
+        kind = r.choice(["TINYINT", "SMALLINT"])
+        low, high = _INT_RANGES[kind]
+        v, op = r.choice([low, high, r.randint(low, high)]), r.choice(list(ops))
+        n = r.randint(-3, 3)
+        got = ops[op](v, n)
+        fits = _INT_RANGES["INT"][0] <= got <= _INT_RANGES["INT"][1]
+        out.append(("INT_SIZES", f"CAST({v} AS {kind}) {op} ({n})", got if fits else _overflow("INT")))
+        m = r.randint(low, high) if r.random() < 0.5 else r.choice([low, high, 1])
+        got = ops[op](v, m)
+        out.append(("INT_SIZES", f"CAST({v} AS {kind}) {op} CAST({m} AS {kind})",
+                    got if low <= got <= high else _overflow(kind)))
+        # language-elements/unary-operators-negative: -tinyint is a smallint
+        t = r.randint(0, 255)
+        out.append(("NEG_TINYINT", f"-CAST({t} AS TINYINT) - CAST({t} AS TINYINT)", -2 * t))
+    for _ in range(40):
+        # functions/nchar-transact-sql: 0 through 1114111 with a supplementary-character collation; NULL outside
+        code = r.choice([r.randint(32, 0xD7FF), r.randint(0xE000, 0x10FFFF), r.randint(-9, -1),
+                         r.randint(0x110000, 0x110100)])
+        out.append(("NCHAR", f"NCHAR({code}) + '|'", chr(code) + "|" if 0 <= code <= 0x10FFFF else None))
+        # functions/string-escape-transact-sql: the JSON special characters, and CHAR(0) to CHAR(31) as \\u00XX
+        pieces = [r.choice(["a", "é", '"', "\\", "/", "x y", chr(r.randint(0, 31))]) for _ in range(r.randint(1, 5))]
+        text = " + ".join(q(p) if ord(p[0]) >= 32 else f"CHAR({ord(p)})" for p in pieces)
+        want = "".join(_JSON_ESCAPED.get(c) or (f"\\u{ord(c):04x}" if ord(c) < 32 else c) for c in "".join(pieces))
+        out.append(("STRING_ESCAPE", f"STRING_ESCAPE({text}, 'json')", want))
+    return out
+
+
+_MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
+                "November", "December"]
+
+
+def _text_date_cases(r: random.Random, q) -> list[tuple[str, str, object]]:
+    """WR-275: text read as a date with DATEFORMAT mdy, and a number of days added to a datetime.
+
+    data-types/date-transact-sql: "A six-digit or eight-digit string is always interpreted as ymd", the numeric
+    [m]m/dd/[yy]yy (mdy, with /, - or .), and the alphabetical mon [dd][,] yyyy and dd mon[,] yyyy forms; a
+    two-digit year takes the cutoff 2049. language-elements/add-transact-sql: "can also add a number, in days, to a
+    date", converted to a datetime (1/300 of a second, data-types/datetime-transact-sql) first."""
+    out: list[tuple[str, str, object]] = []
+    for _ in range(60):
+        d = dt.date(1950, 1, 1) + dt.timedelta(days=r.randint(0, 36524))  # 1950 to 2049: two digits read back
+        mon = _MONTH_NAMES[d.month - 1]
+        text = r.choice([f"{d:%Y%m%d}", f"{d:%y%m%d}", f"{d.month}/{d.day}/{d.year}", f"{d:%m/%d/%Y}",
+                         f"{d.month}-{d.day}-{d.year}", f"{d.month}.{d.day}.{d.year}", f"{d:%m/%d/%y}",
+                         f"{mon[:3]} {d.day} {d.year}", f"{mon[:3]} {d.day}, {d.year}", f"{d.day} {mon[:3]} {d.year}",
+                         f"{mon} {d.day}, {d.year}", f"{d.day} {mon.lower()} {d.year}"])
+        out.append(("TEXT_DATE", f"TRY_CAST({q(text)} AS DATE)", d))
+        out.append(("TEXT_DATE", f"DATEADD(day, 1, {q(text)})", f"{d + dt.timedelta(days=1)} 00:00:00"))  # a datetime
+        out.append(("TEXT_DATE", f"CASE WHEN CAST('{d}' AS DATE) = {q(text)} THEN 1 ELSE 0 END", 1))
+        ticks = r.randint(0, 300 * 86400 - 1)
+        start = dt.datetime.combine(d, dt.time()) + dt.timedelta(milliseconds=(ticks * 10 + 1) // 3)
+        n = r.choice([r.randint(-40, 40), round(r.uniform(-5, 5), 2)])
+        total = ticks + round(Decimal(str(n)) * 300 * 86400)
+        days, within = divmod(total, 300 * 86400)
+        added = dt.datetime.combine(d + dt.timedelta(days=days), dt.time()) + dt.timedelta(
+            milliseconds=(within * 10 + 1) // 3)
+        shown = f"{start:%Y-%m-%d %H:%M:%S}.{start.microsecond // 1000:03d}"
+        out.append(("DATETIME_PLUS", f"CONVERT(VARCHAR(23), CAST('{shown}' AS DATETIME) + {n}, 121)",
+                    f"{added:%Y-%m-%d %H:%M:%S}.{added.microsecond // 1000:03d}"))
+    return out
+
+
+
+def _window_cases(r: random.Random) -> list[tuple[str, str, object]]:
+    """WR-281: window functions, aggregates and TOP on generated rows."""
+    out: list[tuple[str, str, object]] = []
+    for _ in range(40):
+        m, k = r.randint(1, 9), r.randint(1, 6)
+        rows = ", ".join(f"({i})" for i in range(1, m + 1))
+        # functions/ntile-transact-sql: "groups of two sizes that differ by one member. Larger groups come
+        # before smaller groups".
+        sizes = [m // k + (1 if g < m % k else 0) for g in range(k)]
+        tiles = [str(g + 1) for g, size in enumerate(sizes) for _ in range(size)]
+        # '|' + keeps one group's text from reading back as a number
+        out.append(("NTILE", (f"(SELECT '|' + STRING_AGG(n, ',') WITHIN GROUP (ORDER BY i) FROM (SELECT i, "
+                             f"NTILE({k}) OVER (ORDER BY i) AS n FROM (VALUES {rows}) AS v(i)) AS a)"),
+                    "|" + ",".join(tiles)))
+        # functions/lag-transact-sql: the answer has the value's type, so a decimal default is an int, toward zero.
+        d = Decimal(r.randint(-999, 999)) / 10
+        out.append(("LAG_DEFAULT", (f"(SELECT TOP 1 LAG(i, {m + 1}, {d}) OVER (ORDER BY i) FROM (VALUES {rows}) "
+                                   "AS v(i))"), int(d)))
+        # queries/top-transact-sql: "expression is converted to bigint" without PERCENT; with it, a fraction of
+        # a row is rounded up.
+        top = Decimal(r.randint(0, 120)) / 10
+        out.append(("TOP_DECIMAL", (f"(SELECT COUNT(*) FROM (SELECT TOP ({top}) i FROM (VALUES {rows}) AS v(i) "
+                                   "ORDER BY i) AS a)"), min(int(top), m)))
+        share = r.randint(0, 100)
+        out.append(("TOP_PERCENT", (f"(SELECT COUNT(*) FROM (SELECT TOP ({share}) PERCENT i FROM (VALUES {rows}) "
+                                   "AS v(i) ORDER BY i) AS a)"), -(-m * share // 100)))
+    return out
 
 def _regex(pattern: str, flags: str) -> re.Pattern[str]:
     # functions/regexp-like-transact-sql: "m Multi-line mode: ^ and $ match begin/end line in addition to
@@ -371,7 +540,14 @@ def _null_cases(r: random.Random, q) -> list[tuple[str, str, object]]:
         if column:  # a column of the NULL's type
             typed = null if null != "NULL" else _NULLS[kinds[at]][0]
             call = f"(SELECT {call} FROM (VALUES ({typed})) AS t(c))"
-        out.append(("NULL " + family, call, None))
+        want: object = None
+        stamp = typed if column and at == 1 else values[-1]
+        if template.startswith("DATEADD({tpart}") and parts["tpart"] == "microsecond" \
+                and (stamp.startswith("'") or stamp.endswith("AS DATETIME)")):
+            # functions/dateadd-transact-sql: a string literal is read as a datetime, and DATEADD refuses microsecond
+            # and nanosecond for a datetime (Msg 9810), whatever the number is, NULL too.
+            want = "error: The datepart microsecond is not supported by date function dateadd for data type datetime."
+        out.append(("NULL " + family, call, want))
     for _ in range(40):
         a, b = r.choice(_NULLS["int"] + ["NULL"]), r.choice(["2", "-7"])
         out.append(("ISNULL", f"ISNULL({a}, {b})", int(b)))

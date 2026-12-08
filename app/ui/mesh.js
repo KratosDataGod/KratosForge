@@ -171,7 +171,7 @@ function membersCard(o, rerender) {
         }, "tool link small")) : null)));
     card.replaceChildren(head(m),
       h("p", { class: "muted-text small" }, `Members publish ${m.project}'s products, make its links and change its domain. Owners also add and remove members.`),
-      m.earlier ? h("p", { class: "muted-text small" }, "From before members: the people who registered or published this project start as its owners the next time one of them changes it.") : null,
+      m.earlier ? h("p", { class: "muted-text small" }, "From before members: the people who registered or published this project start as its owners the next time one of them changes it.") : "",
       m.members.length ? h("table", { class: "list" }, h("thead", {}, h("tr", {}, ["Person", "Role", ""].map((c) => h("th", {}, c)))), h("tbody", {}, rows))
         : h("p", { class: "muted-text" }, "No members yet: whoever saves the project next is its first owner."),
       h("p", { class: "muted-text small" }, "A project keeps at least one owner. Platform admins can change any project's members."));

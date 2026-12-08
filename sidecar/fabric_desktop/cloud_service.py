@@ -21,10 +21,10 @@ from typing import Any
 import polars as pl
 from deltalake.exceptions import DeltaError, TableNotFoundError
 
-from . import fabric_step, jsonfile, maintenance, notebook_files, profiling, retrying, risk, semantic
+from . import fabric_step, jsonfile, maintenance, maintenance_jobs, notebook_files, profiling, retrying, risk, semantic
 from .auth import FABRIC_SCOPES, STORAGE_SCOPES
 from .errors import NotSetUp
-from .fabric_api import FabricClient, FabricError, definition_text
+from .fabric_api import MAINTENANCE_BUSY, FabricClient, FabricError, definition_text
 from .fabric_compute import BUNDLE_DIR, RESULTS_DIR, RUNNER, bundle_files, bundle_hash, run_parameters, runner_ipynb
 from .fabric_run import TERMINAL, describe_schedule, fabric_ipynb, schedule_configuration, uses_local_module, uses_spark
 from .meta.engine import Engine, RunResult, apply_clean
@@ -35,7 +35,7 @@ from .notebook import leaf_name
 from .meta.store import META_LAKEHOUSE, META_SCHEMAS, LocalStore, OneLakeStore
 from .onelake import FileStore, TableRef, storage_options
 from .redact import describe, one_line
-from .timeutil import now_iso as _now, seconds_between
+from .timeutil import now_iso as _now, parse_time, seconds_between
 
 _log = logging.getLogger(__name__)
 # How long Monitor waits for Fabric to say how its open runs are doing before showing the rest as last known.
@@ -61,6 +61,10 @@ def _seconds(started: Any, finished: Any) -> float:
     return max(0.0, round(between, 3)) if between is not None else 0.0
 
 
+class _Unknown:
+    """_fabric_account's answer when sign-in couldn't say who is signed in."""
+
+
 class CloudMixin:
     root: Path
 
@@ -81,22 +85,49 @@ class CloudMixin:
         self.root.mkdir(parents=True, exist_ok=True)
         jsonfile.write_text(self.fabric_runs_file, "".join(json.dumps(r) + "\n" for r in runs[-500:]))
 
+    def _fabric_account(self) -> str | None | type[_Unknown]:
+        """Who is signed in, as "<object id>|<tenant>" (an app identity, which has no object id, as
+        "<name>|<tenant>"); None when no one is; _Unknown when sign-in couldn't say (offline, or no
+        sign-in set up). The object id, not the email, so a renamed or reused name isn't someone else
+        and the log holds no email."""
+        try:
+            auth = self.auth  # type: ignore[attr-defined]
+            user, tenant = auth.signed_in_user(), auth.signed_in_tenant()
+            oid = getattr(auth, "signed_in_object_id", lambda: None)()
+        except Exception as exc:  # noqa: BLE001 - can't tell is not the same as signed out
+            _log.info("Couldn't tell who is signed in for the Fabric run log: %s", describe(exc))
+            return _Unknown
+        return f"{oid or user}|{tenant}".lower() if user and tenant else None
+
+    def _logged_for_account(self, record: dict[str, Any], account: str | None | type[_Unknown]) -> bool:
+        """A run logged for one account is the next one's to see or stop only if it is the same account.
+        A run with no account (logged before runs carried one, or when sign-in couldn't say who) is
+        anyone's, signed out included; and when sign-in can't say who is signed in now, nothing is hidden."""
+        return account is _Unknown or "account" not in record or record["account"] == account
+
     def _log_fabric_run(self, record: dict[str, Any]) -> dict[str, Any]:
         record = {"status": "NotStarted", "started_at": _now(), "finished_at": None, "message": ""} | record
+        account = self._fabric_account()
+        if account is not _Unknown:
+            record["account"] = account
         self._write_fabric_runs(self._read_fabric_runs() + [record])
         return record
 
     def fabric_runs(self, limit: int = 50, refresh: bool = True, job_ids: list[str] | None = None) -> list[dict[str, Any]]:
-        """Jobs this app started in Fabric, newest first; unfinished ones are asked for their status
-        (only those in ``job_ids`` when it is given)."""
-        runs = self._read_fabric_runs()
+        """Jobs this app started in Fabric for the account signed in now, newest first; unfinished ones
+        are asked for their status (only those in ``job_ids`` when it is given). Another account's runs
+        stay in the log, unseen: after Sign out or Switch organization they aren't this person's to see.
+        Runs with no account stay visible to everyone (_logged_for_account)."""
+        account = self._fabric_account()
+        everything = self._read_fabric_runs()
+        runs = [r for r in everything if self._logged_for_account(r, account)]
         if refresh:
             open_runs = [r for r in runs[-limit:] if r.get("status") not in TERMINAL
                          and (job_ids is None or r.get("job_id") in job_ids)]
             fabric = self._quiet_fabric() if open_runs else None
             if fabric is not None:
                 unchecked = self._refresh_fabric_runs(fabric, open_runs)
-                self._write_fabric_runs(runs)
+                self._write_fabric_runs(everything)  # the same dicts, refreshed in place
                 if unchecked:
                     # Said only in this answer, not saved: the next refresh may well reach them.
                     note = "Status not checked this time: Fabric was slow or unreachable, so this is the last known status."
@@ -189,6 +220,14 @@ class CloudMixin:
         """Ask Fabric to stop a job. Fabric stops it in its own time, so a run this app logged is
         marked ``cancel_requested`` until fabric_runs reads Cancelled (or how it really ended)."""
         logged = next((r for r in self._read_fabric_runs() if r.get("job_id") == job_id), None)
+        account = self._fabric_account()
+        # Listing a run while sign-in can't say who is signed in shows it (_logged_for_account), but
+        # stopping it can't be undone, so a run logged for an account waits until sign-in can say.
+        if logged and "account" in logged and account is _Unknown:
+            raise ValueError("KratosForge couldn't tell who's signed in, so the job wasn't cancelled. "
+                             "Check you're online and signed in, then try again.")
+        if logged and not self._logged_for_account(logged, account):
+            raise ValueError("That job was started by another account in the app's run log, so it wasn't cancelled.")
         if logged and (logged.get("workspace_id"), logged.get("item_id")) != (workspace_id, item_id):
             raise ValueError("That job belongs to another item in the app's run log, so it wasn't cancelled.")
         if logged and logged.get("status") in TERMINAL:
@@ -570,17 +609,31 @@ class CloudMixin:
                     out.append({"table": label, "status": "Failed", **stop[ws]})  # type: ignore[dict-item]
                     continue
                 maintenance.check_retention(days)  # before the retention below, which only warns when it fails
-                try:  # so Fabric's own engines keep the same history; the job below vacuums with it too
-                    maintenance.set_retention(store.uri(t["lakehouse"], t["schema"], t["table"]), days, store.options())
-                except Exception as exc:  # noqa: BLE001 - the maintenance job still runs with the right retention
-                    _log.warning("Couldn't set Delta retention before table maintenance; the job still sets it: %s",
-                                 describe(exc))
+                uri = store.uri(t["lakehouse"], t["schema"], t["table"])
+                try:  # the table's own longer retention wins, and a clock out of step keeps more (the job keeps days only)
+                    kept, keep = maintenance.fabric_keep_days(uri, days, store.options())
+                except TableNotFoundError:  # not written in this environment yet: no job for a table that isn't there
+                    out.append({"table": label, "status": "Failed", "message": (
+                        f"{label} isn't in OneLake yet, so there's nothing to optimize. Nothing was started.")})
+                    continue
+                except RuntimeError as exc:  # its log can't be read, or the skew is past the bound: start nothing
+                    out.append({"table": label, "status": "Failed", "message": str(exc)})
+                    continue
+                if kept == days:  # never lower the table's own longer retention
+                    try:  # so Fabric's own engines keep the same history; the job below vacuums with it too
+                        maintenance.set_retention(uri, days, store.options())
+                    except Exception as exc:  # noqa: BLE001 - the maintenance job still runs with the right retention
+                        _log.warning("Couldn't set Delta retention before table maintenance; the job still sets it: %s",
+                                     describe(exc))
                 job_id = self.fabric_jobs.run_table_maintenance(  # type: ignore[attr-defined]
-                    ws, lh_id, t["table"], t["schema"], vacuum_retention=maintenance.fabric_retention(days))
+                    ws, lh_id, t["table"], t["schema"], vacuum_retention=maintenance.fabric_retention(keep))
                 out.append(self._log_fabric_run({
                     "kind": "Table maintenance", "name": f"{t['lakehouse']} {label}", "env": env, "table": label,
                     "workspace_id": ws, "item_id": lh_id, "job_id": job_id}))
             except Exception as exc:  # noqa: BLE001 - one table failing doesn't stop the rest
+                if getattr(exc, "code", None) == MAINTENANCE_BUSY:  # its own plain message: nothing was started
+                    out.append({"table": label, "status": "Failed", "busy": True, "message": str(exc)})
+                    continue
                 out.append({"table": label, "status": "Failed", "message": f"{type(exc).__name__}: {exc}"})
         return out
 
@@ -722,10 +775,15 @@ class CloudMixin:
             config["landing"] = store.landing_map()  # each source's zone, resolved now like links
         files = bundle_files(project.root, config)
         digest = bundle_hash(files)
+        # Records that couldn't be read (held open, a share gone) mean the bundle is sent again, and these
+        # aren't saved: saving only this environment's would drop every other environment's runner.
         try:
-            state = jsonfile.read_json(self._bundles_file, {})
-        except OSError:
-            state = {}
+            state = jsonfile.read_store(self._bundles_file, {}, for_save=True)
+            readable = True
+        except OSError as exc:
+            _log.warning("The run bundle records (%s) couldn't be read, so the bundle is sent again and the "
+                         "records are left as they are: %s", self._bundles_file, exc)
+            state, readable = {}, False
         if not isinstance(state, dict):
             state = {}
         key = f"{env}:{ws}"
@@ -743,8 +801,9 @@ class CloudMixin:
                 raise LookupError(f"{RUNNER} was published but Fabric didn't return its id; try again")
             known = {"hash": digest, "runner_id": runner_id, "at": _now(), "version": project.version}
             state[key] = known
-            self.root.mkdir(parents=True, exist_ok=True)
-            jsonfile.write_text(self._bundles_file, json.dumps(state, indent=2))
+            if readable:
+                self.root.mkdir(parents=True, exist_ok=True)
+                jsonfile.write_text(self._bundles_file, json.dumps(state, indent=2))
         return {"workspace_id": ws, "meta_lakehouse_id": meta_id, "runner_id": known["runner_id"]}
 
     def _check_runnable(self, project: Any, store: Any) -> None:
@@ -783,7 +842,43 @@ class CloudMixin:
                 run["workspace_id"], run["meta_lakehouse_id"], f"{RESULTS_DIR}/{request_id}.json")
             if data:
                 out["results"] = json.loads(data)["results"]
+                self._remember_run_maintenance(run, out["results"])  # its Optimize after the run is this app's own
         return out
+
+    def _remember_run_maintenance(self, run: dict[str, Any], results: list[dict[str, Any]]) -> None:
+        """Record the table maintenance jobs a metadata run in Fabric started, once Fabric confirms each one
+        (WR-676). The results file can be written by anyone who can write the meta lakehouse's Files, so a job
+        named there is recorded only when Fabric says it is a TableMaintenance job on that lakehouse that
+        started while this run ran, by this app's own record of the run. Anything else is left out (logged),
+        so it keeps stopping a start as a job nobody recorded. Never raises: the results still show."""
+        since, until = parse_time(run.get("started_at")), parse_time(run.get("finished_at"))
+        if since is None or until is None:
+            _log.info("Not recording the table maintenance of Fabric run %s: its start or end isn't known",
+                      run.get("request_id"))
+            return
+        confirmed: dict[str, maintenance_jobs.Key] = {}
+        for job in maintenance_jobs.claimed(results):
+            if job["workspace_id"].casefold() != str(run.get("workspace_id") or "").casefold():
+                # only the run's own workspace, by this app's record of the run: the file can't point the check elsewhere
+                _log.info("Not recording table maintenance job %s: it names another workspace than run %s's",
+                          job["id"], run.get("request_id"))
+                continue
+            try:
+                found = self.fabric.job_instance(job["workspace_id"], job["lakehouse_id"], job["id"])  # type: ignore[attr-defined]
+            except Exception as exc:  # noqa: BLE001 - not confirmed: not recorded
+                _log.info("Not recording table maintenance job %s: Fabric didn't confirm it (%s)", job["id"], describe(exc))
+                continue
+            began = parse_time(found.get("startTimeUtc")) if isinstance(found, dict) else None
+            ok = (isinstance(found, dict) and found.get("jobType") == "TableMaintenance"
+                  and str(found.get("itemId") or "").casefold() == job["lakehouse_id"].casefold()
+                  and str(found.get("id") or job["id"]) == job["id"]
+                  and began is not None and since <= began <= until)
+            if not ok:
+                _log.info("Not recording table maintenance job %s: Fabric doesn't show it as a TableMaintenance "
+                          "job on that lakehouse started during run %s", job["id"], run.get("request_id"))
+                continue
+            confirmed[job["id"]] = maintenance_jobs.key(job["lakehouse_id"], job["schema"] or None, job["table"])
+        maintenance_jobs.remember(confirmed)
 
     def meta_schedules(self, env: str) -> dict[str, Any]:
         project = self._project()  # type: ignore[attr-defined]

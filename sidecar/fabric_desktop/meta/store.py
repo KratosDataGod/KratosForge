@@ -15,6 +15,8 @@ import os
 import re
 import time
 from pathlib import Path
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any, Callable, cast
 from urllib.parse import unquote
 
@@ -26,9 +28,10 @@ from deltalake.exceptions import TableNotFoundError
 from .. import delta_profile, delta_read, durable, maintenance
 from ..errors import NotSetUp
 from ..leases import LeaseBusy, LeaseLost, Leases, LocalBackend, check_held, table_key
-from ..retrying import commit_conflict, local_retry, lost_commit, staged_commit_race
+from ..retrying import commit_conflict, held_write_message, local_retry, lost_commit, staged_commit_race
 from ..onelake import FileStore, TableRef, storage_options
 from ..redact import describe
+from .. import delta_history
 
 _log = logging.getLogger(__name__)
 _LEASE_LOST = {"removed": 0, "note": "the run no longer holds the table's lease, so the files this write left are "
@@ -138,9 +141,10 @@ def lazy(table: DeltaTable, uri: str, options: dict[str, str] | None) -> pl.Lazy
     if options is None and "://" not in uri:
         # On this PC Polars reads the files itself and skips them by their Delta statistics.
         return pl.scan_delta(table)
-    # In OneLake, read through delta-rs's own file system (the one every other read uses), which
-    # still pushes the filter and the column list down to the Parquet files.
-    return pl.scan_pyarrow_dataset(table.to_pyarrow_dataset())
+    # In OneLake, read through delta-rs's own file system (the one every other read uses), which still
+    # pushes the column list down to the Parquet files. Not the filter: a file Polars wrote holds string_view,
+    # and pyarrow has no kernel to compare it with a string (WR-187), so Polars filters the rows it reads.
+    return pl.scan_pyarrow_dataset(table.to_pyarrow_dataset(), allow_pyarrow_filter=False)
 
 
 def _scan(uri: str, options: dict[str, str] | None, version: int | None = None) -> pl.LazyFrame | None:
@@ -616,7 +620,11 @@ class Store:
             raise CommitFailedError(f"{table} changed since version {version}")
         predicate = " AND ".join(f"t.{c} = s.{c}" for c in on)
         check_held()
+        # No retry: delta-rs (1.7 on) commits a MERGE on top of another writer's commit that only added rows
+        # it didn't match, but the rows here were worked out from ``version`` (the next surrogate key), so
+        # any commit since must fail (WR-182).
         target.merge(data, predicate, source_alias="s", target_alias="t",
+                     commit_properties=CommitProperties(max_commit_retries=0) if version is not None else None,
                      post_commithook_properties=maintenance.WRITE_HOOKS).when_not_matched_insert_all().execute()
         committed = DeltaTable(uri, storage_options=self.options())
         version = self._committed(uri, committed)
@@ -661,9 +669,13 @@ class Store:
         check_held()
         evolve = delta_read.schema_mode_for(current, data.schema.names, "merge", f"{schema}.{table}") is not None
         before = current.version() if current is not None else None
+        # Worked out from read_version: no retry on top of a commit since then, which delta-rs (1.7 on) makes
+        # when that commit only added rows the MERGE didn't read (WR-182, as merge_insert).
+        retries = 0 if read_version is not None else None
         merger = target.merge(data, predicate, source_alias="s", target_alias="t", merge_schema=evolve,
                               post_commithook_properties=maintenance.WRITE_HOOKS,
-                              commit_properties=CommitProperties(custom_metadata=metadata) if metadata else None)
+                              commit_properties=CommitProperties(custom_metadata=metadata, max_commit_retries=retries)
+                              if metadata or retries is not None else None)
         if delete_flag:
             # Rows flagged in df remove their match from the table; the flag itself is never written.
             flag = f"coalesce(s.`{delete_flag}`, false)"  # a null flag is a row to keep, never one dropped
@@ -679,7 +691,7 @@ class Store:
 
     def history(self, lakehouse: str, schema: str, table: str, limit: int = 20) -> list[dict[str, Any]]:
         try:
-            return DeltaTable(self.uri(lakehouse, schema, table), storage_options=self.options()).history(limit)
+            return delta_history.history(DeltaTable(self.uri(lakehouse, schema, table), storage_options=self.options()), limit)
         except TableNotFoundError:
             return []
 
@@ -694,14 +706,17 @@ class Store:
         if since is not None and t.version() <= since:
             return False
         limit = None if since is None else t.version() - since
-        return any(commit.get(key) == value for commit in t.history(limit))
+        return any(commit.get(key) == value for commit in delta_history.history(t, limit))
 
     # ---- files
 
-    def read_files(self, lakehouse: str, pattern: str,
-                   entries: list[dict[str, Any]] | None = None) -> tuple[pl.DataFrame | None, list[str]]:
-        """Every file matching ``pattern`` as one frame, or only ``entries`` (from list_files)."""
+    def read_files(self, lakehouse: str, pattern: str, entries: list[dict[str, Any]] | None = None,
+                   before_read: Callable[[list[Path]], None] | None = None) -> tuple[pl.DataFrame | None, list[str]]:
+        """Every file matching ``pattern`` as one frame, or only ``entries`` (from list_files).
+        ``before_read`` is given the local paths before any is read, and may raise to stop the read."""
         paths = self.fetch_files(lakehouse, entries) if entries is not None else self.file_paths(lakehouse, pattern)
+        if before_read is not None:
+            before_read(paths)
         frames = []
         for p in paths:
             suffix = p.suffix.lower()
@@ -829,6 +844,32 @@ class LocalStore(Store):
 
     def landing_lakehouse(self, zone: dict[str, Any]) -> str:
         return LANDING_LAKEHOUSE  # on this PC every zone is the one local landing folder
+
+    def write(self, lakehouse: str, schema: str, table: str, df: pl.DataFrame, mode: str = "overwrite",
+              metadata: dict[str, str] | None = None, read_version: int | None | bool = False) -> int:
+        with self._held_named(lakehouse, schema, table):
+            return super().write(lakehouse, schema, table, df, mode, metadata, read_version)
+
+    def write_stream(self, lakehouse: str, schema: str, table: str, rows: Any,
+                     metadata: dict[str, str] | None = None, read_version: int | None = None) -> int:
+        with self._held_named(lakehouse, schema, table):
+            return super().write_stream(lakehouse, schema, table, rows, metadata, read_version)
+
+    @contextmanager
+    def _held_named(self, lakehouse: str, schema: str, table: str) -> Iterator[None]:
+        """A write that stopped because OneDrive, a virus scanner or the indexer held one of the table's
+        files (retrying.held_write_message) is said so, naming the file and, where Windows says, the
+        program; only when the log shows no new commit since the write started, so "nothing was
+        committed" is true. Any other failure is raised as it was."""
+        log = Path(self.uri(lakehouse, schema, table)) / "_delta_log"
+        before = _latest_commit(log)
+        try:
+            yield
+        except OSError as exc:
+            held = held_write_message(f"Writing {schema}.{table}", exc)
+            if held is None or _latest_commit(log) != before:
+                raise
+            raise OSError(held) from exc
 
     removes_unwritten = True
 
@@ -960,6 +1001,27 @@ class OneLakeStore(Store):
         return sorted(out, key=lambda e: e["path"])
 
     def fetch_files(self, lakehouse: str, entries: list[dict[str, Any]]) -> list[Path]:
+        """Downloads each file to the cache. OneLake tells Orders.csv from orders.csv but Windows doesn't,
+        so a file whose path differs from an earlier one only in case goes under its own folder
+        (``Files (2)``, ...): otherwise it would replace the first, which would then be read twice."""
         lh, ws = self._lakehouse_id(lakehouse), self.workspace_of(lakehouse)
-        return [self._files.download(ws, lh, f"Files/{e['path']}", self.cache_dir / self.env / lakehouse / "Files" / e["path"])
-                for e in entries]
+        seen: dict[str, int] = {}
+        out = []
+        for e in entries:
+            n = seen[e["path"].casefold()] = seen.get(e["path"].casefold(), 0) + 1
+            folder = "Files" if n == 1 else f"Files ({n})"
+            out.append(self._files.download(ws, lh, f"Files/{e['path']}",
+                                            self.cache_dir / self.env / lakehouse / folder / e["path"]))
+        return out
+
+
+_COMMIT_FILE = re.compile(r"(\d{20})\.json")
+
+
+def _latest_commit(log: Path) -> int:
+    """The newest version in a local table's _delta_log folder, by its commit file names; -1 for none."""
+    try:
+        names = os.listdir(log)
+    except OSError:  # no table yet, or the folder can't be listed: no commit seen
+        return -1
+    return max((int(m.group(1)) for n in names if (m := _COMMIT_FILE.fullmatch(n))), default=-1)

@@ -25,6 +25,7 @@ from __future__ import annotations
 import dis
 import inspect
 import queue
+import re
 import sys
 import threading
 import time
@@ -51,6 +52,11 @@ DESCRIBE_SECONDS = 3.0
 # that Python writes back to it as the trace hook returns: see Debugger._scope.
 _SNAPSHOT_LOCALS = sys.version_info < (3, 13)
 _UNSET = object()
+# The names IPython's history sets in a cell's namespace (history.py): _i, _ii, _iii, _iN and _N. Not shown as
+# variables, as Jupyter's variable inspector doesn't show them; _ only while it holds the last result. Exact
+# matches, so a name of the person's own such as _tmp or _id still shows.
+_HISTORY_NAME = re.compile(r"_i{1,3}|_i?[0-9]+")
+_HISTORY_LAST = "__fd_last__"  # history.LAST: what _ was last set to by the history, not by the notebook
 
 
 def check_breakpoints(lines: Any) -> list[int]:
@@ -87,6 +93,7 @@ class Debugger:
         self.on_change = on_change  # the run's paused state changed (a dict while paused, None after)
         self.commands: queue.Queue[tuple[str, Any]] = queue.Queue()
         self.paused: dict[str, Any] | None = None
+        self.pauses = 0  # pauses so far: each one's "seq", so the app tells a new pause from the one a command left
         self.resumed = threading.Event()  # set when the cell's thread leaves a pause
         self.skip: set[str] = set()  # names not shown as variables (the kernel's own)
         self.skipped: list[str] = []  # functions Step into didn't enter since the last pause
@@ -96,6 +103,7 @@ class Debugger:
         self._from: tuple[types.FrameType, int] | None = None  # where the last step or next started
         self._scopes: dict[types.FrameType, dict[str, Any]] = {}  # a cell or class body's own namespace
         self.stopping = False  # Stop was asked for: its interrupt ends an expression instead of being its answer
+        self._last_eval: threading.Event | None = None  # set when the last eval asked for has its answer
 
     # ---- set up by the kernel, on the cell's thread
 
@@ -208,9 +216,13 @@ class Debugger:
         """The frame's variables, the first MAX_LOCALS by name, and how many there are in all.
         Only the ones shown are described, so a frame full of large values stays quick to pause in."""
         at_top = frame.f_code.co_name == "<module>"
+        scope = self._scope(frame)
+        last = scope.get(_HISTORY_LAST, _UNSET) if at_top else _UNSET
         shown = []
-        for name, value in list(self._scope(frame).items()):
+        for name, value in list(scope.items()):
             if name.startswith("__") or (at_top and name in self.skip):
+                continue
+            if at_top and (_HISTORY_NAME.fullmatch(name) or (name == "_" and value is last)):
                 continue
             if at_top and (isinstance(value, (types.ModuleType, type)) or callable(value)):
                 continue
@@ -261,8 +273,9 @@ class Debugger:
 
     def _pause(self, frame: types.FrameType, reason: str) -> None:
         variables, total = self._variables(frame)
+        self.pauses += 1
         assigned: dict[str, Any] | None = {} if _SNAPSHOT_LOCALS and frame.f_code.co_flags & inspect.CO_OPTIMIZED else None
-        self.paused = {"line": frame.f_lineno, "reason": reason, "stack": self._stack(frame),
+        self.paused = {"seq": self.pauses, "line": frame.f_lineno, "reason": reason, "stack": self._stack(frame),
                        "variables": variables,
                        "watches": [self._evaluate(frame, w, assigned) for w in self.watches], "evals": []}
         if total > len(variables):
@@ -326,8 +339,11 @@ class Debugger:
                 raise ValueError(f"An expression to evaluate is at most {MAX_EXPRESSION} characters.")
             compile(expression, "<debug>", "eval")  # a syntax error is the caller's to see now
             slot: dict[str, Any] = {"done": threading.Event()}
+            earlier, self._last_eval = self._last_eval, slot["done"]
             self.commands.put(("eval", (expression, slot)))
-            if not slot["done"].wait(EVAL_SECONDS):
+            # Behind one still running: pending at once, so evals queued on the engine's debug lane
+            # never add up past the shell's time limit (QUICK_SECONDS in watchdog.rs).
+            if (earlier is not None and not earlier.is_set()) or not slot["done"].wait(EVAL_SECONDS):
                 return {"pending": True}
             return slot["result"]
         if action not in ACTIONS:

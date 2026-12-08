@@ -160,6 +160,17 @@ def cli_pipeline_runs_keep_their_data_in_tmp(request):
     monkeypatch.setattr("fabric_desktop.service.data_dir", lambda: folder / "FabricDesktop")
 
 
+@pytest.fixture(autouse=True)
+def table_maintenance_jobs_are_recorded_in_tmp(request, tmp_path_factory, monkeypatch):
+    """FabricClient.run_table_maintenance records each job it starts in this PC's data folder (maintenance_jobs,
+    WR-676), so every test's record is its own file under the run's temporary folder, never the real one. Nothing
+    is made until a test starts a job."""
+    from fabric_desktop import maintenance_jobs
+
+    name = f"{abs(hash(request.node.nodeid)):x}.json"
+    monkeypatch.setattr(maintenance_jobs, "path", lambda: tmp_path_factory.getbasetemp() / "maintenance-jobs" / name)
+
+
 class _NoSignInService:
     """MSAL's HTTP client for tests. Building a PublicClientApplication asks the sign-in service for its
     settings (the authority's OpenID configuration), so every test that made an Authenticator needed the

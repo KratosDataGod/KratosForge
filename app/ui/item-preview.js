@@ -142,7 +142,7 @@ async function drawPreview(panel) {
   if (d.kind === "other") { body.replaceChildren(h("p", { class: "muted-text" }, "This kind of file can't be previewed. Data files (CSV, Parquet, JSON) and text files can.")); return; }
   if (d.kind === "too_big") { body.replaceChildren(h("p", { class: "muted-text" }, `This file is ${sizeText(d.size)}, too big to download for a preview.`)); return; }
   if (d.kind === "text") {
-    body.replaceChildren(h("pre", { class: "preview-text" }, d.text), d.truncated ? h("p", { class: "muted-text" }, "Showing the start of the file.") : null);
+    body.replaceChildren(h("pre", { class: "preview-text" }, d.text), d.truncated ? h("p", { class: "muted-text" }, "Showing the start of the file.") : "");
     return;
   }
   drawRowsPreview(panel, body, d);

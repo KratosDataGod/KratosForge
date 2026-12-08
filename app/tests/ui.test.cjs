@@ -2610,7 +2610,7 @@ test("each table has a Delta table features at publish select, tagged Preview, t
   assert.strictEqual(d.select.value, "", "no setting shows the default");
   assert.ok(d.text(d.card).includes("Preview:deltaPerTable"), "the heading carries the Preview tag");
   assert.ok(d.text(d.card).includes("Checked against Fabric's SQL analytics endpoint and Fabric pipelines."));
-  assert.strictEqual(deltaUi({ shown: false }).card, null, "hidden with the other Preview features");
+  assert.strictEqual(deltaUi({ shown: false }).card, "", "hidden with the other Preview features (nothing, not the word null)");
   const features = fs.readFileSync(path.join(ui, "features.js"), "utf8");
   assert.match(features, /\n  deltaPerTable: "Delta table features at publish",/);
   const meta = fs.readFileSync(path.join(ui, "meta.js"), "utf8");
@@ -6458,7 +6458,7 @@ test("every feature the docs call Preview has a Preview id, or the docs say why 
       "Platform notices", "Semantic model rules"],
     mesh: ["Home: the mesh for who you are", "Products", "Requests", "Domains", "Members and joining a domain", "Follow a product",
       "Tables, semantic models and reports", "Data products", "Entra ID groups per domain", "Copy jobs from requests",
-      "Promises to readers"],
+      "Promises to readers", "Scan for sensitive data"],
     trustBadges: ["Endorsement"], tests: ["Tests"], health: ["Table health"], model: ["10. Semantic model"],
     lineage: ["Column lineage", "Impact of a column change", "Export lineage as OpenLineage"], xray: ["Estate X-ray"], itemPreview: ["Item preview"], shortcuts: ["Shortcuts"], access: ["Access"],
     bestPractices: ["Best practices: checks and templates"], optimize: ["Optimize"], popOut: ["Pop-out windows"], appStudio: ["Connect an AI"],
@@ -6950,6 +6950,7 @@ const FABRIC_WRITES = {
 // Listed as "Fabric or OneLake" because they call Fabric, but they change nothing there.
 const FABRIC_READS = {
   meta_openlineage_export: "reads the run log; writes a new file in Downloads, nothing in Fabric",
+  mesh_scan_sensitive: "reads a sample of one table and keeps only counts; nothing in Fabric or OneLake changes",
   list_capacities: "reads", list_files: "reads", list_items: "reads", list_lakehouses: "reads", list_tables: "reads",
   list_workspaces: "reads", readiness_check: "reads only, never opens a sign-in window", sign_in: "gets a token",
   wh_monitoring_view: "reads the monitoring database", appstudio_plan: "asks the person's model; nothing goes to Fabric",

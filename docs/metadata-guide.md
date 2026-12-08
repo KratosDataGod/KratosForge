@@ -111,7 +111,7 @@ The entity page opens. From there:
 Simplest first. The framework still runs every other step, checks the result and writes it.
 
 1. **An expression:** `[[derive]]` adds a column from a SQL expression; `[[check]]` with `expr` is a row-level rule.
-2. **A hook:** `[hooks] after_clean` or `before_write` names a function `(df, ctx)` that returns rows. Declare the tables it `reads` and the columns it `adds`.
+2. **A hook:** `[hooks] after_clean` or `before_write` names a function `(df, ctx)` that returns rows. Declare the tables it `reads` and the columns it `adds`. A column it adds is written only if `[contract.columns]` lists it, as a `[[derive]]` column is. The save gate refuses one the contract leaves out, unless a later derive or lookup reads it.
 3. **A custom check:** `[[check]] python = "transforms.checks:valid_email"` returns true for each good row.
 4. **A custom step:** `[step] custom = "transforms.sales:build"` replaces this table's transform.
 
@@ -350,6 +350,8 @@ Below the cards are **Promote Dev to Test** and **Promote Test to Prod**. Each s
 5. If the target runs in Fabric, uploads the new version for its runner.
 
 Promote copies **configuration**, never data and never keys. With one keys database, Dev, Test and Prod issue from the same key tables, so a business key has the same surrogate key everywhere; otherwise each environment issues its own: in its `SQL_Platform`, in `LH_Keys` in its Keys workspace, or, for an environment that runs on this PC, in key tables on this PC. Test and Prod load from their own sources. After a promote, run the target to load it.
+
+Promote doesn't copy landing files either. If an entity reads files from landing, the first run in Test or Prod fails and names the missing path. Put the target's own source files at that path, then run again.
 
 ### Release records
 

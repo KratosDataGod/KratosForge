@@ -150,6 +150,7 @@ ACTIONS: dict[str, str] = {
     "incidents_evaluate": "env",
     "mesh_publish": "env",
     "mesh_resolve_links": "env",
+    "mesh_scan_sensitive": "env",
     "meta_add_schedule": "env",
     "meta_create_designation_workspace": "env",
     "meta_create_workspace": "env",
@@ -194,6 +195,7 @@ ACTIONS: dict[str, str] = {
 # needn't fail closed, each with why.
 NOT_ACTIONS: dict[str, str] = {
     "appstudio_restore_version": "puts back a saved version of a project on this PC; what was current is kept as a version first",
+    "mesh_accept_sensitive": "adds a marker a person accepted to a column's tags in the catalog; it never lowers a classification and reaches no environment",
     "git_restore_stash": "applies a stash to the local working tree; nothing in Fabric or the remote changes",
     "notebook_restore": "brings a notebook back from Recently deleted on this PC",
     "notebook_version_restore": "puts a saved version's cells back; the notebook as it was is kept first as a version",

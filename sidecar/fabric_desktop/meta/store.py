@@ -141,9 +141,10 @@ def lazy(table: DeltaTable, uri: str, options: dict[str, str] | None) -> pl.Lazy
     if options is None and "://" not in uri:
         # On this PC Polars reads the files itself and skips them by their Delta statistics.
         return pl.scan_delta(table)
-    # In OneLake, read through delta-rs's own file system (the one every other read uses), which
-    # still pushes the filter and the column list down to the Parquet files.
-    return pl.scan_pyarrow_dataset(table.to_pyarrow_dataset())
+    # In OneLake, read through delta-rs's own file system (the one every other read uses), which still
+    # pushes the column list down to the Parquet files. Not the filter: a file Polars wrote holds string_view,
+    # and pyarrow has no kernel to compare it with a string (WR-187), so Polars filters the rows it reads.
+    return pl.scan_pyarrow_dataset(table.to_pyarrow_dataset(), allow_pyarrow_filter=False)
 
 
 def _scan(uri: str, options: dict[str, str] | None, version: int | None = None) -> pl.LazyFrame | None:

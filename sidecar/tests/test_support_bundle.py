@@ -202,3 +202,34 @@ def test_the_agents_crash_log_is_included_only_when_the_agent_has_crashed(tmp_pa
     (agent / "logs" / "agent-crash.log").write_text('Fatal Python error: Segmentation fault\n  File "x.py", line 1 in run\n')
     second = _bundle(tmp_path / "again", "--agent-home", str(agent))
     assert second["agent-crash.log"].startswith("Fatal Python error") and "agent-crash.log" in second["CONTENTS.txt"]
+
+
+def _fault(where: str) -> str:
+    return f"Windows fatal exception: access violation\n\nCurrent thread 0x1 (most recent call first):\n  File \"{where}\", line 1 in run\n\n"
+
+
+def test_the_engines_crash_log_keeps_each_starts_last_report_and_counts_the_rest(tmp_path, pc):
+    """On Windows faulthandler also reports faults the engine ran on after (thousands, opening Delta tables on
+    OneLake). The bundle keeps the report a crash would leave, each start's last, and counts the others (WR-825)."""
+    (pc / "sidecar.log").write_text("running\n")
+    (pc / "engine-crash.log").write_text("2026-12-08T09:00:00Z engine started, pid 7\n")
+    first = _bundle(tmp_path)
+    assert "engine-crash.log" not in first and "engine-crash.log" not in first["CONTENTS.txt"]  # no fault at all
+    (pc / "engine-crash.log").write_text(
+        "2026-12-08T09:00:00Z engine started, pid 7\n" + _fault("survived.py") * 3000 + _fault("crashed.py")
+        + "2026-12-08T10:00:00Z engine started, pid 8\n" + _fault("later.py"))
+    text = _bundle(tmp_path / "again")["engine-crash.log"]
+    assert text.count("crashed.py") == 1 and "survived.py" not in text and text.count("later.py") == 1
+    assert "(3000 earlier fault reports left out: the process ran on after them)" in text
+    assert text.index("pid 7") < text.index("3000 earlier") < text.index("crashed.py") < text.index("pid 8") < text.index("later.py")
+    assert len(text) < 2000
+
+
+def test_a_trimmed_crash_log_still_reads_as_a_crash_log(tmp_path, pc):
+    from fabric_desktop import logs
+    (pc / "sidecar.log").write_text("running\n")
+    (pc / "engine-crash.log").write_text(logs.CRASH_LOG_TRIMMED + "\n")  # the cut left no whole report
+    assert "engine-crash.log" not in _bundle(tmp_path)
+    (pc / "engine-crash.prev.log").write_text(f"  File \"cut.py\", line 1 in run\n\n{_fault('last.py')}")
+    text = _bundle(tmp_path / "again")["engine-crash.prev.log"]
+    assert "cut.py" in text and text.count("last.py") == 1  # a report whose start was cut off stays as it is

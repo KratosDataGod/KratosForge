@@ -70,6 +70,8 @@ def test_a_lakehouse_without_schemas_gets_the_table_under_tables_not_tables_dbo(
     assert ref == TableRef("ws1", "lh1", "dbo", "orders", flat=True)
     assert ref.uri.endswith("/lh1/Tables/orders") and "/dbo/" not in ref.uri
     assert fabric.asked == ["lh1"]
+    upper = Job("orders", "duckdb", None, Target("ws1", "LH_Sales", "orders", schema="DBO"), sql="SELECT 1")
+    assert P.resolve_target(upper, fabric).uri.endswith("/lh1/Tables/orders")  # dbo in any case is no schema
 
 
 def test_a_lakehouse_with_schemas_keeps_the_schema_folder():

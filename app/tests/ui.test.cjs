@@ -7116,6 +7116,47 @@ test("an Academy exercise's How this works names the AppContainer only for pytho
   }
 });
 
+// Offline audit 2026-11-26 (D4, D14): an Academy lab's own message (LabError, academy/errors.py) is shown
+// as it is, never as a bug report or a Fabric message, and a refusal loses its class name.
+test("an Academy lab's error is shown in its own words, with no Fabric wording", () => {
+  const src = fs.readFileSync(path.join(ui, "activity.js"), "utf8");
+  const ctx = {};
+  vm.runInNewContext(`${src.match(/function friendlyError\([\s\S]*?\n}\n/)[0]}; this.friendlyError = friendlyError;`, ctx);
+  const cases = [
+    "LabError: Your SQL didn't run: Catalog Error: Table with name no_such_table does not exist!\nDid you mean \"pg_tables\"?",
+    "LabError: Your SQL didn't run: Parser Error: syntax error at or near \"SELEC\"",
+    "LabError: Your SQL didn't run: Permission Error: Cannot access file \"https://x\" - file system operations are disabled by configuration",
+    "LabError: Write a query first. There's no SQL here to run yet.",
+    "LabError: This exercise's files are damaged on this PC. Reinstall or update KratosForge to repair them.",
+  ];
+  for (const raw of cases) {
+    const f = ctx.friendlyError(raw);
+    assert.strictEqual(f.text, raw.slice("LabError: ".length), raw);
+    assert.doesNotMatch(f.text, /Fabric|inside the app/, raw);
+  }
+  assert.strictEqual(ctx.friendlyError("Refused: Line 1: git fetch isn't part of this lab.").text, "Line 1: git fetch isn't part of this lab.");
+});
+
+// Offline audit 2026-11-26 (D11): a Python, Delta or PySpark Run has a status and output, no columns. It is
+// drawn as its status in words and what it printed; SQL rows still go through learnResult.
+test("an Academy Run of a script shows its status and output, and SQL rows still show as a table", () => {
+  const src = fs.readFileSync(path.join(ui, "academy.js"), "utf8");
+  const code = src.match(/const ACADEMY_RUN_STATUS = [\s\S]*?\n};\n/)[0] + src.match(/function academyRunResult\(r\) \{[\s\S]*?\n\}\n/)[0];
+  const h = (tag, attrs, ...kids) => ({ tag, attrs: attrs || {}, kids: kids.flat().filter((k) => k !== null && k !== undefined && k !== false) });
+  const text = (n) => (n && typeof n === "object" ? n.kids.map(text).join(" ") : String(n ?? ""));
+  const ctx = { h, learnResult: (r) => (r ? h("p", {}, r.error || `table of ${r.columns.length}`) : null) };
+  vm.runInNewContext(`${code}; this.show = academyRunResult;`, ctx);
+  const failed = ctx.show({ status: "error", exit_code: 1, stdout: "hi\n", stderr: "Traceback\nValueError: boom\n", ms: 1500 });
+  assert.match(text(failed), /Your script stopped with an error\. Its output is below\. It took 1\.5 s on this PC\./);
+  assert.match(text(failed), /hi/);
+  assert.match(text(failed), /ValueError: boom/);
+  assert.strictEqual(failed.kids[0].attrs.role, "alert");
+  assert.match(text(ctx.show({ status: "time_limit", stdout: "", stderr: "", ms: 60000 })), /ran past its time limit.*It printed nothing\./);
+  assert.strictEqual(text(ctx.show({ columns: ["a", "b"], rows: [], ms: 3 })), "table of 2");
+  assert.strictEqual(text(ctx.show({ error: "Write a query first." })), "Write a query first.");
+  assert.strictEqual(ctx.show(null), null);
+});
+
 // ---------- breakpoints follow their lines through random edits (seeded, story S3) ----------
 // dbgEdited runs on real CodeMirror transactions (codemirror.js needs no page for EditorState). A
 // model of the cell, a list of lines that each remember which old lines they hold, says where every
@@ -7389,6 +7430,33 @@ test("each write left waiting is an Activity notice, and the toast says it or ho
   none.showPendingWrites({ notes: [] });
   none.showPendingWrites(undefined);
   assert.deepStrictEqual([none.activity, none.toasts], [[], []]);
+});
+
+// WR-441: Fabric's endTimeUtc has no zone (2026-12-07T21:07:44.8566415) and Date reads that as local
+// time, so on a PC at UTC-6 a 27 s run read as "Took 6h 0m". Run where the clock isn't UTC.
+test("Monitor > Runs reads a Fabric run's end time with no zone as UTC", () => {
+  const { spawnSync } = require("node:child_process");
+  const activity = fs.readFileSync(path.join(ui, "activity.js"), "utf8");
+  const helpers = `${activity.match(/const fabricUtc = .*\n/)[0]}${activity.match(/function fabricRunSeconds\([\s\S]*?\n}\n/)[0]}`;
+  const script = `${helpers}
+const out = {
+  offset: new Date("2026-12-07T21:07:44").getTimezoneOffset(),
+  naive: fabricRunSeconds({ started_at: "2026-12-07T21:07:17+00:00", finished_at: "2026-12-07T21:07:44.8566415" }),
+  zoned: fabricRunSeconds({ started_at: "2026-12-07T21:07:17+00:00", finished_at: "2026-12-07T15:07:44-06:00" }),
+  open: fabricRunSeconds({ started_at: "2026-12-07T21:07:17+00:00", finished_at: null }),
+  utc: [fabricUtc("2026-12-07T21:07:44.8566415"), fabricUtc("2026-12-07T21:07:44Z"), fabricUtc("2026-12-07T21:07:44+0100"), fabricUtc("")],
+};
+process.stdout.write(JSON.stringify(out));`;
+  const run = spawnSync(process.execPath, ["-e", script], { env: { ...process.env, TZ: "America/Chicago" }, encoding: "utf8" });
+  assert.strictEqual(run.status, 0, run.stderr);
+  const out = JSON.parse(run.stdout);
+  assert.strictEqual(out.offset, 360, "the child runs at UTC-6");
+  assert.ok(Math.abs(out.naive - 27.857) < 0.001, `took ${out.naive} s`);
+  assert.ok(Math.abs(out.zoned - 27) < 0.001, `took ${out.zoned} s`);
+  assert.strictEqual(out.open, "");
+  assert.deepStrictEqual(out.utc, ["2026-12-07T21:07:44.8566415Z", "2026-12-07T21:07:44Z", "2026-12-07T21:07:44+0100", ""]);
+  const app = fs.readFileSync(path.join(ui, "app.js"), "utf8");
+  assert.match(app, /\.\.\.\(cloud \|\| \[\]\)\.map\(\(r\) => \(\{[\s\S]{0,400}seconds: fabricRunSeconds\(r\)/, "the Fabric rows use fabricRunSeconds");
 });
 
 // WR-824: the Fabric view that fails to open, or that the shell holds back because the last run ended

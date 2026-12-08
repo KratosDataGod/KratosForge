@@ -216,6 +216,11 @@ def _parts(it: dict) -> dict:
     return it
 
 
+def _with_options(session: dict) -> dict:
+    """The first question that has options: a drill can start with a yes/no or hot-area one, which has none."""
+    return next(it for it in session["items"] if it.get("options"))
+
+
 FINISHED_DAMAGE = {
     "a scored question given twice": lambda s: s["result"]["items"].append(copy.deepcopy(_first_right(s))),
     "a part score that disagrees with correct": lambda s: _first_right(s).update(parts=2, parts_right=2, correct=False),
@@ -237,8 +242,8 @@ SESSION_DAMAGE = {
     "a question given twice": lambda s: s["items"].append(copy.deepcopy(s["items"][0])),
     "a question of an unknown type": lambda s: s["items"][0].update(type="essay"),
     "an answer to a question the exam doesn't have": lambda s: s["answers"].update({"no-such-q": ["a"]}),
-    "the same option chosen twice": lambda s: s["answers"].update(  # a question with options: not every type has
-        {(q := next(i for i in s["items"] if i.get("options")))["q"]: [q["options"][0]] * 2}),
+    "the same option chosen twice": lambda s: (it := _with_options(s)) and s["answers"].update(
+        {it["q"]: [it["options"][0]] * 2}),
     "a part answer that isn't one of that part's options": lambda s: (
         _parts(s["items"][0]), s["answers"].update({s["items"][0]["q"]: ["a", "z"]})),
     "a flag on a question the exam doesn't have": lambda s: s.update(flags=["no-such-q"]),

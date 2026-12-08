@@ -102,7 +102,7 @@ def _has_schemas(fabric: FabricClient, workspace_id: str, lakehouse: dict[str, A
             props = fabric.get_lakehouse(workspace_id, lakehouse["id"]).get("properties") or {}
         except Exception as exc:
             raise RuntimeError(f"Couldn't ask Fabric whether {lakehouse.get('displayName') or 'the lakehouse'} uses "
-                               f"schemas ({type(exc).__name__}: {exc}), so its table folder isn't known. Nothing was "
+                               f"schemas ({describe(exc)}), so its table folder isn't known. Nothing was "
                                "written; run the job again.") from exc
     return bool(props.get("defaultSchema"))
 

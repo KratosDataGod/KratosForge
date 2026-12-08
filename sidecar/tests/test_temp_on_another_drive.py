@@ -26,6 +26,7 @@ _TEMPS = {"mkstemp", "NamedTemporaryFile", "mkdtemp", "TemporaryDirectory"}
 SCRATCH = {
     ("backup.py", "TemporaryDirectory"): "SQLite's backup copy, read back into memory",
     ("academy/appcontainer.py", "TemporaryDirectory"): "icacls /save output, read back",
+    ("academy/lab.py", "TemporaryDirectory"): "a pipeline exercise's run folder, read and then thrown away",
 }
 
 

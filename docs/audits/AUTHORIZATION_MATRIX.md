@@ -76,7 +76,7 @@ Checked inside the platform (central/core.py, central/policy.py), for every call
 | `log_shortcut_change` | `sidecar/fabric_desktop/central/core.py:2944` | _shortcut_changer, is_admin |
 | `log_workload_action` | `sidecar/fabric_desktop/central/core.py:1562` | none: appends to the caller's own action log |
 | `note_seen` | `sidecar/fabric_desktop/central/core.py:2640` | none: the caller's own last-seen date |
-| `publish_policy` | `sidecar/fabric_desktop/central/policy.py:366` | _require_open, require_admin |
+| `publish_policy` | `sidecar/fabric_desktop/central/policy.py:366` | _require_policy_open, require_admin |
 | `record_endorsements` | `sidecar/fabric_desktop/central/core.py:3216` | is_admin, require_admin |
 | `record_request_progress` | `sidecar/fabric_desktop/central/core.py:2436` | _product_owners, is_admin |
 | `record_shortcut_health` | `sidecar/fabric_desktop/central/core.py:2987` | _shortcut_changer, is_admin |
@@ -90,19 +90,19 @@ Checked inside the platform (central/core.py, central/policy.py), for every call
 | `report_product_status` | `sidecar/fabric_desktop/central/core.py:979` | _product_owners, is_admin, require_member |
 | `request` | `sidecar/fabric_desktop/central/core.py:2357` | none: anyone may ask; deciding is checked (decide_request) |
 | `revoke_grant` | `sidecar/fabric_desktop/central/core.py:2603` | _product_owners, is_admin |
-| `save_assignment` | `sidecar/fabric_desktop/central/policy.py:680` | _may_assign, _require_open, is_admin, require_admin |
+| `save_assignment` | `sidecar/fabric_desktop/central/policy.py:680` | _may_assign, _require_policy_open, is_admin, require_admin |
 | `save_change_window` | `sidecar/fabric_desktop/central/core.py:1169` | is_admin, require_admin |
 | `save_domain` | `sidecar/fabric_desktop/central/core.py:581` | is_admin, require_admin |
 | `save_enrichment` | `sidecar/fabric_desktop/central/core.py:1406` | _product_owners, _require_certifier, is_admin, require_member |
 | `save_entra_group_naming` | `sidecar/fabric_desktop/central/core.py:1109` | is_admin, require_admin |
 | `save_landing_zone` | `sidecar/fabric_desktop/central/core.py:1947` | is_admin, require_admin |
 | `save_policy_as_template` | `sidecar/fabric_desktop/central/policy.py:1129` | _may_add_templates, _require_template_author, _template_authors, is_admin, require_admin |
-| `save_policy_draft` | `sidecar/fabric_desktop/central/policy.py:306` | _require_open, require_admin |
+| `save_policy_draft` | `sidecar/fabric_desktop/central/policy.py:306` | _require_policy_open, require_admin |
 | `save_policy_template` | `sidecar/fabric_desktop/central/policy.py:1078` | _may_add_templates, _require_template_author, _template_authors, is_admin, require_admin |
 | `save_shortcut_rules` | `sidecar/fabric_desktop/central/core.py:3062` | is_admin, require_admin |
 | `save_source` | `sidecar/fabric_desktop/central/core.py:1808` | is_admin, require_admin |
 | `save_term` | `sidecar/fabric_desktop/central/core.py:1474` | is_admin |
-| `set_policy_status` | `sidecar/fabric_desktop/central/policy.py:392` | _require_open, require_admin |
+| `set_policy_status` | `sidecar/fabric_desktop/central/policy.py:392` | _require_policy_open, require_admin |
 | `set_project_member` | `sidecar/fabric_desktop/central/core.py:2149` | _product_owners, is_admin, require_member |
 | `set_template_authors` | `sidecar/fabric_desktop/central/policy.py:1143` | _may_add_templates, _template_authors, is_admin, require_admin |
 | `stage_keys` | `sidecar/fabric_desktop/central/core.py:408` | is_admin, require_admin |
@@ -149,8 +149,8 @@ Reached only by the app window, over the engine's own pipe. "What it changes" an
 | `academy_start` | `sidecar/fabric_desktop/academy_service.py:68` | this PC | the signed-in Windows user's own files |
 | `access_cache_protect` | `sidecar/fabric_desktop/access_cache_service.py:99` | Fabric or OneLake | Fabric's own rights; PermissionError; confirm or approve argument |
 | `access_cache_refresh` | `sidecar/fabric_desktop/access_cache_service.py:54` | Fabric or OneLake | Fabric's own rights; PermissionError; confirm or approve argument; organization policy |
-| `access_delete_role` | `sidecar/fabric_desktop/estate_service.py:526` | Fabric or OneLake | Fabric's own rights |
-| `access_save_role` | `sidecar/fabric_desktop/estate_service.py:513` | Fabric or OneLake | Fabric's own rights |
+| `access_delete_role` | `sidecar/fabric_desktop/estate_service.py:556` | Fabric or OneLake | Fabric's own rights |
+| `access_save_role` | `sidecar/fabric_desktop/estate_service.py:519` | Fabric or OneLake | Fabric's own rights |
 | `access_set_role` | `sidecar/fabric_desktop/estate_service.py:388` | Fabric or OneLake | Fabric's own rights |
 | `add_notebook_schedule` | `sidecar/fabric_desktop/cloud_service.py:519` | Fabric or OneLake | Fabric's own rights |
 | `add_pc_schedule` | `sidecar/fabric_desktop/schedule_service.py:137` | this PC | the signed-in Windows user's own files |
@@ -271,7 +271,7 @@ Reached only by the app window, over the engine's own pipe. "What it changes" an
 | `git_unstage` | `sidecar/fabric_desktop/git_service.py:434` | this PC | the signed-in Windows user's own files |
 | `git_vscode_apply` | `sidecar/fabric_desktop/git_service.py:507` | this PC | the signed-in Windows user's own files |
 | `governance_assign` | `sidecar/fabric_desktop/central/governance_service.py:139` | platform: save_assignment | platform's check per operation |
-| `governance_check_now` | `sidecar/fabric_desktop/central/checks_service.py:392` | this PC | the signed-in Windows user's own files |
+| `governance_check_now` | `sidecar/fabric_desktop/central/checks_service.py:396` | this PC | the signed-in Windows user's own files |
 | `governance_create` | `sidecar/fabric_desktop/central/governance_service.py:124` | platform: create_policy | platform's check per operation |
 | `governance_discard_draft` | `sidecar/fabric_desktop/central/governance_service.py:130` | platform: discard_policy_draft | platform's check per operation |
 | `governance_end_exception` | `sidecar/fabric_desktop/central/governance_service.py:174` | platform: end_policy_exception | platform's check per operation |
@@ -356,26 +356,26 @@ Reached only by the app window, over the engine's own pipe. "What it changes" an
 | `mesh_scan_sensitive` | `sidecar/fabric_desktop/central/service.py:1465` | Fabric or OneLake | Fabric's own rights |
 | `mesh_set_member` | `sidecar/fabric_desktop/central/service.py:1128` | platform: set_project_member | platform's check per operation |
 | `mesh_set_project` | `sidecar/fabric_desktop/central/service.py:1154` | platform: register_project | platform's check per operation; confirm or approve argument |
-| `meta_add_rules` | `sidecar/fabric_desktop/cloud_service.py:1059` | Fabric or OneLake | Fabric's own rights; confirm or approve argument |
-| `meta_add_schedule` | `sidecar/fabric_desktop/cloud_service.py:858` | Fabric or OneLake; runs code or a pipeline on this PC | Fabric's own rights |
-| `meta_build_model` | `sidecar/fabric_desktop/cloud_service.py:936` | Fabric or OneLake | Fabric's own rights; confirm or approve argument |
+| `meta_add_rules` | `sidecar/fabric_desktop/cloud_service.py:1095` | Fabric or OneLake | Fabric's own rights; confirm or approve argument |
+| `meta_add_schedule` | `sidecar/fabric_desktop/cloud_service.py:894` | Fabric or OneLake; runs code or a pipeline on this PC | Fabric's own rights |
+| `meta_build_model` | `sidecar/fabric_desktop/cloud_service.py:972` | Fabric or OneLake | Fabric's own rights; confirm or approve argument |
 | `meta_create_designation_workspace` | `sidecar/fabric_desktop/central/service.py:1587` | Fabric or OneLake | Fabric's own rights |
 | `meta_create_workspace` | `sidecar/fabric_desktop/meta_service.py:525` | Fabric or OneLake | Fabric's own rights |
 | `meta_data_health_quiet` | `sidecar/fabric_desktop/dataops_service.py:524` | this PC | the signed-in Windows user's own files |
 | `meta_data_health_watch` | `sidecar/fabric_desktop/dataops_service.py:505` | this PC | the signed-in Windows user's own files |
 | `meta_delete_entity` | `sidecar/fabric_desktop/meta_service.py:679` | this PC | the signed-in Windows user's own files |
-| `meta_delete_key_table` | `sidecar/fabric_desktop/meta_service.py:1285` | Fabric or OneLake | Fabric's own rights |
-| `meta_delete_schedule` | `sidecar/fabric_desktop/cloud_service.py:873` | Fabric or OneLake | Fabric's own rights |
-| `meta_delete_source_system` | `sidecar/fabric_desktop/meta_service.py:1331` | Fabric or OneLake | Fabric's own rights |
+| `meta_delete_key_table` | `sidecar/fabric_desktop/meta_service.py:1313` | Fabric or OneLake | Fabric's own rights |
+| `meta_delete_schedule` | `sidecar/fabric_desktop/cloud_service.py:909` | Fabric or OneLake | Fabric's own rights |
+| `meta_delete_source_system` | `sidecar/fabric_desktop/meta_service.py:1359` | Fabric or OneLake | Fabric's own rights |
 | `meta_discard_quarantine` | `sidecar/fabric_desktop/dataops_service.py:331` | Fabric or OneLake | Fabric's own rights |
 | `meta_drift_apply` | `sidecar/fabric_desktop/dataops_service.py:240` | Fabric or OneLake | Fabric's own rights; confirm or approve argument |
-| `meta_edit_impact` | `sidecar/fabric_desktop/meta_service.py:924` | this PC | the signed-in Windows user's own files |
-| `meta_impact` | `sidecar/fabric_desktop/meta_service.py:918` | this PC | the signed-in Windows user's own files |
+| `meta_edit_impact` | `sidecar/fabric_desktop/meta_service.py:925` | this PC | the signed-in Windows user's own files |
+| `meta_impact` | `sidecar/fabric_desktop/meta_service.py:919` | this PC | the signed-in Windows user's own files |
 | `meta_init` | `sidecar/fabric_desktop/meta_service.py:370` | this PC | the signed-in Windows user's own files |
-| `meta_keys_sync` | `sidecar/fabric_desktop/meta_service.py:1336` | Fabric or OneLake | Fabric's own rights |
+| `meta_keys_sync` | `sidecar/fabric_desktop/meta_service.py:1364` | Fabric or OneLake | Fabric's own rights |
 | `meta_keys_to_lakehouse` | `sidecar/fabric_desktop/central/service.py:1618` | Fabric or OneLake | Fabric's own rights |
 | `meta_keys_to_platform` | `sidecar/fabric_desktop/central/service.py:1598` | Fabric or OneLake | Fabric's own rights |
-| `meta_lineage` | `sidecar/fabric_desktop/meta_service.py:961` | this PC | the signed-in Windows user's own files |
+| `meta_lineage` | `sidecar/fabric_desktop/meta_service.py:962` | this PC | the signed-in Windows user's own files |
 | `meta_model_dictionary_export` | `sidecar/fabric_desktop/model_dictionary_service.py:54` | this PC | the signed-in Windows user's own files |
 | `meta_model_dictionary_import` | `sidecar/fabric_desktop/model_dictionary_service.py:78` | platform: save_enrichment | platform's check per operation; confirm or approve argument |
 | `meta_model_dictionary_save` | `sidecar/fabric_desktop/model_dictionary_service.py:65` | this PC | the signed-in Windows user's own files |
@@ -386,19 +386,19 @@ Reached only by the app window, over the engine's own pipe. "What it changes" an
 | `meta_model_semantic_view_save` | `sidecar/fabric_desktop/model_ossie_service.py:684` | this PC | confirm or approve argument |
 | `meta_model_tmdl_save` | `sidecar/fabric_desktop/model_ossie_service.py:519` | Fabric or OneLake | Fabric's own rights |
 | `meta_new_entity` | `sidecar/fabric_desktop/meta_service.py:643` | Fabric or OneLake; runs code or a pipeline on this PC | Fabric's own rights |
-| `meta_new_key_table` | `sidecar/fabric_desktop/meta_service.py:1266` | Fabric or OneLake | Fabric's own rights |
+| `meta_new_key_table` | `sidecar/fabric_desktop/meta_service.py:1294` | Fabric or OneLake | Fabric's own rights |
 | `meta_open` | `sidecar/fabric_desktop/meta_service.py:382` | this PC | the signed-in Windows user's own files |
-| `meta_openlineage_export` | `sidecar/fabric_desktop/meta_service.py:946` | this PC: a new file in Downloads (reads Fabric or OneLake) | Fabric's own rights |
+| `meta_openlineage_export` | `sidecar/fabric_desktop/meta_service.py:947` | this PC: a new file in Downloads (reads Fabric or OneLake) | Fabric's own rights |
 | `meta_optimize` | `sidecar/fabric_desktop/cloud_service.py:692` | Fabric or OneLake | Fabric's own rights; risk check |
-| `meta_profile` | `sidecar/fabric_desktop/cloud_service.py:1028` | Fabric or OneLake; runs code or a pipeline on this PC | Fabric's own rights |
+| `meta_profile` | `sidecar/fabric_desktop/cloud_service.py:1064` | Fabric or OneLake; runs code or a pipeline on this PC | Fabric's own rights |
 | `meta_promote` | `sidecar/fabric_desktop/meta_service.py:859` | platform: register_product; Fabric or OneLake | platform's check per operation; Fabric's own rights; PermissionError; confirm or approve argument; promote gates |
-| `meta_publish_varlib` | `sidecar/fabric_desktop/estate_service.py:607` | Fabric or OneLake | Fabric's own rights |
+| `meta_publish_varlib` | `sidecar/fabric_desktop/estate_service.py:637` | Fabric or OneLake | Fabric's own rights |
 | `meta_replay` | `sidecar/fabric_desktop/dataops_service.py:304` | Fabric or OneLake; runs code or a pipeline on this PC | Fabric's own rights |
 | `meta_restore` | `sidecar/fabric_desktop/estate_service.py:122` | Fabric or OneLake | Fabric's own rights; PermissionError; confirm or approve argument; promote gates |
-| `meta_rollback` | `sidecar/fabric_desktop/meta_service.py:1001` | Fabric or OneLake | Fabric's own rights; PermissionError; confirm or approve argument; promote gates |
+| `meta_rollback` | `sidecar/fabric_desktop/meta_service.py:1002` | Fabric or OneLake | Fabric's own rights; PermissionError; confirm or approve argument; promote gates |
 | `meta_run` | `sidecar/fabric_desktop/meta_service.py:700` | Fabric or OneLake; runs code or a pipeline on this PC | Fabric's own rights |
 | `meta_save_entity` | `sidecar/fabric_desktop/meta_service.py:571` | Fabric or OneLake | Fabric's own rights; confirm or approve argument |
-| `meta_save_source_system` | `sidecar/fabric_desktop/meta_service.py:1297` | Fabric or OneLake | Fabric's own rights |
+| `meta_save_source_system` | `sidecar/fabric_desktop/meta_service.py:1325` | Fabric or OneLake | Fabric's own rights |
 | `meta_set_alerts` | `sidecar/fabric_desktop/dataops_service.py:556` | this PC | the signed-in Windows user's own files |
 | `meta_set_compute` | `sidecar/fabric_desktop/cloud_service.py:730` | this PC | the signed-in Windows user's own files |
 | `meta_set_delta_features` | `sidecar/fabric_desktop/meta_service.py:620` | this PC | confirm or approve argument |
@@ -408,9 +408,9 @@ Reached only by the app window, over the engine's own pipe. "What it changes" an
 | `meta_set_keys_workspace` | `sidecar/fabric_desktop/meta_service.py:537` | Fabric or OneLake | Fabric's own rights |
 | `meta_set_layers` | `sidecar/fabric_desktop/meta_service.py:687` | this PC | the signed-in Windows user's own files |
 | `meta_set_maintenance` | `sidecar/fabric_desktop/cloud_service.py:703` | Fabric or OneLake | Fabric's own rights |
-| `meta_source_read` | `sidecar/fabric_desktop/meta_service.py:1240` | this PC | the signed-in Windows user's own files |
-| `meta_sources_move` | `sidecar/fabric_desktop/meta_service.py:1257` | platform: adopt_sources; Fabric or OneLake | platform's check per operation; Fabric's own rights |
-| `meta_tests` | `sidecar/fabric_desktop/estate_service.py:554` | this PC | the signed-in Windows user's own files |
+| `meta_source_read` | `sidecar/fabric_desktop/meta_service.py:1268` | this PC | the signed-in Windows user's own files |
+| `meta_sources_move` | `sidecar/fabric_desktop/meta_service.py:1285` | platform: adopt_sources; Fabric or OneLake | platform's check per operation; Fabric's own rights |
+| `meta_tests` | `sidecar/fabric_desktop/estate_service.py:584` | this PC | the signed-in Windows user's own files |
 | `model_bpa_check` | `sidecar/fabric_desktop/model_bpa_service.py:186` | Fabric or OneLake | Fabric's own rights; PermissionError; organization policy; risk check |
 | `model_bpa_share` | `sidecar/fabric_desktop/model_bpa_service.py:143` | Fabric or OneLake | Fabric's own rights; PermissionError; confirm or approve argument; organization policy |
 | `model_semantic_share` | `sidecar/fabric_desktop/semantic_share_service.py:85` | Fabric or OneLake | Fabric's own rights; PermissionError; confirm or approve argument; organization policy |

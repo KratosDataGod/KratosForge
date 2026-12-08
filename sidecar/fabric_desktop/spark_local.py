@@ -590,6 +590,23 @@ _CHANGE = re.compile(r"\s*(?:MERGE|UPDATE|DELETE)\b", re.I)
 _TIME_ZONE_KEY = "spark.sql.session.timeZone"
 _SET_TIME_ZONE = re.compile(r"\s*SET\s+TIME\s+ZONE\s+(?P<zone>'[^']*'|\"[^\"]*\")\s*;?\s*", re.I)
 _SPARK_RESET = re.compile(r"\s*RESET(?:\s+(?P<key>spark\.[\w.]+))?\s*;?\s*", re.I)
+# ALTER TABLE t SET or UNSET TBLPROPERTIES, at the start of any statement in the call (WR-666). Refused by name: a
+# table's properties aren't changed from notebook code here, and its retention is set where Optimize keeps it.
+_TBLPROPERTIES = re.compile(r"(?:^|;)\s*ALTER\s+TABLE\s+(?P<table>(?:`[^`]*`|[^\s`;])+)\s+(?P<verb>SET|UNSET)\s+"
+                            r"TBLPROPERTIES\b", re.I)
+
+
+def _tblproperties_refusal(query: str) -> str | None:
+    """Why ``query`` isn't run when one of its statements changes a table's properties, else None."""
+    m = _TBLPROPERTIES.search(query)
+    if m is None:
+        return None
+    return (f"ALTER TABLE {m['table']} {m['verb'].upper()} TBLPROPERTIES isn't run from notebook code on this PC, "
+            "so nothing was changed. To change how long a table keeps its history, set Keep history on its layer, "
+            "then run Optimize on it from Table health, which sets its retention properties. Change other table "
+            "properties in Fabric.")
+
+
 _SESSION_SETTING = re.compile(r"(?i)\bRESET\b|\bTIME\s+ZONE\b|\bspark\.sql\.session\.timeZone\b")
 
 
@@ -1559,6 +1576,8 @@ class LocalSparkSession(SparkSession):
 
     def _sql(self, sqlQuery: str) -> DataFrame:  # noqa: N803
         head = delta_dml_comments.sub("", sqlQuery)  # a leading comment doesn't hide RESTORE or SCHEMA EVOLUTION
+        if (refusal := _tblproperties_refusal(head)) is not None:  # before anything in the call runs
+            raise ValueError(refusal)
         if (zone := _SET_TIME_ZONE.fullmatch(head)) is not None:  # SET TIME ZONE 'z' is spark.conf's, as in Spark
             head = f"SET {_TIME_ZONE_KEY} = {zone['zone']}"
         if (setting := _SPARK_SET.fullmatch(head)) is not None:  # SET spark.x = y goes to spark.conf, as in Spark

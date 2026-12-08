@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import json
 
 import pytest
@@ -174,7 +176,7 @@ def test_a_failed_copy_leaves_nothing_behind(svc, tmp_path):
 
     def short_write(path, mode="r", *a, **k):
         f = real_open(path, mode, *a, **k)
-        if mode == "xb":
+        if mode == "xb" and Path(path).is_relative_to(tmp_path):  # not another thread's file: open is process-wide
             f.write = lambda data: real_open.__call__  # writes nothing: the check sees a mismatch
         return f
 

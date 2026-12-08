@@ -1,3 +1,4 @@
+from pathlib import Path
 """Proof and replay edges the end-to-end proof tests don't reach: refusals before anything runs,
 receipts and bundles with no free file name, a cancel that can't reach Fabric, and the sample read
 when signed out or offline. A stand-in service is used; nothing runs a kernel or reaches Fabric."""
@@ -57,7 +58,7 @@ def test_a_receipt_with_no_free_name_in_downloads_isnt_saved(tmp_path, monkeypat
     real_open = open
 
     def taken(path, mode="r", *a, **k):
-        if mode == "x":
+        if mode == "x" and Path(path).is_relative_to(tmp_path / "dl"):  # not another thread's: open is process-wide
             raise FileExistsError(path)
         return real_open(path, mode, *a, **k)
     monkeypatch.setattr("builtins.open", taken)

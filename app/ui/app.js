@@ -1453,6 +1453,12 @@ function dockFabricView(slot, owner, page) {
   fabricView.observer.observe(slot);
 }
 
+// The shell's own sentences (held back after a freeze, didn't start in time) say what happened
+// themselves; anything else gets a short lead-in.
+function fabricViewFailed(text) {
+  return /^(KratosForge closed with Fabric|The Fabric view)/.test(text) ? text : `The Fabric view couldn't open. ${text}`;
+}
+
 function placeFabricView() {
   cancelAnimationFrame(fabricView.frame);
   fabricView.frame = requestAnimationFrame(() => {
@@ -1473,7 +1479,7 @@ function placeFabricView() {
     }).catch((err) => {
       // Open Fabric here asks again, and starts the view even when the shell held it back.
       slot.replaceChildren(h("div", { class: "fabric-view-failed" },
-        h("p", { class: "muted-text" }, `The Fabric view could not open: ${friendlyError(err).text}`),
+        h("p", { class: "muted-text" }, fabricViewFailed(friendlyError(err).text)),
         btn("Open Fabric here", "open", () => { fabricView.open = true; placeFabricView(); }, "tool outline")));
     });
   });

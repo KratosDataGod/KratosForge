@@ -7407,7 +7407,7 @@ function fabricViewHarness(answers) {
     btn: (label, icon, onclick) => node("button", { onclick }, label),
     invoke: (cmd, args) => { calls.push({ cmd, args }); const a = answers.shift(); return a instanceof Error ? Promise.reject(a.message) : Promise.resolve(a); },
   };
-  vm.runInNewContext(`${pick(/const fabricView = \{[^\n]*\};/)}\n${pick(/function placeFabricView\(\) \{[\s\S]*?\n\}\n/)}
+  vm.runInNewContext(`${pick(/const fabricView = \{[^\n]*\};/)}\n${pick(/function fabricViewFailed\(text\) \{[\s\S]*?\n\}\n/)}\n${pick(/function placeFabricView\(\) \{[\s\S]*?\n\}\n/)}
     fabricView.slot = slot; fabricView.owner = "monitor"; this.placeFabricView = placeFabricView; this.fabricView = fabricView;`, ctx);
   return ctx;
 }
@@ -7423,7 +7423,7 @@ test("a Fabric view held back after a freeze offers Open Fabric here, which open
   assert.strictEqual(ctx.calls[0].args.open, false, "the page never opens a held-back view by itself");
   const box = ctx.slot.kids[0];
   assert.strictEqual(box.attrs.class, "fabric-view-failed");
-  assert.match(texts(box), /closed with Fabric still open last time/);
+  assert.strictEqual(texts(box.kids[0]), held, "held back on purpose: the shell's sentence alone, not 'could not open'");
   const open = findAll(box, (n) => n.tag === "button")[0];
   assert.strictEqual(texts(open), "Open Fabric here");
   open.attrs.onclick();
@@ -7440,5 +7440,9 @@ test("the shell is told where the Fabric view goes and is never asked to open it
   assert.deepStrictEqual({ ...ctx.calls[0].args }, { x: 10, y: 20, width: 300, height: 200, tenant: "t1", page: "monitor", force: false, open: false });
   ctx.placeFabricView();
   await tick();
-  assert.match(texts(ctx.slot.kids[0]), /didn't start within 30 seconds/);
+  assert.strictEqual(texts(ctx.slot.kids[0].kids[0]), "The Fabric view didn't start within 30 seconds.");
+  const other = fabricViewHarness([new Error("unknown action")]);
+  other.placeFabricView();
+  await tick();
+  assert.strictEqual(texts(other.slot.kids[0].kids[0]), "The Fabric view couldn't open. unknown action");
 });

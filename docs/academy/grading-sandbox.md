@@ -209,9 +209,8 @@ How each Security condition is met:
 
    Known limits of these Python-level guards: a native class stays reachable from an object the
    library made (`type(DeltaTable(...)._table)`, `type(...).__mro__`, an instance's own methods such
-   as a reader's `open`; on Windows a Delta file handler's methods take a path whose `..` is written
-   with backslashes beside the handler's folder), from `object.__subclasses__()`, and from a stand-in's
-   `isinstance` check;
+   as a reader's `open`; on Windows a Delta file handler's own methods can reach files beside the
+   handler's folder), from `object.__subclasses__()`, and from a stand-in's `isinstance` check;
    Polars' native readers stay reachable the same way (`polars._plr`). A learner can't build such a
    class by name, but can reach it from those. Signal handlers (`signal.signal`) are not refused.
    Where ACD-005b runs (Python exercises on Windows), the AppContainer bounds what native code

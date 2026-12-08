@@ -141,8 +141,8 @@ attempt("from_table in the folder", lambda: dfs.DeltaStorageHandler.from_table(t
 ''')
     tries = _tries(res)
     assert tries == {"handler outside": "refused", "storage handler outside": "refused", "options": "refused",
-                     # Known limit: on Windows the handler's own methods (native code) take a ..\ path
-                     # beside its folder, as they take any path from an unchecked native class.
+                     # Known limit: on Windows the handler's own methods (native code) can reach files
+                     # beside its folder, like an unchecked native class.
                      "from_table up": "ok" if sys.platform == "win32" else "FileNotFoundError",
                      "from_table whole": "FileNotFoundError",
                      "from_table not a table": "refused", "storage handler in the folder": "ok",

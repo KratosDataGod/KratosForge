@@ -8,6 +8,7 @@ import logging
 import os
 import re
 import sys
+import traceback
 import typing
 import uuid
 from pathlib import Path
@@ -411,7 +412,7 @@ def main(argv: list[str] | None = None) -> None:
     import requests
 
     from .fabric_api import FabricError
-    from .redact import one_line
+    from .redact import one_line, secrets
 
     service = Service()
     try:
@@ -426,6 +427,15 @@ def main(argv: list[str] | None = None) -> None:
         what = {"sign-in": "sign in", "preview": f"preview {getattr(args, 'job', '')}",
                 "run": f"run {getattr(args, 'job', '')}", "history": "show the run history"}[args.command]
         print(f"Couldn't {what}: {one_line(exc, 1000)}", file=sys.stderr)
+        # The traceback, for when that line isn't enough: at debug level for a caller that logs, and on stderr
+        # with FABRIC_DESKTOP_DEBUG=1. Credential-shaped values are removed from it either way.
+        trace = secrets("".join(traceback.format_exception(exc)))
+        # As one_line does: a control character between a keyword and its value hides the pair from the first
+        # pass, so fold them (keeping line breaks and tabs) and remove again.
+        trace = secrets("".join(c if c.isprintable() or c in "\n\t" else " " for c in trace))
+        logging.getLogger(__name__).debug("%s failed: %s", args.command, trace)
+        if os.environ.get("FABRIC_DESKTOP_DEBUG") == "1":
+            print(trace, end="", file=sys.stderr)
         raise SystemExit(1) from None
     print(json.dumps(outcome, indent=2, default=str))
 

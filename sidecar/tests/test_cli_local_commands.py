@@ -121,6 +121,37 @@ def test_a_job_that_fabric_refuses_ends_in_one_line_not_a_traceback(service, cap
     assert capsys.readouterr().err.startswith("Couldn't show the run history: Fabric said 400")
 
 
+def test_a_refused_job_shows_its_redacted_traceback_only_when_asked(service, capsys, monkeypatch, caplog):
+    from fabric_desktop.fabric_api import FabricError
+
+    def refused(self, job):
+        raise FabricError("Fabric said 401: Authorization: Bearer eyJhbGciOiJSUzI1NiJ9.abc.def was refused")
+    monkeypatch.setattr(FakeService, "run_job", refused)
+    monkeypatch.delenv("FABRIC_DESKTOP_DEBUG", raising=False)
+    with caplog.at_level("DEBUG", logger="fabric_desktop.cli"):
+        assert _exit(["run", "jobs/orders.toml"]) == 1
+    assert "Traceback" not in capsys.readouterr().err
+    [record] = [r for r in caplog.records if r.name == "fabric_desktop.cli"]
+    assert "Traceback" in record.getMessage() and "in refused" in record.getMessage()
+    monkeypatch.setenv("FABRIC_DESKTOP_DEBUG", "1")
+    assert _exit(["run", "jobs/orders.toml"]) == 1
+    err = capsys.readouterr().err
+    assert err.startswith("Couldn't run jobs/orders.toml: ") and "Traceback (most recent call last)" in err
+    assert "in refused" in err and "eyJhbGciOiJSUzI1NiJ9" not in err and "eyJhbGciOiJSUzI1NiJ9" not in record.getMessage()
+
+
+def test_a_job_with_no_workspace_is_told_so_not_that_it_is_the_placeholder(tmp_path):
+    from pathlib import Path
+
+    from fabric_desktop import publish
+    from fabric_desktop.jobs import Job
+    import dataclasses
+    job = Job.load(Path(__file__).resolve().parents[2] / "examples" / "top_products.toml")
+    job = dataclasses.replace(job, target=dataclasses.replace(job.target, workspace_id="  "))
+    with pytest.raises(ValueError, match=r"^top_products has no workspace \(target.workspace_id is empty\)\. "):
+        publish.run_job(job, None, lambda: "", tmp_path, guard=lambda *a: pytest.fail("the guard was asked"))
+
+
 def test_a_job_still_on_the_examples_placeholder_workspace_is_refused_before_it_runs(tmp_path, monkeypatch):
     from pathlib import Path
 

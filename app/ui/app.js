@@ -2139,7 +2139,7 @@ async function renderOneLake() {
       if (open) {
         const tree = h("div", { class: "explorer-content", style: "padding:0" });
         body.push(h("tr", { class: "sub-row" }, h("td", {}), h("td", {}), h("td", { colspan: 6 }, tree)));
-        renderTree(tree, r, null);
+        renderTree(tree, r, null, null, true);
       }
     };
     if (cp.groupBy === "none") rows.forEach(itemRow);
@@ -2191,7 +2191,7 @@ function renderLakehouse() {
   const tree = h("div", { class: "explorer-content", style: "padding:0" });
   if (itemPreview.target && itemPreview.target.ref?.lakehouse_id !== ref.lakehouse_id) itemPreview.target = null;
   const pick = itemPreviewOn() ? (p) => selectPreview({ ...p, ref }) : null;
-  const draw = () => renderTree(tree, ref, null, pick);
+  const draw = () => renderTree(tree, ref, null, pick, true);
   const box = h("div", { class: "lakehouse-tree" }, tree,
     pick ? h("p", { class: "muted-text tree-hint" }, "Click a table or file to preview it.") : null);
   setView(h("div", { class: "page" }, h("h1", {}, ref.name),
@@ -2266,8 +2266,9 @@ function chevron(open) {
 }
 
 // onPick({kind: "table", schema, table} | {kind: "file", path, size}): a click previews instead.
-function renderTree(container, ref, onInsert, onPick = null) {
-  const rerender = () => renderTree(container, ref, onInsert, onPick);
+// tableMenu: each table also has a menu (right-click, or its … button) of what to do with it (lakehouseTableMenu).
+function renderTree(container, ref, onInsert, onPick = null, tableMenu = false) {
+  const rerender = () => renderTree(container, ref, onInsert, onPick, tableMenu);
   const rows = [];
   const tablesKey = treeKey(ref, "tables");
   const tables = state.tree[tablesKey] || {};
@@ -2286,19 +2287,45 @@ function renderTree(container, ref, onInsert, onPick = null) {
         if (!names.length) rows.push(h("div", { class: "tree-row muted", style: "padding-left:46px" }, "No tables"));
         names.forEach((t) => {
           const pick = { kind: "table", schema, table: t };
-          rows.push(h("button", {
+          const row = h("button", {
             class: `tree-row${onPick && isPreviewed({ ...pick, ref }) ? " selected" : ""}`, style: "padding-left:44px",
             "data-preview": onPick ? previewKey({ ...pick, ref }) : null,
             title: onInsert ? "Click to add a cell that loads this table. Drag it into a cell, or right-click for other ways to load it." : onPick ? `Preview ${schema}.${t}` : `${schema}.${t}`,
             onclick: () => onInsert ? onInsert(`df = lakehouse.read_table(${JSON.stringify(`${schema}.${t}`)})\ndf`) : onPick && onPick(pick),
             ...(onInsert ? dataItemAttrs(pick) : {}),  // nbdrag.js
-          }, icon("table", 15), h("span", { class: "label" }, t)));
+          }, icon("table", 15), h("span", { class: "label" }, t));
+          if (!tableMenu || onInsert) { rows.push(row); return; }
+          // The … is for the mouse; from the keyboard, Shift+F10 or the menu key on the table opens the same menu.
+          const open = () => showMenu(row, lakehouseTableMenu(ref, pick, onPick));
+          row.setAttribute("aria-haspopup", "menu");
+          row.addEventListener("keydown", (e) => {
+            if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) { e.preventDefault(); open(); }
+          });
+          const more = h("button", { class: "tree-row lh-more", "aria-hidden": "true", tabindex: "-1", title: "More actions",
+            onclick: (e) => { e.stopPropagation(); open(); } }, "…");
+          rows.push(h("div", { class: "lh-table-row", oncontextmenu: (e) => { e.preventDefault(); open(); } }, row, more));
         });
       }
     }
   }
   rows.push(...fileRows(ref, "Files", 6, onInsert, rerender, onPick));
   container.replaceChildren(...rows);
+}
+
+// A table's menu in a lakehouse's tree: preview it (where the tree previews), the quick notebook, a
+// notebook from a template that starts from it (Preview, as the wizard is), a SQL query, its name.
+function lakehouseTableMenu(ref, pick, onPick) {
+  const item = (label, sub, action, cls = "tool") => h("button", { class: `${cls} lh-menu-item`, onclick: action },
+    h("span", {}, label, sub ? h("span", { class: "lh-menu-sub" }, sub) : null));
+  const name = `${pick.schema || "dbo"}.${pick.table}`;
+  return [
+    onPick ? item("Preview", null, () => onPick(pick)) : null,
+    item("Open in notebook", null, () => newNotebook(ref)),
+    previewShown() ? item("New notebook from this table…", "Pick a template to clean, check, model or compare it",
+      () => openWizard({ ref, schema: pick.schema, table: pick.table })) : null,
+    item("New SQL query", null, () => openSqlQuery(ref)),
+    item("Copy name", null, () => copyText(name, "Name"), "tool sql-menu-group"),
+  ].filter(Boolean);
 }
 
 function fileRows(ref, path, indent, onInsert, rerender, onPick = null) {

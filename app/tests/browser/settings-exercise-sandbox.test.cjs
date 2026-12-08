@@ -45,7 +45,7 @@ async function shot(page, target, name) {
 // redraws the row from "Looking...", so the checks wait for the text instead of reading it once.
 const group = (page) => page.locator(".advanced-group:has(h3:text('Exercise sandbox'))");
 
-test("the row says On with the folder count, and Remove asks first, then says how many", { skip }, async () => {
+test("the row says On with the folder count, and Remove asks first, then says how many", { skip: noAxe }, async () => {
   let granted = 9;
   const page = await open(() => ({ available: true, why_not: "", enabled: true, granted }), [{ removed: 9, failed: [] }]);
   const row = group(page);
@@ -76,7 +76,7 @@ test("the row says On with the folder count, and Remove asks first, then says ho
   assert.deepStrictEqual(app.errors, []);
 });
 
-test("folders Windows wouldn't change are listed, with Try again and Copy the list", { skip }, async () => {
+test("folders Windows wouldn't change are listed, with Try again and Copy the list", { skip: noAxe }, async () => {
   const page = await open(() => ({ available: true, why_not: "", enabled: true, granted: 9 }),
     [{ removed: 7, failed: FAILED }, { removed: 2, failed: [] }]);
   const row = group(page);

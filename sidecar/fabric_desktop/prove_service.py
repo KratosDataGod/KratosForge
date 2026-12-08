@@ -21,6 +21,7 @@ import re
 import threading
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor, wait
 from pathlib import Path
 from typing import Any, Callable
 
@@ -43,6 +44,18 @@ POLL_SECONDS = 5
 MAX_FABRIC_SECONDS = 6 * 3600
 RUNNING = ("preparing", "pc", "fabric", "verifying")
 PROOF_SUFFIX = "_proof"
+MAX_VERSION_TABLES = 100  # tables one notebook_table_versions call checks (each is a read of its Delta log)
+VERSION_SECONDS = 20  # how long it waits for those reads: it's a quick call (server.QUICK, watchdog.rs) on its own lane
+_VERSION_READS = threading.Lock()  # held while one check's reads run, finished or timed out (_release_after)
+
+
+def _release_after(futures: list[Any]) -> None:
+    """Lets the next table version check start once every read of the last one has ended."""
+    try:
+        wait(futures)
+    finally:
+        _VERSION_READS.release()
+
 
 _log = logging.getLogger(__name__)
 _PROOFS_SAVING = threading.Lock()  # proofs.jsonl is read, changed and written whole
@@ -76,9 +89,11 @@ class ProveMixin:
     def _fabric_observed(self) -> dict[str, dict[str, Any]]:
         """Packages earlier runs in Fabric reported: {module or distribution: {"version", "seen_at", "python"}}."""
         try:
-            return json.loads(self._observed_file.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+            seen = json.loads(self._observed_file.read_text(encoding="utf-8"))
+        except (OSError, ValueError, RecursionError):
             return {}
+        # A hand edit or a damaged file: only {module: {...}} entries are read, so a stray value can't stop every check.
+        return {k: v for k, v in seen.items() if isinstance(v, dict)} if isinstance(seen, dict) else {}
 
     def _remember_fabric_environment(self, env: dict[str, Any], modules: list[str]) -> None:
         seen = self._fabric_observed()
@@ -100,6 +115,62 @@ class ProveMixin:
     def notebook_dependencies(self, cells: list[dict[str, Any]]) -> dict[str, Any]:
         """How the cells depend on each other, read from their code (depgraph.py)."""
         return depgraph.graph(cells)
+
+    def notebook_table_versions(self, lakehouse_ref: dict[str, str] | None, tables: list[str]) -> dict[str, Any]:
+        """The latest Delta version of each table, so the notebook screen can mark a cell stale when
+        a table it read has a newer version than when it ran (deps.js). Only each table's log is read.
+        ``versions`` holds the tables that opened; ``problems`` says why the others didn't, never a guess.
+
+        The app asks in the background (after a run, on edits, on focus), so this never attaches a
+        lakehouse: it reads only when ``lakehouse_ref`` is the one attached now, which a running cell
+        is using anyway. It is a quick call: tables not read within VERSION_SECONDS are listed as problems."""
+        from . import lakehouse
+        names = list(dict.fromkeys(str(t).strip() for t in tables or [] if str(t).strip()))
+        if len(names) > MAX_VERSION_TABLES:
+            raise ValueError(f"{len(names)} tables were asked for, and at most {MAX_VERSION_TABLES} are checked at once.")
+        if not names:
+            return {"versions": {}, "problems": {}}
+
+        def none(why: str) -> dict[str, Any]:
+            return {"versions": {}, "problems": dict.fromkeys(names, why)}
+        if not lakehouse_ref:
+            return none("No lakehouse is attached, so its version isn't known.")
+        if lakehouse.proof is not None:  # a replay reads pinned versions: nothing it reads can move on
+            return none("A replay is running, so tables are read at their pinned versions.")
+        attached = lakehouse._attached  # read once: a later attach can't change which lakehouse is read below
+        if attached is None or (attached.workspace_id, attached.lakehouse_id) != (
+                lakehouse_ref.get("workspace_id"), lakehouse_ref.get("lakehouse_id")):
+            return none("This notebook's lakehouse isn't the one attached now. Run a cell to check its tables again.")
+
+        def one(name: str) -> int:
+            return lakehouse.table_version(name, attached)
+
+        # One check's reads at a time: reads a timed-out check left running end before another starts,
+        # so repeated focus checks against a slow OneLake can't pile up threads.
+        if not _VERSION_READS.acquire(blocking=False):
+            return none("An earlier check is still reading table versions. Try again in a moment.")
+        try:
+            pool = ThreadPoolExecutor(max_workers=min(8, len(names)), thread_name_prefix="table-versions")
+            futures = {name: pool.submit(one, name) for name in names}
+        except BaseException:
+            _VERSION_READS.release()
+            raise
+        wait(futures.values(), timeout=VERSION_SECONDS)
+        pool.shutdown(wait=False, cancel_futures=True)  # a slow read finishes on its own; the answer doesn't wait
+        threading.Thread(target=_release_after, args=(list(futures.values()),), daemon=True,
+                         name="table-versions-release").start()
+        versions: dict[str, int] = {}
+        problems: dict[str, str] = {}
+        for name, f in futures.items():
+            if not f.done():
+                problems[name] = f"Its version wasn't read within {VERSION_SECONDS} seconds."
+            elif f.cancelled():
+                problems[name] = "It wasn't read, because the others took too long."
+            elif (exc := f.exception()) is not None:
+                problems[name] = describe(exc)
+            else:
+                versions[name] = f.result()
+        return {"versions": versions, "problems": problems}
 
     def receipts_list(self, name: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
         return self.receipts.list(name, limit)
@@ -128,7 +199,7 @@ class ProveMixin:
             raise ValueError("A receipt file is saved whole so it can be checked against its id. "
                              "To leave parts out, export a report (HTML or Markdown).")
         out = self.receipt_export(id, format, hide)
-        folder = known_folders.downloads()
+        folder = known_folders.export_folder()
         folder.mkdir(parents=True, exist_ok=True)
         ext = {"html": "html", "markdown": "md", "json": "json"}[out["format"]]
         base = f"receipt-{id[:12]}{'-redacted' if hide else ''}"
@@ -170,12 +241,13 @@ class ProveMixin:
         """Save a replay bundle to the Downloads folder, as a new file. With ``include_sample``,
         up to replay.SAMPLE_ROWS rows of each table read, unless policy turns samples off."""
         if include_sample and not app_settings.value("allow_replay_samples"):
-            raise PermissionError("Your organization doesn't allow data samples in replay bundles.")
+            raise PermissionError("Your organization doesn't allow data samples in replay bundles. "
+                                  + app_settings.ask_it("allow_replay_samples"))
         bundle = self._replay_bundle(name, cells, failed, lakehouse_ref)
         samples = replay.samples(bundle, self._replay_sample) if include_sample else None
         if not include_ids:
             bundle = replay.strip_ids(bundle)
-        folder = known_folders.downloads()
+        folder = known_folders.export_folder()
         stem = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in name)[:60] or "notebook"
         stamp = time.strftime("%Y%m%d-%H%M%S")
         for n in range(1, 100):
@@ -222,7 +294,7 @@ class ProveMixin:
     def replay_bundles_list(self) -> list[dict[str, Any]]:
         """Replay bundles in the Downloads folder, newest first."""
         rows = []
-        for path in sorted(known_folders.downloads().glob("replay-*.zip"), key=lambda p: p.stat().st_mtime, reverse=True)[:50]:
+        for path in sorted(known_folders.export_folder().glob("replay-*.zip"), key=lambda p: p.stat().st_mtime, reverse=True)[:50]:
             try:
                 b = replay.read(path)
             except (ValueError, OSError):
@@ -442,19 +514,23 @@ class ProveMixin:
         """Write the bundle's sample of each table into the replay's sandbox, where reads then find it."""
         import zipfile
 
-        import pyarrow.parquet as pq
         from deltalake import write_deltalake
         path = self._replay_copy(info)
         bundle = replay.read(path)
+        seeded: set[str] = set()
         with zipfile.ZipFile(path) as z:
             for s in bundle.get("samples") or []:
                 table = s["table"].split("/", 1)[-1]
                 if table in tables:
+                    if replay_key(table) in seeded:
+                        raise ValueError(f"The bundle holds two samples of {table}, so the replay can't tell which "
+                                         f"one to read. For {table}, pick Use the latest version instead.")
+                    seeded.add(replay_key(table))
                     schema, name = replay_key(table).split(".", 1)
                     check_name("schema", schema)  # replay.read checked it too: never build a path from a bad name
                     check_name("table", name)
                     uri = f"{root}/{PROOF_ROOT}/{rid}/pc/tables/{schema}/{name}"
-                    write_deltalake(uri, pq.read_table(z.open(s["file"])), storage_options=options())
+                    write_deltalake(uri, replay.read_sample(z, s["file"], table), storage_options=options())
 
     def replay_result(self, name: str, stopped_at: int, status: str,
                       outputs: list[dict[str, Any]] | None = None) -> dict[str, Any]:
@@ -549,7 +625,23 @@ class ProveMixin:
             lines = jsonfile.read_text(self._proofs_file).splitlines()
         except OSError:
             return []
-        return [json.loads(line) for line in lines if line.strip()]
+        except ValueError:  # not UTF-8 (a disk error, another program): kept aside, as side_by_side.jsonl is
+            try:
+                jsonfile.set_aside(self._proofs_file)
+            except OSError as exc:  # in use: the next read tries again
+                _log.warning("%s isn't UTF-8 text and couldn't be set aside: %s", self._proofs_file.name, exc)
+            return []
+        rows = []
+        for line in filter(str.strip, lines):
+            try:
+                row = json.loads(line)
+            except (ValueError, RecursionError):  # a line cut off by a power cut: the others still read
+                row = None
+            if isinstance(row, dict) and isinstance(row.get("id"), str):
+                rows.append(row)
+            else:
+                _log.warning("A line of %s isn't a saved proof and is skipped.", self._proofs_file.name)
+        return rows
 
     def _proof_save(self, record: dict[str, Any]) -> None:
         # A proof's own thread saves as it ends while a request (Delete outputs) may save too: one at a
@@ -597,7 +689,15 @@ class ProveMixin:
         when the notebook has none of its own (as a run of its cells does)."""
         lakehouse_ref = lakehouse_ref or location_ref
         check = proof.check(cells, lakehouse_ref, **self._checks(name))  # type: ignore[attr-defined]
-        env = envprofile.check(cells, self._fabric_observed())
+        observed = self._fabric_observed()
+        env = envprofile.check(cells, observed)
+        sql_at = proof.first_sql_cell(cells) if check.get("engine") == "spark" else None
+        if sql_at is not None and "sqlglot" not in observed:
+            check["warnings"].append({
+                "cell": sql_at, "cell_id": cells[sql_at - 1].get("cell_id"),
+                "text": ("has SQL, which the Fabric copy reads with sqlglot. Fabric's Spark runtime may not have "
+                         "sqlglot, and no earlier proof here has seen it there. If it's missing, the Fabric run "
+                         "stops at this cell. To avoid that, add sqlglot to the notebook's environment first.")})
         ws = None
         try:
             ws = self._publish_workspace(name, lakehouse_ref, workspace)  # type: ignore[attr-defined]
@@ -675,7 +775,7 @@ class ProveMixin:
             live["pc"].pop("cells", None)
             saved[r["id"]] = live
         rows = [r for r in saved.values() if not name or r.get("name") == name]
-        return sorted(rows, key=lambda r: r.get("started_at") or "", reverse=True)[:limit]
+        return sorted(rows, key=lambda r: str(r.get("started_at") or ""), reverse=True)[:limit]
 
     def prove_cancel(self, id: str) -> dict[str, Any]:  # noqa: A002
         record = self._proof_state().get(id)
@@ -697,10 +797,10 @@ class ProveMixin:
         """Verify one table of a finished proof again under other rules (a tolerance, key columns,
         ignored columns), without running anything again. ``offset`` pages through differing rows.
         With ``save``, the result is kept as its own receipt, pointing at the proof's receipt."""
-        record = self.prove_status(id)
+        record = _usable(self.prove_status(id))
         if record["state"] in RUNNING:
             raise RuntimeError("The proof is still running.")
-        row = next((t for t in record.get("tables") or [] if t["table"] == table), None)
+        row = next((t for t in record.get("tables") or [] if t.get("table") == table), None)
         if row is None or not (row.get("pc_written") and row.get("fabric_written")):
             raise LookupError(f"{table} wasn't written by both sides of this proof.")
         ref = record["lakehouse"]
@@ -721,10 +821,10 @@ class ProveMixin:
 
     def prove_delete_outputs(self, id: str) -> dict[str, Any]:  # noqa: A002
         """Delete what a proof wrote (its folder under Files/). The record and receipt stay."""
-        record = self.prove_status(id)
+        record = _usable(self.prove_status(id), delete=True)
         if record["state"] in RUNNING:
             raise RuntimeError("Cancel the proof first.")
-        self._proof_delete_folder(record["lakehouse"], f"{PROOF_ROOT}/{id}")
+        self._proof_delete_folder(record["lakehouse"], f"{PROOF_ROOT}/{record['id']}")  # the id _usable checked
         saved = self._proof_state().get(id) or record
         saved["outputs_deleted_at"] = _now()
         self._proof_save(saved)
@@ -836,6 +936,8 @@ class ProveMixin:
         f["status"] = "publishing"
         schemas = not config["flat"]
         spark = proof.runs_spark(cells)
+        if spark and proof.first_sql_cell(cells) is not None:  # its log then says whether Fabric had sqlglot
+            modules = sorted(set(modules) | {"sqlglot"})
         first, last = proof.fabric_cells(config, modules, {
             "workspace_id": lakehouse_ref["workspace_id"], "lakehouse_id": lakehouse_ref["lakehouse_id"],
             "name": lakehouse_ref.get("name", ""), "schemas": schemas} if spark else None)
@@ -874,16 +976,26 @@ class ProveMixin:
         f["job_seconds"] = round((b - a).total_seconds(), 2) if a and b else None
         f["status"] = {"Completed": "ok", "Cancelled": "cancelled"}.get(job.get("status", ""), "failed")
         reason = job.get("failureReason") or {}
-        f["message"] = reason.get("message", "") if isinstance(reason, dict) else str(reason)
+        f["message"] = redact.secrets(reason.get("message", "") if isinstance(reason, dict) else str(reason))
         data = None
         try:
             data = self._proof_read_file(lakehouse_ref, f"{PROOF_ROOT}/{record['id']}/fabric/log.json")
         except Exception as exc:  # noqa: BLE001 - a log that can't be read is recorded on the finding
             f["log_problem"] = f"The Fabric run's log couldn't be read: {exc}"
         if not data:
-            f.setdefault("log_problem", "The Fabric run didn't save its log (it stops at a failing cell).")
+            if "log_problem" not in f:
+                stopped = self._fabric_stopped(lakehouse_ref, record["id"])
+                f["log_problem"] = (f"The Fabric run stopped at a cell that failed, so it didn't save its log. "
+                                    f"The error: {stopped}" if stopped else
+                                    "The Fabric run didn't save its log (it stops at a failing cell).")
+                if stopped:
+                    f["stopped"] = stopped
             return None
-        log = json.loads(data)
+        log = _fabric_log(data)
+        if log is None:
+            f["log_problem"] = ("The Fabric run's log couldn't be read, because it isn't the log a proof writes "
+                                "(cut short or changed in the lakehouse). Run the proof again.")
+            return None
         f["log"] = log
         f["run_seconds"] = log.get("seconds")
         if f.get("job_seconds") and f.get("run_seconds") is not None:
@@ -891,6 +1003,14 @@ class ProveMixin:
         if log.get("environment"):
             self._remember_fabric_environment(log["environment"], modules)
         return log
+
+    def _fabric_stopped(self, lakehouse_ref: dict[str, str], proof_id: str) -> str | None:
+        """The error the Fabric side stopped on, as its first cell saved it, or None when there is none to read."""
+        try:
+            data = self._proof_read_file(lakehouse_ref, f"{PROOF_ROOT}/{proof_id}/fabric/{proof.STOPPED_FILE}")
+        except Exception:  # noqa: BLE001  # silent-ok: the run's own failure message is still shown
+            return None
+        return _stopped_error(data, proof_id) if data else None
 
     def _proof_verify(self, record: dict[str, Any], pins: dict[str, int], after: dict[str, int],
                       pc_log: dict[str, Any], fabric_log: dict[str, Any] | None, root: str,
@@ -979,6 +1099,54 @@ class ProveMixin:
             limitations=limits)
 
 
+def _stopped_error(data: bytes, proof_id: str) -> str | None:
+    """The error in a stopped.json, as plain text of at most 2000 characters, or None when it isn't one this
+    proof's first cell wrote: anyone who can write the workspace's Files can change it, so it is only shown."""
+    try:
+        saved = json.loads(data) if len(data) <= 65536 else None
+    except (ValueError, RecursionError):
+        return None
+    if not isinstance(saved, dict) or saved.get("proof") != proof_id or not isinstance(saved.get("error"), str):
+        return None
+    text = redact.secrets("".join(ch if ch.isprintable() or ch == "\n" else " " for ch in saved["error"])).strip()
+    return text[-2000:] or None
+
+
+def _fabric_log(data: bytes) -> dict[str, Any] | None:
+    """The proof's log.json from the lakehouse, or None when it isn't the shape the proof runtime writes:
+    anyone who can write the workspace's Files can change it, and verifying reads every part of it."""
+    try:
+        log = json.loads(data)
+    except (ValueError, RecursionError):
+        return None
+    if not isinstance(log, dict) or not all(isinstance(log.get(k) or {}, dict) for k in ("files", "reads", "writes", "environment")):
+        return None
+    seconds = log.get("seconds")
+    if seconds is not None and (isinstance(seconds, bool) or not isinstance(seconds, (int, float)) or not seconds < 1e12):
+        return None  # also NaN and infinity, which fail the comparison
+    if not all(isinstance(v, dict) and isinstance(v.get("sha256"), str) for v in (log.get("files") or {}).values()):
+        return None
+    return log if isinstance((log.get("environment") or {}).get("packages") or {}, dict) else None
+
+
+_PROOF_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
+
+
+def _usable(record: dict[str, Any], delete: bool = False) -> dict[str, Any]:
+    """``record`` once it holds what verifying again and deleting outputs read. A row of proofs.jsonl that a
+    hand edit or a damaged disk changed is refused by name: its id names the folder a delete removes, and a
+    delete needs the lakehouse it is in."""
+    ref, tables = record.get("lakehouse"), record.get("tables") or []
+    if not (_PROOF_ID.fullmatch(str(record.get("id"))) and isinstance(record.get("state"), str)
+            and isinstance(record.get("name"), str) and isinstance(record.get("pc"), dict)
+            and isinstance(ref, dict) and all(isinstance(ref.get(k, ""), str) for k in ("workspace_id", "lakehouse_id"))
+            and (not delete or all(ref.get(k) for k in ("workspace_id", "lakehouse_id")))
+            and isinstance(tables, list) and all(isinstance(t, dict) for t in tables)):
+        raise ValueError("That proof can't be used, because its saved record in proofs.jsonl is damaged. "
+                         "Run the proof again.")
+    return record
+
+
 def replay_key(table: str) -> str:
     """A table as the proof runtime keys it: schema.table, lower case."""
     schema, _, name = table.rpartition(".")
@@ -990,8 +1158,10 @@ def _verdict(record: dict[str, Any], rows: list[dict[str, Any]], problems: list[
     if failed:
         stopped = record["pc"].get("stopped_by")
         why = f" (stopped by {stopped})" if stopped and "this PC" in failed else ""
-        return {"verdict": "failed", "text": f"The run failed on {' and '.join(failed)}{why}, so the results can't be compared.",
-                "problems": problems}
+        text = f"The run failed on {' and '.join(failed)}{why}, so the results can't be compared."
+        if "Fabric" in failed and (error := record["fabric"].get("stopped")):
+            text += f" In Fabric, a cell failed with: {error[-500:]}"
+        return {"verdict": "failed", "text": text, "problems": problems}
     if problems:
         return {"verdict": "inconclusive", "text": "Inconclusive: " + problems[0], "problems": problems}
     if not rows:

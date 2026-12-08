@@ -32,9 +32,10 @@ from typing import Any, Callable, Iterable, Protocol
 
 from urllib.parse import quote, unquote
 
+from .. import disk_full, sqlitefile
 from ..redact import describe
 from . import scope
-from .core import CallContext, IntegrationError, error_from, redact_result, run_call, validate
+from .core import CallContext, IntegrationError, error_from, redact_result, redact_secrets, redacted, run_call, validate
 
 _log = logging.getLogger(__name__)
 
@@ -42,6 +43,15 @@ _log = logging.getLogger(__name__)
 PERMISSIONS = ("READ_METADATA", "READ_DATA", "WRITE_LOCAL_FILES", "EXECUTE_LOCAL_CODE", "WRITE_ONELAKE",
                "MODIFY_FABRIC_ARTIFACTS", "DEPLOY_TO_FABRIC", "MANAGE_CONNECTIONS")
 READ_PERMISSIONS = ("READ_METADATA", "READ_DATA")
+# Only for paired phones (the mobile companion, docs/product/mobile-companion-decisions.md MC-ADR-005).
+# Kept out of PERMISSIONS so no AI tool can be given it, the Integrations page never offers it and the
+# integrations_max_permissions policy, which lists AI tools' categories, never grants it.
+COMPANION_PERMISSIONS = ("RUN_SAVED_ITEMS",)
+COMPANION_PERMISSION_TEXT = {
+    "RUN_SAVED_ITEMS": "Start, cancel and retry items you marked Allow from phone on this PC. Never sends code.",
+}
+# What a paired phone can ever be given.
+COMPANION_GRANTS = ("READ_METADATA", "RUN_SAVED_ITEMS")
 PERMISSION_TEXT = {
     "READ_METADATA": "Read names, structure, schemas, checks and run status. No rows of data.",
     "READ_DATA": "Read rows: table previews and query results.",
@@ -99,6 +109,8 @@ class Capability:
     # FILTERED, UNKNOWN or a resolver (service, arguments, ctx) -> workspace ids or None. Left
     # unset, a limited tool is refused it.
     workspaces: Any = None
+    # Whether a paired phone may call it (the companion channel). Every other is refused to a phone.
+    companion: bool = False
 
     @property
     def resource_params(self) -> list[str]:
@@ -158,6 +170,7 @@ def _check_schema(schema: Any, what: str, cap_id: str) -> None:
         raise ValueError(f"{cap_id}: {what} properties must be an object")
 
 
+MAX_AUDITED_NAME = 200  # characters of a name that names no tool, on its audit line
 _EXECUTION_ID = re.compile(r"ex_[0-9a-f]{20}")
 
 
@@ -179,6 +192,26 @@ def _execution_of(cap: Any, result: Any, arguments: Any) -> str:
     return ""
 
 
+
+def _not_recorded(exc: BaseException) -> str:
+    """Why a call that couldn't write its "started" audit line didn't run, by the real cause: a full
+    disk, the audit file held past the wait for it, or anything else."""
+    first = "KratosForge couldn't record the call, so it didn't run."
+    if disk_full.is_disk_full(exc):
+        e: BaseException | None = exc
+        name = None
+        for _ in range(20):  # the file the disk refused, for its drive's free space
+            if e is None or name is not None:
+                break
+            name, e = getattr(e, "filename", None), e.__cause__ or e.__context__
+        where = disk_full.free_space(name) if isinstance(name, str) else ""
+        return f"{first} The disk is full{f' ({where})' if where else ''}. Free some space, then try again."
+    if sqlitefile.busy_message(exc) is not None:
+        return (f"{first} Its audit file stayed busy with another change for too long. Try again in a moment. "
+                "If it keeps happening, a scheduled run or the agent may be in the middle of a long change, "
+                "or antivirus or backup software may be holding the file.")
+    return f"{first} Check that KratosForge can write to its data folder, then try again."
+
 class Registry:
     def __init__(self, authorizer: Authorizer | None = None):
         self._caps: dict[str, Capability] = {}
@@ -199,8 +232,10 @@ class Registry:
             raise ValueError(f"capability id {cap.id!r} must be lower case letters, digits and _ (3-64)")
         if not SOURCE_PATTERN.fullmatch(cap.source):
             raise ValueError(f"{cap.id}: source {cap.source!r} isn't a valid extension id")
-        if cap.permission not in PERMISSIONS:
-            raise ValueError(f"{cap.id}: permission must be one of {', '.join(PERMISSIONS)}")
+        if cap.permission not in PERMISSIONS + COMPANION_PERMISSIONS:
+            raise ValueError(f"{cap.id}: permission must be one of {', '.join(PERMISSIONS + COMPANION_PERMISSIONS)}")
+        if cap.permission in COMPANION_PERMISSIONS and not cap.companion:
+            raise ValueError(f"{cap.id}: {cap.permission} is only for capabilities a phone may call (companion=True)")
         if cap.approval not in APPROVALS:
             raise ValueError(f"{cap.id}: approval must be one of {', '.join(APPROVALS)}")
         if cap.status not in STATUSES:
@@ -330,18 +365,25 @@ class Registry:
 
     # ---- calling
 
-    def invoke(self, service: Any, cap_id: str, arguments: dict[str, Any] | None, ctx: CallContext) -> Any:
+    def invoke(self, service: Any, cap_id: str, arguments: dict[str, Any] | None, ctx: CallContext,
+               finish: Callable[[Any], Any] | None = None) -> Any:
         """The one way an external caller runs a capability. Raises IntegrationError. Every call,
-        whatever happens to it, gets an audit line when an audit sink is set (PR-AI-010)."""
+        whatever happens to it, gets an audit line when an audit sink is set (PR-AI-010).
+
+        ``finish`` is the transport's last step with the result (encode it, refuse it as too_large);
+        invoke returns what it returns. It runs before the line is written, so a result the transport
+        refuses is recorded as refused, as the caller saw it, on the call's one line."""
         arrived, clock = time.time(), time.monotonic()
         cap = self.get(cap_id)
         error: IntegrationError | None = None
         result: Any = None
         try:
             result = self._invoke(service, cap, cap_id, arguments, ctx)
-            return result
+            return finish(result) if finish is not None else result
         except IntegrationError as exc:
-            error = exc
+            # Secrets out of every refusal, whoever raised it: a handler's or an authorizer's message
+            # may carry the engine's text.
+            error = redacted(exc)
             raise
         except Exception as exc:  # handlers raise IntegrationError via run_call; anything else is ours
             error = IntegrationError("internal", f"{type(exc).__name__}: {exc}")
@@ -355,9 +397,18 @@ class Registry:
             self._audit(ctx, cap_id, cap.permission if cap else "", arguments, arrived, time.monotonic() - clock,
                         error, execution)
 
+    def refused(self, ctx: CallContext, cap_id: str, arguments: Any, error: IntegrationError) -> None:
+        """The audit line for a call a transport refused before it could reach ``invoke`` (a body
+        that isn't JSON, a resource URI that names nothing, a busy server), so it is recorded like
+        a call ``invoke`` refuses."""
+        cap = self.get(cap_id)
+        self._audit(ctx, cap_id, cap.permission if cap else "", arguments, time.time(), 0.0, error, "")
+
     def _audit(self, ctx: CallContext, cap_id: str, *line: Any, stage: str = "") -> None:
         if self.audit is None:
             return
+        # The name is the caller's text when it names no tool (an unknown id, a refused request).
+        cap_id = redact_secrets(cap_id)[:MAX_AUDITED_NAME] if cap_id not in self._caps else cap_id
         try:
             if stage:
                 self.audit(ctx, cap_id, *line, stage=stage)
@@ -366,8 +417,7 @@ class Registry:
         except Exception as exc:  # noqa: BLE001 - a full disk mustn't fail a finished call; say so on stderr
             print(f"audit: could not record {cap_id}: {type(exc).__name__}: {exc}", file=sys.stderr)
             if stage == "started":  # approved work never runs without its line
-                raise IntegrationError("internal", "KratosForge couldn't record the call, so it didn't run. "
-                                       "Check there is free space for its data folder, then try again.") from exc
+                raise IntegrationError("internal", _not_recorded(exc)) from exc
 
     def _invoke(self, service: Any, cap: Capability | None, cap_id: str, arguments: dict[str, Any] | None,
                 ctx: CallContext) -> Any:
@@ -382,9 +432,12 @@ class Registry:
         workspaces = lambda: scope.targets(cap, service, args, ctx)  # noqa: E731 - read only for a limited tool
         self.authorizer.check(cap, args, ctx, bind, workspaces=workspaces)  # may wait for the person's approval
         ctx.decision = ctx.decision or "allowed"
-        if ctx.decision == "approved":
+        if ctx.decision == "approved" or cap.permission in COMPANION_PERMISSIONS:
             # A line before the work starts: the outcome line is written when the call returns, and a
-            # process that is killed first (the tool closed, TerminateProcess) never writes it.
+            # process that is killed first (the tool closed, TerminateProcess) never writes it. A
+            # phone's command never runs without it either (it is approved ahead, at the PC).
+            if self.audit is None and cap.permission in COMPANION_PERMISSIONS:
+                raise IntegrationError("internal", "KratosForge can't record a phone's command here, so it didn't run.")
             self._audit(ctx, cap_id, cap.permission, arguments, time.time(), 0.0, None, "", stage="started")
         ctx.started = time.monotonic()  # the time limit is for the work, not for the approval wait
         ctx.timeout = min(ctx.timeout, cap.timeout) if ctx.timeout else cap.timeout

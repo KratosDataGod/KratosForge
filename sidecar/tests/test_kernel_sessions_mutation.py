@@ -9,6 +9,7 @@ import pytest
 from fabric_desktop import kernel_sessions
 from fabric_desktop.kernel_proc import ProcessKernel
 from fabric_desktop.kernel_sessions import DEFAULT_MAX_SESSIONS, SHARED, GuestKernel, KernelSessions, Session
+from tests.module_time import own_time
 
 
 class FakeKernel:
@@ -48,6 +49,9 @@ class FakeKernel:
 
     def forget_guest(self, notebook):
         self.forgot.append(notebook)
+
+    def rename_guest(self, old, new):
+        self.forgot.append(("renamed", old, new))
 
 
 def make_sessions(**kw):
@@ -136,7 +140,7 @@ def test_session_running_and_alive():
 
 def test_touch_moves_last_used(monkeypatch):
     s = Session("A", FakeKernel())
-    monkeypatch.setattr(kernel_sessions.time, "time", lambda: 1e10)
+    monkeypatch.setattr(own_time(monkeypatch, kernel_sessions), "time", lambda: 1e10)
     s.touch()
     assert s.last_used == 1e10
 
@@ -222,7 +226,7 @@ def test_the_cap_is_at_least_one(cap):
 
 def test_reap_idle(monkeypatch):
     now = [1000.0]
-    monkeypatch.setattr(kernel_sessions.time, "time", lambda: now[0])
+    monkeypatch.setattr(own_time(monkeypatch, kernel_sessions), "time", lambda: now[0])
     s = make_sessions(idle_minutes=lambda: 1)
     s.active = "open"
     old, fresh, run, opened = s.kernel("old"), s.kernel("fresh"), s.kernel("run"), s.kernel("open")
@@ -238,7 +242,7 @@ def test_reap_idle(monkeypatch):
 
 def test_reap_idle_needs_minutes_and_processes(monkeypatch):
     now = [1000.0]
-    monkeypatch.setattr(kernel_sessions.time, "time", lambda: now[0])
+    monkeypatch.setattr(own_time(monkeypatch, kernel_sessions), "time", lambda: now[0])
     for minutes in (0, -1, None):
         s = make_sessions(idle_minutes=lambda m=minutes: m)
         k = s.kernel("A")
@@ -257,7 +261,7 @@ def test_reap_idle_needs_minutes_and_processes(monkeypatch):
 
 def test_reap_idle_puts_back_a_session_that_started_running(monkeypatch):
     now = [1000.0]
-    monkeypatch.setattr(kernel_sessions.time, "time", lambda: now[0])
+    monkeypatch.setattr(own_time(monkeypatch, kernel_sessions), "time", lambda: now[0])
     s = make_sessions(idle_minutes=lambda: 1)
     k = s.kernel("A")
     polls = []
@@ -292,7 +296,7 @@ def test_rename_moves_sessions_shares_and_the_open_notebook():
     assert s.session("A2", create=False).kernel is a and s.session("A2").notebook == "A2"
     assert "A" not in s._sessions and s.joined() == {"G": "A2"} and s.active == "A2"
     s.rename("G", "G2")
-    assert s.joined() == {"G2": "A2"}
+    assert s.joined() == {"G2": "A2"} and a.forgot == [("renamed", "G", "G2")]  # its cell and variables follow
     r = s.kernel("R")
     s._reaping["R"] = s._sessions.pop("R")
     s.rename("R", "R2")
@@ -469,7 +473,7 @@ def test_describe_process_sessions(monkeypatch):
 
 def test_sessions_are_not_reaped_unless_settings_ask(monkeypatch):
     now = [1000.0]
-    monkeypatch.setattr(kernel_sessions.time, "time", lambda: now[0])
+    monkeypatch.setattr(own_time(monkeypatch, kernel_sessions), "time", lambda: now[0])
     s = make_sessions()
     k = s.kernel("A")
     now[0] += 10_000
@@ -479,7 +483,7 @@ def test_sessions_are_not_reaped_unless_settings_ask(monkeypatch):
 
 def test_a_session_idle_for_exactly_the_limit_is_kept(monkeypatch):
     now = [1000.0]
-    monkeypatch.setattr(kernel_sessions.time, "time", lambda: now[0])
+    monkeypatch.setattr(own_time(monkeypatch, kernel_sessions), "time", lambda: now[0])
     s = make_sessions(idle_minutes=lambda: 1)
     k = s.kernel("A")
     now[0] += 60

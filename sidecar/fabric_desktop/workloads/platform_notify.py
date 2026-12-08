@@ -172,7 +172,11 @@ class PlatformRouting:
     def parse(raw: dict[str, Any], saved: bool = False) -> "PlatformRouting":
         """``saved``: read back from settings, where quiet hours an older build saved with seconds
         still read (Quiet.parse_saved). Without it (saving), quiet hours are hours and minutes."""
-        routes = [PlatformRoute.parse(r) for r in raw.get("routes") or []]
+        given = raw.get("routes") if isinstance(raw, dict) else None
+        if not isinstance(raw, dict) or not isinstance(given or [], list) or not all(isinstance(r, dict) for r in given or []):
+            raise ValueError("The saved notification routes aren't a list of routes. Set the routes again, then save."
+                             if saved else "routes is a list of routes")
+        routes = [PlatformRoute.parse(r) for r in given or []]
         names = [r.name for r in routes]
         if len(set(names)) != len(names):
             raise ValueError("route names are unique")
@@ -190,7 +194,6 @@ class Ledger:
 
     def __init__(self, path: Path, clock: Callable[[], float] = time.time):
         self.path, self.clock = Path(path), clock
-        self.path.parent.mkdir(parents=True, exist_ok=True)
         # A file SQLite can't read is moved aside and the ledger starts empty. It forgets what was sent
         # and which breaks are open: an alert already sent may be sent once more, and a fix for a break
         # posted before isn't posted. Nothing else is lost.

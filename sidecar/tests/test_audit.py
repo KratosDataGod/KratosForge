@@ -293,6 +293,8 @@ LOCAL_REMOVALS = {
     "academy_sandbox_remove_grants": "narrows the exercise sandbox's access on this PC; the next exercise grants it again",
     "appstudio_connection_delete": "a saved model connection on this PC",
     "databricks_sync_pair_remove": "a saved sync pair on this PC; neither side is touched",
+    "databricks_volume_delete": "files in a volume on this PC, never in Databricks; confirm is a go-ahead (GUARD_PARAMS)",
+    "databricks_volume_drop": "a volume's folder on this PC, never in Databricks; confirm is a go-ahead (GUARD_PARAMS)",
     "delete_pc_schedule": "a schedule on this PC",
     "engine_connection_remove": "a saved connection in this PC's profile",
     "environment_delete": "a Python environment on this PC",
@@ -327,3 +329,131 @@ def test_every_delete_either_fails_closed_or_says_why_it_neednt():
     assert sorted(found - audit.FAIL_CLOSED - set(LOCAL_REMOVALS)) == [], \
         "a new delete: add it to audit.FAIL_CLOSED, or to LOCAL_REMOVALS with why it acts only on this PC"
     assert sorted(set(LOCAL_REMOVALS) - found) == [] and not set(LOCAL_REMOVALS) & audit.FAIL_CLOSED
+
+
+def test_a_nested_object_keeps_its_identifying_values_in_order_until_it_is_too_long():
+    params = {"z": 1, "schedule": {"kind": "meta", "env": "dev", "code": "x", "inner": {"b": [1], "a": ["x", "y"]}},
+              "big": {"name": "n" * 190, "more": {"name": "m" * 190, "deeper": {"name": "d" * 190, "x": {"name": "x" * 190, "y": {"name": "e" * 190}}}}},
+              "nested": {"a": {"b": {"c": None, "d": True}}}, "token_value": {"x": 1}, "tags": [1, 2]}
+    out = audit.target(params)
+    assert out == {"z": 1, "schedule": {"kind": "meta", "env": "dev", "code": "(given)", "inner": {"b": "(given)", "a": ["x", "y"]}},
+                   "big": {"name": "n" * 190, "more": "(given)"}, "nested": {"a": {"b": {"c": None, "d": True}}},
+                   "token_value": "(given)", "tags": "(given)"}
+    assert list(out) == list(params) and list(out["schedule"]) == ["kind", "env", "code", "inner"]
+    # A chain of objects: each level is kept while it is short, and becomes "(given)" once it isn't.
+    chain: dict = {"leaf": "x"}
+    for _ in range(150):
+        chain = {"a": chain}
+    shown = audit.target({"chain": chain})["chain"]
+    levels = 0
+    while isinstance(shown, dict):
+        shown, levels = shown["a"], levels + 1
+    assert (shown, levels) == ("(given)", 37)
+
+
+def test_prod_is_found_inside_lists_and_objects():
+    assert audit.fails_closed("meta_run", {"env": [["dev"], ("x", ["prod"])]})
+    assert audit.fails_closed("meta_run", {"target": {"kind": "meta", "env": [{"envs": "PROD"}]}})
+    assert not audit.fails_closed("meta_run", {"target": {"name": "prod", "env": [["dev"]]}})
+
+
+def test_a_deeply_nested_parameter_is_still_recorded(tmp_path):
+    """A call with parameters nested thousands deep still gets its audit line (it used to hit Python's
+    recursion limit, so the line wasn't written while the call itself ran), and prod deep in a list is found."""
+    deep: dict = {"name": "x"}
+    for _ in range(5000):
+        deep = {"a": deep}
+    entry = AuditLog(tmp_path).record("meta_run", "ok", 1.0, {"spec": deep, "table": "t"})
+    assert entry["target"]["table"] == "t" and isinstance(entry["target"]["spec"], (dict, str))
+    envs: list = ["prod"]
+    for _ in range(5000):
+        envs = [envs]
+    assert audit.fails_closed("meta_run", {"env": envs})
+    assert not audit.fails_closed("meta_run", {"env": [[[["dev"]]]] * 3})
+
+
+def test_a_protected_call_with_deeply_nested_parameters_is_recorded_before_it_runs_or_doesnt_run(tmp_path):
+    """Prod-reaching and typed-name calls with parameters nested thousands deep: the "started" line is
+    written before the call runs; when it can't be written (any error, recursion included), nothing runs."""
+    # 2000 levels: past Python's recursion limit, and under the ~3000 that json and the parser reach on Windows.
+    deep: object = "v1"
+    for _ in range(1000):
+        deep = {"a": [deep]}
+    prod: object = "prod"
+    for _ in range(2000):
+        prod = [prod]
+    class Runs(Guarded):
+        def meta_run(self, names=None, env="dev"):  # fails closed only when it reaches prod
+            self.ran.append("meta_run")
+            return []
+    s = Runs(tmp_path)
+    seen = []
+    record = s.audit.record
+
+    def watched(action, outcome, *a, **k):
+        seen.append((action, outcome, list(s.ran)))
+        return record(action, outcome, *a, **k)
+    s.audit.record = watched
+    for method, params in (("meta_rollback", {"env": "prod", "version": deep}),
+                           ("meta_rollback", {"env": prod, "version": "v1"}),
+                           ("meta_run", {"env": prod}),
+                           ("sql_start", {"query": deep, "confirm_name": "Sales"})):
+        s.ran.clear()
+        seen.clear()
+        assert "result" in call(s, method, **params), method
+        assert seen == [(method, "started", []), (method, "ok", [method])], method
+    assert [e["outcome"] for e in s.audit.recent()[:2]] == ["ok", "started"]
+
+    for error in (RecursionError("maximum recursion depth exceeded"), OSError("disk full")):
+        class Broken:
+            def record(self, *a, err=error, **k):
+                raise err
+        s.audit = Broken()
+        s.ran.clear()
+        for method, params in (("meta_rollback", {"env": "prod", "version": deep}),
+                               ("meta_rollback", {"env": prod, "version": "v1"}),
+                               ("meta_run", {"env": prod}),
+                               ("sql_start", {"query": deep, "confirm_name": "Sales"})):
+            reply = call(s, method, **params)
+            assert "audit log couldn't be written, so this didn't run" in reply["error"], (method, error)
+        assert s.ran == []
+
+
+def test_an_error_does_not_show_a_value_a_notebook_read_from_secrets(tmp_path):
+    from fabric_desktop import secret_redaction
+    value = "made-up-vault-value-9Q"  # pragma: allowlist secret (made up)
+
+    class Failing(Service):
+        def meta_promote(self, env, target, entities=None):
+            raise RuntimeError(f"login failed for password {value} and Bearer {JWT}")
+
+        def list_workspaces(self):
+            raise RuntimeError(f"no workspace named {value}")
+
+        def poll_cell(self, run_id):  # a gate's error: its message lists every reason
+            raise Gate(f"refused: the target {value} isn't allowed")
+
+        def sql_start(self, query, lakehouse_ref=None):
+            raise RuntimeError(f"login failed for {tokenlike}")
+
+    class Gate(Exception):
+        def __init__(self, message):
+            super().__init__(message)
+            self.errors = [message]
+    # A remembered value holding a credential-shaped part is masked whole: remembered values go first,
+    # so removing the part can't leave the rest of the value showing.
+    tokenlike = "made-up-dapi" + "0" * 32 + "-tail-9Q"
+    secret_redaction.forget_all()
+    try:
+        secret_redaction.remember(value)
+        secret_redaction.remember(tokenlike)
+        s = Failing(tmp_path)
+        reply = call(s, "meta_promote", env="test", target="prod", entities=["sales"])
+        assert reply["error"] == "RuntimeError: login failed for password [REDACTED] and Bearer [removed]"
+        assert call(s, "list_workspaces")["error"] == "RuntimeError: no workspace named [REDACTED]"
+        assert call(s, "poll_cell", run_id="r1")["error"] == "refused: the target [REDACTED] isn't allowed"
+        assert call(s, "sql_start", query="SELECT 1")["error"] == "RuntimeError: login failed for [REDACTED]"
+        recorded = json.dumps(s.audit.recent())
+        assert value not in recorded and JWT not in recorded and "[REDACTED]" in recorded
+    finally:
+        secret_redaction.forget_all()

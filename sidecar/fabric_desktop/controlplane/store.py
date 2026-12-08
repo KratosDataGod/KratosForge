@@ -130,15 +130,16 @@ class Cache:
         self.path = Path(folder) / "environments.json"
         self._lock = threading.Lock()
 
-    def _load(self) -> dict[str, Any]:
-        try:
-            data = jsonfile.read_json(self.path, {})
-        except (OSError, ValueError):
-            data = {}
+    def _load(self, for_save: bool = False) -> dict[str, Any]:
+        """``for_save``: a file that couldn't be read raises (jsonfile.read_store), so remembering,
+        activating or forgetting one environment doesn't replace the others."""
+        data = jsonfile.read_store(self.path, {}, for_save)
         if not isinstance(data, dict):
             data = {}
         envs = data.get("environments")
-        return {"active": data.get("active") or "", "environments": envs if isinstance(envs, dict) else {}}
+        envs = {k: v for k, v in envs.items() if isinstance(v, dict)} if isinstance(envs, dict) else {}
+        active = data.get("active")
+        return {"active": active if isinstance(active, str) else "", "environments": envs}
 
     def all(self) -> list[dict[str, Any]]:
         return sorted(self._load()["environments"].values(), key=lambda e: (e.get("name") or "").lower())
@@ -150,7 +151,7 @@ class Cache:
     def remember(self, manifest: dict[str, Any], activate: bool = True) -> dict[str, Any]:
         entry = mf.summary(mf.validate(manifest))
         with self._lock:
-            data = self._load()
+            data = self._load(for_save=True)
             data["environments"][entry["environment_id"]] = entry
             if activate or not data["active"]:
                 data["active"] = entry["environment_id"]
@@ -159,8 +160,8 @@ class Cache:
 
     def activate(self, environment_id: str) -> dict[str, Any]:
         with self._lock:
-            data = self._load()
-            if environment_id not in data["environments"]:
+            data = self._load(for_save=True)
+            if not isinstance(environment_id, str) or environment_id not in data["environments"]:
                 raise KeyError("This PC isn't connected to that environment")
             data["active"] = environment_id
             jsonfile.write_json(self.path, data)
@@ -169,8 +170,8 @@ class Cache:
     def forget(self, environment_id: str) -> bool:
         """Forget an environment on this PC. Nothing in the environment changes."""
         with self._lock:
-            data = self._load()
-            if data["environments"].pop(environment_id, None) is None:
+            data = self._load(for_save=True)
+            if not isinstance(environment_id, str) or data["environments"].pop(environment_id, None) is None:
                 return False
             if data["active"] == environment_id:
                 data["active"] = ""

@@ -14,6 +14,7 @@ when it opens, and any tables are gone. Nothing here needs a Fabric sign-in or c
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
@@ -26,6 +27,7 @@ from typing import Any
 from .discovery import Source
 from .. import jsonfile, win_paths
 from ..redact import describe
+from ..tmdl import _RESERVED as _DEVICE_NAMES
 
 _log = logging.getLogger(__name__)
 
@@ -40,7 +42,7 @@ _MEMORY = re.compile(r"^\s*\d+(\.\d+)?\s*(B|KB|MB|GB|TB|KiB|MiB|GiB|TiB|%)\s*$",
 
 @dataclass
 class Settings:
-    memory_limit: str = ""        # DuckDB's memory_limit ("4GB", "60%"); empty: DuckDB's default (80% of RAM)
+    memory_limit: str = ""        # DuckDB's memory_limit ("4GB", "60%"); empty: set from free memory (free_memory.local_duckdb_mb)
     threads: int = 0              # 0: one per core
     timeout_seconds: int = 0      # 0: no time limit; a query that runs longer is cancelled
     max_temp_size: str = ""       # how much DuckDB may spill to tmp/; empty: DuckDB's default
@@ -83,6 +85,13 @@ class Project:
 
     @property
     def temp_dir(self) -> Path:
+        """DuckDB's spill and dry-run copies: beside the database, unless the project is in OneDrive (made before
+        new projects were kept out of it); then in this PC's temp folder, so OneDrive isn't uploading them."""
+        from .. import known_folders
+        if known_folders.in_onedrive(self.root):
+            # named by the folder, not the id project.json gives, so an edited id can't point anywhere else
+            key = hashlib.sha256(os.path.normcase(os.path.abspath(self.root)).encode("utf-8")).hexdigest()[:16]
+            return known_folders.spill_folder(key, "tmp")
         return self.root / "tmp"
 
     def source(self, path: str) -> Source | None:
@@ -123,14 +132,17 @@ class ProjectStore:
         self.root = Path(root)  # <data>/local-data
         self.index_file = self.root / "projects.json"  # id -> folder, for projects kept elsewhere
 
-    def _index(self) -> dict[str, str]:
+    def _index(self, for_save: bool = False) -> dict[str, str]:
+        """id -> folder. A list that can't be read (a network folder or drive gone, held open) reads as
+        empty, except ``for_save``: then the error is raised, so the save doesn't replace every project
+        on the list with the one being added or removed."""
         try:
             index = json.loads(jsonfile.read_text(self.index_file))
-        except FileNotFoundError:
-            return {}
         except (ValueError, RecursionError):  # cut off by a power cut, NUL bytes, nested too deeply: rebuilt,
             return self._rebuild_index()        # rather than every project dropped
-        except OSError:
+        except OSError as exc:
+            if for_save and not jsonfile.missing(exc):
+                raise
             return {}
         if not isinstance(index, dict):  # parses, but isn't the list: rebuilt too, or the next save keeps one project
             return self._rebuild_index()
@@ -187,9 +199,10 @@ class ProjectStore:
 
     def list(self) -> list[Project]:
         projects = []
-        for pid in sorted(self._index()):
+        index = self._index()  # read once: a list rebuilt but not saved (disk full) still lists its projects
+        for pid in sorted(index):
             try:
-                projects.append(self.load(pid))
+                projects.append(self._load(index[pid]))
             except (OSError, ValueError, KeyError) as exc:
                 # A project folder that was deleted or moved (listed again once it's back), or a project.json
                 # that can't be read (load names the file and why).
@@ -201,15 +214,20 @@ class ProjectStore:
         folder = self._index().get(pid)
         if folder is None:
             raise KeyError(f"No local data project {pid!r}.")
+        return self._load(folder)
+
+    def _load(self, folder: str) -> Project:
         path = Path(folder) / "project.json"
         try:  # OSError (a folder that's gone or can't be opened) is raised as it is
-            return _project(json.loads(path.read_text(encoding="utf-8")), folder)
+            # jsonfile.read_text: on Windows a read just as save() swaps in the new file is refused for a
+            # moment (PermissionError); that is waited out, so a reader gets the old file or the new one.
+            return _project(json.loads(jsonfile.read_text(path)), folder)
         except (ValueError, TypeError, KeyError, AttributeError, OverflowError, RecursionError) as exc:
             # A torn write, a hand edit or another program's file: named, so the list skips it and logs why,
             # and the file is left as it is for the person to fix (nothing here writes it back).
             what = f"{exc.args[0]!r} is missing" if isinstance(exc, KeyError) and exc.args else (
                 "it is nested too deeply" if isinstance(exc, RecursionError) else str(exc))
-            raise ValueError(f"{path} isn't a local data project file that can be read: {what}") from None
+            raise jsonfile.damaged(f"{path} isn't a local data project file that can be read: {what}") from None
 
     def save(self, project: Project) -> None:
         data = asdict(project)
@@ -223,14 +241,24 @@ class ProjectStore:
             raise ValueError("Give the project a name (up to 100 characters).")
         if storage not in STORAGE:
             raise ValueError(f"storage must be one of {STORAGE}, got {storage!r}")
-        index = self._index()
+        index = self._index(for_save=True)
         if any(p.name.lower() == name.lower() for p in self.list()):
             raise ValueError(f"There is already a local data project called {name!r}.")
         base = _SLUG_BAD.sub("-", name.lower()).strip("-") or "project"
+        if base.upper() in _DEVICE_NAMES:  # a folder called nul or com1 is the device on Windows, not a folder
+            base = f"{base}-project"
         pid, n = base, 2
         while pid in index:
             pid, n = f"{base}-{n}", n + 1
+        device = next((part for part in Path(folder).parts
+                       if part.split(".")[0].upper().rstrip(" ") in _DEVICE_NAMES), None) if folder else None
+        if device is not None:  # checked before any path call, which would turn it into the device itself
+            raise ValueError(f"{folder} can't hold a project, because Windows reads {device!r} as a device, "
+                             "not a folder. Pick another folder.")
         target = Path(folder).expanduser() if folder else self.root / pid
+        from .. import known_folders
+        if (refusal := known_folders.onedrive_refusal(target, "a local data project")):
+            raise ValueError(refusal)
         if (target / "project.json").exists():
             raise ValueError(f"{target} already holds a local data project. Open it instead.")
         target.mkdir(parents=True, exist_ok=True)
@@ -244,7 +272,7 @@ class ProjectStore:
 
     def forget(self, pid: str) -> None:
         """Remove the project from the list. Its folder and database stay where they are."""
-        index = self._index()
+        index = self._index(for_save=True)
         index.pop(pid, None)
         self._save_index(index)
 

@@ -164,7 +164,7 @@ class AppStudioMixin:
         """The project as a new .zip in Downloads; never replaces a file."""
         folder = self._appstudio_project(project_name)
         data = project.export(folder)
-        out = known_folders.downloads()
+        out = known_folders.export_folder()
         out.mkdir(parents=True, exist_ok=True)
         path = sql_exec._reserve(out, folder.name[:-len(project.SUFFIX)] + " (App Studio)", ".zip")
         write_bytes(path, data)  # swapped in over the empty name reserved for it
@@ -193,6 +193,21 @@ class AppStudioMixin:
     def _appstudio_store(self) -> prov.ConnectionStore:
         return prov.ConnectionStore(Path(self.root) / "appstudio")  # type: ignore[attr-defined]
 
+    def _ai_key(self, ref: str) -> str:
+        """The key or token behind a connection's reference: the Microsoft sign-in for Azure AI, else the
+        reference's own store."""
+        if ref == prov.ENTRA:
+            from .appstudio.signin import AI_SCOPES
+            from .auth import SignInRequired
+            try:
+                return self.auth._token(AI_SCOPES)  # type: ignore[attr-defined]
+            except SignInRequired:
+                raise prov.ProviderError("Sign in to KratosForge with your Microsoft account first.") from None
+            except Exception as exc:  # noqa: BLE001 - Entra's own refusal, which names no token
+                raise prov.ProviderError(f"Your Microsoft sign-in can't reach Azure AI. {redact.one_line(str(exc), 200)} "
+                                         "KratosForge doesn't register an app to get around this.") from None
+        return prov.resolve_key(ref)
+
     def _appstudio_model(self, conn_id: str = "") -> dict[str, Any]:
         """A saved connection the organization's policy allows now; the default when no id is given.
         Every use of a model goes through here, so a policy change applies at once."""
@@ -215,8 +230,19 @@ class AppStudioMixin:
                 "providers": catalog, "connections": conns, "default": listed["default"], "key_ref_help": prov.KEY_REF_HELP}
 
     def appstudio_connection_save(self, connection: dict[str, Any], make_default: bool = False) -> dict[str, Any]:
-        """Add or change a connection. Refused when it has problems or the policy doesn't allow it."""
+        """Add or change a connection. Refused when it has problems or the policy doesn't allow it. A connection that
+        uses the Microsoft sign-in is made, and pointed elsewhere, only by its tile (appstudio_ai_connect), which sends
+        the token only to a deployment Azure listed for the account; here only its name, model, consent and limits change."""
         clean = prov.normalize({k: v for k, v in connection.items() if k not in ("capabilities", "usage", "refused")})
+        before: dict[str, Any] = next((c for c in self._appstudio_store().list()["connections"] if c["id"] == clean["id"]), {})
+        pinned = ("provider", "endpoint", "deployment", "key_ref")
+        was_entra = before.get("key_ref") == prov.ENTRA
+        if (clean["key_ref"] == prov.ENTRA and not was_entra) or (
+                was_entra and any(clean[k] != before.get(k) for k in pinned)):
+            raise prov.ProviderError("A connection that uses your Microsoft sign-in is made with the Microsoft Copilot models tile.")
+        return self._appstudio_save_connection(clean, make_default)
+
+    def _appstudio_save_connection(self, clean: dict[str, Any], make_default: bool) -> dict[str, Any]:
         as_policy.check(clean)
         saved = self._appstudio_store().save(clean, make_default=make_default)
         return {**saved, "capabilities": prov.capabilities(saved)}
@@ -231,7 +257,7 @@ class AppStudioMixin:
     def appstudio_connection_test(self, conn_id: str = "") -> dict[str, Any]:
         """Check a connection works: read its key and list the models the key can see. Spends no tokens and
         sends no application context."""
-        return prov.validate(self._appstudio_model(conn_id), http_session.session())
+        return prov.validate(self._appstudio_model(conn_id), http_session.session(), key_reader=self._ai_key)
 
     # ---------------------------------------------------------------- generation (AS-10)
 
@@ -270,7 +296,7 @@ class AppStudioMixin:
             raise prov.ConsentError("Agree to send application context to this model first (App Studio > Model connections).")
         meta, spec_source = self._appstudio_metadata(source, bool(include_expressions))
         got = prov.complete(conn, self._appstudio_store(), http_session.session(), generate.instruction(target), text,
-                            generate.PLAN_SCHEMA, generate.context(meta))
+                            generate.PLAN_SCHEMA, generate.context(meta), key_reader=self._ai_key)
         checked = generate.check_plan(got["result"], meta, target)
         plans = self._appstudio_plan_store()
         plan_id = str(uuid.uuid4())
@@ -340,7 +366,7 @@ class AppStudioMixin:
             raise prov.ConsentError("Agree to send application context to this model first (App Studio > Model connections).")
         meta = self._appstudio_project_metadata(spec, bool(include_expressions))
         answer = prov.complete(conn, self._appstudio_store(), http_session.session(), edit.instruction(spec["target"]),
-                               text, edit.CHANGE_SCHEMA, edit.context(spec, meta))
+                               text, edit.CHANGE_SCHEMA, edit.context(spec, meta), key_reader=self._ai_key)
         made = edit.to_ops(answer["result"], spec, meta)
         result = edit.preview(spec, made["ops"])
         plans = self._appstudio_plan_store()

@@ -60,8 +60,8 @@ report stay.
 | The Guardian | A Learn exercise that plants data quality problems passes: your query finds every one | 100 |
 
 Each Learn achievement needs a published lesson or lab with that kind of check. Today LAB-02 has a
-speed check, LM-02 and LM-05 have table shape and integrity checks, and LAB-01 plants data quality
-problems.
+speed check and LAB-01 plants data quality problems. Eleven lessons and labs have a table shape or
+integrity check, among them LM-02, LM-05 and LAB-03.
 
 When Validate, Prove, Side by side or a Learn check earns you an achievement, a short message names it (turn that off with **Settings >
 Achievement notifications**). Each achievement is announced once, even if you open the same result
@@ -124,6 +124,41 @@ account button. **Remove picture** puts your initial back.
 
 KratosForge doesn't make images. Each rank on **Profile > Ranks** has **Copy picture prompt**: a
 description of an original wolf-and-forge emblem for that rank to paste into your own image tool.
+
+## Skill trees
+
+**Profile > Skill trees** shows fourteen developer classes, each with a professional equivalent, for
+example Lakehouse Warden for an enterprise data engineer. A class has three specializations, and each
+specialization is a talent tree of ten talents. Pick a class at the top right and a specialization
+on its tabs. Pick a talent to see its level, what the next level needs, the evidence that counts for
+it, and the lessons that teach it. The tab is hidden while Developer progression is off.
+
+The tree opens at Fit, which shows the whole tree. To look closer, use the zoom bar at the tree's top
+right: − and + step 25% between 50% and 200%, and Fit goes back to the whole tree. While a talent has
+focus, + and − zoom around it and 0 fits. Ctrl + wheel or a pinch zooms around the pointer, and
+dragging the background moves the tree. A plain wheel still scrolls the page. While zoomed in, a small
+overview box at the bottom right shows which part of the tree is in view. The talent panel beside the
+tree never zooms. Switching specialization goes back to Fit, and the zoom isn't saved.
+
+Each class has five class achievements, shown above its trees. An earned one shows the day your
+evidence first met it, or just "Earned" when that evidence has no date. One you're working toward
+shows how many of the talents it counts are at the level it needs. An achievement no one can earn yet says why.
+A skill it needs may have no lesson, exercise or check that verifies it yet, only draft exercises, only
+simulated exercises or reading (those count only up to Apprentice) or only one lesson or exercise
+(Adept needs two). The achievement becomes earnable by itself as that content is published. Like levels, they're worked out from your evidence each time, so one
+is never earned twice and is still there after a restart.
+
+Each talent has a mastery level: Not started, Initiate, Apprentice, Journeyman, Adept, Expert, Master
+or Grandmaster. Levels come only from work KratosForge verified on this PC, and they're worked out
+again every time you open the tab. Your own work counts too. One of your notebooks passing Validate, or a
+fix you checked with Compare, can take a skill as far as Journeyman when that skill looks for it. Adept and higher still need
+lessons or exercises that check the skill (mastery rules version 2). A talent opens when every talent before it reaches Apprentice. If
+you have evidence for a locked talent, it's kept and counts as soon as the talent opens. A talent at
+Adept or higher is mastered, and the path from a mastered talent to each talent it opens glows. The glow moves only when branded motion is on. Grandmaster needs reviewer verification, which KratosForge doesn't offer yet. A skill
+that only a cloud service can fully prove stops at Journeyman until the evidence comes from that
+service.
+
+Levels aren't professional certifications. Your character level and rank stay as they are. A class doesn't change them.
 
 ## Skills
 

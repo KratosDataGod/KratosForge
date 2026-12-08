@@ -27,7 +27,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from .filenames import file_stem
+from .filenames import file_stem, is_windows_device
 from . import jsonfile
 from . import known_folders
 
@@ -43,7 +43,6 @@ KINDS = ("sysname", "columns", "string", "int", "datatype", "datetime")
 _HEADER = re.compile(r"^--\s*(template|title|group|description|endpoint)\s*:\s*(.*?)\s*$", re.IGNORECASE)
 _PARAM = re.compile(r"<([A-Za-z_]\w*)\s*,\s*(\w+)\s*,\s*([^<>\n]*?)\s*>")
 _NAME = re.compile(r"^[^\\/:*?\"<>|\x00-\x1f]{1,64}\.sql$", re.IGNORECASE)
-_RESERVED = re.compile(r"^(con|prn|aux|nul|com[0-9]|lpt[0-9])$", re.IGNORECASE)  # Windows device names
 
 
 def parse(text: str, stem: str = "") -> dict[str, Any]:
@@ -129,7 +128,7 @@ class SqlTemplatesMixin:
     def _template_file(self, place: str, name: str, folder: str = FOLDER, mine: str = "My templates",
                        what: str = "template") -> Path:
         if (not isinstance(name, str) or not _NAME.fullmatch(name) or name.startswith((".", " ")) or ".." in name
-                or _RESERVED.match(name.split(".")[0].strip())):
+                or is_windows_device(name)):
             raise ValueError(f"That isn't a {what} file name.")
         where = self._contained(self._template_place(place, folder, mine))
         path = where / name
@@ -162,12 +161,12 @@ class SqlTemplatesMixin:
         Path(p["folder"]).mkdir(parents=True, exist_ok=True)
         folder = self._contained(p)
         base = file_stem(title, default)
-        if _RESERVED.match(base):
+        if is_windows_device(base):
             base += f" {default.lower()}"
         for n in range(1, 1000):
             path = folder / (f"{base}.sql" if n == 1 else f"{base} ({n}).sql")
             try:
-                with open(path, "x", encoding="utf-8", newline="\n") as f:
+                with jsonfile.long_path_named(path), open(path, "x", encoding="utf-8", newline="\n") as f:
                     f.write(text)
             except FileExistsError:
                 continue
@@ -239,13 +238,14 @@ class SqlTemplatesMixin:
         """Copies a template to a new file in Downloads; an existing file is never replaced."""
         src = self._template_file(place, name)
         text = src.read_text(encoding="utf-8")
-        folder = known_folders.downloads()
-        folder.mkdir(parents=True, exist_ok=True)
+        folder = known_folders.export_folder()
         stem = file_stem(src.stem, "Template")
+        with jsonfile.long_path_named(folder / f"{stem}.sql", "exported"):  # an export folder past Windows' 260
+            folder.mkdir(parents=True, exist_ok=True)
         for n in range(1, 1000):
             path = folder / (f"{stem}.sql" if n == 1 else f"{stem} ({n}).sql")
             try:
-                with open(path, "x", encoding="utf-8", newline="\n") as f:
+                with jsonfile.long_path_named(path), open(path, "x", encoding="utf-8", newline="\n") as f:
                     f.write(text)
             except FileExistsError:
                 continue

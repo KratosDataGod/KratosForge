@@ -21,7 +21,7 @@ import re
 import sys
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
@@ -35,7 +35,19 @@ from .redact import describe
 
 _log = logging.getLogger(__name__)
 
+# A command-line run says whose sign-in it uses before its first Fabric call: cli.py sets this to a
+# function that is told each time a token is handed out. Windows sign-in (WAM) can sign in silently,
+# so without it a person can't tell which account a command acts as. The app and headless runs leave it None.
+announce: Callable[[Authenticator], None] | None = None
+
 AUTHORITY = "https://login.microsoftonline.com/organizations"
+
+
+def authority_for(tenant: str = "") -> str:
+    """Where sign-in goes: any organization's work account (the account's own), or one organization's
+    tenant, named by its tenant id or domain (a guest signing in to the company that invited them;
+    organizations.py checks it first)."""
+    return f"https://login.microsoftonline.com/{tenant}" if tenant else AUTHORITY
 # Seconds MSAL waits for each sign-in call to Entra (MSAL's own default is to wait forever, so a
 # proxy that swallows the call hung sign-in with no message). The browser or Windows prompt itself
 # isn't bounded by this: only the calls MSAL makes. Connecting gets less: a network that drops
@@ -491,8 +503,26 @@ def cached_account(cache_path: Path | None = None) -> dict[str, Any] | None:
 
 
 class Authenticator:
-    def __init__(self, client_id: str = "", cache_path: Path | None = None, interactive: bool = True):
+    tenant = ""  # the organization sign-in goes to; "" for the account's own (see __init__)
+    tenant_id: str | None = None
+    def __init__(self, client_id: str = "", cache_path: Path | None = None, interactive: bool = True,
+                 tenant: str = "", continuous_access: bool = False):
         self.client_id = client_id or MICROSOFT_CLIENT_ID
+        # The organization sign-in goes to (setting sign_in_tenant): "" for the account's own; else a
+        # tenant id or domain, for a guest working in the company that invited them. Same account,
+        # same saved sign-in: MSAL keeps one refresh token and a token per tenant.
+        self.tenant = ""
+        self.tenant_id = None
+        if (tenant or "").strip():
+            from .organizations import normalize, tenant_id_of
+            self.tenant = normalize(tenant)  # ValueError: never anything else in the sign-in address
+            self.tenant_id = tenant_id_of(self.tenant)
+        authority = authority_for(self.tenant)
+        # Continuous Access Evaluation (Preview): tell Entra this app handles an API's claims challenge
+        # (claims.py), so Fabric and the other APIs may end a token early when an account is disabled or
+        # its sessions revoked, and Entra may issue longer-lived tokens that can be ended that way.
+        self.continuous_access = continuous_access
+        capabilities = {"client_capabilities": ["CP1"]} if continuous_access else {}
         self.microsoft = self.client_id == MICROSOFT_CLIENT_ID  # no app registration
         self.cache_path = cache_path or default_cache_path()
         self.interactive = interactive  # False for scheduled runs: nobody is there to sign in
@@ -521,14 +551,15 @@ class Authenticator:
         self.broker = False
         if self.microsoft and _broker_available():
             try:
-                self.app = msal.PublicClientApplication(self.client_id, authority=AUTHORITY, token_cache=self.cache,
-                                                        enable_broker_on_windows=True, timeout=SIGN_IN_TIMEOUT)
+                self.app = msal.PublicClientApplication(self.client_id, authority=authority, token_cache=self.cache,
+                                                        enable_broker_on_windows=True, timeout=SIGN_IN_TIMEOUT,
+                                                        **capabilities)
                 self.broker = True
             except Exception as exc:  # noqa: BLE001 - the broker's runtime failed to load: sign in with the browser
                 _log.warning("Windows sign-in broker didn't start; using the browser: %s", describe(exc))
         if not self.broker:
-            self.app = msal.PublicClientApplication(self.client_id, authority=AUTHORITY, token_cache=self.cache,
-                                                    timeout=SIGN_IN_TIMEOUT)
+            self.app = msal.PublicClientApplication(self.client_id, authority=authority, token_cache=self.cache,
+                                                    timeout=SIGN_IN_TIMEOUT, **capabilities)
 
     def scopes_for(self, scopes: list[str]) -> list[str]:
         """What to ask for: the narrow scopes for an organization's own app; for Microsoft's app,
@@ -548,10 +579,11 @@ class Authenticator:
                 _log.warning("Couldn't save the sign-in, so it wasn't updated: %s", describe(exc))
 
     def _silent(self, scopes: list[str], account: dict, force_refresh: bool = False,
-                refusal: dict | None = None) -> dict | None:
+                refusal: dict | None = None, claims: str = "") -> dict | None:
         """MSAL's silent lookup, with its refusal kept: a refusal that says the saved sign-in is finished
         drops it (``_end``) and gives None, as no token does. Any other refusal gives None too, and is
-        copied into ``refusal`` when one is passed (its ``claims`` say what Conditional Access asks for)."""
+        copied into ``refusal`` when one is passed (its ``claims`` say what Conditional Access asks for).
+        ``claims``: an API's claims challenge, which makes MSAL ask Entra for a new token with them."""
         if self._ended():
             return None
         lookup = getattr(self.app, "acquire_token_silent_with_error", None)
@@ -559,7 +591,8 @@ class Authenticator:
             more = {"force_refresh": True} if force_refresh else {}
             return self.app.acquire_token_silent(scopes, account=account, **more)
         window = self._windows
-        result = lookup(scopes, account=account, force_refresh=force_refresh)
+        asked = {"claims_challenge": claims} if claims else {}
+        result = lookup(scopes, account=account, force_refresh=force_refresh, **asked)
         if result and "error" in result:
             code = ended(result)
             if code:
@@ -627,6 +660,11 @@ class Authenticator:
         if "access_token" not in result:
             raise sign_in_error(result)
         self._check_tenant(result)
+        if announce is not None:
+            try:
+                announce(self)
+            except Exception as exc:  # noqa: BLE001 - saying who is signed in never stops the call
+                _log.warning("Couldn't say which account is signed in: %s", describe(exc))
         return result["access_token"]
 
     def _sign_in(self, scopes: list[str], refused: str = "", claims: str = "") -> dict:
@@ -697,14 +735,16 @@ class Authenticator:
         """Someone chose Sign in: open the window even if Conditional Access refused one a moment ago."""
         self._blocked = None
 
-    def refreshed_token(self, scopes: list[str]) -> str:
+    def refreshed_token(self, scopes: list[str], claims: str = "") -> str:
         """A new token, not MSAL's cached one: for a call Fabric refused with 401 although the cached
         token hadn't expired (revoked, or the tenant ended the session). Never the cached token again:
         when no new one can be had silently, the person signs in again (the app), or SignInRequired
-        says to (headless)."""
+        says to (headless). ``claims``: the API's claims challenge (claims.py), sent to Entra with the
+        refresh and, if a person must step in, to the sign-in window."""
         accounts = self.app.get_accounts()
         why: dict = {}
-        fresh = self._silent(self.scopes_for(scopes), accounts[0], force_refresh=True, refusal=why) if accounts else None
+        fresh = (self._silent(self.scopes_for(scopes), accounts[0], force_refresh=True, refusal=why, claims=claims)
+                 if accounts else None)
         if fresh and "access_token" in fresh:
             self._save()
             self._check_tenant(fresh)
@@ -713,8 +753,8 @@ class Authenticator:
             raise SignInRequired(headless_refusal(why))
         cached = self._silent(self.scopes_for(scopes), accounts[0]) if accounts else None
         refused = (cached or {}).get("access_token") or ""  # the token the caller sent: MSAL's cached one
-        claims = why.get("claims")
-        result = self._sign_in(self.scopes_for(scopes), refused, claims if isinstance(claims, str) else "")
+        asked = why.get("claims")
+        result = self._sign_in(self.scopes_for(scopes), refused, asked if isinstance(asked, str) and asked else claims)
         self._save()
         if "access_token" not in result:
             raise sign_in_error(result)
@@ -726,11 +766,14 @@ class Authenticator:
         tenant's account is signed out again before its token is used."""
         from . import app_settings
         tenant = (result.get("id_token_claims") or {}).get("tid") or self.signed_in_tenant()
+        if getattr(self, "tenant", "") and not getattr(self, "tenant_id", None) and isinstance(tenant, str) and tenant:
+            self.tenant_id = tenant.lower()  # a domain that couldn't be looked up: the token says which tenant
         if app_settings.tenant_allowed(tenant):
             return
         self.sign_out()
         raise RuntimeError("Your organization only allows signing in with its own work accounts, and this account "
-                           "belongs to another organization. Sign in with your work account.")
+                           "belongs to another organization. Sign in with your work account, or ask IT to add this "
+                           f"account's tenant to allowed_tenants in {app_settings.policy_source('allowed_tenants')}.")
 
     def silent_token(self, scopes: list[str]) -> str | None:
         """A token for scopes the user has already consented to, without any prompt; None otherwise."""
@@ -783,7 +826,21 @@ class Authenticator:
         return home.split(".", 1)[0] if "." in home else None
 
     def signed_in_tenant(self) -> str | None:
-        """Directory (tenant) ID of the signed-in account; MSAL keeps it as "<object id>.<tenant id>"."""
+        """The directory (tenant) ID the app works in: the organization chosen for sign-in (a guest's host),
+        else the account's own. Fabric's workspaces, the Fabric view and data access roles all use this one."""
+        home = self.home_tenant()
+        if self.tenant and home:
+            return self.tenant_id
+        return home
+
+    def home_tenant(self) -> str | None:
+        """Directory (tenant) ID of the signed-in account's own organization; MSAL keeps it as
+        "<object id>.<tenant id>"."""
         accounts = self.app.get_accounts()
         home = accounts[0].get("home_account_id", "") if accounts else ""
         return home.split(".", 1)[1] if "." in home else None
+
+    def is_guest(self) -> bool:
+        """Signed in to an organization other than the account's own (a B2B guest there)."""
+        home, tenant = self.home_tenant(), self.signed_in_tenant()
+        return bool(home and tenant and home.lower() != tenant.lower())

@@ -17,7 +17,7 @@ from typing import Any
 
 import polars as pl
 
-from .project import SYSTEM_COLUMNS, Entity, Project
+from .project import SYSTEM_COLUMNS, Entity, Project, entity_output, sql_expr
 
 _TYPE_NAMES: dict[Any, str] = {pl.Int64: "int64", pl.Int32: "int32", pl.Int16: "int32", pl.Int8: "int32", pl.UInt32: "int64",
                pl.UInt64: "int64", pl.Float64: "float64", pl.Float32: "float32", pl.String: "string",
@@ -46,8 +46,10 @@ def expected(project: Project, e: Entity) -> dict[str, str]:
     if "entity" in src:
         up = project.entities[src["entity"]]
         cols = dict(up.columns)
+        written = set(entity_output(project, up))  # what its table has: a column its contract leaves out isn't there
         for c in list(up.derived) + list(up.hook_adds) + sorted(up.mode_columns()):
-            cols.setdefault(c, "")
+            if c in written:
+                cols.setdefault(c, "")
         return cols
     return {c: t for c, t in e.columns.items()
             if c not in e.derived and c not in e.hook_adds and c not in e.mode_columns()}
@@ -67,7 +69,7 @@ def detect(project: Project, e: Entity, source: pl.DataFrame | None) -> dict[str
     renames = e.spec.get("source", {}).get("rename", {})
     have = {renames.get(c, c): source.schema[c] for c in source.columns if c not in SYSTEM_COLUMNS}
     from_entity = "entity" in e.spec.get("source", {})
-    used = set(e.columns) | {c for d in e.spec.get("derive", []) for c in pl.sql_expr(d["expr"]).meta.root_names()}
+    used = set(e.columns) | {c for d in e.spec.get("derive", []) for c in sql_expr(d["expr"]).meta.root_names()}
     for c, dtype in have.items():
         if c not in want and c not in used:
             out["added"].append({"column": c, "type": type_name(dtype)})

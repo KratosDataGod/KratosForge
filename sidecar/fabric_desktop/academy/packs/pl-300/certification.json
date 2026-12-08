@@ -1,0 +1,1655 @@
+{
+  "schema": "kratosforge/academy-certification@1",
+  "id": "pl-300",
+  "title": "Microsoft Power BI Data Analyst",
+  "vendor": "Microsoft",
+  "version": "2026-04-20",
+  "credential": "Microsoft Certified: Power BI Data Analyst Associate",
+  "credential_type": "certification",
+  "lifecycle": {
+    "state": "active"
+  },
+  "renewal": "yearly_assessment",
+  "verified_on": "2026-12-03",
+  "hours_estimate": {
+    "low": 50,
+    "high": 100,
+    "note": "KratosForge's own planning estimate for someone with the prerequisites; Microsoft publishes no study hours."
+  },
+  "source": {
+    "url": "https://learn.microsoft.com/en-us/credentials/certifications/resources/study-guides/pl-300",
+    "read": "2026-12-03",
+    "effective": "2026-04-20",
+    "snapshot_sha256": "1b734b949e1cf17be515474a4f2d2527358dcb6372dc4a76d8baaa43a5d67c36"
+  },
+  "reviewed": "2026-12-03",
+  "notes": [
+    "Planned: the objectives are listed word for word so Academy can plan the path; there is nothing to practise yet, and learners don't see this pack.",
+    "The bullets illustrate how each skill is assessed; related topics may also be tested.",
+    "KratosForge readiness is an estimate from evidence on this PC, never Microsoft's score or a promise of passing."
+  ],
+  "domains": [
+    {
+      "id": "1",
+      "title": "Prepare the data",
+      "weight": {
+        "min": 25,
+        "max": 30
+      },
+      "skills": [
+        {
+          "id": "1.1",
+          "title": "Get or connect to data",
+          "objectives": [
+            {
+              "id": "1.1.1",
+              "text": "Identify and connect to data sources or a shared semantic model",
+              "competency": "Connect to the right source or reuse a shared model.",
+              "fabric_required": true,
+              "best_local": "simulated",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-query/privacy-levels",
+                "https://learn.microsoft.com/power-bi/connect-data/desktop-data-sources"
+              ],
+              "gaps": [
+                "G-01"
+              ],
+              "status": "planned"
+            },
+            {
+              "id": "1.1.2",
+              "text": "Change data source settings, including credentials and privacy levels",
+              "competency": "Set credentials and privacy levels so refresh works and data stays isolated.",
+              "fabric_required": true,
+              "best_local": "knowledge_only",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-query/privacy-levels",
+                "https://learn.microsoft.com/power-bi/connect-data/desktop-data-sources"
+              ],
+              "gaps": [
+                "G-01"
+              ],
+              "status": "planned"
+            },
+            {
+              "id": "1.1.3",
+              "text": "Choose between DirectLake, DirectQuery, and Import",
+              "competency": "Pick a storage mode from data size, freshness and performance needs.",
+              "fabric_required": false,
+              "best_local": "knowledge_only",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/transform-model/desktop-storage-mode",
+                "https://learn.microsoft.com/power-bi/connect-data/desktop-directquery-about"
+              ],
+              "gaps": [],
+              "status": "planned",
+              "shared": [
+                "dp-600:3.1.1"
+              ]
+            },
+            {
+              "id": "1.1.4",
+              "text": "Create and modify parameters",
+              "competency": "Parameterise queries so one report serves several sources.",
+              "fabric_required": true,
+              "best_local": "simulated",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-query/power-query-query-parameters"
+              ],
+              "gaps": [
+                "G-01"
+              ],
+              "status": "planned"
+            }
+          ]
+        },
+        {
+          "id": "1.2",
+          "title": "Profile and clean the data",
+          "objectives": [
+            {
+              "id": "1.2.1",
+              "text": "Evaluate data, including data statistics and column properties",
+              "competency": "Profile columns to find quality problems before modelling.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-query/data-profiling-tools"
+              ],
+              "gaps": [],
+              "status": "planned"
+            },
+            {
+              "id": "1.2.2",
+              "text": "Resolve inconsistencies, unexpected or null values, and data quality issues",
+              "competency": "Fix the data problems profiling finds.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-query/data-profiling-tools"
+              ],
+              "gaps": [],
+              "status": "planned",
+              "shared": [
+                "dp-600:2.2.7"
+              ]
+            },
+            {
+              "id": "1.2.3",
+              "text": "Resolve data import errors",
+              "competency": "Diagnose and fix rows that fail to load.",
+              "fabric_required": true,
+              "best_local": "simulated",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-query/dealing-with-errors"
+              ],
+              "gaps": [
+                "G-01"
+              ],
+              "status": "planned"
+            }
+          ]
+        },
+        {
+          "id": "1.3",
+          "title": "Transform and load the data",
+          "objectives": [
+            {
+              "id": "1.3.1",
+              "text": "Select appropriate column data types",
+              "competency": "Choose types that keep values correct and models small.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-query/data-types"
+              ],
+              "gaps": [],
+              "status": "planned",
+              "shared": [
+                "dp-600:2.2.8"
+              ]
+            },
+            {
+              "id": "1.3.2",
+              "text": "Create and transform columns",
+              "competency": "Add and reshape columns for analysis.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-query/data-types"
+              ],
+              "gaps": [],
+              "status": "planned"
+            },
+            {
+              "id": "1.3.3",
+              "text": "Group and aggregate rows",
+              "competency": "Summarise rows at the grain the report needs.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-query/data-types"
+              ],
+              "gaps": [],
+              "status": "planned",
+              "shared": [
+                "dp-600:2.2.5"
+              ]
+            },
+            {
+              "id": "1.3.4",
+              "text": "Pivot, unpivot, and transpose data",
+              "competency": "Reshape tables between wide and long forms.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-query/unpivot-column"
+              ],
+              "gaps": [],
+              "status": "planned"
+            },
+            {
+              "id": "1.3.5",
+              "text": "Convert semi-structured data to a table",
+              "competency": "Turn JSON and nested data into tables.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-query/parse-json-xml"
+              ],
+              "gaps": [],
+              "status": "planned"
+            },
+            {
+              "id": "1.3.6",
+              "text": "Create fact tables and dimension tables",
+              "competency": "Split source data into facts and dimensions.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/guidance/star-schema"
+              ],
+              "gaps": [],
+              "status": "planned",
+              "shared": [
+                "dp-600:2.2.3"
+              ]
+            },
+            {
+              "id": "1.3.7",
+              "text": "Identify when to use reference or duplicate queries and the resulting impact",
+              "competency": "Reuse query logic without loading data twice.",
+              "fabric_required": true,
+              "best_local": "knowledge_only",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/guidance/power-query-referenced-queries"
+              ],
+              "gaps": [
+                "G-01"
+              ],
+              "status": "planned"
+            },
+            {
+              "id": "1.3.8",
+              "text": "Merge and append queries",
+              "competency": "Combine queries with the right join kind or append.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-query/merge-queries-overview",
+                "https://learn.microsoft.com/power-query/append-queries"
+              ],
+              "gaps": [],
+              "status": "planned",
+              "shared": [
+                "dp-600:2.2.6"
+              ]
+            },
+            {
+              "id": "1.3.9",
+              "text": "Identify and create appropriate keys for relationships",
+              "competency": "Create keys that make relationships one-to-many and unambiguous.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/transform-model/desktop-relationships-understand"
+              ],
+              "gaps": [],
+              "status": "planned"
+            },
+            {
+              "id": "1.3.10",
+              "text": "Configure data loading for queries",
+              "competency": "Load only the queries the model needs.",
+              "fabric_required": true,
+              "best_local": "knowledge_only",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/guidance/power-query-referenced-queries"
+              ],
+              "gaps": [
+                "G-01"
+              ],
+              "status": "planned"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "2",
+      "title": "Model the data",
+      "weight": {
+        "min": 25,
+        "max": 30
+      },
+      "skills": [
+        {
+          "id": "2.1",
+          "title": "Design and implement a data model",
+          "objectives": [
+            {
+              "id": "2.1.1",
+              "text": "Configure table and column properties",
+              "competency": "Set names, formats, sorting, categories and visibility for readers.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/transform-model/desktop-relationships-understand"
+              ],
+              "gaps": [],
+              "status": "planned"
+            },
+            {
+              "id": "2.1.2",
+              "text": "Implement role-playing dimensions",
+              "competency": "Use one dimension for several roles, such as order and ship dates.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/guidance/relationships-active-inactive"
+              ],
+              "gaps": [],
+              "status": "planned"
+            },
+            {
+              "id": "2.1.3",
+              "text": "Define a relationship's cardinality and cross-filter direction",
+              "competency": "Set cardinality and filter direction so filters flow correctly.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/transform-model/desktop-relationships-understand"
+              ],
+              "gaps": [],
+              "status": "planned"
+            },
+            {
+              "id": "2.1.4",
+              "text": "Create a common date table",
+              "competency": "Build one marked date table that all time logic uses.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/guidance/model-date-tables"
+              ],
+              "gaps": [],
+              "status": "planned"
+            },
+            {
+              "id": "2.1.5",
+              "text": "Identify use cases for calculated columns and calculated tables",
+              "competency": "Know when a calculated column or table is right and when a measure is.",
+              "fabric_required": false,
+              "best_local": "knowledge_only",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/transform-model/desktop-calculated-columns"
+              ],
+              "gaps": [],
+              "status": "planned"
+            }
+          ]
+        },
+        {
+          "id": "2.2",
+          "title": "Create model calculations by using DAX",
+          "objectives": [
+            {
+              "id": "2.2.1",
+              "text": "Create single aggregation measures",
+              "competency": "Write simple measures that aggregate a column.",
+              "fabric_required": true,
+              "best_local": "knowledge_only",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/dax/dax-overview"
+              ],
+              "gaps": [
+                "G-02"
+              ],
+              "status": "planned"
+            },
+            {
+              "id": "2.2.2",
+              "text": "Use the CALCULATE function",
+              "competency": "Change filter context deliberately with CALCULATE.",
+              "fabric_required": true,
+              "best_local": "knowledge_only",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/dax/calculate-function-dax"
+              ],
+              "gaps": [
+                "G-02"
+              ],
+              "status": "planned"
+            },
+            {
+              "id": "2.2.3",
+              "text": "Implement time intelligence measures",
+              "competency": "Compare periods, year to date and similar with time intelligence.",
+              "fabric_required": true,
+              "best_local": "knowledge_only",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/transform-model/desktop-time-intelligence"
+              ],
+              "gaps": [
+                "G-02"
+              ],
+              "status": "planned"
+            },
+            {
+              "id": "2.2.4",
+              "text": "Use basic statistical functions",
+              "competency": "Use averages, medians, counts and similar in measures.",
+              "fabric_required": true,
+              "best_local": "knowledge_only",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/dax/dax-overview"
+              ],
+              "gaps": [
+                "G-02"
+              ],
+              "status": "planned"
+            },
+            {
+              "id": "2.2.5",
+              "text": "Create semi-additive measures",
+              "competency": "Report balances that don't sum over time.",
+              "fabric_required": true,
+              "best_local": "knowledge_only",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/dax/closingbalancemonth-function-dax"
+              ],
+              "gaps": [
+                "G-02"
+              ],
+              "status": "planned"
+            },
+            {
+              "id": "2.2.6",
+              "text": "Create a measure by using quick measures",
+              "competency": "Use quick measures and read the DAX they produce.",
+              "fabric_required": true,
+              "best_local": "knowledge_only",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/transform-model/desktop-quick-measures"
+              ],
+              "gaps": [
+                "G-02"
+              ],
+              "status": "planned"
+            },
+            {
+              "id": "2.2.7",
+              "text": "Create calculated tables or columns",
+              "competency": "Write DAX for calculated tables and columns.",
+              "fabric_required": true,
+              "best_local": "knowledge_only",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/transform-model/desktop-calculated-columns"
+              ],
+              "gaps": [
+                "G-02"
+              ],
+              "status": "planned"
+            },
+            {
+              "id": "2.2.8",
+              "text": "Create calculation groups",
+              "competency": "Use calculation groups to avoid repeating measures.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/transform-model/calculation-groups"
+              ],
+              "gaps": [],
+              "status": "planned",
+              "shared": [
+                "dp-600:3.1.5"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "2.3",
+          "title": "Optimize model performance",
+          "objectives": [
+            {
+              "id": "2.3.1",
+              "text": "Improve performance by identifying and removing unnecessary rows and columns",
+              "competency": "Remove what the model doesn't use.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/create-reports/performance-analyzer"
+              ],
+              "gaps": [],
+              "status": "planned"
+            },
+            {
+              "id": "2.3.2",
+              "text": "Identify poorly performing measures, relationships, and visuals by using Performance Analyzer and DAX query view",
+              "competency": "Find what is slow with the built-in tools.",
+              "fabric_required": true,
+              "best_local": "knowledge_only",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/create-reports/performance-analyzer",
+                "https://learn.microsoft.com/power-bi/transform-model/dax-query-view"
+              ],
+              "gaps": [
+                "G-02"
+              ],
+              "status": "planned"
+            },
+            {
+              "id": "2.3.3",
+              "text": "Improve performance by reducing granularity",
+              "competency": "Store data at the grain reports need.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/create-reports/performance-analyzer"
+              ],
+              "gaps": [],
+              "status": "planned"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "3",
+      "title": "Visualize and analyze the data",
+      "weight": {
+        "min": 25,
+        "max": 30
+      },
+      "skills": [
+        {
+          "id": "3.1",
+          "title": "Create reports",
+          "objectives": [
+            {
+              "id": "3.1.1",
+              "text": "Select an appropriate visual",
+              "competency": "Pick the visual that answers the question clearly.",
+              "fabric_required": false,
+              "best_local": "knowledge_only",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/visuals/power-bi-visualizations-overview"
+              ],
+              "gaps": [],
+              "status": "planned"
+            },
+            {
+              "id": "3.1.2",
+              "text": "Format and configure visuals",
+              "competency": "Format visuals for clarity, not decoration.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/visuals/power-bi-visualizations-overview"
+              ],
+              "gaps": [],
+              "status": "planned"
+            },
+            {
+              "id": "3.1.3",
+              "text": "Create a narrative visual with Copilot",
+              "competency": "Know what Copilot's narrative visual does and its limits.",
+              "fabric_required": true,
+              "best_local": "knowledge_only",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/create-reports/copilot-introduction"
+              ],
+              "gaps": [
+                "G-05"
+              ],
+              "status": "planned"
+            },
+            {
+              "id": "3.1.4",
+              "text": "Apply and customize a theme",
+              "competency": "Apply a theme so reports are consistent and accessible.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/create-reports/desktop-report-themes"
+              ],
+              "gaps": [],
+              "status": "planned"
+            },
+            {
+              "id": "3.1.5",
+              "text": "Apply conditional formatting",
+              "competency": "Use conditional formatting to draw attention to what matters.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/create-reports/desktop-conditional-table-formatting"
+              ],
+              "gaps": [],
+              "status": "planned"
+            },
+            {
+              "id": "3.1.6",
+              "text": "Apply slicing and filtering",
+              "competency": "Let readers filter at the right level.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/visuals/power-bi-visualizations-overview"
+              ],
+              "gaps": [],
+              "status": "planned"
+            },
+            {
+              "id": "3.1.7",
+              "text": "Use Copilot to create a new report page",
+              "competency": "Know how Copilot creates a report page and how to check it.",
+              "fabric_required": true,
+              "best_local": "knowledge_only",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/create-reports/copilot-introduction"
+              ],
+              "gaps": [
+                "G-05"
+              ],
+              "status": "planned"
+            },
+            {
+              "id": "3.1.8",
+              "text": "Use Copilot to suggest content for a new report page",
+              "competency": "Know how Copilot suggests content and how to judge it.",
+              "fabric_required": true,
+              "best_local": "knowledge_only",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/create-reports/copilot-introduction"
+              ],
+              "gaps": [
+                "G-05"
+              ],
+              "status": "planned"
+            },
+            {
+              "id": "3.1.9",
+              "text": "Configure the report page",
+              "competency": "Set page size, background and visibility.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/visuals/power-bi-visualizations-overview"
+              ],
+              "gaps": [],
+              "status": "planned"
+            },
+            {
+              "id": "3.1.10",
+              "text": "Choose when to use a paginated report",
+              "competency": "Know when a paginated report fits better.",
+              "fabric_required": false,
+              "best_local": "knowledge_only",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/guidance/report-paginated-or-power-bi"
+              ],
+              "gaps": [],
+              "status": "planned"
+            },
+            {
+              "id": "3.1.11",
+              "text": "Create visual calculations by using DAX",
+              "competency": "Write calculations on a visual's own data.",
+              "fabric_required": true,
+              "best_local": "knowledge_only",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/transform-model/desktop-visual-calculations-overview"
+              ],
+              "gaps": [
+                "G-02"
+              ],
+              "status": "planned"
+            }
+          ]
+        },
+        {
+          "id": "3.2",
+          "title": "Enhance reports for usability and storytelling",
+          "objectives": [
+            {
+              "id": "3.2.1",
+              "text": "Configure bookmarks",
+              "competency": "Capture report states for storytelling and navigation.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/create-reports/desktop-bookmarks"
+              ],
+              "gaps": [],
+              "status": "planned"
+            },
+            {
+              "id": "3.2.2",
+              "text": "Create custom tooltips",
+              "competency": "Show detail on hover with tooltip pages.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/create-reports/desktop-tooltips"
+              ],
+              "gaps": [],
+              "status": "planned"
+            },
+            {
+              "id": "3.2.3",
+              "text": "Edit and configure interactions between visuals",
+              "competency": "Control how visuals filter each other.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/create-reports/service-reports-visual-interactions"
+              ],
+              "gaps": [],
+              "status": "planned"
+            },
+            {
+              "id": "3.2.4",
+              "text": "Configure navigation for a report",
+              "competency": "Add buttons and page navigation readers can follow.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/create-reports/button-navigators"
+              ],
+              "gaps": [],
+              "status": "planned"
+            },
+            {
+              "id": "3.2.5",
+              "text": "Apply sorting to visuals",
+              "competency": "Sort visuals so the answer is obvious.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/visuals/power-bi-visualizations-overview"
+              ],
+              "gaps": [],
+              "status": "planned"
+            },
+            {
+              "id": "3.2.6",
+              "text": "Configure sync slicers",
+              "competency": "Keep slicer choices across pages.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/visuals/power-bi-visualization-slicers"
+              ],
+              "gaps": [],
+              "status": "planned"
+            },
+            {
+              "id": "3.2.7",
+              "text": "Group and layer visuals by using the Selection pane",
+              "competency": "Group, layer and order visuals for reading and tab order.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/create-reports/desktop-bookmarks"
+              ],
+              "gaps": [],
+              "status": "planned"
+            },
+            {
+              "id": "3.2.8",
+              "text": "Configure drillthrough navigation, including pages, filters, and buttons",
+              "competency": "Let readers drill from summary to detail.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/create-reports/desktop-drillthrough"
+              ],
+              "gaps": [],
+              "status": "planned"
+            },
+            {
+              "id": "3.2.9",
+              "text": "Configure export settings",
+              "competency": "Control what readers can export.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/visuals/power-bi-visualization-export-data"
+              ],
+              "gaps": [],
+              "status": "planned"
+            },
+            {
+              "id": "3.2.10",
+              "text": "Design reports for mobile devices",
+              "competency": "Lay out a mobile view that works on a phone.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/create-reports/power-bi-create-mobile-optimized-report-mobile-layout-view"
+              ],
+              "gaps": [],
+              "status": "planned"
+            },
+            {
+              "id": "3.2.11",
+              "text": "Enable personalization in a report, including personalized visuals",
+              "competency": "Let readers adjust visuals without editing the report.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/create-reports/power-bi-personalize-visuals"
+              ],
+              "gaps": [],
+              "status": "planned"
+            },
+            {
+              "id": "3.2.12",
+              "text": "Design and configure Power BI reports for accessibility",
+              "competency": "Make reports usable with a keyboard, screen reader and low vision.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/create-reports/desktop-accessibility-creating-reports"
+              ],
+              "gaps": [],
+              "status": "planned"
+            },
+            {
+              "id": "3.2.13",
+              "text": "Configure automatic page refresh",
+              "competency": "Refresh pages automatically for DirectQuery and real-time sources.",
+              "fabric_required": true,
+              "best_local": "knowledge_only",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/create-reports/desktop-automatic-page-refresh"
+              ],
+              "gaps": [
+                "G-04"
+              ],
+              "status": "planned"
+            }
+          ]
+        },
+        {
+          "id": "3.3",
+          "title": "Identify patterns and trends",
+          "objectives": [
+            {
+              "id": "3.3.1",
+              "text": "Use the Analyze feature in Power BI",
+              "competency": "Explain increases and decreases with Analyze.",
+              "fabric_required": true,
+              "best_local": "knowledge_only",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/create-reports/desktop-insights"
+              ],
+              "gaps": [
+                "G-03"
+              ],
+              "status": "planned"
+            },
+            {
+              "id": "3.3.2",
+              "text": "Use grouping, binning, and clustering",
+              "competency": "Group and bin values to show patterns.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/create-reports/desktop-grouping-and-binning"
+              ],
+              "gaps": [],
+              "status": "planned"
+            },
+            {
+              "id": "3.3.3",
+              "text": "Use AI visuals",
+              "competency": "Use key influencers and decomposition trees and read them correctly.",
+              "fabric_required": true,
+              "best_local": "knowledge_only",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/visuals/power-bi-visualization-influencers"
+              ],
+              "gaps": [
+                "G-03"
+              ],
+              "status": "planned"
+            },
+            {
+              "id": "3.3.4",
+              "text": "Use reference lines, error bars, and forecasting",
+              "competency": "Add analytics lines and forecasts with their caveats.",
+              "fabric_required": true,
+              "best_local": "knowledge_only",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/transform-model/desktop-analytics-pane"
+              ],
+              "gaps": [
+                "G-03"
+              ],
+              "status": "planned"
+            },
+            {
+              "id": "3.3.5",
+              "text": "Detect outliers and anomalies",
+              "competency": "Find outliers and anomalies and decide what they mean.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/visuals/power-bi-visualization-anomaly-detection"
+              ],
+              "gaps": [],
+              "status": "planned"
+            },
+            {
+              "id": "3.3.6",
+              "text": "Use Copilot to summarize the underlying semantic model",
+              "competency": "Know what Copilot's model summary does and its limits.",
+              "fabric_required": true,
+              "best_local": "knowledge_only",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/create-reports/copilot-introduction"
+              ],
+              "gaps": [
+                "G-05"
+              ],
+              "status": "planned"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "4",
+      "title": "Manage and secure Power BI",
+      "weight": {
+        "min": 15,
+        "max": 20
+      },
+      "skills": [
+        {
+          "id": "4.1",
+          "title": "Create and manage workspaces and assets",
+          "objectives": [
+            {
+              "id": "4.1.1",
+              "text": "Create and configure a workspace",
+              "competency": "Set up a workspace with the right settings and roles.",
+              "fabric_required": true,
+              "best_local": "simulated",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/fabric/fundamentals/roles-workspaces",
+                "https://learn.microsoft.com/fabric/fundamentals/give-access-workspaces"
+              ],
+              "gaps": [
+                "G-04"
+              ],
+              "status": "planned"
+            },
+            {
+              "id": "4.1.2",
+              "text": "Configure and update an app",
+              "competency": "Publish an app with audiences and update it.",
+              "fabric_required": true,
+              "best_local": "simulated",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/collaborate-share/service-create-distribute-apps"
+              ],
+              "gaps": [
+                "G-04"
+              ],
+              "status": "planned"
+            },
+            {
+              "id": "4.1.3",
+              "text": "Publish, import, or update items in a workspace",
+              "competency": "Move content into a workspace safely.",
+              "fabric_required": true,
+              "best_local": "knowledge_only",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/collaborate-share/service-create-distribute-apps"
+              ],
+              "gaps": [
+                "G-04"
+              ],
+              "status": "planned"
+            },
+            {
+              "id": "4.1.4",
+              "text": "Create dashboards",
+              "competency": "Pin visuals to a dashboard for monitoring.",
+              "fabric_required": true,
+              "best_local": "knowledge_only",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/create-reports/service-dashboards"
+              ],
+              "gaps": [
+                "G-04"
+              ],
+              "status": "planned"
+            },
+            {
+              "id": "4.1.5",
+              "text": "Choose a distribution method",
+              "competency": "Pick apps, sharing, embedding or subscriptions for the audience.",
+              "fabric_required": false,
+              "best_local": "knowledge_only",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/collaborate-share/service-create-distribute-apps"
+              ],
+              "gaps": [],
+              "status": "planned"
+            },
+            {
+              "id": "4.1.6",
+              "text": "Configure subscriptions and data alerts",
+              "competency": "Send reports and alerts to the right people.",
+              "fabric_required": true,
+              "best_local": "simulated",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/collaborate-share/end-user-subscribe"
+              ],
+              "gaps": [
+                "G-04"
+              ],
+              "status": "planned"
+            },
+            {
+              "id": "4.1.7",
+              "text": "Promote or certify Power BI content",
+              "competency": "Endorse content so people find trusted reports.",
+              "fabric_required": true,
+              "best_local": "simulated",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/fabric/governance/endorsement-overview"
+              ],
+              "gaps": [
+                "G-04"
+              ],
+              "status": "planned",
+              "shared": [
+                "dp-700:1.3.6"
+              ]
+            },
+            {
+              "id": "4.1.8",
+              "text": "Identify when a gateway is required",
+              "competency": "Know when on-premises or VNet data needs a gateway.",
+              "fabric_required": false,
+              "best_local": "knowledge_only",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/connect-data/service-gateway-onprem"
+              ],
+              "gaps": [],
+              "status": "planned"
+            },
+            {
+              "id": "4.1.9",
+              "text": "Configure a semantic model scheduled refresh",
+              "competency": "Schedule refresh to match data freshness needs.",
+              "fabric_required": true,
+              "best_local": "simulated",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/connect-data/refresh-scheduled-refresh"
+              ],
+              "gaps": [
+                "G-04"
+              ],
+              "status": "planned"
+            }
+          ]
+        },
+        {
+          "id": "4.2",
+          "title": "Secure and govern Power BI items",
+          "objectives": [
+            {
+              "id": "4.2.1",
+              "text": "Assign workspace roles",
+              "competency": "Give each person the least workspace access they need.",
+              "fabric_required": true,
+              "best_local": "simulated",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/fabric/fundamentals/roles-workspaces",
+                "https://learn.microsoft.com/fabric/fundamentals/give-access-workspaces"
+              ],
+              "gaps": [
+                "G-04"
+              ],
+              "status": "planned",
+              "shared": [
+                "dp-700:1.3.1"
+              ]
+            },
+            {
+              "id": "4.2.2",
+              "text": "Configure item-level access",
+              "competency": "Share items without widening workspace access.",
+              "fabric_required": true,
+              "best_local": "simulated",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/fabric/fundamentals/share-items",
+                "https://learn.microsoft.com/fabric/security/permission-model"
+              ],
+              "gaps": [
+                "G-04"
+              ],
+              "status": "planned",
+              "shared": [
+                "dp-700:1.3.2"
+              ]
+            },
+            {
+              "id": "4.2.3",
+              "text": "Configure access to semantic models",
+              "competency": "Control who can build on and read a semantic model.",
+              "fabric_required": true,
+              "best_local": "simulated",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/fabric/fundamentals/share-items",
+                "https://learn.microsoft.com/fabric/security/permission-model"
+              ],
+              "gaps": [
+                "G-04"
+              ],
+              "status": "planned"
+            },
+            {
+              "id": "4.2.4",
+              "text": "Implement row-level security roles",
+              "competency": "Write RLS roles that filter rows correctly.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/fabric/security/service-admin-row-level-security",
+                "https://learn.microsoft.com/power-bi/guidance/rls-guidance"
+              ],
+              "gaps": [],
+              "status": "planned"
+            },
+            {
+              "id": "4.2.5",
+              "text": "Configure row-level security group membership",
+              "competency": "Assign people and groups to RLS roles.",
+              "fabric_required": true,
+              "best_local": "simulated",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/fabric/security/service-admin-row-level-security"
+              ],
+              "gaps": [
+                "G-04"
+              ],
+              "status": "planned"
+            },
+            {
+              "id": "4.2.6",
+              "text": "Apply sensitivity labels",
+              "competency": "Label content so protection follows the data.",
+              "fabric_required": true,
+              "best_local": "simulated",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/fabric/fundamentals/apply-sensitivity-labels"
+              ],
+              "gaps": [
+                "G-04"
+              ],
+              "status": "planned",
+              "shared": [
+                "dp-700:1.3.5"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "gaps": [
+    {
+      "id": "G-01",
+      "title": "No local Power Query (M) engine",
+      "why": "Only Power BI Desktop and the service evaluate Power Query",
+      "closes_with": "Power BI Desktop as an external application (ACP-30); SQL and Python equivalents meanwhile",
+      "objectives": [
+        "1.1.1",
+        "1.1.2",
+        "1.1.4",
+        "1.2.3",
+        "1.3.7",
+        "1.3.10"
+      ]
+    },
+    {
+      "id": "G-02",
+      "title": "No local DAX engine",
+      "why": "Only Analysis Services evaluates DAX",
+      "closes_with": "Power BI Desktop as an external application (ACP-30), or knowledge questions until then",
+      "objectives": [
+        "2.2.1",
+        "2.2.2",
+        "2.2.3",
+        "2.2.4",
+        "2.2.5",
+        "2.2.6",
+        "2.2.7",
+        "2.3.2",
+        "3.1.11"
+      ]
+    },
+    {
+      "id": "G-03",
+      "title": "Report rendering and interaction",
+      "why": "Visuals, bookmarks and interactions render only in Power BI",
+      "closes_with": "PBIR report files checked locally; Power BI Desktop for rendering (ACP-30)",
+      "objectives": [
+        "3.3.1",
+        "3.3.3",
+        "3.3.4"
+      ]
+    },
+    {
+      "id": "G-04",
+      "title": "Power BI service features",
+      "why": "Apps, subscriptions, dashboards, gateways and refresh schedules exist only in the service",
+      "closes_with": "Settings models locally (SIMULATED); a learner-started service check later",
+      "objectives": [
+        "3.2.13",
+        "4.1.1",
+        "4.1.2",
+        "4.1.3",
+        "4.1.4",
+        "4.1.6",
+        "4.1.7",
+        "4.1.9",
+        "4.2.1",
+        "4.2.2",
+        "4.2.3",
+        "4.2.5",
+        "4.2.6"
+      ]
+    },
+    {
+      "id": "G-05",
+      "title": "Copilot features",
+      "why": "Copilot needs a paid capacity and an AI service; Academy never requires AI",
+      "closes_with": "Knowledge questions only",
+      "objectives": [
+        "3.1.3",
+        "3.1.7",
+        "3.1.8",
+        "3.3.6"
+      ]
+    }
+  ]
+}

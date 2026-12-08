@@ -81,11 +81,20 @@ def _secret_key(key: str) -> bool:
     return bool((singular | set(words) | {"".join(words)}) & _SECRET_WORDS) or (bool(words) and words[-1] == "key")
 
 
+def _unicode(text: str, path: str) -> None:
+    """Text that can be written back as UTF-8: JSON may carry a lone surrogate (\\ud800) that can't."""
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError:
+        raise ManifestError(f"{path}: text must be valid Unicode") from None
+
+
 def _check_no_secrets(value: Any, path: str) -> None:
     if isinstance(value, dict):
         for k, v in value.items():
             if not isinstance(k, str):
                 raise ManifestError(f"{path}: keys must be text")
+            _unicode(k, path)
             if _secret_key(k):
                 raise ManifestError(f"{path}.{k}: a manifest never holds credentials; keep them in the "
                                     "provider's own sign-in or a secret store")
@@ -93,8 +102,10 @@ def _check_no_secrets(value: Any, path: str) -> None:
     elif isinstance(value, list):
         for i, v in enumerate(value):
             _check_no_secrets(v, f"{path}[{i}]")
-    elif isinstance(value, str) and secrets(value) != value:
-        raise ManifestError(f"{path}: looks like a credential, which a manifest never holds")
+    elif isinstance(value, str):
+        _unicode(value, path)
+        if secrets(value) != value:
+            raise ManifestError(f"{path}: looks like a credential, which a manifest never holds")
 
 
 def _text(value: Any, path: str, required: bool = True, limit: int = MAX_TEXT) -> str:
@@ -260,6 +271,20 @@ def _validate(manifest: Any) -> dict[str, Any]:
     return manifest
 
 
+def check_request_fields(*, name: Any = None, workspace_name: Any = None, lakehouse_name: Any = None,
+                         owner_object_id: Any = None) -> str:
+    """Why a manifest would refuse these labels and owner, or "": the same rules ``validate`` applies,
+    for a caller that checks a request before anything is created (provisioning's plan)."""
+    try:
+        for key, value in (("name", name), ("workspace_name", workspace_name), ("lakehouse_name", lakehouse_name)):
+            _text(value, key, required=False, limit=MAX_NAME)
+            _check_no_secrets(value, key)
+        _guid(owner_object_id, "owner_object_id", required=False)
+    except ManifestError as exc:
+        return str(exc)
+    return ""
+
+
 def writable(manifest: dict[str, Any]) -> bool:
     """Whether this app may rewrite the manifest: not one a newer app wrote."""
     return int(manifest.get("manifest_version", 0)) <= MANIFEST_VERSION
@@ -321,11 +346,12 @@ def from_json(data: bytes | str) -> dict[str, Any]:
     if len(data) > MAX_BYTES:
         raise ManifestError(f"The manifest is larger than {MAX_BYTES // 1024} KB, so it isn't one KratosForge wrote")
     try:
-        return validate(json.loads(data))
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        parsed = json.loads(data)
+    except ValueError as exc:  # JSONDecodeError, UnicodeDecodeError, and an integer too long to convert
         raise ManifestError(f"The manifest isn't valid JSON: {exc.__class__.__name__}") from None
     except RecursionError:
         raise ManifestError("The manifest is nested too deeply to be one KratosForge wrote") from None
+    return validate(parsed)
 
 
 def summary(manifest: dict[str, Any]) -> dict[str, Any]:
@@ -340,3 +366,45 @@ def summary(manifest: dict[str, Any]) -> dict[str, Any]:
             "has_operational_store": bool(o), "operational_name": o.get("display_name", ""),
             "families": dict((manifest.get("schema") or {}).get("families") or {}),
             "updated_at": manifest.get("updated_at", "")}
+
+
+# ---- connection files (export configuration, CP-010)
+CONNECTION_FORMAT = "kratosforge-environment-connection"
+CONNECTION_VERSION = 1
+_CONNECTION_KEYS = ("format", "version", "environment_id", "name", "provider", "workspace_id", "workspace_name",
+                    "lakehouse_id", "lakehouse_name")
+
+
+def connection(entry: dict[str, Any]) -> dict[str, Any]:
+    """A connection file for one environment, from this PC's cached summary: where its manifest is and
+    the labels to show, so another PC can connect. Ids and labels only: no owner, token, email or secret."""
+    return {"format": CONNECTION_FORMAT, "version": CONNECTION_VERSION,
+            **{k: entry.get(k, "") for k in _CONNECTION_KEYS[2:]}}
+
+
+def check_connection(obj: Any) -> dict[str, Any]:
+    """A connection file someone gives this PC, checked before anything reads it: the format this app
+    writes, only its keys, and real ids. It says where to look; the manifest found there decides."""
+    if not isinstance(obj, dict):
+        raise ManifestError("This isn't a KratosForge Environment connection file.")
+    if obj.get("format") != CONNECTION_FORMAT:
+        raise ManifestError("This isn't a KratosForge Environment connection file.")
+    if obj.get("version") != CONNECTION_VERSION or isinstance(obj.get("version"), bool):
+        raise ManifestError("This connection file is from another version of KratosForge. Ask for a new one.")
+    extra = sorted(str(k) for k in obj if k not in _CONNECTION_KEYS)
+    if extra:
+        raise ManifestError(f"This connection file has fields KratosForge doesn't write: {', '.join(extra)[:120]}")
+    env_id = obj.get("environment_id")
+    if not isinstance(env_id, str) or not _ENV_ID.fullmatch(env_id):
+        raise ManifestError("environment_id must be 'kfenv_' and 32 lowercase hex characters")
+    provider = obj.get("provider")
+    if provider not in PROVIDERS:
+        raise ManifestError(f"provider must be one of {', '.join(PROVIDERS)}")
+    _ref(provider, obj.get("workspace_id"), "workspace_id")
+    _ref(provider, obj.get("lakehouse_id"), "lakehouse_id")
+    for k in ("name", "workspace_name", "lakehouse_name"):
+        _text(obj.get(k, ""), k, required=False)
+    out = {k: obj.get(k, "") for k in _CONNECTION_KEYS}
+    if provider == "fabric":
+        out["workspace_id"], out["lakehouse_id"] = out["workspace_id"].lower(), out["lakehouse_id"].lower()
+    return out

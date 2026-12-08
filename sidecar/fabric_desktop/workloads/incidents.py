@@ -82,10 +82,12 @@ def _iso(t: float) -> str:
 
 
 def _epoch(text: str | None) -> float:
+    """Seconds since the epoch for a stored time (0 when unreadable); a time with no zone is UTC, as sla reads it."""
     try:
-        return dt.datetime.fromisoformat(str(text).replace("Z", "+00:00")).timestamp()
+        t = dt.datetime.fromisoformat(str(text).replace("Z", "+00:00"))
     except ValueError:
         return 0.0
+    return (t.replace(tzinfo=dt.UTC) if t.tzinfo is None else t).timestamp()
 
 
 def signal_key(kind: str, workload: str | None, env: str) -> str:
@@ -102,7 +104,11 @@ def default_priority(inc: dict[str, Any]) -> str:
         return "P4"
     crit = inc.get("criticality") or ""
     if crit == "critical":
-        return "P1" if inc.get("kind") == "run_failed" and int(inc.get("occurrences") or 1) >= 3 else "P2"
+        try:
+            n = int(inc.get("occurrences") or 1)
+        except (TypeError, ValueError, OverflowError):
+            n = 1
+        return "P1" if inc.get("kind") == "run_failed" and n >= 3 else "P2"
     return {"high": "P2", "low": "P4"}.get(crit, "P3")
 
 

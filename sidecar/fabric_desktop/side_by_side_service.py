@@ -21,6 +21,7 @@ from .fabric_step import STEP_REFUSED, is_step
 from .onelake import FileStore, lakehouse_root, storage_options, table_uri
 from .redact import describe
 from .timeutil import now_iso as _now, parse_time as _parse
+from . import delta_history
 
 _log = logging.getLogger(__name__)
 _SAVE_LOCK = threading.Lock()  # side_by_side.jsonl is read, changed and written back whole
@@ -67,7 +68,7 @@ class OneLakeTables(sbs.Tables):
             return {n: v for n, v in pool.map(one, self._names()) if v is not None}
 
     def history(self, table: str) -> list[dict[str, Any]]:
-        return self._open(table).history(limit=200)
+        return delta_history.history(self._open(table), 200)
 
     def dataset(self, table: str, version: int) -> Any:
         from . import delta_read
@@ -97,9 +98,15 @@ class SideBySideMixin:
         rows, torn = [], False
         for line in filter(str.strip, lines):
             try:
-                rows.append(json.loads(line))
-            except ValueError:
+                row = json.loads(line)
+            except (ValueError, RecursionError):
                 torn = True
+                continue
+            run = _readable_run(row)
+            if run is not None:
+                rows.append(run)
+            else:  # JSON, but not a comparison (a hand edit, another program): left out, the file as it is
+                _log.warning("A line of %s isn't a side-by-side run and is skipped.", self.side_by_side_file.name)
         if torn:
             self._sbs_repair(rows)
         return rows
@@ -246,7 +253,7 @@ class SideBySideMixin:
             live["local"].pop("cells", None)
             saved[r["id"]] = live
         rows = [r for r in saved.values() if not name or r.get("name") == name]
-        return sorted(rows, key=lambda r: r.get("started_at") or "", reverse=True)[:limit]
+        return sorted(rows, key=lambda r: str(r.get("started_at") or ""), reverse=True)[:limit]
 
     def side_by_side_cancel(self, id: str) -> dict[str, Any]:
         record = self._sbs_state().get(id)
@@ -457,6 +464,32 @@ def _writes(cells: list[dict[str, Any]]) -> dict[str, Any]:
         tables |= {w["name"] for w in a["writes"] if w["kind"] == "table"}
         unknown += [f"Cell {n}: {d['text']}" for d in a["dynamic"]]
     return {"tables": sorted(tables), "unknown": bool(unknown), "reasons": unknown}
+
+
+def _readable_run(row: Any) -> dict[str, Any] | None:
+    """A saved line as a comparison, or None when it isn't one. A field Monitor, Placement advice or
+    Accomplishments read that has the wrong type (a hand edit, a disk error inside a line) is read as
+    not recorded, so the rest of the run still shows and a damaged verdict is never read as "the same"."""
+    if not isinstance(row, dict) or not isinstance(row.get("id"), str):
+        return None
+    shapes: dict[str, tuple[type, ...]] = {
+        **dict.fromkeys(("name", "state", "started_at", "finished_at", "code_revision", "message"), (str,)),
+        **dict.fromkeys(("lakehouse", "local", "fabric", "speed", "verdict"), (dict,)), "tables": (list,)}
+    bad = [k for k, types in shapes.items() if row.get(k) is not None and not isinstance(row[k], types)]
+    for side in ("local", "fabric"):
+        if side not in bad and isinstance(row.get(side), dict) and not isinstance(row[side].get("status"), (str, type(None))):
+            bad.append(side)
+    verdict, speed, tables = row.get("verdict"), row.get("speed"), row.get("tables")
+    if "verdict" not in bad and isinstance(verdict, dict) and (
+            not isinstance(verdict.get("same"), (bool, type(None))) or not isinstance(verdict.get("text"), (str, type(None)))):
+        bad.append("verdict")
+    if "speed" not in bad and isinstance(speed, dict) and not isinstance(speed.get("end_to_end"), (str, type(None))):
+        bad.append("speed")
+    if "tables" not in bad and isinstance(tables, list) and not all(isinstance(t, dict) for t in tables):
+        bad.append("tables")
+    if bad:
+        _log.warning("A saved side-by-side run has unreadable fields (%s), read as not recorded.", ", ".join(sorted(bad)))
+    return {**row, **dict.fromkeys(bad)}
 
 
 class _Cancelled(Exception):

@@ -39,6 +39,7 @@ from test_integrations_tool_guards import spied
 PORT = 47615
 SLOW_LIMIT = 0.2   # each tool's time limit, shortened for the slow-handler test
 SLOW_HANDLER = 5.0  # how long that handler would take
+CUT_OFF = SLOW_HANDLER - 1  # a call that took less than this was stopped by its limit, not finished
 
 
 def ENGINE():  # noqa: N802 - a stand-in for the engine's Service; the spied handlers never use it
@@ -206,7 +207,10 @@ def test_every_tool_that_runs_past_its_limit_times_out_over_mcp():
                 took = time.monotonic() - started
                 assert out.is_error and out.structured_content["error"]["code"] == "timeout", cap.id
                 assert out.structured_content["error"]["retryable"] is True, cap.id
-                assert SLOW_LIMIT <= took < SLOW_LIMIT + 2, (cap.id, took)
+                # At least the limit, and well short of what the handler would take, so the limit cut
+                # it off. Not "the limit plus a little": a loaded Windows runner once took 2.7 s for one call.
+                # wall clock: the tool's time limit, which runs on the wall clock
+                assert SLOW_LIMIT <= took < CUT_OFF, (cap.id, took)
     anyio.run(go)
     assert sorted(ran) == sorted(c.id for c in reg.all())
 
@@ -220,7 +224,8 @@ def test_every_tool_that_runs_past_its_limit_times_out_over_the_local_api(client
         res = rest(app, cap.id, valid_args(cap), token)
         took = time.monotonic() - started
         assert res.json()["error"]["code"] == "timeout" and res.json()["error"]["retryable"] is True, cap.id
-        assert SLOW_LIMIT <= took < SLOW_LIMIT + 2, (cap.id, took)
+        # wall clock: the tool's time limit, which runs on the wall clock (CUT_OFF, as over MCP)
+        assert SLOW_LIMIT <= took < CUT_OFF, (cap.id, took)
 
 
 # -------------------------------------------------------------------------------- loopback only

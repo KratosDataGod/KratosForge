@@ -49,6 +49,14 @@ def _newer_op(cat: Any, op: str, **kwargs: Any) -> Any:
         raise
 
 
+
+def _not_in_onedrive(path: str) -> None:
+    """A new repository (made, or cloned into ``path``) isn't put in OneDrive: Git and OneDrive both writing a
+    repository's files is how they get damaged, and the app reads and writes them too. One already there opens."""
+    from . import known_folders
+    if path and Path(path).is_absolute() and (refusal := known_folders.onedrive_refusal(path, "a new repository")):
+        raise GitError(refusal, kind="invalid")
+
 class GitMixin:
     root: Path
 
@@ -71,13 +79,12 @@ class GitMixin:
             lock = self._git_repos_lock = threading.Lock()
         return lock
 
-    def _git_saved(self) -> dict[str, Any]:
-        try:
-            data = jsonfile.read_json(self.git_repos_file, None)
-            if isinstance(data, dict) and isinstance(data.get("repos"), list):
-                return data
-        except (OSError, ValueError):
-            pass
+    def _git_saved(self, for_save: bool = False) -> dict[str, Any]:
+        """The repositories this PC opened. ``for_save``: a list that couldn't be read raises
+        (jsonfile.read_store), so remembering or forgetting one doesn't replace the others."""
+        data = jsonfile.read_store(self.git_repos_file, None, for_save)
+        if isinstance(data, dict) and isinstance(data.get("repos"), list):
+            return data
         return {"repos": [], "current": None}
 
     def _git_save(self, data: dict[str, Any]) -> None:
@@ -85,7 +92,7 @@ class GitMixin:
 
     def _git_remember(self, repo: Repository) -> None:
         with self._git_lock():
-            data = self._git_saved()
+            data = self._git_saved(for_save=True)
             root = str(repo.root)
             now = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
             data["repos"] = [r for r in data["repos"] if not _same(r.get("path"), root)]
@@ -159,7 +166,7 @@ class GitMixin:
     def git_forget(self, repo: str) -> dict[str, Any]:
         """Takes a repository off this list. Its folder and files are left exactly as they are."""
         with self._git_lock():
-            data = self._git_saved()
+            data = self._git_saved(for_save=True)
             data["repos"] = [r for r in data["repos"] if not _same(r.get("path"), repo)]
             if _same(data.get("current"), repo):
                 data["current"] = data["repos"][0]["path"] if data["repos"] else None
@@ -169,6 +176,7 @@ class GitMixin:
     def git_init(self, path: str, branch: str = "main", kind: str | None = None) -> dict[str, Any]:
         """Makes an existing folder a repository. With ``kind``, also writes the marker saying what
         it holds (the folder's own files are left as they are)."""
+        _not_in_onedrive(path)
         if kind:
             scopes.check_kind(kind)
             if (_folder(path, must_exist=False) / scopes.MARKER).exists():
@@ -182,6 +190,7 @@ class GitMixin:
 
     def git_create(self, path: str, kind: str, branch: str = "main") -> dict[str, Any]:
         """A new, empty folder made a repository of ``kind`` with that kind's starting files."""
+        _not_in_onedrive(path)
         repo = scopes.create(path, kind, branch)
         self._git_remember(repo)
         return repo.status()
@@ -380,6 +389,7 @@ class GitMixin:
     # ---- the work that talks to a remote (background)
 
     def git_clone_start(self, url: str, parent: str, name: str | None = None) -> dict[str, Any]:
+        _not_in_onedrive(parent)
         return self._git_ops.clone(url, parent, name)
 
     def git_fetch(self, repo: str, remote: str | None = None) -> dict[str, Any]:

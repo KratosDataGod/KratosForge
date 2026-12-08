@@ -160,8 +160,11 @@ def test_spark_compat_imports_only_duckdb_sqlglot_and_the_standard_library():
     assert roots - set(sys.stdlib_module_names) - {"__future__"} == {"duckdb", "sqlglot"}
 
 
+# The probe ends as the learner process does (pyspark_lab.END_NOW): os._exit on Windows can crash in
+# delta-rs's or DuckDB's shutdown code with 0xC0000005 after the probe has finished.
 PROBE = """
-import os, sys
+import faulthandler, os, sys
+faulthandler.enable()
 sys.path.insert(0, sys.argv[1])
 from kf_learner import pyspark_shim
 spark = pyspark_shim.session(sys.argv[2])
@@ -179,8 +182,8 @@ for name in ("fabric_desktop", "msal"):
     except ImportError:
         pass
 print(repr((bad, blocked)))
-sys.stdout.flush(); os._exit(0)
-"""
+rc = 0
+""" + pyspark_lab.END_NOW
 
 
 def test_a_learner_like_process_loads_no_engine_or_sign_in_code(tmp_path):
@@ -191,8 +194,10 @@ def test_a_learner_like_process_loads_no_engine_or_sign_in_code(tmp_path):
     pyspark_lab.prepare(work, "CREATE SCHEMA bronze; CREATE TABLE bronze.t AS SELECT 1 AS k, '03/01/2026' AS s, '1,000.50' AS a")
     pkg = learner_pkg.build(tmp_path / "pkg")
     env = {k: v for k, v in os.environ.items() if k in ("SYSTEMROOT", "TEMP", "TMP", "PATH")}
-    out = subprocess.run([sys.executable, "-I", "-c", PROBE, str(pkg), str(work)], cwd=work, env=env,
-                         capture_output=True, text=True, timeout=120, check=True).stdout
+    done = subprocess.run([sys.executable, "-I", "-c", PROBE, str(pkg), str(work)], cwd=work, env=env,
+                          capture_output=True, text=True, timeout=120)
+    assert done.returncode == 0, (hex(done.returncode & 0xFFFFFFFF), done.stderr[-4000:])
+    out = done.stdout
     bad, _importable = eval(out.strip().splitlines()[-1])  # noqa: S307 - our own probe's repr
     # Nothing from the engine or sign-in was loaded. (Whether fabric_desktop can be imported at all is the
     # sandbox's import guard, tested in PR-F; this interpreter has the engine installed for the test run.)
@@ -428,3 +433,32 @@ Extension modules: duckdb, deltalake (total: 2)
     assert pyspark_lab._crash_frames({"stderr": "Traceback\nValueError: bad"}) == ""
     assert pyspark_lab._crash_frames({"stderr": "Fatal Python error: Aborted\n"}) == ""
     assert pyspark_lab._crash_frames({}) == ""
+
+
+# --- the offline audit (2026-11-26) ----------------------------------------------------------------------
+
+
+def test_a_broken_pyspark_engine_is_the_apps_problem_not_the_learners(tmp_path, monkeypatch):   # D13
+    pkg = learner_pkg.build(tmp_path / "pkg")
+    (pkg / learner_pkg.PACKAGE / "pyspark_shim.py").write_text("raise ImportError('the shim is broken')\n", encoding="utf-8")
+    monkeypatch.setattr(pyspark_lab, "_package_dir", lambda: pkg)
+    ex = exercises.get(PACK, "E19")
+    ref = pyspark_lab.reference(PACK, "E19")
+    data = tmp_path / "data"
+    got = pyspark_lab.grade(ex, ref["setup"], ref["hidden"], ref["solution"], ref["solution"],
+                            lambda work, code: pyspark_lab.run_learner(work, code, data_root=data), ref["assets"])
+    assert not got["passed"]
+    for r in got["results"]:
+        assert r["detail"].startswith("The app's PySpark engine didn't start on this PC"), r
+        assert "This isn't a problem with your code." in r["detail"] and "the shim is broken" in r["detail"]
+        assert r["ungraded"]
+
+
+def test_an_answer_that_raises_is_still_the_learners_error(tmp_path):   # D13: the other side
+    work = tmp_path / "data" / "w"
+    work.mkdir(parents=True)
+    pyspark_lab.prepare(work, exercises.file_text(PACK, "E19", "setup.sql"))
+    run = pyspark_lab.run_learner(work, "import nope_not_a_module\n", data_root=tmp_path / "data")
+    assert pyspark_lab._error(run).startswith("Your code stopped with an error: ModuleNotFoundError"), run
+    run = pyspark_lab.run_learner(work, "def (:\n", data_root=tmp_path / "data")
+    assert pyspark_lab._error(run).startswith("Your code stopped with an error: SyntaxError"), run

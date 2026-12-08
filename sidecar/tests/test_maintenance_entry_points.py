@@ -33,6 +33,8 @@ REVIEWED = {
                                        "local branch is a PC-only table",
     ("lakehouse.py", "maintain_table"): "gate: maintenance_guard -> MetaMixin._maintenance_refusal (notebook "
                                         "OPTIMIZE, ZORDER BY, VACUUM, RESTORE)",
+    ("lakehouse.py", "vacuum"): "inside maintain_table: its VACUUM, run again on the Windows log race, reached "
+                                "only after maintain_table's own maintenance_guard check",
     ("lakehouse.py", "once"): "inside maintain_table: its retry of OPTIMIZE / ZORDER BY on the Windows log race, "
                               "reached only after maintain_table's own maintenance_guard check",
     ("fabric_compute.py", "_optimize"): "none needed: runs inside a Fabric notebook on the capacity itself, after "
@@ -97,6 +99,7 @@ class Store(OneLakeStore):
 def mixin(capacity_by_ws, monkeypatch):
     jobs, retention = [], []
     monkeypatch.setattr(maintenance, "set_retention", lambda uri, days, options=None, **k: retention.append(uri))
+    monkeypatch.setattr(maintenance, "fabric_keep_days", lambda uri, days, options=None: (days, days))  # no table to read
     m = SimpleNamespace(_project=lambda: SimpleNamespace(environments={}),
                         _risk_capacity=lambda ws, name, refresh, reads: capacity_by_ws.get(ws),
                         fabric_jobs=SimpleNamespace(run_table_maintenance=lambda *a, **k: jobs.append(a) or f"job-{len(jobs)}"),

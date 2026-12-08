@@ -6,7 +6,10 @@ import datetime as dt
 import hashlib
 import json
 import logging
+import os
 import re
+import shutil
+import threading
 import tomllib
 from contextlib import AbstractContextManager, ExitStack, contextmanager
 from pathlib import Path
@@ -24,7 +27,7 @@ from .errors import NotSetUp
 from .leases import Backend, Leases, LocalBackend, OneLakeBackend, lease_timeout, onelake_table_lease, table_key
 from .onelake import storage_options
 from .publish import WRITER
-from .meta.project import (DEFAULT_RETENTION_DAYS, ENVIRONMENTS, entity_name_problem, prod_name, prod_typed, validate,
+from .meta.project import (DEFAULT_RETENTION_DAYS, ENVIRONMENTS, entity_name_problem, prod_name, prod_typed, spec_shape_problem, validate,
                            with_delta_choice)
 from .meta import diff as diff_mod
 from .meta import snapshot
@@ -32,8 +35,8 @@ from .meta.promote import promote_checks, releases, rollback
 from .meta.store import LANDING_LAKEHOUSE, META_LAKEHOUSE, Store, ran_on
 from .meta.templates import TEMPLATES, describe, entity_text, init_project
 from .redact import describe as describe_error
-from .jsonfile import read_object, write_json, write_text
-from . import known_folders
+from .jsonfile import read_object, write_bytes, write_json, write_text
+from . import known_folders, trees
 
 _log = logging.getLogger(__name__)
 
@@ -102,12 +105,28 @@ def _days(value: Any) -> Any:
         return value
 
 
+_ONEDRIVE_LOCK = threading.Lock()
+_COPIED_FROM = ".kratosforge-copied-from"  # written into the copy before its rename, removed once the setting is saved
+
+
+def _copied_from(marker: Path) -> str | None:
+    try:
+        return marker.read_text(encoding="utf-8")
+    except OSError:
+        return None
+
+
+def DEFAULT_PROJECT_FOLDER() -> Path:  # noqa: N802 - a constant that depends on the profile
+    """Where a new metadata project goes unless the person picks a folder: in the profile, out of OneDrive."""
+    return known_folders.local_folder() / "metadata"
+
+
 def _project_folder(path: str) -> Path:
     """A project's folder as the app's folder picker gives it: a full path. A relative one would be
     taken from wherever the engine happened to start (#1173)."""
     folder = Path(path)
     if not folder.is_absolute():
-        raise ValueError(f"Choose the project's folder by its full path, such as C:\\Users\\you\\Documents\\metadata, not {path!r}")
+        raise ValueError(f"Choose the project's folder by its full path, such as C:\\Users\\you\\KratosForge\\metadata, not {path!r}")
     return folder
 
 
@@ -146,6 +165,8 @@ class MetaMixin:
 
     def _project(self) -> Project:
         path = self._settings().get("meta_project")
+        if path:
+            path = self._out_of_onedrive(str(path))
         if path and not Path(path).is_absolute():  # saved before full paths were required: where it points depends on the start folder
             raise NoMetadataProject(f"The metadata project was saved as {path!r}, not a full path. Open its folder again.")
         if not path or not (Path(path) / "layers.toml").exists():
@@ -159,6 +180,63 @@ class MetaMixin:
         if remember is not None:  # its Prod workspaces stay marked once it's closed (prod_writes_service.py)
             remember(project)
         return project
+
+    def _out_of_onedrive(self, path: str) -> str:
+        """The project's folder, copied out of OneDrive first when it is still where earlier versions made a new
+        project (Documents\\FabricDesktop\\metadata, which OneDrive's known folder move puts in OneDrive): to
+        KratosForge\\metadata in the profile, and the setting is changed to the copy. The original is left as
+        it was, for the person to delete; nothing is removed. Any other folder is the person's choice and stays
+        (readiness warns about one in OneDrive). Once per folder per run."""
+        with _ONEDRIVE_LOCK:  # one copy at a time: a job thread may ask for the project as the app does
+            return self._copy_out_of_onedrive(path)
+
+    def _copy_out_of_onedrive(self, path: str) -> str:
+        checked = self.__dict__.setdefault("_onedrive_checked", {})
+        if path in checked:
+            return checked[path]
+        checked[path] = path
+        old = known_folders.documents() / "FabricDesktop" / "metadata"
+        if os.path.normcase(os.path.normpath(path)) != os.path.normcase(os.path.normpath(old)) \
+                or not known_folders.in_onedrive(path) or not (Path(path) / "layers.toml").exists():
+            return path
+        new = DEFAULT_PROJECT_FOLDER()
+        marker = new / _COPIED_FROM
+        if new.exists() and _copied_from(marker) == path:
+            return self._switch_to_copy(path, new, marker, checked)  # copied last run; the setting wasn't saved
+        if new.exists():
+            _log.warning("The metadata project in OneDrive (%s) wasn't copied out, because %s already exists.", path, new)
+            return path
+        work = new.with_name(new.name + ".copying")
+        try:
+            if work.exists():
+                trees.remove(work)  # a copy an earlier run didn't finish: only ever this app's own work folder
+            _log.info("Copying the metadata project out of OneDrive, from %s to %s. A large project in "
+                      "Files On-Demand downloads first, so this can take a while.", path, new)
+            shutil.copytree(path, work, symlinks=True)
+            write_text(work / _COPIED_FROM, path)
+            work.rename(new)
+        except OSError as exc:
+            _log.warning("Couldn't copy the metadata project out of OneDrive (%s to %s); it stays where it is: %s",
+                         path, new, describe_error(exc))
+            try:
+                if work.exists():
+                    trees.remove(work)  # a part copy (a full disk, a junction loop) isn't left in the profile
+            except OSError as left:
+                _log.warning("Couldn't remove the part copy %s: %s", work, describe_error(left))
+            return path
+        return self._switch_to_copy(path, new, new / _COPIED_FROM, checked)
+
+    def _switch_to_copy(self, path: str, new: Path, marker: Path, checked: dict[str, str]) -> str:
+        """Point the setting at the finished copy, then drop the marker. If saving fails the marker stays,
+        so the next run recognises this copy as its own and switches then."""
+        self._save_settings(meta_project=str(new), meta_project_moved_from=path)
+        try:
+            marker.unlink()
+        except OSError as exc:
+            _log.warning("Couldn't remove %s: %s", marker, describe_error(exc))
+        _log.info("Copied the metadata project out of OneDrive, from %s to %s. The original is left as it was.", path, new)
+        checked[path] = str(new)
+        return str(new)
 
     def _install_guard(self, project: Project) -> None:
         def guard(lakehouse_name: str, schema: str, table: str) -> str | None:
@@ -286,8 +364,7 @@ class MetaMixin:
         try:
             project = self._project()
         except LookupError:
-            return {"path": None, "default_path": str(known_folders.documents() / "FabricDesktop" / "metadata"),
-                    **describe()}
+            return {"path": None, "default_path": str(DEFAULT_PROJECT_FOLDER()), **describe()}
         return project.summary() | describe()
 
     def meta_init(self, path: str, preset: str = "3", sample: bool = True) -> dict[str, Any]:
@@ -296,6 +373,8 @@ class MetaMixin:
             owner = (self.auth.signed_in_user() or "").split("@")[0]  # type: ignore[attr-defined]
         except Exception as exc:  # noqa: BLE001 - not signed in: the owner can be filled in later
             _log.info("Signed-in user unknown; the owner is left blank: %s", describe_error(exc))
+        if (refusal := known_folders.onedrive_refusal(_project_folder(path), "a metadata project")):
+            raise ValueError(refusal)
         init_project(_project_folder(path), preset, owner, sample)
         self._save_settings(meta_project=str(Path(path)))
         return self.meta_project()
@@ -498,9 +577,14 @@ class MetaMixin:
             spec = tomllib.loads(text)
         except tomllib.TOMLDecodeError as exc:
             raise ValueError(f"Not saved: the file isn't valid TOML ({exc})") from exc
+        except (ValueError, RecursionError):  # tomllib's own limits: a 5,000-digit number, deep nesting
+            raise ValueError("Not saved, because the file holds a number too long or lists or tables nested too "
+                             "deep to read. Fix that line, then save again.") from None
         new_name = spec.get("name")
         if not new_name:
             raise ValueError("Not saved: the file needs a name, like name = \"silver.orders\"")
+        if shape := spec_shape_problem(spec):
+            raise ValueError(f"Not saved, because {shape}. Fix that line, then save again.")
         for n in (name, new_name):
             if problem := entity_name_problem(n):
                 raise ValueError(f"Not saved: {n}: {problem}")
@@ -515,10 +599,23 @@ class MetaMixin:
             downstream = impact(project, name) if name in project.entities else []
             if downstream:
                 raise GateError("save", [f"can't rename {name}: {', '.join(downstream)} read it"])
+        old_path = project.entities_dir / f"{name}.toml"
+        before = {p: p.read_bytes() if p.exists() else None for p in (path, old_path)}
         write_text(path, text)
         if new_name != name:  # only once the new file is in place, so a failed save loses neither
-            (project.entities_dir / f"{name}.toml").unlink(missing_ok=True)
-        return self.meta_entity(new_name)
+            old_path.unlink(missing_ok=True)
+        try:
+            return self.meta_entity(new_name)
+        except Exception as exc:
+            # A file this app can't open again is never left behind: put back what was there.
+            for p, was in before.items():
+                if was is None:
+                    p.unlink(missing_ok=True)
+                else:
+                    write_bytes(p, was)
+            raise ValueError(f"Not saved: {new_name} couldn't be opened with this change "
+                             f"({describe_error(exc)}). Nothing was changed. Fix what the error names, "
+                             "then save again.") from exc
 
     def meta_set_delta_features(self, name: str, delta_features: str | None = None,
                                 delta_readers: list[str] | None = None, confirm_name: str | None = None) -> dict[str, Any]:
@@ -783,6 +880,7 @@ class MetaMixin:
         target_store = self._store(project, target, create=True)
         uses_keys = bool(project.key_tables or project.source_systems)
         keys_store = self._keys_store(project, target, create=True) if uses_keys else None  # fails before promoting
+        self._set_up_sign_in()  # so the record names the account, in a new session too
         result = promote(project, src, target_store, dt.date.today(),
                          release=release.record(project, source, target, git, self._signed_in_object_id()))
         if keys_store is not None:
@@ -854,7 +952,7 @@ class MetaMixin:
         project, out = self._openlineage(env)
         if not out["events"]:
             raise ValueError(f"Nothing to export: no entity has a finished run in {env.title()} yet")
-        folder = known_folders.downloads()
+        folder = known_folders.export_folder()
         folder.mkdir(parents=True, exist_ok=True)
         base = re.sub(r"[^\w.-]+", "_", f"{project.root.name}-{env}-openlineage")
         path = sql_exec._reserve(folder, base, ".jsonl")  # reserved empty, so no other file is overwritten
@@ -912,6 +1010,7 @@ class MetaMixin:
             raise GateError("rollback", errors)
         self._confirm_typed(project, env, confirm_name, "rolling it back", "Nothing was rolled back.")
         store = self._store(project, env)
+        self._set_up_sign_in()  # so the record names the account, in a new session too
         result = rollback(project, store, version, duties.current_user(), self._signed_in_object_id())
         released = result.pop("project")
         if self._compute(project, env) == "fabric":  # type: ignore[attr-defined]
@@ -959,6 +1058,16 @@ class MetaMixin:
             return errors, []
         return [], [f"The release record can't name a pushed commit that holds these files: {'; '.join(found)}"]
 
+    def _set_up_sign_in(self) -> None:
+        """In a new session nothing may have called Fabric yet, so the sign-in isn't set up and no one
+        reads as signed in. Set it up from its cache: never a window, and never a sign-in."""
+        if getattr(self, "_auth", None) is not None:
+            return
+        try:
+            self.auth  # type: ignore[attr-defined]  # noqa: B018
+        except Exception as exc:  # noqa: BLE001 - then no one reads as signed in
+            _log.info("Couldn't set up the sign-in to read who is signed in: %s", describe_error(exc))
+
     def _signed_in_object_id(self) -> str | None:
         """The signed-in person's Entra object id, for release records; None when not signed in.
         Never starts a sign-in."""
@@ -988,18 +1097,25 @@ class MetaMixin:
             except Exception:  # noqa: BLE001 - promote_checks already says when the source can't be read
                 rows = []
             last = rows[-1] if rows else {}
-            their_id, my_id = duties.recorded_object_id(last.get("receipt")), self._signed_in_object_id()
-            problem = duties.separation_problem(source, target, project.version, last.get("by"),
-                                                duties.current_user(), their_id, my_id)
-            if problem:
-                errors.append(problem)
-            if last and (note := duties.separation_note(their_id, my_id)):
-                notes.append(note)
+            their_id = duties.recorded_object_id(last.get("receipt"))
+            if their_id:
+                self._set_up_sign_in()
+            my_id = self._signed_in_object_id()
+            if their_id and not my_id:
+                # The record names who promoted to the source by account; comparing PC login names
+                # instead would let the same person through from another PC.
+                errors.append(f"{target.title()} needs someone other than whoever promoted metadata "
+                              f"{project.version} to {source.title()}, and KratosForge couldn't tell who is "
+                              "signed in to check. Sign in again.")
+            else:
+                problem = duties.separation_problem(source, target, project.version, last.get("by"),
+                                                    duties.current_user(), their_id, my_id)
+                if problem:
+                    errors.append(problem)
+                if last and (note := duties.separation_note(their_id, my_id)):
+                    notes.append(note)
         if cfg.get("target", "onelake") == "local":
             return errors, notes  # tables on this PC: no workspace roles to check
-        auth = getattr(self, "_auth", None)  # already signed in by the store; never start a sign-in here
-        me = {v.lower() for v in (getattr(auth, "signed_in_object_id", lambda: None)(),
-                                  getattr(auth, "signed_in_user", lambda: None)()) if v}
         spaces = {cfg.get("workspace_id"): cfg.get("workspace_name")} | {
             (s or {}).get("id"): (s or {}).get("name") for s in (cfg.get("workspaces") or {}).values()}
         for ws, name in spaces.items():
@@ -1010,6 +1126,19 @@ class MetaMixin:
                 assignments, error = self.fabric.list_role_assignments(ws), None  # type: ignore[attr-defined]
             except Exception as exc:  # noqa: BLE001 - reading roles can need more than writing tables
                 assignments, error = None, str(exc)
+            # Who you are is read only now: in a new session the sign-in exists once Fabric has been
+            # called, and reading it before then found no one, so you were never on the list.
+            auth = getattr(self, "_auth", None)  # never start a sign-in here
+            try:
+                me = {v.lower() for v in (getattr(auth, "signed_in_object_id", lambda: None)(),
+                                          getattr(auth, "signed_in_user", lambda: None)()) if v}
+            except Exception as exc:  # noqa: BLE001 - no one read: blocks below
+                _log.info("Couldn't read who is signed in for the role check: %s", describe_error(exc))
+                me = set()
+            if not me:  # with no one to look for, the check can't pass anyone
+                errors.append(f"Couldn't tell who is signed in, so KratosForge can't check your role in {label}. "
+                              "Sign in again.")
+                continue
             e, n = duties.role_problems(label, assignments, me, error)
             errors += e
             notes += n
@@ -1065,7 +1194,13 @@ class MetaMixin:
         try:
             saved = self._catalog().call("enrichment", project=mesh.project_name(project))  # type: ignore[attr-defined]
         except Exception:  # noqa: BLE001 - the catalog is unreachable: judge on the text in Git alone
-            saved = {}
+            # Text checks still run on the files, but a product that shares data can't be checked
+            # against its data's classification without the catalog, so it doesn't move on.
+            shared = [p.name for p in project.products.values()
+                      if p.status == "published" and p.access != "private" and p.ports]
+            return mesh.publish_problems(project, {}) + [
+                f"products/{n}: couldn't read the catalog's classifications, so the product can't be checked. "
+                "Check the catalog is reachable, then try again" for n in shared]
         return mesh.publish_problems(project, saved)
 
     # ---- surrogate keys and source systems
@@ -1247,7 +1382,7 @@ class MetaMixin:
             raise GateError("save", [(f"{env.title()}'s keys come from {db}, so a notebook that merges into LH_Keys "
                                      "would give rows keys the rest of the platform doesn't have. Run "
                                      f"{name} from Data mesh instead: its run takes the keys from {db}.")])
-        src = project.entities[e.spec["source"]["entity"]]
+        src = project.entities[keys_mod.source_entity(e)]
         nb_name = f"nb_{src.layer}_to_{e.layer}_{e.table}"
         cells = keys_mod.template_cells(project, e, project.environments.get(env, {}).get("keys_workspace_name", ""))
         self.notebooks.save(nb_name, cells)  # type: ignore[attr-defined]

@@ -30,11 +30,14 @@ import pyarrow as pa
 from deltalake import DeltaTable
 from deltalake.exceptions import TableNotFoundError
 
-from . import runlog
+from . import pending_writes, runlog
 from .onelake import FileStore, TableRef, storage_options
-from .publish import WriteTokenExpired, publish, refuse_conversions, resolve_schema_mode, stage_locally
+from .publish import CommitOutcomeUnknown  # noqa: F401 - lakehouse.CommitOutcomeUnknown, as before
+from .publish import WriteTokenExpired, commit_outcome_unknown, data_upload_failed, publish, refuse_conversions, resolve_schema_mode, stage_locally
 from .redact import describe
-from .retrying import data_upload_dropped, local_retry, log_commit_dropped
+from .retrying import (data_upload_dropped, held_file_message, local_commit, log_commit_dropped, lost_commit,
+                       windows_file_held, windows_log_race)
+from . import delta_history
 
 _log = logging.getLogger(__name__)
 
@@ -176,6 +179,32 @@ prod_guard: Callable[[str, str, str, str, str], str | None] | None = None
 # For the engine's own kernel: the notebook a cell runs for and the workspaces the person typed the name of
 # for that one run, by the cell's thread (notebook.Kernel). A process kernel answers the engine's call itself.
 cell_prod_context: "weakref.WeakKeyDictionary[threading.Thread, tuple[str, frozenset[str]]]" = weakref.WeakKeyDictionary()
+# Threads a cell's code started (by the cell's thread, a widget handler's, or one of these in turn, at any depth,
+# a thread pool's workers included): their writes are a cell's code but not a running cell's own, so they are asked
+# under NO_CELL for as long as they live. Filled as each thread starts (tag_cell_threads), so only a thread whose
+# parent is a cell's or one of these is tagged: the app's own threads started meanwhile aren't. Limits: work a cell
+# hands to a pool that was already running (the app's or an engine module's) runs on that pool's existing, untagged
+# worker; a pool's worker that a cell's call starts first stays tagged, so the app's later Prod writes on it are
+# refused (fail-closed); threads from _thread or native code don't pass through Thread.start.
+cell_started_threads: "weakref.WeakSet[threading.Thread]" = weakref.WeakSet()
+_untagged_start: Callable[[threading.Thread], None] | None = None
+
+
+def tag_cell_threads() -> None:
+    """Have every thread that a cell's thread, or a thread one started, starts join cell_started_threads. Once per
+    process (the engine's, or a notebook's own), from notebook.Kernel."""
+    global _untagged_start
+    if _untagged_start is not None:
+        return
+    _untagged_start = original = threading.Thread.start
+
+    def start(self: threading.Thread) -> None:
+        parent = threading.current_thread()
+        if parent in cell_prod_context or parent in cell_started_threads:
+            cell_started_threads.add(self)
+        original(self)
+
+    threading.Thread.start = start  # type: ignore[method-assign]
 # The notebook a write with no cell of its own is asked under: no notebook is named this, so nothing confirms it.
 NO_CELL = "\x00no cell"
 # The operations that ask: they delete or replace rows or files (OPTIMIZE rewrites files but keeps the rows).
@@ -196,7 +225,10 @@ def prod_refusal(operation: str, lh: "Attached", table: str, cells_only: bool = 
     guard = prod_guard
     if guard is None or operation not in PROD_CONFIRMED_OPS:
         return None
-    context = cell_prod_context.get(threading.current_thread())
+    current = threading.current_thread()
+    context = cell_prod_context.get(current)
+    if context is None and current in cell_started_threads:
+        context = (NO_CELL, frozenset())  # outlived its cell: a cell's code, asked with no cell's allowance
     if context is None:
         # A thread with no context of its own while any cell runs (one a cell started, a pool, a callback, another
         # notebook's or the app's own writer) is asked as a cell would be, and fails closed: it borrows no cell's
@@ -265,10 +297,11 @@ def name_parts(table: str) -> list[str]:
     return [*parts, "".join(part)]
 
 
-def table_ref(table: str) -> TableRef:
+def table_ref(table: str, lh: Attached | None = None) -> TableRef:
     """``table``, ``schema.table``, or either with the lakehouse name in front, as Spark in Fabric allows.
-    Parts may be in backticks. Another catalog (a Unity Catalog name such as main.sales.orders) is refused."""
-    lh = _current()
+    Parts may be in backticks. Another catalog (a Unity Catalog name such as main.sales.orders) is refused.
+    Names a table in ``lh``, or in the attached lakehouse."""
+    lh = lh or _current()
     parts = name_parts(table)
     if any("." in p for p in parts):
         dotted = next(p for p in parts if "." in p)
@@ -398,7 +431,7 @@ def open_table(table: str, version: Any = None, timestamp: Any = None) -> DeltaT
 
 def table_history(table: str, limit: int | None = None) -> pl.DataFrame:
     """DESCRIBE HISTORY: the table's versions, newest first, from its Delta log (only reads)."""
-    rows = _open_table(table).history(limit)
+    rows = delta_history.history(_open_table(table), limit)
     cols = ("version", "timestamp", "operation", "operationParameters", "operationMetrics", "userName",
             "engineInfo", "isBlindAppend", "readVersion")
     out = {c: [r.get(c) for r in rows] for c in cols}
@@ -410,6 +443,13 @@ def table_history(table: str, limit: int | None = None) -> pl.DataFrame:
     return pl.DataFrame(out, schema={"version": pl.Int64, "timestamp": pl.Datetime("us"), "operation": pl.Utf8,
                                      "operationParameters": pl.Utf8, "operationMetrics": pl.Utf8, "userName": pl.Utf8,
                                      "engineInfo": pl.Utf8, "isBlindAppend": pl.Boolean, "readVersion": pl.Int64})
+
+
+def table_version(table: str, lh: Attached) -> int:
+    """The latest Delta version of ``table`` in ``lh``, read from its log. Not a read a replay keeps,
+    and it doesn't wait on a cell's writes: the notebook screen asks it to mark stale cells (deps.js)."""
+    ref = table_ref(table, lh)
+    return int(DeltaTable(ref.uri, storage_options=storage_options(lh.storage_token())).version())
 
 
 def _open_table(table: str, record: bool = True) -> DeltaTable:
@@ -432,7 +472,7 @@ def _open_table(table: str, record: bool = True) -> DeltaTable:
         lh, folder = _current().name, ref.uri.split("/Tables/", 1)[1]
         shown = ref.table if ref.flat else f"{ref.schema}.{ref.table}"
         # Nothing there (delta-rs says "No files in log segment" for an empty or missing folder in
-        # OneLake): say so plainly. Anything else keeps delta-rs's words.
+        # OneLake, and 1.7 on "No table version found."): say so plainly. Anything else keeps delta-rs's words.
         detail = "" if any(m in str(e) for m in _MISSING) else f" ({e})"
         raise TableNotFoundError(f"{shown} isn't in {lh}: there's no Delta table at Tables/{folder}{detail}. "
                                  f"Check the name in the Explorer, or run the notebook that creates it "
@@ -440,7 +480,7 @@ def _open_table(table: str, record: bool = True) -> DeltaTable:
 
 
 # delta-rs's words for a table folder with no Delta log in it.
-_MISSING = ("No files in log segment", "does not exist")
+_MISSING = ("No files in log segment", "No table version found", "does not exist")  # WR-183: 1.7's words
 
 
 def table_exists(table: str) -> bool:
@@ -567,10 +607,6 @@ def _stream(data: Any) -> tuple[pa.Schema, Iterator[pa.Table]] | None:
     return first.schema, chain()
 
 
-class CommitOutcomeUnknown(RuntimeError):
-    """A table write whose Delta log entry may or may not have gone in (retrying.log_commit_dropped)."""
-
-
 # A table write whose data file upload was dropped (retrying.data_upload_dropped) is written again,
 # whole: nothing of it was committed. On top of object_store's own retries of each part.
 UPLOAD_ATTEMPTS = 3
@@ -678,12 +714,11 @@ def write_table(data: Any, table: str, mode: str = "overwrite", schema_mode: str
                     _log.warning("Writing %s again with a fresh token: %s", name_, describe(exc))
                 except Exception as exc:  # noqa: BLE001 - only a dropped data file upload is tried again
                     if log_commit_dropped(exc):
-                        raise CommitOutcomeUnknown(
-                            f"Writing {name_}: the connection dropped while the commit was being written, so it "
-                            "may or may not have gone in. Look at the table's history before writing it again, "
-                            "so an append isn't in the table twice.") from exc
-                    if attempt == UPLOAD_ATTEMPTS - 1 or not data_upload_dropped(exc):
+                        raise commit_outcome_unknown(name_) from exc
+                    if not data_upload_dropped(exc):
                         raise
+                    if attempt == UPLOAD_ATTEMPTS - 1:  # object_store's words name a URL and its retries
+                        raise data_upload_failed(name_) from exc
                     wait = UPLOAD_RETRY_WAIT * (attempt + 1)
                     _log.warning("Writing %s again in %.0f s: a data file's upload was dropped (%s)", name_, wait, describe(exc))
                     time.sleep(wait)
@@ -716,8 +751,17 @@ def write_table(data: Any, table: str, mode: str = "overwrite", schema_mode: str
             if done.warning:
                 print(f"Warning: {done.warning}")  # in the cell's output, as well as its log
             return done
-        # Returns at once, unless the writes already waiting hold too much of this PC's memory.
-        future = queue.submit(ref.uri, name_, arrow.nbytes if arrow is not None else 0, commit)
+        # A note on disk while it waits: if the app ends first, the next start says so (pending_writes).
+        waiting = pending_writes.note(lh.work_dir, getattr(write_queue.cell_writes, "notebook", "") or "",
+                                      f"{lh.name}.{name_}" if lh.name else name_, mode, rows)
+        try:
+            # Returns at once, unless the writes already waiting hold too much of this PC's memory.
+            future = queue.submit(ref.uri, name_, arrow.nbytes if arrow is not None else 0, commit)
+        except BaseException:
+            pending_writes.done(waiting)  # never queued: the cell's error says so
+            raise
+    # Committed, failed or cancelled: the cell's flush reports which, so the note goes.
+    future.add_done_callback(lambda _f: pending_writes.done(waiting))
     if spill is not None:  # a write cancelled before it started never runs commit(), which removes it
         future.add_done_callback(lambda f: spill.remove() if f.cancelled() else None)
     return PendingWrite(name_, rows, ref.uri, future)
@@ -746,7 +790,7 @@ def change_table(change: Any, source: pa.Table | None = None) -> ChangeResult:
     table the change took outside the profile is only noted in the log, since the rows are committed."""
     from deltalake import CommitProperties, write_deltalake
 
-    from . import delta_dml, delta_profile
+    from . import delta_dml, delta_profile, maintenance
     lh = _current()
     ref = table_ref(change.name)
     reason = write_refusal(lh.name, ref.schema, ref.table)
@@ -781,8 +825,10 @@ def change_table(change: Any, source: pa.Table | None = None) -> ChangeResult:
     before = table.version()
     names = source.schema.names if source is not None else None
     out = delta_dml.apply(change, table, source, names,
-                          CommitProperties(custom_metadata={"fabric_desktop.operation": change.kind}))
+                          CommitProperties(custom_metadata={"fabric_desktop.operation": change.kind}),
+                          post_commithook_properties=maintenance.WRITE_HOOKS)
     after = DeltaTable(uri, storage_options=opts)
+    maintenance.after_write(uri, before, after, opts)  # the log cleanup its checkpoint left
     delta_profile.note_after_write(after)
     result = ChangeResult(name_, change.kind, after.version(), out["rows_inserted"], out["rows_updated"],
                           out["rows_deleted"])
@@ -848,78 +894,118 @@ def maintain_table(table: str, operation: str, *, where: list[tuple[str, str, An
     opts = storage_options(lh.storage_token())
     if (queue := _queue()) is not None:
         queue.wait()  # after the cell's own writes still uploading
-    t = _open_for_change(ref.uri, opts, name_)
-    try:
-        delta_profile.check_table(t)
-    except delta_profile.ProfileViolation as exc:
-        raise ValueError(f"{name_} isn't changed on this PC: {exc}. Changing it could make it unreadable in "
-                         "Fabric.") from None
-    before = t.version()
-    commit = CommitProperties(custom_metadata={"fabric_desktop.operation": operation})
-    files: list[str] = []
-    note = ""
-    if operation == "optimize":
-        parts = list(t.metadata().partition_columns)
-        bad = [c for c, _op, _v in (where or []) if c not in parts]
-        if bad:
-            raise ValueError(f"OPTIMIZE ... WHERE filters only on partition columns ({', '.join(parts) or 'none'}), "
-                             f"not {', '.join(bad)}. Nothing was changed.")
-        filters = [(c, op, v) for c, op, v in where] if where else None
-        # On Windows a writer committing the same next version at the same moment, or holding a log file, makes
-        # this commit fail to open a log file (retrying.windows_log_race). Usually that is the staged commit and
-        # nothing went in; it can also be a later log file read after the commit went in. Either way it runs again
-        # on the table's latest version, and a second compaction or Z-Order there changes no rows.
-        attempts = [0]
-
-        def once() -> dict[str, Any]:
-            if attempts[0]:
-                t.update_incremental()
-            attempts[0] += 1
-            if zorder:
-                return t.optimize.z_order(zorder, partition_filters=filters, commit_properties=commit)
-            return t.optimize.compact(partition_filters=filters, commit_properties=commit)
-        if zorder:
-            missing = [c for c in zorder if c not in t.schema().to_arrow().names]
-            if missing:
-                raise ValueError(f"ZORDER BY names columns {name_} hasn't got: {', '.join(missing)}. Nothing was changed.")
-        metrics = local_retry(once)
-        note = "Compacted on this PC without V-Order; Fabric's table maintenance adds V-Order."
-    elif operation == "vacuum":
-        kept = maintenance.kept_days(t.metadata().configuration)
-        days = max(kept or maintenance.MIN_RETENTION_DAYS, maintenance.MIN_RETENTION_DAYS)
-        if retain_hours is not None and retain_hours < days * 24:
-            raise ValueError(f"{name_} keeps {days} days ({days * 24} hours) of deleted files "
-                             f"(delta.deletedFileRetentionDuration), so VACUUM can't RETAIN {retain_hours:g} hours: "
-                             "Fabric's Spark refuses it too. Nothing was changed.")
-        hours = retain_hours if retain_hours is not None else maintenance.retention_hours(days)
-        keep, _oldest = maintenance.skewed_versions(t, int(hours))  # a clock out of step deletes nothing still read
-        files = t.vacuum(retention_hours=int(hours), dry_run=dry_run, enforce_retention_duration=False,
-                         commit_properties=commit, **maintenance.vacuum_keep(keep))
-        metrics = {"numDeletedFiles": 0 if dry_run else len(files), "retentionHours": int(hours), "dryRun": dry_run}
-    else:
-        target: int | datetime
-        if version is not None:
-            if version < 0 or version >= before:
-                raise ValueError(f"{name_} has versions 0 to {before}; RESTORE goes to an earlier one, not {version}. "
-                                 "Nothing was changed.")
-            target = version
-        elif timestamp is not None:
-            target = timestamp
-        else:
-            raise ValueError("RESTORE needs TO VERSION AS OF n or TO TIMESTAMP AS OF '...'.")
+    # One OPTIMIZE, VACUUM or RESTORE of a table at a time on this PC: two OPTIMIZEs at once duplicate rows
+    # (maintenance.compaction_lock), and the Maintain page's Optimize takes the same lock.
+    with maintenance.compaction_lock(ref.uri, name_):
+        t = _open_for_change(ref.uri, opts, name_)
         try:
-            metrics = t.restore(target, commit_properties=commit)
-        except Exception as exc:  # noqa: BLE001 - delta-rs reports a vacuumed version in its own words
-            raise ValueError(f"{name_} can't be restored to {target}: {describe(exc)}. Nothing was changed.") from None
-    after = DeltaTable(ref.uri, storage_options=opts)
-    delta_profile.note_after_write(after)
-    if after.version() > before:
-        _record_table(ref, before, "write", lh)
-        if lh.history_file:
-            runlog.append(lh.history_file, {"job": f"Notebook {operation.upper()} in {lh.name}", "table_uri": ref.uri,
-                                            "mode": operation, "rows": 0, "delta_version": after.version(),
-                                            "finished_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
-    return MaintenanceResult(name_, operation, after.version(), dict(metrics or {}), list(files), note)
+            delta_profile.check_table(t)
+        except delta_profile.ProfileViolation as exc:
+            raise ValueError(f"{name_} isn't changed on this PC: {exc}. Changing it could make it unreadable in "
+                             "Fabric.") from None
+        before = t.version()
+        commit = CommitProperties(custom_metadata={"fabric_desktop.operation": operation})
+        files: list[str] = []
+        note = ""
+        if operation == "optimize":
+            parts = list(t.metadata().partition_columns)
+            bad = [c for c, _op, _v in (where or []) if c not in parts]
+            if bad:
+                raise ValueError(f"OPTIMIZE ... WHERE filters only on partition columns ({', '.join(parts) or 'none'}), "
+                                 f"not {', '.join(bad)}. Nothing was changed.")
+            filters = [(c, op, v) for c, op, v in where] if where else None
+            # On Windows a writer committing the same next version at the same moment, or holding a log file, makes
+            # this commit fail to open a log file (retrying.windows_log_race). Usually that is the staged commit and
+            # nothing went in; it can also be a later log file read after the commit went in. Either way it runs again
+            # on the table's latest version, and a second compaction or Z-Order there changes no rows. One that still
+            # loses after its tries fails as delta-rs's CommitFailedError (retrying.local_commit).
+            attempts = [0]
+
+            def once() -> dict[str, Any]:
+                if attempts[0]:
+                    t.update_incremental()
+                attempts[0] += 1
+                if zorder:
+                    return t.optimize.z_order(zorder, partition_filters=filters, commit_properties=commit)
+                return t.optimize.compact(partition_filters=filters, commit_properties=commit)
+            if zorder:
+                missing = [c for c in zorder if c not in t.schema().to_arrow().names]
+                if missing:
+                    raise ValueError(f"ZORDER BY names columns {name_} hasn't got: {', '.join(missing)}. Nothing was changed.")
+            kept = maintenance.kept_days(t.metadata().configuration)
+            if maintenance.keep_log(ref.uri, maintenance.retention_hours(max(kept or 0, maintenance.MIN_RETENTION_DAYS)),
+                                    opts):
+                t.update_incremental()
+            metrics = local_commit(once, f"{name_}'s next version")
+            note = "Compacted on this PC without V-Order; Fabric's table maintenance adds V-Order."
+        elif operation == "vacuum":
+            kept = maintenance.kept_days(t.metadata().configuration)
+            days = max(kept or maintenance.MIN_RETENTION_DAYS, maintenance.MIN_RETENTION_DAYS)
+            if retain_hours is not None and retain_hours < days * 24:
+                raise ValueError(f"{name_} keeps {days} days ({days * 24} hours) of deleted files "
+                                 f"(delta.deletedFileRetentionDuration), so VACUUM can't RETAIN {retain_hours:g} hours: "
+                                 "Fabric's Spark refuses it too. Nothing was changed.")
+            hours = retain_hours if retain_hours is not None else maintenance.retention_hours(days)
+            if not dry_run and maintenance.keep_log(ref.uri, hours, opts):  # VACUUM's commits can clean the log
+                t.update_incremental()
+            keep, _oldest = maintenance.skewed_versions(t, int(hours))  # a clock out of step deletes nothing still read
+            tries = [0]
+
+            def vacuum() -> list[str]:
+                # VACUUM commits its start and end, so on Windows it can lose the same race; deleting again what
+                # is already gone does nothing, so it runs again on the table's latest version.
+                if tries[0]:
+                    t.update_incremental()
+                tries[0] += 1
+                return t.vacuum(retention_hours=int(hours), dry_run=dry_run, enforce_retention_duration=False,
+                                commit_properties=commit, **maintenance.vacuum_keep(keep))
+            local = "://" not in ref.uri  # a table on this PC: what VACUUM actually deleted can be checked
+            present = maintenance.table_files(ref.uri) if local else None
+            # A file VACUUM deletes may also be open for a moment in a virus scanner or the indexer (os error 32 or 33
+            # on Windows); what it already deleted no version kept reads, so it runs again. Still held, a plain message.
+            try:
+                files = local_commit(vacuum, f"{name_}'s next version",
+                                     when=lambda e: windows_file_held(e) or windows_log_race(e))
+            except OSError as exc:
+                if not windows_file_held(exc):
+                    raise
+                raise OSError(held_file_message(f"VACUUM of {name_}")) from exc
+            deleted = len(files)
+            if present is not None:
+                # delta-rs lists a removed file already gone (until a checkpoint drops it), and lists it relative to
+                # the table while the ones it deletes come back whole: count only what this VACUUM deleted, and
+                # list every file relative to the table.
+                files = [maintenance.relative_to_table(ref.uri, f) for f in files]
+                deleted = sum(1 for f in files if maintenance.path_key(f) in present and not (Path(ref.uri) / f).exists())
+            metrics = {"numDeletedFiles": 0 if dry_run else deleted, "retentionHours": int(hours), "dryRun": dry_run}
+        else:
+            target: int | datetime
+            if version is not None:
+                if version < 0 or version >= before:
+                    raise ValueError(f"{name_} has versions 0 to {before}; RESTORE goes to an earlier one, not {version}. "
+                                     "Nothing was changed.")
+                target = version
+            elif timestamp is not None:
+                target = timestamp
+            else:
+                raise ValueError("RESTORE needs TO VERSION AS OF n or TO TIMESTAMP AS OF '...'.")
+            try:
+                metrics = t.restore(target, commit_properties=commit, post_commithook_properties=maintenance.KEEP_LOG)
+            except OSError as exc:  # not repeated: a writer's commit meanwhile would be undone by a second RESTORE
+                if (conflict := lost_commit(exc, f"{name_}'s next version")) is not None:
+                    raise conflict from exc
+                raise ValueError(f"{name_} can't be restored to {target}: {describe(exc)}. Nothing was changed.") from None
+            except Exception as exc:  # noqa: BLE001 - delta-rs reports a vacuumed version in its own words
+                raise ValueError(f"{name_} can't be restored to {target}: {describe(exc)}. Nothing was changed.") from None
+        after = DeltaTable(ref.uri, storage_options=opts)
+        delta_profile.note_after_write(after)
+        if after.version() > before:
+            _record_table(ref, before, "write", lh)
+            if lh.history_file:
+                runlog.append(lh.history_file, {"job": f"Notebook {operation.upper()} in {lh.name}", "table_uri": ref.uri,
+                                                "mode": operation, "rows": 0, "delta_version": after.version(),
+                                                "finished_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
+        return MaintenanceResult(name_, operation, after.version(), dict(metrics or {}), list(files), note)
 
 
 def _open_for_change(uri: str, opts: dict[str, str] | None, name: str) -> DeltaTable:

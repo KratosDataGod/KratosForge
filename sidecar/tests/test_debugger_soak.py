@@ -5,14 +5,17 @@ Continue and a restart leaves nothing paused; and a poll waits for an ended proc
 from __future__ import annotations
 
 import gc
+import threading
 import time
 import tracemalloc
 from collections import Counter
 
 import pytest
 
+from fabric_desktop import kernel_proc
 from fabric_desktop.kernel_proc import ProcessKernel
 from fabric_desktop.notebook import Kernel
+from tests._untraced import NO_HOOK
 
 
 @pytest.fixture(params=["engine", "process"])
@@ -38,7 +41,7 @@ def threads_and_trace(k):
     and one handles each poll and start) come and go with every call, so they aren't counted."""
     k.start("import sys, threading\n"
             "me = threading.current_thread()\n"
-            "print(sys.gettrace() is None, '|'.join(sorted(t.name for t in threading.enumerate()\n"
+            "print(" + NO_HOOK + ", '|'.join(sorted(t.name for t in threading.enumerate()\n"
             "    if t is not me and not t.name.startswith('request-'))))")
     snap = wait(k)
     assert snap["status"] == "ok", snap
@@ -152,21 +155,37 @@ class _Ended:
         return 1
 
 
-def test_a_poll_waits_for_an_ended_process_once_and_holds_it_weakly():
+class _Clock:
+    """kernel_proc's time for one test: sleeping moves it on at once, and each sleep is kept."""
+
+    def __init__(self):
+        self.now, self.sleeps = 1000.0, []
+
+    def monotonic(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.sleeps.append(seconds)
+        self.now += seconds
+
+
+def test_a_poll_waits_for_an_ended_process_once_and_holds_it_weakly(monkeypatch):
+    # The waits are counted on a clock of the test's own (a real one failed on busy CI runners): the first
+    # poll of an ended process waits out its 0.3 s, a second poll of it doesn't wait at all.
     k = ProcessKernel()
+    clock = _Clock()
+    monkeypatch.setattr(kernel_proc, "time", clock)
     ended = _Ended()
     k._proc = ended
-    started = time.monotonic()
     k._await_gone(0.3)
-    assert time.monotonic() - started >= 0.3
-    started = time.monotonic()
+    assert sum(clock.sleeps) >= 0.3
+    clock.sleeps.clear()
     k._await_gone(0.3)
-    assert time.monotonic() - started < 0.1  # the same process: no second wait
+    assert clock.sleeps == []  # the same process: no second wait
     other = _Ended()
     k._proc = other
-    started = time.monotonic()
     k._await_gone(0.3)
-    assert time.monotonic() - started >= 0.3  # a later process gets its own
+    assert sum(clock.sleeps) >= 0.3  # a later process gets its own
     k._proc = None
     del ended, other
     gc.collect()
@@ -192,3 +211,38 @@ def test_a_thread_that_stays_is_named(kernel):
         assert_no_threads_left(kernel, before, seconds=0.5)
     kernel.start("stay2.set()")
     assert wait(kernel)["status"] == "ok"
+
+
+# ---------- a finished cell is free at once ----------
+
+def test_a_cell_is_marked_done_with_its_final_status_never_after():
+    # A poll that sees a final status must never find the run still running: the next cell would be
+    # refused ("A cell is already running") in the gap. done is set while the status is held.
+    from fabric_desktop import notebook
+
+    seen = []
+
+    class Done(threading.Event):
+        def set(self):
+            seen.append((run.lock.locked(), run.status))
+            super().set()
+
+    run = notebook._Run(1)
+    run.done = Done()
+    run.finish("ok")
+    assert seen == [(True, "ok")]
+
+
+
+def test_a_finished_cell_never_reports_a_pause():
+    # Cancel resends its interrupt while the cell evaluates an expression; one can land in the
+    # debugger's clean-up before it clears the pause. The run must still not report a pause.
+    from fabric_desktop import notebook
+
+    run = notebook._Run(1)
+    run.debugger = object()
+    run.set_paused({"line": 5, "reason": "breakpoint", "stack": [], "variables": []})
+    assert run.snapshot()["paused"]["line"] == 5
+    run.finish("cancelled")
+    snap = run.snapshot()
+    assert snap["status"] == "cancelled" and snap["paused"] is None

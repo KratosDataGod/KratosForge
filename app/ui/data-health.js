@@ -99,7 +99,7 @@ async function loadDataHealth(box) {
   }
   if (!box.isConnected) return;
   const open = dhPage.open && out.tables.find((t) => t.entity === dhPage.open);
-  box.replaceChildren(...(open ? dhDetail(box, out, open) : dhList(box, out)));
+  box.replaceChildren(...(open ? dhDetail(box, out, open) : dhList(box, out)).filter((n) => n != null));
 }
 
 function dhEnvSeg(box) {

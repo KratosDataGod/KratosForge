@@ -29,6 +29,7 @@ from .leases import LeaseLost, LocalBackend, check_held, onelake_table_lease, ta
 from .onelake import TableRef, storage_options
 from .redact import describe
 from .retrying import data_upload_dropped, log_commit_dropped, write_token_refused
+from . import delta_history
 
 _log = logging.getLogger(__name__)
 
@@ -154,7 +155,7 @@ def unchanged(table: DeltaTable | None, rows: str | None) -> bool:
     app made with the same fingerprint, so nothing has changed the table since."""
     if table is None or not rows:
         return False
-    last = (table.history(1) or [{}])[0]
+    last = (delta_history.history(table, 1) or [{}])[0]
     return last.get(ROWS_KEY) == rows and (last.get("operationParameters") or {}).get("mode") == "Overwrite"
 
 

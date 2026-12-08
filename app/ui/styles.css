@@ -4124,6 +4124,7 @@ tr.fg-conflict { background: var(--danger-soft); }
 }
 /* Embed Studio (powerbi.js, Preview): Workspaces > Power BI and the studio around the embed host frame. */
 .pbi-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+.pbi-chips { display: contents; }  /* the chips stay flex items of .pbi-filters */
 .pbi-find { width: 300px; max-width: 100%; }
 .pbi-list .pbi-star-col { width: 32px; }
 .pbi-list .actions { display: flex; gap: 8px; justify-content: flex-end; }
@@ -4767,3 +4768,9 @@ html[data-motion="on"] .tree-ach.earned .tree-ach-badge { filter: drop-shadow(0 
 .as-fab-finding.info { border-left-color: var(--accent); }
 .as-fab-log { margin: 0; max-height: 240px; overflow: auto; padding: 8px 10px; background: var(--surface-2); border-radius: var(--r-md); font-family: var(--mono); font-size: 12px; white-space: pre-wrap; }
 .as-fab-plan { display: flex; flex-direction: column; gap: 4px; padding: 12px; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-md); font-size: 13px; }
+.as-fab-diff { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+.as-fab-diff.runs-here .as-fab-diff-head { padding: 6px 8px; background: var(--warn-soft); border: 1px solid var(--warn-border); border-radius: var(--r-md); }
+.as-fab-diff-head { font-size: 13px; }
+.as-fab-runs { color: var(--warn); font-weight: 600; }
+.as-fab-diff .add { color: var(--ok); }
+.as-fab-diff .del { color: var(--danger); }

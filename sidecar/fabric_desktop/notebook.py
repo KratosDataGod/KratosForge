@@ -2034,7 +2034,13 @@ class Kernel:
                 return None
             name, index, kw = found
             obj = self._lookup(name)
-            return None if obj is _MISSING else intellisense.call_help(obj, name, index, kw)
+            sig = None if obj is _MISSING else intellisense.call_help(obj, name, index, kw)
+            if sig is None:
+                return None
+            # A default argument is shown as the hover card shows it: without credential-shaped text or a
+            # value dbutils.secrets read.
+            sig["params"] = [_redacted(p) for p in sig["params"]]
+            return secret_redaction.redact_output(sig)
         at = intellisense.dotted_at(code, cursor)
         if not at:
             return None

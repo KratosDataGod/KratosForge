@@ -1909,10 +1909,26 @@ def _keep_name(node: exp.Expr) -> None:
         if select is None:
             return
         if not isinstance(item, exp.Alias) and any(e is item for e in select.expressions):
-            named = exp.Alias(alias=exp.to_identifier(sql.duckdb_sql(item), quoted=True))
+            named = exp.Alias(alias=exp.to_identifier(sql.duckdb_sql(_as_named(item)), quoted=True))
             item.replace(named)
             named.set("this", item)
         item = select
+
+
+def _as_named(item: exp.Expr) -> exp.Expr:
+    """``item`` with each TO_BOOLEAN written as the call it is (WR-283). sqlglot writes TO_BOOLEAN(v) in DuckDB
+    SQL as a CASE that holds v four times, so a name taken from it grew four times with each TO_BOOLEAN nested in
+    another, and 8 deep was 30 MB; this way the name grows by the length of each call."""
+    if not any(True for _ in item.find_all(exp.ToBoolean)):
+        return item
+    item = item.copy()
+    for node in reversed(list(item.find_all(exp.ToBoolean))):  # the innermost first
+        call = exp.Anonymous(this="TRY_TO_BOOLEAN" if node.args.get("safe") else "TO_BOOLEAN",
+                             expressions=[node.this])
+        if node is item:
+            return call
+        node.replace(call)
+    return item
 
 
 def _rewrite_semi_structured_types(statement: exp.Expression) -> None:

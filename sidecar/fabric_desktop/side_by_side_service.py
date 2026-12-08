@@ -21,6 +21,7 @@ from .fabric_step import STEP_REFUSED, is_step
 from .onelake import FileStore, lakehouse_root, storage_options, table_uri
 from .redact import describe
 from .timeutil import now_iso as _now, parse_time as _parse
+from . import delta_history
 
 _log = logging.getLogger(__name__)
 _SAVE_LOCK = threading.Lock()  # side_by_side.jsonl is read, changed and written back whole
@@ -67,7 +68,7 @@ class OneLakeTables(sbs.Tables):
             return {n: v for n, v in pool.map(one, self._names()) if v is not None}
 
     def history(self, table: str) -> list[dict[str, Any]]:
-        return self._open(table).history(limit=200)
+        return delta_history.history(self._open(table), 200)
 
     def dataset(self, table: str, version: int) -> Any:
         from . import delta_read

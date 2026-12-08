@@ -7389,3 +7389,56 @@ test("each write left waiting is an Activity notice, and the toast says it or ho
   none.showPendingWrites(undefined);
   assert.deepStrictEqual([none.activity, none.toasts], [[], []]);
 });
+
+// WR-824: the Fabric view that fails to open, or that the shell holds back because the last run ended
+// with it open (a freeze), says why and offers Open Fabric here, which asks the shell with open: true.
+function fabricViewHarness(answers) {
+  const src = fs.readFileSync(path.join(ui, "app.js"), "utf8");
+  const pick = (re) => src.match(re)[0];
+  const calls = [];
+  const node = (tag, attrs, ...kids) => ({ tag, attrs: attrs || {}, kids: kids.flat().filter((k) => k != null) });
+  const slot = { isConnected: true, kids: [], getBoundingClientRect: () => ({ left: 10, top: 20, width: 300, height: 200 }),
+    replaceChildren(...k) { this.kids = k; }, querySelector(sel) { return this.kids.find((k) => sel === `.${k.attrs?.class}`) && { remove: () => { this.kids = []; } }; } };
+  const ctx = {
+    calls, slot, state: { view: "monitor", tenant: "t1" }, activity: { open: false },
+    document: { getElementById: () => ({ childElementCount: 0 }) },
+    cancelAnimationFrame: () => {}, requestAnimationFrame: (f) => f(),
+    friendlyError: (e) => ({ text: String(e) }), h: node,
+    btn: (label, icon, onclick) => node("button", { onclick }, label),
+    invoke: (cmd, args) => { calls.push({ cmd, args }); const a = answers.shift(); return a instanceof Error ? Promise.reject(a.message) : Promise.resolve(a); },
+  };
+  vm.runInNewContext(`${pick(/const fabricView = \{[^\n]*\};/)}\n${pick(/function placeFabricView\(\) \{[\s\S]*?\n\}\n/)}
+    fabricView.slot = slot; fabricView.owner = "monitor"; this.placeFabricView = placeFabricView; this.fabricView = fabricView;`, ctx);
+  return ctx;
+}
+
+const tick = () => new Promise((r) => setImmediate(r));
+
+test("a Fabric view held back after a freeze offers Open Fabric here, which opens it", async () => {
+  const held = "KratosForge closed with Fabric still open last time, so Fabric wasn't opened again by itself. Select Open Fabric here to open it.";
+  const ctx = fabricViewHarness([new Error(held), undefined]);
+  ctx.placeFabricView();
+  await tick();
+  assert.strictEqual(ctx.calls[0].cmd, "fabric_view_show");
+  assert.strictEqual(ctx.calls[0].args.open, false, "the page never opens a held-back view by itself");
+  const box = ctx.slot.kids[0];
+  assert.strictEqual(box.attrs.class, "fabric-view-failed");
+  assert.match(texts(box), /closed with Fabric still open last time/);
+  const open = findAll(box, (n) => n.tag === "button")[0];
+  assert.strictEqual(texts(open), "Open Fabric here");
+  open.attrs.onclick();
+  await tick();
+  assert.strictEqual(ctx.calls[1].args.open, true);
+  assert.deepStrictEqual(ctx.slot.kids, [], "the message goes once the view opens");
+  assert.strictEqual(ctx.fabricView.open, false, "open counts for that one ask only");
+});
+
+test("the shell is told where the Fabric view goes and is never asked to open it unasked", async () => {
+  const ctx = fabricViewHarness([undefined, new Error("The Fabric view didn't start within 30 seconds.")]);
+  ctx.placeFabricView();
+  await tick();
+  assert.deepStrictEqual({ ...ctx.calls[0].args }, { x: 10, y: 20, width: 300, height: 200, tenant: "t1", page: "monitor", force: false, open: false });
+  ctx.placeFabricView();
+  await tick();
+  assert.match(texts(ctx.slot.kids[0]), /didn't start within 30 seconds/);
+});

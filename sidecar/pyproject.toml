@@ -14,7 +14,7 @@ dependencies = [
     "sqlglot>=30.23,<30.28",  # the versions the SQL tests pass on; CI runs them on both ends (tests/test_sqlglot_version.py)
     "polars>=1.20",
     "pyarrow>=16",
-    "deltalake>=1.2,<1.7",  # VACUUM keep_versions (maintenance.vacuum_keep); <1.7 until WR-183 and WR-184 are fixed
+    "deltalake>=1.2,<1.8",  # VACUUM keep_versions (maintenance.vacuum_keep); CI also runs 1.7 (tests/test_deltalake_version.py)
     "msal>=1.31",
     # Snowflake key-pair sign-in signs a JWT on this PC (engines/snowflake_auth.py). msal brings both
     # today; they are named here so a change in msal can't drop them.

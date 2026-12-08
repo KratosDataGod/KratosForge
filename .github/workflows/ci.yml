@@ -88,12 +88,12 @@ jobs:
           # CI itself, or engine code that imports duckdb or sqlglot (before or after the change).
           # Every main push and a nightly run (compat-nightly.yml) run them whatever changed.
           compat=false
-          if has '^(sidecar/(pyproject\.toml|constraints\.txt|ci-constraints\.txt|tests/test_(duckdb|sqlglot)_version\.py)|\.github/(workflows|scripts|requirements)/)|(^|/)[^/]*requirements[^/]*\.txt$|\.lock$'; then
+          if has '^(sidecar/(pyproject\.toml|constraints\.txt|ci-constraints\.txt|tests/test_(duckdb|sqlglot|deltalake)_version\.py)|\.github/(workflows|scripts|requirements)/)|(^|/)[^/]*requirements[^/]*\.txt$|\.lock$'; then
             compat=true
           else
             code="$(grep -E '^sidecar/fabric_desktop/.*\.py$' <<< "$files" || true)"
             if [ -n "$code" ]; then
-              pattern='^[[:space:]]*(import|from)[[:space:]]+(duckdb|sqlglot)([[:space:].,]|$)'
+              pattern='^[[:space:]]*(import|from)[[:space:]]+(duckdb|sqlglot|deltalake)([[:space:].,]|$)'
               # Both sides of the change, so a removed or rewritten import counts too.
               mapfile -t paths <<< "$code"
               if git grep -qE "$pattern" HEAD^1 HEAD -- "${paths[@]}"; then compat=true; fi
@@ -202,7 +202,8 @@ jobs:
     # pyproject allows a range of sqlglot and the sidecar job runs the pin, so the SQL tests also run
     # on the oldest and newest version of that range (#1252). pyproject allows DuckDB 1.x and 2.x
     # (#1401) but installs the pinned 1.x; the whole engine suite also runs on 2.0, so a change that
-    # breaks it there shows before anyone moves the pin (#1341). Both run on every main push, nightly
+    # breaks it there shows before anyone moves the pin (#1341). The same holds for deltalake: pinned
+    # 1.6, allowed and run on 1.7 too (WR-185). All three run on every main push, nightly
     # (compat-nightly.yml), and on a pull request that changes what they check (changes job). Each is
     # its own job, on Linux, beside the main suite: run one after the other in sidecar (ubuntu-latest),
     # the three took 2 h 53 min and ran past that job's 180-minute limit.
@@ -212,7 +213,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [sqlglot, duckdb]
+        lane: [sqlglot, duckdb, deltalake]
     runs-on: ubuntu-24.04
     # Each lane took 33 to 59 minutes in early December 2026.
     timeout-minutes: 90
@@ -246,6 +247,9 @@ jobs:
       - name: Engine tests on the next DuckDB major
         if: env.RUN_TESTS == 'true' && matrix.lane == 'duckdb'
         run: bash ../.github/scripts/compat_tests.sh duckdb
+      - name: Engine tests on the newest deltalake pyproject allows
+        if: env.RUN_TESTS == 'true' && matrix.lane == 'deltalake'
+        run: bash ../.github/scripts/compat_tests.sh deltalake
       - name: Name the failed tests
         if: failure() && env.RUN_TESTS == 'true'
         run: cd "$RUNNER_TEMP" && python "$GITHUB_WORKSPACE/.github/scripts/failed_tests.py" junit junit-*.xml

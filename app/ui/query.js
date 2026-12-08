@@ -1514,7 +1514,7 @@ function renderQuery() {
               : ["ok", "No known problems"];
     compatChip.className = `sql-compat-chip${cls ? ` ${cls}` : ""}`;
     compatChip.setAttribute("aria-expanded", String(compatOpen()));
-    compatChip.replaceChildren(text, previewShown() ? previewTag() : null, icon("chevronDown", 14));
+    compatChip.replaceChildren(text, previewShown() ? previewTag() : "", icon("chevronDown", 14));
   }
   // WH-09: Fabric's estimated plan for the query (or the selection), without running it. It has a
   // run of its own, so the tab's results stay as they were.

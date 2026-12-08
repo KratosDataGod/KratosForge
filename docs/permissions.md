@@ -4,7 +4,7 @@ KratosForge never gets more access than the person using it. It signs in as you 
 
 There are two ways it signs in:
 
-- **Microsoft's Fabric sign-in (the default).** Nobody registers an app, grants consent or types an app ID. KratosForge signs in through the same Microsoft app that Fabric's own command-line tool (Fabric CLI, `fab auth login`) uses, which every Microsoft Entra tenant already trusts for Fabric and OneLake. On Windows it signs in through Windows itself (Web Account Manager), so you are often signed in with your Windows work account and see no prompt.
+- **Microsoft's Fabric sign-in (the default).** Nobody registers an app, grants consent or types an app ID. KratosForge signs in through the same Microsoft app that Fabric's own command-line tool (Fabric CLI, `fab auth login`) uses, which every Microsoft Entra tenant already trusts for Fabric and OneLake. On Windows it signs in through Windows itself (Web Account Manager), so you are often signed in with your Windows work account and see no prompt. Because of that, a `kratosforge` command that signs in prints one line before its first Fabric call, naming the account and tenant it uses, for example `Using your Windows sign-in: ana@contoso.com (tenant 7d3f…)`. The line goes to standard error, so a command's JSON output stays as it was.
 - **Your organization's own app registration (optional).** For organizations whose policy says every app must be registered in their own tenant, or that want to choose the exact permissions. See [Using your own app registration](#using-your-own-app-registration).
 
 The [headless agent](#the-headless-agent) is separate: it runs unattended, so it signs in as a managed identity or service principal.

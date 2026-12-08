@@ -22,6 +22,26 @@ from .service import Service
 DATA_COMMANDS = {"mcp", "integrations", "run-schedule", "run-notebooks", "run-notebook", "clean-local", "restore"}
 
 
+# Commands that don't say whose sign-in they use: the app's own processes (serve, mcp, integrations,
+# the agent) and the runs no one watches, whose output goes to a log file.
+QUIET_SIGN_IN = {"serve", "mcp", "integrations", "agent", "run-schedule", "run-notebooks", "run-notebook"}
+_identity_said = False
+
+
+def _say_identity(credential: Any) -> None:
+    """Before a command's first Fabric call, one line on stderr naming the account and tenant it uses.
+    Windows sign-in can sign in with no window at all, even with an empty data folder."""
+    global _identity_said
+    if _identity_said:
+        return
+    _identity_said = True
+    user = credential.signed_in_user() or "an account with no user name"
+    tenant = credential.signed_in_tenant()
+    where = (f"a guest in tenant {tenant}" if credential.is_guest() else f"tenant {tenant}") if tenant else "tenant not known"
+    how = "your Windows sign-in" if getattr(credential, "broker", False) else "your sign-in"
+    print(f"Using {how}: {user} ({where})", file=sys.stderr, flush=True)
+
+
 def main(argv: list[str] | None = None) -> None:
     from . import net_trust
     net_trust.use_system_store()  # before any HTTPS: a network that inspects HTTPS signs with a root Windows trusts
@@ -302,6 +322,9 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--by", required=True, help="who in the enterprise accepts it")
     p.add_argument("--record", help="the handover record the enterprise reviewed (default: <notebook>.handover.json)")
     args = parser.parse_args(argv)
+    if args.command not in QUIET_SIGN_IN:
+        from . import auth
+        auth.announce = _say_identity
 
     if args.command in DATA_COMMANDS:
         from . import data_format

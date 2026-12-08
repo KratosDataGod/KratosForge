@@ -2191,7 +2191,7 @@ def _rewrite_timestamp_parts(statement: exp.Expression) -> None:
         if tz_parts.args.get("zone") is None:
             ltz = exp.TimestampLtzFromParts(**{k: v for k, v in tz_parts.args.items() if v is not None})
             tz_parts.replace(ltz)
-    for anonymous in list(statement.find_all(exp.Anonymous)):
+    for anonymous in reversed(list(statement.find_all(exp.Anonymous))):  # the innermost first
         if str(anonymous.this).upper() in ("TO_TIMESTAMP", "TO_TIMESTAMP_NTZ") and len(anonymous.expressions) == 1:
             if _written_number(anonymous.expressions[0]):
                 _put(anonymous, "CAST(TO_TIMESTAMP(fj_arg0) AT TIME ZONE 'UTC' AS TIMESTAMP)", [anonymous.expressions[0]])
@@ -2483,7 +2483,7 @@ def _rewrite_text_arguments(statement: exp.Expression) -> None:
     """SFX-031: LEFT, RIGHT and SUBSTR (SUBSTRING) of a number, a date or a timestamp cut its text, as Snowflake
     coerces it to VARCHAR (_TEXT_OF_ANY); DuckDB's functions take only text, so a column of another type stopped
     with a binder error. A BINARY value written as one (X'..', TO_BINARY, a cast) is refused (SFN-034)."""
-    for node in list(statement.find_all(exp.Left, exp.Right, exp.Substring)):
+    for node in reversed(list(statement.find_all(exp.Left, exp.Right, exp.Substring))):  # the innermost first
         subject = node.this
         if subject is None or _plainly_text(subject):
             continue

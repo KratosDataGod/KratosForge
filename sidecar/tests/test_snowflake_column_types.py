@@ -115,3 +115,14 @@ def test_left_right_and_substr_of_a_variant_cut_its_text():
     got = con.execute(sf.translate("SELECT LEFT(v, 3), SUBSTR(o:k, 1, 2), LEFT(o, 4), LEFT(a, 3), "
                                    "LEFT(PARSE_JSON('\"abc\"'), 2), LEFT(1e2, 5) FROM j").duckdb_sql).fetchall()
     assert got == [("abc", "xy", '{"k"', '["p', "ab", "100"), (None, None, None, None, "ab", "100")]
+
+
+
+@pytest.mark.parametrize(("sql", "want"), [
+    ("SELECT LEFT(LENGTH(LEFT(i, 5)), 5) FROM t", "5"),
+    ("SELECT SUBSTR(LENGTH(SUBSTR(LENGTH(s) + 1, 1)) + 1, 1) FROM t", None),
+    ("SELECT CAST(TO_TIMESTAMP_LTZ(TO_TIMESTAMP_LTZ(i)) AS VARCHAR) FROM t", "2023-11-14 17:13:20-05")])
+def test_a_call_inside_the_same_call_is_rewritten_too(sql, want):
+    # each call is rewritten, the innermost first, so the inner one doesn't reach DuckDB as written
+    [(got,)] = _run(sql)
+    assert want is None or got == want

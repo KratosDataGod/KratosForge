@@ -2430,7 +2430,7 @@ def _rewrite_strings(statement: exp.Expression) -> None:
 
 
 _SFN_BINARY_SLICE = ("SFN-034", "LEFT, RIGHT and SUBSTR of a BINARY value",
-                     ("Snowflake cuts a BINARY value by bytes and gives BINARY; DuckDB's functions take only text, "
+                     ("Snowflake cuts a BINARY value by bytes and gives BINARY. DuckDB's functions take only text, "
                      "and its text of a BINARY value escapes the bytes, so the answer would differ."))
 _BINARY_SLICE_TEXT = ("Cutting a BINARY value with LEFT, RIGHT or SUBSTR isn't run on this PC (SFN-034), so nothing "
                       "ran. Run it in Snowflake, or cut HEX_ENCODE(value) instead, two hex digits for each byte.")
@@ -4537,7 +4537,7 @@ CATALOG = (
                 "session time zone's offset as TZHTZM after it, and TIME as HH24:MI:SS.")),
     ("SFX-030", "Rewritten", ("TO_TIMESTAMP_LTZ of a column reads it by its type when the query "
                 "runs: a number is seconds since 1970 UTC, text holding a whole number is read by its size, and text "
-                "with no time zone, a DATE or a TIMESTAMP_NTZ is a time in the session's time zone; text with an "
+                "with no time zone, a DATE or a TIMESTAMP_NTZ is a time in the session's time zone. Text with an "
                 "offset (after a space too) and a value with a time zone keep their instant.")),
     ("SFX-031", "Rewritten", ("LEFT, RIGHT and SUBSTR of a number, date, time, timestamp or boolean cut its text, as "
                 "Snowflake converts it to VARCHAR: a timestamp as YYYY-MM-DD HH24:MI:SS.FF3 (with +HHMM for "

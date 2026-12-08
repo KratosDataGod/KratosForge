@@ -37,6 +37,7 @@ level by level, is in [Platform experience parity](parity.md).
 | Run a Python cell | Python (this PC) | Native local execution | This PC · no Fabric job |
 | Run a Python cell | Fabric Spark (remote) | Remote cloud execution (Preview) | Fabric · Fabric capacity |
 | Run a Python cell | Databricks Connect (remote) | Remote cloud execution (Preview) | Databricks · Databricks DBUs |
+| Run a Python cell | Snowpark (this PC, simulated) | Local simulation or validation (Preview) | This PC · no Fabric job |
 | Run a PySpark cell | Python (this PC) | Local simulation or validation | This PC · no Fabric job |
 | Run a PySpark cell | Fabric Spark (remote) | Remote cloud execution (Preview) | Fabric · Fabric capacity |
 | Run a PySpark cell | Databricks Connect (remote) | Remote cloud execution (Preview) | Databricks · Databricks DBUs |
@@ -48,5 +49,19 @@ Known differences:
 - **Run Databricks SQL, DuckDB (this PC):** Databricks SQL is rewritten for DuckDB by sqlglot, so warehouse queries can be written and tried on this PC without starting a warehouse. Most queries match; Unity Catalog three-part names need the catalog and schema in the session, and Delta-only commands don't run.
 - **Run Snowflake SQL, DuckDB (this PC):** Snowflake SQL is rewritten for DuckDB by sqlglot with KratosForge's rules; each statement is labelled translated, runs with a known difference, or runs only in Snowflake, and a cell runs only when every statement can. Results are not checked against a Snowflake account.
 - **Run a Python cell, Databricks Connect (remote):** Plain Python runs on this PC, in Databricks Connect's own environment; only spark work goes to the cluster.
+- **Run a Python cell, Snowpark (this PC, simulated):** Snowpark Python, simulated by Snowflake's local testing framework, where session is a local testing session with no Snowflake account. Only some functions are implemented, and session.sql is refused.
 - **Run a PySpark cell, Python (this PC):** spark is DuckDB's PySpark-compatible API on this PC, not Apache Spark. Common DataFrame and spark.sql code runs; RDDs, UDF registration and Spark configuration don't.
 <!-- END GENERATED: capabilities -->
+
+## Can it run here?
+
+The table says which engines can do something. Whether it can run for you right now also depends on your
+connection, and `availability()` in `sidecar/fabric_desktop/availability.py` answers that from the same
+engine descriptors. Given a capability, the connection (or none) and where you asked it to run (this PC,
+Fabric, Databricks or Snowflake), it says whether it can run, on which engine, and if not, why and what to
+do next. For example, a Databricks connection with no SQL warehouse can't run Databricks SQL until you add
+the warehouse, and a Python cell has no engine in Snowflake in this version yet.
+
+When you ask for a cloud platform, the answer is never an engine on this PC. If an engine on this PC can
+stand in, it is offered separately and labelled "Simulated on this PC, not the platform's runtime", so
+running it instead is always your choice.

@@ -17,18 +17,19 @@ import re
 import sys
 import threading
 import time
+from os import devnull  # not os.devnull: tests replace this module's os
 from pathlib import Path
-from typing import IO, Any, Callable
+from typing import IO, Any, Callable, Iterator
 
-from . import app_control, audit, disk_full, net_trust, rpc_params, secret_redaction, sqlitefile
+from . import app_control, audit, disk_full, file_locks, net_trust, rpc_params, secret_redaction, sqlitefile
 from .redact import secrets
 from .service import Service, data_dir
 
-METHODS = {"environment", "readiness_check", "readiness_write_test", "sign_in", "sign_out", "app_settings", "save_app_settings", "skins_list", "list_workspaces", "list_capacities", "list_lakehouses", "create_lakehouse",
+METHODS = {"environment", "pending_writes_left", "readiness_check", "readiness_write_test", "sign_in", "sign_out", "app_settings", "save_app_settings", "skins_list", "parity_matrix", "list_workspaces", "list_capacities", "list_lakehouses", "create_lakehouse",
            "catalog", "catalog_tables", "endorsements", "set_favorite", "list_items", "workspace_marks", "set_workspace_mark", "item_pins", "set_item_pin",
            "notebook_details", "notebook_batch_start", "notebook_batch", "notebook_batch_stop", "notebook_batch_fabric",
            "list_tables", "list_files", "history",
-           "start_cell", "poll_cell", "interrupt_cell", "debug_cell", "kernel_variables", "kernel_variable_detail", "kernel_complete", "kernel_inspect", "notebook_syntax", "notebook_symbol", "notebook_format", "notebook_practices", "notebook_practice_rules", "notebook_plotly_js", "notebook_frame_page", "notebook_frame_profile", "notebook_frame_query_profile", "notebook_frame_chart", "notebook_frame_wrangle", "notebook_ipywidget_event", "notebook_frame_download", "restart_kernel", "save_sql", "table_columns", "cached_schemas", "sql_format", "sql_function_help", "sql_analyze", "sql_practices", "sql_practice_rules", "sql_compat_export", "sql_diagram_export", "sql_start", "sql_status", "sql_page", "sql_column_stats", "sql_pin", "sql_file_info", "sql_file_read", "sql_file_write", "sql_cancel", "sql_export", "sql_export_status", "sql_export_cancel", "list_notebooks", "new_notebook", "open_notebook",
+           "start_cell", "poll_cell", "interrupt_cell", "debug_cell", "kernel_variables", "kernel_variable_detail", "kernel_complete", "kernel_inspect", "notebook_syntax", "notebook_symbol", "notebook_format", "notebook_practices", "notebook_practice_rules", "notebook_plotly_js", "notebook_frame_page", "notebook_frame_profile", "notebook_frame_query_profile", "notebook_frame_chart", "notebook_frame_wrangle", "notebook_ipywidget_event", "notebook_frame_download", "restart_kernel", "save_sql", "table_columns", "cached_schemas", "sql_format", "sql_function_help", "sql_analyze", "sql_practices", "sql_practice_rules", "sql_compat_export", "sql_diagram_export", "sql_start", "sql_status", "sql_page", "sql_column_stats", "sql_pin", "sql_file_info", "sql_file_read", "sql_file_write", "sql_cancel", "sql_export", "sql_export_status", "sql_export_cancel", "sql_compare", "sql_compare_export", "list_notebooks", "new_notebook", "open_notebook",
            "save_notebook", "notebook_inputs", "notebook_inputs_set", "notebook_onelake_writes_set", "rename_notebook", "publish_notebook",
            "platform_status", "platform_setup", "platform_join", "platform_forget", "platform_keys_setup", "platform_keys_join", "platform_share_keys", "platform_cancel_share_keys", "platform_domains",
            "platform_save_domain", "platform_create_domain", "platform_delete_domain", "platform_import_fabric_domains", "mesh_workspace_domains", "mesh_map", "mesh_home", "platform_glossary", "platform_save_term", "platform_audit",
@@ -65,7 +66,8 @@ METHODS = {"environment", "readiness_check", "readiness_write_test", "sign_in", 
            "meta_table_history", "meta_restore", "cost_report", "set_cost_settings", "capacity_health",
            "usage_preview", "usage_import", "usage_import_delete",
            "risk_check", "meta_risk_gate", "risk_settings", "set_risk_settings", "risk_acknowledge",
-           "model_bpa_status", "model_bpa_risk", "model_bpa_check",
+           "model_bpa_status", "model_bpa_risk", "model_bpa_check", "model_bpa_share", "model_bpa_share_preview",
+           "model_semantic_share", "model_semantic_share_preview",
            "create_shortcut", "delete_shortcut", "shortcut_connections",
            "shortcut_center", "shortcut_export", "shortcut_check", "shortcut_readers", "shortcut_access", "shortcut_rules",
            "shortcut_save_rules", "shortcut_preflight", "shortcut_changes", "shortcut_repoint", "shortcut_undo",
@@ -92,7 +94,7 @@ METHODS = {"environment", "readiness_check", "readiness_write_test", "sign_in", 
            "replay_bundles_list", "replay_bundle_open", "replay_check", "replay_start", "replay_result", "replay_end",
            "replay_delete_outputs",
            "wizard_templates", "wizard_preview", "wizard_create", "kernel_sessions", "stop_kernel_process", "kernel_session_share", "kernel_session_leave", "notebook_environments", "environment_create", "environment_delete", "environment_attach", "environment_install", "environment_uninstall", "environment_job",
-           "notebook_dependencies", "side_by_side_writes", "side_by_side_cores", "side_by_side_cores_set",
+           "notebook_dependencies", "notebook_table_versions", "side_by_side_writes", "side_by_side_cores", "side_by_side_cores_set",
            "fabric_item_support", "fabric_git_links", "fabric_git_check", "fabric_git_link",
            "fabric_git_unlink", "fabric_git_overview", "fabric_git_status",
            "fabric_git_update",
@@ -130,10 +132,20 @@ from .controlplane_service import METHODS as CONTROL_PLANE_METHODS  # noqa: E402
 
 METHODS |= CONTROL_PLANE_METHODS
 
+# Settings > Mobile companion, a developer preview (companion_service.py, MC-006).
+from .companion_service import METHODS as COMPANION_METHODS  # noqa: E402
+
+METHODS |= COMPANION_METHODS
+
 # Optimize's shared lakehouse (optimize_service.py).
 from .optimize_service import METHODS as OPTIMIZE_METHODS  # noqa: E402
 
 METHODS |= OPTIMIZE_METHODS
+
+# Switch organization: a guest signing in to the company that invited them (organizations_service.py).
+from .organizations_service import METHODS as ORGANIZATION_METHODS  # noqa: E402
+
+METHODS |= ORGANIZATION_METHODS
 
 # The optimization engine's assessment (opportunities_service.py, engine only).
 from .opportunities_service import METHODS as OPPORTUNITY_METHODS  # noqa: E402
@@ -161,6 +173,16 @@ from .engines_service import METHODS as ENGINE_METHODS  # noqa: E402
 
 METHODS |= ENGINE_METHODS
 
+# Workspaces > Databricks > Volumes on this PC (databricks_volumes_service.py, Preview).
+from .databricks_volumes_service import METHODS as DATABRICKS_VOLUME_METHODS  # noqa: E402
+
+METHODS |= DATABRICKS_VOLUME_METHODS
+
+# Optimize > Cost and savings: Compare platforms for one workload (compare_service.py, Preview).
+from .compare_service import METHODS as COMPARE_METHODS  # noqa: E402
+
+METHODS |= COMPARE_METHODS
+
 # OneLake > Access across every workspace: the access cache (access_cache_service.py).
 from .access_cache_service import METHODS as ACCESS_CACHE_METHODS  # noqa: E402
 
@@ -185,6 +207,16 @@ METHODS |= ACADEMY_EXAM_METHODS
 from .appstudio_service import METHODS as APPSTUDIO_METHODS  # noqa: E402
 
 METHODS |= APPSTUDIO_METHODS
+
+# App Studio > Fabric App (Preview): a Rayfin project's settings, preflight, its own CLI (fabricapps_service.py).
+from .fabricapps_service import METHODS as FABRICAPPS_METHODS  # noqa: E402
+
+METHODS |= FABRICAPPS_METHODS
+
+# App Studio > AI connections (Preview): provider tiles and their in-app sign-in (appstudio_ai_service.py).
+from .appstudio_ai_service import METHODS as APPSTUDIO_AI_METHODS  # noqa: E402
+
+METHODS |= APPSTUDIO_AI_METHODS
 
 # Settings > Advanced > OneLake writes: the local write folders (local_writes_service.py).
 from .local_writes_service import METHODS as LOCAL_WRITES_METHODS  # noqa: E402
@@ -294,7 +326,7 @@ METHODS |= POWERBI_EMBED_METHODS
 # long call must not write its older cells over an autosave that overtook it.
 QUICK = frozenset({
     "app_settings", "cached_schemas", "debug_cell", "editor_pending", "editor_status", "interrupt_cell", "kernel_complete", "kernel_variables",
-    "list_notebooks", "notebook_comments_list", "notebook_debug_get", "notebook_dependencies",
+    "list_notebooks", "notebook_comments_list", "notebook_debug_get", "notebook_dependencies", "notebook_table_versions",
     "notebook_folders", "notebook_practices", "notebook_resources", "notebook_version", "notebook_versions",
     "open_notebook", "poll_cell", "prove_list", "prove_rules_get", "prove_status",
     "receipt_get", "side_by_side_list",
@@ -304,6 +336,12 @@ QUICK = frozenset({
     "wizard_preview", "wizard_templates",
     "engine_state", "engine_poll_cell", "engine_cancel",
 })
+# Quick, but on a lane of their own: an Evaluate waits up to debugger.EVAL_SECONDS for its answer,
+# and Stop (interrupt_cell) and the cell's output (poll_cell) must not wait behind it.
+DEBUG = frozenset({"debug_cell"})
+# Quick for the shell's limit, but on a lane of their own: a table version check reads OneLake for up to
+# prove_service.VERSION_SECONDS in the background, and Stop and the cell's output must not wait behind it.
+VERSIONS = frozenset({"notebook_table_versions"})
 
 
 def handle(service: Service, line: str) -> dict:
@@ -333,9 +371,10 @@ def handle(service: Service, line: str) -> dict:
         else:
             text = f"{type(exc).__name__}: {exc}"
             # A certificate, proxy or timeout, a full or read-only profile disk, a store file another
-            # process held too long, or a program application control blocked: one line that says what to do.
+            # process held too long, a program application control blocked, or a file out of reach (OneDrive
+            # couldn't download it, a network folder or a drive went away): one line that says what to do.
             hint = (app_control.explain(exc) or net_trust.explain(exc) or disk_full.data_folder_message(data_dir(), exc)
-                    or sqlitefile.busy_message(exc))
+                    or sqlitefile.busy_message(exc) or file_locks.unavailable(exc, doing="opened"))
             if hint:
                 text = f"{hint} ({text})"
             reply = {"id": req_id, "error": _short(_home(secrets(text)))}
@@ -412,28 +451,65 @@ def _count(service: Service, method: str, reply: dict, seconds: float) -> None:
         print(f"telemetry: could not count {method}: {type(exc).__name__}", file=sys.stderr)
 
 
-def _finite(value: Any) -> Any:
-    """``value`` with NaN and infinity as null, anywhere in it."""
-    if isinstance(value, float):
-        return value if math.isfinite(value) else None
-    if isinstance(value, dict):
-        return {k: _finite(v) for k, v in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [_finite(v) for v in value]
-    return value
+# Where a reply nested deeper than JSON can write (about 10,000 levels in Python's encoder) is cut off:
+# the rest of the user's result still goes out, with TOO_DEEP in place of what lies below this level.
+MAX_REPLY_DEPTH = 1000
+TOO_DEEP = "(nested too deeply to show)"
+
+
+def _finite(value: Any, limit: int | None = None) -> Any:
+    """``value`` with NaN and infinity as null, anywhere in it, and with ``limit`` anything below that
+    many levels as TOO_DEEP. Copied with a stack rather than recursion, so a result nested thousands
+    deep is copied too; a tuple becomes a list, as JSON writes it."""
+    def leaf(v: Any) -> Any:
+        return None if isinstance(v, float) and not math.isfinite(v) else v
+
+    if not isinstance(value, (dict, list, tuple)):
+        return leaf(value)
+    top: dict[str, Any] | list[Any] = {} if isinstance(value, dict) else []
+    stack: list[tuple[Iterator[tuple[Any, Any]], dict[str, Any] | list[Any], int, int]] = [
+        (iter(value.items()) if isinstance(value, dict) else enumerate(value), top, 1, id(value))]
+    open_ids = {id(value)}  # the containers being copied, from the top down to here
+    while stack:
+        items, out, level, _ = stack[-1]
+        for k, v in items:
+            if isinstance(v, (dict, list, tuple)):
+                if id(v) in open_ids:  # as json.dumps says of a value that holds itself
+                    raise ValueError("Circular reference detected")
+                child: Any = TOO_DEEP if limit is not None and level >= limit else {} if isinstance(v, dict) else []
+            else:
+                child = leaf(v)
+            if isinstance(out, dict):
+                out[k] = child
+            else:
+                out.append(child)
+            if isinstance(child, (dict, list)):
+                stack.append((iter(v.items()) if isinstance(v, dict) else enumerate(v), child, level + 1, id(v)))
+                open_ids.add(id(v))
+                break
+        else:
+            open_ids.discard(stack.pop()[3])
+    return top
 
 
 def _reply_text(reply: dict[str, Any]) -> str:
     """The reply as one line of strict JSON. Python writes NaN and Infinity, which the shell's parser
-    (and JavaScript's) refuses, failing the whole call: a widget's value or a chart's data can hold them."""
+    (and JavaScript's) refuses, failing the whole call: a widget's value or a chart's data can hold them.
+    A result nested past what JSON can write is cut off at MAX_REPLY_DEPTH, so the reply still goes out."""
     try:
         return json.dumps(reply, default=str, allow_nan=False)
-    except ValueError:
-        return json.dumps(_finite(json.loads(json.dumps(reply, default=str))), allow_nan=False)
+    except ValueError:  # NaN or infinity
+        pass
+    except RecursionError:  # nested past what the encoder writes
+        return json.dumps(_finite(reply, MAX_REPLY_DEPTH), default=str, allow_nan=False)
+    try:
+        return json.dumps(_finite(reply), default=str, allow_nan=False)
+    except RecursionError:
+        return json.dumps(_finite(reply, MAX_REPLY_DEPTH), default=str, allow_nan=False)
 
 
 def serve(service: Service | None = None, stdin: IO[str] = sys.stdin, stdout: IO[str] = sys.stdout) -> None:
-    """Hands each request to its lane (QUICK, or everything else in order). Replies can come back
+    """Hands each request to its lane (DEBUG, VERSIONS, the rest of QUICK, or everything else in order). Replies can come back
     in a different order from the requests: each carries its request's id, which the shell matches."""
     service = service or Service()
     write = threading.Lock()  # one whole reply line at a time
@@ -448,14 +524,17 @@ def serve(service: Service | None = None, stdin: IO[str] = sys.stdin, stdout: IO
             stdout.write(text + "\n")
             stdout.flush()
 
-    lanes: dict[str, queue.Queue] = {"quick": queue.Queue(), "ordered": queue.Queue()}
+    lanes: dict[str, queue.Queue] = {"quick": queue.Queue(), "debug": queue.Queue(), "versions": queue.Queue(),
+                                     "ordered": queue.Queue()}
     workers = [threading.Thread(target=_lane, args=(q, answer), daemon=True, name=f"rpc-{name}")
                for name, q in lanes.items()]
     for worker in workers:
         worker.start()
     for line in stdin:
         if line.strip():
-            lanes["quick" if _method(line) in QUICK else "ordered"].put(line)
+            method = _method(line)
+            lane = "debug" if method in DEBUG else "versions" if method in VERSIONS else "quick" if method in QUICK else "ordered"
+            lanes[lane].put(line)
     for q in lanes.values():
         q.put(None)  # finish what was asked, then stop
     for worker in workers:
@@ -505,7 +584,7 @@ def _log_file() -> IO[str]:
 
 class _SafeFormatter(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
-        return secret_redaction.redact(secrets(super().format(record)))
+        return secrets(secret_redaction.redact_all(super().format(record)))
 
 
 # The engine's stderr, which the shell keeps in sidecar.log (secret_redaction.RedactedStream).
@@ -548,7 +627,13 @@ def main() -> None:
     _report_native_crashes(sys.stderr)
     sys.stderr = _RedactedStream(sys.stderr)
     sys.stdout = sys.stderr
-    sys.stdin = _rpc_stdin(sys.stdin)
+    # The same for requests: a private handle on fd 0, then fd 0 is the null device, so a cell's pdb,
+    # sys.stdin, sys.__stdin__ or os.read(0) gets nothing, never the app's requests (as kernel_host does).
+    rpc_in = _rpc_stdin(os.fdopen(os.dup(sys.stdin.fileno()), "r", encoding="utf-8"))
+    null = os.open(devnull, os.O_RDONLY)
+    os.dup2(null, sys.stdin.fileno())
+    os.close(null)
+    sys.stdin = open(devnull, encoding="utf-8")  # noqa: SIM115 - kept open for the engine's life
     _log_to_stderr()
     from . import data_format
     try:
@@ -556,16 +641,14 @@ def main() -> None:
     except data_format.NewerData as exc:
         # Every call gets the reason, so the app says it, and nothing opens a store.
         print(f"engine: {exc}", file=sys.stderr)
-        serve(_Refused(exc), stdin=sys.stdin, stdout=rpc_out)  # type: ignore[arg-type]
+        serve(_Refused(exc), stdin=rpc_in, stdout=rpc_out)  # type: ignore[arg-type]
         return
     except OSError as exc:
-        # A full or read-only profile disk (a new profile on a shared or virtual desktop): the
-        # engine can't save anything, so every call says why rather than the engine ending unexplained.
-        reason = OSError(disk_full.data_folder_message(data_dir(), exc, "so KratosForge can't open its data",
-                                                    "restart KratosForge")
-                         or f"KratosForge can't write to its data folder ({data_dir()}): {exc}. Restart KratosForge once that's fixed.")
+        # A full or read-only profile disk (a new profile on a shared or virtual desktop), or a data folder
+        # on a share that stopped answering: every call says why rather than the engine ending unexplained.
+        reason = _data_folder_refused(exc)
         print(f"engine: {reason}", file=sys.stderr)
-        serve(_Refused(reason), stdin=sys.stdin, stdout=rpc_out)  # type: ignore[arg-type]
+        serve(_Refused(reason), stdin=rpc_in, stdout=rpc_out)  # type: ignore[arg-type]
         return
     _refresh_integration_launcher()
     from . import notebook
@@ -574,7 +657,7 @@ def main() -> None:
     service.policy_record()  # a policy file changed since the last start goes in the audit trail (#1670)
     threading.Thread(target=_start_integration_http, args=(service,), daemon=True, name="integrations-http").start()
     try:
-        serve(service, stdin=sys.stdin, stdout=rpc_out)
+        serve(service, stdin=rpc_in, stdout=rpc_out)
     finally:
         runs = getattr(service, "_sql_runs", None)
         if runs is not None:
@@ -582,6 +665,23 @@ def main() -> None:
         engines = getattr(service, "_engines", None)
         if engines is not None:
             engines.close_all()  # end engine sessions (and remote sessions in Fabric) with the app
+        from .fabricapps import rayfin_cli
+        rayfin_cli.end_all()  # a Rayfin CLI run (install, sign-in, dry run) ends with the app
+        companion_shutdown = getattr(service, "companion_shutdown", None)
+        if companion_shutdown is not None:
+            companion_shutdown()  # phones lose their connection with the engine
+
+
+def _data_folder_refused(exc: OSError) -> OSError:
+    """Why the engine can't open its data folder at start, as the error every call then raises."""
+    if file_locks.is_unavailable(exc):  # on a share or drive that stopped answering: data_format named the file
+        cause = exc.__cause__ if isinstance(exc.__cause__, OSError) else exc  # Windows' own error, not its words
+        said = file_locks.unavailable(cause, getattr(exc, "path", None), then="then restart KratosForge")
+        return OSError(f"KratosForge can't open its data folder ({data_dir()}). "
+                       f"{said or f'{exc} Then restart KratosForge.'}")
+    return OSError(disk_full.data_folder_message(data_dir(), exc, "so KratosForge can't open its data",
+                                                 "restart KratosForge")
+                   or f"KratosForge can't write to its data folder ({data_dir()}): {exc}. Restart KratosForge once that's fixed.")
 
 
 class _Refused:

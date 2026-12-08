@@ -22,6 +22,8 @@ from fabric_desktop.integrations.permissions import PermissionAuthorizer
 from fabric_desktop.integrations.registry import Capability, Registry, schema
 from fabric_desktop.integrations.store import IntegrationStore
 
+from test_integrations_http import IN_PROCESS, this_account
+
 JWT = "eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl"
 PORT = 47699
 
@@ -305,7 +307,8 @@ def test_several_processes_write_one_unbroken_chain(store):
 def test_refused_http_requests_are_recorded_but_a_flood_is_not(store):
     reg = registry(store)
     client, token = store.add_client("Script", "http", transport="http", grants=["READ_METADATA"])
-    with TestClient(build_app(reg, store, PORT), base_url=f"http://127.0.0.1:{PORT}") as c:
+    with TestClient(build_app(reg, store, PORT, same_user=this_account), base_url=f"http://127.0.0.1:{PORT}",
+                    client=IN_PROCESS) as c:
         for _ in range(5):
             assert c.get("/api/v1/capabilities").status_code == 401
         assert c.get("/api/v1/capabilities", headers={"Origin": "https://evil.example"}).status_code == 403
@@ -356,3 +359,44 @@ def test_recent_activity_and_the_check_in_settings(tmp_path):
 def test_audit_methods_are_on_the_rpc_allowlist():
     from fabric_desktop import server
     assert {"integrations_activity", "integrations_audit_check"} <= server.METHODS
+
+
+def test_arguments_nested_thousands_deep_still_make_a_line():
+    """A client's arguments nested past Python's recursion limit still make a line, rather than the line
+    failing to be written (it used to raise RecursionError, which left the call unrecorded). Past
+    core.MAX_DEPTH the arguments are refused anyway, so the line shows them as given."""
+    deep: dict = {"workspace": "w"}
+    for _ in range(5000):
+        deep = {"filter": deep}
+    kept = arguments({"workspace_id": "w-1", "options": deep})
+    assert kept == {"arguments": GIVEN}
+    assert json.dumps(kept)
+
+
+def test_an_approved_call_with_arguments_nested_thousands_deep_is_recorded_before_it_runs_or_doesnt_run(store, capsys):
+    deep: dict = {"workspace": "w"}
+    for _ in range(4000):
+        deep = {"filter": [deep]}
+    reg = registry(store, wait=10)
+    seen: list = []
+    reg.register(Capability("ext_deep", "Deep", "Runs code.", schema({"code": {"type": "string"}, "options": {"type": "object"}}),
+                            schema(extra=True), "EXECUTE_LOCAL_CODE",
+                            lambda s, c, **a: seen.append([x["outcome"] for x in lines(store)]) or {"ok": True},
+                            read_only=False, approval="always", needs_service=False))
+    client, _ = store.add_client("Codex", grants=["EXECUTE_LOCAL_CODE"])
+    approve_first(store)
+    # Nested past core.MAX_DEPTH, the call is refused before it is approved or run, and the refusal is recorded.
+    with pytest.raises(IntegrationError) as exc:
+        reg.invoke(None, "ext_deep", {"code": "x", "options": deep}, ctx(client["id"]))
+    assert exc.value.code == "invalid_input" and exc.value.message == "The arguments are nested more than 64 levels deep."
+    assert [(x["decision"], x["outcome"], x["arguments"]) for x in lines(store)] == [
+        ("invalid", "invalid_input", {"arguments": GIVEN})]
+    for error in (RecursionError("maximum recursion depth exceeded"), OSError("disk full")):
+        def broken(*a, err=error, **k):
+            raise err
+        reg.audit = broken
+        approve_first(store)
+        with pytest.raises(IntegrationError) as exc:
+            reg.invoke(None, "ext_deep", {"code": "x", "options": deep}, ctx(client["id"]))
+        assert exc.value.code == "invalid_input"
+    assert seen == []  # the handler never ran

@@ -20,11 +20,11 @@ input. [Spark functions](spark-functions.md) lists the SQL functions the same wa
 
 | Status | Methods |
 | --- | ---: |
-| Runs | 142 |
-| Differs | 7 |
-| Refused | 14 |
+| Runs | 158 |
+| Differs | 9 |
+| Refused | 20 |
 | Fails | 0 |
-| Not checked | 24 |
+| Not checked | 0 |
 | **All** | **187** |
 
 ## DataFrame
@@ -33,7 +33,7 @@ input. [Spark functions](spark-functions.md) lists the SQL functions the same wa
 | --- | --- | --- |
 | `agg` | Runs |  |
 | `alias` | Runs |  |
-| `approxQuantile` | Not checked |  |
+| `approxQuantile` | Runs |  |
 | `cache` | Runs |  |
 | `checkpoint` | Runs |  |
 | `coalesce` | Refused | `df.coalesce(1).rdd.getNumPartitions()`: NotImplementedError: RDDs run in Fabric. On this PC, use DataFrame methods, SQL, toPandas(), or foreach, foreachPartition and mapInPandas, which run here. |
@@ -54,22 +54,22 @@ input. [Spark functions](spark-functions.md) lists the SQL functions the same wa
 | `distinct` | Runs |  |
 | `drop` | Runs |  |
 | `dropDuplicates` | Runs |  |
-| `dropDuplicatesWithinWatermark` | Not checked |  |
-| `drop_duplicates` | Not checked |  |
+| `dropDuplicatesWithinWatermark` | Refused | `query = (stream.withWatermark("time", "10 minutes").dropD...`: NotImplementedError: withWatermark runs in Fabric: a stream on this PC runs each batch on its own, with no event-time watermark or state kept between batches. |
+| `drop_duplicates` | Runs |  |
 | `dropna` | Runs |  |
 | `dtypes` | Runs |  |
 | `exceptAll` | Runs |  |
-| `explain` | Not checked |  |
+| `explain` | Runs |  |
 | `fillna` | Runs |  |
 | `filter` | Runs |  |
 | `first` | Runs |  |
-| `foreach` | Differs | `df.foreach(func)`: {"printed": "Tom\nAlice\nBob"} here, {} in Spark |
-| `foreachPartition` | Differs | `df.foreachPartition(func)`: {"printed": "Tom\nAlice\nBob"} here, {} in Spark |
+| `foreach` | Differs | Runs in the notebook's own process, so what the function prints shows under the cell. In Spark it runs on the executors and prints to their logs. |
+| `foreachPartition` | Differs | Runs in the notebook's own process, so what the function prints shows under the cell. In Spark it runs on the executors and prints to their logs. |
 | `freqItems` | Runs |  |
 | `groupBy` | Runs |  |
-| `groupby` | Not checked |  |
+| `groupby` | Runs |  |
 | `head` | Runs |  |
-| `hint` | Not checked |  |
+| `hint` | Runs |  |
 | `inputFiles` | Runs |  |
 | `intersect` | Runs |  |
 | `intersectAll` | Runs |  |
@@ -81,15 +81,15 @@ input. [Spark functions](spark-functions.md) lists the SQL functions the same wa
 | `localCheckpoint` | Runs |  |
 | `mapInArrow` | Runs |  |
 | `mapInPandas` | Runs |  |
-| `melt` | Not checked |  |
+| `melt` | Runs |  |
 | `na` | Runs |  |
 | `observe` | Refused | `spark.streams.addListener(MyErrorListener())`: NotImplementedError: spark.streams.addListener runs in Fabric: stream listeners and the query manager aren't on this PC. A stream started here is managed by the |
 | `offset` | Runs |  |
 | `orderBy` | Runs |  |
-| `pandas_api` | Runs |  |
+| `pandas_api` | Refused | `print(df.pandas_api())`: NotImplementedError: pandas-on-Spark (pandas_api) runs in Fabric. On this PC use toPandas() for a pandas DataFrame. |
 | `persist` | Runs |  |
 | `printSchema` | Runs |  |
-| `randomSplit` | Differs | `splits[0].count()`: {"value": 2} here, {"value": 1} in Spark |
+| `randomSplit` | Differs | A seed picks the same rows on every run on this PC, by a hash of each row and the seed. Spark's rows for a seed depend on how its cluster splits the data, so the rows and counts differ. |
 | `rdd` | Refused | `type(df.rdd)`: NotImplementedError: RDDs run in Fabric. On this PC, use DataFrame methods, SQL, toPandas(), or foreach, foreachPartition and mapInPandas, which run here. |
 | `registerTempTable` | Runs |  |
 | `repartition` | Refused | `df.repartition(10).rdd.getNumPartitions()`: NotImplementedError: RDDs run in Fabric. On this PC, use DataFrame methods, SQL, toPandas(), or foreach, foreachPartition and mapInPandas, which run here. |
@@ -98,45 +98,45 @@ input. [Spark functions](spark-functions.md) lists the SQL functions the same wa
 | `rollup` | Runs |  |
 | `sameSemantics` | Runs |  |
 | `sample` | Runs |  |
-| `sampleBy` | Differs | `sampled.groupBy("key").count().orderBy("key").show()`: {"printed": "+---+-----+\n\|key\|count\|\n+---+-----+\n\|  0\|    7\|\n\|  1\| here, {"printed": "+---+-----+\n\|key\|count\|\n+---+-----+\n\|  0\|    3\|\n\|  1\| in Spark |
+| `sampleBy` | Differs | A seed picks the same rows on every run on this PC, by a hash of each row and the seed. Spark's rows for a seed depend on how its cluster splits the data, so the rows and counts differ. |
 | `schema` | Runs |  |
 | `select` | Runs |  |
 | `selectExpr` | Runs |  |
-| `semanticHash` | Not checked |  |
+| `semanticHash` | Runs |  |
 | `show` | Runs |  |
 | `sort` | Runs |  |
 | `sortWithinPartitions` | Runs |  |
 | `sparkSession` | Runs |  |
-| `sql_ctx` | Not checked |  |
+| `sql_ctx` | Refused | `with warnings.catch_warnings(): warnings.simplefilter("ig...`: NotImplementedError: DataFrame.sql_ctx is PySpark's internal SQLContext, which this PC doesn't have (Spark warns it will be removed). Use df.sparkSession. |
 | `stat` | Runs |  |
 | `storageLevel` | Runs |  |
 | `subtract` | Runs |  |
 | `summary` | Runs |  |
 | `tail` | Runs |  |
 | `take` | Runs |  |
-| `to` | Not checked |  |
+| `to` | Runs |  |
 | `toDF` | Runs |  |
 | `toJSON` | Runs |  |
 | `toLocalIterator` | Runs |  |
-| `toPandas` | Not checked |  |
-| `to_koalas` | Not checked |  |
-| `to_pandas_on_spark` | Not checked |  |
+| `toPandas` | Runs |  |
+| `to_koalas` | Refused | `print(df.to_koalas())`: NotImplementedError: pandas-on-Spark (pandas_api) runs in Fabric. On this PC use toPandas() for a pandas DataFrame. |
+| `to_pandas_on_spark` | Refused | `with warnings.catch_warnings(): warnings.simplefilter("ig...`: NotImplementedError: pandas-on-Spark (pandas_api) runs in Fabric. On this PC use toPandas() for a pandas DataFrame. |
 | `transform` | Runs |  |
 | `union` | Runs |  |
-| `unionAll` | Not checked |  |
+| `unionAll` | Runs |  |
 | `unionByName` | Runs |  |
 | `unpersist` | Runs |  |
 | `unpivot` | Runs |  |
-| `where` | Not checked |  |
+| `where` | Runs |  |
 | `withColumn` | Runs |  |
 | `withColumnRenamed` | Runs |  |
 | `withColumns` | Runs |  |
 | `withColumnsRenamed` | Runs |  |
 | `withMetadata` | Runs |  |
-| `withWatermark` | Not checked |  |
-| `write` | Differs | `df.write.saveAsTable("tab2")`: {"printed": "Wrote 2 rows to dbo.tab2 (Delta version 0). New table: re here, {} in Spark |
-| `writeStream` | Not checked |  |
-| `writeTo` | Runs |  |
+| `withWatermark` | Runs |  |
+| `write` | Differs | Prints which table it wrote and the Delta version it made, so a write on this PC can be seen; Spark prints nothing. The table written is the same. The example's DROP TABLE is refused on this PC: it removes the table from the lakehouse, which runs in Fabric. |
+| `writeStream` | Differs | Prints which table it wrote and the Delta version it made, so a write on this PC can be seen; Spark prints nothing. The table written is the same. |
+| `writeTo` | Differs | Prints which table it wrote and the Delta version it made, so a write on this PC can be seen; Spark prints nothing. The table written is the same. |
 
 ## Column
 
@@ -146,7 +146,7 @@ input. [Spark functions](spark-functions.md) lists the SQL functions the same wa
 | `asc` | Runs |  |
 | `asc_nulls_first` | Runs |  |
 | `asc_nulls_last` | Runs |  |
-| `astype` | Not checked |  |
+| `astype` | Runs |  |
 | `between` | Runs |  |
 | `bitwiseAND` | Runs |  |
 | `bitwiseOR` | Runs |  |
@@ -166,7 +166,7 @@ input. [Spark functions](spark-functions.md) lists the SQL functions the same wa
 | `isNull` | Runs |  |
 | `isin` | Runs |  |
 | `like` | Runs |  |
-| `name` | Not checked |  |
+| `name` | Runs |  |
 | `otherwise` | Runs |  |
 | `over` | Runs |  |
 | `rlike` | Runs |  |
@@ -180,14 +180,14 @@ input. [Spark functions](spark-functions.md) lists the SQL functions the same wa
 | Method | Status | Note |
 | --- | --- | --- |
 | `agg` | Runs |  |
-| `apply` | Runs |  |
+| `apply` | Refused | `with warnings.catch_warnings(): warnings.simplefilter("ig...`: NotImplementedError: A GROUPED_MAP pandas_udf is Spark 2's groupBy().apply. Use df.groupBy(...).applyInPandas(function, schema) instead. |
 | `applyInPandas` | Runs |  |
-| `applyInPandasWithState` | Runs |  |
+| `applyInPandasWithState` | Refused | `query = (stream.groupby("id").applyInPandasWithState( cou...`: NotImplementedError: applyInPandasWithState keeps each group's state across a stream's micro-batches, which runs in Fabric. On this PC, use applyInPandas on the |
 | `avg` | Runs |  |
-| `cogroup` | Not checked |  |
+| `cogroup` | Runs |  |
 | `count` | Runs |  |
 | `max` | Runs |  |
-| `mean` | Not checked |  |
+| `mean` | Runs |  |
 | `min` | Runs |  |
 | `pivot` | Runs |  |
 | `sum` | Runs |  |
@@ -198,14 +198,14 @@ input. [Spark functions](spark-functions.md) lists the SQL functions the same wa
 | --- | --- | --- |
 | `csv` | Runs |  |
 | `format` | Runs |  |
-| `jdbc` | Not checked |  |
+| `jdbc` | Refused | `spark.read.jdbc(url, "SYSIBM.SYSDUMMY1")`: NotImplementedError: JDBC runs in Fabric, because this PC's Spark has no Java database drivers. Read or write the database table in Fabric, or copy it into the  |
 | `json` | Runs |  |
 | `load` | Runs |  |
 | `option` | Runs |  |
 | `options` | Runs |  |
 | `orc` | Refused | `with tempfile.TemporaryDirectory() as d: # Write a DataFr...`: NotImplementedError: ORC files are written in Fabric; DuckDB on this PC can't write ORC. Write Parquet here (df.write.parquet), or run the cell in Fabric. |
 | `parquet` | Runs |  |
-| `schema` | Refused | `spark.read.schema("col0 INT, col1 DOUBLE")`: NotImplementedError: On this PC, give read.schema() a StructType. A DDL string isn't supported. |
+| `schema` | Runs |  |
 | `table` | Runs |  |
 | `text` | Runs |  |
 
@@ -216,12 +216,12 @@ input. [Spark functions](spark-functions.md) lists the SQL functions the same wa
 | `bucketBy` | Refused | `spark.createDataFrame([ (100, "Hyukjin Kwon"), (120, "Hyu...`: ValueError: Delta tables have no buckets, so this PC refuses bucketBy as Fabric does ("Operation not allowed: Bucketing is not supported for Delta tables"). Lea |
 | `csv` | Runs |  |
 | `format` | Runs |  |
-| `insertInto` | Differs | `df.write.saveAsTable("tblA")`: {"printed": "Wrote 3 rows to dbo.tblA (Delta version 0). New table: re here, {} in Spark |
-| `jdbc` | Not checked |  |
+| `insertInto` | Differs | Prints which table it wrote and the Delta version it made, so a write on this PC can be seen; Spark prints nothing. The table written is the same. The example's DROP TABLE is refused on this PC: it removes the table from the lakehouse, which runs in Fabric. |
+| `jdbc` | Refused | `df.write.jdbc(url, "people")`: NotImplementedError: JDBC runs in Fabric, because this PC's Spark has no Java database drivers. Read or write the database table in Fabric, or copy it into the  |
 | `json` | Runs |  |
 | `mode` | Runs |  |
-| `option` | Refused | `with tempfile.TemporaryDirectory() as d: # Write a DataFr...`: NotImplementedError: The nullvalue option isn't supported when writing csv files on this PC. Leave it out, or run the cell in Fabric. |
-| `options` | Refused | `with tempfile.TemporaryDirectory() as d: # Write a DataFr...`: NotImplementedError: The nullvalue option isn't supported when writing csv files on this PC. Leave it out, or run the cell in Fabric. |
+| `option` | Runs |  |
+| `options` | Runs |  |
 | `orc` | Refused | `with tempfile.TemporaryDirectory() as d: # Write a DataFr...`: NotImplementedError: ORC files are written in Fabric; DuckDB on this PC can't write ORC. Write Parquet here (df.write.parquet), or run the cell in Fabric. |
 | `parquet` | Runs |  |
 | `partitionBy` | Runs |  |
@@ -242,9 +242,9 @@ input. [Spark functions](spark-functions.md) lists the SQL functions the same wa
 
 | Method | Status | Note |
 | --- | --- | --- |
-| `approxQuantile` | Not checked |  |
+| `approxQuantile` | Runs |  |
 | `corr` | Runs |  |
 | `cov` | Runs |  |
 | `crosstab` | Runs |  |
 | `freqItems` | Runs |  |
-| `sampleBy` | Differs | `sampled.groupBy("key").count().orderBy("key").show()`: {"printed": "+---+-----+\n\|key\|count\|\n+---+-----+\n\|  0\|    7\|\n\|  1\| here, {"printed": "+---+-----+\n\|key\|count\|\n+---+-----+\n\|  0\|    3\|\n\|  1\| in Spark |
+| `sampleBy` | Differs | A seed picks the same rows on every run on this PC, by a hash of each row and the seed. Spark's rows for a seed depend on how its cluster splits the data, so the rows and counts differ. |

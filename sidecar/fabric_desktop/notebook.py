@@ -44,8 +44,9 @@ from typing import TYPE_CHECKING, Any, Callable, Iterator, NoReturn, cast
 
 import pyarrow as pa
 
-from . import app_control, chart_output, disk_full, file_locks, jsonfile, notebook_cells
+from . import app_control, b64, chart_output, disk_full, file_locks, jsonfile, notebook_cells
 from . import notebook_resources
+from .awake_timer import AwakeTimer
 from . import magics
 from . import history
 from . import write_queue
@@ -72,6 +73,10 @@ ERROR_CHARS = 200_000
 _CELL_FILE = "<cell>"
 # How long Cancel waits for the cell to catch its interrupt before sending it again (Kernel.interrupt).
 _RESEND_SECONDS = 0.5
+# Reading a value for the Variables pane or a paused cell runs its own code (repr, len, shape): each
+# value gets DESCRIBE_SECONDS, and a whole listing DESCRIBE_TOTAL_SECONDS, then the rest show as "?".
+DESCRIBE_SECONDS = 1.0
+DESCRIBE_TOTAL_SECONDS = 3.0
 # Proxy and certificate settings the engine's own HTTP calls (with your Fabric token) read.
 _ENV_NETWORK = {"HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "REQUESTS_CA_BUNDLE", "CURL_CA_BUNDLE",
                 "SSL_CERT_FILE", "SSL_CERT_DIR"}
@@ -181,6 +186,26 @@ def _json_value(value: Any) -> Any:
     return str(value)
 
 
+def _python_values(column: Any) -> list[Any]:
+    """``column``'s values in Python. One Python can't hold stopped to_pylist, and the cell with it: a date
+    or timestamp before year 1 (DuckDB's year 0) with an OverflowError, a struct whose fields share a name
+    (DuckDB's (NULL, NULL)) with a ValueError. That value shows as Arrow's text instead."""
+    try:
+        return list(column.to_pylist())
+    except (OverflowError, ValueError):
+        return [_python_value(scalar) for scalar in column]
+
+
+def _python_value(scalar: Any) -> Any:
+    try:
+        return scalar.as_py()
+    except (OverflowError, ValueError):
+        try:
+            return scalar.cast(pa.string()).as_py()
+        except pa.ArrowException:  # no cast to text, as for a struct
+            return str(scalar)
+
+
 def as_table(value: Any) -> pa.Table | None:
     """Arrow view of a data frame-like value, or None if it is not one."""
     module = type(value).__module__
@@ -230,7 +255,7 @@ def display(value: Any) -> dict[str, Any]:
     if table is not None:
         shown = table.slice(0, PREVIEW_ROWS)
         # Column by column, not to_pylist: its dicts keep one of two columns that share a name.
-        columns = [[_json_value(v) for v in column.to_pylist()] for column in shown.columns]
+        columns = [[_json_value(v) for v in _python_values(column)] for column in shown.columns]
         rows = [list(row) for row in zip(*columns, strict=True)] if columns else \
             [[] for _ in range(min(table.num_rows, PREVIEW_ROWS))]   # slicing a table with no columns says 1000
         total = _total_rows(value, table)
@@ -586,11 +611,18 @@ class _OutputSink:
 
 
 def capped_error(output: dict[str, Any]) -> dict[str, Any]:
-    """An error output with its message and traceback each kept to ERROR_CHARS, saying so where cut."""
+    """An error output with its message and traceback each kept to ERROR_CHARS, saying so where cut.
+    A line of either that ends in the start of a secret dbutils.secrets or getSecret read (a message
+    Python cut short) has that start masked (secret_redaction.mask_tail)."""
     evalue, tb = output.get("evalue"), output.get("traceback")
     if isinstance(tb, list):
         tb = "".join(str(t) for t in tb)
     cut = dict(output)
+    if secret_redaction.active():
+        if isinstance(evalue, str):
+            evalue = cut["evalue"] = secret_redaction.mask_tail(secret_redaction.redact(evalue))
+        if isinstance(tb, str):
+            tb = cut["traceback"] = secret_redaction.mask_tail(secret_redaction.redact(tb))
     if isinstance(evalue, str) and len(evalue) > ERROR_CHARS:
         cut["evalue"] = evalue[:ERROR_CHARS] + f"\n[KratosForge kept the first {ERROR_CHARS:,} of this message's {len(evalue):,} characters.]"
     if isinstance(tb, str) and len(tb) > ERROR_CHARS:
@@ -686,6 +718,32 @@ def _cell_running() -> bool:
 
 chart_output.install(_to_running_cell, _cell_running)  # bokeh's show() draws in the cell
 
+_DEBUG_LOST = ("The debugger lost track of this cell partway, so breakpoints after that point may not have paused. "
+               "This happens when the cell hits a RecursionError or sets its own sys.settrace. Remove that from the "
+               "cell to debug all of it, and the next cell debugs as usual.")
+
+
+def _breakpoint_hook(*args: Any, **kwargs: Any) -> Any:
+    """``breakpoint()`` in a cell. pdb would wait for typed commands that never come (the engine's
+    input is the app's requests), so a cell under the debugger pauses there and any other cell
+    carries on with a note. Other threads get the hook that was there before."""
+    run = _routers()[0].targets.get(threading.get_ident())
+    if not isinstance(run, _Run) or run.count == 0:  # not a cell's thread (count 0: a watch after it)
+        return _breakpoint_hook.previous(*args, **kwargs)  # type: ignore[attr-defined]
+    frame = sys._getframe(1)
+    if run.debugger is not None and run.thread is threading.current_thread():
+        if not run.debugger.pause_here(frame):
+            return None  # an evaluation while paused, or code that isn't the cell's: it carries on
+    else:
+        print("breakpoint() pauses only when the cell runs with the debugger, so this cell carried on. "
+              "Run it with the debugger to pause there.")
+    return None
+
+
+if sys.breakpointhook is not _breakpoint_hook:
+    _breakpoint_hook.previous = sys.breakpointhook  # type: ignore[attr-defined]
+    sys.breakpointhook = _breakpoint_hook
+
 
 class Kernel:
     def __init__(self, token: Callable[[str], str] | None = None,
@@ -736,7 +794,8 @@ class Kernel:
 
     @property
     def namespace(self) -> dict[str, Any]:
-        guest = getattr(self._local, "guest", None)
+        cell = getattr(self._local, "cell", None)  # on a cell's thread: its run, whose guest follows a rename
+        guest = cell.guest if cell is not None else getattr(self._local, "guest", None)
         if not guest:
             return self._namespace
         found = self._guests.get(guest)
@@ -761,9 +820,26 @@ class Kernel:
             self._local.guest = before
 
     def forget_guest(self, notebook: str) -> dict[str, Any]:
-        """A guest left the shared session, or restarted: its variables go; the session stays."""
+        """A guest left the shared session, or restarted: its variables go; the session stays.
+        Its running (or paused) cell is cancelled first, as a restart does: nothing could reach it after."""
+        run = self._current
+        if run is not None and not run.done.is_set() and run.guest == notebook:
+            with self.as_guest(notebook):
+                self.interrupt()
         self._last_runs.pop(notebook, None)
         return {"forgotten": self._guests.pop(notebook, None) is not None}
+
+    def rename_guest(self, old: str, new: str) -> dict[str, Any]:
+        """A guest notebook was renamed: its variables and its cell (running or paused) go with it."""
+        moved = False
+        if old in self._guests and new not in self._guests:
+            self._guests[new] = self._guests.pop(old)
+            moved = True
+        if old in self._last_runs and new not in self._last_runs:
+            run = self._last_runs[new] = self._last_runs.pop(old)
+            run.guest = new
+            moved = True
+        return {"renamed": moved}
 
     def _base_namespace(self) -> dict[str, Any]:
         from . import dbutils_local, notebookutils_local
@@ -784,6 +860,7 @@ class Kernel:
             value = get_secret(*args, **kwargs)
             with self._secrets_lock:
                 self._secrets.add(value)
+            secret_redaction.remember(value)  # masked in printed output, as dbutils.secrets.get's are
             return value
         utils.credentials.getSecret = remembered_secret
 
@@ -1119,11 +1196,13 @@ class Kernel:
             spark_local.watch_connections(ident, self._duckdb_connections)
         self._local.run = run
         self._local.guest = run.guest  # this thread is the cell's: its namespace is its notebook's
+        self._local.cell = run
         status = "error"
         restart = False
         history.record_input(self.namespace, run.count, code)
         writes = None
         write_queue.cell_writes.stats = run.onelake
+        write_queue.cell_writes.notebook = run.notebook or ""  # named in a queued write's note (pending_writes)
         try:
             with run.cancel_lock:
                 run.armed = True
@@ -1133,13 +1212,16 @@ class Kernel:
                 raise KeyboardInterrupt
             writes = self._write_queue()
             try:
+                tracer = sys.gettrace()  # put back after the cell: a coverage or profiling tool's, say
                 if run.debugger is not None:
                     sys.settrace(run.debugger.trace)
                 try:
                     status = self._exec(code, self.namespace, run, run.debugger)
+                    if run.debugger is not None and run.debugger.lost():
+                        run.add({"type": "text", "text": _DEBUG_LOST})
                 finally:
                     if run.debugger is not None:
-                        sys.settrace(None)
+                        sys.settrace(tracer)
                 self._flush_figures(run)
             except NotebookExit as done:
                 status = "ok"
@@ -1167,6 +1249,7 @@ class Kernel:
                 write_queue.cell_writes.queue = None
                 writes.flush(cancel=True)  # only left after a second Cancel: drop what hasn't started
             write_queue.cell_writes.stats = None
+            write_queue.cell_writes.notebook = ""
             out.targets.pop(ident, None)
             err.targets.pop(ident, None)
             from . import lakehouse as _lakehouse
@@ -1225,14 +1308,16 @@ class Kernel:
             started = time.monotonic()
             try:
                 value = eval(compile(expr, "<watch>", "eval"), self.namespace)  # noqa: S307 - the person's own notebook code
-                shown = "hidden" if self._hidden(expr, value) else _redacted(_preview(value))
+                # As the Variables pane and a paused cell's watches show it: hidden when it holds a secret.
+                preview, holds_secret = ("", True) if self._hidden(expr, value) else self._secret_preview(value)
+                shown = "hidden" if holds_secret else preview
                 results.append({"expr": expr, "value": shown, "type": type(value).__name__})
             except KeyboardInterrupt:
                 run.interrupted = True
                 results += [{"expr": e, "skipped": True} for e in watches[i:]]
                 break
             except BaseException as exc:  # noqa: BLE001 - exit() and the like too: shown next to the watch
-                results.append({"expr": expr, "error": _redacted(f"{type(exc).__name__}: {exc}")})
+                results.append({"expr": expr, "error": self._debug_redacted(f"{type(exc).__name__}: {exc}")})
             results[-1]["seconds"] = round(time.monotonic() - started, 3)
         with run.lock:
             run.watches = results
@@ -1247,7 +1332,7 @@ class Kernel:
             self._emit(run, {"type": "html", "html": cell.body})
             return "ok"
         if cell.language == "markdown":
-            self._emit(run, {"type": "markdown", "text": cell.body.strip("\n").removeprefix(" ")})
+            self._emit(run, {"type": "markdown", "text": cell.body.strip("\r\n").removeprefix(" ")})
             return "ok"
         if cell.language == "shell":
             return self._run_script(cell, run)
@@ -1290,7 +1375,7 @@ class Kernel:
                 warnings.filterwarnings("ignore", message=".*non-interactive.*")
                 tree = ast.parse(code, _CELL_FILE)
                 if self.resources_dir and os.path.isdir(self.resources_dir):  # a notebook with resources
-                    tree = ast.fix_missing_locations(_BuiltinPaths(self.resources_dir).visit(tree))
+                    tree = _fix_missing_locations(_BuiltinPaths(self.resources_dir).visit(tree))
                 end = tree.body[-1] if tree.body else None
                 last = end if isinstance(end, ast.Expr) else None
                 if last is not None:
@@ -1300,7 +1385,10 @@ class Kernel:
                 if debugger is not None:
                     debugger.add(body)
                     if tail is not None:
-                        debugger.add(tail)
+                        debugger.add(tail, tail=True)
+                    for n in debugger.unplaced:
+                        self._emit(run, {"type": "text", "text": f"The breakpoint on line {n} can't pause, because no code "
+                                                                 "runs from there to the end of the cell. Move it to a line with code."})
                 exec(body, namespace)  # noqa: S102 - the person's own cell
                 value = None
                 if tail is not None:
@@ -1349,7 +1437,11 @@ class Kernel:
     def _capture(self, args: str, code: str, namespace: dict[str, Any], run: _Run | None, debugger: Any = None) -> str:
         """``%%capture [name]``: the cell's output is kept instead of shown; ``name.show()`` shows it.
         An error still shows, so a failing cell isn't silent."""
-        captured = _Run(0)
+        # The cell's own run under another target: its count, debugger and thread, so breakpoint() in
+        # it pauses or carries on with the note as in any cell (count 0 is a watch's run).
+        captured = _Run(run.count if run is not None else 0)
+        if run is not None:
+            captured.debugger, captured.thread = run.debugger, run.thread
         out, err = _routers()
         ident = threading.get_ident()
         before = out.targets.get(ident), err.targets.get(ident), getattr(self._local, "run", None)
@@ -1377,10 +1469,8 @@ class Kernel:
         SQL database. That engine is in Fabric, so here the cell is checked against its rules
         (sqlcompat, nothing sent anywhere) and stops, as a Scala cell does."""
         from . import sqlcompat
-        typed = re.search(r"-type\s+(\w+)", cell.args)
-        kind = (typed[1] if typed else "Warehouse").lower()
-        target = {"warehouse": "warehouse", "lakehouse": "endpoint", "sqlanalyticsendpoint": "endpoint",
-                  "sqldatabase": "sqldb", "sqldb": "sqldb"}.get(kind, "warehouse")
+        from .code_format import tsql_dialect
+        target = tsql_dialect(cell.args)
         report = sqlcompat.analyze(cell.body, target)
         found = [f"- line {d['line']}: {d['title']}. {d.get('action') or ''}".rstrip()
                  for d in report["diagnostics"] if d["severity"] in ("error", "warning")]
@@ -1541,8 +1631,9 @@ class Kernel:
                              "own environment.")
         if name == "time":
             started = time.monotonic()
+            line = line.strip()  # "%time  f()": the spaces before the code aren't an indent
             try:
-                value = eval(compile(line, _CELL_FILE, "eval"), self.namespace) if line.strip() else None  # noqa: S307 - the person's %time line
+                value = eval(compile(line, _CELL_FILE, "eval"), self.namespace) if line else None  # noqa: S307 - the person's %time line
             except SyntaxError:  # a statement, such as x = f()
                 exec(compile(line, _CELL_FILE, "exec"), self.namespace)  # noqa: S102 - the person's %time line
                 value = None
@@ -1745,9 +1836,10 @@ class Kernel:
             proof.restore()
 
     def finish_proof(self, modules: list[str]) -> dict[str, Any]:
-        if self._proof is None:
+        proof: ProofRuntime | None = getattr(self, "_proof", None)  # unset until a proof is first bound
+        if proof is None:
             raise RuntimeError("No proof is running in this session.")
-        log = self._proof.finish(modules)
+        log = proof.finish(modules)
         self._proof = None
         return log
 
@@ -1765,27 +1857,33 @@ class Kernel:
     def variables(self) -> list[dict[str, Any]]:
         skip = set(self._base_namespace_keys())
         rows = []
+        deadline = time.monotonic() + DESCRIBE_TOTAL_SECONDS
         for name, value in list(self.namespace.items()):
             if (name.startswith("_") and name != "_sqldf") or name in skip or inspect.ismodule(value) or inspect.isclass(value) \
                     or inspect.isroutine(value):
                 continue
-            rows.append(self._describe(name, value))
+            rows.append(self._describe(name, value, deadline - time.monotonic()))
         return sorted(rows, key=lambda r: r["name"].lower())
 
-    def _describe(self, name: str, value: Any) -> dict[str, Any]:
+    def _describe(self, name: str, value: Any, seconds: float = DESCRIBE_SECONDS) -> dict[str, Any]:
         """A Variables pane row: name, type, size, a short preview ("hidden" for a secret), the
-        memory it holds and whether variable_detail can open it."""
+        memory it holds and whether variable_detail can open it. Reading it runs the value's own
+        code, so it gets at most ``seconds`` (DESCRIBE_SECONDS at most); past that it shows as "?"."""
         hidden = self._hidden(name, value)
         kind = type(value).__name__
-        try:
+        unknown = {"name": name, "type": kind, "size": "", "value": "hidden" if hidden else "?",
+                   "memory": None, "expandable": False}
+
+        def read() -> dict[str, Any]:
             preview, holds_secret = self._secret_preview(value) if not hidden else ("", False)
-            hidden = hidden or holds_secret
+            shown = hidden or holds_secret
             return {"name": name, "type": kind, "size": _size(value),
-                    "value": "hidden" if hidden else preview, "memory": _memory(value),
-                    "expandable": not hidden and _expandable(value)}
+                    "value": "hidden" if shown else preview, "memory": _memory(value),
+                    "expandable": not shown and _expandable(value)}
+        try:
+            return _bounded(read, lambda: unknown, min(seconds, DESCRIBE_SECONDS), quick=type(value) in _SCALARS)
         except Exception:  # noqa: BLE001  # silent-ok: a value that can't be described (a DuckDB relation over a dropped view) is listed by its type, so the rest of the pane still shows
-            return {"name": name, "type": kind, "size": "", "value": "hidden" if hidden else "?",
-                    "memory": None, "expandable": False}
+            return unknown
 
     def _secret_preview(self, value: Any) -> tuple[str, bool]:
         """A value's preview with patterns redacted, and whether it holds a value getSecret read: in a
@@ -1793,7 +1891,7 @@ class Kernel:
         cut short, and a cut that falls inside one hides the start of it too."""
         secrets = self._secret_values()
         if not secrets:
-            return secret_redaction.redact(_preview(value)), False
+            return _redacted(_preview(value)), False
         found = False
 
         def clean(text: str) -> str:
@@ -1803,13 +1901,16 @@ class Kernel:
             return out
         text = _preview(value, clean)
         cut = secret_redaction.mask_cut(text, secrets)
-        return secret_redaction.redact(cut), found or cut != text
+        return _redacted(cut), found or cut != text
 
     def _debug_redacted(self, text: str) -> str:
         """What the debugger shows of a value or an error: ``_redacted``, and without the values
         getSecret read, so one held in a list, a longer text, an object's repr or an error's message
-        while a cell is paused shows as [REDACTED]."""
-        return secret_redaction.redact_values(_redacted(text), self._secret_values())
+        while a cell is paused shows as [REDACTED]. A message Python cut short inside one has the start
+        of it masked too (secret_redaction.mask_tail), for those values and the ones remembered."""
+        secrets = self._secret_values()
+        text = secret_redaction.redact_values(_redacted(text), secrets)
+        return secret_redaction.mask_tail(secret_redaction.mask_tail(text, secrets))
 
     def _secret_values(self) -> tuple[str, ...]:
         """The values getSecret read so far, copied under the lock: a cell can read one while the
@@ -1829,31 +1930,46 @@ class Kernel:
         if value is _MISSING or (name.startswith("_") and name != "_sqldf"):
             return {"name": name, "missing": True}
         out: dict[str, Any] = {"name": name, "type": type(value).__name__}
-        if self._hidden(name, value) or self._secret_preview(value)[1]:
+        deadline = time.monotonic() + DESCRIBE_TOTAL_SECONDS  # its items' own code runs too: bounded as _describe
+        # With a secret read, a value too slow to check for it is hidden rather than shown unchecked.
+        if self._hidden(name, value) or (bool(self._secret_values())
+                                         and _bounded(lambda: self._secret_preview(value)[1], lambda: True, DESCRIBE_SECONDS)):
             return {**out, "hidden": True}
         columns = _columns(value)
         if columns is not None:
             return {**out, "columns": columns}
         kind = type(value)
         if kind is dict:
-            entries = [(repr(k), str(k), v) for k, v in itertools.islice(value.items(), VAR_ITEMS)]
+            entries = [(k, True, v) for k, v in itertools.islice(value.items(), VAR_ITEMS)]
         elif kind in (list, tuple):
-            entries = [(str(i), "", v) for i, v in enumerate(value[:VAR_ITEMS])]
+            entries = [(i, False, v) for i, v in enumerate(value[:VAR_ITEMS])]
         elif kind in (set, frozenset):  # sorted for a stable view of the items read, not the whole set
-            entries = [(str(i), "", v) for i, v in enumerate(sorted(itertools.islice(value, VAR_ITEMS), key=repr))]
+            first = list(itertools.islice(value, VAR_ITEMS))
+            first = _bounded(lambda: sorted(first, key=repr), lambda: first, DESCRIBE_SECONDS)
+            entries = [(i, False, v) for i, v in enumerate(first)]
         else:
             return out
-        out["items"] = [self._detail_item(key, label, v) for key, label, v in entries]
+        out["items"] = [self._detail_item(k, keyed, v, deadline - time.monotonic()) for k, keyed, v in entries]
         out["total"] = len(value)
         return out
 
-    def _detail_item(self, key: str, label: str, v: Any) -> dict[str, Any]:
-        preview, holds_secret = ("", True) if self._hidden(label, v) else self._secret_preview(v)
-        # A dict keyed by a secret: the key is replaced as values are, and its item is hidden too.
-        shown_key = secret_redaction.redact_values(key, self._secret_values())
-        holds_secret = holds_secret or shown_key != key
-        return {"key": secret_redaction.redact(shown_key), "type": type(v).__name__, "size": _size(v),
-                "value": "hidden" if holds_secret else preview}
+    def _detail_item(self, k: Any, keyed: bool, v: Any, seconds: float) -> dict[str, Any]:
+        """An opened variable's item: ``k`` is its dict key (``keyed``) or its index."""
+        def read() -> dict[str, Any]:
+            key, label = (repr(k), str(k)) if keyed else (str(k), "")
+            preview, holds_secret = ("", True) if self._hidden(label, v) else self._secret_preview(v)
+            # A dict keyed by a secret: the key is replaced as values are, and its item is hidden too.
+            shown_key = secret_redaction.redact_values(key, self._secret_values())
+            holds_secret = holds_secret or shown_key != key
+            return {"key": _redacted(shown_key), "type": type(v).__name__, "size": _size(v),
+                    "value": "hidden" if holds_secret else preview}
+        # Too slow to read: its key isn't shown either, since a key's text could be a secret's.
+        unknown = {"key": "?" if keyed else str(k), "type": type(v).__name__, "size": "", "value": "?"}
+        try:
+            return _bounded(read, lambda: unknown, min(seconds, DESCRIBE_SECONDS),
+                            quick=type(v) in _SCALARS and (not keyed or type(k) in _SCALARS))
+        except Exception:  # noqa: BLE001  # silent-ok: an item that can't be read shows as "?", the rest still show
+            return unknown
 
     @staticmethod
     def _base_namespace_keys() -> tuple[str, ...]:
@@ -1862,6 +1978,8 @@ class Kernel:
     def _hidden(self, name: str, value: Any) -> bool:
         if isinstance(value, (bytes, bytearray)):  # dbutils.secrets.getBytes
             value = bytes(value).decode("utf-8", errors="ignore")
+        if isinstance(value, str):
+            value = str.__str__(value)  # a str subclass's own __hash__ or __eq__ can raise, or hide a secret
         return bool(_SECRET_NAME.search(name)) or (isinstance(value, str) and value in self._secrets)
 
     def complete(self, code: str, cursor: int | None = None) -> dict[str, Any]:
@@ -1916,7 +2034,13 @@ class Kernel:
                 return None
             name, index, kw = found
             obj = self._lookup(name)
-            return None if obj is _MISSING else intellisense.call_help(obj, name, index, kw)
+            sig = None if obj is _MISSING else intellisense.call_help(obj, name, index, kw)
+            if sig is None:
+                return None
+            # A default argument is shown as the hover card shows it: without credential-shaped text or a
+            # value dbutils.secrets read.
+            sig["params"] = [_redacted(p) for p in sig["params"]]
+            return secret_redaction.redact_output(sig)
         at = intellisense.dotted_at(code, cursor)
         if not at:
             return None
@@ -2020,8 +2144,7 @@ def _deadline(seconds: float | None, message: str) -> Iterator[threading.Event]:
             spark_local.interrupt()
         ctypes.pythonapi.PyThreadState_SetAsyncExc(ctypes.c_ulong(ident), ctypes.py_object(RunTimeout))
 
-    timer = threading.Timer(seconds, expire)
-    timer.daemon = True
+    timer = AwakeTimer(seconds, expire)  # awake time only: a cell going when the PC slept isn't stopped on waking
     timer.start()
     try:
         yield fired
@@ -2041,6 +2164,44 @@ def _deadline(seconds: float | None, message: str) -> Iterator[threading.Event]:
         if fired.is_set():
             # The timer may have fired as the block ended: clear the exception it left pending.
             ctypes.pythonapi.PyThreadState_SetAsyncExc(ctypes.c_ulong(ident), None)
+
+
+class _TooSlow(BaseException):
+    """Ends reading a value (_bounded). Not an Exception, so the value's own code can't catch it."""
+
+
+def _bounded(read: Callable[[], Any], fallback: Callable[[], Any], seconds: float, quick: bool = False) -> Any:
+    """``read()``, or ``fallback()`` when it runs longer than ``seconds`` (or there are none left).
+    Like Cancel it lands between Python steps, so a repr in a loop ends; one in a single long call
+    (time.sleep) ends when that call returns. ``quick``: a value known to read quickly, no timer."""
+    if quick:
+        return read()
+    if seconds <= 0:
+        return fallback()
+    ident = threading.get_ident()
+    lock = threading.Lock()
+    state = {"armed": True, "fired": False}
+
+    def expire() -> None:
+        with lock:
+            if state["armed"]:
+                state["fired"] = True
+                ctypes.pythonapi.PyThreadState_SetAsyncExc(ctypes.c_ulong(ident), ctypes.py_object(_TooSlow))
+
+    timer = threading.Timer(seconds, expire)
+    timer.daemon = True
+    try:
+        try:
+            timer.start()  # inside: a short timer can fire before start() returns
+            return read()
+        finally:
+            with lock:
+                state["armed"] = False
+            timer.cancel()
+            if state["fired"]:  # fired as the read ended: drop the exception if it hasn't landed yet
+                ctypes.pythonapi.PyThreadState_SetAsyncExc(ctypes.c_ulong(ident), None)
+    except _TooSlow:
+        return fallback()
 
 
 def _widgets(dbutils: Any) -> Any:
@@ -2068,6 +2229,37 @@ def _databricks_runtime(dbutils: Any) -> None:
     sys.modules.update({"databricks": root, "databricks.sdk": sdk, "databricks.sdk.runtime": runtime})
 
 
+def _fix_missing_locations(tree: ast.Module) -> ast.Module:
+    """ast.fix_missing_locations with a stack rather than recursion, which a cell's long expression
+    (a sum of thousands of terms) would take past Python's limit: each node without a position takes
+    its parent's."""
+    stack: list[tuple[ast.AST, int, int, int, int]] = [(tree, 1, 0, 1, 0)]
+    while stack:
+        node, lineno, col, end_lineno, end_col = stack.pop()
+        if "lineno" in node._attributes:
+            if not hasattr(node, "lineno"):
+                node.lineno = lineno  # type: ignore[attr-defined]
+            else:
+                lineno = node.lineno
+        if "end_lineno" in node._attributes:
+            if getattr(node, "end_lineno", None) is None:
+                node.end_lineno = end_lineno  # type: ignore[attr-defined]
+            else:
+                end_lineno = node.end_lineno  # type: ignore[attr-defined]
+        if "col_offset" in node._attributes:
+            if not hasattr(node, "col_offset"):
+                node.col_offset = col  # type: ignore[attr-defined]
+            else:
+                col = node.col_offset
+        if "end_col_offset" in node._attributes:
+            if getattr(node, "end_col_offset", None) is None:
+                node.end_col_offset = end_col  # type: ignore[attr-defined]
+            else:
+                end_col = node.end_col_offset  # type: ignore[attr-defined]
+        stack.extend((child, lineno, col, end_lineno, end_col) for child in ast.iter_child_nodes(node))
+    return tree
+
+
 class _BuiltinPaths(ast.NodeTransformer):
     """``"builtin/x.csv"`` in a cell's code becomes the path of x.csv in the notebook's resources
     folder, as Fabric's working folder makes it. Rewriting the cell's string literals, rather than
@@ -2088,9 +2280,34 @@ class _BuiltinPaths(ast.NodeTransformer):
         self._parents: dict[int, ast.AST] | None = None
 
     def visit(self, node: ast.AST) -> Any:
+        """``node`` with its paths rewritten: every node is visited, but with a stack rather than
+        ast.NodeTransformer's recursion, which a long expression (a sum of thousands of terms, which
+        Python itself runs) would take past Python's limit. Only string constants are replaced, so
+        the order nodes are visited in doesn't matter: each decision reads the tree as it was."""
         if self._parents is None:  # the tree being rewritten: where each node sits
             self._parents = {id(c): n for n in ast.walk(node) for c in ast.iter_child_nodes(n)}
-        return super().visit(node)
+        top = [node]
+        stack: list[tuple[Any, Any]] = [(top, 0)]  # where a node sits: (its list, index) or (its parent, field)
+        while stack:
+            where, key = stack.pop()
+            here = where[key] if isinstance(where, list) else getattr(where, key)
+            if isinstance(here, ast.Constant):
+                new = self.visit_Constant(here)
+                if isinstance(where, list):
+                    where[key] = new
+                else:
+                    setattr(where, key, new)
+                continue
+            if isinstance(here, ast.JoinedStr):  # only the code in its braces; not its text or format spec
+                self.visit_JoinedStr(here)
+                stack.extend((part, "value") for part in here.values if isinstance(part, ast.FormattedValue))
+                continue
+            for field, value in ast.iter_fields(here):
+                if isinstance(value, list):
+                    stack.extend((value, i) for i, item in enumerate(value) if isinstance(item, ast.AST))
+                elif isinstance(value, ast.AST):
+                    stack.append((here, field))
+        return top[0]
 
     def _parent(self, node: ast.AST) -> ast.AST | None:
         return (self._parents or {}).get(id(node))
@@ -2134,9 +2351,7 @@ class _BuiltinPaths(ast.NodeTransformer):
         return node
 
     def visit_JoinedStr(self, node: ast.JoinedStr) -> ast.AST:  # noqa: N802 - ast's name
-        for part in node.values:
-            if isinstance(part, ast.FormattedValue):
-                part.value = self.visit(part.value)  # the code in the braces; not its format spec
+        """An f-string's leading text; visit() goes into the code in its braces (not its format spec)."""
         first = node.values[0] if node.values else None
         if isinstance(first, ast.Constant) and isinstance(first.value, str) and self._starts_a_path(node):
             path = notebook_resources.resolve(first.value, self.folder)
@@ -2157,7 +2372,7 @@ def _run_target(line: str, keep_path: bool = False) -> tuple[str, dict[str, Any]
     if text[:1] in ("'", '"') and (end := text.find(text[0], 1)) > 0:
         name, rest = text[1:end], text[end + 1:]
     else:
-        m = re.search(r"\s+(?=\{|\$\w+\s*=)", text)
+        m = re.search(r"(?<!\s)\s+(?=\{|\$\w+\s*=)", text)  # where blanks start: a long run is read once
         name, rest = (text[:m.start()], text[m.end():]) if m else (text, "")
     if not name:
         raise ValueError("%run needs a notebook name, like: %run Load sales")
@@ -2199,15 +2414,19 @@ _CONFIGURE_KEYS = {
 def configure_report(body: str) -> str:
     """A %%configure cell on this PC: its JSON is checked as Fabric would, and the report says what
     each setting does in Fabric and why nothing changes here. Nothing on this PC is changed."""
-    text = body.strip()
-    flags = re.match(r"^(-f|--force)?\s*", text)
-    text = text[flags.end():] if flags else text
+    flags = re.match(r"^\s*(-f|--force)?\s*", body)
+    start = flags.end() if flags else 0
+    text = body[start:].rstrip()
     if not text:
         raise ValueError("%%configure needs a JSON object, like: %%configure\n{\"driverMemory\": \"28g\"}")
     try:
         settings = json.loads(text)
     except json.JSONDecodeError as exc:
-        raise ValueError(f"%%configure isn't valid JSON (line {exc.lineno}, column {exc.colno}: {exc.msg}). "
+        # Where the cell shows it: the body's first line is the %%configure line's own.
+        line = body.count("\n", 0, start) + exc.lineno
+        column = exc.colno + (start - body.rfind("\n", 0, start) - 1 + (len("%%configure") if line == 1 else 0)
+                              if exc.lineno == 1 else 0)
+        raise ValueError(f"%%configure isn't valid JSON (line {line}, column {column}: {exc.msg}). "
                          "Fabric would stop the session start on it too.") from exc
     if not isinstance(settings, dict):
         raise ValueError("%%configure takes a JSON object of settings.")
@@ -2321,18 +2540,25 @@ def _fs_magic(fs: Any, line: str) -> Any:
         return True  # as dbutils.fs.refreshMounts() on this PC
     if command not in _FS_USAGE:
         raise ValueError(f"%fs {command} isn't a command here. Use ls, head, cp, mv, rm, mkdirs or put.")
-    from .dbutils_local import _file_info, fs_magic_path
-    for path in args[:1] if command in ("put", "head") else args:
+    from .dbutils_local import fs_magic_path, volume_arg, volume_info
+    paths = args[:1] if command in ("put", "head") else args
+    for path in paths:
         try:
             fs_magic_path(path)  # bare absolute paths and dbfs:/ are Databricks storage, as in dbutils.fs
         except ValueError as exc:
             raise ValueError(f"%fs {command}: {exc}") from None
+    try:  # a /Volumes path is its volume's folder on this PC, as in dbutils.fs (databricks_volumes)
+        whole = command == "mv" or (command in ("cp", "rm") and "-r" in flags)
+        args = [volume_arg(a, whole=whole and i == 0, change=command in ("mv", "rm") and i == 0)
+                if i < len(paths) else a for i, a in enumerate(args)]
+    except ValueError as exc:
+        raise ValueError(f"%fs {command}: {exc}") from None
     if len(args) < _FS_USAGE[command] - (command == "ls"):
         raise ValueError(f"%fs {command} needs {_FS_USAGE[command]} path{'s' if _FS_USAGE[command] > 1 else ''}.")
     if command == "ls":
         import polars as pl
         # As dbutils.fs.ls lists them, so a folder's name and path end with /, as in Databricks.
-        found = [_file_info(f) for f in fs.ls(args[0] if args else "Files")]
+        found = [volume_info(f) for f in fs.ls(args[0] if args else "Files")]
         return pl.DataFrame({"name": [f.name for f in found], "path": [f.path for f in found],
                              "size": [f.size for f in found], "isDir": [f.isDir() for f in found]},
                             schema={"name": pl.Utf8, "path": pl.Utf8, "size": pl.Int64, "isDir": pl.Boolean})
@@ -2599,8 +2825,9 @@ COMPUTE = ("default", "local", "fabric")
 
 def _cell_metadata(meta: dict[str, Any]) -> dict[str, Any]:
     """A cell's settings as Jupyter and Fabric store them: the parameters tag, hidden input or
-    output, and frozen (can't be edited or run); a collapsed heading section as JupyterLab stores it,
-    and a cell title where Databricks keeps it, so both read them back."""
+    output, and frozen (can't be edited or run); a collapsed heading section and scrolled output as JupyterLab stores them,
+    and a cell title where Databricks keeps it, so both read them back. KratosForge's own settings
+    (a chart, the Fabric step, breakpoints, a slide start) go under fabric_desktop."""
     md: dict[str, Any] = {}
     tags = [t for t in meta.get("tags", []) if isinstance(t, str)]
     if tags:
@@ -2612,6 +2839,8 @@ def _cell_metadata(meta: dict[str, Any]) -> dict[str, Any]:
         md.update(editable=False, deletable=False, run_control={"frozen": True})
     if meta.get("heading_collapsed"):
         md[_HEADING_COLLAPSED] = True
+    if meta.get("scrolled"):  # Scroll output, where JupyterLab keeps it
+        md["scrolled"] = True
     title = meta.get("title")
     if isinstance(title, str) and title.strip():
         md[_DATABRICKS_CELL] = {"title": title.strip()[:200]}
@@ -2623,6 +2852,8 @@ def _cell_metadata(meta: dict[str, Any]) -> dict[str, Any]:
             md["fabric_desktop"]["charts"] = charts
     if meta.get("fabric_step"):  # the last cell runs on Fabric Spark (fabric_step.py)
         md.setdefault("fabric_desktop", {})["run_on"] = "fabric"
+    if meta.get("slide_start"):  # Present mode starts a slide at this cell (nbpresent.js)
+        md.setdefault("fabric_desktop", {})["slide_start"] = True
     breakpoints = breakpoints_meta(meta.get("breakpoints"))
     if breakpoints:  # the debugger's breakpoints (debugger.py), kept with the cell
         md.setdefault("fabric_desktop", {})["breakpoints"] = breakpoints
@@ -2679,6 +2910,8 @@ def _cell_meta(md: Any) -> dict[str, Any]:
         meta["frozen"] = True
     if md.get(_HEADING_COLLAPSED) is True:
         meta["heading_collapsed"] = True
+    if md.get("scrolled") is True:  # JupyterLab's false and "auto" stay in the file as they are
+        meta["scrolled"] = True
     title = (md.get(_DATABRICKS_CELL) or {}).get("title") if isinstance(md.get(_DATABRICKS_CELL), dict) else None
     if isinstance(title, str) and title.strip():
         meta["title"] = title.strip()
@@ -2692,6 +2925,8 @@ def _cell_meta(md: Any) -> dict[str, Any]:
         meta["charts"] = charts
     if own.get("run_on") == "fabric":
         meta["fabric_step"] = True
+    if own.get("slide_start") is True:
+        meta["slide_start"] = True
     breakpoints = breakpoints_meta(own.get("breakpoints"))
     if breakpoints:
         meta["breakpoints"] = breakpoints
@@ -2747,11 +2982,17 @@ def _merge_cell_metadata(ours: dict[str, Any], before: dict[str, Any]) -> dict[s
     keep = dict(before)
     if isinstance(keep.get("tags"), list) and any(isinstance(t, str) for t in keep["tags"]):
         del keep["tags"]
+    # editable and deletable false are the app's own only as part of frozen (run_control.frozen, which
+    # _cell_metadata writes with them); on their own they are another tool's (JupyterLab's "protect
+    # from deletion") and stay.
+    frozen = isinstance(keep.get("run_control"), dict) and on(keep["run_control"].get("frozen"))
     for k in ("editable", "deletable"):
-        if keep.get(k) is False:
+        if frozen and keep.get(k) is False:
             del keep[k]
     if keep.get(_HEADING_COLLAPSED) is True:
         del keep[_HEADING_COLLAPSED]
+    if keep.get("scrolled") is True:
+        del keep["scrolled"]
     owned = {_DATABRICKS_CELL: ("title",), "jupyter": ("source_hidden", "outputs_hidden"), "run_control": ("frozen",)}
     for key, names in owned.items():
         if isinstance(keep.get(key), dict) and keep[key]:
@@ -2761,7 +3002,7 @@ def _merge_cell_metadata(ours: dict[str, Any], before: dict[str, Any]) -> dict[s
             else:
                 del keep[key]
     if isinstance(keep.get("fabric_desktop"), dict) and keep["fabric_desktop"]:
-        rest = {k: v for k, v in keep["fabric_desktop"].items() if k not in ("chart", "charts", "run_on", "breakpoints")}
+        rest = {k: v for k, v in keep["fabric_desktop"].items() if k not in ("chart", "charts", "run_on", "breakpoints", "slide_start")}
         if rest:
             keep["fabric_desktop"] = rest
         else:
@@ -2785,8 +3026,9 @@ ATTACHMENT_IMAGE_MAX = 10 * 1024 * 1024  # base64 characters for one image, as t
 
 def _attachment_images(attachments: Any, source: str) -> dict[str, dict[str, str]] | None:
     """The images pasted into a Markdown cell (its ``attachments``) that its source shows, for the app
-    to draw: one image type each, base64 as text, each under ATTACHMENT_IMAGE_MAX. Saving never writes
-    these back; merge_saved keeps the file's own attachments."""
+    to draw: one image type each, base64 as text, each under ATTACHMENT_IMAGE_MAX. Saving writes the
+    file's own attachments back as they were (merge_saved); only names the file didn't have are taken
+    from the app, through _app_attachments."""
     used = _attachments_used(attachments, source) or {}
     out: dict[str, dict[str, str]] = {}
     for name, bundle in used.items():
@@ -2802,6 +3044,53 @@ def _attachment_images(attachments: Any, source: str) -> dict[str, dict[str, str
     return out or None
 
 
+# What an image pasted or dropped into a Markdown cell in the app may be when it is saved: never SVG
+# (the app only pastes raster images), a plain file name, and base64 that decodes.
+PASTED_IMAGE_TYPES = ("image/png", "image/jpeg", "image/gif", "image/webp")
+_PASTED_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}")
+_BASE64 = re.compile(r"[A-Za-z0-9+/]*={0,2}")
+
+
+def _image_signature_ok(mime: str, head: bytes) -> bool:
+    """Whether the decoded bytes start as a ``mime`` picture does (its file signature)."""
+    if mime == "image/png":
+        return head.startswith(b"\x89PNG\r\n\x1a\n")
+    if mime == "image/jpeg":
+        return head.startswith(b"\xff\xd8\xff")
+    if mime == "image/gif":
+        return head.startswith((b"GIF87a", b"GIF89a"))
+    return head[:4] == b"RIFF" and head[8:12] == b"WEBP"
+
+
+def _app_attachments(attachments: Any, source: str) -> dict[str, dict[str, str]] | None:
+    """The images the app sends with a Markdown cell that are fit to write into the file: each one
+    its source still shows, under a plain name, one allowed image type, valid base64 of at most
+    ATTACHMENT_IMAGE_MAX characters that decodes to that type's file signature. Anything else is left
+    out, never written."""
+    if not isinstance(attachments, dict):
+        return None
+    out: dict[str, dict[str, str]] = {}
+    for name, bundle in attachments.items():
+        if not isinstance(name, str) or not _PASTED_NAME.fullmatch(name) or f"attachment:{name}" not in source:
+            continue
+        if not isinstance(bundle, dict) or len(bundle) != 1:
+            continue
+        ((mime, data),) = bundle.items()
+        if mime not in PASTED_IMAGE_TYPES or not isinstance(data, str) or not data or len(data) > ATTACHMENT_IMAGE_MAX:
+            continue
+        if len(data) % 4 or not _BASE64.fullmatch(data):
+            continue
+        try:
+            head = b64.decode_exact(data[:32])
+            b64.decode_exact(data)
+        except ValueError:
+            continue
+        if not _image_signature_ok(mime, head):
+            continue
+        out[name] = {mime: data}
+    return out or None
+
+
 def merge_saved(new: dict[str, Any], before: dict[str, Any]) -> dict[str, Any]:
     """``new`` (from to_ipynb) with what Fabric Desktop doesn't own carried over from the notebook
     as it was on disk: notebook-level keys (its kernel and language among them), other tools'
@@ -2810,7 +3099,9 @@ def merge_saved(new: dict[str, Any], before: dict[str, Any]) -> dict[str, Any]:
 
     - a cell whose type, source and settings didn't change is kept exactly as it was in the file,
       its outputs, execution count, attachments and every other tool's metadata with it;
-    - a changed cell keeps the other tools' metadata and the attachments its source still shows.
+    - a changed cell keeps the other tools' metadata and the attachments its source still shows,
+      as the file has them; images the app added under new names (to_ipynb checked them) join them,
+      and an attachment the source no longer shows is dropped, as Jupyter does.
       Its outputs and execution count are dropped: they came from code that isn't there any more."""
     saved_meta = before.get("metadata")
     old_meta = saved_meta if isinstance(saved_meta, dict) else {}
@@ -2843,6 +3134,10 @@ def merge_saved(new: dict[str, Any], before: dict[str, Any]) -> dict[str, Any]:
     else:
         meta.pop("dependencies", None)
     raw_cells = [c for c in before.get("cells", []) if isinstance(c, dict)] if isinstance(before.get("cells"), list) else []
+    problem = ipynb_cell_problem(raw_cells)
+    if problem:
+        raise ValueError(f"The notebook wasn't saved, because {problem} in the file on disk. Fix that cell in a text "
+                         "editor or Jupyter, then save again.")
     read_ids = [c["cell_id"] for c in from_ipynb({"cells": raw_cells})["cells"]]
     old_cells = dict(zip(read_ids, raw_cells, strict=True))
     cells = []
@@ -2863,13 +3158,16 @@ def merge_saved(new: dict[str, Any], before: dict[str, Any]) -> dict[str, Any]:
             continue
         cell["metadata"] = _merge_cell_metadata(cell["metadata"], old_md)
         if cell["cell_type"] == "markdown":
-            used = _attachments_used(old.get("attachments"), "".join(cell["source"]))
+            used = (cell.get("attachments") or {}) | (_attachments_used(old.get("attachments"), "".join(cell["source"])) or {})
             if used:
                 cell["attachments"] = used
-        cells.append(cell)
+            else:
+                cell.pop("attachments", None)
+        cells.append({k: cell[k] for k in old if k in cell} | cell)  # the file's key order, so the diff is the edit
     minor = before.get("nbformat_minor")
-    # Keys of the file's own beyond the format's (Fabric writes "notebookName"), in the file's order.
-    out = {k: v for k, v in before.items() if k not in new} | new | {"metadata": meta, "cells": cells}
+    # In the file's key order (Fabric writes nbformat first and its own "notebookName"), so the rest
+    # of the file doesn't move; a key the file didn't have goes last.
+    out = before | new | {"metadata": meta, "cells": cells}
     if isinstance(minor, int) and minor > out["nbformat_minor"]:
         out["nbformat_minor"] = minor
     return out
@@ -2934,6 +3232,10 @@ def to_ipynb(cells: list[dict[str, Any]], lakehouse: dict[str, Any] | None,
                 "metadata": _cell_metadata(c.get("meta") or {}), "source": c.get("source", "").splitlines(keepends=True)}
         if cell["cell_type"] == "code":
             cell.update(execution_count=None, outputs=[])
+        else:
+            images = _app_attachments(c.get("attachments"), c.get("source", ""))
+            if images:
+                cell["attachments"] = images
         nb_cells.append(cell)
     metadata: dict[str, Any] = {
         "kernelspec": {"name": "python3", "display_name": "Python 3", "language": "python"},
@@ -2972,10 +3274,16 @@ def ipynb_cell_problem(cells: list[Any]) -> str | None:
     return None
 
 
+def other_cell_type_note(cell_type: Any) -> str:
+    """The import note for a cell that isn't code or markdown (a raw cell), which comes in as code."""
+    return f"The cell's type ({str(cell_type or 'none')[:40]}) isn't code or markdown, so it comes in as a code cell."
+
+
 def from_ipynb(nb: dict[str, Any]) -> dict[str, Any]:
     cells = []
     for c in nb.get("cells", []):
-        source = c.get("source", "")
+        source = c.get("source")
+        source = "" if source is None else source
         cell = {"type": "markdown" if c.get("cell_type") == "markdown" else "code",
                 "source": "".join(source) if isinstance(source, list) else source}
         if isinstance(c.get("id"), str):
@@ -3020,7 +3328,8 @@ def _write_atomic(path: Path, text: str) -> None:
         try:
             f = open(tmp, "w", encoding="utf-8", newline="")  # the line endings are the text's own
         except OSError as exc:
-            refused = file_locks.folder_error(exc, path)  # Controlled folder access, a folder it can't change
+            # Controlled folder access or a folder it can't change, or a path past Windows' limit
+            refused = file_locks.folder_error(exc, path) or jsonfile.path_too_long(exc, path)
             if refused is None:
                 raise
             raise refused from exc
@@ -3032,6 +3341,20 @@ def _write_atomic(path: Path, text: str) -> None:
             jsonfile.replace(tmp, path)
     finally:
         tmp.unlink(missing_ok=True)
+
+
+def _loaded_notebook(nb: Any) -> dict[str, Any]:
+    """from_ipynb of a parsed .ipynb, refused (TypeError) when the file is JSON but not a notebook the
+    rest of the app can read: every cell's source is text, the lakehouse and workspace are objects."""
+    if not isinstance(nb, dict):
+        raise TypeError(f"it holds {type(nb).__name__}, not one JSON object")
+    loaded = from_ipynb(nb)
+    if not all(isinstance(c["source"], str) for c in loaded["cells"]):
+        raise TypeError("a cell's source isn't text")
+    for key in ("lakehouse", "workspace"):
+        if loaded[key] is not None and not isinstance(loaded[key], dict):
+            raise TypeError(f"its {key} isn't an object")
+    return loaded
 
 
 def disk_stamp(nb: dict[str, Any]) -> str:
@@ -3066,13 +3389,25 @@ class NotebookStore:
         return [{"name": name, "modified": p.stat().st_mtime} for name, p in files]
 
     def load(self, name: str) -> dict[str, Any]:
+        damaged = (f"{self.path(name).name} is damaged or isn't a notebook any more, so it can't be opened. The "
+                   "file has been left as it is. Fix it in a text editor, or put back an earlier copy.")
         try:
             nb = json.loads(self.path(name).read_text(encoding="utf-8"))
-        except ValueError as exc:  # cut off by a power cut, NUL bytes, or Git conflict markers: left as it is
-            raise ValueError(f"{self.path(name).name} is damaged or isn't a notebook any more, so it can't be "
-                             "opened. The file has been left as it is. Fix it in a text editor, or put back an "
-                             "earlier copy.") from exc
-        return {"name": name, **from_ipynb(nb), "disk_stamp": disk_stamp(nb)}
+        except UnicodeEncodeError as exc:  # the name can't be a file name here (a lone surrogate on Linux): the
+            raise ValueError(damaged) from exc  # argument, not the file, so a plain ValueError (invalid_input), as before
+        except (ValueError, RecursionError) as exc:  # cut off by a power cut, NUL bytes, Git conflict markers
+            raise jsonfile.damaged(damaged) from exc
+        problem = ipynb_cell_problem(nb["cells"]) if isinstance(nb, dict) and isinstance(nb.get("cells"), list) else None
+        if problem:
+            raise jsonfile.damaged(f"{self.path(name).name} can't be opened, because {problem}. The file has been left "
+                                   "as it is. Fix that cell in a text editor or Jupyter, then open it again.")
+        try:
+            loaded = _loaded_notebook(nb)
+            stamp = disk_stamp(nb)
+        except (ValueError, TypeError, AttributeError, RecursionError) as exc:
+            # JSON that isn't a notebook (a list, a lakehouse that is text): left as it is
+            raise jsonfile.damaged(damaged) from exc
+        return {"name": name, **loaded, "disk_stamp": stamp}
 
     def save(self, name: str, cells: builtins.list[dict[str, Any]], lakehouse: dict[str, Any] | None = None,
              compute: str | None = None, workspace: dict[str, Any] | None = None,
@@ -3111,6 +3446,10 @@ class NotebookStore:
             now = disk_stamp(before) if parsed else raw_stamp(raw)
             if now != expected_stamp:
                 return {"name": name, "changed_on_disk": True, "disk_stamp": now, "unreadable": not parsed}
+        problem = ipynb_cell_problem(before["cells"]) if isinstance(before.get("cells"), list) else None
+        if problem:
+            raise ValueError(f"{path.name} wasn't saved, because {problem} in the file on disk. Fix that cell in a "
+                             "text editor or Jupyter, then save again.")
         saved = from_ipynb(before) if before and (compute is None or workspace is None) else {}
         if compute is None:
             compute = saved.get("compute", "default")

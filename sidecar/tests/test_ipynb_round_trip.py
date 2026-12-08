@@ -139,6 +139,70 @@ def test_attachment_images_keep_only_pictures_the_source_shows():
     assert _attachment_images({"a.png": {"text/plain": "x"}}, "![](attachment:a.png)") is None
 
 
+PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+
+
+def test_an_image_pasted_in_the_app_is_written_and_dropped_once_the_source_drops_it(tmp_path):
+    """N22: a picture pasted into a Markdown cell is saved as a Jupyter attachment; undoing the
+    pasted text and saving again leaves it out of the file, as Jupyter does."""
+    store, nb, raw = _open(tmp_path, "jupyter_4_4")
+    file_image = json.loads(raw)["cells"][0]["attachments"]
+    cell = nb["cells"][0]
+    cell["source"] += "\n\n![image.png](attachment:image.png)"
+    cell["attachments"] = dict(cell["attachments"]) | {"image.png": {"image/png": PNG}}
+    written = json.loads(_save(store, nb))["cells"][0]["attachments"]
+    assert written == file_image | {"image.png": {"image/png": PNG}}  # the file's own picture kept as it was
+    nb = store.load("nb")
+    assert nb["cells"][0]["attachments"]["image.png"] == {"image/png": PNG}
+    nb["cells"][0]["source"] = nb["cells"][0]["source"].replace("![image.png](attachment:image.png)", "")
+    assert json.loads(_save(store, nb))["cells"][0]["attachments"] == file_image
+
+
+def test_an_image_pasted_into_a_new_notebook_is_written(tmp_path):
+    store = NotebookStore(tmp_path)
+    store.save("new", [{"type": "markdown", "source": "![a](attachment:image.png)", "attachments": {"image.png": {"image/png": PNG},
+                                                                                                    "image-2.png": {"image/png": PNG}}},
+                       {"type": "code", "source": "x = 1", "attachments": {"image.png": {"image/png": PNG}}}])
+    cells = json.loads((tmp_path / "new.ipynb").read_bytes())["cells"]
+    assert cells[0]["attachments"] == {"image.png": {"image/png": PNG}}  # image-2.png isn't shown: not written
+    assert "attachments" not in cells[1]  # a code cell has none
+
+
+def test_attachments_from_the_app_that_arent_plain_pictures_are_never_written(tmp_path):
+    from fabric_desktop.notebook import ATTACHMENT_IMAGE_MAX
+    gif = "R0lGODlhAQABAAAAACw="  # GIF89a... starts "GIF8"
+    bad = {
+        "svg.svg": {"image/svg+xml": "PHN2Zz4="},
+        "html.png": {"text/html": "PGI+"},
+        "big.png": {"image/png": "iVBO" * (ATTACHMENT_IMAGE_MAX // 4 + 1)},
+        "notb64.png": {"image/png": "not base64!"},
+        "pad.png": {"image/png": "iVBORw"},
+        "liar.png": {"image/png": gif},  # a GIF's bytes, said to be a PNG
+        "two.png": {"image/png": PNG, "image/gif": gif},
+        "list.png": {"image/png": [PNG]},
+        "../up.png": {"image/png": PNG},
+        "odd.png": "not a bundle",
+    }
+    src = " ".join(f"![](attachment:{k})" for k in [*bad, "ok.gif"])
+    store = NotebookStore(tmp_path)
+    store.save("bad", [{"type": "markdown", "source": src, "attachments": bad | {"ok.gif": {"image/gif": "R0lGODlhAQABAAAAACw="}}}])
+    cell = json.loads((tmp_path / "bad.ipynb").read_bytes())["cells"][0]
+    assert cell["attachments"] == {"ok.gif": {"image/gif": "R0lGODlhAQABAAAAACw="}}
+    store.save("bad2", [{"type": "markdown", "source": src, "attachments": bad}])
+    assert "attachments" not in json.loads((tmp_path / "bad2.ipynb").read_bytes())["cells"][0]
+
+
+def test_the_files_own_attachment_wins_over_one_the_app_sends_under_its_name(tmp_path):
+    """The app can't change a picture the file holds: what it sends back under that name is ignored,
+    so a file's SVG or oversized image (which the app never loads) stays as it was."""
+    store, nb, raw = _open(tmp_path, "jupyter_4_4")
+    file_image = json.loads(raw)["cells"][0]["attachments"]
+    [name] = file_image
+    nb["cells"][0]["source"] += "\n\nEdited."
+    nb["cells"][0]["attachments"] = {name: {"image/png": PNG}}
+    assert json.loads(_save(store, nb))["cells"][0]["attachments"] == file_image
+
+
 def test_an_unchanged_raw_cell_stays_raw(tmp_path):
     store, nb, _raw = _open(tmp_path, "jupyter_4_4")
     nb["cells"][1]["source"] += "\n"
@@ -160,6 +224,55 @@ def test_a_setting_the_file_has_off_stays_as_the_file_has_it_and_one_turned_off_
     nb["cells"][1]["meta"] = {}
     md = json.loads(_save(store, nb))["cells"][1]["metadata"]
     assert md.get("jupyter", {}).get("outputs_hidden") is not True
+
+
+def test_a_slide_start_mark_is_saved_under_fabric_desktop_and_other_metadata_stays(tmp_path):
+    # Present mode (nbpresent.js): "Starts a slide" on a cell is one key of KratosForge's own; the
+    # cell's other tools' settings are kept as they were, and taking the mark off removes only it.
+    store, nb, raw = _open(tmp_path, "fabric_export")
+    before = json.loads(raw)
+    nb["cells"][1].setdefault("meta", {})["slide_start"] = True
+    after = json.loads(_save(store, nb))
+    md = after["cells"][1]["metadata"]
+    assert md["fabric_desktop"] == {"slide_start": True}
+    assert {k: v for k, v in md.items() if k != "fabric_desktop"} == before["cells"][1]["metadata"]
+    assert [_without_ids(c) for i, c in enumerate(after["cells"]) if i != 1] == \
+        [_without_ids(c) for i, c in enumerate(before["cells"]) if i != 1]
+    again = store.load("nb")
+    assert again["cells"][1]["meta"]["slide_start"] is True
+    assert not any(c.get("meta", {}).get("slide_start") for i, c in enumerate(again["cells"]) if i != 1)
+    del again["cells"][1]["meta"]["slide_start"]
+    assert json.loads(_save(store, again))["cells"][1]["metadata"] == before["cells"][1]["metadata"]
+
+
+def test_scroll_output_is_saved_as_jupyterlabs_scrolled_and_other_metadata_stays(tmp_path):
+    # Scroll output (a cell's ... menu) is metadata.scrolled, where JupyterLab keeps it, so the file
+    # opens scrolled there too; the cell's other metadata is kept, and turning it off removes only it.
+    store, nb, raw = _open(tmp_path, "fabric_export")
+    before = json.loads(raw)
+    nb["cells"][1].setdefault("meta", {})["scrolled"] = True
+    after = json.loads(_save(store, nb))
+    md = after["cells"][1]["metadata"]
+    assert md["scrolled"] is True
+    assert {k: v for k, v in md.items() if k != "scrolled"} == before["cells"][1]["metadata"]
+    assert [_without_ids(c) for i, c in enumerate(after["cells"]) if i != 1] == \
+        [_without_ids(c) for i, c in enumerate(before["cells"]) if i != 1]
+    again = store.load("nb")
+    assert again["cells"][1]["meta"]["scrolled"] is True
+    assert not any(c.get("meta", {}).get("scrolled") for i, c in enumerate(again["cells"]) if i != 1)
+    del again["cells"][1]["meta"]["scrolled"]
+    assert json.loads(_save(store, again))["cells"][1]["metadata"] == before["cells"][1]["metadata"]
+
+
+def test_jupyterlabs_scrolled_false_or_auto_stays_as_the_file_has_it(tmp_path):
+    raw = json.loads((FIXTURES / "fabric_export.ipynb").read_bytes())
+    raw["cells"][1]["metadata"]["scrolled"] = "auto"
+    (tmp_path / "nb.ipynb").write_text(json.dumps(raw), encoding="utf-8")
+    store = NotebookStore(tmp_path)
+    nb = store.load("nb")
+    assert "scrolled" not in nb["cells"][1].get("meta", {})
+    nb["cells"][1]["source"] += "\n"
+    assert json.loads(_save(store, nb))["cells"][1]["metadata"]["scrolled"] == "auto"
 
 
 def test_settings_kept_in_the_file_by_the_app_keep_its_format(tmp_path):
@@ -190,3 +303,21 @@ def test_a_cell_title_longer_than_the_app_keeps_still_counts_as_unchanged(tmp_pa
     loaded = store.load("nb")
     loaded["cells"][2]["source"] += "\n"
     assert json.loads(_save(store, loaded))["cells"][1]["outputs"] == nb["cells"][1]["outputs"]
+
+
+def test_protect_from_deletion_set_by_another_tool_stays_when_the_cell_is_edited(tmp_path):
+    # WR-136: editable and deletable false are KratosForge's only as part of frozen (with
+    # run_control.frozen); on their own they're JupyterLab's and stay. Unfreezing drops all three.
+    raw = (FIXTURES / "jupyter_4_4.ipynb").read_bytes()
+    nb = json.loads(raw)
+    nb["cells"][1]["metadata"]["deletable"] = False
+    nb["cells"][2]["metadata"].update(editable=False, deletable=False, run_control={"frozen": True})
+    (tmp_path / "nb.ipynb").write_text(json.dumps(nb, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    store = NotebookStore(tmp_path)
+    loaded = store.load("nb")
+    assert loaded["cells"][2]["meta"].get("frozen") is True
+    loaded["cells"][1]["source"] += "\nedited = True"
+    del loaded["cells"][2]["meta"]["frozen"]
+    after = json.loads(_save(store, loaded))
+    assert after["cells"][1]["metadata"]["deletable"] is False
+    assert not {"editable", "deletable", "run_control"} & set(after["cells"][2]["metadata"])

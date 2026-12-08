@@ -13,6 +13,7 @@ use serde_json::{json, Value};
 use tauri::webview::{NewWindowResponse, WebviewBuilder};
 use tauri::{Emitter, LogicalPosition, LogicalSize, Manager, Url, WebviewUrl};
 
+mod ai_signin;
 mod crash;
 mod deep_link;
 mod disk_space;
@@ -130,6 +131,18 @@ fn gp_unreadable(why: String) -> String {
     format!("Group Policy couldn't be read ({why}), so only the built-in engine source is used")
 }
 
+/// Why IT's engine_folder isn't used, from Group Policy's read (`read`): Group Policy that can't be read
+/// may have been set to override the policy file's folder, so the engine is kept in this app's own one.
+/// None when it was read. Passed to the engine as FABRIC_DESKTOP_ENGINE_FOLDER_IGNORED, as
+/// engine_download_url's reason is, so Settings > Help and about can say it (app_settings).
+fn engine_folder_ignored_from<T>(read: Result<T, String>) -> Option<String> {
+    read.err().map(|why| format!("Group Policy couldn't be read ({why}), so the engine is kept in this app's own folder"))
+}
+
+fn engine_folder_ignored() -> Option<String> {
+    engine_folder_ignored_from(policy_registry::read_checked())
+}
+
 /// engine_mirror_state's rule for the policy's `text` (the file with Group Policy laid over it), given
 /// whether only administrators could have written the source of `engine_download_url`: an engine
 /// folder only with `"auto_update": false`, a valid address, and a trusted source; a valid address
@@ -203,7 +216,7 @@ fn dns_name(host: &str) -> bool {
 
 #[cfg(test)]
 mod policy_tests {
-    use super::{mirror_state_from, policy_allows_link_scheme, policy_allows_updates, policy_engine_url, policy_registry};
+    use super::{engine_folder_ignored_from, mirror_state_from, policy_allows_link_scheme, policy_allows_updates, policy_engine_url, policy_registry};
 
     #[test]
     fn group_policy_that_cant_be_read_leaves_only_the_built_in_engine_source() {
@@ -218,6 +231,14 @@ mod policy_tests {
         // Readable and setting its own folder: Group Policy's, trusted by its key.
         let gp = vec![("engine_download_url".to_string(), policy_registry::Raw::Text("https://gp.contoso.com/e".into()))];
         assert_eq!(mirror_state_from(Ok(gp), file, Ok(()), Ok(())), Ok(Some("https://gp.contoso.com/e".into())));
+    }
+
+    #[test]
+    fn group_policy_that_cant_be_read_gives_the_engine_folder_reason() {
+        assert_eq!(engine_folder_ignored_from(Ok(Vec::<(String, policy_registry::Raw)>::new())), None);
+        let why = engine_folder_ignored_from::<()>(Err("Windows error 5 reading HKLM\\Software\\Policies".into())).unwrap();
+        assert!(why.starts_with("Group Policy couldn't be read (Windows error 5") &&
+                why.ends_with("so the engine is kept in this app's own folder"), "{why}");
     }
 
     #[test]
@@ -285,25 +306,29 @@ mod policy_tests {
     }
 }
 
-/// The release this PC updates from: "stable" or "latest" (the Preview channel). The
-/// organization's policy file (or its last good copy) wins over the Settings page, as in the
-/// sidecar's app_settings.py.
+/// The release this PC updates from: "stable" or "latest" (the Preview channel).
 fn release_tag() -> &'static str {
-    let user = std::fs::read_to_string(data_dir().join("app-settings.json")).unwrap_or_default();
-    channel_tag(&policy_text(), &user)
+    if channel() == "preview" { "latest" } else { "stable" }
 }
 
-/// release_tag's rule: the first of the policy file's and then the person's `"channel"` that is
-/// "preview" or "stable" decides; anything else, or neither, is Stable.
-fn channel_tag(policy: &str, user: &str) -> &'static str {
-    for text in [policy, user] {
-        match setting(text, "channel").as_deref() {
-            Some("preview") => return "latest",
-            Some("stable") => return "stable",
-            _ => {}
-        }
+/// This PC's update channel, "stable" or "preview": the organization's policy file (or its last good
+/// copy) with Group Policy laid over it wins over the Settings page, as in the sidecar's app_settings.py.
+/// updater.py gets it from here (updater, FABRIC_DESKTOP_CHANNEL), since it can't read Group Policy.
+fn channel() -> &'static str {
+    let user = std::fs::read_to_string(data_dir().join("app-settings.json")).unwrap_or_default();
+    channel_name(&policy_text(), &user)
+}
+
+/// channel's rule, the sidecar's (app_settings.load): a policy that sets `"channel"` decides, and one
+/// that isn't "preview" or "stable" is Stable (the default), so updates follow what Settings shows;
+/// with none, the person's "preview" or "stable"; anything else, or neither, is Stable.
+fn channel_name(policy: &str, user: &str) -> &'static str {
+    let known = |value: &str| if value == "preview" { "preview" } else { "stable" };
+    match setting(policy, "channel").as_deref() {
+        Some("") | None => {}
+        Some(value) => return known(value),
     }
-    "stable"
+    setting(user, "channel").as_deref().map_or("stable", known)
 }
 
 /// Where release builds get their engine: Python with the sidecar and every package it
@@ -524,8 +549,8 @@ fn engine_root() -> PathBuf {
 /// otherwise this build's python.exe there or why it can't be used. The policy file's permissions
 /// are checked before it is read, as for engine_download_url.
 fn it_engine() -> Option<Result<PathBuf, String>> {
-    if let Err(why) = policy_registry::read_checked() {
-        eprintln!("engine_folder ignored, so the engine is kept in this app's own folder: {}", gp_unreadable(why));
+    if let Some(why) = engine_folder_ignored() {
+        eprintln!("engine_folder ignored: {why}");
         return None;
     }
     let file = PathBuf::from(std::env::var_os("ProgramData")?).join("FabricDesktop").join("policy.json");
@@ -822,6 +847,7 @@ fn updater(args: &[&str]) -> Result<Command, String> {
     // folder can shadow a standard library module.
     let mut cmd = Command::new(python()?);
     cmd.args(["-u", "-c", UPDATER]).args(args).current_dir(data_dir()).stdin(Stdio::null());
+    cmd.env("FABRIC_DESKTOP_CHANNEL", channel()); // with Group Policy's, which updater.py can't read
     cmd.envs(win_proxy::engine_env().iter().cloned()); // the proxy Windows uses, when Python can't read it itself
     hide_window(&mut cmd);
     Ok(cmd)
@@ -994,6 +1020,8 @@ impl Sidecar {
             .env("FABRIC_DESKTOP_APP_EXE", std::env::current_exe().unwrap_or_default())
             // So Settings > Help and about can say why IT's engine folder isn't used (app_settings).
             .env("FABRIC_DESKTOP_ENGINE_URL_IGNORED", engine_mirror_state().err().unwrap_or_default())
+            // And why IT's engine_folder isn't (Group Policy that can't be read).
+            .env("FABRIC_DESKTOP_ENGINE_FOLDER_IGNORED", engine_folder_ignored().unwrap_or_default())
             // And why the organization's Fabric view sign-in hosts aren't used.
             .env("FABRIC_DESKTOP_SIGN_IN_HOSTS_IGNORED", sign_in_hosts_state().1)
             .current_dir(data_dir())
@@ -1642,12 +1670,13 @@ fn install_engine_into(app: &tauri::AppHandle) -> Result<String, String> {
     for tag in &tags {
         release_tag_used = tag.as_str();
         let mut curl = Command::new(system_tool("curl.exe"));
+        let zip_name = engine_patch::named_in(&mut curl, &root, &zip); // ASCII, whatever the profile is called
         // Give up on a dead or stalled connection (under 1 KB/s for a minute) instead of
         // leaving "Downloading the engine" up for ever; Retry is then shown.
         curl.args(["-L", "--proto", "=https", "--proto-redir", "=https"]);
         curl.args(["--fail", "-sS", "--connect-timeout", "20", "--speed-limit", "1024", "--speed-time", "60",
                    "--retry", "2", "-H", "Cache-Control: no-cache", "-o"])
-            .arg(&zip)
+            .arg(zip_name)
             .args(download_args(&release_file(tag, "fabric-desktop-engine.zip"), nocache));
         result = run_tool(curl, "download the engine");
         if result.as_ref().is_err_and(|e| !missing_release_file(e)) {
@@ -1657,10 +1686,11 @@ fn install_engine_into(app: &tauri::AppHandle) -> Result<String, String> {
             // Its checksum comes from the same release, fetched after the zip: CI uploads
             // version.json last, so it never names a zip older than the one just downloaded.
             let mut curl = Command::new(system_tool("curl.exe"));
+            let json_name = engine_patch::named_in(&mut curl, &root, &release_json);
             curl.args(["-L", "--proto", "=https", "--proto-redir", "=https"]);
             curl.args(["--fail", "-sS", "--connect-timeout", "20", "--max-time", "60", "-H",
                        "Cache-Control: no-cache", "-o"])
-                .arg(&release_json)
+                .arg(json_name)
                 .args(download_args(&release_file(tag, "version.json"), nocache));
             result = run_tool(curl, "read the engine's checksum");
             release = std::fs::read_to_string(&release_json)
@@ -1727,7 +1757,8 @@ fn install_engine_into(app: &tauri::AppHandle) -> Result<String, String> {
     let _ = std::fs::remove_dir_all(&staging);
     std::fs::create_dir_all(&staging).map_err(|e| e.to_string())?;
     let mut tar = Command::new(system_tool("tar.exe"));
-    tar.arg("-xf").arg(&zip).arg("-C").arg(&staging);
+    let (zip_name, into) = (engine_patch::named_in(&mut tar, &root, &zip), engine_patch::named_in(&mut tar, &root, &staging));
+    tar.arg("-xf").arg(zip_name).arg("-C").arg(into);
     run_tool(tar, "unpack the engine")?;
     let _ = std::fs::remove_file(&zip);
 
@@ -1757,9 +1788,7 @@ fn install_engine_into(app: &tauri::AppHandle) -> Result<String, String> {
 
 /// Moves a checked engine from `staging` to engine\<commit>, then removes other builds' engines.
 fn put_engine_in_place(root: &std::path::Path, staging: &std::path::Path, commit: &str) -> Result<(), String> {
-    let dest = root.join(commit);
-    let _ = std::fs::remove_dir_all(&dest);
-    std::fs::rename(staging, &dest).map_err(|e| format!("Could not put the engine in place: {e}"))?;
+    engine_patch::put_in_place(staging, &root.join(commit))?; // waits out a virus scanner holding a new file
 
     // Engines of other builds are no longer needed; one still in use goes next time.
     engine_patch::prune_engines(root, &[commit, BUILD_COMMIT]);
@@ -1780,10 +1809,11 @@ fn update_engine_code(root: &std::path::Path, nocache: u64, say: &dyn Fn(&str)) 
     let tags = engine_tags();
     for tag in &tags {
         let mut curl = Command::new(system_tool("curl.exe"));
+        let json_name = engine_patch::named_in(&mut curl, root, &release_json);
         curl.args(["-L", "--proto", "=https", "--proto-redir", "=https"]);
         curl.args(["--fail", "-sS", "--connect-timeout", "20", "--max-time", "60", "-H",
                    "Cache-Control: no-cache", "-o"])
-            .arg(&release_json)
+            .arg(json_name)
             .args(download_args(&release_file(tag, "version.json"), nocache));
         match run_tool(curl, "read the engine's release") {
             Ok(()) => {
@@ -1823,10 +1853,11 @@ fn update_engine_code(root: &std::path::Path, nocache: u64, say: &dyn Fn(&str)) 
     say("Python and its packages are unchanged, so only the engine's own code is downloaded (a few MB)…");
     let zip = root.join("update.zip");
     let mut curl = Command::new(system_tool("curl.exe"));
+    let zip_name = engine_patch::named_in(&mut curl, root, &zip);
     curl.args(["-L", "--proto", "=https", "--proto-redir", "=https"]);
     curl.args(["--fail", "-sS", "--connect-timeout", "20", "--speed-limit", "1024", "--speed-time", "60",
                "--retry", "2", "-H", "Cache-Control: no-cache", "-o"])
-        .arg(&zip)
+        .arg(zip_name)
         .args(download_args(&release_file(tag_used, engine_patch::UPDATE_ZIP), nocache));
     let checked = run_tool(curl, "download the engine update")
         .and_then(|()| sha256_file(&zip))
@@ -1842,7 +1873,8 @@ fn update_engine_code(root: &std::path::Path, nocache: u64, say: &dyn Fn(&str)) 
     let staging = root.join(".new");
     let staged = engine_patch::stage_runtime(&source, &staging).and_then(|()| {
         let mut tar = Command::new(system_tool("tar.exe"));
-        tar.arg("-xf").arg(&zip).arg("-C").arg(&staging);
+        let (zip_name, into) = (engine_patch::named_in(&mut tar, root, &zip), engine_patch::named_in(&mut tar, root, &staging));
+        tar.arg("-xf").arg(zip_name).arg("-C").arg(into);
         run_tool(tar, "unpack the engine update")
     });
     let _ = std::fs::remove_file(&zip);
@@ -2809,6 +2841,47 @@ async fn pop_out_open_in_fabric(app: tauri::AppHandle, page: String) -> Result<(
     main.set_focus().map_err(|e| e.to_string())
 }
 
+/// App Studio's AI tiles: opens the tile's key page in a window of its own (ai_signin.rs), or brings
+/// it forward. One at a time: another tile's window is closed first.
+#[tauri::command]
+async fn ai_sign_in_open(app: tauri::AppHandle, tile: String) -> Result<(), String> {
+    let (id, page, _) = ai_signin::tile(&tile).ok_or("Not an AI tile with a key page")?;
+    if let Some(window) = app.get_webview_window(ai_signin::LABEL) {
+        if window.url().ok().is_some_and(|u| ai_signin::allows(id, &u)) {
+            let _ = window.unminimize();
+            return window.set_focus().map_err(|e| e.to_string());
+        }
+        let _ = window.destroy();
+    }
+    let url = Url::parse(page).map_err(|e| e.to_string())?;
+    let tile_id = id.to_string();
+    tauri::WebviewWindowBuilder::new(&app, ai_signin::LABEL, WebviewUrl::External(url))
+        .title("Sign in")
+        .inner_size(1000.0, 760.0)
+        .center()
+        .devtools(false)
+        .data_directory(data_dir().join("ai-signin-webview"))
+        .on_navigation(move |u| ai_signin::allows(&tile_id, u))
+        .on_new_window(|_, _| NewWindowResponse::Deny)
+        .on_download(|_, _| false)
+        .on_document_title_changed(|window, title| {
+            let _ = window.set_title(&title);
+        })
+        .build()
+        .map_err(|e| e.to_string())?;
+    let _ = app.emit("ai-signin", json!({"tile": id, "open": true}));
+    Ok(())
+}
+
+/// Closes the AI tile's window, once its key is kept or the person cancels.
+#[tauri::command]
+async fn ai_sign_in_close(app: tauri::AppHandle) -> Result<(), String> {
+    match app.get_webview_window(ai_signin::LABEL) {
+        Some(window) => window.destroy().map_err(|e| e.to_string()),
+        None => Ok(()),
+    }
+}
+
 fn on_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
     match event {
         tauri::WindowEvent::CloseRequested { .. } => save_pop_out_place(window),
@@ -2816,6 +2889,8 @@ fn on_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
             let app = window.app_handle();
             if let Some(section) = window.label().strip_prefix(POP_OUT_PREFIX) {
                 let _ = app.emit("pop-out", json!({"section": section, "open": false}));
+            } else if window.label() == ai_signin::LABEL {
+                let _ = app.emit("ai-signin", json!({"open": false}));
             } else if window.label() == "main" {
                 // Pop-out windows don't outlive the app: closing the main window closes them.
                 for (label, other) in app.windows() {
@@ -2992,6 +3067,20 @@ async fn pick_sql_file(window: tauri::Window, start: Option<String>, save_name: 
     #[cfg(not(windows))]
     let owner = { let _ = &window; 0 };
     tauri::async_runtime::spawn_blocking(move || std::thread::spawn(move || folder_pick::pick_sql(owner, start, save_name)).join())
+        .await.map_err(|e| e.to_string())?
+        .map_err(|_| "The file dialog stopped unexpectedly".to_string())?
+}
+
+/// Volumes on this PC (Preview): the Windows file dialog for any file, to upload into a volume or, with
+/// `save_name`, where to save a volume's file. Returns the path, or None when the person cancels. The
+/// engine checks the path and copies the file.
+#[tauri::command]
+async fn pick_file(window: tauri::Window, start: Option<String>, save_name: Option<String>) -> Result<Option<String>, String> {
+    #[cfg(windows)]
+    let owner = window.hwnd().map_err(|e| e.to_string())?.0 as isize;
+    #[cfg(not(windows))]
+    let owner = { let _ = &window; 0 };
+    tauri::async_runtime::spawn_blocking(move || std::thread::spawn(move || folder_pick::pick_any(owner, start, save_name)).join())
         .await.map_err(|e| e.to_string())?
         .map_err(|_| "The file dialog stopped unexpectedly".to_string())?
 }
@@ -3207,8 +3296,8 @@ fn main() {
         .on_window_event(on_window_event)
         .invoke_handler(guarded(tauri::generate_handler![
             rpc, stop_kernel, check_components, confirm_started, check_for_update, update_sidecar, update_app,
-            fabric_view_show, fabric_view_hide, fabric_view_action, fabric_view_url, open_doc, fabric_view_sign_out, open_link, add_to_vscode, open_in_vscode, ssms_find, open_in_ssms, open_in_mssql, take_pending_link, pick_folder, pick_sql_file,
-            pop_out_open, pop_out_close, pop_out_on_top, pop_out_list, pop_out_open_in_fabric
+            fabric_view_show, fabric_view_hide, fabric_view_action, fabric_view_url, open_doc, fabric_view_sign_out, open_link, add_to_vscode, open_in_vscode, ssms_find, open_in_ssms, open_in_mssql, take_pending_link, pick_folder, pick_sql_file, pick_file,
+            pop_out_open, pop_out_close, pop_out_on_top, pop_out_list, pop_out_open_in_fabric, ai_sign_in_open, ai_sign_in_close
         ]))
         .run(tauri::generate_context!())
         .expect("error while running KratosForge");
@@ -3752,7 +3841,7 @@ mod embed_host_tests {
             assert!(chain.contains(".on_navigation(") && chain.contains(".on_new_window("), "{chain}");
             n += 1;
         }
-        assert_eq!(n, 3, "the main window, the pop-out windows and the Fabric view's pop-ups");
+        assert_eq!(n, 4, "the main window, the pop-out windows, the Fabric view's pop-ups and the AI tiles' sign-in window");
         // A new-window request always gets Deny; only a web link that isn't the app's own page goes to the browser.
         assert!(main_rs.split("fn app_new_window(").nth(1).unwrap().split("\n\u{7d}").next().unwrap().ends_with("NewWindowResponse::Deny"));
         let browser = |u: &str| new_window_opens_in_browser(&Url::parse(u).unwrap());
@@ -4342,24 +4431,42 @@ mod sidecar_bridge_tests {
 
 #[cfg(test)]
 mod policy_rule_tests {
-    use super::{channel_tag, mirror_from};
+    use super::{channel_name, mirror_from};
 
     const MIRROR: &str = r#"{"auto_update": false, "engine_download_url": "https://files.contoso.com/kf/"}"#;
 
     #[test]
     fn the_policy_files_channel_wins_over_the_persons() {
-        assert_eq!(channel_tag(r#"{"channel": "stable"}"#, r#"{"channel": "preview"}"#), "stable");
-        assert_eq!(channel_tag(r#"{"channel": "preview"}"#, r#"{"channel": "stable"}"#), "latest");
-        // No policy, or one that doesn't set a known channel: the person's choice.
-        assert_eq!(channel_tag("", r#"{"channel": "preview"}"#), "latest");
-        assert_eq!(channel_tag(r#"{"channel": "nightly"}"#, r#"{"channel": "preview"}"#), "latest");
-        assert_eq!(channel_tag("\u{feff}{\"channel\": \"preview\"}", ""), "latest", "a byte-order mark is skipped");
+        assert_eq!(channel_name(r#"{"channel": "stable"}"#, r#"{"channel": "preview"}"#), "stable");
+        assert_eq!(channel_name(r#"{"channel": "preview"}"#, r#"{"channel": "stable"}"#), "preview");
+        // No policy, or one that doesn't set the channel as text: the person's choice.
+        assert_eq!(channel_name("", r#"{"channel": "preview"}"#), "preview");
+        assert_eq!(channel_name(r#"{"channel": ""}"#, r#"{"channel": "preview"}"#), "preview");
+        assert_eq!(channel_name(r#"{"channel": 1}"#, r#"{"channel": "preview"}"#), "preview");
+        assert_eq!(channel_name("\u{feff}{\"channel\": \"preview\"}", ""), "preview", "a byte-order mark is skipped");
+    }
+
+    #[test]
+    fn a_policy_channel_that_isnt_one_is_stable_as_settings_shows() {
+        // app_settings.load: an unknown policy value is reported and the default applies, not the person's.
+        for policy in [r#"{"channel": "nightly"}"#, r#"{"channel": "Preview"}"#] {
+            assert_eq!(channel_name(policy, r#"{"channel": "preview"}"#), "stable", "{policy}");
+        }
+    }
+
+    #[test]
+    fn group_policys_channel_reaches_the_rule() {
+        use crate::policy_registry::{overlay, Raw};
+        let gp = [("channel".to_string(), Raw::Text("preview".into()))];
+        assert_eq!(channel_name(&overlay(r#"{"channel": "stable"}"#, &gp), ""), "preview");
+        let gp = [("channel".to_string(), Raw::Text("nightly".into()))];
+        assert_eq!(channel_name(&overlay(r#"{"channel": "preview"}"#, &gp), r#"{"channel": "preview"}"#), "stable");
     }
 
     #[test]
     fn stable_is_the_default_for_anything_else() {
-        for (policy, user) in [("", ""), ("not json", "{"), (r#"{"channel": "Preview"}"#, ""), (r#"{"channel": 1}"#, r#"{"channel": null}"#)] {
-            assert_eq!(channel_tag(policy, user), "stable", "{policy:?} {user:?}");
+        for (policy, user) in [("", ""), ("not json", "{"), ("", r#"{"channel": "Preview"}"#), (r#"{"channel": 1}"#, r#"{"channel": null}"#)] {
+            assert_eq!(channel_name(policy, user), "stable", "{policy:?} {user:?}");
         }
     }
 

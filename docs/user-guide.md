@@ -30,7 +30,7 @@ New here? Install first ([install.md](install.md)). Setting it up for others? St
 | **Search box** | Top bar | Opens the command bar (below). When you pick **Show only items matching ...**, the current page is filtered by that text until you clear the box. |
 | **Environment picker** | Top bar, on Data mesh pages only | Dev, Test or Prod. Every Data mesh page shows the environment picked here. The pill next to it says where that environment runs, for example "Runs in Fabric · Sales - Test"; click it to change that. |
 | **Bell** | Top right | The activity tray (below). The number on it counts what is running plus new problems; it turns red when there's a problem you haven't seen. |
-| **Account circle** | Top right | Your initial, or **?** when signed out. Opens the account menu. |
+| **Account circle** | Top right | Your initial, or **?** when signed out. Opens the account menu. A **Guest** tag beside it means you're signed in to another company's organization as a guest. |
 | **Browse…** | Beside every box that asks for a folder on this PC | Opens the Windows folder dialog and puts the folder you pick in the box. **Cancel** leaves the box as it was, and you can still type or paste a path. A folder your organization sets has no **Browse…**. |
 | **Info button** | Title bar, beside the page's title | Opens the page's one-line explanation and its **How this works** panel (what the page reads, what it changes, where results go) as a drawer. With **Settings > Appearance > Layout > Explanations** set to **Beside the page**, they show on the page instead ([Layout](#layout)). |
 
@@ -40,6 +40,7 @@ Press **Ctrl+K** anywhere, or click the search box. Type a few letters to find:
 
 - **Pages**, such as Monitor or Settings.
 - **Actions**, such as New notebook, New lakehouse, Run all entities, Data mesh: Surrogate keys, OneLake shortcuts, Report a problem, What's new or Sign out.
+- **Settings buttons** by name, such as Save support bundle, Check for updates, Set up incident alerts or Guide for IT admins. Each does what its button on Settings does.
 - **Notebooks** on this PC, **workspaces** you can open, and **entities** in your metadata project.
 
 Use the arrow keys and **Enter**, or click. **Esc** closes it. Actions for preview features only show when preview features are on.
@@ -107,28 +108,28 @@ Click your initial at the top right:
 3. **Create a notebook** from **Create**. Cells run on this PC, not on your Fabric capacity.
 4. **Set up a metadata project** (Data mesh in the left rail) when you want KratosForge to build and run your medallion layers for you.
 
-Home shows **Getting started with KratosForge** under **Start something**: one small tile for each main starting point (run a notebook on this PC, bring your notebooks from Fabric or Databricks, explore OneLake, build medallion tables, spend less Fabric capacity, set up the platform), each with a button that opens it. A tile gets a tick once you've tried it. Click the heading to fold the panel to one line; Home remembers that, and the heading opens it again.
+Home shows **Getting started with KratosForge** near the top: one small tile for each main starting point (run a notebook on this PC, bring your notebooks from Fabric or Databricks, explore OneLake, build medallion tables, spend less Fabric capacity, set up the platform), each with a button that opens it. **Build medallion tables** also has **New lakehouse**. A tile gets a tick once you've tried it. Until this PC has a notebook, the panel is open above **Recent notebooks**. After that, it starts folded to one line below them, and the heading opens it again. Click the heading to fold or open it yourself; Home remembers that. With Preview features on, the panel also links to the lessons in **Academy**.
 
 ## Home
 
 Home answers "what happened since I was last here".
 
-**Living Experience on Home (Preview).** With Preview features on and an **Experience mode** other than **Professional**, Home starts with a hero band: the welcome, with **Continue** and **New notebook**, on the sky of the Kratos and wolf art at left. In a window under 640 px tall the band is one strip with the welcome and its buttons, without the art. In a Windows contrast theme the art is hidden. **Start something** keeps the rest of its buttons. Beside the sections is a **Your progress** panel showing your rank, level, XP to the next level, the checks for the next rank, your latest achievement with its evidence, and your measured Forge stats. Capacity shows **Not measured**. The panel's hide button puts it away, and the link at the top of Home shows it again. With **Profile > Settings > Developer progression** off, the panel isn't shown. In Professional mode, or with Preview features off, Home is the plain page described below.
+**Living Experience on Home (Preview).** With Preview features on and an **Experience mode** other than **Professional**, Home starts with a hero band: the welcome, with **Continue** and **New notebook**, on the sky of the Kratos and wolf art at left. In a window under 640 px tall the band is one strip with the welcome and its buttons, without the art. In a Windows contrast theme the art is hidden. Beside the sections is a **Your progress** panel showing your rank, level, XP to the next level, the checks for the next rank, your latest achievement with its evidence, and your measured Forge stats. Capacity shows **Not measured**. The panel's hide button puts it away, and the link at the top of Home shows it again. With **Profile > Settings > Developer progression** off, the panel isn't shown. In Professional mode, or with Preview features off, Home is the plain page described below.
 
 **Page headers (Preview).** With the same settings, Create, Workspaces, Platform, Data mesh, Optimize, Monitor, Academy, Source control, Settings and Profile start with the same kind of band: the page's title and main buttons on the left, beside a picture from that page's own set. A page keeps the same picture all day. In a window narrower than 960 px, or in a Windows contrast theme, the picture is hidden and the band is only as tall as its title and buttons. Monitor shows no header above the **Forge view** band or the docked Fabric hub, and Profile shows none on **Ranks**, which has its own banner.
 
-Home shows as soon as the app opens. While KratosForge checks its components and looks for a newer build, Home reads "Starting the local engine..." with placeholders, and the **Start something** buttons wait. When the check is done, each section fills in. If the check takes more than a moment, or something needs updating or fixing, the **Checking components** window opens on top.
+Home shows as soon as the app opens. While KratosForge checks its components and looks for a newer build, Home reads "Starting the local engine..." with placeholders, and **New notebook** waits. When the check is done, each section fills in. If the check takes more than a moment, or something needs updating or fixing, the **Checking components** window opens on top.
 
 From the top:
 
 | Section | What it shows |
 | --- | --- |
+| **Status strip** | One line with the sign-in state and a mark for each [Ready to work](#ready-to-work) check, then **Updated**, **Refresh** and **Learn more**. Signed out, it has the one **Sign in** button on Home. **Show checks** opens the full list, which opens by itself while a check needs attention or is worth a look. |
 | **Summary line** | "Nothing needs your attention", or how many things do, and how many are running. When run history, an environment or Fabric jobs couldn't be read, it says "Nothing found that needs your attention" and names what it couldn't check, since unknown isn't the same as fine. Signed out, it says to sign in so KratosForge can check Fabric. |
-| **Start something** | **Continue** (the notebook you changed last), New notebook, Import from Fabric or Databricks, New lakehouse, OneLake catalog. |
-| **Getting started with KratosForge** | Six starting points, each with a button that opens it, and a tick once tried. Click the heading to fold it to one line; Home remembers that. See [Get started](#get-started). |
+| **Continue** and **New notebook** | **Continue** opens the notebook you changed last. With the Living Experience hero, both sit in the hero instead. |
+| **Getting started with KratosForge** | Six starting points, each with a button that opens it, and a tick once tried. Below **Recent notebooks** once this PC has a notebook. See [Get started](#get-started). |
 | **Pinned** (Preview) | Notebooks and Fabric items you pinned, with **Open**, and **Run** on a notebook. Shows once something is pinned. See [Pinned items](home-notebooks.md#pinned-items-preview). |
 | **Recent notebooks** | Your last eight notebooks, with each one's workspace, lakehouse, where it runs and how it last ran. Click to open. Tick several and press **Run** to run them at once (Preview). The section folds with its arrow. See [home-notebooks.md](home-notebooks.md). |
-| **Ready to work** | Whether this PC can do real work yet, with a fix for anything that's missing. While it shows, it's the one place Home asks you to sign in. See [Ready to work](#ready-to-work). |
 | **Needs your attention** | Tables whose latest run failed or is waiting for a decision, in any environment, with **Open entity** and **Open run**. Fabric runs that failed in the last day, with **Open in Fabric**. Tables that are late for their [freshness promise](metadata-guide.md#freshness-promises). |
 | **Your workloads** (Preview) | What you own, by health, with the ones that need attention and how many workloads have no owner. See [Workloads](#workloads-preview). |
 | **Running now** | What this app is running, here or in Fabric. |
@@ -147,7 +148,7 @@ On **All notebooks**, **New folder** makes a folder, and a notebook's **⋯** me
 
 ### Ready to work
 
-A short list that says whether this PC can do real work yet. Each check only reads, and none opens a sign-in window. The **How this works** panel under the list (folded to its title until you open it) says what it reads, the one thing it can write and where results are kept.
+A short list that says whether this PC can do real work yet. On Home it sits in the status strip as one line with a mark for each check. **Show checks** opens the list, and it opens by itself while a check needs attention or is worth a look. Each check only reads, and none opens a sign-in window. The **How this works** panel under the list (folded to its title until you open it) says what it reads, the one thing it can write and where results are kept.
 
 | Check | Ready when | If not |
 | --- | --- | --- |
@@ -156,6 +157,9 @@ A short list that says whether this PC can do real work yet. Each check only rea
 | **Fabric answers** | Fabric lists your workspaces | The error, and **Check again**. No workspaces: ask to be added to one |
 | **A workspace on a capacity** | At least one of your workspaces is on a running Fabric capacity | You can't create lakehouses yet; notebooks and SQL on this PC still work. [Plan workspaces and capacity](azure-setup.md#5-plan-workspaces-and-capacity) |
 | **Your organization's settings** | Nothing in your organization's policy file was ignored | **Open Settings** shows what was ignored |
+| **This PC's clock** | Within 5 minutes of the last server that answered over HTTPS. Shown once a server has answered | Turn on **Set time automatically**; see [Troubleshooting](troubleshooting.md#this-pcs-clock-is-wrong) |
+| **Your data folder** | It is on this PC, not a network share, with at least 2 GB free | Free some space, or ask IT; see [Virtual desktops and shared PCs](enterprise-install.md#virtual-desktops-and-shared-pcs) |
+| **Files kept out of OneDrive** | None of the folders KratosForge keeps files in is in OneDrive: the data folder, the metadata project, local data projects, repositories and the SQL page's temp folder | Move each one it names out of OneDrive; see [Files in OneDrive](troubleshooting.md#files-in-onedrive) |
 | **Writing to OneLake** | **Test a write** worked in the last 7 days | Only checked when you ask (below) |
 
 **Test a write** is the one check that writes. You pick a workspace and lakehouse. Workspaces whose name says Prod aren't offered, and the engine refuses them too. It writes `Files/_fabric_desktop_check/write-test.txt`, reads it back and deletes the folder, even if the read fails. No table is touched.
@@ -238,7 +242,7 @@ In a notebook, the explorer's **Resources** tab lists the notebook's **Built-in 
 
 ## Fabric and Databricks notebook formats (Preview)
 
-**Import from Fabric or Databricks** under **Start something** on Home reads Fabric or Databricks source (`.py`, `.sql`, `.scala`), a Databricks archive (`.dbc`), a percent-format script (`# %%`) or a `.ipynb`, shows each notebook it would create, and creates them as new notebooks in the app's notebooks folder. A notebook that already has the name is never replaced; the new one gets the next free name, such as `Sales (2)`, and the picked file is only read. In a notebook, **Export** (Home tab > Share) saves it as `.ipynb` (with or without the outputs on screen), Fabric source, Databricks source or a web page, as a new file in your Downloads folder; a file already there is never replaced. Nothing is sent to Fabric. See [Fabric and Databricks notebook formats](notebook-import-export.md).
+**Import** on the **Bring your notebooks** tile of **Getting started** on Home, or "Import Fabric or Databricks" in the command bar, reads Fabric or Databricks source (`.py`, `.sql`, `.scala`), a Databricks archive (`.dbc`), a percent-format script (`# %%`) or a `.ipynb`, shows each notebook it would create, and creates them as new notebooks in the app's notebooks folder. A notebook that already has the name is never replaced; the new one gets the next free name, such as `Sales (2)`, and the picked file is only read. In a notebook, **Export** (Home tab > Share) saves it as `.ipynb` (with or without the outputs on screen), Fabric source, Databricks source or a web page, as a new file in your Downloads folder; a file already there is never replaced. Nothing is sent to Fabric. See [Fabric and Databricks notebook formats](notebook-import-export.md).
 
 ### Notebook as a read-only report (Preview)
 
@@ -270,7 +274,7 @@ In a notebook, select lines of a cell's code (or none, for the whole cell) and c
 
 ## Workspaces
 
-Every Fabric workspace you can open. Workspaces has two tabs: **Your workspaces**, below, and **Fabric portal**, which is [Fabric's own portal](#fabric) inside the app. While preview features are shown, two more follow: **Power BI** (Preview), the reports and dashboards you can open in [Embed Studio](embed-studio.md), and **Databricks** (Preview), folders of notebooks on this PC kept in step with a Databricks workspace folder ([Databricks workspace sync](engines.md#databricks-workspace-sync-preview)).
+Every Fabric workspace you can open. Workspaces has two tabs: **Your workspaces**, below, and **Fabric portal**, which is [Fabric's own portal](#fabric) inside the app. While preview features are shown, two more follow: **Power BI** (Preview), the reports and dashboards you can open in [Embed Studio](embed-studio.md), and **Databricks** (Preview), with four views. **Catalog** (Preview) is the Unity Catalog of a Databricks workspace, read with your sign-in: its catalogs, schemas, tables, views and volumes, and a table's columns ([Unity Catalog in Workspaces](engines.md#unity-catalog-in-workspaces-preview)). **Compute** (Preview) lists the workspace's clusters and SQL warehouses without starting any, and says whether a notebook on this PC can use each cluster with Databricks Connect ([Databricks compute](engines.md#databricks-compute-preview)). **Synced folders** are folders of notebooks on this PC kept in step with a Databricks workspace folder ([Databricks workspace sync](engines.md#databricks-workspace-sync-preview)). **Volumes on this PC** (Preview) are the Unity Catalog volumes that Databricks notebooks and SQL cells on this PC read and write, with their files ([Unity Catalog volumes on this PC](engines.md#unity-catalog-volumes-on-this-pc-preview)).
 
 - **+** next to a workspace lists its items. Each item opens in the [Fabric page](#fabric); lakehouses also have **Open** and **SQL query**. The pin on an item's row pins it to Home (Preview, see [Pinned items](home-notebooks.md#pinned-items-preview)).
 - The **pin** keeps a workspace at the top, in the order you pinned them. The **star** marks a favorite. The chips at the top show **All**, **Favorites** or **Pinned**. Pins and favorites are kept on this PC.
@@ -411,9 +415,9 @@ A data product's page shows its **endorsement** badge (Certified, Promoted or Ma
 
 A data product's page groups what it offers into **Tables**, **Semantic models** and **Reports**; each model and report has its own endorsement badge. The product's owner or a platform admin chooses **Add a model** or **Add a report**, picks a workspace and then the item: the product records only the item's id, type, workspace id and display name, and nothing in Fabric changes. **Remove** asks first. On **Data mesh > Products**, **Has tables**, **Has models** and **Has reports** find products by what they offer, and a product's badge is its semantic model's endorsement. Details in [Tables, semantic models and reports](data-mesh.md#tables-semantic-models-and-reports-preview).
 
-### Direct Lake check
+### Direct Lake fallback risk
 
-**Data mesh > Deploy > Semantic model** has a **Direct Lake check** card (Preview). Pick a model and a capacity, then **Check now**: it lists what would make the model fall back to DirectQuery, or fail, before anyone queries it. That covers tables past the capacity's Direct Lake limits, columns the Delta table no longer has, types Direct Lake can't read, and, when you tick the box, relationship keys that aren't unique and fact rows whose key has no match. It reads the model's definition from Fabric and each table's Delta log from OneLake and checks on this PC: it starts no Fabric job, though reading from OneLake uses capacity. Every check and the limits per capacity are in [Direct Lake check](direct-lake-check.md).
+**Data mesh > Deploy > Semantic model** has a **Direct Lake fallback risk** card (Preview). Pick a model and a capacity, then **Check now**: it says whether the model will fall back to DirectQuery, might, or is within the capacity's Direct Lake limits, and which table decides it. Each table shows its rows, Parquet files and row groups against the limits, and opens to show each check, its evidence, the fix and a forecast of when it passes a limit at its current growth. Pick another capacity to judge the same numbers again without reading anything. The card also lists columns the Delta table no longer has, types Direct Lake can't read, and, when you tick the box, relationship keys that aren't unique and fact rows whose key has no match. Everything is predicted from metadata on this PC: it reads the model's definition from Fabric and each table's Delta log from OneLake, starts no Fabric job and runs no query, though reading from OneLake uses capacity. Every check, the forecast and the limits per capacity are in [Direct Lake fallback risk](direct-lake-check.md).
 
 ### Data dictionary
 
@@ -609,6 +613,10 @@ For an incident about a metadata table, the incident page shows **Who's affected
 
 **Numbers, priorities and SLAs**: how priorities are set, the default SLA targets, and how IT sets its own, are in [Incidents and your service desk](incidents.md).
 
+#### SLA reports (Preview)
+
+**Reports**, beside **Board** on the view row, is the SLA report: pick the environment and the last 7, 30 or 90 days. The summary shows how many incidents opened, were resolved and are still open, and the share that met the acknowledge and resolve SLAs. Below it is one row per priority with time to acknowledge and time to resolve (median and 90th percentile) and SLAs met, missed and breached. Nothing is estimated: an incident without the times a measure needs is left out of it, so counts can differ between columns, and a priority with no target says **No target**. It needs the central lakehouse (**Settings > Optimize lakehouses**) and copies new incident changes there before it measures. The first time, it asks before setting up the incident tables. Details in [SLA reports](incidents.md#sla-reports-preview).
+
 ### Agents (Preview)
 
 An [agent](agent.md) is KratosForge running on your own server. Every minute or so it writes a status record to each environment it serves, in that environment's `LH_Meta`. Monitor > KratosForge > Operations > Agents reads those records. It never reaches the agent's server, and nothing on it starts, stops or changes an agent.
@@ -690,15 +698,15 @@ A repository's **Fabric workspace** tab shows how a Fabric workspace's own Git c
 
 ## Profile (Preview)
 
-**Profile**, in the account menu (top right), is a private record of work KratosForge verified: notebooks that passed Validate with a clean run. It shows your level and achievements (for fun, not a skill rating), skills as evidence coverage, and a **Professional report** you can save as Markdown for a review. Recording is on from the start and stays on this PC; turn it off in **Profile > Settings**. The whole page is described in [Profile](profile.md).
+**Profile**, in the account menu (top right), is a private record of work KratosForge verified: notebooks that passed Validate with a clean run. It shows your level and achievements (for fun, not a skill rating), skills as evidence coverage, **Skill trees** with a mastery level for each talent of fourteen developer classes, and a **Professional report** you can save as Markdown for a review. Recording is on from the start and stays on this PC; turn it off in **Profile > Settings**. The whole page is described in [Profile](profile.md).
 
 ## Settings
 
-Open Settings from the gear at the bottom of the left rail, or from the account menu. Settings has tabs: **General**, below; **Connections** (Preview), for Databricks and Snowflake connection profiles; **Environment** (Preview), the [KratosForge Environment](#kratosforge-environment-preview) this PC uses; and **Integrations** (Preview), which connects [external AI tools](#external-ai-tools).
+Open Settings from the gear at the bottom of the left rail, or from the account menu. Settings has tabs: **General**, below; **Connections** (Preview), for Databricks and Snowflake connection profiles; **Environment** (Preview), the [KratosForge Environment](#kratosforge-environment-preview) this PC uses; **Integrations** (Preview), which connects [external AI tools](#external-ai-tools); and **Platform parity** (Preview), how close KratosForge comes to Fabric, Databricks and Snowflake ([Platform parity in Settings](parity.md#platform-parity-in-settings-preview)).
 
 | Section | What's there |
 | --- | --- |
-| **Account** | Who you're signed in as and **Sign out**. When sign-in uses your organization's own app, **Admin approval** copies the link a Microsoft Entra admin opens once to approve it. |
+| **Account** | Who you're signed in as and **Sign out**. **Organization** (Preview) says which organization's workspaces you see. If another company invited you as a guest, **Switch organization** signs the same account in to it: pick one you used before, or type its domain (like `northwind.com`) or tenant id, which is checked before Microsoft asks you to sign in. If that sign-in doesn't finish, you stay where you were. The sign-in prompt's **Guest of another company?** opens the same choice. When IT chose the organization in policy, the row says so and there is no switch. When sign-in uses your organization's own app, **Admin approval** copies the link a Microsoft Entra admin opens once to approve it. |
 | **Updates** | Stable or Preview channel. See [Updates](#updates). |
 | **Appearance** | **Skin** (Preview, see [Choosing a skin](skins.md#choosing-a-skin-preview)), **Color mode** (Preview), then [Layout](#layout) and [Living Experience](#motion-and-effects). |
 | **Editor** | Word wrap, font size, key bindings and shortcuts for notebook cells and SQL editors. See [Editor settings](#editor-settings). |
@@ -719,7 +727,7 @@ Anything your organization has set shows "Set by your organization's policy" and
 - **Status** names the environment, its workspace and lakehouse, and one status with the next step: Connected, Working offline, Synchronizing, Upgrade required, Limited permissions or Connection failed. It also says how many results wait on this PC. **Validate connection** checks again.
 - **Create an environment...** shows what will happen before anything is made: each step with the permission it needs, what it may cost and a note. A step that can't go ahead says why, and **Create environment...** stays off until nothing is blocked. Creating asks you to confirm. In a workspace this PC knows as Prod, you type its name exactly.
 - **Connect to one...** lists the workspaces you can open. **Look inside** shows the environments in one, central lakehouses this PC can adopt, and lakehouses it couldn't read, with the reason. Reading changes nothing.
-- **Adopt this PC's central lakehouse...** turns the lakehouse Optimize already uses into an environment. It shows the manifest first, then writes only that file after you confirm. No table is created or changed.
+- **Adopt this PC's central lakehouse...** turns the lakehouse Optimize already uses into an environment. It shows the manifest first, then writes only that file after you confirm. No table is created or changed. When this PC uses a Platform in Fabric, its Prod database is linked as the environment's operational database, by its ids.
 - **Upgrade...** appears when the shared tables use an older version. It shows a plan and asks you to confirm, as Create does, and keeps every record. KratosForge on other PCs can only read the tables until it's updated.
 - **Switch or disconnect...** lists the environments this PC knows. **Switch to it** makes another one active. **Disconnect...** makes this PC forget one. Nothing in Fabric is changed or deleted, and results waiting on this PC stay there.
 
@@ -782,6 +790,8 @@ open editor and are kept:
   comment, change case, go to a line, bookmarks and more. **Change** waits for the new key (Esc cancels), and
   **Reset** puts one back. A key needs Ctrl or Alt unless it's an F key. Keys the app already uses, such as Ctrl+K
   (the command bar), Ctrl+C or Ctrl+Z, can't be taken, and neither can another command's key in the same editor.
+  The rows marked *Notebooks, command mode* are a notebook's command-mode keys (A, B, DD, M, Y and the rest). Each
+  can be a letter on its own or two keys pressed one after the other, and the Keyboard shortcuts list shows the key you chose.
 
 IT can set any of these for everyone with `editor_word_wrap`, `editor_font_size`, `editor_keys` and
 `editor_key_overrides` ([Push settings to everyone](azure-setup.md)); Settings then shows them locked.
@@ -897,6 +907,8 @@ fabric-desktop audit --action meta_promote           # only promotes
 fabric-desktop audit --verify                        # exit code 1 if the chain is broken
 fabric-desktop audit --folder D:\agent\audit --verify # an agent's trail
 ```
+
+`--verify` and `--verify-export` report a line that isn't JSON, or that gives a field twice, as not an audit line. A field given twice could show one value to a log store and another to the hash.
 
 Each write also records the newest line and the line count in `audit\head.json`, so `--verify` also reports lines deleted from the end of the trail, which the chain alone can't show. If lines go missing before the next write, `head.json` keeps a note of it, so later lines don't hide the gap. Someone who can edit the folder can edit `head.json` too. Each audited action writes `head.json` to disk (a small extra write and flush next to the line itself). Once you've looked into a reported gap (for example, the files were restored from an older backup on purpose), clear it by deleting `head.json`: the next write starts a new one from the trail as it is, and `--verify` stops reporting the gap.
 

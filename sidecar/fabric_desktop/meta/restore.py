@@ -12,7 +12,8 @@ from typing import Any
 
 from deltalake import CommitProperties, DeltaTable
 
-from .. import delta_profile
+from .. import delta_profile, maintenance
+from .. import delta_history
 
 _MAINTENANCE = ("OPTIMIZE", "VACUUM START", "VACUUM END", "SET TBLPROPERTIES")
 _KEEPS_FILES = ("VACUUM", "SET TBLPROPERTIES")
@@ -50,10 +51,10 @@ def versions(uri: str, options: dict[str, str] | None, retention_days: int, limi
     could is the safe way to be wrong.
     Without any VACUUM, every version still in the log can be restored."""
     table = DeltaTable(uri, storage_options=options)
-    history = table.history(limit)  # newest first
+    history = delta_history.history(table, limit)  # newest first
     current = table.version()
     horizon: dt.datetime | None = None
-    for h in table.history(1000):
+    for h in delta_history.history(table, 1000):
         if h.get("operation") != "VACUUM START" or not h.get("timestamp"):
             continue
         params = h.get("operationParameters") or {}
@@ -87,15 +88,18 @@ def versions(uri: str, options: dict[str, str] | None, retention_days: int, limi
 
 
 def restore(uri: str, options: dict[str, str] | None, version: int, metadata: dict[str, str] | None = None) -> dict[str, Any]:
-    """Restore the table to ``version`` as a new commit. Fails, changing nothing, if files it needs are gone."""
-    table = DeltaTable(uri, storage_options=options)
-    before = table.version()
-    if int(version) >= before:
-        raise ValueError(f"Version {version} isn't earlier than the current version ({before}).")
-    metrics = table.restore(int(version), ignore_missing_files=False,
-                            commit_properties=CommitProperties(custom_metadata=metadata) if metadata else None)
-    after = DeltaTable(uri, storage_options=options)
-    delta_profile.note_after_write(after)
-    return {"from_version": before, "to_version": int(version), "new_version": after.version(),
-            "files_restored": int(metrics.get("numRestoredFile", 0) or 0),
-            "files_removed": int(metrics.get("numRemovedFile", 0) or 0)}
+    """Restore the table to ``version`` as a new commit. Fails, changing nothing, if files it needs are gone.
+    Under the table's compaction lock, so a Compact on this PC can't delete a file it brings back meanwhile."""
+    with maintenance.compaction_lock(uri):
+        table = DeltaTable(uri, storage_options=options)
+        before = table.version()
+        if int(version) >= before:
+            raise ValueError(f"Version {version} isn't earlier than the current version ({before}).")
+        metrics = table.restore(int(version), ignore_missing_files=False,
+                                commit_properties=CommitProperties(custom_metadata=metadata) if metadata else None,
+                                post_commithook_properties=maintenance.KEEP_LOG)
+        after = DeltaTable(uri, storage_options=options)
+        delta_profile.note_after_write(after)
+        return {"from_version": before, "to_version": int(version), "new_version": after.version(),
+                "files_restored": int(metrics.get("numRestoredFile", 0) or 0),
+                "files_removed": int(metrics.get("numRemovedFile", 0) or 0)}

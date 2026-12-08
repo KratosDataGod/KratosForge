@@ -160,9 +160,7 @@ class EstateMixin:
         cfg = self._cost_settings()
         for key, value in (("price_per_cu_hour", price_per_cu_hour), ("python_cu", python_cu), ("spark_cu", spark_cu)):
             if value not in (None, ""):
-                if float(value) <= 0:
-                    raise ValueError(f"{key.replace('_', ' ')} must be more than 0")
-                cfg[key] = float(value)
+                cfg[key] = costs_mod.positive(value, key)
         if currency:
             cfg["currency"] = str(currency).strip().upper()[:5]
         self._save_settings(cost=cfg)  # type: ignore[attr-defined]
@@ -485,10 +483,16 @@ class EstateMixin:
                 "email": user.get("userPrincipalName") or user.get("mail") or text, "type": "User"}
 
     def _lakehouse_paths(self, workspace_id: str, item_id: str) -> tuple[list[str], list[str]]:
+        """The schema and table paths a data access role can name. A lakehouse without schemas keeps its
+        tables at Tables/<name>, so its roles name /Tables/<name> and it has no schema paths, though its
+        table catalog answers with a "dbo" schema."""
+        schemas_on = self._schemas_enabled(workspace_id, item_id)  # type: ignore[attr-defined]
         catalog = TableCatalog(self.auth.storage_token)  # type: ignore[attr-defined]
         schemas = catalog.list_schemas(workspace_id, item_id)
-        tables = [f"/Tables/{s}/{t}" for s in schemas for t in catalog.list_tables(workspace_id, item_id, s)]
-        return [f"/Tables/{s}" for s in schemas], tables
+        listed = [(s, t) for s in schemas for t in catalog.list_tables(workspace_id, item_id, s)]
+        if not schemas_on:
+            return [], [f"/Tables/{t}" for _, t in listed]
+        return [f"/Tables/{s}" for s in schemas], [f"/Tables/{s}/{t}" for s, t in listed]
 
     def access_lakehouse(self, workspace_id: str, item_id: str) -> dict[str, Any]:
         """A lakehouse's OneLake data access roles, its tables, and the workspace's people."""
@@ -521,9 +525,33 @@ class EstateMixin:
             raise ValueError(f"There is already a role named {name}.")
         keep = next((r for r in roles if r.get("name") == (original_name or name)), None)
         role = access_mod.make_role(name, paths, members, self.auth.signed_in_tenant() or "", keep)  # type: ignore[attr-defined]
+        self._check_role_tables(workspace_id, item_id, role, keep)
         _put_roles(api, workspace_id, item_id,
                    [r for r in roles if r.get("name") not in (original_name, name)] + [role], etag)
         return self.access_lakehouse(workspace_id, item_id)
+
+    def _check_role_tables(self, workspace_id: str, item_id: str, role: dict[str, Any],
+                           keep: dict[str, Any] | None) -> None:
+        """Refuses a table or schema path the lakehouse doesn't have, before anything is written: Fabric
+        takes some of them without a word (a schema path in a lakehouse without schemas), and the role
+        then reads nothing. /Tables (all its tables) is taken as it is. A path the role already has is kept as
+        it is, so it can still be edited."""
+        wanted = [p for p in access_mod.describe_role(role)["paths"] if p == "/Tables" or p.startswith("/Tables/")]
+        had = set(access_mod.describe_role(keep)["paths"]) if keep else set()
+        new = [p for p in wanted if p not in had]
+        if not new:
+            return
+        try:
+            schemas, tables = self._lakehouse_paths(workspace_id, item_id)
+        except Exception as exc:
+            raise RuntimeError(f"Couldn't read the lakehouse's tables ({describe(exc)}), so the role's table "
+                               "paths can't be checked. Nothing was saved. Try again.") from exc
+        unknown = [p for p in new if p not in {"/Tables", *schemas, *tables}]  # /Tables: all its tables
+        if unknown:
+            shape = "/Tables/<schema>/<table> or /Tables/<schema>" if schemas else "/Tables/<table>"
+            raise ValueError(f"{', '.join(unknown)} isn't a table{' or schema' if schemas else ''} in this lakehouse "
+                             f"(its roles name {shape}). Nothing was saved. Check the path against the lakehouse's "
+                             "tables, then save again.")
 
     def access_delete_role(self, workspace_id: str, item_id: str, name: str) -> dict[str, Any]:
         api = self._scoped(ONELAKE_SCOPES)
@@ -560,8 +588,13 @@ class EstateMixin:
             result = self._run_tests(project)
         else:
             try:
-                result = json.loads(self._test_results_file(project).read_text(encoding="utf-8"))
-            except (OSError, ValueError):
+                saved = json.loads(self._test_results_file(project).read_text(encoding="utf-8"))
+            except (OSError, ValueError, RecursionError):
+                saved = None
+            if isinstance(saved, dict) and isinstance(saved.get("tests"), list) \
+                    and isinstance(saved.get("missing", []), list):
+                result = saved
+            else:  # torn or edited: as if never run
                 result = {"tests": [], "passed": 0, "failed": 0, "missing": [], "at": None, "version": None}
         files = [p.relative_to(project.root).as_posix() for p in testing_mod.discover(project)]
         return result | {"files": files, "references": testing_mod.referenced(project),
@@ -591,7 +624,8 @@ class EstateMixin:
                                             "Source system connections, managed by KratosForge")
         if item.get("id"):
             fabric.set_active_value_set(ws, item["id"], varlib_mod.active_set(env))
-        published = self._settings().get("varlib_published", {})  # type: ignore[attr-defined]
+        published = self._settings().get("varlib_published")  # type: ignore[attr-defined]
+        published = dict(published) if isinstance(published, dict) else {}  # a hand edit can't fail a done publish
         published[env] = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
         self._save_settings(varlib_published=published)  # type: ignore[attr-defined]
         return {"env": env, "workspace_id": ws, "workspace_name": cfg.get("workspace_name", ""),

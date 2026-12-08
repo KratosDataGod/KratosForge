@@ -24,6 +24,7 @@ for older callers. The rough scenario's plain numbers are called ``scenario_cu_h
 from __future__ import annotations
 
 import datetime as dt
+import math
 from collections.abc import Callable
 from typing import Any, cast
 
@@ -38,11 +39,30 @@ _SKU_CU |= {"P1": 64, "P2": 128, "P3": 256, "P4": 512, "P5": 1024, "FT1": 64, "F
 
 
 def settings(saved: dict[str, Any] | None) -> dict[str, Any]:
+    """The saved prices over the defaults. A value that isn't one (a hand edit: text, NaN, 0 or less) keeps
+    the default, so one can't stop the cost view or price every run at nothing."""
     out = dict(DEFAULTS)
-    for k, v in (saved or {}).items():
-        if k in DEFAULTS and v not in (None, ""):
-            out[k] = v if k == "currency" else float(v)
+    for k, v in (saved.items() if isinstance(saved, dict) else ()):
+        if k == "currency" and isinstance(v, str) and v.strip():
+            out[k] = v
+        elif k in DEFAULTS and k != "currency":
+            try:
+                out[k] = positive(v, k)
+            except ValueError:
+                continue
     return out
+
+
+def positive(value: Any, key: str) -> float:
+    """``value`` as a price or a CU count: a finite number above 0, or ValueError saying so."""
+    try:
+        number = float(value) if not isinstance(value, bool) else math.nan
+    except (TypeError, ValueError, OverflowError):
+        number = math.nan
+    if not math.isfinite(number) or number <= 0:
+        raise ValueError(f"{key.replace('_', ' ')} wasn't changed, because it must be a number more than 0. "
+                         "Type a number like 0.18, then save again.")
+    return number
 
 
 def sku_cu(sku: str | None) -> int | None:
@@ -56,13 +76,13 @@ def _seconds(started: Any, finished: Any) -> float | None:
     return max((b - a).total_seconds(), 0.0) if a and b else None
 
 
-_PRICE_NOTE = ("Priced at {price} {cur} per CU hour (Monitor > Cost > Prices). This is a price applied to CU use, not "
+_PRICE_NOTE = ("Priced at {price} {cur} per CU hour (Optimize > Cost and savings > Prices). This is a price applied to CU use, not "
                "a charge: on a reserved or already-running capacity the invoice doesn't change with each run.")
 
 
 def _cu_assumptions(engine: str, cu: float, timing: str) -> list[str]:
     what = {"python": "a Python notebook", "spark": "a Spark job"}.get(engine, "an item whose engine wasn't recorded, counted as Spark")
-    return [timing, f"{cu:g} CU while it ran, the configured CUs of {what} (Monitor > Cost > Prices).",
+    return [timing, f"{cu:g} CU while it ran, the configured CUs of {what} (Optimize > Cost and savings > Prices).",
             "Fabric's billed CU for the job isn't read; the Capacity Metrics app has it."]
 
 

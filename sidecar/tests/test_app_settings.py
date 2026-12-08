@@ -91,7 +91,7 @@ def test_motion_level_defaults_to_subtle_saved_checked_and_lockable(dirs):
         app_settings.save({"motion_level": 2})
     dirs.write_text(json.dumps({"motion_level": 9}))
     assert app_settings.load()["motion_level"] == {"value": 3, "source": "user"}  # out of range: ignored
-    assert "motion_level must be between 0 and 3" in app_settings.policy_problems()
+    assert "motion_level must be between 0 and 3. Ask IT to change motion_level in the policy file." in app_settings.policy_problems()
 
 
 def test_layout_choices_default_to_help_on_request_and_take_only_their_choices(dirs):
@@ -104,7 +104,8 @@ def test_layout_choices_default_to_help_on_request_and_take_only_their_choices(d
     with pytest.raises(ValueError, match="beside, on_request"):
         app_settings.save({"ui_explanations": "hidden"})
     dirs.write_text(json.dumps({"ui_density": "tiny"}))
-    assert "ui_density must be one of comfortable, compact" in app_settings.policy_problems()
+    assert ("ui_density must be one of comfortable, compact. Ask IT to change ui_density in the policy file."
+            in app_settings.policy_problems())
 
 
 def test_learn_mode_defaults_to_professional_and_a_policy_can_set_it(dirs):
@@ -198,9 +199,13 @@ def test_editor_settings_default_to_the_editors_as_they_were_and_check_what_is_s
     saved = app_settings.save({"editor_word_wrap": "sql", "editor_font_size": 16, "editor_keys": "vim",
                                "editor_key_overrides": {"format": "Alt-Shift-g", "split_cell": "Mod-Shift--"}})
     assert saved["editor_font_size"]["value"] == 16 and saved["editor_key_overrides"]["value"]["format"] == "Alt-Shift-g"
+    # A notebook's command mode takes a letter on its own, or two keys one after the other (D D).
+    chord = app_settings.save({"editor_key_overrides": {"nb_insert_below": "n", "nb_delete": "Shift-q q"}})
+    assert chord["editor_key_overrides"]["value"] == {"nb_insert_below": "n", "nb_delete": "Shift-q q"}
     for bad, says in [({"editor_word_wrap": "auto"}, "must be one of"), ({"editor_font_size": 9}, "10 to 24"),
                       ({"editor_font_size": True}, "10 to 24"), ({"editor_keys": "emacs"}, "must be one of"),
                       ({"editor_key_overrides": {"format": "<b>"}}, "isn't one"),
+                      ({"editor_key_overrides": {"nb_delete": "d d d"}}, "isn't one"),
                       ({"editor_key_overrides": {"Format!": "F3"}}, "command name"),
                       ({"editor_key_overrides": ["F3"]}, "map of command to key")]:
         with pytest.raises(ValueError, match=says):
@@ -236,3 +241,12 @@ def test_an_editor_key_or_command_with_a_trailing_newline_is_refused(dirs):
     for bad in ({"format": "F3\n"}, {"format\n": "F3"}):
         with pytest.raises(ValueError):
             app_settings.save({"editor_key_overrides": bad})
+
+
+def test_an_editor_key_over_64_characters_is_refused(dirs):
+    long_key = "Ctrl-" * 12 + "Shift-f"  # 67 characters of repeated modifiers: the pattern alone would take it
+    assert len(long_key) > 64
+    with pytest.raises(ValueError, match="isn't one"):
+        app_settings.save({"editor_key_overrides": {"format": long_key}})
+    app_settings.save({"editor_key_overrides": {"format": "Mod-Alt-Shift-F12", "nb_delete": "q q"}})
+    assert app_settings.load()["editor_key_overrides"]["value"] == {"format": "Mod-Alt-Shift-F12", "nb_delete": "q q"}

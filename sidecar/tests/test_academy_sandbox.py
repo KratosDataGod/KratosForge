@@ -47,11 +47,33 @@ def test_a_normal_exercise_runs_and_writes_in_its_folder(lab: tuple[Path, Path])
     res = run(lab, "import polars as pl, duckdb\n"
                    "df = pl.DataFrame({'id': [1, 1, 2]}).unique()\n"
                    "df.write_parquet('out.parquet')\n"
-                   "print(duckdb.sql(\"SELECT count(*) FROM 'out.parquet'\").fetchone()[0])\n")
+                   "print(duckdb.execute(\"SELECT count(*) FROM 'out.parquet'\").fetchone()[0])\n")
     assert res["status"] == "ok", res["stderr"]
     assert res["stdout"].strip() == "2"
     assert (lab[1] / "out.parquet").is_file()
     assert "without your sign-in" in res["runs_as"] and "sandbox" not in res["runs_as"]
+
+
+def test_the_learner_gets_the_engine_s_duckdb(lab: tuple[Path, Path]) -> None:
+    # An exercise runs with none of the engine's environment, so a DuckDB put on PYTHONPATH (as the
+    # DuckDB 2 lane once did) never reached it: its tests passed on the pinned DuckDB.
+    import duckdb
+    res = run(lab, "import duckdb\nprint(duckdb.__version__)\n")
+    assert res["status"] == "ok", res["stderr"]
+    assert res["stdout"].strip() == duckdb.__version__
+
+
+def test_duckdb_2_runs_one_io_thread_a_learner_cant_raise(lab: tuple[Path, Path]) -> None:
+    # DuckDB 2.0 starts 16 I/O threads per connection, about 150 MB of stacks the memory limit counts.
+    import duckdb
+    if duckdb.__version__.startswith("1."):
+        pytest.skip("DuckDB 1.x has no async_threads")
+    res = run(lab, "import duckdb\n"
+                   "print(duckdb.sql(\"SELECT current_setting('async_threads')\").fetchall()[0][0])\n"
+                   "print(duckdb.connect().sql(\"SELECT current_setting('async_threads')\").fetchall()[0][0])\n"
+                   "duckdb.connect(config={'async_threads': 16})\n")
+    assert res["stdout"].split() == ["1", "1"], res["stderr"]
+    assert res["status"] == "error" and "can't give DuckDB the setting 'async_threads'" in res["stderr"]
 
 
 def test_a_learner_error_is_reported(lab: tuple[Path, Path]) -> None:
@@ -195,6 +217,7 @@ def test_the_time_limit_stops_it(lab: tuple[Path, Path]) -> None:
     started = time.monotonic()
     res = run(lab, "while True:\n    pass\n", time_limit=2)
     assert res["status"] == "time_limit"
+    # wall clock: the sandbox runs a child process
     assert time.monotonic() - started < 15
 
 
@@ -270,6 +293,12 @@ def test_windows_job_stops_a_child_process_even_without_the_hook(lab: tuple[Path
     assert proc.returncode == 7 and b"refused" in out
 
 
+def _loader(path: Path) -> str:
+    """The same short loader the sandbox uses: Windows caps a command line at 32,767 characters, so the
+    source is read from its file, not passed whole."""
+    return f"P = {str(path)!r}; exec(compile(open(P, 'rb').read(), P, 'exec'))"
+
+
 @pytest.mark.skipif(sys.platform != "win32", reason="Job Objects are Windows only")
 def test_windows_bootstrap_wont_run_outside_a_job(lab: tuple[Path, Path]) -> None:
     import json
@@ -279,7 +308,7 @@ def test_windows_bootstrap_wont_run_outside_a_job(lab: tuple[Path, Path]) -> Non
     cfg = {"workspace": str(work), "script": "answer.py", "read_roots": sandbox.read_roots(),
            "denied_roots": [], "blocked_modules": list(sandbox.BLOCKED_MODULES),
            "job_name": "Local\\KratosForgeAcademy-not-a-job"}   # the CI runner's own job mustn't count
-    res = subprocess.run([sys.executable, "-I", "-c", sandbox.BOOTSTRAP.read_text(encoding="utf-8"), json.dumps(cfg)],
+    res = subprocess.run([sys.executable, "-I", "-c", _loader(sandbox.BOOTSTRAP), json.dumps(cfg)],
                          capture_output=True, text=True, timeout=60)
     assert res.returncode == 3 and "ran" not in res.stdout
 
@@ -574,9 +603,54 @@ def test_the_engines_sealed_files_sit_directly_in_the_folders_the_appcontainer_c
                 owner = getattr(node.func.value, "id", "")
                 if (owner, node.func.attr) in (("dpapi", "protect"), ("sealed_settings", "seal")):
                     sealers.add(f.relative_to(pkg).as_posix())
-    assert sealers == {"auth.py", "sealed_settings.py", "meta_service.py"}, sealers
+    assert sealers == {"auth.py", "sealed_settings.py", "meta_service.py", "companion/service.py"}, sealers
     assert auth.default_cache_path().parent.name == "FabricDesktop"   # msal_cache.bin, in the cache folder itself
 
     class Meta(meta_service.MetaMixin):
         root = tmp_path
     assert Meta().settings_file == tmp_path / "settings.json"        # sealed settings, in the data folder itself
+    from fabric_desktop.companion import service as companion
+    assert companion.keys_path(tmp_path).parent == tmp_path           # companion keys, in the data folder itself
+
+
+def test_a_script_that_ends_now_keeps_its_output_and_exit_code(lab: tuple[Path, Path]) -> None:
+    # kf_end_now is how pyspark_lab.LEARNER_SCRIPT ends: on Windows TerminateProcess, so delta-rs's and
+    # DuckDB's shutdown code (which os._exit's ExitProcess runs) can't crash it after the answer finished.
+    res = run(lab, "import sys\nprint('done')\nsys.stderr.write('note\\n')\nkf_end_now(5)\nprint('not reached')\n")
+    assert res["status"] == "error" and res["exit_code"] == 5, res
+    assert res["stdout"].strip() == "done" and "note" in res["stderr"]
+
+
+def test_the_hook_lets_through_only_the_end_call_on_this_process(tmp_path: Path) -> None:
+    """The audit hook allows one native call, kf_end_now's TerminateProcess on this process (-1); any
+    other ctypes call, the same function on another handle included, is refused as before. Only plain
+    ints pass: ctypes passes a handle object's _as_parameter_, whatever its __eq__ says."""
+    import subprocess
+    source = sandbox.BOOTSTRAP.read_text(encoding="utf-8")
+    source = source[:source.rindex("\ntry:\n    _main()")]
+    probe = source + """
+_install("/nowhere", (), (), frozenset(), (), os.path.realpath, 4242)
+seen = []
+class Like(int):
+    def __eq__(self, other):
+        return True
+    __hash__ = int.__hash__
+class Any_:
+    _as_parameter_ = 7
+    def __eq__(self, other):
+        return True
+for args in ((4242, (-1, 0)), (4242, (-1, 5)), (4242, (7, 0)), (4242, (-1,)), (999, (-1, 0)),
+             (4242, (Any_(), 0)), (4242, (Like(7), 0)), (4242, (-1.0, 0)), (4242, (-1, Like(0)))):
+    try:
+        sys.audit("ctypes.call_function", *args)
+        seen.append("allowed")
+    except PermissionError:
+        seen.append("refused")
+print(seen)
+"""
+    (tmp_path / "probe.py").write_text(probe, encoding="utf-8")
+    out = subprocess.run([sys.executable, "-I", "-c", _loader(tmp_path / "probe.py")], capture_output=True, text=True,
+                         timeout=60)
+    assert out.returncode == 0, out.stderr
+    # an object that only claims to equal -1 (or an int subclass, or a float) names some other handle
+    assert out.stdout.strip() == str(["allowed"] * 2 + ["refused"] * 7)

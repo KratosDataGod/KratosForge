@@ -19,6 +19,7 @@ from pathlib import Path
 import pytest
 
 from fabric_desktop import trees
+from tests.module_time import own_time
 
 PACKAGE = Path(__file__).resolve().parents[1] / "fabric_desktop"
 
@@ -112,7 +113,7 @@ def test_a_file_another_program_holds_for_a_moment_is_waited_out(tmp_path, monke
             raise PermissionError(13, "The process cannot access the file because it is being used by another process")
         os.unlink(p)
 
-    monkeypatch.setattr(trees.time, "sleep", waits.append)
+    monkeypatch.setattr(own_time(monkeypatch, trees), "sleep", waits.append)
     trees._clear_and_retry(unlink, str(target), PermissionError(13, "busy"))
     assert not target.exists()
     assert waits == [0.05, 0.1]
@@ -132,7 +133,7 @@ def test_a_folder_not_empty_while_deleted_files_are_still_open_is_waited_out(tmp
             raise exc
         real_rmdir(p)
 
-    monkeypatch.setattr(trees.time, "sleep", waits.append)
+    monkeypatch.setattr(own_time(monkeypatch, trees), "sleep", waits.append)
     first = OSError(errno.ENOTEMPTY, "The directory is not empty")
     trees._clear_and_retry(rmdir, str(folder), first)
     assert not folder.exists()
@@ -147,7 +148,7 @@ def test_gives_up_with_the_error_after_about_one_and_a_half_seconds(tmp_path, mo
     def unlink(p):   # a file another program keeps open
         raise PermissionError(13, "busy")
 
-    monkeypatch.setattr(trees.time, "sleep", waits.append)
+    monkeypatch.setattr(own_time(monkeypatch, trees), "sleep", waits.append)
     with pytest.raises(PermissionError):
         trees._clear_and_retry(unlink, str(target), PermissionError(13, "busy"))
     assert len(waits) == 5 and 1.5 <= sum(waits) <= 1.6
@@ -155,7 +156,7 @@ def test_gives_up_with_the_error_after_about_one_and_a_half_seconds(tmp_path, mo
 
 def test_other_failures_are_raised_at_once(tmp_path, monkeypatch):
     waits = []
-    monkeypatch.setattr(trees.time, "sleep", waits.append)
+    monkeypatch.setattr(own_time(monkeypatch, trees), "sleep", waits.append)
     with pytest.raises(OSError, match="listing"):
         trees._clear_and_retry(os.scandir, str(tmp_path), OSError(errno.EIO, "listing"))
     with pytest.raises(OSError, match="disk"):

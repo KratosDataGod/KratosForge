@@ -1,0 +1,135 @@
+{
+ "schema": "kratosforge/academy-question@1",
+ "objective": "3.1.2",
+ "questions": [
+  {
+   "id": "3.1.2-q1",
+   "type": "single",
+   "stem": "Why does Microsoft recommend a star schema for Power BI semantic models?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Star schemas remove the need for explicit measures in reports"
+    },
+    {
+     "id": "b",
+     "text": "Direct Lake semantic models can only read tables shaped as a star"
+    },
+    {
+     "id": "c",
+     "text": "Simple, efficient filtering from dimensions to facts"
+    },
+    {
+     "id": "d",
+     "text": "A star schema stores fewer rows than any normalized design"
+    }
+   ],
+   "answer": [
+    "c"
+   ],
+   "explanation": "Star schemas let dimension filters flow along one-to-many relationships into facts, which the engine handles efficiently and authors understand. Direct Lake (b) doesn't require it. A star often repeats attributes in dimensions (d). Measures (a) are still needed.",
+   "source": "https://learn.microsoft.com/power-bi/guidance/star-schema",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.2-q2",
+   "type": "single",
+   "stem": "A Product table is snowflaked into Product, Subcategory and Category tables. In the semantic model, what is the usual recommendation?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Relate Category directly to the fact table with a new key column"
+    },
+    {
+     "id": "b",
+     "text": "Use many-to-many relationships between the three tables"
+    },
+    {
+     "id": "c",
+     "text": "Keep the three tables chained with one-to-many relationships"
+    },
+    {
+     "id": "d",
+     "text": "One Product dimension with a hierarchy"
+    }
+   ],
+   "answer": [
+    "d"
+   ],
+   "explanation": "Microsoft's guidance is to denormalize snowflake dimensions into one table, which reduces relationships and makes the model easier to use; a hierarchy keeps the levels. (c) works but adds joins and clutter. Category has no key in the fact (a). Many-to-many (b) adds ambiguity for no reason.",
+   "source": "https://learn.microsoft.com/power-bi/guidance/star-schema",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.2-q3",
+   "type": "single",
+   "stem": "A fact table stores SalesAmount and a CustomerKey. Report authors keep summing the CustomerKey column by mistake. What do you change?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Hide the key columns and set their summarization to Don't summarize"
+    },
+    {
+     "id": "b",
+     "text": "Delete the relationship and use LOOKUPVALUE in each measure instead"
+    },
+    {
+     "id": "c",
+     "text": "Rename CustomerKey to Customer so it reads like a dimension attribute"
+    },
+    {
+     "id": "d",
+     "text": "Convert CustomerKey to text in every table so it can't be summed"
+    }
+   ],
+   "answer": [
+    "a"
+   ],
+   "explanation": "Hiding keys and turning off summarization stops accidental aggregation while keeping relationships working. Deleting the relationship (b) breaks filtering. Renaming (c) makes it look like a dimension attribute. Converting keys to text (d) makes the model bigger and slower.",
+   "source": "https://learn.microsoft.com/power-bi/guidance/star-schema",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.2-q4",
+   "type": "matching",
+   "stem": "Classify each table for a retail star schema.",
+   "explanation": "Facts hold measurable events at a grain (sales lines, daily inventory snapshots); dimensions describe them (store, date). A table of exchange rates per day is usually modelled as a fact, because it is measured over time and joins to Date and Currency.",
+   "source": "https://learn.microsoft.com/power-bi/guidance/star-schema",
+   "options": [
+    {
+     "id": "a",
+     "text": "Fact table"
+    },
+    {
+     "id": "b",
+     "text": "Dimension table"
+    }
+   ],
+   "parts": [
+    {
+     "text": "Sales order lines with quantity and amount"
+    },
+    {
+     "text": "Store with region and manager"
+    },
+    {
+     "text": "Daily stock on hand per product and store"
+    },
+    {
+     "text": "Date with fiscal month and holiday flag"
+    }
+   ],
+   "answer": [
+    "a",
+    "b",
+    "a",
+    "b"
+   ],
+   "version": 1,
+   "status": "draft"
+  }
+ ]
+}

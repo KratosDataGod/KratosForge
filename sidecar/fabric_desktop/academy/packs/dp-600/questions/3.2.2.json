@@ -1,0 +1,96 @@
+{
+ "schema": "kratosforge/academy-question@1",
+ "objective": "3.2.2",
+ "questions": [
+  {
+   "id": "3.2.2-q1",
+   "type": "single",
+   "stem": "Which pattern makes a measure faster and is a documented DAX best practice?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Repeating the same subexpression instead of a variable"
+    },
+    {
+     "id": "b",
+     "text": "Using FILTER over a whole table as a CALCULATE filter argument"
+    },
+    {
+     "id": "c",
+     "text": "Filtering columns instead of tables in CALCULATE"
+    },
+    {
+     "id": "d",
+     "text": "Using IFERROR around every division"
+    }
+   ],
+   "answer": [
+    "c"
+   ],
+   "explanation": "Column filters let the storage engine do the work; table filters with FILTER (b) iterate the table and are slower. DIVIDE is preferred over IFERROR (d). Repeated subexpressions (a) are what variables remove.",
+   "source": "https://learn.microsoft.com/dax/best-practices/dax-avoid-avoid-filter-as-filter-argument",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.2-q2",
+   "type": "single",
+   "stem": "Why prefer DIVIDE(x, y) over IFERROR(x / y, BLANK())?",
+   "options": [
+    {
+     "id": "a",
+     "text": "DIVIDE rounds the result to the column's format string precision"
+    },
+    {
+     "id": "b",
+     "text": "IFERROR can't be used inside measures, only in calculated columns"
+    },
+    {
+     "id": "c",
+     "text": "DIVIDE returns zero instead of blank, which keeps totals correct"
+    },
+    {
+     "id": "d",
+     "text": "DIVIDE checks the denominator first, so there's no error to trap"
+    }
+   ],
+   "answer": [
+    "d"
+   ],
+   "explanation": "DIVIDE checks the denominator before dividing, so there's no error to trap; Microsoft recommends it over IFERROR. It doesn't round (a). IFERROR works in measures (b) but traps errors after the fact. DIVIDE returns blank by default, or an alternate result you pass (c).",
+   "source": "https://learn.microsoft.com/dax/best-practices/dax-divide-function-operator",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.2-q3",
+   "type": "single",
+   "stem": "A measure uses SUMX(Sales, IF(RELATED(Product[Category]) = \"Bikes\", Sales[Amount])) and is slow on a 500-million-row table. What's the better rewrite?",
+   "options": [
+    {
+     "id": "a",
+     "text": "CALCULATE(SUM(Sales[Amount]), Product[Category] = \"Bikes\")"
+    },
+    {
+     "id": "b",
+     "text": "SUMX(FILTER(Sales, RELATED(Product[Category]) = \"Bikes\"), Sales[Amount])"
+    },
+    {
+     "id": "c",
+     "text": "A calculated column with the IF, then SUM it"
+    },
+    {
+     "id": "d",
+     "text": "AVERAGEX instead of SUMX"
+    }
+   ],
+   "answer": [
+    "a"
+   ],
+   "explanation": "A column filter in CALCULATE lets the storage engine filter by category before summing, instead of evaluating IF and RELATED on every row. (b) still iterates every row. (c) adds memory and refresh cost and still isn't needed. (d) changes the result.",
+   "source": "https://learn.microsoft.com/dax/best-practices/dax-avoid-avoid-filter-as-filter-argument",
+   "version": 1,
+   "status": "draft"
+  }
+ ]
+}

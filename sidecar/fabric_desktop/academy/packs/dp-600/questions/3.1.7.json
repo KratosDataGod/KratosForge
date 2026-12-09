@@ -1,0 +1,96 @@
+{
+ "schema": "kratosforge/academy-question@1",
+ "objective": "3.1.7",
+ "questions": [
+  {
+   "id": "3.1.7-q1",
+   "type": "single",
+   "stem": "A composite model has an Import Sales fact and a DirectQuery Inventory fact from Azure SQL. Both use the Product dimension. Which storage mode for Product avoids limited relationships and unnecessary source queries?",
+   "options": [
+    {
+     "id": "a",
+     "text": "DirectQuery"
+    },
+    {
+     "id": "b",
+     "text": "Dual"
+    },
+    {
+     "id": "c",
+     "text": "Hybrid"
+    },
+    {
+     "id": "d",
+     "text": "Import"
+    }
+   ],
+   "answer": [
+    "b"
+   ],
+   "explanation": "Dual tables act as Import with Import facts and as DirectQuery with DirectQuery facts, so relationships to both stay regular. Import (d) makes the Product-to-Inventory relationship cross-source. DirectQuery (a) sends Import-side queries to the source. Hybrid (c) describes a table with Import and DirectQuery partitions, not a dimension choice.",
+   "source": "https://learn.microsoft.com/power-bi/transform-model/desktop-composite-models",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.7-q2",
+   "type": "single",
+   "stem": "A DirectQuery fact has 2 billion rows and most visuals show totals by month and region. What composite-model feature reduces source queries?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Turning off query caching so each visual gets fresh DirectQuery results"
+    },
+    {
+     "id": "b",
+     "text": "A calculated column for month on the DirectQuery fact table"
+    },
+    {
+     "id": "c",
+     "text": "An Import aggregation table at month and region grain"
+    },
+    {
+     "id": "d",
+     "text": "Bi-directional relationships between the fact and its dimensions"
+    }
+   ],
+   "answer": [
+    "c"
+   ],
+   "explanation": "User-defined aggregations let queries at month and region grain be answered from an Import table, while detailed queries still go to DirectQuery. (d) bi-directional relationships add work rather than removing source queries. (a) turning off caching sends more queries to the source. (b) a calculated column on a DirectQuery table doesn't avoid the source query.",
+   "source": "https://learn.microsoft.com/power-bi/transform-model/aggregations-advanced",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.7-q3",
+   "type": "single",
+   "stem": "An analyst connects live to a certified shared semantic model and selects Make changes to this model to add an Excel budget table. What is created?",
+   "options": [
+    {
+     "id": "a",
+     "text": "A change saved into the shared model itself for every report"
+    },
+    {
+     "id": "b",
+     "text": "A Direct Lake model that reads the shared model's OneLake export"
+    },
+    {
+     "id": "c",
+     "text": "A full copy of the shared model with all its data imported locally"
+    },
+    {
+     "id": "d",
+     "text": "A local composite model that reaches the shared model through DirectQuery"
+    }
+   ],
+   "answer": [
+    "d"
+   ],
+   "explanation": "Making changes to a live-connected model creates a local composite model: the remote model is reached through DirectQuery for Power BI semantic models, and the analyst's own tables are added locally. (c) is wrong: nothing is copied. (a) is wrong: the shared model isn't changed. (b) is wrong: the local model isn't a Direct Lake model.",
+   "source": "https://learn.microsoft.com/power-bi/transform-model/desktop-composite-models",
+   "version": 1,
+   "status": "draft"
+  }
+ ]
+}

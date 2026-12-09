@@ -1,0 +1,105 @@
+{
+ "schema": "kratosforge/academy-question@1",
+ "objective": "3.2.1",
+ "questions": [
+  {
+   "id": "3.2.1-q1",
+   "type": "single",
+   "stem": "A report page takes 12 seconds to render. Performance Analyzer shows one table visual with DAX query 0.3 s, visual display 0.2 s and Other 11 s. What is the most likely cause?",
+   "options": [
+    {
+     "id": "a",
+     "text": "The visual is waiting on the other visuals: the page has too many of them"
+    },
+    {
+     "id": "b",
+     "text": "A slow data source that takes 11 seconds to return the rows"
+    },
+    {
+     "id": "c",
+     "text": "Row-level security that adds a filter to every query on the page"
+    },
+    {
+     "id": "d",
+     "text": "A slow DAX measure in the table visual that needs rewriting"
+    }
+   ],
+   "answer": [
+    "a"
+   ],
+   "explanation": "In Performance Analyzer, Other is time the visual spends waiting, often for other visuals on a busy page. Its own DAX query and render are fast, so the fix is fewer visuals or splitting the page. (d), (b) and (c) would show up in DAX query or Direct query time.",
+   "source": "https://learn.microsoft.com/power-bi/create-reports/performance-analyzer",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.1-q2",
+   "type": "matching",
+   "stem": "Match each Performance Analyzer duration to what it measures.",
+   "explanation": "DAX query is from sending the query to receiving results. Visual display is the time to draw the visual, including images or geocoding. Other is the time waiting on other operations, such as other visuals or background work.",
+   "source": "https://learn.microsoft.com/power-bi/create-reports/performance-analyzer",
+   "options": [
+    {
+     "id": "a",
+     "text": "DAX query"
+    },
+    {
+     "id": "b",
+     "text": "Visual display"
+    },
+    {
+     "id": "c",
+     "text": "Other"
+    }
+   ],
+   "parts": [
+    {
+     "text": "Time the engine needed to answer the visual's query"
+    },
+    {
+     "text": "Time to render the visual on screen"
+    },
+    {
+     "text": "Time spent waiting for other visuals or background tasks"
+    }
+   ],
+   "answer": [
+    "a",
+    "b",
+    "c"
+   ],
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.1-q3",
+   "type": "single",
+   "stem": "Which change reduces an Import model's memory use the most for a fact table with a DateTime column that has a different value on almost every row?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Mark the fact table as a date table using the DateTime column"
+    },
+    {
+     "id": "b",
+     "text": "Split it into date and lower-precision time"
+    },
+    {
+     "id": "c",
+     "text": "Change the column to text so the engine stores it as a string"
+    },
+    {
+     "id": "d",
+     "text": "Add a sort-by column so the engine can order values faster"
+    }
+   ],
+   "answer": [
+    "b"
+   ],
+   "explanation": "VertiPaq compresses by distinct values; splitting date and time (and lowering time precision) cuts cardinality sharply. Text (c) compresses worse. Sort-by columns (d) and marking a date table (a) don't reduce cardinality.",
+   "source": "https://learn.microsoft.com/power-bi/guidance/import-modeling-data-reduction",
+   "version": 1,
+   "status": "draft"
+  }
+ ]
+}

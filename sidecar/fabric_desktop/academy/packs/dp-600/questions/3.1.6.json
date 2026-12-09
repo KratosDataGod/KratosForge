@@ -1,0 +1,96 @@
+{
+ "schema": "kratosforge/academy-question@1",
+ "objective": "3.1.6",
+ "questions": [
+  {
+   "id": "3.1.6-q1",
+   "type": "single",
+   "stem": "A semantic model on an F64 capacity will grow past 10 GB through incremental refresh. What must be true before it can?",
+   "options": [
+    {
+     "id": "a",
+     "text": "It must be published from Power BI Desktop as a file over 10 GB"
+    },
+    {
+     "id": "b",
+     "text": "It must move to a Pro workspace"
+    },
+    {
+     "id": "c",
+     "text": "It must use DirectQuery"
+    },
+    {
+     "id": "d",
+     "text": "Large semantic model storage format must be enabled"
+    }
+   ],
+   "answer": [
+    "d"
+   ],
+   "explanation": "Large semantic model storage format is required for models to grow beyond 10 GB in the service. DirectQuery (c) doesn't store the data. Desktop uploads are still limited to 10 GB (a); the model grows in the service on refresh. Pro workspaces (b) are limited to 1 GB.",
+   "source": "https://learn.microsoft.com/fabric/enterprise/powerbi/service-premium-large-models",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.6-q2",
+   "type": "single",
+   "stem": "Besides size, why would you turn on large semantic model storage format for a 2 GB model?",
+   "options": [
+    {
+     "id": "a",
+     "text": "It can speed up XMLA write operations, even for a small model"
+    },
+    {
+     "id": "b",
+     "text": "It is required before a model can use Direct Lake tables"
+    },
+    {
+     "id": "c",
+     "text": "It removes the need to schedule refreshes for Import tables"
+    },
+    {
+     "id": "d",
+     "text": "XMLA read access needs the large format on Fabric capacities"
+    }
+   ],
+   "answer": [
+    "a"
+   ],
+   "explanation": "Microsoft recommends the large format for models that XMLA tools write to, even small ones, because it can improve XMLA write performance. XMLA read access (d) doesn't need it. Direct Lake (b) and refresh (c) are unrelated to the storage format.",
+   "source": "https://learn.microsoft.com/fabric/enterprise/powerbi/service-premium-large-models",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.6-q3",
+   "type": "single",
+   "stem": "A model must be enabled for semantic model scale-out (read-only replicas). Which setting is a prerequisite?",
+   "options": [
+    {
+     "id": "a",
+     "text": "DirectQuery storage mode for every table in the model"
+    },
+    {
+     "id": "b",
+     "text": "Large semantic model storage format"
+    },
+    {
+     "id": "c",
+     "text": "Automatic page refresh on every report that uses the model"
+    },
+    {
+     "id": "d",
+     "text": "Query caching turned off in the model's settings"
+    }
+   ],
+   "answer": [
+    "b"
+   ],
+   "explanation": "Scale-out needs the large semantic model storage format on the model. (c) automatic page refresh, (d) query caching and (a) storage modes aren't prerequisites for read-only replicas.",
+   "source": "https://learn.microsoft.com/fabric/enterprise/powerbi/service-premium-scale-out",
+   "version": 1,
+   "status": "draft"
+  }
+ ]
+}

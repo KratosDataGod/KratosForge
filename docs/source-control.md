@@ -183,6 +183,7 @@ Linking and checking status change nothing in Fabric.
 - Stage single lines of a file (whole files or blocks of changed lines only).
 - Create a pull request inside the app (it opens the service's page).
 - Rebase, cherry-pick, tags or submodules.
+- Compare the capacity repository with Fabric (see [Capacity repository](#capacity-repository)).
 - Connect a Fabric workspace to Git, or deploy between environments. Those are the next phases in the [Git integration plan](git-integration-plan.md).
 - It hasn't been tried with many Git servers and sign-in setups yet, which is why it is tagged **Preview**.
 

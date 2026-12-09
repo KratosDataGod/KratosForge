@@ -94,6 +94,15 @@
       "blocks": [{"first": "WR-770", "last": "WR-789"}],
       "next": "WR-780",
       "note": "WR-770 is the program docs (docs/app-studio/program/). WR-771 is the Fabric App project import and manifest. WR-772/773/775 open, check and dry-run a Fabric App; WR-774 is reserved for external access validation. WR-776 is the AI provider tiles; WR-777 is the in-app Fabric App builder with Node.js built in. WR-778 is reserved for the terminal and AI CLI adapters. WR-779 is Ask for a change (AI edits to a Fabric App's src/ and rayfin/data/, shown as a diff before saving). WR-782 is deploy from App Studio (rayfin up after a typed workspace name), as the program plan numbers it."
+    },
+    {
+      "key": "forge-blocks",
+      "name": "Forge Blocks program",
+      "thread": "Build Forge Blocks and learning library",
+      "workstream": "devex",
+      "blocks": [{"first": "WR-850", "last": "WR-879"}],
+      "next": "WR-852",
+      "note": "WR-850 is the program docs (docs/forge-blocks/). WR-851 is the engine: block spec, template language, the first 8 blocks on Polars, DuckDB and PySpark, the verifier, the asset library and the blocks CLI. The rest are numbered in docs/forge-blocks/backlog.md."
     }
   ],
   "exceptions": [

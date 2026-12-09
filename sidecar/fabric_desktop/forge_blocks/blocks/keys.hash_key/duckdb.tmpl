@@ -1,0 +1,27 @@
+import duckdb
+
+key_columns = {{columns|py}}
+
+# Engines write floats, decimals and timestamps as different text, so they would hash differently.
+source = duckdb.sql({% pystr %}SELECT * FROM {{source|sql_ident}}{% endpystr %})
+column_types = {name: str(kind) for name, kind in zip(source.columns, source.types)}
+allowed = {"VARCHAR", "DATE", "TINYINT", "SMALLINT", "INTEGER", "BIGINT", "HUGEINT",
+           "UTINYINT", "USMALLINT", "UINTEGER", "UBIGINT", "UHUGEINT"}
+for name in key_columns:
+    if column_types[name] not in allowed:
+        raise TypeError(f"Column {name!r} is {column_types[name]}, which can't be part of a hash key; format it as text first.")
+
+# Each part as text, trimmed, blank as null.{% if columns__many %} Each | inside a part is written \| so that different
+# keys never give the same text; || joins the parts, and the key is null when any part is.{% endif %}
+keyed = duckdb.sql({% pystr %}
+    SELECT *, {% for c in columns sep "\n        || '||' || " %}{% if columns__many %}replace({% endif %}nullif(trim(CAST({{c|sql_ident}} AS VARCHAR), ' ' || chr(9) || chr(10) || chr(13)), ''){% if columns__many %}, '|', chr(92) || '|'){% endif %}{% endfor %}
+        AS {{key_column|sql_ident:_text}}
+    FROM source
+{% endpystr %})
+{% if on_missing == "error" %}missing = duckdb.sql({% pystr %}SELECT count(*) FROM keyed WHERE {{key_column|sql_ident:_text}} IS NULL{% endpystr %}).fetchall()[0][0]
+if missing:
+    raise ValueError(f"{missing} rows are missing a business key part in {key_columns}.")
+{% endif %}{{output_name|py_ident}} = duckdb.sql({% pystr %}
+    SELECT * EXCLUDE ({{key_column|sql_ident:_text}}), sha256({{key_column|sql_ident:_text}}) AS {{key_column|sql_ident}}{% if keep_text %}, {{key_column|sql_ident:_text}}{% endif %}
+    FROM keyed
+{% endpystr %})

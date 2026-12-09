@@ -1,0 +1,84 @@
+{
+  "schema": "kratosforge/forge-block@1",
+  "id": "keys.hash_key",
+  "version": "1.0.0",
+  "name": "Generate a deterministic hash key",
+  "description": "Builds one business key text from one or more columns by a fixed rule, then adds its SHA-256 as a hash key column that comes out the same in Polars, DuckDB and Spark.",
+  "category": "keys",
+  "tags": ["hash key", "business key", "composite key", "sha256", "surrogate", "deterministic", "keys"],
+  "purpose": "A hash key lets every layer and platform compute the same key for the same business entity without a lookup. It only works if every engine builds exactly the same text before hashing; this block fixes that text.",
+  "learning_objectives": [
+    "Canonicalize a composite business key before hashing (trim, blanks, separators, escaping).",
+    "Decide what a missing key part means instead of hashing the word null.",
+    "Check that two engines give the same hash instead of assuming it."
+  ],
+  "inputs": [{"name": "source", "kind": "dataframe", "description": "The data to key."}],
+  "outputs": [
+    {"name": "output_name", "kind": "dataframe", "description": "The source with the hash key column added (and the key text, if asked)."}
+  ],
+  "parameters": [
+    {"name": "source", "label": "Data", "type": "dataframe", "default": "df", "help": "The DataFrame variable to key."},
+    {"name": "columns", "label": "Business key columns", "type": "columns", "help": "In order: the order is part of the key. Text, whole numbers and dates only."},
+    {"name": "key_column", "label": "Hash key column", "type": "text", "default": "hash_key", "help": "Name of the new column (64 hex characters)."},
+    {"name": "keep_text", "label": "Also keep the key text", "type": "bool", "default": false, "help": "Adds <hash key column>_text with the text that was hashed, for checking and lineage."},
+    {"name": "on_missing", "label": "When a key part is missing", "type": "option", "options": ["null_key", "error"], "default": "null_key", "help": "null_key leaves the hash key null (map it to your unknown member later); error stops the run."},
+    {"name": "output_name", "label": "Result variable", "type": "variable", "default": "keyed_df", "help": "Name for the keyed data."}
+  ],
+  "implementations": {
+    "polars": {"dependencies": ["polars>=1.20"], "runtimes": ["local_polars", "fabric_python"]},
+    "duckdb": {"dependencies": ["duckdb>=1.1"], "runtimes": ["local_duckdb", "fabric_python"]},
+    "pyspark": {"dependencies": ["pyspark>=3.5"], "runtimes": ["local_spark", "fabric_spark", "databricks_spark"]}
+  },
+  "example": {"config": {"source": "customers", "columns": ["source_system", "customer_number"], "key_column": "customer_hk"}},
+  "expected_results": "keyed_df has customer_hk: lowercase hex SHA-256 of the key text, null where a part is missing. The same rows give the same hash on every engine.",
+  "error_handling": "Stops before hashing when a key column is a floating-point, decimal, timestamp or other type whose text differs by engine, and (with on_missing error) when any key part is missing.",
+  "limitations": [
+    "Key rule: each part cast to text, spaces/tabs/CR/LF trimmed from both ends, blank means missing; one column is used as is; several are joined with || after writing each | inside a part as \\|.",
+    "Text parts are compared exactly: case and Unicode normalization are not changed, so 'ABC' and 'abc' are different keys.",
+    "Floating-point, decimal and timestamp columns are refused because engines write them as different text; format them as text yourself first.",
+    "SHA-256 collisions are not a practical concern, but a hash key can't be turned back into the business key: keep the business key columns."
+  ],
+  "performance": "Polars hashes in Python, row by row (about a million keys a few seconds); DuckDB and Spark hash natively.",
+  "security": "SHA-256 of a business key is not anonymization: anyone with a list of candidate keys can recompute it. Don't use it to hide personal data.",
+  "owner": "Enterprise Data Architect agent (key standards) with the Data Engineering agent",
+  "license": "Apache-2.0",
+  "academy": ["keys-hash-key"],
+  "tests": [
+    {
+      "name": "single and composite keys match hashlib",
+      "config": {"source": "df", "columns": ["sys", "num"], "keep_text": true},
+      "inputs": {"df": {"columns": {"sys": "string", "num": "int"}, "rows": [[" CRM ", 42], ["A|B", 7], ["Zoë", 1]]}},
+      "expect": {"tables": {"keyed_df": {"columns": ["sys", "num", "hash_key", "hash_key_text"], "rows": [
+        [" CRM ", 42, "@sha256:CRM||42", "CRM||42"],
+        ["A|B", 7, "@sha256:A\\|B||7", "A\\|B||7"],
+        ["Zoë", 1, "@sha256:Zoë||1", "Zoë||1"]
+      ]}}}
+    },
+    {
+      "name": "single column is not escaped",
+      "config": {"source": "df", "columns": ["code"], "key_column": "code_hk"},
+      "inputs": {"df": {"columns": {"code": "string"}, "rows": [["A|B"], ["\tX\n"]]}},
+      "expect": {"tables": {"keyed_df": {"columns": ["code", "code_hk"], "rows": [["A|B", "@sha256:A|B"], ["\tX\n", "@sha256:X"]]}}}
+    },
+    {
+      "name": "missing part gives a null key",
+      "config": {"source": "df", "columns": ["a", "b"]},
+      "inputs": {"df": {"columns": {"a": "string", "b": "date"}, "rows": [["x", "2026-01-31"], ["  ", "2026-01-31"], ["y", null]]}},
+      "expect": {"tables": {"keyed_df": {"columns": ["a", "b", "hash_key"], "rows": [
+        ["x", "2026-01-31", "@sha256:x||2026-01-31"], ["  ", "2026-01-31", null], ["y", null, null]
+      ]}}}
+    },
+    {
+      "name": "missing part can stop the run",
+      "config": {"source": "df", "columns": ["a"], "on_missing": "error"},
+      "inputs": {"df": {"columns": {"a": "string"}, "rows": [["x"], [""]]}},
+      "expect": {"raises": "missing a business key part"}
+    },
+    {
+      "name": "floating-point columns are refused",
+      "config": {"source": "df", "columns": ["amount"]},
+      "inputs": {"df": {"columns": {"amount": "float"}, "rows": [[1.5]]}},
+      "expect": {"raises": "can't be part of a hash key"}
+    }
+  ]
+}

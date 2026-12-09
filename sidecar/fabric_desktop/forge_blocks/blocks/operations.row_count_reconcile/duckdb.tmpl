@@ -1,0 +1,19 @@
+import duckdb
+
+tolerance_pct = {{tolerance_pct|num}}
+
+source_rows = duckdb.sql({% pystr %}SELECT count(*) FROM {{source|sql_ident}}{% endpystr %}).fetchall()[0][0]
+target_rows = duckdb.sql({% pystr %}SELECT count(*) FROM {{target|sql_ident}}{% endpystr %}).fetchall()[0][0]
+rejected_rows = {% if rejected %}duckdb.sql({% pystr %}SELECT count(*) FROM {{rejected|sql_ident}}{% endpystr %}).fetchall()[0][0]{% else %}0{% endif %}
+difference = target_rows + rejected_rows - source_rows
+difference_pct = round(100 * difference / source_rows, 4) if source_rows else (0.0 if difference == 0 else 100.0)
+{{metrics_name|py_ident}} = {"source_rows": source_rows, "target_rows": target_rows, "rejected_rows": rejected_rows,
+    "difference": difference, "difference_pct": difference_pct, "tolerance_pct": tolerance_pct,
+    "passed": abs(difference_pct) <= tolerance_pct}
+print({{metrics_name|py_ident}})
+if not {{metrics_name|py_ident}}["passed"]:
+    message = (f"Row counts don't reconcile: read {source_rows}, wrote {target_rows}, rejected {rejected_rows} "
+               f"({difference:+d} rows, {difference_pct:+}%); {tolerance_pct}% allowed.")
+{% if severity == "error" %}    raise ValueError(message)
+{% else %}    print("Warning:", message)
+{% endif %}

@@ -1,0 +1,64 @@
+# Using Forge Blocks
+
+A Forge Block is a reusable engineering step, such as "check required fields" or "generate a hash key",
+that you configure and KratosForge turns into ordinary notebook code. The code is yours: read it, change
+it, run it in KratosForge, in a plain Python process, in Fabric or in Databricks, wherever its engine runs.
+No KratosForge package is needed to run it.
+
+Forge Blocks are in **Preview**. The notebook panel is coming (it needs an approved design); today you use
+them from the command line. Nothing here reaches Fabric or Databricks.
+
+## The first blocks
+
+| Block | What it does |
+| --- | --- |
+| `quality.required_fields` | Moves rows missing a required value to a rejected table with the reason; stops when too many fail |
+| `quality.accepted_values` | Checks a column only holds values from your list |
+| `quality.unique_key` | Checks a key is unique; rejects every row of a repeated key |
+| `cleansing.deduplicate` | Keeps the latest (or earliest) row per key; stops on ties by default |
+| `cleansing.standardize_text` | Trims, collapses spaces, changes case, blank to missing |
+| `keys.hash_key` | A SHA-256 hash key from one or more columns, the same on every engine |
+| `incremental.watermark_filter` | Only rows changed since the last watermark; proposes the next one without saving it |
+| `operations.row_count_reconcile` | Compares rows read with rows written plus rejected |
+
+Each block has Polars, DuckDB and PySpark versions.
+
+## From the command line
+
+```
+fabric-desktop blocks list                               # every block and where it is verified
+fabric-desktop blocks list --search duplicate
+fabric-desktop blocks show quality.required_fields       # parameters, outputs, limits, compatibility
+fabric-desktop blocks generate quality.required_fields --engine polars \
+    --config '{"source": "customers", "columns": ["customer_id", "email"], "max_failure_pct": 5}'
+fabric-desktop blocks verify quality.required_fields     # run its tests on this PC
+fabric-desktop blocks save keys.hash_key --engine duckdb --config '{"columns": ["customer_id"]}' \
+    --name "Customer hash key" --folder path/to/repo/forge-library
+fabric-desktop blocks library path/to/repo/forge-library
+```
+
+`--config` takes JSON, or `@file.json`. A configuration with any problem writes no code and lists every
+problem. The first line of generated code is a comment naming the block, version, engine and settings,
+so the block can be reopened later; delete it if you don't want that link.
+
+## What "verified" means
+
+Each block shows a status per place it can run:
+
+- **verified**: its tests ran green there and the run is recorded (Polars and DuckDB on this PC are checked
+  on every change; Apache Spark 4.1 was run on a PC with Spark installed).
+- **partial**: runs with a stated difference, such as a time zone setting.
+- **unverified**: expected to run, not yet run there. Fabric and Databricks are unverified until a live
+  test run is recorded.
+- **unsupported**: known not to work there.
+
+## Libraries
+
+A library is a folder of asset files. Your personal library is on this PC and works offline; a project
+library is a `forge-library` folder in a Git repository, shared by committing it. Saving never replaces
+another asset, and saving an asset someone else changed since you opened it is refused. Each save keeps the
+previous 20 versions. When a standard block gets a new version, your saved copy doesn't change: it shows
+that an update is available, and whether you customized the code.
+
+Assets imported from a file are marked untrusted. Read their code before you run it, as you would any code
+someone sends you.

@@ -93,6 +93,8 @@ include = ["fabric_desktop*"]
 "fabric_desktop.mastery" = ["catalog/*.json", "catalog/classes/*.json"]
 # Enterprise notebook templates (notebook_templates), one folder per platform, and their released cell hashes.
 "fabric_desktop.notebook_templates" = ["standards.json", "*/*.ipynb"]
+# Forge Blocks (forge_blocks): one folder per block (definition and engine templates), and the recorded test runs.
+"fabric_desktop.forge_blocks" = ["verification.json", "blocks/*/block.json", "blocks/*/*.tmpl"]
 
 [tool.ruff]
 extend-exclude = ["fabric_desktop/_vendor",  # vendored code stays as its authors wrote it

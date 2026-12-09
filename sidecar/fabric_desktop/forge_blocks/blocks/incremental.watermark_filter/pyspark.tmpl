@@ -1,0 +1,16 @@
+from pyspark.sql import functions as F
+
+watermark = F.col("`" + {{watermark_column|py}}.replace("`", "``") + "`")
+previous = {{last_watermark|py_ident}}  # None on a first run
+
+if previous is None:
+    {{output_name|py_ident}} = {{source|py_ident}}.filter(watermark.isNotNull())
+else:
+    {{output_name|py_ident}} = {{source|py_ident}}.filter(watermark.isNotNull() & (watermark {% if boundary == "include" %}>={% else %}>{% endif %} F.lit(previous)))
+
+newest = {{output_name|py_ident}}.agg(F.max(watermark)).first()[0]
+# Save this only after the load and its checks succeed.
+{{next_name|py_ident}} = newest if newest is not None else previous
+{{metrics_name|py_ident}} = {"rows": {{source|py_ident}}.count(), "selected": {{output_name|py_ident}}.count(),
+    "no_watermark": {{source|py_ident}}.filter(watermark.isNull()).count(), "previous": previous, "next": {{next_name|py_ident}}}
+print({{metrics_name|py_ident}})

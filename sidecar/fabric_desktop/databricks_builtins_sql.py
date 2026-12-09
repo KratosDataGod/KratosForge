@@ -764,7 +764,7 @@ def _is_variant_test(value: exp.Expression, aggregate: bool = False) -> exp.Expr
     while isinstance(checked, exp.Paren):
         checked = checked.this
     from .spark_text_compare import unguarded  # concat's guard gives back its value: its type is the value's
-    checked = unguarded(checked.copy())
+    checked = cast(exp.Expression, unguarded(checked.copy()))
     return _variant_type_test(exp.AnyValue(this=checked) if aggregate else exp.Paren(this=checked))
 
 

@@ -389,7 +389,8 @@ def _retype(node: exp.Expr, t: Type, to: Type) -> None:
     if (t == to and t[0] != "dec") or t[0] == "null":
         return
     if max(_levels(t), _levels(to)) > _MOST_LEVELS:
-        raise Refused(f"A {spark_name(t)} value can't be given the type {spark_name(to)} on this PC as Spark gives it, "
+        name = spark_name(t)
+        raise Refused(f"{'An' if name[0] in 'aeiou' else 'A'} {name} value can't be given the type {spark_name(to)} on this PC as Spark gives it, "
                       f"because its arrays and maps nest more than {_MOST_LEVELS} deep and this PC would take minutes "
                       "to work through them, so nothing ran. Cast the values to one type first, such as "
                       "CAST(value AS STRING), or run the cell in Fabric.")
@@ -428,7 +429,8 @@ def spark_coercions(statement: exp.Expr, conn: Any, schema: MappingSchema | None
                 continue
             ordered = [cast(Type, values[i]) for i in sorted(values)]
             if arrays_only and not any(t[0] in ("array", "map") for t in ordered):
-                continue  # plain values: spark_branch_types' to type
+                continue  # plain values: spark_branch_types' to type (it runs first, so retyping them here too
+                # would give the same type; skipped so each value is written once)
             for index, (t, to) in _plan(kind, what, code, ordered).items():
                 plans[(gid, index)] = (t, to)
         if plans:
@@ -502,6 +504,8 @@ def _plan(kind: str, what: str, code: str, types: list[Type]) -> dict[int, tuple
         common = _common(types, _wider)
         if common is None:
             raise _refuse(what, code, types)
+        # IN's values are compared, not returned: spark_text_compare writes a number against text as Spark
+        # compares them, so a mix here is only refused where Spark stops, never retyped
         if kind in (_IN, _ONE_TYPE) or not (_has_string(common) or _has_decimal(common)):
             return {}  # whole numbers, doubles, dates and timestamps widen in DuckDB as in Spark
         # A decimal is cast to its own type too: DuckDB reads a whole number past a bigint as a HUGEINT

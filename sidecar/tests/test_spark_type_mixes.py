@@ -10,6 +10,8 @@ typeof alike.
 
 from __future__ import annotations
 
+from decimal import Decimal
+
 import pytest
 
 from fabric_desktop import sql
@@ -346,3 +348,33 @@ def test_a_retype_past_four_levels_of_arrays_is_refused_and_four_run_quickly(spa
     assert time.thread_time() - started < 10  # each level doubled DuckDB's bind time; 13 levels took 37 s
     with pytest.raises(Exception, match=r"nest more than 4 deep .* so nothing ran\. Cast the values to one type"):
         spark.sql("SELECT coalesce(d, s) FROM kf_deep5").collect()
+
+
+def test_a_map_whose_value_nests_past_four_levels_is_refused(spark):
+    # a map counts its value's arrays too: map<string, array^4<double>> is 5 levels
+    _stacked(spark, 4)
+    for k in (3, 4):
+        spark.sql(f"CREATE OR REPLACE TEMP VIEW kf_deepmap{k} AS SELECT map('k', d) md, map('k', s) ms FROM kf_deep{k}")
+    assert row(spark, "SELECT coalesce(md, ms) FROM kf_deepmap3") == ({"k": [[["1.5"]]]},)
+    with pytest.raises(Exception, match=r"A map<string,array<array<array<array<double>>>>> value can.t be given.*nest more than 4 deep"):
+        spark.sql("SELECT coalesce(md, ms) FROM kf_deepmap4").collect()
+
+
+def test_a_value_retyped_to_a_type_past_four_levels_is_refused(spark):
+    # only the target is deep: an empty array (array<void>) given the type of five nested arrays of strings
+    _stacked(spark, 5)
+    assert row(spark, "SELECT coalesce(array(), s) FROM kf_deep4") == ([],)
+    with pytest.raises(Exception, match=r"An array<void> value can't be given the type "
+                                        r"array<array<array<array<array<string>>>>>.*nest more than 4 deep"):
+        spark.sql("SELECT coalesce(array(), s) FROM kf_deep5").collect()
+
+
+@pytest.mark.parametrize(("query", "expected"), [
+    # Read from Apache Spark 3.5.3 (local[1], UTC)
+    ("SELECT array(1e20D, 'a')", (["1.0E20", "a"],)),
+    ("SELECT typeof(array(DATE'2024-01-01', TIMESTAMP_NTZ'2024-01-01 10:00:00'))", ("array<timestamp_ntz>",)),
+    ("SELECT typeof(array(3000000000, 1.5)), array(3000000000, 1.5)",
+     ("array<decimal(21,1)>", [Decimal("3000000000.0"), Decimal("1.5")])),
+])
+def test_more_mixes_answer_as_spark(spark, query, expected):
+    assert row(spark, query) == expected

@@ -1655,6 +1655,7 @@ async function renderModelTab(body) {
     ossieCard(plan),
     semanticViewCard(plan),
     modelBpaCard(plan),
+    metricsAcrossCard(plan),
     h("div", { class: "entity-grid" },
       h("div", { class: "card pad grow" }, h("b", {}, `Tables (${plan.tables.length})`),
         h("table", { class: "mini" }, h("thead", {}, h("tr", {}, ["Table", "Kind", "Delta table", "Entity"].map((c) => h("th", {}, c)))),
@@ -2601,6 +2602,184 @@ async function profileEntity(name, source = true) {
       btn(source ? "Profile its table instead" : "Profile what it reads", null, () => profileEntity(name, !source), "tool link small")),
     h("b", {}, "Suggestions"), suggestions, preview, h("b", {}, "Columns"), columns),
   [btn("Close", null, closeDialog, "tool outline"), addBtn]).querySelector(".dialog").classList.add("wide");
+}
+
+// ---------- Metrics across models: semantic findings shared to Optimize (semantic_share_service.py) ----------
+
+// OSSIE-009a (Preview; UX mockup approved by Chris 2026-12-09, /mnt/project-files/ux/ossie-009a): compares every
+// semantic model in the environment's workspace for a metric defined more than one way, measures sharing one
+// expression under different names, and tables copied into several models, and shares what it finds to the
+// central Optimize lakehouse. One button reads the models (model_semantic_share_preview) and opens the same dialog
+// as Best practices sharing, with the engine's own sentence and its confirm, so only the rows shown are written.
+// What happened is kept per environment on this PC until the app restarts.
+const semShared = {};
+const SEM_RULES = [["semantic.metric-conflict", "Metric conflicts", "metric conflict"],
+  ["semantic.duplicate-measure", "Duplicate measures", "duplicate measure"],
+  ["semantic.duplicate-table", "Duplicate tables", "duplicate table"]];
+const SEM_MAX = 200;  // semantic_share.MAX_MODELS: the most models one check reads
+
+const semList = (items) => items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
+const semCounts = (would) => semList(SEM_RULES.filter(([id]) => would.rules?.[id])
+  .map(([id, , one]) => assessPlural(would.rules[id], one))) || assessPlural(would.findings, "finding");
+const semModels = (would) => {
+  const unread = would.unread || [];
+  return unread.length ? `${would.items} of ${would.items + unread.length}` : String(would.items);
+};
+
+// The card under the Best practices one; null when preview features are hidden.
+function metricsAcrossCard(plan) {
+  const title = preview("semanticShare", h("b", {}, "Metrics across models "));
+  if (!title) return null;
+  const env = state.meta.env;
+  const ws = plan.workspace_name || "the workspace";
+  const acts = h("span", { class: "sem-share-acts" });
+  const line = h("div", { class: "sem-share-line" });
+  const card = h("div", { class: "card pad sem-card" },
+    h("div", { class: "row wrap" }, title, h("span", { class: "spacer" }), acts),
+    h("p", { class: "muted-text" }, `Compares every semantic model in ${ws} for a metric defined more than one way, measures that share one expression under different names, and tables copied into several models. It reads each model's definition from Fabric and changes nothing. Sharing adds what it finds to Optimize > Opportunities, so your team can agree one definition.`),
+    line,
+    howItWorks("semanticShare", {
+      reads: `Each semantic model's definition in ${ws}, from Fabric, read only. At most ${SEM_MAX} models in one check.`,
+      changes: "Nothing in Fabric. Sharing adds findings and recommendations to the central Optimize lakehouse, only after you confirm what the dialog shows.",
+      results: "Optimize > Opportunities, for everyone who can read the central lakehouse. No expression text is shared: an expression is its length and a fingerprint.",
+      more: [["What it finds", "A metric name with definitions that don't agree, one expression under several names, and one table with the same columns in several models. Duplicates are inferred, so check them before you merge anything. Nothing here claims a saving."]],
+      anchor: "metrics-across-models-preview",
+    }));
+  const key = env;
+  let names = null;  // the models chosen when the workspace has too many for one check
+  let status = null;
+  const set = (st, extra = {}) => { semShared[key] = { state: st, ...extra }; paint(); };
+  const note = (cls, role, bold, text, ...buttons) =>
+    h("div", { class: `assess-share-state ${cls}`, role }, h("span", {}, h("b", {}, bold), text ? ` ${text}` : ""), ...buttons);
+  const paint = () => {
+    const st = semShared[key];
+    const lh = status?.active?.lakehouse_name || "the central lakehouse";
+    const noLake = !!status && (!status.allowed || !status.active);
+    const readOnly = !!status?.active && status.active.access === "read";
+    const busy = st?.state === "busy";
+    const label = st?.state === "shared" ? "Shared" : st?.state === "queued" ? "Waiting to share" : busy ? "Reading the models..." : "Share with your team...";
+    const why = noLake || readOnly;
+    acts.replaceChildren(btn(label, null, () => ask(false), "tool primary small", {
+      title: `Compare the semantic models in ${ws} and add what's found to Optimize > Opportunities`,
+      disabled: !status || noLake || readOnly || busy || st?.state === "shared" || st?.state === "queued" ? true : null,
+      "aria-describedby": why ? "sem-share-why" : null }));
+    let shown = null;
+    if (noLake) {
+      shown = status.allowed
+        ? note("warn", null, "Sharing needs a central lakehouse.", "Connect this PC to one in Settings > Optimize lakehouses.",
+          btn("Open Settings", null, () => { state.settingsTab = "general"; go("settings"); }, "tool outline small"))
+        : note("warn", null, "Sharing is turned off.", "Your organization has turned off shared optimization lakehouses.");
+    } else if (readOnly) {
+      shown = note("warn", null, `You can read but not write to ${lh}.`, "Someone with Contributor on its workspace can share these findings.");
+    } else if (busy) {
+      shown = h("div", { class: "assess-share-state wait", role: "status" },
+        h("span", {}, `Reading the semantic models in ${ws} from Fabric. Nothing is shared until you confirm.`));
+    } else if (st?.state === "shared") {
+      const left = st.unread.length ? `${semList(st.unread)} couldn't be read, so they weren't checked. ` : "";
+      shown = note("ok", "status", `Shared to ${lh} at ${st.at}.`,
+        `${st.counts} from ${st.models} models. ${left}Your team sees them in Opportunities.`,
+        btn("Open Opportunities", null, () => { optimizePage.tab = "opportunities"; go("optimize"); }, "tool outline small"));
+    } else if (st?.state === "queued") {
+      shown = note("wait", "status", "Waiting to share.",
+        `${lh} can't be reached right now, so the ${assessPlural(st.findings, "finding")} wait on this PC and are shared as soon as it can be reached.`);
+    } else if (st?.state === "none") {
+      const left = st.unread.length ? ` ${semList(st.unread)} couldn't be read, so they weren't checked.` : "";
+      shown = note("ok", "status", "Nothing to share.",
+        `The ${assessPlural(st.items, "model")} in ${ws} have no metric conflicts, duplicate measures or duplicate tables.${left}`);
+    } else if (st?.state === "many") {
+      shown = note("warn", "alert", "Too many models for one check.", st.text,
+        btn("Choose models...", null, () => choose(), "tool outline small"));
+    } else if (st?.state === "error") {
+      shown = note("warn", "alert", "Couldn't share.", `${st.text} Nothing was shared.`, btn("Try again", null, () => ask(false), "tool outline small"));
+    }
+    if (shown && why) shown.id = "sem-share-why";
+    line.replaceChildren(...(shown ? [shown] : []));
+  };
+  const target = () => (names ? { env, names } : { env });
+  // Read the models, then the engine's ask: what would be added, its own sentence, and the confirm for exactly those rows.
+  const ask = async (changed) => {
+    set("busy");
+    let would;
+    try {
+      would = await rpc("model_semantic_share_preview", target());
+    } catch (err) {
+      const text = friendlyError(err).text;
+      if (/Choose the models to check/.test(text)) set("many", { text });
+      else set("error", { text });
+      return;
+    }
+    const unread = would.unread || [];
+    if (!would.confirm) { set("none", { items: would.items, unread }); return; }
+    delete semShared[key]; paint();
+    const lh = would.lakehouse || "the central lakehouse";
+    const tile = ([id, label]) => h("div", {}, h("dt", {}, label), h("dd", {}, String(would.rules?.[id] || 0)));
+    const body = h("div", { class: "assess-share-dialog" },
+      changed ? note("warn", "alert", "The findings changed since you looked.", "Check what will be shared, then share again.") : null,
+      unread.length ? note("warn", "alert", `${unread.length} of ${would.items + unread.length} models couldn't be read, so this check is partial.`,
+        `Left out: ${semList(unread)}. Share now, or cancel and check again later.`) : null,
+      h("dl", { class: "assess-share-facts sem-rule-tiles" }, SEM_RULES.map(tile)),
+      h("p", { class: "assess-share-would" }, String(would.text || "")),
+      h("p", { class: "muted-text small" }, "Duplicate measures and tables are inferred from expressions and names, so check them before you merge anything. These findings carry no saving. You can dismiss a shared finding later in Opportunities."));
+    const ok = await new Promise((resolve) => {
+      let settled = false;
+      const done = (v) => { if (settled) return; settled = true; closeDialog(); resolve(v); };
+      showDialog(`Share ${assessPlural(would.findings, "finding")} to ${lh}?`, body,
+        [btn("Cancel", null, () => done(false), "tool outline"), btn(`Share ${assessPlural(would.findings, "finding")}`, null, () => done(true), "tool primary")],
+        () => { if (!settled) { settled = true; resolve(false); } });
+    });
+    if (!ok) return;
+    set("busy");
+    try {
+      const out = await rpc("model_semantic_share", { ...target(), approve: true, confirm: would.confirm });
+      if (out.queued) set("queued", { findings: out.queued });
+      else set("shared", { at: timeText(new Date()), counts: semCounts(would), models: semModels(would), unread });
+    } catch (err) {
+      const text = friendlyError(err).text;
+      if (/changed since you looked/.test(text)) { delete semShared[key]; paint(); ask(true); return; }
+      set("error", { text });
+    }
+  };
+  // Only when one check can't read them all: pick the models that should share metrics.
+  const choose = async () => {
+    const got = await metaCall("meta_model_ossie_models", { env }, "Models not listed");
+    if (!got) return;
+    const all = got.models.map((m) => m.name);
+    const picked = new Set(names || []);
+    const count = h("p", { class: "muted-text small", role: "status" });
+    const goBtn = btn("", null, () => done(true), "tool primary");
+    const list = h("div", { class: "sem-pick" });
+    const filter = h("input", { type: "search", placeholder: `Filter ${all.length} models`, "aria-label": "Filter models",
+      oninput: () => draw() });
+    const draw = () => {
+      const q = filter.value.trim().toLowerCase();
+      list.replaceChildren(...all.filter((n) => !q || n.toLowerCase().includes(q)).map((n) => h("label", {},
+        h("input", { type: "checkbox", checked: picked.has(n) || null,
+          onchange: (e) => { if (e.target.checked) picked.add(n); else picked.delete(n); tally(); } }), ` ${n}`)));
+    };
+    const tally = () => {
+      count.textContent = `${picked.size} of ${all.length} chosen. One check reads at most ${SEM_MAX}.`;
+      goBtn.textContent = `Check ${assessPlural(picked.size, "model")}`;
+      goBtn.disabled = !picked.size || picked.size > SEM_MAX;
+    };
+    let settled = false;
+    let resolveIt;
+    const done = (v) => { if (settled) return; settled = true; closeDialog(); resolveIt(v); };
+    const ok = await new Promise((resolve) => {
+      resolveIt = resolve;
+      draw(); tally();
+      showDialog("Choose models to check", h("div", { class: "sem-choose" },
+        h("p", { class: "small" }, "Models are only compared with the others you choose, so choose the ones that should share metrics, such as every Sales model."),
+        filter, list, count),
+      [btn("Cancel", null, () => done(false), "tool outline"), goBtn],
+      () => { if (!settled) { settled = true; resolve(false); } });
+    });
+    if (!ok) return;
+    names = [...picked];
+    ask(false);
+  };
+  paint();
+  rpc("optimize_status").then((st) => { status = st; paint(); }, () => { status = { allowed: true, active: null }; paint(); });
+  return card;
 }
 
 // ---------- Best practices check of the model, run in Fabric (model_bpa_service.py) ----------

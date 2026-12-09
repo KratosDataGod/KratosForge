@@ -625,13 +625,16 @@ A row is governed only when the caller passes its (source, table, name) in `gove
 and nothing is inferred governed. No row or report holds expression text, row-level security filter text or role
 members: an expression is its length and keyed fingerprint, and other text is cut to 80 characters.
 
-## Semantic findings for Optimize (engine only)
+## Semantic findings for Optimize (Preview)
 
 `semantic_share.analysis_rows(models, checked_at=...)` (OSSIE-009a; `sidecar/fabric_desktop/semantic_share.py`)
 turns the metric registry's results into the input of the shared Optimize lakehouse's `record_analysis`: one run,
 every model as an item, and one finding and one recommendation for each model a problem touches. Each model is
 given with its workspace id, item id, display name and definition. It reads only what it's given and writes
-nothing. There's no screen yet. Two engine methods share it through the Optimize lakehouse's own consent step:
+nothing. On screen it's the **Metrics across models** card (Preview) on **Data mesh > Deploy > Semantic model**:
+**Share with your team...** asks first, in a dialog with the count per rule and the consent step's own sentence,
+and **Choose models...** appears when the workspace has more models than one check reads. Two engine methods
+share it through the Optimize lakehouse's own consent step:
 
 | Method | What it does | Changes |
 | --- | --- | --- |

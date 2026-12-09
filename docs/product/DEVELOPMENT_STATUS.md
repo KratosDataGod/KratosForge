@@ -3,10 +3,16 @@
 The state of development at the end of the last product management cycle. It's replaced each
 cycle, and the history is in Git. The counts come from `python docs/product/tools/product_data.py summary`.
 
-**Product check of 2026-12-08 11:42 UTC, main c4b71696.** Covers the PRs merged from #135 to #3796.
+**Product check of 2026-12-08 23:42 UTC, main aff1deb3.** Covers the PRs merged from #135 to #3820.
 
 ## Summary
 
+- Evening check, 2026-12-08: 24 PRs merged after c4b71696. 1 was product data, and the other 23 were linked. PB-060
+  moved to In progress on Chris's 12-03 go: KratosForge now scans an entity for sensitive columns and carries
+  classification to data products (#3777, #3778). PB-034 moved to In progress on the same go: New notebook from this
+  table opens the wizard on the table's templates (#3808). Academy added 40 DP-700 practice questions in four new types (#3804),
+  and a priority main fix lets the Academy sandbox start on Windows when Pillow can't be read (#3805). Two SQL translator
+  sweeps landed (#3802, #3818).
 - Morning check, 2026-12-08: 27 PRs merged after bf801dd7. 4 were product data, weekly review or docs, and the other 23
   were linked. The PB-052 live harness now checks the caller, concurrent keys, join and domain import, and retries
   UDF_Platform 500s (#3695, #3784). App Studio can ask for a change to a Fabric App (#3703). Promote finds the caller's

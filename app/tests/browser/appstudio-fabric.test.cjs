@@ -8,7 +8,8 @@ const { playwright, openApp, axeSource, axeFindings } = require("./harness.cjs")
 const skip = !playwright && "Playwright is not installed";
 const OPEN = require("./appstudio-fabric-fixtures.json");
 const FOLDER = OPEN.unknown.folder;
-const ENGINE = ["app_settings", "save_app_settings", "appstudio_home", "appstudio_create", "appstudio_open", "appstudio_change",   "appstudio_undo", "appstudio_redo", "appstudio_history", "appstudio_versions", "appstudio_save_version",   "appstudio_restore_version", "appstudio_save_as", "appstudio_export", "appstudio_import", "appstudio_preview",   "appstudio_publish_check", "appstudio_connections", "appstudio_connection_save", "appstudio_connection_delete"];
+const ENGINE = ["app_settings", "save_app_settings", "appstudio_home", "appstudio_create", "appstudio_open", "appstudio_change",   "appstudio_undo", "appstudio_redo", "appstudio_history", "appstudio_versions", "appstudio_save_version",   "appstudio_restore_version", "appstudio_save_as", "appstudio_export", "appstudio_import", "appstudio_preview",   "appstudio_publish_check", "appstudio_connection_save", "appstudio_connection_delete"];
+const EVIL = '<img src=x onerror="window.__pwned=1">';
 let trusted = false;
 let app;
 const page = () => app.page;
@@ -22,12 +23,28 @@ before(async () => {
       fabricapps_open: (p) => ({ ...OPEN[p.workspace_kind], trusted }),
       fabricapps_trust: () => { trusted = true; return { trusted: true }; },
       fabricapps_tools: () => ({ versions: { node: "v22.11.0", git: "2.47.0", rayfin: "0.9.3" }, signed_in: true, identity: "ana@contoso.com", problem: null }),
-      fabricapps_workspaces: () => ({ workspaces: [{ id: "w-prod", name: "eagle", kind: "capacity" }, { id: "w-test", name: "kf_tenant_test", kind: "capacity" }, { id: "w-pro", name: "Team Pro", kind: "pro" }] }),
+      fabricapps_workspaces: () => ({ workspaces: [{ id: "w-prod", name: "eagle", kind: "capacity" }, { id: "w-test", name: "kf_tenant_test", kind: "capacity" }, { id: "w-pro", name: "Team Pro", kind: "pro" }], deploy_workspaces: ["kf_tenant_test"] }),
       fabricapps_dry_run: (p) => ({ plan: { workspace: p.workspace_id, action: "create", app: "santa-tracker", items: 4, warnings: ["The site is public: anyone with the address can open it."] } }),
+      fabricapps_deploy: (p) => (p.confirm_name === "kf_tenant_test"
+        ? { done: true, needs_confirm: false, confirm_text: "kf_tenant_test", workspace: "kf_tenant_test", result: { status: "ok", appUrl: "https://app.fabric.microsoft.com/groups/w-test/x", other: "https://evil.example/" } }
+        : { done: false, needs_confirm: true, confirm_text: "kf_tenant_test" }),
       fabricapps_install: () => { throw new Error("install must not run in the demo path"); },
       fabricapps_app_tools: () => ({ ready: false, node: null, rayfin: null, node_version: "v24.22.3", cli_version: "2.1.0" }),
       fabricapps_get_app_tools: () => { throw new Error("app tools are got only after the confirmation"); },
       fabricapps_login: () => { throw new Error("login must not run in the demo path"); },
+      appstudio_connections: () => ({ policy: { enabled: true, providers: null, hosts: null, sample_rows: false, problems: [] }, providers: [],
+        connections: [{ id: "c1", name: "Claude", provider: "anthropic", model: "m", refused: [] }], default: "c1" }),
+      fabricapps_change_files: () => ({ files: ["rayfin/data/Todo.ts", "src/App.tsx"], editable: 4, can_undo: null }),
+      fabricapps_change_plan: (p) => ({ needs_send_ok: false, change_id: "id-1", summary: `Adds a gifts page ${EVIL}`, questions: [EVIL],
+        edits: [{ path: "rayfin/data/Gift.ts", action: "write", created: true, runs_here: true, runs_why: "Runs on this PC at deploy and changes the app's Fabric tables",
+          diff: ["--- a/rayfin/data/Gift.ts", "+++ b/rayfin/data/Gift.ts", "@@ -0,0 +1 @@", "+export class Gift {}"] },
+        { path: "src/App.tsx", action: "write", created: false, runs_here: false, runs_why: "",
+          diff: ["--- a/src/App.tsx", "+++ b/src/App.tsx", "@@ -1 +1 @@", "-old", `+${EVIL}`] }],
+        left_out: [{ path: "package.json", why: "sets how the app builds or what it installs" }], runs_here: 1, sent: p.send_files,
+        connection: { name: "Claude" }, usage: {}, warning: "" }),
+      fabricapps_apply_change: () => ({ changed: ["rayfin/data/Gift.ts", "src/App.tsx"], undo: "u",
+        can_undo: { note: "Adds a gifts page", files: [{ path: "rayfin/data/Gift.ts", runs_here: true, runs_why: "Runs on this PC at deploy and changes the app's Fabric tables" }, { path: "src/App.tsx", runs_here: false, runs_why: "" }] } }),
+      fabricapps_undo_change: () => ({ restored: ["rayfin/data/Gift.ts", "src/App.tsx"], note: "Adds a gifts page", can_undo: null }),
     },
   });
   await page().waitForFunction(() => state.settings && "show_preview" in state.settings);
@@ -119,5 +136,87 @@ test("Get the app tools asks first and says what it downloads; Cancel gets nothi
   await dialog.locator(".dialog-actions button", { hasText: "Cancel" }).click();
   await dialog.waitFor({ state: "detached" });
   assert.ok(!app.calls.some((c) => c.method === "fabricapps_get_app_tools"));
+  assert.deepStrictEqual(app.errors, []);
+});
+
+test("deploy waits for the workspace's name to be typed; Cancel deploys nothing", { skip }, async () => {
+  await page().locator(".as-fab-plan").waitFor();
+  const deploy = page().locator("button", { hasText: "Deploy to kf_tenant_test…" });
+  await deploy.click();
+  const dialog = page().locator(".dialog");
+  await dialog.waitFor();
+  assert.match(await dialog.textContent(), /A change that would lose data stops instead of running/);
+  const go = dialog.locator(".dialog-actions button", { hasText: "Deploy to kf_tenant_test" });
+  assert.ok(await go.isDisabled(), "Deploy stays off until the name is typed");
+  await dialog.locator("input").fill("kf_tenant_tes");
+  assert.ok(await go.isDisabled());
+  await axe("deploy dialog");
+  await dialog.locator(".dialog-actions button", { hasText: "Cancel" }).click();
+  await dialog.waitFor({ state: "detached" });
+  assert.ok(!app.calls.some((c) => c.method === "fabricapps_deploy"));
+  await deploy.click();
+  await dialog.waitFor();
+  await dialog.locator("input").fill("kf_tenant_test");
+  await go.click();
+  await page().locator("text=Deployed to kf_tenant_test.").waitFor();
+  const sent = app.calls.filter((c) => c.method === "fabricapps_deploy").at(-1).params;
+  assert.deepStrictEqual(sent, { folder: FOLDER, workspace_id: "w-test", confirm_name: "kf_tenant_test" });
+  assert.strictEqual(await page().locator("button", { hasText: "Open it in Fabric" }).count(), 1);
+  await axe("deployed");
+  assert.deepStrictEqual(app.errors, []);
+});
+
+test("no Deploy button for a workspace other than the test one, even after its dry run", { skip }, async () => {
+  await page().locator("select[aria-label='Workspace']").selectOption("w-prod");
+  await page().locator("button", { hasText: "Run dry run" }).click();
+  await page().locator("text=Dry run for eagle. Nothing was deployed.").waitFor();
+  assert.strictEqual(await page().locator("button", { hasText: /^Deploy to/ }).count(), 0);
+  await page().locator("text=In this Preview, App Studio deploys only to kf_tenant_test.").waitFor();
+  assert.deepStrictEqual(app.errors, []);
+});
+
+test("ask for a change: files agreed before sending, the diff shown as text, Apply, then Undo", { skip }, async () => {
+  const ask = page().locator(".as-fab-ask");
+  await ask.locator("textarea[aria-label='Describe a change']").waitFor();
+  assert.match(await ask.textContent(), /Using Claude/);
+  await ask.locator("textarea").fill("Add a page where elves log gifts by region");
+  await ask.locator("button", { hasText: "Propose a change" }).click();
+  const dialog = page().locator(".dialog");
+  await dialog.waitFor();
+  assert.match(await dialog.textContent(), /up to 12 of this app's files[\s\S]*rayfin\/data\/Todo\.ts[\s\S]*src\/App\.tsx/);
+  await axe("send dialog");
+  await dialog.locator(".dialog-actions button", { hasText: "Cancel" }).click();
+  await dialog.waitFor({ state: "detached" });
+  await page().locator("text=Nothing was sent. Allow sending file text to use Ask for a change.").waitFor();
+  assert.ok(!app.calls.some((c) => c.method === "fabricapps_change_plan"), "nothing is sent without the agreement");
+
+  await ask.locator("button", { hasText: "Propose a change" }).click();
+  await dialog.waitFor();
+  await dialog.locator(".dialog-actions button", { hasText: "Send and propose" }).click();
+  await ask.locator("text=Proposed change").waitFor();
+  const sent = app.calls.filter((c) => c.method === "fabricapps_change_plan").at(-1).params;
+  assert.deepStrictEqual(sent, { folder: FOLDER, request: "Add a page where elves log gifts by region", conn_id: "c1", send_files: ["rayfin/data/Todo.ts", "src/App.tsx"] });
+  assert.strictEqual(await ask.locator("img").count(), 0, "the model's words are text, never HTML");
+  assert.strictEqual(await page().evaluate(() => window.__pwned), undefined);
+  assert.match(await ask.textContent(), /Adds a gifts page <img/);
+  assert.match(await ask.textContent(), /Left out package\.json, because it sets how the app builds/);
+  assert.match(await ask.textContent(), /Claude asks/);
+  await ask.locator("summary", { hasText: "Show the changes (2 files)" }).click();
+  assert.match(await ask.locator(".as-fab-diff").first().textContent(), /rayfin\/data\/Gift\.ts[\s\S]*Runs on this PC at deploy/);
+  assert.match(await ask.textContent(), /1 file runs on this PC at deploy/);
+  await axe("proposal");
+  assert.ok(!app.calls.some((c) => c.method === "fabricapps_apply_change"), "nothing is saved before Apply");
+
+  await ask.locator("button", { hasText: "Apply 2 changes" }).click();
+  await page().locator("text=Changed 2 files. Undo last change puts them back.").waitFor();
+  assert.deepStrictEqual(app.calls.filter((c) => c.method === "fabricapps_apply_change").at(-1).params, { folder: FOLDER, change_id: "id-1" });
+  await ask.locator("button", { hasText: "Undo last change" }).click();
+  await dialog.waitFor();
+  assert.match(await dialog.textContent(), /rayfin\/data\/Gift\.ts \(Runs on this PC/);
+  await axe("undo dialog");
+  await dialog.locator(".dialog-actions button", { hasText: "Undo last change" }).click();
+  await page().locator("text=Put back 2 files.").waitFor();
+  assert.ok(app.calls.some((c) => c.method === "fabricapps_undo_change"));
+  assert.strictEqual(await ask.locator("button", { hasText: "Undo last change" }).count(), 0);
   assert.deepStrictEqual(app.errors, []);
 });

@@ -21,6 +21,7 @@ import re
 import threading
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor, wait
 from pathlib import Path
 from typing import Any, Callable
 
@@ -43,6 +44,18 @@ POLL_SECONDS = 5
 MAX_FABRIC_SECONDS = 6 * 3600
 RUNNING = ("preparing", "pc", "fabric", "verifying")
 PROOF_SUFFIX = "_proof"
+MAX_VERSION_TABLES = 100  # tables one notebook_table_versions call checks (each is a read of its Delta log)
+VERSION_SECONDS = 20  # how long it waits for those reads: it's a quick call (server.QUICK, watchdog.rs) on its own lane
+_VERSION_READS = threading.Lock()  # held while one check's reads run, finished or timed out (_release_after)
+
+
+def _release_after(futures: list[Any]) -> None:
+    """Lets the next table version check start once every read of the last one has ended."""
+    try:
+        wait(futures)
+    finally:
+        _VERSION_READS.release()
+
 
 _log = logging.getLogger(__name__)
 _PROOFS_SAVING = threading.Lock()  # proofs.jsonl is read, changed and written whole
@@ -102,6 +115,62 @@ class ProveMixin:
     def notebook_dependencies(self, cells: list[dict[str, Any]]) -> dict[str, Any]:
         """How the cells depend on each other, read from their code (depgraph.py)."""
         return depgraph.graph(cells)
+
+    def notebook_table_versions(self, lakehouse_ref: dict[str, str] | None, tables: list[str]) -> dict[str, Any]:
+        """The latest Delta version of each table, so the notebook screen can mark a cell stale when
+        a table it read has a newer version than when it ran (deps.js). Only each table's log is read.
+        ``versions`` holds the tables that opened; ``problems`` says why the others didn't, never a guess.
+
+        The app asks in the background (after a run, on edits, on focus), so this never attaches a
+        lakehouse: it reads only when ``lakehouse_ref`` is the one attached now, which a running cell
+        is using anyway. It is a quick call: tables not read within VERSION_SECONDS are listed as problems."""
+        from . import lakehouse
+        names = list(dict.fromkeys(str(t).strip() for t in tables or [] if str(t).strip()))
+        if len(names) > MAX_VERSION_TABLES:
+            raise ValueError(f"{len(names)} tables were asked for, and at most {MAX_VERSION_TABLES} are checked at once.")
+        if not names:
+            return {"versions": {}, "problems": {}}
+
+        def none(why: str) -> dict[str, Any]:
+            return {"versions": {}, "problems": dict.fromkeys(names, why)}
+        if not lakehouse_ref:
+            return none("No lakehouse is attached, so its version isn't known.")
+        if lakehouse.proof is not None:  # a replay reads pinned versions: nothing it reads can move on
+            return none("A replay is running, so tables are read at their pinned versions.")
+        attached = lakehouse._attached  # read once: a later attach can't change which lakehouse is read below
+        if attached is None or (attached.workspace_id, attached.lakehouse_id) != (
+                lakehouse_ref.get("workspace_id"), lakehouse_ref.get("lakehouse_id")):
+            return none("This notebook's lakehouse isn't the one attached now. Run a cell to check its tables again.")
+
+        def one(name: str) -> int:
+            return lakehouse.table_version(name, attached)
+
+        # One check's reads at a time: reads a timed-out check left running end before another starts,
+        # so repeated focus checks against a slow OneLake can't pile up threads.
+        if not _VERSION_READS.acquire(blocking=False):
+            return none("An earlier check is still reading table versions. Try again in a moment.")
+        try:
+            pool = ThreadPoolExecutor(max_workers=min(8, len(names)), thread_name_prefix="table-versions")
+            futures = {name: pool.submit(one, name) for name in names}
+        except BaseException:
+            _VERSION_READS.release()
+            raise
+        wait(futures.values(), timeout=VERSION_SECONDS)
+        pool.shutdown(wait=False, cancel_futures=True)  # a slow read finishes on its own; the answer doesn't wait
+        threading.Thread(target=_release_after, args=(list(futures.values()),), daemon=True,
+                         name="table-versions-release").start()
+        versions: dict[str, int] = {}
+        problems: dict[str, str] = {}
+        for name, f in futures.items():
+            if not f.done():
+                problems[name] = f"Its version wasn't read within {VERSION_SECONDS} seconds."
+            elif f.cancelled():
+                problems[name] = "It wasn't read, because the others took too long."
+            elif (exc := f.exception()) is not None:
+                problems[name] = describe(exc)
+            else:
+                versions[name] = f.result()
+        return {"versions": versions, "problems": problems}
 
     def receipts_list(self, name: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
         return self.receipts.list(name, limit)
@@ -620,7 +689,15 @@ class ProveMixin:
         when the notebook has none of its own (as a run of its cells does)."""
         lakehouse_ref = lakehouse_ref or location_ref
         check = proof.check(cells, lakehouse_ref, **self._checks(name))  # type: ignore[attr-defined]
-        env = envprofile.check(cells, self._fabric_observed())
+        observed = self._fabric_observed()
+        env = envprofile.check(cells, observed)
+        sql_at = proof.first_sql_cell(cells) if check.get("engine") == "spark" else None
+        if sql_at is not None and "sqlglot" not in observed:
+            check["warnings"].append({
+                "cell": sql_at, "cell_id": cells[sql_at - 1].get("cell_id"),
+                "text": ("has SQL, which the Fabric copy reads with sqlglot. Fabric's Spark runtime may not have "
+                         "sqlglot, and no earlier proof here has seen it there. If it's missing, the Fabric run "
+                         "stops at this cell. To avoid that, add sqlglot to the notebook's environment first.")})
         ws = None
         try:
             ws = self._publish_workspace(name, lakehouse_ref, workspace)  # type: ignore[attr-defined]
@@ -859,6 +936,8 @@ class ProveMixin:
         f["status"] = "publishing"
         schemas = not config["flat"]
         spark = proof.runs_spark(cells)
+        if spark and proof.first_sql_cell(cells) is not None:  # its log then says whether Fabric had sqlglot
+            modules = sorted(set(modules) | {"sqlglot"})
         first, last = proof.fabric_cells(config, modules, {
             "workspace_id": lakehouse_ref["workspace_id"], "lakehouse_id": lakehouse_ref["lakehouse_id"],
             "name": lakehouse_ref.get("name", ""), "schemas": schemas} if spark else None)
@@ -897,14 +976,20 @@ class ProveMixin:
         f["job_seconds"] = round((b - a).total_seconds(), 2) if a and b else None
         f["status"] = {"Completed": "ok", "Cancelled": "cancelled"}.get(job.get("status", ""), "failed")
         reason = job.get("failureReason") or {}
-        f["message"] = reason.get("message", "") if isinstance(reason, dict) else str(reason)
+        f["message"] = redact.secrets(reason.get("message", "") if isinstance(reason, dict) else str(reason))
         data = None
         try:
             data = self._proof_read_file(lakehouse_ref, f"{PROOF_ROOT}/{record['id']}/fabric/log.json")
         except Exception as exc:  # noqa: BLE001 - a log that can't be read is recorded on the finding
             f["log_problem"] = f"The Fabric run's log couldn't be read: {exc}"
         if not data:
-            f.setdefault("log_problem", "The Fabric run didn't save its log (it stops at a failing cell).")
+            if "log_problem" not in f:
+                stopped = self._fabric_stopped(lakehouse_ref, record["id"])
+                f["log_problem"] = (f"The Fabric run stopped at a cell that failed, so it didn't save its log. "
+                                    f"The error: {stopped}" if stopped else
+                                    "The Fabric run didn't save its log (it stops at a failing cell).")
+                if stopped:
+                    f["stopped"] = stopped
             return None
         log = _fabric_log(data)
         if log is None:
@@ -918,6 +1003,14 @@ class ProveMixin:
         if log.get("environment"):
             self._remember_fabric_environment(log["environment"], modules)
         return log
+
+    def _fabric_stopped(self, lakehouse_ref: dict[str, str], proof_id: str) -> str | None:
+        """The error the Fabric side stopped on, as its first cell saved it, or None when there is none to read."""
+        try:
+            data = self._proof_read_file(lakehouse_ref, f"{PROOF_ROOT}/{proof_id}/fabric/{proof.STOPPED_FILE}")
+        except Exception:  # noqa: BLE001  # silent-ok: the run's own failure message is still shown
+            return None
+        return _stopped_error(data, proof_id) if data else None
 
     def _proof_verify(self, record: dict[str, Any], pins: dict[str, int], after: dict[str, int],
                       pc_log: dict[str, Any], fabric_log: dict[str, Any] | None, root: str,
@@ -1006,6 +1099,19 @@ class ProveMixin:
             limitations=limits)
 
 
+def _stopped_error(data: bytes, proof_id: str) -> str | None:
+    """The error in a stopped.json, as plain text of at most 2000 characters, or None when it isn't one this
+    proof's first cell wrote: anyone who can write the workspace's Files can change it, so it is only shown."""
+    try:
+        saved = json.loads(data) if len(data) <= 65536 else None
+    except (ValueError, RecursionError):
+        return None
+    if not isinstance(saved, dict) or saved.get("proof") != proof_id or not isinstance(saved.get("error"), str):
+        return None
+    text = redact.secrets("".join(ch if ch.isprintable() or ch == "\n" else " " for ch in saved["error"])).strip()
+    return text[-2000:] or None
+
+
 def _fabric_log(data: bytes) -> dict[str, Any] | None:
     """The proof's log.json from the lakehouse, or None when it isn't the shape the proof runtime writes:
     anyone who can write the workspace's Files can change it, and verifying reads every part of it."""
@@ -1052,8 +1158,10 @@ def _verdict(record: dict[str, Any], rows: list[dict[str, Any]], problems: list[
     if failed:
         stopped = record["pc"].get("stopped_by")
         why = f" (stopped by {stopped})" if stopped and "this PC" in failed else ""
-        return {"verdict": "failed", "text": f"The run failed on {' and '.join(failed)}{why}, so the results can't be compared.",
-                "problems": problems}
+        text = f"The run failed on {' and '.join(failed)}{why}, so the results can't be compared."
+        if "Fabric" in failed and (error := record["fabric"].get("stopped")):
+            text += f" In Fabric, a cell failed with: {error[-500:]}"
+        return {"verdict": "failed", "text": text, "problems": problems}
     if problems:
         return {"verdict": "inconclusive", "text": "Inconclusive: " + problems[0], "problems": problems}
     if not rows:

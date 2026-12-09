@@ -32,7 +32,7 @@ from sqlglot.errors import ParseError, SqlglotError, TokenError
 
 from . import sql_dialects
 
-RULES_VERSION = "2026.12.06"
+RULES_VERSION = "2026.12.08"
 _DOCS = "https://docs.snowflake.com/en/sql-reference"
 
 VERDICTS = ("translated", "difference", "not_translatable")
@@ -1909,10 +1909,26 @@ def _keep_name(node: exp.Expr) -> None:
         if select is None:
             return
         if not isinstance(item, exp.Alias) and any(e is item for e in select.expressions):
-            named = exp.Alias(alias=exp.to_identifier(sql.duckdb_sql(item), quoted=True))
+            named = exp.Alias(alias=exp.to_identifier(sql.duckdb_sql(_as_named(item)), quoted=True))
             item.replace(named)
             named.set("this", item)
         item = select
+
+
+def _as_named(item: exp.Expr) -> exp.Expr:
+    """``item`` with each TO_BOOLEAN written as the call it is (WR-283). sqlglot writes TO_BOOLEAN(v) in DuckDB
+    SQL as a CASE that holds v four times, so a name taken from it grew four times with each TO_BOOLEAN nested in
+    another, and 8 deep was 30 MB; this way the name grows by the length of each call."""
+    if not any(True for _ in item.find_all(exp.ToBoolean)):
+        return item
+    item = item.copy()
+    for node in reversed(list(item.find_all(exp.ToBoolean))):  # the innermost first
+        call = exp.Anonymous(this="TRY_TO_BOOLEAN" if node.args.get("safe") else "TO_BOOLEAN",
+                             expressions=[node.this])
+        if node is item:
+            return call
+        node.replace(call)
+    return item
 
 
 def _rewrite_semi_structured_types(statement: exp.Expression) -> None:
@@ -2175,12 +2191,14 @@ def _rewrite_timestamp_parts(statement: exp.Expression) -> None:
         if tz_parts.args.get("zone") is None:
             ltz = exp.TimestampLtzFromParts(**{k: v for k, v in tz_parts.args.items() if v is not None})
             tz_parts.replace(ltz)
-    for anonymous in list(statement.find_all(exp.Anonymous)):
+    for anonymous in reversed(list(statement.find_all(exp.Anonymous))):  # the innermost first
         if str(anonymous.this).upper() in ("TO_TIMESTAMP", "TO_TIMESTAMP_NTZ") and len(anonymous.expressions) == 1:
             if _written_number(anonymous.expressions[0]):
                 _put(anonymous, "CAST(TO_TIMESTAMP(fj_arg0) AT TIME ZONE 'UTC' AS TIMESTAMP)", [anonymous.expressions[0]])
             else:  # a column or expression, whose type is known only when the query runs
                 _put(anonymous, _TIMESTAMP_OF_ANY, [anonymous.expressions[0]])
+        elif str(anonymous.this).upper() == "TO_TIMESTAMP_LTZ" and len(anonymous.expressions) == 1:
+            _put(anonymous, _ZONED_TIMESTAMP_OF_ANY, [anonymous.expressions[0]])  # SFX-030 (TO_TIMESTAMP_TZ: SFX-071)
 
 
 # SFX-077 (2026.11.28): data-types-logical, "Conversion to BOOLEAN": text is TRUE for 'true', 't', 'yes', 'y', 'on'
@@ -2300,6 +2318,27 @@ _TIMESTAMP_OF_ANY = (
     r"'\1') AS TIMESTAMP) END))[1]")
 
 
+# SFX-030: TO_TIMESTAMP_LTZ of a value whose type isn't known here (a column), by its type when
+# the query runs. docs.snowflake.com functions/to_timestamp: a number is seconds since 1970-01-01 00:00:00 UTC (an
+# instant), and text holding a whole number is read by its size as for TO_TIMESTAMP (SFX-022); text with no time
+# zone, a DATE and a TIMESTAMP_NTZ are wall-clock times in the session's time zone (the TIMEZONE parameter, which is
+# DuckDB's TimeZone here: SFX-020); text with an offset, and a value with a time zone, keep their instant. An offset
+# after a space ('... 10:00:00 +02:00') is joined to the time, since DuckDB's cast reads it as a zone name. DuckDB
+# has no such function, so a column stopped with its catalog error. TO_TIMESTAMP_TZ of a column is SFX-071's cast.
+# The value is read once, as in _TIMESTAMP_OF_ANY.
+_ZONED_TIMESTAMP_OF_ANY = (
+    "(LIST_TRANSFORM([fj_arg0], kf_ts -> CASE "
+    f"WHEN TYPEOF(kf_ts) IN ({_SF_NUMBER_TYPES}) OR TYPEOF(kf_ts) LIKE 'DECIMAL%' "
+    "THEN MAKE_TIMESTAMP(CAST(TRUNC(TRY_CAST(CAST(kf_ts AS VARCHAR) AS DECIMAL(38, 9)) * 1000000) AS BIGINT)) "
+    "AT TIME ZONE 'UTC' "
+    f"WHEN TYPEOF(kf_ts) = 'VARCHAR' AND REGEXP_MATCHES(CAST(kf_ts AS VARCHAR), '{_SF_WHOLE_TEXT}') THEN "
+    "(LIST_TRANSFORM([TRY_CAST(TRIM(CAST(kf_ts AS VARCHAR)) AS HUGEINT)], kf_n -> MAKE_TIMESTAMP(CAST(CASE "
+    "WHEN kf_n < 31536000000 THEN kf_n * 1000000 WHEN kf_n < 31536000000000 THEN kf_n * 1000 "
+    "WHEN kf_n < 31536000000000000 THEN kf_n ELSE kf_n // 1000 END AS BIGINT)) AT TIME ZONE 'UTC'))[1] "
+    r"ELSE CAST(REGEXP_REPLACE(TRIM(CAST(kf_ts AS VARCHAR)), '(\d)\s+([+-]\d\d(:?\d\d)?)$', '\1\2') "
+    "AS TIMESTAMPTZ) END))[1]")
+
+
 def _written_number(node: exp.Expression) -> bool:
     """Whether ``node`` is a number written in the query: number literals and arithmetic on them."""
     if isinstance(node, exp.Literal):
@@ -2390,6 +2429,79 @@ def _rewrite_strings(statement: exp.Expression) -> None:
                                    [pad.this, pad.expression, fill, pad.copy()]))
 
 
+_SFN_BINARY_SLICE = ("SFN-034", "LEFT, RIGHT and SUBSTR of a BINARY value",
+                     ("Snowflake cuts a BINARY value by bytes and gives BINARY. DuckDB's functions take only text, "
+                     "and its text of a BINARY value escapes the bytes, so the answer would differ."))
+_BINARY_SLICE_TEXT = ("Cutting a BINARY value with LEFT, RIGHT or SUBSTR isn't run on this PC (SFN-034), so nothing "
+                      "ran. Run it in Snowflake, or cut HEX_ENCODE(value) instead, two hex digits for each byte.")
+# SFX-031: the text LEFT, RIGHT and SUBSTR cut from a value that isn't text, by its type when the query runs. A
+# number, date, time, timestamp or boolean is coerced to VARCHAR (docs.snowflake.com data-type-conversion), and its
+# text is the session's default output format (parameters TIMESTAMP_NTZ_OUTPUT_FORMAT 'YYYY-MM-DD HH24:MI:SS.FF3',
+# TIMESTAMP_OUTPUT_FORMAT 'YYYY-MM-DD HH24:MI:SS.FF3 TZHTZM' for TIMESTAMP_LTZ and TIMESTAMP_TZ, TIME_OUTPUT_FORMAT
+# 'HH24:MI:SS'); a FLOAT drops trailing zeros ("When a FLOAT value is cast to a VARCHAR value, trailing zeros are
+# omitted"). A VARIANT or OBJECT (JSON here) holding a string is that string, as TO_VARCHAR gives it (SFX-025), and
+# any other JSON value or an ARRAY is its JSON text, not DuckDB's '[a, b]'. A BINARY column stops by name (SFN-034). Each branch binds for any type, reading the value through
+# VARCHAR; TYPEOF picks one when the query is planned. The value is read once.
+_TEXT_OF_ANY = (
+    "(LIST_TRANSFORM([fj_arg0], kf_s -> CASE "
+    "WHEN TYPEOF(kf_s) = 'BLOB' THEN ERROR('" + _BINARY_SLICE_TEXT.replace("'", "''") + "') "
+    "WHEN TYPEOF(kf_s) IN ('TIMESTAMP', 'TIMESTAMP_S', 'TIMESTAMP_MS', 'TIMESTAMP_NS') "
+    "THEN STRFTIME(CAST(CAST(kf_s AS VARCHAR) AS TIMESTAMP), '%Y-%m-%d %H:%M:%S.%g') "
+    "WHEN TYPEOF(kf_s) = 'TIMESTAMP WITH TIME ZONE' THEN (LIST_TRANSFORM([CAST(CAST(kf_s AS VARCHAR) AS TIMESTAMPTZ)], "
+    "kf_z -> STRFTIME(CAST(kf_z AS TIMESTAMP), '%Y-%m-%d %H:%M:%S.%g ') "
+    "|| CASE WHEN DATE_PART('timezone', kf_z) < 0 THEN '-' ELSE '+' END "
+    "|| LPAD(CAST(ABS(DATE_PART('timezone', kf_z)) // 3600 AS VARCHAR), 2, '0') "
+    "|| LPAD(CAST(ABS(DATE_PART('timezone', kf_z)) % 3600 // 60 AS VARCHAR), 2, '0')))[1] "
+    "WHEN TYPEOF(kf_s) = 'TIME' THEN LEFT(CAST(kf_s AS VARCHAR), 8) "
+    "WHEN TYPEOF(kf_s) = 'JSON' THEN (LIST_TRANSFORM([TRY_CAST(CAST(kf_s AS VARCHAR) AS JSON)], kf_j -> CASE "
+    "WHEN JSON_TYPE(kf_j) = 'VARCHAR' THEN kf_j ->> '$' WHEN JSON_TYPE(kf_j) = 'NULL' THEN NULL "
+    "ELSE CAST(kf_j AS VARCHAR) END))[1] "
+    "WHEN TYPEOF(kf_s) LIKE '%[]' THEN CAST(TO_JSON(kf_s) AS VARCHAR) "
+    r"WHEN TYPEOF(kf_s) IN ('FLOAT', 'DOUBLE') THEN REGEXP_REPLACE(CAST(kf_s AS VARCHAR), '\.0$', '') "
+    "ELSE CAST(kf_s AS VARCHAR) END))[1]")
+_TEXT_FUNCTIONS = (exp.Concat, exp.DPipe, exp.Upper, exp.Lower, exp.Trim, exp.Substring, exp.Left, exp.Right,
+                   exp.Initcap, exp.Pad, exp.ConcatWs)
+
+
+def _plainly_text(node: exp.Expression) -> bool:
+    """Plainly text: a string, a cast to text, or a function that returns text."""
+    while isinstance(node, exp.Paren):
+        node = node.this
+    if isinstance(node, exp.Literal):
+        return node.is_string
+    if isinstance(node, (exp.Cast, exp.TryCast)):
+        return node.to.this in exp.DataType.TEXT_TYPES
+    if isinstance(node, exp.Case) and node.args.get("default") is not None:  # SFX-025's text of a VARIANT, too
+        return all(_plainly_text(branch.args["true"]) for branch in node.args.get("ifs") or []) \
+            and _plainly_text(node.args["default"])
+    if isinstance(node, exp.Anonymous) and node.name.upper() == "PRINTF":  # SFX-032's text of a FLOAT
+        return True
+    return isinstance(node, _TEXT_FUNCTIONS)
+
+
+def _rewrite_text_arguments(statement: exp.Expression) -> None:
+    """SFX-031: LEFT, RIGHT and SUBSTR (SUBSTRING) of a number, a date or a timestamp cut its text, as Snowflake
+    coerces it to VARCHAR (_TEXT_OF_ANY); DuckDB's functions take only text, so a column of another type stopped
+    with a binder error. A BINARY value written as one (X'..', TO_BINARY, a cast) is refused (SFN-034)."""
+    for node in reversed(list(statement.find_all(exp.Left, exp.Right, exp.Substring))):  # the innermost first
+        subject = node.this
+        if subject is None or _plainly_text(subject):
+            continue
+        if _binary_valued(subject):
+            raise _Untranslatable(_refuse(_SFN_BINARY_SLICE[0], _SFN_BINARY_SLICE[1], _SFN_BINARY_SLICE[2] + " Use "
+                                          "HEX_ENCODE(value) and cut its hex digits, two for each byte.",
+                                          f"{_DOCS}/functions/substr"))
+        if isinstance(subject, exp.Null) or (isinstance(subject, exp.Literal) and "E" not in subject.name.upper()):
+            # a NUMBER written in the query: its text needs no lambda (1e2 is a FLOAT, whose text drops the .0)
+            node.set("this", exp.cast(subject, "VARCHAR"))
+            continue
+        node.set("this", _with_text_of(subject))
+
+
+def _with_text_of(value: exp.Expression) -> exp.Expression:
+    return _from_duckdb(_TEXT_OF_ANY, [value])
+
+
 def _entries(obj: str) -> str:
     return f"map_entries(CAST({obj} AS MAP(VARCHAR, JSON)))"
 
@@ -2414,8 +2526,23 @@ def _bind(names: list[str], body: str) -> str:
 def _put(node: exp.Expr, template: str, args: list[exp.Expression]) -> None:
     """``node`` becomes ``template`` with the argument nodes put in (not their text, so a deep nest of
     calls isn't read again from SQL)."""
-    from .sql import _with_args
-    node.replace(_with_args(template, args))
+    node.replace(_from_duckdb(template, args))
+
+
+_DUCKDB_TYPEOF = "kf_duckdb_typeof"
+
+
+def _from_duckdb(template: str, args: list[exp.Expression]) -> exp.Expression:
+    """``template`` (DuckDB SQL) with the argument nodes put in place of fj_arg0, fj_arg1... A TYPEOF the template
+    itself writes asks DuckDB's type name, so it is marked to keep it from SFX-009's rewrite to Snowflake's names
+    (a TYPEOF in an argument is the person's own and is still rewritten)."""
+    tree = cast(exp.Expression, sqlglot.parse_one(template, read="duckdb"))
+    for typeof in tree.find_all(exp.Typeof):
+        typeof.meta[_DUCKDB_TYPEOF] = True
+    for column in list(tree.find_all(exp.Column)):
+        if column.name.startswith("fj_arg") and not column.table:
+            column.replace(args[int(column.name[6:])].copy())
+    return tree
 
 
 def _object_refusal(name: str, why: str) -> _Untranslatable:
@@ -3445,6 +3572,8 @@ def _rewrite_typeof(statement: exp.Expression) -> None:
     JSON number with a fraction stops the query (SFN-072). Another type goes by DuckDB's typeof;
     one with no single Snowflake name keeps DuckDB's name."""
     for node in list(statement.find_all(exp.Typeof)):
+        if node.meta.get(_DUCKDB_TYPEOF):
+            continue
         written = node.meta.pop(_WRITTEN_NAMES, False)  # not one a rewrite wrote, which reads DuckDB's name
         value = _typeof_value(node)
         known = _typeof_of_literal_path(value)
@@ -4243,6 +4372,7 @@ def _differences(statement: exp.Expression) -> list[Note]:
             and not _output_names(statement.expression.copy()):
         notes.append(SFD_CASE)  # a column made by an expression with no alias or column list (SFX-072 names the rest)
     types = {d.this for d in statement.find_all(exp.DataType)}
+    called = {str(n.this).upper() for n in statement.find_all(exp.Anonymous)}  # TO_TIMESTAMP_LTZ(column) (SFX-030)
     if any(d.this == exp.DataType.Type.TIMESTAMPTZ and not _offset_checked(d) for d in statement.find_all(exp.DataType)):
         notes.append(SFD_TZ)
     if any(not any(isinstance(side, exp.Literal) and not side.is_string and "." in side.name
@@ -4251,7 +4381,8 @@ def _differences(statement: exp.Expression) -> list[Note]:
         notes.append(SFD_DIV)
     # SYSDATE is UTC in Snowflake and here, whatever the session's zone, so it isn't labelled
     if exp.DataType.Type.TIMESTAMPLTZ in types or any(not t.args.get("sysdate")
-                                                       for t in statement.find_all(exp.CurrentTimestamp)):
+                                                       for t in statement.find_all(exp.CurrentTimestamp)) \
+            or "TO_TIMESTAMP_LTZ" in called:
         notes.append(SFD_LTZ)
     if any(str(getattr(n.args.get("unit"), "name", "") or "").upper() in _DATE_UNITS and _may_be_date(n.this)
            and not _date_trunc_of_a_date(n)
@@ -4404,6 +4535,14 @@ CATALOG = (
                 "TO_CHAR with no format), or joined with || or CONCAT, is written in Snowflake's default output "
                 "formats: TIMESTAMP_NTZ as YYYY-MM-DD HH24:MI:SS.FF3, TIMESTAMP_LTZ and TIMESTAMP_TZ with the "
                 "session time zone's offset as TZHTZM after it, and TIME as HH24:MI:SS.")),
+    ("SFX-030", "Rewritten", ("TO_TIMESTAMP_LTZ of a column reads it by its type when the query "
+                "runs: a number is seconds since 1970 UTC, text holding a whole number is read by its size, and text "
+                "with no time zone, a DATE or a TIMESTAMP_NTZ is a time in the session's time zone. Text with an "
+                "offset (after a space too) and a value with a time zone keep their instant.")),
+    ("SFX-031", "Rewritten", ("LEFT, RIGHT and SUBSTR of a number, date, time, timestamp or boolean cut its text, as "
+                "Snowflake converts it to VARCHAR: a timestamp as YYYY-MM-DD HH24:MI:SS.FF3 (with +HHMM for "
+                "TIMESTAMP_LTZ and TIMESTAMP_TZ), a time as HH24:MI:SS, and a FLOAT without a trailing .0. A VARIANT holding "
+                "a string cuts that string, and an ARRAY, an OBJECT or another VARIANT its JSON text.")),
     ("SFX-032", "Rewritten", ("A FLOAT written as text (TO_VARCHAR, TO_CHAR with no format, a cast to VARCHAR) has "
                 "no trailing zeros and up to 15 significant digits, with an exponent past them, as Snowflake writes it: "
                 "100 is '100', 1e15 is '1e+15', 1/3 is '0.333333333333333', and inf, -inf and NaN. A column is "
@@ -4563,6 +4702,8 @@ CATALOG = (
                 "TIMESTAMP_FROM_PARTS or TIME_FROM_PARTS, and TO_TIMESTAMP with scale 7 to 9, unless the "
                 "nanoseconds are written as whole microseconds. Snowflake keeps nanoseconds; DuckDB keeps "
                 "microseconds.")),
+    ("SFN-034", "Runs only in Snowflake", ("LEFT, RIGHT and SUBSTR of a BINARY value: Snowflake cuts its bytes, "
+                "and DuckDB's functions take only text. A BINARY column stops when the query runs.")),
     ("SFN-035", "Runs only in Snowflake", ("TO_NUMBER, TO_DECIMAL, TO_NUMERIC and their TRY_ forms with a format: "
                 "Snowflake's rules for reading text by a format aren't rewritten.")),
     ("SFN-036", "Runs only in Snowflake", ("A cast to INT, INTEGER, BIGINT, SMALLINT, TINYINT or BYTEINT of a whole "
@@ -4676,6 +4817,7 @@ def _statement(n: int, statement: exp.Expression, tables: Tables | None = None) 
         _rewrite_haversine(tree)
         _rewrite_approximate(tree)
         _rewrite_regexp_patterns(tree)
+        _rewrite_text_arguments(tree)
         _rewrite_documented_edges(tree)
         _rewrite_strings(tree)
         _rewrite_time(tree)

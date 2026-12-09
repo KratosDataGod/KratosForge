@@ -233,7 +233,7 @@ def test_windows_device_names_are_refused_for_folders_and_notebooks(name):
 
 def test_names_that_only_start_like_a_device_are_fine():
     assert check_notebook_name("Console/Contoso") == "Console/Contoso"
-    assert check_notebook_name("COM10/LPT0") == "COM10/LPT0"
+    assert check_notebook_name("COM10/LPT10") == "COM10/LPT10"  # COM0 and LPT0 are device names too
 
 
 def test_a_folder_rename_failing_for_one_notebook_still_runs_every_other_step(svc, monkeypatch):

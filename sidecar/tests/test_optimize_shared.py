@@ -180,10 +180,16 @@ def test_a_state_a_newer_version_wrote_is_refused_not_a_crash(tmp_path, lake):
     me._write("recommendations", [{k: v for k, v in later.items() if k != "installation_id"}])
     assert me.recommendations() == []  # not offered as something to act on
     assert me.recommendations(include_closed=True)[0]["state"] == "reversed"
+    long = {**last, "record_id": "from-a-newer-build-2", "state": "x" * 500 + "\nline two",
+            "at": "2999-01-02T00:00:00+00:00"}
+    me._write("recommendations", [{k: v for k, v in long.items() if k != "installation_id"}])
+    with pytest.raises(ValueError) as refused:  # anyone's row in the shared lakehouse: shown short, on one line
+        me.set_recommendation_state(rid, "open")
+    assert "\n" not in str(refused.value) and len(str(refused.value)) < 160
     for state in ("open", "verified", "superseded"):
-        with pytest.raises(ValueError, match="A newer version of KratosForge marked this recommendation reversed"):
+        with pytest.raises(ValueError, match="A newer version of KratosForge marked this recommendation"):
             me.set_recommendation_state(rid, state)
-    assert len(lake.rows("fdopt_recommendations")) == 4  # nothing written
+    assert len(lake.rows("fdopt_recommendations")) == 5  # nothing written
 
 
 def test_a_reason_is_shared_without_secrets(tmp_path, lake):

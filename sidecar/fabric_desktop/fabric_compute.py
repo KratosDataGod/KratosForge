@@ -193,6 +193,7 @@ def _optimize(project: Any, config: dict[str, Any], results: list[dict[str, Any]
               fabric_token: Callable[[], str], store: Any) -> None:
     from .fabric_api import FabricClient
     from .maintenance import check_retention, fabric_keep_days, fabric_retention
+    from deltalake.exceptions import TableNotFoundError
     fabric = FabricClient(fabric_token)
     for r in results:
         e = project.entities.get(r["entity"])
@@ -208,7 +209,15 @@ def _optimize(project: Any, config: dict[str, Any], results: list[dict[str, Any]
             # past the bound, starts nothing (RuntimeError, its plain reason below).
             check_retention(layer.retention_days)  # fewer than 7 days is refused before the table is read
             _kept, keep = fabric_keep_days(store.uri(lakehouse, e.schema, e.table), layer.retention_days, store.options())
-            fabric.run_table_maintenance(ws, lakehouse_id, e.table, e.schema, vacuum_retention=fabric_retention(keep))
+            job_id = fabric.run_table_maintenance(ws, lakehouse_id, e.table, e.schema,
+                                                  vacuum_retention=fabric_retention(keep))
             r["maintenance"] = "queued"
+            # So the app knows this job as its own when it reads the results (cloud_service._remember_run_maintenance, once Fabric confirms it):
+            # Fabric's list of running jobs doesn't say which table one is on.
+            r["maintenance_job"] = {"id": str(job_id), "workspace_id": ws, "lakehouse_id": lakehouse_id,
+                                    "schema": e.schema, "table": e.table}
+        except TableNotFoundError:  # not in OneLake yet: no job for a table that isn't there
+            r["maintenance"], r["maintenance_message"] = "Failed", (
+                f"{e.schema}.{e.table} isn't in OneLake yet, so there's nothing to optimize. Nothing was started.")
         except Exception as exc:  # noqa: BLE001 - the run itself succeeded; say why the optimize didn't start
             r["maintenance"], r["maintenance_message"] = "Failed", str(exc)

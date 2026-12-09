@@ -3,10 +3,39 @@
 The state of development at the end of the last product management cycle. It's replaced each
 cycle, and the history is in Git. The counts come from `python docs/product/tools/product_data.py summary`.
 
-**Product check of 2026-12-05 23:42 UTC, main d126dc08.** Covers the PRs merged from #135 to #3676.
+**Product check of 2026-12-09 11:42 UTC, main 2251880d.** Covers the PRs merged from #135 to #3830.
 
 ## Summary
 
+- Morning check, 2026-12-09: 8 PRs merged after aff1deb3. 1 was product data, and the other 7 were linked. Every
+  reviewed DP-700 exercise is now live, so Academy Practice lists all 102 (#3822). DATE_BUCKET runs on the local engine
+  (#3746), and the main window saves the open notebook before it closes (#3825). No item changed state.
+- Evening check, 2026-12-08: 24 PRs merged after c4b71696. 1 was product data, and the other 23 were linked. PB-060
+  moved to In progress on Chris's 12-03 go: KratosForge now scans an entity for sensitive columns and carries
+  classification to data products (#3777, #3778). PB-034 moved to In progress on the same go: New notebook from this
+  table opens the wizard on the table's templates (#3808). Academy added 40 DP-700 practice questions in four new types (#3804),
+  and a priority main fix lets the Academy sandbox start on Windows when Pillow can't be read (#3805). Two SQL translator
+  sweeps landed (#3802, #3818).
+- Morning check, 2026-12-08: 27 PRs merged after bf801dd7. 4 were product data, weekly review or docs, and the other 23
+  were linked. The PB-052 live harness now checks the caller, concurrent keys, join and domain import, and retries
+  UDF_Platform 500s (#3695, #3784). App Studio can ask for a change to a Fabric App (#3703). Promote finds the caller's
+  role in a new session (#3773), and no page shows null or undefined as text (#3789). No item changed state.
+- Evening check, 2026-12-07: 35 PRs merged after 40082b8f. 1 was product data, and the other 34 were linked. Local
+  Spark now matches Spark on decimal division, integer casts, -0.0 in nested keys and MERGE on one table version, and
+  Delta reads match on deltalake 1.6 and 1.7 (#3696, #3741, #3749, #3763, #3768, PB-103). App Studio deploys a Fabric
+  App once the workspace name is typed (#3697). The Excellence Assessment ranks workspaces by assured score (#3719).
+  SQL translator sweeps WR-278, WR-280 and WR-283 landed (#3731, #3753). No item changed state.
+- Morning check, 2026-12-07: 29 PRs merged after 5d5a87c0. 1 was product data, and the other 28 were linked. PB-085
+  moved to In progress on Chris's 12-03 go: notebook cells now go stale when a table they read gets a new version
+  (#3726). The Excellence Assessment verifies remediation with billed savings only (#3723), table maintenance waits
+  for a running job (#3738), SQL translator sweep WR-281 covers T-SQL windows and paging (#3729), and ISDATE runs
+  locally (#3658). The rest was hardening, fuzzing and tests under PB-101.
+- Weekend checks, 2026-12-06 (morning run missed, folded into the evening run): 37 PRs merged after d126dc08. 1 was
+  product data, and the other 36 were linked. The Excellence Assessment gained change-based reassessment, a planning
+  handoff and an Academy lesson map (#3686, #3699, #3709). Academy added a study planner (#3666). SQL translator sweeps
+  WR-275, WR-277 and WR-279 landed (#3644, #3647, #3711), table maintenance keeps a table's own retention (#3708), and
+  Settings and the CLI save the same support bundle (#3714, PB-062). The rest was hardening, fuzzing and mutation
+  scores under PB-101. No item changed state.
 - Evening check, 2026-12-05: 30 PRs merged after 542d5a41 once the App Studio pause lifted, all linked. App Studio
   connects an AI from provider tiles and starts a new Fabric App with its own Node.js (#3675, #3676). Academy published
   DP-700 batch 1, fifteen SQL exercises that run on this PC (#3671). The approved lanes are landing: central platform

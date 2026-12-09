@@ -982,6 +982,14 @@ h2.flush { margin: 0; }
 .wh-q-row > .tree-row:first-child { flex: 1; min-width: 0; }
 .wh-q-row .wh-more { flex: none; width: 28px; justify-content: center; padding: 0; opacity: 0; }
 .wh-q-row:hover .wh-more, .wh-q-row .wh-more:focus-visible { opacity: 1; }
+/* WR-526: a table in a lakehouse's tree, with its … menu */
+.lh-table-row { display: flex; align-items: center; }
+.lh-table-row > .tree-row:first-child { flex: 1; min-width: 0; }
+.lh-table-row .lh-more { flex: none; width: 28px; justify-content: center; padding: 0; opacity: 0; }
+.lh-table-row:hover .lh-more, .lh-table-row:focus-within .lh-more { opacity: 1; }
+.menu .lh-menu-sub { display: block; font-size: 12px; color: var(--muted); font-weight: 400; }
+.wizard-from { background: var(--info-soft, var(--hover)); border-radius: var(--r-md); padding: 8px 10px; margin: 0 0 10px; font-size: 13px; }
+.wizard-from-hint { font-size: 12px; color: var(--muted); }
 .wh-q-from { margin-left: auto; padding-left: 6px; font-size: 11.5px; color: var(--muted); }
 .wh-h-row { flex-direction: column; align-items: stretch; gap: 1px; height: auto; padding-top: 4px; padding-bottom: 4px; }
 .wh-h-sql { font-family: var(--mono); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -3671,6 +3679,7 @@ button.pill-s.parity-cell.sel { box-shadow: 0 0 0 2px var(--accent); }
 .academy-body { display: flex; flex-direction: column; gap: 16px; }
 .academy-body > .card > h2:first-child, .academy-panel h2 { margin-top: 0; }
 .academy-pill { display: inline-block; font-size: 11px; font-weight: 600; letter-spacing: .02em; padding: 2px 8px; border-radius: 10px; white-space: nowrap; background: var(--surface-3); color: var(--text-2); }
+.academy-output { margin: 4px 0 8px; max-height: 320px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); font-size: 12px; background: var(--surface-2); padding: 8px 12px; border-radius: var(--r-md); }
 .academy-pill.local_verified { background: var(--ok-soft); color: var(--ok); }
 .academy-pill.simulated { background: var(--info-soft); color: var(--info); }
 .academy-pill.fabric_verified, .academy-pill.databricks_verified { background: var(--accent); color: var(--on-accent); }
@@ -4124,6 +4133,7 @@ tr.fg-conflict { background: var(--danger-soft); }
 }
 /* Embed Studio (powerbi.js, Preview): Workspaces > Power BI and the studio around the embed host frame. */
 .pbi-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+.pbi-chips { display: contents; }  /* the chips stay flex items of .pbi-filters */
 .pbi-find { width: 300px; max-width: 100%; }
 .pbi-list .pbi-star-col { width: 32px; }
 .pbi-list .actions { display: flex; gap: 8px; justify-content: flex-end; }
@@ -4711,6 +4721,7 @@ html[data-motion="on"] .tree-ach.earned .tree-ach-badge { filter: drop-shadow(0 
 /* A notebook changed in VS Code and here: each difference picked (vscode.js nbSyncMerge) */
 .sync-chooser { display: flex; flex-direction: column; gap: 12px; }
 .sync-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0; padding: 10px 14px; border-radius: 6px; background: var(--warn-soft); }
+.sync-again { margin: 0; font-size: 13px; font-weight: 600; }
 .sync-all { display: inline-flex; gap: 6px; margin-left: auto; }
 .sync-same summary { cursor: pointer; color: var(--muted); font-size: 13px; }
 .sync-conf { border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
@@ -4766,3 +4777,9 @@ html[data-motion="on"] .tree-ach.earned .tree-ach-badge { filter: drop-shadow(0 
 .as-fab-finding.info { border-left-color: var(--accent); }
 .as-fab-log { margin: 0; max-height: 240px; overflow: auto; padding: 8px 10px; background: var(--surface-2); border-radius: var(--r-md); font-family: var(--mono); font-size: 12px; white-space: pre-wrap; }
 .as-fab-plan { display: flex; flex-direction: column; gap: 4px; padding: 12px; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-md); font-size: 13px; }
+.as-fab-diff { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+.as-fab-diff.runs-here .as-fab-diff-head { padding: 6px 8px; background: var(--warn-soft); border: 1px solid var(--warn-border); border-radius: var(--r-md); }
+.as-fab-diff-head { font-size: 13px; }
+.as-fab-runs { color: var(--warn); font-weight: 600; }
+.as-fab-diff .add { color: var(--ok); }
+.as-fab-diff .del { color: var(--danger); }

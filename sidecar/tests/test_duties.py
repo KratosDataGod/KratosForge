@@ -91,10 +91,11 @@ def test_the_release_record_names_the_promoters_entra_id(svc, monkeypatch):
     svc._auth = _Auth()
     assert any("someone else" in e for e in svc.meta_promote_check("test", "prod")["errors"])
     monkeypatch.setattr(duties, "current_user", lambda: "pat")
-    svc._auth = None  # signed out: login names, with a note
+    svc._auth = None  # signed out, and still no one after setting up the sign-in: blocked, not login names
+    monkeypatch.setattr(Service, "auth", property(lambda s: None))
     check = svc.meta_promote_check("test", "prod")
-    assert any("someone else" in e for e in check["errors"])
-    assert any("you aren't signed in" in n for n in check["notes"])
+    assert any("couldn't tell who is signed in to check" in e for e in check["errors"])
+    assert not any("you aren't signed in" in n for n in check["notes"])
 
 
 @pytest.fixture

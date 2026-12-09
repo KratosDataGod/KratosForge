@@ -212,8 +212,21 @@ function matches(text) {
 
 // The open dialog's onClose: closeDialog, or a new dialog replacing it, runs it once (UI-4).
 let dialogOnClose = null;
+// A dialog that only the code that opened it closes (showDialog opts.hold), such as Switch organization's
+// wait, which covers the page until the sign-in answers. Code already running when it opened can still
+// end by closing its own dialog (newNotebook does once the engine answers) or by opening a confirm.
+// Either would take the wait away and leave the page usable before the switch answers. So while it is
+// up, closeDialog leaves it, and a new dialog isn't shown: it closes at once, which counts as Cancel.
+// releaseDialog closes it.
+let dialogHeld = null;
+
+function releaseDialog(overlay) {
+  if (dialogHeld === overlay) dialogHeld = null;
+  if (overlay.isConnected) closeDialog();
+}
 
 function closeDialog() {
+  if (dialogHeld?.isConnected) return;
   const onClose = dialogOnClose;
   dialogOnClose = null;
   const root = document.getElementById("dialog-root");
@@ -268,6 +281,7 @@ new MutationObserver(() => {
 
 // onClose runs once however the dialog goes: overlay click, the X, Escape, an action or a new dialog.
 // opts.dismiss false: no X, and Escape or a click outside leaves it open, for a wait nothing may interrupt.
+// opts.hold: only releaseDialog closes it, and no other dialog replaces it meanwhile (dialogHeld).
 function showDialog(title, body, actions = [], onClose = null, opts = {}) {
   const dismiss = opts.dismiss !== false;
   const overlay = h("div", { class: "overlay", "data-dismiss": dismiss, onmousedown: (e) => { if (dismiss && e.target === overlay) closeDialog(); } },
@@ -277,9 +291,11 @@ function showDialog(title, body, actions = [], onClose = null, opts = {}) {
       body,
       actions.length ? h("div", { class: "dialog-actions" }, actions) : null));
   describeDialog(overlay.querySelector(".dialog"), body);
+  if (dialogHeld?.isConnected) { onClose?.(); return overlay; }
   const previous = dialogOnClose;
   dialogOnClose = onClose;
   document.getElementById("dialog-root").replaceChildren(overlay);
+  if (opts.hold) dialogHeld = overlay;
   // A dialog's How this works says what its button changes, so it opens unfolded.
   overlay.querySelectorAll(".how-it-works.folded").forEach((p) => {
     p.classList.remove("folded");
@@ -1333,7 +1349,7 @@ async function renderMonitor() {
     })),
     ...(cloud || []).map((r) => ({
       at: r.started_at, status: fabricStatus(r.status), pill: fabricPill(r), activity: r.name, kind: r.kind, env: r.env || "", where: "fabric",
-      seconds: r.finished_at ? (new Date(r.finished_at) - new Date(r.started_at)) / 1000 : "", rows: "",
+      seconds: fabricRunSeconds(r), rows: "",
       note: r.workspace_name || "", reason: r.status === "Failed" ? r.message || "" : "",
       open: r.url ? () => openInFabric(r.url) : null,
       cancel: cancelFabricRunShown() && !FABRIC_DONE.has(r.status) && !r.cancel_requested && r.workspace_id && r.item_id ? r.job_id : null,
@@ -1424,7 +1440,9 @@ function fabricPill(r) {
 // over the slot's box. It is a native view, so it is hidden whenever the slot isn't showing or a
 // dialog is open over it. owner is the app view showing it; page is "monitor", "catalog" or a
 // Fabric item link.
-const fabricView = { slot: null, observer: null, frame: 0, owner: null, page: "monitor", force: false };
+// open: the person chose Open Fabric here, after the shell held the view back because the last run
+// ended with it open (main.rs, FABRIC_HELD_BACK).
+const fabricView = { slot: null, observer: null, frame: 0, owner: null, page: "monitor", force: false, open: false };
 
 function dockFabricView(slot, owner, page) {
   fabricView.observer?.disconnect();
@@ -1433,6 +1451,12 @@ function dockFabricView(slot, owner, page) {
   fabricView.page = page;
   fabricView.observer = new ResizeObserver(placeFabricView);
   fabricView.observer.observe(slot);
+}
+
+// The shell's own sentences (held back after a freeze, didn't start in time) say what happened
+// themselves; anything else gets a short lead-in.
+function fabricViewFailed(text) {
+  return /^(KratosForge closed with Fabric|The Fabric view)/.test(text) ? text : `The Fabric view couldn't open. ${text}`;
 }
 
 function placeFabricView() {
@@ -1446,11 +1470,17 @@ function placeFabricView() {
     }
     const r = slot.getBoundingClientRect();
     if (r.width < 2 || r.height < 2) return;
-    const force = fabricView.force;
+    const { force, open } = fabricView;
     fabricView.force = false;
+    fabricView.open = false;
     invoke("fabric_view_show", { x: r.left, y: r.top, width: r.width, height: r.height, tenant: state.tenant || null,
-      page: fabricView.page, force }).catch((err) => {
-      slot.replaceChildren(h("p", { class: "muted-text" }, `The Fabric view could not open: ${friendlyError(err).text}`));
+      page: fabricView.page, force, open }).then(() => {
+      slot.querySelector(".fabric-view-failed")?.remove();
+    }).catch((err) => {
+      // Open Fabric here asks again, and starts the view even when the shell held it back.
+      slot.replaceChildren(h("div", { class: "fabric-view-failed" },
+        h("p", { class: "muted-text" }, fabricViewFailed(friendlyError(err).text)),
+        btn("Open Fabric here", "open", () => { fabricView.open = true; placeFabricView(); }, "tool outline")));
     });
   });
 }
@@ -1485,8 +1515,8 @@ function workspacesForAccount() {
   // The workspace or lakehouse page on screen, and Back and Forward, were the last account's.
   if (["workspace", "lakehouse"].includes(state.view)) state.view = "workspaces";
   Object.assign(nav, { stack: [], index: -1 });
-  for (const reset of accountResets) {  // features.js: each page's own
-    try { reset(); } catch (err) { console.error(err); }
+  for (const reset of accountResets) {  // features.js: each page's own, told who was signed in before
+    try { reset(before); } catch (err) { console.error(err); }
   }
 }
 const ITEM_ROWS_STEP = 200;
@@ -2109,7 +2139,7 @@ async function renderOneLake() {
       if (open) {
         const tree = h("div", { class: "explorer-content", style: "padding:0" });
         body.push(h("tr", { class: "sub-row" }, h("td", {}), h("td", {}), h("td", { colspan: 6 }, tree)));
-        renderTree(tree, r, null);
+        renderTree(tree, r, null, null, true);
       }
     };
     if (cp.groupBy === "none") rows.forEach(itemRow);
@@ -2161,7 +2191,7 @@ function renderLakehouse() {
   const tree = h("div", { class: "explorer-content", style: "padding:0" });
   if (itemPreview.target && itemPreview.target.ref?.lakehouse_id !== ref.lakehouse_id) itemPreview.target = null;
   const pick = itemPreviewOn() ? (p) => selectPreview({ ...p, ref }) : null;
-  const draw = () => renderTree(tree, ref, null, pick);
+  const draw = () => renderTree(tree, ref, null, pick, true);
   const box = h("div", { class: "lakehouse-tree" }, tree,
     pick ? h("p", { class: "muted-text tree-hint" }, "Click a table or file to preview it.") : null);
   setView(h("div", { class: "page" }, h("h1", {}, ref.name),
@@ -2236,8 +2266,9 @@ function chevron(open) {
 }
 
 // onPick({kind: "table", schema, table} | {kind: "file", path, size}): a click previews instead.
-function renderTree(container, ref, onInsert, onPick = null) {
-  const rerender = () => renderTree(container, ref, onInsert, onPick);
+// tableMenu: each table also has a menu (right-click, or its … button) of what to do with it (lakehouseTableMenu).
+function renderTree(container, ref, onInsert, onPick = null, tableMenu = false) {
+  const rerender = () => renderTree(container, ref, onInsert, onPick, tableMenu);
   const rows = [];
   const tablesKey = treeKey(ref, "tables");
   const tables = state.tree[tablesKey] || {};
@@ -2256,19 +2287,45 @@ function renderTree(container, ref, onInsert, onPick = null) {
         if (!names.length) rows.push(h("div", { class: "tree-row muted", style: "padding-left:46px" }, "No tables"));
         names.forEach((t) => {
           const pick = { kind: "table", schema, table: t };
-          rows.push(h("button", {
+          const row = h("button", {
             class: `tree-row${onPick && isPreviewed({ ...pick, ref }) ? " selected" : ""}`, style: "padding-left:44px",
             "data-preview": onPick ? previewKey({ ...pick, ref }) : null,
             title: onInsert ? "Click to add a cell that loads this table. Drag it into a cell, or right-click for other ways to load it." : onPick ? `Preview ${schema}.${t}` : `${schema}.${t}`,
             onclick: () => onInsert ? onInsert(`df = lakehouse.read_table(${JSON.stringify(`${schema}.${t}`)})\ndf`) : onPick && onPick(pick),
             ...(onInsert ? dataItemAttrs(pick) : {}),  // nbdrag.js
-          }, icon("table", 15), h("span", { class: "label" }, t)));
+          }, icon("table", 15), h("span", { class: "label" }, t));
+          if (!tableMenu || onInsert) { rows.push(row); return; }
+          // The … is for the mouse; from the keyboard, Shift+F10 or the menu key on the table opens the same menu.
+          const open = () => showMenu(row, lakehouseTableMenu(ref, pick, onPick));
+          row.setAttribute("aria-haspopup", "menu");
+          row.addEventListener("keydown", (e) => {
+            if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) { e.preventDefault(); open(); }
+          });
+          const more = h("button", { class: "tree-row lh-more", "aria-hidden": "true", tabindex: "-1", title: "More actions",
+            onclick: (e) => { e.stopPropagation(); open(); } }, "…");
+          rows.push(h("div", { class: "lh-table-row", oncontextmenu: (e) => { e.preventDefault(); open(); } }, row, more));
         });
       }
     }
   }
   rows.push(...fileRows(ref, "Files", 6, onInsert, rerender, onPick));
   container.replaceChildren(...rows);
+}
+
+// A table's menu in a lakehouse's tree: preview it (where the tree previews), the quick notebook, a
+// notebook from a template that starts from it (Preview, as the wizard is), a SQL query, its name.
+function lakehouseTableMenu(ref, pick, onPick) {
+  const item = (label, sub, action, cls = "tool") => h("button", { class: `${cls} lh-menu-item`, onclick: action },
+    h("span", {}, label, sub ? h("span", { class: "lh-menu-sub" }, sub) : null));
+  const name = `${pick.schema || "dbo"}.${pick.table}`;
+  return [
+    onPick ? item("Preview", null, () => onPick(pick)) : null,
+    item("Open in notebook", null, () => newNotebook(ref)),
+    previewShown() ? item("New notebook from this table…", "Pick a template to clean, check, model or compare it",
+      () => openWizard({ ref, schema: pick.schema, table: pick.table })) : null,
+    item("New SQL query", null, () => openSqlQuery(ref)),
+    item("Copy name", null, () => copyText(name, "Name"), "tool sql-menu-group"),
+  ].filter(Boolean);
 }
 
 function fileRows(ref, path, indent, onInsert, rerender, onPick = null) {
@@ -3244,6 +3301,17 @@ document.addEventListener("keydown", (e) => {
   }
 });
 window.addEventListener("beforeunload", () => { if (state.notebook?.dirty) saveNotebook(); });
+
+// WR-829: the shell closes the main window by destroying it, which runs no beforeunload, so it asks
+// first (main.rs, app-closing). What must be kept is saved, then the page says so (close_ready). The
+// shell waits a few seconds at most. Other pages add their own step to beforeClose.
+const beforeClose = [() => (state.notebook?.dirty ? saveNotebook() : null)];
+async function readyToClose() {
+  await Promise.allSettled(beforeClose.map(async (step) => step()));
+  return invoke("close_ready").catch(() => {});
+}
+const listenForClose = window.__TAURI__?.event?.listen;
+if (!POP_OUT && listenForClose) listenForClose("app-closing", readyToClose);
 
 // ---------- startup component check ----------
 

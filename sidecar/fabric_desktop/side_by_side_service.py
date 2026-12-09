@@ -31,7 +31,8 @@ POLL_SECONDS = 5
 MAX_FABRIC_SECONDS = 6 * 3600
 
 # Side by side runs only the TPC-H benchmark notebooks (benchmark.py), whose tables are the benchmark's
-# own. Any other notebook is checked against Fabric with Prove, which keeps both runs' writes in a
+# own: by name and by code, with only the parameter values changed (benchmark.is_benchmark). Any other
+# notebook is checked against Fabric with Prove, which keeps both runs' writes in a
 # sandbox, so no real table is written twice (PB-076, FD-112).
 BENCHMARK_ONLY = ("Side by side now runs only the TPC-H benchmark notebooks. To check this notebook on this PC "
                   "against Fabric, use Prove: both runs write to a sandbox, so none of your tables is written twice.")
@@ -192,8 +193,8 @@ class SideBySideMixin:
         Both runs write the attached lakehouse's real tables (Prove is the sandboxed way). So a notebook
         that writes tables runs only when the caller confirms exactly the tables side_by_side_writes
         lists, and confirm_unknown when that says reading can't tell."""
-        from .benchmark import BENCHMARK_NOTEBOOK, DATA_NOTEBOOK
-        if name not in (DATA_NOTEBOOK, BENCHMARK_NOTEBOOK):
+        from .benchmark import is_benchmark
+        if not is_benchmark(name, cells):  # by its code too: a notebook renamed to a benchmark's name isn't one
             raise ValueError(BENCHMARK_ONLY)
         saved_ref, lakehouse_ref = lakehouse_ref, lakehouse_ref or location_ref
         runs = self._sbs_state()

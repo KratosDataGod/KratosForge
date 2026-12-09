@@ -883,6 +883,73 @@ queries = list(range(1, 23))
     return {DATA_NOTEBOOK: data, BENCHMARK_NOTEBOOK: bench}
 
 
+def _parameters(source: str) -> dict[str, Any] | None:
+    """A parameter cell's values by name, or None when it is anything but assignments of plain literals."""
+    import ast
+    try:
+        tree = ast.parse(source)
+    except SyntaxError:
+        return None
+    values: dict[str, Any] = {}
+    for stmt in tree.body:
+        if not (isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name)):
+            return None
+        v = stmt.value
+        if (isinstance(v, ast.Call) and isinstance(v.func, ast.Name) and v.func.id == "list" and len(v.args) == 1
+                and not v.keywords and isinstance(v.args[0], ast.Call) and isinstance(v.args[0].func, ast.Name)
+                and v.args[0].func.id == "range" and not v.args[0].keywords and 1 <= len(v.args[0].args) <= 2
+                and all(isinstance(a, ast.Constant) and type(a.value) is int for a in v.args[0].args)):
+            bounds = [a.value for a in v.args[0].args]  # list(range(1, 23)), as the benchmark writes its queries
+            if len(bounds) == 2 and bounds[1] - bounds[0] > 1000 or len(bounds) == 1 and bounds[0] > 1000:
+                return None
+            values[stmt.targets[0].id] = list(range(*bounds))
+            continue
+        try:
+            values[stmt.targets[0].id] = ast.literal_eval(v)
+        except (ValueError, TypeError, SyntaxError, RecursionError, MemoryError):
+            return None
+    return values
+
+
+def _same_kind(value: Any, default: Any) -> bool:
+    if isinstance(default, bool) or isinstance(value, bool):
+        return type(value) is type(default)
+    if isinstance(default, (int, float)):
+        return isinstance(value, (int, float))
+    if isinstance(default, list):
+        return isinstance(value, list) and all(_same_kind(v, default[0]) for v in value) if default else value == []
+    return type(value) is type(default)
+
+
+def is_benchmark(name: str, cells: list[dict[str, Any]]) -> bool:
+    """Whether ``cells`` are the benchmark notebook ``name`` as KratosForge writes it, with only its parameter
+    values changed: every code cell's code the same, in order (Markdown may differ), and the parameter cell
+    assigning the same names plain values of the same kind, its tables a subset of TABLES and its queries
+    among the 22. Side by side writes real tables, so it runs only these (PB-076)."""
+    want = [c for c in notebooks().get(name, []) if c["type"] == "code"]
+    have = [c for c in cells if isinstance(c, dict) and c.get("type") != "markdown"]
+    if not want or len(have) != len(want):
+        return False
+    for w, c in zip(want, have, strict=True):
+        source = str(c.get("source") or "").strip("\n")
+        if c.get("type") != "code":
+            return False
+        if "parameters" not in ((w.get("meta") or {}).get("tags") or []):
+            if source.strip() != w["source"].strip():
+                return False
+            continue
+        values, defaults = _parameters(source), _parameters(w["source"])
+        if values is None or defaults is None or set(values) != set(defaults):
+            return False
+        if not all(_same_kind(values[k], defaults[k]) for k in defaults):
+            return False
+        if not set(values.get("TABLES", [])) <= set(TABLES):
+            return False
+        if "queries" in values and not all(isinstance(q, int) and 1 <= q <= 22 for q in values["queries"]):
+            return False
+    return True
+
+
 def write(folder: str | Path) -> list[Path]:
     """Write the notebooks as .ipynb files (examples/benchmark in the repository)."""
     folder = Path(folder)

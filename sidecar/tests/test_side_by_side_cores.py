@@ -19,6 +19,14 @@ from fabric_desktop.benchmark import BENCHMARK_NOTEBOOK as BENCH  # side by side
 
 from test_side_by_side import CELLS, FakeFabric, call, payload, svc, tables, wait  # noqa: F401 - fixtures
 
+
+@pytest.fixture(autouse=True)
+def _benchmark_by_name(monkeypatch):
+    """These tests run side by side's own steps with small notebooks under the benchmark's names; the gate on
+    the benchmark's code (benchmark.is_benchmark) has its own tests in test_side_by_side_benchmark_gate.py."""
+    from fabric_desktop import benchmark as _bm
+    monkeypatch.setattr(_bm, "is_benchmark", lambda name, cells: name in (_bm.DATA_NOTEBOOK, _bm.BENCHMARK_NOTEBOOK))
+
 # The engine's own folder, for a child process. Not all of sys.path: other tests add project folders
 # to it, and on Windows a variable longer than 32,767 characters stops the child starting.
 ENGINE = str(Path(fabric_desktop.__file__).resolve().parent.parent)

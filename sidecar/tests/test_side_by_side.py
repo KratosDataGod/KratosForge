@@ -21,6 +21,14 @@ from fabric_desktop.server import handle
 from fabric_desktop.service import Service
 from fabric_desktop.benchmark import BENCHMARK_NOTEBOOK as BENCH, DATA_NOTEBOOK as DATA_NB  # side by side runs only these (PB-076)
 
+
+@pytest.fixture(autouse=True)
+def _benchmark_by_name(monkeypatch):
+    """These tests run side by side's own steps with small notebooks under the benchmark's names; the gate on
+    the benchmark's code (benchmark.is_benchmark) has its own tests in test_side_by_side_benchmark_gate.py."""
+    from fabric_desktop import benchmark as _bm
+    monkeypatch.setattr(_bm, "is_benchmark", lambda name, cells: name in (_bm.DATA_NOTEBOOK, _bm.BENCHMARK_NOTEBOOK))
+
 LAKEHOUSE = {"workspace_id": "ws", "workspace_name": "Data", "lakehouse_id": "lh", "name": "LH_Bench"}
 
 

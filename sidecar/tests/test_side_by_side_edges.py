@@ -21,6 +21,14 @@ from fabric_desktop.benchmark import BENCHMARK_NOTEBOOK as BENCH  # side by side
 from tests.module_time import own_time
 
 
+@pytest.fixture(autouse=True)
+def _benchmark_by_name(monkeypatch):
+    """These tests run side by side's own steps with small notebooks under the benchmark's names; the gate on
+    the benchmark's code (benchmark.is_benchmark) has its own tests in test_side_by_side_benchmark_gate.py."""
+    from fabric_desktop import benchmark as _bm
+    monkeypatch.setattr(_bm, "is_benchmark", lambda name, cells: name in (_bm.DATA_NOTEBOOK, _bm.BENCHMARK_NOTEBOOK))
+
+
 class Bare(SideBySideMixin):
     def __init__(self, root: Path):
         self.root = root

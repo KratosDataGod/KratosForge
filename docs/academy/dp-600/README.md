@@ -14,6 +14,7 @@ Academy; it is not a separate application. The pack lives in
 | [Coverage matrix](coverage.md) | All 41 objectives (skills measured as of October 19, 2026) mapped to exercises, questions, templates, capstones, local execution, cloud needs, KratosForge features and Microsoft Learn docs |
 | [Curriculum plan](curriculum.md) | The 125 planned exercises, 50 templates, 5 capstones, 5 practice exams, the question bank and the AI-ready enrichment track |
 | [Local execution](local-execution.md) | What runs on the learner's PC, what needs Power BI Desktop, what is simulated, what needs Fabric; the DAX engine options |
+| [DAX bridge design](dax-bridge-design.md) | How Academy runs real DAX through Power BI Desktop, read-only; for Security review |
 | [Backlog](backlog.md) | Stories WR-880 to WR-899 with owners, gates and acceptance criteria |
 
 ## What already exists and is reused

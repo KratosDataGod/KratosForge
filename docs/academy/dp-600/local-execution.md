@@ -40,6 +40,8 @@ release report (WR-899) re-checks every row on a clean Windows machine before DP
 
 ## DAX engine options (input to WR-889)
 
+The resulting design is in [DAX bridge design](dax-bridge-design.md).
+
 Only Analysis Services evaluates DAX. Researched on Microsoft Learn on 2026-12-09:
 
 1. **Power BI Desktop's own engine (recommended).** Power BI Desktop starts a local Analysis Services

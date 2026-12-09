@@ -535,7 +535,7 @@ def _sorted(shape: Type, up: bool, nulls_first: bool) -> str:
 
 
 _RESERVED = ("{what} starts with kf_, which can't be used where arrays, structs or maps are compared or sorted on this "
-             "PC: names that start with kf_ are reserved here, as Spark's order is written with them, so nothing ran. "
+             "PC. Names that start with kf_ are reserved here, because Spark's order is written with them, so nothing ran. "
              "Rename it (AS ... or another lambda argument name) and run it again.")
 _MAP_WHAT = {"eq": "compare", "order": "compare", "in": "compare", "call": "compare", "elements": "compare",
              "sort": "order", "sort_array": "order", "greatest": "order", "array_max": "order", "minmax": "order",
@@ -551,7 +551,7 @@ def _map_refusal(kind: str, detail: Any, dt: exp.DataType) -> Refused:
 
 
 def _type_refusal(op: str, a: Type, b: Type) -> Refused:
-    return Refused(f"Spark stops on {op} between a {spark_name(a)} and a {spark_name(b)}: their elements or fields have "
+    return Refused(f"Spark stops on {op} between a {spark_name(a)} and a {spark_name(b)}, because their elements or fields have "
                    "no one type to compare in ([DATATYPE_MISMATCH.BINARY_OP_DIFF_TYPES]), so nothing ran. Cast one side "
                    f"to the other's type first, for example CAST(... AS {spark_name(a).upper()}).")
 
@@ -628,7 +628,7 @@ def _refuse_set_maps(copy: exp.Expr) -> None:
             if _has_map(out.type) and _trusted(out):
                 raise Refused(f"Spark can't deduplicate a map, and this query does (DISTINCT, UNION, INTERSECT or "
                               f"EXCEPT) with the column {out.alias_or_name}, a {out.type.sql('spark').lower()}, so "
-                              "nothing ran: Spark stops on it too ([UNSUPPORTED_FEATURE.SET_OPERATION_ON_MAP_TYPE]). "
+                              "nothing ran. Spark stops on it too ([UNSUPPORTED_FEATURE.SET_OPERATION_ON_MAP_TYPE]). "
                               "Use UNION ALL, or deduplicate on the map's entries: array_sort(map_entries(m)).")
 
 

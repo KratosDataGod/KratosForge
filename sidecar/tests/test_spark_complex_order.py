@@ -71,7 +71,7 @@ def test_a_comparison_whose_types_are_not_known_runs_as_it_did():
 
 
 def test_a_kf_name_in_a_rewritten_comparison_is_refused():
-    with pytest.raises(ValueError, match="names that start with kf_ are reserved"):
+    with pytest.raises(ValueError, match="Names that start with kf_ are reserved"):
         statement = sql.parse("SELECT kf_x < array(1) FROM VALUES (array(1)) AS t(kf_x)")[0]
         spark_ordering.spark_orderings(statement, duckdb.connect())
 

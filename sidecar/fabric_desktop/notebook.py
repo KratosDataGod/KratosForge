@@ -2885,10 +2885,14 @@ def depends_on_meta(value: Any) -> list[str]:
     if not isinstance(value, list):
         return []
     out: list[str] = []
+    seen: set[str] = set()
     for v in value:
-        if isinstance(v, str) and _CELL_ID.match(v) and v not in out:
+        if isinstance(v, str) and v not in seen and _CELL_ID.match(v):
+            seen.add(v)
             out.append(v)
-    return out[:MAX_DEPENDS_ON]
+            if len(out) == MAX_DEPENDS_ON:
+                break
+    return out
 
 
 def breakpoints_meta(value: Any) -> list[int]:

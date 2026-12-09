@@ -35,3 +35,10 @@ def test_a_saved_notebook_keeps_the_declaration_and_the_graph_reads_it():
     assert loaded[1]["meta"]["depends_on"] == ["c1"]
     g = depgraph.graph(loaded)
     assert [e["source"] for e in g["cells"][1]["upstream"]] == ["declared"]
+
+
+def test_a_huge_hand_edited_list_is_read_quickly():
+    import time
+    started = time.perf_counter()
+    out = N.depends_on_meta([f"c{i}" for i in range(200_000)])
+    assert out == [f"c{i}" for i in range(N.MAX_DEPENDS_ON)] and time.perf_counter() - started < 0.5

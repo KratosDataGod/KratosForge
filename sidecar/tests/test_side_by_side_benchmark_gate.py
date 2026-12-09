@@ -101,6 +101,7 @@ def test_a_notebook_renamed_to_the_benchmark_is_refused_before_anything_runs(tmp
 
 @pytest.mark.parametrize("queries, ok", [("list(range(1, 23))", True), ("list(range(5, 9))", True),
                                          ("list(range(0, 3))", False), ("list(range(1, 100_000))", False),
+                                         ("list(range(5000))", False), ("list(range(1001))", False),
                                          ("list(range(1, n))", False), ("list(map(int, '12'))", False),
                                          ("list(range(1, 23), x=1)", False)])
 def test_queries_may_be_a_range_as_the_benchmark_writes_them(queries, ok):
@@ -145,3 +146,9 @@ def test_the_parameters_bar_cant_take_it_outside_its_tables(tmp_path, monkeypatc
         s.side_by_side_start(DATA_NOTEBOOK, cells(DATA_NOTEBOOK), LAKEHOUSE, confirm_unknown=True,
                              confirm_writes=s.side_by_side_writes(cells(DATA_NOTEBOOK))["tables"])
     assert saved == []
+
+
+def test_a_range_is_only_read_up_to_1000_values():
+    assert benchmark._parameters("q = list(range(1000))") == {"q": list(range(1000))}
+    assert benchmark._parameters("q = list(range(1001))") is None
+    assert benchmark._parameters("q = list(range(5, 1006))") is None

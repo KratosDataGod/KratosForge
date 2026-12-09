@@ -900,7 +900,8 @@ def _parameters(source: str) -> dict[str, Any] | None:
                 and not v.keywords and isinstance(v.args[0], ast.Call) and isinstance(v.args[0].func, ast.Name)
                 and v.args[0].func.id == "range" and not v.args[0].keywords and 1 <= len(v.args[0].args) <= 2
                 and all(isinstance(a, ast.Constant) and type(a.value) is int for a in v.args[0].args)):
-            bounds = [int(a.value) for a in v.args[0].args if isinstance(a, ast.Constant)]  # list(range(1, 23))
+            bounds: list[int] = [a.value for a in v.args[0].args  # list(range(1, 23))
+                                 if isinstance(a, ast.Constant) and isinstance(a.value, int)]
             if len(bounds) == 2 and bounds[1] - bounds[0] > 1000 or len(bounds) == 1 and bounds[0] > 1000:
                 return None
             values[stmt.targets[0].id] = list(range(*bounds))

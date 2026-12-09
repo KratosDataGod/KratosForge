@@ -221,6 +221,11 @@ class SideBySideMixin:
         # Both runs use the Parameters bar's values: Fabric as the run's parameters, this PC as the
         # lines runCell adds after the parameter cell. A value the bar shows in red stops it here.
         parameters = self._bar_parameters(name, cells)  # type: ignore[attr-defined]
+        from .benchmark import parameters_ok
+        if not parameters_ok({k: v.get("value") for k, v in (parameters or {}).items()}):
+            raise ValueError("The Parameters bar's values take the benchmark outside its own tables or size: schemas "
+                             "start with tpch and bench, and the scale factor is at most 100. Reset them to the code, "
+                             "or use Prove.")
         saved = self.notebooks.save(name, cells, saved_ref, compute, workspace)  # type: ignore[attr-defined]
         # The code revision a receipt would name, so a comparison counts only for the code it ran.
         revision = receipts.code_revision([dict(c) | {"cell_id": cid} for c, cid in zip(cells, saved["cell_ids"], strict=True)])

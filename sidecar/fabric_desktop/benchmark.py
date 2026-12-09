@@ -22,6 +22,7 @@ data and queries but are not audited TPC-H results.
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -899,7 +900,7 @@ def _parameters(source: str) -> dict[str, Any] | None:
                 and not v.keywords and isinstance(v.args[0], ast.Call) and isinstance(v.args[0].func, ast.Name)
                 and v.args[0].func.id == "range" and not v.args[0].keywords and 1 <= len(v.args[0].args) <= 2
                 and all(isinstance(a, ast.Constant) and type(a.value) is int for a in v.args[0].args)):
-            bounds = [a.value for a in v.args[0].args]  # list(range(1, 23)), as the benchmark writes its queries
+            bounds = [int(a.value) for a in v.args[0].args if isinstance(a, ast.Constant)]  # list(range(1, 23))
             if len(bounds) == 2 and bounds[1] - bounds[0] > 1000 or len(bounds) == 1 and bounds[0] > 1000:
                 return None
             values[stmt.targets[0].id] = list(range(*bounds))
@@ -941,13 +942,35 @@ def is_benchmark(name: str, cells: list[dict[str, Any]]) -> bool:
         values, defaults = _parameters(source), _parameters(w["source"])
         if values is None or defaults is None or set(values) != set(defaults):
             return False
-        if not all(_same_kind(values[k], defaults[k]) for k in defaults):
-            return False
-        if not set(values.get("TABLES", [])) <= set(TABLES):
-            return False
-        if "queries" in values and not all(isinstance(q, int) and 1 <= q <= 22 for q in values["queries"]):
+        if not all(_same_kind(values[k], defaults[k]) for k in defaults) or not parameters_ok(values):
             return False
     return True
+
+
+# Where a benchmark's tables go: a schema (or, in a lakehouse without schemas, a table-name prefix) whose name
+# starts with tpch for the data and bench for the answers, so a run never writes over tables like dbo.orders.
+_SCHEMA_PREFIX = {"schema": "tpch", "output_schema": "bench"}
+MAX_SCALE_FACTOR = 100
+
+
+def parameters_ok(values: dict[str, Any]) -> bool:
+    """Whether a benchmark's parameter values (from its cell or the Parameters bar) keep it to the benchmark's
+    own tables and size: schemas named tpch... and bench..., tables among TABLES, queries among the 22, a scale
+    factor above 0 and at most MAX_SCALE_FACTOR, and a positive batch size."""
+    for key, prefix in _SCHEMA_PREFIX.items():
+        if key in values and not (isinstance(values[key], str)
+                                  and re.fullmatch(rf"{prefix}[A-Za-z0-9_]{{0,60}}", values[key], re.IGNORECASE)):
+            return False
+    if "TABLES" in values and not (isinstance(values["TABLES"], list) and set(values["TABLES"]) <= set(TABLES)):
+        return False
+    if "queries" in values and not (isinstance(values["queries"], list)
+                                    and all(type(q) is int and 1 <= q <= 22 for q in values["queries"])):
+        return False
+    sf = values.get("scale_factor", 1)
+    if isinstance(sf, bool) or not isinstance(sf, (int, float)) or not 0 < sf <= MAX_SCALE_FACTOR:
+        return False
+    rows = values.get("batch_rows", 1)
+    return type(rows) is int and rows > 0
 
 
 def write(folder: str | Path) -> list[Path]:

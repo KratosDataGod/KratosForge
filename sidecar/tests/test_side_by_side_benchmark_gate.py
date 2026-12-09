@@ -108,3 +108,40 @@ def test_queries_may_be_a_range_as_the_benchmark_writes_them(queries, ok):
     cs[params_at(cs)]["source"] = (f'schema = "tpch"\noutput_schema = "bench"\nqueries = {queries}\n'
                                    f"TABLES = {benchmark.TABLES!r}")
     assert is_benchmark(BENCHMARK_NOTEBOOK, cs) is ok
+
+
+@pytest.mark.parametrize("schema, ok", [('"tpch"', True), ('"tpch_small"', True), ('"TPCH2"', True),
+                                        ('"dbo"', False), ('"my_tpch"', False), ('"tpch.dbo"', False),
+                                        ('"tpch; DROP"', False), ('""', False), ('"tpch" + "x" * 70', False)])
+def test_the_data_goes_only_to_a_tpch_schema(schema, ok):
+    cs = cells(DATA_NOTEBOOK)
+    cs[params_at(cs)]["source"] = f"scale_factor = 1\nschema = {schema}\nbatch_rows = 2_000_000\nTABLES = []"
+    assert is_benchmark(DATA_NOTEBOOK, cs) is ok
+
+
+@pytest.mark.parametrize("output, ok", [('"bench"', True), ('"bench_run2"', True), ('"dbo"', False), ('"tpch"', False)])
+def test_the_answers_go_only_to_a_bench_schema(output, ok):
+    cs = cells(BENCHMARK_NOTEBOOK)
+    cs[params_at(cs)]["source"] = f'schema = "tpch"\noutput_schema = {output}\nqueries = [1]\nTABLES = []'
+    assert is_benchmark(BENCHMARK_NOTEBOOK, cs) is ok
+
+
+@pytest.mark.parametrize("sf, rows, ok", [("0.1", "1", True), ("100", "2_000_000", True), ("100.5", "1", False),
+                                          ("0", "1", False), ("-1", "1", False), ("100_000", "1", False),
+                                          ("1", "0", False), ("1", "1.5", False)])
+def test_the_scale_factor_and_batch_size_are_bounded(sf, rows, ok):
+    cs = cells(DATA_NOTEBOOK)
+    cs[params_at(cs)]["source"] = f'scale_factor = {sf}\nschema = "tpch"\nbatch_rows = {rows}\nTABLES = []'
+    assert is_benchmark(DATA_NOTEBOOK, cs) is ok
+
+
+def test_the_parameters_bar_cant_take_it_outside_its_tables(tmp_path, monkeypatch):
+    s = Starter(tmp_path)
+    monkeypatch.setattr(s, "_checks", lambda name: {}, raising=False)
+    monkeypatch.setattr(s, "_bar_parameters", lambda name, cs: {"schema": {"value": "dbo", "type": "string"}}, raising=False)
+    saved = []
+    s.notebooks = type("N", (), {"save": lambda self, *a: saved.append(a)})()
+    with pytest.raises(ValueError, match="Parameters bar's values take the benchmark outside"):
+        s.side_by_side_start(DATA_NOTEBOOK, cells(DATA_NOTEBOOK), LAKEHOUSE, confirm_unknown=True,
+                             confirm_writes=s.side_by_side_writes(cells(DATA_NOTEBOOK))["tables"])
+    assert saved == []

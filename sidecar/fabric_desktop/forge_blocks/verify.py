@@ -150,8 +150,11 @@ class _PySpark(_Engine):
             from pyspark.sql import SparkSession
         except ImportError as exc:
             raise Unavailable("PySpark isn't installed here") from exc
-        if getattr(SparkSession, "__module__", "").startswith("duckdb"):
-            raise Unavailable("pyspark here is KratosForge's DuckDB API, not Apache Spark")
+        # In the engine's own process ``pyspark`` can be a stand-in (DuckDB's Spark API, the local Spark
+        # session or the Academy's), so only Apache Spark's own SparkSession class counts.
+        if (getattr(SparkSession, "__module__", "") != "pyspark.sql.session"
+                or getattr(getattr(pyspark, "version", None), "__version__", None) is None):
+            raise Unavailable("pyspark here is a KratosForge stand-in, not Apache Spark")
         if _PySpark._session is None:
             _PySpark._session = (SparkSession.builder.master("local[1]").appName("forge-blocks-verify")
                                  .config("spark.ui.enabled", "false").config("spark.sql.session.timeZone", "UTC")

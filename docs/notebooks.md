@@ -428,7 +428,7 @@ Not listed: cells you run in the notebook window, and runs a Fabric schedule sta
 
 ## Side by side (Preview)
 
-On the TPC-H benchmark notebooks, turn on **Side by side** in the ribbon and **Run all** runs the benchmark on this PC, then in Fabric, and shows the time of each and whether both wrote the same tables (rows, columns and a checksum of every row). Other notebooks don't show the button: **Prove** checks them against Fabric in a sandbox, so none of their tables is written twice. See [Side by side: this PC vs Fabric](side-by-side.md).
+On the TPC-H benchmark notebooks, turn on **Side by side** in the ribbon and **Run all** runs the benchmark on this PC, then in Fabric, and shows the time of each and whether both wrote the same tables (rows, columns and a checksum of every row). Other notebooks don't show the button. **Prove** checks them against Fabric in a sandbox, so none of their tables is written twice. See [Side by side: this PC vs Fabric](side-by-side.md).
 
 ## Prove this notebook (Preview)
 

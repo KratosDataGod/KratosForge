@@ -35,7 +35,7 @@ MAX_FABRIC_SECONDS = 6 * 3600
 # notebook is checked against Fabric with Prove, which keeps both runs' writes in a
 # sandbox, so no real table is written twice (PB-076, FD-112).
 BENCHMARK_ONLY = ("Side by side now runs only the TPC-H benchmark notebooks. To check this notebook on this PC "
-                  "against Fabric, use Prove: both runs write to a sandbox, so none of your tables is written twice.")
+                  "against Fabric, use Prove. Both runs write to a sandbox, so none of your tables is written twice.")
 
 
 

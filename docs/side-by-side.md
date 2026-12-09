@@ -3,7 +3,7 @@
 Side by side runs the TPC-H benchmark notebooks on your PC and in Fabric, one after the other, and shows how long each took and whether both wrote the same results. Use it to show what running locally saves.
 
 !!! note "Your own notebooks use Prove"
-    Side by side used to run any notebook, which wrote its real tables twice, once on each side. It now runs only the TPC-H benchmark notebooks (**TPC-H data** and **TPC-H benchmark**), whose tables are the benchmark's own, and the button shows only on them. To check one of your notebooks on this PC against Fabric, use [Prove this notebook](prove/how-proofs-work.md): both runs read the same table versions and write to a sandbox, and the result shows the time and cost of each side too. Past side by side runs stay listed in Monitor.
+    Side by side used to run any notebook, which wrote its real tables twice, once on each side. It now runs only the TPC-H benchmark notebooks (**TPC-H data** and **TPC-H benchmark**), whose tables are the benchmark's own, and the button shows only on them. To check one of your notebooks on this PC against Fabric, use [Prove this notebook](prove/how-proofs-work.md). Both runs read the same table versions and write to a sandbox, and the result shows the time and cost of each side too. Past side by side runs stay listed in the notebook's Recent runs.
 
 !!! note "Preview"
     Side by side is built to Fabric's documented APIs but hasn't been tried on a live tenant yet. It is tagged **Preview** in the app, and **Settings > Preview features** can hide it.

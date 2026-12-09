@@ -23,7 +23,7 @@ def test_windows_device_names_are_refused(name):
         R.check_name(name)
 
 
-@pytest.mark.parametrize("name", ["COM0.txt", "COM10.txt", "LPT0.csv", "LPT10.csv"])
+@pytest.mark.parametrize("name", ["COM10.txt", "LPT10.csv", "CONSOLE.txt", "CLOCK.txt"])
 def test_names_next_to_the_device_names_are_fine(name):
     assert R.check_name(name) == name
 

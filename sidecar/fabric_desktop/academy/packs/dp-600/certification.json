@@ -1,0 +1,967 @@
+{
+  "schema": "kratosforge/academy-certification@1",
+  "id": "dp-600",
+  "title": "Implementing Analytics Solutions Using Microsoft Fabric",
+  "vendor": "Microsoft",
+  "version": "2026-10-19",
+  "credential": "Microsoft Certified: Fabric Analytics Engineer Associate",
+  "credential_type": "certification",
+  "lifecycle": {
+    "state": "active"
+  },
+  "renewal": "yearly_assessment",
+  "verified_on": "2026-12-03",
+  "hours_estimate": {
+    "low": 60,
+    "high": 120,
+    "note": "KratosForge's own planning estimate for someone with the prerequisites; Microsoft publishes no study hours."
+  },
+  "source": {
+    "url": "https://learn.microsoft.com/en-us/credentials/certifications/resources/study-guides/dp-600",
+    "read": "2026-12-03",
+    "effective": "2026-10-19",
+    "snapshot_sha256": "53f480864dafb27c366647a4e76a096041f00de33eed3793d0ece99101f9f4a0"
+  },
+  "reviewed": "2026-12-03",
+  "notes": [
+    "Planned: the objectives are listed word for word so Academy can plan the path; there is nothing to practise yet, and learners don't see this pack.",
+    "The bullets illustrate how each skill is assessed; related topics may also be tested.",
+    "KratosForge readiness is an estimate from evidence on this PC, never Microsoft's score or a promise of passing."
+  ],
+  "domains": [
+    {
+      "id": "1",
+      "title": "Maintain a data analytics solution",
+      "weight": {
+        "min": 25,
+        "max": 30
+      },
+      "skills": [
+        {
+          "id": "1.1",
+          "title": "Implement security and governance",
+          "objectives": [
+            {
+              "id": "1.1.1",
+              "text": "Implement workspace-level access controls",
+              "competency": "Choose workspace roles that give each person the least access their work needs.",
+              "fabric_required": true,
+              "best_local": "simulated",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/fabric/fundamentals/roles-workspaces",
+                "https://learn.microsoft.com/fabric/fundamentals/give-access-workspaces"
+              ],
+              "gaps": [
+                "G-01"
+              ],
+              "status": "planned",
+              "shared": [
+                "dp-700:1.3.1"
+              ]
+            },
+            {
+              "id": "1.1.2",
+              "text": "Implement item-level access controls",
+              "competency": "Share and permission individual items without widening workspace access.",
+              "fabric_required": true,
+              "best_local": "simulated",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/fabric/fundamentals/share-items",
+                "https://learn.microsoft.com/fabric/security/permission-model"
+              ],
+              "gaps": [
+                "G-01"
+              ],
+              "status": "planned",
+              "shared": [
+                "dp-700:1.3.2"
+              ]
+            },
+            {
+              "id": "1.1.3",
+              "text": "Implement row-level, column-level, object-level, and file-level access control",
+              "competency": "Restrict rows, columns, objects and files to the people allowed to see them.",
+              "fabric_required": true,
+              "best_local": "simulated",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/fabric/data-warehouse/row-level-security",
+                "https://learn.microsoft.com/fabric/onelake/security/get-started-security"
+              ],
+              "gaps": [
+                "G-01"
+              ],
+              "status": "planned",
+              "shared": [
+                "dp-700:1.3.3"
+              ]
+            },
+            {
+              "id": "1.1.4",
+              "text": "Apply sensitivity labels to items",
+              "competency": "Label items so their protection follows the data.",
+              "fabric_required": true,
+              "best_local": "simulated",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/fabric/fundamentals/apply-sensitivity-labels"
+              ],
+              "gaps": [
+                "G-01"
+              ],
+              "status": "planned",
+              "shared": [
+                "dp-700:1.3.5"
+              ]
+            },
+            {
+              "id": "1.1.5",
+              "text": "Endorse items",
+              "competency": "Promote or certify items so people find trusted content.",
+              "fabric_required": true,
+              "best_local": "simulated",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/fabric/governance/endorsement-overview"
+              ],
+              "gaps": [
+                "G-01"
+              ],
+              "status": "planned",
+              "shared": [
+                "dp-700:1.3.6"
+              ]
+            }
+          ]
+        },
+        {
+          "id": "1.2",
+          "title": "Maintain the analytics development lifecycle",
+          "objectives": [
+            {
+              "id": "1.2.1",
+              "text": "Configure version control for a workspace",
+              "competency": "Connect a workspace to Git and work in branches with commits and updates.",
+              "fabric_required": true,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/fabric/cicd/git-integration/intro-to-git-integration"
+              ],
+              "gaps": [
+                "G-01"
+              ],
+              "status": "planned",
+              "shared": [
+                "dp-700:1.2.1"
+              ]
+            },
+            {
+              "id": "1.2.2",
+              "text": "Create and manage a Power BI Desktop project (.pbip)",
+              "competency": "Save, read and change a Power BI project as source-controlled files.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/developer/projects/projects-overview"
+              ],
+              "gaps": [],
+              "status": "planned"
+            },
+            {
+              "id": "1.2.3",
+              "text": "Create and configure deployment pipelines",
+              "competency": "Promote content through development, test and production stages with the right rules.",
+              "fabric_required": true,
+              "best_local": "simulated",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/fabric/cicd/deployment-pipelines/intro-to-deployment-pipelines"
+              ],
+              "gaps": [
+                "G-01"
+              ],
+              "status": "planned",
+              "shared": [
+                "dp-700:1.2.3"
+              ]
+            },
+            {
+              "id": "1.2.4",
+              "text": "Perform impact analysis of downstream dependencies from lakehouses, warehouses, dataflows, and semantic models",
+              "competency": "Find what a change breaks downstream before making it.",
+              "fabric_required": false,
+              "best_local": "simulated",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/fabric/governance/impact-analysis",
+                "https://learn.microsoft.com/fabric/governance/lineage"
+              ],
+              "gaps": [],
+              "status": "planned"
+            },
+            {
+              "id": "1.2.5",
+              "text": "Deploy and manage semantic models by using the XMLA endpoint",
+              "competency": "Deploy and manage a semantic model through the XMLA endpoint with external tools.",
+              "fabric_required": true,
+              "best_local": "knowledge_only",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/fabric/enterprise/powerbi/service-premium-connect-tools"
+              ],
+              "gaps": [
+                "G-01"
+              ],
+              "status": "planned"
+            },
+            {
+              "id": "1.2.6",
+              "text": "Create and update reusable assets, including Power BI template (.pbit) files, Power BI data source (.pbids) files, and shared semantic models",
+              "competency": "Build templates, data source files and shared models others can reuse.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/create-reports/desktop-templates",
+                "https://learn.microsoft.com/power-bi/connect-data/desktop-data-sources"
+              ],
+              "gaps": [],
+              "status": "planned"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "2",
+      "title": "Prepare data",
+      "weight": {
+        "min": 45,
+        "max": 50
+      },
+      "skills": [
+        {
+          "id": "2.1",
+          "title": "Get data",
+          "objectives": [
+            {
+              "id": "2.1.1",
+              "text": "Create a data connection",
+              "competency": "Connect to a source with the right authentication and settings.",
+              "fabric_required": false,
+              "best_local": "simulated",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-query/privacy-levels",
+                "https://learn.microsoft.com/power-bi/connect-data/desktop-data-sources"
+              ],
+              "gaps": [],
+              "status": "planned"
+            },
+            {
+              "id": "2.1.2",
+              "text": "Discover data by using OneLake catalog and Real-Time hub",
+              "competency": "Find existing data before copying or rebuilding it.",
+              "fabric_required": true,
+              "best_local": "knowledge_only",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/fabric/governance/onelake-catalog-overview",
+                "https://learn.microsoft.com/fabric/real-time-hub/real-time-hub-overview"
+              ],
+              "gaps": [
+                "G-05"
+              ],
+              "status": "planned"
+            },
+            {
+              "id": "2.1.3",
+              "text": "Ingest or access data as needed",
+              "competency": "Choose between copying data, shortcuts and direct access for each need.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/fabric/fundamentals/decision-guide-data-store"
+              ],
+              "gaps": [],
+              "status": "planned"
+            },
+            {
+              "id": "2.1.4",
+              "text": "Choose between different data stores",
+              "competency": "Pick lakehouse, warehouse, eventhouse or semantic model for the workload.",
+              "fabric_required": false,
+              "best_local": "knowledge_only",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/fabric/fundamentals/decision-guide-data-store"
+              ],
+              "gaps": [],
+              "status": "planned",
+              "shared": [
+                "dp-700:2.2.1"
+              ]
+            },
+            {
+              "id": "2.1.5",
+              "text": "Implement OneLake integration for Eventhouse and semantic models",
+              "competency": "Make eventhouse and semantic model data available in OneLake.",
+              "fabric_required": true,
+              "best_local": "simulated",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/fabric/real-time-intelligence/event-house-onelake-availability",
+                "https://learn.microsoft.com/fabric/enterprise/powerbi/onelake-integration-overview"
+              ],
+              "gaps": [
+                "G-01"
+              ],
+              "status": "planned"
+            }
+          ]
+        },
+        {
+          "id": "2.2",
+          "title": "Transform data",
+          "objectives": [
+            {
+              "id": "2.2.1",
+              "text": "Create views, functions, and stored procedures",
+              "competency": "Write reusable SQL objects that encapsulate business logic.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area",
+                "https://learn.microsoft.com/fabric/data-warehouse/develop-procedures"
+              ],
+              "gaps": [],
+              "status": "planned"
+            },
+            {
+              "id": "2.2.2",
+              "text": "Enrich data by adding new columns or tables",
+              "competency": "Add derived columns and lookup tables that answer business questions.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area",
+                "https://learn.microsoft.com/fabric/data-warehouse/develop-procedures"
+              ],
+              "gaps": [],
+              "status": "planned"
+            },
+            {
+              "id": "2.2.3",
+              "text": "Implement a star schema for a lakehouse or warehouse",
+              "competency": "Shape facts and dimensions with keys that analytics can rely on.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/guidance/star-schema"
+              ],
+              "gaps": [],
+              "status": "planned",
+              "shared": [
+                "dp-700:2.1.2"
+              ]
+            },
+            {
+              "id": "2.2.4",
+              "text": "Denormalize data",
+              "competency": "Flatten related tables where it makes analysis simpler and faster.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/guidance/star-schema"
+              ],
+              "gaps": [],
+              "status": "planned",
+              "shared": [
+                "dp-700:2.2.7"
+              ]
+            },
+            {
+              "id": "2.2.5",
+              "text": "Aggregate data",
+              "competency": "Summarise data at the grain the analysis needs.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area",
+                "https://learn.microsoft.com/fabric/data-warehouse/develop-procedures"
+              ],
+              "gaps": [],
+              "status": "planned",
+              "shared": [
+                "dp-700:2.2.8"
+              ]
+            },
+            {
+              "id": "2.2.6",
+              "text": "Merge or join data",
+              "competency": "Combine sources with the right join and keys, without duplicating rows.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area",
+                "https://learn.microsoft.com/fabric/data-warehouse/develop-procedures"
+              ],
+              "gaps": [],
+              "status": "planned"
+            },
+            {
+              "id": "2.2.7",
+              "text": "Identify and resolve duplicate data, missing data, or null values",
+              "competency": "Find and fix duplicates, gaps and nulls before they reach reports.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-query/data-profiling-tools"
+              ],
+              "gaps": [],
+              "status": "planned",
+              "shared": [
+                "dp-700:2.2.9"
+              ]
+            },
+            {
+              "id": "2.2.8",
+              "text": "Convert column data types",
+              "competency": "Choose and convert to the right types without losing data.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-query/data-types"
+              ],
+              "gaps": [],
+              "status": "planned"
+            },
+            {
+              "id": "2.2.9",
+              "text": "Filter data",
+              "competency": "Keep only the rows the analysis needs, as early as possible.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area",
+                "https://learn.microsoft.com/fabric/data-warehouse/develop-procedures"
+              ],
+              "gaps": [],
+              "status": "planned"
+            }
+          ]
+        },
+        {
+          "id": "2.3",
+          "title": "Query and analyze data",
+          "objectives": [
+            {
+              "id": "2.3.1",
+              "text": "Select, filter, and aggregate data by using the Visual query editor",
+              "competency": "Build a query visually and read the SQL it produces.",
+              "fabric_required": true,
+              "best_local": "knowledge_only",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/fabric/data-warehouse/visual-query-editor"
+              ],
+              "gaps": [
+                "G-05"
+              ],
+              "status": "planned"
+            },
+            {
+              "id": "2.3.2",
+              "text": "Select, filter, and aggregate data by using SQL",
+              "competency": "Answer business questions with SQL.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area",
+                "https://learn.microsoft.com/fabric/data-warehouse/develop-procedures"
+              ],
+              "gaps": [],
+              "status": "planned"
+            },
+            {
+              "id": "2.3.3",
+              "text": "Select, filter, and aggregate data by using KQL",
+              "competency": "Answer questions over event data with KQL.",
+              "fabric_required": true,
+              "best_local": "knowledge_only",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/kusto/query/kql-learning-resources?view=microsoft-fabric"
+              ],
+              "gaps": [
+                "G-04"
+              ],
+              "status": "planned",
+              "shared": [
+                "dp-700:2.2.6"
+              ]
+            },
+            {
+              "id": "2.3.4",
+              "text": "Select, filter, and aggregate data by using DAX",
+              "competency": "Query a semantic model with DAX.",
+              "fabric_required": true,
+              "best_local": "knowledge_only",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/transform-model/dax-query-view",
+                "https://learn.microsoft.com/dax/dax-overview"
+              ],
+              "gaps": [
+                "G-02"
+              ],
+              "status": "planned"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "3",
+      "title": "Implement and manage semantic models",
+      "weight": {
+        "min": 25,
+        "max": 30
+      },
+      "skills": [
+        {
+          "id": "3.1",
+          "title": "Design and build semantic models",
+          "objectives": [
+            {
+              "id": "3.1.1",
+              "text": "Choose a storage mode",
+              "competency": "Pick Import, DirectQuery, Direct Lake or dual for each table and say why.",
+              "fabric_required": false,
+              "best_local": "knowledge_only",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/transform-model/desktop-storage-mode",
+                "https://learn.microsoft.com/fabric/fundamentals/direct-lake-overview"
+              ],
+              "gaps": [],
+              "status": "planned"
+            },
+            {
+              "id": "3.1.2",
+              "text": "Implement a star schema for a semantic model",
+              "competency": "Model facts and dimensions with one-to-many relationships.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/guidance/star-schema",
+                "https://learn.microsoft.com/power-bi/transform-model/desktop-relationships-understand"
+              ],
+              "gaps": [],
+              "status": "planned"
+            },
+            {
+              "id": "3.1.3",
+              "text": "Implement relationships, such as bridge tables and many-to-many relationships",
+              "competency": "Model many-to-many cases correctly, with bridge tables where needed.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/guidance/relationships-many-to-many"
+              ],
+              "gaps": [],
+              "status": "planned"
+            },
+            {
+              "id": "3.1.4",
+              "text": "Write calculations that use DAX variables and functions, such as iterators, table filtering, windowing, and information functions",
+              "competency": "Write correct, readable DAX measures for business questions.",
+              "fabric_required": true,
+              "best_local": "knowledge_only",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/dax/best-practices/dax-variables",
+                "https://learn.microsoft.com/dax/dax-overview"
+              ],
+              "gaps": [
+                "G-02"
+              ],
+              "status": "planned"
+            },
+            {
+              "id": "3.1.5",
+              "text": "Implement calculation groups, dynamic format strings, and field parameters",
+              "competency": "Reduce measure sprawl with calculation groups and let readers choose fields.",
+              "fabric_required": false,
+              "best_local": "local_verified",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/transform-model/calculation-groups",
+                "https://learn.microsoft.com/power-bi/create-reports/desktop-dynamic-format-strings",
+                "https://learn.microsoft.com/power-bi/create-reports/power-bi-field-parameters"
+              ],
+              "gaps": [],
+              "status": "planned"
+            },
+            {
+              "id": "3.1.6",
+              "text": "Identify use cases for and configure large semantic model storage format",
+              "competency": "Know when a model needs the large format and turn it on.",
+              "fabric_required": true,
+              "best_local": "knowledge_only",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/fabric/enterprise/powerbi/service-premium-large-models"
+              ],
+              "gaps": [
+                "G-01"
+              ],
+              "status": "planned"
+            },
+            {
+              "id": "3.1.7",
+              "text": "Design and build composite models",
+              "competency": "Combine storage modes and sources in one model with the trade-offs understood.",
+              "fabric_required": true,
+              "best_local": "knowledge_only",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/transform-model/desktop-composite-models"
+              ],
+              "gaps": [
+                "G-02"
+              ],
+              "status": "planned"
+            }
+          ]
+        },
+        {
+          "id": "3.2",
+          "title": "Optimize enterprise-scale semantic models",
+          "objectives": [
+            {
+              "id": "3.2.1",
+              "text": "Implement performance improvements in queries and report visuals",
+              "competency": "Find slow visuals and queries and fix their cause.",
+              "fabric_required": true,
+              "best_local": "knowledge_only",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/create-reports/performance-analyzer"
+              ],
+              "gaps": [
+                "G-02"
+              ],
+              "status": "planned"
+            },
+            {
+              "id": "3.2.2",
+              "text": "Improve DAX performance",
+              "competency": "Rewrite slow DAX so it does less work.",
+              "fabric_required": true,
+              "best_local": "knowledge_only",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/dax/best-practices/dax-variables"
+              ],
+              "gaps": [
+                "G-02"
+              ],
+              "status": "planned"
+            },
+            {
+              "id": "3.2.3",
+              "text": "Configure Direct Lake, including default fallback and refresh behavior",
+              "competency": "Set Direct Lake fallback and refresh to match the workload.",
+              "fabric_required": true,
+              "best_local": "simulated",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/fabric/fundamentals/direct-lake-overview",
+                "https://learn.microsoft.com/fabric/fundamentals/direct-lake-how-it-works"
+              ],
+              "gaps": [
+                "G-03"
+              ],
+              "status": "planned"
+            },
+            {
+              "id": "3.2.4",
+              "text": "Choose between Direct Lake on OneLake and Direct Lake on SQL analytics endpoint",
+              "competency": "Pick the Direct Lake flavour from security and fallback needs.",
+              "fabric_required": true,
+              "best_local": "knowledge_only",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/fabric/fundamentals/direct-lake-overview"
+              ],
+              "gaps": [
+                "G-03"
+              ],
+              "status": "planned"
+            },
+            {
+              "id": "3.2.5",
+              "text": "Implement incremental refresh for semantic models",
+              "competency": "Refresh only the data that changed.",
+              "fabric_required": true,
+              "best_local": "simulated",
+              "exercises": [],
+              "capstones": [],
+              "lessons": [],
+              "questions_planned": 10,
+              "validation": [],
+              "docs": [
+                "https://learn.microsoft.com/power-bi/connect-data/incremental-refresh-overview"
+              ],
+              "gaps": [
+                "G-01"
+              ],
+              "status": "planned"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "gaps": [
+    {
+      "id": "G-01",
+      "title": "Fabric service behaviour",
+      "why": "Workspace, item, OneLake and tenant behaviour runs only in the Fabric service",
+      "closes_with": "Settings models locally (SIMULATED); a learner-started Fabric check later (ACD-014)",
+      "objectives": [
+        "1.1.1",
+        "1.1.2",
+        "1.1.3",
+        "1.1.4",
+        "1.1.5",
+        "1.2.1",
+        "1.2.3",
+        "1.2.5",
+        "2.1.5",
+        "3.1.6",
+        "3.2.5"
+      ]
+    },
+    {
+      "id": "G-02",
+      "title": "No local DAX engine",
+      "why": "Only Analysis Services evaluates DAX; nothing in KratosForge does",
+      "closes_with": "Power BI Desktop as an external application (ACP-30), or knowledge questions until then",
+      "objectives": [
+        "2.3.4",
+        "3.1.4",
+        "3.1.7",
+        "3.2.1",
+        "3.2.2"
+      ]
+    },
+    {
+      "id": "G-03",
+      "title": "Direct Lake and refresh are service behaviour",
+      "why": "Framing, fallback and refresh happen in the Fabric service",
+      "closes_with": "The existing Direct Lake fallback checks (SIMULATED); a learner-started Fabric check later",
+      "objectives": [
+        "3.2.3",
+        "3.2.4"
+      ]
+    },
+    {
+      "id": "G-04",
+      "title": "No local KQL engine",
+      "why": "Nothing in the repository runs KQL",
+      "closes_with": "The same decision as DP-700's KQL gap (ACD-016)",
+      "objectives": [
+        "2.3.3"
+      ]
+    },
+    {
+      "id": "G-05",
+      "title": "Visual query editor and OneLake catalog are Fabric screens",
+      "why": "They exist only in the Fabric portal",
+      "closes_with": "Knowledge questions and SQL equivalents locally",
+      "objectives": [
+        "2.1.2",
+        "2.3.1"
+      ]
+    }
+  ]
+}

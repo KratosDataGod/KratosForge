@@ -316,6 +316,95 @@
       "version": 2,
       "status": "live",
       "reviewed": "2026-11-07"
+    },
+    {
+      "id": "3.3.3-q11",
+      "type": "multiple",
+      "stem": "At Marlow, which two changes speed up the load into the staging table? Each correct answer presents part of the solution.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Load the staging table with COPY INTO from the storage account instead of one INSERT per row"
+        },
+        {
+          "id": "b",
+          "text": "Have the store exports combined into fewer files of between 100 MB and 1 GB each"
+        },
+        {
+          "id": "c",
+          "text": "Run the per-row INSERT statements from 600 parallel iterations of the ForEach loop"
+        },
+        {
+          "id": "d",
+          "text": "Drop the staging table's statistics before the load and let them be created again later"
+        },
+        {
+          "id": "e",
+          "text": "Set the load's isolation level to READ UNCOMMITTED so that its inserts take no locks"
+        }
+      ],
+      "answer": [
+        "a",
+        "b"
+      ],
+      "explanation": "COPY INTO is the recommended way to ingest from Azure Data Lake Storage, and many small INSERT transactions create many small files and slow the load. Files of 100 MB to 1 GB give the best throughput. The warehouse ignores isolation level changes and always uses snapshot isolation.",
+      "source": "https://learn.microsoft.com/en-us/fabric/data-warehouse/guidelines-warehouse-performance",
+      "case": "marlow-sales",
+      "version": 1,
+      "status": "live",
+      "reviewed": "2026-11-20"
+    },
+    {
+      "id": "3.3.3-q12",
+      "type": "code",
+      "language": "tsql",
+      "stem": "In a Fabric warehouse, create statistics on the ProductKey column of dbo.DimProduct from all its rows, refresh them after a large reload, then view only their histogram. Complete the code.",
+      "snippet": "CREATE STATISTICS DimProduct_ProductKey_Full\nON dbo.DimProduct ({{1}}) WITH {{2}};\n\n{{3}} STATISTICS dbo.DimProduct (DimProduct_ProductKey_Full) WITH FULLSCAN;\n\nDBCC {{4}} (\"dbo.DimProduct\", \"DimProduct_ProductKey_Full\") WITH HISTOGRAM;",
+      "options": [
+        {
+          "id": "a",
+          "text": "ProductKey, Category"
+        },
+        {
+          "id": "b",
+          "text": "FULLSCAN"
+        },
+        {
+          "id": "c",
+          "text": "ProductKey"
+        },
+        {
+          "id": "d",
+          "text": "SHOW_STATISTICS"
+        },
+        {
+          "id": "e",
+          "text": "NORECOMPUTE"
+        },
+        {
+          "id": "f",
+          "text": "UPDATE"
+        },
+        {
+          "id": "g",
+          "text": "CHECKTABLE"
+        },
+        {
+          "id": "h",
+          "text": "ALTER"
+        }
+      ],
+      "answer": [
+        "c",
+        "b",
+        "f",
+        "d"
+      ],
+      "explanation": "Only single-column histogram statistics can be created by hand, and multi-column statistics aren't supported, so the column list is just ProductKey. WITH FULLSCAN builds the statistics from all the rows. UPDATE STATISTICS refreshes an existing statistics object, for example after a large data update. DBCC SHOW_STATISTICS with HISTOGRAM shows only the histogram.",
+      "source": "https://learn.microsoft.com/en-us/fabric/data-warehouse/statistics",
+      "version": 1,
+      "status": "live",
+      "reviewed": "2026-11-28"
     }
   ]
 }

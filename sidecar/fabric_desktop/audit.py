@@ -43,7 +43,7 @@ GENESIS = audit_chain.GENESIS
 # whose writes are rolled back, so they change nothing a person would audit; pbi_embed_token is
 # left off because it issues a credential.
 READ_ONLY = frozenset("""
-skins_list access_cache access_find_person access_lakehouse access_review access_who_can_read agents_list all_schedules cached_schemas app_settings
+skins_list parity_matrix databricks_catalog databricks_catalog_item databricks_compute access_cache access_find_person access_lakehouse access_review access_who_can_read agents_list all_schedules cached_schemas app_settings
 editor_pending editor_status telemetry_status support_bundle_preview benchmark_notebooks capacity_health catalog catalog_tables cost_report endorsements environment fabric_runs
 governance_applicability governance_overview governance_policy governance_resolve history
 governance_templates governance_last_check governance_practice_settings governance_product_checklist
@@ -56,7 +56,7 @@ meta_model_ossie_folders meta_model_ossie_export_folder meta_model_semantic_view
 meta_model_dictionary meta_model_dictionary_preview
 meta_openlineage_preview meta_preflight meta_profile_preview meta_project meta_promote_check meta_promote_impact
 meta_quarantine meta_run_detail meta_runs meta_runs_all meta_schedules meta_table_history meta_varlib
-meta_versions notebook_dependencies notebook_inputs notebook_places notebook_runs notebook_schedules notebook_syntax notebook_symbol notebook_format notebook_practices notebook_practice_rules notebook_plotly_js open_notebook pc_schedule_runs
+meta_versions notebook_dependencies notebook_table_versions notebook_inputs notebook_places notebook_runs notebook_schedules notebook_syntax notebook_symbol notebook_format notebook_practices notebook_practice_rules notebook_plotly_js open_notebook pc_schedule_runs
 pc_schedules_for time_zones platform_admins platform_audit platform_change_window platform_domains platform_entra_check platform_entra_find platform_entra_groups platform_entra_script platform_glossary platform_key_tables
 platform_access_reviews platform_landing platform_landing_files platform_overview platform_owner_coverage platform_product_items platform_product_trust platform_products platform_requests platform_sources
 platform_status platform_whoami poll_cell preview_file preview_notebook preview_table prove_check
@@ -66,17 +66,17 @@ shortcut_request_envs
 shortcut_rules side_by_side_list side_by_side_status table_columns wizard_preview wizard_templates
 workload_capacity_use workload_detail workload_preflight workloads_list workspace_marks item_pins notebook_details notebook_batch xray xray_adopt_plan
 xray_optimize_check xray_vacuum_preview xray_staging_preview
-sql_analyze sql_practices sql_practice_rules sql_export_status sql_format sql_function_help sql_page sql_column_stats sql_status sql_file_info sql_file_read
+sql_analyze sql_practices sql_practice_rules sql_export_status sql_format sql_function_help sql_page sql_column_stats sql_status sql_file_info sql_file_read sql_compare
 sql_templates_list sql_queries_list wh_projects_list wh_project_files wh_project_read wh_project_compare wh_project_diff wh_project_deploy_plan wh_monitoring_status wh_connection
 fabric_item_support fabric_git_links fabric_git_check fabric_git_overview fabric_git_status git_branches git_capacity_diff git_commit_detail git_locations git_compare git_diff git_file_at git_info git_log git_notebook_info git_op_status git_platform_diff git_settings git_status git_vscode_plan side_by_side_writes side_by_side_cores
 local_delta_history local_explain local_query_status local_transform_plan local_transform_runs
 pipeline_compatibility pipeline_export pipeline_import
-usage_preview
+usage_preview companion_status
 risk_check meta_risk_gate risk_settings meta_optimize_check
-model_bpa_status model_bpa_risk
+model_bpa_status model_bpa_risk model_bpa_share_preview model_semantic_share_preview
 incidents_board incidents_for_me incident_sla_policy incidents_history incident_impact
-optimize_discover optimize_findings optimize_recommendations optimize_status optimization_assess excellence_assess
-cp_status cp_discover cp_plan cp_adopt_preview cp_check cp_cost cp_upgrade_plan
+optimize_discover optimize_findings optimize_recommendations optimize_status optimization_assess optimization_share_preview excellence_assess
+cp_status cp_discover cp_plan cp_adopt_preview cp_check cp_cost cp_inventory cp_upgrade_plan cp_export
 tenant_settings_history
 platform_notify_settings platform_notify_open
 pipeline_run_check pipeline_run_status pipeline_runs pipeline_list
@@ -90,12 +90,15 @@ notebook_file_path notebook_disk_stamp notebook_name_for_path notebook_listing n
 notebook_formats_import_check notebook_print_page notebook_report_open notebook_report_page notebook_prod_pending
 profile_get profile_report profile_avatar profile_mastery
 notebook_comments_list
-engine_catalog engine_connections engine_prepare engine_state engine_poll_cell engine_profiles engine_discover databricks_runs databricks_run databricks_billing_last databricks_sync_pairs databricks_sync_compare databricks_bundle_targets databricks_bundle_validate databricks_bundle_plan snowflake_check
+engine_catalog engine_connections engine_prepare engine_state engine_poll_cell engine_profiles engine_discover databricks_runs databricks_run databricks_billing_last databricks_sync_pairs databricks_sync_compare databricks_bundle_targets databricks_bundle_validate databricks_bundle_plan snowflake_check connection_check snowpark_api_check snowflake_objects snowflake_object
+databricks_volumes databricks_volume_describe databricks_volume_files
+compare_platforms
 learn_catalog learn_module learn_lab_run learn_lab_check learn_lab_hint learn_rule_guides learn_dismissals
 learn_fixes learn_fix_compare learn_fix_checked learn_patterns learn_team_notes
 academy_catalog academy_exercise academy_run academy_validate academy_hint academy_readiness academy_sandbox_status
 pbi_embed_content
 appstudio_home appstudio_open appstudio_history appstudio_versions appstudio_preview appstudio_connections appstudio_publish_check
+fabricapps_open fabricapps_tools fabricapps_workspaces appstudio_ai_tiles appstudio_ai_azure_deployments fabricapps_app_tools fabricapps_apps fabricapps_change_files
 academy_exam_home academy_exam_heartbeat academy_exam_review
 """.split())
 
@@ -111,23 +114,35 @@ def audited(method: str) -> bool:
 
 
 def target(params: dict[str, Any]) -> dict[str, Any]:
-    """The identifying values of a call's parameters; code, queries and data are left out."""
-    out: dict[str, Any] = {}
-    for key, value in params.items():
-        if key.lower() in _CONTENT or any(word in key.lower() for word in ("secret", "password", "token")):
-            out[key] = "(given)"
-        elif isinstance(value, (bool, int, float)) or value is None:
-            out[key] = value
-        elif isinstance(value, str):
-            out[key] = secrets(value) if len(value) <= _MAX else "(given)"
-        elif isinstance(value, list) and len(value) <= 20 and all(isinstance(v, str) and len(v) <= _MAX for v in value):
-            out[key] = [secrets(v) for v in value]
-        elif isinstance(value, dict):
-            inner = target(value)
-            out[key] = inner if len(json.dumps(inner, default=str)) <= 4 * _MAX else "(given)"
+    """The identifying values of a call's parameters; code, queries and data are left out.
+
+    Nested objects are walked with a stack of their own, not by recursion, so parameters nested
+    thousands deep (a caller's arguments) still get their line rather than stopping the audit."""
+    top: dict[str, Any] = {}
+    # Each level: its items still to read, what it keeps, and where that goes in its parent.
+    stack: list[tuple[Iterator[tuple[Any, Any]], dict[str, Any], dict[str, Any] | None, Any]] = [
+        (iter(params.items()), top, None, None)]
+    while stack:
+        items, out, parent, parent_key = stack[-1]
+        for key, value in items:
+            if key.lower() in _CONTENT or any(word in key.lower() for word in ("secret", "password", "token")):
+                out[key] = "(given)"
+            elif isinstance(value, (bool, int, float)) or value is None:
+                out[key] = value
+            elif isinstance(value, str):
+                out[key] = secrets(value) if len(value) <= _MAX else "(given)"
+            elif isinstance(value, list) and len(value) <= 20 and all(isinstance(v, str) and len(v) <= _MAX for v in value):
+                out[key] = [secrets(v) for v in value]
+            elif isinstance(value, dict):
+                stack.append((iter(value.items()), {}, out, key))
+                break
+            else:
+                out[key] = "(given)"
         else:
-            out[key] = "(given)"
-    return out
+            stack.pop()
+            if parent is not None:
+                parent[parent_key] = out if len(json.dumps(out, default=str)) <= 4 * _MAX else "(given)"
+    return top
 
 
 # Calls that must not run without a record: a "started" line is written before them, and they are
@@ -150,7 +165,12 @@ FAIL_CLOSED = frozenset({"meta_promote", "meta_rollback", "meta_restore", "xray_
                          # (academy_sandbox_remove_grants isn't: it takes the exercise sandbox's read
                          # permission off this PC's Python, which only narrows access, and the next exercise
                          # grants it again.)
-                         "platform_revoke", "platform_remove_admin", "integrations_revoke_client"})
+                         "platform_revoke", "platform_remove_admin", "integrations_revoke_client",
+                         # a paired phone removed (Settings > Mobile companion, a developer preview)
+                         "companion_remove",
+                         # an access review's confirmation that projects still need a product's data: it
+                         # keeps their access, and takes no go-ahead parameter to be read (WR-410)
+                         "platform_confirm_access"})
 # Parameter names, matched exactly. test_audit lists every audited method's parameters that look like
 # one of these and fails on a name in neither set, so a new one is reviewed rather than missed.
 GUARD_PARAMS = frozenset({
@@ -160,7 +180,9 @@ GUARD_PARAMS = frozenset({
     # a go-ahead to replace what is already there: a Fabric item changed since it was published from
     # here, a report or model of that name, files of a warehouse project, a file picked on Save as,
     # a saved engine connection (named by its id)
-    "replace", "replace_fabric_changes", "overwrite"})
+    "replace", "replace_fabric_changes", "overwrite",
+    # a schedule allowed to be started from a paired phone (companion_allow): it widens what a phone may do
+    "allowed"})
 NOT_GUARD_PARAMS = frozenset({"expect"})        # the version a tab opened, not a go-ahead
 _PROD_PARAMS = ("env", "envs", "target")
 
@@ -170,11 +192,18 @@ def _given(value: Any) -> bool:
 
 
 def _is_prod(value: Any) -> bool:
-    if isinstance(value, (list, tuple, set, frozenset)):
-        return any(_is_prod(v) for v in value)
-    if isinstance(value, dict):  # a target given as an object, such as a PC schedule's {"kind": "meta", "env": ...}
-        return any(_is_prod(value.get(key)) for key in _PROD_PARAMS)
-    return isinstance(value, str) and value.strip().lower() == "prod"
+    """Whether ``value`` names prod, anywhere in its lists, or in an object's own env, envs or target. A
+    stack rather than recursion, so a value nested thousands deep is read too."""
+    stack = [value]
+    while stack:
+        value = stack.pop()
+        if isinstance(value, (list, tuple, set, frozenset)):
+            stack.extend(value)
+        elif isinstance(value, dict):  # a target given as an object, such as a PC schedule's {"kind": "meta", "env": ...}
+            stack.extend(value.get(key) for key in _PROD_PARAMS)
+        elif isinstance(value, str) and value.strip().lower() == "prod":
+            return True
+    return False
 
 
 def fails_closed(method: str, params: Any) -> bool:

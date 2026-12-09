@@ -34,7 +34,7 @@ lists the gates as they apply here.
 | Measured CU and billing | `usage/`: Capacity Metrics app exports (timepoint and compute pages) and Azure Cost Management exports (actual cost and FOCUS), stored on the PC, reconciled to runs by name and time | **Built** (FINOPS-003) | Measured CU for baselines; Cost Management rows are the evidence for **realized** savings; timepoints feed the capacity planner |
 | Opportunities | `opportunities/` (model, inventory, analyzers, impact, assess, share), RPC `optimization_assess`; impact from measured job history and imported CU; one opportunity counted per workload by `ACTION_ORDER` | **Built** (OE-001, OE-003, OE-004 #2607) | Source of optimization candidates. Its overlap rule is the first layer of the double-count control |
 | Recommendations lifecycle | `fdopt_recommendations` events: open, accepted, applied, dismissed, verified, superseded (`shared.TRANSITIONS`) | **Built** | Extended, not replaced, to the brief's lifecycle (section 4.4) |
-| Assessment | Fabric Excellence Assessment, plan PR #2939, stories FEA-101 to FEA-604; findings keyed by control id plus resource fingerprint | **Built** in part (FEA-101 to FEA-105, FEA-109, FEA-203, FEA-301, FEA-302; Preview) | Findings create optimization records through the existing fingerprint, so repeat runs never duplicate them (ESI-601) |
+| Assessment | Fabric Excellence Assessment, plan PR #2939, stories FEA-101 to FEA-604; findings keyed by control id plus resource fingerprint | **Built** in part (FEA-101 to FEA-105, FEA-109, FEA-202, FEA-203, FEA-301, FEA-302, FEA-304, FEA-305 in part; Preview) | Findings create optimization records through the existing fingerprint, so repeat runs never duplicate them (ESI-601) |
 | Settings history | `tenant_history.py` (`fdten_`), `capacity_history.py` (`fdcap_`): capacity SKU snapshots and changes from `GET /v1/capacities` | **Built** | Evidence that a capacity was actually resized or removed, for realized savings |
 | Sync overhead | OPT-009: seconds, rows and commits per sync written as Measured rows in `fdopt_measurements` | **Built** except bytes | The "Fabric overhead incurred" line of net benefit. Bytes and any CU for OneLake I/O stay Unknown until measured |
 | Capacity planner | OE-040 (demand model from imported timepoints), OE-041 (consolidation simulator) in `docs/optimize/engine-plan.md` | Planned | Section 12 integrates with these. This program does not build its own simulator |
@@ -61,7 +61,7 @@ lists the gates as they apply here.
 | --- | --- | --- | --- |
 | D1 | Data model | Extend `fdopt_` with additive migrations; publish the brief's star schema (`dim_*`, `fact_*`) as a documented reporting layer over those tables (section 4.1), not as a second set of physical tables | This plan (reuse rule) |
 | D2 | Ingestion | Keep direct insert-only MERGE from each desktop (mode A). Add a per-installation staging mode (B) only if the live check shows commit contention. A collector User Data Function (C) for organizations that must separate writers from readers | A: this plan. C: Chris (new Fabric item, typed go) |
-| D3 | User identity | Store the signed-in token's tenant id and Entra object id (GUIDs). Never email or UPN. Display names only when an organization turns on contributor recognition | Chris, with a Security read |
+| D3 | User identity | **Decided 2026-11-27 (Chris, with Security QC's conditions).** Store the signed-in token's tenant id and Entra object id (GUIDs), keyed as the (tid, oid) pair. Never email or UPN. Pseudonymous labels, not proof and never used for access decisions; out of exports, logs and support bundles while recognition is off. Display names only when an organization turns on contributor recognition | Chris, with a Security read (decided) |
 | D4 | Automatic sync of executions | Off by default. One opt-in per installation per lakehouse (showing exactly what is sent, as the share confirm does today); after that, executions sync automatically | Chris (changes the confirm-each-share rule from #2040) |
 | D5 | Leaderboard | Teams, workspaces and capacities by verified benefit only. Individual names off unless the organization turns them on | Chris |
 | D6 | Power BI model | A documented reporting schema in Phase 5; a published semantic model is a separate go (OPT-005 already lists it as Chris's decision) | Chris |
@@ -373,7 +373,7 @@ person's visible workspaces, grouped by workload, with per-device comparison.
   appears once; another workspace's runs stay hidden.
 - Tests: scenarios 2, 4, 8.
 
-**ESI-107 Security and data docs.** Update `docs/optimize/security.md` for the new columns
+**ESI-107 Security and data docs.** **Documented** in [Optimize: security and retention](../optimize/security.md). Update `docs/optimize/security.md` for the new columns
 (user and tenant ids are identifying), the writer-can-read limit of mode A, and retention.
 
 **ESI-108 Live concurrency check.** Two installations writing to a lakehouse in
@@ -386,7 +386,7 @@ CU per call) from documentation, then a recommendation. Building it needs Chris'
 
 ### Phase 2: Unified execution savings
 
-**ESI-201 Comparison rules.** Extend the calibration inputs with definition version, input scope
+**ESI-201 Comparison rules.** **Built** (engine only, no writes). `calibration.py` (`calibrate_comparable`, `enrich`). Extend the calibration inputs with definition version, input scope
 and data volume checks: a Fabric run counts as a baseline only when the logical workload,
 definition version and input scope match and its metrics are valid. Change through FinOps
 rules in `calibration.py` (additive).
@@ -398,7 +398,7 @@ rules in `calibration.py` (additive).
 **ESI-202 Overhead per execution.** **Built** (engine only, no writes). `savings/overhead.py`. Data transfer seconds and bytes, sync overhead, and any
 OneLake operations, as separate measurements; Unknown where not measured.
 
-**ESI-203 Execution ledger accruals.** Gross, overhead and net CU avoided per execution as
+**ESI-203 Execution ledger accruals.** **Built** (engine only; writing waits on the measured-baseline gate). `savings/accruals.py`. Gross, overhead and net CU avoided per execution as
 ledger events, through the attribution waterfall (single layer until Phase 3). This is the
 ledger's only accrual grain (section 4.5).
 - Gate: the 2026-11-06 decision stands: no savings rows are written until a measured Fabric
@@ -409,7 +409,7 @@ ledger's only accrual grain (section 4.5).
 
 ### Phase 3: Optimization ledger
 
-**ESI-301 Optimization records.** Lifecycle extension (4.4) with version-aware updates; links
+**ESI-301 Optimization records.** **Built** (engine only, no writes; the user field follows D3: tid + oid, decided 2026-11-27, with Security's conditions). `savings/records.py`, `savings/identity.py`. Each change is a new version row built on the ESI-601 proposal; a change based on a stale version is refused as a conflict, never merged; moves outside the graph (4.4, plus `reversed` and `retired`) are refused with a reason. The responsible party is the device (installation id) and, optionally, the person as the (tid, oid) pair from the app's own Fabric sign-in token (`identity.current`), written as nullable `responsible_tid` and `responsible_oid`; every write and read-back goes through `identity.check`, which refuses `@`, UPN-like values, extra fields and an object id without its tenant id. The ids are labels, not proof. Writing waits on additive `fdopt_recommendations` columns (previous state, rule id and rule version; the implemented, rolled-back, netted-out and retired times are derived from the history), co-signed with Lakehouse optimize. Lifecycle extension (4.4) with version-aware updates; links
 to artifacts, workspaces and capacities; original and optimized references (fingerprints,
 never code text); rollback information; responsible user and device. Through the Optimize
 lakehouse thread (`shared.py`).
@@ -439,10 +439,10 @@ confidence. The current single price becomes a scenario labelled as an assumptio
 - Tests: scenario 18 (price change applies only from its effective date; history keeps its
   pricing version).
 
-**ESI-402 Capacity value and headroom.** Measures B and C from 4.6, with time-based headroom
+**ESI-402 Capacity value and headroom.** **Built** (engine only, no writes). `savings/headroom.py`. Measures B and C from 4.6, with time-based headroom
 from imported timepoints.
 
-**ESI-403 Realized savings.** Measure E from Cost Management exports and `fdcap_` SKU changes,
+**ESI-403 Realized savings.** **Built** (engine only, no writes). `savings/realized.py`. Measure E from Cost Management exports and `fdcap_` SKU changes,
 linked to optimizations by a confirmed person action; measure F.
 - Acceptance: nothing is labelled realized without billing or capacity-change evidence; an F64
   with lower utilization shows value and headroom, not realized savings.
@@ -463,22 +463,34 @@ Chris's reaction. No build before that.
 and optimization impact; verification drawer; leaderboard (after D5). The existing cost panel
 and its browser tests keep working.
 
-**ESI-507 Exports.** CSV for the eight reports in the brief (executive summary, workspace,
+**ESI-507 Exports.** **Engine half built** (CSV text, no file writes, no RPC). `savings/exports.py`. CSV for the eight reports in the brief (executive summary, workspace,
 capacity, developer contribution, monthly statement, audit history, estimated versus
-verified, capacity readiness), from the same ledger queries the page uses.
+verified, capacity readiness), from the same ledger queries the page uses. Every figure has its
+classification beside it and classifications are never added together; Unknown is an empty cell;
+text cells that start like a formula are protected. Developer contribution is per device until D3
+and D5; capacity readiness shows evidence only and leaves right-sizing to OE-040. The download
+screen waits on the ESI-502 mockup.
 
 ### Phase 6: Continuous optimization
 
-**ESI-601 Assessment to optimization.** An assessment finding (FEA) or opportunity (OE) creates
+**ESI-601 Assessment to optimization.** **Built** (engine only, no writes; writing waits on ESI-301). `savings/links.py`. An assessment finding (FEA) or opportunity (OE) creates
 an optimization record keyed by its fingerprint; a repeat detection links to the existing record
 instead of creating one; resolution after verification is reported back to the assessment.
-Coordinated with the Fabric Excellence Assessment thread.
+Coordinated with the Fabric Excellence Assessment thread. A finding whose control changed version
+goes to a person for review. With the FEA-604 matches table, a finding and an opportunity on the
+same item share one record. A finding is resolved only when the savings are verified and FEA-602's
+re-check says verified_fixed.
 
-**ESI-602 Capacity planner inputs.** Verified and estimated optimization demand fed to OE-040 and
+**ESI-602 Capacity planner inputs.** **Built** (engine only, no writes). `savings/planner_inputs.py`. Verified and estimated optimization demand fed to OE-040 and
 OE-041 as separate inputs (verified first). The planner, not this program, makes any
 right-sizing recommendation, and it needs peak, concurrency and throttling evidence.
+No planner code exists yet, so the module offers its own contract (`esi-602/1`) and builds no planner logic.
+Per capacity and per workload, the CU demand change comes as `verified` (Measured accruals of
+optimizations whose latest validation is Verified) and `estimated` (the rest). They are never summed.
+Regressions count as increases and are labelled. Unknown stays None with the reason. Every output says
+it isn't enough to right-size a capacity, and nothing recommends a SKU.
 
-**ESI-603 What to optimize next.** Rank open opportunities by evidence-backed benefit, using the
+**ESI-603 What to optimize next.** **Built** (engine only, no writes). `savings/priorities.py`. Rank open opportunities by evidence-backed benefit, using the
 existing `ACTION_ORDER` and impact figures.
 
 ## 7. Test matrix (section 16 of the brief)

@@ -80,16 +80,24 @@ COMMANDS: dict[str, dict[str, tuple[str | None, str]]] = {
                       "user": (MSSQL_LINK, "checked by ssms_link as for open_in_ssms, then percent-encoded")},
     "pick_folder": {"start": ("folder_pick::pick(owner, start)",
                               "only where the dialog opens, and only a local folder (folder_pick.rs)")},
+    "pick_file": {"start": ("folder_pick::pick_any(owner, start, save_name)",
+                            "only where the dialog opens; the engine checks the file (databricks_volumes_service.py)"),
+                  "save_name": ("folder_pick::pick_any(owner, start, save_name)",
+                                "only the name the Save dialog suggests; the person picks where it goes")},
     "pick_sql_file": {"start": ("folder_pick::pick_sql(owner, start, save_name)",
                                 "only where the dialog opens; the person picks the file, and the engine reads or writes it (sql_files.py)"),
                       "save_name": ("folder_pick::pick_sql(owner, start, save_name)",
                                     "only the name the Save dialog suggests; the dialog keeps it to a .sql file")},
     "take_pending_link": NONE,
+    "close_ready": NONE,
     "pop_out_open": {"section": SECTION},
     "pop_out_close": {"section": SECTION},
     "pop_out_on_top": NONE,
     "pop_out_list": NONE,
     "pop_out_open_in_fabric": {"page": ("fabric_page(&page, None)?", FABRIC)},
+    "ai_sign_in_open": {"tile": ('ai_signin::tile(&tile).ok_or(', ("one of the fixed AI tiles; the page it opens and the hosts "
+                                                                   "its window may visit are the shell's own (ai_signin.rs)"))},
+    "ai_sign_in_close": NONE,
 }
 
 

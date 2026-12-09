@@ -14,6 +14,7 @@ import pytest
 from fabric_desktop import debugger, kernel_host
 from fabric_desktop.kernel_proc import KernelGone, ProcessKernel
 from fabric_desktop.notebook import Kernel
+from tests._untraced import NO_HOOK
 
 
 @pytest.fixture(params=["engine", "process"])
@@ -201,6 +202,7 @@ def test_a_kernel_process_killed_while_paused_ends_the_session_in_time():
             k.debug("continue")
         snap = k.poll(-1, 0.3)
         assert snap["status"] != "running" and not snap.get("paused")
+        # wall clock: waits on a kernel process
         assert time.monotonic() - started < 10
         # A new cell starts a fresh process, which debugs as before.
         k.start("x = 1\ny = 2", breakpoints=[2])
@@ -221,6 +223,7 @@ def test_closing_a_kernel_process_while_paused_leaves_no_process_behind():
     started = time.monotonic()
     k.close()
     assert proc.wait(15) is not None
+    # wall clock: waits on a kernel process
     assert time.monotonic() - started < 15
 
 
@@ -234,6 +237,7 @@ def test_a_cell_that_hangs_after_continue_is_stopped_in_time(kernel):
     assert kernel.interrupt()["interrupted"] is True
     snap = wait(kernel, timeout=10)
     assert snap["status"] == "cancelled"
+    # wall clock: waits on a kernel process
     assert time.monotonic() - started < 10
     kernel.start("print(a)")
     assert wait(kernel)["status"] == "ok"
@@ -268,7 +272,7 @@ def test_stepping_into_code_that_raises_reports_each_frame_then_the_error(kernel
     error = next(o for o in snap["outputs"] if o.get("type") == "error")
     assert error["ename"] == "ZeroDivisionError"
     # Nothing stays paused, and the next cell runs untraced.
-    kernel.start("import sys\nprint(sys.gettrace() is None, 'after' in dir())")
+    kernel.start("import sys\nprint(" + NO_HOOK + ", 'after' in dir())")
     out = wait(kernel)
     assert out["status"] == "ok" and out["outputs"][-1]["text"].strip() == "True False"
 

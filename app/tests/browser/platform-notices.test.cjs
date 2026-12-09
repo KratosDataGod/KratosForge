@@ -57,6 +57,18 @@ test("quiet hours and exemptions save from the section", { skip }, async () => {
   await page().waitForFunction(async () => (await rpc("platform_notify_settings", {})).quiet === "");
 });
 
+test("with nothing waiting, the section shows no stray text after quiet hours", { skip }, async () => {
+  await page().evaluate(() => go("settings"));
+  await page().waitForSelector(".pn-settings .pn-quiet");
+  const stray = await page().evaluate(() => {
+    const box = document.querySelector(".pn-settings");
+    return { waiting: !!box.querySelector(".pn-waiting-line"),
+      texts: [...box.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent) };
+  });
+  assert.deepStrictEqual(stray, { waiting: false, texts: [] });
+  assert.ok(!/\bnull\b|\bundefined\b/.test(await page().textContent(".pn-settings")));
+});
+
 test("the bell lists open notices, never a request's reason, and the ones Teams didn't take", { skip }, async () => {
   await page().evaluate(([a, b]) => rpc("platform_notify", { events: [a, b] }), [
     event("request.waiting", "r1", "Access to LH_Gold_Sales"),

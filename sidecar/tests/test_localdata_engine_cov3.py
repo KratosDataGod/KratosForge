@@ -13,6 +13,7 @@ from deltalake import write_deltalake
 
 from fabric_desktop.localdata import LocalData
 from fabric_desktop.localdata import engine as eng
+from tests.module_time import own_module, own_time
 
 
 @pytest.fixture
@@ -97,7 +98,7 @@ def test_a_connection_duckdb_invalidated_is_seen_as_such():
 
 
 def test_releasing_waits_out_a_late_interrupt_and_leaves_a_broken_connection(monkeypatch):
-    monkeypatch.setattr(eng.time, "sleep", lambda s: None)
+    monkeypatch.setattr(own_time(monkeypatch, eng), "sleep", lambda s: None)
     calls = []
 
     def through(con, query):
@@ -143,8 +144,16 @@ def test_a_leftover_spill_file_that_cant_be_removed_is_logged(tmp_path, monkeypa
 def test_data_files_named_by_uri_are_read_as_paths_on_disk(tmp_path):
     class Table:
         def get_add_actions(self, flatten=False):
+            return pa.record_batch({"path": pa.array(["file://" + tmp_path.as_posix() + "/part%201.parquet"], pa.string())})
+    assert eng._data_files(Table(), str(tmp_path)) == [(tmp_path / "part 1.parquet").as_posix()]
+
+
+def test_data_files_named_by_uri_outside_the_table_are_refused(tmp_path):
+    class Table:
+        def get_add_actions(self, flatten=False):
             return pa.record_batch({"path": pa.array(["file:///data/t/part%201.parquet"], pa.string())})
-    assert eng._data_files(Table(), str(tmp_path)) == ["/data/t/part 1.parquet"]
+    with pytest.raises(ValueError, match="outside the table's folder"):
+        eng._data_files(Table(), str(tmp_path))
 
 
 # ---- a project
@@ -196,7 +205,7 @@ def test_stop_with_nothing_running_stops_nothing(project):
 def test_a_dry_run_copies_data_files_where_links_cant_be_made(project, monkeypatch):
     def no_links(src, dst):
         raise OSError("links not allowed here")
-    monkeypatch.setattr(eng.os, "link", no_links)
+    monkeypatch.setattr(own_module(monkeypatch, eng, "os"), "link", no_links)
     folder = project.tables_dir / "dbo" / "sales"
     with project._shadow(folder) as copy:
         parquet = [p for p in copy.rglob("*.parquet")]

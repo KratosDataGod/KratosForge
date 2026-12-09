@@ -56,7 +56,7 @@ How the pieces fit together: [Architecture](docs/architecture.md).
 
 ## Documentation
 
-**Read the docs at [kratosdatagod.github.io/kratosforge](https://kratosdatagod.github.io/kratosforge/)**, or start at the [documentation home](docs/README.md), which says which guide to read for what you're doing.
+**Read the docs at [kratosdatagod.github.io/KratosForge](https://kratosdatagod.github.io/KratosForge/)**, or start at the [documentation home](docs/README.md), which says which guide to read for what you're doing.
 
 | Guide | For |
 | --- | --- |

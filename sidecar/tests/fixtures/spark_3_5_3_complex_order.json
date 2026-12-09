@@ -2350,10 +2350,10 @@
    ]
   },
   {
-   "sql": "SELECT x FROM VALUES (-0.0D) AS t(x) INTERSECT SELECT 0.0D",
+   "sql": "SELECT x FROM VALUES (-0.0D), (-0.0D) AS t(x) INTERSECT SELECT 0.0D",
    "value": [
     [
-     "float:-0"
+     "float:0"
     ]
    ]
   },

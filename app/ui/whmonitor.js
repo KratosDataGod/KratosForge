@@ -57,6 +57,9 @@ async function whMonitorLoad(ref) {
     m.error = String(err).replace(/^Error: /, "");
   }
   m.loading = false;
+  // The account changed while this read (query.js drops sqlPage.whMonitor): what it read was the last
+  // account's, and the build below would write to that account's workspace as the next one.
+  if (sqlPage.whMonitor !== m) return;
   whMonitorRedraw(ref);
   if (m.status?.monitored && m.status.auto) whMonitorEnsure(ref, m.status);
 }
@@ -78,8 +81,9 @@ async function whMonitorEnsure(ref, status) {
   const key = whMonKey(ref);
   if (whMonAuto.has(key) || !status.build_allowed || status.querysets?.[whMonQueryset(ref.name)]) return;
   whMonAuto.add(key);
+  const same = sameAccount();  // features.js: no build for an account that has since signed out
   const item = await whMonItemId(ref).catch(() => "");
-  if (!item) return;
+  if (!item || !same()) return;
   const db = status.database;
   const out = await rpc("wh_monitoring_build", { workspace_id: ref.workspace_id, database_workspace_id: db.workspace_id,
     database_id: db.item_id, warehouses: [{ id: item, name: ref.name }], confirm: true }).catch((err) => ({ error: String(err) }));
@@ -96,8 +100,9 @@ async function whMonitorEnsure(ref, status) {
 function whMonitorAutoCheck(ref) {
   if (!whMonAutoOn(ref.workspace_id) || whMonAutoChecked.has(whMonKey(ref))) return;
   whMonAutoChecked.add(whMonKey(ref));  // once a session: each check reads Fabric and the monitoring database
+  const same = sameAccount();  // features.js
   rpc("wh_monitoring_status", { workspace_id: ref.workspace_id })
-    .then((status) => { if (status.monitored && status.auto) whMonitorEnsure(ref, status); })
+    .then((status) => { if (same() && status.monitored && status.auto) whMonitorEnsure(ref, status); })
     .catch(() => {});
 }
 
@@ -224,7 +229,7 @@ function whMonitorView(ref, actions) {
         h("p", { class: "muted-text small" }, "Who runs what lists each person's sign-in name with their queries and CPU time, as Fabric records them."),
         h("div", { class: "wh-mon-row" },
           s.build_allowed ? btn(builtId ? "Update views…" : "Build views…", null, () => whMonitorBuild(ref), builtId ? "tool outline small" : "tool primary small")
-            : h("span", { class: "muted-text small" }, "Your organization turned off building monitoring views."),
+            : h("span", { class: "muted-text small" }, "Your organization has turned off building monitoring views. Ask IT to change wh_monitoring_views in Group Policy or the policy file."),
           builtId ? btn("Open in Fabric", "open", () => openInFabric(fabricItemLink({ type: "KQLQueryset", workspace_id: ref.workspace_id, item_id: builtId })), "tool outline small") : null),
         h("p", { class: "muted-text small" }, s.auto ? "New warehouses in this workspace get theirs without asking (you said yes when you built them)."
           : "Tick “without asking again” when you build, and new warehouses in this workspace get theirs when the app opens them."))));

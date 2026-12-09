@@ -143,13 +143,13 @@ def _literal(column: pa.Array) -> str:
 # A job with an append target (publish.run_job).
 class Fabric:
     def find_lakehouse(self, workspace_id, name):
-        return {"id": "lh1"}
+        return {"id": "lh1", "properties": {"defaultSchema": "dbo"}}  # created with schemas: Tables/dbo/<table>
 
 
 def run_job(tmp_path, duck_sql):
     job = jobs.Job("j", "duckdb", tmp_path, jobs.Target("ws1", "LH", "t", "dbo", "append"),
                    sql=f"SELECT 2::BIGINT AS id, {duck_sql} AS v")
-    return publish.run_job(job, Fabric(), lambda: "tok", tmp_path)
+    return publish.run_job(job, Fabric(), lambda: "tok", tmp_path, guard=lambda *_: None)
 
 
 @REFUSED

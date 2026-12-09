@@ -11,6 +11,7 @@ from fabric_desktop.fabric_api import POLICY_BLOCKED, FabricClient, FabricError
 from fabric_desktop.integrations import policy as integrations_policy
 from fabric_desktop.integrations.registry import PERMISSIONS
 from fabric_desktop.receipts import REDACTIONS
+from tests.module_time import own_module, own_time
 
 HOME = "11111111-2222-3333-4444-555555555555"
 AWAY = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
@@ -139,12 +140,13 @@ def test_engine_download_url_is_a_setting_used_only_for_managed_updates(files, m
     monkeypatch.setenv("FABRIC_DESKTOP_ENGINE_URL_IGNORED", "someone other than SYSTEM and Administrators can change it")
     assert app_settings.policy_problems() == [
         ("engine_download_url is ignored, so the engine comes from GitHub: someone other than SYSTEM and "
-        "Administrators can change it. Push policy.json as SYSTEM (Intune, Group Policy) or from an elevated "
+        "Administrators can change it. Ask IT to push policy.json as SYSTEM (Intune, Group Policy) or from an elevated "
         "prompt, so only administrators can change it")]
     monkeypatch.delenv("FABRIC_DESKTOP_ENGINE_URL_IGNORED")
     files({"engine_download_url": "https://files.contoso.com/kratosforge"})
     assert app_settings.policy_problems() == [('engine_download_url is used only with "auto_update": false, '
-                                              "so the engine comes from GitHub")]
+                                              "so the engine comes from GitHub. Ask IT to set auto_update to false in "
+                                              "the policy file, or to remove engine_download_url")]
     for bad in ["http://files.contoso.com/kf", "\\\\server\\share", "https://u:p@files.contoso.com/kf",
                 "https://files.contoso.com/kf?sig=x", "https://10.0.0.5/kf", "https://files.contoso.com:/kf",
                 "https://files.contoso.com/%2e%2e", 7]:
@@ -174,11 +176,11 @@ def test_a_policy_file_people_can_change_is_reported(files, monkeypatch):
 def test_user_can_change_checks_write_access(files, monkeypatch, tmp_path):
     monkeypatch.setattr(app_settings, "user_can_change", USER_CAN_CHANGE)  # the real check, not conftest's
     monkeypatch.setattr(app_settings.sys, "platform", "linux")
-    monkeypatch.setattr(app_settings.os, "geteuid", lambda: 1000, raising=False)
+    monkeypatch.setattr(own_module(monkeypatch, app_settings, "os"), "geteuid", lambda: 1000, raising=False)
     files({})
     assert USER_CAN_CHANGE(files.path)  # the test account wrote it
     assert not USER_CAN_CHANGE(tmp_path / "missing.json")
-    monkeypatch.setattr(app_settings.os, "geteuid", lambda: 0, raising=False)
+    monkeypatch.setattr(own_module(monkeypatch, app_settings, "os"), "geteuid", lambda: 0, raising=False)
     assert not USER_CAN_CHANGE(files.path)  # an administrator can change it anyway
 
 
@@ -193,8 +195,8 @@ def test_owning_the_folder_counts_even_when_the_file_is_read_only(files, monkeyp
     os.chown(files.path.parent, 1000, 1000)
     os.chmod(files.path.parent, 0o755)
     monkeypatch.setattr(app_settings.sys, "platform", "linux")
-    monkeypatch.setattr(app_settings.os, "geteuid", lambda: 1000)
-    monkeypatch.setattr(app_settings.os, "access", lambda path, mode: False)  # root can open anything
+    monkeypatch.setattr(own_module(monkeypatch, app_settings, "os"), "geteuid", lambda: 1000)
+    monkeypatch.setattr(own_module(monkeypatch, app_settings, "os"), "access", lambda path, mode: False)  # root can open anything
     assert USER_CAN_CHANGE(files.path)
     os.chown(files.path.parent, 0, 0)
     assert not USER_CAN_CHANGE(files.path)  # IT's folder and file: nothing to change
@@ -279,7 +281,7 @@ def _held(monkeypatch, times):
     from pathlib import Path
     from fabric_desktop import jsonfile
     real, refused, hold = Path.unlink, [], [times]
-    monkeypatch.setattr(jsonfile.time, "sleep", lambda s: None)
+    monkeypatch.setattr(own_time(monkeypatch, jsonfile), "sleep", lambda s: None)
 
     def unlink(self, missing_ok=False):
         if self == app_settings.saved_policy_path() and len(refused) < hold[0]:
@@ -353,7 +355,8 @@ def test_a_file_that_cant_be_read_turns_off_every_gate(files):
 def test_a_wrongly_typed_gate_is_off(files, key):
     files({key: "false"})
     assert app_settings.load()[key] == {"value": False, "source": "policy"}
-    assert f"{key} should be bool, not str, so it takes its most restrictive value" in app_settings.policy_problems()
+    assert (f"{key} should be bool, not str, so it takes its most restrictive value. Ask IT to change {key} in the "
+            "policy file.") in app_settings.policy_problems()
 
 
 def test_every_allow_key_fails_closed():
@@ -368,7 +371,8 @@ def test_engine_folder_is_a_local_path_used_only_for_managed_updates(files):
     assert "engine_folder" not in app_settings.load()  # the shell applies it, not the engine
     files({"engine_folder": "C:\\Program Files\\KratosForge\\engine"})
     assert app_settings.policy_problems() == [('engine_folder is used only with "auto_update": false, so the engine '
-                                               "can't start until that is set")]
+                                               "can't start until that is set. Ask IT to set auto_update to false "
+                                               "in the policy file, or to remove engine_folder")]
     for bad in ["engine", "\\\\server\\share\\engine", "C:/Program Files/engine", "C:\\Program Files\\..\\Users",
                 "C:engine", "", 7]:
         files({"auto_update": False, "engine_folder": bad})

@@ -84,6 +84,14 @@ MAPPED = [  # decimals come back as text, as the engine sends them
     ("JSON_QUERY of a scalar, lax", "SELECT JSON_QUERY('{" + DQ + "a" + DQ + ": 1}', '$.a')", None),
     ("JSON_OBJECT keeps NULL", "SELECT JSON_OBJECT('name':'value', 'type':NULL)", '{"name":"value","type":null}'),
     ("JSON_ARRAY leaves NULL out", "SELECT JSON_ARRAY('a', 1, 'b', NULL)", '["a",1,"b"]'),
+    # WR-276: functions/nchar-transact-sql (example A: 248 is 'ø'; 0 to 1114111, NULL outside) and
+    # functions/string-escape-transact-sql (example A, with its tabs and new line written as CHAR)
+    ("NCHAR", "SELECT NCHAR(65)", "A"),
+    ("NCHAR of a Latin letter", "SELECT NCHAR(248)", "\u00f8"),
+    ("NCHAR of a supplementary character", "SELECT NCHAR(143743)", "\U0002317f"),
+    ("NCHAR out of range", "SELECT NCHAR(1114112)", None),
+    ("STRING_ESCAPE json", "SELECT STRING_ESCAPE('\\' + CHAR(9) + '/' + CHAR(10) + '\\\\' + CHAR(9) + '" + DQ + "' + CHAR(9), "
+     "'json')", "\\\\\\t\\/\\n\\\\\\\\\\t\\" + DQ + "\\t"),
 ]
 # Refused with the local-engine message: mapping them faithfully needs more than a rewrite.
 REFUSED = [
@@ -105,7 +113,7 @@ def test_a_mapped_function_gives_tsqls_answer(engine, sql, want):
 
 
 @pytest.mark.parametrize("sql, want", [(s, w) for _, s, w in REFUSED], ids=[c for c, _, _ in REFUSED])
-@pytest.mark.xfail(strict=True, reason="T-SQL loud gap: refused on the local engine for now")
+@pytest.mark.xfail(strict=True, reason="WR-737, T-SQL loud gap: refused on the local engine for now")
 def test_a_refused_function_would_give_tsqls_answer(engine, sql, want):
     assert _same(first(engine, sql), want)
 
@@ -145,7 +153,7 @@ def test_top_with_ties_keeps_the_tied_rows(engine):
     "SELECT TOP 1 WITH TIES DISTINCT boxes FROM dbo.orders ORDER BY boxes",
     "SELECT value FROM STRING_SPLIT('a,b', ',', 1)",
     "SELECT ROUND(1.5, 0, boxes) FROM dbo.orders",
-    "SELECT DATALENGTH(5)",
+    "SELECT DATALENGTH(1.5)",  # a decimal(2,1); DATALENGTH(5) is 4 (WR-280)
     "SELECT POWER(2.0, 0.5)",
     "SELECT POWER(-2.5, 2)",
     "SELECT POWER(CAST(2 AS DECIMAL(5, 2)), 2)",
@@ -190,7 +198,7 @@ def test_power_follows_the_bases_column_type(engine):
     assert row == [0, 1048576, 205891132094649, 0.5]  # a smallint base gives an int, as in T-SQL
     with pytest.raises(Exception, match="on the local engine.*POWER of a decimal"):
         engine.execute("SELECT POWER(d, 2) FROM dbo.bases", dialect="tsql")
-    with pytest.raises(Exception, match="INT32|out of range"):  # T-SQL: arithmetic overflow
+    with pytest.raises(Exception, match="Msg 232, Level 16: Arithmetic overflow error for type int"):  # WR-247
         engine.execute("SELECT POWER(i, 40) FROM dbo.bases", dialect="tsql")
 
 
@@ -227,7 +235,6 @@ def test_the_refused_list_in_the_docs_names_every_refused_function():
 
 
 @pytest.mark.parametrize("sql, name", [
-    ("SELECT ISDATE('2024-01-01')", "ISDATE"),
     ("SELECT CHECKSUM('a')", "CHECKSUM"),
     ("SELECT DIFFERENCE('a', 'b')", "DIFFERENCE"),
     ("SELECT id FROM dbo.orders WHERE BINARY_CHECKSUM(id) > 0", "BINARY_CHECKSUM"),
@@ -258,14 +265,19 @@ REFUSED_IN_THE_DOCS = {
     "ALTER DATABASE ... SET TIMESTAMP": "ALTER DATABASE s SET TIMESTAMP = CURRENT_TIMESTAMP",
     "ISNUMERIC": "SELECT ISNUMERIC('1')",
     "JOIN ... USING": "SELECT * FROM dbo.t JOIN dbo.u USING (s)",
+    "REGEXP_INSTR": "SELECT REGEXP_INSTR('abc', 'b(c)', 1, 1, 0, 'i', 1)",
     "POWER": "SELECT POWER(2.5, 2)",
     "DEGREES": "SELECT DEGREES(1.0)",
     "RADIANS": "SELECT RADIANS(-45.01)",
     "SYSDATETIMEOFFSET": "SELECT SYSDATETIMEOFFSET()",
     "MONEY": "SELECT CONVERT(VARCHAR(20), CAST(1234.5 AS MONEY), 1)",
     "SMALLMONEY": "SELECT CAST(1 AS SMALLMONEY)",
-    "ISDATE": "SELECT ISDATE('2024-01-01')",
     "CHECKSUM": "SELECT CHECKSUM('a')",
+    "DIFFERENCE": "SELECT DIFFERENCE('a', 'b')",
+    "FORMATMESSAGE": "SELECT FORMATMESSAGE('x %s', 'y')",
+    "TODATETIMEOFFSET": "SELECT TODATETIMEOFFSET(SYSUTCDATETIME(), '+01:00')",
+    "CURRENT_TIMEZONE": "SELECT CURRENT_TIMEZONE()",
+    "JARO_WINKLER_SIMILARITY": "SELECT JARO_WINKLER_SIMILARITY('Colour', 'Color')",
     "HASHBYTES": "SELECT HASHBYTES('SHA2_256', 'a')",
     "CURRENT_USER": "SELECT CURRENT_USER",
     "USER": "SELECT USER",
@@ -276,8 +288,11 @@ REFUSED_IN_THE_DOCS = {
     "OBJECT_ID": "SELECT OBJECT_ID('dbo.orders')",
     "SCHEMA_NAME": "SELECT SCHEMA_NAME(1)",
     "REGEXP_SUBSTR": "SELECT REGEXP_SUBSTR('abc', 'b')",
+    "BIT_COUNT": "SELECT BIT_COUNT(1.5)",
     "GET_BIT": "SELECT GET_BIT(3, 0)",
     "SET_BIT": "SELECT SET_BIT(0, 1)",
+    "STRING_AGG": "SELECT STRING_AGG(CAST(id AS VARCHAR(5)), CAST(boxes AS VARCHAR(5))) FROM dbo.orders",  # WR-270
+    "ROUND": "SELECT ROUND(CAST(id AS DECIMAL(5, 2)), boxes) FROM dbo.orders",
     "DECLARE": "DECLARE @n INT = 1",
     "@x": "SELECT @x",
     "@@ROWCOUNT": "SELECT @@ROWCOUNT",

@@ -59,14 +59,14 @@ def test_delete_from_a_join_deletes_the_matching_rows(engine):
 
 def test_isjson_with_three_arguments_is_refused():
     with pytest.raises(
-        ValueError, match=r"^ISJSON takes the text, and optionally VALUE"
+        ValueError, match=r"^The isjson function requires 1 to 2 arguments\.$"  # WR-278: Msg 189
     ):
         translate("SELECT ISJSON('{}', VALUE, 1)")
 
 
 def test_string_split_with_one_argument_is_refused():
     with pytest.raises(
-        ValueError, match=r"^STRING_SPLIT takes text, a separator of one character"
+        ValueError, match=r"^The string_split function requires 2 to 3 arguments\.$"  # WR-278: Msg 189
     ):
         translate("SELECT * FROM STRING_SPLIT('a,b')")
 
@@ -121,20 +121,25 @@ def test_two_decimal_averages_note_floating_point_once():
     assert len(notes) == 1 and notes[0].startswith("A decimal AVG")
 
 
-def test_a_float_average_and_a_windowed_integer_sum_stay_as_they_are(engine):
+def test_a_float_average_stays_as_it_is_and_a_windowed_integer_sum_stays_an_int(engine):
     assert translate("SELECT AVG(CAST(1 AS FLOAT))")[0] == [
         "SELECT AVG(CAST(1 AS DOUBLE))"
     ]
-    assert translate("SELECT SUM(1) OVER ()")[0] == ["SELECT SUM(1) OVER ()"]
+    # WR-247: T-SQL's SUM of an int is an int, so a total past it is error 8115; the check keeps the column's name
+    assert translate("SELECT SUM(1) OVER ()")[0] == [(
+        "SELECT LIST_TRANSFORM([SUM(1) OVER ()], LAMBDA kf_value : CASE WHEN NOT kf_value IS NULL AND "
+        "TRY_CAST(kf_value AS INT) IS NULL THEN CAST(ERROR('Arithmetic overflow error converting expression to data "
+        "type int.') AS INT) ELSE CAST(kf_value AS INT) END)[1] AS \"SUM(1) OVER ()\"")]
     assert tsql(engine, "SELECT AVG(CAST(id AS FLOAT)) AS a FROM dbo.t")["rows"] == [
         [1.5]
     ]
 
 
 def test_a_decimal_plus_a_windowed_integer_sum_is_a_decimal(engine):
-    assert translate("SELECT 1.5 + SUM(2) OVER ()")[0] == [
-        "SELECT CAST(1.5 + SUM(2) OVER () AS DECIMAL(21, 1))"
-    ]
+    assert translate("SELECT 1.5 + SUM(2) OVER ()")[0] == [(
+        "SELECT CAST(1.5 + LIST_TRANSFORM([SUM(2) OVER ()], LAMBDA kf_value : CASE WHEN NOT kf_value IS NULL AND "
+        "TRY_CAST(kf_value AS INT) IS NULL THEN CAST(ERROR('Arithmetic overflow error converting expression to data "
+        "type int.') AS INT) ELSE CAST(kf_value AS INT) END)[1] AS DECIMAL(21, 1))")]  # WR-247: SUM of an int is an int
 
 
 def test_text_divided_by_text_and_text_modulo_text_are_left_to_duckdb():
@@ -153,8 +158,9 @@ def test_update_from_a_join_on_the_target_updates_the_matching_rows(engine):
 
 
 def test_text_plus_a_date_is_left_to_duckdb():
-    assert translate("SELECT '1' + CAST(1 AS DATE)")[0] == [
-        "SELECT '1' + CAST(1 AS DATE)"
+    # WR-275: CAST(1 AS DATE) is T-SQL's "Explicit conversion from data type int to date is not allowed."
+    assert translate("SELECT '1' + CAST('2024-01-01' AS DATE)")[0] == [
+        "SELECT '1' + CAST('2024-01-01' AS DATE)"
     ]
 
 

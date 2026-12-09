@@ -518,8 +518,8 @@ def test_yaml_line_break_characters_are_escaped_and_read_back_exactly(brk):
 
 
 def test_a_file_that_wouldnt_read_back_as_written_is_refused(monkeypatch):
-    real = sv.mo.yaml.safe_load
-    monkeypatch.setattr(sv.mo.yaml, "safe_load", lambda text: {**real(text), "name": "other"})
+    real = sv.mo.load_own
+    monkeypatch.setattr(sv.mo, "load_own", lambda text: {**real(text), "name": "other"})
     with pytest.raises(ValueError, match="wouldn't read back as written"):
         sv._dump({"version": op.V02, "name": "V"})
 
@@ -719,7 +719,6 @@ def test_status_caps_count_and_size_before_reading(svc, monkeypatch):  # noqa: F
 
 
 def test_status_caps_the_read_when_a_file_grows_after_the_size_check(svc, monkeypatch):  # noqa: F811
-    from fabric_desktop import model_ossie_service as mos
     _saved(svc)
     real = os.lstat
 
@@ -730,7 +729,7 @@ def test_status_caps_the_read_when_a_file_grows_after_the_size_check(svc, monkey
         def __getattr__(self, key):
             return 0 if key == "st_size" else getattr(self.st, key)
 
-    monkeypatch.setattr(mos.os, "lstat", lambda p: Small(real(p)))
+    monkeypatch.setattr(os, "lstat", lambda p: Small(real(p)))  # os.path reads it too: the whole process sees it
     monkeypatch.setattr(op, "FABRIC_MAX_YAML_BYTES", 10)
     with pytest.raises(ValueError, match="16 MB"):
         svc.meta_model_semantic_view_status("Sales")

@@ -322,15 +322,43 @@ CLASSIFICATION_RULES = [
     _rule("classification.required", "entity", "Warning", "classification", "Tables are classified",
           "Tables in the given layers have a classification.", "Set the classification on the entity's About card.",
           {"layers": ["gold"]}),
+    _rule("classification.product_floor", "product", "Warning", "classification", "Products are as strict as their data",
+          "A published product's classification is at least as strict as the strictest table or column it shares.",
+          "Edit the product and raise its classification, or change the column's on its entity's About card."),
 ]
 
 
+def _product_floor(item: dict[str, Any], settings: dict[str, Any]) -> list[dict[str, Any]] | None:
+    rule = CLASSIFICATION_RULES[2]
+    s = _on(settings, rule["id"])
+    if not s or not _published(item) or "data_classification" not in item:
+        return None
+    data, where, declared = item["data_classification"], item.get("data_from") or "", item.get("classification") or ""
+    if not data:
+        return []
+    levels = ("", "public", "internal", "confidential", "restricted")
+
+    def rank(c: str) -> int:  # a hand-edited file can say "Restricted"
+        c = str(c).lower()
+        return levels.index(c) if c in levels else 0
+
+    if not declared:
+        return [finding(rule, s, "product", item["id"], f"Has no classification, but it shares {where}, which is {data.title()}.",
+                        fix=_edit_product(item))]
+    if rank(data) > rank(declared):
+        return [finding(rule, s, "product", item["id"], f"Says {declared.title()}, but it shares {where}, which is {data.title()}.",
+                        fix=_edit_product(item))]
+    return []
+
+
 def classification_check(item: dict[str, Any], settings: dict[str, Any]) -> list[dict[str, Any]] | None:
+    if item.get("kind") == "product":
+        return _product_floor(item, settings)
     if item.get("kind") != "entity":
         return None
     out: list[dict[str, Any]] = []
     applied = False
-    cols_rule, table_rule = CLASSIFICATION_RULES
+    cols_rule, table_rule = CLASSIFICATION_RULES[:2]
     s = _on(settings, cols_rule["id"])
     if s:
         markers = {str(m).lower() for m in s["thresholds"].get("markers") or []}

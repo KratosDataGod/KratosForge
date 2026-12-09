@@ -60,5 +60,6 @@ another asset, and saving an asset someone else changed since you opened it is r
 previous 20 versions. When a standard block gets a new version, your saved copy doesn't change. It shows
 that an update is available, and whether you customized the code.
 
-Assets imported from a file are marked untrusted. Read their code before you run it, as you would any code
-someone sends you.
+Assets imported from a file, and every asset in a project library, are shown as untrusted, because anyone
+who can change the folder can change them. Read their code before you run it, as you would any code someone
+sends you. A file that can't be read is listed as damaged, and the rest of the library still works.

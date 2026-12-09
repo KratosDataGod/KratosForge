@@ -20,6 +20,15 @@ Rules:
   them like any other code. A block configuration in an import is only ever re-checked with
   ``forge_blocks.configure`` before code is generated from it.
 
+- Trust is never taken from a file. A library folder can arrive through Git, so a file there can say
+  anything, including ``"trusted": true``. ``load``, ``list_assets`` and ``clone`` report ``trusted``
+  as true only when the caller says the folder is this PC's personal library (``personal=True``),
+  the stored flag is true and the asset wasn't imported. Everything in a project library reads as
+  untrusted. A UI must never relax a warning or a step based on the stored flag; it uses what these
+  functions report.
+- One damaged file never breaks a library: each file's shape is checked when it's read, and a file
+  that fails is listed as damaged. Links (symlinks) are not followed.
+
 Only the folder a caller passes is read or written, and file names are the asset's id (32 hex
 characters) only, so a name can't reach another folder.
 """
@@ -139,20 +148,42 @@ def _path(folder: Path, asset_id: str) -> Path:
     return Path(folder) / f"{asset_id}.json"
 
 
-def _read(path: Path) -> dict[str, Any]:
+def _read(path: Path, personal: bool = False) -> dict[str, Any]:
+    """A saved asset, its shape checked as a save would check it; ValueError if the file is damaged.
+    ``trusted`` is replaced by what this PC can vouch for (see the module notes)."""
+    if path.is_symlink():
+        raise ValueError(f"{path.name} is a link; libraries don't follow links.")
     if path.stat().st_size > MAX_FILE:
         raise ValueError(f"{path.name} is larger than {MAX_FILE // (1024 * 1024)} MB.")
-    data = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(data, dict) or data.get("schema") != SCHEMA:
-        raise ValueError(f"{path.name} isn't a Forge asset.")
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(data, dict) or data.get("schema") != SCHEMA:
+            raise ValueError("not a Forge asset")
+        if data.get("id") != path.stem or type(data.get("version")) is not int or data["version"] < 1:
+            raise ValueError("id or version is wrong")
+        if data.get("kind") not in KINDS:
+            raise ValueError("unknown kind")
+        f: dict[str, Any] = data
+        new_asset(f.get("name", ""), f.get("cells", []), kind=f["kind"], description=f.get("description", ""),
+                  tags=f.get("tags", []), source=f.get("source"), origin=f.get("origin", ""),
+                  academy=f.get("academy", ""))
+        for k in ("created", "updated"):
+            if not isinstance(data.get(k, ""), str):
+                raise ValueError(f"{k} must be text")
+        if not isinstance(data.get("history", []), list):
+            raise ValueError("history must be a list")
+    except (ValueError, TypeError, AttributeError, KeyError, RecursionError, UnicodeDecodeError) as exc:
+        raise ValueError(f"{path.name} isn't a readable Forge asset ({str(exc)[:120]}).") from None
+    data["trusted"] = bool(personal and data.get("trusted") is True and data.get("origin") != "imported")
     return data
 
 
-def load(folder: Path, asset_id: str) -> dict[str, Any]:
+def load(folder: Path, asset_id: str, personal: bool = False) -> dict[str, Any]:
+    """One asset. Pass personal=True only for this PC's personal library (see the module notes on trust)."""
     path = _path(folder, asset_id)
-    if not path.exists():
+    if not path.exists() and not path.is_symlink():
         raise KeyError("There's no such asset in this library.")
-    return _read(path)
+    return _read(path, personal)
 
 
 def save(folder: Path, asset: dict[str, Any], base_version: int | None = None) -> dict[str, Any]:
@@ -163,15 +194,16 @@ def save(folder: Path, asset: dict[str, Any], base_version: int | None = None) -
                         source=asset.get("source"), origin=asset.get("origin", "personal"), academy=asset.get("academy", ""))
     path = _path(folder, asset.get("id", ""))
     folder = Path(folder)
-    if path.exists():
-        current = _read(path)
+    if path.exists() or path.is_symlink():
+        current = _read(path, personal=True)  # the stored flag, kept as it was; readers decide trust
         if base_version is None or base_version != current.get("version"):
             raise Conflict("This asset changed since it was opened. Open it again, then save.")
         history = ([{"version": current["version"], "updated": current.get("updated"), "cells": current.get("cells", [])}]
                    + list(current.get("history", [])))[:MAX_HISTORY]
         checked.update(id=current["id"], created=current.get("created", checked["created"]), history=history,
                        version=int(current["version"]) + 1, favorite=bool(asset.get("favorite", current.get("favorite"))),
-                       trusted=bool(current.get("trusted", True)), origin=current.get("origin", checked["origin"]))
+                       trusted=current.get("trusted") is True and current.get("origin") != "imported",
+                       origin=current.get("origin", checked["origin"]))
     else:
         if base_version is not None:
             raise Conflict("This asset was deleted since it was opened.")
@@ -184,8 +216,10 @@ def save(folder: Path, asset: dict[str, Any], base_version: int | None = None) -
     return checked
 
 
-def list_assets(folder: Path, query: str = "", tag: str = "", favorites: bool = False) -> list[dict[str, Any]]:
-    """Summaries of a library's assets (no cells), newest first, with each one's status()."""
+def list_assets(folder: Path, query: str = "", tag: str = "", favorites: bool = False,
+                personal: bool = False) -> list[dict[str, Any]]:
+    """Summaries of a library's assets (no cells), newest first, with each one's status(). Pass
+    personal=True only for this PC's personal library (see the module notes on trust)."""
     folder = Path(folder)
     if not folder.is_dir():
         return []
@@ -195,7 +229,7 @@ def list_assets(folder: Path, query: str = "", tag: str = "", favorites: bool = 
         if not _ID.fullmatch(path.stem):
             continue
         try:
-            a = _read(path)
+            a = _read(path, personal)
         except (OSError, ValueError):
             if not (words or tag or favorites):  # shown so it can be found and fixed, but never as a match
                 out.append({"id": path.stem, "name": path.name, "damaged": True})
@@ -225,7 +259,10 @@ def status(asset: dict[str, Any]) -> dict[str, Any]:
     src = asset.get("source") or {}
     if not src or src.get("unknown_block"):
         return {"customized": None, "upgrade_available": None, "latest_version": None}
-    block = get(src["block"])
+    try:
+        block = get(src["block"])
+    except (KeyError, TypeError):
+        return {"customized": None, "upgrade_available": None, "latest_version": None}
     latest = block.version
     customized: bool | None = None
     if src.get("version") == latest:
@@ -233,7 +270,7 @@ def status(asset: dict[str, Any]) -> dict[str, Any]:
             regenerated = generate(src["block"], src.get("config", {}), src.get("engine", ""))["code"]
             saved = next((c["source"] for c in asset.get("cells", []) if c.get("type") == "code"), "")
             customized = saved != regenerated
-        except (ValueError, KeyError):
+        except (ValueError, KeyError, TypeError, AttributeError):
             customized = None
     return {"customized": customized, "upgrade_available": _newer(latest, src.get("version", "")), "latest_version": latest}
 
@@ -248,14 +285,16 @@ def _newer(a: str, b: str) -> bool:
 
 
 def set_favorite(folder: Path, asset_id: str, favorite: bool) -> dict[str, Any]:
-    a = load(folder, asset_id)
+    a = load(folder, asset_id)  # trusted reads false here; save keeps the stored flag, not this one
     a["favorite"] = bool(favorite)
     return save(folder, a, base_version=a["version"])
 
 
-def clone(folder: Path, asset_id: str, name: str, to_folder: Path | None = None) -> dict[str, Any]:
-    """A copy with a new id (in the same library, or another one, such as personal to project)."""
-    a = load(folder, asset_id)
+def clone(folder: Path, asset_id: str, name: str, to_folder: Path | None = None,
+          personal: bool = False) -> dict[str, Any]:
+    """A copy with a new id (in the same library, or another one, such as personal to project). The copy
+    is trusted only if the original was read as trusted (personal=True for this PC's personal library)."""
+    a = load(folder, asset_id, personal)
     copy = new_asset(name, a["cells"], kind=a.get("kind", "cells"), description=a.get("description", ""),
                      tags=a.get("tags", []), source=a.get("source"), origin=a.get("origin", "personal"),
                      academy=a.get("academy", ""))

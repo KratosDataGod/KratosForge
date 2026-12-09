@@ -378,3 +378,79 @@ def test_blocks_ship_in_the_engine_package():
     data = tomllib.loads((Path(__file__).resolve().parents[1] / "pyproject.toml").read_text(encoding="utf-8"))
     assert data["tool"]["setuptools"]["package-data"]["fabric_desktop.forge_blocks"] == [
         "verification.json", "blocks/*/block.json", "blocks/*/*.tmpl"]
+
+
+def _raw(**over):
+    base = {"schema": library.SCHEMA, "id": "ID", "version": 1, "kind": "cells", "name": "x",
+            "cells": [{"type": "code", "source": "1"}]}
+    return json.dumps({**base, **over})
+
+
+@pytest.mark.parametrize("bad", [
+    "[" * 100000 + "]" * 100000,                        # nested too deep for json
+    '"just text"',
+    _raw(source="x"),
+    _raw(name=7),
+    _raw(kind="block", source={"block": ["x"], "version": "1", "engine": "polars", "config": {}}),
+    _raw(version="1"),
+    _raw(tags="a"),
+    _raw(history="no"),
+])
+def test_one_damaged_file_never_breaks_the_library(tmp_path, bad):
+    good = library.save(tmp_path, _asset("Good one"))
+    bad_id = "f" * 32
+    (tmp_path / f"{bad_id}.json").write_text(bad.replace("ID", bad_id), encoding="utf-8")
+    listed = library.list_assets(tmp_path)
+    assert {x["id"] for x in listed} == {good["id"], bad_id}
+    assert next(x for x in listed if x["id"] == bad_id)["damaged"] is True
+    assert [x["name"] for x in library.list_assets(tmp_path, "good")] == ["Good one"]
+    with pytest.raises(ValueError):
+        library.load(tmp_path, bad_id)
+
+
+def test_status_survives_odd_sources():
+    assert library.status({"source": {"block": ["x"], "config": {}}})["customized"] is None
+    a = library.from_generated(fb.generate("keys.hash_key", {"source": "df", "columns": ["id"]}, "polars"), "k")
+    a["cells"] = "not a list"
+    assert library.status(a)["customized"] is None
+
+
+def test_trust_is_never_taken_from_the_file(tmp_path):
+    spoof = library.new_asset("Looks safe", [{"type": "code", "source": "import os"}])
+    spoof.update(version=1, trusted=True, origin="personal")
+    (tmp_path / f"{spoof['id']}.json").write_text(json.dumps(spoof), encoding="utf-8")
+    # A project library (the default): nothing in it is trusted, whatever the file says.
+    assert library.load(tmp_path, spoof["id"])["trusted"] is False
+    assert library.list_assets(tmp_path)[0]["trusted"] is False
+    # Copying it into the personal library doesn't launder it.
+    personal = tmp_path / "personal"
+    copy = library.clone(tmp_path, spoof["id"], "Copy", to_folder=personal)
+    assert library.load(personal, copy["id"], personal=True)["trusted"] is False
+    # Saving or favoriting keeps the stored flag; only the personal library reports it.
+    mine = library.save(personal, _asset("Mine"))
+    library.set_favorite(personal, mine["id"], True)
+    assert library.load(personal, mine["id"], personal=True)["trusted"] is True
+    assert library.load(personal, mine["id"])["trusted"] is False
+    # An imported asset stays untrusted even in the personal library, even if its file is edited.
+    imp = library.save(personal, library.import_text(library.export_text(mine)))
+    path = personal / f"{imp['id']}.json"
+    path.write_text(path.read_text(encoding="utf-8").replace('"trusted": false', '"trusted": true'), encoding="utf-8")
+    assert library.load(personal, imp["id"], personal=True)["trusted"] is False
+
+
+def test_links_are_not_followed(tmp_path):
+    outside = tmp_path / "outside"
+    a = library.save(outside, _asset("Elsewhere"))
+    lib = tmp_path / "lib"
+    lib.mkdir()
+    link = lib / f"{a['id']}.json"
+    try:
+        link.symlink_to(outside / f"{a['id']}.json")
+    except OSError:
+        pytest.skip("symlinks need a privilege on this system")
+    listed = library.list_assets(lib)
+    assert len(listed) == 1 and listed[0].get("damaged") is True
+    with pytest.raises(ValueError):
+        library.load(lib, a["id"])
+    with pytest.raises(ValueError):
+        library.save(lib, library.load(outside, a["id"]), base_version=1)

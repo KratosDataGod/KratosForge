@@ -12,7 +12,7 @@ Microsoft does not publish study hours, and these are not Microsoft figures.
 | Id | Official name | Credential | Skills measured as of | Status on 2026-12-03 | Renewal | KratosForge status |
 | --- | --- | --- | --- | --- | --- | --- |
 | DP-700 | Implementing Data Engineering Solutions Using Microsoft Fabric | Microsoft Certified: Fabric Data Engineer Associate | Study guide in registry 2026-10-30; live page matches its 49 objectives | Active | Yearly, free online assessment | Preview path: registry, 102 exercises (all live since 2026-12-09), 574 questions, 8 cases, 3 capstones |
-| DP-600 | Implementing Analytics Solutions Using Microsoft Fabric | Microsoft Certified: Fabric Analytics Engineer Associate | October 19, 2026 | Active | Yearly, free online assessment | Not started. Registry is the first build step |
+| DP-600 | Implementing Analytics Solutions Using Microsoft Fabric | Microsoft Certified: Fabric Analytics Engineer Associate | October 19, 2026 | Active | Yearly, free online assessment | Planned: [coverage matrix and plan](../dp-600/README.md) |
 | PL-300 | Microsoft Power BI Data Analyst | Microsoft Certified: Power BI Data Analyst Associate | April 20, 2026 | Active | Yearly, free online assessment | Not started. Needs Power BI Desktop for most hands-on work |
 | DP-900 | Microsoft Azure Data Fundamentals | Microsoft Certified: Azure Data Fundamentals | July 21, 2026 | Active | Fundamentals certifications don't expire | Not started. Mostly concepts; reuses Learn modules |
 | APL-3008 | Implement a Real-Time Intelligence solution with Microsoft Fabric | Microsoft Applied Skills | Study guide current | Active | n/a | Not started. Needs a KQL decision (ACD-016) |

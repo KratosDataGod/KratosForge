@@ -368,10 +368,31 @@ def _to_sql(value: str, t: Type, to: Type, depth: int = 0) -> str:
     return f"CAST({value} AS {_duck_name(to)})"
 
 
+# Each level of an array or map retyped element by element is one lambda inside the last, and DuckDB's time to bind
+# them doubles with each level (array<array<...>> eight deep took a second, thirteen deep 37 s), while views
+# stacked one on another build deep types from short queries. Past this many levels the retype is refused.
+_MOST_LEVELS = 4
+
+
+def _levels(t: Type) -> int:
+    """How deep arrays and maps nest in ``t``: 0 for a plain value."""
+    if t[0] == "array":
+        return 1 + _levels(t[1])
+    if t[0] == "map":
+        return 1 + max(_levels(t[1]), _levels(t[2]))
+    return 0
+
+
 def _retype(node: exp.Expr, t: Type, to: Type) -> None:
-    """``node`` (in the statement itself) as Spark's type ``to``, in place; the node itself is kept inside."""
+    """``node`` (in the statement itself) as Spark's type ``to``, in place; the node itself is kept inside.
+    A value whose arrays and maps nest past _MOST_LEVELS is refused by name (Refused)."""
     if (t == to and t[0] != "dec") or t[0] == "null":
         return
+    if max(_levels(t), _levels(to)) > _MOST_LEVELS:
+        raise Refused(f"A {spark_name(t)} value can't be given the type {spark_name(to)} on this PC as Spark gives it, "
+                      f"because its arrays and maps nest more than {_MOST_LEVELS} deep and this PC would take minutes "
+                      "to work through them, so nothing ran. Cast the values to one type first, such as "
+                      "CAST(value AS STRING), or run the cell in Fabric.")
     new = sqlglot.parse_one(_to_sql("fj_arg0", t, to), read="duckdb")
     node.replace(new)
     next(c for c in new.find_all(exp.Column) if c.name == "fj_arg0").replace(node)

@@ -151,7 +151,7 @@ def _nested(value: str, depth: int) -> str:
 def test_nested_mixes_grow_the_sql_linearly(mix):
     """Each value is cast once, in place, with one lambda per level of its arrays, so a level adds about the same
     SQL whatever is nested inside it."""
-    sizes = [_size(f"SELECT {mix(depth)} FROM t") for depth in (2, 4, 8)]
+    sizes = [_size(f"SELECT {mix(depth)} FROM t") for depth in (1, 2, 4)]  # past 4 levels of arrays: refused
     step = sizes[1] - sizes[0]
     assert sizes[2] - sizes[1] <= 2 * step + 1000, sizes
     assert sizes[2] < 200_000, sizes
@@ -329,3 +329,20 @@ def test_the_duckdb_engines_spark_sql_takes_the_same_types():
             session._sql("SELECT array(true, 1)", "spark")
     finally:
         session.close()
+
+
+def _stacked(spark, depth: int) -> None:
+    # views stacked one on another build deep array types from short queries
+    spark.sql("CREATE OR REPLACE TEMP VIEW kf_deep0 AS SELECT * FROM VALUES (1.5D, 'a') AS t(d, s)")
+    for k in range(1, depth + 1):
+        spark.sql(f"CREATE OR REPLACE TEMP VIEW kf_deep{k} AS SELECT array(d) d, array(s) s FROM kf_deep{k - 1}")
+
+
+def test_a_retype_past_four_levels_of_arrays_is_refused_and_four_run_quickly(spark):
+    import time
+    _stacked(spark, 5)
+    started = time.monotonic()
+    assert row(spark, "SELECT coalesce(d, s) FROM kf_deep4") == ([[[["1.5"]]]],)
+    assert time.monotonic() - started < 10  # each level doubled DuckDB's bind time; 13 levels took 37 s
+    with pytest.raises(Exception, match=r"nest more than 4 deep .* so nothing ran\. Cast the values to one type"):
+        spark.sql("SELECT coalesce(d, s) FROM kf_deep5").collect()

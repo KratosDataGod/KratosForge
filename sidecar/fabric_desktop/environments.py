@@ -40,6 +40,7 @@ from packaging.utils import (InvalidSdistFilename, InvalidWheelFilename, canonic
 from packaging.version import Version
 
 from . import app_control, jsonfile, net_trust
+from .filenames import is_windows_device
 
 INSTALL_SECONDS = 15 * 60
 # Spark itself: notebooks' spark is the engine's local one (spark_local), and these bring a second
@@ -48,15 +49,13 @@ REFUSED = {"pyspark": "spark here is the app's own local Spark API",
            "databricks-connect": "Databricks Connect runs in a process of its own, not in a notebook environment",
            "delta-spark": "Delta tables are read and written through the app's own Delta support"}
 _NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _.-]{0,63}$")
-# Windows device names: a folder can't be called these, with or without an extension.
-_RESERVED = re.compile(r"^(con|prn|aux|nul|com[0-9]|lpt[0-9]) *(\..*)?$", re.IGNORECASE)
 
 
 def check_name(name: str) -> str:
     name = str(name or "").strip()
     if not _NAME.fullmatch(name) or name.endswith((".", " ")):
         raise ValueError("An environment name is letters, numbers, spaces, dots, dashes and underscores (64 at most).")
-    if _RESERVED.match(name.strip()):
+    if is_windows_device(name):  # a folder can't be called these, with or without an extension
         raise ValueError(f"{name} is a name Windows keeps for a device. Choose another name.")
     return name
 

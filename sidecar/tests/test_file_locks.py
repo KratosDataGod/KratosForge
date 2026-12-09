@@ -13,6 +13,7 @@ import stat
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 import pytest
 
@@ -189,7 +190,7 @@ def test_a_notebook_save_into_a_protected_folder_is_refused_by_name(tmp_path, mo
     denied = _windows_error(PermissionError, 13, 5, "Access is denied")
 
     def guarded(file, *a, **k):
-        if str(file).endswith(".tmp"):
+        if str(file).endswith(".tmp") and Path(file).is_relative_to(tmp_path):  # not another thread's file
             raise denied
         return real_open(file, *a, **k)
     monkeypatch.setattr("builtins.open", guarded)

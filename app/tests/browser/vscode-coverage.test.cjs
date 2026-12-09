@@ -218,12 +218,19 @@ test("the side-by-side chooser labels each cell and side, picks all one way, and
   world.merge.push(() => ({ name: NAME, changed_on_disk: true, disk_stamp: "s3", merge }));
   await save.click();
   await until(async () => calls("notebook_sync_merge").length === 3, "the third answer");
+  assert.strictEqual(calls("notebook_sync_merge").at(-1).seen_stamp, "s2");  // the file as the chooser showed it
+  // Saved again in VS Code: the chooser opens again on the newer file, and no earlier pick carries over.
+  await chooser.getByText("VS Code saved this notebook again, so the differences now show its latest version. Pick a version for each one again.").waitFor();
   assert.strictEqual(await page().getByRole("dialog").count(), 1);
+  await chooser.getByText("Pick 4 more to save.").waitFor();
+  await chooser.getByRole("button", { name: "Use all mine" }).click();
+  await chooser.getByRole("radiogroup", { name: "Pick for cell 2" }).getByLabel("Keep both").check();
 
   world.merge.push(({ choices }) => ({ name: NAME, resolved: true, conflicts: [], cells: merge.cells, disk_stamp: "s4", saved_choices: choices }));
   await save.click();
   await toastSays(/Saved Daily sales with your picks\. Both full versions are under Versions\./);
   assert.deepStrictEqual(calls("notebook_sync_merge").at(-1).choices, { k1: "both", k2: "mine", k3: "mine", k4: "mine" });
+  assert.strictEqual(calls("notebook_sync_merge").at(-1).seen_stamp, "s3");
   assert.strictEqual(await page().getByRole("dialog").count(), 0);
   await until(async () => calls("open_notebook").length > 0, "the notebook read back");
   assert.deepStrictEqual(app.errors, []);
@@ -247,7 +254,7 @@ test("one cell that differs, or only the order, says so in the singular; Cancel 
     conflicts: [{ id: "k9", kind: "reordered_both", cell_id: null, base: ["a", "b"], mine: ["b", "a"], theirs: ["b", "a"] }] };
   await page().evaluate((merge) => nbSyncMerge(state.notebook, { name: "Daily sales", changed_on_disk: true, merge }), order);
   await chooser.waitFor();
-  assert.match(await chooser.innerText(), /The cell order differs\. Pick a version for each, then save\./);
+  assert.match(await chooser.innerText(), /The cell order differs\. Pick a version, then save\./);
   assert.match(await chooser.innerText(), /2 other cells need no pick/);
   await chooser.getByRole("button", { name: "Cancel" }).click();
   assert.deepStrictEqual(app.errors, []);
@@ -260,9 +267,10 @@ test("without a merge the older question asks instead, and a merge read back for
   await page().getByRole("dialog", { name: /This notebook changed outside KratosForge/ }).waitFor();
   await page().evaluate(() => closeDialog());
   world.merge.push(({ choices }) => ({ name: NAME, resolved: true, conflicts: [], cells: [], disk_stamp: "s5", choices }));
-  await page().evaluate(() => nbSyncMerge(state.notebook, { name: "Daily sales", changed_on_disk: true, merge: { resolved: true, cells: [], conflicts: [] } }));
+  await page().evaluate(() => nbSyncMerge(state.notebook, { name: "Daily sales", changed_on_disk: true, disk_stamp: "s4", merge: { resolved: true, cells: [], conflicts: [] } }));
   await toastSays(/Merged the changes saved in VS Code with yours in Daily sales\. Both versions are under Versions\./);
   assert.deepStrictEqual(calls("notebook_sync_merge").at(-1).choices, {});
+  assert.strictEqual(calls("notebook_sync_merge").at(-1).seen_stamp, "s4");  // a newer file is shown, not merged unseen
   await until(async () => calls("open_notebook").length === 1, "the merge read back");
   app.calls.length = 0;
   await page().evaluate(() => nbSyncApplied({ ...state.notebook }, {}));

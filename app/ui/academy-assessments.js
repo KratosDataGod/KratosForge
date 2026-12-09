@@ -147,9 +147,12 @@ function assessTimeUp() {
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden" && assess.view?.running) assessPause();
 });
-window.addEventListener("beforeunload", () => {
-  if (assess.view?.running) rpc("academy_exam_pause", { session_id: assess.view.id }).catch(() => {});
-});
+function assessPauseOnClose() {
+  if (assess.view?.running) return rpc("academy_exam_pause", { session_id: assess.view.id }).catch(() => {});
+  return null;
+}
+window.addEventListener("beforeunload", assessPauseOnClose);
+if (typeof beforeClose !== "undefined") beforeClose.push(assessPauseOnClose);  // app.js: the shell closes the window without unloading it (WR-829)
 
 function assessDrawClock() {
   const v = assess.view;

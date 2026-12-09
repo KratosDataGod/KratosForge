@@ -18,7 +18,7 @@ import builtins
 import re
 from typing import Any
 
-from . import magics
+from . import check_cache, magics
 
 _BUILTINS = set(dir(builtins)) | {"display", "spark", "notebookutils", "mssparkutils", "dbutils", "sc", "sqlContext",
                                   "__name__", "__file__", "get_ipython"}
@@ -154,6 +154,31 @@ class _Cell(ast.NodeVisitor):
 
     def visit_DictComp(self, node: ast.DictComp) -> None:
         self.visit_comprehension_scope(node, [node.key, node.value])
+
+    # Names bound by a statement as plain strings, not Name nodes: ``except E as err`` and a match pattern's
+    # captures (``case [x, *rest]``, ``case {**others}``, ``case Point() as p``).
+    def visit_ExceptHandler(self, node: ast.ExceptHandler) -> None:
+        if node.type is not None:
+            self.visit(node.type)
+        if node.name:
+            self.define(node.name)
+        for stmt in node.body:
+            self.visit(stmt)
+
+    def visit_MatchAs(self, node: ast.MatchAs) -> None:
+        if node.pattern is not None:
+            self.visit(node.pattern)
+        if node.name:
+            self.define(node.name)
+
+    def visit_MatchStar(self, node: ast.MatchStar) -> None:
+        if node.name:
+            self.define(node.name)
+
+    def visit_MatchMapping(self, node: ast.MatchMapping) -> None:
+        self.generic_visit(node)
+        if node.rest:
+            self.define(node.rest)
 
     def visit_Global(self, node: ast.Global) -> None:
         for n in node.names:
@@ -292,6 +317,7 @@ def analyze(source: str) -> dict[str, Any]:
     return out
 
 
+@check_cache.once
 def graph(cells: list[dict[str, Any]]) -> dict[str, Any]:
     """Each code cell's analysis and the earlier cells it depends on.
 

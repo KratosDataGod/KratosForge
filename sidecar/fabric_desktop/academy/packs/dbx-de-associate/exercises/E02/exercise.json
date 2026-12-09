@@ -101,7 +101,7 @@
     }
   ],
   "hints": [
-    "history() lists versions newest first. Each entry has version and operation; reverse it for oldest first.",
+    "history() lists versions newest first. Each entry has version and operation. Make it a list first with list(...), then reverse it for oldest first.",
     "read(deltalake.DeltaTable(TABLE, version=bad_version - 1)) gives the table as it was just before the bad UPDATE.",
     "RESTORE would bring the Teapot back. Join the current rows to the old prices by id instead, and write the result with mode='overwrite'."
   ],

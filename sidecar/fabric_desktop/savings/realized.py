@@ -128,7 +128,12 @@ def _rows(billing: list[dict[str, Any]], capacity: str) -> list[dict[str, Any]]:
     by_key: dict[str, dict[str, Any]] = {}
     by_slot: dict[str, dict[str, Any]] = {}
     currencies: dict[str, str] = {}
+    if not isinstance(billing, list):
+        raise ValueError("The billing rows can't be read, because they aren't a list of rows. Give the rows of a "
+                         "Cost Management export.")
     for i, r in enumerate(billing):
+        if not isinstance(r, dict):
+            raise ValueError(f"Billing row #{i + 1} can't be read, because it isn't a row. Export the bill again.")
         if str(r.get("capacity_id") or "").lower() != capacity:
             continue
         name = str(r.get("key") or f"#{i + 1}")
@@ -142,13 +147,20 @@ def _rows(billing: list[dict[str, Any]], capacity: str) -> list[dict[str, Any]]:
             a, b = sorted(currencies.items())[:2]
             raise ValueError(f"Billing rows {a[1]} ({a[0]}) and {b[1]} ({b[0]}) are in different currencies; "
                              "amounts in different currencies are never added together.")
-        start = _time(r.get("start") or r["cost"].get("period", {}).get("start"), f"Billing row {name}'s start")
-        end = _time(r.get("end") or r["cost"].get("period", {}).get("end"), f"Billing row {name}'s end")
+        period = r["cost"].get("period") if isinstance(r["cost"].get("period"), dict) else {}
+        start = _time(r.get("start") or period.get("start"), f"Billing row {name}'s start")
+        end = _time(r.get("end") or period.get("end"), f"Billing row {name}'s end")
+        collected = r["cost"].get("collected_at")
+        if collected:
+            collected = _time(collected, f"Billing row {name}'s collection time")
+        slot = r.get("slot")
+        if slot is not None and not isinstance(slot, str):
+            raise ValueError(f"Billing row {name} can't be read, because its slot isn't text. Export the bill again.")
         if end <= start:
             raise ValueError(f"Billing row {name} ends before it starts.")
-        row = {"key": name, "slot": r.get("slot"), "meter": r.get("meter"), "start": start, "end": end,
-               "cost": cost, "cu": cu, "currency": currency, "source": r["cost"].get("source") or "",
-               "collected_at": r["cost"].get("collected_at")}
+        row = {"key": name, "slot": slot, "meter": r.get("meter"), "start": start, "end": end,
+               "cost": cost, "cu": cu, "currency": currency, "source": str(r["cost"].get("source") or ""),
+               "collected_at": collected}
         seen = by_key.setdefault(name, row)
         if seen is not row and (seen["cost"], seen["cu"]) != (cost, cu):
             raise ValueError(f"Billing row {name} appears twice with different amounts.")
@@ -165,12 +177,18 @@ def _rows(billing: list[dict[str, Any]], capacity: str) -> list[dict[str, Any]]:
 
 
 def _action(action: dict[str, Any]) -> dict[str, Any]:
+    if not isinstance(action, dict):
+        raise ValueError("The action can't be read, because it isn't an action record. Confirm the action again.")
     name = str(action.get("action_id") or "without an id")
     if action.get("status") != CONFIRMED or not str(action.get("confirmed_by") or "").strip():
         raise ValueError(f"Action {name} isn't confirmed by a person. Realized savings need a person to confirm "
                          "what caused the change.")
     _time(action.get("confirmed_at"), f"Action {name}'s confirmation time")
-    opts = [str(o) for o in action.get("optimization_ids") or [] if str(o).strip()]
+    links = action.get("optimization_ids") or []
+    if not isinstance(links, (list, tuple)):
+        raise ValueError(f"Action {name} can't be read, because its optimization_ids isn't a list of ids. "
+                         "Link the optimizations again.")
+    opts = [str(o) for o in links if str(o).strip()]
     if not opts:
         raise ValueError(f"Action {name} links no optimization.")
     billing = str(action.get("billing_capacity_id") or "").strip().lower()
@@ -279,6 +297,9 @@ def realize(action: dict[str, Any] | None, billing: list[dict[str, Any]], before
     if kind == SKU_CHANGE:
         if not act["capacity_id"]:
             raise ValueError(f"Action {act['action_id']} names a SKU change but not the capacity it changed.")
+        if not isinstance(changes or [], list) or any(not isinstance(c, dict) for c in changes or []):
+            raise ValueError("The capacity history can't be read, because it isn't a list of rows. Read the "
+                             "capacity history again.")
         row = next((c for c in changes or [] if c.get("record_id") == act["change_record_id"]), None)
         if row is None:
             return _not_realized(base, f"The SKU change that action {act['action_id']} names "
@@ -400,13 +421,17 @@ def allocate(result: dict[str, Any], avoided: dict[str, dict[str, Any]]) -> dict
         ms.validate(cu)
         if cu["unit"] not in (ms.CU_HOURS, ms.CU_SECONDS):
             raise ValueError(f"The CU avoided for optimization {oid} isn't in CU hours or CU seconds.")
-        s, e = ms.parse_time(cu["period"]["start"]), ms.parse_time(cu["period"]["end"])
+        s, e = ms.parse_time((cu.get("period") or {}).get("start")), ms.parse_time((cu.get("period") or {}).get("end"))
         if not s or not e or s < a0 or e > a1:
             raise ValueError(f"The CU avoided for optimization {oid} isn't inside the after period.")
         if cu["classification"] != ms.MEASURED:
             left_out.append({"optimization_id": oid, "reason": f"Its CU avoided is {cu['label']}, not Measured."})
             continue
-        micro = round(ms.convert(cu["value"], cu["unit"], ms.CU_HOURS) * _MICRO)
+        hours = ms.convert(cu["value"], cu["unit"], ms.CU_HOURS) * _MICRO
+        if not math.isfinite(hours):
+            raise ValueError(f"The CU avoided for optimization {oid} can't be split, because it is too large to be "
+                             "a real figure. Check the CU avoided.")
+        micro = round(hours)
         if micro > 0:
             weights[oid] = micro
         else:
@@ -446,6 +471,8 @@ def net_benefit(result: dict[str, Any], costs_in: list[dict[str, Any]]) -> dict[
     total_costs: float | None = None
     by_cat: dict[str, list[dict[str, Any]]] = {}
     for i, c in enumerate(costs_in):
+        if not isinstance(c, dict):
+            raise ValueError(f"Cost {i + 1} can't be read, because it isn't a category and a cost. Enter it again.")
         cat, m = c.get("category"), c.get("cost")
         name = f"Cost {i + 1} ({cat})"
         if cat not in COST_CATEGORIES:
@@ -460,7 +487,7 @@ def net_benefit(result: dict[str, Any], costs_in: list[dict[str, Any]]) -> dict[
             raise ValueError(f"{name} isn't money; turn CU into money with a bill, not a price list.")
         if m["value"] is not None and result.get("currency") and m["currency"] != result["currency"]:
             raise ValueError(f"{name} is in {m['currency']}, but the bill is in {result['currency']}.")
-        s, en = ms.parse_time(m["period"]["start"]), ms.parse_time(m["period"]["end"])
+        s, en = ms.parse_time((m.get("period") or {}).get("start")), ms.parse_time((m.get("period") or {}).get("end"))
         if not s or not en or s < a0 or en > a1:
             raise ValueError(f"{name} isn't inside the after period. Give each cost for that period only.")
         by_cat.setdefault(cat, []).append(m)

@@ -31,6 +31,7 @@ SOURCES: dict[str, Path] = {
     "spark_sql_names.py": _ENGINE / "spark_sql_names.py",
     "spark_decimals.py": _ENGINE / "spark_decimals.py",
     "spark_text_compare.py": _ENGINE / "spark_text_compare.py",
+    "spark_coercion.py": _ENGINE / "spark_coercion.py",
     "spark_hash.py": _ENGINE / "spark_hash.py",
     "databricks_bytes.py": _ENGINE / "databricks_bytes.py",  # url_decode, which spark_hash.register adds
     "spark_number_format.py": _ENGINE / "spark_number_format.py",
@@ -43,6 +44,7 @@ SOURCES: dict[str, Path] = {
     "spark_time_zone.py": _ENGINE / "spark_time_zone.py",
     "spark_windows.py": _ENGINE / "spark_windows.py",
     "spark_branch_types.py": _ENGINE / "spark_branch_types.py",
+    "spark_float_keys.py": _ENGINE / "spark_float_keys.py",
     "spark_replace_where.py": _ENGINE / "spark_replace_where.py",
     "notebook_dag.py": _ENGINE / "notebook_dag.py",
     "pyspark_shim.py": _HERE / "pyspark_shim.py",

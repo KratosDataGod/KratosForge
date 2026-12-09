@@ -127,14 +127,16 @@ How each Security condition is met:
    line that reads `_bootstrap.py` from the install folder (a whole bootstrap on the command line
    would near Windows' 32,767-character limit), so the script's folder is never on `sys.path`. A meta path finder and the `import` audit event
    refuse `fabric_desktop`, `msal`, `msal_extensions`, `pymsalruntime`, `azure`, `keyring`,
-   `win32cred`, `mssql_python` and `mcp`. Reads and listings under the `fabric_desktop` package
+   `win32cred`, `mssql_python`, `mcp`, `cffi` and `_cffi_backend` (cffi calls any native library's
+   functions from Python). Reads and listings under the `fabric_desktop` package
    (which holds `grading/`), under those packages, and under the data folder outside the workspace
    are refused.
 3. **No network claim.** Python sockets, `urllib`, `http`, `ssl` and similar are refused, but
    that is not a network boundary. Polars `read_*`, `scan_*`, `write_*` and `sink_*`;
-   `deltalake.write_deltalake` and `DeltaTable`; pyarrow parquet, dataset, csv, feather, orc and
-   json readers and writers; remote pyarrow file systems; pandas parquet, feather, orc, csv, json
-   and Excel I/O; and every DuckDB connection all refuse URLs, `storage_options` and paths outside
+   `deltalake.write_deltalake` and `DeltaTable`; pyarrow parquet, dataset, csv, feather, orc, json
+   and IPC readers and writers (`CSVWriter`, `ORCWriter`, the record batch file and stream writers
+   among them); remote pyarrow file systems; every pandas `read_*` function and its parquet,
+   feather, orc, HDF5, XML and Stata writers; and every DuckDB connection all refuse URLs, `storage_options` and paths outside
    the workspace. A DuckDB connection, the module's default one included, gets these settings in
    this order before its configuration is locked: `extension_directory` set to a folder outside the
    workspace and `allowed_directories` that is never created (DuckDB's default, under `HOME`, would
@@ -167,8 +169,55 @@ How each Security condition is met:
    and every pyarrow module that imported these names. If DuckDB's default connection can't be locked, its
    module-level functions are refused (fail closed). These
    libraries are imported before the audit hook starts, because some (Polars, pyarrow) load
-   native code through ctypes, which the hook then refuses. These are Python-level guards, defense
-   in depth under the process limits. The process-level network boundary is ACD-005b.
+   native code through ctypes, which the hook then refuses. A wrapper holds no reference to the
+   library function it stands for (no `__wrapped__`, closure cell, default or global): it holds that
+   function's number, makes path objects plain text, and raises an audit event that another audit
+   hook answers. That hook alone holds the libraries' own readers and writers (and deltalake's native
+   query builders), each with its own path check, and runs that check on the arguments before it
+   runs the one asked for, so the event gets the same check whatever raised it. The check reads only
+   plain text, bytes and lists of them, and refuses any other value a library could take as a file
+   name (a subclass of those, or an object with `__fspath__`), so none of the caller's code runs
+   during it. deltalake's QueryBuilder functions, which that hook also holds, take only exact plain
+   values (the builder's number, the SQL text, settings as a dict of text, and a `DeltaTable` whose
+   table is in the workspace). The error it hands back has no traceback into the hook. `deltalake.writer.write_deltalake` and the other submodule names get the
+   same wrapper. These are Python-level guards, defense in depth under the process limits. The
+   process-level network boundary is ACD-005b.
+
+   The libraries' native modules get the same checks by name, in every module of the package that
+   holds them (the native module too):
+   - deltalake (`deltalake._internal`): `RawDeltaTable` (and `is_deltatable`), `write_to_deltalake`,
+     `create_deltalake`, `convert_to_deltalake`, `create_table_with_add_actions` and
+     `DeltaFileSystemHandler` (and `from_table`, which takes only a table opened through the check)
+     are run by the library hook with the bootstrap's own functions, which check the path and refuse
+     storage options. `deltalake.fs.DeltaStorageHandler` opens its folder through them.
+     `get_table_uri_from_data_catalog`, `init_tracing` and `shutdown_tracing` are refused.
+   - pyarrow (`pyarrow.lib` and the `pyarrow._*` modules): `_feather.write_feather`,
+     `_feather.FeatherReader`, `_parquet.ParquetReader.open`, `_parquet.ParquetWriter`,
+     `_orc.ORCReader.open` and `ORCWriter.open`, `_csv.CSVWriter`, `MemoryMappedFile.create`,
+     `CompressedInputStream`, `CompressedOutputStream`, the `_open` of the record batch file and
+     stream readers and writers, `FileSystemDataset.from_paths`, `FileSystemDatasetFactory`,
+     `ParquetDatasetFactory`, `_filesystemdataset_write` and `make_fragment` of the parquet, IPC,
+     CSV, JSON and ORC formats check their path. A stand-in class is a subclass of the native one,
+     so `isinstance` answers as before. File systems other than the local one (`SubTreeFileSystem`,
+     `PyFileSystem` and the remote ones) and `_copy_files` are refused in every pyarrow module.
+   - Polars plugins (`register_plugin_function`, a shared library named by its path) are refused.
+     Pillow's FreeType fonts (`PIL._imagingft.getfont`) are read through Python's `open`, which the
+     audit hook checks, and handed to FreeType as bytes.
+   - Those native modules (`deltalake._internal`, `pyarrow.lib`, `pyarrow._*`, Polars' runtime,
+     `PIL._imagingft`) can't be imported again, under any name or from their file, and native code
+     (a compiled module) is loaded only from the Python install, never from the workspace.
+
+   Known limits of these Python-level guards: a native class stays reachable from an object the
+   library made (`type(DeltaTable(...)._table)`, `type(...).__mro__`, an instance's own methods such
+   as a reader's `open`; on Windows a Delta file handler's own methods can reach files beside the
+   handler's folder), from `object.__subclasses__()`, and from a stand-in's `isinstance` check;
+   Polars' native readers stay reachable the same way (`polars._plr`). A learner can't build such a
+   class by name, but can reach it from those. Signal handlers (`signal.signal`) are not refused.
+   Where ACD-005b runs (Python exercises on Windows), the AppContainer bounds what native code
+   can reach. Delta and PySpark exercises always run in the v1 process, outside the AppContainer:
+   for them only the process limits (time, memory, CPU, Job Object) apply, and nothing stops code
+   written to do it from reading or writing the person's own files. Moving those exercises under
+   ACD-005b is the real fix.
 4. **Wording.** The process holds no tokens and gets none from the app. It runs as the same
    Windows user, so the person's own sign-in cache on disk is theirs to read; only ACD-005b
    changes that.

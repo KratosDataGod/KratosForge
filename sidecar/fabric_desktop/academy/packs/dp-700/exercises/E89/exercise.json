@@ -2,7 +2,8 @@
   "schema": "kratosforge/academy-exercise@1",
   "id": "E89",
   "version": 1,
-  "status": "draft",
+  "status": "live",
+  "reviewed": "2026-12-08",
   "title": "Incremental copy in a pipeline: parameters, two watermarks and a safe save",
   "objectives": [
     "2.2.5"

@@ -222,7 +222,7 @@ def test_a_selected_call_keeps_the_name_spark_gives_it():
 
 
 @pytest.mark.parametrize("query, match", [
-    ("SELECT aes_decrypt(unhex('00'), '0000111122223333')", "AES"),
+    ("SELECT try_aes_encrypt('Spark', '0000111122223333')", "Spark 3.5"),  # aes_decrypt runs (WR-330)
     ("SELECT xpath('<a><b>b1</b></a>', 'a/b/text()')", "XPath"),
     ("SELECT hll_sketch_estimate(hll_sketch_agg(col)) FROM VALUES (1) tab(col)", "approx_count_distinct"),
     ("SELECT histogram_numeric(col, 5) FROM VALUES (0) AS tab(col)", "width_bucket"),
@@ -263,9 +263,10 @@ def test_reserved_names_are_refused_plainly():
         sql.parse("SELECT array_repeat(kf_i, 2) FROM VALUES (1) AS t(kf_i)")
 
 
-def test_date_trunc_of_a_timestamp_keeps_its_type():
+def test_date_trunc_is_sparks_timestamp_whatever_it_is_given():
+    """TruncTimestamp's result is Spark's timestamp: a timestamp_ntz or a date is cast to one first (WR-258)."""
     statement = sql.parse("SELECT date_trunc('HOUR', ts) FROM t")[0]
-    assert "TRY_CAST" not in sql.duckdb_sql(statement)
+    assert "TRY_CAST(ts AS TIMESTAMPTZ)" in sql.duckdb_sql(statement)
 
 
 def test_databricks_sql_gets_the_same_functions():

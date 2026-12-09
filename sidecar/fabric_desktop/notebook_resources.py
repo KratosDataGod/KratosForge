@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any
 from . import jsonfile
 from . import trees
+from .filenames import is_windows_device
 
 MAX_FILES = 100
 MAX_FILE_BYTES = 50 * 1024 * 1024
@@ -32,7 +33,6 @@ SUFFIX = ".resources"
 BUILTIN = "builtin"
 
 _BAD = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
-_RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}
 _PREFIX = re.compile(r"^(?:\./)?builtin[/\\]")
 
 
@@ -45,7 +45,7 @@ def check_name(name: str) -> str:
         raise ValueError(f"{name!r} can't be a file name here: avoid / \\ : * ? \" < > | and control characters.")
     if name.endswith((".", " ")):
         raise ValueError(f"{name!r} can't end with a dot or a space on Windows.")
-    if name.split(".")[0].upper().rstrip() in _RESERVED:
+    if is_windows_device(name):
         raise ValueError(f"{name!r} is a name Windows keeps for devices. Pick another name.")
     if len(name) > MAX_NAME:
         raise ValueError(f"Keep file names to {MAX_NAME} characters.")
@@ -146,10 +146,11 @@ class Resources:
         if len(self._entries()) >= MAX_FILES:
             raise ValueError(f"This notebook already has {MAX_FILES} resource files, the most it can have. "
                              "Delete one to add another.")
-        self.files.mkdir(parents=True, exist_ok=True)
         path = self.files / name
         try:
-            out = open(path, "xb")  # reserves the name: refuses when a file is already there
+            with jsonfile.long_path_named(path, "added"):  # a path past Windows' 260 without long paths: named
+                self.files.mkdir(parents=True, exist_ok=True)
+                out = open(path, "xb")  # reserves the name: refuses when a file is already there
         except FileExistsError:
             return {"added": False, "exists": True, "name": name, "suggested": _free(self.files, name)}
         try:
@@ -169,7 +170,8 @@ class Resources:
         same_file = os.path.normcase(new_name) == os.path.normcase(src.name)  # a case change on Windows
         if not same_file:
             try:
-                open(dest, "xb").close()  # reserved, so another file of that name is never replaced
+                with jsonfile.long_path_named(dest, "renamed"):  # past Windows' 260 without long paths: named
+                    open(dest, "xb").close()  # reserved, so another file of that name is never replaced
             except FileExistsError:
                 raise ValueError(f"A resource file named {new_name!r} already exists.") from None
         try:

@@ -17,6 +17,7 @@ from pathlib import Path
 
 
 from fabric_desktop import jsonfile
+from tests.module_time import own_module
 
 PACKAGE = Path(__file__).resolve().parents[1] / "fabric_desktop"
 _MOVES = {("os", "replace"), ("os", "rename"), ("shutil", "move"), ("jsonfile", "replace")}
@@ -25,6 +26,7 @@ _TEMPS = {"mkstemp", "NamedTemporaryFile", "mkdtemp", "TemporaryDirectory"}
 SCRATCH = {
     ("backup.py", "TemporaryDirectory"): "SQLite's backup copy, read back into memory",
     ("academy/appcontainer.py", "TemporaryDirectory"): "icacls /save output, read back",
+    ("academy/lab.py", "TemporaryDirectory"): "a pipeline exercise's run folder, read and then thrown away",
 }
 
 
@@ -59,7 +61,7 @@ def test_a_save_never_crosses_drives_even_when_temp_is_elsewhere(tmp_path, monke
             raise OSError(errno.EXDEV, "The system cannot move the file to a different disk drive")
         return real(src, dst)
 
-    monkeypatch.setattr(jsonfile.os, "replace", same_drive_only)
+    monkeypatch.setattr(own_module(monkeypatch, jsonfile, "os"), "replace", same_drive_only)
     jsonfile.write_json(target, {"a": 1})
     assert jsonfile.read_json(target, {}) == {"a": 1}
     assert list(elsewhere.iterdir()) == []

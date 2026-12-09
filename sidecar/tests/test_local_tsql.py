@@ -144,7 +144,7 @@ def test_outer_apply_keeps_rows_with_no_match(engine):
 def test_plus_with_a_number_adds_as_numbers(engine):
     r = tsql(engine, "SELECT '1' + 1 AS a, qty + '7' AS b, name + '!' AS c FROM dbo.orders WHERE id = 1")
     assert r["rows"] == [[2, 14, "Ann  !"]]
-    with pytest.raises(Exception, match="Conversion failed when converting the text to data type INT"):
+    with pytest.raises(Exception, match="Conversion failed when converting the varchar value 'x' to data type int"):
         tsql(engine, "SELECT 'x' + 1")  # T-SQL can't convert 'x' to a number either
 
 
@@ -452,7 +452,7 @@ def test_text_added_to_a_number_follows_tsql(engine):
     engine.execute("CREATE TABLE dbo.f AS SELECT * FROM (VALUES (1, CAST(1.5 AS DOUBLE), ''), (2, NULL, ' 2 ')) v(id, d, s)")
     assert tsql(engine, "SELECT d + '' AS a, '' + 7 AS b, s + 1 AS c, s + d AS e FROM dbo.f ORDER BY id")["rows"] == [
         [1.5, 7, 1, 1.5], [None, 7, 3, None]]
-    with pytest.raises(Exception, match="Conversion failed when converting the text to data type INT"):
+    with pytest.raises(Exception, match=r"Conversion failed when converting the varchar value '1\.5' to data type int"):
         tsql(engine, "SELECT '1.5' + 1 AS a")
 
 
@@ -513,11 +513,16 @@ def test_format_of_a_number_rounds_half_away_from_zero(engine):
     ("SELECT FORMAT(day, 'ss.FFF') FROM dbo.orders", "F (fractions"),
     ("SELECT FORMAT(day, 'ffffffff') FROM dbo.orders", "at most 7 f's"),
     ("SELECT FORMAT(day, 'yyyy''') FROM dbo.orders", "isn't closed"),
-    ("SELECT FORMAT(5)", "takes a value, a format"),
 ])
 def test_format_that_cant_be_carried_is_refused(engine, sql, says):
     with pytest.raises(ValueError, match=f"on the local engine: .*{re.escape(says)}"):
         tsql(engine, sql)
+
+
+def test_format_with_one_argument_is_sql_servers_error(engine):
+    # WR-278: functions/format-transact-sql takes a value, a format and an optional culture (Msg 189)
+    with pytest.raises(ValueError, match=r"The format function requires 2 to 3 arguments\."):
+        tsql(engine, "SELECT FORMAT(5)")
 
 
 def test_format_of_a_value_whose_type_cant_be_told_is_refused():
@@ -567,8 +572,11 @@ def test_the_function_list_is_read_only_when_a_query_calls_an_unknown_function(e
     monkeypatch.setattr(type(engine), "_function_names", lambda self, con: reads.append(1) or real(self, con))
     assert tsql(engine, "SELECT TOP 1 id, UPPER(name) AS n FROM dbo.orders ORDER BY id")["rows"] == [[1, "ANN  "]]
     assert reads == []
-    with pytest.raises(ValueError, match="ISDATE isn't mapped yet"):
-        tsql(engine, "SELECT ISDATE('2024-01-01')")
+    with pytest.raises(ValueError, match="CHECKSUM isn't mapped yet"):  # WR-276: a T-SQL built-in, refused by name
+        tsql(engine, "SELECT CHECKSUM('a')")
+    assert reads == []
+    with pytest.raises(ValueError, match="NO_SUCH_FUNCTION isn't mapped yet"):
+        tsql(engine, "SELECT NO_SUCH_FUNCTION('2024-01-01')")
     assert reads == [1]
     engine.execute("CREATE MACRO twice(x) AS x * 2")  # a macro made in the database is still found
     assert tsql(engine, "SELECT twice(qty) AS t FROM dbo.orders ORDER BY id")["rows"] == [[14], [-14]]

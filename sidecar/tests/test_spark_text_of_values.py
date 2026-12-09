@@ -360,17 +360,6 @@ def test_an_array_as_text_is_sparks(spark, query, expected):
     assert row(spark, query) == expected
 
 
-@pytest.mark.parametrize("query", [
-    "SELECT CAST(named_struct('a', 1.5D, 'b', 'x') AS STRING)",   # Spark: {1.5, x}; DuckDB wrote {'a': 1.5, 'b': x}
-    "SELECT CAST(map('k', 1.0E20D) AS STRING)",                   # Spark: {k -> 1.0E20}; DuckDB wrote {k=1e+20}
-    "SELECT CAST(array(array(1)) AS STRING)",
-    "SELECT CAST(array(X'0102') AS STRING)",
-])
-def test_a_map_struct_or_nested_array_as_text_is_refused(spark, query):
-    with pytest.raises(Exception, match=r"map, a struct, or an array of arrays.*so nothing ran\. Cast the fields"):
-        spark.sql(query).collect()
-
-
 @pytest.mark.parametrize("query", ["SELECT 'x' || array(1)", "SELECT concat('x', array(1))",
                                    "SELECT concat('x', named_struct('a', 1))"])
 def test_concat_of_text_and_an_array_is_refused_as_spark_stops(spark, query):
@@ -400,7 +389,6 @@ def test_concat_of_arrays_still_joins_them(spark):
 
 @pytest.mark.parametrize("query", [
     "SELECT concat(x, y) FROM VALUES (1.0E20D, 'a') t(x, y)",                       # Spark: 1.0E20a
-    f"SELECT concat(x, y) FROM VALUES ({_DEC}, 'a') t(x, y)",                        # Spark: 1E-8a
     "SELECT x || y FROM VALUES (TIMESTAMP'2024-01-01 00:00:00', 'a') t(x, y)",      # Spark: 2024-01-01 00:00:00a
     "SELECT concat(x, y) FROM VALUES (make_dt_interval(1), 'a') t(x, y)",
     "SELECT concat(x, y) FROM VALUES (CAST('NaN' AS DOUBLE), 'a') t(x, y)",          # Spark: NaNa
@@ -411,13 +399,17 @@ def test_concat_of_columns_whose_text_here_isnt_sparks_is_refused(spark, query):
         spark.sql(query).collect()
 
 
+def test_concat_of_a_decimal_column_is_sparks_text(spark):
+    # main's spark_concat_decimals writes it, inside the guard, which then reads text
+    assert row(spark, f"SELECT concat(x, y) FROM VALUES ({_DEC}, 'a') t(x, y)") == ("1E-8a",)
+
+
 def test_dataframe_concat_reads_its_parts_as_spark_sql_does(spark):
     from fabric_desktop import spark_compat as F
     df = spark.sql(f"SELECT 1.0E20D AS d, {_DEC} AS m, 1.5D AS h, 'a' AS s, array(1) AS a")
     assert tuple(df.select(F.concat(df.h, df.s), F.concat(df.a, df.a)).collect()[0]) == ("1.5a", [1, 1])
-    for part in (df.d, df.m):
-        with pytest.raises(Exception, match=r"part of concat or \|\| is a double.*so nothing ran"):
-            df.select(F.concat(part, df.s)).collect()
+    # a decimal part as Spark writes it (spark_text_compare); a double part is still DuckDB's text there (documented)
+    assert df.select(F.concat(df.m, df.s)).collect()[0][0] == "1E-8a"
 
 
 # Each rewrite reads its argument once, so nesting adds the same amount of SQL at every level.

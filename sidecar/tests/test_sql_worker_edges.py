@@ -16,6 +16,7 @@ import pytest
 
 from fabric_desktop import kernel_proc, lakehouse, sql_worker
 from tests.test_sql_worker_inprocess import job
+from tests.module_time import own_module
 
 
 @pytest.fixture(autouse=True)
@@ -82,7 +83,7 @@ def watch(monkeypatch):
         monkeypatch.setattr(kernel_proc, "memory_used", lambda pid: next(readings))
         monkeypatch.setattr(sql_worker, "threading", SimpleNamespace(Thread=Thread))
         monkeypatch.setattr(sql_worker, "time", SimpleNamespace(sleep=sleeps.append))
-        monkeypatch.setattr(sql_worker.os, "_exit", exit_)
+        monkeypatch.setattr(own_module(monkeypatch, sql_worker, "os"), "_exit", exit_)
         with pytest.raises(Exited) as ended:
             sql_worker._hold_to(cap_mb, job_fields)
         return ended.value.args[0], sleeps

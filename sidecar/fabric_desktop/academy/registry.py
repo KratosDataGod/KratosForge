@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import Any
 
 from ..learn import content as learn_content
+from . import errors
 
 PACK_SCHEMA = "kratosforge/academy-pack@1"
 CERT_SCHEMA = "kratosforge/academy-certification@1"
@@ -56,13 +57,20 @@ VALIDATORS = ("result_matches", "schema_matches", "data_quality", "delta_table",
               "config_matches", "artifact_present", "faster_than", "assessment", "unchanged", "idempotent",
               "job_graph", "grants", "bundle_resolves", "plan_shows", *(p["check"] for p in PLATFORMS.values()))
 STATUSES = ("planned", "in_progress", "covered", "retired")
-PACK_STATUSES = ("draft", "live", "retired")
+PACK_STATUSES = ("planned", "draft", "live", "retired")
+# A planned pack is a certification's objectives and Academy's plan for them, with no exercises yet. Learners
+# never see it (academy_catalog leaves it out); its objectives may have no exercises or validators so far.
+PLANNED = "planned"
+CREDENTIAL_TYPES = ("certification", "applied_skills", "fundamentals")
+LIFECYCLES = ("active", "retiring", "retired")
+RENEWALS = ("yearly_assessment", "none")
 
 _PACK_ID = re.compile(r"^[a-z0-9][a-z0-9-]{1,40}$")
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-_EXERCISE = re.compile(r"^E\d{2}$")
+_EXERCISE = re.compile(r"^E\d{2,3}$")
 _CAPSTONE = re.compile(r"^C\d$")
 _GAP = re.compile(r"^G-\d{2}$")
+_SHARED = re.compile(r"^(?P<pack>[a-z0-9][a-z0-9-]{1,40}):(?P<objective>[0-9][0-9.]*)$")
 
 
 def _read_json(path: Path) -> Any:
@@ -74,17 +82,35 @@ def pack_ids(root: Path = ROOT) -> list[str]:
     return sorted(p.name for p in root.iterdir() if p.is_dir() and (p / "pack.json").is_file())
 
 
+def learner_pack_ids(root: Path = ROOT) -> list[str]:
+    """The packs a learner can see: every pack but planned ones (objectives only, nothing to practise yet)."""
+    return [pid for pid in pack_ids(root) if pack(pid, root).get("status") != PLANNED]
+
+
 def pack(pack_id: str, root: Path = ROOT) -> dict[str, Any]:
     if not _PACK_ID.fullmatch(str(pack_id)) or not (root / pack_id / "pack.json").is_file():
         raise ValueError(f"Not a certification pack: {pack_id}")
     return dict(_read_json(root / pack_id / "pack.json"))
 
 
+def learner_pack(pack_id: str, root: Path = ROOT) -> dict[str, Any]:
+    """A pack a learner can open; a planned pack (or an unknown one) raises."""
+    p = pack(pack_id, root)
+    if p.get("status") == PLANNED:
+        raise ValueError(f"{pack_id} is planned: its objectives are listed, but there is nothing to practise yet")
+    return p
+
+
 def certification(pack_id: str, root: Path = ROOT) -> dict[str, Any]:
     """A pack's certification: the published hierarchy and Academy's plan for each objective, with the
     pack's ``platform`` added."""
     p = pack(pack_id, root)
-    return {**_read_json(root / pack_id / p["certification"]), "platform": p.get("platform", DEFAULT_PLATFORM)}
+    path = root / pack_id / p["certification"]
+    try:
+        cert = _read_json(path)
+    except (OSError, ValueError) as exc:   # damaged on disk after install: said plainly, the reason logged
+        raise errors.damaged(path, exc, "This certification's") from exc
+    return {**cert, "platform": p.get("platform", DEFAULT_PLATFORM)}
 
 
 def platform(cert_or_pack: dict[str, Any]) -> dict[str, Any]:
@@ -157,7 +183,7 @@ def _lesson_ids() -> set[str]:
 
 
 def _objective_problems(o: dict[str, Any], where: str, gap_ids: set[str], lessons: set[str],
-                        plat: dict[str, Any]) -> list[str]:
+                        plat: dict[str, Any], planned: bool = False) -> list[str]:
     req, check, name = plat["required"], plat["check"], plat["name"]
     out = [f"{where}: needs {f}" for f in ("text", "competency", "best_local", "status") if not o.get(f)]
     if o.get("best_local") and o["best_local"] not in LOCAL_CLASSES:
@@ -168,7 +194,9 @@ def _objective_problems(o: dict[str, Any], where: str, gap_ids: set[str], lesson
         out.append(f"{where}: {req} is true or false")
     out += [f"{where}: {p['required']} belongs to another platform's packs" for p in PLATFORMS.values()
             if p is not plat and p["required"] in o]
-    if not o.get("exercises"):
+    if planned and o.get("status") != "planned":
+        out.append(f"{where}: in a planned pack every objective's status is planned")
+    if not o.get("exercises") and not planned:
         out.append(f"{where}: needs at least one exercise; a published objective is never left out")
     out += [f"{where}: {e!r} isn't an exercise id like E01" for e in o.get("exercises") or [] if not _EXERCISE.fullmatch(str(e))]
     out += [f"{where}: {c!r} isn't a capstone id like C1" for c in o.get("capstones") or [] if not _CAPSTONE.fullmatch(str(c))]
@@ -176,7 +204,7 @@ def _objective_problems(o: dict[str, Any], where: str, gap_ids: set[str], lesson
     out += [f"{where}: unknown validator {v}" for v in o.get("validation") or [] if v not in VALIDATORS]
     out += [f"{where}: {v} checks another platform" for v in o.get("validation") or []
             if v in {p["check"] for p in PLATFORMS.values()} and v != check]
-    if not o.get("validation"):
+    if not o.get("validation") and not planned:
         out.append(f"{where}: needs the validators that will check it")
     if not isinstance(o.get("questions_planned"), int) or o["questions_planned"] < 1:
         out.append(f"{where}: questions_planned is a whole number from 1")
@@ -184,16 +212,76 @@ def _objective_problems(o: dict[str, Any], where: str, gap_ids: set[str], lesson
         out.append(f"{where}: needs at least one documentation link")
     out += [f"{where}: docs link {d} isn't the vendor's documentation" for d in o.get("docs") or [] if not _doc_ok(d, plat)]
     out += [f"{where}: unknown gap record {g}" for g in o.get("gaps") or [] if g not in gap_ids]
+    shared = o.get("shared", [])
+    if not isinstance(shared, list) or any(not _SHARED.fullmatch(str(x)) for x in shared):
+        out.append(f"{where}: shared lists the same competency in other packs, like dp-700:1.3.1")
     if o.get(req) is True and not o.get("gaps"):
         out.append(f"{where}: needs {name}, so it needs a gap record saying what this PC can't show")
     if o.get(req) is False and o.get("gaps"):
         out.append(f"{where}: has gap records but {req} is false")
-    if o.get(req) is True and check not in (o.get("validation") or []):
+    if o.get(req) is True and not planned and check not in (o.get("validation") or []):
         out.append(f"{where}: needs {name}, so its validation includes {check}")
     return out
 
 
-def _cert_problems(pid: str, cert: dict[str, Any]) -> list[str]:
+def _catalog_problems(pid: str, cert: dict[str, Any]) -> list[str]:
+    """The catalog fields (all optional, so older packs still load): credential, type, lifecycle, renewal,
+    the day a person last checked the live study guide and Academy's own hours estimate."""
+    out: list[str] = []
+    if "credential" in cert and not (isinstance(cert["credential"], str) and cert["credential"].strip()):
+        out.append(f"{pid}: credential is the certification's name")
+    if "credential_type" in cert and cert["credential_type"] not in CREDENTIAL_TYPES:
+        out.append(f"{pid}: credential_type is one of {', '.join(CREDENTIAL_TYPES)}")
+    if "lifecycle" in cert:
+        lc = cert["lifecycle"] if isinstance(cert["lifecycle"], dict) else {}
+        if lc.get("state") not in LIFECYCLES:
+            out.append(f"{pid}: lifecycle.state is one of {', '.join(LIFECYCLES)}")
+        if lc.get("state") in ("retiring", "retired") and not _DATE.fullmatch(str(lc.get("date") or "")):
+            out.append(f"{pid}: a retiring or retired certification gives lifecycle.date (YYYY-MM-DD)")
+    if "renewal" in cert and cert["renewal"] not in RENEWALS:
+        out.append(f"{pid}: renewal is one of {', '.join(RENEWALS)}")
+    if "verified_on" in cert and not _DATE.fullmatch(str(cert["verified_on"])):
+        out.append(f"{pid}: verified_on is YYYY-MM-DD")
+    if "hours_estimate" in cert:
+        h = cert["hours_estimate"] if isinstance(cert["hours_estimate"], dict) else {}
+        if not (isinstance(h.get("low"), int) and isinstance(h.get("high"), int) and 0 < h["low"] <= h["high"]):
+            out.append(f"{pid}: hours_estimate is a low and high whole number of hours, low first")
+        elif not h.get("note"):
+            out.append(f"{pid}: hours_estimate.note says it is KratosForge's estimate, not the vendor's")
+    return out
+
+
+def _shared_problems(certs: dict[str, dict[str, Any]]) -> list[str]:
+    """Every ``shared`` link names an objective that exists in another pack."""
+    ids = {pid: {o["id"] for o in objectives(c)} for pid, c in certs.items()}
+    out: list[str] = []
+    for pid, cert in certs.items():
+        for o in objectives(cert):
+            for link in o.get("shared") or []:
+                m = _SHARED.fullmatch(str(link))
+                if not m:
+                    continue
+                if m["pack"] == pid:
+                    out.append(f"{pid} {o['id']}: shared names another pack's objective, not its own")
+                elif m["objective"] not in ids.get(m["pack"], set()):
+                    out.append(f"{pid} {o['id']}: shared names {link}, which doesn't exist")
+    return out
+
+
+def shared(pack_id: str, objective_id: str, root: Path = ROOT) -> list[str]:
+    """The same competency in other packs, both ways: links this objective names and links naming it."""
+    me = f"{pack_id}:{objective_id}"
+    out: set[str] = set(objective(certification(pack_id, root), objective_id).get("shared") or [])
+    for pid in pack_ids(root):
+        if pid == pack_id:
+            continue
+        for o in objectives(certification(pid, root)):
+            if me in (o.get("shared") or []):
+                out.add(f"{pid}:{o['id']}")
+    return sorted(out)
+
+
+def _cert_problems(pid: str, cert: dict[str, Any], planned: bool = False) -> list[str]:
     out: list[str] = []
     try:
         plat = platform(cert)
@@ -251,7 +339,8 @@ def _cert_problems(pid: str, cert: dict[str, Any]) -> list[str]:
                 if o.get("id") != oid:
                     out.append(f"{pid}: objective {oid} has id {o.get('id')}")
                 seen.add(str(o.get("id")))
-                out += _objective_problems(o, f"{pid} {o.get('id')}", set(gap_ids), lessons, plat)
+                out += _objective_problems(o, f"{pid} {o.get('id')}", set(gap_ids), lessons, plat, planned)
+    out += _catalog_problems(pid, cert)
     if cert.get("domains") and not mins <= 100 <= maxes:
         out.append(f"{pid}: the domains' weight ranges ({mins}-{maxes}%) can't add up to 100%")
     for g in gaps:
@@ -266,6 +355,7 @@ def _cert_problems(pid: str, cert: dict[str, Any]) -> list[str]:
 def problems(root: Path = ROOT) -> list[str]:
     """Everything wrong with the packs under ``root``, in words; empty when they can ship."""
     out: list[str] = []
+    certs: dict[str, dict[str, Any]] = {}
     for folder in sorted(p for p in root.iterdir() if p.is_dir()):
         pid = folder.name
         if not _PACK_ID.fullmatch(pid):
@@ -293,5 +383,6 @@ def problems(root: Path = ROOT) -> list[str]:
         except (OSError, ValueError) as exc:
             out.append(f"{pid}: {name} can't be read ({exc})")
             continue
-        out += _cert_problems(pid, cert)
-    return out
+        certs[pid] = cert
+        out += _cert_problems(pid, cert, planned=p.get("status") == PLANNED)
+    return out + _shared_problems(certs)

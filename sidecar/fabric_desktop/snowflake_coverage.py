@@ -82,11 +82,15 @@ def _try(sql: str, setup: bool = False) -> tuple[str, str]:
     if not translation.runnable:
         return "refused", translation.first_refusal().removeprefix("Statement 1 runs only in Snowflake: ")
     con = duckdb.connect()
+    from . import snowflake_udf
+    snowflake_udf.register(con)  # PARSE_IP and DECOMPRESS_*, as a Snowflake SQL cell's session has them
     try:
         if setup:
             con.execute(_TABLES)
         con.execute(translation.duckdb_sql).fetchall()
     except duckdb.Error as exc:
+        if snowflake_sql.stopped_by_name(exc):  # a refusal only the run can tell (SFN-071, SFN-072)
+            return "refused", _first_line(exc).split("Error: ", 1)[-1]
         return "fails", _first_line(exc)
     finally:
         con.close()
@@ -130,17 +134,19 @@ def check(function: dict[str, Any], cases: dict[str, list[Any]]) -> tuple[str, s
 
 # Why each function still Not checked has no value check here (WR-307): its value varies, its page has no
 # example this PC can run as written, or the example needs something this PC doesn't have yet.
-_CLOCK = "its value is the clock's, so there's no documented value to compare"
-_SESSION = "its value describes the Snowflake session or account, which this PC doesn't have"
-_TRADES = "its page's only example reads a trades table the page doesn't create"
-_MIXED = "its page's examples put values of different types in one array, which a DuckDB list can't hold"
 NOT_CHECKED: dict[str, str] = {
-    "ARRAY_CONSTRUCT_COMPACT": _MIXED, "ARRAY_INSERT": _MIXED, "ARRAY_PREPEND": _MIXED,
-    "CUME_DIST": _TRADES, "NTILE": _TRADES, "PERCENT_RANK": _TRADES,
-    "CURRENT_DATE": _CLOCK, "CURRENT_TIME": _CLOCK, "LOCALTIME": _CLOCK,
-    "CURRENT_VERSION": _SESSION, "CURRENT_ROLE": _SESSION, "CURRENT_USER": _SESSION, "CURRENT_DATABASE": _SESSION,
-    "CURRENT_SCHEMA": _SESSION, "CURRENT_SCHEMAS": _SESSION,
-    "RANDOM": "its values are random; RANDOM with a seed is refused",
+    "RANDOM": "its values are random; RANDOM with a seed is refused (SFN-076)",
+}
+
+
+# Why each function still Differs keeps this PC's answer (WR-328): a test keeps every Differs row to one listed
+# here, so a new difference is fixed, refused, or given its reason.
+_ESTIMATE = ("it stays: Snowflake's estimator isn't documented closely enough to give its digits here; "
+             "use an exact function where the answer must match")
+_DIGITS = ("it stays: the reference's digits differ from the exact value, and no Snowflake account was used "
+           "to learn how Snowflake rounds them")
+STAYS: dict[str, str] = {
+    "APPROX_PERCENTILE": _ESTIMATE, "DATASKETCHES_HLL": _ESTIMATE, "SKEW": _DIGITS, "STDDEV_POP": _DIGITS,
 }
 
 
@@ -156,6 +162,8 @@ def coverage() -> list[dict[str, Any]]:
         status, note = check(function, cases)
         if status == "not checked" and not note:
             note = NOT_CHECKED.get(function["name"], "")
+        if status == "differs" and function["name"] in STAYS:
+            note = f"{note.rstrip('.')}; {STAYS[function['name']]}."
         sample = "" if function["name"] in cases else function.get("probe", "")  # checks decide, not the sample
         out.append({"name": function["name"], "group": function["group"], "sample": sample, "status": status,
                     "note": note})
@@ -182,6 +190,7 @@ def markdown(rows: list[dict[str, Any]]) -> str:
         "",
         "- **Runs**: every value check for it gives the value Snowflake documents.",
         "- **Differs**: runs, with a known difference (a value check differs, or the translation labels it).",
+        "  The note says why it stays.",
         "- **Refused**: stops with a message saying it runs only in Snowflake, so nothing runs with another answer.",
         "- **Fails**: stops with an error, usually because DuckDB has no function of that name. Run it in Snowflake.",
         "- **Not checked**: DuckDB runs it, but no check compares its value with Snowflake's yet. Check",

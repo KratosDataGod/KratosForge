@@ -321,6 +321,98 @@
       "version": 1,
       "status": "live",
       "reviewed": "2026-11-07"
+    },
+    {
+      "id": "2.1.3-q11",
+      "type": "single",
+      "stem": "At Brightwater, how do you keep the Positions table filled?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Define an update policy on Positions with RawGps as its source, a parsing function as its query, and IsTransactional set to true"
+        },
+        {
+          "id": "b",
+          "text": "Define an update policy on Positions with RawGps as its source, a parsing function as its query, and IsTransactional left at false"
+        },
+        {
+          "id": "c",
+          "text": "Schedule a pipeline every 15 minutes that copies the newest RawGps rows into Positions after parsing them"
+        },
+        {
+          "id": "d",
+          "text": "Define an update policy on RawGps with Positions as its source and the parsing function as its query"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "An update policy on the target table runs a query each time data is ingested into its source table. With IsTransactional true, a failed policy fails the whole ingestion, so the tables stay consistent. With the default of false, rows can land in RawGps but not in Positions. A scheduled pipeline is the separate job the planners don't want.",
+      "source": "https://learn.microsoft.com/en-us/kusto/management/update-policy?view=microsoft-fabric",
+      "case": "brightwater-transit",
+      "version": 1,
+      "status": "live",
+      "reviewed": "2026-11-20"
+    },
+    {
+      "id": "2.1.3-q12",
+      "type": "matching",
+      "stem": "An eventstream receives telemetry from factory machines. Match each requirement to the eventstream destination that fits it. Each destination may be used once or not at all.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Eventhouse"
+        },
+        {
+          "id": "b",
+          "text": "Spark Notebook"
+        },
+        {
+          "id": "c",
+          "text": "Custom endpoint"
+        },
+        {
+          "id": "d",
+          "text": "Derived stream"
+        },
+        {
+          "id": "e",
+          "text": "Lakehouse"
+        },
+        {
+          "id": "f",
+          "text": "Activator"
+        }
+      ],
+      "parts": [
+        {
+          "text": "Query the events with KQL and build real-time dashboards on them"
+        },
+        {
+          "text": "Store transformed events as Delta tables for data warehousing"
+        },
+        {
+          "text": "Send the events to an application outside Microsoft Fabric"
+        },
+        {
+          "text": "Start a Power Automate workflow when a reading crosses a threshold"
+        },
+        {
+          "text": "After a Filter operation, route the transformed stream to several destinations and show it in the Real-Time hub"
+        }
+      ],
+      "answer": [
+        "a",
+        "e",
+        "c",
+        "f",
+        "d"
+      ],
+      "explanation": "An eventhouse destination lets you query the events with KQL and build reports and dashboards. A lakehouse destination converts events to Delta Lake format in lakehouse tables for data warehousing. A custom endpoint lets your own applications consume the events, including systems outside Fabric. Activator monitors for thresholds and patterns and acts, for example by starting Power Automate workflows. A derived stream is the transformed stream after operations such as Filter, and it can be routed to many destinations and viewed in the Real-Time hub. A Spark Notebook destination runs a Structured Streaming job, which none of these requirements asks for.",
+      "source": "https://learn.microsoft.com/en-us/fabric/real-time-intelligence/event-streams/overview",
+      "version": 1,
+      "status": "live",
+      "reviewed": "2026-11-28"
     }
   ]
 }

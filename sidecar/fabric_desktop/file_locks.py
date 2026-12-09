@@ -19,7 +19,7 @@ import logging
 import os
 import stat
 import sys
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 _log = logging.getLogger(__name__)
 
@@ -34,6 +34,25 @@ _ERROR_ACCESS_DENIED = 5
 # ERROR_VIRUS_INFECTED, ERROR_VIRUS_DELETED: Windows Security (Defender) stopped the file as unsafe.
 _BLOCKED_WINERRORS = frozenset({225, 226})
 _LOAD_LIBRARY_SEARCH_SYSTEM32 = 0x00000800  # load the DLL from System32 only, never the app folder
+# ERROR_CLOUD_FILE_*: a OneDrive Files On-Demand placeholder (cloud-only file) that OneDrive couldn't
+# fetch: OneDrive isn't running (362), the PC is offline, or the download was cut off or refused.
+_CLOUD_WINERRORS = frozenset({362, 363, 364, 366, 367, 369, 370, 375, 379, 380, 382, 383, 389, 390, 391, 392,
+                              393, 395, 396, 399, 404})
+# Windows' own words (DuckDB passes these on without the code) and Rust's form of the code (delta-rs).
+_CLOUD_TEXTS = ("cloud file provider", "the cloud operation", "cloud file metadata",
+                *(f"(os error {code})" for code in sorted(_CLOUD_WINERRORS)))
+# A network folder (\\server\share, or a mapped drive) that stopped answering: ERROR_REM_NOT_LIST,
+# ERROR_BAD_NETPATH, ERROR_NETWORK_BUSY, ERROR_UNEXP_NET_ERR, ERROR_NETNAME_DELETED, ERROR_BAD_NET_NAME,
+# ERROR_SEM_TIMEOUT, ERROR_NO_NETWORK, ERROR_NETWORK_UNREACHABLE, ERROR_HOST_UNREACHABLE,
+# ERROR_CONNECTION_ABORTED. Counted only for an error that names a file: a socket can say 64 or 121 too.
+_NETWORK_WINERRORS = frozenset({51, 53, 54, 59, 64, 67, 121, 1222, 1231, 1232, 1236})
+# A drive that went away (a USB drive unplugged): ERROR_NOT_READY, ERROR_NO_SUCH_DEVICE,
+# ERROR_DEVICE_HARDWARE_ERROR, ERROR_FILE_INVALID, ERROR_IO_DEVICE, ERROR_DEVICE_NOT_CONNECTED.
+_REMOVED_WINERRORS = frozenset({21, 433, 483, 1006, 1117, 1167})
+_CLOUD_ADVICE = "right-click it in File Explorer and choose Always keep on this device"
+# How a message already given (by ``unavailable``) is recognized, so it isn't said twice.
+_UNAVAILABLE_SAID = ("only in OneDrive and couldn't be downloaded", "because the network folder it's in",
+                     "because the drive it's on")
 
 
 def holders(path: str | os.PathLike[str]) -> list[str]:
@@ -106,6 +125,59 @@ def is_blocked(exc: BaseException) -> bool:
     return isinstance(exc, OSError) and getattr(exc, "winerror", None) in _BLOCKED_WINERRORS
 
 
+def _chain(exc: BaseException) -> list[BaseException]:
+    seen: list[BaseException] = []
+    cur: BaseException | None = exc
+    while cur is not None and cur not in seen and len(seen) < 20:
+        seen.append(cur)
+        cur = cur.__cause__ or cur.__context__
+    return seen
+
+
+def unavailable(exc: BaseException, path: str | os.PathLike[str] | None = None, doing: str = "read",
+                then: str = "then try again") -> str | None:
+    """A plain message for a file Windows couldn't reach, naming it (``path``, or the file the error
+    names): a OneDrive cloud-only file that couldn't be downloaded, a network folder that stopped
+    answering, or a drive that was unplugged. ``then`` ends its next step ("then restart KratosForge" at
+    start). None for any other failure, and for an error whose text already says so."""
+    chain = _chain(exc)
+    if any(said in str(e) for e in chain for said in _UNAVAILABLE_SAID):
+        return None  # already said, in these words
+    for e in chain:
+        code = getattr(e, "winerror", None) if isinstance(e, OSError) else None
+        target = path if path is not None else getattr(e, "filename", None)
+        named = isinstance(target, (str, os.PathLike)) and bool(os.fspath(target))
+        win = PureWindowsPath(os.fspath(target)) if named else None  # type: ignore[arg-type]
+        name = (win.name or str(win)) if win is not None else "A file"
+        if code in _CLOUD_WINERRORS or any(t in str(e).lower() for t in _CLOUD_TEXTS):
+            return (f"{name} couldn't be {doing} because it's only in OneDrive and couldn't be downloaded. "
+                    f"Check you're connected and OneDrive is running, or {_CLOUD_ADVICE}, {then}.")
+        if win is None:
+            continue
+        where = win.anchor.rstrip("\\") or str(win.parent)
+        if code in _NETWORK_WINERRORS:
+            return (f"{name} couldn't be {doing} because the network folder it's in ({where}) stopped answering. "
+                    f"Check you're connected to your organization's network (or VPN), {then}.")
+        if code in _REMOVED_WINERRORS:
+            return (f"{name} couldn't be {doing} because the drive it's on ({where}) isn't available. It "
+                    f"may have been unplugged. Plug it back in, {then}.")
+    return None
+
+
+def is_unavailable(exc: BaseException) -> bool:
+    """Whether ``exc``, or an error it was raised from, is a file out of reach (a OneDrive cloud-only file,
+    a network folder or a drive gone) by its Windows code: Python reports a share that stopped answering
+    (53, 67) as FileNotFoundError, which is not a file that isn't there."""
+    codes = _CLOUD_WINERRORS | _NETWORK_WINERRORS | _REMOVED_WINERRORS
+    return any(isinstance(e, OSError) and getattr(e, "winerror", None) in codes for e in _chain(exc))
+
+
+def unavailable_error(exc: OSError, path: str | os.PathLike[str], doing: str = "read") -> OSError | None:
+    """``unavailable``'s message as the error to raise in place of ``exc`` (see plain_error); None for
+    any other failure."""
+    return plain_error(exc, path, unavailable(exc, path, doing))
+
+
 def _read_only(path: str | os.PathLike[str]) -> bool:
     """Whether ``path`` exists with the read-only attribute (Windows) or no write bit. The mode bits,
     not os.access, which says yes to an administrator or root whatever the attribute."""
@@ -117,9 +189,13 @@ def _read_only(path: str | os.PathLike[str]) -> bool:
 
 def explain(exc: BaseException, path: str | os.PathLike[str], doing: str = "saved") -> str | None:
     """A plain message for a file Windows wouldn't let this app replace: a program has it open (naming
-    the file and, where Windows says, the program), it is read-only, or Windows Security stopped it;
-    None for any other failure."""
+    the file and, where Windows says, the program), it is read-only, Windows Security stopped it, or
+    it is out of reach (``unavailable``: OneDrive, a network folder, an unplugged drive); None for any
+    other failure."""
     name = Path(path).name
+    away = unavailable(exc, path, doing)
+    if away is not None:
+        return away
     if is_blocked(exc):
         return (f"{name} couldn't be {doing} because Windows Security blocked it. Check Protection history "
                 "in Windows Security, then try again.")
@@ -147,7 +223,7 @@ def locked_error(exc: OSError, path: str | os.PathLike[str], doing: str = "saved
     held or read-only file): its text is only the message (no "[WinError 32]" and no path after it), and
     it keeps ``errno`` and ``winerror`` for code that checks them, and the path as ``path``. None for any
     other failure."""
-    return _plain_error(exc, path, explain(exc, path, doing))
+    return plain_error(exc, path, explain(exc, path, doing))
 
 
 def folder_error(exc: OSError, path: str | os.PathLike[str], doing: str = "saved") -> OSError | None:
@@ -159,12 +235,14 @@ def folder_error(exc: OSError, path: str | os.PathLike[str], doing: str = "saved
     if not (isinstance(exc, PermissionError) and getattr(exc, "winerror", None) == _ERROR_ACCESS_DENIED):
         return None
     p = Path(path)
-    return _plain_error(exc, path, (
+    return plain_error(exc, path, (
         f"{p.name} couldn't be {doing} because Windows won't let KratosForge write in {p.parent.name or p.parent}. "
         "If Controlled folder access is on in Windows Security, allow KratosForge there, or use another folder."))
 
 
-def _plain_error(exc: OSError, path: str | os.PathLike[str], plain: str | None) -> OSError | None:
+def plain_error(exc: OSError, path: str | os.PathLike[str], plain: str | None) -> OSError | None:
+    """``plain`` as the error to raise in place of ``exc``: of the same kind, its text only ``plain``,
+    keeping ``errno`` and ``winerror`` and the path as ``path``. None when ``plain`` is None."""
     if plain is None:
         return None
     err = type(exc)(plain)

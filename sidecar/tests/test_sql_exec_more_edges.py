@@ -42,15 +42,17 @@ def test_closing_the_app_ends_running_workers_even_when_one_wont_die_or_wait(tmp
     m = _manager(tmp_path)
     stubborn = Proc(kill_error=OSError("access denied"), wait_error=subprocess.TimeoutExpired("worker", 10))
     plain = Proc()
-    m._runs = {"a": types.SimpleNamespace(state="running", stop_reason="", target="lakehouse", proc=stubborn),
-               "b": types.SimpleNamespace(state="cancelling", stop_reason="timeout", target="warehouse", proc=plain),
-               "c": types.SimpleNamespace(state="running", stop_reason="", target="lakehouse", proc=None),
-               "d": types.SimpleNamespace(state="completed", stop_reason="", target="lakehouse", proc=Proc())}
+    m._runs = {"a": types.SimpleNamespace(state="running", stop_reason="", target="lakehouse", proc=stubborn, reader=None),
+               "b": types.SimpleNamespace(state="cancelling", stop_reason="timeout", target="warehouse", proc=plain, reader=None),
+               "c": types.SimpleNamespace(state="running", stop_reason="", target="lakehouse", proc=None, reader=None),
+               "d": types.SimpleNamespace(state="completed", stop_reason="", target="lakehouse", proc=Proc(), reader=None)}
     cancel = threading.Event()
     m._exports = {"e": types.SimpleNamespace(cancel=cancel)}
     m.shutdown()
     assert stubborn.killed == 1 and plain.killed == 1 and m._runs["d"].proc.killed == 0
-    assert stubborn.waited == [10] and plain.waited == [10]
+    # Both are waited for against one shared deadline: what is left of it, not 10 s apiece.
+    waits = stubborn.waited + plain.waited
+    assert len(waits) == 2 and all(se.SHUTDOWN_WAIT_SECONDS - 1 < w <= se.SHUTDOWN_WAIT_SECONDS for w in waits)
     assert m._runs["a"].stop_reason == "cancel" and m._runs["b"].stop_reason == "timeout"
     assert cancel.is_set()
 
@@ -104,7 +106,7 @@ def test_no_free_name_for_an_export_is_said(tmp_path, monkeypatch):
     real_open = open
 
     def taken(path, mode="r", *a, **k):
-        if mode == "x":
+        if mode == "x" and Path(path).is_relative_to(tmp_path):  # not another thread's file: open is process-wide
             raise FileExistsError(path)
         return real_open(path, mode, *a, **k)
     monkeypatch.setattr("builtins.open", taken)
@@ -123,13 +125,13 @@ def test_a_stopped_export_leaves_a_reserved_name_that_already_has_data(tmp_path)
     assert not empty.exists()
 
 
-def test_a_reserved_name_that_cant_be_removed_is_left_alone(tmp_path, monkeypatch):
+def test_a_reserved_name_that_cant_be_removed_is_left_alone(tmp_path):
     reserved = tmp_path / "out.csv"
     reserved.touch()
 
     def locked(self, *a, **k):
         raise PermissionError("locked by another program")
-    monkeypatch.setattr(Path, "unlink", locked)
-    se._discard(tmp_path / "gone.partial", reserved)  # neither removal raises
-    monkeypatch.undo()
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(Path, "unlink", locked)
+        se._discard(tmp_path / "gone.partial", reserved)  # neither removal raises
     assert reserved.exists()

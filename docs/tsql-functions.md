@@ -21,47 +21,47 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 
 | Status | Functions |
 | --- | ---: |
-| Runs | 75 |
+| Runs | 82 |
 | Differs | 0 |
-| Refused | 33 |
+| Refused | 27 |
 | Fails | 0 |
-| Not checked | 70 |
+| Not checked | 69 |
 | **All** | **178** |
 
 ## String
 
-| Name | Status | Sample | Note |
-| --- | --- | --- | --- |
-| `ASCII` | Not checked |  |  |
-| `CHAR` | Not checked |  |  |
-| `CHARINDEX` | Runs |  | 1 value check |
-| `CONCAT` | Runs |  | 2 value checks |
-| `CONCAT_WS` | Runs |  | 1 value check |
-| `DATALENGTH` | Runs |  | 3 value checks |
-| `DIFFERENCE` | Refused |  | DIFFERENCE isn't mapped yet. |
-| `FORMAT` | Runs |  | 5 value checks |
-| `LEFT` | Runs |  | 1 value check |
-| `LEN` | Runs |  | 1 value check |
-| `LOWER` | Not checked |  |  |
-| `LTRIM` | Not checked |  |  |
-| `NCHAR` | Refused |  | NCHAR isn't mapped yet. |
-| `PATINDEX` | Runs |  | 3 value checks |
-| `QUOTENAME` | Runs |  | 5 value checks |
-| `REPLACE` | Runs |  | 1 value check |
-| `REPLICATE` | Runs |  | 2 value checks |
-| `REVERSE` | Not checked |  |  |
-| `RIGHT` | Runs |  | 1 value check |
-| `RTRIM` | Not checked |  |  |
-| `SOUNDEX` | Refused |  | SOUNDEX is not supported in DuckDB |
-| `SPACE` | Not checked |  |  |
-| `STR` | Runs |  | 5 value checks |
-| `STRING_ESCAPE` | Refused | `SELECT STRING_ESCAPE('a"b', 'json')` | STRING_ESCAPE isn't mapped yet. |
-| `STUFF` | Runs |  | 1 value check |
-| `SUBSTRING` | Runs |  | 2 value checks |
-| `TRANSLATE` | Not checked |  |  |
-| `TRIM` | Runs |  | 1 value check |
-| `UNICODE` | Not checked |  |  |
-| `UPPER` | Runs |  | 1 value check |
+| Function | Status | Note |
+| --- | --- | --- |
+| `ASCII` | Not checked |  |
+| `CHAR` | Runs | 1 value check |
+| `CHARINDEX` | Runs | 1 value check |
+| `CONCAT` | Runs | 2 value checks |
+| `CONCAT_WS` | Runs | 1 value check |
+| `DATALENGTH` | Runs | 3 value checks |
+| `DIFFERENCE` | Refused | DIFFERENCE isn't mapped yet, because Microsoft Learn gives its 0 to 4 scale but not how it scores two SOUNDEX codes |
+| `FORMAT` | Runs | 5 value checks |
+| `LEFT` | Runs | 1 value check |
+| `LEN` | Runs | 1 value check |
+| `LOWER` | Not checked |  |
+| `LTRIM` | Not checked |  |
+| `NCHAR` | Runs | 4 value checks |
+| `PATINDEX` | Runs | 3 value checks |
+| `QUOTENAME` | Runs | 5 value checks |
+| `REPLACE` | Runs | 1 value check |
+| `REPLICATE` | Runs | 2 value checks |
+| `REVERSE` | Not checked |  |
+| `RIGHT` | Runs | 1 value check |
+| `RTRIM` | Not checked |  |
+| `SOUNDEX` | Runs | 15 value checks |
+| `SPACE` | Not checked |  |
+| `STR` | Runs | 5 value checks |
+| `STRING_ESCAPE` | Runs | 1 value check |
+| `STUFF` | Runs | 1 value check |
+| `SUBSTRING` | Runs | 2 value checks |
+| `TRANSLATE` | Not checked |  |
+| `TRIM` | Runs | 1 value check |
+| `UNICODE` | Not checked |  |
+| `UPPER` | Runs | 1 value check |
 
 ## Math
 
@@ -103,16 +103,16 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 | `DATEFROMPARTS` | Runs |  | 1 value check |
 | `DATENAME` | Runs |  | 1 value check |
 | `DATEPART` | Runs |  | 8 value checks |
-| `DATETIME2FROMPARTS` | Refused | `SELECT DATETIME2FROMPARTS(2024, 3, 6, 13, 45, 30, 0, 0)` | DATETIME2FROMPARTS isn't mapped yet. |
+| `DATETIME2FROMPARTS` | Runs |  | 9 value checks |
 | `DATETIMEFROMPARTS` | Not checked | `SELECT DATETIMEFROMPARTS(2024, 3, 6, 13, 45, 30, 0)` |  |
 | `DATETRUNC` | Runs |  | 2 value checks |
 | `DAY` | Not checked |  |  |
 | `EOMONTH` | Runs |  | 1 value check |
 | `GETDATE` | Not checked | `SELECT GETDATE()` |  |
 | `GETUTCDATE` | Not checked | `SELECT GETUTCDATE()` |  |
-| `ISDATE` | Refused |  | ISDATE isn't mapped yet. |
+| `ISDATE` | Runs |  | 29 value checks |
 | `MONTH` | Not checked |  |  |
-| `SMALLDATETIMEFROMPARTS` | Refused | `SELECT SMALLDATETIMEFROMPARTS(2024, 3, 6, 13, 45)` | SMALLDATETIMEFROMPARTS isn't mapped yet. |
+| `SMALLDATETIMEFROMPARTS` | Runs |  | 5 value checks |
 | `SWITCHOFFSET` | Refused | `SELECT SWITCHOFFSET(SYSDATETIMEOFFSET(), '+01:00')` | SWITCHOFFSET isn't mapped yet. |
 | `SYSDATETIME` | Not checked | `SELECT SYSDATETIME()` |  |
 | `SYSDATETIMEOFFSET` | Refused | `SELECT SYSDATETIMEOFFSET()` | SYSDATETIMEOFFSET isn't mapped yet. A warehouse's clock is UTC: SYSUTCDATETIME() gives the same time without the of |
@@ -125,8 +125,8 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 
 | Function | Status | Note |
 | --- | --- | --- |
-| `CAST` | Runs | 30 value checks |
-| `CONVERT` | Runs | 2 value checks |
+| `CAST` | Runs | 39 value checks |
+| `CONVERT` | Runs | 5 value checks |
 | `PARSE` | Runs | 1 value check |
 | `TRY_CAST` | Runs | 3 value checks |
 | `TRY_CONVERT` | Runs | 1 value check |
@@ -200,7 +200,7 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 | Name | Status | Sample | Note |
 | --- | --- | --- | --- |
 | `BINARY_CHECKSUM` | Refused | `SELECT BINARY_CHECKSUM(a) FROM dbo.t` | BINARY_CHECKSUM isn't mapped yet. |
-| `CHECKSUM` | Refused |  | CHECKSUM isn't mapped yet. |
+| `CHECKSUM` | Refused |  | CHECKSUM takes at least 1 argument, and this call has 0. Nothing ran. |
 | `HASHBYTES` | Refused | `SELECT HASHBYTES('SHA2_256', 'abc')` | HASHBYTES isn't mapped yet: T-SQL gives the hash as bytes (VARBINARY), and here it would be hex text, so comparison |
 | `ISNUMERIC` | Refused |  | ISNUMERIC of a number: ISNUMERIC isn't mapped yet (its rules accept '$', ',' and '-' alone). Use TRY_CAST(x AS FLOAT) IS NOT NULL, or TRY_ |
 | `NEWID` | Not checked | `SELECT NEWID()` |  |

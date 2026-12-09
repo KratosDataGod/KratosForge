@@ -7,7 +7,7 @@
 // first and writes one Power BI report only after the person types the workspace's name; replacing a report
 // already there needs its own tick. Nothing here reads OneLake.
 
-const appStudio = { project: null, opened: null, tab: "preview", page: null, selection: {}, busy: false, connections: false, editing: null, tested: null, plan: null, change: null, description: "" };
+const appStudio = { project: null, opened: null, tab: "preview", page: null, selection: {}, busy: false, connections: false, editing: null, tested: null, plan: null, change: null, description: "", fabric: false };
 const AS_TABS = [["preview", "Preview"], ["design", "Design"], ["spec", "Spec"], ["history", "History"]];
 const AS_TYPES = { card: "Card", bar: "Bar", column: "Column", line: "Line", area: "Area", pie: "Pie", donut: "Donut",
   table: "Table", matrix: "Matrix", slicer: "Slicer", text: "Text", waterfall: "Waterfall", scatter: "Scatter", map: "Map" };
@@ -22,12 +22,14 @@ function appStudioOpen(name = null) {
 }
 
 function appStudioLeave() {
-  Object.assign(appStudio, { project: null, opened: null, page: null, selection: {}, connections: false, editing: null, tested: null, plan: null, change: null });
+  if (typeof appStudioAiReset === "function") appStudioAiReset();
+  Object.assign(appStudio, { project: null, opened: null, page: null, selection: {}, connections: false, byHand: false, fabric: false, editing: null, tested: null, plan: null, change: null });
   render();
 }
 
 async function renderAppStudio() {
   if (appStudio.connections) return renderAppStudioConnections();
+  if (appStudio.fabric) return renderAppStudioFabric();
   if (appStudio.project) return renderAppStudioWorkspace();
   const body = h("div", { class: "as-body" }, h("p", { class: "muted-text" }, "Reading your App Studio projects..."));
   setView(h("div", { class: "page appstudio" },
@@ -36,6 +38,7 @@ async function renderAppStudio() {
       pageIntro("Describe an application, build it from a template, preview it on this PC and keep every version. ",
         docLink("app-studio.md", "Learn more"))),
     h("div", { class: "head-actions" },
+      btn("Fabric App…", "apps", appStudioFabricOpen, "tool outline"),
       btn("Model connections", "plugConnected", () => { appStudio.connections = true; render(); }, "tool outline"),
       btn("Import…", "arrowUpload", appStudioImport, "tool outline"))),
     withHowItWorks(body, howItWorks("appStudio", {
@@ -65,7 +68,7 @@ function appStudioCreateCard(home) {
     const got = await attempt(() => rpc("appstudio_create", { name: chosen, template, target: target.value }), "Could not create the app");
     if (got) { Object.assign(appStudio, { project: got.project, opened: got, tab: "preview", page: null, selection: {} }); go("appStudio"); }
   };
-  name.addEventListener("keydown", (e) => { if (e.key === "Enter") create(); });
+  name.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); create(); } });
   return h("section", { class: "card pad as-create" }, h("h2", {}, "Create an app"),
     h("div", { class: "row as-create-fields" }, h("label", { class: "field" }, "Name", name),
       h("label", { class: "field" }, "Where it will run", target)),
@@ -142,9 +145,9 @@ async function renderAppStudioWorkspace() {
       : h("span", { class: "as-chip warn" }, icon("warning", 14), `${got.problems.length} problem${got.problems.length === 1 ? "" : "s"}`),
     h("span", { class: "as-chip" }, "Not published"));
   const more = btn("More", "chevronDown", (e) => showMenu(e.currentTarget, [
-    { label: "Save As…", run: () => appStudioSaveAs(false) },
-    { label: "Clone…", run: () => appStudioSaveAs(true) },
-    { label: "Export to Downloads", run: appStudioExport },
+    { label: "Save As…", action: () => appStudioSaveAs(false) },
+    { label: "Clone…", action: () => appStudioSaveAs(true) },
+    { label: "Export to Downloads", action: appStudioExport },
   ]), "tool outline", { "aria-label": "More project actions" });
   const head = h("div", { class: "page-head" }, h("div", {},
     h("a", { href: "#", class: "small", onclick: (e) => { e.preventDefault(); appStudioLeave(); } }, "App Studio"),
@@ -586,7 +589,7 @@ function appStudioTitled(text) {
     names[p.id] = p.title;
     for (const c of p.components || []) names[c.id] = c.title || AS_TYPES[c.type] || c.id;
   }
-  return String(text).replace(/\b(?:c|pg)_\d+\b/g, (id) => (names[id] ? `"${names[id]}"` : id));
+  return String(text).replace(/\b(?:c|pg)_\w+\b/g, (id) => (names[id] ? `"${names[id]}"` : id));
 }
 
 function appStudioChangeView(ch) {
@@ -625,11 +628,19 @@ async function renderAppStudioConnections() {
       changes: "Save and Remove change appstudio/connections.json under this PC's KratosForge data. The key itself stays where you keep it.",
       results: "This page. Test spends no tokens and sends no app or data.",
     }))));
-  const got = await rpc("appstudio_connections").catch((err) => { if (body.isConnected) fill(body, h("p", { class: "muted-text" }, friendlyError(err).text)); return null; });
+  const [got, tiles] = await Promise.all([
+    rpc("appstudio_connections").catch((err) => { if (body.isConnected) fill(body, h("p", { class: "muted-text" }, friendlyError(err).text)); return null; }),
+    rpc("appstudio_ai_tiles").catch(() => null)]);
   if (!got || state.view !== "appStudio" || !appStudio.connections || !body.isConnected) return;
-  const split = h("div", { class: "as-conn-split" }, appStudioConnectionList(got), appStudioConnectionForm(got));
+  // By hand: for a server of your own or a key kept in an environment variable. The tiles above are the usual way.
+  const byHand = h("details", { class: "as-conn-byhand", open: appStudio.editing || appStudio.byHand ? true : null,
+    ontoggle: (e) => { appStudio.byHand = e.target.open; } },
+    h("summary", {}, appStudio.editing ? "Edit a connection" : "Add a connection by hand (your own server or an environment variable)"),
+    appStudioConnectionForm(got));
+  const split = h("div", { class: "as-conn-split" }, appStudioConnectionList(got), byHand);
   fill(body, got.policy.enabled ? null : h("div", { class: "callout warn", role: "status" }, icon("warning", 20),
-    h("span", {}, "Your organization's policy turns off AI model connections in App Studio. Templates and Design still work.")), split);
+    h("span", {}, "Your organization's policy turns off AI model connections in App Studio. Templates and Design still work.")),
+  got.policy.enabled && tiles ? appStudioAiSection(tiles) : null, split);
 }
 
 const AS_KEYLESS = new Set(["ollama"]);
@@ -682,7 +693,7 @@ function appStudioConnectionList(got) {
   return h("section", { class: "as-conn-list", "aria-label": "Your connections" }, h("h2", {}, "Your connections"),
     got.connections.length ? h("ul", { class: "as-conn-rows" }, got.connections.map(row))
       : h("p", { class: "muted-text" }, "No model connections yet. Add one to describe apps and ask for changes in your own words."),
-    appStudio.editing ? btn("Add a model connection", "add", () => { appStudio.editing = null; render(); }, "tool outline") : null);
+    appStudio.editing ? btn("Add a model connection", "add", () => { appStudio.editing = null; appStudio.byHand = true; render(); }, "tool outline") : null);
 }
 
 // A key reference as App Studio keeps it: credman:KratosForge/<name> or env:<NAME>.

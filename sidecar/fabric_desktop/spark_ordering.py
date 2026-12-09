@@ -223,6 +223,12 @@ def _has_map(dt: Any) -> bool:
     return isinstance(dt, exp.DataType) and any(d.this == _T.MAP for d in dt.find_all(exp.DataType))
 
 
+def _has_variant(dt: Any) -> bool:
+    """Whether ``dt`` is or holds a VARIANT (DuckDB JSON): databricks_builtins_sql stops on comparing or ordering
+    one by name, a plainer message than the map's or the order's, so it is left to that."""
+    return isinstance(dt, exp.DataType) and any(d.this == _T.JSON for d in dt.find_all(exp.DataType))
+
+
 def _has_float(t: Type) -> bool:
     if t[0] in ("float", "double"):
         return True
@@ -652,6 +658,8 @@ def _jobs(marked: list[exp.Expr], by_id: dict[int, exp.Expr], exact: _Exact) -> 
             calls = [d for _, c in members if c is not None for d in c.find_all(exp.ArrayContains, exp.Anonymous)
                      if not isinstance(d, exp.Anonymous) or str(d.this).upper() == "LIST_POSITION"]
             typed = [_type_of(v) for v in calls[0].iter_expressions()] if calls else []
+        if any(_has_variant(dt) for dt in typed):
+            continue  # a VARIANT inside: the Databricks checks stop on it by name
         for dt in typed:
             if _has_map(dt):
                 raise _map_refusal(kind, detail, cast(exp.DataType, dt))
@@ -838,13 +846,24 @@ def _normalize(marked: list[exp.Expr], by_id: dict[int, exp.Expr], exact: _Exact
         if n.meta.get(_OUT):
             outs.append((n, exact.of(typed) if typed is not None else None))
     for node, kind in outs:
-        if kind is None or not _has_float(kind) or node.parent is None:
-            continue
+        if kind is None or not _has_float(kind) or node.parent is None or _nesting(kind) > _MOST_NESTING:
+            continue  # past _MOST_NESTING levels, spark_float_keys' bounded rewrite is left to do it
         group = node.parent if isinstance(node.parent, exp.Group) else node.find_ancestor(exp.Group)
         if group is not None and isinstance(group.parent, exp.Select):
             _normalize_key(group.parent, node, kind)
         elif isinstance(node.parent, exp.Select) and node.arg_key == "expressions":
             _normalize_output(node, kind)
+
+
+_MOST_NESTING = 6  # levels of arrays and structs _norm writes out; each level is a lambda, read in full again
+
+
+def _nesting(t: Type) -> int:
+    if t[0] == "array":
+        return 1 + _nesting(t[1])
+    if t[0] == "struct":
+        return 1 + max((_nesting(f) for _, f in t[1]), default=0)
+    return 0
 
 
 def _normalized(node: exp.Expr, kind: Type) -> exp.Expr:

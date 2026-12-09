@@ -107,6 +107,28 @@ function depsLines(g) {
   return lines;
 }
 
+// The code cells above `cell` that it can be declared to depend on: [{cell, n, first}], where n is the
+// number its head shows and first is the start of its code's first line.
+function depsAbove(nb, cell) {
+  const at = nb.cells.indexOf(cell);
+  return nb.cells.slice(0, Math.max(at, 0)).map((c, i) => ({ cell: c, n: i + 1 }))
+    .filter((x) => x.cell.type === "code" && x.cell.cell_id)
+    .map((x) => ({ ...x, first: depsFirstLine(x.cell.source) }));
+}
+
+// The first line of code with something on it, cut to 40 characters.
+function depsFirstLine(source) {
+  const line = String(source || "").split("\n").map((l) => l.trim()).find(Boolean) || "(empty)";
+  return line.length > 40 ? `${line.slice(0, 40)}…` : line;
+}
+
+// The cell ids `chosen` keeps, in notebook order, of those `above` offers: what Save writes to
+// meta.depends_on. A chosen id that isn't above the cell (moved, deleted) is dropped.
+function depsDeclared(above, chosen) {
+  const keep = new Set(chosen);
+  return above.map((x) => x.cell.cell_id).filter((id) => keep.has(id));
+}
+
 // ---------- state ----------
 
 let depsSeq = 0;      // order of successful runs
@@ -232,9 +254,41 @@ function depsStrip(cell) {
   if (!g) return h("div", { class: "deps-strip" }, h("span", {}, nb.deps ? "Nothing to show for this cell." : "Reading dependencies..."));
   const ref = (n) => h("button", { class: "deps-ref", title: `Go to cell ${n}`, onclick: () => depsGo(nb, n) }, String(n));
   const lines = depsLines(g);
+  const above = depsAbove(nb, cell);
+  const pick = above.length ? h("button", { class: "tool small outline deps-pick", disabled: cell.meta?.frozen || null,
+    title: "Pick cells above that this cell depends on, for what reading the code can't see",
+    onclick: () => depsPicker(nb, cell) }, "Depends on…") : null;
   return h("div", { class: "deps-strip" }, lines.length ? lines.map((l) => h("span", { class: l.warn ? "warn" : null },
     l.text, ...(l.refs || []).flatMap((r, i) => [i ? ", " : " ", r.label ? `${r.label} ` : "", ref(r.n)])))
-    : h("span", {}, "Uses nothing from other cells."));
+    : h("span", {}, "Uses nothing from other cells."), pick);
+}
+
+// "Depends on…": pick the cells above this one it depends on. Saved in the cell's metadata
+// (depends_on, cell ids) with the notebook; the dependency graph reads it as a declared edge.
+function depsPicker(nb, cell) {
+  const above = depsAbove(nb, cell);
+  const n = nb.cells.indexOf(cell) + 1;
+  const chosen = new Set(cell.meta?.depends_on || []);
+  const boxes = above.map((x) => h("label", { class: "deps-pick-row" },
+    h("input", { type: "checkbox", checked: chosen.has(x.cell.cell_id) || null,
+      onchange: (e) => { if (e.target.checked) chosen.add(x.cell.cell_id); else chosen.delete(x.cell.cell_id); } }),
+    h("span", {}, `Cell ${x.n} · `, h("code", {}, x.first))));
+  const save = () => {
+    const ids = depsDeclared(above, chosen);
+    cell.meta = cell.meta || {};
+    if (ids.length) cell.meta.depends_on = ids;
+    else delete cell.meta.depends_on;
+    closeDialog();
+    markDirty();
+    depsChanged(true);
+  };
+  showDialog(`Cell ${n} depends on`, h("div", { class: "dialog-text deps-pick-list" },
+    h("p", { class: "muted-text" }, `For what reading the code can't see, such as a table another notebook writes. When a cell you pick runs again or goes stale, cell ${n} goes stale too.`),
+    boxes,
+    h("p", { class: "muted-text" }, `Only cells above cell ${n} can be picked. Saved with the notebook.`)), [
+    btn("Cancel", null, closeDialog, "tool outline"),
+    btn("Save", null, save, "tool primary"),
+  ]);
 }
 
 function depsGo(nb, n) {

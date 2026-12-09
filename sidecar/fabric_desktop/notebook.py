@@ -2869,7 +2869,26 @@ def _cell_metadata(meta: dict[str, Any]) -> dict[str, Any]:
     breakpoints = breakpoints_meta(meta.get("breakpoints"))
     if breakpoints:  # the debugger's breakpoints (debugger.py), kept with the cell
         md.setdefault("fabric_desktop", {})["breakpoints"] = breakpoints
+    depends_on = depends_on_meta(meta.get("depends_on"))
+    if depends_on:  # the cells above it that it is declared to depend on ("Depends on…", deps.js)
+        md.setdefault("fabric_desktop", {})["depends_on"] = depends_on
     return md
+
+
+MAX_DEPENDS_ON = 200
+
+
+def depends_on_meta(value: Any) -> list[str]:
+    """A cell's declared dependencies: cell ids, each once, in the order given, at most MAX_DEPENDS_ON.
+    Anything else (a file another tool edited by hand) is dropped rather than refused, so the notebook
+    still opens; an id no cell has is kept and ignored by the dependency graph."""
+    if not isinstance(value, list):
+        return []
+    out: list[str] = []
+    for v in value:
+        if isinstance(v, str) and _CELL_ID.match(v) and v not in out:
+            out.append(v)
+    return out[:MAX_DEPENDS_ON]
 
 
 def breakpoints_meta(value: Any) -> list[int]:
@@ -2942,6 +2961,9 @@ def _cell_meta(md: Any) -> dict[str, Any]:
     breakpoints = breakpoints_meta(own.get("breakpoints"))
     if breakpoints:
         meta["breakpoints"] = breakpoints
+    depends_on = depends_on_meta(own.get("depends_on"))
+    if depends_on:
+        meta["depends_on"] = depends_on
     return meta
 
 

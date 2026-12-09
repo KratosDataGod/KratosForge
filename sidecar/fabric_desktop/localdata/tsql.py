@@ -1168,6 +1168,8 @@ def _typed(tree: exp.Expression, schema: Any) -> list[str]:
                 _negated(node, _int_kind(info.this))
             elif isinstance(node, exp.Sum):
                 _sum_keeps_type(node, info)
+            elif isinstance(node, exp.Count):
+                _count_is_an_int(node)
     # A copy _collated makes of a value isn't in ``here``, so the passes below (+ on text becoming ||, say) miss
     # it: it is made again from the rewritten value once they have run.
     later: list[Callable[[], None]] = []
@@ -1239,9 +1241,11 @@ def _typed(tree: exp.Expression, schema: Any) -> list[str]:
         elif isinstance(node, exp.Avg):
             _aggregate_operand(node, info)
             if _is(info.this.type, _INTEGERS):
-                # AVG(x) OVER (...) is a Window around the AVG: the whole window is what gets cut.
+                # AVG(x) OVER (...) is a Window around the AVG: the whole window is what gets cut. avg-transact-sql:
+                # of a tinyint, smallint or int it is an int, of a bigint a bigint (it can't pass either)
                 whole = node.parent if isinstance(node.parent, exp.Window) and node.parent.this is node else node
-                whole.replace(exp.Cast(this=exp.Trunc(this=whole.copy()), to=exp.DataType.build("BIGINT")))
+                kept = "INT" if _is(_int_kind(info.this), _SUMMED_AS_INT) else "BIGINT"
+                whole.replace(exp.Cast(this=exp.Trunc(this=whole.copy()), to=exp.DataType.build(kept)))
         elif isinstance(node, exp.Mod):
             if _is(info.this.type, _NUMBERS) and _is(info.expression.type, _NUMBERS):
                 _by_zero(node, "%")
@@ -1672,11 +1676,12 @@ def _int_kind(typed: exp.Expression) -> exp.DataType | None:
 
 
 def _sized_ints(tree: exp.Expression) -> list[exp.Expression]:
-    """The SUMs and negations whose integer result keeps its size in T-SQL (WR-247), outside ORDER BY (qualifying
+    """The SUMs, COUNTs and negations whose integer result keeps its size in T-SQL (WR-247), outside ORDER BY (qualifying
     turns ``ORDER BY SUM(v)`` into the select's alias, and the order is the same either way) and PIVOT (whose
     aggregate DuckDB takes only as a plain call)."""
-    return [n for n in _in_order(tree, (exp.Sum, exp.Neg))
+    return [n for n in _in_order(tree, (exp.Sum, exp.Neg, exp.Count))
             if not (isinstance(n, exp.Neg) and isinstance(n.this.unnest(), exp.Literal))  # -5 and -(5) can't overflow
+            and not (isinstance(n, exp.Count) and n.args.get("big_int"))  # COUNT_BIG is a bigint, as DuckDB's is
             and not any(isinstance(up, (exp.Order, exp.Pivot)) for up in _ancestors(n))]
 
 
@@ -1693,6 +1698,14 @@ def _sum_keeps_type(node: exp.Sum, info: exp.Expression) -> None:
                     f"THEN CAST(error('{_OVERFLOW.format(kind=name)}') AS {to}) ELSE CAST(kf_value AS {to}) END")
 
 
+def _count_is_an_int(node: exp.Count) -> None:
+    """aggregate-functions/count-transact-sql: "COUNT always returns an int data type value" (COUNT_BIG a bigint),
+    so a count past an int stops with error 8115; DuckDB's COUNT is a BIGINT, read back as int64."""
+    whole = node.parent if isinstance(node.parent, exp.Window) and node.parent.this is node else node
+    _checked(whole, f"CASE WHEN TRY_CAST(kf_value AS INT) IS NULL THEN CAST(error('{_OVERFLOW.format(kind='int')}') "
+                    "AS INT) ELSE CAST(kf_value AS INT) END")
+
+
 def _checked(node: exp.Expression, case: str) -> None:
     """``node`` replaced by the DuckDB SQL ``case`` on its value, ``kf_value``, which is worked out once, as
     LIST_TRANSFORM([node], kf_value -> case)[1]. The node itself stays in the tree, so later rewrites still find it."""
@@ -1700,7 +1713,11 @@ def _checked(node: exp.Expression, case: str) -> None:
     bound = exp.func("LIST_TRANSFORM", exp.Array(expressions=[exp.column("kf_holder")]),
                      exp.Lambda(this=sqlglot.parse_one(case, read="duckdb"), expressions=[v]))
     at = exp.Bracket(this=bound, expressions=[exp.Literal.number(1)], offset=1)  # DuckDB lists count from 1
-    node.replace(at)
+    if isinstance(node.parent, exp.Select) and node.arg_key == "expressions":
+        # an unnamed column keeps the name T-SQL gives it (COUNT(*)), not the SQL written for it here
+        node.replace(exp.alias_(at, node.sql(dialect="tsql"), quoted=True, copy=False))
+    else:
+        node.replace(at)
     next(c for c in at.find_all(exp.Column) if c.name == "kf_holder").replace(node)
 
 

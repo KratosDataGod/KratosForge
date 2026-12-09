@@ -125,11 +125,11 @@ def test_a_float_average_stays_as_it_is_and_a_windowed_integer_sum_stays_an_int(
     assert translate("SELECT AVG(CAST(1 AS FLOAT))")[0] == [
         "SELECT AVG(CAST(1 AS DOUBLE))"
     ]
-    # WR-247: T-SQL's SUM of an int is an int, so a total past it is error 8115
+    # WR-247: T-SQL's SUM of an int is an int, so a total past it is error 8115; the check keeps the column's name
     assert translate("SELECT SUM(1) OVER ()")[0] == [(
         "SELECT LIST_TRANSFORM([SUM(1) OVER ()], LAMBDA kf_value : CASE WHEN NOT kf_value IS NULL AND "
         "TRY_CAST(kf_value AS INT) IS NULL THEN CAST(ERROR('Arithmetic overflow error converting expression to data "
-        "type int.') AS INT) ELSE CAST(kf_value AS INT) END)[1]")]
+        "type int.') AS INT) ELSE CAST(kf_value AS INT) END)[1] AS \"SUM(1) OVER ()\"")]
     assert tsql(engine, "SELECT AVG(CAST(id AS FLOAT)) AS a FROM dbo.t")["rows"] == [
         [1.5]
     ]

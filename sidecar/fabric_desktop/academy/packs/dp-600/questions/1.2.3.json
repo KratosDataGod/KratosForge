@@ -1,0 +1,351 @@
+{
+  "schema": "kratosforge/academy-question@1",
+  "objective": "1.2.3",
+  "questions": [
+    {
+      "id": "1.2.3-q1",
+      "type": "single",
+      "stem": "You are the admin of the Finance-Test workspace, which is on a Fabric capacity, and you have the Contributor role in the workspaces of the adjacent stages. When you try to assign Finance-Test to the Test stage of a new deployment pipeline, it doesn't appear in the list. Finance-Test is still assigned to the Test stage of an old pipeline that another team stopped using. What should you do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Ask a Fabric admin to give you the Member role in Finance-Test as well"
+        },
+        {
+          "id": "b",
+          "text": "Unassign Finance-Test from the old pipeline, then assign it to the new pipeline"
+        },
+        {
+          "id": "c",
+          "text": "Move Finance-Test to a Pro license so that it can belong to two pipelines"
+        },
+        {
+          "id": "d",
+          "text": "Create a deployment rule in the new pipeline's Test stage that points to Finance-Test"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A workspace can be assigned to a stage only if it isn't assigned to any other deployment pipeline, so you unassign it from the old pipeline first. (a) is wrong because you're already the workspace admin, which is the role assignment needs. (c) is wrong because the workspace must reside on a Fabric capacity, and no license lets a workspace sit in two pipelines. (d) is wrong because deployment rules change data sources, parameters or a notebook's default lakehouse for items in a stage; they don't assign workspaces.",
+      "source": "https://learn.microsoft.com/en-us/fabric/cicd/deployment-pipelines/assign-pipeline",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.2.3-q2",
+      "type": "single",
+      "stem": "The Production stage of a pipeline is assigned to Sales-Prod-Old, which has deployment rules on three semantic models. The team wants Sales-Prod-New to be the Production workspace instead. What must you do, and what should you expect?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Unassign Sales-Prod-Old, then assign Sales-Prod-New; the stage loses its history and rules"
+        },
+        {
+          "id": "b",
+          "text": "Assign Sales-Prod-New next to Sales-Prod-Old; the stage keeps both and deploys to the newer one"
+        },
+        {
+          "id": "c",
+          "text": "Deploy from Test to Production; the deployment moves the stage to the newer Sales-Prod-New workspace"
+        },
+        {
+          "id": "d",
+          "text": "Rename Sales-Prod-New to Sales-Prod-Old; the stage pairs it by name and keeps the existing rules"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A stage must be vacant before you assign a workspace to it, so you unassign the current workspace first, and unassigning a workspace loses the stage's deployment history and configured rules. (b) is wrong because each stage has one workspace. (c) is wrong because deploying copies content into the workspace already assigned to the target stage; it doesn't switch workspaces. (d) is wrong because names pair items, not workspaces, and a rename doesn't assign anything to the stage.",
+      "source": "https://learn.microsoft.com/en-us/fabric/cicd/deployment-pipelines/assign-pipeline",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.2.3-q3",
+      "type": "matching",
+      "stem": "A team configures the Production stage of a deployment pipeline. Match each requirement to the kind of deployment rule that meets it. Each answer may be used once, more than once or not at all.",
+      "options": [
+        {
+          "id": "a",
+          "text": "A data source rule"
+        },
+        {
+          "id": "b",
+          "text": "A parameter rule"
+        },
+        {
+          "id": "c",
+          "text": "A default lakehouse rule"
+        },
+        {
+          "id": "d",
+          "text": "None: deployment rules can't do this"
+        }
+      ],
+      "parts": [
+        {
+          "text": "A semantic model that imports from a SQL Server test database must read the production SQL Server database"
+        },
+        {
+          "text": "A notebook must use the production lakehouse as its default lakehouse"
+        },
+        {
+          "text": "A semantic model's ServerName query parameter must hold the production server name"
+        },
+        {
+          "text": "A paginated report must use a different value for one of its report parameters"
+        },
+        {
+          "text": "A paginated report that uses a direct connection string must query the production database"
+        }
+      ],
+      "answer": [
+        "a",
+        "c",
+        "b",
+        "d",
+        "a"
+      ],
+      "explanation": "Semantic models support data source and parameter rules, so the SQL Server source takes a data source rule (a) and the ServerName parameter takes a parameter rule (b). Notebooks support only the default lakehouse rule (c). Paginated reports support data source rules, which work with non-Power Query Online connections such as direct connection strings (a), but parameter rules for paginated reports are listed as unsupported (d). A data source rule is wrong for the notebook and the ServerName parameter because notebooks don't support it and the parameter is set with a parameter rule; a parameter rule is wrong for the paginated report parameter because that scenario isn't supported.",
+      "source": "https://learn.microsoft.com/en-us/fabric/cicd/deployment-pipelines/create-rules",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.2.3-q4",
+      "type": "single",
+      "stem": "No one has changed the Sales semantic model in Development or Production since the last deployment. Yesterday its owner added a data source rule to it in the Production stage. Today, comparing the stages labels Sales Different from source. What is the most likely reason?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The rule broke the pairing, so Production now holds an unpaired copy"
+        },
+        {
+          "id": "b",
+          "text": "Someone refreshed the Production semantic model since the deployment"
+        },
+        {
+          "id": "c",
+          "text": "A deployment rule is set on the item but hasn't been applied yet"
+        },
+        {
+          "id": "d",
+          "text": "The data source credentials in Production differ from Development"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Different from source covers deployment rules that were set for an item but not applied yet; rules take effect only at the next deployment to that stage, and the comparison already uses the new rule. (a) is wrong because an unpaired item isn't created by adding a rule; pairing happens on assignment or deployment. (b) is wrong because the comparison looks at item metadata such as schema and properties, not data. (d) is wrong because data source credentials aren't part of what's deployed or compared.",
+      "source": "https://learn.microsoft.com/en-us/fabric/cicd/deployment-pipelines/compare-pipeline-content",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.2.3-q5",
+      "type": "yesno",
+      "stem": "A release manager plans the deployment rules for a three-stage pipeline. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "parts": [
+        {
+          "text": "A rule can be created in the Development stage so that it travels with the items to later stages."
+        },
+        {
+          "text": "Only the owner of an item can create deployment rules for it."
+        },
+        {
+          "text": "If the parameter named in a parameter rule is removed in the source stage, the next deployment fails."
+        },
+        {
+          "text": "Unassigning a workspace from its stage and assigning it again keeps the stage's deployment rules."
+        }
+      ],
+      "answer": [
+        "no",
+        "yes",
+        "yes",
+        "no"
+      ],
+      "explanation": "1 No: deployment rules can't be created in the development stage; you create them in the target stage. 2 Yes: you must be the owner of an item to create its rules. 3 Yes: if a data source or parameter in a rule is changed or removed in the source stage, the rule becomes invalid and deployment fails. 4 No: unassigning and reassigning a workspace loses its rules, and you must configure them again.",
+      "source": "https://learn.microsoft.com/en-us/fabric/cicd/deployment-pipelines/create-rules",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.2.3-q6",
+      "type": "single",
+      "stem": "A semantic model is deployed from Test to an existing Production workspace for the first time. The next morning its data in Production hasn't refreshed. What must the team set up in Production?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A deployment rule on the Test stage that copies the refresh schedule forward"
+        },
+        {
+          "id": "b",
+          "text": "Redeploy with Select related so that refresh settings come with the model"
+        },
+        {
+          "id": "c",
+          "text": "Unassign and reassign the Production workspace so the settings are paired"
+        },
+        {
+          "id": "d",
+          "text": "The model's data source credentials and refresh schedule"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Data source credentials and refresh schedules are among the semantic model properties a deployment doesn't copy, so they're configured in the target stage. (a) is wrong because rules change data sources, parameters or a default lakehouse, not schedules, and they are created in the target stage. (b) is wrong because Select related adds dependent items to the deployment; it doesn't copy settings that are never copied. (c) is wrong because reassigning a workspace pairs items by name and type; it copies no settings, and it loses the stage's rules and history.",
+      "source": "https://learn.microsoft.com/en-us/fabric/cicd/deployment-pipelines/understand-the-deployment-process",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.2.3-q7",
+      "type": "order",
+      "stem": "A team sets up a new deployment pipeline for content in the Dev-Sales workspace, and the Test stage must read a test database. Put the steps in order.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Create deployment rules on the semantic models in the Test stage"
+        },
+        {
+          "id": "b",
+          "text": "Deploy from Development to the empty Test stage"
+        },
+        {
+          "id": "c",
+          "text": "Create the pipeline and define its stages"
+        },
+        {
+          "id": "d",
+          "text": "Deploy from Development to Test again"
+        },
+        {
+          "id": "e",
+          "text": "Assign Dev-Sales to the Development stage"
+        }
+      ],
+      "answer": [
+        "c",
+        "e",
+        "b",
+        "a",
+        "d"
+      ],
+      "explanation": "You create the pipeline and its stages first, because the number of stages is fixed when it's created. Then you assign the workspace to the Development stage and deploy to the empty Test stage, which creates the items there. Rules are created on items in the target stage, so they come after the first deployment, and a rule takes effect only when you deploy again.",
+      "source": "https://learn.microsoft.com/en-us/fabric/cicd/deployment-pipelines/get-started-with-deployment-pipelines",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.2.3-q8",
+      "type": "single",
+      "stem": "When comparing stages, a report and a semantic model are both labeled Different from source. The Compare button works for the semantic model, but it is disabled for the report. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Change review covers only semantic models and dataflows"
+        },
+        {
+          "id": "b",
+          "text": "The report isn't paired with an item in the source stage"
+        },
+        {
+          "id": "c",
+          "text": "You need the Admin role in the target workspace to compare reports"
+        },
+        {
+          "id": "d",
+          "text": "Deployment rules are pending on the report, which blocks Compare"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The change review window supports schema changes for textual item types, which today are semantic models (excluding data modeling format v1) and dataflows, so Compare is disabled for an unsupported item type. (b) is wrong because Different from source means the item has a paired item in the source stage. (c) is wrong because the page doesn't make Compare depend on the target workspace role. (d) is wrong because pending rules are one reason for the Different label, not a reason to disable Compare, and reports don't support deployment rules.",
+      "source": "https://learn.microsoft.com/en-us/fabric/cicd/deployment-pipelines/compare-pipeline-content",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.2.3-q9",
+      "type": "single",
+      "stem": "A Direct Lake on SQL semantic model and the lakehouse it reads are deployed together from Development to Test. In Test, the semantic model still reads the Development lakehouse. How do you make it read the Test lakehouse?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Add a parameter rule to the lakehouse in the Test stage and deploy again"
+        },
+        {
+          "id": "b",
+          "text": "Add a default lakehouse rule to the semantic model in the Test stage and deploy again"
+        },
+        {
+          "id": "c",
+          "text": "Add a data source rule to the semantic model in the Test stage and deploy again"
+        },
+        {
+          "id": "d",
+          "text": "Deploy the semantic model again with Select related so it binds automatically"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A deployed Direct Lake semantic model doesn't bind automatically to items in the target stage. For Direct Lake on SQL you use a data source rule to bind it to the item in the target stage (Direct Lake on OneLake uses M parameters and parameter rules instead). (a) is wrong because the rule belongs on the semantic model, and lakehouses don't take parameter rules. (b) is wrong because default lakehouse rules are for notebooks. (d) is wrong because Select related only adds dependencies to the deployment; it doesn't change Direct Lake binding.",
+      "source": "https://learn.microsoft.com/en-us/fabric/cicd/deployment-pipelines/assign-pipeline",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.2.3-q10",
+      "type": "matching",
+      "stem": "You compare the Development and Test stages of a pipeline, with Test selected. Match each situation to the label Test's items show. Each label may be used once, more than once or not at all.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Not in source"
+        },
+        {
+          "id": "b",
+          "text": "Different from source"
+        },
+        {
+          "id": "c",
+          "text": "Only in source"
+        },
+        {
+          "id": "d",
+          "text": "Same as source"
+        }
+      ],
+      "parts": [
+        {
+          "text": "A tester created a report directly in the Test workspace"
+        },
+        {
+          "text": "A developer created a notebook in Development that was never deployed"
+        },
+        {
+          "text": "A folder in Development was renamed, but the report inside it wasn't changed"
+        },
+        {
+          "text": "Nothing changed in a paired semantic model since the last deployment"
+        }
+      ],
+      "answer": [
+        "a",
+        "c",
+        "b",
+        "d"
+      ],
+      "explanation": "An item that exists in Test but not in Development is Not in source, and deployment doesn't touch it. A new Development item is Only in source and shows as a placeholder that will be cloned to Test. Renaming or moving a folder treats its items as renamed, so the unchanged report is Different from source. A paired item with no difference is Same as source. Only in source is wrong for the tester's report because it doesn't exist in the source stage, and Same as source is wrong for the folder case because a folder change counts as a difference.",
+      "source": "https://learn.microsoft.com/en-us/fabric/cicd/deployment-pipelines/compare-pipeline-content",
+      "version": 1,
+      "status": "draft"
+    }
+  ]
+}

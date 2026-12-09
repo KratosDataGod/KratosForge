@@ -1,0 +1,357 @@
+{
+  "schema": "kratosforge/academy-question@1",
+  "objective": "1.2.1",
+  "questions": [
+    {
+      "id": "1.2.1-q1",
+      "type": "single",
+      "stem": "The BI workspace at Fourth Coffee is connected to Git. Its Contributors, who have write access to every item, need to switch the workspace to other branches and check out new ones without being made workspace admins. What should a workspace admin do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Ask the tenant admin to enable branch switching for Contributors in the admin portal's tenant settings"
+        },
+        {
+          "id": "b",
+          "text": "Turn on Allow users with at least Contributor role to change Git branch for the workspace"
+        },
+        {
+          "id": "c",
+          "text": "Give the Contributors the Member role, which can switch branches by default"
+        },
+        {
+          "id": "d",
+          "text": "Grant the Contributors Create branch permission in the repository only"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "By default, switching branch and checking out a new branch need the workspace Admin role. A workspace admin can turn on the workspace setting Allow users with at least Contributor role to change Git branch, which needs an active Git connection; Contributors and Members with write access to all items can then switch and create branches. (a) is wrong because there's no tenant-level switch for this; it's set per workspace. (c) is wrong because the Member role alone doesn't allow switching branches while the setting is off. (d) is wrong because Git-side permissions don't override the Fabric workspace role needed to change the connection.",
+      "source": "https://learn.microsoft.com/en-us/fabric/cicd/git-integration/git-get-started",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.2.1-q2",
+      "type": "single",
+      "stem": "A workspace with several hundred items has become slow to work with in Git. The team wants to split it but keep a single repository and a single branch. What does Microsoft suggest?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Connect the one workspace to several folders of the branch at once"
+        },
+        {
+          "id": "b",
+          "text": "Split the items into smaller workspaces, each connected to its own folder in the branch"
+        },
+        {
+          "id": "c",
+          "text": "Keep one workspace and move each item group into its own Git submodule"
+        },
+        {
+          "id": "d",
+          "text": "Connect each item group to the branch on its own, rather than connecting the whole workspace"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "For a workspace with hundreds of items, the guidance is to split it into smaller sets of items, each in its own workspace, linked either to a different Git branch or to a single branch organized into different folders. With one branch, each workspace connects to its own folder. (a) is wrong because a workspace connects to one branch and one folder at a time. (c) is wrong because Git submodules aren't supported. (d) is wrong because Fabric Git integration works at the workspace level; you don't connect individual items.",
+      "source": "https://learn.microsoft.com/en-us/fabric/cicd/git-integration/git-integration-process",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.2.1-q3",
+      "type": "hotarea",
+      "stem": "A workspace admin is connecting the empty Inventory workspace to an Azure DevOps repository. The work must go into a branch named feature/inventory that doesn't exist yet, and the items must sit at the root of the repository. Complete the connection settings.",
+      "snippet": "Organization / Project / Git repository   (already selected)\nBranch                                    {{1}}\nFolder                                    {{2}}\nThen select                               {{3}}",
+      "snippet_label": "Workspace settings, Git integration",
+      "parts": [
+        {
+          "label": "Branch",
+          "options": [
+            {
+              "id": "a",
+              "text": "main, then rename it later"
+            },
+            {
+              "id": "b",
+              "text": "+ New Branch: feature/inventory"
+            }
+          ]
+        },
+        {
+          "label": "Folder",
+          "options": [
+            {
+              "id": "a",
+              "text": "Leave it blank"
+            },
+            {
+              "id": "b",
+              "text": "Inventory"
+            }
+          ]
+        },
+        {
+          "label": "Final action",
+          "options": [
+            {
+              "id": "a",
+              "text": "Commit"
+            },
+            {
+              "id": "b",
+              "text": "Connect and sync"
+            },
+            {
+              "id": "c",
+              "text": "Update all"
+            }
+          ]
+        }
+      ],
+      "answer": [
+        "b",
+        "a",
+        "b"
+      ],
+      "explanation": "In the branch box you can select an existing branch or select + New Branch to create one, so a branch that doesn't exist yet is created there. Leaving the folder name blank places the content in the root folder, while typing a name such as Inventory puts it in that folder. Of the branch choices, main is an existing branch, not the new one the work must go into. The connection is completed with Connect and sync; commit is used later to send workspace changes to the branch.",
+      "source": "https://learn.microsoft.com/en-us/fabric/cicd/git-integration/git-get-started",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.2.1-q4",
+      "type": "yesno",
+      "stem": "An admin is planning which workspaces to connect to Git. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "parts": [
+        {
+          "text": "An analyst can connect their My workspace to a GitHub repository."
+        },
+        {
+          "text": "A workspace that has a template app installed can't be connected to Git."
+        },
+        {
+          "text": "A workspace's folders are kept in Git up to 10 levels deep."
+        },
+        {
+          "text": "If the branch holds 1,200 items, the first 1,000 sync into the workspace and the rest are skipped."
+        }
+      ],
+      "answer": [
+        "no",
+        "yes",
+        "yes",
+        "no"
+      ],
+      "explanation": "No: My workspace can't connect to a Git provider. Yes: workspaces with template apps installed can't be connected to Git. Yes: folder structure is retained up to 10 levels deep. No: a workspace can hold at most 1,000 items, and if the Git branch has more than 1,000 items, syncing to the workspace fails rather than loading part of it.",
+      "source": "https://learn.microsoft.com/en-us/fabric/cicd/git-integration/git-integration-process",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.2.1-q5",
+      "type": "single",
+      "stem": "A workspace connects to Azure DevOps through a service principal. A commit of about 60 MB of changes fails, although the same commit succeeds when a developer makes it with their own single sign-on Microsoft Entra account. What explains this?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Service principals can only update the workspace from Git; they can never commit to it"
+        },
+        {
+          "id": "b",
+          "text": "The commit size limit is lower for a service principal than for a user"
+        },
+        {
+          "id": "c",
+          "text": "Azure DevOps rejects any commit with a file over 10 MB"
+        },
+        {
+          "id": "d",
+          "text": "The workspace and repository are in different regions"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Commits are limited to 25 MB with the Azure DevOps connector using a service principal, and to 125 MB with the default single sign-on Microsoft Entra account (user principal). A 60 MB commit fits the user limit but not the service principal one. (a) is wrong because service principals can commit; the limit is on size. (c) is wrong because no 10 MB rule is documented; the documented maximum file size is 25 MB, and the same commit works for a user. (d) is wrong because cross-geo export is about regions, and it would block the user's commit as well.",
+      "source": "https://learn.microsoft.com/en-us/fabric/cicd/git-integration/git-integration-process",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.2.1-q6",
+      "type": "single",
+      "stem": "A Contributor in a Git-connected workspace can see the Git status and update the workspace from Git, but every commit fails. In Azure Repos, she has only Read=Allow on the repository, and main has no branch policy. What does she need?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The Admin role in the workspace"
+        },
+        {
+          "id": "b",
+          "text": "Contribute=Allow on the repository"
+        },
+        {
+          "id": "c",
+          "text": "Create branch=Allow on the repository"
+        },
+        {
+          "id": "d",
+          "text": "A reconnection of the workspace under her account"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Committing workspace changes needs Read=Allow and Contribute=Allow in Git, and the branch policy must allow direct commit; the Contributor workspace role, with write permission on all items, covers the Fabric side. Updating from Git needs only Read=Allow, which is why that works. (a) is wrong because the Admin role isn't needed to commit; Contributor is enough in the workspace. (c) is wrong because Create branch is for creating branches, not for committing to the connected one. (d) is wrong because disconnecting needs no Git permissions and wouldn't help her commit.",
+      "source": "https://learn.microsoft.com/en-us/fabric/cicd/git-integration/git-integration-process",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.2.1-q7",
+      "type": "matching",
+      "stem": "Match each description to the Branches action in the Source control panel. Each action may be used once, more than once, or not at all.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Branch out to another workspace"
+        },
+        {
+          "id": "b",
+          "text": "Checkout new branch"
+        },
+        {
+          "id": "c",
+          "text": "Switch branch"
+        }
+      ],
+      "parts": [
+        {
+          "text": "Moves this workspace's connection to a new branch made from the last synced commit, leaving its items as they are"
+        },
+        {
+          "text": "Replaces every item in this workspace with the content of a different branch"
+        },
+        {
+          "text": "Gives a developer an isolated workspace on a new branch for a feature"
+        },
+        {
+          "text": "Is available to a Contributor with no extra workspace setting"
+        }
+      ],
+      "answer": [
+        "b",
+        "c",
+        "a",
+        "a"
+      ],
+      "explanation": "Checkout new branch creates a branch from the last synced commit in the workspace and changes the current workspace's Git connection without changing its content. Switch branch syncs the workspace with another branch and overrides all workspace items with that branch's content. Branch out to another workspace creates a new branched workspace on a new branch based on the source workspace's last commit, and it's available to Contributors and above, whereas Checkout new branch needs a workspace admin (or a Member or Contributor when the change-branch setting is on).",
+      "source": "https://learn.microsoft.com/en-us/fabric/cicd/git-integration/git-integration-process",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.2.1-q8",
+      "type": "single",
+      "stem": "A workspace that has folders is connected to a Git folder that has no subfolders, so the workspace shows uncommitted changes. A branch policy on main blocks direct commits. How should the team bring the folder structure into main?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Update the workspace from Git, then commit the folders"
+        },
+        {
+          "id": "b",
+          "text": "Check out a new branch, commit the folders there, then merge with a pull request"
+        },
+        {
+          "id": "c",
+          "text": "Move all the items to the workspace root first so that Git has no folders left to compare"
+        },
+        {
+          "id": "d",
+          "text": "Disconnect the workspace and reconnect it to main so the folders sync"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "When the folder structures differ you must commit before updating, because updating first lets the Git folder structure overwrite the workspace folder structure. When you can't commit to the connected branch, check out a new branch, commit the folder changes there, then merge them into the original branch through a pull request. (a) is wrong because updating first overwrites the workspace's folder structure with Git's. (c) is wrong because folders are part of what Git integration syncs; moving items to the root throws the structure away. (d) is wrong because a reconnect still meets the same branch policy and the same folder difference.",
+      "source": "https://learn.microsoft.com/en-us/fabric/cicd/git-integration/git-integration-process",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.2.1-q9",
+      "type": "single",
+      "stem": "Litware's Fabric workspace is in West Europe, and the team wants to connect it to an Azure Repos repository hosted in a US region. What must happen first?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Move the workspace to a capacity in the repository's region"
+        },
+        {
+          "id": "b",
+          "text": "Connect through a service principal instead of a user account"
+        },
+        {
+          "id": "c",
+          "text": "The tenant admin enables cross-geo export"
+        },
+        {
+          "id": "d",
+          "text": "Turn on Allow users with at least Contributor role to change Git branch"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The tenant admin must enable cross-geo export when the workspace and the Azure repo are in different regions; this restriction doesn't apply to GitHub. (a) is wrong because nothing requires moving the workspace to the repository's region. (c) is wrong because a service principal doesn't change the region rule. (d) is wrong because the restriction is a tenant setting, and the workspace setting for Contributors only concerns changing branches.",
+      "source": "https://learn.microsoft.com/en-us/fabric/cicd/git-integration/git-integration-process",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.2.1-q10",
+      "type": "order",
+      "stem": "A workspace admin connects the Claims workspace to Azure DevOps for the first time. Both the workspace and the branch already have content. Put the steps in order.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Select Connect and sync"
+        },
+        {
+          "id": "b",
+          "text": "Select Git integration"
+        },
+        {
+          "id": "c",
+          "text": "Choose which direction the first sync goes"
+        },
+        {
+          "id": "d",
+          "text": "Open the workspace settings"
+        },
+        {
+          "id": "e",
+          "text": "Select Azure DevOps, connect the account, and pick the organization, project, repository, branch and folder"
+        }
+      ],
+      "answer": [
+        "d",
+        "b",
+        "e",
+        "a",
+        "c"
+      ],
+      "explanation": "Open the workspace settings and select Git integration, choose Azure DevOps as the provider and connect the account, then pick the organization, project, repository, branch and folder and select Connect and sync. Because both locations have content, you're then asked which direction the sync should go.",
+      "source": "https://learn.microsoft.com/en-us/fabric/cicd/git-integration/git-get-started",
+      "version": 1,
+      "status": "draft"
+    }
+  ]
+}

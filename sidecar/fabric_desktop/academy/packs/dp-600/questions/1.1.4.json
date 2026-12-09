@@ -1,0 +1,382 @@
+{
+  "schema": "kratosforge/academy-question@1",
+  "objective": "1.1.4",
+  "questions": [
+    {
+      "id": "1.1.4-q1",
+      "type": "single",
+      "stem": "At Northwind Retail, an analyst with a Power BI Pro license has the Viewer role in the Sales workspace. She must set the Confidential label on the Sales semantic model, but the sensitivity option in the model's settings won't let her change it. The label is published to her. What does she still need?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A Premium Per User license in place of her Pro license"
+        },
+        {
+          "id": "b",
+          "text": "A Promoted endorsement on the semantic model first"
+        },
+        {
+          "id": "c",
+          "text": "Edit permission on the semantic model"
+        },
+        {
+          "id": "d",
+          "text": "A Git connection on the workspace that syncs its labels"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "To apply a sensitivity label to a Fabric item you need a Power BI Pro or Premium Per User license and edit permissions on the item. She already has a Pro license, so what's missing is edit permission on the semantic model, which the Viewer role doesn't give. (a) is wrong because a Pro license already meets the license requirement, so Premium Per User adds nothing. (b) is wrong because endorsement has nothing to do with labeling, and promoting the model also needs write permission. (d) is wrong because labels aren't applied from the workspace's Git integration; they're applied from the item header flyout or the item settings.",
+      "source": "https://learn.microsoft.com/en-us/fabric/fundamentals/apply-sensitivity-labels",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.4-q2",
+      "type": "multiple",
+      "stem": "A data steward must set a sensitivity label on a Fabric warehouse he can edit. Which two places in Fabric does he apply it from? Each correct answer is a complete solution.",
+      "options": [
+        {
+          "id": "a",
+          "text": "The Git integration page in the workspace settings, under the connected branch"
+        },
+        {
+          "id": "b",
+          "text": "The flyout menu opened from the sensitivity indication in the item header"
+        },
+        {
+          "id": "c",
+          "text": "The stage settings of the deployment pipeline that the workspace is assigned to"
+        },
+        {
+          "id": "d",
+          "text": "The sensitivity section of the item's settings"
+        },
+        {
+          "id": "e",
+          "text": "The tenant settings page of the admin portal"
+        }
+      ],
+      "answer": [
+        "b",
+        "d"
+      ],
+      "explanation": "The two common ways to apply a label to a Fabric item are the flyout menu that opens when you select the sensitivity indication in the item's header, and the sensitivity section of the item's settings. (a) is wrong because the Git integration page of workspace settings connects the workspace to a repository; it doesn't label items. (c) is wrong because a deployment pipeline's stage settings don't set labels on items. (e) is wrong because the admin portal's tenant settings control who can use labels, not the label on one item.",
+      "source": "https://learn.microsoft.com/en-us/fabric/fundamentals/apply-sensitivity-labels",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.4-q3",
+      "type": "single",
+      "stem": "A report in the Power BI service carries a Highly Confidential label whose encryption settings allow only the Finance group. A sales manager, who isn't in Finance, has the Viewer role in the report's workspace. What happens when he opens the report in the service?",
+      "options": [
+        {
+          "id": "a",
+          "text": "He's blocked, because the label's encryption settings exclude him"
+        },
+        {
+          "id": "b",
+          "text": "He can view it, because access in the service is controlled by Power BI permissions"
+        },
+        {
+          "id": "c",
+          "text": "He can open it, but its visuals are masked until Finance shares it with him"
+        },
+        {
+          "id": "d",
+          "text": "He must request access, and the report owner approves the request against the label's policy"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "In the Power BI service, labeling doesn't affect access to content: access is managed solely by Power BI permissions, and the label's encryption settings aren't applied while the content stays in the service. They apply only to data that leaves through a supported export path. As a workspace Viewer he can open the report. (a) is wrong because label encryption isn't enforced on viewing in the service. (c) is wrong because there's no masking of a labeled report's visuals; the label doesn't change what the report shows. (d) is wrong because a label doesn't send access requests or require owner approval.",
+      "source": "https://learn.microsoft.com/en-us/power-bi/enterprise/service-security-sensitivity-label-overview",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.4-q4",
+      "type": "yesno",
+      "stem": "A developer applies a sensitivity label with encryption to a report in Power BI Desktop, then works with the .pbix file and the service. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "parts": [
+        {
+          "text": "Users who lack the label's usage rights can't open the saved .pbix file."
+        },
+        {
+          "text": "A colleague with a free Power BI license can open the protected .pbix file."
+        },
+        {
+          "text": "Publishing the .pbix applies its label to both the semantic model and the report in the service."
+        },
+        {
+          "text": "Publishing an unlabeled .pbix over a labeled semantic model in the service removes the model's label."
+        }
+      ],
+      "answer": [
+        "yes",
+        "no",
+        "yes",
+        "no"
+      ],
+      "explanation": "Yes: when you save in Power BI Desktop, the label and its encryption settings are applied to the saved .pbix file, so users without the needed usage rights can't open it. No: free license users can't open protected .pbix files. Yes: when the .pbix is published, the label travels with the data into the service and applies to both the semantic model and the report. No: overwriting a labeled model or report in the service with an unlabeled .pbix keeps the labels in the service.",
+      "source": "https://learn.microsoft.com/en-us/power-bi/enterprise/service-security-sensitivity-label-overview",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.4-q5",
+      "type": "single",
+      "stem": "In the service, the Margin report is labeled General and its semantic model is labeled Confidential, which is the more restrictive label. An author downloads the report as a .pbix file to edit it in Power BI Desktop. Which label does the downloaded file carry?",
+      "options": [
+        {
+          "id": "a",
+          "text": "General, because the report is what's downloaded"
+        },
+        {
+          "id": "b",
+          "text": "Confidential, the more restrictive of the two"
+        },
+        {
+          "id": "c",
+          "text": "No label, until the author picks one in Desktop"
+        },
+        {
+          "id": "d",
+          "text": "The tenant's default label, which replaces both"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "When you download to .pbix and the report and its semantic model have different labels, the more restrictive of the two is applied to the file, so it carries Confidential. (a) is wrong because the report's label isn't preferred; the more restrictive label wins. (c) is wrong because a label is applied, not dropped, on this supported export path. (d) is wrong because the download doesn't use a tenant default label when the items already carry labels.",
+      "source": "https://learn.microsoft.com/en-us/power-bi/enterprise/service-security-sensitivity-label-overview",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.4-q6",
+      "type": "matching",
+      "stem": "Match each scenario to the kind of label inheritance it shows. Each kind may be used once, more than once, or not at all.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Inheritance from data sources"
+        },
+        {
+          "id": "b",
+          "text": "Inheritance upon export"
+        },
+        {
+          "id": "c",
+          "text": "Inheritance upon creation"
+        },
+        {
+          "id": "d",
+          "text": "Downstream inheritance"
+        }
+      ],
+      "parts": [
+        {
+          "text": "A new report built on a semantic model labeled Highly Confidential gets Highly Confidential"
+        },
+        {
+          "text": "A semantic model that imports a labeled Azure SQL Database table takes the table's label"
+        },
+        {
+          "text": "A steward raises a semantic model's label, and reports built on the model pick up the new label"
+        },
+        {
+          "text": "A PDF exported from a labeled report carries the report's label"
+        }
+      ],
+      "answer": [
+        "c",
+        "a",
+        "d",
+        "b"
+      ],
+      "explanation": "Inheritance upon creation gives a new report the label of the parent semantic model it's built on. Inheritance from data sources lets a semantic model take the label of labeled data in a supported source, such as Azure SQL Database. Downstream inheritance lets a label on a semantic model trickle down to content built from it, so raising the model's label reaches the reports that use it. Inheritance upon export applies the label to a file, such as a PDF, when labeled data leaves through a supported export path. Inheritance upon creation therefore covers the first part, data sources the second, downstream the third and export the fourth.",
+      "source": "https://learn.microsoft.com/en-us/power-bi/enterprise/service-security-sensitivity-label-overview",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.4-q7",
+      "type": "single",
+      "stem": "A planner used Analyze in Excel on the Budget semantic model while it was labeled Confidential, so her workbook is labeled Confidential. The model is later relabeled General. What happens to the workbook's label when she refreshes the data?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It changes to General to match the model"
+        },
+        {
+          "id": "b",
+          "text": "It stays Confidential"
+        },
+        {
+          "id": "c",
+          "text": "It's removed, and she must label the workbook again"
+        },
+        {
+          "id": "d",
+          "text": "The refresh fails until the labels match again"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A PivotTable with a live connection to a semantic model inherits the model's label, and a more restrictive label on the model updates the workbook on refresh. When the model's label becomes less restrictive, no inheritance or update takes place: an Excel file never inherits a less restrictive label, so the workbook stays Confidential. (a) is wrong because the downgrade isn't inherited. (c) is wrong because the label isn't removed; the workbook keeps Confidential. (d) is wrong because the refresh isn't blocked by the label change.",
+      "source": "https://learn.microsoft.com/en-us/power-bi/enterprise/service-security-sensitivity-label-overview",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.4-q8",
+      "type": "single",
+      "stem": "The compliance team added sublabels under the Confidential label, so it is now a parent label. Many semantic models still carry Confidential, and their exports to Excel have started to fail. What should the model owners do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Remove the label from the models so that the exports work again"
+        },
+        {
+          "id": "b",
+          "text": "Apply a suitable sublabel of Confidential to each model"
+        },
+        {
+          "id": "c",
+          "text": "Export to .csv files instead until the label is fixed"
+        },
+        {
+          "id": "d",
+          "text": "Turn on downstream inheritance so that the sublabels flow in"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A label that has sublabels is a parent label and can't be applied. Export from an item with a parent label fails, and mandatory label policies aren't applied to it, so the fix is to apply a suitable sublabel to each item. (a) is wrong because removing the label leaves the items unlabeled rather than protected. (c) is wrong because exporting to .csv is an unsupported export path: no label or protection is applied, so the data would leave unprotected. (d) is wrong because downstream inheritance doesn't change a parent label on the item that already carries it.",
+      "source": "https://learn.microsoft.com/en-us/power-bi/enterprise/service-security-sensitivity-label-overview",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.4-q9",
+      "type": "hotarea",
+      "stem": "Contoso users take data out of a report labeled Highly Confidential in the Power BI service. For each way out, choose whether the label and its protection are applied to what leaves.",
+      "snippet": "Export to PowerPoint, Export as image      {{1}}\nExport to PowerPoint, Embed live data      {{2}}\nAnalyze in Excel                           {{3}}\nExport data to a .csv file                 {{4}}\nExport to PDF                              {{5}}",
+      "snippet_label": "Export paths from a labeled report",
+      "parts": [
+        {
+          "label": "Export as image",
+          "options": [
+            {
+              "id": "a",
+              "text": "Label and protection applied"
+            },
+            {
+              "id": "b",
+              "text": "No label applied"
+            }
+          ]
+        },
+        {
+          "label": "Embed live data",
+          "options": [
+            {
+              "id": "a",
+              "text": "Label and protection applied"
+            },
+            {
+              "id": "b",
+              "text": "No label applied"
+            }
+          ]
+        },
+        {
+          "label": "Analyze in Excel",
+          "options": [
+            {
+              "id": "a",
+              "text": "Label and protection applied"
+            },
+            {
+              "id": "b",
+              "text": "No label applied"
+            }
+          ]
+        },
+        {
+          "label": ".csv export",
+          "options": [
+            {
+              "id": "a",
+              "text": "Label and protection applied"
+            },
+            {
+              "id": "b",
+              "text": "No label applied"
+            }
+          ]
+        },
+        {
+          "label": "Export to PDF",
+          "options": [
+            {
+              "id": "a",
+              "text": "Label and protection applied"
+            },
+            {
+              "id": "b",
+              "text": "No label applied"
+            }
+          ]
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "a",
+        "b",
+        "a"
+      ],
+      "explanation": "Labels and protection apply on supported export paths. For PowerPoint they apply only with the Export as image option; the Embed live data option doesn't support labels. Analyze in Excel is a supported path, so the downloaded workbook gets the label. Export to .csv is not supported, so no label or protection is applied. Export to PDF is a supported path, so the PDF gets the label.",
+      "source": "https://learn.microsoft.com/en-us/power-bi/enterprise/service-security-sensitivity-label-overview",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.4-q10",
+      "type": "single",
+      "stem": "A release process uses a service principal to publish .pbix files through the APIs. Unlabeled files and files with a label that has no protection publish fine, but a file with a protected label fails every time. What does Microsoft document as the fix?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Remove the label from the file, then publish it"
+        },
+        {
+          "id": "b",
+          "text": "Give the service principal Full control usage rights for the label"
+        },
+        {
+          "id": "c",
+          "text": "Change the file's label to a parent label without protection"
+        },
+        {
+          "id": "d",
+          "text": "Retry the publish once the service principal's token is refreshed"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Publishing or importing an unprotected labeled .pbix through the APIs with a service principal is supported, but a protected labeled .pbix isn't supported and fails. The documented mitigation is to remove the label and then publish. (b) is wrong because publishing a protected .pbix with a service principal isn't supported, whatever rights the principal is given. (c) is wrong because a parent label can't be applied and makes exports fail; it doesn't help publishing. (d) is wrong because retrying doesn't change a scenario that isn't supported.",
+      "source": "https://learn.microsoft.com/en-us/power-bi/enterprise/service-security-sensitivity-label-overview",
+      "version": 1,
+      "status": "draft"
+    }
+  ]
+}

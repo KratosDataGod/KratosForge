@@ -1,0 +1,356 @@
+{
+  "schema": "kratosforge/academy-question@1",
+  "objective": "1.1.5",
+  "questions": [
+    {
+      "id": "1.1.5-q1",
+      "type": "single",
+      "stem": "At Alpine Foods, a Contributor in the Pricing workspace promotes the Pricing semantic model she built. The Power BI administrator has turned on the discovery settings for her. She wants people who don't have access to find the model and ask for it, but she can't select Make discoverable. What does she need?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Certification of the model by an authorized reviewer first"
+        },
+        {
+          "id": "b",
+          "text": "The Admin or Member role in the Pricing workspace"
+        },
+        {
+          "id": "c",
+          "text": "A Master data badge on the model in place of Promoted"
+        },
+        {
+          "id": "d",
+          "text": "Build permission on the model granted to her by its owner"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Make discoverable is active only on a promoted or certified semantic model, and the user who marks it must have the Admin or Member role in the workspace where the model lives. She has only the Contributor role, so she needs Admin or Member. (a) is wrong because a promoted model can be made discoverable; certification isn't required. (c) is wrong because Master data is a separate badge and isn't what makes a model discoverable. (d) is wrong because Build permission is what other users request once they discover the model, not what the author needs to mark it.",
+      "source": "https://learn.microsoft.com/en-us/power-bi/collaborate-share/service-discovery",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.5-q2",
+      "type": "yesno",
+      "stem": "A Power BI administrator sets up semantic model discoverability so that people can find endorsed models they can't open yet. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "parts": [
+        {
+          "text": "An unendorsed semantic model can't be marked as discoverable."
+        },
+        {
+          "text": "Making a semantic model discoverable gives every user in the tenant read access to it."
+        },
+        {
+          "text": "A user who discovers the model can request Build permission on it."
+        },
+        {
+          "text": "The Discover content tenant setting decides who can find discoverable content."
+        }
+      ],
+      "answer": [
+        "yes",
+        "no",
+        "yes",
+        "yes"
+      ],
+      "explanation": "Yes: the Make discoverable checkbox is active only when the semantic model is promoted or certified. No: a discoverable model is listed for users who don't have access, but that doesn't give them access; they find it and request access. Yes: users who find a discoverable model can request Build permission through the access request mechanism that's provided. Yes: the Discover content tenant setting controls which users can find endorsed content that's marked as discoverable even when they don't have access to it.",
+      "source": "https://learn.microsoft.com/en-us/power-bi/collaborate-share/service-discovery",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.5-q3",
+      "type": "order",
+      "stem": "A data steward who is an authorized certifier, with write permission on the item, is asked to certify the Customer360 lakehouse. Put the steps in order.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Go to the workspace and open the lakehouse's settings"
+        },
+        {
+          "id": "b",
+          "text": "Select Apply"
+        },
+        {
+          "id": "c",
+          "text": "Review the lakehouse against the organization's certification standards"
+        },
+        {
+          "id": "d",
+          "text": "Expand the endorsement section and select Certified"
+        }
+      ],
+      "answer": [
+        "c",
+        "a",
+        "d",
+        "b"
+      ],
+      "explanation": "Certification is a significant responsibility, so the steward first reviews the item carefully against the organization's certification standards. Then they go to the workspace where the item lives and open its settings, expand the endorsement section and select Certified, and finally select Apply.",
+      "source": "https://learn.microsoft.com/en-us/fabric/fundamentals/endorsement-promote-certify",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.5-q4",
+      "type": "single",
+      "stem": "A Fabric administrator turns on item certification. Three named data stewards, and nobody else, must be able to certify items. What should the administrator do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Enter the three stewards' names in the authorized certifiers field"
+        },
+        {
+          "id": "b",
+          "text": "Add the stewards to a security group and specify that group"
+        },
+        {
+          "id": "c",
+          "text": "Give the stewards the Admin role in every workspace with items to certify"
+        },
+        {
+          "id": "d",
+          "text": "Put the stewards' contact details in the Documentation URL"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The authorized certifiers field of the Certification tenant setting accepts security groups only; you can't enter named users. The administrator puts the three stewards in a security group and specifies that group. (a) is wrong because named users can't be entered in that field. (c) is wrong because a workspace role gives write permission but doesn't authorize anyone to certify. (d) is wrong because the documentation URL only becomes the Learn more link for people asking about certification; it doesn't authorize certifiers.",
+      "source": "https://learn.microsoft.com/en-us/fabric/admin/endorsement-certification-enable",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.5-q5",
+      "type": "single",
+      "stem": "A report owner who isn't an authorized certifier opens the endorsement section of the report's settings and selects How do I get content certified. The link just brings her back to the same note. What should she do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Promote the report, which sends a certification request to the reviewers"
+        },
+        {
+          "id": "b",
+          "text": "Contact the Fabric administrator directly"
+        },
+        {
+          "id": "c",
+          "text": "Select Certified herself, because owners can certify their own reports"
+        },
+        {
+          "id": "d",
+          "text": "Request Master data designation for the report instead"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "If that link redirects you back to the note, your Fabric admin hasn't made any information available, so you contact the Fabric admin directly. (a) is wrong because promoting the report is a different endorsement; it doesn't request certification. (c) is wrong because Certified is greyed out for users who aren't authorized, and being the owner doesn't change that. (d) is wrong because Master data designation is for core data items and isn't a route to certification.",
+      "source": "https://learn.microsoft.com/en-us/fabric/fundamentals/endorsement-promote-certify",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.5-q6",
+      "type": "single",
+      "stem": "While enabling certification, a Fabric administrator selects the Domain admins can enable/disable checkbox. What can the administrator of the Finance domain now do for that domain?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only switch certification on or off for Finance, keeping the tenant's certifiers"
+        },
+        {
+          "id": "b",
+          "text": "Override any or all of the tenant-level certification settings for Finance"
+        },
+        {
+          "id": "c",
+          "text": "Certify items in every domain, because domain admins become certifiers"
+        },
+        {
+          "id": "d",
+          "text": "Change only the documentation URL that Finance users see"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Selecting the checkbox lets domain admins override any or all tenant-level certification settings for their domain, including enable/disable, even though the checkbox description mentions only enable/disable. That lets each domain specify its own reviewers. (a) is wrong because the override isn't limited to turning certification on or off. (c) is wrong because the delegation concerns certification setup for their own domain, not certifying items in other domains. (d) is wrong because the override covers the certifiers as well, not only the documentation link.",
+      "source": "https://learn.microsoft.com/en-us/fabric/admin/endorsement-certification-enable",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.5-q7",
+      "type": "hotarea",
+      "stem": "Only members of the DataGovernance security group may apply the Master data badge. DataGovernance contains a Contractors subgroup that must not. Complete the tenant setting.",
+      "snippet": "Tenant setting                       {{1}}\nWho can apply the Master data badge  {{2}}\nExclude specific security groups     {{3}}",
+      "snippet_label": "Tenant settings in the OneLake catalog, Govern tab",
+      "parts": [
+        {
+          "label": "Tenant setting",
+          "options": [
+            {
+              "id": "a",
+              "text": "Certification"
+            },
+            {
+              "id": "b",
+              "text": "Endorse master data (preview)"
+            },
+            {
+              "id": "c",
+              "text": "Make certified content discoverable"
+            }
+          ]
+        },
+        {
+          "label": "Who can apply the badge",
+          "options": [
+            {
+              "id": "a",
+              "text": "Specific security groups: DataGovernance"
+            },
+            {
+              "id": "b",
+              "text": "The entire organization"
+            }
+          ]
+        },
+        {
+          "label": "Exclude specific security groups",
+          "options": [
+            {
+              "id": "a",
+              "text": "Selected, with Contractors"
+            },
+            {
+              "id": "b",
+              "text": "Not selected"
+            }
+          ]
+        }
+      ],
+      "answer": [
+        "b",
+        "a",
+        "a"
+      ],
+      "explanation": "Master data endorsement is turned on with the Endorse master data (preview) tenant setting; Certification is a separate setting for the Certified badge. To limit the badge to one group, choose Specific security groups rather than The entire organization, which would authorize everyone. To keep the Contractors subgroup out, select Exclude specific security groups and name that group.",
+      "source": "https://learn.microsoft.com/en-us/fabric/admin/endorsement-master-data-enable",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.5-q8",
+      "type": "matching",
+      "stem": "Match each endorsement task to who can do it. Each answer may be used once, more than once, or not at all.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Anyone with write permission on the item"
+        },
+        {
+          "id": "b",
+          "text": "A user authorized by a Fabric administrator who also has write permission on the item"
+        },
+        {
+          "id": "c",
+          "text": "Nobody, because the item can't receive that endorsement"
+        }
+      ],
+      "parts": [
+        {
+          "text": "Promote a lakehouse"
+        },
+        {
+          "text": "Certify a semantic model"
+        },
+        {
+          "text": "Apply the Master data badge to a semantic model"
+        },
+        {
+          "text": "Promote a Power BI dashboard"
+        },
+        {
+          "text": "Certify a Power BI dashboard"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "b",
+        "c",
+        "c"
+      ],
+      "explanation": "Any user with write permission on an item can promote it, so promoting a lakehouse needs only write permission. Certifying and applying the Master data badge both need authorization by a Fabric administrator and write permission on the item. Power BI dashboards can't be promoted or certified, so those tasks aren't possible for anyone.",
+      "source": "https://learn.microsoft.com/en-us/fabric/fundamentals/endorsement-promote-certify",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.5-q9",
+      "type": "single",
+      "stem": "Analysts at Wingtip keep building reports on old copies of the sales data. The data team certifies the curated Sales lakehouse. How does this help the analysts when they browse for data?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every analyst in the tenant gets read access to the certified lakehouse"
+        },
+        {
+          "id": "b",
+          "text": "It shows a Certified badge and is listed first in some lists"
+        },
+        {
+          "id": "c",
+          "text": "Uncertified copies are hidden from search until they're certified"
+        },
+        {
+          "id": "d",
+          "text": "The lakehouse is moved into a shared workspace for its domain"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Endorsed items are clearly labeled with a badge in the UI, and in some lists they're given precedence and listed first, which makes trusted content easier to find. (a) is wrong because endorsement doesn't grant access to anyone. (c) is wrong because endorsement doesn't remove or hide other items. (d) is wrong because endorsement doesn't move items between workspaces or domains.",
+      "source": "https://learn.microsoft.com/en-us/fabric/governance/endorsement-overview",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.5-q10",
+      "type": "single",
+      "stem": "A data steward is an authorized certifier and has write permission on the Product lakehouse. In its endorsement settings, Certified is available to her, but the Master data option is greyed out. What explains this?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Lakehouses can't carry the Master data badge, only semantic models"
+        },
+        {
+          "id": "b",
+          "text": "Master data has its own tenant setting, and it doesn't authorize her"
+        },
+        {
+          "id": "c",
+          "text": "The lakehouse must be certified before it can be labeled Master data"
+        },
+        {
+          "id": "d",
+          "text": "Only domain administrators can apply the Master data badge"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Master data is turned on and authorized through its own tenant setting, Endorse master data (preview), where the administrator specifies who can apply the badge. Being authorized to certify doesn't include it, so she isn't in the groups that setting authorizes (or it isn't enabled). Authorized users also need write permission, which she has. (a) is wrong because a lakehouse contains data, so it can carry the Master data badge. (c) is wrong because certification isn't a prerequisite for the Master data badge. (d) is wrong because the setting authorizes the entire organization or specific security groups; it isn't limited to domain admins.",
+      "source": "https://learn.microsoft.com/en-us/fabric/admin/endorsement-master-data-enable",
+      "version": 1,
+      "status": "draft"
+    }
+  ]
+}

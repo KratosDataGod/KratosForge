@@ -256,7 +256,7 @@ function depsStrip(cell) {
   const lines = depsLines(g);
   const above = depsAbove(nb, cell);
   const pick = above.length ? h("button", { class: "tool small outline deps-pick", disabled: cell.meta?.frozen || null,
-    title: "Pick cells above that this cell depends on, for what reading the code can't see",
+    title: cell.meta?.frozen ? "Unfreeze the cell to change what it depends on." : "Pick the cells above that this cell needs but its code doesn't show",
     onclick: () => depsPicker(nb, cell) }, "Depends on…") : null;
   return h("div", { class: "deps-strip" }, lines.length ? lines.map((l) => h("span", { class: l.warn ? "warn" : null },
     l.text, ...(l.refs || []).flatMap((r, i) => [i ? ", " : " ", r.label ? `${r.label} ` : "", ref(r.n)])))
@@ -283,7 +283,7 @@ function depsPicker(nb, cell) {
     depsChanged(true);
   };
   showDialog(`Cell ${n} depends on`, h("div", { class: "dialog-text deps-pick-list" },
-    h("p", { class: "muted-text" }, `For what reading the code can't see, such as a table another notebook writes. When a cell you pick runs again or goes stale, cell ${n} goes stale too.`),
+    h("p", { class: "muted-text" }, `Tick the cells above that cell ${n} needs but its code doesn't show, such as one that writes a file it reads by a path built at run time. When a cell you tick runs again or goes stale, cell ${n} goes stale too.`),
     boxes,
     h("p", { class: "muted-text" }, `Only cells above cell ${n} can be picked. Saved with the notebook.`)), [
     btn("Cancel", null, closeDialog, "tool outline"),

@@ -10,7 +10,7 @@ WR-769 when a story starts.
 
 | Id | Story | Priority | Gate | Owner | WR |
 | --- | --- | --- | --- | --- | --- |
-| — | Publish the reviewed DP-700 drafts in batches | P0 | Card in Academy follow-ups (open) | Academy follow-ups | theirs |
+| — | Publish the reviewed DP-700 drafts in batches | P0 | Done 2026-12-08 (#3822) | Academy follow-ups | theirs |
 | — | Readiness Knowledge from exams, offline profile (#3612); E101 to E104 | P0 | none | Academy follow-ups | theirs |
 | ACP-01 | Program docs (this folder) | P0 | none | This lane | WR-750 |
 | ACP-02 | Registry catalog fields and DP-600, PL-300, DP-900 planned registries | P1 | none (data; drafts hidden) | This lane | WR-751 |

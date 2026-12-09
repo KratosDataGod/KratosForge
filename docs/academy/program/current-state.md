@@ -10,13 +10,13 @@ Academy is further along than most of the master prompt assumes, and narrower. I
 for one certification: a verified objective registry, 102 DP-700 exercises across eight execution
 adapters, a sandbox with grading material kept out of reach, a 534-question original bank with
 partial credit, six-measure readiness and an export. What it lacks is breadth (one Microsoft
-certification), publication (99 of the 102 exercises are still drafts), a learner-facing plan
+certification), a learner-facing plan
 (no schedule, no spaced review), and the parts the master prompt adds that never existed (multi-industry
 datasets, a training package format that installs without a release, a Challenge Arena, a
 Fabric playground, multiple learner profiles, optional sync).
 
-The single most valuable step is not new code: it is getting the drafted DP-700 exercises reviewed and
-published, which the Academy follow-ups thread owns and Chris has already approved in principle.
+The single most valuable step was not new code: getting the drafted DP-700 exercises reviewed and
+published. Academy follow-ups did that: all 102 are live since 2026-12-08 (#3822).
 
 ## What exists
 
@@ -38,7 +38,7 @@ published, which the Academy follow-ups thread owns and Chris has already approv
 | Item | Count | Note |
 | --- | --- | --- |
 | Objectives | 49 | All mapped; 36 marked `fabric_required` with gap records |
-| Exercises | 102 (E01 to E104, some ids unused) | 44 local verified, 46 simulated, 12 knowledge only. 30 guided, 56 challenge, 16 troubleshoot. **3 live, 99 draft.** |
+| Exercises | 102 (E01 to E104, some ids unused) | 44 local verified, 46 simulated, 12 knowledge only. 30 guided, 56 challenge, 16 troubleshoot. **All 102 live** (since 2026-12-08, #3822). |
 | Objectives with only 1 exercise | 1 (3.2.5 eventstream errors) | All others have 2 to 9 |
 | Questions | 534 original | 432 single, 80 multiple, 14 ordering, 8 multi-part; 10 to 14 per objective |
 | Case studies | 8 | |
@@ -65,7 +65,7 @@ Approved mockup v7 (2026-11-03). Readiness export writes Markdown to Downloads.
 
 | # | Finding | Severity | Owner today |
 | --- | --- | --- | --- |
-| F1 | 99 of 102 DP-700 exercises are drafts, so learners see 3. Practice, readiness and most class achievements stay thin until they are published. | High | Academy follow-ups (publish batches) |
+| F1 | 99 of 102 DP-700 exercises were drafts, so learners saw 3. Resolved 2026-12-08: all 102 are live (#3822). | Resolved | Academy follow-ups |
 | F2 | Only one Microsoft certification. DP-600, PL-300 and DP-900 have no registry; Applied Skills are not tracked at all. | High | This program |
 | F3 | No study plan: no target date, available hours, schedule or recalculation. Home suggests one next exercise. | High | This program |
 | F4 | No spaced review. Retention is measured (repeat after 7 days) but nothing schedules the repeat, and there are no flashcards or confidence ratings. | High | This program |

@@ -1952,6 +1952,11 @@ def _guard_concat_parts(statement: exp.Expression) -> exp.Expression:
     return cast(exp.Expression, holder.expressions[0])
 
 
+# Calls whose result is always an array (or NULL), beside spark_complex._array_shaped's
+_SET_RESULTS = tuple(c for c in (getattr(exp, n, None) for n in ("ArrayExcept", "ArrayIntersect", "ArrayRemove",
+                                                                  "ArrayUnion")) if c is not None)
+
+
 def _spark_concat_text(statement: exp.Expression) -> exp.Expression:
     """concat(...) and ||, when a part is a string literal, with each other part cast to STRING as
     Spark casts it (spark_text_cast): 'at ' || ts is 'at 2026-01-02 03:04:05', where DuckDB writes
@@ -1987,6 +1992,8 @@ def _spark_concat_text(statement: exp.Expression) -> exp.Expression:
                         isinstance(part, (exp.Cast, exp.TryCast)) and isinstance(part.to, exp.DataType)
                         and part.to.this in _TEXT_CASTS):
                     continue
+                if spark_complex._array_shaped(part) or isinstance(part, _SET_RESULTS):
+                    continue  # an array keeps its type here; the guard read inside nested ones grew each level
                 part.meta[_CONCAT_GUARD] = True  # wrapped last, by _guard_concat_parts
             continue
         for part in found:

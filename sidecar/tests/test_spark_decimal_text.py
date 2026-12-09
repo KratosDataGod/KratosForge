@@ -107,7 +107,8 @@ def test_an_array_of_decimals_isnt_read_as_one_decimal(spark):
     assert text == "[-6E-7]"
     with pytest.raises(Exception, match="array, map or struct"):
         spark.sql("SELECT format_string('%s', array(CAST(12.5 AS DECIMAL(3,1))))").collect()
-    with pytest.raises(Exception, match="array, map or struct"):
+    # upper() refuses any binary, array, map, struct or interval argument by name (Spark text of values)
+    with pytest.raises(Exception, match="upper\\(\\) reads text here.*array, map, struct"):
         spark.sql("SELECT upper(array(CAST(0.5 AS DECIMAL(1,1))))").collect()
 
 

@@ -2602,6 +2602,21 @@ def _decimal_cast_target(data_type: Any) -> tuple[int, int] | None:
     return (precision, scale) if 0 < precision <= 38 and scale <= precision else None
 
 
+def _plainly_a_number(sql: str) -> bool:
+    """Whether DuckDB SQL ``sql`` is a number written in the query (0.285, CAST(0.285 AS DOUBLE)): its cast to a
+    double stays DuckDB's plain cast, which the DataFrame pass that rounds a double as Spark does can still read
+    (text is read as Java reads it only where it may be text)."""
+    try:
+        node = sql_dialects.parse_one(sql, read="duckdb")
+    except Exception:  # noqa: BLE001  # silent-ok: anything that doesn't parse may be text, so it is read as text
+        return False
+    while isinstance(node, (exp.Paren, exp.Cast)) and not (isinstance(node, exp.Cast) and node.to.is_type(
+            exp.DataType.Type.VARCHAR, exp.DataType.Type.TEXT)):
+        node = node.this
+    return isinstance(node, (exp.Literal, exp.Neg)) and not (isinstance(node, exp.Literal) and node.is_string) and (
+        not isinstance(node, exp.Neg) or (isinstance(node.this, exp.Literal) and not node.this.is_string))
+
+
 def _int_cast(original: Any) -> Any:
     def cast(self: Column, dataType: Any) -> Column:
         name = dataType.strip().lower() if isinstance(dataType, str) else _INT_CAST_TYPES.get(type(dataType).__name__)
@@ -2612,7 +2627,7 @@ def _int_cast(original: Any) -> Any:
             stamp = str(dataType.duckdb_type)
         else:
             stamp = None
-        double = _DOUBLE_CAST_NAMES.get(name or "")
+        double = _DOUBLE_CAST_NAMES.get(name or "") if not _plainly_a_number(_col_sql(self)) else None
         decimal = _decimal_cast_target(dataType)
         if target is None and stamp is None and double is None and decimal is None:
             return original(self, dataType)

@@ -491,6 +491,18 @@ def _comparison_columns(expressions: list[str], columns: list[tuple[str, str]]
 _CONCAT_KEY = "kf_concat_part"
 
 
+def unguarded(tree: exp.Expr) -> exp.Expr:
+    """``tree`` with each of sql.concat_part's guards replaced by the value it guards, in place: a guard gives back
+    its value unchanged (or stops), so a test of the type alone (typeof) needn't copy the guards' SQL."""
+    for node in list(tree.find_all(exp.Bracket)):
+        inner = _guarded(node)
+        if inner is not node:
+            if node is tree:
+                return inner
+            node.replace(inner)
+    return tree
+
+
 def _guarded(part: exp.Expr) -> exp.Expr:
     """The value inside sql.concat_part's guard ((LIST_TRANSFORM([value], kf_cpart -> ...))[1]), so a decimal
     there is written as Spark writes it and the guard then reads text; any other part as it is."""

@@ -327,8 +327,10 @@ def _reverse_arrays(statement: exp.Expr, conn: Any) -> exp.Expr:
 
 def _concat_type(node: exp.Expr) -> Any:
     """``node``'s type; for a || b (concat), an array when either side is one, which sqlglot types as text."""
+    from .spark_text_compare import _guarded  # a part of concat read through sql.concat_part's guard
     while isinstance(node, exp.Paren):
         node = node.this
+    node = _guarded(node)
     if isinstance(node, (exp.DPipe, exp.Concat)):
         for side in (node.args.get("this"), node.args.get("expression"), *node.expressions):
             if side is None:
@@ -358,8 +360,10 @@ _ARRAY_CALLS = ("MAP_VALUES", "LIST_REVERSE", "LIST_ZIP", "LIST_VALUE", "STRING_
 def _array_shaped(node: exp.Expr) -> bool:
     """Whether ``node`` always gives an array (or NULL): one of _ARRAY_SHAPED, a cast to an array, or a CASE,
     COALESCE or bracket whose every value does."""
+    from .spark_text_compare import _guarded  # a part of concat read through sql.concat_part's guard
     while isinstance(node, exp.Paren):
         node = node.this
+    node = _guarded(node)
     if isinstance(node, _ARRAY_SHAPED):
         return True
     if isinstance(node, exp.Cast):

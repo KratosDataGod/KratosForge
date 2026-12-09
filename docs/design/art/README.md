@@ -1,4 +1,10 @@
+---
+site_group: Internal engineering
+---
+
 # Page header art: adding next month's pictures
+
+> **Internal — engineering working material.** This is a dated implementation, design, or planning record. Use the user guides for current instructions and check releases for shipped behavior.
 
 Every page with a header (Home, Create, Workspaces, Platform, Data mesh, Optimize, Monitor, Academy,
 Source control, Settings and Profile) has its own pool of pictures (Chris brought them all back on

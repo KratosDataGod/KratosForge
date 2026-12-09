@@ -21,6 +21,10 @@ parameter, changes a rule's severity. When two policies name one rule, it's on i
 at the worse severity. With no project open, or when the policies can't be read, every rule is on as
 built, and the panel says so. The panel doesn't check NB004 and NB008, which are for scheduled runs.
 
+## Guidance levels
+
+Expert shows findings without extra explanations. Professional adds explanations and examples; Guided opens explanations and suggests lessons. Checks and required rules stay the same. See [Learning guidance](learn.md#guidance). **Try the fix** previews a supported rewrite; **Compare** checks results before you choose to apply it.
+
 ## Rules
 
 | Id | Severity | Rule | What to do |

@@ -5,8 +5,8 @@ that you configure and KratosForge turns into ordinary notebook code. The code i
 it, run it in KratosForge, in a plain Python process, in Fabric or in Databricks, wherever its engine runs.
 No KratosForge package is needed to run it.
 
-Forge Blocks are in **Preview**. The notebook panel is coming (it needs an approved design); today you use
-them from the command line. Nothing here reaches Fabric or Databricks.
+Forge Blocks are in **Preview**. There's no notebook panel yet, because it needs an approved design. Today you
+use them from the command line. Nothing here reaches Fabric or Databricks.
 
 ## The first blocks
 
@@ -14,11 +14,11 @@ them from the command line. Nothing here reaches Fabric or Databricks.
 | --- | --- |
 | `quality.required_fields` | Moves rows missing a required value to a rejected table with the reason; stops when too many fail |
 | `quality.accepted_values` | Checks a column only holds values from your list |
-| `quality.unique_key` | Checks a key is unique; rejects every row of a repeated key |
-| `cleansing.deduplicate` | Keeps the latest (or earliest) row per key; stops on ties by default |
+| `quality.unique_key` | Checks a key is unique, and rejects every row of a repeated key |
+| `cleansing.deduplicate` | Keeps the latest (or earliest) row per key, and stops on ties by default |
 | `cleansing.standardize_text` | Trims, collapses spaces, changes case, blank to missing |
 | `keys.hash_key` | A SHA-256 hash key from one or more columns, the same on every engine |
-| `incremental.watermark_filter` | Only rows changed since the last watermark; proposes the next one without saving it |
+| `incremental.watermark_filter` | Only rows changed since the last watermark, and proposes the next one without saving it |
 | `operations.row_count_reconcile` | Compares rows read with rows written plus rejected |
 
 Each block has Polars, DuckDB and PySpark versions.
@@ -54,10 +54,10 @@ Each block shows a status per place it can run:
 
 ## Libraries
 
-A library is a folder of asset files. Your personal library is on this PC and works offline; a project
+A library is a folder of asset files. Your personal library is on this PC and works offline. A project
 library is a `forge-library` folder in a Git repository, shared by committing it. Saving never replaces
 another asset, and saving an asset someone else changed since you opened it is refused. Each save keeps the
-previous 20 versions. When a standard block gets a new version, your saved copy doesn't change: it shows
+previous 20 versions. When a standard block gets a new version, your saved copy doesn't change. It shows
 that an update is available, and whether you customized the code.
 
 Assets imported from a file are marked untrusted. Read their code before you run it, as you would any code

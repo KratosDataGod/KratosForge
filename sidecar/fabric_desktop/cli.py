@@ -1244,7 +1244,7 @@ def _blocks(args: argparse.Namespace) -> int:
             text = Path(text[1:]).read_text(encoding="utf-8")
         value = json.loads(text)
         if not isinstance(value, dict):
-            raise ValueError("--config must be a JSON object")
+            raise ValueError("--config must be a JSON object, like --config '{\"source\": \"customers\"}'")
         return value
 
     try:

@@ -166,7 +166,7 @@ def save(folder: Path, asset: dict[str, Any], base_version: int | None = None) -
     if path.exists():
         current = _read(path)
         if base_version is None or base_version != current.get("version"):
-            raise Conflict("This asset changed since it was opened; open it again before saving.")
+            raise Conflict("This asset changed since it was opened. Open it again, then save.")
         history = ([{"version": current["version"], "updated": current.get("updated"), "cells": current.get("cells", [])}]
                    + list(current.get("history", [])))[:MAX_HISTORY]
         checked.update(id=current["id"], created=current.get("created", checked["created"]), history=history,

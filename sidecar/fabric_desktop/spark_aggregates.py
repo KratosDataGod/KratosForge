@@ -108,13 +108,21 @@ def spark_aggregate_results(statement: exp.Expression) -> exp.Expression:
         if node.args.get("count") is not None:
             name = "max_by" if isinstance(node, exp.ArgMax) else "min_by"
             raise ValueError(_BY_COUNT.format(name=name))
-        if node.expression is not None:
-            name = "ARG_MAX_NULL" if isinstance(node, exp.ArgMax) else "ARG_MIN_NULL"
-            node.replace(exp.Anonymous(this=name, expressions=[node.this, node.expression]))
     for node in list(statement.find_all(exp.Grouping)):
         _cast(node, "TINYINT")
     for node in list(statement.find_all(exp.CountIf, exp.RegrCount)):
         _cast(node, "BIGINT")
+    return statement
+
+
+def null_keeping_by(statement: exp.Expression) -> exp.Expression:
+    """max_by and min_by keep the value of the row with the largest (smallest) key even when that value is NULL, as
+    Spark does; DuckDB's arg_max skips it. Written after the Databricks checks, which look for max_by and min_by
+    by their sqlglot node (a VARIANT key is refused there)."""
+    for node in list(statement.find_all(exp.ArgMax, exp.ArgMin)):
+        if node.expression is not None:
+            name = "ARG_MAX_NULL" if isinstance(node, exp.ArgMax) else "ARG_MIN_NULL"
+            node.replace(exp.Anonymous(this=name, expressions=[node.this, node.expression]))
     return statement
 
 

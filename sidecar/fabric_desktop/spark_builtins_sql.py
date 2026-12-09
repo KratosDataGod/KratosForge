@@ -438,9 +438,10 @@ def _typeof(node: exp.Expression, args: list[exp.Expression]) -> exp.Expression 
              " ELSE CASE WHEN kf_t LIKE 'DECIMAL(%' THEN REPLACE(LOWER(kf_t), ' ', '') " \
              f"WHEN kf_t LIKE 'STRUCT(%' OR kf_t LIKE 'MAP(%' THEN ERROR({stop}) ELSE LOWER(kf_t) END END"
     # A list of lists (INTEGER[][]) or of decimals (DECIMAL(5,2)[]) is array<array<int>>, array<decimal(5,2)>.
-    whole = (f"(LIST_TRANSFORM([{{'base': RTRIM(TYPEOF(fj_arg0), '[]'), 'all': TYPEOF(fj_arg0)}}], kf_x -> "
-             f"REPEAT('array<', (LENGTH(kf_x.all) - LENGTH(kf_x.base)) // 2) || "
-             f"(LIST_TRANSFORM([kf_x.base], kf_t -> {scalar}))[1] || REPEAT('>', (LENGTH(kf_x.all) - LENGTH(kf_x.base)) // 2)))[1]")
+    # The value is written once (a rewrite after this one may type a copy of it differently).
+    whole = (f"(LIST_TRANSFORM([TYPEOF(fj_arg0)], kf_x -> (LIST_TRANSFORM([RTRIM(kf_x, '[]')], kf_b -> "
+             f"REPEAT('array<', (LENGTH(kf_x) - LENGTH(kf_b)) // 2) || "
+             f"(LIST_TRANSFORM([kf_b], kf_t -> {scalar}))[1] || REPEAT('>', (LENGTH(kf_x) - LENGTH(kf_b)) // 2)))[1]))[1]")
     arg = args[0].copy()
     arg.meta["kf_complex_arg"] = True  # spark_complex._mark: named from its type there
     named = _with_args(whole, [arg])
@@ -885,13 +886,15 @@ def _concat_ws_texts() -> str:
     """DuckDB SQL for the text a part of concat_ws (the lambda variable kf_cw) adds, as a list: an array's
     elements, or the one value, each written as Spark casts it to a string (a double as Java writes it,
     1.0E20; a timestamp with no offset; binary as its UTF-8 text). Every value goes through DuckDB's text of
-    it, so the SQL binds whatever kf_cw's type is. A map or struct, or an array of them or of arrays, stops."""
+    it, so the SQL binds whatever kf_cw's type is (a decimal as Java writes it, 0.5 and -6E-7). A map or struct, or an array of them or of arrays, stops."""
     from .sql import _NOT_UTF8  # sql imports this module
     java = java_double_text
     text = ("CASE kf_cwt.t WHEN 'DOUBLE' THEN " + java("TRY_CAST(kf_cwe AS DOUBLE)") + " WHEN 'FLOAT' THEN "
             + java("TRY_CAST(kf_cwe AS FLOAT)") + " WHEN 'TIMESTAMP WITH TIME ZONE' THEN "
             "regexp_replace(kf_cwe, '[+-][0-9][0-9](:[0-9][0-9])?$', '') WHEN 'BLOB' THEN CASE WHEN kf_cwe IS NULL "
-            f"THEN NULL ELSE COALESCE(TRY(DECODE(TRY_CAST(kf_cwe AS BLOB))), ERROR({_NOT_UTF8})) END ELSE kf_cwe END")
+            f"THEN NULL ELSE COALESCE(TRY(DECODE(TRY_CAST(kf_cwe AS BLOB))), ERROR({_NOT_UTF8})) END ELSE CASE WHEN kf_cwt.t "
+            # a decimal as Java's BigDecimal.toString writes it (0.5, not DuckDB's .5; -6E-7), from DuckDB's text
+            f"LIKE 'DECIMAL(%' THEN {java_decimal_text('kf_cwe', plain=False)} ELSE kf_cwe END END")
     return ("CASE WHEN TYPEOF(kf_cw) LIKE 'STRUCT(%' OR TYPEOF(kf_cw) LIKE 'MAP(%' THEN ERROR(fj_why) "
             "WHEN TYPEOF(kf_cw) LIKE '%[][]' THEN ERROR(fj_arrays) "
             "ELSE (LIST_TRANSFORM([{'t': CASE WHEN TYPEOF(kf_cw) LIKE '%[]' THEN LEFT(TYPEOF(kf_cw), LENGTH(TYPEOF(kf_cw)) - 2) "

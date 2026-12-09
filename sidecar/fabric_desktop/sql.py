@@ -217,7 +217,7 @@ def _spark_fixes(statement: exp.Expression, databricks: bool) -> exp.Expression:
     statement = _spark_timestampdiff(spark_builtins_sql.rewrite(
         _spark_functions(databricks, _spark_json(databricks, spark_substring(_spark_dates(spark_integer_casts(_spark_concat_text(_spark_cast_functions(spark_strings.spark_text_results(spark_aggregates.spark_aggregate_results(spark_complex.mark_calls(spark_coercion.mark(_spark_names(spark_windows.check_windows(statement))))))))))))),
         ansi=databricks))
-    statement = spark_windows.spark_window_results(spark_complex.spark_complex_results(statement))
+    statement = spark_aggregates.null_keeping_by(spark_windows.spark_window_results(spark_complex.spark_complex_results(statement)))
     if databricks:
         return spark_builtins_sql.expand_concat_ws_texts(_spark_range(spark_time_zone.fix(_ansi_divisions(statement))))
     return spark_builtins_sql.expand_concat_ws_texts(

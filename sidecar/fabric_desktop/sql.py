@@ -24,8 +24,9 @@ from sqlglot.dialects.duckdb import DuckDB
 from sqlglot.errors import ParseError, TokenError, UnsupportedError
 from sqlglot.tokens import TokenType
 
-from . import (spark_aggregates, spark_branch_types, spark_builtins_sql, spark_complex, spark_datetime, spark_decimals, spark_float_keys,
-               spark_hash, spark_intervals, spark_sql_names, spark_strings, spark_time_zone, spark_windows, sql_dialects)
+from . import (spark_aggregates, spark_branch_types, spark_builtins_sql, spark_coercion, spark_complex, spark_datetime,
+               spark_decimals, spark_float_keys, spark_hash, spark_intervals, spark_sql_names, spark_strings, spark_time_zone,
+               spark_windows, sql_dialects)
 from .duckdb_rows import arrow_reader, duckdb_major, for_arrow, keep_try_cast, one_row, run_through
 
 # sqlglot logs a warning when it reads a statement as a bare command ('SHOW TABLES' ...). With no
@@ -217,13 +218,14 @@ def _spark_fixes(statement: exp.Expression, databricks: bool) -> exp.Expression:
     statement = _try_divisions(statement)
     statement = _spark_date_results(statement, ansi=databricks)
     statement = _spark_timestampdiff(spark_builtins_sql.rewrite(
-        _spark_functions(databricks, _spark_json(databricks, spark_substring(_spark_dates(spark_integer_casts(_spark_concat_text(_spark_cast_functions(spark_strings.spark_text_results(spark_aggregates.spark_aggregate_results(spark_complex.mark_calls(_spark_names(spark_windows.check_windows(statement)))))))))))),
+        _spark_functions(databricks, _spark_json(databricks, spark_substring(_spark_dates(spark_integer_casts(_spark_concat_text(_spark_cast_functions(spark_strings.spark_text_results(spark_aggregates.spark_aggregate_results(spark_complex.mark_calls(spark_coercion.mark(_spark_names(spark_windows.check_windows(statement))))))))))))),
         ansi=databricks))
-    statement = spark_windows.spark_window_results(spark_complex.spark_complex_results(statement))
+    statement = spark_aggregates.null_keeping_by(spark_windows.spark_window_results(spark_complex.spark_complex_results(statement)))
     if databricks:
-        return _guard_concat_parts(_spark_range(spark_time_zone.fix(_ansi_divisions(statement))))
-    return _guard_concat_parts(_spark_range(spark_time_zone.fix(_spark_session_functions(_null_remainders(
-        _not_in_spark_3_5(statement))))))
+        return spark_builtins_sql.expand_concat_ws_texts(
+            _guard_concat_parts(_spark_range(spark_time_zone.fix(_ansi_divisions(statement)))))
+    return spark_builtins_sql.expand_concat_ws_texts(_guard_concat_parts(
+        _spark_range(spark_time_zone.fix(_spark_session_functions(_null_remainders(_not_in_spark_3_5(statement)))))))
 
 
 def _spark_range(statement: exp.Expression) -> exp.Expression:
@@ -3263,6 +3265,7 @@ written from its argument's type as Spark writes it (spark_json), and a shift of
         return statement
     from . import spark_text_compare
     statement = cast(exp.Expression, spark_branch_types.spark_branch_types(statement, con))
+    statement = cast(exp.Expression, spark_coercion.spark_coercions(statement, con))
     statement = cast(exp.Expression, spark_float_keys.spark_float_keys(statement, con))
     statement = cast(exp.Expression, spark_text_compare.spark_text_comparisons(statement, con))
     statement = cast(exp.Expression, spark_text_compare.spark_concat_decimals(statement, con))

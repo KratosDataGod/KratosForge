@@ -31,6 +31,7 @@ SOURCES: dict[str, Path] = {
     "spark_sql_names.py": _ENGINE / "spark_sql_names.py",
     "spark_decimals.py": _ENGINE / "spark_decimals.py",
     "spark_text_compare.py": _ENGINE / "spark_text_compare.py",
+    "spark_coercion.py": _ENGINE / "spark_coercion.py",
     "spark_hash.py": _ENGINE / "spark_hash.py",
     "databricks_bytes.py": _ENGINE / "databricks_bytes.py",  # url_decode, which spark_hash.register adds
     "spark_number_format.py": _ENGINE / "spark_number_format.py",

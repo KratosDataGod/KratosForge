@@ -363,8 +363,9 @@ def test_an_array_as_text_is_sparks(spark, query, expected):
 @pytest.mark.parametrize("query", ["SELECT 'x' || array(1)", "SELECT concat('x', array(1))",
                                    "SELECT concat('x', named_struct('a', 1))"])
 def test_concat_of_text_and_an_array_is_refused_as_spark_stops(spark, query):
-    # Spark 3.5.3: DATA_DIFF_TYPES (UNEXPECTED_INPUT_TYPE for a struct); here it joined DuckDB's text of the array
-    with pytest.raises(Exception, match=r"DATATYPE_MISMATCH\), so nothing ran\. Cast it to string first"):
+    # Spark 3.5.3: DATA_DIFF_TYPES (UNEXPECTED_INPUT_TYPE for a struct); here it joined DuckDB's text of the array.
+    # concat() of two types is refused by spark_coercion first (#3827), || by the concat check: both name it
+    with pytest.raises(Exception, match=r"nothing ran\..*DATATYPE_MISMATCH|DATATYPE_MISMATCH.*nothing ran\. Cast"):
         spark.sql(query).collect()
 
 

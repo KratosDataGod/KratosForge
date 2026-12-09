@@ -860,7 +860,7 @@ _HELD_CALLS = ("get", "map_values", "array_repeat", "array_prepend", "array_inse
                "try_element_at", "element_at", "map_from_arrays", "named_struct", "struct", "array", "map",
                "zip_with", "map_filter", "transform_values", "transform_keys", "map_zip_with", "collect_list",
                "array_agg", "first", "last", "any_value", "first_value", "last_value", "nth_value", "lag", "lead",
-               "max_by", "min_by", "map_entries")
+               "max_by", "min_by", "map_entries", "arg_max_null", "arg_min_null")  # max_by and min_by as written here
 
 
 def _held(node: exp.Expression) -> list[exp.Expression]:

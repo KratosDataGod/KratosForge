@@ -3302,6 +3302,17 @@ document.addEventListener("keydown", (e) => {
 });
 window.addEventListener("beforeunload", () => { if (state.notebook?.dirty) saveNotebook(); });
 
+// WR-829: the shell closes the main window by destroying it, which runs no beforeunload, so it asks
+// first (main.rs, app-closing). What must be kept is saved, then the page says so (close_ready). The
+// shell waits a few seconds at most. Other pages add their own step to beforeClose.
+const beforeClose = [() => (state.notebook?.dirty ? saveNotebook() : null)];
+async function readyToClose() {
+  await Promise.allSettled(beforeClose.map(async (step) => step()));
+  return invoke("close_ready").catch(() => {});
+}
+const listenForClose = window.__TAURI__?.event?.listen;
+if (!POP_OUT && listenForClose) listenForClose("app-closing", readyToClose);
+
 // ---------- startup component check ----------
 
 // What to do when Windows' application control refuses the engine's DLLs (from the

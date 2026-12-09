@@ -32,7 +32,7 @@ until DP-700 meets the [definition of done](quality.md#definition-of-done).
 
 | Decision | Recommendation | Why |
 | --- | --- | --- |
-| Publish DP-700 drafts (done 2026-12-08, #3822) | All 102 live | Biggest learner impact for the least new code |
+| Publish DP-700 drafts (done 2026-12-09, #3822) | All 102 live | Biggest learner impact for the least new code |
 | Build the Phase 2 engines (planner, spaced review, dataset generator) | Approve | Engine only; screens still need mockups |
 | Fabric-verified checks and local KQL (open since 11-20) | Decide | 36 objectives and APL-3008 depend on them |
 | Power BI Desktop bridge design | Approve the design step | PL-300 depends on it |

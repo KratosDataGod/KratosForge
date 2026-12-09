@@ -16,6 +16,7 @@
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
+use std::sync::{Condvar, Mutex};
 use std::time::Duration;
 
 /// How long a Fabric view may take to start its WebView2 environment.
@@ -47,6 +48,67 @@ pub enum NoAnswer {
     Late(String),
     /// The answer was an error, or the sender went away.
     Failed(String),
+}
+
+/// How long the main window waits for its page to save before it closes (WR-829).
+pub const SAVE_BEFORE_CLOSE: Duration = Duration::from_secs(5);
+
+/// The main window's close, held until its page has saved what it must keep (an open notebook's last
+/// edits): the window is destroyed, not unloaded, so the page's beforeunload save never ran (WR-829).
+pub struct CloseGate {
+    state: Mutex<Gate>,
+    ready: Condvar,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Gate {
+    Open,
+    Waiting,
+    Ready,
+}
+
+/// What a close request does.
+#[derive(PartialEq, Eq, Debug)]
+pub enum OnClose {
+    /// Ask the page to save, then wait for it.
+    AskPage,
+    /// A close is already waiting on the page: this one does nothing more.
+    AlreadyWaiting,
+}
+
+impl CloseGate {
+    pub const fn new() -> CloseGate {
+        CloseGate { state: Mutex::new(Gate::Open), ready: Condvar::new() }
+    }
+
+    /// The window was asked to close (X, Alt+F4, WM_CLOSE).
+    pub fn requested(&self) -> OnClose {
+        let mut state = self.state.lock().unwrap();
+        if *state == Gate::Waiting {
+            return OnClose::AlreadyWaiting;
+        }
+        *state = Gate::Waiting;
+        OnClose::AskPage
+    }
+
+    /// The page has saved (or had nothing to save).
+    pub fn page_ready(&self) {
+        let mut state = self.state.lock().unwrap();
+        if *state == Gate::Waiting {
+            *state = Gate::Ready;
+            self.ready.notify_all();
+        }
+    }
+
+    /// Waits for the page, at most `limit`. True when the page said it was ready in time. Either way
+    /// the window closes next, and the gate opens again.
+    pub fn wait(&self, limit: Duration) -> bool {
+        let state = self.state.lock().unwrap();
+        let (mut state, _) = self.ready.wait_timeout_while(state, limit, |s| *s == Gate::Waiting).unwrap();
+        let saved = *state == Gate::Ready;
+        *state = Gate::Open;
+        saved
+    }
 }
 
 /// True when the last run left the marker behind. Either way, the marker is gone afterwards.
@@ -139,6 +201,39 @@ mod tests {
         let clean = AtomicBool::new(false);
         assert_eq!(may_start(&clean, false), Ok(()), "after a clean end, it starts as usual");
         assert_eq!(may_start(&clean, true), Ok(()));
+    }
+
+    #[test]
+    fn the_main_window_waits_for_its_page_once_and_no_longer_than_the_limit() {
+        let gate = std::sync::Arc::new(CloseGate::new());
+        // The page answers: the wait ends as soon as it does.
+        assert_eq!(gate.requested(), OnClose::AskPage);
+        assert_eq!(gate.requested(), OnClose::AlreadyWaiting, "a second X while it saves changes nothing");
+        let page = gate.clone();
+        let answer = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(50));
+            page.page_ready();
+        });
+        let started = std::time::Instant::now();
+        assert!(gate.wait(Duration::from_secs(20)));
+        assert!(started.elapsed() < Duration::from_secs(10), "it doesn't wait out the limit once the page is ready");
+        answer.join().unwrap();
+
+        // The page never answers: the window closes at the limit anyway.
+        assert_eq!(gate.requested(), OnClose::AskPage, "after a close, a new request asks again");
+        let started = std::time::Instant::now();
+        assert!(!gate.wait(Duration::from_millis(100)));
+        assert!(started.elapsed() >= Duration::from_millis(100));
+
+        // A ready that comes with no close waiting is ignored.
+        gate.page_ready();
+        assert_eq!(gate.requested(), OnClose::AskPage);
+        assert!(!gate.wait(Duration::from_millis(10)), "an old ready doesn't count for a new close");
+    }
+
+    #[test]
+    fn the_wait_for_the_page_is_short() {
+        assert!((2..=10).contains(&SAVE_BEFORE_CLOSE.as_secs()));
     }
 
     #[test]

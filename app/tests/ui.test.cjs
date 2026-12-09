@@ -7515,3 +7515,49 @@ test("the shell is told where the Fabric view goes and is never asked to open it
   await tick();
   assert.strictEqual(texts(other.slot.kids[0].kids[0]), "The Fabric view couldn't open. unknown action");
 });
+
+// WR-829: the shell destroys the main window rather than unloading it, so it asks the page first
+// (app-closing). The open notebook's last edits are saved before the page says close_ready.
+function closeHarness({ dirty, save = async () => true, steps = [] }) {
+  const src = fs.readFileSync(path.join(ui, "app.js"), "utf8");
+  const order = [];
+  const ctx = {
+    order, state: { notebook: dirty === undefined ? null : { dirty } }, POP_OUT: null, listened: [],
+    saveNotebook: async () => { order.push("save"); await save(); order.push("saved"); },
+    invoke: async (cmd) => { order.push(cmd); },
+  };
+  ctx.window = { addEventListener: () => {}, __TAURI__: { event: { listen: (name, fn) => ctx.listened.push([name, fn]) } } };
+  vm.runInNewContext(`${src.match(/window\.addEventListener\("beforeunload"[^\n]*\n\n\/\/ WR-829[\s\S]*?listenForClose\("app-closing", readyToClose\);/)[0]}
+    for (const s of extra) beforeClose.push(s);`, Object.assign(ctx, { extra: steps }));
+  return ctx;
+}
+
+test("closing the main window saves the notebook's last edits before the shell may close it", async () => {
+  let finish;
+  const ctx = closeHarness({ dirty: true, save: () => new Promise((r) => { finish = r; }) });
+  assert.deepStrictEqual(ctx.listened.map(([n]) => n), ["app-closing"]);
+  const closing = ctx.listened[0][1]();
+  await new Promise((r) => setImmediate(r));
+  assert.deepStrictEqual(ctx.order, ["save"], "close_ready waits for the save to finish");
+  finish();
+  await closing;
+  assert.deepStrictEqual(ctx.order, ["save", "saved", "close_ready"]);
+});
+
+test("with nothing to save, or a step that fails, the page still says it is ready to close", async () => {
+  for (const dirty of [undefined, false]) {
+    const ctx = closeHarness({ dirty });
+    await ctx.listened[0][1]();
+    assert.deepStrictEqual(ctx.order, ["close_ready"], String(dirty));
+  }
+  const ctx = closeHarness({ dirty: true, steps: [() => { throw new Error("engine gone"); }, async () => { throw new Error("no"); }] });
+  await ctx.listened[0][1]();
+  assert.deepStrictEqual(ctx.order, ["save", "saved", "close_ready"]);
+});
+
+test("a pop-out window never answers the main window's close", () => {
+  const src = fs.readFileSync(path.join(ui, "app.js"), "utf8");
+  assert.match(src, /if \(!POP_OUT && listenForClose\) listenForClose\("app-closing", readyToClose\);/);
+  const academy = fs.readFileSync(path.join(ui, "academy-assessments.js"), "utf8");
+  assert.match(academy, /beforeClose\.push\(assessPauseOnClose\)/, "a running exam is paused on close too");
+});

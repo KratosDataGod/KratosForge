@@ -92,6 +92,14 @@ class Target:
 # ------------------------------------------------------------------ reading the folder
 
 
+def _link(path: Path) -> bool:
+    """A symbolic link or, on Windows, a junction: neither is followed."""
+    try:
+        return path.is_symlink() or path.is_junction()
+    except OSError:
+        return True
+
+
 def _inside(root: Path, path: Path) -> bool:
     try:
         return path.resolve().is_relative_to(root.resolve())
@@ -110,7 +118,7 @@ def source_root(repo: str | Path, folder: str = "") -> Path:
     if rel.is_absolute() or ".." in rel.parts:
         raise SourceError("The folder must be inside the repository.")
     root = base / rel if str(rel) not in ("", ".") else base
-    if root.is_symlink() or not root.is_dir() or not _inside(base, root):
+    if _link(root) or not root.is_dir() or not _inside(base, root):
         raise SourceError(f"There's no folder {folder!r} in the repository.")
     return root
 
@@ -139,7 +147,7 @@ def read_source(root: Path) -> dict[str, Any]:
     for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
         here = Path(dirpath)
         rel = here.relative_to(root).as_posix()
-        dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS and not (here / d).is_symlink())
+        dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS and not _link(here / d))
         if ".platform" not in filenames:
             continue
         dirnames[:] = []  # an item's subfolders are its files, not more items
@@ -150,7 +158,7 @@ def read_source(root: Path) -> dict[str, Any]:
             break
         plat = here / ".platform"
         try:
-            if plat.is_symlink() or plat.stat().st_size > MAX_PARAMETER_BYTES:
+            if _link(plat) or plat.stat().st_size > MAX_PARAMETER_BYTES:
                 raise ValueError("a link or too large")
             platform_raw = plat.read_bytes()
             kind, name, logical = _platform(platform_raw)
@@ -176,13 +184,13 @@ def read_source(root: Path) -> dict[str, Any]:
                            f"Fabric's item definition API doesn't carry {cap.label}, so it can't be deployed from files.")
         count = 0
         for sub, subdirs, names in os.walk(here, followlinks=False):
-            subdirs[:] = sorted(d for d in subdirs if not d.startswith(".") and not (Path(sub) / d).is_symlink())
+            subdirs[:] = sorted(d for d in subdirs if not d.startswith(".") and not _link(Path(sub) / d))
             for fname in sorted(names):
                 path = Path(sub) / fname
                 part = path.relative_to(here).as_posix()
                 if part == ".platform":
                     continue
-                if path.is_symlink():
+                if _link(path):
                     findings.append(_f("source.link", "warning", "A link was skipped.", "Put the file itself in the folder.",
                                        f"{rel}/{part}"))
                     continue
@@ -223,7 +231,7 @@ class _NoAliasLoader(yaml.SafeLoader):
 
 
 def _read_yaml(path: Path) -> Any:
-    if path.is_symlink():
+    if _link(path):
         raise ValueError("it's a link")
     if path.stat().st_size > MAX_PARAMETER_BYTES:
         raise ValueError("it's over 1 MB")
@@ -536,6 +544,10 @@ def apply_parameters(items: list[SourceItem], rules: list[Rule], target: Target)
             if rule.is_regex:
                 try:
                     changed = _run_regex(find, rule.ignore_case, value, texts)
+                except RegexFailed as exc:
+                    findings.append(_f("param.rule", "error", f"This regex can't be applied: {exc}.",
+                                       "Fix it in parameter.yml.", f"{rule.source} · {rule.label}"))
+                    continue
                 except RegexTimeout:
                     findings.append(_f("param.regex-timeout", "error",
                                        f"This regex ran for over {REGEX_SECONDS:.0f} seconds, so it was stopped and nothing was replaced.",
@@ -596,6 +608,10 @@ def apply_parameters(items: list[SourceItem], rules: list[Rule], target: Target)
     return {"items": out, "replacements": replacements, "findings": findings}
 
 
+class RegexFailed(Exception):
+    """The worker couldn't apply a regex rule (the pattern no longer compiles, for example)."""
+
+
 class RegexTimeout(Exception):
     """A regex rule ran past REGEX_SECONDS and its process was stopped."""
 
@@ -615,7 +631,8 @@ def _run_regex(pattern: str, ignore_case: bool, value: str,
     except subprocess.TimeoutExpired:
         raise RegexTimeout() from None
     if done.returncode != 0:
-        raise SourceError("A parameter.yml regex couldn't be applied: " + done.stderr.decode("utf-8", "replace")[-300:])
+        last = done.stderr.decode("utf-8", "replace").strip().splitlines()[-1:] or ["the worker stopped"]
+        raise RegexFailed(last[0][:300])
     return {keys[int(k)]: (new, int(n)) for k, new, n in json.loads(done.stdout.decode("utf-8"))["results"]}
 
 

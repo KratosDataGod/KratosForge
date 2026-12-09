@@ -334,6 +334,26 @@ def test_token_values_are_escaped_in_a_regex_find(tmp_path):
 
 def test_plain_find_puts_backslashes_in_as_written(tmp_path):
     root = repo(tmp_path)
-    params(root, "find_replace:\n  - {find_value: dev-lh-id, replace_value: {TEST: 'C:\\\\x\\\\1'}}\n")
+    params(root, "find_replace:\n  - {find_value: dev-lh-id, replace_value: {TEST: 'C:\\x\\1'}}\n")
     nb = next(i for i in ds.prepare(root, "", "TEST", target())["items"] if i.name == "nb_silver")
     assert nb.files["notebook-content.py"] == b"# META lakehouse: C:\\x\\1\nprint('C:\\x\\1')\n"
+
+
+def test_token_value_that_would_break_a_regex(tmp_path):
+    root = repo(tmp_path)
+    params(root, "find_replace:\n  - {find_value: '$workspace.$name x(y)', is_regex: true, replace_value: {TEST: q}}\n")
+    got = ds.prepare(root, "", "TEST", ds.Target(WS, "Sales [Dev", []))
+    assert any(f["id"] == "param.unmatched" for f in got["findings"])
+
+
+def test_worker_failure_is_a_finding(tmp_path, monkeypatch):
+    monkeypatch.setattr(ds, "_run_regex", lambda *a: (_ for _ in ()).throw(ds.RegexFailed("bad pattern")))
+    root = repo(tmp_path)
+    params(root, "find_replace:\n  - {find_value: '(dev)', is_regex: true, replace_value: {TEST: q}}\n")
+    assert "param.rule" in [f["id"] for f in ds.prepare(root, "", "TEST", target())["findings"]]
+
+
+def test_junctions_count_as_links(tmp_path, monkeypatch):
+    root = repo(tmp_path)
+    monkeypatch.setattr(Path, "is_junction", lambda self: self.name == "pl_daily.DataPipeline")
+    assert [i.name for i in ds.read_source(root)["items"]] == ["nb_silver"]

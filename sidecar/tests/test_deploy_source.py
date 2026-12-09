@@ -1,0 +1,278 @@
+"""Deployment preview source side (PB-041, WR-528): reading a Fabric Git / fabric-cicd folder and parameter.yml."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from fabric_desktop import deploy_source as ds
+
+WS = "11111111-1111-1111-1111-111111111111"
+
+
+def item(root: Path, name: str, kind: str, files: dict[str, str], folder: str | None = None) -> Path:
+    here = root / (folder or f"{name}.{kind}")
+    here.mkdir(parents=True)
+    (here / ".platform").write_text(json.dumps({"metadata": {"type": kind, "displayName": name},
+                                                "config": {"version": "2.0", "logicalId": f"lid-{name}"}}), encoding="utf-8")
+    for rel, text in files.items():
+        (here / rel).parent.mkdir(parents=True, exist_ok=True)
+        (here / rel).write_text(text, encoding="utf-8")
+    return here
+
+
+def target(items: list[dict] | None = None) -> ds.Target:
+    return ds.Target(WS, "kf_tenant_test", items or [])
+
+
+def repo(tmp_path: Path) -> Path:
+    root = tmp_path / "repo"
+    root.mkdir()
+    item(root, "nb_silver", "Notebook", {"notebook-content.py": "# META lakehouse: dev-lh-id\nprint('dev-lh-id')\n"})
+    item(root, "pl_daily", "DataPipeline", {"pipeline-content.json": json.dumps(
+        {"properties": {"activities": [{"typeProperties": {"workspaceId": "dev-ws", "notebookId": "x"}}]}})})
+    return root
+
+
+def test_reads_items_from_platform_files(tmp_path):
+    root = repo(tmp_path)
+    got = ds.read_source(root)
+    assert [(i.item_type, i.name, i.logical_id) for i in got["items"]] == [
+        ("DataPipeline", "pl_daily", "lid-pl_daily"), ("Notebook", "nb_silver", "lid-nb_silver")]
+    assert got["items"][1].files == {"notebook-content.py": b"# META lakehouse: dev-lh-id\nprint('dev-lh-id')\n"}
+    assert got["findings"] == []
+
+
+def test_nested_workspace_folders_and_item_subfolders(tmp_path):
+    root = tmp_path / "r"
+    item(root, "sm", "SemanticModel", {"definition/model.tmdl": "model", "definition/tables/T.tmdl": "table"}, "Sales/sm.SemanticModel")
+    got = ds.read_source(root)
+    [sm] = got["items"]
+    assert sm.folder == "Sales/sm.SemanticModel"
+    assert set(sm.files) == {"definition/model.tmdl", "definition/tables/T.tmdl"}
+
+
+def test_unknown_or_definitionless_types_are_unsupported(tmp_path):
+    root = tmp_path / "r"
+    item(root, "old", "Dataflow1", {"x.json": "{}"})
+    item(root, "fn", "UserDataFunction", {"x.json": "{}"})
+    got = {i.name: i for i in ds.read_source(root)["items"]}
+    assert not got["old"].supported and "no record" in got["old"].reason
+    assert not got["fn"].supported and "definition API" in got["fn"].reason
+
+
+def test_bad_platform_duplicate_and_folder_name(tmp_path):
+    root = tmp_path / "r"
+    (root / "broken.Notebook").mkdir(parents=True)
+    (root / "broken.Notebook" / ".platform").write_text("{nope", encoding="utf-8")
+    item(root, "a", "Notebook", {}, "a.Notebook")
+    item(root, "a", "Notebook", {}, "copy.Notebook")
+    ids = [f["id"] for f in ds.read_source(root)["findings"]]
+    assert ids.count("source.platform") == 1
+    assert "source.duplicate" in ids and "source.folder-name" in ids
+
+
+def test_links_are_skipped(tmp_path):
+    root = repo(tmp_path)
+    (tmp_path / "secret.txt").write_text("s", encoding="utf-8")
+    link = root / "nb_silver.Notebook" / "leak.txt"
+    try:
+        link.symlink_to(tmp_path / "secret.txt")
+    except OSError:
+        pytest.skip("no symlinks here")
+    got = ds.read_source(root)
+    nb = next(i for i in got["items"] if i.name == "nb_silver")
+    assert "leak.txt" not in nb.files
+    assert any(f["id"] == "source.link" for f in got["findings"])
+
+
+def test_empty_folder_says_so(tmp_path):
+    assert ds.read_source(tmp_path)["findings"][0]["id"] == "source.empty"
+
+
+@pytest.mark.parametrize("folder", ["../x", "/abs", "a/../../b", "nul\0"])
+def test_source_root_stays_in_the_repository(tmp_path, folder):
+    with pytest.raises(ds.SourceError):
+        ds.source_root(tmp_path, folder)
+
+
+def test_source_root_relative_repo_refused(tmp_path):
+    with pytest.raises(ds.SourceError):
+        ds.source_root("relative", "")
+
+
+def params(root: Path, text: str, name: str = "parameter.yml") -> None:
+    (root / name).write_text(text, encoding="utf-8")
+
+
+def test_find_replace_with_tokens_and_scopes(tmp_path):
+    root = repo(tmp_path)
+    params(root, """
+find_replace:
+  - find_value: dev-lh-id
+    replace_value: {TEST: "$items.Lakehouse.lh_silver.$id", PROD: prod-lh}
+    item_type: Notebook
+  - find_value: dev-sql.contoso
+    replace_value: {TEST: test-sql}
+key_value_replace:
+  - find_key: $.properties.activities[0].typeProperties.workspaceId
+    replace_value: {TEST: "$workspace.$id"}
+""")
+    got = ds.prepare(root, "", "TEST", target([{"id": "lh-test-id", "type": "Lakehouse", "displayName": "lh_silver"}]))
+    by = {i.name: i for i in got["items"]}
+    assert by["nb_silver"].files["notebook-content.py"] == b"# META lakehouse: lh-test-id\nprint('lh-test-id')\n"
+    pipe = json.loads(by["pl_daily"].files["pipeline-content.json"])
+    assert pipe["properties"]["activities"][0]["typeProperties"]["workspaceId"] == WS
+    assert [(r["item"], r["count"]) for r in got["replacements"]] == [("nb_silver.Notebook", 2), ("pl_daily.DataPipeline", 1)]
+    unmatched = [f for f in got["findings"] if f["id"] == "param.unmatched"]
+    assert len(unmatched) == 1 and "dev-sql.contoso" in unmatched[0]["text"]
+    assert unmatched[0]["fix"] == "Check the find value in parameter.yml."
+
+
+def test_source_files_are_not_changed(tmp_path):
+    root = repo(tmp_path)
+    params(root, "find_replace:\n  - {find_value: dev-lh-id, replace_value: {TEST: x}}\n")
+    before = (root / "nb_silver.Notebook" / "notebook-content.py").read_bytes()
+    ds.prepare(root, "", "TEST", target())
+    assert (root / "nb_silver.Notebook" / "notebook-content.py").read_bytes() == before
+
+
+def test_item_not_yet_in_target_is_pending(tmp_path):
+    root = repo(tmp_path)
+    params(root, "find_replace:\n  - {find_value: dev-lh-id, replace_value: {TEST: '$items.Notebook.nb_silver.$id'}}\n")
+    got = ds.prepare(root, "", "TEST", target())
+    nb = next(i for i in got["items"] if i.name == "nb_silver")
+    assert b"<id of Notebook nb_silver after deploy>" in nb.files["notebook-content.py"]
+    assert any(f["id"] == "param.pending-item" for f in got["findings"])
+
+
+def test_unsupported_tokens_and_sections_are_reported(tmp_path):
+    root = repo(tmp_path)
+    params(root, """
+spark_pool:
+  - instance_pool_id: abc
+semantic_model_binding: {default: {connection_id: x}}
+find_replace:
+  - {find_value: dev-lh-id, replace_value: {TEST: "$items.Lakehouse.lh.$sqlendpoint"}}
+  - {find_value: print, replace_value: {TEST: "$ENV:FOO"}}
+""")
+    ids = [f["id"] for f in ds.prepare(root, "", "TEST", target())["findings"]]
+    assert "param.spark_pool" in ids and "param.semantic_model_binding" in ids
+    assert ids.count("param.token") == 2
+
+
+def test_all_key_regex_and_ignore_case(tmp_path):
+    root = repo(tmp_path)
+    params(root, "find_replace:\n  - {find_value: 'lakehouse: (DEV-LH-ID)', is_regex: true, ignore_case: true, replace_value: {_ALL_: z}}\n")
+    got = ds.prepare(root, "", "PROD", target())
+    nb = next(i for i in got["items"] if i.name == "nb_silver")
+    assert nb.files["notebook-content.py"] == b"# META lakehouse: z\nprint('dev-lh-id')\n"
+
+
+def test_regex_replaces_group_one_literally(tmp_path):
+    root = repo(tmp_path)
+    params(root, "find_replace:\n  - {find_value: 'print\\(.(dev-lh-id)', is_regex: true, replace_value: {TEST: '\\1 \\g<0>'}}\n")
+    nb = next(i for i in ds.prepare(root, "", "TEST", target())["items"] if i.name == "nb_silver")
+    assert nb.files["notebook-content.py"] == b"# META lakehouse: dev-lh-id\nprint('\\1 \\g<0>')\n"
+
+
+def test_regex_needs_a_group(tmp_path):
+    root = repo(tmp_path)
+    params(root, "find_replace:\n  - {find_value: 'dev-lh-id', is_regex: true, replace_value: {TEST: q}}\n")
+    assert [f["id"] for f in ds.load_parameters(root, "TEST")["findings"]] == ["param.rule"]
+
+
+def test_key_value_replace_reads_json_by_content_and_names_yaml(tmp_path):
+    root = tmp_path / "r"
+    item(root, "v", "VariableLibrary", {"variables.txt": '{"id": "a"}', "settings.yml": "id: a\n"})
+    params(root, "key_value_replace:\n  - {find_key: '$.id', replace_value: {TEST: b}}\n")
+    got = ds.prepare(root, "", "TEST", target())
+    assert got["items"][0].files["variables.txt"] == b'{\n  "id": "b"\n}\n'
+    assert any(f["id"] == "param.yaml-files" for f in got["findings"])
+
+
+@pytest.mark.parametrize("pattern", ["(a+)+b", "(\\\\w*)*x", "(?:x|y+){2,}"])
+def test_nested_quantifiers_are_refused(tmp_path, pattern):
+    root = repo(tmp_path)
+    params(root, f"find_replace:\n  - {{find_value: '{pattern}', is_regex: true, replace_value: {{TEST: q}}}}\n")
+    ids = [f["id"] for f in ds.prepare(root, "", "TEST", target())["findings"]]
+    assert "param.rule" in ids
+
+
+def test_missing_environment_is_skipped_and_named(tmp_path):
+    root = repo(tmp_path)
+    params(root, "find_replace:\n  - {find_value: dev-lh-id, replace_value: {PPE: a, PROD: b}}\n")
+    got = ds.prepare(root, "", "TEST", target())
+    ids = [f["id"] for f in got["findings"]]
+    assert "param.no-env" in ids and "param.env-missing" in ids and got["replacements"] == []
+
+
+def test_aliases_are_refused(tmp_path):
+    root = repo(tmp_path)
+    params(root, "a: &x [1, 2]\nb: *x\n")
+    assert ds.load_parameters(root, "TEST")["findings"][0]["id"] == "param.read"
+
+
+def test_bad_yaml_and_shapes(tmp_path):
+    root = repo(tmp_path)
+    params(root, "find_replace: [\n")
+    assert ds.load_parameters(root, "TEST")["findings"][0]["id"] == "param.read"
+    params(root, "- just a list\n")
+    assert ds.load_parameters(root, "TEST")["findings"][0]["id"] == "param.shape"
+    params(root, "find_replace:\n  - {replace_value: {TEST: a}}\n  - {find_value: x, replace_value: [1]}\n  - {find_value: x, replace_value: {_ALL_: 1, TEST: 2}}\n")
+    assert [f["id"] for f in ds.load_parameters(root, "TEST")["findings"]] == ["param.rule"] * 3
+
+
+def test_extend_stays_inside_the_folder(tmp_path):
+    root = repo(tmp_path)
+    (tmp_path / "outside.yml").write_text("find_replace: []\n", encoding="utf-8")
+    (root / "more.yml").write_text("find_replace:\n  - {find_value: print, replace_value: {TEST: echo}}\nextend: [x.yml]\n", encoding="utf-8")
+    params(root, "extend: [more.yml, ../outside.yml, missing.yml]\n")
+    got = ds.load_parameters(root, "TEST")
+    assert [r.source for r in got["rules"]] == ["more.yml"]
+    ids = [f["id"] for f in got["findings"]]
+    assert ids.count("param.extend") == 2 and "param.extend-nested" in ids
+
+
+def test_no_parameter_file(tmp_path):
+    assert ds.load_parameters(repo(tmp_path), "TEST") == {"file": None, "rules": [], "findings": []}
+
+
+@pytest.mark.parametrize("path, expected", [
+    ("$.a.b", [("key", "a"), ("key", "b")]),
+    ("$['a b'][2][*]", [("key", "a b"), ("idx", 2), ("any", None)]),
+    ("$..id", [("deep", "id")]),
+])
+def test_jsonpath_parse(path, expected):
+    assert ds.parse_jsonpath(path) == expected
+
+
+@pytest.mark.parametrize("path", ["a.b", "$[?(@.x)]", "$[0:2]", "$"])
+def test_jsonpath_refused(path):
+    with pytest.raises(ValueError):
+        ds.parse_jsonpath(path)
+
+
+def test_jsonpath_deep_and_star_replace(tmp_path):
+    root = tmp_path / "r"
+    item(root, "p", "DataPipeline", {"pipeline-content.json": json.dumps(
+        {"a": [{"id": 1}, {"id": 2, "inner": {"id": 3}}], "b": {"id": 4}})})
+    params(root, "key_value_replace:\n  - {find_key: '$..id', replace_value: {TEST: new}}\n")
+    got = ds.prepare(root, "", "TEST", target())
+    doc = json.loads(got["items"][0].files["pipeline-content.json"])
+    assert doc == {"a": [{"id": "new"}, {"id": "new", "inner": {"id": "new"}}], "b": {"id": "new"}}
+    assert got["replacements"][0]["count"] == 4
+
+
+def test_file_path_scope(tmp_path):
+    root = repo(tmp_path)
+    params(root, "find_replace:\n  - {find_value: dev-lh-id, replace_value: {TEST: q}, file_path: 'pl_daily.DataPipeline/*'}\n")
+    got = ds.prepare(root, "", "TEST", target())
+    assert got["replacements"] == [] and any(f["id"] == "param.unmatched" for f in got["findings"])
+
+
+def test_prepare_needs_an_environment(tmp_path):
+    with pytest.raises(ds.SourceError):
+        ds.prepare(repo(tmp_path), "", "", target())

@@ -31,6 +31,7 @@ from ..leases import LeaseBusy, LeaseLost, Leases, LocalBackend, check_held, tab
 from ..retrying import commit_conflict, held_write_message, local_retry, lost_commit, staged_commit_race
 from ..onelake import FileStore, TableRef, storage_options
 from ..redact import describe
+from .. import delta_history
 
 _log = logging.getLogger(__name__)
 _LEASE_LOST = {"removed": 0, "note": "the run no longer holds the table's lease, so the files this write left are "
@@ -140,9 +141,10 @@ def lazy(table: DeltaTable, uri: str, options: dict[str, str] | None) -> pl.Lazy
     if options is None and "://" not in uri:
         # On this PC Polars reads the files itself and skips them by their Delta statistics.
         return pl.scan_delta(table)
-    # In OneLake, read through delta-rs's own file system (the one every other read uses), which
-    # still pushes the filter and the column list down to the Parquet files.
-    return pl.scan_pyarrow_dataset(table.to_pyarrow_dataset())
+    # In OneLake, read through delta-rs's own file system (the one every other read uses), which still
+    # pushes the column list down to the Parquet files. Not the filter: a file Polars wrote holds string_view,
+    # and pyarrow has no kernel to compare it with a string (WR-187), so Polars filters the rows it reads.
+    return pl.scan_pyarrow_dataset(table.to_pyarrow_dataset(), allow_pyarrow_filter=False)
 
 
 def _scan(uri: str, options: dict[str, str] | None, version: int | None = None) -> pl.LazyFrame | None:
@@ -618,7 +620,11 @@ class Store:
             raise CommitFailedError(f"{table} changed since version {version}")
         predicate = " AND ".join(f"t.{c} = s.{c}" for c in on)
         check_held()
+        # No retry: delta-rs (1.7 on) commits a MERGE on top of another writer's commit that only added rows
+        # it didn't match, but the rows here were worked out from ``version`` (the next surrogate key), so
+        # any commit since must fail (WR-182).
         target.merge(data, predicate, source_alias="s", target_alias="t",
+                     commit_properties=CommitProperties(max_commit_retries=0) if version is not None else None,
                      post_commithook_properties=maintenance.WRITE_HOOKS).when_not_matched_insert_all().execute()
         committed = DeltaTable(uri, storage_options=self.options())
         version = self._committed(uri, committed)
@@ -663,9 +669,13 @@ class Store:
         check_held()
         evolve = delta_read.schema_mode_for(current, data.schema.names, "merge", f"{schema}.{table}") is not None
         before = current.version() if current is not None else None
+        # Worked out from read_version: no retry on top of a commit since then, which delta-rs (1.7 on) makes
+        # when that commit only added rows the MERGE didn't read (WR-182, as merge_insert).
+        retries = 0 if read_version is not None else None
         merger = target.merge(data, predicate, source_alias="s", target_alias="t", merge_schema=evolve,
                               post_commithook_properties=maintenance.WRITE_HOOKS,
-                              commit_properties=CommitProperties(custom_metadata=metadata) if metadata else None)
+                              commit_properties=CommitProperties(custom_metadata=metadata, max_commit_retries=retries)
+                              if metadata or retries is not None else None)
         if delete_flag:
             # Rows flagged in df remove their match from the table; the flag itself is never written.
             flag = f"coalesce(s.`{delete_flag}`, false)"  # a null flag is a row to keep, never one dropped
@@ -681,7 +691,7 @@ class Store:
 
     def history(self, lakehouse: str, schema: str, table: str, limit: int = 20) -> list[dict[str, Any]]:
         try:
-            return DeltaTable(self.uri(lakehouse, schema, table), storage_options=self.options()).history(limit)
+            return delta_history.history(DeltaTable(self.uri(lakehouse, schema, table), storage_options=self.options()), limit)
         except TableNotFoundError:
             return []
 
@@ -696,7 +706,7 @@ class Store:
         if since is not None and t.version() <= since:
             return False
         limit = None if since is None else t.version() - since
-        return any(commit.get(key) == value for commit in t.history(limit))
+        return any(commit.get(key) == value for commit in delta_history.history(t, limit))
 
     # ---- files
 

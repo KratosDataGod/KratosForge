@@ -31,7 +31,7 @@ from typing import Any
 import polars as pl
 
 from .. import delta_profile
-from ..tmdl import _RESERVED as _TMDL_DEVICE_NAMES  # Windows device names (NUL, CON, COM1 and the rest)
+from ..filenames import WINDOWS_DEVICES  # Windows device names (NUL, CON, COM1 and the rest)
 from . import freshness as freshness_mod
 from . import objectives as objectives_mod
 from . import keys as keys_mod
@@ -46,6 +46,7 @@ MAX_RETENTION_DAYS = 3650
 SYSTEM_COLUMNS = ["_run_id", "_loaded_at"]
 SCD2_COLUMNS = ["valid_from", "valid_to", "is_current", "row_hash"]
 DRIFT_POLICIES = ("evolve", "ignore_new", "strict")
+DEDUPE_KEEPS = ("newest", "oldest")  # [[clean]] dedupe_keep = "<which>:<column>"
 REQUIRED_CHECKS = ("key_not_null", "key_unique")
 LOAD_MODES = ("full", "incremental", "scd1", "scd2")
 # [load] deletes: what an incremental run does with a key the source no longer has. "none" (the
@@ -75,7 +76,7 @@ _PATH_CHARS = re.compile(r'[/\\:*?"<>|\x00-\x1f]')
 # Each part is also a folder of the table on this PC (<lakehouse>/Tables/<schema>/<table>), so not a name
 # Windows keeps for a device, and the whole name with .toml fits in a file name.
 # Windows device names. Windows drops spaces and dots at the end of a folder name, so "con " is CON too.
-_DEVICE_NAMES = frozenset({*_TMDL_DEVICE_NAMES, "COM0", "LPT0"})
+_DEVICE_NAMES = WINDOWS_DEVICES
 MAX_ENTITY_NAME = 200
 _IGNORED = {".git", ".local", "__pycache__", ".pytest_cache"}
 # Where each environment writes and runs is deployment settings, not logic: changing it
@@ -354,6 +355,32 @@ class Entity:
         if self.soft_deletes:
             cols |= set(DELETE_COLUMNS)
         return cols | set(self.key_columns)
+
+    def made_on_write(self) -> set[str]:
+        """The columns a run adds as it writes the table, after its checks: a dimension's surrogate key, a Type 2
+        dimension's history columns and soft-delete marks. (It stamps _run_id and _loaded_at then too; no
+        contract lists those, so the gate already calls them unknown.) Listing one of these in the contract
+        doesn't put it on the rows before the write, unless they already had it."""
+        cols = set()
+        if self.mode in ("scd1", "scd2") and self.surrogate_key:
+            cols.add(self.surrogate_key)
+        if self.mode == "scd2":
+            cols |= set(SCD2_COLUMNS)
+        if self.soft_deletes:
+            cols |= set(DELETE_COLUMNS)
+        return cols
+
+    def table_columns(self) -> set[str]:
+        """The columns the table has, its system columns aside: the contract's, as _contract_out keeps them
+        (a derived, hook or lookup column it doesn't list is dropped), and what the write adds."""
+        return set(self.columns) | self.made_on_write()
+
+    def checked_columns(self, before: set[str]) -> set[str]:
+        """The columns a run's rows have when its checks run, and when a dimension is merged after them:
+        _contract_out keeps the contract's columns and drops the rest. A contract column the write makes is
+        there only if the rows had it already (``before``: what the source gives and the steps make)."""
+        made = self.made_on_write()
+        return {c for c in self.columns if c not in made or c in before}
 
     def python_refs(self) -> Iterator[tuple[str, str, dict[str, Any]]]:
         """(kind, "module:function", settings) for every piece of custom code."""
@@ -739,6 +766,144 @@ def check_expr(expr: str, available: set[str]) -> list[str]:
     return [f"uses unknown column {c}" for c in roots if c not in available]
 
 
+# Polars refuses an expression whose column types don't go together (a number compared with text, text in
+# arithmetic) with one of these, on an empty frame as on rows: the run fails the same way.
+_TYPE_ERRORS = (pl.exceptions.ComputeError, pl.exceptions.InvalidOperationError, pl.exceptions.SchemaError)
+
+
+def _kind(dtype: pl.DataType) -> str:
+    """A type in the words the save gate's messages use."""
+    if dtype == pl.Boolean:
+        return "true or false"
+    if dtype.is_numeric():
+        return "a number"
+    if dtype == pl.String:
+        return "text"
+    if dtype == pl.Date:
+        return "a date"
+    if isinstance(dtype, pl.Datetime):
+        return "a date and time"
+    if dtype == pl.Time:
+        return "a time of day"
+    if isinstance(dtype, pl.Duration):
+        return "a length of time"
+    if dtype == pl.Null:
+        return "only nulls"
+    if isinstance(dtype, (pl.List, pl.Array)):
+        return "a list"
+    return "a value of another kind"
+
+
+def _compared(subject: str, dtype: pl.DataType) -> str:
+    """An example comparison of ``subject`` that gives true or false."""
+    if dtype.is_numeric():
+        return f"{subject} > 0"
+    if dtype == pl.String:
+        return f"{subject} = 'some value'"
+    if dtype == pl.Date:
+        return f"{subject} > date '2026-01-01'"
+    if dtype == pl.Boolean:
+        return f"{subject} = true"
+    return f"{subject} is not null"
+
+
+def _known_types(columns: dict[str, str]) -> dict[str, pl.DataType]:
+    """Contract columns as the Polars types a run casts them to; a type that isn't known is left out
+    (and refused on its own)."""
+    from .engine import polars_type  # the engine imports this module
+    out: dict[str, pl.DataType] = {}
+    for c, t in columns.items():
+        try:
+            out[c] = polars_type(t)
+        except (ValueError, AttributeError):
+            continue
+    return out
+
+
+def expr_type(expr: str, types: dict[str, pl.DataType]) -> pl.DataType | str | None:
+    """What an expression gives on rows of these column types, worked out on an empty frame (quick:
+    ``sql_expr`` caps its size, and there are no rows): its type; ``"types"`` when Polars refuses its
+    column types, as a run would; ``"pattern"`` for a regular expression that doesn't compile; None when a
+    column's type isn't known or the empty frame can't tell, so the gate keeps to what it checked before."""
+    try:
+        parsed = sql_expr(expr)
+        roots = parsed.meta.root_names()
+    except Exception:  # noqa: BLE001  # silent-ok: check_expr reports an expression that doesn't parse
+        return None
+    if any(c not in types for c in roots):
+        return None
+    try:
+        out = pl.DataFrame(schema={c: types[c] for c in dict.fromkeys(roots)}).select(parsed)
+    except _TYPE_ERRORS as ex:  # its text is never shown: it can quote the expression's values
+        return "pattern" if "regex" in str(ex).lower() else "types"
+    except (Exception, pl.exceptions.PanicException):  # noqa: BLE001  # silent-ok: unsure, so the run decides, as before
+        return None
+    return out.dtypes[0] if out.width == 1 else None
+
+
+def _mixed_types(expr: str, types: dict[str, pl.DataType]) -> str:
+    roots = list(dict.fromkeys(sql_expr(expr).meta.root_names()))
+    said = f" ({', '.join(f'{c} is {_kind(types[c])}' for c in roots[:4])})" if roots else ""
+    like = f", like {_compared(roots[0], types[roots[0]])}" if roots else ""
+    return f"compares or combines values of different types{said}. Compare a column with a value of its own type{like}"
+
+
+def check_expr_type(expr: str, types: dict[str, pl.DataType]) -> str | None:
+    """Why a ``[[check]]`` expression that parses can't run as a check, or None. A run keeps the rows
+    whose check is true and fills nulls with false, so true or false, or only nulls, is a check."""
+    got = expr_type(expr, types)
+    if got is None or got in (pl.Boolean, pl.Null):
+        return None
+    if got == "types":
+        return _mixed_types(expr, types)
+    if got == "pattern":
+        return "has a pattern that isn't a valid regular expression. Fix the pattern"
+    assert isinstance(got, pl.DataType)
+    roots = sql_expr(expr).meta.root_names()
+    text = expr.strip()
+    like = _compared(text, got) if len(text) <= 40 or not roots else _compared(roots[0], types[roots[0]])
+    return f"gives {_kind(got)}, not true or false. Compare it, like {like}"
+
+
+def _stores_as(got: pl.DataType, target: pl.DataType) -> bool:
+    """Whether the output contract's cast takes values of type ``got`` to ``target``. That cast keeps
+    going on a value it can't read (the row goes to quarantine), but raises on a pair of types it doesn't
+    cast at all, and only once there is a row, so it is tried on one value."""
+    from .engine import _cast  # the engine imports this module
+    try:
+        one = pl.Series("v", [0]).cast(got, strict=False).to_frame()
+        if one["v"].null_count():
+            return True  # no value of this type to try: let the run decide, as before
+        one.select(_cast(one, "v", target))
+    except _TYPE_ERRORS:
+        return False
+    except (Exception, pl.exceptions.PanicException):  # noqa: BLE001  # silent-ok: unsure, so the run decides
+        return True
+    return True
+
+
+def _derive_types(project: Project, e: Entity) -> dict[str, pl.DataType]:
+    """The columns' types where ``[[derive]]`` runs, as far as they are known before a run: an entity
+    source's table has its contract's types (by the names [source] rename gives). A file, table or link
+    source's types are only known once read, a [[clean]] rule other than trim and case can change a
+    column's type, and the entity's own surrogate keys come from the key store, so those are left out."""
+    src = e.spec.get("source", {})
+    ups = e.sources()
+    if not isinstance(src.get("entity"), str) or not ups or ups[0] not in project.entities:
+        return {}
+    rename = src.get("rename")
+    mapping = {k: v for k, v in rename.items() if isinstance(v, str)} if isinstance(rename, dict) else {}
+    named = [mapping.get(c, c) for c in project.entities[ups[0]].columns]
+    types = {mapping.get(c, c): t for c, t in _known_types(project.entities[ups[0]].columns).items()
+             if named.count(mapping.get(c, c)) == 1}
+    for r in e.spec.get("clean", []):
+        if isinstance(r, dict) and set(r) - {"column", "trim", "case"} and isinstance(r.get("column"), str):
+            types.pop(r["column"], None)
+    for c in set(e.key_columns) | e.mode_columns():
+        types.pop(c, None)
+    return types
+
+
 def load_python(ref: str) -> Any:
     module, fn = ref.split(":")
     return getattr(importlib.import_module(module), fn)
@@ -765,9 +930,92 @@ def renamed(columns: Iterable[str], rename: Any) -> list[str]:
     return [mapping.get(c, c) for c in columns]
 
 
-def entity_output(up: Entity) -> list[str]:
-    """The columns another entity reads from ``up``'s table (its system columns aside), sorted."""
-    return sorted(set(up.columns) | set(up.derived) | set(up.hook_adds) | up.mode_columns())
+def _made(up: Entity) -> set[str]:
+    """Every column ``up``'s config makes or lists: its contract's, and its derived, hook and lookup columns."""
+    return set(up.columns) | set(up.derived) | set(up.hook_adds) | up.mode_columns()
+
+
+def read_in_derives(spec: dict[str, Any]) -> set[str]:
+    """The columns the entity's own derives and lookups read: a derived or hook column they use isn't lost
+    when the contract leaves it out, since it was used before the write."""
+    reads: set[str] = set()
+    for d in spec.get("derive", []):
+        try:
+            reads |= set(sql_expr(d.get("expr", "")).meta.root_names())
+        except Exception:  # noqa: BLE001  # silent-ok: check_expr reports an expression that doesn't parse
+            continue
+    for lk in spec.get("lookup", []):
+        if isinstance(lk, dict):
+            reads |= {c for c in (lk.get("on"), lk.get("at")) if isinstance(c, str)}
+    return reads
+
+
+def _unwritten_problems(e: Entity, reads: set[str], rewritten: bool) -> list[str]:
+    """A hook or derived column that [contract.columns] leaves out is dropped before the write (_contract_out
+    keeps the contract's columns). Unless a later step reads it, that loses data without a word, so it is
+    refused by name. With a custom step, or hooks at both points, a column may be read where the gate can't
+    see, so only a before_write hook's columns are sure to be lost then and nothing is said."""
+    kept = set(e.columns) | e.mode_columns()
+    spec = e.spec
+    hooks = spec.get("hooks", {}) if isinstance(spec.get("hooks"), dict) else {}
+    opaque_hooks = bool(spec.get("step")) or {"after_clean", "before_write"} <= set(hooks)
+    errors = []
+    for c in dict.fromkeys(e.hook_adds):
+        if isinstance(c, str) and c not in kept and c not in reads and not opaque_hooks:
+            errors.append(f"{e.name}: [hooks] adds {c}, but [contract.columns] doesn't list it, so the run drops "
+                          f"it before writing {e.name}. Add {c} to [contract.columns], or take it out of adds")
+    for c in dict.fromkeys(e.derived):
+        if isinstance(c, str) and c not in kept and c not in reads and not rewritten:
+            errors.append(f"{e.name}: [[derive]] {c} isn't in [contract.columns], so the run drops it before "
+                          f"writing {e.name}. Add {c} to [contract.columns], or take out the derive")
+    return errors
+
+
+def keeps_new_columns(project: Project, e: Entity) -> bool:
+    """Whether a run of ``e`` keeps the source columns its contract doesn't know (drift = "evolve", its own
+    or its layer's), as _contract_in decides."""
+    policy = e.spec.get("contract", {}).get("drift")
+    if policy is None:
+        layer = next((l for l in getattr(project, "layers", ()) if l.name == e.layer), None)
+        policy = layer.drift if layer else None
+    return policy == "evolve"
+
+
+def entity_output(project: Project, up: Entity) -> list[str]:
+    """The columns another entity reads from ``up``'s table (its system columns aside), sorted: its contract's,
+    as _contract_out keeps them, and the ones the write adds (Entity.table_columns). A derived, hook or lookup
+    column the contract leaves out is dropped, so it isn't there. When ``up`` keeps new columns (drift =
+    "evolve"), which ones reach its table depends on what its source has at run time, so every column its
+    config makes counts, as before."""
+    return sorted(_made(up) if keeps_new_columns(project, up) else up.table_columns())
+
+
+def entity_makes(up: Entity) -> list[str]:
+    """Every column ``up``'s config makes or lists, sorted: what a run of an entity reading ``up`` expects
+    before drift review. Wider than entity_output on purpose: a column ``up`` stopped writing can still be
+    in its Delta table, and a reader's run leaves such a column alone as it always has."""
+    return sorted(_made(up))
+
+
+def upstream_dropped(project: Project, e: Entity) -> dict[str, tuple[str, str]]:
+    """The columns ``e``'s source entity makes but doesn't write (its contract leaves them out, so the run drops
+    them), by the name ``e``'s rows would give them: {name: (upstream, upstream's name for it)}."""
+    src = e.spec.get("source", {})
+    ups = e.sources()
+    if not isinstance(src.get("entity"), str) or not ups or ups[0] not in project.entities:
+        return {}
+    up = project.entities[ups[0]]
+    writes = set(entity_output(project, up))
+    gone = sorted(_made(up) - writes)
+    kept = set(renamed(writes, src.get("rename")))
+    return {n: (up.name, c) for c, n in zip(gone, renamed(gone, src.get("rename")), strict=True) if n not in kept}
+
+
+def _reads_dropped(e: Entity, col: str, dropped: dict[str, tuple[str, str]]) -> str:
+    up, orig = dropped[col]
+    named = orig if orig == col else f"{orig} (renamed to {col})"
+    return (f"{e.name}: reads {named} from {up}, which isn't in {up}'s [contract.columns], so {up} doesn't "
+            f"write it. Add {orig} to {up}'s contract or read a column it writes")
 
 
 def source_columns(project: Project, e: Entity) -> set[str]:
@@ -783,7 +1031,7 @@ def source_columns(project: Project, e: Entity) -> set[str]:
     cols: set[str] = set()
     for s in e.sources():
         if s in project.entities:
-            cols |= set(renamed(entity_output(project.entities[s]), src.get("rename"))) | set(SYSTEM_COLUMNS)
+            cols |= set(renamed(entity_output(project, project.entities[s]), src.get("rename"))) | set(SYSTEM_COLUMNS)
     return cols
 
 
@@ -798,9 +1046,11 @@ def rename_problems(project: Project, e: Entity) -> list[str]:
     if not isinstance(src.get("entity"), str) or not ups or ups[0] not in project.entities:
         return []  # a list, or an entity the project doesn't have: refused on its own
     up = project.entities[ups[0]]
-    have = entity_output(up)
+    have = entity_output(project, up)
+    # A column up makes but leaves out of its contract renames nothing either, and the run doesn't fail on
+    # that: what fails is reading it under its new name, which validate says (see upstream_dropped).
     errors = [f"{e.name}: source rename {k}: {up.name} has no column {k}, so nothing is renamed; use a column "
-              f"{up.name} writes, or take {k} out of [source] rename" for k in rename if k not in have]
+              f"{up.name} writes, or take {k} out of [source] rename" for k in rename if k not in _made(up)]
     after = renamed(have, rename)
     for name in sorted({c for c in after if after.count(c) > 1}):
         moved = sorted(k for k, v in rename.items() if v == name and k in have and k != name)
@@ -899,6 +1149,42 @@ def _watermark_problems(e: Entity, available: set[str], wm_renamed: bool) -> lis
         return [(f"{e.name}: load watermark {wm} isn't a column the source gives ({e.name} makes it), so a run "
                  "can't pick out the new rows and reads them all again; name a contract column the source "
                  "gives, like a modified date")]
+    return []
+
+
+def _check_reads(check: dict[str, Any]) -> list[str]:
+    """The columns a run's ``_checks`` reads for one [[check]], in the order it tries the kinds: a python
+    check reads the rows itself, so none; an expression that doesn't parse is refused on its own."""
+    col = check.get("column")
+    if check.get("not_null") or check.get("unique") or any(k in check for k in ("exists_in", "accepted_values", "range")):
+        return [col] if isinstance(col, str) and col else []
+    if isinstance(check.get("expr"), str):
+        try:
+            return list(dict.fromkeys(sql_expr(check["expr"]).meta.root_names()))
+        except Exception:  # noqa: BLE001  # silent-ok: check_expr reports an expression that doesn't parse
+            return []
+    return []
+
+
+def _dedupe_problems(e: Entity, rule: Any, available: set[str]) -> list[str]:
+    """[[clean]] dedupe_keep = "newest:<column>" (or "oldest:"): the run sorts on the column in the clean step,
+    before [[derive]] runs, so it must be one the source gives (or a [[keys]] column, put on the rows first).
+    Any word but newest keeps the oldest row, so a typo would quietly keep the wrong one."""
+    keep = rule.get("dedupe_keep") if isinstance(rule, dict) else None
+    if keep is None:
+        return []
+    which, _, order = keep.partition(":") if isinstance(keep, str) else ("", "", "")
+    if not order:
+        return [(f"{e.name}: [[clean]] dedupe_keep doesn't name a column to sort by. Name one after the colon, "
+                 'like dedupe_keep = "newest:modified_at"')]
+    if which not in DEDUPE_KEEPS:  # the run keeps the last row of a key for newest, and the first for anything else
+        return [(f"{e.name}: [[clean]] dedupe_keep starts with {json.dumps(which[:40])}, which isn't newest or oldest, "
+                 'so the run would keep the oldest row of each key. Start it with newest: or oldest:, like '
+                 'dedupe_keep = "newest:modified_at"')]
+    if order not in available and order not in e.key_columns:
+        return [(f"{e.name}: [[clean]] dedupe_keep sorts by {order}, which the rows don't have when the clean step "
+                "runs (it isn't a source column). Sort by a column the source gives, like dedupe_keep = "
+                '"newest:modified_at"')]
     return []
 
 
@@ -1088,28 +1374,85 @@ def validate(project: Project, today: dt.date | None = None) -> list[str]:
             if req not in have:
                 err(e.name, req, f"layer {e.layer} requires a {req.replace('_', ' ')} check on the key")
 
-        # Columns used must exist upstream: catches renames, deletes and typos.
+        # Columns used must exist upstream: catches renames, deletes and typos. A column the source entity
+        # makes but leaves out of its contract isn't in its table: reading it is said once, by name, below.
         available = source_columns(project, e)
+        not_written = upstream_dropped(project, e)
+        seen = available | set(not_written)
+        read_in: list[str] = []  # columns read from the rows as the source gives them
         produced: set[str] = set()
+        # Types too, where they are known: an expression that parses can still fail on its columns' types.
+        typed, contract_types = _derive_types(project, e), _known_types(e.columns)
+        hooks = s.get("hooks", {})
+        rewritten = bool(s.get("step")) or (isinstance(hooks, dict) and bool({"after_clean", "before_write"} & set(hooks)))
+        looked_up = {lk.get("as") for lk in s.get("lookup", []) if isinstance(lk, dict)}
         for d in s.get("derive", []):
-            errors += [f"{e.name}: derive {d.get('column')}: {m}"
-                       for m in check_expr(d.get("expr", ""), available | produced)]
-            produced.add(d.get("column"))
+            col = d.get("column")
+            expr = d.get("expr", "")
+            problems = check_expr(expr, seen | produced)
+            errors += [f"{e.name}: derive {col}: {m}" for m in problems]
+            if not problems:
+                read_in += [c for c in sql_expr(expr).meta.root_names() if c not in produced]
+            got = None if problems else expr_type(expr, typed)
+            if got == "types":
+                errors.append(f"{e.name}: [[derive]] {col} {_mixed_types(expr, typed)}")
+            elif got == "pattern":
+                errors.append(f"{e.name}: [[derive]] {col} has a pattern that isn't a valid regular expression. "
+                              "Fix the pattern")
+            elif (isinstance(got, pl.DataType) and col in contract_types and not rewritten and col not in looked_up
+                  and not _stores_as(got, contract_types[col])):
+                errors.append(f"{e.name}: [[derive]] {col} gives {_kind(got)}, which can't be stored as "
+                              f"its contract type {e.columns[col]}. Change the expression or the contract "
+                              f"type of {col}")
+            if isinstance(got, pl.DataType):
+                typed[col] = got
+            else:
+                typed.pop(col, None)
+            produced.add(col)
         for c in s.get("clean", []):
             col = c.get("column")
-            if col and col not in available:
+            # The clean step skips a column the rows don't have, so a dropped one isn't refused here.
+            if col and col not in seen:
                 errors.append(f"{e.name}: clean rule uses unknown column {col}")
+            errors += _dedupe_problems(e, c, seen)
+            order = c.get("dedupe_keep") if isinstance(c, dict) else None
+            if isinstance(order, str):
+                read_in.append(order.partition(":")[2])
         if not s.get("step") and s.get("source"):
             missing = set(e.columns) - available - produced - set(e.hook_adds) - e.mode_columns()
-            for c in sorted(missing):
+            read_in += sorted(missing)
+            for c in sorted(missing - set(not_written)):
                 errors.append(f"{e.name}: contract column {c} is not in the source and nothing derives it")
         output = set(e.columns) | produced | set(e.hook_adds) | e.mode_columns()
+        # A check on such a column is refused on its own, by its name, below. So is a [catalog.columns] entry
+        # for one (mesh.validate_catalog).
+        check_reads = {col for c in s.get("check", []) if isinstance(c, dict) for col in _check_reads(c)}
+        catalog = s.get("catalog")
+        described = set((catalog.get("columns") or {}) if isinstance(catalog, dict) else {})
+        errors += _unwritten_problems(e, read_in_derives(s) | check_reads | described, rewritten)
         wm_renamed = isinstance(renames, dict) and isinstance(wm, str) and wm in renames
-        errors += _watermark_problems(e, available, wm_renamed)
-        errors += _scd_list_problems(e, output)
+        errors += _watermark_problems(e, seen, wm_renamed)  # reading a dropped one is said on its own
+        # Checks, and a dimension's merge after them, see only the rows _contract_out leaves.
+        before = available | produced | set(e.hook_adds) | (set(e.columns) if rewritten else set())
+        checked = e.checked_columns(before)
+        errors += _scd_list_problems(e, checked)
         for c in s.get("check", []):
+            dropped = [col for col in _check_reads(c) if col in output and col not in checked]
+            label = c.get("name") or c.get("column") or repr(c.get("expr"))  # as the run names it, or its expression
+            for col in dropped:
+                if col in e.made_on_write() and col not in before:
+                    errors.append(f"{e.name}: [[check]] {label} uses {col}, which the run adds when it writes the "
+                                  "table, after checks. Check a column the rows have before the write instead")
+                else:
+                    errors.append(f"{e.name}: [[check]] {label} uses {col}, which isn't in [contract.columns], so the "
+                                  f"run drops it before checks. Add {col} to the contract or check a contract column")
             if "expr" in c:
-                errors += [f"{e.name}: check {c.get('name', '')}: {m}" for m in check_expr(c["expr"], output)]
+                problems = check_expr(c["expr"], output)
+                errors += [f"{e.name}: check {c.get('name', '')}: {m}" for m in problems]
+                # A check runs on the output contract's rows, so its columns have the contract's types.
+                why = None if problems or dropped else check_expr_type(c["expr"], contract_types)
+                if why:
+                    errors.append(f"{e.name}: [[check]] {c.get('name') or repr(c['expr'])} {why}")
             if c.get("column") and c["column"] not in output:
                 errors.append(f"{e.name}: check on unknown column {c['column']}")
             if c.get("on_fail", "stop") not in ("stop", "quarantine", "warn"):
@@ -1123,8 +1466,12 @@ def validate(project: Project, today: dt.date | None = None) -> list[str]:
             if dim and dim.mode not in ("scd1", "scd2"):
                 errors.append(f"{e.name}: lookup {dim.name} is not a dimension")
             for col in (lk.get("on"), lk.get("at")):
-                if col and col not in available | produced:
+                if col and col not in seen | produced:
                     errors.append(f"{e.name}: lookup uses unknown column {col}")
+                elif col and col not in produced:
+                    read_in.append(col)
+        read_in += [c for k in keys_mod.entity_keys(e) for c in k["business_key"] if isinstance(c, str)]
+        errors += [_reads_dropped(e, c, not_written) for c in dict.fromkeys(read_in) if c in not_written]
 
         # Custom Python: importable, right signature, an owner and a test.
         for kind, ref, settings in e.python_refs():

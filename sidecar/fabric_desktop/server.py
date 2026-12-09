@@ -21,11 +21,11 @@ from os import devnull  # not os.devnull: tests replace this module's os
 from pathlib import Path
 from typing import IO, Any, Callable, Iterator
 
-from . import app_control, audit, disk_full, net_trust, rpc_params, secret_redaction, sqlitefile
+from . import app_control, audit, disk_full, file_locks, net_trust, rpc_params, secret_redaction, sqlitefile
 from .redact import secrets
 from .service import Service, data_dir
 
-METHODS = {"environment", "readiness_check", "readiness_write_test", "sign_in", "sign_out", "app_settings", "save_app_settings", "skins_list", "parity_matrix", "list_workspaces", "list_capacities", "list_lakehouses", "create_lakehouse",
+METHODS = {"environment", "pending_writes_left", "readiness_check", "readiness_write_test", "sign_in", "sign_out", "app_settings", "save_app_settings", "skins_list", "parity_matrix", "list_workspaces", "list_capacities", "list_lakehouses", "create_lakehouse",
            "catalog", "catalog_tables", "endorsements", "set_favorite", "list_items", "workspace_marks", "set_workspace_mark", "item_pins", "set_item_pin",
            "notebook_details", "notebook_batch_start", "notebook_batch", "notebook_batch_stop", "notebook_batch_fabric",
            "list_tables", "list_files", "history",
@@ -49,7 +49,7 @@ METHODS = {"environment", "readiness_check", "readiness_write_test", "sign_in", 
            "governance_template_from_policy", "governance_template_authors", "governance_check_now", "governance_last_check", "governance_practice_settings",
            "governance_product_checklist",
            "mesh_overview", "mesh_members", "mesh_set_member", "mesh_set_project", "mesh_save_product", "mesh_delete_product", "mesh_publish", "mesh_save_link",
-           "mesh_delete_link", "mesh_resolve_links", "mesh_about", "mesh_save_about", "meta_set_designation",
+           "mesh_delete_link", "mesh_resolve_links", "mesh_about", "mesh_save_about", "mesh_scan_sensitive", "mesh_accept_sensitive", "meta_set_designation",
            "meta_create_designation_workspace", "meta_keys_to_platform", "meta_keys_to_lakehouse",
            "meta_project", "meta_init", "meta_open", "meta_set_environment", "meta_create_workspace", "meta_entity", "meta_save_entity",
            "meta_new_entity", "meta_delete_entity", "meta_set_layers", "meta_set_delta_features", "meta_run", "meta_preflight", "meta_runs", "meta_runs_all", "meta_run_detail",
@@ -67,6 +67,7 @@ METHODS = {"environment", "readiness_check", "readiness_write_test", "sign_in", 
            "usage_preview", "usage_import", "usage_import_delete",
            "risk_check", "meta_risk_gate", "risk_settings", "set_risk_settings", "risk_acknowledge",
            "model_bpa_status", "model_bpa_risk", "model_bpa_check", "model_bpa_share", "model_bpa_share_preview",
+           "model_semantic_share", "model_semantic_share_preview",
            "create_shortcut", "delete_shortcut", "shortcut_connections",
            "shortcut_center", "shortcut_export", "shortcut_check", "shortcut_readers", "shortcut_access", "shortcut_rules",
            "shortcut_save_rules", "shortcut_preflight", "shortcut_changes", "shortcut_repoint", "shortcut_undo",
@@ -93,7 +94,7 @@ METHODS = {"environment", "readiness_check", "readiness_write_test", "sign_in", 
            "replay_bundles_list", "replay_bundle_open", "replay_check", "replay_start", "replay_result", "replay_end",
            "replay_delete_outputs",
            "wizard_templates", "wizard_preview", "wizard_create", "kernel_sessions", "stop_kernel_process", "kernel_session_share", "kernel_session_leave", "notebook_environments", "environment_create", "environment_delete", "environment_attach", "environment_install", "environment_uninstall", "environment_job",
-           "notebook_dependencies", "side_by_side_writes", "side_by_side_cores", "side_by_side_cores_set",
+           "notebook_dependencies", "notebook_table_versions", "side_by_side_writes", "side_by_side_cores", "side_by_side_cores_set",
            "fabric_item_support", "fabric_git_links", "fabric_git_check", "fabric_git_link",
            "fabric_git_unlink", "fabric_git_overview", "fabric_git_status",
            "fabric_git_update",
@@ -325,7 +326,7 @@ METHODS |= POWERBI_EMBED_METHODS
 # long call must not write its older cells over an autosave that overtook it.
 QUICK = frozenset({
     "app_settings", "cached_schemas", "debug_cell", "editor_pending", "editor_status", "interrupt_cell", "kernel_complete", "kernel_variables",
-    "list_notebooks", "notebook_comments_list", "notebook_debug_get", "notebook_dependencies",
+    "list_notebooks", "notebook_comments_list", "notebook_debug_get", "notebook_dependencies", "notebook_table_versions",
     "notebook_folders", "notebook_practices", "notebook_resources", "notebook_version", "notebook_versions",
     "open_notebook", "poll_cell", "prove_list", "prove_rules_get", "prove_status",
     "receipt_get", "side_by_side_list",
@@ -338,6 +339,14 @@ QUICK = frozenset({
 # Quick, but on a lane of their own: an Evaluate waits up to debugger.EVAL_SECONDS for its answer,
 # and Stop (interrupt_cell) and the cell's output (poll_cell) must not wait behind it.
 DEBUG = frozenset({"debug_cell"})
+# Quick for the shell's limit, but on a lane of their own: a table version check reads OneLake for up to
+# prove_service.VERSION_SECONDS in the background, and Stop and the cell's output must not wait behind it.
+VERSIONS = frozenset({"notebook_table_versions"})
+
+
+def _masked(text: str) -> str:
+    """An error for the UI: without credential-shaped text or a value read with dbutils.secrets."""
+    return secrets(secret_redaction.redact_all(text))
 
 
 def handle(service: Service, line: str) -> dict:
@@ -361,18 +370,20 @@ def handle(service: Service, line: str) -> dict:
             _audit_started(service, method, params)  # raises when the line can't be written: nothing runs
         reply = {"id": req_id, "result": call(**params)}
     except Exception as exc:  # noqa: BLE001 - report every failure to the UI rather than dying
-        # Errors can quote a request (a URL with a signature, a header): never pass a token on.
+        # Errors can quote a request (a URL with a signature, a header): never pass a token on, nor a value
+        # a notebook read with dbutils.secrets (_masked), as the log doesn't. The audit trail copies this error.
         if hasattr(exc, "errors"):  # a gate: its message already lists every reason
-            reply = {"id": req_id, "error": _short(_home(secrets(str(exc))))}
+            reply = {"id": req_id, "error": _short(_home(_masked(str(exc))))}
         else:
             text = f"{type(exc).__name__}: {exc}"
             # A certificate, proxy or timeout, a full or read-only profile disk, a store file another
-            # process held too long, or a program application control blocked: one line that says what to do.
+            # process held too long, a program application control blocked, or a file out of reach (OneDrive
+            # couldn't download it, a network folder or a drive went away): one line that says what to do.
             hint = (app_control.explain(exc) or net_trust.explain(exc) or disk_full.data_folder_message(data_dir(), exc)
-                    or sqlitefile.busy_message(exc))
+                    or sqlitefile.busy_message(exc) or file_locks.unavailable(exc, doing="opened"))
             if hint:
                 text = f"{hint} ({text})"
-            reply = {"id": req_id, "error": _short(_home(secrets(text)))}
+            reply = {"id": req_id, "error": _short(_home(_masked(text)))}
     if audit.audited(method):
         seconds = time.monotonic() - started
         _audit(service, method, params, reply, seconds)
@@ -504,7 +515,7 @@ def _reply_text(reply: dict[str, Any]) -> str:
 
 
 def serve(service: Service | None = None, stdin: IO[str] = sys.stdin, stdout: IO[str] = sys.stdout) -> None:
-    """Hands each request to its lane (DEBUG, the rest of QUICK, or everything else in order). Replies can come back
+    """Hands each request to its lane (DEBUG, VERSIONS, the rest of QUICK, or everything else in order). Replies can come back
     in a different order from the requests: each carries its request's id, which the shell matches."""
     service = service or Service()
     write = threading.Lock()  # one whole reply line at a time
@@ -519,7 +530,8 @@ def serve(service: Service | None = None, stdin: IO[str] = sys.stdin, stdout: IO
             stdout.write(text + "\n")
             stdout.flush()
 
-    lanes: dict[str, queue.Queue] = {"quick": queue.Queue(), "debug": queue.Queue(), "ordered": queue.Queue()}
+    lanes: dict[str, queue.Queue] = {"quick": queue.Queue(), "debug": queue.Queue(), "versions": queue.Queue(),
+                                     "ordered": queue.Queue()}
     workers = [threading.Thread(target=_lane, args=(q, answer), daemon=True, name=f"rpc-{name}")
                for name, q in lanes.items()]
     for worker in workers:
@@ -527,7 +539,8 @@ def serve(service: Service | None = None, stdin: IO[str] = sys.stdin, stdout: IO
     for line in stdin:
         if line.strip():
             method = _method(line)
-            lanes["debug" if method in DEBUG else "quick" if method in QUICK else "ordered"].put(line)
+            lane = "debug" if method in DEBUG else "versions" if method in VERSIONS else "quick" if method in QUICK else "ordered"
+            lanes[lane].put(line)
     for q in lanes.values():
         q.put(None)  # finish what was asked, then stop
     for worker in workers:
@@ -596,13 +609,23 @@ def _log_to_stderr() -> None:
     logger.setLevel(logging.INFO)
 
 
-def _report_native_crashes(log: IO[str]) -> None:
+def _report_native_crashes(log: IO[str], folder: Path | None = None) -> None:
     """A crash in native code (DuckDB, Polars, delta-rs: an access violation, say) ends the process
-    without a Python traceback. ``faulthandler`` writes one to the engine's log first, for every thread:
-    file names, function names and line numbers only, never a value. It writes to the file itself,
-    which the redacting stream can't sit in front of; the support bundle redacts it with the rest."""
+    without a Python traceback. ``faulthandler`` writes one first, for every thread: file names,
+    function names and line numbers only, never a value. It goes to ``engine-crash.log`` in ``folder``
+    (logs.report_native_crashes, under a line per start), not to the engine's log: on Windows it also
+    reports faults native code handles itself, thousands of them when Delta tables are opened on
+    OneLake, and they buried the engine's own lines (WR-825). That file is kept under 1 MB while the
+    engine runs (logs.watch_crash_log). Only when it can't be kept does the report go to ``log``, as
+    before. It writes to the file itself, which the redacting stream can't sit in front of; the support
+    bundle redacts it with the rest."""
     import faulthandler
-    try:
+
+    from . import logs
+    if folder is not None and logs.report_native_crashes(folder, logs.ENGINE_CRASH_LOG, "engine"):
+        logs.watch_crash_log(folder / logs.ENGINE_CRASH_LOG)
+        return
+    try:  # with PYTHONFAULTHANDLER set too (report_native_crashes leaves that alone), as before WR-825
         faulthandler.enable(file=log, all_threads=True)
     except (AttributeError, OSError, ValueError) as exc:  # a stream without a real file: no report, the engine still runs
         print(f"engine: native crashes won't be reported: {exc}", file=log)
@@ -617,7 +640,7 @@ def main() -> None:
     # anything a notebook cell or a native library prints cannot corrupt the protocol.
     rpc_out = os.fdopen(os.dup(sys.stdout.fileno()), "w", encoding="utf-8", newline="\n")
     os.dup2(sys.stderr.fileno(), sys.stdout.fileno())
-    _report_native_crashes(sys.stderr)
+    _report_native_crashes(sys.stderr, data_dir())
     sys.stderr = _RedactedStream(sys.stderr)
     sys.stdout = sys.stderr
     # The same for requests: a private handle on fd 0, then fd 0 is the null device, so a cell's pdb,
@@ -637,11 +660,9 @@ def main() -> None:
         serve(_Refused(exc), stdin=rpc_in, stdout=rpc_out)  # type: ignore[arg-type]
         return
     except OSError as exc:
-        # A full or read-only profile disk (a new profile on a shared or virtual desktop): the
-        # engine can't save anything, so every call says why rather than the engine ending unexplained.
-        reason = OSError(disk_full.data_folder_message(data_dir(), exc, "so KratosForge can't open its data",
-                                                    "restart KratosForge")
-                         or f"KratosForge can't write to its data folder ({data_dir()}): {exc}. Restart KratosForge once that's fixed.")
+        # A full or read-only profile disk (a new profile on a shared or virtual desktop), or a data folder
+        # on a share that stopped answering: every call says why rather than the engine ending unexplained.
+        reason = _data_folder_refused(exc)
         print(f"engine: {reason}", file=sys.stderr)
         serve(_Refused(reason), stdin=rpc_in, stdout=rpc_out)  # type: ignore[arg-type]
         return
@@ -665,6 +686,18 @@ def main() -> None:
         companion_shutdown = getattr(service, "companion_shutdown", None)
         if companion_shutdown is not None:
             companion_shutdown()  # phones lose their connection with the engine
+
+
+def _data_folder_refused(exc: OSError) -> OSError:
+    """Why the engine can't open its data folder at start, as the error every call then raises."""
+    if file_locks.is_unavailable(exc):  # on a share or drive that stopped answering: data_format named the file
+        cause = exc.__cause__ if isinstance(exc.__cause__, OSError) else exc  # Windows' own error, not its words
+        said = file_locks.unavailable(cause, getattr(exc, "path", None), then="then restart KratosForge")
+        return OSError(f"KratosForge can't open its data folder ({data_dir()}). "
+                       f"{said or f'{exc} Then restart KratosForge.'}")
+    return OSError(disk_full.data_folder_message(data_dir(), exc, "so KratosForge can't open its data",
+                                                 "restart KratosForge")
+                   or f"KratosForge can't write to its data folder ({data_dir()}): {exc}. Restart KratosForge once that's fixed.")
 
 
 class _Refused:

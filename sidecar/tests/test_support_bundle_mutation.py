@@ -84,7 +84,7 @@ def test_a_bundle_tries_ninety_nine_names_before_giving_up(tmp_path, pc, monkeyp
     tried = []
 
     def taken(self, mode="r", *args, **kwargs):
-        if mode == "xb":
+        if mode == "xb" and self.is_relative_to(tmp_path):  # not another thread's file: the patch is process-wide
             tried.append(self.name)
             raise FileExistsError(str(self))
         return real_open(self, mode, *args, **kwargs)

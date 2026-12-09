@@ -158,8 +158,11 @@ def test_an_execution_is_waited_for_a_second_less_than_the_call_has(monkeypatch)
     found = SimpleNamespace(done=SimpleNamespace(wait=waits.append))
     monkeypatch.setattr(services, "_executions", lambda svc: _Mgr(found))
     monkeypatch.setattr(services, "_view", lambda f: {"id": "e1", "logs": []})
-    assert services.get_execution_status(None, _ctx(), "e1", wait_seconds=1000) == {"id": "e1"}
-    assert len(waits) == 1 and 58 < waits[0] <= 59
+    ctx = _ctx()
+    # A fixed remaining time: the real clock can overshoot 59 by a float rounding on Windows.
+    monkeypatch.setattr(ctx, "remaining", lambda: 60.0)
+    assert services.get_execution_status(None, ctx, "e1", wait_seconds=1000) == {"id": "e1"}
+    assert waits == [59.0]
 
 
 def test_executions_page_50(monkeypatch):

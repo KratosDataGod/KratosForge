@@ -28,6 +28,11 @@ def _column_type(select: str, table: str, column: str = "v") -> dict:
 
 
 CLAIMS: list[Claim] = [
+    # T-SQL fractions made a bigint and DATETRUNC by its value's type; Spark dates past the year 9999
+    _ts("SUBSTRING('abcdef', 2.7, 2.9)"),
+    _ts("CHARINDEX('c', 'abcabc', 3.9)"),
+    _ts("DATETRUNC(month, '1998-03-04')"),
+    _nb("year(date_add(DATE'9999-12-31', 1))"),
     # Spark's date and time functions on this PC
     _nb("DATE'2024-01-31' + INTERVAL 1 MONTH"),
     _nb("unix_seconds(TIMESTAMP'2024-05-17 13:45:12.9')"),
@@ -52,6 +57,9 @@ CLAIMS: list[Claim] = [
     Claim("sql-compatibility.md", "substring_index('aaa', 'aa', -1)", "notebook"),
     Claim("sql-compatibility.md", "upper('ß')", "notebook"),
     Claim("sql-compatibility.md", "lower('İ')", "notebook"),
+    # Values of more than one type in one call, as Spark 3.5.3 types them (spark_coercion)
+    _nb("array(1, 1.5)", typeof=True),
+    _nb("array_except(array(1, 2), array(1.0D))", typeof=True),
     # ANSI mode on this PC: Spark SQL here, ANSI off
     _nb("CAST(2147483648 AS INT)"),
     _nb("CAST(1e10 AS INT)"),
@@ -89,6 +97,11 @@ CLAIMS: list[Claim] = [
     # Local T-SQL ordering and window functions
     _ts("4.00", query="SELECT TOP 1 PERCENTILE_CONT(0.25) WITHIN GROUP (ORDER BY x) OVER () "
                       "FROM (VALUES (1.25), (2.50), (4.00)) AS t(x)"),
+    # WR-281: lag-transact-sql, the answer has the value's type; the offset is a bigint
+    _ts("LAG(int_column, 1, 2.5)", query="SELECT TOP 1 LAG(int_column, 1, 2.5) OVER (ORDER BY int_column) "
+                                         "FROM (VALUES (7)) AS t(int_column)"),
+    _ts("1.7", query="SELECT COUNT(*) FROM (SELECT LAG(x, 1.7) OVER (ORDER BY x) AS v "
+                     "FROM (VALUES (1), (2)) AS t(x)) AS a WHERE v = 1"),
     # Local T-SQL dates and times
     # WR-276: integers of different sizes, by data type precedence
     _ts("CAST(32767 AS SMALLINT) + 1"),
@@ -111,6 +124,16 @@ CLAIMS: list[Claim] = [
         query="SELECT CAST(DATETIME2FROMPARTS(2011, 8, 15, 14, 23, 44, 50, 2) AS varchar(30))"),
     _ts("SMALLDATETIMEFROMPARTS(2010, 12, 31, 23, 59)",
         query="SELECT CAST(SMALLDATETIMEFROMPARTS(2010, 12, 31, 23, 59) AS varchar(30))"),
+    # WR-741: ISDATE as a warehouse reads dates (us_english, mdy)
+    _ts("ISDATE('04/15/2008')"),
+    _ts("ISDATE('15/04/2008')"),
+    _ts("ISDATE('1752-12-31')"),
+    # WR-742: SOUNDEX
+    _ts("SOUNDEX('Smith')"),
+    _ts("SOUNDEX('Pfister')"),
+    # WR-743: DATE_BUCKET from its default origin, 1900-01-01
+    _ts("DATE_BUCKET(WEEK, 1, CAST('2020-04-15' AS date))"),
+    _ts("DATE_BUCKET(DAY, 365, CAST('2000-01-01' AS date))"),
     _ts("datetime2(6)", query="SELECT CAST(CAST('2024-02-29 13:04:05' AS datetime2(6)) AS varchar(30))"),
     _ts("CAST('03:04:05.126' AS TIME(2))", query="SELECT CAST(CAST('03:04:05.126' AS TIME(2)) AS VARCHAR(30))"),
     _ts("DATENAME(hour, ...)", query="SELECT DATENAME(hour, CAST('2024-01-02 03:04:05.123' AS DATETIME2))"),
@@ -123,6 +146,13 @@ CLAIMS: list[Claim] = [
     _ts("PARSE('1.234,5' AS DECIMAL(10, 2) USING 'de-DE')"),
     _ts("STR(1234.5)"),
     _ts("YEAR(5)"),
+    # Local T-SQL text and numbers read as dates (WR-275)
+    _ts("CAST('20240115' AS DATE)"),
+    _ts("CAST('Jan 15, 2024' AS DATE)"),
+    _ts("CAST('01/15/49' AS DATE)"),
+    _ts("DATEADD(hour, 1, '20240131 10:30')"),
+    _ts("CAST('1900-01-10' AS DATETIME) + 1.25"),
+    _ts("CAST(45000 AS DATETIME)"),
     # Local T-SQL text
     _ts("'a' = 'a  '"),
     _ts("'a' = 'A'"),
@@ -155,6 +185,11 @@ CLAIMS: list[Claim] = [
     _ts("ISNULL(int_column, 2.7)", query="SELECT ISNULL(int_column, 2.7) FROM (VALUES (CAST(NULL AS INT))) AS t(int_column)"),
     _ts("ROUND(150.75, 0)"),
     _ts("ROUND(748.58, -1)"),
+    _ts("LOWER(1)"),  # WR-278
+    _ts("ABS('-1.5')"),
+    _ts("REGEXP_REPLACE(12, '1', 'z')"),  # WR-280
+    _ts("QUOTENAME(12)"),
+    _ts("DATALENGTH(12)"),
     # Local T-SQL JSON
     _ts("ISJSON('1')"),
     _ts("ISJSON('\"text\"', SCALAR)"),

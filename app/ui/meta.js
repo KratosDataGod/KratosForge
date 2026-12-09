@@ -990,7 +990,7 @@ function andList(items) {
 }
 
 function deltaFeaturesCard(p) {
-  if (!previewShown()) return null;
+  if (!previewShown()) return "";  // nothing to show: an empty string, since replaceChildren writes null as the word
   const tables = (p.entities || []).filter((e) => e.delta);
   return h("div", { class: "card pad" },
     previewMarked("deltaPerTable", h("b", {}, "Delta table features at publish")),
@@ -1592,7 +1592,7 @@ async function renderHealthTab(body) {
   body.replaceChildren(head, list, jobs.length ? h("div", { class: "card pad" }, h("b", {}, "Recent maintenance jobs in Fabric"),
     h("table", { class: "mini" }, h("tbody", {}, jobs.map((j) => h("tr", {},
       h("td", {}, statusPill(fabricStatus(j.status))), h("td", { class: "mono" }, j.table),
-      h("td", {}, shortDate(j.started_at)), h("td", { class: "muted-text" }, j.message || "")))))) : null);
+      h("td", {}, shortDate(j.started_at)), h("td", { class: "muted-text" }, j.message || "")))))) : "");
 }
 
 // ---------- Direct Lake semantic model ----------
@@ -1642,7 +1642,7 @@ async function renderModelTab(body) {
       res.url ? btn("Open in Fabric", "open", () => openInFabric(res.url), "tool link small") : null));
     forgeEvent("model.built", result.firstChild);  // Forge Spark once Fabric has the model (motion.js)
   };
-  body.replaceChildren(
+  body.replaceChildren(...[
     h("div", { class: "card pad" },
       h("div", { class: "row wrap" }, h("b", {}, "Direct Lake semantic model"), h("span", { class: "spacer" }),
         plan.existing ? btn("Open in Fabric", "open", () => openInFabric(plan.existing.url), "tool outline small") : null,
@@ -1666,7 +1666,7 @@ async function renderModelTab(body) {
           h("td", {}, h("div", { class: "rel-cell" }, h("span", { class: "mono" }, `${r.from_table}.${r.from_column}`),
             h("span", { class: "mono" }, `→ ${r.to_table}.${r.to_column}`),
             h("span", { class: "muted-text" }, r.active ? r.why : `inactive: ${r.why}`)))))))
-          : h("p", { class: "muted-text" }, "None found. Facts relate to a dimension through a [[lookup]] block, or a column named like the dimension's surrogate key.")))));
+          : h("p", { class: "muted-text" }, "None found. Facts relate to a dimension through a [[lookup]] block, or a column named like the dimension's surrogate key."))))].filter((n) => n != null));
 }
 
 // ---------- Data dictionary (model_dictionary_service.py) ----------
@@ -2007,7 +2007,7 @@ function ossieCard(plan) {
         : [h("option", { value: "", disabled: true }, "No semantic models in this workspace yet")];
     model.replaceChildren(
       h("optgroup", { label: fab.workspace_name ? `In Fabric (${fab.workspace_name})` : "In Fabric" }, inFabric),
-      git.folders.length ? h("optgroup", { label: "In Git, on this PC" }, git.folders.map((f) => opt(`git:${f.path}`, `${f.name} (${f.path})`))) : null);
+      git.folders.length ? h("optgroup", { label: "In Git, on this PC" }, git.folders.map((f) => opt(`git:${f.path}`, `${f.name} (${f.path})`))) : "");
     if (!model.value) model.value = git.folders.length ? `git:${git.folders[0].path}` : "";
     // The engine lacks a package the converter needs (PyYAML): only this card is off, with the reason.
     if (git.unavailable) {

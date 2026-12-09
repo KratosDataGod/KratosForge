@@ -22,6 +22,8 @@ import fnmatch
 import json
 import os
 import re
+import subprocess
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -37,14 +39,16 @@ MAX_TOTAL_BYTES = 512 * 1024 * 1024
 MAX_PARAMETER_BYTES = 1024 * 1024
 MAX_PATTERN = 500  # characters in a find_value or find_key
 MAX_RULES = 500
+REGEX_SECONDS = 20.0  # each regex rule runs in its own process and is stopped after this
 PARAMETER_FILES = ("parameter.yml", "parameter.yaml")
 SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv"}
 NOT_APPLIED_SECTIONS = ("spark_pool", "semantic_model_binding")
 KNOWN_SECTIONS = {"find_replace", "key_value_replace", "extend", *NOT_APPLIED_SECTIONS}
 ALL_ENVS = "_ALL_"
 
-# A quantified group that itself holds a quantifier, such as (a+)+ or (\w*)*: the shape that makes Python's
-# regex engine take exponential time. Refused rather than run, since re has no timeout.
+# A quantified group that itself holds a quantifier, such as (a+)+ or (\w*)*: a fast first refusal of the
+# commonest pattern that makes re take exponential time. It can't catch every such pattern, so regex rules
+# also run in a separate process with a time limit (_run_regex).
 _NESTED_QUANTIFIER = re.compile(r"\((?:[^()\\]|\\.)*[*+}](?:[^()\\]|\\.)*\)\s*(?:[*+]|\{\d*,?\d*\})")
 _TOKEN = re.compile(r"\$(?:workspace|items|ENV)\b[^\s\"',;)}\]]*")
 
@@ -279,6 +283,9 @@ def load_parameters(root: Path, environment: str) -> dict[str, Any]:
         return {"file": None, "rules": [], "findings": findings}
     try:
         doc = _read_yaml(path)
+    except RecursionError:
+        findings.append(_f("param.read", "error", f"{path.name} is nested too deeply to read.", "Fix the YAML.", path.name))
+        return {"file": path.name, "rules": [], "findings": findings}
     except (OSError, ValueError, yaml.YAMLError, UnicodeDecodeError) as exc:
         findings.append(_f("param.read", "error", f"{path.name} can't be read: {exc}.", "Fix the YAML.", path.name))
         return {"file": path.name, "rules": [], "findings": findings}
@@ -305,6 +312,9 @@ def load_parameters(root: Path, environment: str) -> dict[str, Any]:
                 continue
             try:
                 more = _read_yaml(other)
+            except RecursionError:
+                findings.append(_f("param.read", "error", f"{name} is nested too deeply to read.", "Fix the YAML.", name))
+                continue
             except (OSError, ValueError, yaml.YAMLError, UnicodeDecodeError) as exc:
                 findings.append(_f("param.read", "error", f"{name} can't be read: {exc}.", "Fix the YAML.", name))
                 continue
@@ -375,16 +385,22 @@ def load_parameters(root: Path, environment: str) -> dict[str, Any]:
 # ------------------------------------------------------------------ tokens
 
 
-def resolve_tokens(value: str, target: Target, source_items: list[SourceItem]) -> tuple[str, list[str], list[str]]:
+def resolve_tokens(value: str, target: Target, source_items: list[SourceItem],
+                   escape: bool = False) -> tuple[str, list[str], list[str]]:
     """``value`` with its tokens replaced: ``(text, unresolved, pending)``. ``unresolved`` are tokens left as
-    they are; ``pending`` are items that don't exist in the target yet, whose ids Fabric gives at deploy."""
+    they are; ``pending`` are items that don't exist in the target yet, whose ids Fabric gives at deploy.
+    ``escape`` puts each value in as regex text (re.escape), for a regex find_value: a name read from Fabric
+    must never change the pattern that was checked."""
     unresolved: list[str] = []
     pending: list[str] = []
     by_key = {(str(i.get("type", "")).lower(), str(i.get("displayName", ""))): i for i in target.items}
     source_keys = {(i.item_type.lower(), i.name) for i in source_items}
 
     def one(match: re.Match[str]) -> str:
-        token = match.group(0)
+        got = _one(match.group(0))
+        return re.escape(got) if escape and got != match.group(0) else got
+
+    def _one(token: str) -> str:
         if token in ("$workspace.$id", "$workspace.id"):
             return target.workspace_id
         if token in ("$workspace.$name", "$workspace.name"):
@@ -508,31 +524,39 @@ def apply_parameters(items: list[SourceItem], rules: list[Rule], target: Target)
         hits = 0
         yaml_files: set[str] = set()
         if rule.kind == "find_replace":
-            find, _, _ = resolve_tokens(rule.find, target, items)
-            pattern = re.compile(find if rule.is_regex else re.escape(find), re.IGNORECASE if rule.ignore_case else 0)
-
-            def swap(m: re.Match[str], value: str = value, regex: bool = rule.is_regex) -> str:
-                if not regex:
-                    return value
-                if m.start(1) < 0:  # group 1 didn't take part in this match: leave it
-                    return m.group(0)
-                whole = m.group(0)
-                return whole[:m.start(1) - m.start(0)] + value + whole[m.end(1) - m.start(0):]
-            for item in out:
-                for rel_file, raw in list(item.files.items()):
-                    if not _matches(rule, item, rel_file):
-                        continue
-                    try:
-                        text = raw.decode("utf-8")
-                    except UnicodeDecodeError:
-                        continue  # a binary file: nothing to replace
-                    new, n = pattern.subn(swap, text)
+            find, _, _ = resolve_tokens(rule.find, target, items, escape=rule.is_regex)
+            texts: dict[tuple[int, str], str] = {}
+            for i, item in enumerate(out):
+                for rel_file, raw in item.files.items():
+                    if _matches(rule, item, rel_file):
+                        try:
+                            texts[(i, rel_file)] = raw.decode("utf-8")
+                        except UnicodeDecodeError:
+                            continue  # a binary file: nothing to replace
+            if rule.is_regex:
+                try:
+                    changed = _run_regex(find, rule.ignore_case, value, texts)
+                except RegexTimeout:
+                    findings.append(_f("param.regex-timeout", "error",
+                                       f"This regex ran for over {REGEX_SECONDS:.0f} seconds, so it was stopped and nothing was replaced.",
+                                       "Simplify the pattern, or narrow it with item_type, item_name or file_path.",
+                                       f"{rule.source} · {rule.label}"))
+                    continue
+            else:
+                pattern = re.compile(re.escape(find), re.IGNORECASE if rule.ignore_case else 0)
+                changed = {}
+                literal = value.replace("\\", "\\\\")  # a plain find puts the value in as it is
+                for key, text in texts.items():
+                    new, n = pattern.subn(literal, text)
                     if n:
-                        item.files[rel_file] = new.encode("utf-8")
-                        hits += n
-                        replacements.append({"rule": rule.label, "source": rule.source, "kind": rule.kind,
-                                             "item": f"{item.name}.{item.item_type}", "file": rel_file,
-                                             "find": rule.find, "replace": value, "count": n})
+                        changed[key] = (new, n)
+            for (i, rel_file), (new, n) in sorted(changed.items()):
+                item = out[i]
+                item.files[rel_file] = new.encode("utf-8")
+                hits += n
+                replacements.append({"rule": rule.label, "source": rule.source, "kind": rule.kind,
+                                     "item": f"{item.name}.{item.item_type}", "file": rel_file,
+                                     "find": rule.find, "replace": value, "count": n})
         else:
             try:
                 steps = parse_jsonpath(rule.find)
@@ -570,6 +594,29 @@ def apply_parameters(items: list[SourceItem], rules: list[Rule], target: Target)
             findings.append(_f("param.unmatched", "warning", f"{rule.find!r} matched nothing.",
                                "Check the find value in parameter.yml.", f"{rule.source} · {rule.label}"))
     return {"items": out, "replacements": replacements, "findings": findings}
+
+
+class RegexTimeout(Exception):
+    """A regex rule ran past REGEX_SECONDS and its process was stopped."""
+
+
+def _run_regex(pattern: str, ignore_case: bool, value: str,
+               texts: dict[tuple[int, str], str]) -> dict[tuple[int, str], tuple[str, int]]:
+    """Replace group 1 of ``pattern`` in each text, in a separate process (deploy_regex) that is killed
+    after REGEX_SECONDS: re can't be stopped from inside, and the pattern comes from the repository."""
+    if not texts:
+        return {}
+    keys = list(texts)
+    job = json.dumps({"pattern": pattern, "ignore_case": ignore_case, "value": value,
+                      "files": [[str(n), texts[k]] for n, k in enumerate(keys)]}, ensure_ascii=False).encode("utf-8")
+    try:
+        done = subprocess.run([sys.executable, "-m", "fabric_desktop.deploy_regex"], input=job,  # noqa: S603 - our own module, no shell
+                              capture_output=True, timeout=REGEX_SECONDS, check=False)
+    except subprocess.TimeoutExpired:
+        raise RegexTimeout() from None
+    if done.returncode != 0:
+        raise SourceError("A parameter.yml regex couldn't be applied: " + done.stderr.decode("utf-8", "replace")[-300:])
+    return {keys[int(k)]: (new, int(n)) for k, new, n in json.loads(done.stdout.decode("utf-8"))["results"]}
 
 
 def prepare(repo: str | Path, folder: str, environment: str, target: Target) -> dict[str, Any]:

@@ -276,3 +276,64 @@ def test_file_path_scope(tmp_path):
 def test_prepare_needs_an_environment(tmp_path):
     with pytest.raises(ds.SourceError):
         ds.prepare(repo(tmp_path), "", "", target())
+
+
+# ------------------------------------------------------------------ Security review of #3838
+
+
+@pytest.mark.parametrize("pattern", ["((a+))+$", "(a|a)*$", "((?:a|b)+)+c"])
+def test_slow_regexes_are_stopped(tmp_path, monkeypatch, pattern):
+    monkeypatch.setattr(ds, "REGEX_SECONDS", 1.5)
+    root = tmp_path / "r"
+    item(root, "n", "Notebook", {"notebook-content.py": "x" + "a" * 40 + "!\n"})
+    (root / "parameter.yml").write_text("find_replace:\n  - find_value: '" + pattern + "'\n    is_regex: true\n"
+                                        "    replace_value: {TEST: q}\n", encoding="utf-8")
+    got = ds.prepare(root, "", "TEST", target())
+    ids = [f["id"] for f in got["findings"]]
+    assert "param.regex-timeout" in ids
+    assert got["items"][0].files["notebook-content.py"] == ("x" + "a" * 40 + "!\n").encode()
+
+
+def test_regex_runs_out_of_process(tmp_path, monkeypatch):
+    calls = []
+    real = ds.subprocess.run
+
+    def spy(argv, **kw):
+        calls.append(argv)
+        return real(argv, **kw)
+
+    monkeypatch.setattr(ds.subprocess, "run", spy)
+    root = repo(tmp_path)
+    params(root, "find_replace:\n  - {find_value: 'lakehouse: (dev-lh-id)', is_regex: true, replace_value: {TEST: z}}\n"
+                 "  - {find_value: print, replace_value: {TEST: echo}}\n")
+    got = ds.prepare(root, "", "TEST", target())
+    assert [c[1:] for c in calls] == [["-m", "fabric_desktop.deploy_regex"]]  # only the regex rule
+    assert [r["count"] for r in got["replacements"]] == [1, 1]
+
+
+def test_deeply_nested_yaml_is_refused_not_crashed(tmp_path):
+    root = repo(tmp_path)
+    params(root, "[" * 50000)
+    assert ds.load_parameters(root, "TEST")["findings"][0]["id"] == "param.read"
+    params(root, "extend: [deep.yml]\n")
+    (root / "deep.yml").write_text("[" * 50000, encoding="utf-8")
+    assert [f["id"] for f in ds.load_parameters(root, "TEST")["findings"]] == ["param.read"]
+
+
+def test_token_values_are_escaped_in_a_regex_find(tmp_path):
+    root = repo(tmp_path)
+    (root / "w.Notebook").mkdir()
+    (root / "w.Notebook" / ".platform").write_text(json.dumps({"metadata": {"type": "Notebook", "displayName": "w"}}), encoding="utf-8")
+    (root / "w.Notebook" / "notebook-content.py").write_text("ws = kf(a+)+.test end\nws = kfaaa.test end\n", encoding="utf-8")
+    params(root, "find_replace:\n  - {find_value: 'ws = ($workspace.$name) end', is_regex: true, replace_value: {TEST: done}}\n")
+    got = ds.prepare(root, "", "TEST", ds.Target(WS, "kf(a+)+.test", []))
+    w = next(i for i in got["items"] if i.name == "w")
+    assert w.files["notebook-content.py"] == b"ws = done end\nws = kfaaa.test end\n"
+    assert ds.resolve_tokens("$workspace.$name", ds.Target(WS, "a.b*", []), [], escape=True)[0] == "a\\.b\\*"
+
+
+def test_plain_find_puts_backslashes_in_as_written(tmp_path):
+    root = repo(tmp_path)
+    params(root, "find_replace:\n  - {find_value: dev-lh-id, replace_value: {TEST: 'C:\\\\x\\\\1'}}\n")
+    nb = next(i for i in ds.prepare(root, "", "TEST", target())["items"] if i.name == "nb_silver")
+    assert nb.files["notebook-content.py"] == b"# META lakehouse: C:\\x\\1\nprint('C:\\x\\1')\n"

@@ -170,6 +170,7 @@
   "expected_results": "valid_df has rows whose quantity is from 1 to 1000; rejected_df the rest with _reject_reason like \"quantity 0 is out of range (at least 1, at most 1000)\".",
   "error_handling": "Raises ValueError when neither bound is given, when the lowest is above the highest, and, with severity error, when more rows fail than allowed.",
   "limitations": [
+    "DuckDB compares through DOUBLE, so a BIGINT or DECIMAL bound beyond 2^53 (about 9 quadrillion) isn't exact at the edge.",
     "Numbers only: dates and text are not compared.",
     "The value in the reason is the engine's own text for it (1.0 for a float column)."
   ],

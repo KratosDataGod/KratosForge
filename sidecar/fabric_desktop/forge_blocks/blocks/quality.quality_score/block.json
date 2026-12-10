@@ -260,6 +260,35 @@
       }
     },
     {
+      "name": "a score exactly at the minimum passes",
+      "config": {
+        "metrics_1": "p",
+        "min_score": 90
+      },
+      "scalars": {
+        "p": {
+          "type": "dict",
+          "value": {
+            "check": "pattern",
+            "rows": 100,
+            "failed": 10,
+            "failed_pct": 10.0,
+            "max_failure_pct": 0,
+            "passed": false
+          }
+        }
+      },
+      "expect": {
+        "values": {
+          "dq_score": {
+            "score": 90.0,
+            "min_score": 90,
+            "passed": true
+          }
+        }
+      }
+    },
+    {
       "name": "error severity stops below the minimum",
       "config": {
         "metrics_1": "p",

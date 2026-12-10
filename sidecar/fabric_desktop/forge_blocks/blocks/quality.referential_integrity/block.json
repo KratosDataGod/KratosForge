@@ -1,0 +1,558 @@
+{
+  "schema": "kratosforge/forge-block@1",
+  "id": "quality.referential_integrity",
+  "version": "1.0.0",
+  "name": "Check keys exist in reference data",
+  "description": "Checks that every key in a column is present in a reference table, such as each order's customer in the customer table, quarantines the rows whose key is unknown and stops the run when more fail than you allow.",
+  "category": "quality",
+  "tags": [
+    "referential integrity",
+    "foreign key",
+    "lookup",
+    "orphan",
+    "dimension",
+    "reference data",
+    "quarantine",
+    "data quality"
+  ],
+  "purpose": "A fact row whose key isn't in its dimension drops out of every inner join and report built on it. Checking keys against the reference data at load time finds those orphans while they can still be fixed.",
+  "learning_objectives": [
+    "Explain a foreign key and an orphan row.",
+    "Use semi and anti joins to test membership without duplicating rows.",
+    "Decide whether a missing key is allowed."
+  ],
+  "inputs": [
+    {
+      "name": "source",
+      "kind": "dataframe",
+      "description": "The data to check."
+    },
+    {
+      "name": "reference",
+      "kind": "dataframe",
+      "description": "The table that holds the valid keys."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "valid_name",
+      "kind": "dataframe",
+      "description": "Rows that pass."
+    },
+    {
+      "name": "rejected_name",
+      "kind": "dataframe",
+      "description": "Rows that fail, with _reject_reason."
+    },
+    {
+      "name": "metrics_name",
+      "kind": "dict",
+      "description": "check, rows, failed, failed_pct, max_failure_pct, passed."
+    }
+  ],
+  "parameters": [
+    {
+      "name": "source",
+      "label": "Data",
+      "type": "dataframe",
+      "default": "df",
+      "help": "The DataFrame variable to check."
+    },
+    {
+      "name": "column",
+      "label": "Key column",
+      "type": "column",
+      "help": "The column whose values must exist in the reference data."
+    },
+    {
+      "name": "reference",
+      "label": "Reference data",
+      "type": "dataframe",
+      "default": "reference_df",
+      "help": "The DataFrame variable with the valid keys, such as the customer table."
+    },
+    {
+      "name": "reference_column",
+      "label": "Reference key column",
+      "type": "text",
+      "required": false,
+      "help": "The key column in the reference data. Leave blank when it has the same name."
+    },
+    {
+      "name": "allow_missing",
+      "label": "Missing values pass",
+      "type": "bool",
+      "default": true,
+      "help": "Whether a null passes this check (use Check required fields to require a value)."
+    },
+    {
+      "name": "max_failure_pct",
+      "label": "Failures allowed (%)",
+      "type": "number",
+      "default": 0,
+      "min": 0,
+      "max": 100,
+      "help": "The share of rows that may fail before the check fails."
+    },
+    {
+      "name": "severity",
+      "label": "When the check fails",
+      "type": "option",
+      "options": [
+        "error",
+        "warning"
+      ],
+      "default": "error",
+      "help": "error stops the run with a message; warning prints it and carries on."
+    },
+    {
+      "name": "valid_name",
+      "label": "Valid rows variable",
+      "type": "variable",
+      "default": "valid_df",
+      "help": "Name for the rows that pass."
+    },
+    {
+      "name": "rejected_name",
+      "label": "Rejected rows variable",
+      "type": "variable",
+      "default": "rejected_df",
+      "help": "Name for the rows that fail, with their reason."
+    },
+    {
+      "name": "metrics_name",
+      "label": "Metrics variable",
+      "type": "variable",
+      "default": "dq_metrics",
+      "help": "Name for the check's counts."
+    }
+  ],
+  "implementations": {
+    "polars": {
+      "dependencies": [
+        "polars>=1.20"
+      ],
+      "runtimes": [
+        "local_polars",
+        "fabric_python"
+      ]
+    },
+    "duckdb": {
+      "dependencies": [
+        "duckdb>=1.1"
+      ],
+      "runtimes": [
+        "local_duckdb",
+        "fabric_python"
+      ]
+    },
+    "pyspark": {
+      "dependencies": [
+        "pyspark>=3.5"
+      ],
+      "runtimes": [
+        "local_spark",
+        "fabric_spark",
+        "databricks_spark"
+      ]
+    }
+  },
+  "example": {
+    "config": {
+      "source": "orders",
+      "column": "customer_id",
+      "reference": "customers"
+    }
+  },
+  "expected_results": "valid_df has the orders whose customer_id is in customers; rejected_df the rest with _reject_reason like \"customer_id '99' isn't in the reference data\".",
+  "error_handling": "Raises ValueError with the counts when the check fails with severity error. A key column missing from either table stops the cell with the engine's own error.",
+  "limitations": [
+    "Keys are compared with the engine's equality: text keys are case- and space-sensitive.",
+    "Keep both key columns the same type. Polars casts the reference keys to the checked column's type; DuckDB and Spark use their own implicit casts.",
+    "Checks one key column; for a key made of several columns, check a combined key (for example from Build a hash key)."
+  ],
+  "performance": "One semi join and one anti join against the distinct reference keys, plus one count per output. The reference keys are small next to most fact tables.",
+  "security": "Column names reach the code as quoted literals or quoted identifiers; key values are only compared, never run.",
+  "owner": "Data Governance agent (quality standards) with the Data Engineering agent",
+  "license": "Apache-2.0",
+  "academy": [
+    "dq-referential-integrity"
+  ],
+  "tests": [
+    {
+      "name": "unknown keys quarantined, nulls pass, duplicate reference keys add no rows",
+      "config": {
+        "source": "orders",
+        "column": "customer_id",
+        "reference": "customers",
+        "max_failure_pct": 100
+      },
+      "inputs": {
+        "orders": {
+          "columns": {
+            "order_id": "int",
+            "customer_id": "int"
+          },
+          "rows": [
+            [
+              1,
+              10
+            ],
+            [
+              2,
+              11
+            ],
+            [
+              3,
+              99
+            ],
+            [
+              4,
+              null
+            ],
+            [
+              5,
+              10
+            ]
+          ]
+        },
+        "customers": {
+          "columns": {
+            "customer_id": "int",
+            "name": "string"
+          },
+          "rows": [
+            [
+              10,
+              "Ann"
+            ],
+            [
+              10,
+              "Ann again"
+            ],
+            [
+              11,
+              "Bob"
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "tables": {
+          "valid_df": {
+            "columns": [
+              "order_id",
+              "customer_id"
+            ],
+            "rows": [
+              [
+                1,
+                10
+              ],
+              [
+                2,
+                11
+              ],
+              [
+                4,
+                null
+              ],
+              [
+                5,
+                10
+              ]
+            ]
+          },
+          "rejected_df": {
+            "columns": [
+              "order_id",
+              "customer_id",
+              "_reject_reason"
+            ],
+            "rows": [
+              [
+                3,
+                99,
+                "customer_id '99' isn't in the reference data"
+              ]
+            ]
+          }
+        },
+        "values": {
+          "dq_metrics": {
+            "check": "referential_integrity",
+            "rows": 5,
+            "failed": 1,
+            "failed_pct": 20.0,
+            "passed": true
+          }
+        }
+      }
+    },
+    {
+      "name": "reference column with another name, text keys, missing not allowed",
+      "config": {
+        "source": "sales",
+        "column": "sku",
+        "reference": "products",
+        "reference_column": "product code",
+        "allow_missing": false,
+        "max_failure_pct": 100
+      },
+      "inputs": {
+        "sales": {
+          "columns": {
+            "sku": "string",
+            "qty": "int"
+          },
+          "rows": [
+            [
+              "A1",
+              2
+            ],
+            [
+              "a1",
+              1
+            ],
+            [
+              null,
+              3
+            ],
+            [
+              "B2",
+              4
+            ]
+          ]
+        },
+        "products": {
+          "columns": {
+            "product code": "string"
+          },
+          "rows": [
+            [
+              "A1"
+            ],
+            [
+              "B2"
+            ],
+            [
+              null
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "tables": {
+          "valid_df": {
+            "columns": [
+              "sku",
+              "qty"
+            ],
+            "rows": [
+              [
+                "A1",
+                2
+              ],
+              [
+                "B2",
+                4
+              ]
+            ]
+          },
+          "rejected_df": {
+            "columns": [
+              "sku",
+              "qty",
+              "_reject_reason"
+            ],
+            "rows": [
+              [
+                "a1",
+                1,
+                "sku 'a1' isn't in the reference data"
+              ],
+              [
+                null,
+                3,
+                "sku is missing"
+              ]
+            ]
+          }
+        },
+        "values": {
+          "dq_metrics": {
+            "failed": 2,
+            "failed_pct": 50.0
+          }
+        }
+      }
+    },
+    {
+      "name": "quotes in the column names are safe",
+      "config": {
+        "source": "df",
+        "column": "it's \"id\"",
+        "reference": "ref",
+        "reference_column": "k`ey",
+        "max_failure_pct": 100
+      },
+      "inputs": {
+        "df": {
+          "columns": {
+            "it's \"id\"": "string"
+          },
+          "rows": [
+            [
+              "x'y"
+            ],
+            [
+              "z"
+            ]
+          ]
+        },
+        "ref": {
+          "columns": {
+            "k`ey": "string"
+          },
+          "rows": [
+            [
+              "x'y"
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "tables": {
+          "rejected_df": {
+            "columns": [
+              "it's \"id\"",
+              "_reject_reason"
+            ],
+            "rows": [
+              [
+                "z",
+                "it's \"id\" 'z' isn't in the reference data"
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "error severity stops over threshold",
+      "config": {
+        "source": "orders",
+        "column": "customer_id",
+        "reference": "customers",
+        "max_failure_pct": 10
+      },
+      "inputs": {
+        "orders": {
+          "columns": {
+            "order_id": "int",
+            "customer_id": "int"
+          },
+          "rows": [
+            [
+              1,
+              10
+            ],
+            [
+              2,
+              11
+            ],
+            [
+              3,
+              99
+            ],
+            [
+              4,
+              null
+            ],
+            [
+              5,
+              10
+            ]
+          ]
+        },
+        "customers": {
+          "columns": {
+            "customer_id": "int",
+            "name": "string"
+          },
+          "rows": [
+            [
+              10,
+              "Ann"
+            ],
+            [
+              10,
+              "Ann again"
+            ],
+            [
+              11,
+              "Bob"
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "raises": "Reference check failed: 1 of 5 rows (20.0%) in 'customer_id'; 10% allowed."
+      }
+    },
+    {
+      "name": "warning severity carries on with an empty reference",
+      "config": {
+        "source": "orders",
+        "column": "customer_id",
+        "reference": "customers",
+        "severity": "warning"
+      },
+      "inputs": {
+        "orders": {
+          "columns": {
+            "order_id": "int",
+            "customer_id": "int"
+          },
+          "rows": [
+            [
+              1,
+              10
+            ],
+            [
+              2,
+              11
+            ],
+            [
+              3,
+              99
+            ],
+            [
+              4,
+              null
+            ],
+            [
+              5,
+              10
+            ]
+          ]
+        },
+        "customers": {
+          "columns": {
+            "customer_id": "int"
+          },
+          "rows": []
+        }
+      },
+      "expect": {
+        "values": {
+          "dq_metrics": {
+            "rows": 5,
+            "failed": 4,
+            "passed": false
+          }
+        }
+      }
+    }
+  ]
+}

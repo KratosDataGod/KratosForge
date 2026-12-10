@@ -58,7 +58,10 @@ def test_every_parameter_named_in_outputs_exists(block_id):
 
 def test_search_and_category():
     assert [b["id"] for b in fb.search("hash")] == ["keys.hash_key"]
-    assert {b["id"] for b in fb.search("", "quality")} == {"quality.required_fields", "quality.accepted_values", "quality.unique_key"}
+    assert {b["id"] for b in fb.search("", "quality")} == {
+        "quality.required_fields", "quality.accepted_values", "quality.unique_key", "quality.range_check",
+        "quality.pattern_check", "quality.referential_integrity", "quality.freshness", "quality.schema_check",
+        "quality.quality_score"}
     assert fb.search("no such words anywhere") == []
     with pytest.raises(KeyError):
         fb.get("nope.nope")
@@ -163,7 +166,7 @@ def test_generated_code_is_portable(block_id, engine):
     tree = ast.parse(gen["code"])
     imported = {a.name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
     imported |= {n.module.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module}
-    assert imported <= {engine, "hashlib"}, imported
+    assert imported <= {engine, "hashlib", "datetime"}, imported
     lowered = gen["code"].lower()
     for word in ("fabric_desktop", "kratosforge import", "password", "secret", "token", "notebookutils", "dbutils"):
         assert word not in lowered.split("\n", 2)[2], word

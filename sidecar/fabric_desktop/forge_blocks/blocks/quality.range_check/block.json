@@ -1,0 +1,483 @@
+{
+  "schema": "kratosforge/forge-block@1",
+  "id": "quality.range_check",
+  "version": "1.0.0",
+  "name": "Check a value range",
+  "description": "Checks that a number column stays between a lowest and a highest value (either can be left out), quarantines the rows outside it with the value and the range, and stops the run when more fail than you allow.",
+  "category": "quality",
+  "tags": [
+    "range",
+    "bounds",
+    "min",
+    "max",
+    "between",
+    "outlier",
+    "quarantine",
+    "data quality"
+  ],
+  "purpose": "A negative quantity, a 200% discount or an age of 400 passes every type check and quietly skews totals. A range check at load time keeps those rows out and says which value broke which bound.",
+  "learning_objectives": [
+    "Express a business rule as a lowest and highest allowed value.",
+    "Choose between inclusive and exclusive bounds.",
+    "Quarantine out-of-range rows with a reason instead of dropping them."
+  ],
+  "inputs": [
+    {
+      "name": "source",
+      "kind": "dataframe",
+      "description": "The data to check."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "valid_name",
+      "kind": "dataframe",
+      "description": "Rows that pass."
+    },
+    {
+      "name": "rejected_name",
+      "kind": "dataframe",
+      "description": "Rows that fail, with _reject_reason."
+    },
+    {
+      "name": "metrics_name",
+      "kind": "dict",
+      "description": "check, rows, failed, failed_pct, max_failure_pct, passed."
+    }
+  ],
+  "parameters": [
+    {
+      "name": "source",
+      "label": "Data",
+      "type": "dataframe",
+      "default": "df",
+      "help": "The DataFrame variable to check."
+    },
+    {
+      "name": "column",
+      "label": "Column",
+      "type": "column",
+      "help": "The number column to check."
+    },
+    {
+      "name": "min_value",
+      "label": "Lowest value",
+      "type": "number",
+      "required": false,
+      "help": "Values below this fail. Leave empty for no lower bound."
+    },
+    {
+      "name": "max_value",
+      "label": "Highest value",
+      "type": "number",
+      "required": false,
+      "help": "Values above this fail. Leave empty for no upper bound."
+    },
+    {
+      "name": "inclusive",
+      "label": "Bounds are allowed",
+      "type": "bool",
+      "default": true,
+      "help": "Whether a value equal to a bound passes."
+    },
+    {
+      "name": "allow_missing",
+      "label": "Missing values pass",
+      "type": "bool",
+      "default": true,
+      "help": "Whether a null passes this check (use Check required fields to require a value)."
+    },
+    {
+      "name": "max_failure_pct",
+      "label": "Failures allowed (%)",
+      "type": "number",
+      "default": 0,
+      "min": 0,
+      "max": 100,
+      "help": "The share of rows that may fail before the check fails."
+    },
+    {
+      "name": "severity",
+      "label": "When the check fails",
+      "type": "option",
+      "options": [
+        "error",
+        "warning"
+      ],
+      "default": "error",
+      "help": "error stops the run with a message; warning prints it and carries on."
+    },
+    {
+      "name": "valid_name",
+      "label": "Valid rows variable",
+      "type": "variable",
+      "default": "valid_df",
+      "help": "Name for the rows that pass."
+    },
+    {
+      "name": "rejected_name",
+      "label": "Rejected rows variable",
+      "type": "variable",
+      "default": "rejected_df",
+      "help": "Name for the rows that fail, with their reason."
+    },
+    {
+      "name": "metrics_name",
+      "label": "Metrics variable",
+      "type": "variable",
+      "default": "dq_metrics",
+      "help": "Name for the check's counts."
+    }
+  ],
+  "implementations": {
+    "polars": {
+      "dependencies": [
+        "polars>=1.20"
+      ],
+      "runtimes": [
+        "local_polars",
+        "fabric_python"
+      ]
+    },
+    "duckdb": {
+      "dependencies": [
+        "duckdb>=1.1"
+      ],
+      "runtimes": [
+        "local_duckdb",
+        "fabric_python"
+      ]
+    },
+    "pyspark": {
+      "dependencies": [
+        "pyspark>=3.5"
+      ],
+      "runtimes": [
+        "local_spark",
+        "fabric_spark",
+        "databricks_spark"
+      ]
+    }
+  },
+  "example": {
+    "config": {
+      "source": "order_lines",
+      "column": "quantity",
+      "min_value": 1,
+      "max_value": 1000
+    }
+  },
+  "expected_results": "valid_df has rows whose quantity is from 1 to 1000; rejected_df the rest with _reject_reason like \"quantity 0 is out of range (at least 1, at most 1000)\".",
+  "error_handling": "Raises ValueError when neither bound is given, when the lowest is above the highest, and, with severity error, when more rows fail than allowed.",
+  "limitations": [
+    "Numbers only: dates and text are not compared.",
+    "The value in the reason is the engine's own text for it (1.0 for a float column)."
+  ],
+  "performance": "One pass to tag rows plus one count per output. On Spark, cache the source when it is expensive to recompute.",
+  "security": "The column name reaches the code as a quoted literal and the bounds as checked numbers. Rejected rows keep their values.",
+  "owner": "Data Governance agent (quality standards) with the Data Engineering agent",
+  "license": "Apache-2.0",
+  "academy": [
+    "dq-range-check"
+  ],
+  "tests": [
+    {
+      "name": "both bounds, nulls pass",
+      "config": {
+        "source": "df",
+        "column": "qty",
+        "min_value": 1,
+        "max_value": 100,
+        "max_failure_pct": 100
+      },
+      "inputs": {
+        "df": {
+          "columns": {
+            "id": "int",
+            "qty": "int"
+          },
+          "rows": [
+            [
+              1,
+              1
+            ],
+            [
+              2,
+              0
+            ],
+            [
+              3,
+              100
+            ],
+            [
+              4,
+              101
+            ],
+            [
+              5,
+              null
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "tables": {
+          "valid_df": {
+            "columns": [
+              "id",
+              "qty"
+            ],
+            "rows": [
+              [
+                1,
+                1
+              ],
+              [
+                3,
+                100
+              ],
+              [
+                5,
+                null
+              ]
+            ]
+          },
+          "rejected_df": {
+            "columns": [
+              "id",
+              "qty",
+              "_reject_reason"
+            ],
+            "rows": [
+              [
+                2,
+                0,
+                "qty 0 is out of range (at least 1, at most 100)"
+              ],
+              [
+                4,
+                101,
+                "qty 101 is out of range (at least 1, at most 100)"
+              ]
+            ]
+          }
+        },
+        "values": {
+          "dq_metrics": {
+            "rows": 5,
+            "failed": 2,
+            "failed_pct": 40.0,
+            "passed": true
+          }
+        }
+      }
+    },
+    {
+      "name": "exclusive lower bound only, missing not allowed",
+      "config": {
+        "source": "df",
+        "column": "price",
+        "min_value": 0,
+        "inclusive": false,
+        "allow_missing": false,
+        "max_failure_pct": 100
+      },
+      "inputs": {
+        "df": {
+          "columns": {
+            "price": "float"
+          },
+          "rows": [
+            [
+              0.0
+            ],
+            [
+              0.5
+            ],
+            [
+              null
+            ],
+            [
+              -2.5
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "tables": {
+          "valid_df": {
+            "columns": [
+              "price"
+            ],
+            "rows": [
+              [
+                0.5
+              ]
+            ]
+          },
+          "rejected_df": {
+            "columns": [
+              "price",
+              "_reject_reason"
+            ],
+            "rows": [
+              [
+                0.0,
+                "price 0.0 is out of range (more than 0)"
+              ],
+              [
+                null,
+                "price is missing"
+              ],
+              [
+                -2.5,
+                "price -2.5 is out of range (more than 0)"
+              ]
+            ]
+          }
+        },
+        "values": {
+          "dq_metrics": {
+            "failed": 3
+          }
+        }
+      }
+    },
+    {
+      "name": "odd column name, upper bound only",
+      "config": {
+        "source": "df",
+        "column": "a \"b\" 'c' `d`",
+        "max_value": 9.5,
+        "max_failure_pct": 100
+      },
+      "inputs": {
+        "df": {
+          "columns": {
+            "a \"b\" 'c' `d`": "int"
+          },
+          "rows": [
+            [
+              9
+            ],
+            [
+              10
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "values": {
+          "dq_metrics": {
+            "failed": 1
+          }
+        }
+      }
+    },
+    {
+      "name": "refuses a range with no bounds",
+      "config": {
+        "source": "df",
+        "column": "qty"
+      },
+      "inputs": {
+        "df": {
+          "columns": {
+            "qty": "int"
+          },
+          "rows": [
+            [
+              1
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "raises": "needs a lowest value, a highest value or both"
+      }
+    },
+    {
+      "name": "refuses a lowest value above the highest",
+      "config": {
+        "source": "df",
+        "column": "qty",
+        "min_value": 10,
+        "max_value": 1
+      },
+      "inputs": {
+        "df": {
+          "columns": {
+            "qty": "int"
+          },
+          "rows": [
+            [
+              1
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "raises": "the lowest value 10 is above the highest value 1"
+      }
+    },
+    {
+      "name": "error severity stops over threshold",
+      "config": {
+        "source": "df",
+        "column": "qty",
+        "max_value": 5,
+        "max_failure_pct": 10
+      },
+      "inputs": {
+        "df": {
+          "columns": {
+            "qty": "int"
+          },
+          "rows": [
+            [
+              1
+            ],
+            [
+              6
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "raises": "Range check failed: 1 of 2 rows (50.0%)"
+      }
+    },
+    {
+      "name": "warning severity carries on",
+      "config": {
+        "source": "df",
+        "column": "qty",
+        "max_value": 5,
+        "severity": "warning"
+      },
+      "inputs": {
+        "df": {
+          "columns": {
+            "qty": "int"
+          },
+          "rows": [
+            [
+              1
+            ],
+            [
+              6
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "values": {
+          "dq_metrics": {
+            "failed": 1,
+            "passed": false
+          }
+        }
+      }
+    }
+  ]
+}

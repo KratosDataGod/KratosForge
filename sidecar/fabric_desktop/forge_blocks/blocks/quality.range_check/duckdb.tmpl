@@ -1,0 +1,39 @@
+import duckdb
+
+column = {{column|py}}
+low = {{min_value|py}}
+high = {{max_value|py}}
+inclusive = {{inclusive|py}}
+max_failure_pct = {{max_failure_pct|num}}
+if low is None and high is None:
+    raise ValueError("Range check needs a lowest value, a highest value or both.")
+if low is not None and high is not None and low > high:
+    raise ValueError(f"Range check: the lowest value {low} is above the highest value {high}.")
+# The allowed range in words, for each rejected row's reason.
+allowed = ", ".join(([f"at least {low}" if inclusive else f"more than {low}"] if low is not None else [])
+                    + ([f"at most {high}" if inclusive else f"less than {high}"] if high is not None else []))
+
+# The bounds go in as query parameters; a missing bound is NULL and isn't checked.
+checked = duckdb.sql({% pystr %}
+    SELECT *,
+        CASE
+            WHEN {{column|sql_ident}} IS NULL THEN {% if allow_missing %}NULL{% else %}{{column|sql_str}} || ' is missing'{% endif %}
+            WHEN ($low IS NOT NULL AND CASE WHEN $inclusive THEN {{column|sql_ident}} < CAST($low AS DOUBLE) ELSE {{column|sql_ident}} <= CAST($low AS DOUBLE) END)
+              OR ($high IS NOT NULL AND CASE WHEN $inclusive THEN {{column|sql_ident}} > CAST($high AS DOUBLE) ELSE {{column|sql_ident}} >= CAST($high AS DOUBLE) END)
+                THEN {{column|sql_str}} || ' ' || CAST({{column|sql_ident}} AS VARCHAR) || ' is out of range (' || $allowed || ')'
+        END AS _reject_reason
+    FROM {{source|sql_ident}}
+{% endpystr %}, params={"low": low, "high": high, "inclusive": inclusive, "allowed": allowed})
+{{valid_name|py_ident}} = duckdb.sql("SELECT * EXCLUDE (_reject_reason) FROM checked WHERE _reject_reason IS NULL")
+{{rejected_name|py_ident}} = duckdb.sql("SELECT * FROM checked WHERE _reject_reason IS NOT NULL")
+
+rows, failed = duckdb.sql("SELECT count(*), count(_reject_reason) FROM checked").fetchall()[0]
+failed_pct = round(100 * failed / rows, 4) if rows else 0.0
+{{metrics_name|py_ident}} = {"check": "range", "rows": rows, "failed": failed, "failed_pct": failed_pct,
+    "max_failure_pct": max_failure_pct, "passed": failed_pct <= max_failure_pct}
+print({{metrics_name|py_ident}})
+if not {{metrics_name|py_ident}}["passed"]:
+    message = f"Range check failed: {failed} of {rows} rows ({failed_pct}%) in {column!r}; {max_failure_pct}% allowed."
+{% if severity == "error" %}    raise ValueError(message)
+{% else %}    print("Warning:", message)
+{% endif %}

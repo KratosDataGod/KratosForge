@@ -1,0 +1,301 @@
+{
+  "schema": "kratosforge/forge-block@1",
+  "id": "quality.quality_score",
+  "version": "1.0.0",
+  "name": "Combine checks into a quality score",
+  "description": "Combines the metrics of up to six quality checks into one score from 0 to 100, lists the checks that failed and stops the run when the score is below the minimum you set.",
+  "category": "quality",
+  "tags": [
+    "quality score",
+    "scorecard",
+    "KPI",
+    "metrics",
+    "summary",
+    "data quality"
+  ],
+  "purpose": "Several checks each pass or fail on their own. One score per table run is easier to track over time, to show on a dashboard and to gate a promotion on.",
+  "learning_objectives": [
+    "Combine row-level and table-level checks into one measure.",
+    "Set a minimum score that gates a pipeline.",
+    "Read which checks pulled a score down."
+  ],
+  "inputs": [
+    {
+      "name": "metrics_1",
+      "kind": "dict",
+      "description": "Metrics written by a quality check; up to six."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "score_name",
+      "kind": "dict",
+      "description": "check, score, checks, failed_checks, min_score, passed."
+    }
+  ],
+  "parameters": [
+    {
+      "name": "metrics_1",
+      "label": "Check 1 metrics",
+      "type": "variable",
+      "help": "The metrics variable a quality check wrote, such as dq_metrics.",
+      "default": "dq_metrics"
+    },
+    {
+      "name": "metrics_2",
+      "label": "Check 2 metrics",
+      "type": "variable",
+      "help": "Another check's metrics variable (optional).",
+      "required": false
+    },
+    {
+      "name": "metrics_3",
+      "label": "Check 3 metrics",
+      "type": "variable",
+      "help": "Another check's metrics variable (optional).",
+      "required": false
+    },
+    {
+      "name": "metrics_4",
+      "label": "Check 4 metrics",
+      "type": "variable",
+      "help": "Another check's metrics variable (optional).",
+      "required": false
+    },
+    {
+      "name": "metrics_5",
+      "label": "Check 5 metrics",
+      "type": "variable",
+      "help": "Another check's metrics variable (optional).",
+      "required": false
+    },
+    {
+      "name": "metrics_6",
+      "label": "Check 6 metrics",
+      "type": "variable",
+      "help": "Another check's metrics variable (optional).",
+      "required": false
+    },
+    {
+      "name": "min_score",
+      "label": "Lowest score allowed",
+      "type": "number",
+      "default": 90,
+      "min": 0,
+      "max": 100,
+      "help": "The run passes when the score is at least this."
+    },
+    {
+      "name": "severity",
+      "label": "When the check fails",
+      "type": "option",
+      "options": [
+        "error",
+        "warning"
+      ],
+      "default": "error",
+      "help": "error stops the run with a message; warning prints it and carries on."
+    },
+    {
+      "name": "score_name",
+      "label": "Score variable",
+      "type": "variable",
+      "default": "dq_score",
+      "help": "Name for the combined score."
+    }
+  ],
+  "implementations": {
+    "polars": {
+      "dependencies": [
+        "polars>=1.20"
+      ],
+      "runtimes": [
+        "local_polars",
+        "fabric_python"
+      ]
+    },
+    "duckdb": {
+      "dependencies": [
+        "duckdb>=1.1"
+      ],
+      "runtimes": [
+        "local_duckdb",
+        "fabric_python"
+      ]
+    },
+    "pyspark": {
+      "dependencies": [
+        "pyspark>=3.5"
+      ],
+      "runtimes": [
+        "local_spark",
+        "fabric_spark",
+        "databricks_spark"
+      ]
+    }
+  },
+  "example": {
+    "config": {
+      "metrics_1": "range_metrics",
+      "metrics_2": "pattern_metrics",
+      "metrics_3": "schema_metrics",
+      "min_score": 95
+    }
+  },
+  "expected_results": "dq_score holds the mean score, the number of checks and the names of those that failed.",
+  "error_handling": "Raises ValueError when the score is below the minimum (severity error) or when an input isn't a check's metrics dict.",
+  "limitations": [
+    "Every check counts the same; a table-level check (schema, freshness) scores 100 or 0.",
+    "Give each check its own metrics variable name; a check that reuses dq_metrics overwrites the one before it.",
+    "Plain Python over the metrics dicts: the same code on every engine."
+  ],
+  "performance": "No data is read; it only combines the metrics the checks already wrote.",
+  "security": "Reads only variables you name; nothing is run from their contents.",
+  "owner": "Data Governance agent (quality standards) with the Data Engineering agent",
+  "license": "Apache-2.0",
+  "academy": [
+    "dq-quality-score"
+  ],
+  "tests": [
+    {
+      "name": "row checks score their pass rate",
+      "config": {
+        "metrics_1": "r",
+        "metrics_2": "p",
+        "min_score": 90
+      },
+      "scalars": {
+        "r": {
+          "type": "dict",
+          "value": {
+            "check": "range",
+            "rows": 100,
+            "failed": 4,
+            "failed_pct": 4.0,
+            "max_failure_pct": 5,
+            "passed": true
+          }
+        },
+        "p": {
+          "type": "dict",
+          "value": {
+            "check": "pattern",
+            "rows": 100,
+            "failed": 10,
+            "failed_pct": 10.0,
+            "max_failure_pct": 0,
+            "passed": false
+          }
+        }
+      },
+      "expect": {
+        "values": {
+          "dq_score": {
+            "check": "quality_score",
+            "score": 93.0,
+            "checks": 2,
+            "failed_checks": [
+              "pattern"
+            ],
+            "min_score": 90,
+            "passed": true
+          }
+        }
+      }
+    },
+    {
+      "name": "table checks score 100 or 0; warning severity carries on",
+      "config": {
+        "metrics_1": "r",
+        "metrics_2": "s",
+        "metrics_3": "f",
+        "severity": "warning",
+        "score_name": "score"
+      },
+      "scalars": {
+        "r": {
+          "type": "dict",
+          "value": {
+            "check": "range",
+            "rows": 100,
+            "failed": 4,
+            "failed_pct": 4.0,
+            "max_failure_pct": 5,
+            "passed": true
+          }
+        },
+        "s": {
+          "type": "dict",
+          "value": {
+            "check": "schema",
+            "columns": 3,
+            "missing": [],
+            "type_mismatches": [],
+            "extra": [],
+            "passed": true
+          }
+        },
+        "f": {
+          "type": "dict",
+          "value": {
+            "check": "freshness",
+            "latest": "2026-12-01 00:00:00",
+            "age_hours": 50.0,
+            "max_age_hours": 24,
+            "passed": false
+          }
+        }
+      },
+      "expect": {
+        "values": {
+          "score": {
+            "score": 65.33,
+            "checks": 3,
+            "failed_checks": [
+              "freshness"
+            ],
+            "passed": false
+          }
+        }
+      }
+    },
+    {
+      "name": "error severity stops below the minimum",
+      "config": {
+        "metrics_1": "p",
+        "min_score": 95
+      },
+      "scalars": {
+        "p": {
+          "type": "dict",
+          "value": {
+            "check": "pattern",
+            "rows": 100,
+            "failed": 10,
+            "failed_pct": 10.0,
+            "max_failure_pct": 0,
+            "passed": false
+          }
+        }
+      },
+      "expect": {
+        "raises": "Quality score 90.0 is below 95 (failed: ['pattern'])."
+      }
+    },
+    {
+      "name": "refuses an input that isn't a check's metrics",
+      "config": {
+        "metrics_1": "m"
+      },
+      "scalars": {
+        "m": {
+          "type": "string",
+          "value": "dq_metrics"
+        }
+      },
+      "expect": {
+        "raises": "each input must be a check's metrics dict with passed, not str"
+      }
+    }
+  ]
+}

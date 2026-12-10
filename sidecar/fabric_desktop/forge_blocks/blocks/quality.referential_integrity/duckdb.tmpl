@@ -1,0 +1,35 @@
+import duckdb
+
+column = {{column|py}}
+# The reference column; blank means it has the same name as the checked column.
+ref_column = {{reference_column|py}} or column
+max_failure_pct = {{max_failure_pct|num}}
+
+# Semi and anti joins: each source row appears once however often its key is in the reference.
+checked = duckdb.sql({% pystr %}
+    SELECT s.*, CAST(NULL AS VARCHAR) AS _reject_reason
+    FROM {{source|sql_ident}} s
+    SEMI JOIN {{reference|sql_ident}} r ON s.{{column|sql_ident}} = r.{% if reference_column %}{{reference_column|sql_ident}}{% else %}{{column|sql_ident}}{% endif %}
+    UNION ALL
+    SELECT s.*, {{column|sql_str}} || ' ''' || CAST(s.{{column|sql_ident}} AS VARCHAR) || ''' isn''t in the reference data'
+    FROM {{source|sql_ident}} s
+    ANTI JOIN {{reference|sql_ident}} r ON s.{{column|sql_ident}} = r.{% if reference_column %}{{reference_column|sql_ident}}{% else %}{{column|sql_ident}}{% endif %}
+    WHERE s.{{column|sql_ident}} IS NOT NULL
+    UNION ALL
+    SELECT s.*, {% if allow_missing %}NULL{% else %}{{column|sql_str}} || ' is missing'{% endif %}
+    FROM {{source|sql_ident}} s
+    WHERE s.{{column|sql_ident}} IS NULL
+{% endpystr %})
+{{valid_name|py_ident}} = duckdb.sql("SELECT * EXCLUDE (_reject_reason) FROM checked WHERE _reject_reason IS NULL")
+{{rejected_name|py_ident}} = duckdb.sql("SELECT * FROM checked WHERE _reject_reason IS NOT NULL")
+
+rows, failed = duckdb.sql("SELECT count(*), count(_reject_reason) FROM checked").fetchall()[0]
+failed_pct = round(100 * failed / rows, 4) if rows else 0.0
+{{metrics_name|py_ident}} = {"check": "referential_integrity", "rows": rows, "failed": failed, "failed_pct": failed_pct,
+    "max_failure_pct": max_failure_pct, "passed": failed_pct <= max_failure_pct}
+print({{metrics_name|py_ident}})
+if not {{metrics_name|py_ident}}["passed"]:
+    message = f"Reference check failed: {failed} of {rows} rows ({failed_pct}%) in {column!r}; {max_failure_pct}% allowed."
+{% if severity == "error" %}    raise ValueError(message)
+{% else %}    print("Warning:", message)
+{% endif %}

@@ -604,11 +604,10 @@ def spark_orderings(statement: exp.Expr, conn: Any, schema: MappingSchema | None
     if not marked and not sets:
         return statement
     try:
-        if _plainly_scalar(statement) and not _complex_columns(statement, conn, schema):
-            return _unmark(statement)
         if schema is None:
-            from .spark_decimals import _schema
-            schema = _schema(conn)
+            schema = _read_schema(statement, conn)
+        if _plainly_scalar(statement) and not _complex_columns(statement, schema):
+            return _unmark(statement)
         wide = _wide_columns(statement, marked, schema)
         if wide:  # reading such a type takes longer than DuckDB takes to run the query; Spark's key would too
             if any(n.meta.get(_KEY, n.meta.get(_CALL, ("",)))[0] in _ORDERING for n in wide):
@@ -679,26 +678,29 @@ def _plainly_scalar(statement: exp.Expr) -> bool:
     return True
 
 
-def _complex_columns(statement: exp.Expr, conn: Any, schema: MappingSchema | None) -> bool:
-    """Whether a table or view ``statement`` reads has a column of a type _plainly_scalar can't rule out. Only
-    those tables' column types are read, not every table's."""
+# The named tables' and views' columns; a temp view wins over a table of the same name, as in spark_decimals._schema.
+_READ_COLUMNS = ("SELECT table_name, column_name, data_type FROM duckdb_columns() WHERE NOT internal AND "
+                 "lower(table_name) IN (SELECT unnest(?::VARCHAR[])) ORDER BY database_name = 'temp' DESC, column_index")
+
+
+def _read_schema(statement: exp.Expr, conn: Any) -> MappingSchema:
+    """The column types of only the tables and views ``statement`` reads, in one read of DuckDB's catalog.
+    Each type arrives as the one string DuckDB writes, so a 2^16-field struct costs DuckDB's own binding of
+    the view (about 0.16 s), read once, not Python building its text field by field (Security's review of #3834:
+    a LIMIT 0 read's description took 4 s at 16 levels and doubled with each)."""
+    tables: dict[str, dict[str, str]] = {}
+    names = sorted({t.name.lower() for t in statement.find_all(exp.Table)})
+    for table, column, kind in conn.execute(_READ_COLUMNS, [names]).fetchall() if names else []:
+        tables.setdefault(table.lower(), {}).setdefault(column.lower(), kind)
+    return MappingSchema(cast(dict[str, object], tables), dialect="duckdb", normalize=False)
+
+
+def _complex_columns(statement: exp.Expr, schema: MappingSchema) -> bool:
+    """Whether a table or view ``statement`` reads has a column of a type _plainly_scalar can't rule out."""
     tables = {t.name.lower() for t in statement.find_all(exp.Table)}
-    if not tables:
-        return False
-    if schema is not None:
-        kinds = [k for name, cols in schema.mapping.items() if name in tables and isinstance(cols, dict)
-                 for k in cols.values()]
-    else:  # a LIMIT 0 read of each table's columns: about a tenth of a duckdb_columns() scan
-        from .sql import duckdb_sql
-        named = {c.alias_or_name.lower() for c in statement.find_all(exp.CTE)}
-        kinds = []
-        for table in (t for t in statement.find_all(exp.Table) if t.name.lower() not in named):
-            try:
-                read = duckdb_sql(exp.select("*").from_(table.copy()).limit(0))
-                kinds += [str(d[1]) for d in conn.execute(read).description]
-            except Exception:  # noqa: BLE001  # silent-ok: a table read another way is typed in full instead
-                return True
-    return any(isinstance(kind, str) and _COMPLEX_TEXT.search(kind) for kind in kinds)
+    return any(isinstance(kind, str) and (len(kind) > _MOST_TYPE_TEXT or _COMPLEX_TEXT.search(kind))
+               for name, cols in schema.mapping.items() if name in tables and isinstance(cols, dict)
+               for kind in cols.values())
 
 
 _ORDERING = ("order", "sort", "minmax", "greatest", "array_max", "sort_array")  # the kinds whose job writes a key

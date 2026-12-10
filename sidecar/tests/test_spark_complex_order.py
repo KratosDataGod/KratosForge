@@ -146,6 +146,33 @@ def test_a_key_past_the_limits_is_refused_by_name_and_quickly(spark, query):
         assert time.thread_time() - started < 5  # 22 s at 18 deep before; each level about doubled it
 
 
+def test_a_cte_named_like_the_table_it_reads_still_orders_as_spark(spark):
+    # a CTE's name hid the same-named table's array column, so the Spark key was skipped (Fourth's re-check of #3834)
+    spark.sql("SELECT * FROM VALUES (array(1)), (array(CAST(NULL AS INT))), (array(0)) AS v(a)").createOrReplaceTempView(
+        "cte_shadow")
+    for query in ("SELECT a FROM cte_shadow ORDER BY a",
+                  "WITH cte_shadow AS (SELECT * FROM cte_shadow) SELECT a FROM cte_shadow ORDER BY a"):
+        assert [r[0] for r in spark.sql(query).collect()] == [[None], [0], [1]]  # Spark 3.5.3: NULL element first
+
+
+@pytest.mark.parametrize("query", ["SELECT d FROM dwide16 GROUP BY d", "SELECT d FROM dwide16 ORDER BY d",
+                                   "SELECT max(d) FROM dwide16"])
+def test_a_wide_column_the_query_does_not_read_costs_one_catalog_read(spark, query):
+    # a LIMIT 0 read of the view built the 2^16-field struct's type in Python: 4.3 s at 16 levels, doubling with
+    # each (Security's review of #3834); one read of DuckDB's catalog is DuckDB binding the view once
+    import time
+
+    if not getattr(spark, "_kf_dwide", False):
+        spark.sql("SELECT named_struct('a', 1) AS s, 1.5D AS d").createOrReplaceTempView("dwide0")
+        for k in range(1, 17):
+            spark.sql(f"SELECT named_struct('x', s, 'y', s) AS s, d FROM dwide{k - 1}").createOrReplaceTempView(
+                f"dwide{k}")
+        spark._kf_dwide = True
+    started = time.thread_time()  # translating happens on this thread
+    assert [tuple(r) for r in spark.sql(query).collect()] == [(1.5,)]
+    assert time.thread_time() - started < 2.5  # about 0.2 s here (0.4 s with GROUP BY's own -0.0 key)
+
+
 @pytest.mark.parametrize("query", ["SELECT i FROM ord8 ORDER BY i", "SELECT max(i) FROM ord8",
                                    "SELECT s FROM wide5 ORDER BY s", "SELECT s, count(*) FROM wide9 GROUP BY s"])
 def test_a_key_within_the_limits_still_runs(spark, query):

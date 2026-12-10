@@ -82,6 +82,7 @@ def test_databricks_stops_on_an_index_out_of_range(databricks, code, index, size
     ("SELECT am[z + 1][-1], am[1][n], m[-1], m[n] FROM q", [["q", "q", "minus", "minus"]]),  # a map's key stays a key
     ("SELECT a[NULL], CAST(NULL AS ARRAY<INT>)[0], CAST(NULL AS ARRAY<INT>)[n] FROM q", [[None, None, None]]),
     ("SELECT element_at(a, -1), element_at(a, n), get(a, -1), get(a, 5) FROM q", [[8, 8, None, None]]),
+    ("SELECT get(a, 2), get(a, z + 2), get(a, n), get(a, z + 1) FROM q", [[None, None, None, 8]]),  # just past the end
     ("SELECT transform(a, (x, i) -> a[i]) FROM q", [["[7, 8]"]]),
     ("SELECT transform(aa, x -> x[z + 1]) FROM q", [["[2, 4]"]]),
     # a lambda variable that shadows another of the same name: each is typed from its own array

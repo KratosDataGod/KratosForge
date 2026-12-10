@@ -52,6 +52,7 @@ def _parse(text: str) -> exp.Expr:
 
 def _put(node: exp.Expr, text: str) -> exp.Expr:
     new = _parse(text)
+    new.meta.update({k: v for k, v in node.meta.items() if k.startswith("kf_order")})  # spark_ordering's marks
     node.replace(new)
     return new
 
@@ -181,13 +182,49 @@ def spark_complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] |
     statement = _complex_types(statement, conn, kinds)
     if kinds is None or "reverse" in kinds:
         statement = _reverse_arrays(statement, conn)
-    return _index_offsets(statement, conn, ansi=kinds is not None and "ansi_index" in kinds)
+    return _lambda_fields(_index_offsets(statement, conn, ansi=kinds is not None and "ansi_index" in kinds))
+
+
+def _lambda_fields(statement: exp.Expr) -> exp.Expr:
+    """WR-364: r.l, where r is a lambda's argument, as STRUCT_EXTRACT(r, 'l'), and a struct literal's bare n as
+    COALESCE(n). DuckDB binds n.l, and n as a struct's field ({'i': n}, which Databricks' index check writes), to a
+    table's column n before the lambda's n, so transform(sa, n -> n.l) over a table with a column n stopped with a
+    binder error and transform(a, n -> a[n]) read the column; Spark reads the lambda's n. DuckDB reads a lambda's
+    argument first inside STRUCT_EXTRACT and in any other expression. Run after the index
+    pass, which reads r.l's type, and each new node keeps the type of the one it replaces, so a bracket on it
+    keeps its offset. The rewrites' own kf_ arguments never meet a column of that name (they are refused)."""
+    for lam in list(statement.find_all(exp.Lambda)):
+        names = {v.name.lower() for v in lam.expressions if not v.name.lower().startswith("kf_")}
+        if not names:
+            continue
+        for node in list(lam.this.find_all(exp.Column, exp.Dot)):
+            field = _lambda_field(node)
+            if field is None or field[0].lower() not in names or node.parent is None:
+                continue
+            root = node.find(exp.Identifier) if isinstance(node, exp.Dot) else (
+                node.args.get("catalog") or node.args.get("db") or node.args.get("table"))
+            value: exp.Expr = exp.column(exp.to_identifier(field[0], quoted=bool(root and root.args.get("quoted"))))
+            for name in field[1]:
+                value = exp.Anonymous(this="STRUCT_EXTRACT", expressions=[value, exp.Literal.string(name)])
+            value.type = node.type
+            node.replace(value)
+        for struct in list(lam.this.find_all(exp.Struct)):  # {'i': n}: DuckDB reads a struct's bare n from the column
+            for field in struct.expressions:
+                bare = field.expression if isinstance(field, exp.PropertyEQ) else None
+                if isinstance(bare, (exp.Column, exp.Identifier)) and not (isinstance(bare, exp.Column) and bare.table) \
+                        and bare.name.lower() in names:
+                    held = exp.Coalesce(this=bare.copy())  # read as an expression, it is the lambda's n
+                    held.type = bare.type
+                    bare.replace(held)
+    return statement
 
 
 def _complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] | None = None) -> exp.Expr:
     """``statement`` with the map forms and typed fixes in the module docstring. Its tables must be bound
     to the connection's views already. When its types can't be worked out it is returned as it was, but
     a to_json in it is refused (spark_json.Refused). ``kinds``: only those fixes (the others' marks stay)."""
+    from .spark_ordering import spark_orderings
+    statement = spark_orderings(statement, conn)  # Spark's comparisons and order of arrays, structs and maps
     marked = [n for n in statement.walk() if _KEY in n.meta and (kinds is None or n.meta[_KEY] in kinds)]
     if not marked:
         return statement
@@ -369,6 +406,8 @@ def _index_offsets(statement: exp.Expr, conn: Any, ansi: bool = False) -> exp.Ex
     except Exception as exc:  # noqa: BLE001  # silent-ok: an untyped index is left as sqlglot writes it; logged
         log.info("index not typed: %s: %s", type(exc).__name__, exc)
     for node in reversed(brackets):  # an inner bracket first, so a rewrite of it is what the outer one types
+        if isinstance(node.this, (exp.Binary, exp.Concat)):  # concat(a, b)[n] is written a || b[n] (WR-363)
+            node.set("this", exp.Paren(this=node.this))
         base, index = found.get(node.meta.pop(_INDEX), (None, None))
         if base is None:
             continue
@@ -419,8 +458,9 @@ def _ansi_index(base: exp.Expr, index: exp.Expr) -> exp.Expr:
 
 def _value_type(node: exp.Expr, seen: dict[int, Any]) -> Any:
     """``node``'s type, where sqlglot's is text or unknown for what is an array: a || b (concat) when either side is
-    one, a reverse of one, an element of one (reverse(aa)[0]) or a map's value, and a lambda's variable over one (x in
-    transform(aa, x -> reverse(x)), WR-355). ``seen`` holds what is already worked out, so each node is read once."""
+    one, a reverse of one, an element of one (reverse(aa)[0]) or a map's value, transform's and filter's results, and a lambda's variable over one (x in
+    transform(aa, x -> reverse(x)), WR-355). WR-363 adds struct fields (r.l, r.s.l, ma[n].l) and the maps and
+    entry lists the map rewrites build. ``seen`` holds what is already worked out, so each node is read once."""
     from .spark_text_compare import _guarded  # a part of concat read through sql.concat_part's guard
     while isinstance(node, exp.Paren):
         node = node.this
@@ -429,24 +469,80 @@ def _value_type(node: exp.Expr, seen: dict[int, Any]) -> Any:
     if key not in seen:
         seen[key] = node.type
         typed = None
-        if isinstance(node, (exp.DPipe, exp.Concat)):
+        if isinstance(node, (exp.DPipe, exp.Concat, exp.ArrayConcat)):
             parts = (node.args.get("this"), node.args.get("expression"), *node.expressions)
             typed = next((t for t in (_value_type(p, seen) for p in parts if p is not None) if _is_array(t)), None)
         elif isinstance(node, exp.Reverse):
             typed = _value_type(node.this, seen)
         elif isinstance(node, exp.Array) and node.expressions:  # array(x) of a lambda's x: sqlglot can't type x
             element = _value_type(node.expressions[0], seen)
-            typed = exp.DataType.build("ARRAY", expressions=[element]) if _is_array(element) else None
+            typed = exp.DataType.build("ARRAY", expressions=[element]) \
+                if element is not None and not element.is_type(exp.DataType.Type.UNKNOWN) else None
         elif isinstance(node, exp.Bracket) and len(node.expressions) == 1:
             held = _value_type(node.this, seen)
             typed = held.expressions[1] if held is not None and held.is_type(exp.DataType.Type.MAP) \
                 and len(held.expressions) == 2 else _element_type(held)
+        elif node.meta.get("kf_sorted_values") and isinstance(node.this, exp.Expr) \
+                and isinstance(node.this.this, exp.Expr):  # spark_ordering.SORTED: Spark's order of the values
+            typed = _value_type(node.this.this.this, seen)  # LIST_TRANSFORM(LIST_SORT(LIST_TRANSFORM(arg, ...)))
+        elif isinstance(node, exp.Transform) and isinstance(node.args.get("expression"), exp.Lambda):
+            body = node.args["expression"].this  # transform(aa, x -> x): an array of what its lambda gives (WR-361)
+            element = _value_type(body, seen)
+            typed = exp.DataType.build("ARRAY", expressions=[element]) \
+                if element is not None and not element.is_type(exp.DataType.Type.UNKNOWN) else None
+        elif isinstance(node, _SAME_ARRAY):  # filter(aa, ...), array_sort(aa): an array of aa's elements (WR-361)
+            typed = _value_type(node.this, seen)
+        elif isinstance(node, exp.Anonymous) and str(node.this).upper() in _SAME_ARRAY_CALLS and node.expressions:
+            typed = _value_type(node.expressions[0], seen)  # the same, as the rewrites before write them
+        elif isinstance(node, (exp.Case, exp.Coalesce)):  # array_distinct's CASE: the first branch that is an array
+            values = [*(i.args.get("true") for i in node.args.get("ifs") or []), node.args.get("default")] \
+                if isinstance(node, exp.Case) else [node.this, *node.expressions]
+            typed = next((t for t in (_value_type(v, seen) for v in values if v is not None)
+                          if _is_array(t) or t is not None and t.is_type(exp.DataType.Type.MAP)), None)  # map_zip_with
+        elif _is_reduce_element(node):
+            typed = _reduce_element(node, seen)
+        elif (reduce_ := _reduce_of_accumulator(node)) is not None:
+            typed = _reduce_start(reduce_, seen)
+        elif (field := _lambda_field(node)) is not None:  # r.l, r.s.l: fields of a lambda's struct (WR-363)
+            variable, names = field
+            host = _lambda_host(node, variable)
+            typed = None if host is None else _element_type(_value_type(host, seen))
+            for name in names:
+                typed = _field_type(typed, name)
+        elif isinstance(node, exp.Dot) and isinstance(node.expression, exp.Identifier):  # ma[n].l, filter(...)[0].l
+            typed = _field_type(_value_type(node.this, seen), node.expression.name)
+        elif isinstance(node, exp.Anonymous) and str(node.this).upper() in ("MAP_ENTRIES", "MAP_VALUES") \
+                and len(node.expressions) == 1:  # map lambdas' rewrites and map_values (WR-363)
+            typed = _map_entries_type(_value_type(node.expressions[0], seen), str(node.this).upper())
+        elif isinstance(node, exp.MapCat) or isinstance(node, exp.Anonymous) and str(node.this).upper() == "MAP_CONCAT":
+            maps = [node.this, node.args.get("expression")] if isinstance(node, exp.MapCat) else node.expressions
+            typed = next((t for t in (_value_type(p, seen) for p in maps if p is not None)
+                          if t is not None and t.is_type(exp.DataType.Type.MAP)), None)
+        elif isinstance(node, exp.Struct) and node.expressions \
+                and all(isinstance(f, exp.PropertyEQ) for f in node.expressions):  # transform_values' {key, value}
+            kinds = [_value_type(f.expression, seen) or exp.DataType.build("UNKNOWN") for f in node.expressions]
+            typed = exp.DataType(this=exp.DataType.Type.STRUCT, nested=True, expressions=[  # a field may be UNKNOWN
+                exp.ColumnDef(this=exp.to_identifier(f.name), kind=k.copy()) for f, k in zip(node.expressions, kinds, strict=True)])
+        elif isinstance(node, exp.MapKeys):  # map_zip_with's keys (WR-363)
+            held = _value_type(node.this, seen)
+            typed = exp.DataType.build("ARRAY", expressions=[held.expressions[0].copy()]) if held is not None \
+                and held.is_type(exp.DataType.Type.MAP) and len(held.expressions) == 2 else None
+        elif isinstance(node, exp.MapFromEntries):  # the map that map_filter's and transform_values' rewrites give
+            typed = _map_entries_type(_value_type(node.this, seen), "MAP_FROM_ENTRIES")
         elif isinstance(node, exp.Identifier) or isinstance(node, exp.Column) and not node.table:
             host = _lambda_host(node)
             typed = None if host is None else _element_type(_value_type(host, seen))
-        if _is_array(typed):
+        if typed is not None and not typed.is_type(exp.DataType.Type.UNKNOWN):  # r.l's key: INT (WR-363)
             seen[key] = typed
     return seen[key]
+
+
+_SAME_ARRAY = (exp.ArrayFilter, exp.ArraySort, exp.ArrayDistinct, exp.ArrayCompact,
+               *(c for c in (getattr(exp, "SortArray", None),) if c is not None))
+
+
+_SAME_ARRAY_CALLS = ("LIST_SORT", "LIST_REVERSE_SORT", "ARRAY_SORT", "ARRAY_REVERSE_SORT", "LIST_DISTINCT",
+                     "LIST_REVERSE", "LIST_FILTER")
 
 
 def _is_array(dtype: Any) -> bool:
@@ -457,16 +553,17 @@ def _element_type(dtype: Any) -> Any:
     return dtype.expressions[0] if _is_array(dtype) and dtype.expressions else None
 
 
-def _lambda_host(column: exp.Column | exp.Identifier) -> exp.Expr | None:
+def _lambda_host(column: exp.Expr, name: str | None = None) -> exp.Expr | None:
     """The array whose elements a lambda variable named as ``column`` stands for: transform(a, x -> ...)'s a for x
     (and filter's and exists'), aggregate(a, s, (acc, x) -> ...)'s a for x; None for any other name."""
+    wanted = (name if name is not None else column.name).lower()  # name: r of r.l, a field of a lambda's struct
     for node in _ancestors(column):
         if not isinstance(node, exp.Lambda):
             continue
         names = [v.name.lower() for v in node.expressions]
-        if column.name.lower() not in names:
+        if wanted not in names:
             continue
-        host, place = node.parent, names.index(column.name.lower())
+        host, place = node.parent, names.index(wanted)
         if isinstance(host, exp.Reduce):
             return host.this if node is host.args.get("merge") and place == 1 else None
         if isinstance(host, (exp.Transform, exp.ArrayFilter, exp.Exists)) and place == 0 \
@@ -474,6 +571,98 @@ def _lambda_host(column: exp.Column | exp.Identifier) -> exp.Expr | None:
             return host.this
         return None  # named by a lambda this doesn't read: it hides any column of that name
     return None
+
+
+def _lambda_field(node: exp.Expr) -> tuple[str, tuple[str, ...]] | None:
+    """(r, (l,)) for r.l and (r, (s, l)) for r.s.l, read as a column with table (and db) r or as struct fields of
+    r; None for anything else. Whether r is a lambda's variable is _lambda_host's to say."""
+    if isinstance(node, exp.Column) and node.table:
+        parts = [p.name for p in (node.args.get("catalog"), node.args.get("db"), node.args.get("table")) if p]
+        return parts[0], (*parts[1:], node.name)
+    if isinstance(node, exp.Dot) and isinstance(node.this, (exp.Identifier, exp.Column)) \
+            and not (isinstance(node.this, exp.Column) and node.this.table) and isinstance(node.expression, exp.Identifier):
+        return node.this.name, (node.expression.name,)
+    return None
+
+
+def _map_entries_type(held: Any, name: str) -> Any:
+    """MAP_ENTRIES of a MAP<K, V>: an ARRAY<STRUCT<key K, value V>>; MAP_VALUES of one: an ARRAY<V>;
+    MAP_FROM_ENTRIES of an ARRAY<STRUCT<key K, value V>>: the MAP<K, V>."""
+    if name in ("MAP_ENTRIES", "MAP_VALUES"):
+        if held is None or not held.is_type(exp.DataType.Type.MAP) or len(held.expressions) != 2:
+            return None
+        if name == "MAP_VALUES":
+            return exp.DataType.build("ARRAY", expressions=[held.expressions[1].copy()])
+        fields = [exp.ColumnDef(this=exp.to_identifier(f), kind=k.copy())
+                  for f, k in zip(("key", "value"), held.expressions, strict=True)]
+        return exp.DataType.build("ARRAY", expressions=[exp.DataType(this=exp.DataType.Type.STRUCT, expressions=fields,
+                                                                     nested=True)])
+    key, value = _field_type(_element_type(held), "key"), _field_type(_element_type(held), "value")
+    return None if key is None or value is None else \
+        exp.DataType(this=exp.DataType.Type.MAP, expressions=[key.copy(), value.copy()], nested=True)
+
+
+def _field_type(struct: Any, name: str) -> Any:
+    """The type of field ``name`` of a STRUCT type, None if it isn't one or has no such field."""
+    if struct is None or not struct.is_type(exp.DataType.Type.STRUCT):
+        return None
+    for field in struct.expressions:
+        if isinstance(field, exp.ColumnDef) and field.name.lower() == name.lower():
+            return field.args.get("kind")
+    return None
+
+
+def _is_reduce_element(node: exp.Expr) -> bool:
+    """kf_b.x, as a column or a struct field (sqlglot reads it either way)."""
+    if isinstance(node, exp.Column):
+        return node.table.lower() == "kf_b" and node.name.lower() == "x"
+    return isinstance(node, exp.Dot) and isinstance(node.this, (exp.Identifier, exp.Column)) \
+        and node.this.name.lower() == "kf_b" and node.expression.name.lower() == "x"
+
+
+def _reduce_element(column: exp.Expr, seen: dict[int, Any]) -> Any:
+    """kf_b.x, an element as sql._REDUCE_FINISH hands it to aggregate's merge: LIST_REDUCE(LIST_CONCAT([start],
+    LIST_TRANSFORM(kf_arr, kf_e -> {'s': NULL, 'x': kf_e})), (kf_a, kf_b) -> ...), with kf_arr the array. Typed as
+    an element of that array, so reverse(x) in the merge is an array's reverse (sql reads the array once, WR-350)."""
+    for node in _ancestors(column):
+        if isinstance(node, exp.Lambda) and [v.name.lower() for v in node.expressions] == ["kf_a", "kf_b"]:
+            reduce_ = node.parent
+            listed = reduce_.expressions[0] if isinstance(reduce_, exp.Anonymous) and reduce_.expressions else None
+            each = next((t for t in listed.find_all(exp.Transform)
+                         if isinstance(t.args.get("expression"), exp.Lambda)
+                         and [v.name.lower() for v in t.args["expression"].expressions] == ["kf_e"]), None) \
+                if listed is not None else None
+            return None if each is None else _element_type(_value_type(each.this, seen))
+    return None
+
+
+def _reduce_of_accumulator(node: exp.Expr) -> exp.Expr | None:
+    """The LIST_REDUCE whose accumulator ``node`` is, as sql._REDUCE_FINISH writes it: LIST_REDUCE(...).s (what
+    finish reads, WR-362) or kf_a.s (what merge reads); None for anything else."""
+    if not isinstance(node, (exp.Dot, exp.Column)):
+        return None
+    if isinstance(node, exp.Dot):
+        held, field = node.this, node.expression.name.lower()
+        if field == "s" and isinstance(held, exp.Anonymous) and str(held.this).upper() == "LIST_REDUCE":
+            return held
+        if not (field == "s" and isinstance(held, (exp.Identifier, exp.Column)) and held.name.lower() == "kf_a"):
+            return None
+    elif not (node.table.lower() == "kf_a" and node.name.lower() == "s"):
+        return None
+    for up in _ancestors(node):
+        if isinstance(up, exp.Lambda) and [v.name.lower() for v in up.expressions] == ["kf_a", "kf_b"]:
+            return up.parent if isinstance(up.parent, exp.Anonymous) else None
+    return None
+
+
+def _reduce_start(reduce_: exp.Expr, seen: dict[int, Any]) -> Any:
+    """The type of a LIST_REDUCE's start value, {'s': start, 'x': NULL} in sql._REDUCE_FINISH: Databricks and Spark
+    keep the accumulator in that type (merge returning another type is refused), so it is the accumulator's."""
+    listed = reduce_.expressions[0] if isinstance(reduce_, exp.Anonymous) and reduce_.expressions else None
+    first = None if listed is None else listed.find(exp.Struct)
+    start = next((p.expression for p in (first.expressions if first is not None else [])
+                  if isinstance(p, exp.PropertyEQ) and p.this.name.lower() == "s"), None)
+    return None if start is None else _value_type(start, seen)
 
 
 def _ancestors(node: exp.Expr) -> Any:

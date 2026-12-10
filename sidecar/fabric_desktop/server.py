@@ -97,7 +97,7 @@ METHODS = {"environment", "pending_writes_left", "readiness_check", "readiness_w
            "notebook_dependencies", "notebook_table_versions", "side_by_side_writes", "side_by_side_cores", "side_by_side_cores_set",
            "fabric_item_support", "fabric_git_links", "fabric_git_check", "fabric_git_link",
            "fabric_git_unlink", "fabric_git_overview", "fabric_git_status",
-           "fabric_git_update",
+           "fabric_git_update", "deploy_preview",
            "git_info", "git_open", "git_forget", "git_init", "git_clone_start", "git_fetch", "git_pull",
            "git_push", "git_op_status", "git_op_cancel", "git_status", "git_diff", "git_stage",
            "git_stage_all", "git_unstage", "git_discard", "git_commit", "git_log", "git_commit_detail",

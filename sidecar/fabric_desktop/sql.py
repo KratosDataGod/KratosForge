@@ -26,8 +26,8 @@ from sqlglot.errors import ParseError, TokenError, UnsupportedError
 from sqlglot.tokens import TokenType
 
 from . import (spark_aggregates, spark_branch_types, spark_builtins_sql, spark_coercion, spark_complex, spark_datetime,
-               spark_decimals, spark_float_keys, spark_hash, spark_intervals, spark_sql_names, spark_strings, spark_time_zone,
-               spark_windows, sql_dialects)
+               spark_decimals, spark_float_keys, spark_hash, spark_intervals, spark_ordering, spark_sql_names, spark_strings,
+               spark_time_zone, spark_windows, sql_dialects)
 from .duckdb_rows import arrow_reader, duckdb_major, for_arrow, keep_try_cast, run_through
 
 # sqlglot logs a warning when it reads a statement as a bare command ('SHOW TABLES' ...). With no
@@ -214,6 +214,7 @@ def _spark_fixes(statement: exp.Expression, databricks: bool) -> exp.Expression:
     statement = _round_places(statement)
     spark_intervals.refuse_mixed_literals(statement)
     statement = spark_builtins_sql.check_nested_concat_ws(statement)
+    statement = spark_ordering.mark(statement)  # its rewrites add kf_ lambdas too
     if databricks:
         _mark_divisions(statement)
     statement = _try_divisions(statement)
@@ -814,10 +815,12 @@ _EXCEPT = ("CASE WHEN ({0}) IS NULL OR ({1}) IS NULL THEN NULL ELSE LIST_FILTER(
 
 # zip_with, map_filter, transform_values and transform_keys (#1371). Each user lambda argument is bound
 # to its value by a one-item LIST_TRANSFORM ({1} is the bound body), so the body keeps its own names.
-# zip_with pads the shorter array with NULL and is NULL when either array is; transform_keys refuses a
+# zip_with reads each array once, through kf_z (WR-363, Security review), pads the shorter array with NULL and is
+# NULL when either array is; transform_keys refuses a
 # NULL or repeated key, as Databricks does (NULL_MAP_KEY, DUPLICATED_MAP_KEY).
-_ZIP_WITH = ("CASE WHEN ({0}) IS NULL OR ({1}) IS NULL THEN NULL ELSE LIST_TRANSFORM(RANGE(1, GREATEST(LEN({0}), "
-             "LEN({1})) + 1), kf_i -> (LIST_TRANSFORM([{{'a': ({0})[kf_i], 'b': ({1})[kf_i]}}], kf_p -> {2}))[1]) END")
+_ZIP_WITH = ("(LIST_TRANSFORM([{{'a': {0}, 'b': {1}}}], kf_z -> CASE WHEN kf_z.a IS NULL OR kf_z.b IS NULL THEN NULL "
+             "ELSE LIST_TRANSFORM(RANGE(1, GREATEST(LEN(kf_z.a), LEN(kf_z.b)) + 1), kf_i -> "
+             "(LIST_TRANSFORM([{{'a': kf_z.a[kf_i], 'b': kf_z.b[kf_i]}}], kf_p -> {2}))[1]) END))[1]")
 _MAP_FILTER = "MAP_FROM_ENTRIES(LIST_FILTER(MAP_ENTRIES({0}), kf_p -> {1}))"
 _TRANSFORM_VALUES = "MAP_FROM_ENTRIES(LIST_TRANSFORM(MAP_ENTRIES({0}), kf_p -> {{'key': kf_p.key, 'value': {1}}}))"
 _TRANSFORM_KEYS = ("(LIST_TRANSFORM([LIST_TRANSFORM(MAP_ENTRIES({0}), kf_p -> {{'key': {1}, 'value': kf_p.value}})], "
@@ -883,8 +886,6 @@ def _no_reserved_names(statement: exp.Expression) -> None:
             continue   # EXISTS (SELECT ...) is a subquery, not the rewritten exists(array, x -> ...)
         if isinstance(call, exp.ArraySort) and not isinstance(call.args.get("expression"), exp.Lambda):
             continue   # array_sort without a comparator isn't wrapped in lambdas
-        if isinstance(call, exp.Reduce) and call.args.get("finish") is None:
-            continue   # aggregate without finish is left as sqlglot writes it
         for ident in call.find_all(exp.Identifier):
             if ident.name.lower().startswith("kf_"):
                 raise ValueError(f"The name {ident.name} can't be used inside this function on this PC: names "
@@ -918,31 +919,83 @@ def _higher_order(node: exp.Anonymous) -> exp.Expression | None:
     func = args[-1] if args else None
     if len(args) != count or not isinstance(func, exp.Lambda) or len(func.expressions) != 2:
         return None
-    text = template.format(*(duckdb_sql(a) for a in args[:-1]), _bind(func, values))
-    return cast(exp.Expression, sqlglot.parse_one(text, read="duckdb"))
+    # the person's nodes go in, not their text, so a[n] in the lambda keeps spark_complex's index mark (WR-363);
+    # only the body sits inside the template's lambdas (zip_with reads its arrays once, through kf_z)
+    depth = _deeper([func])
+    text = template.format(*(f"fj_arg{i}" for i in range(count - 1)), _bound(func, values, f"fj_arg{count - 1}"))
+    written = _with_args(text, [*args[:-1], _bound_body(func)])
+    written.meta[_REDUCE_DEPTH] = depth
+    return written
 
 
 # aggregate/reduce with a finish lambda. DuckDB's LIST_REDUCE keeps the accumulator in the elements'
 # type, so the start rides in front of the elements as {s: start} and each step makes a new {s: ...};
 # a merge that returns another type than start is refused, as Spark refuses it, rather than cast.
-_REDUCE_FINISH = ("CASE WHEN ({0}) IS NULL THEN NULL ELSE (LIST_TRANSFORM([LIST_REDUCE(LIST_CONCAT("
-                  "[{{'s': {1}, 'x': NULL}}], LIST_TRANSFORM({0}, kf_e -> {{'s': NULL, 'x': kf_e}})), "
+# the array is read once, through kf_arr, so a nested aggregate grows linearly (WR-350, Security review)
+_REDUCE_FINISH = ("(LIST_TRANSFORM([{0}], kf_arr -> CASE WHEN kf_arr IS NULL THEN NULL ELSE (LIST_TRANSFORM([LIST_REDUCE("
+                  "LIST_CONCAT([{{'s': {1}, 'x': NULL}}], LIST_TRANSFORM(kf_arr, kf_e -> {{'s': NULL, 'x': kf_e}})), "
                   "(kf_a, kf_b) -> {{'s': (LIST_TRANSFORM([{2}], kf_m -> CASE WHEN TYPEOF(kf_m) = TYPEOF(kf_a.s) "
                   "THEN kf_m ELSE ERROR('aggregate''s merge lambda returns another type than its start value, which "
                   "Databricks refuses. Cast the start value to the type merge returns.') END))[1], 'x': NULL}}).s], "
-                  "kf_f -> {3}))[1] END")
+                  "kf_f -> {3}))[1] END))[1]")
 
 
 def _reduce_finish(node: exp.Reduce) -> exp.Expression | None:
-    """aggregate/reduce with a finish lambda, whose accumulator may be another type than the elements
-    (a struct, say): NULL for a NULL array, as in Spark, which doesn't call finish then."""
+    """aggregate/reduce, whose accumulator may be another type than the elements (a struct, a string over
+    numbers, a number over VARIANTs): NULL for a NULL array, as in Spark, which doesn't call finish then.
+    Without a finish lambda the accumulator is the answer (WR-350: DuckDB's LIST_REDUCE keeps its accumulator
+    in the elements' type, so aggregate(array(1, 2), '', ...) stopped with a binder error)."""
     merge, finish = node.args.get("merge"), node.args.get("finish")
-    if not (isinstance(finish, exp.Lambda) and len(finish.expressions) == 1
+    if not ((finish is None or isinstance(finish, exp.Lambda) and len(finish.expressions) == 1)
             and isinstance(merge, exp.Lambda) and len(merge.expressions) == 2):
         return None
-    text = _REDUCE_FINISH.format(duckdb_sql(node.this), duckdb_sql(node.args["initial"]),
-                                 _bind(merge, ("kf_a.s", "kf_b.x")), _bind(finish, ("kf_f",)))
-    return cast(exp.Expression, sqlglot.parse_one(text, read="duckdb"))
+    # the person's nodes themselves go in, not their text, so a[n] in merge keeps spark_complex's index mark
+    # (read from 0, and out of range as each engine does), as it did before aggregate was written this way
+    # the start, merge and finish all sit inside the template's lambdas (only the array is outside them)
+    depth = _deeper([node.args["initial"], merge, finish])
+    args = [node.this, node.args["initial"], _bound_body(merge)]
+    if finish is not None:
+        args.append(_bound_body(finish))
+    text = _REDUCE_FINISH.format("fj_arg0", "fj_arg1", _bound(merge, ("kf_a.s", "kf_b.x"), "fj_arg2"),
+                                 "kf_f" if finish is None else _bound(finish, ("kf_f",), "fj_arg3"))
+    written = _with_args(text, args)
+    written.meta[_REDUCE_DEPTH] = depth
+    return written
+
+
+_REDUCE_DEPTH = "kf_reduce_depth"
+# rewrites whose template lambdas hold the person's own nodes (aggregate's start, merge and finish; the lambda bodies of
+# zip_with, map_filter, transform_values, transform_keys, map_zip_with and array_sort), inside one another: 3 bind in
+# 0.3 s; 4 can take GBs. One count covers a mix of them (WR-363, Security review)
+_REDUCE_MOST = 3
+
+
+def _deeper(inside: list[exp.Expression | None]) -> int:
+    """How deep a rewrite whose template lambdas hold ``inside`` sits: one more than the deepest such rewrite in
+    them. Past _REDUCE_MOST it is refused (TOO_DEEP), as DuckDB's bind of these nested lambdas grows past it."""
+    depth = 1 + max((n.meta.get(_REDUCE_DEPTH, 0) for f in inside if f is not None for n in f.find_all(exp.Expression)),
+                    default=0)
+    if depth > _REDUCE_MOST:
+        raise ValueError(sql_dialects.TOO_DEEP)
+    return depth
+
+
+def _bound_body(func: exp.Lambda) -> exp.Expression:
+    """``func``'s body, its arguments quoted (as _bind does), for _bound's template to take as a node."""
+    names = {param.name.lower() for param in func.expressions}
+    body = func.this.copy()
+    for ident in [body, *body.find_all(exp.Identifier)]:
+        if isinstance(ident, exp.Identifier) and ident.name.lower() in names:
+            ident.set("quoted", True)
+    return body
+
+
+def _bound(func: exp.Lambda, values: tuple[str, ...], body: str) -> str:
+    """_bind's text, with ``body`` (a placeholder for the node from _bound_body) in place of the body's text."""
+    text = body
+    for param, value in reversed(list(zip(func.expressions, values, strict=True))):
+        text = f"(LIST_TRANSFORM([{value}], {duckdb_sql(exp.to_identifier(param.name, quoted=True))} -> {text}))[1]"
+    return text
 
 
 # array_sort(a, (left, right) -> ...) as Spark's stable sort with that comparator: each element's place
@@ -970,8 +1023,12 @@ def _array_sort_by(node: exp.Expression) -> exp.Expression | None:
     func = node.args.get("expression") if isinstance(node, exp.ArraySort) else None
     if not isinstance(func, exp.Lambda) or len(func.expressions) != 2:
         return None
-    text = _ARRAY_SORT_BY.format(duckdb_sql(node.this), _bind(func, ("kf_l[kf_j]", "kf_x")))
-    return cast(exp.Expression, sqlglot.parse_one(text, read="duckdb"))
+    # the nodes go in, not their text, so a[n] in the comparator keeps its index mark (WR-363)
+    depth = _deeper([func])
+    written = _with_args(_ARRAY_SORT_BY.format("fj_arg0", _bound(func, ("kf_l[kf_j]", "kf_x"), "fj_arg1")),
+                         [node.this, _bound_body(func)])
+    written.meta[_REDUCE_DEPTH] = depth
+    return written
 
 
 def _arity(template: str) -> int:
@@ -1041,9 +1098,12 @@ def _spark_functions(databricks: bool, statement: exp.Expression) -> exp.Express
             if nulls_first is not None:
                 asc = node.args.get("asc")
                 up = asc is None or asc.this
-                node.replace(exp.Anonymous(this="LIST_SORT", expressions=[
+                sorted_call = exp.Anonymous(this="LIST_SORT", expressions=[
                     node.this, exp.Literal.string("ASC" if up else "DESC"),
-                    exp.Literal.string("NULLS FIRST" if nulls_first else "NULLS LAST")]))
+                    exp.Literal.string("NULLS FIRST" if nulls_first else "NULLS LAST")])
+                # spark_ordering's marks, for when the sort is itself compared or sorted
+                sorted_call.meta.update({k: v for k, v in node.meta.items() if k.startswith("kf_order")})
+                node.replace(sorted_call)
         elif isinstance(node, exp.Quantile) and not isinstance(node, exp.ApproxQuantile):
             node.replace(exp.Anonymous(this="QUANTILE_CONT", expressions=[node.this, node.args["quantile"]]))
         elif isinstance(node, exp.ArrayDistinct):

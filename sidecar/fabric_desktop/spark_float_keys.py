@@ -70,12 +70,15 @@ def _given_keys(select: exp.Select) -> list[exp.Expr]:
     return out
 
 
-def _structs_as_written(schema: MappingSchema) -> dict[str, exp.DataType]:
-    """Each struct type in ``schema``'s columns, nested ones too, by its text in lower case: MappingSchema
-    reads a DuckDB type in lower case, and a key rebuilt with named_struct gives back the field names it
-    was given, so they're taken from here (WR-180)."""
+def _structs_as_written(schema: MappingSchema, tables: set[str]) -> dict[str, exp.DataType]:
+    """Each struct type in the columns of ``tables`` (lower-case names) in ``schema``, nested ones too, by its
+    text in lower case: MappingSchema reads a DuckDB type in lower case, and a key rebuilt with named_struct
+    gives back the field names it was given, so they're taken from here (WR-180). Only the tables the
+    statement reads: every struct in the catalog took 10 s with a 4096-field view anywhere in it (#3834)."""
     out: dict[str, exp.DataType] = {}
-    for columns in schema.mapping.values():
+    for table, columns in schema.mapping.items():
+        if table not in tables:
+            continue
         for written in (columns.values() if isinstance(columns, dict) else ()):
             if not isinstance(written, str) or "STRUCT" not in written.upper():
                 continue
@@ -208,7 +211,7 @@ def spark_float_keys(statement: exp.Expr, conn: Any, schema: MappingSchema | Non
         kind = typed.type if typed is not None else None
         value = projection.this if isinstance(projection, exp.Alias) else projection
         if kind is not None and written is None and any(t.is_type(exp.DataType.Type.STRUCT) for t in kind.find_all(exp.DataType)):
-            written = _structs_as_written(schema)
+            written = _structs_as_written(schema, {t.name.lower() for t in statement.find_all(exp.Table)})
         normalized = None if kind is None or _too_deep(value, kind) else _normalized(value.copy(), kind, written or {})
         if normalized is None:
             continue

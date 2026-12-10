@@ -28,7 +28,7 @@ const READS = ["replay_check", "replay_bundles_list", "replay_bundle_preview"];
 const WRITES = ["replay_bundle_save", "replay_bundle_open", "replay_start", "replay_result", "replay_delete_outputs",
   "replay_end", "start_cell", "save_notebook"];
 // What opening any notebook reads (notebook.js and the panels beside it), and the app's own polls.
-const NOTEBOOK_READS = ["cached_schemas", "list_tables", "git_notebook_info", "notebook_inputs", "notebook_comments_list",
+const NOTEBOOK_READS = ["cached_schemas", "forge_lesson_info", "list_tables", "git_notebook_info", "notebook_inputs", "notebook_comments_list",
   "notebook_syntax", "kernel_variables", "notebook_dependencies", "notebook_debug_get", "integrations_pending", "editor_pending", "git_info",
   "governance_practice_settings"];
 

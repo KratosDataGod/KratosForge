@@ -69,6 +69,8 @@ async function renderAcademy() {
         ["Export report", "Saves this estimate as a new Markdown file in Downloads. Nothing is sent anywhere."]] : [],
     }))));
   // The Assessment Center (academy-assessments.js, its own PR) draws into the tab when it's there.
+  // Assessments > Review (academy-review.js, WR-758) replaces the tab's body while it's open.
+  if (academyPage.tab === "assessments" && typeof academyReviewUi !== "undefined" && academyReviewUi.open) return renderAcademyReview(body);
   if (academyPage.tab === "assessments") return typeof renderAssessments === "function" ? renderAssessments(body, academyPage.pack) : fill(body, academyAssessments());
   const data = await academyData().catch((err) => { if (body.isConnected) fill(body, errorPanel(err, { label: "Couldn't load Academy", retry: () => render() })); return null; });
   if (!data || state.view !== "academy" || !body.isConnected) return;
@@ -89,6 +91,11 @@ function academyHeadActions() {
       const out = await attempt(() => rpc("academy_readiness_export", { pack_id: academyPage.pack }), "Could not export the report");
       if (out) toast(`Saved to ${out.path}`);
     }, "tool outline", { title: "Save this readiness estimate as a new Markdown file in Downloads" });
+  }
+  // Assessments' own landing screen only: not during an exam or on the diagnostic screen Home opens.
+  if (academyPage.tab === "assessments" && typeof academyReviewOpen === "function" && !academyReviewUi.open
+      && (typeof assess === "undefined" || (assess.mode === "home" && assess.pick !== "diagnostic"))) {
+    return btn("Spaced review", null, academyReviewOpen, "tool outline", { title: "Questions you met before, brought back before they fade" });
   }
   if (academyPage.tab !== "home" || typeof assess === "undefined") return null;
   return btn("Take a diagnostic", null, () => {

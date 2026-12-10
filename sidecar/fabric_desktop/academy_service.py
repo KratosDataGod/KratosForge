@@ -15,7 +15,7 @@ import logging
 from typing import Any
 
 from . import jsonfile, known_folders, progress
-from .academy import appcontainer, exercises, lab, quizlab, readiness, registry, sandbox
+from .academy import appcontainer, exam, exercises, lab, review, reviewstore, quizlab, readiness, registry, sandbox
 from .learn import content as learn_content
 from .redact import describe
 
@@ -23,7 +23,7 @@ _log = logging.getLogger(__name__)
 
 METHODS = {"academy_catalog", "academy_exercise", "academy_start", "academy_save", "academy_run", "academy_validate",
            "academy_hint", "academy_explanation", "academy_reset", "academy_readiness", "academy_readiness_export",
-           "academy_sandbox_status",
+           "academy_sandbox_status", "academy_review", "academy_review_answer",
            "academy_sandbox_remove_grants"}
 
 _SUMMARY = ("id", "title", "objectives", "minutes", "mode", "class", "adapter", "status", "version")
@@ -145,3 +145,56 @@ class AcademyMixin:
         KratosForge's Python. ``{removed, failed}``; a folder Windows wouldn't change is listed, and
         the next exercise run grants it again. Audited (it changes permissions on this PC)."""
         return appcontainer.revoke_runtime(self.root)  # type: ignore[attr-defined]
+
+    def _academy_review_view(self, pid: str, state: dict[str, Any], bank: dict[str, Any], today: str) -> dict[str, Any]:
+        tomorrow = (dt.date.fromisoformat(today) + dt.timedelta(days=1)).isoformat()
+        due = reviewstore.due_questions(state, pid, bank, today)
+        summ = review.summary(state, today)
+        mine = {k.split(":", 1)[1]: v for k, v in summ["objectives"].items() if k.startswith(f"{pid}:")}
+        kinds: dict[str, dict[str, int]] = {}
+        for v in state["items"].values():
+            if v["objective"].startswith(f"{pid}:"):
+                k = kinds.setdefault(v["objective"].split(":", 1)[1], {"question": 0, "exercise": 0})
+                k[v["kind"]] += 1
+        cert = registry.certification(pid)
+        texts = {o["id"]: o.get("text") for o in registry.objectives(cert)}
+        return {"pack": pid, "today": today, "due": due[:reviewstore.DUE_SHOWN], "due_count": len(due),
+                "tomorrow": len(reviewstore.due_questions(state, pid, bank, tomorrow)) - len(due),
+                "boxes": reviewstore.boxes(state, pid), "items": sum(b["items"] for b in reviewstore.boxes(state, pid)),
+                "objectives": [{"id": oid, "text": texts.get(oid), **v, "questions": kinds.get(oid, {}).get("question", 0),
+                                "exercises": kinds.get(oid, {}).get("exercise", 0)} for oid, v in sorted(mine.items())],
+                "weak": [{"objective": w["objective"].split(":", 1)[1], "text": texts.get(w["objective"].split(":", 1)[1]),
+                          "wrong": w["wrong"]} for w in summ["weak"] if w["objective"].startswith(f"{pid}:")],
+                "notice": bank.get("notice")}
+
+    def academy_review(self, pack_id: str = "dp-700") -> dict[str, Any]:
+        """Assessments > Review: the questions due today (never which option is right), where the pack's items
+        sit, recognized and did it by objective and the weak objectives. Questions from finished exams that
+        aren't in review yet are added first (the one write; this PC only)."""
+        pid = str(registry.learner_pack(str(pack_id))["id"])
+        today = dt.date.today().isoformat()
+        bank = exam.load_bank(pid)
+        root = self.root  # type: ignore[attr-defined]
+        try:
+            state, can_save = reviewstore.load_for_save(root), True
+        except OSError as exc:           # out of reach: shown from what can be read, nothing saved
+            _log.warning("Spaced review can't save right now: %s", describe(exc))
+            state, can_save = reviewstore.load(root), False
+        synced, changed = reviewstore.sync(state, pid, reviewstore.exam_store(root).finished(pid), bank)
+        if changed and can_save:
+            try:
+                reviewstore.save(root, synced)
+            except OSError as exc:       # shown anyway; added again next time
+                _log.warning("Spaced review couldn't be saved: %s", describe(exc))
+        return self._academy_review_view(pid, synced, bank, today)
+
+    def academy_review_answer(self, pack_id: str, item: str, choice: list[str], confidence: str) -> dict[str, Any]:
+        """Check one review answer against the shipped bank, record it with its confidence and keep the history
+        on this PC. Only a right answer you were sure of moves the question to a longer gap."""
+        pid = str(registry.learner_pack(str(pack_id))["id"])
+        today = dt.date.today().isoformat()
+        bank = exam.load_bank(pid)
+        state = reviewstore.load_for_save(self.root)  # type: ignore[attr-defined]
+        state, result = reviewstore.answer(state, pid, item, choice, confidence, bank, today)
+        reviewstore.save(self.root, state)  # type: ignore[attr-defined]
+        return result

@@ -70,6 +70,8 @@ async function renderAcademy() {
     }))));
   // The Assessment Center (academy-assessments.js, its own PR) draws into the tab when it's there.
   if (academyPage.tab === "assessments") return typeof renderAssessments === "function" ? renderAssessments(body, academyPage.pack) : fill(body, academyAssessments());
+  // Home > Study plan (academy-plan.js, WR-757) replaces Home's body while it's open.
+  if (academyPage.tab === "home" && typeof academyPlanUi !== "undefined" && academyPlanUi.open) return renderAcademyPlan(body);
   const data = await academyData().catch((err) => { if (body.isConnected) fill(body, errorPanel(err, { label: "Couldn't load Academy", retry: () => render() })); return null; });
   if (!data || state.view !== "academy" || !body.isConnected) return;
   const tab = academyPage.tab;
@@ -110,7 +112,8 @@ function academyHome({ pack, ready }) {
     h("h2", { id: "academy-next" }, `${first.id} ${first.title}`),
     h("div", { class: "row wrap" }, academyPill(first.class), h("span", { class: "academy-chip" }, first.objective), h("span", { class: "academy-chip" }, academyMeta(first))),
     h("div", { class: "row" }, btn("Continue", null, () => academyOpen(first.id), "tool primary"),
-      btn("See the path", null, () => { academyPage.tab = "path"; render(); }, "tool outline")))
+      btn("See the path", null, () => { academyPage.tab = "path"; render(); }, "tool outline"),
+      typeof academyPlanOpen === "function" ? btn("Study plan", null, academyPlanOpen, "tool link", { title: "Make or change a week-by-week study plan" }) : null))
     : emptyState({ icon: "beaker", title: "Every published exercise is passed", text: "New exercises arrive with app updates. Readiness shows what's still open." });
   const domains = h("section", { class: "card pad", "aria-labelledby": "academy-cert" },
     h("h2", { id: "academy-cert", class: "academy-cert-title" }, `${cert.id.toUpperCase()}: ${cert.title || cert.id}`),

@@ -4,6 +4,8 @@ can't fit says so and how many hours would; real DP-700 readiness plans without 
 
 from __future__ import annotations
 
+import datetime as dt
+
 import pytest
 
 from fabric_desktop import progress
@@ -126,3 +128,16 @@ def test_real_dp700_readiness_plans_for_thirty_days():
     planned = [i for w in p["weeks"] for i in w["items"] if i["kind"] == "exercise"]
     assert planned and all(w["used"] <= w["minutes"] for w in p["weeks"])
     assert len({i["exercise"] for i in planned}) == len(planned)
+
+
+@pytest.mark.parametrize(("hours", "days"), [(6, 49), (3, 30), (10, 21), (4, 90)])
+def test_the_hours_it_suggests_really_fit_the_real_pack(hours, days):
+    # Weeks fill in order, so the plain sum can fit while the weeks don't (6 h, 49 days needed 8 h, not 7.5).
+    r = readiness.readiness(progress.empty(), "dp-700")
+    acts = [e for e in exercises.exercises("dp-700") if e["status"] == "live"]
+    target = (dt.date(2026, 12, 14) + dt.timedelta(days=days)).isoformat()
+    p = planner.plan(r, acts, today="2026-12-14", hours_per_week=hours, target=target)
+    if p["fits"]:
+        return
+    again = planner.plan(r, acts, today="2026-12-14", hours_per_week=p["hours_per_week_to_fit"], target=target)
+    assert again["fits"] or p["hours_per_week_to_fit"] == planner.MAX_HOURS

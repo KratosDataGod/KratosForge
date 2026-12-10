@@ -3735,6 +3735,40 @@ button.pill-s.parity-cell.sel { box-shadow: 0 0 0 2px var(--accent); }
 .academy-status { padding: 10px 12px; border-radius: var(--r-md); background: var(--surface-3); font-weight: 600; }
 .academy-status.ok { background: var(--ok-soft); color: var(--ok); }
 .academy-recorded { padding: 10px 12px; border-radius: var(--r-md); background: var(--surface-3); }
+/* Academy > Home > Study plan (academy-plan.js, ACP-07 WR-757, board 9 of the program mockups). */
+.academy-plan-crumb { gap: 8px; align-items: center; }
+.academy-plan-top { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.academy-plan-form, .academy-plan { display: flex; flex-direction: column; gap: 12px; }
+.academy-plan-form h2, .academy-plan h2, .academy-plan-top h2 { margin: 0; }
+.academy-plan-form > p { margin: 0; }
+.academy-plan-field { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.academy-plan-label { font-weight: 600; font-size: 13px; }
+.academy-plan-field input[type=number] { max-width: 120px; }
+.academy-plan-err:empty { display: none; }
+.academy-plan-err { margin: 0; color: var(--danger); font-weight: 600; }
+.academy-seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden; }
+.academy-seg button { border: 0; border-right: 1px solid var(--border); background: var(--surface); color: inherit; font: inherit; padding: 6px 12px; cursor: pointer; }
+.academy-seg button:last-child { border-right: 0; }
+.academy-seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-dark); font-weight: 600; }
+.academy-plan-rules { margin: 8px 0 12px; padding-left: 18px; line-height: 1.6; }
+.academy-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; padding: 10px 12px; border-radius: var(--r-md); font-size: 13px; line-height: 1.45; }
+.academy-notice.ok { background: var(--ok-soft); color: var(--ok); }
+.academy-notice.warn { background: var(--warn-soft); color: var(--warn); }
+.academy-notice-actions { margin-left: auto; gap: 8px; }
+.academy-weeks { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; }
+.academy-weeks button { flex: 0 0 auto; min-width: 104px; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface); color: inherit; font: inherit; padding: 6px 10px; text-align: left; cursor: pointer; }
+.academy-weeks button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.academy-weeks small { display: block; color: var(--muted); font-size: 11px; }
+.academy-plan-week { margin: 4px 0 0; font-size: 15px; }
+.academy-plan-left h3 { margin: 0 0 8px; font-size: 14px; }
+.academy-plan-items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.academy-plan-items li { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 10px; align-items: center; border: 1px solid var(--border); border-radius: var(--r-md); padding: 8px 10px; background: var(--surface); }
+.academy-plan-items li.done .academy-plan-t a { text-decoration: line-through; color: var(--muted); }
+.academy-plan-check { width: 18px; height: 18px; border: 1.5px solid var(--muted); border-radius: 50%; display: grid; place-items: center; font-size: 11px; }
+.academy-plan-items li.done .academy-plan-check { background: var(--ok); border-color: var(--ok); color: var(--surface); }
+.academy-plan-meta { gap: 8px; justify-content: flex-end; }
+.academy-plan-links { gap: 12px; }
+@media (max-width: 720px) { .academy-plan-top { grid-template-columns: 1fr; } .academy-plan-items li { grid-template-columns: 22px minmax(0, 1fr); } .academy-plan-meta { grid-column: 2; justify-content: flex-start; } }
 /* Source control > Fabric workspace: this PC, the Git remote and the workspace side by side */
 .fg-env { height: 32px; padding: 0 8px; border: 1px solid var(--border-input); border-radius: var(--r-sm); background: var(--surface); }
 .fg-boxes { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }

@@ -21,7 +21,8 @@ How it plans:
    objectives taken in turns (interleaved), so a week mixes topics instead of finishing one before the next.
 6. **Finish.** When the last week has room, a practice exam goes there.
 
-When the work doesn't fit, the plan says so, lists what didn't fit, and gives the hours a week that would.
+When the work doesn't fit, the plan says so, lists what didn't fit, and gives the hours a week that would
+(checked by planning again with them, so they really do).
 An exercise longer than a whole week's study time is listed as too long for a week and the rest still plans.
 The plan is KratosForge's suggestion, never a promise of passing.
 """
@@ -90,7 +91,7 @@ def _order(acts: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 def plan(readiness: dict[str, Any], activities: list[dict[str, Any]], *, today: str, hours_per_week: float,
          target: str | None = None, template: str | None = None,
-         weak: list[str] | None = None) -> dict[str, Any]:
+         weak: list[str] | None = None, _suggest: bool = True) -> dict[str, Any]:
     """The plan: weeks with their items, what was skipped as already shown, what didn't fit, and whether it fits."""
     start = _day(today)
     if isinstance(hours_per_week, bool) or not isinstance(hours_per_week, (int, float)) \
@@ -169,6 +170,12 @@ def plan(readiness: dict[str, Any], activities: list[dict[str, Any]], *, today: 
         suggest = max(math.ceil(needed / (1 - REVIEW_SHARE) / (days / 7) / 60 * 2) / 2,   # to the half hour
                       math.ceil(longest / (1 - REVIEW_SHARE) / 60 * 2) / 2)               # and the longest fits a week
         suggest = min(suggest, MAX_HOURS)
+        # Weeks fill in order, so a week can end with room too small for the next activity: check the hours
+        # really fit, and add half hours until they do, so "use this many hours" always fits.
+        while _suggest and suggest < MAX_HOURS and not plan(readiness, activities, today=today, hours_per_week=suggest,
+                                                             target=target, template=template, weak=weak,
+                                                             _suggest=False)["fits"]:
+            suggest = min(suggest + 0.5, MAX_HOURS)
     return {"certification": pack, "start": start.isoformat(), "days": days, "self_paced": self_paced,
             "hours_per_week": hours_per_week, "weeks": weeks, "skipped_shown": shown, "unplanned": unplanned,
             "fits": fits, "needed_minutes": needed, "hours_per_week_to_fit": suggest,

@@ -20,7 +20,7 @@ from typing import Any, cast
 from sqlglot import exp, parse_one
 from sqlglot.errors import ParseError, SqlglotError
 
-from .spark_aggregates import AS_DOUBLE
+from .spark_aggregates import AS_DOUBLE, VARIANT_STOP
 
 _WAREHOUSE = "Run the cell on a Databricks SQL warehouse"
 
@@ -937,7 +937,9 @@ def _refuse_variant_ordering(statement: exp.Expression) -> None:
     for value, what in averaged:
         inner = _cast_operand(value)
         if inner is not None and _maybe_variant(inner):
-            inner.replace(_no_variant(inner, what))
+            stop = _no_variant(inner, what)
+            stop.meta[VARIANT_STOP] = True  # the interval rewrite reads through it (WR-358)
+            inner.replace(stop)
     for within in list(statement.find_all(exp.WithinGroup)):  # percentile_disc and mode() WITHIN GROUP
         if not isinstance(within.this, (exp.Mode, exp.PercentileDisc)):
             continue  # percentile_cont reads numbers and intervals, written by Spark's own rewrite

@@ -45,6 +45,7 @@ def _cast(node: exp.Expr, to: str) -> None:
 
 
 AS_DOUBLE = "kf_spark_as_double"
+VARIANT_STOP = "kf_variant_stop"  # databricks_builtins_sql's stop on a VARIANT around a median's value (WR-358)
 
 
 def _as_double(value: exp.Expr | None) -> None:
@@ -188,7 +189,16 @@ def _quantile_argument(node: exp.Expr) -> exp.Expr | None:
 
 def _inside_double(value: exp.Expr | None) -> exp.Expr | None:
     """``value`` inside the cast to DOUBLE _as_double put on it, as sql.parse wrote it (a CAST, or
-    LIST_TRANSFORM([value], kf_cast -> ...)[1]). The encodings below are doubles already, so the cast stays."""
+    LIST_TRANSFORM([value], kf_cast -> ...)[1]), and inside Databricks' stop on a VARIANT there (an INTERVAL is
+    never one, so the interval rewrite reads the value itself). The encodings below are doubles already."""
+    inner = _inside_double_cast(value)
+    if isinstance(inner, exp.Case) and inner.meta.get(VARIANT_STOP) and inner.args.get("default") is not None:
+        return inner.args["default"]
+    return inner
+
+
+def _inside_double_cast(value: exp.Expr | None) -> exp.Expr | None:
+    """_inside_double without the VARIANT stop."""
     if isinstance(value, exp.Cast) and value.to.is_type("double"):
         return value.this
     paren = value.this if isinstance(value, exp.Bracket) else None

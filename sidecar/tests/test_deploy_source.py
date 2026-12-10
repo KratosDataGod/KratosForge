@@ -16,10 +16,10 @@ def item(root: Path, name: str, kind: str, files: dict[str, str], folder: str | 
     here = root / (folder or f"{name}.{kind}")
     here.mkdir(parents=True)
     (here / ".platform").write_text(json.dumps({"metadata": {"type": kind, "displayName": name},
-                                                "config": {"version": "2.0", "logicalId": f"lid-{name}"}}), encoding="utf-8")
+                                                "config": {"version": "2.0", "logicalId": f"lid-{name}"}}), encoding="utf-8", newline="\n")
     for rel, text in files.items():
         (here / rel).parent.mkdir(parents=True, exist_ok=True)
-        (here / rel).write_text(text, encoding="utf-8")
+        (here / rel).write_text(text, encoding="utf-8", newline="\n")
     return here
 
 
@@ -66,7 +66,7 @@ def test_unknown_or_definitionless_types_are_unsupported(tmp_path):
 def test_bad_platform_duplicate_and_folder_name(tmp_path):
     root = tmp_path / "r"
     (root / "broken.Notebook").mkdir(parents=True)
-    (root / "broken.Notebook" / ".platform").write_text("{nope", encoding="utf-8")
+    (root / "broken.Notebook" / ".platform").write_text("{nope", encoding="utf-8", newline="\n")
     item(root, "a", "Notebook", {}, "a.Notebook")
     item(root, "a", "Notebook", {}, "copy.Notebook")
     ids = [f["id"] for f in ds.read_source(root)["findings"]]
@@ -76,7 +76,7 @@ def test_bad_platform_duplicate_and_folder_name(tmp_path):
 
 def test_links_are_skipped(tmp_path):
     root = repo(tmp_path)
-    (tmp_path / "secret.txt").write_text("s", encoding="utf-8")
+    (tmp_path / "secret.txt").write_text("s", encoding="utf-8", newline="\n")
     link = root / "nb_silver.Notebook" / "leak.txt"
     try:
         link.symlink_to(tmp_path / "secret.txt")
@@ -104,7 +104,7 @@ def test_source_root_relative_repo_refused(tmp_path):
 
 
 def params(root: Path, text: str, name: str = "parameter.yml") -> None:
-    (root / name).write_text(text, encoding="utf-8")
+    (root / name).write_text(text, encoding="utf-8", newline="\n")
 
 
 def test_find_replace_with_tokens_and_scopes(tmp_path):
@@ -227,8 +227,8 @@ def test_bad_yaml_and_shapes(tmp_path):
 
 def test_extend_stays_inside_the_folder(tmp_path):
     root = repo(tmp_path)
-    (tmp_path / "outside.yml").write_text("find_replace: []\n", encoding="utf-8")
-    (root / "more.yml").write_text("find_replace:\n  - {find_value: print, replace_value: {TEST: echo}}\nextend: [x.yml]\n", encoding="utf-8")
+    (tmp_path / "outside.yml").write_text("find_replace: []\n", encoding="utf-8", newline="\n")
+    (root / "more.yml").write_text("find_replace:\n  - {find_value: print, replace_value: {TEST: echo}}\nextend: [x.yml]\n", encoding="utf-8", newline="\n")
     params(root, "extend: [more.yml, ../outside.yml, missing.yml]\n")
     got = ds.load_parameters(root, "TEST")
     assert [r.source for r in got["rules"]] == ["more.yml"]
@@ -287,7 +287,7 @@ def test_slow_regexes_are_stopped(tmp_path, monkeypatch, pattern):
     root = tmp_path / "r"
     item(root, "n", "Notebook", {"notebook-content.py": "x" + "a" * 40 + "!\n"})
     (root / "parameter.yml").write_text("find_replace:\n  - find_value: '" + pattern + "'\n    is_regex: true\n"
-                                        "    replace_value: {TEST: q}\n", encoding="utf-8")
+                                        "    replace_value: {TEST: q}\n", encoding="utf-8", newline="\n")
     got = ds.prepare(root, "", "TEST", target())
     ids = [f["id"] for f in got["findings"]]
     assert "param.regex-timeout" in ids
@@ -316,15 +316,15 @@ def test_deeply_nested_yaml_is_refused_not_crashed(tmp_path):
     params(root, "[" * 50000)
     assert ds.load_parameters(root, "TEST")["findings"][0]["id"] == "param.read"
     params(root, "extend: [deep.yml]\n")
-    (root / "deep.yml").write_text("[" * 50000, encoding="utf-8")
+    (root / "deep.yml").write_text("[" * 50000, encoding="utf-8", newline="\n")
     assert [f["id"] for f in ds.load_parameters(root, "TEST")["findings"]] == ["param.read"]
 
 
 def test_token_values_are_escaped_in_a_regex_find(tmp_path):
     root = repo(tmp_path)
     (root / "w.Notebook").mkdir()
-    (root / "w.Notebook" / ".platform").write_text(json.dumps({"metadata": {"type": "Notebook", "displayName": "w"}}), encoding="utf-8")
-    (root / "w.Notebook" / "notebook-content.py").write_text("ws = kf(a+)+.test end\nws = kfaaa.test end\n", encoding="utf-8")
+    (root / "w.Notebook" / ".platform").write_text(json.dumps({"metadata": {"type": "Notebook", "displayName": "w"}}), encoding="utf-8", newline="\n")
+    (root / "w.Notebook" / "notebook-content.py").write_text("ws = kf(a+)+.test end\nws = kfaaa.test end\n", encoding="utf-8", newline="\n")
     params(root, "find_replace:\n  - {find_value: 'ws = ($workspace.$name) end', is_regex: true, replace_value: {TEST: done}}\n")
     got = ds.prepare(root, "", "TEST", ds.Target(WS, "kf(a+)+.test", []))
     w = next(i for i in got["items"] if i.name == "w")
@@ -365,7 +365,7 @@ def test_total_regex_budget_skips_the_rest(tmp_path, monkeypatch):
     root = tmp_path / "r"
     item(root, "n", "Notebook", {"notebook-content.py": "a" * 40 + "!\n"})
     rule = "  - {find_value: '(a|a)*$', is_regex: true, replace_value: {TEST: q}}\n"
-    (root / "parameter.yml").write_text("find_replace:\n" + rule * 5, encoding="utf-8")
+    (root / "parameter.yml").write_text("find_replace:\n" + rule * 5, encoding="utf-8", newline="\n")
     started = __import__("time").monotonic()
     got = ds.prepare(root, "", "TEST", target())
     assert __import__("time").monotonic() - started < 6

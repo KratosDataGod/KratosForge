@@ -15,7 +15,7 @@ import logging
 from typing import Any
 
 from . import jsonfile, known_folders, progress
-from .academy import appcontainer, exercises, lab, quizlab, readiness, registry, sandbox
+from .academy import appcontainer, datasetstore, exercises, lab, quizlab, readiness, registry, sandbox
 from .learn import content as learn_content
 from .redact import describe
 
@@ -23,7 +23,7 @@ _log = logging.getLogger(__name__)
 
 METHODS = {"academy_catalog", "academy_exercise", "academy_start", "academy_save", "academy_run", "academy_validate",
            "academy_hint", "academy_explanation", "academy_reset", "academy_readiness", "academy_readiness_export",
-           "academy_sandbox_status",
+           "academy_sandbox_status", "academy_datasets", "academy_dataset_make",
            "academy_sandbox_remove_grants"}
 
 _SUMMARY = ("id", "title", "objectives", "minutes", "mode", "class", "adapter", "status", "version")
@@ -145,3 +145,17 @@ class AcademyMixin:
         KratosForge's Python. ``{removed, failed}``; a folder Windows wouldn't change is listed, and
         the next exercise run grants it again. Audited (it changes permissions on this PC)."""
         return appcontainer.revoke_runtime(self.root)  # type: ignore[attr-defined]
+
+    def academy_datasets(self) -> dict[str, Any]:
+        """Practice > Datasets: the industries, sizes and the datasets already made on this PC (their manifests)
+        and where the practice database is. Reads only."""
+        root = self.root  # type: ignore[attr-defined]
+        return {"industries": datasetstore.industries(), "scales": dict(datasetstore.datagen.SCALES),
+                "max_custom": datasetstore.datagen.MAX_CUSTOM, "made": datasetstore.made(root),
+                "database": str(datasetstore.database(root))}
+
+    def academy_dataset_make(self, industry: Any, scale: Any = "S", seed: Any = 7) -> dict[str, Any]:
+        """Make one industry's practice dataset (datagen.py, synthetic, from the seed) in the practice database on
+        this PC, replacing that industry's tables, and keep its manifest. Exercises keep their own data."""
+        root = self.root  # type: ignore[attr-defined]
+        return {"manifest": datasetstore.make(root, industry, scale, seed), "database": str(datasetstore.database(root))}

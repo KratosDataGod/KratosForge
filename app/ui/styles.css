@@ -3735,6 +3735,28 @@ button.pill-s.parity-cell.sel { box-shadow: 0 0 0 2px var(--accent); }
 .academy-status { padding: 10px 12px; border-radius: var(--r-md); background: var(--surface-3); font-weight: 600; }
 .academy-status.ok { background: var(--ok-soft); color: var(--ok); }
 .academy-recorded { padding: 10px 12px; border-radius: var(--r-md); background: var(--surface-3); }
+/* Academy > Practice > Datasets (academy-datasets.js, ACP-07 WR-759, board 12 of the program mockups). */
+.academy-data-crumb { gap: 8px; align-items: center; }
+.academy-data-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 16px; align-items: start; }
+.academy-data-form, .academy-data-made { display: flex; flex-direction: column; gap: 12px; }
+.academy-data-form h2, .academy-data-made h2, .academy-data-made h3 { margin: 0; }
+.academy-data-made h3 { font-size: 14px; }
+.academy-data-form > p { margin: 0; }
+.academy-data-field { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.academy-data-label { font-weight: 600; font-size: 13px; }
+.academy-data-field input[type=number] { max-width: 140px; }
+.academy-data-field select { max-width: 100%; }
+.academy-data-err:empty { display: none; }
+.academy-data-err { margin: 0; color: var(--danger); font-weight: 600; }
+.academy-data-seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--border); border-radius: var(--r-md); overflow: hidden; }
+.academy-data-seg button { border: 0; border-right: 1px solid var(--border); background: var(--surface); color: inherit; font: inherit; padding: 6px 12px; cursor: pointer; }
+.academy-data-seg button:last-child { border-right: 0; }
+.academy-data-seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-dark); font-weight: 600; }
+.academy-data-head { align-items: center; gap: 8px; }
+.academy-data-made .num { text-align: right; }
+.academy-data-where { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.academy-data-where code { overflow-wrap: anywhere; }
+@media (max-width: 860px) { .academy-data-top { grid-template-columns: 1fr; } }
 /* Source control > Fabric workspace: this PC, the Git remote and the workspace side by side */
 .fg-env { height: 32px; padding: 0 8px; border: 1px solid var(--border-input); border-radius: var(--r-sm); background: var(--surface); }
 .fg-boxes { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }

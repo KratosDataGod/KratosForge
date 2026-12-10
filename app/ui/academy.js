@@ -70,6 +70,8 @@ async function renderAcademy() {
     }))));
   // The Assessment Center (academy-assessments.js, its own PR) draws into the tab when it's there.
   if (academyPage.tab === "assessments") return typeof renderAssessments === "function" ? renderAssessments(body, academyPage.pack) : fill(body, academyAssessments());
+  // Practice > Datasets (academy-datasets.js, WR-759) replaces the tab's body while it's open.
+  if (academyPage.tab === "practice" && typeof academyDataUi !== "undefined" && academyDataUi.open) return renderAcademyDatasets(body);
   const data = await academyData().catch((err) => { if (body.isConnected) fill(body, errorPanel(err, { label: "Couldn't load Academy", retry: () => render() })); return null; });
   if (!data || state.view !== "academy" || !body.isConnected) return;
   const tab = academyPage.tab;
@@ -207,6 +209,10 @@ function academyPractice({ pack }) {
     h("section", { class: "card pad", "aria-labelledby": "academy-lessons" }, h("h2", { id: "academy-lessons" }, "Lessons and labs"),
       h("p", {}, "The Learn lessons, practice labs and best-practice rules, with your progress kept."),
       h("div", { class: "row" }, btn("Open lessons and labs", "beaker", () => { learnPage.open = null; learnPage.tab = "home"; go("learn"); }, "tool outline"))),
+    typeof academyDatasetsOpen === "function" ? h("section", { class: "card pad", "aria-labelledby": "academy-datasets" },
+      h("h2", { id: "academy-datasets" }, "Practice datasets"),
+      h("p", {}, "Made-up business data for ten industries, with duplicates, late rows, missing values and other problems planted on purpose."),
+      h("div", { class: "row" }, btn("Make a practice dataset", null, academyDatasetsOpen, "tool outline"))) : null,
     h("p", { class: "muted-text small" }, ACADEMY_LOCAL)];
 }
 

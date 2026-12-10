@@ -446,6 +446,8 @@ def _value_type(node: exp.Expr, seen: dict[int, Any]) -> Any:
             typed = next((t for t in (_value_type(v, seen) for v in values if v is not None) if _is_array(t)), None)
         elif _is_reduce_element(node):
             typed = _reduce_element(node, seen)
+        elif (reduce_ := _reduce_of_accumulator(node)) is not None:
+            typed = _reduce_start(reduce_, seen)
         elif isinstance(node, exp.Identifier) or isinstance(node, exp.Column) and not node.table:
             host = _lambda_host(node)
             typed = None if host is None else _element_type(_value_type(host, seen))
@@ -511,6 +513,35 @@ def _reduce_element(column: exp.Expr, seen: dict[int, Any]) -> Any:
                 if listed is not None else None
             return None if each is None else _element_type(_value_type(each.this, seen))
     return None
+
+
+def _reduce_of_accumulator(node: exp.Expr) -> exp.Expr | None:
+    """The LIST_REDUCE whose accumulator ``node`` is, as sql._REDUCE_FINISH writes it: LIST_REDUCE(...).s (what
+    finish reads, WR-362) or kf_a.s (what merge reads); None for anything else."""
+    if not isinstance(node, (exp.Dot, exp.Column)):
+        return None
+    if isinstance(node, exp.Dot):
+        held, field = node.this, node.expression.name.lower()
+        if field == "s" and isinstance(held, exp.Anonymous) and str(held.this).upper() == "LIST_REDUCE":
+            return held
+        if not (field == "s" and isinstance(held, (exp.Identifier, exp.Column)) and held.name.lower() == "kf_a"):
+            return None
+    elif not (node.table.lower() == "kf_a" and node.name.lower() == "s"):
+        return None
+    for up in _ancestors(node):
+        if isinstance(up, exp.Lambda) and [v.name.lower() for v in up.expressions] == ["kf_a", "kf_b"]:
+            return up.parent if isinstance(up.parent, exp.Anonymous) else None
+    return None
+
+
+def _reduce_start(reduce_: exp.Expr, seen: dict[int, Any]) -> Any:
+    """The type of a LIST_REDUCE's start value, {'s': start, 'x': NULL} in sql._REDUCE_FINISH: Databricks and Spark
+    keep the accumulator in that type (merge returning another type is refused), so it is the accumulator's."""
+    listed = reduce_.expressions[0] if isinstance(reduce_, exp.Anonymous) and reduce_.expressions else None
+    first = None if listed is None else listed.find(exp.Struct)
+    start = next((p.expression for p in (first.expressions if first is not None else [])
+                  if isinstance(p, exp.PropertyEQ) and p.this.name.lower() == "s"), None)
+    return None if start is None else _value_type(start, seen)
 
 
 def _ancestors(node: exp.Expr) -> Any:

@@ -2275,20 +2275,54 @@ def _timestamp_seconds(node: exp.Expression, mode: str = "legacy") -> None:
     Text is read as Java's Double.parseDouble reads it (spark_double_cast: '1.5d' is 1.5). Any other source is the
     cast as written, which later passes still see. The source is read once."""
     source = node.this
+    node.set("this", exp.column("kf_cast"))  # the source is moved, not copied: it may hold inner rewrites
     other = node.copy()
-    other.set("this", exp.column("kf_cast"))
     kind = duckdb_sql(node.args["to"])
     # a DOUBLE past FLOAT's range is Infinity, as Spark casts it (WR-194, spark_float_cast)
     past = (f"WHEN typeof(kf_cast) = 'DOUBLE' THEN {_float_from_double('kf_cast')} "
             if node.args["to"].this == exp.DataType.Type.FLOAT else "")
-    body = _with_args(f"CASE WHEN typeof(kf_cast) = 'TIMESTAMP WITH TIME ZONE' "
-                      f"THEN CAST(CAST(EPOCH_US(TRY_CAST(kf_cast AS TIMESTAMPTZ)) AS DOUBLE) / 1000000.0 AS {kind}) "
-                      f"{past}WHEN typeof(kf_cast) = 'VARCHAR' THEN {spark_double_cast('kf_cast', kind, mode)} "
-                      f"ELSE fj_arg0 END", [other])
+    body = _with_args_tree(_timestamp_seconds_template(kind, past, mode, not (_never_text(source) or node.meta.get(
+        spark_aggregates.IMPLICIT))), [other])
     lam = exp.Lambda(this=body, expressions=[exp.to_identifier("kf_cast")])
-    call = exp.Bracket(this=exp.paren(exp.func("LIST_TRANSFORM", exp.Array(expressions=[source.copy()]), lam)),
+    call = exp.Bracket(this=exp.Paren(this=exp.Anonymous(this="LIST_TRANSFORM",
+                                                         expressions=[exp.Array(expressions=[source]), lam])),
                        expressions=[exp.Literal.number(1)], offset=1)
     node.replace(call)
+
+
+_NUMBER_RESULTS = (exp.Median, exp.Avg, exp.Sum, exp.Count, exp.Stddev, exp.StddevPop, exp.StddevSamp, exp.Variance,
+                   exp.VariancePop, exp.Quantile, exp.PercentileCont, exp.PercentileDisc, exp.ApproxQuantile,
+                   exp.Add, exp.Sub, exp.Mul, exp.Div, exp.Mod, exp.Neg)
+
+
+def _never_text(source: exp.Expression) -> bool:
+    """``source`` is a number in Spark whatever it reads: a numeric aggregate (FILTER too) or arithmetic (text in
+    arithmetic is read as a double). Its cast needs no arm for text."""
+    inner = source.unnest()
+    while isinstance(inner, exp.Filter):
+        inner = inner.this.unnest()
+    return isinstance(inner, _NUMBER_RESULTS)
+
+
+@functools.lru_cache(maxsize=32)
+def _timestamp_seconds_template(kind: str, past: str, mode: str, text: bool = True) -> exp.Expression:
+    """_timestamp_seconds' CASE, read once for each target type: its text arm (spark_double_cast) is long, and
+    reading it again for each cast took most of a nested query's translate time."""
+    return cast(exp.Expression, sqlglot.parse_one(
+        f"CASE WHEN typeof(kf_cast) = 'TIMESTAMP WITH TIME ZONE' "
+        f"THEN CAST(CAST(EPOCH_US(TRY_CAST(kf_cast AS TIMESTAMPTZ)) AS DOUBLE) / 1000000.0 AS {kind}) "
+        + (f"{past}WHEN typeof(kf_cast) = 'VARCHAR' THEN {spark_double_cast('kf_cast', kind, mode)} " if text
+           else past) + "ELSE fj_arg0 END", read="duckdb"))
+
+
+def _with_args_tree(template: exp.Expression, args: list[exp.Expression]) -> exp.Expression:
+    """_with_args for a template already read: a copy of it, with each fj_argN column replaced by a copy of the
+    argument."""
+    tree = template.copy()
+    for column in list(tree.find_all(exp.Column)):
+        if column.name.startswith("fj_arg") and not column.table:
+            column.replace(args[int(column.name[6:])].copy())
+    return tree
 
 
 def spark_integer_casts(statement: exp.Expression) -> exp.Expression:

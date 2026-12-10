@@ -35,13 +35,18 @@ def _outer(node: exp.Expr) -> exp.Expr:
     return node
 
 
+IMPLICIT = "kf_implicit_cast"  # a cast written here for Spark's result type, not one in the query: sql reads it plainly
+
+
 def _cast(node: exp.Expr, to: str) -> None:
     outer = _outer(node)
     if isinstance(outer.parent, exp.Cast) and outer.parent.this is outer:
         return  # already cast once
     hold = exp.Null()
     outer.replace(hold)
-    hold.replace(exp.Cast(this=outer, to=exp.DataType.build(to)))
+    written = exp.Cast(this=outer, to=exp.DataType.build(to))
+    written.meta[IMPLICIT] = True
+    hold.replace(written)
 
 
 def _as_double(value: exp.Expr | None) -> None:
@@ -50,7 +55,9 @@ def _as_double(value: exp.Expr | None) -> None:
     if isinstance(value, exp.Expr) and not (isinstance(value, exp.Cast) and value.to.is_type("double")):
         hold = exp.Null()
         value.replace(hold)
-        hold.replace(exp.Cast(this=value, to=exp.DataType.build("DOUBLE")))
+        written = exp.Cast(this=value, to=exp.DataType.build("DOUBLE"))
+        written.meta[IMPLICIT] = True
+        hold.replace(written)
 
 
 def _quantile_is_array(node: exp.Expr) -> bool:

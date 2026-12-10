@@ -53,6 +53,7 @@ from . import write_queue
 from . import secret_redaction
 from .frames import Frames, pandas_table, type_name
 from .redact import describe
+from .filenames import is_windows_device
 
 if TYPE_CHECKING:
     from .proof_runtime import ProofRuntime  # annotations only; bind_proof imports it when a proof starts
@@ -2034,7 +2035,13 @@ class Kernel:
                 return None
             name, index, kw = found
             obj = self._lookup(name)
-            return None if obj is _MISSING else intellisense.call_help(obj, name, index, kw)
+            sig = None if obj is _MISSING else intellisense.call_help(obj, name, index, kw)
+            if sig is None:
+                return None
+            # A default argument is shown as the hover card shows it: without credential-shaped text or a
+            # value dbutils.secrets read.
+            sig["params"] = [_redacted(p) for p in sig["params"]]
+            return secret_redaction.redact_output(sig)
         at = intellisense.dotted_at(code, cursor)
         if not at:
             return None
@@ -2087,12 +2094,26 @@ def plain_error(exc: BaseException) -> str:
         plain = blocked
     elif disk_full.is_disk_full(exc):
         plain = disk_full.message(None, "A Delta table write that failed changed nothing.")
+    elif _PAST_THE_RANGE.search(raw) and type(exc).__module__.startswith(("duckdb", "_duckdb")):
+        plain = _PAST_THE_RANGE_TEXT
     elif any(isinstance(e, MemoryError) for e in _chain(exc)):
         plain = ("This PC ran out of memory in this cell. Variables from earlier cells are kept. "
                  "Close other apps, or work on less data at once, and run it again.")
     else:
         return raw
     return f"{plain} ({raw})" if raw else plain
+
+
+# DuckDB's errors for a date or a timestamp past what it holds (dates to 5881580-07-10, timestamps to 294247-01-10),
+# as date_add, make_date, add_months or + INTERVAL far past the year 9999 give them. Spark's limits are close (a date
+# to the year 5881580, a timestamp to about 290308), and past them it answers with a wrapped value or stops with its
+# own overflow error (checked on Spark 3.5.3); the DuckDB text named neither the function nor what to do.
+_PAST_THE_RANGE = re.compile(r"Date out of range|Date and time not in timestamp range|ICU date overflows timestamp "
+                             r"range")
+_PAST_THE_RANGE_TEXT = ("A date or time in this query is past what the local engine holds (dates to the year 5881580, "
+                        "times to the year 294247, close to Spark's own limits), so the query stopped. Check the date "
+                        "arithmetic (date_add, add_months, make_date, + INTERVAL) for a count that is too large, or "
+                        "run the cell in Fabric.")
 
 
 def _chain(exc: BaseException) -> list[BaseException]:
@@ -2743,13 +2764,10 @@ def _check_part(part: str, whole: str) -> str:
     if not part or _SAFE_NAME.search(part) or part.endswith("."):
         raise ValueError(f"Invalid notebook name {whole!r}: avoid < > : \" \\ | ? * and a trailing dot"
                          " (a / only separates folders).")
-    if part.split(".")[0].strip().upper() in _WINDOWS_DEVICES:  # CON, con.txt, COM1...: Windows can't save these
+    if is_windows_device(part):  # CON, con.txt, COM1...: Windows can't save these
         raise ValueError(f"{part!r} is a name Windows keeps for devices, so it can't be a notebook or folder name. "
                          "Pick another name.")
     return part
-
-
-_WINDOWS_DEVICES = frozenset({"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))})
 
 
 def check_folder_part(part: str, whole: str | None = None) -> str:
@@ -2851,7 +2869,30 @@ def _cell_metadata(meta: dict[str, Any]) -> dict[str, Any]:
     breakpoints = breakpoints_meta(meta.get("breakpoints"))
     if breakpoints:  # the debugger's breakpoints (debugger.py), kept with the cell
         md.setdefault("fabric_desktop", {})["breakpoints"] = breakpoints
+    depends_on = depends_on_meta(meta.get("depends_on"))
+    if depends_on:  # the cells above it that it is declared to depend on ("Depends on…", deps.js)
+        md.setdefault("fabric_desktop", {})["depends_on"] = depends_on
     return md
+
+
+MAX_DEPENDS_ON = 200
+
+
+def depends_on_meta(value: Any) -> list[str]:
+    """A cell's declared dependencies: cell ids, each once, in the order given, at most MAX_DEPENDS_ON.
+    Anything else (a file another tool edited by hand) is dropped rather than refused, so the notebook
+    still opens; an id no cell has is kept and ignored by the dependency graph."""
+    if not isinstance(value, list):
+        return []
+    out: list[str] = []
+    seen: set[str] = set()
+    for v in value:
+        if isinstance(v, str) and v not in seen and _CELL_ID.fullmatch(v):
+            seen.add(v)
+            out.append(v)
+            if len(out) == MAX_DEPENDS_ON:
+                break
+    return out
 
 
 def breakpoints_meta(value: Any) -> list[int]:
@@ -2924,6 +2965,9 @@ def _cell_meta(md: Any) -> dict[str, Any]:
     breakpoints = breakpoints_meta(own.get("breakpoints"))
     if breakpoints:
         meta["breakpoints"] = breakpoints
+    depends_on = depends_on_meta(own.get("depends_on"))
+    if depends_on:
+        meta["depends_on"] = depends_on
     return meta
 
 

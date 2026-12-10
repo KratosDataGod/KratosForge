@@ -268,7 +268,66 @@ def cases(prefix: str) -> list[tuple[str, str, object]]:
         out.append(("EXCEPT_TEXT", f"(SELECT COUNT(*) FROM (SELECT {whole} AS a EXCEPT SELECT {q(t)}) AS u)", 0))
     return (out + _regex_cases(random.Random(SEED + 3), q) + _null_cases(random.Random(SEED + 5), q)
             + _sizes_and_codes(random.Random(SEED + 6), q) + _text_date_cases(random.Random(SEED + 7), q)
+            + _argument_cases(random.Random(SEED + 8), q) + _text_argument_cases(random.Random(SEED + 9), q)
             + _window_cases(random.Random(SEED + 10)))
+
+
+# WR-278: (name, fewest, most) from each function's syntax on Microsoft Learn (functions/<name>-transact-sql)
+_COUNTS = [("DAY", 1, 1), ("MONTH", 1, 1), ("YEAR", 1, 1), ("FLOOR", 1, 1), ("CEILING", 1, 1), ("SQUARE", 1, 1),
+           ("LEN", 1, 1), ("UPPER", 1, 1), ("ABS", 1, 1), ("ISNULL", 2, 2), ("LEFT", 2, 2), ("REPLICATE", 2, 2),
+           ("ROUND", 2, 3), ("CHARINDEX", 2, 3), ("EOMONTH", 1, 2), ("LTRIM", 1, 2), ("REPLACE", 3, 3),
+           ("DATEADD", 3, 3), ("STUFF", 4, 4), ("CONCAT", 2, 254), ("GETDATE", 0, 0), ("PI", 0, 0)]
+
+
+def _argument_cases(r: random.Random, q) -> list[tuple[str, str, object]]:
+    out: list[tuple[str, str, object]] = []
+    for _ in range(60):
+        # Msg 174 "The %ls function requires %d argument(s)." and Msg 189 "... requires %d to %d arguments."
+        name, fewest, most = r.choice(_COUNTS)
+        n = r.choice([k for k in range(0, 6) if not fewest <= k <= most])
+        args = ", ".join(r.choice(["1", q("a"), "CAST('2024-01-02' AS DATE)"]) for _ in range(n))
+        said = (f"Msg 174, Level 16: The {name.lower()} function requires {fewest} argument(s)." if fewest == most else
+                f"Msg 189, Level 16: The {name.lower()} function requires {fewest} to {most} arguments.")
+        out.append(("ARITY", f"{name}({args})", f"error: {said}"))
+        # data-type-conversion-database-engine: an int meeting a function that takes text is written as its digits
+        v, k = r.randint(-999, 99999), r.randint(0, 4)
+        t = str(v)
+        out.append(("NUMBER_AS_TEXT", f"LOWER({v}) + '|'", t + "|"))
+        out.append(("NUMBER_AS_TEXT", f"REVERSE({v}) + '|'", t[::-1] + "|"))
+        out.append(("NUMBER_AS_TEXT", f"LEFT({v}, {k}) + '|'", t[:k] + "|"))
+        out.append(("NUMBER_AS_TEXT", f"RIGHT({v}, {k}) + '|'", (t[-k:] if k else "") + "|"))
+        out.append(("NUMBER_AS_TEXT", f"REPLACE({v}, 9, {q('x')}) + '|'", t.replace("9", "x") + "|"))
+        out.append(("NUMBER_AS_TEXT", f"CHARINDEX(9, {v})", t.find("9") + 1))
+        # cast-and-convert-transact-sql: text for an int is a whole number with spaces around it, '' being 0
+        c = r.choice(["", " 2 ", "3", "0", "1"])
+        w = "abcdef"
+        out.append(("TEXT_AS_INT", f"LEFT({q(w)}, {q(c)}) + '|'", w[:int(c) if c.strip() else 0] + "|"))
+    return out
+
+
+# WR-280: data-types/int-bigint-smallint-and-tinyint-transact-sql, float-and-real-transact-sql, bit-transact-sql
+_BYTES = {"INT": 4, "BIGINT": 8, "SMALLINT": 2, "TINYINT": 1, "FLOAT": 8, "REAL": 4, "BIT": 1}
+
+
+def _text_argument_cases(r: random.Random, q) -> list[tuple[str, str, object]]:
+    out: list[tuple[str, str, object]] = []
+    for _ in range(40):
+        # data-type-conversion-database-engine: an int where regexp-replace-, regexp-count-, quotename- and
+        # patindex-transact-sql take text is written as its digits
+        v, digit = r.randint(-999, 99999), str(r.randint(0, 9))
+        t = str(v)
+        out.append(("NUMBER_AS_TEXT_2", f"REGEXP_REPLACE({v}, {q(digit)}, {q('x')}) + '|'", t.replace(digit, "x") + "|"))
+        out.append(("NUMBER_AS_TEXT_2", f"REGEXP_COUNT({v}, {digit})", t.count(digit)))
+        out.append(("NUMBER_AS_TEXT_2", f"QUOTENAME({v})", f"[{t}]"))
+        out.append(("NUMBER_AS_TEXT_2", f"PATINDEX({q('%' + digit + '%')}, {v})", t.find(digit) + 1))
+        # datalength-transact-sql: "An expression of any data type", so a number's size in bytes; decimal-and-
+        # numeric-transact-sql: precision 1-9 is 5 bytes, 10-19 9, 20-28 13 and 29-38 17
+        kind = r.choice(sorted(_BYTES))
+        out.append(("DATALENGTH_NUMBER", f"DATALENGTH(CAST({r.randint(0, 1)} AS {kind}))", _BYTES[kind]))
+        p = r.randint(1, 38)
+        out.append(("DATALENGTH_NUMBER", f"DATALENGTH(CAST(0 AS DECIMAL({p}, 0)))",
+                    5 if p <= 9 else 9 if p <= 19 else 13 if p <= 28 else 17))
+    return out
 
 
 _INT_RANGES = {"TINYINT": (0, 255), "SMALLINT": (-2 ** 15, 2 ** 15 - 1), "INT": (-2 ** 31, 2 ** 31 - 1)}
@@ -625,9 +684,10 @@ def test_windows_with_order_and_no_frame_sum_the_ties_together(engine) -> None:
 
 def test_isnull_of_a_number_too_long_for_its_text_stops(engine) -> None:
     # functions/isnull-transact-sql: the value is converted to the first argument's type, as CAST(12345 AS
-    # VARCHAR(2)) is, which doesn't cut a number short (here it gave '12').
+    # VARCHAR(2)) is, which doesn't cut a number short (here it gave '12'). An int is '*' (WR-716).
+    assert engine.execute("SELECT ISNULL(CAST(NULL AS VARCHAR(2)), 12345) AS v", dialect="tsql")["rows"][0][0] == "*"
     with pytest.raises(Exception, match="doesn't fit in VARCHAR"):
-        engine.execute("SELECT ISNULL(CAST(NULL AS VARCHAR(2)), 12345) AS v", dialect="tsql")
+        engine.execute("SELECT ISNULL(CAST(NULL AS VARCHAR(2)), 123.45) AS v", dialect="tsql")
     assert engine.execute("SELECT ISNULL(CAST(NULL AS VARCHAR(5)), 12345) AS v", dialect="tsql")["rows"][0][0] == "12345"
 
 

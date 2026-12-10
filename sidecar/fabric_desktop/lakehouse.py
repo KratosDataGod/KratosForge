@@ -31,12 +31,13 @@ from deltalake import DeltaTable
 from deltalake.exceptions import TableNotFoundError
 
 from . import pending_writes, runlog
-from .onelake import FileStore, TableRef, storage_options
+from .onelake import FileStore, TableRef, lakehouse_table_ref, storage_options
 from .publish import CommitOutcomeUnknown  # noqa: F401 - lakehouse.CommitOutcomeUnknown, as before
 from .publish import WriteTokenExpired, commit_outcome_unknown, data_upload_failed, publish, refuse_conversions, resolve_schema_mode, stage_locally
 from .redact import describe
 from .retrying import (data_upload_dropped, held_file_message, local_commit, log_commit_dropped, lost_commit,
                        windows_file_held, windows_log_race)
+from . import delta_history
 
 _log = logging.getLogger(__name__)
 
@@ -319,13 +320,7 @@ def table_ref(table: str, lh: Attached | None = None) -> TableRef:
                          f"catalog) isn't on this PC, so nothing was read or written. Name tables as table or "
                          f"schema.table in the attached lakehouse ({lh.name}), or run the cell where {parts[0]} is.")
     schema, name_ = (parts[0], parts[1]) if len(parts) == 2 else ("", parts[0])
-    if lh.schemas_enabled():
-        return TableRef(lh.workspace_id, lh.lakehouse_id, schema or "dbo", name_)
-    if schema.lower() not in ("", "dbo"):
-        raise ValueError(f"{lh.name} was created without schemas, so a table can't go in {schema!r}. "
-                         f"Use {name_!r}, or put the schema in the name: '{schema}_{name_}'. "
-                         f"lakehouse.has_schemas() tells a notebook which kind it has.")
-    return TableRef(lh.workspace_id, lh.lakehouse_id, "dbo", name_, flat=True)
+    return lakehouse_table_ref(lh.workspace_id, lh.lakehouse_id, lh.name, lh.schemas_enabled(), schema, name_)
 
 
 MOUNT = "/lakehouse/default/"
@@ -430,7 +425,7 @@ def open_table(table: str, version: Any = None, timestamp: Any = None) -> DeltaT
 
 def table_history(table: str, limit: int | None = None) -> pl.DataFrame:
     """DESCRIBE HISTORY: the table's versions, newest first, from its Delta log (only reads)."""
-    rows = _open_table(table).history(limit)
+    rows = delta_history.history(_open_table(table), limit)
     cols = ("version", "timestamp", "operation", "operationParameters", "operationMetrics", "userName",
             "engineInfo", "isBlindAppend", "readVersion")
     out = {c: [r.get(c) for r in rows] for c in cols}

@@ -353,6 +353,8 @@ const BUNDLE_FILES = {
   "app-crash.log": "When the app crashed, which build it was and where in the code",
   "agent.log": "The last 2,000 lines of the agent's log, on this server",
   "agent-crash.log": "Where the agent crashed, by file and function, on this server",
+  "engine-crash.log": "Where the engine crashed, by file and function",
+  "engine-crash.prev.log": "Older engine crash reports, set aside past 1 MB",
   "CONTENTS.txt": "What is in the zip and what was taken out",
 };
 const BUNDLE_MISSING = {
@@ -1661,5 +1663,20 @@ registerFeature({
     { label: "Show the update splash", icon: "rocket", keywords: "what's new release notes update forge splash", run: () => showUpdateSplash(true) },
     { label: "Open the user guide", icon: "help", keywords: "help docs documentation", run: () => invoke("open_doc", { page: "user-guide.md" }).catch(() => {}) },
     { label: "Keyboard shortcuts", icon: "help", keywords: "keys hotkeys help accessibility", run: shortcutsDialog },
+    // The buttons on Settings that someone would look for by name (WR-519). Each runs what its button runs, so
+    // a dialog or confirm the button opens opens here too. Shown when the button is shown.
+    { label: "Save support bundle", icon: "save", keywords: "support bundle logs zip diagnostics help it troubleshoot", run: saveSupportBundle },
+    { label: "Check for updates", icon: "sync", keywords: "update upgrade new version build install", run: checkForUpdates },
+    { label: "Set up incident alerts", icon: "alert", keywords: "alerts notifications teams email power automate flow incidents late failed tables", run: () => alertsDialog() },
+    { label: "Guide for IT admins", icon: "shield", keywords: "it admin permissions policy group policy admx deploy", run: () => invoke("open_doc", { page: "permissions.md" }).catch(() => {}) },
+    { label: "Switch organization", icon: "building", keywords: "tenant guest organization directory account", run: switchOrganizationDialog,
+      when: () => !!state.user && previewShown() },
+    { label: "Open the folder of local writes", icon: "folderOpen", keywords: "local writes onelake uploads left-overs folder explorer",
+      run: () => openLocalWrites() },
+    { label: "Preview motion effects", icon: "play", keywords: "motion animation effects living experience gallery", run: showMotionGallery },
+    { label: "Open Settings: Connections", icon: "plugConnected", keywords: "settings connections databricks snowflake connection profiles cli check sign-in",
+      run: () => { state.settingsTab = "connections"; go("settings"); }, when: previewShown },
+    { label: "Open Settings: Environment", icon: "building", keywords: "settings environment kratosforge workspace this pc fabric",
+      run: () => { state.settingsTab = "environment"; go("settings"); }, when: previewShown },
   ],
 });

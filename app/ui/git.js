@@ -1447,8 +1447,8 @@ async function gitFabricLinkDialog(root, env) {
       said.replaceChildren(h("b", {}, "What Fabric says"),
         c.connected ? h("div", {}, `Connected to ${c.provider_label}: ${c.owner}${c.project ? `/${c.project}` : ""}/${c.repository}, branch ${c.branch}${c.folder ? `, folder ${c.folder}` : ""}`)
           : h("div", {}, "This workspace isn't connected to Git in Fabric. A workspace admin connects it once in Fabric (Workspace settings > Git integration)."),
-        c.connected ? h("div", { class: out.remote ? "fg-ok" : "fg-warn" }, out.remote ? `Matches this repository's remote ${out.remote}` : "None of this repository's remotes points there") : null,
-        c.synced_head ? h("div", { class: "muted-text" }, `Last synced to commit ${fgShort(c.synced_head)}`) : null);
+        c.connected ? h("div", { class: out.remote ? "fg-ok" : "fg-warn" }, out.remote ? `Matches this repository's remote ${out.remote}` : "None of this repository's remotes points there") : "",
+        c.synced_head ? h("div", { class: "muted-text" }, `Last synced to commit ${fgShort(c.synced_head)}`) : "");
       linkBtn.disabled = false;
     } catch (e) { if (ws.value === id) said.replaceChildren(h("span", { class: "field-error" }, friendlyError(e).text)); }
   };

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -401,3 +402,12 @@ def test_pattern_that_breaks_after_tokens_is_refused_in_process(tmp_path, monkey
     params(root, "find_replace:\n  - {find_value: '(dev)$items.Notebook.x.$sqlendpoint[', is_regex: true, replace_value: {TEST: q}}\n")
     got = ds.load_parameters(root, "TEST")
     assert [f["id"] for f in got["findings"]] == ["param.rule"] and calls == []
+
+
+def test_missing_pyyaml_is_a_finding_not_a_crash(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root = repo(tmp_path)
+    params(root, "find_replace: []\n")
+    monkeypatch.setitem(sys.modules, "yaml", None)
+    got = ds.load_parameters(root, "TEST")
+    assert [(f["id"], f["fix"]) for f in got["findings"]] == [("param.pyyaml-missing", "Reinstall KratosForge to restore it.")]
+    assert got["findings"][0]["text"] == "parameter.yml can't be read here, because this engine is missing the PyYAML package."

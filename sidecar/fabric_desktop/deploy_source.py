@@ -29,8 +29,6 @@ from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-import yaml
-
 from . import artifacts
 
 MAX_ITEMS = 1000  # Fabric's own limit of items in a workspace connected to Git
@@ -223,21 +221,29 @@ def read_source(root: Path) -> dict[str, Any]:
 # ------------------------------------------------------------------ parameter.yml
 
 
-class _NoAliasLoader(yaml.SafeLoader):
-    """SafeLoader that refuses anchors and aliases, so a small file can't expand into a huge one."""
-
-    def compose_node(self, parent: Any, index: Any) -> Any:
-        if self.check_event(yaml.AliasEvent):
-            raise yaml.YAMLError("aliases (*name) aren't supported in parameter.yml")
-        return super().compose_node(parent, index)
+class _YamlError(ValueError):
+    """parameter.yml isn't YAML KratosForge reads."""
 
 
 def _read_yaml(path: Path) -> Any:
+    """A SafeLoader that refuses anchors and aliases, so a small file can't expand into a huge one. PyYAML is
+    imported here, not at start-up: the engine starts and answers without it (test_optional_packages)."""
+    import yaml
+
+    class _NoAliasLoader(yaml.SafeLoader):
+        def compose_node(self, parent: Any, index: Any) -> Any:
+            if self.check_event(yaml.AliasEvent):
+                raise yaml.YAMLError("aliases (*name) aren't supported in parameter.yml")
+            return super().compose_node(parent, index)
+
     if _link(path):
         raise ValueError("it's a link")
     if path.stat().st_size > MAX_PARAMETER_BYTES:
         raise ValueError("it's over 1 MB")
-    return yaml.load(path.read_text(encoding="utf-8-sig"), Loader=_NoAliasLoader)  # noqa: S506 - a SafeLoader without aliases
+    try:
+        return yaml.load(path.read_text(encoding="utf-8-sig"), Loader=_NoAliasLoader)  # noqa: S506 - a SafeLoader without aliases
+    except yaml.YAMLError as exc:
+        raise _YamlError(str(exc)) from None
 
 
 def _as_list(value: Any) -> list[str] | None:
@@ -292,11 +298,18 @@ def load_parameters(root: Path, environment: str) -> dict[str, Any]:
     if path is None:
         return {"file": None, "rules": [], "findings": findings}
     try:
+        import yaml  # noqa: F401 - only checks PyYAML is there; _read_yaml imports it for use
+    except ImportError:
+        findings.append(_f("param.pyyaml-missing", "error",
+                           f"{path.name} can't be read here, because this engine is missing the PyYAML package.",
+                           "Reinstall KratosForge to restore it.", path.name))
+        return {"file": path.name, "rules": [], "findings": findings}
+    try:
         doc = _read_yaml(path)
     except RecursionError:
         findings.append(_f("param.read", "error", f"{path.name} is nested too deeply to read.", "Fix the YAML.", path.name))
         return {"file": path.name, "rules": [], "findings": findings}
-    except (OSError, ValueError, yaml.YAMLError, UnicodeDecodeError) as exc:
+    except (OSError, ValueError, UnicodeDecodeError) as exc:
         findings.append(_f("param.read", "error", f"{path.name} can't be read: {exc}.", "Fix the YAML.", path.name))
         return {"file": path.name, "rules": [], "findings": findings}
     if doc is None:
@@ -325,7 +338,7 @@ def load_parameters(root: Path, environment: str) -> dict[str, Any]:
             except RecursionError:
                 findings.append(_f("param.read", "error", f"{name} is nested too deeply to read.", "Fix the YAML.", name))
                 continue
-            except (OSError, ValueError, yaml.YAMLError, UnicodeDecodeError) as exc:
+            except (OSError, ValueError, UnicodeDecodeError) as exc:
                 findings.append(_f("param.read", "error", f"{name} can't be read: {exc}.", "Fix the YAML.", name))
                 continue
             if isinstance(more, dict):

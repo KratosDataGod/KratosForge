@@ -62,7 +62,7 @@ def test_a_duplicate_cte_name_after_another_statement_has_its_number_too(engine)
 
 @pytest.mark.parametrize("sql", [
     "SELECT CAST(300 AS TINYINT)",  # 220 for a constant, whose words the local engine's message can't tell (WR-247)
-    "DROP TABLE missing",  # 3701, whose text the local engine doesn't give
+    "SELECT x.id, x.v FROM t",  # 4104 names the first such column, which the local engine's message doesn't say (WR-738)
 ])
 def test_an_error_with_no_certain_number_shows_none(engine, sql):
     assert "Msg " not in error(engine, sql)

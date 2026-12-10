@@ -705,8 +705,9 @@ class _PlacesFold:
             if number is None:
                 return None, "decimal"
             number = number.quantize(decimal.Decimal(1).scaleb(-scale), rounding=decimal.ROUND_HALF_UP)
-            return (None if len(number.as_tuple().digits) - max(-number.as_tuple().exponent, 0) > precision - scale
-                    else number), "decimal"
+            exponent = number.as_tuple().exponent
+            places = -exponent if isinstance(exponent, int) and exponent < 0 else 0
+            return (None if len(number.as_tuple().digits) - places > precision - scale else number), "decimal"
         if to.this in _TEXT_TYPES:
             if value is None or kind == "string":
                 return value, "string"

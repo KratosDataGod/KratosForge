@@ -181,7 +181,31 @@ def spark_complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] |
     statement = _complex_types(statement, conn, kinds)
     if kinds is None or "reverse" in kinds:
         statement = _reverse_arrays(statement, conn)
-    return _index_offsets(statement, conn, ansi=kinds is not None and "ansi_index" in kinds)
+    return _lambda_fields(_index_offsets(statement, conn, ansi=kinds is not None and "ansi_index" in kinds))
+
+
+def _lambda_fields(statement: exp.Expr) -> exp.Expr:
+    """WR-364: r.l, where r is a lambda's argument, as STRUCT_EXTRACT(r, 'l'). DuckDB binds n.l to a table's column
+    n before the lambda's n, so transform(sa, n -> n.l) over a table with a column n stopped with a binder error;
+    Spark reads the lambda's n. DuckDB reads a lambda's argument first inside STRUCT_EXTRACT. Run after the index
+    pass, which reads r.l's type, and each new node keeps the type of the one it replaces, so a bracket on it
+    keeps its offset. The rewrites' own kf_ arguments never meet a column of that name (they are refused)."""
+    for lam in list(statement.find_all(exp.Lambda)):
+        names = {v.name.lower() for v in lam.expressions if not v.name.lower().startswith("kf_")}
+        if not names:
+            continue
+        for node in list(lam.this.find_all(exp.Column, exp.Dot)):
+            field = _lambda_field(node)
+            if field is None or field[0].lower() not in names or node.parent is None:
+                continue
+            root = node.find(exp.Identifier) if isinstance(node, exp.Dot) else (
+                node.args.get("catalog") or node.args.get("db") or node.args.get("table"))
+            value: exp.Expr = exp.column(exp.to_identifier(field[0], quoted=bool(root and root.args.get("quoted"))))
+            for name in field[1]:
+                value = exp.Anonymous(this="STRUCT_EXTRACT", expressions=[value, exp.Literal.string(name)])
+            value.type = node.type
+            node.replace(value)
+    return statement
 
 
 def _complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] | None = None) -> exp.Expr:

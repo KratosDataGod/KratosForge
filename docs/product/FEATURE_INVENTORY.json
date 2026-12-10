@@ -1,8 +1,8 @@
 {
   "schema_version": "1.0",
   "assessed": {
-    "commit": "aff1deb3b8b0c3d9fc65954ea6b8a54e5fe4bda3",
-    "date": "2026-12-08",
+    "commit": "2251880db35b4f92d56b95c2337aaa44591090be",
+    "date": "2026-12-09",
     "method": [
       "Read the source of sidecar/fabric_desktop, app/ui, app/src-tauri and .github/workflows",
       "Ran the sidecar test suite (pytest) on Linux, Python 3.13",
@@ -105,7 +105,8 @@
       "Product check 2026-12-07 11:42 at 40082b8f3109a12e1913c5b1177f8f30391c6b19: 29 PRs merged after 5d5a87c0; 1 was a product data, docs audit, operations or plan PR and the other 28 were linked by title; other rows were not re-read.",
       "Product check 2026-12-07 23:42 at bf801dd786d5c3b5ad24817e9e863d62826a0ea5: 34 PRs merged after 40082b8f; 1 was a product data, docs audit, operations or plan PR and the other 33 were linked by title; other rows were not re-read.",
       "Product check 2026-12-08 11:42 at c4b71696b74cbe691ddce185cd2d89b788a94bae: 27 PRs merged after bf801dd7; 4 were product data, docs audit, operations or plan PRs and the other 23 were linked by title; other rows were not re-read.",
-      "Product check 2026-12-08 23:42 at aff1deb3b8b0c3d9fc65954ea6b8a54e5fe4bda3: 24 PRs merged after c4b71696; 1 was a product data, docs audit, operations or plan PR and the other 23 were linked by title; other rows were not re-read."
+      "Product check 2026-12-08 23:42 at aff1deb3b8b0c3d9fc65954ea6b8a54e5fe4bda3: 24 PRs merged after c4b71696; 1 was a product data, docs audit, operations or plan PR and the other 23 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-09 11:42 at 2251880db35b4f92d56b95c2337aaa44591090be: 8 PRs merged after aff1deb3; 1 was a product data, docs audit, operations or plan PR and the other 7 were linked by title; other rows were not re-read."
     ],
     "test_run": "At b7b04cc: sidecar 656 passed, 2 skipped; UI 23 passed. At 9715e28: sidecar 1405 passed, 2 skipped (428 s); UI 51 passed; browser tests not run (Playwright not installed); Rust not run (build fails on Linux, and CI has no cargo test). At be3e45b: sidecar 3926 passed, 74 skipped (1,066 s, Linux, Python 3.13); UI 285 browser tests passed (Playwright, Chromium); ui.test.cjs passed At 524e6a3: CI run 2235 on main passed every job (engine pytest, ui.test.cjs, browser tests in headless Chromium, cargo test); here, ui.test.cjs passed 284 of 284 (Linux, Node 22). At bb084c6 (2026-10-26): CI on main runs the merged PRs' tests; not re-run here."
   },
@@ -3631,7 +3632,8 @@
         3638,
         3649,
         3658,
-        3701
+        3701,
+        3746
       ],
       "workstream": "SQL development sprint",
       "next_action": "SQL editor rows are tracked by the warehouse program now (WH-08 Messages and Chart merged).",
@@ -9000,7 +9002,8 @@
         3755,
         3787,
         3802,
-        3818
+        3818,
+        3823
       ],
       "workstream": "Fabric and Databricks unified development",
       "next_action": "Screens after a mockup; never install databricks-connect into the engine (ADR-004).",
@@ -9609,7 +9612,9 @@
         3752,
         3788,
         3804,
-        3805
+        3805,
+        3822,
+        3830
       ],
       "backlog": [
         "PB-119",

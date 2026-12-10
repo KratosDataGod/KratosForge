@@ -31,6 +31,7 @@ from ..leases import LeaseBusy, LeaseLost, Leases, LocalBackend, check_held, tab
 from ..retrying import commit_conflict, held_write_message, local_retry, lost_commit, staged_commit_race
 from ..onelake import FileStore, TableRef, storage_options
 from ..redact import describe
+from .. import delta_history
 
 _log = logging.getLogger(__name__)
 _LEASE_LOST = {"removed": 0, "note": "the run no longer holds the table's lease, so the files this write left are "
@@ -140,9 +141,10 @@ def lazy(table: DeltaTable, uri: str, options: dict[str, str] | None) -> pl.Lazy
     if options is None and "://" not in uri:
         # On this PC Polars reads the files itself and skips them by their Delta statistics.
         return pl.scan_delta(table)
-    # In OneLake, read through delta-rs's own file system (the one every other read uses), which
-    # still pushes the filter and the column list down to the Parquet files.
-    return pl.scan_pyarrow_dataset(table.to_pyarrow_dataset())
+    # In OneLake, read through delta-rs's own file system (the one every other read uses), which still
+    # pushes the column list down to the Parquet files. Not the filter: a file Polars wrote holds string_view,
+    # and pyarrow has no kernel to compare it with a string (WR-187), so Polars filters the rows it reads.
+    return pl.scan_pyarrow_dataset(table.to_pyarrow_dataset(), allow_pyarrow_filter=False)
 
 
 def _scan(uri: str, options: dict[str, str] | None, version: int | None = None) -> pl.LazyFrame | None:
@@ -689,7 +691,7 @@ class Store:
 
     def history(self, lakehouse: str, schema: str, table: str, limit: int = 20) -> list[dict[str, Any]]:
         try:
-            return DeltaTable(self.uri(lakehouse, schema, table), storage_options=self.options()).history(limit)
+            return delta_history.history(DeltaTable(self.uri(lakehouse, schema, table), storage_options=self.options()), limit)
         except TableNotFoundError:
             return []
 
@@ -704,7 +706,7 @@ class Store:
         if since is not None and t.version() <= since:
             return False
         limit = None if since is None else t.version() - since
-        return any(commit.get(key) == value for commit in t.history(limit))
+        return any(commit.get(key) == value for commit in delta_history.history(t, limit))
 
     # ---- files
 

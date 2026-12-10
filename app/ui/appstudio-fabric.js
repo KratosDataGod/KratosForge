@@ -2,9 +2,9 @@
 // Pick a Microsoft Fabric App project (a Rayfin project) on this PC: its settings, preflight for where it
 // deploys, the tools on this PC, and a deploy dry run. Opening a folder and the checks run nothing. The
 // project's own Rayfin CLI (tools, install, sign-in, dry run) runs only after the person trusts the folder,
-// and only from a click here (fabricapps_service.py). Nothing here deploys.
+// and only from a click here (fabricapps_service.py). Deploy goes only to the test workspace, after a dry run and the typed name.
 
-const asFab = { focus: "", folder: "", got: null, appTools: null, apps: null, template: "todoapp", name: "", kind: "unknown", tools: null, workspaces: null, workspace: "", plan: null, deployed: null, deployTo: [], busy: "", log: "" };
+const asFab = { focus: "", folder: "", got: null, appTools: null, apps: null, template: "todoapp", name: "", kind: "unknown", tools: null, workspaces: null, workspace: "", plan: null, deployed: null, deployTo: [], busy: "", log: "", ask: null };
 const AS_FAB_KINDS = [["unknown", "Not chosen"], ["capacity", "Fabric capacity or trial"], ["pro", "Power BI Pro"]];
 const AS_FAB_LEVEL = { error: "Error", warning: "Warning", info: "Info" };
 // Keyboard focus survives a re-render: the control with the same data-fab-focus key gets it back, or, when
@@ -39,18 +39,19 @@ async function renderAppStudioFabric() {
       pageIntro(asFab.got ? `${asFab.got.folder} · Rayfin project${asFab.got.manifest.template.name ? ` · template ${asFab.got.manifest.template.name}` : ""}`
         : "Open a Microsoft Fabric App project on this PC: its settings, the checks Fabric would fail at deploy, the tools here and a deploy dry run.")),
     asFab.got ? h("div", { class: "head-actions" },
-      btn("Open another folder", "folderOpen", () => { Object.assign(asFab, { got: null, tools: null, plan: null, log: "" }); render(); }, "tool outline", { "data-fab-focus": "another" }),
+      btn("Open another folder", "folderOpen", () => { Object.assign(asFab, { got: null, tools: null, plan: null, log: "", ask: null }); render(); }, "tool outline", { "data-fab-focus": "another" }),
       btn("Check again", "sync", async () => { if (await appStudioFabricLoad(asFab.folder)) render(); }, "tool outline", { "data-fab-focus": "check" })) : null),
     withHowItWorks(body, howItWorks("appStudioFabric", {
-      reads: "The app's rayfin folder, package.json files and TypeScript sources on this PC; with a trusted project, its Rayfin CLI's sign-in and a dry run that reads the chosen workspace from Fabric.",
-      changes: "Nothing until you trust the project. Install packages adds its node_modules folder; Sign in keeps Rayfin's own sign-in. Nothing here deploys.",
+      reads: "The app's rayfin folder, package.json files and TypeScript sources on this PC; with a trusted project, its Rayfin CLI's sign-in and a dry run that reads the chosen workspace from Fabric. Ask for a change sends your model only the files you agree to.",
+      changes: "Nothing until you trust the project. Install packages adds its node_modules folder; Sign in keeps Rayfin's own sign-in. Apply saves a proposed change to the app's src and rayfin/data files. Deploy goes only to the test workspace.",
       results: "This page.",
     })));
   setView(page);
   if (!asFab.got) fill(body, appStudioFabricNew(), appStudioFabricPicker());
   else {
     fill(body, appStudioFabricTrustBanner(), h("div", { class: "as-fab-row" }, appStudioFabricSetup(), appStudioFabricPreflight()),
-      h("div", { class: "as-fab-row" }, appStudioFabricTools(), appStudioFabricDryRun()));
+      h("div", { class: "as-fab-row" }, appStudioFabricTools(), appStudioFabricDryRun()),
+      asFab.got.trusted ? appStudioFabricAsk() : null);
   }
   const find = (k) => (k ? page.querySelector(`[data-fab-focus="${k}"]`) : null);
   const target = find(key) || find(AS_FAB_FOCUS_NEXT[key]);
@@ -372,4 +373,138 @@ function appStudioFabricPlan(plan, wsName) {
     h("b", {}, `Dry run for ${wsName || "the workspace"}. Nothing was deployed.`),
     lines, warnings.map((w) => h("div", { class: "small" }, icon("warning", 14), " ", String(w))),
     h("details", {}, h("summary", {}, "Everything the CLI said"), h("pre", { class: "as-fab-log" }, JSON.stringify(plan, null, 2))));
+}
+
+// Ask for a change (WR-779, the "Ask for a change" board Chris approved 2026-12-07). The person's own model
+// proposes edits to the app's pages (src) and data model (rayfin/data) only; the engine checks every edit
+// (fabricapps/source_edit.py). Before anything is sent, the files that would go are shown and agreed for this
+// send. The proposal is shown as a diff, file by file, and only Apply saves it. The model's summary and
+// questions are untrusted text: they are shown as text, never as HTML (h() makes text nodes).
+function appStudioFabricAsk() {
+  const st = asFab.ask || (asFab.ask = { conns: undefined, request: "", conn: "", change: null, undo: null, note: "", busy: "" });
+  const card = h("section", { class: "card pad as-fab-card wide as-fab-ask", "aria-label": "Ask for a change" }, h("h2", {}, "Ask for a change"));
+  if (st.conns === undefined) {
+    st.conns = null;
+    appStudioModels().then((c) => { st.conns = c || { connections: [] }; if (state.view === "appStudio" && appStudio.fabric) render(); });
+    card.append(h("p", { class: "muted-text small" }, "Reading your model connections…"));
+    return card;
+  }
+  if (st.conns === null) { card.append(h("p", { class: "muted-text small" }, "Reading your model connections…")); return card; }
+  const usable = (st.conns.connections || []).filter((c) => !(c.refused || []).length);
+  if (!usable.length) { card.append(appStudioNoModel(st.conns)); return card; }
+  const model = appStudioModelPicker(st.conns);
+  if (st.conn) model.value = st.conn;
+  model.addEventListener("change", () => { st.conn = model.value; });
+  const connName = () => (usable.find((c) => c.id === model.value) || usable[0]).name;
+  const text = h("textarea", { rows: 2, maxlength: 2000, "aria-label": "Describe a change", placeholder: "Describe a change",
+    oninput: (e) => { st.request = e.target.value; } });
+  text.value = st.request;
+  const propose = btn(st.busy === "propose" ? "Proposing…" : "Propose a change", null, () => appStudioFabricPropose(model.value, connName()),
+    "tool primary", { disabled: !!st.busy, "data-fab-focus": "propose" });
+  // One model: the line names it. Several: the picker chooses, so the line would only repeat it.
+  card.append(...[  // Element.append shows null as text, unlike h(): leave the absent parts out
+    usable.length > 1 ? h("div", { class: "row wrap" }, h("label", { class: "field" }, "Model", model)) : null,
+    h("div", { class: "muted-text small" }, usable.length > 1 ? "" : `Using ${connName()} · `,
+      h("a", { href: "#", onclick: (e) => { e.preventDefault(); appStudio.fabric = false; appStudio.connections = true; render(); } }, "Change AI")),
+    st.change ? appStudioFabricProposal(st.change, connName()) : null,
+    st.note ? h("p", { class: "small", role: "status" }, st.note) : null,
+    h("label", { class: "field" }, "Describe a change", text),
+    h("div", { class: "row wrap" }, propose,
+      st.undo ? btn(st.busy === "undo" ? "Undoing…" : "Undo last change", "undo", () => appStudioFabricUndo(), "tool outline",
+        { disabled: !!st.busy, "data-fab-focus": "undo" }) : null),
+    h("p", { class: "muted-text small" }, "Runs inside KratosForge with sample data. Nothing in Fabric changes until you deploy.")].filter((n) => n != null));
+  return card;
+}
+
+async function appStudioFabricPropose(connId, connName) {
+  const st = asFab.ask;
+  const request = (st.request || "").trim();
+  if (!request || st.busy) return;
+  const files = await attempt(() => rpc("fabricapps_change_files", { folder: asFab.folder, request }), "Couldn't list the app's files");
+  if (!files) return;
+  st.undo = files.can_undo || null;
+  const ok = await confirmDialog(`Send ${connName} this app's files?`,
+    `Send ${connName} the text of up to 12 of this app's files under src and rayfin/data? It never gets data rows, .env files or the app's config.`,
+    "Send and propose", { items: files.files.length ? files.files : ["No files, only your request"] });
+  if (!ok) { st.note = "Nothing was sent. Allow sending file text to use Ask for a change."; render(); return; }
+  st.busy = "propose";
+  st.change = null;
+  st.note = "";
+  asFab.focus = "propose";
+  render();
+  const got = await attempt(() => rpc("fabricapps_change_plan", { folder: asFab.folder, request, conn_id: connId, send_files: files.files }),
+    "The change couldn't be proposed");
+  st.busy = "";
+  if (got && got.needs_send_ok) st.note = "The app's files changed while you were asked. Propose the change again.";
+  else if (got) st.change = got;
+  asFab.focus = "propose";
+  render();
+}
+
+function appStudioFabricProposal(ch, connName) {
+  const edits = ch.edits || [];
+  const runs = edits.filter((e) => e.runs_here);
+  const box = h("div", { class: "as-fab-plan", "aria-live": "polite" }, h("b", {}, "Proposed change"));
+  if (ch.summary) box.append(h("p", { class: "text" }, ch.summary));
+  if (edits.length) box.append(h("div", { class: "small" }, "Checked: no secrets, and no changes to packages, scripts or build settings."));
+  for (const o of ch.left_out || []) {
+    box.append(h("div", { class: "small" }, icon("warning", 14), " ", `Left out ${o.path}, because it ${o.why}. Ask again without changing that file.`));
+  }
+  if (ch.questions?.length) {
+    box.append(h("div", { class: "small" }, h("b", {}, `${connName} asks`), ch.questions.map((q) => h("div", {}, q))));
+  }
+  if (!edits.length) {
+    box.append(h("p", { class: "small", role: "status" }, ch.questions?.length ? "Nothing to apply yet. Answer in a new request and propose again."
+      : "Nothing to apply, because every edit was left out. Reword the request and try again."));
+    return box;
+  }
+  box.append(h("details", {}, h("summary", {}, `Show the changes (${edits.length} file${edits.length === 1 ? "" : "s"})`),
+    edits.map((e) => h("div", { class: `as-fab-diff${e.runs_here ? " runs-here" : ""}` },
+      h("div", { class: "as-fab-diff-head" }, h("code", {}, e.path), " ", h("span", { class: "muted-text" }, e.action === "delete" ? "deleted" : e.created ? "new" : "changed"),
+        e.runs_here ? h("div", { class: "small as-fab-runs" }, icon("warning", 14), " ", e.runs_why) : null),
+      h("pre", { class: "as-fab-log" }, e.diff.slice(2).map((ln) => h("span", { class: ln.startsWith("+") ? "add" : ln.startsWith("-") ? "del" : "" }, `${ln}\n`)))))));
+  const apply = btn(asFab.ask.busy === "apply" ? "Applying…" : `Apply ${edits.length} change${edits.length === 1 ? "" : "s"}`, null,
+    () => appStudioFabricApply(ch), "tool primary", { disabled: !!asFab.ask.busy, "data-fab-focus": "apply" });
+  const discard = btn("Discard", null, () => { asFab.ask.change = null; asFab.ask.note = ""; asFab.focus = "propose"; render(); }, "tool outline");
+  box.append(h("div", { class: "row wrap" }, apply, discard,
+    h("span", { class: "muted-text small" }, `${runs.length ? `${runs.length} file${runs.length === 1 ? " runs" : "s run"} on this PC at deploy. ` : ""}Nothing builds or deploys now. Undo last change takes it back.`)));
+  return box;
+}
+
+async function appStudioFabricApply(ch) {
+  const st = asFab.ask;
+  st.busy = "apply";
+  render();
+  const got = await attempt(() => rpc("fabricapps_apply_change", { folder: asFab.folder, change_id: ch.change_id }), "Nothing was applied");
+  st.busy = "";
+  st.change = null;
+  if (got) {
+    st.undo = got.can_undo || null;
+    st.note = `Changed ${got.changed.length} file${got.changed.length === 1 ? "" : "s"}. Undo last change puts them back.`;
+    asFab.plan = null;  // the code changed: a deploy needs a new dry run
+    asFab.deployed = null;
+  }
+  asFab.focus = "propose";
+  render();
+}
+
+async function appStudioFabricUndo() {
+  const st = asFab.ask;
+  const u = st.undo;
+  if (!u || st.busy) return;
+  const ok = await confirmDialog("Undo last change?", "Puts back these files as they were before the last change.", "Undo last change",
+    { items: u.files.map((f) => (f.runs_here ? `${f.path} (${f.runs_why})` : f.path)) });
+  if (!ok) return;
+  st.busy = "undo";
+  render();
+  const got = await attempt(() => rpc("fabricapps_undo_change", { folder: asFab.folder }), "Nothing was put back");
+  st.busy = "";
+  if (got) {
+    st.undo = got.can_undo || null;
+    st.note = `Put back ${got.restored.length} file${got.restored.length === 1 ? "" : "s"}.`;
+    asFab.plan = null;
+    asFab.deployed = null;
+  }
+  asFab.focus = "propose";
+  render();
 }

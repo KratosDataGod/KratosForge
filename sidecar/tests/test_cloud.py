@@ -154,6 +154,7 @@ def test_health_advises_compaction_and_compact_local_fixes_it(tmp_path):
 def test_onelake_tables_written_here_need_v_order(tmp_path):
     uri = str(tmp_path / "t")
     write_deltalake(uri, pl.DataFrame({"a": [1]}).to_arrow())
+    write_deltalake(uri, pl.DataFrame({"a": [2]}).to_arrow(), mode="append")  # one file is WR-677's own case
     assert any("V-Order" in a for a in maintenance.health(uri)["advice"])
 
 

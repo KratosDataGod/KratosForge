@@ -503,9 +503,7 @@ _EXPRESSION_KEYS = {"expression", "filterExpression", "query", "description"}
 # Model collections that get files of their own, as Fabric and Power BI projects lay them out.
 _FILES = {"tables": "tables", "roles": "roles", "perspectives": "perspectives"}
 _ONE_FILE = {"relationships": "relationships.tmdl", "expressions": "expressions.tmdl", "dataSources": "dataSources.tmdl"}
-# Windows device names (filenames.WINDOWS_DEVICES, the one list), less COM0 and LPT0, which this check
-# and the places that import it have never refused.
-_RESERVED = WINDOWS_DEVICES - {"COM0", "LPT0"}
+_RESERVED = WINDOWS_DEVICES  # Windows device names (filenames.WINDOWS_DEVICES, the one list)
 
 
 class _Unwritable(ValueError):

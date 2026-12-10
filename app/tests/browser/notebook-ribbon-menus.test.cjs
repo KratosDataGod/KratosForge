@@ -33,7 +33,8 @@ test("Home holds one row: the moved buttons sit under Check, Share and Schedule"
   const ribbon = await page().evaluate(() => [...document.querySelectorAll("button")].filter((b) => b.closest("#view") && !b.closest(".cells, .explorer, .nb-side, .statusbar"))
     .map((b) => b.textContent.trim()));
   for (const moved of ["Save a copy", "Versions", "Validate"]) assert.ok(!ribbon.includes(moved), `${moved} is still on Home`);
-  assert.deepStrictEqual(await items("Check"), ["Side by sidePreview", "ValidatePreview", "ProvePreview"]);
+  // Side by side is only on the TPC-H benchmark notebooks (PB-076); this one checks with Validate and Prove.
+  assert.deepStrictEqual(await items("Check"), ["ValidatePreview", "ProvePreview"]);
   assert.deepStrictEqual(await items("Share"), ["Save a copy", "Versions", "ExportPreview", "Open as reportPreview"]);
   assert.deepStrictEqual(await items("Schedule"), ["SchedulePreview", "Recent runsPreview"]);
   if (SHOTS) {
@@ -46,6 +47,7 @@ test("Home holds one row: the moved buttons sit under Check, Share and Schedule"
 test("a panel opened from a menu shows the menu's button as on, and the item as checked", { skip }, async () => {
   await page().getByRole("button", { name: "Check", exact: true }).click();
   await page().keyboard.press("ArrowDown");  // the first item has focus; arrows move like any menu
+  await page().keyboard.press("ArrowUp");
   const focused = await page().evaluate(() => document.activeElement.textContent);
   assert.match(focused, /^Validate/);
   await page().keyboard.press("Enter");
@@ -70,9 +72,10 @@ test("Export opens its formats from the Share button", { skip }, async () => {
 
 test("the Run tab still has every moved run button one click away", { skip }, async () => {
   await page().getByRole("tab", { name: "Run" }).click();
-  for (const name of [/^Side by side/, /^Validate/, /^Prove/, /^Schedule/, /^Recent runs/]) {
+  for (const name of [/^Validate/, /^Prove/, /^Schedule/, /^Recent runs/]) {
     assert.strictEqual(await page().getByRole("button", { name }).count(), 1, String(name));
   }
+  assert.strictEqual(await page().getByRole("button", { name: /^Side by side/ }).count(), 0, "not on a notebook of your own (PB-076)");
   await page().getByRole("tab", { name: "Home" }).click();
 });
 

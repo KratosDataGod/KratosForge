@@ -25,9 +25,10 @@ from __future__ import annotations
 import logging
 from typing import Any, Callable, cast
 
+import sqlglot
 from sqlglot import exp
 
-from . import spark_json, spark_sql_names, sql_dialects
+from . import spark_coercion, spark_json, spark_sql_names, sql_dialects
 
 log = logging.getLogger(__name__)
 
@@ -104,6 +105,9 @@ def mark_calls(statement: exp.Expression) -> exp.Expression:
     sizes, array_repeat's range), so spark_complex_results fixes only these."""
     for node in statement.find_all(*_CALLS):
         node.meta[_WRITTEN] = True
+    for node in statement.find_all(exp.Bracket):  # a[i] as written: Spark's index from 0 (WR-356)
+        if not node.args.get("offset") and len(node.expressions) == 1 and not isinstance(node.expressions[0], exp.Slice):
+            node.meta[_INDEX] = True
     return statement
 
 
@@ -115,12 +119,15 @@ def spark_complex_results(statement: exp.Expression) -> exp.Expression:
     """``statement`` with the fixes in the module docstring that don't need its types."""
     holder = exp.Tuple(expressions=[statement])  # so the statement itself can be replaced, as in spark_expr
     for node in _mine(list(statement.find_all(exp.ArrayContains))):
-        _put(node, _once("CASE WHEN {a} IS NULL OR {v} IS NULL THEN NULL WHEN LIST_CONTAINS({a}, {v}) THEN TRUE "
-                         "WHEN LIST_COUNT({a}) < ARRAY_LENGTH({a}) THEN NULL ELSE FALSE END",
-                         a=node.this, v=node.expression))
+        new = _put(node, _once("CASE WHEN {a} IS NULL OR {v} IS NULL THEN NULL WHEN LIST_CONTAINS({a}, {v}) THEN TRUE "
+                               "WHEN LIST_COUNT({a}) < ARRAY_LENGTH({a}) THEN NULL ELSE FALSE END",
+                               a=node.this, v=node.expression))
+        spark_coercion.carry(node, new, "ARRAY_CONTAINS")
     for node in _mine(list(statement.find_all(exp.ArrayPosition))):
-        _put(node, _once("CASE WHEN {a} IS NULL OR {v} IS NULL THEN NULL "
-                         "ELSE CAST(COALESCE(LIST_POSITION({a}, {v}), 0) AS BIGINT) END", a=node.this, v=node.expression))
+        new = _put(node, _once("CASE WHEN {a} IS NULL OR {v} IS NULL THEN NULL "
+                               "ELSE CAST(COALESCE(LIST_POSITION({a}, {v}), 0) AS BIGINT) END",
+                               a=node.this, v=node.expression))
+        spark_coercion.carry(node, new, "LIST_POSITION")
     for node in _mine(list(statement.find_all(exp.Flatten))):
         _put(node, _once("CASE WHEN {a} IS NULL OR LIST_COUNT({a}) < ARRAY_LENGTH({a}) THEN NULL ELSE FLATTEN({a}) END",
                          a=node.this))
@@ -174,7 +181,7 @@ def spark_complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] |
     statement = _complex_types(statement, conn, kinds)
     if kinds is None or "reverse" in kinds:
         statement = _reverse_arrays(statement, conn)
-    return statement
+    return _index_offsets(statement, conn, ansi=kinds is not None and "ansi_index" in kinds)
 
 
 def _complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] | None = None) -> exp.Expr:
@@ -199,9 +206,11 @@ def _complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] | None
             if not keep(n):
                 n.type = None
         annotate_types(copy, schema=schema, dialect="spark", overwrite_types=False)
-        for n in copy.find_all(exp.Reverse):  # sqlglot types reverse as text; of an array it is that array (WR-348)
-            if n.this.type is not None and n.this.type.is_type(exp.DataType.Type.ARRAY):
-                n.type = n.this.type
+        seen: dict[int, Any] = {}
+        for n in list(copy.find_all(exp.Reverse)):  # sqlglot types reverse as text; of an array it is that array
+            typed = _value_type(n, seen)  # (WR-348), reverse(reverse(a)) too (WR-354)
+            if typed is not None and typed.is_type(exp.DataType.Type.ARRAY):
+                n.type = typed
         found = {n.meta[_ID]: n.type for n in copy.walk() if _ID in n.meta}
         if alike:  # a column written in several places (sql.spark_text_cast) is typed in some: any of them will do
             typed = {n.sql(): n.type for n in copy.find_all(exp.Column) if n.type is not None
@@ -307,7 +316,8 @@ def _reverse_arrays(statement: exp.Expr, conn: Any) -> exp.Expr:
         copy = qualify(statement.copy(), schema=schema, dialect="spark", validate_qualify_columns=False,
                        quote_identifiers=False, identify=False)
         annotate_types(copy, schema=schema, dialect="spark")
-        types = {n.meta[_REVERSE]: _concat_type(n.this) for n in copy.find_all(exp.Reverse) if _REVERSE in n.meta}
+        seen: dict[int, Any] = {}
+        types = {n.meta[_REVERSE]: _value_type(n.this, seen) for n in copy.find_all(exp.Reverse) if _REVERSE in n.meta}
     except Exception as exc:  # noqa: BLE001  # silent-ok: an untyped reverse is read by its shape only; logged
         log.info("reverse not typed: %s: %s", type(exc).__name__, exc)
     for node in sorted(reverses, key=lambda n: -sum(1 for _ in _ancestors(n))):  # innermost first
@@ -317,18 +327,221 @@ def _reverse_arrays(statement: exp.Expr, conn: Any) -> exp.Expr:
     return statement
 
 
-def _concat_type(node: exp.Expr) -> Any:
-    """``node``'s type; for a || b (concat), an array when either side is one, which sqlglot types as text."""
+_INDEX = "kf_complex_index"
+
+
+def _index_offsets(statement: exp.Expr, conn: Any, ansi: bool = False) -> exp.Expr:
+    """WR-356: a[i] as the query wrote it, where Spark counts from 0 and DuckDB from 1. sqlglot adds DuckDB's 1 only
+    to an index it types as a whole number on a base it types as an array or can't type, so a[n] of a column n
+    read the element before (a[0] was NULL) and m[0] of a map column read key 1. Each is typed here from the
+    session's tables, as the reverse fix is (_value_type): an array's whole-number index is given its type, so the
+    1 is added, and a map is given its type, so its key is left as written. Anything else is left to sqlglot."""
+    brackets = [n for n in statement.find_all(exp.Bracket) if n.meta.pop(_INDEX, False)]
+    if not brackets:
+        return statement
+    for i, node in enumerate(brackets):
+        node.meta[_INDEX] = i
+    found: dict[int, tuple[Any, Any]] = {}
+    try:
+        from sqlglot.optimizer.annotate_types import annotate_types
+        from sqlglot.optimizer.qualify import qualify
+
+        from .spark_decimals import _schema
+        schema = _schema(conn)
+        copy = qualify(statement.copy(), schema=schema, dialect="spark", validate_qualify_columns=False,
+                       quote_identifiers=False, identify=False)
+        annotate_types(copy, schema=schema, dialect="spark")
+        seen: dict[int, Any] = {}
+        for n in copy.find_all(exp.Bracket):
+            if _INDEX in n.meta:
+                base = _value_type(n.this, seen)
+                if not _is_array(base) and _array_shaped(n.this):  # reverse(a), split(s, ','): rewritten already
+                    base = exp.DataType.build("ARRAY<UNKNOWN>")
+                found[n.meta[_INDEX]] = (base, n.expressions[0].type)
+    except Exception as exc:  # noqa: BLE001  # silent-ok: an untyped index is left as sqlglot writes it; logged
+        log.info("index not typed: %s: %s", type(exc).__name__, exc)
+    for node in reversed(brackets):  # an inner bracket first, so a rewrite of it is what the outer one types
+        base, index = found.get(node.meta.pop(_INDEX), (None, None))
+        if base is None:
+            continue
+        if base.is_type(exp.DataType.Type.MAP):
+            node.this.type = base  # a key, never an index: sqlglot adds nothing to it
+        elif _is_array(base) and (index is None or index.is_type(exp.DataType.Type.UNKNOWN)
+                                  or index.is_type(*exp.DataType.INTEGER_TYPES)):
+            if ansi:
+                node.replace(_ansi_index(node.this, node.expressions[0]))
+                continue
+            node.this.type = base
+            typed = index if index is not None and index.is_type(*exp.DataType.INTEGER_TYPES) else exp.DataType.build("INT")
+            node.expressions[0].type = typed
+            if not _whole_literal(node.expressions[0]):  # Spark's NULL for a negative index, never one from the end
+                kept = exp.func("NULLIF", exp.func("GREATEST", node.expressions[0].copy(), exp.Literal.number(-1)),
+                                exp.Literal.number(-1))
+                kept.type = typed
+                node.set("expressions", [kept])
+    return statement
+
+
+_ANSI_INDEX = "kf_ix"
+
+
+def _whole_literal(index: exp.Expr) -> bool:
+    """``index`` is a whole number of 0 or more written in the query, which DuckDB reads as Spark does."""
+    return isinstance(index, exp.Literal) and not index.is_string and index.this.isdigit()
+
+
+def _ansi_index(base: exp.Expr, index: exp.Expr) -> exp.Expr:
+    """WR-360: Databricks SQL's a[i] (ANSI on): an index below 0 or past the end stops with INVALID_ARRAY_INDEX, where
+    DuckDB reads from the end or gives NULL. The array and the index are each read once, through one lambda, so a
+    chain a[i][j][k] grows linearly; a NULL array or index is NULL, as in Databricks. DuckDB reads kf_ix in the body
+    as the lambda's own variable even where a column has that name, and a lambda variable of the person's named kf_...
+    is refused before this (sql._no_reserved_names' kind), so the name can't be taken for another."""
+    template = sqlglot.parse_one(
+        f"(LIST_TRANSFORM([{{'a': kf_ix_base, 'i': kf_ix_index}}], {_ANSI_INDEX} -> CASE "
+        f"WHEN struct_extract({_ANSI_INDEX}, 'i') < 0 OR struct_extract({_ANSI_INDEX}, 'i') >= "
+        f"LEN(struct_extract({_ANSI_INDEX}, 'a')) THEN ERROR('[INVALID_ARRAY_INDEX] The index ' || "
+        f"struct_extract({_ANSI_INDEX}, 'i') || ' is out of bounds. The array has ' || "
+        f"LEN(struct_extract({_ANSI_INDEX}, 'a')) || ' elements. Use the SQL function `get()` to tolerate accessing "
+        "element at invalid index and return NULL instead. If necessary set ansi_mode to false to bypass this error.') "
+        f"ELSE struct_extract({_ANSI_INDEX}, 'a')[struct_extract({_ANSI_INDEX}, 'i') + 1] END))[1]", read="duckdb")
+    for name, value in (("kf_ix_base", base), ("kf_ix_index", index)):
+        next(c for c in template.find_all(exp.Column) if c.name == name).replace(value)
+    return template
+
+
+def _value_type(node: exp.Expr, seen: dict[int, Any]) -> Any:
+    """``node``'s type, where sqlglot's is text or unknown for what is an array: a || b (concat) when either side is
+    one, a reverse of one, an element of one (reverse(aa)[0]) or a map's value, transform's and filter's results, and a lambda's variable over one (x in
+    transform(aa, x -> reverse(x)), WR-355). ``seen`` holds what is already worked out, so each node is read once."""
     while isinstance(node, exp.Paren):
         node = node.this
-    if isinstance(node, (exp.DPipe, exp.Concat)):
-        for side in (node.args.get("this"), node.args.get("expression"), *node.expressions):
-            if side is None:
-                continue
-            typed = _concat_type(side)
-            if typed is not None and typed.is_type(exp.DataType.Type.ARRAY):
-                return typed
-    return node.type
+    key = id(node)
+    if key not in seen:
+        seen[key] = node.type
+        typed = None
+        if isinstance(node, (exp.DPipe, exp.Concat)):
+            parts = (node.args.get("this"), node.args.get("expression"), *node.expressions)
+            typed = next((t for t in (_value_type(p, seen) for p in parts if p is not None) if _is_array(t)), None)
+        elif isinstance(node, exp.Reverse):
+            typed = _value_type(node.this, seen)
+        elif isinstance(node, exp.Array) and node.expressions:  # array(x) of a lambda's x: sqlglot can't type x
+            element = _value_type(node.expressions[0], seen)
+            typed = exp.DataType.build("ARRAY", expressions=[element]) if _is_array(element) else None
+        elif isinstance(node, exp.Bracket) and len(node.expressions) == 1:
+            held = _value_type(node.this, seen)
+            typed = held.expressions[1] if held is not None and held.is_type(exp.DataType.Type.MAP) \
+                and len(held.expressions) == 2 else _element_type(held)
+        elif isinstance(node, exp.Transform) and isinstance(node.args.get("expression"), exp.Lambda):
+            body = node.args["expression"].this  # transform(aa, x -> x): an array of what its lambda gives (WR-361)
+            element = _value_type(body, seen)
+            typed = exp.DataType.build("ARRAY", expressions=[element]) \
+                if element is not None and not element.is_type(exp.DataType.Type.UNKNOWN) else None
+        elif isinstance(node, _SAME_ARRAY):  # filter(aa, ...), array_sort(aa): an array of aa's elements (WR-361)
+            typed = _value_type(node.this, seen)
+        elif isinstance(node, exp.Anonymous) and str(node.this).upper() in _SAME_ARRAY_CALLS and node.expressions:
+            typed = _value_type(node.expressions[0], seen)  # the same, as the rewrites before write them
+        elif isinstance(node, (exp.Case, exp.Coalesce)):  # array_distinct's CASE: the first branch that is an array
+            values = [*(i.args.get("true") for i in node.args.get("ifs") or []), node.args.get("default")] \
+                if isinstance(node, exp.Case) else [node.this, *node.expressions]
+            typed = next((t for t in (_value_type(v, seen) for v in values if v is not None) if _is_array(t)), None)
+        elif _is_reduce_element(node):
+            typed = _reduce_element(node, seen)
+        elif (reduce_ := _reduce_of_accumulator(node)) is not None:
+            typed = _reduce_start(reduce_, seen)
+        elif isinstance(node, exp.Identifier) or isinstance(node, exp.Column) and not node.table:
+            host = _lambda_host(node)
+            typed = None if host is None else _element_type(_value_type(host, seen))
+        if _is_array(typed):
+            seen[key] = typed
+    return seen[key]
+
+
+_SAME_ARRAY = (exp.ArrayFilter, exp.ArraySort, exp.ArrayDistinct, exp.ArrayCompact,
+               *(c for c in (getattr(exp, "SortArray", None),) if c is not None))
+
+
+_SAME_ARRAY_CALLS = ("LIST_SORT", "LIST_REVERSE_SORT", "ARRAY_SORT", "ARRAY_REVERSE_SORT", "LIST_DISTINCT",
+                     "LIST_REVERSE", "LIST_FILTER")
+
+
+def _is_array(dtype: Any) -> bool:
+    return dtype is not None and dtype.is_type(exp.DataType.Type.ARRAY)
+
+
+def _element_type(dtype: Any) -> Any:
+    return dtype.expressions[0] if _is_array(dtype) and dtype.expressions else None
+
+
+def _lambda_host(column: exp.Column | exp.Identifier) -> exp.Expr | None:
+    """The array whose elements a lambda variable named as ``column`` stands for: transform(a, x -> ...)'s a for x
+    (and filter's and exists'), aggregate(a, s, (acc, x) -> ...)'s a for x; None for any other name."""
+    for node in _ancestors(column):
+        if not isinstance(node, exp.Lambda):
+            continue
+        names = [v.name.lower() for v in node.expressions]
+        if column.name.lower() not in names:
+            continue
+        host, place = node.parent, names.index(column.name.lower())
+        if isinstance(host, exp.Reduce):
+            return host.this if node is host.args.get("merge") and place == 1 else None
+        if isinstance(host, (exp.Transform, exp.ArrayFilter, exp.Exists)) and place == 0 \
+                and node is host.args.get("expression"):
+            return host.this
+        return None  # named by a lambda this doesn't read: it hides any column of that name
+    return None
+
+
+def _is_reduce_element(node: exp.Expr) -> bool:
+    """kf_b.x, as a column or a struct field (sqlglot reads it either way)."""
+    if isinstance(node, exp.Column):
+        return node.table.lower() == "kf_b" and node.name.lower() == "x"
+    return isinstance(node, exp.Dot) and isinstance(node.this, (exp.Identifier, exp.Column)) \
+        and node.this.name.lower() == "kf_b" and node.expression.name.lower() == "x"
+
+
+def _reduce_element(column: exp.Expr, seen: dict[int, Any]) -> Any:
+    """kf_b.x, an element as sql._REDUCE_FINISH hands it to aggregate's merge: LIST_REDUCE(LIST_CONCAT([start],
+    LIST_TRANSFORM(kf_arr, kf_e -> {'s': NULL, 'x': kf_e})), (kf_a, kf_b) -> ...), with kf_arr the array. Typed as
+    an element of that array, so reverse(x) in the merge is an array's reverse (sql reads the array once, WR-350)."""
+    for node in _ancestors(column):
+        if isinstance(node, exp.Lambda) and [v.name.lower() for v in node.expressions] == ["kf_a", "kf_b"]:
+            reduce_ = node.parent
+            listed = reduce_.expressions[0] if isinstance(reduce_, exp.Anonymous) and reduce_.expressions else None
+            each = next((t for t in listed.find_all(exp.Transform)
+                         if isinstance(t.args.get("expression"), exp.Lambda)
+                         and [v.name.lower() for v in t.args["expression"].expressions] == ["kf_e"]), None) \
+                if listed is not None else None
+            return None if each is None else _element_type(_value_type(each.this, seen))
+    return None
+
+
+def _reduce_of_accumulator(node: exp.Expr) -> exp.Expr | None:
+    """The LIST_REDUCE whose accumulator ``node`` is, as sql._REDUCE_FINISH writes it: LIST_REDUCE(...).s (what
+    finish reads, WR-362) or kf_a.s (what merge reads); None for anything else."""
+    if not isinstance(node, (exp.Dot, exp.Column)):
+        return None
+    if isinstance(node, exp.Dot):
+        held, field = node.this, node.expression.name.lower()
+        if field == "s" and isinstance(held, exp.Anonymous) and str(held.this).upper() == "LIST_REDUCE":
+            return held
+        if not (field == "s" and isinstance(held, (exp.Identifier, exp.Column)) and held.name.lower() == "kf_a"):
+            return None
+    elif not (node.table.lower() == "kf_a" and node.name.lower() == "s"):
+        return None
+    for up in _ancestors(node):
+        if isinstance(up, exp.Lambda) and [v.name.lower() for v in up.expressions] == ["kf_a", "kf_b"]:
+            return up.parent if isinstance(up.parent, exp.Anonymous) else None
+    return None
+
+
+def _reduce_start(reduce_: exp.Expr, seen: dict[int, Any]) -> Any:
+    """The type of a LIST_REDUCE's start value, {'s': start, 'x': NULL} in sql._REDUCE_FINISH: Databricks and Spark
+    keep the accumulator in that type (merge returning another type is refused), so it is the accumulator's."""
+    listed = reduce_.expressions[0] if isinstance(reduce_, exp.Anonymous) and reduce_.expressions else None
+    first = None if listed is None else listed.find(exp.Struct)
+    start = next((p.expression for p in (first.expressions if first is not None else [])
+                  if isinstance(p, exp.PropertyEQ) and p.this.name.lower() == "s"), None)
+    return None if start is None else _value_type(start, seen)
 
 
 def _ancestors(node: exp.Expr) -> Any:

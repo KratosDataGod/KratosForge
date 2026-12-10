@@ -1,13 +1,16 @@
 # Side by side: this PC vs Fabric
 
-Side by side runs one notebook on your PC and in Fabric, one after the other, and shows how long each took and whether both wrote the same results. Use it to show what running locally saves, and to catch the "it works on my laptop" problem before a notebook goes to a schedule in Fabric.
+Side by side runs the TPC-H benchmark notebooks on your PC and in Fabric, one after the other, and shows how long each took and whether both wrote the same results. Use it to show what running locally saves.
+
+!!! note "Your own notebooks use Prove"
+    Side by side used to run any notebook, which wrote its real tables twice, once on each side. It now runs only the TPC-H benchmark notebooks (**TPC-H data** and **TPC-H benchmark**), whose tables are the benchmark's own, and the button shows only on them. To check one of your notebooks on this PC against Fabric, use [Prove this notebook](prove/how-proofs-work.md). Both runs read the same table versions and write to a sandbox, and the result shows the time and cost of each side too. Past side by side runs stay listed in the notebook's Recent runs.
 
 !!! note "Preview"
     Side by side is built to Fabric's documented APIs but hasn't been tried on a live tenant yet. It is tagged **Preview** in the app, and **Settings > Preview features** can hide it.
 
 ## Turn it on
 
-1. Open a notebook and attach a lakehouse (**Add data items**). Both runs read and write that lakehouse's real tables.
+1. Add the benchmark notebooks (Ctrl+K, *Add the TPC-H benchmark notebooks*), open **TPC-H benchmark** and attach a lakehouse (**Add data items**). Both runs read and write the benchmark's tables in that lakehouse.
 2. Select **Side by side** on the ribbon's **Run** tab, or under **Check** on the **Home** tab. It shows **Side by side: On**. The toggle is remembered for this notebook on this PC.
 3. Select **Run all**.
 

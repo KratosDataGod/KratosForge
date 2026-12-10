@@ -8,6 +8,7 @@ import logging
 import os
 import re
 import sys
+import traceback
 import typing
 import uuid
 from pathlib import Path
@@ -20,6 +21,26 @@ from .service import Service
 # The commands that open or change the stores in the app's data folder: refused there when a newer
 # build's data format marks it (data_format.py). `serve` checks in server.main, the agent in its home.
 DATA_COMMANDS = {"mcp", "integrations", "run-schedule", "run-notebooks", "run-notebook", "clean-local", "restore"}
+
+
+# Commands that don't say whose sign-in they use: the app's own processes (serve, mcp, integrations,
+# the agent) and the runs no one watches, whose output goes to a log file.
+QUIET_SIGN_IN = {"serve", "mcp", "integrations", "agent", "run-schedule", "run-notebooks", "run-notebook"}
+_identity_said = False
+
+
+def _say_identity(credential: Any) -> None:
+    """Before a command's first Fabric call, one line on stderr naming the account and tenant it uses.
+    Windows sign-in can sign in with no window at all, even with an empty data folder."""
+    global _identity_said
+    if _identity_said:
+        return
+    _identity_said = True
+    user = credential.signed_in_user() or "an account with no user name"
+    tenant = credential.signed_in_tenant()
+    where = (f"a guest in tenant {tenant}" if credential.is_guest() else f"tenant {tenant}") if tenant else "tenant not known"
+    how = "your Windows sign-in" if getattr(credential, "broker", False) else "your sign-in"
+    print(f"Using {how}: {user} ({where})", file=sys.stderr, flush=True)
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -302,6 +323,9 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--by", required=True, help="who in the enterprise accepts it")
     p.add_argument("--record", help="the handover record the enterprise reviewed (default: <notebook>.handover.json)")
     args = parser.parse_args(argv)
+    if args.command not in QUIET_SIGN_IN:
+        from . import auth
+        auth.announce = _say_identity
 
     if args.command in DATA_COMMANDS:
         from . import data_format
@@ -385,13 +409,34 @@ def main(argv: list[str] | None = None) -> None:
     if args.command in ("run-notebooks", "run-notebook"):
         _run_notebooks(args)
         return
+    import requests
+
+    from .fabric_api import FabricError
+    from .redact import one_line, secrets
+
     service = Service()
-    outcome = {
-        "sign-in": lambda: service.sign_in(),
-        "preview": lambda: service.preview_job(args.job, limit=10),
-        "run": lambda: service.run_job(args.job),
-        "history": lambda: service.history(),
-    }[args.command]()
+    try:
+        outcome = {
+            "sign-in": lambda: service.sign_in(),
+            "preview": lambda: service.preview_job(args.job, limit=10),
+            "run": lambda: service.run_job(args.job),
+            "history": lambda: service.history(),
+        }[args.command]()
+    except (FabricError, requests.RequestException, PermissionError, ValueError, OSError) as exc:
+        # What Fabric, the job file or this PC refused: one line to read, not a traceback.
+        what = {"sign-in": "sign in", "preview": f"preview {getattr(args, 'job', '')}",
+                "run": f"run {getattr(args, 'job', '')}", "history": "show the run history"}[args.command]
+        print(f"Couldn't {what}: {one_line(exc, 1000)}", file=sys.stderr)
+        # The traceback, for when that line isn't enough: at debug level for a caller that logs, and on stderr
+        # with FABRIC_DESKTOP_DEBUG=1. Credential-shaped values are removed from it either way.
+        trace = secrets("".join(traceback.format_exception(exc)))
+        # As one_line does: a control character between a keyword and its value hides the pair from the first
+        # pass, so fold them (keeping line breaks and tabs) and remove again.
+        trace = secrets("".join(c if c.isprintable() or c in "\n\t" else " " for c in trace))
+        logging.getLogger(__name__).debug("%s failed: %s", args.command, trace)
+        if os.environ.get("FABRIC_DESKTOP_DEBUG") == "1":
+            print(trace, end="", file=sys.stderr)
+        raise SystemExit(1) from None
     print(json.dumps(outcome, indent=2, default=str))
 
 
@@ -596,15 +641,19 @@ def _smoke_test(args: argparse.Namespace) -> int:
                                  run_in_fabric=args.run_in_fabric)
 
     def platform(out: Path) -> platformtest.PlatformTest:
-        from .auth import EXECUTE_SCOPES
+        from .auth import EXECUTE_SCOPES, TENANT_READ_SCOPES
         from .central.client import FabricPlatform
+        from .fabric_api import FabricClient
         execute = lambda: credential._token(EXECUTE_SCOPES)  # noqa: E731 - UDF_Platform runs as the signed-in person
         return platformtest.PlatformTest(args.workspace, fabric, execute, out,
                                          client=lambda ws, fid: FabricPlatform(execute, ws, fid),
                                          user=lambda: credential.signed_in_user() or "",
                                          protected_ids=livetest.policy_workspace_ids(), upgrade=args.platform_upgrade,
                                          keep=args.platform_keep,
-                                         pause=None if args.yes else lambda text: input(f"{text}\n"))
+                                         pause=None if args.yes else lambda text: input(f"{text}\n"),
+                                         # Flow 19 reads Fabric's domains with Tenant.Read.All; skipped on a 401/403.
+                                         domains=lambda: FabricClient(
+                                             lambda: credential._token(TENANT_READ_SCOPES)).list_admin_domains())
 
     def warehouse(out: Path) -> object:
         from . import warehouse as wh
@@ -1176,10 +1225,10 @@ def _templates(args: argparse.Namespace) -> int:
         return 0
     path = Path(args.path)
     try:
-        nb = json.loads(path.read_text(encoding="utf-8"))
+        nb = json.loads(path.read_text(encoding="utf-8-sig"))
         if not isinstance(nb, dict) or not isinstance(nb.get("cells"), list):
             raise ValueError("it isn't a Jupyter notebook (.ipynb) file")
-    except (OSError, UnicodeDecodeError, ValueError) as exc:
+    except (OSError, UnicodeDecodeError, ValueError, RecursionError) as exc:
         print(f"Can't read {path}: {exc}")
         return 2
     if args.templates_command == "check":
@@ -1221,10 +1270,94 @@ def _templates(args: argparse.Namespace) -> int:
     return 0
 
 
+def _ipynb_source_lines(text: str) -> list[list[int]]:
+    """Where each cell's source lines sit in an .ipynb file's text, as 1-based file lines: one list per
+    cell, one entry per line of code. Jupyter and VS Code write a source as a list with one string per
+    line, so each line of code is a line of the file; a source written as one string is all on one line.
+    It walks the file's JSON with the decoder, reading only the top-level "cells" and each cell's
+    "source", wherever they come and whatever the other keys hold. What it can't follow gives []."""
+    decoder = json.JSONDecoder()
+    space = re.compile(r"[ \t\r\n]*")
+
+    def skip(i: int) -> int:
+        return space.match(text, i).end()  # type: ignore[union-attr]
+
+    def expect(i: int, mark: str) -> int:
+        i = skip(i)
+        if not text.startswith(mark, i):
+            raise ValueError(f"expected {mark!r} at {i}")
+        return skip(i + 1)
+
+    def value(i: int) -> int:  # where the JSON value at i ends
+        return decoder.raw_decode(text, skip(i))[1]
+
+    def items(i: int, close: str, read: typing.Callable[[int], int]) -> int:  # an array's or object's items, read(i) -> end
+        i = skip(i)
+        while not text.startswith(close, i):
+            if i >= len(text):
+                raise ValueError("the file ends inside the notebook")
+            i = skip(read(i))
+            if text.startswith(",", i):
+                i = expect(i, ",")
+        return i + 1
+
+    mark = [0, 1]  # a position the walk has passed and its line, so counting lines stays linear in the file
+
+    def line(i: int) -> int:  # the walk only moves forward
+        mark[1] += text.count("\n", mark[0], i)
+        mark[0] = i
+        return mark[1]
+
+    out: list[list[int]] = []
+
+    def source(i: int) -> int:
+        if text.startswith("[", i):
+            # nbformat lets a list split the code anywhere: an entry may hold several lines, or end mid-line
+            # and the next entry go on with it. Each line of code starts in some entry, on that entry's file line.
+            ended = [True]  # the code so far ends with a line break, so the next entry starts a line
+
+            def entry(j: int) -> int:
+                part, end = decoder.raw_decode(text, j)
+                if not isinstance(part, str):
+                    raise ValueError("a source entry isn't text")
+                here = line(j)
+                starts = part.count("\n") - part.endswith("\n") + (1 if ended[0] else 0)
+                if part:
+                    out[-1].extend([here] * starts)
+                    ended[0] = part.endswith("\n")
+                return end
+            return items(i + 1, "]", entry)
+        found, end = decoder.raw_decode(text, i)
+        out[-1].extend([line(i)] * (found.count("\n") + 1) if isinstance(found, str) else [])
+        return end
+
+    def member(on: dict[str, typing.Callable[[int], int]]) -> typing.Callable[[int], int]:
+        def read(i: int) -> int:
+            key, i = decoder.raw_decode(text, i)
+            i = expect(i, ":")
+            return on.get(key, value)(i)
+        return read
+
+    def cell(i: int) -> int:
+        out.append([])
+        return items(expect(i, "{"), "}", member({"source": source}))
+
+    def cells(i: int) -> int:
+        return items(expect(i, "["), "]", cell)
+
+    try:
+        items(expect(0, "{"), "}", member({"cells": cells}))
+    except (ValueError, RecursionError):
+        if out:
+            out[-1] = []  # the cell it stopped in may be only partly read
+    return out
+
+
 def _nb_validate(args: argparse.Namespace) -> int:
     """Validate's code checks on one file (validate.check), printed the way VS Code's problem
-    matcher in .vscode/tasks.json reads them (vscode_setup.PROBLEM_PATTERN). Findings point at the
-    file's first line and name the cell in the message, since an .ipynb has no line per cell."""
+    matcher in .vscode/tasks.json reads them (vscode_setup.PROBLEM_PATTERN). A finding about a line
+    of a cell points at that line in the file (_ipynb_source_lines); any other points at the file's
+    first line. The message names the cell and its line either way."""
     from pathlib import Path
 
     from . import validate
@@ -1236,11 +1369,12 @@ def _nb_validate(args: argparse.Namespace) -> int:
         return 2
     path = Path(raw).resolve()
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        text = path.read_text(encoding="utf-8-sig")
+        data = json.loads(text)
         if not isinstance(data, dict) or not isinstance(data.get("cells"), list):
             raise ValueError("it isn't a Jupyter notebook (.ipynb) file")
         nb = from_ipynb(data)
-    except (OSError, UnicodeDecodeError, ValueError, AttributeError, TypeError) as exc:
+    except (OSError, UnicodeDecodeError, ValueError, AttributeError, TypeError, RecursionError) as exc:
         print(f"{path}:1:1: error: KratosForge can't read this notebook: {exc}")
         return 2
     try:
@@ -1253,7 +1387,7 @@ def _nb_validate(args: argparse.Namespace) -> int:
     from .notebook_resources import folder_for
 
     def sibling(name: str) -> dict:  # %run Name: the notebook next to this file, as in the app's folder
-        other = from_ipynb(json.loads((path.parent / f"{check_notebook_name(name)}.ipynb").read_text(encoding="utf-8")))
+        other = from_ipynb(json.loads((path.parent / f"{check_notebook_name(name)}.ipynb").read_text(encoding="utf-8-sig")))
         return {"cells": other["cells"], "lakehouse": other["lakehouse"]}
 
     resources = folder_for(path)  # <name>.resources beside the file, where %run -b finds its files
@@ -1262,12 +1396,15 @@ def _nb_validate(args: argparse.Namespace) -> int:
     if args.json:
         print(json.dumps({"path": str(path), "runs_on": runs_on} | result, indent=2, default=str))
     else:
+        where = _ipynb_source_lines(text)
         for f in result["findings"]:
             title = f["title"] + (f" (line {f['line']})" if f.get("line") else "")
             if f.get("cell") and not title.startswith(f"Cell {f['cell']}"):
                 title = f"Cell {f['cell']}: {title}"
-            text = " ".join(t for t in (title + ".", f["text"], f["fix"]) if t)
-            print(f"{path}:1:1: {f['severity']}: {' '.join(text.split())}")
+            message = " ".join(t for t in (title + ".", f["text"], f["fix"]) if t)
+            lines = where[f["cell"] - 1] if f.get("cell") and f["cell"] <= len(where) else []
+            line = lines[f["line"] - 1] if f.get("line") and 0 < f["line"] <= len(lines) else 1
+            print(f"{path}:{line}:1: {f['severity']}: {' '.join(message.split())}")
         c = result["counts"]
         print(f"{c.get('error', 0)} errors, {c.get('warning', 0)} warnings, {c.get('info', 0)} notes"
               + ("" if runs_on else " (Runs on isn't set, so what stops either place is a warning)"))

@@ -96,7 +96,7 @@
    "id": "3.1.2-q4",
    "type": "matching",
    "stem": "Classify each table for a retail star schema.",
-   "explanation": "Facts hold measurable events at a grain (sales lines, daily inventory snapshots); dimensions describe them (store, date). A table of exchange rates per day is usually modelled as a fact, because it is measured over time and joins to Date and Currency.",
+   "explanation": "Facts hold measurable events or snapshots at a grain (sales order lines, daily stock on hand per product and store); dimensions describe them and are used to filter and group (store, date).",
    "source": "https://learn.microsoft.com/power-bi/guidance/star-schema",
    "options": [
     {

@@ -111,13 +111,13 @@
     },
     {
      "id": "d",
-     "text": "Refresh fails; queries fail until the tables are optimized"
+     "text": "Refresh fails; queries fail until the tables fall within the guardrails"
     }
    ],
    "answer": [
     "d"
    ],
-   "explanation": "For Direct Lake on OneLake, exceeding a guardrail behaves like Import: refresh fails and the model can't be queried until the tables are optimized. Falling back to DirectQuery (b) is Direct Lake on SQL's behaviour when fallback is enabled. (c) and (a) aren't documented behaviours.",
+   "explanation": "For Direct Lake on OneLake, exceeding a guardrail behaves like Import: refresh fails and the model can't be queried until the tables fall back within the guardrails (for example by optimizing to reduce files or by reducing rows). Falling back to DirectQuery (b) is Direct Lake on SQL's behaviour when fallback is enabled. (c) and (a) aren't documented behaviours.",
    "source": "https://learn.microsoft.com/fabric/fundamentals/direct-lake-overview",
    "version": 1,
    "status": "draft"

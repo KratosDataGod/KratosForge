@@ -5,30 +5,30 @@
   {
    "id": "3.1.7-q1",
    "type": "single",
-   "stem": "A composite model has an Import Sales fact and a DirectQuery Inventory fact from Azure SQL. Both use the Product dimension. Which storage mode for Product avoids limited relationships and unnecessary source queries?",
+   "stem": "In a composite model, the Product table uses Dual storage mode. How does Product behave when the model is refreshed and queried?",
    "options": [
     {
      "id": "a",
-     "text": "DirectQuery"
+     "text": "It is never refreshed, because every query reads the source"
     },
     {
      "id": "b",
-     "text": "Dual"
+     "text": "Its cached copy is refreshed like Import; DirectQuery queries read the source"
     },
     {
      "id": "c",
-     "text": "Hybrid"
+     "text": "Only rows used by the DirectQuery facts are refreshed"
     },
     {
      "id": "d",
-     "text": "Import"
+     "text": "It is refreshed again each time an Import visual renders"
     }
    ],
    "answer": [
     "b"
    ],
-   "explanation": "Dual tables act as Import with Import facts and as DirectQuery with DirectQuery facts, so relationships to both stay regular. Import (d) makes the Product-to-Inventory relationship cross-source. DirectQuery (a) sends Import-side queries to the source. Hybrid (c) describes a table with Import and DirectQuery partitions, not a dimension choice.",
-   "source": "https://learn.microsoft.com/power-bi/transform-model/desktop-composite-models",
+   "explanation": "A Dual table is imported and refreshed like an Import table, so queries that run with Import tables use the cache, which is only as fresh as the last refresh; queries that run with DirectQuery tables read the source. (a) describes DirectQuery mode. (c) isn't how refresh works: the whole table is imported. (d) is wrong: rendering a visual never triggers a refresh.",
+   "source": "https://learn.microsoft.com/power-bi/transform-model/desktop-storage-mode",
    "version": 1,
    "status": "draft"
   },

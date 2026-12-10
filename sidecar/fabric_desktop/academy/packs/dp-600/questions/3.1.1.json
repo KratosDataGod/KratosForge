@@ -87,7 +87,7 @@
    "answer": [
     "c"
    ],
-   "explanation": "Import caches the data in the model; the VertiPaq engine answers queries, and freshness depends on refresh. (b) is wrong: Import works with any Power BI or Fabric license, including Free. (d) describes Direct Lake, which reads Delta files from OneLake. (a) is wrong: Power Query is exactly where Import models shape data.",
+   "explanation": "Import caches the data in the model; the VertiPaq engine answers queries, and freshness depends on refresh. (b) is wrong: Import doesn't need a Fabric capacity; Direct Lake does. (d) describes Direct Lake, which reads Delta files from OneLake. (a) is wrong: Power Query is exactly where Import models shape data.",
    "source": "https://learn.microsoft.com/fabric/fundamentals/direct-lake-overview",
    "version": 1,
    "status": "draft"

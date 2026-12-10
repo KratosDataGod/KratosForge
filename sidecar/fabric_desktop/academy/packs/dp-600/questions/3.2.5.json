@@ -39,7 +39,7 @@
    "options": [
     {
      "id": "a",
-     "text": "Date > RangeStart and Date <= RangeEnd"
+     "text": "Date > RangeStart and Date < RangeEnd"
     },
     {
      "id": "b",
@@ -57,7 +57,7 @@
    "answer": [
     "d"
    ],
-   "explanation": "One side inclusive and the other exclusive (>= RangeStart, < RangeEnd) puts every row in exactly one partition. (c) includes a boundary value in two partitions. (a) is also one-sided, but Microsoft's guidance and examples use >= RangeStart and < RangeEnd, and mixing conventions across tables is a common cause of gaps. (b) filters out almost everything.",
+   "explanation": "One side inclusive and the other exclusive (>= RangeStart, < RangeEnd) puts every row in exactly one partition, which is the pattern Microsoft documents. (c) is inclusive on both sides, so a boundary value lands in two partitions. (a) is exclusive on both sides, so rows exactly at a boundary are dropped. (b) filters out almost everything.",
    "source": "https://learn.microsoft.com/power-bi/connect-data/incremental-refresh-configure",
    "version": 1,
    "status": "draft"

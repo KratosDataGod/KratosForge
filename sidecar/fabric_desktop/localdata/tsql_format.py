@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 from sqlglot import exp
 from sqlglot.tokens import TokenType
@@ -703,7 +703,8 @@ def _parse(node: TsqlParse) -> exp.Expression:
     if where.decimal != ".":
         plain = exp.func("REPLACE", plain, exp.Literal.string(where.decimal), exp.Literal.string("."))
     if integer:
-        plain = _call("REGEXP_REPLACE", plain, exp.Literal.string(r"\.0+$"), exp.Literal.string(""))
+        plain = _call("REGEXP_REPLACE", cast(exp.Expression, plain), exp.Literal.string(r"\.0+$"),
+                      exp.Literal.string(""))  # exp.func is typed as Expr; it builds an Expression
     number = exp.TryCast(this=plain, to=to.copy()) if node.args.get("safe") else exp.Cast(this=plain, to=to.copy())
     number.meta["kf_digits"] = True  # digits only: converts the same in T-SQL and DuckDB, so no type note
     fits = _call("REGEXP_MATCHES", v.copy(), exp.Literal.string(shape))

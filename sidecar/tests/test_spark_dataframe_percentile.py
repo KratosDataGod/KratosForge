@@ -103,3 +103,12 @@ def test_a_frequency_other_than_1_is_refused(F, frequency):
     """Spark counts each value that many times; the rows here would count once (as Spark SQL's refusal, WR-177)."""
     with pytest.raises(ValueError, match="frequency other than 1 isn't supported"):
         F.percentile("x", 0.5, frequency)
+
+
+def test_a_literal_frequency_of_1_is_taken_and_other_literals_refused(F, spark):
+    """Spark takes lit(1) as the frequency 1; lit(2) and lit(1.5) are refused as any other frequency is."""
+    df = spark.createDataFrame([(1,), (2,), (4,)], ["x"])
+    assert df.agg(F.percentile("x", 0.5, F.lit(1))).collect()[0][0] == 2.0
+    for other in (F.lit(2), F.lit(1.5), F.col("x")):
+        with pytest.raises(ValueError, match="frequency other than 1 isn't supported"):
+            F.percentile("x", 0.5, other)

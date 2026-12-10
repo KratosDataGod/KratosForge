@@ -401,7 +401,7 @@ def percentile(col: Any, percentage: Any, frequency: Any = 1) -> Column:
     kind, cut toward zero (WR-178, through spark_decimal_columns as F.median's, WR-192). ``percentage`` is a
     number from 0 to 1, a list or tuple of them, or lit() of one. A frequency other than 1 is refused, as in Spark
     SQL here (WR-177): each value would be counted once, where Spark counts it that many times."""
-    if not (isinstance(frequency, int) and not isinstance(frequency, bool) and frequency == 1):
+    if not _frequency_is_1(frequency):
         raise ValueError(_PERCENTILE_FREQUENCY)
     many = isinstance(percentage, (list, tuple))
     given = list(percentage) if many else [_percentage_value(percentage)]
@@ -414,14 +414,23 @@ def percentile(col: Any, percentage: Any, frequency: Any = 1) -> Column:
     # the values read as doubles as F.median reads them, so an interval column is found the same way (WR-192)
     value = _col_sql(_call("median(CAST({0} AS DOUBLE))", col))
     if not (value.lower().startswith("median(") and value.endswith(")")):  # DuckDB wrote it back another way
-        raise ValueError(f"percentile() of {_name_of(col)} couldn't be written for DuckDB here, so nothing ran.")
+        raise ValueError(f"percentile() of {_name_of(col)} couldn't be written for DuckDB here, so nothing ran. "
+                         "Write it as percentile() in spark.sql() instead.")
     return _sql(f"quantile_cont({value[len('median('):-1]}, {duck})").alias(f"percentile({_name_of(col)}, {spark_name}, 1)")
 
 
-_PERCENTILE_FREQUENCY = ("percentile() with a frequency other than 1 isn't supported on this PC, so nothing ran: it "
+_PERCENTILE_FREQUENCY = ("percentile() with a frequency other than 1 isn't supported on this PC, so nothing ran. It "
                          "would count each value once, where Spark counts it that many times. Leave the frequency out "
                          "or make it 1, or repeat each row that many times first.")
 _PERCENTAGE_RANGE = "percentile()'s percentage must be a number from 0.0 to 1.0, as in Spark (current value = {value})."
+
+
+def _frequency_is_1(frequency: Any) -> bool:
+    """The frequency 1, given as an int or as lit(1), as Spark takes it."""
+    if isinstance(frequency, Column):
+        number = _LIT_NUMBER.fullmatch(str(frequency.expr).strip())
+        return bool(number) and number[1] == "1"
+    return isinstance(frequency, int) and not isinstance(frequency, bool) and frequency == 1
 
 
 def _percentage_value(percentage: Any) -> Any:

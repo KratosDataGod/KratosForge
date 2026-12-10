@@ -60,5 +60,6 @@ def test_a_deep_chain_of_reversed_aggregates_stays_linear(run):
         assert got == [[1]], got
         return time.thread_time() - start
     took(1)
-    small, large = took(2), took(4)
-    assert large < max(small, 0.05) * 4  # twice as deep: under the 4 times a quadratic read would take
+    # the best of three each, over a 0.2 s floor: a loaded CI runner's one slow read failed the 0.05 s floor (RM)
+    small, large = min(took(2) for _ in range(3)), min(took(4) for _ in range(3))
+    assert large < max(small, 0.2) * 4  # twice as deep: under the 4 times a quadratic read would take

@@ -96,8 +96,18 @@ _OFFSET = re.compile(r"^([+-])(\d{2}):(\d{2})$")
 @dataclass
 class _Dto:
     utc: exp.Expression  # the UTC date and time, a TIMESTAMP
-    off: exp.Expression  # the offset in minutes
+    given: exp.Expression | None  # the offset in minutes, or None when it's ``zone``'s offset at ``utc``
     digits: int | None  # its digits of a second, when they're known
+    zone: str | None = None  # the IANA zone AT TIME ZONE gave, whose offset is worked out from utc when it's read
+
+    @property
+    def off(self) -> exp.Expression:
+        """The offset in minutes. AT TIME ZONE's is worked out from the UTC time each time it's read, so a value is
+        bound (_bound) before its offset is read: an AT TIME ZONE chain then names each time once and stays linear."""
+        if self.zone is None:
+            assert self.given is not None
+            return self.given
+        return _offset_at(self.zone, self.utc)
 
 
 def rewrite(tree: exp.Expression, schema: Any) -> list[str]:
@@ -204,9 +214,10 @@ def _null_dto(digits: int | None) -> _Dto:
 
 
 def _local(d: _Dto) -> exp.Expression:
-    if isinstance(d.off, exp.Literal) and d.off.name == "0":
+    off = d.off
+    if isinstance(off, exp.Literal) and off.name == "0":
         return d.utc.copy()
-    return exp.Paren(this=exp.Add(this=d.utc.copy(), expression=_fn("TO_MINUTES", d.off.copy())))
+    return exp.Paren(this=exp.Add(this=d.utc.copy(), expression=_fn("TO_MINUTES", off.copy())))
 
 
 def _offset_at(zone: str, utc: exp.Expression) -> exp.Expression:
@@ -226,6 +237,8 @@ def _once(values: list[exp.Expression], build: Callable[..., exp.Expression]) ->
 
 def _bound(d: _Dto, build: Callable[[_Dto], exp.Expression]) -> exp.Expression:
     """``build(d)``, with ``d``'s UTC time and offset each read once."""
+    if d.zone is not None:
+        return _once([d.utc], lambda utc: build(_Dto(utc, None, d.digits, d.zone)))
     return _once([d.utc, d.off], lambda utc, off: build(_Dto(utc, off, d.digits)))
 
 
@@ -265,7 +278,9 @@ def _literal_offset(node: exp.Expression | None, what: str) -> int:
 def parse_literal(text: str, digits: int, safe: bool, exact: bool = True) -> _Dto:
     """A datetimeoffset(``digits``) from text, as T-SQL reads it, or a refusal for a form not read here. Only the
     offset is read when not ``exact``, so the digits of a second aren't checked."""
-    match = _LITERAL.fullmatch(text)
+    # The longest form read is 34 characters; a long text is refused before the pattern, whose spaces around the
+    # optional offset would otherwise take time that grows with the square of its length.
+    match = _LITERAL.fullmatch(text) if len(text) <= 64 else None
     if not match:
         raise ValueError(_NOT_YET + f"the text '{text}' isn't read as a datetimeoffset here. Write it as "
                          f"'{_TEXT_FORM}'.")
@@ -384,7 +399,7 @@ class _Pass:
             return _Dto(inner.utc, _num(minutes), inner.digits)
         if _producer(source):  # TODATETIMEOFFSET of a datetimeoffset: its local date and time, as datetime2
             inner = self.value(source)
-            local, digits = _local(inner), inner.digits
+            local, digits = _bound(inner, _local), inner.digits  # its time read once, so a chain stays linear
         else:
             local, digits = self.naive(source, name)
         utc = exp.Paren(this=exp.Sub(this=local, expression=_fn("TO_MINUTES", _num(minutes))))
@@ -412,7 +427,7 @@ class _Pass:
             value, had = self.naive(source, "CAST to datetimeoffset", dates=True)
             inner = _Dto(value, _num(0), had)
         _fewer_digits(inner.digits, digits, f"datetimeoffset({digits})")
-        return _Dto(inner.utc, inner.off, digits)
+        return _Dto(inner.utc, inner.given, digits, inner.zone)
 
     def at_time_zone(self, node: exp.AtTimeZone) -> _Dto:
         zone = node.args.get("zone")
@@ -430,7 +445,7 @@ class _Pass:
             utc = self.window(inner.utc, zone.name, first)
             if iana == "UTC":
                 return _Dto(utc, _num(0), inner.digits)
-            return _Dto(utc, _offset_at(iana, utc), inner.digits)
+            return _Dto(utc, None, inner.digits, iana)
         local, digits = self.naive(source, "AT TIME ZONE")
         local = self.window(local, zone.name, first)
         if iana == "UTC":
@@ -446,7 +461,7 @@ class _Pass:
                                  expression=exp.EQ(this=_offset_at(iana, with_after), expression=after.copy()))
             return exp.Case(ifs=[exp.If(this=only_after, true=with_after)], default=with_before.copy())
         utc = _once([local], utc_of)
-        return _Dto(utc, _offset_at(iana, utc), digits)
+        return _Dto(utc, None, digits, iana)
 
     def window(self, value: exp.Expression, zone: str, first: int | None) -> exp.Expression:
         if first is None:
@@ -490,10 +505,10 @@ class _Pass:
             if parent.this.name.upper() == "TIMEZONE_MINUTE":
                 parent.replace(self.value(top).off)
             else:
-                node.replace(_local(self.value(top)))
+                node.replace(_bound(self.value(top), _local))
         elif isinstance(parent, _READ_LOCAL) and parent.this is node or isinstance(parent, exp.TsOrDsToDate) \
                 and isinstance(parent.parent, (exp.Year, exp.Month, exp.Day)):
-            node.replace(_local(self.value(top)))
+            node.replace(_bound(self.value(top), _local))
         elif isinstance(parent, exp.Anonymous) and parent.name.upper() == DATENAME_TZ:
             parent.replace(_once([self.value(top).off], _offset_text))
         elif isinstance(parent, exp.Is) and parent.this is node:  # IS NULL, IS NOT NULL

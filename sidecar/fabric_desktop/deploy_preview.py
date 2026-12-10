@@ -96,7 +96,7 @@ def compare(items: list[SourceItem], target: Target, get_definition: GetDefiniti
             row["state"] = "changed" if changed else "same"
             row["files"] = changed
             for p in changed:
-                lines = _diff(p, parts.get(p), item.files.get(p)) if diff_left > 0 else ["(diff not shown: the preview's diffs are already long)"]
+                lines = _diff(p, parts.get(p), item.files.get(p)) if diff_left > 0 else ["(diff not shown, because the preview's diffs are already long)"]
                 diff_left -= len(lines)
                 row["diffs"][p] = lines
             for p in sorted(parts):
@@ -260,7 +260,7 @@ def checks(items: list[SourceItem]) -> list[dict[str, str]]:
                                   "Fix the file, then preview again.", where))
                     continue
                 if low.endswith(".ipynb") and not (isinstance(doc, dict) and isinstance(doc.get("cells"), list)):
-                    out.append(_f("check.ipynb", "error", "This isn't a notebook: it has no cells.",
+                    out.append(_f("check.ipynb", "error", "This notebook file has no cells.",
                                   "Save the notebook again from Fabric or KratosForge.", where))
             for found in secrets.scan_file(where, raw):
                 line = found.get("line")

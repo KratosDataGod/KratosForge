@@ -272,4 +272,4 @@ def test_diffs_hide_secrets_and_have_a_total_cap(tmp_path, monkeypatch):
     shutil.rmtree(tmp_path / "src")
     monkeypatch.setattr(dp, "MAX_TOTAL_DIFF_LINES", 0)
     nb = next(r for r in run(tmp_path)["items"] if r["name"] == "nb_silver")
-    assert nb["diffs"]["notebook-content.py"] == ["(diff not shown: the preview's diffs are already long)"]
+    assert nb["diffs"]["notebook-content.py"] == ["(diff not shown, because the preview's diffs are already long)"]

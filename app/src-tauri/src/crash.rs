@@ -42,8 +42,8 @@ impl CrashLoop {
                 let minutes = (until - now).as_secs().div_ceil(60).max(1);
                 Err(format!(
                     "{SAFE_MODE} It stopped {} times in a row within a minute of starting. KratosForge tries again in \
-                     {minutes} minute{}, or when you restart it. If it keeps stopping, send IT sidecar.log, sidecar.prev.log \
-                     and app-crash.log from {}.\nThe last time: {}",
+                     {minutes} minute{}, or when you restart it. If it keeps stopping, send IT sidecar.log, sidecar.prev.log, \
+                     engine-crash.log and app-crash.log from {}.\nThe last time: {}",
                     self.strikes, if minutes == 1 { "" } else { "s" }, log_dir.display(), self.last))
             }
             _ => Ok(()),

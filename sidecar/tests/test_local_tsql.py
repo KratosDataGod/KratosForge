@@ -196,8 +196,8 @@ def test_text_lengths_cut_and_pad_as_in_tsql(engine):
     r = tsql(engine, "SELECT CAST('abcdef' AS VARCHAR(3)) AS a, CAST('ab' AS CHAR(4)) AS b, "
                      "CAST(REPLICATE('x', 40) AS VARCHAR) AS c, CAST('abcdef' AS VARCHAR(MAX)) AS d")
     assert r["rows"] == [["abc", "ab  ", "x" * 30, "abcdef"]]
-    with pytest.raises(Exception, match="doesn't fit in VARCHAR"):
-        tsql(engine, "SELECT CAST(12345 AS VARCHAR(2))")
+    # WR-716: an int too long for the text is '*' in T-SQL (cast-and-convert-transact-sql, "Too short to display")
+    assert tsql(engine, "SELECT CAST(12345 AS VARCHAR(2)) AS a")["rows"] == [["*"]]
 
 
 def test_convert_keeps_its_length_and_fails_where_tsql_fails(engine):
@@ -513,11 +513,16 @@ def test_format_of_a_number_rounds_half_away_from_zero(engine):
     ("SELECT FORMAT(day, 'ss.FFF') FROM dbo.orders", "F (fractions"),
     ("SELECT FORMAT(day, 'ffffffff') FROM dbo.orders", "at most 7 f's"),
     ("SELECT FORMAT(day, 'yyyy''') FROM dbo.orders", "isn't closed"),
-    ("SELECT FORMAT(5)", "takes a value, a format"),
 ])
 def test_format_that_cant_be_carried_is_refused(engine, sql, says):
     with pytest.raises(ValueError, match=f"on the local engine: .*{re.escape(says)}"):
         tsql(engine, sql)
+
+
+def test_format_with_one_argument_is_sql_servers_error(engine):
+    # WR-278: functions/format-transact-sql takes a value, a format and an optional culture (Msg 189)
+    with pytest.raises(ValueError, match=r"The format function requires 2 to 3 arguments\."):
+        tsql(engine, "SELECT FORMAT(5)")
 
 
 def test_format_of_a_value_whose_type_cant_be_told_is_refused():
@@ -567,8 +572,11 @@ def test_the_function_list_is_read_only_when_a_query_calls_an_unknown_function(e
     monkeypatch.setattr(type(engine), "_function_names", lambda self, con: reads.append(1) or real(self, con))
     assert tsql(engine, "SELECT TOP 1 id, UPPER(name) AS n FROM dbo.orders ORDER BY id")["rows"] == [[1, "ANN  "]]
     assert reads == []
-    with pytest.raises(ValueError, match="ISDATE isn't mapped yet"):
-        tsql(engine, "SELECT ISDATE('2024-01-01')")
+    with pytest.raises(ValueError, match="CHECKSUM isn't mapped yet"):  # WR-276: a T-SQL built-in, refused by name
+        tsql(engine, "SELECT CHECKSUM('a')")
+    assert reads == []
+    with pytest.raises(ValueError, match="NO_SUCH_FUNCTION isn't mapped yet"):
+        tsql(engine, "SELECT NO_SUCH_FUNCTION('2024-01-01')")
     assert reads == [1]
     engine.execute("CREATE MACRO twice(x) AS x * 2")  # a macro made in the database is still found
     assert tsql(engine, "SELECT twice(qty) AS t FROM dbo.orders ORDER BY id")["rows"] == [[14], [-14]]

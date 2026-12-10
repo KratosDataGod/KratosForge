@@ -12,6 +12,7 @@ name with a message, so a cell stops before anything runs with another answer.
 from __future__ import annotations
 
 import contextvars
+import decimal
 import functools
 import re
 from typing import Callable, cast
@@ -44,12 +45,32 @@ def _raises(node: exp.Expression) -> bool:
         for f in node.find_all(exp.Anonymous))
 
 
+# Templates up to this long are kept read (about 0.5 MB of tree for upper()'s 4.6 KB), at most _KEEP_TEMPLATES
+# of them. A longer one is one whose size follows the query (elt's WHENs, to_csv's fields): it is read each
+# time, so a wide call doesn't keep its tree for the life of the engine.
+_KEEP_TEMPLATE_CHARS = 6144
+_KEEP_TEMPLATES = 64
+
+
+@functools.lru_cache(maxsize=_KEEP_TEMPLATES)
+def _kept_template(template: str) -> exp.Expression:
+    return cast(exp.Expression, sqlglot.parse_one(template, read="duckdb"))
+
+
+def _read_template(template: str) -> exp.Expression:
+    """A template read as DuckDB SQL, once if it is short: _with_args uses a copy. upper() reads a CASE over
+    every character whose upper case is longer, so a select of many upper() calls read it again for each
+    (WR-642)."""
+    if len(template) > _KEEP_TEMPLATE_CHARS:
+        return cast(exp.Expression, sqlglot.parse_one(template, read="duckdb"))
+    return _kept_template(template)
+
+
 def _with_args(template: str | exp.Expression, args: list[exp.Expression]) -> exp.Expression:
     """``template`` read as DuckDB SQL (or already read: a copy is used), with the arguments in place
     of fj_arg0, fj_arg1, ... (as sql._with_args). Lambda names in templates start with kf_, which a
     query can't use. A big argument read more than once is read once (_BIND_ABOVE)."""
-    tree = (template.copy() if isinstance(template, exp.Expression)
-            else cast(exp.Expression, sqlglot.parse_one(template, read="duckdb")))
+    tree = (template if isinstance(template, exp.Expression) else _read_template(template)).copy()
     places: dict[int, list[exp.Column]] = {}
     for column in list(tree.find_all(exp.Column)):
         if column.name.startswith("fj_arg") and not column.table:
@@ -87,6 +108,33 @@ def _refuse(name: str, why: str, instead: str = "") -> Callable[..., exp.Express
         raise ValueError(f"{name}() can't run on this PC the way it runs in Fabric, so nothing ran: {why} "
                          f"Run the cell in Fabric{', or ' + instead if instead else ''}.")
     return refuse
+
+
+# A STRING or BINARY argument as hex of its bytes (text as UTF-8), as __kf_aes reads it; any other type stops, as
+# in Spark, which takes only those two
+_AES_BYTES = ("CASE WHEN TYPEOF({a}) = 'BLOB' THEN HEX(CAST({a} AS BLOB)) WHEN TYPEOF({a}) = 'VARCHAR' THEN "
+              "HEX(CAST({a} AS VARCHAR)) WHEN TYPEOF({a}) = '\"NULL\"' THEN CAST(NULL AS VARCHAR) ELSE "
+              "CAST(ERROR('{name}() takes text or binary, as in Spark, so nothing ran.') AS VARCHAR) END")
+
+
+def _aes(operation: str, most: int) -> Callable[..., exp.Expression | None]:
+    """aes_encrypt(x, key[, mode[, padding[, iv[, aad]]]]) and aes_decrypt / try_aes_decrypt(x, key[, mode[,
+    padding[, aad]]]) as __kf_aes (spark_aes). A mode or padding left out is GCM and DEFAULT, an IV or AAD
+    left out is empty, as in Spark."""
+    name = {"encrypt": "aes_encrypt", "decrypt": "aes_decrypt", "try_decrypt": "try_aes_decrypt"}[operation]
+
+    def build(node: exp.Expression, args: list[exp.Expression]) -> exp.Expression | None:
+        if not 2 <= len(args) <= most:
+            return None
+        def text(i: int, default: str) -> str:
+            return f"CAST(fj_arg{i} AS VARCHAR)" if i < len(args) else f"'{default}'"
+
+        def raw(i: int) -> str:
+            return _AES_BYTES.format(a=f"fj_arg{i}", name=name) if i < len(args) else "''"
+        iv, aad = (raw(4), raw(5)) if operation == "encrypt" else ("''", raw(4))
+        return _with_args(f"UNHEX(__kf_aes('{operation}', {raw(0)}, {raw(1)}, {text(2, 'GCM')}, "
+                          f"{text(3, 'DEFAULT')}, {iv}, {aad}))", args)
+    return build
 
 
 def _sql_keywords(node: exp.Expression, args: list[exp.Expression]) -> exp.Expression:
@@ -143,13 +191,20 @@ def _sha2(node: exp.Expression, args: list[exp.Expression]) -> exp.Expression | 
     data = "CASE WHEN TYPEOF(fj_arg0) = 'BLOB' THEN CAST(fj_arg0 AS BLOB) ELSE ENCODE(CAST(fj_arg0 AS VARCHAR)) END"
     bits = args[1]
     if isinstance(bits, exp.Literal) and not bits.is_string:
-        n = int(bits.name) if bits.name.lstrip("-").isdigit() else None
+        # Spark casts the length to an int first, cutting a fraction: sha2('abc', 256.0) is SHA-256. A value
+        # past ten digits, NaN or infinite is no length sha2 knows (NULL), and is never made into an int, as
+        # 1e30000000 would take that many digits.
+        try:
+            d = decimal.Decimal(bits.name)
+            n: int | None = int(d) if d.is_finite() and d.adjusted() < 10 else None
+        except (decimal.InvalidOperation, ValueError):
+            n = None
         if n in (0, 256):
             return _with_args(f"SHA256({data})", args)
         if n in (224, 384, 512):
             return _with_args(f"__kf_sha2({data}, {n})", args)
         return _with_args("CAST(NULL AS VARCHAR)", args)
-    return _with_args(f"(LIST_TRANSFORM([CAST(fj_arg1 AS INTEGER)], kf_n -> CASE WHEN kf_n IN (0, 256) THEN SHA256({data}) "
+    return _with_args(f"(LIST_TRANSFORM([TRY_CAST(TRUNC(TRY_CAST(fj_arg1 AS DOUBLE)) AS INTEGER)], kf_n -> CASE WHEN kf_n IN (0, 256) THEN SHA256({data}) "
                       f"WHEN kf_n IN (224, 384, 512) THEN __kf_sha2({data}, kf_n) END))[1]", args)
 
 
@@ -366,7 +421,8 @@ def _factorial(node: exp.Expression, args: list[exp.Expression]) -> exp.Expressi
 _TYPE_NAMES = [("TINYINT", "tinyint"), ("SMALLINT", "smallint"), ("BIGINT", "bigint"), ("HUGEINT", "bigint"),
                ("INTEGER", "int"), ("VARCHAR", "string"), ("DOUBLE", "double"), ("FLOAT", "float"),
                ("BOOLEAN", "boolean"), ("TIMESTAMP WITH TIME ZONE", "timestamp"), ("TIMESTAMP", "timestamp_ntz"),
-               ("DATE", "date"), ("BLOB", "binary"), ("\"NULL\"", "void"), ("NULL", "void")]
+               ("DATE", "date"), ("BLOB", "binary"), ("\"NULL\"", "void"), ("NULL", "void"),
+               ("JSON", "variant"), ("VARIANT", "variant")]  # a VARIANT is DuckDB JSON here (WR-345)
 
 
 def _typeof(node: exp.Expression, args: list[exp.Expression]) -> exp.Expression | None:
@@ -381,9 +437,11 @@ def _typeof(node: exp.Expression, args: list[exp.Expression]) -> exp.Expression 
     scalar = "CASE kf_t " + " ".join(f"WHEN '{d}' THEN '{s}'" for d, s in _TYPE_NAMES) + \
              " ELSE CASE WHEN kf_t LIKE 'DECIMAL(%' THEN REPLACE(LOWER(kf_t), ' ', '') " \
              f"WHEN kf_t LIKE 'STRUCT(%' OR kf_t LIKE 'MAP(%' THEN ERROR({stop}) ELSE LOWER(kf_t) END END"
-    whole = (f"(LIST_TRANSFORM([TYPEOF(fj_arg0)], kf_x -> CASE WHEN kf_x LIKE '%[]' AND kf_x NOT LIKE '%[][]' "
-             f"AND kf_x NOT LIKE '%(%' THEN 'array<' || (LIST_TRANSFORM([LEFT(kf_x, LENGTH(kf_x) - 2)], kf_t -> {scalar}))[1] "
-             f"|| '>' ELSE (LIST_TRANSFORM([kf_x], kf_t -> {scalar}))[1] END))[1]")
+    # A list of lists (INTEGER[][]) or of decimals (DECIMAL(5,2)[]) is array<array<int>>, array<decimal(5,2)>.
+    # The value is written once (a rewrite after this one may type a copy of it differently).
+    whole = (f"(LIST_TRANSFORM([TYPEOF(fj_arg0)], kf_x -> (LIST_TRANSFORM([RTRIM(kf_x, '[]')], kf_b -> "
+             f"REPEAT('array<', (LENGTH(kf_x) - LENGTH(kf_b)) // 2) || "
+             f"(LIST_TRANSFORM([kf_b], kf_t -> {scalar}))[1] || REPEAT('>', (LENGTH(kf_x) - LENGTH(kf_b)) // 2)))[1]))[1]")
     arg = args[0].copy()
     arg.meta["kf_complex_arg"] = True  # spark_complex._mark: named from its type there
     named = _with_args(whole, [arg])
@@ -439,6 +497,25 @@ def java_double_text(x: str) -> str:
             f"WHEN ABS({x}) >= 0.001 AND ABS({x}) < 10000000 THEN {plain} ELSE {sci} END END)")
 
 
+def java_decimal_text(a: str, plain: bool) -> str:
+    """DuckDB SQL for a DECIMAL ``a`` as Spark writes it as text (WR-159, WR-160). With ``plain`` (ANSI on,
+    and try_cast) it is Java's BigDecimal.toPlainString: a 0 before the point ('0.5', '-0.0000006'), where
+    DuckDB wrote '.5' for a decimal with no whole digits. Otherwise (ANSI off, Spark's default) it is
+    BigDecimal.toString, which writes a value whose first digit sits more than 6 places after the point
+    with an exponent: -0.0000006 as DECIMAL(7,7) is '-6E-7', and 0 as DECIMAL(38,18) is '0E-18'. ``a`` is
+    written several times, so callers pass a column, a literal or a lambda's name. No lambdas, so the SQL
+    reads back through sqlglot."""
+    duck = f"CAST({a} AS VARCHAR)"
+    text = f"regexp_replace({duck}, '^(-?)[.]', '\\10.')"
+    if plain:
+        return text
+    digits = f"ltrim(regexp_replace({duck}, '[^0-9]', '', 'g'), '0')"  # the unscaled value; '' for 0
+    # Java's adjusted exponent: the place of the first digit, the scale being the digits after DuckDB's point
+    power = f"(GREATEST(length({digits}), 1) - 1 - length(split_part({duck}, '.', 2)))"
+    return (f"(CASE WHEN {power} >= -6 THEN {text} ELSE regexp_extract({duck}, '^-') || CASE WHEN {digits} = '' "
+            f"THEN '0' ELSE regexp_replace({digits}, '^(.)(.)', '\\1.\\2') END || 'E' || CAST({power} AS VARCHAR) END)")
+
+
 def java_value_text(a: str) -> str:
     """DuckDB SQL for Java's String.valueOf of a value, as Spark writes one as text, ready to run (its
     lambdas written as this DuckDB reads them)."""
@@ -457,6 +534,7 @@ def _java_text(a: str, refuse_nested: bool = False) -> str:
               if refuse_nested else "")
     return (f"(CASE WHEN TYPEOF({a}) = 'DOUBLE' THEN {java_double_text(f'TRY_CAST({a} AS DOUBLE)')} "
             f"WHEN TYPEOF({a}) = 'FLOAT' THEN {java_double_text(f'TRY_CAST({a} AS FLOAT)')} "
+            f"WHEN TYPEOF({a}) LIKE 'DECIMAL(%)' THEN {java_decimal_text(a, plain=False)} "
             f"{nested}ELSE CAST({a} AS VARCHAR) END)")
 
 
@@ -475,6 +553,7 @@ def spark_text_arg(a: str, fn: str, bind: bool = False) -> str:
              f"a binary, array, map or struct argument isn''t read as Spark reads it, so nothing ran. Cast it to "
              f"string first, or run the cell in Fabric.') AS VARCHAR) "
              f"WHEN {kind} = 'TIMESTAMP WITH TIME ZONE' THEN CAST(CAST(kf_t AS TIMESTAMP) AS VARCHAR) "
+             f"WHEN {kind} LIKE 'DECIMAL(%)' THEN {java_decimal_text('kf_t', plain=_ANSI.get())} "
              f"ELSE {_java_text('kf_t')} END")
     if bind:
         return (f"(LIST_TRANSFORM([{a}], lambda kf_t: CASE WHEN {kind} = 'VARCHAR' THEN CAST(kf_t AS VARCHAR) "
@@ -555,6 +634,38 @@ def _text_this(fn: str) -> Callable[..., exp.Expression | None]:
             node.set("this", _text_of(arg, fn))
         return None
     return build
+
+
+# Types whose DuckDB text isn't Spark's (a double: 1e+20 against 1.0E20; a timestamp's offset) or that Spark's
+# LIKE doesn't take: LIKE refuses them by name. Text, whole numbers, booleans and dates read DuckDB's text.
+_LIKE_REFUSED = ("(TYPEOF(fj_arg0) IN ('DOUBLE', 'FLOAT', 'BLOB', 'INTERVAL') OR TYPEOF(fj_arg0) LIKE 'TIMESTAMP%' "
+                 "OR TYPEOF(fj_arg0) LIKE 'TIME%' OR TYPEOF(fj_arg0) LIKE '%]' OR TYPEOF(fj_arg0) LIKE 'STRUCT(%' "
+                 "OR TYPEOF(fj_arg0) LIKE 'MAP(%' OR TYPEOF(fj_arg0) LIKE 'UNION(%')")
+
+
+def _like_text(node: exp.Expression, args: list[exp.Expression]) -> None:
+    """LIKE, ILIKE and RLIKE on a decimal read its text as Spark writes it (WR-160): with ANSI off
+    CAST(-0.0000006 AS DECIMAL(7,7)) LIKE '-6E%' is true, where DuckDB stopped with a binder error. Text, a
+    whole number, a boolean and a date read DuckDB's text of them, which is Spark's; a double, timestamp,
+    binary, array, map or struct is refused by name (_LIKE_REFUSED), as DuckDB refused it before, since its
+    text here isn't Spark's or Spark doesn't take it. No lambdas: a lambda in a MERGE condition stopped DuckDB with an
+    internal error, so the value is written out: only a column or literal, or a cast or negation of one, so
+    nothing is evaluated twice. Anything else is left as it is."""
+    arg = node.args.get("this")
+    if isinstance(arg, exp.Expression) and (isinstance(arg.unnest(), exp.Null) or (
+            isinstance(arg.unnest(), exp.Literal) and arg.unnest().is_string)):
+        return None
+    plain = (*_CHEAP, exp.Cast, exp.TryCast, exp.Neg, exp.Paren, exp.DataType, exp.DataTypeParam, exp.Identifier)
+    if isinstance(arg, exp.Expression) and all(isinstance(n, plain) for n in arg.walk()) and not _is_text(arg):
+        name = "ilike" if isinstance(node, exp.ILike) else "rlike" if isinstance(node, exp.RegexpLike) else "like"
+        refused = (f"'{name} can''t read this value here as Spark reads it as text (a double, timestamp, binary, "
+                   "array, map or struct), so nothing ran on this PC. Cast it to string first, or run the cell in "
+                   "Fabric.'")
+        node.set("this", _with_args(f"(CASE WHEN TYPEOF(fj_arg0) LIKE 'DECIMAL(%)' THEN "
+                                    f"{java_decimal_text('fj_arg0', plain=_ANSI.get())} "
+                                    f"WHEN {_LIKE_REFUSED} THEN CAST(ERROR({refused}) AS VARCHAR) "
+                                    "ELSE CAST(fj_arg0 AS VARCHAR) END)", [arg]))
+    return None
 
 
 def _initcap(node: exp.Expression, args: list[exp.Expression]) -> exp.Expression | None:
@@ -763,24 +874,70 @@ def refuse_nested_concat_ws(statement: exp.Expression) -> exp.Expression:
     return statement
 
 
+_CONCAT_WS_ARRAYS = ("concat_ws() takes only text or arrays of text, and this is an array of arrays, so nothing ran "
+                     "on this PC. Spark stops on it too, with a data type mismatch. Flatten it first, such as "
+                     "concat_ws(',', flatten(a)).")
+# A part of concat_ws that isn't a literal, as the text it adds: an array's elements, one value otherwise, each
+# as Spark writes it; a map or struct, or an array of them or of arrays, is refused (check_nested_concat_ws).
+TEXT_LIST = "kf_text_list"  # spark_strings joins the parts of a concat_ws with one of these as arrays
+
+
+def _concat_ws_texts() -> str:
+    """DuckDB SQL for the text a part of concat_ws (the lambda variable kf_cw) adds, as a list: an array's
+    elements, or the one value, each written as Spark casts it to a string (a double as Java writes it,
+    1.0E20; a timestamp with no offset; binary as its UTF-8 text). Every value goes through DuckDB's text of
+    it, so the SQL binds whatever kf_cw's type is (a decimal as Java writes it, 0.5 and -6E-7). A map or struct, or an array of them or of arrays, stops."""
+    from .sql import _NOT_UTF8  # sql imports this module
+    java = java_double_text
+    text = ("CASE kf_cwt.t WHEN 'DOUBLE' THEN " + java("TRY_CAST(kf_cwe AS DOUBLE)") + " WHEN 'FLOAT' THEN "
+            + java("TRY_CAST(kf_cwe AS FLOAT)") + " WHEN 'TIMESTAMP WITH TIME ZONE' THEN "
+            "regexp_replace(kf_cwe, '[+-][0-9][0-9](:[0-9][0-9])?$', '') WHEN 'BLOB' THEN CASE WHEN kf_cwe IS NULL "
+            f"THEN NULL ELSE COALESCE(TRY(DECODE(TRY_CAST(kf_cwe AS BLOB))), ERROR({_NOT_UTF8})) END ELSE CASE WHEN kf_cwt.t "
+            # a decimal as Java's BigDecimal.toString writes it (0.5, not DuckDB's .5; -6E-7), from DuckDB's text
+            f"LIKE 'DECIMAL(%' THEN {java_decimal_text('kf_cwe', plain=False)} ELSE kf_cwe END END")
+    return ("CASE WHEN TYPEOF(kf_cw) LIKE 'STRUCT(%' OR TYPEOF(kf_cw) LIKE 'MAP(%' THEN ERROR(fj_why) "
+            "WHEN TYPEOF(kf_cw) LIKE '%[][]' THEN ERROR(fj_arrays) "
+            "ELSE (LIST_TRANSFORM([{'t': CASE WHEN TYPEOF(kf_cw) LIKE '%[]' THEN LEFT(TYPEOF(kf_cw), LENGTH(TYPEOF(kf_cw)) - 2) "
+            "ELSE TYPEOF(kf_cw) END, 'l': CASE WHEN TYPEOF(kf_cw) LIKE '%[]' THEN COALESCE(TRY_CAST(kf_cw AS VARCHAR[]), "
+            "CAST([] AS VARCHAR[])) ELSE [CAST(kf_cw AS VARCHAR)] END}], lambda kf_cwt: LIST_TRANSFORM(kf_cwt.l, "
+            f"lambda kf_cwe: {text})))[1] END")
+
+
+_TEXTS = "KF_CONCAT_WS_TEXTS"  # a part of concat_ws, until expand_concat_ws_texts writes its text out
+
+
 def check_nested_concat_ws(statement: exp.Expression) -> exp.Expression:
-    """concat_ws's parts that aren't literals or arrays, checked by their DuckDB type when the query runs (a
-    map or struct column is refused as refuse_nested_concat_ws refuses a written one). sql.spark_fixes runs it
-    once the names the person wrote are checked, since it adds a lambda of its own (kf_cw)."""
-    from .spark_strings import _ARRAYS
+    """concat_ws's parts that aren't literals, marked to be given as a list of text (_concat_ws_texts) once
+    the other rewrites are done (expand_concat_ws_texts), so they don't rewrite its DuckDB SQL as Spark's:
+    an array's elements, as Spark joins them, or the one value, checked by its DuckDB type when the query
+    runs (a map or struct column is refused as refuse_nested_concat_ws refuses a written one, and an array
+    of arrays as Spark refuses it). sql.spark_fixes runs it once the names the person wrote are checked,
+    since the text adds lambdas of its own (kf_cw...)."""
     for node in list(statement.find_all(exp.ConcatWs)):
         for part in list(node.expressions)[1:]:
-            if isinstance(part, (exp.Literal, exp.Null, exp.Cast, exp.TryCast, *_ARRAYS)):
-                continue  # an array call stays as it is: spark_strings joins its elements
-            # The part is read once, through a lambda, so nested concat_ws doesn't repeat it at each level.
-            check = sqlglot.parse_one(
-                "(LIST_TRANSFORM([fj_part], kf_cw -> CASE WHEN TYPEOF(kf_cw) LIKE 'STRUCT(%' OR TYPEOF(kf_cw) "
-                "LIKE 'MAP(%' THEN ERROR(fj_why) ELSE kf_cw END))[1]", read="duckdb")
-            why = next(c for c in check.find_all(exp.Column) if c.name == "fj_why")
-            why.replace(exp.Literal.string(_CONCAT_WS_NESTED))
-            slot = next(c for c in check.find_all(exp.Column) if c.name == "fj_part")
-            part.replace(check)
-            slot.replace(part)
+            if isinstance(part, (exp.Literal, exp.Null)):
+                continue  # text or a number, written as Spark writes it
+            mark = exp.Anonymous(this=_TEXTS, expressions=[exp.Null()])
+            mark.meta[TEXT_LIST] = True
+            part.replace(mark)
+            mark.set("expressions", [part])
+    return statement
+
+
+def expand_concat_ws_texts(statement: exp.Expression) -> exp.Expression:
+    """Each part check_nested_concat_ws marked, as its list of text, read once through a lambda, so nested
+    concat_ws doesn't repeat it at each level."""
+    marks = [n for n in statement.find_all(exp.Anonymous) if n.name.upper() == _TEXTS]
+    if not marks:
+        return statement
+    template = cast(exp.Expression, sqlglot.parse_one(
+        f"(LIST_TRANSFORM([fj_part], lambda kf_cw: {_concat_ws_texts()}))[1]", read="duckdb"))
+    for name, text in (("fj_why", _CONCAT_WS_NESTED), ("fj_arrays", _CONCAT_WS_ARRAYS)):
+        next(c for c in template.find_all(exp.Column) if c.name == name).replace(exp.Literal.string(text))
+    for mark in reversed(marks):  # deepest first, so an outer part copies the inner one's text
+        new = template.copy()
+        mark.replace(new)
+        next(c for c in new.find_all(exp.Column) if c.name == "fj_part").replace(mark.expressions[0])
     return statement
 
 
@@ -1136,7 +1293,7 @@ def _make_dt_interval(node: exp.Expression, args: list[exp.Expression]) -> exp.E
     if len(args) > 4:
         return None
     parts = ["TO_DAYS(CAST(fj_arg0 AS INTEGER))", "TO_HOURS(CAST(fj_arg1 AS BIGINT))",
-             "TO_MINUTES(CAST(fj_arg2 AS BIGINT))", "TO_MICROSECONDS(CAST(ROUND(fj_arg3 * 1000000) AS BIGINT))"]
+             "TO_MINUTES(CAST(fj_arg2 AS BIGINT))", "TO_MICROSECONDS(CAST(ROUND(fj_arg3 * CAST(1000000 AS BIGINT)) AS BIGINT))"]
     return _with_args(" + ".join(parts[:len(args)]) if args else "INTERVAL 0 SECOND", args)
 
 
@@ -1342,11 +1499,12 @@ _ANON: dict[str, Callable[..., exp.Expression | None]] = {
     "TRY_TO_TIMESTAMP": _to_timestamp(True),
     "TRY_TO_BINARY": _try_to_binary,
     "WEEKDAY": _template(f"(ISODOW({_DATE}) - 1)", 1),
+    # AES in Python (spark_aes): text as its UTF-8 bytes, a key, mode, padding, IV and AAD as Spark reads them
+    "AES_ENCRYPT": _aes("encrypt", 6),
+    "AES_DECRYPT": _aes("decrypt", 5),
+    "TRY_AES_DECRYPT": _aes("try_decrypt", 5),
     # Refused by name: these can't give Spark's value here.
-    "AES_DECRYPT": _refuse("aes_decrypt", "AES isn't available in the engine on this PC."),
-    "TRY_AES_DECRYPT": _refuse("try_aes_decrypt", "AES isn't available in the engine on this PC."),
-    "AES_ENCRYPT": _refuse("aes_encrypt", "AES isn't available in the engine on this PC."),
-    "TRY_AES_ENCRYPT": _refuse("try_aes_encrypt", "AES isn't available in the engine on this PC."),
+    "TRY_AES_ENCRYPT": _refuse("try_aes_encrypt", "it isn't a Spark 3.5 function.", "use aes_encrypt"),
     **{name: _refuse(name.lower(), _JAVA) for name in ("JAVA_METHOD", "REFLECT")},
     **{name: _refuse(name.lower(), _INPUT_FILE) for name in ("INPUT_FILE_NAME", "INPUT_FILE_BLOCK_LENGTH",
                                                              "INPUT_FILE_BLOCK_START")},
@@ -1505,6 +1663,7 @@ def _typed() -> list[tuple[type, Callable[..., exp.Expression | None]]]:
             ("Trim", "trim"), ("Ascii", "ascii"), ("Length", "length"),
             ("Translate", "translate"), ("RegexpReplace", "regexp_replace"), ("Left", "left"), ("Right", "right"),
             ("Repeat", "repeat"), ("Pad", "lpad"), ("Substring", "substring"))),
+        *((name, _like_text) for name in ("Like", "ILike", "RegexpLike")),
         ("RegexpSplit", _split),
         ("Upper", _upper),
         ("Lower", _lower),

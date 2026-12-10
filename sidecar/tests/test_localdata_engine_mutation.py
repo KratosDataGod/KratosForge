@@ -17,6 +17,7 @@ from deltalake import DeltaTable
 from fabric_desktop import delta_profile, durable
 from fabric_desktop.localdata import LocalData
 from fabric_desktop.localdata import engine as eng
+from tests.module_time import own_module
 
 
 @pytest.fixture
@@ -74,14 +75,14 @@ def test_a_write_whose_query_fails_in_duckdb_raises_duckdbs_own_error(engine):
     assert "Writing dbo.bad failed" not in str(caught.value)
 
 
-def test_a_change_to_a_table_fabric_couldnt_read_is_refused(engine, monkeypatch):
+def test_a_change_to_a_table_fabric_couldnt_read_is_refused(engine):
     def refuse(table):
         raise delta_profile.ProfileViolation("it uses a feature Fabric doesn't read")
 
-    monkeypatch.setattr(delta_profile, "check_table", refuse)
-    with pytest.raises(ValueError, match=r"dbo\.sales isn't changed here: it uses a feature"):
-        engine.change_delta("UPDATE sales SET amount = 11 WHERE id = 1")
-    monkeypatch.undo()
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(delta_profile, "check_table", refuse)
+        with pytest.raises(ValueError, match=r"dbo\.sales isn't changed here: it uses a feature"):
+            engine.change_delta("UPDATE sales SET amount = 11 WHERE id = 1")
     assert engine.execute("SELECT amount FROM sales")["rows"] == [[10]]
 
 
@@ -172,7 +173,7 @@ def test_spill_leftovers_skip_folders_and_links(tmp_path, caplog):
 def test_room_for_data_file_paths_counts_64_and_three_per_partition(monkeypatch):
     import fabric_desktop.support_bundle as sb
     monkeypatch.setattr(sb, "long_paths_enabled", lambda: False)
-    monkeypatch.setattr(eng.os.path, "abspath", lambda p: str(p))
+    monkeypatch.setattr(own_module(monkeypatch, eng, "os.path"), "abspath", lambda p: str(p))
     base = "/" + "a" * 189  # 190 characters, + 64, + 5 for the partition "ab": 259
     eng._check_path_room("t", Path(base), ["ab"])
     with pytest.raises(ValueError, match="about 260 characters"):

@@ -60,7 +60,10 @@ def test_a_made_id_that_repeats_one_already_given_is_made_again():
 def test_cell_settings_the_file_had_on_are_taken_from_the_app():
     before = {"editable": False, "deletable": True, "jupyter": {"source_hidden": True}, "other": 1}
     merged = nb_mod._merge_cell_metadata({}, before)
-    assert merged == {"deletable": True, "other": 1}
+    # editable false without frozen is another tool's setting (WR-136) and stays
+    assert merged == {"editable": False, "deletable": True, "other": 1}
+    frozen = {"editable": False, "deletable": False, "run_control": {"frozen": True}, "other": 1}
+    assert nb_mod._merge_cell_metadata({}, frozen) == {"other": 1}  # unfrozen in the app: all three go
 
 
 def code_cell(source, cid):
@@ -108,7 +111,7 @@ def test_renaming_onto_a_notebook_that_exists_is_refused(tmp_path):
     assert {n["name"] for n in store.list()} == {"Notebook 1", "Notebook 2"}
 
 
-def test_a_failed_rename_puts_the_resources_folder_back(tmp_path, monkeypatch):
+def test_a_failed_rename_puts_the_resources_folder_back(tmp_path):
     store = NotebookStore(tmp_path)
     store.new()
     res = store.resources("Notebook 1")
@@ -120,10 +123,10 @@ def test_a_failed_rename_puts_the_resources_folder_back(tmp_path, monkeypatch):
         if self.suffix == ".ipynb":
             raise OSError("in use")
         return real(self, target)
-    monkeypatch.setattr(type(tmp_path), "rename", refuse)
-    with pytest.raises(OSError, match="in use"):
-        store.rename("Notebook 1", "Sales")
-    monkeypatch.undo()
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(type(tmp_path), "rename", refuse)
+        with pytest.raises(OSError, match="in use"):
+            store.rename("Notebook 1", "Sales")
     assert (res / "a.txt").exists() and not store.resources("Sales").exists()
 
 

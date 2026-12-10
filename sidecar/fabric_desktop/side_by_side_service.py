@@ -21,6 +21,7 @@ from .fabric_step import STEP_REFUSED, is_step
 from .onelake import FileStore, lakehouse_root, storage_options, table_uri
 from .redact import describe
 from .timeutil import now_iso as _now, parse_time as _parse
+from . import delta_history
 
 _log = logging.getLogger(__name__)
 _SAVE_LOCK = threading.Lock()  # side_by_side.jsonl is read, changed and written back whole
@@ -28,6 +29,13 @@ _SAVE_LOCK = threading.Lock()  # side_by_side.jsonl is read, changed and written
 NOTEBOOK_JOB = "RunNotebook"
 POLL_SECONDS = 5
 MAX_FABRIC_SECONDS = 6 * 3600
+
+# Side by side runs only the TPC-H benchmark notebooks (benchmark.py), whose tables are the benchmark's
+# own: by name and by code, with only the parameter values changed (benchmark.is_benchmark). Any other
+# notebook is checked against Fabric with Prove, which keeps both runs' writes in a
+# sandbox, so no real table is written twice (PB-076, FD-112).
+BENCHMARK_ONLY = ("Side by side now runs only the TPC-H benchmark notebooks. To check this notebook on this PC "
+                  "against Fabric, use Prove. Both runs write to a sandbox, so none of your tables is written twice.")
 
 
 
@@ -67,7 +75,7 @@ class OneLakeTables(sbs.Tables):
             return {n: v for n, v in pool.map(one, self._names()) if v is not None}
 
     def history(self, table: str) -> list[dict[str, Any]]:
-        return self._open(table).history(limit=200)
+        return delta_history.history(self._open(table), 200)
 
     def dataset(self, table: str, version: int) -> Any:
         from . import delta_read
@@ -97,9 +105,15 @@ class SideBySideMixin:
         rows, torn = [], False
         for line in filter(str.strip, lines):
             try:
-                rows.append(json.loads(line))
-            except ValueError:
+                row = json.loads(line)
+            except (ValueError, RecursionError):
                 torn = True
+                continue
+            run = _readable_run(row)
+            if run is not None:
+                rows.append(run)
+            else:  # JSON, but not a comparison (a hand edit, another program): left out, the file as it is
+                _log.warning("A line of %s isn't a side-by-side run and is skipped.", self.side_by_side_file.name)
         if torn:
             self._sbs_repair(rows)
         return rows
@@ -170,7 +184,8 @@ class SideBySideMixin:
                            compute: str | None = None, workspace: dict[str, str] | None = None,
                            confirm_writes: list[str] | None = None, confirm_unknown: bool = False,
                            location_ref: dict[str, str] | None = None) -> dict[str, Any]:
-        """Run the notebook on this PC, then publish and run it in Fabric, then compare. Returns at once;
+        """Run a TPC-H benchmark notebook on this PC, then publish and run it in Fabric, then compare (any
+        other notebook is refused with BENCHMARK_ONLY: Prove checks it in a sandbox). Returns at once;
         side_by_side_status reports progress. Takes what the notebook screen sends (publishPayload):
         ``location_ref`` is the repository location's lakehouse, used when the notebook has none and
         never saved into it.
@@ -178,6 +193,9 @@ class SideBySideMixin:
         Both runs write the attached lakehouse's real tables (Prove is the sandboxed way). So a notebook
         that writes tables runs only when the caller confirms exactly the tables side_by_side_writes
         lists, and confirm_unknown when that says reading can't tell."""
+        from .benchmark import is_benchmark
+        if not is_benchmark(name, cells):  # by its code too: a notebook renamed to a benchmark's name isn't one
+            raise ValueError(BENCHMARK_ONLY)
         saved_ref, lakehouse_ref = lakehouse_ref, lakehouse_ref or location_ref
         runs = self._sbs_state()
         if any(r["state"] in ("local", "fabric", "checking") for r in runs.values()):
@@ -203,6 +221,12 @@ class SideBySideMixin:
         # Both runs use the Parameters bar's values: Fabric as the run's parameters, this PC as the
         # lines runCell adds after the parameter cell. A value the bar shows in red stops it here.
         parameters = self._bar_parameters(name, cells)  # type: ignore[attr-defined]
+        from .benchmark import parameters_ok
+        if not parameters_ok({k: v.get("value") for k, v in (parameters or {}).items()}):
+            raise ValueError("The Parameters bar's values take the benchmark outside its own tables or size, so nothing "
+                             "ran. Schemas must start with tpch and bench, the tables and queries must be the benchmark's "
+                             "own, and the scale factor can be at most 100. Reset the values to the ones in the code, or "
+                             "use Prove.")
         saved = self.notebooks.save(name, cells, saved_ref, compute, workspace)  # type: ignore[attr-defined]
         # The code revision a receipt would name, so a comparison counts only for the code it ran.
         revision = receipts.code_revision([dict(c) | {"cell_id": cid} for c, cid in zip(cells, saved["cell_ids"], strict=True)])
@@ -246,7 +270,7 @@ class SideBySideMixin:
             live["local"].pop("cells", None)
             saved[r["id"]] = live
         rows = [r for r in saved.values() if not name or r.get("name") == name]
-        return sorted(rows, key=lambda r: r.get("started_at") or "", reverse=True)[:limit]
+        return sorted(rows, key=lambda r: str(r.get("started_at") or ""), reverse=True)[:limit]
 
     def side_by_side_cancel(self, id: str) -> dict[str, Any]:
         record = self._sbs_state().get(id)
@@ -457,6 +481,32 @@ def _writes(cells: list[dict[str, Any]]) -> dict[str, Any]:
         tables |= {w["name"] for w in a["writes"] if w["kind"] == "table"}
         unknown += [f"Cell {n}: {d['text']}" for d in a["dynamic"]]
     return {"tables": sorted(tables), "unknown": bool(unknown), "reasons": unknown}
+
+
+def _readable_run(row: Any) -> dict[str, Any] | None:
+    """A saved line as a comparison, or None when it isn't one. A field Monitor, Placement advice or
+    Accomplishments read that has the wrong type (a hand edit, a disk error inside a line) is read as
+    not recorded, so the rest of the run still shows and a damaged verdict is never read as "the same"."""
+    if not isinstance(row, dict) or not isinstance(row.get("id"), str):
+        return None
+    shapes: dict[str, tuple[type, ...]] = {
+        **dict.fromkeys(("name", "state", "started_at", "finished_at", "code_revision", "message"), (str,)),
+        **dict.fromkeys(("lakehouse", "local", "fabric", "speed", "verdict"), (dict,)), "tables": (list,)}
+    bad = [k for k, types in shapes.items() if row.get(k) is not None and not isinstance(row[k], types)]
+    for side in ("local", "fabric"):
+        if side not in bad and isinstance(row.get(side), dict) and not isinstance(row[side].get("status"), (str, type(None))):
+            bad.append(side)
+    verdict, speed, tables = row.get("verdict"), row.get("speed"), row.get("tables")
+    if "verdict" not in bad and isinstance(verdict, dict) and (
+            not isinstance(verdict.get("same"), (bool, type(None))) or not isinstance(verdict.get("text"), (str, type(None)))):
+        bad.append("verdict")
+    if "speed" not in bad and isinstance(speed, dict) and not isinstance(speed.get("end_to_end"), (str, type(None))):
+        bad.append("speed")
+    if "tables" not in bad and isinstance(tables, list) and not all(isinstance(t, dict) for t in tables):
+        bad.append("tables")
+    if bad:
+        _log.warning("A saved side-by-side run has unreadable fields (%s), read as not recorded.", ", ".join(sorted(bad)))
+    return {**row, **dict.fromkeys(bad)}
 
 
 class _Cancelled(Exception):

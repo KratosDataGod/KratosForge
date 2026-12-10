@@ -49,6 +49,7 @@ _TIME = re.compile(r"^([01]?\d|2[0-3]):([0-5]\d)$")
 # What a product's [promise] may say, and where it applies when it doesn't say: Prod, what readers read.
 PROMISE_KEYS = ("within_hours", "by", "max_rejected_pct", "envs")
 PROMISE_ENVS = ["prod"]
+_TOML_LIMIT = "it holds a number too long or lists or tables nested too deep to read"  # as project.TOML_LIMIT
 
 
 def parse_accepts(value: Any) -> tuple[int, int | None]:
@@ -237,6 +238,7 @@ class Product:
                 "access": self.access,
                 "status": self.status, "version": str(s.get("version", 1)), "deprecated_on": s.get("deprecated_on", ""),
                 "ports": [{"name": p.get("name", ""), "entity": p.get("entity", "")} for p in self.ports],
+                "classification": str(s.get("classification") or ""),
                 "promise": self.promise, "path": str(self.path)}
 
 
@@ -279,6 +281,42 @@ class Link:
                 "columns": self.columns, "description": self.spec.get("description", ""), "path": str(self.path)}
 
 
+def _text_map(value: Any) -> bool:
+    return isinstance(value, dict) and all(isinstance(v, str) for v in value.values())
+
+
+def _shape_problem(spec: dict[str, Any], key: str) -> str | None:
+    """Why a product or link file doesn't have the shape it is read in, or None. Checked where the file
+    is read, so a hand edit such as reads = 0 is a load error instead of a crash wherever it is read."""
+    if not isinstance(spec.get(key, ""), str):
+        return f'{key} must be text, like {key} = "orders"'
+    if key == "alias":  # a link
+        if not _text_map(spec.get("reads", {})):
+            return 'reads maps each of your environments to the product\'s, like dev = "test"'
+        if not _text_map(spec.get("columns", {})):
+            return 'columns maps each column to its type, like id = "int64"'
+        location = spec.get("location", {})
+        if not isinstance(location, dict) or not all(isinstance(v, dict) for v in location.values()):
+            return "each pinned location must be a [location.<environment>] table"
+    return None
+
+
+def _project_problem(info: Any) -> str | None:
+    """Why project.toml's [project] can't be read, or None."""
+    if not isinstance(info, dict):
+        return "[project] must be a table of settings"
+    for f in ("name", "domain", "subdomain", "team", "description"):
+        if not isinstance(info.get(f, ""), str):
+            return f"[project] {f} must be text"
+    contacts = info.get("contacts", [])
+    if not isinstance(contacts, list) or not all(isinstance(c, str) for c in contacts):
+        return '[project] contacts must be a list, like contacts = ["team@contoso.com"]'
+    fmt = info.get("format", 1)
+    if isinstance(fmt, bool) or not isinstance(fmt, int) or fmt < 1:
+        return f"[project] format must be a whole number, like format = {FORMAT}"
+    return None
+
+
 def _load_dir(folder: Path, key: str) -> tuple[dict[str, tuple[dict, Path]], list[str]]:
     out: dict[str, tuple[dict, Path]] = {}
     errors: list[str] = []
@@ -287,6 +325,20 @@ def _load_dir(folder: Path, key: str) -> tuple[dict[str, tuple[dict, Path]], lis
             spec = tomllib.loads(p.read_text(encoding="utf-8"))
         except tomllib.TOMLDecodeError as exc:
             errors.append(f"{folder.name}/{p.name}: not valid TOML ({exc})")
+            continue
+        except UnicodeDecodeError:
+            errors.append(f"{folder.name}/{p.name} wasn't loaded, because it isn't UTF-8 text. "
+                          "Save it as UTF-8, then reload.")
+            continue
+        except (ValueError, RecursionError):  # tomllib's own limits: a 5,000-digit number, deep nesting
+            errors.append(f"{folder.name}/{p.name} wasn't loaded, because {_TOML_LIMIT}. Fix the file, then reload.")
+            continue
+        except OSError as exc:  # a folder named like a file, or one that can't be opened
+            errors.append(f"{folder.name}/{p.name} wasn't loaded, because it can't be read "
+                          f"({exc.strerror or type(exc).__name__}). Check the file, then reload.")
+            continue
+        if problem := _shape_problem(spec, key):
+            errors.append(f"{folder.name}/{p.name} wasn't loaded, because {problem}. Fix the file, then reload.")
             continue
         name = spec.get(key) or p.stem
         if name != p.stem:
@@ -305,6 +357,13 @@ def load(root: Path) -> tuple[dict[str, Any], dict[str, Product], dict[str, Link
             info = tomllib.loads(pf.read_text(encoding="utf-8")).get("project", {})
         except tomllib.TOMLDecodeError as exc:
             errors.append(f"{PROJECT_FILE}: not valid TOML ({exc})")
+        except UnicodeDecodeError:
+            errors.append(f"{PROJECT_FILE} wasn't loaded, because it isn't UTF-8 text. Save it as UTF-8, then reload.")
+        except (ValueError, RecursionError):
+            errors.append(f"{PROJECT_FILE} wasn't loaded, because {_TOML_LIMIT}. Fix the file, then reload.")
+        if problem := _project_problem(info):
+            errors.append(f"{PROJECT_FILE} wasn't loaded, because {problem}. Fix the file, then reload.")
+            info = {}
     products_raw, e1 = _load_dir(root / "metadata" / "products", "name")
     links_raw, e2 = _load_dir(root / "metadata" / "links", "alias")
     products = {n: Product(n, s, p) for n, (s, p) in products_raw.items()}
@@ -383,7 +442,7 @@ def write_product(root: Path, p: dict[str, Any]) -> Path:
     name = product_name(p.get("name", ""))
     lines = ["# A data product: the tables (ports) other teams may read, and the promise that comes with them.",
              f"name = {json.dumps(name)}"]
-    for key in ("title", "description", "owner", "steward", "access", "status", "deprecated_on"):
+    for key in ("title", "description", "owner", "steward", "access", "status", "deprecated_on", "classification"):
         if p.get(key):
             lines.append(f"{key} = {json.dumps(str(p[key]))}")
     lines.append(f"version = {int(p.get('version') or 1)}")
@@ -474,6 +533,8 @@ def validate(project: Project) -> list[str]:
             errors.append(f"{where}: status must be one of {', '.join(STATUS)}")
         if not p.ports:
             errors.append(f"{where}: a product needs at least one [[port]]")
+        if p.spec.get("classification") and p.spec["classification"] not in CLASSIFICATIONS:
+            errors.append(f"{where}: classification must be one of {', '.join(CLASSIFICATIONS)}")
         seen = set()
         for port in p.ports:
             pn, ent = port.get("name", ""), port.get("entity", "")
@@ -520,6 +581,10 @@ def validate(project: Project) -> list[str]:
         for col, meta in (cat.get("columns") or {}).items():
             if col not in e.columns and col not in e.derived and col not in e.hook_adds and col not in e.mode_columns():
                 errors.append(f"{e.name}: catalog describes column {col}, which the table doesn't have")
+            elif col not in e.table_columns():  # made by a step, then dropped by the output contract
+                errors.append(f"{e.name}: catalog describes column {col}, which isn't in [contract.columns], so the "
+                              f"run drops it and the table doesn't have it. Add {col} to the contract or take it out "
+                              "of [catalog.columns]")
             if isinstance(meta, dict) and meta.get("classification") and meta["classification"] not in CLASSIFICATIONS:
                 errors.append(f"{e.name}: column {col} classification must be one of {', '.join(CLASSIFICATIONS)}")
     return errors
@@ -545,6 +610,36 @@ def merged_catalog(project: Project, e: Any, saved: dict[str, dict[str, Any]]) -
     return out
 
 
+def class_level(classification: str) -> int:
+    """0 for none, then 1 (public) to 4 (restricted)."""
+    c = str(classification or "").lower()
+    return CLASSIFICATIONS.index(c) + 1 if c in CLASSIFICATIONS else 0
+
+
+def strictest_classification(cat: dict[str, Any]) -> tuple[str, str]:
+    """The strictest classification in an entity's merged catalog (the table's or a column's) and where it
+    is: ("restricted", "silver.customers.tax_id"). ("", "") when nothing is classified."""
+    name = str(cat.get("target") or "").split(":", 1)[-1]
+    best, where = str(cat.get("classification") or ""), name
+    for c in cat.get("columns") or []:
+        if class_level(c.get("classification") or "") > class_level(best):
+            best, where = str(c["classification"]), f"{name}.{c['name']}"
+    return (best, where) if best else ("", "")
+
+
+def product_data_classification(project: Project, p: Product, saved: dict[str, dict[str, Any]]) -> tuple[str, str]:
+    """The strictest classification of any table or column a product shares, and where it is."""
+    best, where = "", ""
+    for port in p.ports:
+        e = project.entities.get(port.get("entity", ""))
+        if e is None:
+            continue
+        c, w = strictest_classification(merged_catalog(project, e, saved))
+        if class_level(c) > class_level(best):
+            best, where = c, w
+    return best, where
+
+
 def publish_problems(project: Project, saved: dict[str, dict[str, Any]]) -> list[str]:
     """Promote's rule for products other teams read: every port documented and owned."""
     errors = []
@@ -560,6 +655,16 @@ def publish_problems(project: Project, saved: dict[str, dict[str, Any]]) -> list
             if e is None:
                 continue
             cat = merged_catalog(project, e, saved)
+            declared = str(p.spec.get("classification") or "")
+            strictest, where = strictest_classification(cat)
+            if strictest and not declared:
+                errors.append(f"products/{p.name}: port {port.get('name')} shares {where}, which is "
+                              f"{strictest.title()}, but the product has no classification. Classify the product "
+                              f"as {strictest.title()} or stricter")
+            elif declared and class_level(strictest) > class_level(declared):
+                errors.append(f"products/{p.name}: port {port.get('name')} shares {where}, which is "
+                              f"{strictest.title()}, but the product says {declared.title()}. Raise the product's "
+                              f"classification, or change the {'table' if where == e.name else 'column'}'s")
             if not cat["description"]:
                 errors.append(f"{e.name}: port {p.name}.{port.get('name')} needs a table description")
             missing = [c["name"] for c in cat["columns"] if not c["description"]]

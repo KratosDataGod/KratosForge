@@ -11,10 +11,11 @@ import requests
 from requests.adapters import BaseAdapter, HTTPAdapter
 
 from fabric_desktop import http_session
-from fabric_desktop.central.client import FabricPlatform
+from fabric_desktop.central.client import CALL_ATTEMPTS, FabricPlatform
 from fabric_desktop.fabric_api import FabricClient, FabricError
 from fabric_desktop.leases import OneLakeBackend
 from fabric_desktop.onelake import FileStore, TableCatalog
+from tests.module_time import own_module
 
 
 class Scripted(BaseAdapter):
@@ -156,7 +157,7 @@ def test_a_platform_read_is_sent_again_on_503(shared):
     sent = transport(shared, 503)
     with pytest.raises(requests.HTTPError):
         FabricPlatform(token, "ws", "fn", sleep=no_sleep).call("key_stats", name="customer")
-    assert [m for m, _, _ in sent.sent] == ["POST"] * 3
+    assert [m for m, _, _ in sent.sent] == ["POST"] * CALL_ATTEMPTS
 
 
 def test_an_injected_session_wins(shared):
@@ -178,5 +179,5 @@ def test_an_injected_session_wins(shared):
 
 
 def test_a_child_process_gets_its_own_session(shared, monkeypatch):
-    monkeypatch.setattr(http_session.os, "getpid", lambda: -1)
+    monkeypatch.setattr(own_module(monkeypatch, http_session, "os"), "getpid", lambda: -1)
     assert http_session.session() is not shared

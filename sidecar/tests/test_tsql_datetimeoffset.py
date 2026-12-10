@@ -237,6 +237,8 @@ REFUSED = [
     ("SELECT SWITCHOFFSET(CAST('2026-01-01' AS DATETIME2), id) FROM dbo.ev", "an offset that isn't written"),
     ("SELECT SYSDATETIMEOFFSET() AT TIME ZONE 'UTC'", _NOT_YET + "SYSDATETIMEOFFSET isn't mapped yet"),
     ("SELECT DATETIMEOFFSETFROMPARTS(2024, 1, 1, 0, 0, 0, 0, 1, 0, 0)", _NOT_YET + "DATETIMEOFFSETFROMPARTS"),
+    # was refused as not mapped (test_tsql_int_sizes_and_builtins); now refused for its untyped argument
+    ("SELECT TODATETIMEOFFSET(SYSUTCDATETIME(), '+01:00')", "couldn't tell the type of SYSUTCDATETIME()"),
 ]
 
 

@@ -148,8 +148,9 @@ CASES: tuple[Case, ...] = (
                 "INSERT INTO {s}.la VALUES (1, 0), (2, 0)", "INSERT INTO {s}.lb VALUES (1, 10)"),
          statements=("UPDATE t SET v = COALESCE(b.v, 1) FROM {s}.la AS t LEFT JOIN {s}.lb AS b ON t.id = b.id",)),
     # WR-214 scripts
-    Case("SCR-01", "WR-214", "scripts", "A divide by zero ends its statement, and the batch goes on (differs locally)",
-         "SELECT COUNT(*) FROM {s}.sc", "2",
+    # WR-790: live run 12-07 (FEAT-FAB-11 flow 17) found the batch stops at the error, as the local engine does
+    Case("SCR-01", "WR-214", "scripts", "A divide by zero stops the batch: what ran before it is kept, the rest doesn't run",
+         "SELECT COUNT(*) FROM {s}.sc", "1", basis="live run",
          setup=("CREATE TABLE {s}.sc (id INT)",),
          statements=("INSERT INTO {s}.sc VALUES (1); SELECT 1 / 0; INSERT INTO {s}.sc VALUES (2)",),
          autocommit=True),
@@ -310,7 +311,11 @@ def local_answers(cases: tuple[Case, ...], scratch: str, root: Path | None = Non
                     engine.execute(f"CREATE SCHEMA {scratch}", dialect="tsql")
                     *before, query = sql_for(case, scratch)
                     for sql in before:
-                        engine.execute(sql, dialect="tsql")
+                        try:
+                            engine.execute(sql, dialect="tsql")
+                        except Exception:  # noqa: BLE001 - autocommit: what ran is kept, and the query still answers
+                            if not case.autocommit or sql in [t.replace("{s}", scratch) for t in case.setup]:
+                                raise
                     rows = engine.execute(query, dialect="tsql")["rows"]
                     out[case.id] = answer(rows[0][0]) if rows else "no rows"
                 except Exception as exc:  # noqa: BLE001 - an error is the local answer
@@ -442,8 +447,8 @@ class WarehouseCheck:
                 if failed:
                     return failed[0]  # the setup didn't run, so the case has no answer of its own
             for sql in statements:
-                # A run-time error can end one statement of a batch while the rest runs on (SCR-01), so an
-                # error here is noted and the batch's other results are still read.
+                # A run-time error stops the batch at that statement (SCR-01, live run 12-07); what ran before
+                # it is kept, so the error is noted and the batch's other results are still read.
                 errors: list[str] = []
                 try:
                     cur.execute(sql)

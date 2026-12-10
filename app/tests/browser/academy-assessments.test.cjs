@@ -114,14 +114,38 @@ test("Answers and why mark answers in words and link the source page", { skip },
   await page().locator(".assess-headline .tool", { hasText: "See answers and why" }).click();
   await page().locator(".assess-why").waitFor();
   assert.match(await page().locator(".assess-switch [aria-pressed=true]").textContent(), /Wrong or not answered/);
-  // Single and multiple mark the right option; ordering the right order; multi-part questions each part.
-  assert.match(await page().locator(".assess-qpanel").textContent(), /Correct (answer|order) ✓|✓ Correct: |correct: |\d of \d+ \w+ right/);
+  // Single and multiple mark the right option; ordering the right order; multi-part questions each part. A Yes/No
+  // question left unanswered has no score line, only its table of statements with yours and the correct one.
+  assert.match(await page().locator(".assess-qpanel").textContent(),
+    /Correct (answer|order) ✓|✓ Correct: |correct: |\d of \d+ \w+ right|Statement\s*Yours\s*Correct/);
   await page().locator(".assess-why a").click();
   const opened = await page().evaluate(() => window.__fdShellCalls.filter((c) => c.cmd === "open_link").map((c) => c.args.url));
   assert.ok(opened.length === 1 && opened[0].startsWith("https://learn.microsoft.com/"), opened.join());
   if (axeSource) await axe();
   if (SHOTS) await page().screenshot({ path: path.join(SHOTS, "assess-answers.png") });
 });
+
+// Answer the question on screen the way its type needs; returns the selector of its part controls, if it has parts.
+async function answerCurrent() {
+  const n = await page().evaluate(() => assess.cur);
+  const { type, parts } = await item(n);
+  const panel = page().locator(".assess-qpanel");
+  if (type === "order") await panel.locator(".tool", { hasText: "Answer with this order" }).click();
+  else if (type === "single" || type === "multiple") await page().locator(".assess-options input").first().check();
+  else if (type === "yesno") {
+    for (let i = 0; i < parts.length; i++) await panel.locator(`.assess-yn input[data-part="${i}"]`).first().check();
+  } else {   // matching, hot area and code completion: one list per part; code tokens must differ, so take the i-th
+    for (let i = 0; i < parts.length; i++) {
+      const list = panel.locator(`select[data-part="${i}"]`);
+      const values = (await list.locator("option").evaluateAll((os) => os.map((o) => o.value))).filter(Boolean);
+      await list.selectOption(values[type === "code" ? i : 0]);
+      await page().waitForFunction(([j, k]) => assess.view.items[j].answer?.[k], [n, i]);
+    }
+  }
+  await page().waitForFunction((j) => assessDone(assess.view.items[j]), n);
+  if (!parts?.length) return { type, parts: null };
+  return { type, parts: type === "yesno" ? ".assess-qpanel .assess-yn input" : ".assess-qpanel select[data-part]" };
+}
 
 test("A drill checks each answer, then locks it", { skip }, async () => {
   await openTab();
@@ -132,15 +156,14 @@ test("A drill checks each answer, then locks it", { skip }, async () => {
   await page().locator(".assess-qpanel").waitFor();
   const check = page().locator(".assess-checkrow .tool", { hasText: "Check answer" });
   assert.ok(await check.isDisabled(), "nothing to check before answering");
-  const isOrder = await page().evaluate(() => assess.view.items[0].type === "order");
-  if (isOrder) await page().locator(".assess-qpanel .tool", { hasText: "Answer with this order" }).click();
-  else await page().locator(".assess-options input").first().check();
-  await page().waitForFunction(() => assess.view.items[0].answer);
+  // The drill's first question is random: answer it the way its type needs.
+  const { type, parts } = await answerCurrent();
   await check.click();
   await page().locator(".assess-why").waitFor();
   assert.ok(await page().evaluate(() => document.activeElement.classList.contains("assess-why")));
   assert.ok(calls("academy_exam_check").length === 1);
-  if (!isOrder) assert.ok(await page().locator(".assess-options input").first().isDisabled());
+  if (type === "single" || type === "multiple") assert.ok(await page().locator(".assess-options input").first().isDisabled());
+  if (parts) assert.ok(await page().locator(parts).first().isDisabled(), `a checked ${type} answer can't change`);
   if (axeSource) await axe();
 });
 
@@ -346,4 +369,27 @@ test("Code completion: a token used in another gap moves; the review shows each 
   assert.strictEqual(pill, want);
   if (axeSource) await axe();
   if (SHOTS) await page().screenshot({ path: path.join(SHOTS, "assess-code-review.png") });
+});
+
+test("The diagnostic screen offers each domain or all of them, with its size, and starts the one picked", { skip }, async () => {
+  await openTab();
+  await page().locator(".assess-card .tool", { hasText: "Choose a diagnostic" }).click();
+  await page().locator(".assess-diag").waitFor();
+  const choices = (await page().locator(".assess-diag-choice b").allTextContents()).map((t) => t.trim());
+  assert.deepStrictEqual(choices.map((t) => t.split(" ")[0]), ["1", "2", "3", "All"]);
+  assert.match(choices[3], /^All of DP-700$/);
+  const text = await page().locator(".assess-diag").textContent();
+  assert.match(text, /98 questions · about \d+ min · not taken yet/);
+  assert.match(text, /count toward Knowledge in Readiness, and nothing else/);
+  assert.match(text, /^Diagnostic\s*Two questions per objective/);
+  assert.strictEqual(await page().locator(".assess-diag .tool.primary").count(), 1);
+  if (axeSource) await axe();
+  if (SHOTS) await page().screenshot({ path: path.join(SHOTS, "assess-diagnostic.png") });
+  await page().locator('.assess-diag-choice input[value="all"]').check();
+  await page().locator(".assess-diag .tool.primary", { hasText: "Start the diagnostic" }).click();
+  await page().locator(".assess-qpanel").waitFor();
+  const start = calls("academy_exam_start").at(-1);
+  assert.strictEqual(start.params.kind, "diagnostic");
+  assert.strictEqual(start.params.domain, "all");
+  assert.strictEqual(await page().evaluate(() => assess.view.title), "Diagnostic: all of DP-700");
 });

@@ -16,6 +16,7 @@ from deltalake.exceptions import CommitFailedError
 from fabric_desktop import delta_profile
 from fabric_desktop.meta import Engine, LocalStore, Project
 from fabric_desktop.meta.templates import init_project
+from tests.module_time import own_time
 
 DAY1, DAY2, DAY3 = dt.date(2026, 10, 1), dt.date(2026, 10, 2), dt.date(2026, 10, 3)
 
@@ -198,7 +199,7 @@ def test_a_rewrite_fallback_never_drops_rows_another_writer_committed_meanwhile(
             s.store.write(lakehouse, schema, table, extra, mode="append")  # the app or a Fabric run
         return out
     monkeypatch.setattr(s.store, "read_at", read_then_someone_writes)
-    monkeypatch.setattr("fabric_desktop.meta.engine.time.sleep", lambda _: None)
+    monkeypatch.setattr(own_time(monkeypatch, "fabric_desktop.meta.engine"), "sleep", lambda _: None)
     res = s.run(day=DAY2)
     assert "rewrote the table because new rows repeat a key" in s.write_step(res)
     assert 99 in s.table()["id"].to_list()
@@ -245,7 +246,7 @@ def test_a_lost_merge_race_is_tried_again(tmp_path, monkeypatch):
             raise CommitFailedError("another writer committed first")
         return real(*a, **kw)
     monkeypatch.setattr(s.store, "upsert", flaky)
-    monkeypatch.setattr("fabric_desktop.meta.engine.time.sleep", lambda sec: None)
+    monkeypatch.setattr(own_time(monkeypatch, "fabric_desktop.meta.engine"), "sleep", lambda sec: None)
     s.source(rows([1, 8], DAY2, amount=3))
     s.run(day=DAY2)
     assert len(calls) == 2 and s.table().height == 6
@@ -410,7 +411,7 @@ def test_a_dimension_merge_never_reuses_a_key_another_writer_handed_out_meanwhil
             raise
     conflicts: list = []
     monkeypatch.setattr(d.store, "upsert", someone_adds_a_member_first)
-    monkeypatch.setattr("fabric_desktop.meta.engine.time.sleep", lambda _: None)
+    monkeypatch.setattr(own_time(monkeypatch, "fabric_desktop.meta.engine"), "sleep", lambda _: None)
     d.load([(300, "Rome", "c300@x")], DAY2)
     t = d.table("bronze.dim1")
     assert {300, 400} <= set(t["customer_id"].to_list())

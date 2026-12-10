@@ -3,8 +3,9 @@ in the audit's characterization folder): statements that stop with DuckDB's own 
 answer, or of the "can't be run on the local engine" message.
 
 Each expected value is SQL Server's documented answer, UNVERIFIED on a Fabric Warehouse (no tenant
-calls). Each case is xfail(strict=True): the PR that maps or refuses a function removes its marker, and
-a case that starts passing without that fails the run. The guard test below is not xfail: a loud gap
+calls). REFUSED is empty since ISNUMERIC was mapped (WR-265, WR-737). A case added to it goes in with
+@pytest.mark.xfail(strict=True) and its story id on test_a_refused_function_would_give_tsqls_answer, and the
+PR that maps it removes the marker. The guard test below is not xfail: a loud gap
 may stop with an error, but it must never give a wrong answer.
 """
 
@@ -92,12 +93,23 @@ MAPPED = [  # decimals come back as text, as the engine sends them
     ("AT TIME ZONE, a time that happens twice", ("SELECT CAST(CONVERT(DATETIME2(0), "
      "'2022-10-30T02:00:00', 126) AT TIME ZONE 'Central European Standard Time' AS VARCHAR(26))"), "2022-10-30 02:00:00 +02:00"),
     ("DATENAME of the hour", "SELECT DATENAME(hour, CAST('2024-03-05 07:08:09' AS DATETIME2))", "7"),
-]
-# Refused with the local-engine message: mapping them faithfully needs more than a rewrite.
-REFUSED = [
+    # WR-276: functions/nchar-transact-sql (example A: 248 is 'ø'; 0 to 1114111, NULL outside) and
+    # functions/string-escape-transact-sql (example A, with its tabs and new line written as CHAR)
+    ("NCHAR", "SELECT NCHAR(65)", "A"),
+    ("NCHAR of a Latin letter", "SELECT NCHAR(248)", "\u00f8"),
+    ("NCHAR of a supplementary character", "SELECT NCHAR(143743)", "\U0002317f"),
+    ("NCHAR out of range", "SELECT NCHAR(1114112)", None),
+    ("STRING_ESCAPE json", "SELECT STRING_ESCAPE('\\' + CHAR(9) + '/' + CHAR(10) + '\\\\' + CHAR(9) + '" + DQ + "' + CHAR(9), "
+     "'json')", "\\\\\\t\\/\\n\\\\\\\\\\t\\" + DQ + "\\t"),
+    # WR-265: ISNUMERIC with SQL Server's rules (more in test_tsql_isnumeric.py)
     ("ISNUMERIC of a number", "SELECT ISNUMERIC('12.5')", 1),
     ("ISNUMERIC of text", "SELECT ISNUMERIC('x')", 0),
+    ("ISNUMERIC of a dollar sign alone", "SELECT ISNUMERIC('$')", 1),
+    ("ISNUMERIC with a thousands separator", "SELECT ISNUMERIC('1,000')", 1),
+    ("ISNUMERIC of d as the exponent", "SELECT ISNUMERIC('1d5')", 1),
 ]
+# Refused with the local-engine message: mapping them faithfully needs more than a rewrite.
+REFUSED: list[tuple[str, str, object]] = []
 GAPS = MAPPED + REFUSED
 
 
@@ -113,7 +125,6 @@ def test_a_mapped_function_gives_tsqls_answer(engine, sql, want):
 
 
 @pytest.mark.parametrize("sql, want", [(s, w) for _, s, w in REFUSED], ids=[c for c, _, _ in REFUSED])
-@pytest.mark.xfail(strict=True, reason="T-SQL loud gap: refused on the local engine for now")
 def test_a_refused_function_would_give_tsqls_answer(engine, sql, want):
     assert _same(first(engine, sql), want)
 
@@ -153,7 +164,7 @@ def test_top_with_ties_keeps_the_tied_rows(engine):
     "SELECT TOP 1 WITH TIES DISTINCT boxes FROM dbo.orders ORDER BY boxes",
     "SELECT value FROM STRING_SPLIT('a,b', ',', 1)",
     "SELECT ROUND(1.5, 0, boxes) FROM dbo.orders",
-    "SELECT DATALENGTH(5)",
+    "SELECT DATALENGTH(1.5)",  # a decimal(2,1); DATALENGTH(5) is 4 (WR-280)
     "SELECT POWER(2.0, 0.5)",
     "SELECT POWER(-2.5, 2)",
     "SELECT POWER(CAST(2 AS DECIMAL(5, 2)), 2)",
@@ -161,7 +172,7 @@ def test_top_with_ties_keeps_the_tied_rows(engine):
     "SELECT RADIANS(-45.01)",
     "SELECT DEGREES(CAST(1 AS DECIMAL(5, 2)))",
     "SELECT QUOTENAME('a', '(')",
-    "SELECT STR(1.5, 10, 20)",
+    "SELECT STR(1.5, 10, 8001)",  # WR-720: more than 16 decimals give 16 (str-transact-sql); past 8000 is refused
     "SELECT STR(1.5, boxes) FROM dbo.orders",
     "SELECT FORMAT(1e0, 'N2')",
     "SELECT TIMEFROMPARTS(13, 45, 30, 0, 8)",
@@ -230,12 +241,11 @@ def test_the_refused_list_in_the_docs_names_every_refused_function():
     assert named >= {"ISNUMERIC", "POWER", "DATALENGTH", "STRING_SPLIT", "ROUND", "FORMAT"}
     for name in named:
         assert f"`{name}" in section, f"{name} is refused in tsql.py but not in docs/local-data.md's T-SQL section"
-    for whole in ("ISNUMERIC", "POWER"):  # refused outright, or for a whole kind of argument
+    for whole in ("POWER",):  # refused outright, or for a whole kind of argument (ISNUMERIC runs, WR-265)
         assert f"`{whole}" in refused, f"{whole} is missing from the docs' refused list"
 
 
 @pytest.mark.parametrize("sql, name", [
-    ("SELECT ISDATE('2024-01-01')", "ISDATE"),
     ("SELECT CHECKSUM('a')", "CHECKSUM"),
     ("SELECT DIFFERENCE('a', 'b')", "DIFFERENCE"),
     ("SELECT id FROM dbo.orders WHERE BINARY_CHECKSUM(id) > 0", "BINARY_CHECKSUM"),
@@ -264,16 +274,20 @@ def test_a_macro_in_the_database_is_a_known_function(engine):
 REFUSED_IN_THE_DOCS = {
     "CREATE TABLE ... AS CLONE OF": "CREATE TABLE dbo.c AS CLONE OF dbo.t",
     "ALTER DATABASE ... SET TIMESTAMP": "ALTER DATABASE s SET TIMESTAMP = CURRENT_TIMESTAMP",
-    "ISNUMERIC": "SELECT ISNUMERIC('1')",
     "JOIN ... USING": "SELECT * FROM dbo.t JOIN dbo.u USING (s)",
+    "REGEXP_INSTR": "SELECT REGEXP_INSTR('abc', 'b(c)', 1, 1, 0, 'i', 1)",
     "POWER": "SELECT POWER(2.5, 2)",
     "DEGREES": "SELECT DEGREES(1.0)",
     "RADIANS": "SELECT RADIANS(-45.01)",
     "SYSDATETIMEOFFSET": "SELECT SYSDATETIMEOFFSET()",
     "MONEY": "SELECT CONVERT(VARCHAR(20), CAST(1234.5 AS MONEY), 1)",
     "SMALLMONEY": "SELECT CAST(1 AS SMALLMONEY)",
-    "ISDATE": "SELECT ISDATE('2024-01-01')",
     "CHECKSUM": "SELECT CHECKSUM('a')",
+    "DIFFERENCE": "SELECT DIFFERENCE('a', 'b')",
+    "FORMATMESSAGE": "SELECT FORMATMESSAGE('x %s', 'y')",
+    "TODATETIMEOFFSET": "SELECT TODATETIMEOFFSET(SYSUTCDATETIME(), '+01:00')",
+    "CURRENT_TIMEZONE": "SELECT CURRENT_TIMEZONE()",
+    "JARO_WINKLER_SIMILARITY": "SELECT JARO_WINKLER_SIMILARITY('Colour', 'Color')",
     "HASHBYTES": "SELECT HASHBYTES('SHA2_256', 'a')",
     "CURRENT_USER": "SELECT CURRENT_USER",
     "USER": "SELECT USER",
@@ -284,8 +298,11 @@ REFUSED_IN_THE_DOCS = {
     "OBJECT_ID": "SELECT OBJECT_ID('dbo.orders')",
     "SCHEMA_NAME": "SELECT SCHEMA_NAME(1)",
     "REGEXP_SUBSTR": "SELECT REGEXP_SUBSTR('abc', 'b')",
+    "BIT_COUNT": "SELECT BIT_COUNT(1.5)",
     "GET_BIT": "SELECT GET_BIT(3, 0)",
     "SET_BIT": "SELECT SET_BIT(0, 1)",
+    "STRING_AGG": "SELECT STRING_AGG(CAST(id AS VARCHAR(5)), CAST(boxes AS VARCHAR(5))) FROM dbo.orders",  # WR-270
+    "ROUND": "SELECT ROUND(CAST(id AS DECIMAL(5, 2)), boxes) FROM dbo.orders",
     "DECLARE": "DECLARE @n INT = 1",
     "@x": "SELECT @x",
     "@@ROWCOUNT": "SELECT @@ROWCOUNT",
@@ -381,7 +398,7 @@ def test_every_function_refused_whole_is_in_the_docs_refused_list():
 
     from fabric_desktop.localdata import tsql
     whole = set(re.findall(r'_NOT_YET \+ "([A-Z_]{3,}) isn\'t mapped yet', inspect.getsource(tsql)))
-    assert whole >= {"ISNUMERIC", "SYSDATETIMEOFFSET"}
+    assert whole >= {"SYSDATETIMEOFFSET"}
     listed = _docs_refused_list()
     assert not [n for n in whole if f"`{n}" not in listed], "a function refused whole is missing from the docs' list"
 

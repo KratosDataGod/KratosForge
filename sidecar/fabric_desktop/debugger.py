@@ -25,6 +25,7 @@ from __future__ import annotations
 import dis
 import inspect
 import queue
+import re
 import sys
 import threading
 import time
@@ -47,6 +48,15 @@ MAX_EXPRESSION = 2000  # characters in an expression to evaluate (the panel's bo
 # Describing a frame's variables runs their own code (repr, len): past this, the rest are listed by
 # name and type only, so a frame full of slow values still pauses quickly.
 DESCRIBE_SECONDS = 3.0
+# Before 3.13 (PEP 667), a function's f_locals is a snapshot that each read refreshes from the frame and
+# that Python writes back to it as the trace hook returns: see Debugger._scope.
+_SNAPSHOT_LOCALS = sys.version_info < (3, 13)
+_UNSET = object()
+# The names IPython's history sets in a cell's namespace (history.py): _i, _ii, _iii, _iN and _N. Not shown as
+# variables, as Jupyter's variable inspector doesn't show them; _ only while it holds the last result. Exact
+# matches, so a name of the person's own such as _tmp or _id still shows.
+_HISTORY_NAME = re.compile(r"_i{1,3}|_i?[0-9]+")
+_HISTORY_LAST = "__fd_last__"  # history.LAST: what _ was last set to by the history, not by the notebook
 
 
 def check_breakpoints(lines: Any) -> list[int]:
@@ -83,6 +93,7 @@ class Debugger:
         self.on_change = on_change  # the run's paused state changed (a dict while paused, None after)
         self.commands: queue.Queue[tuple[str, Any]] = queue.Queue()
         self.paused: dict[str, Any] | None = None
+        self.pauses = 0  # pauses so far: each one's "seq", so the app tells a new pause from the one a command left
         self.resumed = threading.Event()  # set when the cell's thread leaves a pause
         self.skip: set[str] = set()  # names not shown as variables (the kernel's own)
         self.skipped: list[str] = []  # functions Step into didn't enter since the last pause
@@ -92,6 +103,7 @@ class Debugger:
         self._from: tuple[types.FrameType, int] | None = None  # where the last step or next started
         self._scopes: dict[types.FrameType, dict[str, Any]] = {}  # a cell or class body's own namespace
         self.stopping = False  # Stop was asked for: its interrupt ends an expression instead of being its answer
+        self._last_eval: threading.Event | None = None  # set when the last eval asked for has its answer
 
     # ---- set up by the kernel, on the cell's thread
 
@@ -204,9 +216,13 @@ class Debugger:
         """The frame's variables, the first MAX_LOCALS by name, and how many there are in all.
         Only the ones shown are described, so a frame full of large values stays quick to pause in."""
         at_top = frame.f_code.co_name == "<module>"
+        scope = self._scope(frame)
+        last = scope.get(_HISTORY_LAST, _UNSET) if at_top else _UNSET
         shown = []
-        for name, value in list(self._scope(frame).items()):
+        for name, value in list(scope.items()):
             if name.startswith("__") or (at_top and name in self.skip):
+                continue
+            if at_top and (_HISTORY_NAME.fullmatch(name) or (name == "_" and value is last)):
                 continue
             if at_top and (isinstance(value, (types.ModuleType, type)) or callable(value)):
                 continue
@@ -217,20 +233,37 @@ class Debugger:
                 for name, value in shown[:MAX_LOCALS]]
         return rows, len(shown)
 
-    def _evaluate(self, frame: types.FrameType, expr: str) -> dict[str, Any]:
+    def _evaluate(self, frame: types.FrameType, expr: str, assigned: dict[str, Any] | None = None) -> dict[str, Any]:
+        frame_had = dict(frame.f_locals) if assigned is not None else {}  # the frame's own values, without the overlay
+        scope = self._scope(frame, assigned)
+        before = dict(scope) if assigned is not None else {}
         try:
-            value = eval(compile(expr, "<debug>", "eval"), frame.f_globals, self._scope(frame))  # noqa: S307 - the person's own notebook code
+            value = eval(compile(expr, "<debug>", "eval"), frame.f_globals, scope)  # noqa: S307 - the person's own notebook code
         except BaseException as exc:  # noqa: BLE001 - exit(), KeyboardInterrupt and the like too: shown next to the expression
             if self.stopping:
                 raise  # Stop's interrupt, landing in an expression that ran on: it ends the cell
             return {"expr": expr, "error": self.redact(f"{type(exc).__name__}: {exc}")}
+        finally:
+            if assigned is not None:  # what the expression assigned itself, (n := 5), kept on top of the frame
+                wrote = {k: v for k, v in scope.items() if k not in before or before[k] is not v}
+                frame_has = frame.f_locals  # refreshed (the same dict as scope): a nonlocal a called function changed
+                for name in [k for k in assigned if frame_has.get(k, _UNSET) is not frame_had.get(k, _UNSET)]:
+                    del assigned[name]  # the frame's newer value wins over an earlier expression's
+                assigned.update(wrote)
+                self._scope(frame, assigned)
         return {"expr": expr, **self._row(expr, value)}
 
-    def _scope(self, frame: types.FrameType) -> dict[str, Any]:
+    def _scope(self, frame: types.FrameType, assigned: dict[str, Any] | None = None) -> dict[str, Any]:
         """The names to show and evaluate in: a function's locals, or a cell's or class body's own namespace
-        (without the variables of an inlined comprehension running in it, see trace)."""
+        (without the variables of an inlined comprehension running in it, see trace).
+        ``assigned``: before 3.13, what this pause's expressions assigned in a function's snapshot of its
+        locals. Each read of f_locals refreshes the snapshot from the frame, which would undo them before
+        Python writes the snapshot back as the pause ends, so they are put back after each read."""
         if frame.f_code.co_flags & inspect.CO_OPTIMIZED:
-            return frame.f_locals
+            scope = frame.f_locals
+            if assigned:
+                scope.update(assigned)
+            return scope
         return self._scopes.get(frame, frame.f_globals)
 
     def _row(self, name: str, value: Any) -> dict[str, Any]:
@@ -240,9 +273,11 @@ class Debugger:
 
     def _pause(self, frame: types.FrameType, reason: str) -> None:
         variables, total = self._variables(frame)
-        self.paused = {"line": frame.f_lineno, "reason": reason, "stack": self._stack(frame),
+        self.pauses += 1
+        assigned: dict[str, Any] | None = {} if _SNAPSHOT_LOCALS and frame.f_code.co_flags & inspect.CO_OPTIMIZED else None
+        self.paused = {"seq": self.pauses, "line": frame.f_lineno, "reason": reason, "stack": self._stack(frame),
                        "variables": variables,
-                       "watches": [self._evaluate(frame, w) for w in self.watches], "evals": []}
+                       "watches": [self._evaluate(frame, w, assigned) for w in self.watches], "evals": []}
         if total > len(variables):
             self.paused["variables_total"] = total
         if self.skipped:
@@ -261,7 +296,7 @@ class Debugger:
                     raise Stopped()
                 if action == "eval":
                     expr, slot = arg
-                    result = self._evaluate(frame, expr)
+                    result = self._evaluate(frame, expr, assigned)
                     self.paused["evals"] = (self.paused["evals"] + [result])[-MAX_EVALS:]
                     slot["result"] = result
                     slot["done"].set()
@@ -304,8 +339,11 @@ class Debugger:
                 raise ValueError(f"An expression to evaluate is at most {MAX_EXPRESSION} characters.")
             compile(expression, "<debug>", "eval")  # a syntax error is the caller's to see now
             slot: dict[str, Any] = {"done": threading.Event()}
+            earlier, self._last_eval = self._last_eval, slot["done"]
             self.commands.put(("eval", (expression, slot)))
-            if not slot["done"].wait(EVAL_SECONDS):
+            # Behind one still running: pending at once, so evals queued on the engine's debug lane
+            # never add up past the shell's time limit (QUICK_SECONDS in watchdog.rs).
+            if (earlier is not None and not earlier.is_set()) or not slot["done"].wait(EVAL_SECONDS):
                 return {"pending": True}
             return slot["result"]
         if action not in ACTIONS:

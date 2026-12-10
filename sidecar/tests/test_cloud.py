@@ -17,6 +17,7 @@ from fabric_desktop.meta.store import OneLakeStore
 from fabric_desktop.profiling import profile
 from fabric_desktop.service import Service
 from test_fabric_api import Resp, client
+from tests.module_time import own_time
 
 LH = {"workspace_id": "ws1", "lakehouse_id": "lh1", "name": "Sales", "workspace_name": "Dev"}
 
@@ -30,9 +31,10 @@ def test_run_item_job_returns_the_job_id_from_location():
 
 
 def test_table_maintenance_asks_for_v_order_and_vacuum_on_the_schema_table():
-    c, s = client([Resp(202, headers={"Location": "https://x/jobs/instances/j1"})])
+    c, s = client([Resp(200, {"value": []}), Resp(202, headers={"Location": "https://x/jobs/instances/j1"})])
     assert c.run_table_maintenance("ws1", "lh1", "fact_sales", "gold") == "j1"
-    method, url, body = s.calls[0]
+    assert s.calls[0][:2] == ("GET", "https://api.fabric.microsoft.com/v1/workspaces/ws1/items/lh1/jobs/instances")
+    method, url, body = s.calls[1]
     assert url.endswith("/workspaces/ws1/lakehouses/lh1/jobs/instances")
     assert body == {"executionData": {"tableName": "fact_sales", "schemaName": "gold",
                                       "optimizeSettings": {"vOrder": "true"},
@@ -152,6 +154,7 @@ def test_health_advises_compaction_and_compact_local_fixes_it(tmp_path):
 def test_onelake_tables_written_here_need_v_order(tmp_path):
     uri = str(tmp_path / "t")
     write_deltalake(uri, pl.DataFrame({"a": [1]}).to_arrow())
+    write_deltalake(uri, pl.DataFrame({"a": [2]}).to_arrow(), mode="append")  # one file is WR-677's own case
     assert any("V-Order" in a for a in maintenance.health(uri)["advice"])
 
 
@@ -458,7 +461,7 @@ def test_monitors_refresh_stops_asking_fabric_when_it_is_unreachable_or_slow(tmp
             return {"status": "Completed"}
     asked.clear()
     clock = iter(range(0, 1000, 20))
-    monkeypatch.setattr(cloud_service.time, "monotonic", lambda: next(clock))
+    monkeypatch.setattr(own_time(monkeypatch, cloud_service), "monotonic", lambda: next(clock))
     monkeypatch.setattr(s, "_quiet_fabric", lambda: Slow())
     runs = s.fabric_runs()
     # 20 s in, one asked; 40 s in, past the 30 s budget: no new request starts.

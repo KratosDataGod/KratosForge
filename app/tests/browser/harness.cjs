@@ -28,6 +28,11 @@ function startEngine() {
   });
   const waiting = new Map();
   let next = 1;
+  proc.on("exit", (code, signal) => {  // nothing more will answer: settle every call still waiting
+    for (const done of waiting.values()) done({ exited: code ?? signal, error: "the engine stopped" });
+    waiting.clear();
+  });
+  proc.stdin.on("error", () => {});  // a write to an engine that has stopped: the exit above answers it
   readline.createInterface({ input: proc.stdout }).on("line", (line) => {
     const reply = JSON.parse(line);
     const done = waiting.get(reply.id);
@@ -86,13 +91,26 @@ async function serveWithCsp(page) {
 // Shell commands (anything but rpc) are recorded in window.__fdShellCalls; window.__fdEmit(event, payload)
 // delivers an event to the page's listeners, as the shell's emit does.
 async function openApp({ mocks = {}, engine = [], storage = {}, viewport = { width: 1440, height: 940 }, holdCheck = false,
-  csp = false, search = "", video = null, scale = 1 } = {}) {
+  csp = false, search = "", video = null, scale = 1, nullText = [] } = {}) {
+  // Start the engine and wait for it (Python and its imports, seconds on a busy runner) before the browser
+  // opens, so that time isn't counted against the first test's own waits, and a failure leaves no browser
+  // open. Any method answers once it is up; this one is unknown, so the engine only refuses it.
+  const real = engine.length ? startEngine() : null;
+  if (real) {
+    let timer;
+    const up = await Promise.race([real.call("test_harness_engine_started", {}),
+      new Promise((resolve) => { timer = setTimeout(resolve, 120000); })]);
+    clearTimeout(timer);
+    if (!up || "exited" in up) {
+      real.stop();
+      throw new Error(up ? `The engine stopped as it started (exit code ${up.exited})` : "The engine didn't start in 120 s");
+    }
+  }
   const browser = await playwright.chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
   const page = await browser.newPage(video ? { viewport, deviceScaleFactor: scale, recordVideo: { dir: video, size: viewport } }
     : { viewport, deviceScaleFactor: scale });
   const calls = [];
   mocks = { environment: () => ({ python: "Python 3 (test)", user: null }), ...mocks };
-  const real = engine.length ? startEngine() : null;
   await page.exposeFunction("__fdCall", async (method, params) => {
     calls.push({ method, params });
     if (real && engine.includes(method)) {
@@ -143,6 +161,7 @@ async function openApp({ mocks = {}, engine = [], storage = {}, viewport = { wid
   const errors = [];
   const violations = [];
   page.on("pageerror", (err) => errors.push(String(err)));
+  const shownNull = await watchNullText(page);
   if (csp) {
     await page.exposeFunction("__fdCspViolation", (v) => { violations.push(v); });
     await page.addInitScript(() => document.addEventListener("securitypolicyviolation", (e) =>
@@ -152,8 +171,99 @@ async function openApp({ mocks = {}, engine = [], storage = {}, viewport = { wid
   await page.waitForFunction(() => typeof openSqlQuery === "function");
   return {
     page, calls, errors, violations, engineHome: real?.home,
-    async close() { await browser.close(); real?.stop(); },
+    shownNull,
+    async close() {
+      await browser.close();
+      real?.stop();
+      nullTextCheck(shownNull, nullText);
+    },
   };
+}
+
+// A missing value the page shows as text. replaceChildren(a, null, b), append(undefined) or `${x}` with x
+// undefined writes the words "null" or "undefined" into the window (WR-523 was one), and nothing else fails.
+// Every page opened here is watched: a text node that is only "null" or "undefined", and a node method handed
+// null or undefined as a child, are recorded with where they were added, and close() fails the test for them.
+// A test that shows the word on purpose (a SQL cell's value, say) names where: `nullText` takes CSS selectors
+// whose elements may hold it; that excuses the text only, never a node method handed null or undefined. The
+// check runs in close(), so a test that never calls it isn't checked. NULLTEXT_REPORT=<file> appends what was
+// found there instead of failing.
+async function watchNullText(page) {
+  const found = [];
+  await page.exposeFunction("__fdNullText", (hit) => { found.push(hit); });
+  await page.addInitScript(() => {
+    const where = (el) => {
+      const path = [];
+      for (let n = el; n && n.nodeType === 1 && path.length < 5; n = n.parentElement) {
+        path.unshift(n.localName + (n.id ? `#${n.id}` : "") + [...n.classList].slice(0, 2).map((c) => `.${c}`).join(""));
+      }
+      return path.join(" > ");
+    };
+    const say = (kind, text, el, stack) => window.__fdNullText({ kind, text, where: where(el), stack: stack || "" })
+      .catch(() => {});
+    const bare = (t) => /^\s*(null|undefined)\s*$/.test(t);
+    // a node method handed null or undefined: the call site, which the text alone can't say
+    for (const proto of [Element.prototype, Document.prototype, DocumentFragment.prototype, CharacterData.prototype]) {
+      for (const name of ["append", "prepend", "replaceChildren", "before", "after", "replaceWith"]) {
+        const real = Object.getOwnPropertyDescriptor(proto, name)?.value;
+        if (typeof real !== "function") continue;
+        Object.defineProperty(proto, name, { configurable: true, writable: true, value: function (...nodes) {
+          if (nodes.some((n) => n === null || n === undefined)) {
+            const stack = String(new Error().stack || "").split("\n").slice(2, 6).map((l) => l.trim()).join(" | ");
+            say(`${name}(${nodes.map((n) => (n === null ? "null" : n === undefined ? "undefined" : "...")).join(", ")})`,
+              "", this.nodeType === 1 ? this : this.parentElement, stack);
+          }
+          return real.apply(this, nodes);
+        } });
+      }
+    }
+    const check = (node) => {
+      if (node.nodeType === 3) {
+        if (bare(node.data)) window.__fdNullTextSeen(node);
+      } else if (node.nodeType === 1 || node.nodeType === 11) {
+        const walk = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+        for (let t = walk.nextNode(); t; t = walk.nextNode()) if (bare(t.data)) window.__fdNullTextSeen(t);
+      }
+    };
+    const seen = new WeakSet();
+    window.__fdNullTextSeen = (t) => {
+      if (seen.has(t) || !t.isConnected) return;
+      seen.add(t);
+      say("text", t.data.trim(), t.parentElement);
+    };
+    const watch = new MutationObserver((records) => {
+      for (const r of records) {
+        if (r.type === "characterData") check(r.target);
+        else r.addedNodes.forEach(check);
+      }
+    });
+    watch.observe(document, { childList: true, subtree: true, characterData: true });
+  });
+  return found;
+}
+
+// Where a page shows data as it is, the word is the value: a result table's cell, a JSON null, a chart's
+// category label, a column's most common values.
+const DATA_SHOWN = ["td", ".json-null", ".chart-label", ".top-values"];
+
+function nullTextCheck(found, allowedHere) {
+  const allowed = [...DATA_SHOWN, ...allowedHere];
+  const hits = found.filter((h) => !(h.kind === "text" && allowed.some((sel) => h.where && h.where.split(" > ")
+    .some((part) => matchesPart(part, sel)))));
+  if (!hits.length) return;
+  const lines = [...new Set(hits.map((h) => `${h.kind}${h.text ? ` "${h.text}"` : ""} in ${h.where || "?"}${h.stack ? ` at ${h.stack}` : ""}`))];
+  if (process.env.NULLTEXT_REPORT) {
+    fs.appendFileSync(process.env.NULLTEXT_REPORT, lines.map((l) => JSON.stringify({ test: process.argv[1], hit: l })).join("\n") + "\n");
+    return;
+  }
+  throw new Error(`The page showed a missing value as text (null or undefined):\n  ${lines.join("\n  ")}`);
+}
+
+// `part` is one step of a recorded path (tag#id.class.class); `sel` a simple selector: .class, #id or tag
+function matchesPart(part, sel) {
+  if (sel.startsWith(".")) return part.split(".").slice(1).includes(sel.slice(1));
+  if (sel.startsWith("#")) return part.includes(sel) && /^[^.]*$/.test(part.split(sel)[1].split(".")[0] || "");
+  return part.split(/[#.]/)[0] === sel;
 }
 
 // Engine calls for the SQL page's managed runs (SQL-003) that finish at once: `answer(params)` returns

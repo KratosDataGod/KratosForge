@@ -990,7 +990,7 @@ function andList(items) {
 }
 
 function deltaFeaturesCard(p) {
-  if (!previewShown()) return null;
+  if (!previewShown()) return "";  // nothing to show: an empty string, since replaceChildren writes null as the word
   const tables = (p.entities || []).filter((e) => e.delta);
   return h("div", { class: "card pad" },
     previewMarked("deltaPerTable", h("b", {}, "Delta table features at publish")),
@@ -1532,7 +1532,14 @@ async function renderHealthTab(body) {
   };
   // A capacity Warning asks first, as X-ray does (Chris, 2026-11-18); Blocked, Pass and Unknown start as before.
   const optimize = async (entities) => {
-    if (hl.local) return run(entities);
+    if (hl.local) {
+      // Compact deletes the files writes that stopped part way left (maintenance.compact_local): asked first.
+      const left = hl.tables.filter((t) => t.leftover_files && (!entities || entities.includes(t.entity)));
+      const n = left.reduce((k, t) => k + t.leftover_files, 0);
+      if (n && !(await confirmDialog("Delete leftover files?", `Compact deletes ${n.toLocaleString()} file${n === 1 ? "" : "s"} that writes which stopped part way left in ${left.map((t) => t.entity).join(", ")}. It deletes the unfinished ones now, and the rest once they're as old as the history you keep.`,
+        "Compact and delete", { danger: true }))) return;
+      return run(entities);
+    }
     const check = await metaCall("meta_optimize_check", { env: m.env, entities }, "Couldn't check the capacity");
     if (!check) return;
     if (!check.workspaces.some((w) => w.result === "warning")) return run(entities, null, check);
@@ -1579,12 +1586,13 @@ async function renderHealthTab(body) {
         h("td", { class: "n" }, t.versions_since_vacuum), h("td", {}, shortDate(t.last_optimize)),
         h("td", {}, t.advice.length ? h("ul", { class: "gate-list" }, t.advice.map((a) => h("li", {}, a))) : h("span", { class: "pill-s pass" }, "Healthy")),
         h("td", {}, btn(hl.local ? "Compact" : "Optimize", null, () => optimize([t.entity]), "tool link small")),
-      ] : h("td", { colspan: hl.local ? 8 : 9, class: t.status === "unreadable" ? "error-text" : "muted-text" }, t.message || "Not written in this environment yet")))));
+      ] : [h("td", { colspan: hl.local ? 7 : 8, class: t.status === "unreadable" ? "error-text" : "muted-text" }, t.message || "Not written in this environment yet"),
+        h("td", {}, hl.local && t.leftover_files ? btn("Compact", null, () => optimize([t.entity]), "tool link small") : null)]))));
   const jobs = hl.maintenance || [];
   body.replaceChildren(head, list, jobs.length ? h("div", { class: "card pad" }, h("b", {}, "Recent maintenance jobs in Fabric"),
     h("table", { class: "mini" }, h("tbody", {}, jobs.map((j) => h("tr", {},
       h("td", {}, statusPill(fabricStatus(j.status))), h("td", { class: "mono" }, j.table),
-      h("td", {}, shortDate(j.started_at)), h("td", { class: "muted-text" }, j.message || "")))))) : null);
+      h("td", {}, shortDate(j.started_at)), h("td", { class: "muted-text" }, j.message || "")))))) : "");
 }
 
 // ---------- Direct Lake semantic model ----------
@@ -1634,7 +1642,7 @@ async function renderModelTab(body) {
       res.url ? btn("Open in Fabric", "open", () => openInFabric(res.url), "tool link small") : null));
     forgeEvent("model.built", result.firstChild);  // Forge Spark once Fabric has the model (motion.js)
   };
-  body.replaceChildren(
+  body.replaceChildren(...[
     h("div", { class: "card pad" },
       h("div", { class: "row wrap" }, h("b", {}, "Direct Lake semantic model"), h("span", { class: "spacer" }),
         plan.existing ? btn("Open in Fabric", "open", () => openInFabric(plan.existing.url), "tool outline small") : null,
@@ -1658,7 +1666,7 @@ async function renderModelTab(body) {
           h("td", {}, h("div", { class: "rel-cell" }, h("span", { class: "mono" }, `${r.from_table}.${r.from_column}`),
             h("span", { class: "mono" }, `→ ${r.to_table}.${r.to_column}`),
             h("span", { class: "muted-text" }, r.active ? r.why : `inactive: ${r.why}`)))))))
-          : h("p", { class: "muted-text" }, "None found. Facts relate to a dimension through a [[lookup]] block, or a column named like the dimension's surrogate key.")))));
+          : h("p", { class: "muted-text" }, "None found. Facts relate to a dimension through a [[lookup]] block, or a column named like the dimension's surrogate key."))))].filter((n) => n != null));
 }
 
 // ---------- Data dictionary (model_dictionary_service.py) ----------
@@ -1810,7 +1818,16 @@ function directLakeCard(plan, updateModel) {
     if (!model.value) { toast("Pick a model to check"); return; }
     checkBtn.disabled = true;
     fill(result, h("p", { class: "muted-text" }, `Reading ${model.value}'s definition and its Delta tables...`));
-    const out = await metaCall("meta_model_directlake_check", { env: m.env, name: model.value, sku: sku.value, keys: keys.checked }, "Not checked");
+    let out;
+    try {
+      out = await rpc("meta_model_directlake_check", { env: m.env, name: model.value, sku: sku.value, keys: keys.checked });
+    } catch (err) {  // on the card, not a toast: no verdict from an earlier check stays, and the picks stay to try again
+      checkBtn.disabled = false;
+      last = null;
+      fill(behavior, h("option", {}, "Read from the model when you check"));
+      fill(result, errorPanel(err, { label: "Couldn't check the model", retry: run }) || "");
+      return;
+    }
     checkBtn.disabled = false;
     last = out;
     if (!out) { fill(result); return; }
@@ -1885,10 +1902,12 @@ function directLakeVerdict(p, picked) {
   const v = picked.model;
   const w = p.skus;
   const fits = (s) => (s ? s : "none");
+  const unread = picked.tables.some((t) => !t.read);  // "none" would say no capacity fits
   return h("div", { class: "dl-verdict" },
     h("div", {}, h("span", { class: `pill-s ${DL_RISK[v.verdict]}` }, v.label), " ", h("span", {}, v.message)),
     h("p", { class: "muted-text small" },
-      `Smallest capacity within limits: ${fits(w.smallest_today)} today, ${fits(w.smallest_horizon)} in ${w.horizon_days} days at the current rate.`,
+      unread ? "Smallest capacity within limits: not known until every table is read."
+        : `Smallest capacity within limits: ${fits(w.smallest_today)} today, ${fits(w.smallest_horizon)} in ${w.horizon_days} days at the current rate.`,
       w.every_sku.length ? ` ${dlList(w.every_sku)} ${picked.will_label.toLowerCase()} on every capacity, because a view or the endpoint's security doesn't depend on the limits.` : ""),
     p.caveat ? h("p", { class: "muted-text small dl-caveat" }, p.caveat) : null);
 }
@@ -1988,7 +2007,7 @@ function ossieCard(plan) {
         : [h("option", { value: "", disabled: true }, "No semantic models in this workspace yet")];
     model.replaceChildren(
       h("optgroup", { label: fab.workspace_name ? `In Fabric (${fab.workspace_name})` : "In Fabric" }, inFabric),
-      git.folders.length ? h("optgroup", { label: "In Git, on this PC" }, git.folders.map((f) => opt(`git:${f.path}`, `${f.name} (${f.path})`))) : null);
+      git.folders.length ? h("optgroup", { label: "In Git, on this PC" }, git.folders.map((f) => opt(`git:${f.path}`, `${f.name} (${f.path})`))) : "");
     if (!model.value) model.value = git.folders.length ? `git:${git.folders[0].path}` : "";
     // The engine lacks a package the converter needs (PyYAML): only this card is off, with the reason.
     if (git.unavailable) {
@@ -2607,8 +2626,9 @@ function modelBpaCard(plan) {
   const target = { env: m.env, layer: plan.layer, name: plan.name };
   const result = h("div", { class: "bpa-result" });
   const checkBtn = btn("Check in Fabric", "play", () => start(), "tool primary small");
+  const shareActs = h("span", { class: "bpa-share-acts" });
   const card = h("div", { class: "card pad bpa-card" },
-    h("div", { class: "row wrap" }, title, h("span", { class: "spacer" }), plan.existing ? checkBtn : null),
+    h("div", { class: "row wrap" }, title, h("span", { class: "spacer" }), plan.existing ? [shareActs, checkBtn] : null),
     h("p", { class: "muted-text" }, "Checks the model against Best Practice Analyzer rules with Microsoft's semantic-link-labs. It runs as a Python notebook in Fabric, because the library only runs there, so every check uses the workspace's capacity. It reads the model and never changes it."),
     result,
     howItWorks("modelBpa", {
@@ -2631,7 +2651,7 @@ function modelBpaCard(plan) {
     if (!card.isConnected && timer !== null) return;  // the tab was left: stop asking
     if (!status) { fill(result); return; }
     version = status.version || version;
-    fill(result, bpaStatus(status, view));
+    fill(result, bpaStatus(status, view, bpaShare(status, target, shareActs)));
     checkBtn.disabled = !!status.running;
     if (status.running) timer = setTimeout(() => { if (card.isConnected) load(); }, BPA_POLL_MS);
   };
@@ -2700,7 +2720,108 @@ function bpaFindingsTable(findings, view) {
       h("td", {}, f.description, f.url ? [" ", bpaRuleLink(f.url)] : null)))));
 }
 
-function bpaStatus(s, view = { category: "", serious: true }) {
+// Share with your team (Preview; UX mockup approved 2026-11-29): adds the last check's Error and
+// Warning findings to the central Optimize lakehouse, so they show in Optimize > Opportunities. Same
+// words, states and dialog as Assessment's Share (optimize-assess.js assessShare). The dialog shows the
+// engine's own sentence and sends back its confirm, so only the rows shown are written; if they changed,
+// the engine asks again. Info findings are never shared. What happened is kept per check on this PC
+// until the app restarts, so a new check makes the button live again.
+const bpaShared = {};
+
+// Fills the header's Share button and returns the line for under the tiles (or null).
+function bpaShare(s, target, acts) {
+  const last = s.last;
+  const serious = (last?.findings || []).filter((f) => f.severity === "Error" || f.severity === "Warning").length;
+  if (!last || !last.findings?.length) { acts.replaceChildren(); return null; }
+  const line = h("div", { class: "bpa-share-line" });
+  const key = `${s.model_id || target.name}|${last.request_id}`;
+  let status = null;
+  const set = (st, extra = {}) => { bpaShared[key] = { state: st, ...extra }; paint(); };
+  const note = (cls, role, bold, text, ...buttons) =>
+    h("div", { class: `assess-share-state ${cls}`, role }, h("span", {}, h("b", {}, bold), text ? ` ${text}` : ""), ...buttons);
+  const paint = () => {
+    const st = bpaShared[key];
+    const lh = status?.active?.lakehouse_name || "the central lakehouse";
+    const noLake = !!status && (!status.allowed || !status.active);
+    const readOnly = !!status?.active && status.active.access === "read";
+    const off = !serious || !status || noLake || readOnly || st?.state === "busy";
+    const label = st?.state === "shared" ? "Shared" : st?.state === "queued" ? "Waiting to share" : "Share with your team...";
+    const why = !serious || noLake || readOnly;
+    acts.replaceChildren(btn(label, null, () => ask(false), "tool outline small", {
+      title: "Add this check's Error and Warning findings to Optimize > Opportunities",
+      disabled: off || st?.state === "shared" || st?.state === "queued" ? true : null,
+      "aria-describedby": why ? "bpa-share-why" : null }));
+    let shown = null;
+    if (!serious) {
+      shown = note("warn", null, "Nothing to share.", "Only Error and Warning findings go to Opportunities, and this check found Info findings only.");
+    } else if (noLake) {
+      shown = status.allowed
+        ? note("warn", null, "Sharing needs a central lakehouse.", "Connect this PC to one in Settings > Optimize lakehouses.",
+          btn("Open Settings", null, () => { state.settingsTab = "general"; go("settings"); }, "tool outline small"))
+        : note("warn", null, "Sharing is turned off.", "Your organization has turned off shared optimization lakehouses.");
+    } else if (readOnly) {
+      shown = note("warn", null, "You can read but not write to " + lh + ".", "Someone with Contributor on its workspace can share these findings.");
+    } else if (st?.state === "shared") {
+      shown = note("ok", "status", `Shared to ${lh} at ${st.at}.`,
+        `${st.counts}. Your team sees them in Opportunities.`,
+        btn("Open Opportunities", null, () => { optimizePage.tab = "opportunities"; go("optimize"); }, "tool outline small"));
+    } else if (st?.state === "queued") {
+      shown = note("wait", "status", "Waiting to share.",
+        `${lh} can't be reached right now, so the ${assessPlural(st.findings, "finding")} wait on this PC and are shared as soon as it can be reached.`);
+    } else if (st?.state === "error") {
+      shown = note("warn", "alert", "Couldn't share.", `${st.text} Nothing was shared.`, btn("Try again", null, () => ask(false), "tool outline small"));
+    }
+    if (shown && why) shown.id = "bpa-share-why";
+    line.replaceChildren(...(shown ? [shown] : []));
+  };
+  // The engine's ask: what would be added, its own sentence for it, and the confirm for exactly those rows.
+  const ask = async (changed) => {
+    set("busy");
+    let would;
+    try {
+      would = await rpc("model_bpa_share_preview", target);
+    } catch (err) {
+      set("error", { text: friendlyError(err).text });
+      return;
+    }
+    delete bpaShared[key]; paint();
+    if (!would.confirm) { toast("There's nothing to share, because this check found no errors or warnings."); return; }
+    const lh = would.lakehouse || "the central lakehouse";
+    const fact = (k, v) => h("div", {}, h("dt", {}, k), h("dd", {}, String(v)));
+    const body = h("div", { class: "assess-share-dialog" },
+      changed ? note("warn", "alert", "The findings changed since you looked.", "Check what will be shared, then share again.") : null,
+      h("dl", { class: "assess-share-facts" }, fact("Findings", would.findings), fact("Recommendations", would.recommendations),
+        fact("Items", would.items), fact("Workspaces", would.workspaces)),
+      h("p", { class: "assess-share-would" }, String(would.text || "")),
+      h("p", { class: "muted-text small" }, "Where: the central lakehouse this PC is connected to in Settings > Optimize lakehouses. You can dismiss a shared finding later in Opportunities. Best practices findings carry no saving."));
+    const ok = await new Promise((resolve) => {
+      let settled = false;
+      const done = (v) => { if (settled) return; settled = true; closeDialog(); resolve(v); };
+      showDialog(`Share ${assessPlural(would.findings, "finding")} to ${lh}?`, body,
+        [btn("Cancel", null, () => done(false), "tool outline"), btn(`Share ${assessPlural(would.findings, "finding")}`, null, () => done(true), "tool primary")],
+        () => { if (!settled) { settled = true; resolve(false); } });
+    });
+    if (!ok) return;
+    set("busy");
+    try {
+      const out = await rpc("model_bpa_share", { ...target, approve: true, confirm: would.confirm });
+      if (out.queued) set("queued", { findings: out.queued });
+      else set("shared", { at: timeText(new Date()), counts: bpaCounts(would) });
+    } catch (err) {
+      const text = friendlyError(err).text;
+      if (/changed since you looked/.test(text)) { delete bpaShared[key]; paint(); ask(true); return; }
+      set("error", { text });
+    }
+  };
+  paint();
+  if (serious) rpc("optimize_status").then((st) => { status = st; paint(); }, () => { status = { allowed: true, active: null }; paint(); });
+  return line;
+}
+
+const bpaCounts = (would) => [would.errors ? assessPlural(would.errors, "error") : "",
+  would.warnings ? assessPlural(would.warnings, "warning") : ""].filter(Boolean).join(" and ") || assessPlural(would.findings, "finding");
+
+function bpaStatus(s, view = { category: "", serious: true }, shareLine = null) {
   const parts = [];
   if (s.running) {
     parts.push(h("div", { class: "info-box bpa-running" }, icon("info", 16),
@@ -2736,6 +2857,7 @@ function bpaStatus(s, view = { category: "", serious: true }) {
     + (last.rules ? `, ${last.rules} rules.` : ".");
   parts.push(h("div", { class: "bpa-out" },
     h("div", { class: "dl-tiles" }, ["Error", "Warning", "Info"].map(tile)),
+    shareLine,
     last.no_tables ? h("p", { class: "muted-text" }, "The model has no tables yet, so most rules had nothing to check.") : null,
     last.findings.length ? [
       h("div", { class: "row wrap bpa-filters" }, h("label", { class: "field" }, "Show", category),

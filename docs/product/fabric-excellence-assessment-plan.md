@@ -325,13 +325,13 @@ coverage and Critical Risk flag built from evidence the app already reads.
   bidirectional filters, high-cardinality columns, RLS presence. Full BPA (VertiPaq) only as an
   explicit action with a typed "yes, run it".
 - **FEA-305 DevOps**: **Built** in part (#3165): Git connection and changes on either side (FEA-DEVOPS-003 to FEA-DEVOPS-005); deployment pipeline stages and drift aren't checked yet. Git connection, uncommitted changes, deployment pipeline stages and drift.
-- **FEA-306 Coverage per item type**: every Fabric item type the workspace holds gets inspected,
+- **FEA-306 Coverage per item type**: **Built** in the engine (`type_coverage`), but not shown on screen yet. Every Fabric item type the workspace holds gets inspected,
   not inspected (why) or unsupported in the result and on screen.
 - **FEA-308 / FEA-309** artifact drill-in mockup and build.
 
 ### Phase 4: Remediation
 
-- **FEA-401 Remediation plan builder**: permissions check, affected resources, blast radius from
+- **FEA-401 Remediation plan builder**: **Built** (engine only: no screen, no engine call, no execution; `excellence/plans.py`; blast radius only from a graph the caller gives, otherwise not known). Permissions check, affected resources, blast radius from
   depgraph and lineage, dependencies, proposed change, rollback, validation steps.
 - **FEA-402 Templates**: SQL, Python, notebook and TMDL change templates per control, generated
   deterministically and shown as proposals.
@@ -362,9 +362,9 @@ coverage and Critical Risk flag built from evidence the app already reads.
 - **FEA-601 Academy mapping**: each control links to a lesson or exercise; progress only for
   validated fixes or passed exercises, never for dismissals.
 - **FEA-602 Remediation verification**: before and after measurements; realized savings only
-  with billing or capacity change evidence.
+  with billing or capacity change evidence. **Built** (engine only): `excellence/verification.py`.
 - **FEA-603 Trend analysis and regressions** across snapshots.
-- **FEA-604 Optimization planning**: hand approved findings to the optimization engine and the
+- **FEA-604 Optimization planning**: **Built** (engine only): `excellence/handoff.py`. Planner inputs aren't consumed until OE-040/041 land. Hand approved findings to the optimization engine and the
   F64 planner without double counting.
 
 ## 8. Mapping to the brief's acceptance criteria

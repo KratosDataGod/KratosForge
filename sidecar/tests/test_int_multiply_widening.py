@@ -103,8 +103,11 @@ def test_snowflake_timestamp_from_parts_carries_large_hours_and_minutes(hour, mi
 
 
 @pytest.mark.parametrize(("seconds", "want"), [
-    ("2147", "00:35:47"), ("2148", "00:35:48"), ("3600", "01:00:00"), ("-3600", "-01:00:00"),
-    ("86399.999999", "23:59:59.999999"), ("CAST(3600 AS BIGINT)", "01:00:00"),
+    # Spark 3.5.3's text of the interval (#3833 writes it as Spark does; DuckDB wrote 00:35:47)
+    ("2147", "INTERVAL '0 00:35:47' DAY TO SECOND"), ("2148", "INTERVAL '0 00:35:48' DAY TO SECOND"),
+    ("3600", "INTERVAL '0 01:00:00' DAY TO SECOND"), ("-3600", "INTERVAL '-0 01:00:00' DAY TO SECOND"),
+    ("86399.999999", "INTERVAL '0 23:59:59.999999' DAY TO SECOND"),
+    ("CAST(3600 AS BIGINT)", "INTERVAL '0 01:00:00' DAY TO SECOND"),
 ])
 def test_databricks_make_dt_interval_seconds_past_2147(seconds, want):
     """make_dt_interval's seconds went to microseconds in INT32 and wrapped round: 3600 gave -00:11:34.967296."""

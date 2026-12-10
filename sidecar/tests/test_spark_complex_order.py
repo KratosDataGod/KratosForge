@@ -176,8 +176,14 @@ def test_a_wide_column_the_query_does_not_read_costs_one_catalog_read(spark, que
 @pytest.mark.parametrize("query", ["SELECT i FROM ord8 ORDER BY i", "SELECT max(i) FROM ord8",
                                    "SELECT s FROM wide5 ORDER BY s", "SELECT s, count(*) FROM wide9 GROUP BY s"])
 def test_a_key_within_the_limits_still_runs(spark, query):
+    # wide12 (4096 values) and dwide16 are in this session's catalog too: spark_float_keys read every struct type
+    # there for any GROUP BY of a struct (about 10 s, and 276 s with dwide16), which crashed a Windows worker
+    import time
+
     _stacked(spark, 18)
+    started = time.thread_time()  # translating happens on this thread
     assert len(spark.sql(query).collect()) == 1
+    assert time.thread_time() - started < 5
 
 
 def test_a_query_with_no_complex_or_floating_value_skips_the_typed_copy(spark, monkeypatch):

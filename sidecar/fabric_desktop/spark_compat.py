@@ -429,7 +429,7 @@ def _frequency_is_1(frequency: Any) -> bool:
     """The frequency 1, given as an int or as lit(1), as Spark takes it."""
     if isinstance(frequency, Column):
         number = _LIT_NUMBER.fullmatch(str(frequency.expr).strip())
-        return bool(number) and number[1] == "1"
+        return number is not None and number[1] == "1"
     return isinstance(frequency, int) and not isinstance(frequency, bool) and frequency == 1
 
 

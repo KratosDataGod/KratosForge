@@ -12,8 +12,8 @@ const SHOTS = process.env.SCREENSHOT_DIR;
 const REPO = "C:/src/sales-analytics";
 const BARE = "C:/src/unlinked";
 const status = (root, name) => ({ commit: "4f1c2a9".padEnd(40, "0"), branch: "main", upstream: null, ahead: 0, behind: 0, root, name,
-  staged: [], unstaged: [], untracked: [], conflicts: [], changed: 0, dirty: false, merging: false, stashes: 0, remotes: [],
-  fetched_at: null, links: null, summary: "main, no uncommitted changes." });
+  staged: [], unstaged: [], untracked: [], conflicts: [], changed: 1, dirty: true, merging: false, stashes: 0, remotes: [],
+  fetched_at: null, links: null, summary: "main, 1 uncommitted change." });
 const LINKS = { problem: "", envs: {
   test: { workspace_id: "11111111-1111-1111-1111-111111111111", workspace_name: "kf_tenant_test", folder: "workspace" },
   prod: { workspace_id: "22222222-2222-2222-2222-222222222222", workspace_name: "sales-prod", folder: "workspace" } } };

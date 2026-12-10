@@ -1,8 +1,8 @@
 {
   "schema_version": "1.0",
   "assessed": {
-    "commit": "40082b8f3109a12e1913c5b1177f8f30391c6b19",
-    "date": "2026-12-07",
+    "commit": "5957f56e43276426eaf628593fd972960598ee9a",
+    "date": "2026-12-09",
     "method": [
       "Read the source of sidecar/fabric_desktop, app/ui, app/src-tauri and .github/workflows",
       "Ran the sidecar test suite (pytest) on Linux, Python 3.13",
@@ -102,7 +102,12 @@
       "Product check 2026-12-04 23:42 at 542d5a41bd4dd481e06cf87f7e0cf0833938092c: 1 PRs merged after afdd92f3; 0 were product data, docs audit, operations or plan PRs and the other 1 were linked by title; other rows were not re-read.",
       "Product check 2026-12-05 23:42 at d126dc081886988889916ab6cecf99c03e7de2ee: 30 PRs merged after 542d5a41; 0 were product data, docs audit, operations or plan PRs and the other 30 were linked by title; other rows were not re-read.",
       "Product check 2026-12-06 23:42 at 5d5a87c0e7552e872028a6ecf2aee4b672615424: 37 PRs merged after d126dc08; 1 was a product data, docs audit, operations or plan PR and the other 36 were linked by title; other rows were not re-read.",
-      "Product check 2026-12-07 11:42 at 40082b8f3109a12e1913c5b1177f8f30391c6b19: 29 PRs merged after 5d5a87c0; 1 was a product data, docs audit, operations or plan PR and the other 28 were linked by title; other rows were not re-read."
+      "Product check 2026-12-07 11:42 at 40082b8f3109a12e1913c5b1177f8f30391c6b19: 29 PRs merged after 5d5a87c0; 1 was a product data, docs audit, operations or plan PR and the other 28 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-07 23:42 at bf801dd786d5c3b5ad24817e9e863d62826a0ea5: 34 PRs merged after 40082b8f; 1 was a product data, docs audit, operations or plan PR and the other 33 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-08 11:42 at c4b71696b74cbe691ddce185cd2d89b788a94bae: 27 PRs merged after bf801dd7; 4 were product data, docs audit, operations or plan PRs and the other 23 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-08 23:42 at aff1deb3b8b0c3d9fc65954ea6b8a54e5fe4bda3: 24 PRs merged after c4b71696; 1 was a product data, docs audit, operations or plan PR and the other 23 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-09 11:42 at 2251880db35b4f92d56b95c2337aaa44591090be: 8 PRs merged after aff1deb3; 1 was a product data, docs audit, operations or plan PR and the other 7 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-09 23:42 at 5957f56e43276426eaf628593fd972960598ee9a: 2 PRs merged after 2251880d; 1 was a product data, docs audit, operations or plan PR and the other 1 were linked by title; other rows were not re-read."
     ],
     "test_run": "At b7b04cc: sidecar 656 passed, 2 skipped; UI 23 passed. At 9715e28: sidecar 1405 passed, 2 skipped (428 s); UI 51 passed; browser tests not run (Playwright not installed); Rust not run (build fails on Linux, and CI has no cargo test). At be3e45b: sidecar 3926 passed, 74 skipped (1,066 s, Linux, Python 3.13); UI 285 browser tests passed (Playwright, Chromium); ui.test.cjs passed At 524e6a3: CI run 2235 on main passed every job (engine pytest, ui.test.cjs, browser tests in headless Chromium, cargo test); here, ui.test.cjs passed 284 of 284 (Linux, Node 22). At bb084c6 (2026-10-26): CI on main runs the merged PRs' tests; not re-run here."
   },
@@ -385,7 +390,13 @@
         3631,
         3678,
         3722,
-        3737
+        3737,
+        3769,
+        3773,
+        3782,
+        3793,
+        3794,
+        3801
       ]
     },
     {
@@ -778,7 +789,12 @@
         3504,
         3562,
         3650,
-        3672
+        3672,
+        3775,
+        3776,
+        3789,
+        3798,
+        3815
       ],
       "workstream": "Enterprise readiness (FD-139)",
       "next_action": "Fix the automated audit's findings (#905), then run the Narrator and keyboard pass on Windows (PB-063 part 2).",
@@ -1593,7 +1609,9 @@
         3654,
         3673,
         3675,
-        3676
+        3676,
+        3697,
+        3703
       ]
     },
     {
@@ -2954,7 +2972,19 @@
         3656,
         3660,
         3668,
-        3717
+        3696,
+        3717,
+        3724,
+        3741,
+        3749,
+        3762,
+        3763,
+        3764,
+        3767,
+        3768,
+        3772,
+        3780,
+        3813
       ]
     },
     {
@@ -3340,7 +3370,8 @@
       ],
       "prs": [
         65,
-        1332
+        1332,
+        3808
       ],
       "workstream": "Prove",
       "next_action": "Add the entry point from a lakehouse table (plan Stage 3).",
@@ -3601,7 +3632,9 @@
         3453,
         3638,
         3649,
-        3658
+        3658,
+        3701,
+        3746
       ],
       "workstream": "SQL development sprint",
       "next_action": "SQL editor rows are tracked by the warehouse program now (WH-08 Messages and Chart merged).",
@@ -5207,6 +5240,10 @@
       "next_action": "Owned by the governance foundation thread; complement Fabric's sensitivity labels, don't duplicate them.",
       "backlog": [
         "PB-060"
+      ],
+      "prs": [
+        3777,
+        3778
       ]
     },
     {
@@ -5333,7 +5370,10 @@
         3169,
         3214,
         3424,
-        3662
+        3662,
+        3695,
+        3784,
+        3811
       ],
       "next_action": "Blocked only by a live tenant run (WR-502, 2026-11-09): setup, the UDF executing_user and T-SQL on a tenant (platform.md lists these unverified).",
       "backlog": [
@@ -6361,7 +6401,9 @@
         3694,
         3708,
         3715,
-        3738
+        3738,
+        3786,
+        3799
       ],
       "workstream": "Administration and FinOps sprint (FINOPS-001)",
       "next_action": "Calibrate against the Capacity Metrics app and label every number (PB-050)",
@@ -8526,6 +8568,7 @@
         3686,
         3699,
         3709,
+        3719,
         3723
       ],
       "workstream": "Optimize central lakehouse (PB-104)",
@@ -8951,9 +8994,18 @@
         3651,
         3659,
         3669,
+        3684,
         3687,
         3711,
-        3729
+        3729,
+        3731,
+        3753,
+        3755,
+        3787,
+        3802,
+        3818,
+        3823,
+        3827
       ],
       "workstream": "Fabric and Databricks unified development",
       "next_action": "Screens after a mockup; never install databricks-connect into the engine (ADR-004).",
@@ -9332,7 +9384,9 @@
         2531,
         2923,
         3413,
-        3622
+        3622,
+        3743,
+        3761
       ],
       "workstream": "Bring VS Code developers to KratosForge",
       "limitations": [
@@ -9552,9 +9606,17 @@
         3614,
         3617,
         3625,
+        3648,
         3666,
         3667,
-        3671
+        3671,
+        3727,
+        3752,
+        3788,
+        3804,
+        3805,
+        3822,
+        3830
       ],
       "backlog": [
         "PB-119",

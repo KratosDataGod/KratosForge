@@ -130,6 +130,8 @@ async function renderPowerBi() {
     h("option", { value: "" }, "All workspaces"),
     workspaces.map((w) => h("option", { value: w.id, selected: pp.workspace === w.id }, w.displayName)));
 
+  const chips = h("span", { class: "pbi-chips" });
+
   function toggleFavorite(row, e) {
     e.stopPropagation();
     const favs = pbiFavorites();
@@ -145,10 +147,12 @@ async function renderPowerBi() {
     const count = (key) => all.filter((r) => key === "all" || r.type === key).length;
     const chip = (key, label) => h("button", { class: `chip${pp.filter === key ? " on" : ""}`, "aria-pressed": String(pp.filter === key),
       onclick: () => { pp.filter = key; draw(); } }, `${label} ${count(key)}`);
-    filters.replaceChildren(find, ...PBI_CHIPS.map(([key, label]) => chip(key, label)),
+    // Only the chips are drawn again. The find box and the workspace picker stay where they are: moving a
+    // focused box, even back to the same place, drops its focus, so typing stopped after one letter (WR-520).
+    if (!filters.contains(find)) filters.replaceChildren(find, chips, h("span", { class: "spacer" }), pick);
+    keepFocus(chips, () => chips.replaceChildren(...PBI_CHIPS.map(([key, label]) => chip(key, label)),
       h("button", { class: `chip${pp.favoritesOnly ? " on" : ""}`, "aria-pressed": String(pp.favoritesOnly),
-        onclick: () => { pp.favoritesOnly = !pp.favoritesOnly; draw(); } }, "★ Favorites only"),
-      h("span", { class: "spacer" }), pick);
+        onclick: () => { pp.favoritesOnly = !pp.favoritesOnly; draw(); } }, "★ Favorites only")));
     const text = pp.find.trim().toLowerCase();
     const shown = all.filter((r) => (pp.filter === "all" || r.type === pp.filter) && (!pp.workspace || r.workspace_id === pp.workspace)
       && (!pp.favoritesOnly || favs.includes(r.item_id)) && (!text || r.name.toLowerCase().includes(text)))

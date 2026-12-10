@@ -21,6 +21,7 @@ from .fabric_step import STEP_REFUSED, is_step
 from .onelake import FileStore, lakehouse_root, storage_options, table_uri
 from .redact import describe
 from .timeutil import now_iso as _now, parse_time as _parse
+from . import delta_history
 
 _log = logging.getLogger(__name__)
 _SAVE_LOCK = threading.Lock()  # side_by_side.jsonl is read, changed and written back whole
@@ -28,6 +29,13 @@ _SAVE_LOCK = threading.Lock()  # side_by_side.jsonl is read, changed and written
 NOTEBOOK_JOB = "RunNotebook"
 POLL_SECONDS = 5
 MAX_FABRIC_SECONDS = 6 * 3600
+
+# Side by side runs only the TPC-H benchmark notebooks (benchmark.py), whose tables are the benchmark's
+# own: by name and by code, with only the parameter values changed (benchmark.is_benchmark). Any other
+# notebook is checked against Fabric with Prove, which keeps both runs' writes in a
+# sandbox, so no real table is written twice (PB-076, FD-112).
+BENCHMARK_ONLY = ("Side by side now runs only the TPC-H benchmark notebooks. To check this notebook on this PC "
+                  "against Fabric, use Prove. Both runs write to a sandbox, so none of your tables is written twice.")
 
 
 
@@ -67,7 +75,7 @@ class OneLakeTables(sbs.Tables):
             return {n: v for n, v in pool.map(one, self._names()) if v is not None}
 
     def history(self, table: str) -> list[dict[str, Any]]:
-        return self._open(table).history(limit=200)
+        return delta_history.history(self._open(table), 200)
 
     def dataset(self, table: str, version: int) -> Any:
         from . import delta_read
@@ -176,7 +184,8 @@ class SideBySideMixin:
                            compute: str | None = None, workspace: dict[str, str] | None = None,
                            confirm_writes: list[str] | None = None, confirm_unknown: bool = False,
                            location_ref: dict[str, str] | None = None) -> dict[str, Any]:
-        """Run the notebook on this PC, then publish and run it in Fabric, then compare. Returns at once;
+        """Run a TPC-H benchmark notebook on this PC, then publish and run it in Fabric, then compare (any
+        other notebook is refused with BENCHMARK_ONLY: Prove checks it in a sandbox). Returns at once;
         side_by_side_status reports progress. Takes what the notebook screen sends (publishPayload):
         ``location_ref`` is the repository location's lakehouse, used when the notebook has none and
         never saved into it.
@@ -184,6 +193,9 @@ class SideBySideMixin:
         Both runs write the attached lakehouse's real tables (Prove is the sandboxed way). So a notebook
         that writes tables runs only when the caller confirms exactly the tables side_by_side_writes
         lists, and confirm_unknown when that says reading can't tell."""
+        from .benchmark import is_benchmark
+        if not is_benchmark(name, cells):  # by its code too: a notebook renamed to a benchmark's name isn't one
+            raise ValueError(BENCHMARK_ONLY)
         saved_ref, lakehouse_ref = lakehouse_ref, lakehouse_ref or location_ref
         runs = self._sbs_state()
         if any(r["state"] in ("local", "fabric", "checking") for r in runs.values()):
@@ -209,6 +221,12 @@ class SideBySideMixin:
         # Both runs use the Parameters bar's values: Fabric as the run's parameters, this PC as the
         # lines runCell adds after the parameter cell. A value the bar shows in red stops it here.
         parameters = self._bar_parameters(name, cells)  # type: ignore[attr-defined]
+        from .benchmark import parameters_ok
+        if not parameters_ok({k: v.get("value") for k, v in (parameters or {}).items()}):
+            raise ValueError("The Parameters bar's values take the benchmark outside its own tables or size, so nothing "
+                             "ran. Schemas must start with tpch and bench, the tables and queries must be the benchmark's "
+                             "own, and the scale factor can be at most 100. Reset the values to the ones in the code, or "
+                             "use Prove.")
         saved = self.notebooks.save(name, cells, saved_ref, compute, workspace)  # type: ignore[attr-defined]
         # The code revision a receipt would name, so a comparison counts only for the code it ran.
         revision = receipts.code_revision([dict(c) | {"cell_id": cid} for c, cid in zip(cells, saved["cell_ids"], strict=True)])

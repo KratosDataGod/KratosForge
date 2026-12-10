@@ -40,6 +40,7 @@ Press **Ctrl+K** anywhere, or click the search box. Type a few letters to find:
 
 - **Pages**, such as Monitor or Settings.
 - **Actions**, such as New notebook, New lakehouse, Run all entities, Data mesh: Surrogate keys, OneLake shortcuts, Report a problem, What's new or Sign out.
+- **Settings buttons** by name, such as Save support bundle, Check for updates, Set up incident alerts or Guide for IT admins. Each does what its button on Settings does.
 - **Notebooks** on this PC, **workspaces** you can open, and **entities** in your metadata project.
 
 Use the arrow keys and **Enter**, or click. **Esc** closes it. Actions for preview features only show when preview features are on.
@@ -538,6 +539,8 @@ More than three running runs adds **N more running, see the table below**. When 
 - **The hub window** is the Monitoring hub with **Back**, **Home**, **Reload** and **Open in browser**. It is signed in as the docked view is (they share one sign-in on this PC), and it follows the same rule: only Fabric and Microsoft sign-in pages open in it, other links open in your browser (see [security](security.md), SH-12). **Sign out** closes it.
 
 Each window has **Keep on top** and **Dock back**. Closing the window docks the section back too, and closing the main window closes them all. The app remembers each window's size and place on this PC (`pop-out-windows.json` in the app's folder) and whether it stays on top; a window last left on a screen that is no longer there opens in the middle of the main screen. A pop-out window starts nothing of its own: it uses the engine the main window started, and checks for no updates.
+
+If KratosForge ends while Fabric's view is open (for example, it stopped answering and you ended it in Task Manager), the next start doesn't open Fabric's view again by itself. The Fabric tab says so and shows **Open Fabric here**. If Fabric's view takes more than 30 seconds to start, the tab says that instead, and the rest of the app keeps working.
 
 ### Workloads (Preview)
 

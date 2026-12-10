@@ -318,6 +318,9 @@ def entity_event(project: Project, names: Names, entity: str, run: dict[str, Any
                 key = _dataset_key(names, up)
                 if key is None or key == names.table(entity):
                     continue
+                if up.get("missing"):  # a column the upstream doesn't write: its table is read, not the column
+                    inputs.setdefault(key, set())
+                    continue
                 field = _safe_column(str(up["column"]))
                 inputs.setdefault(key, set()).add(field)
                 if not kind:

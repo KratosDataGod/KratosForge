@@ -10,6 +10,7 @@ import ctypes
 import importlib
 import io
 import json
+import ntpath
 import os
 import re
 import sys
@@ -23,6 +24,7 @@ import pytest
 from fabric_desktop.academy import sandbox
 
 BLOCKED = frozenset({"fabric_desktop", "msal"})
+WIN = sys.platform == "win32"
 N = os.path.normcase   # _main hands the hook its folders in Windows' case: lower, with backslashes
 
 
@@ -38,6 +40,14 @@ def load() -> dict:
 @pytest.fixture
 def b():
     return load()
+
+
+@pytest.fixture(autouse=True)
+def _full_path_name(monkeypatch):
+    """Windows' GetFullPathNameW (os.path._getfullpathname), which _resolver's AppContainer branch
+    takes, stood in for by abspath where there is none."""
+    if not hasattr(os.path, "_getfullpathname"):
+        monkeypatch.setattr(os.path, "_getfullpathname", os.path.abspath, raising=False)
 
 
 class Exit(Exception):
@@ -58,94 +68,116 @@ def test_outside_an_appcontainer_a_path_is_made_absolute_then_its_links_followed
     (tmp_path / "link").symlink_to(tmp_path / "real")
     monkeypatch.chdir(tmp_path)
     resolve = b["_resolver"](False)
-    assert resolve("link/x.txt") == str(tmp_path / "real" / "x.txt")
-    assert resolve("a/../b") == str(tmp_path / "b")
+    assert resolve("link/x.txt") == N(str(tmp_path / "real" / "x.txt"))   # lowercase on Windows
+    assert resolve("a/../b") == N(str(tmp_path / "b"))
 
 
-def test_in_an_appcontainer_a_path_is_made_absolute_without_following_links(b, tmp_path):
-    work = tmp_path / "w"
-    (work / "d").mkdir(parents=True)
-    (work / "real").mkdir()
-    resolve = b["_resolver"](True, str(work))
-    assert resolve(str(work / "d" / ".." / "real" / "x.txt")) == str(work / "real" / "x.txt")
-    assert resolve(str(work)) == str(work)
-    assert resolve(str(tmp_path / "w2" / "x")) == str(tmp_path / "w2" / "x")   # beside the workspace: not checked
-    assert resolve(str(work / "new" / "deeper" / "f")) == str(work / "new" / "deeper" / "f")
+class WinFolders:
+    """What an AppContainer resolver sees on Windows, stood in for: ``\\`` separators,
+    GetFullPathNameW (ntpath.normpath here, for whole paths) and os.lstat answering from ``entries``
+    (file attributes, or an error to raise; a folder otherwise). Each path looked at is recorded."""
+
+    def __init__(self, monkeypatch, entries=None):
+        self.entries, self.seen = dict(entries or {}), []
+        monkeypatch.setattr(os, "sep", "\\")
+        monkeypatch.setattr(os.path, "_getfullpathname", ntpath.normpath, raising=False)
+        monkeypatch.setattr(os, "lstat", self.lstat)
+
+    def lstat(self, p):
+        self.seen.append(p)
+        got = self.entries.get(p, 0x10)   # FILE_ATTRIBUTE_DIRECTORY
+        if isinstance(got, BaseException):
+            raise got
+        return SimpleNamespace(st_file_attributes=got)
 
 
-def _lstat_with(monkeypatch, bad: dict):
-    """os.lstat, answering for the paths in ``bad``: an error to raise, or file attributes to report."""
-    real = os.lstat
-
-    def lstat(p):
-        if p in bad:
-            if isinstance(bad[p], BaseException):
-                raise bad[p]
-            return SimpleNamespace(st_file_attributes=bad[p])
-        return real(p)
-    monkeypatch.setattr(os, "lstat", lstat)
-
-
-def test_in_an_appcontainer_a_link_inside_the_workspace_is_refused(b, tmp_path, monkeypatch):
-    work = tmp_path / "w"
-    (work / "j").mkdir(parents=True)
-    _lstat_with(monkeypatch, {str(work / "j"): 0x400})
-    resolve = b["_resolver"](True, str(work))
-    for target in (work / "j", work / "j" / "x.txt"):
-        with pytest.raises(PermissionError, match="can't follow a link"):
-            resolve(str(target))
-    assert b["_resolver"](True, str(tmp_path / "w" / ""))(str(work / "ok")) == str(work / "ok")
+def test_in_an_appcontainer_a_path_is_made_absolute_without_following_links(b, monkeypatch):
+    disk = WinFolders(monkeypatch)
+    resolve = b["_resolver"](True, "C:\\w")
+    assert resolve("C:\\w\\d\\..\\real\\x.txt") == "C:\\w\\real\\x.txt"
+    assert disk.seen == ["C:\\w\\real", "C:\\w\\real\\x.txt"]
+    assert resolve("C:/w/new/f") == "C:\\w\\new\\f"
+    assert resolve("C:\\w") == "C:\\w" and disk.seen[2:] == ["C:\\w\\new", "C:\\w\\new\\f"]
+    for beside in ("C:\\w2\\x", "C:\\x", "D:\\w\\x"):   # outside the workspace: not checked here
+        assert resolve(beside) == beside
+    assert len(disk.seen) == 4
 
 
-def test_in_an_appcontainer_other_attributes_are_not_a_link(b, tmp_path, monkeypatch):
-    work = tmp_path / "w"
-    (work / "d").mkdir(parents=True)
-    _lstat_with(monkeypatch, {str(work / "d"): 0x10 | 0x20 | 0x800})
-    assert b["_resolver"](True, str(work))(str(work / "d" / "x")) == str(work / "d" / "x")
+def test_in_an_appcontainer_a_workspace_path_compares_without_case(b, monkeypatch):
+    disk = WinFolders(monkeypatch, {"C:\\Work\\J": 0x400})
+    resolve = b["_resolver"](True, "C:\\Work")
+    with pytest.raises(PermissionError, match="can't follow a link"):
+        resolve("c:/WORK/J/x")
+    assert disk.seen == ["C:\\Work\\J"]   # the workspace as it was given, then the path's own parts
 
 
-def test_in_an_appcontainer_a_folder_that_cant_be_checked_is_refused(b, tmp_path, monkeypatch):
-    work = tmp_path / "w"
-    (work / "d").mkdir(parents=True)
-    _lstat_with(monkeypatch, {str(work / "d"): PermissionError("denied")})
-    with pytest.raises(PermissionError, match="can't check") as err:
-        b["_resolver"](True, str(work))(str(work / "d" / "x"))
-    assert err.value.__cause__ is None and err.value.__suppress_context__
+def test_in_an_appcontainer_a_link_inside_the_workspace_is_refused(b, monkeypatch):
+    disk = WinFolders(monkeypatch, {"C:\\w\\j": 0x400 | 0x10})
+    resolve = b["_resolver"](True, "C:\\w")
+    for target in ("C:\\w\\j", "C:\\w\\j\\x.txt", "C:\\w\\a\\..\\j\\x.txt"):
+        with pytest.raises(PermissionError, match="^An Academy exercise can't follow a link.$"):
+            resolve(target)
+    assert b["_resolver"](True, "C:\\w\\")("C:\\w\\ok") == "C:\\w\\ok"
+    assert disk.seen[-1] == "C:\\w\\ok"
 
 
-def test_in_an_appcontainer_what_doesnt_exist_yet_stops_the_check(b, tmp_path, monkeypatch):
-    work = tmp_path / "w"
-    work.mkdir()
-    _lstat_with(monkeypatch, {str(work / "gone"): FileNotFoundError(), str(work / "f"): NotADirectoryError(),
-                              str(work / "gone" / "j"): 0x400, str(work / "f" / "j"): 0x400})
-    resolve = b["_resolver"](True, str(work))
-    assert resolve(str(work / "gone" / "j")) == str(work / "gone" / "j")
-    assert resolve(str(work / "f" / "j")) == str(work / "f" / "j")
+def test_in_an_appcontainer_other_attributes_are_not_a_link(b, monkeypatch):
+    WinFolders(monkeypatch, {"C:\\w\\d": 0x10 | 0x20 | 0x800 | 0x1000 | 0x400000})
+    assert b["_resolver"](True, "C:\\w")("C:\\w\\d\\x") == "C:\\w\\d\\x"
 
 
-def test_in_an_appcontainer_without_a_workspace_nothing_is_checked(b, tmp_path, monkeypatch):
-    _lstat_with(monkeypatch, {str(tmp_path / "j"): 0x400})
-    assert b["_resolver"](True)(str(tmp_path / "j")) == str(tmp_path / "j")
-    assert b["_resolver"](True, "")(str(tmp_path / "j")) == str(tmp_path / "j")
+def test_in_an_appcontainer_a_folder_that_cant_be_checked_is_refused(b, monkeypatch):
+    for error in (PermissionError("denied"), OSError("bad")):
+        WinFolders(monkeypatch, {"C:\\w\\d": error})
+        with pytest.raises(PermissionError, match="^An Academy exercise can't use a path it can't check.$") as err:
+            b["_resolver"](True, "C:\\w")("C:\\w\\d\\x")
+        assert err.value.__cause__ is None and err.value.__suppress_context__
+
+
+def test_in_an_appcontainer_what_doesnt_exist_yet_stops_the_check(b, monkeypatch):
+    disk = WinFolders(monkeypatch, {"C:\\w\\gone": FileNotFoundError(), "C:\\w\\f": NotADirectoryError(),
+                                    "C:\\w\\gone\\j": 0x400, "C:\\w\\f\\j": 0x400})
+    resolve = b["_resolver"](True, "C:\\w")
+    assert resolve("C:\\w\\gone\\j") == "C:\\w\\gone\\j"
+    assert resolve("C:\\w\\f\\j") == "C:\\w\\f\\j"
+    assert disk.seen == ["C:\\w\\gone", "C:\\w\\f"]
+
+
+def test_in_an_appcontainer_without_a_workspace_nothing_is_checked(b, monkeypatch):
+    disk = WinFolders(monkeypatch, {"C:\\j": 0x400})
+    assert b["_resolver"](True)("C:\\j") == "C:\\j"
+    assert b["_resolver"](True, "")("C:\\j") == "C:\\j"
+    assert disk.seen == []
 
 
 def test_in_an_appcontainer_a_workspace_at_a_root_joins_its_parts_with_one_separator(b, monkeypatch):
-    seen = []
-    root = os.path.abspath(os.sep)   # "/" here, the drive's root ("D:\\") on Windows
-    a, ab = os.path.join(root, "a"), os.path.join(root, "a", "b")
-    monkeypatch.setattr(os, "lstat", lambda p: seen.append(p) or SimpleNamespace(st_file_attributes=0))
-    assert b["_resolver"](True, root)(ab) == ab
-    assert seen == [a, ab]
+    disk = WinFolders(monkeypatch)
+    assert b["_resolver"](True, "D:\\")("D:\\a\\b") == "D:\\a\\b"
+    assert disk.seen == ["D:\\a", "D:\\a\\b"]
+
+
+def test_in_an_appcontainer_the_resolver_keeps_what_it_was_made_with(b, monkeypatch):
+    disk = WinFolders(monkeypatch, {"C:\\w\\j": 0x400})
+    resolve = b["_resolver"](True, "C:\\w")
+    monkeypatch.setattr(os, "lstat", lambda p: SimpleNamespace(st_file_attributes=0))
+    monkeypatch.setattr(os.path, "_getfullpathname", lambda p: "C:\\w\\ok", raising=False)
+    monkeypatch.setattr(os, "sep", "/")
+    for name in ("len", "PermissionError", "OSError"):
+        monkeypatch.setitem(b, name, None)
+    with pytest.raises(PermissionError, match="can't follow a link"):
+        resolve("C:\\w\\j\\x")
+    assert disk.seen == ["C:\\w\\j"]
 
 
 # --------------------------------------------------------------------------- the audit hook
 
-def hook(b, work, reads=(), denied=(), libs=(), end_addr=0):
+def hook(b, work, reads=(), denied=(), libs=(), end_addr=0, platform=sys.platform):
     added = []
-    b["sys"] = SimpleNamespace(addaudithook=added.append)
+    b["sys"] = SimpleNamespace(addaudithook=added.append, platform=platform,
+                               getfilesystemencoding=sys.getfilesystemencoding)
     def roots(ps):   # as _main hands them over: followed, and in Windows' case
         return tuple(N(os.path.realpath(p)) for p in ps)
-    b["_install"](N(os.path.realpath(work)), roots(reads), roots(denied), BLOCKED, roots(libs), os.path.realpath,
+    b["_install"](N(os.path.realpath(work)), roots(reads), roots(denied), BLOCKED, roots(libs), b["_real_path"](),
                   end_addr)
     (h,) = added
     return h
@@ -161,17 +193,26 @@ def places(tmp_path):
 
 
 def test_the_hook_refuses_an_import_of_a_blocked_package_only(b, places):
-    h = hook(b, places.work)
+    h = hook(b, places.work, reads=[places.reads])
+    site = str(places.reads)   # native modules load from the Python install
     for name in ("fabric_desktop", "fabric_desktop.auth", "msal"):
         with pytest.raises(PermissionError, match=f"^{name} isn't available in an Academy exercise.$"):
             h("import", (name, None, None, None, None))
     assert h("import", ("msal_extensions", None, None, None, None)) is None
     assert h("import", ("json", None, None, None, None)) is None
+    for name in ("pkg.msal", "a.fabric_desktop.b"):   # any part of the name
+        with pytest.raises(PermissionError, match=f"^{re.escape(name)} isn't available in an Academy exercise.$"):
+            h("import", (name, None, None, None, None))
+    for file in ("/site/msal.cpython-313.so", "C:\\site\\msal.pyd", b"/site/msal.so"):   # the file's own name
+        with pytest.raises(PermissionError, match=r"^msal isn't available in an Academy exercise\.$"):
+            h("import", ("pkg.other", file, None, None, None))
+    assert h("import", ("pkg.other", os.path.join(site, "msalx.so"), None, None, None)) is None
+    assert h("import", ("pkg.other", os.path.join(site, "msal", "x.so"), None, None, None)) is None
 
 
 def test_the_hook_lets_its_own_folder_be_read_and_written(b, places):
     h = hook(b, places.work, reads=[places.reads], denied=[places.app])
-    for path in (places.work, places.work / "x.csv", str(places.work / "x.csv").encode()):
+    for path in (str(places.work), str(places.work / "x.csv"), str(places.work / "x.csv").encode()):
         for mode in ("r", "w", "a", "x", "r+", None):
             assert h("open", (path, mode, 0)) is None
     assert h("open", (None, "w", 0)) is None and h("open", (5, "w", 0)) is None
@@ -180,48 +221,48 @@ def test_the_hook_lets_its_own_folder_be_read_and_written(b, places):
 def test_the_hook_refuses_the_apps_files_and_writes_outside_its_folder(b, places):
     h = hook(b, places.work, reads=[places.reads, places.app], denied=[places.app])
     with pytest.raises(PermissionError, match="can't open files of the app or its grading"):
-        h("open", (places.app / "settings.json", "r", 0))
+        h("open", (str(places.app / "settings.json"), "r", 0))
     with pytest.raises(PermissionError, match="can't open files of the app"):
-        h("open", (places.app, "r", 0))
+        h("open", (str(places.app), "r", 0))
     for mode in ("w", "a", "x", "r+", "rb+", "wb"):
         with pytest.raises(PermissionError, match="^An Academy exercise can write only in its own folder.$"):
-            h("open", (places.reads / "x", mode, 0))
+            h("open", (str(places.reads / "x"), mode, 0))
     for flag in (os.O_WRONLY, os.O_RDWR, os.O_CREAT, os.O_APPEND, os.O_TRUNC):
         with pytest.raises(PermissionError, match="write only in its own folder"):
-            h("open", (places.reads / "x", None, flag))
+            h("open", (str(places.reads / "x"), None, flag))
         with pytest.raises(PermissionError, match="write only in its own folder"):
-            h("open", (places.reads / "x", "r", flag))
-    assert h("open", (places.reads / "x", "r", os.O_RDONLY)) is None
-    assert h("open", (places.reads / "x", None, None)) is None
-    assert h("open", (places.reads, "rb", 0)) is None
+            h("open", (str(places.reads / "x"), "r", flag))
+    assert h("open", (str(places.reads / "x"), "r", os.O_RDONLY)) is None
+    assert h("open", (str(places.reads / "x"), None, None)) is None
+    assert h("open", (str(places.reads), "rb", 0)) is None
 
 
 def test_the_hook_reads_only_its_read_roots(b, places):
     h = hook(b, places.work, reads=[places.reads])
     with pytest.raises(PermissionError, match="^An Academy exercise can read only its own folder.$"):
-        h("open", (places.other / "x", "r", 0))
+        h("open", (str(places.other / "x"), "r", 0))
     with pytest.raises(PermissionError, match="read only its own folder"):
         h("open", (str(places.reads) + "2", "r", 0))   # a sibling with the same start isn't inside
     with pytest.raises(PermissionError, match="read only its own folder"):
-        hook(b, places.work)("open", (places.reads / "x", "r", 0))
+        hook(b, places.work)("open", (str(places.reads / "x"), "r", 0))
 
 
 def test_the_hook_lets_a_learner_library_be_read_never_written(b, places):
     h = hook(b, places.work, libs=[places.libs], denied=[places.libs])
-    assert h("open", (places.libs / "lib.py", "r", 0)) is None
+    assert h("open", (str(places.libs / "lib.py"), "r", 0)) is None
     with pytest.raises(PermissionError, match="can't open files of the app"):
-        h("open", (places.libs / "lib.py", "w", 0))
+        h("open", (str(places.libs / "lib.py"), "w", 0))
     with pytest.raises(PermissionError, match="write only in its own folder"):
-        hook(b, places.work, libs=[places.libs])("open", (places.libs / "lib.py", "a", 0))
+        hook(b, places.work, libs=[places.libs])("open", (str(places.libs / "lib.py"), "a", 0))
 
 
 def test_the_hook_compares_the_followed_path(b, places):
     (places.work / "out").symlink_to(places.other)
     h = hook(b, places.work)
     with pytest.raises(PermissionError, match="write only in its own folder"):
-        h("open", (places.work / "out" / "x", "w", 0))
+        h("open", (str(places.work / "out" / "x"), "w", 0))
     (places.other / "in").symlink_to(places.work)
-    assert h("open", (places.other / "in" / "x", "w", 0)) is None
+    assert h("open", (str(places.other / "in" / "x"), "w", 0)) is None
 
 
 def test_the_hook_refuses_network_processes_and_native_calls_by_prefix_or_name(b, places):
@@ -256,7 +297,7 @@ def test_the_hook_lets_files_change_only_in_its_folder(b, places):
                   "os.chflags", "os.mkfifo", "os.mknod", "os.removexattr", "os.setxattr"):
         assert h(event, (str(places.work / "a"), 7, None)) is None
         with pytest.raises(PermissionError, match="^An Academy exercise can change files only in its own folder.$"):
-            h(event, (str(places.work / "a"), places.other / "b"))
+            h(event, (str(places.work / "a"), str(places.other / "b")))
         with pytest.raises(PermissionError, match="change files only in its own folder"):
             h(event, (str(places.other / "b").encode(),))
     assert h("os.removex", (str(places.other),)) is None
@@ -270,6 +311,31 @@ def test_the_hook_keeps_listings_out_of_the_apps_folders_but_not_its_own(b, plac
             h(event, (None, str(places.app)))
         assert h(event, (str(places.work),)) is None
         assert h(event, (str(places.other), 3)) is None
+
+
+def test_a_glob_pattern_is_checked_by_the_folder_before_its_first_wildcard(b, places):
+    """Windows can't look up a name with a wildcard in it, so a pattern is checked as the folder it lists."""
+    h = hook(b, places.work, denied=[places.app])
+    for event in ("glob.glob", "pathlib.Path.glob", "pathlib.Path.rglob"):
+        for pattern in ("*.csv", "data/*.csv", "data/sub?/[ab].csv", str(places.work / "**" / "*.csv")):
+            assert h(event, (pattern, True)) is None
+        assert h(event, (str(places.app) + "?",)) is None   # lists the folder app is in, not app
+        for pattern in (str(places.app / "*"), str(places.app / "sub*" / "x")):
+            with pytest.raises(PermissionError, match="^An Academy exercise can't look in the app's folders.$"):
+                h(event, (pattern,))
+    with pytest.raises(PermissionError, match="look in the app's folders"):
+        h("os.listdir", (str(places.app / "a[1]"),))   # a listing names a folder as it is
+
+
+def test_the_folder_of_a_glob_pattern(b, places):
+    h = hook(b, places.work)
+    code = h.__code__
+    listed = dict(zip(code.co_varnames[code.co_argcount - len(h.__defaults__):code.co_argcount], h.__defaults__, strict=True))["_listed"]
+    win = sys.platform == "win32"
+    assert listed("data/x.csv") == "data/x.csv" and listed("*.csv") == "." and listed("/*") == "/"
+    assert listed("a/b/c*d/e") == "a/b" and listed("a/b?") == "a" and listed("a[") == "."
+    assert listed("C:/*") == ("C:/" if win else "C:")
+    assert listed("a\\b\\*") == ("a/b" if win else ".")
 
 
 # --------------------------------------------------------------------------- the import guard and kf_end_now
@@ -286,6 +352,8 @@ def test_the_import_guard_drops_blocked_modules_and_refuses_them_from_then_on(b)
     with pytest.raises(ImportError, match=r"^fabric_desktop\.x isn't available in an Academy exercise\.$"):
         guard.find_spec("fabric_desktop.x")
     assert guard.find_spec("msalx") is None and guard.find_spec("json", None, None) is None
+    with pytest.raises(ImportError, match=r"^pkg\.msal\.x isn't available in an Academy exercise\.$"):
+        guard.find_spec("pkg.msal.x")
 
 
 class Stream:
@@ -776,7 +844,7 @@ def test_the_argument_names_checked_as_file_names(b):
         "source", "file", "path", "target", "table_or_uri", "table_uri", "where", "database", "base_dir",
         "path_or_paths", "uri", "filepath_or_buffer", "path_or_buf", "io", "input_file", "dest", "sink", "src",
         "destination", "output_file", "root_path", "filename", "output_path", "path_or_buffer", "sources",
-        "paths_or_selector"})
+        "paths_or_selector", "paths", "metadata_path", "stream"})
 
 
 def test_plain_makes_path_objects_and_text_subclasses_plain(b, called):
@@ -1411,11 +1479,21 @@ class Disk:
         return [p for c, p in self.calls if c == "lstat"]
 
 
-def checker(b, disk, work="/w/ws"):
+def follower(b, disk, readlink=None):
+    """_path_parts' parts, looking at ``disk`` through its defaults."""
+    parts = b["_path_parts"](disk.win)
+
+    def follow(value, base, trusted):
+        return parts(value, base, trusted, disk.lstat, readlink or disk.readlink)
+    return follow
+
+
+def checker(b, disk, work="/w/ws", readlink=None):
     check = b["_path_checker"](work, disk.win)
+    follow = follower(b, disk, readlink)
 
     def run(value, what="a file"):
-        return check(value, what, disk.lstat, disk.readlink)
+        return check(value, what, follow)
     return run
 
 
@@ -1485,16 +1563,15 @@ def test_the_path_checker_refuses_a_path_it_cant_look_at(b):
     check = checker(b, disk)
     with pytest.raises(PermissionError, match=OUT) as err:
         check("d/x")
-    assert err.value.__cause__ is None and err.value.__suppress_context__
+    assert err.value.__cause__ is None and err.value.__context__ is None
 
     def readlink(path):
         raise OSError("unreadable")
-    run = b["_path_checker"]("/w/ws", False)
     with pytest.raises(PermissionError, match=OUT) as err:
-        run("l", "a file", disk.lstat, readlink)
-    assert err.value.__suppress_context__
+        checker(b, disk, readlink=readlink)("l")
+    assert err.value.__cause__ is None and err.value.__context__ is None
     with pytest.raises(PermissionError, match=OUT):
-        run("l", "a file", disk.lstat, lambda path: b"/w/ws/x")   # a target that isn't text
+        checker(b, disk, readlink=lambda path: b"/w/ws/x")("l")   # a target that isn't text
 
 
 def test_the_path_checker_on_windows_takes_dots_out_first_then_follows_links(b):
@@ -1518,11 +1595,13 @@ def test_the_path_checker_on_windows_takes_dots_out_first_then_follows_links(b):
 
 # --------------------------------------------------------------------------- what runs while the hooks check
 
-def installed(b, work, originals=(), duck=None):
+def installed(b, work, originals=(), duck=None, reads=(), locked=((), ())):
     """_install's hooks, over a stand-in sys: the audit hook, then the DuckDB and library hooks."""
     added = []
-    b["sys"] = SimpleNamespace(addaudithook=added.append)
-    b["_install"](N(os.path.realpath(work)), (), (), BLOCKED, (), os.path.realpath, 0, originals, duck)
+    b["sys"] = SimpleNamespace(addaudithook=added.append, platform=sys.platform,
+                               getfilesystemencoding=sys.getfilesystemencoding)
+    b["_install"](N(os.path.realpath(work)), tuple(N(os.path.realpath(r)) for r in reads), (), BLOCKED, (),
+                  b["_real_path"](), 0, originals, duck, locked)
     return added
 
 
@@ -1667,6 +1746,12 @@ def test_the_hooks_helpers_keep_their_code_and_defaults(b, tmp_path):
         assert first("object.__setattr__", (fn, Text("__code__"), None)) is None
     for fn in (lib, b["_plain"], b["_through"], lambda: 1):
         assert first("object.__setattr__", (fn, "__defaults__", None)) is None
+    # The first hook's own helpers, and what they keep in turn (the path routine under _real).
+    own_helpers = [kept(first)[n] for n in ("_real", "_text", "_under", "_named", "_climbs", "_norm", "_listed")]
+    own_helpers.append(kept(own_helpers[0])["_follow"])
+    for fn in own_helpers:
+        with pytest.raises(PermissionError, match=message):
+            first("object.__setattr__", (fn, "__defaults__", None))
 
 
 # --------------------------------------------------------------------------- what the hooks call
@@ -1881,20 +1966,28 @@ def main_env(b, tmp_path, monkeypatch, no_exit):
     return run, rec
 
 
+# The POSIX branch of _main follows the workspace as POSIX paths, which a Windows host's paths aren't.
+posix_branch = pytest.mark.skipif(sys.platform == "win32", reason="POSIX branch of _main; Windows paths aren't POSIX")
+
+
+@posix_branch
 def test_main_runs_the_steps_in_order_then_the_learners_script(main_env, b):
     run, rec = main_env
     run()
     libs = str(rec.tmp / "libs")
     assert rec.steps[0] == "ender" and rec.steps[1] == ("guard", frozenset({"msal"}))
-    assert rec.steps[2] == ("wrap", str(rec.work), os.path.realpath)
+    real = rec.steps[2][2]
+    assert real.__qualname__ == "_real_path.<locals>.real" and N(real(str(rec.tmp / "link"))) == N(libs)
+    assert rec.steps[2] == ("wrap", str(rec.work), real)
     assert rec.steps[3] == ("install", N(str(rec.work)), (N(libs),), (N(str(rec.tmp)),), frozenset({"msal"}),
-                            (N(libs),), os.path.realpath, 55, rec.held, rec.duck)
+                            (N(libs),), real, 55, rec.held, rec.duck)
     script = os.path.join(str(rec.work), "s.py")
     assert rec.ran == [("__main__", script, rec.end)]
     assert rec.sys.path == [libs, "first"] and rec.sys.argv == [script]
     assert os.getcwd() == str(rec.work)
 
 
+@posix_branch
 def test_main_without_learner_libraries_adds_nothing_to_the_path(main_env):
     run, rec = main_env
     run(lib_roots=[])
@@ -1934,7 +2027,7 @@ def test_main_on_windows_in_its_job_closes_the_handle_and_runs(main_env):
     run, rec = main_env
     run("win32", job_name="j")
     assert rec.win.calls == [("open", 4, False, "j"), ("in_job", -1, 99), ("close", 99)]
-    assert len(rec.ran) == 1 and rec.steps[3][6] is not os.path.realpath   # Windows' resolver, not realpath
+    assert len(rec.ran) == 1 and rec.steps[3][6].__qualname__ == "_real_path.<locals>.real"
 
 
 def test_main_on_windows_a_shared_handle_is_used_as_the_job(main_env):
@@ -1971,15 +2064,21 @@ def test_main_in_an_appcontainer_without_a_token_closes_nothing_more(main_env):
     assert rec.win.calls == [("in_job", -1, 12), ("close", 12), ("token", -1, 8)]
 
 
-def test_main_on_windows_uses_the_appcontainer_resolver_for_its_paths(main_env, monkeypatch):
+def test_main_on_windows_uses_the_appcontainer_resolver_for_its_paths(main_env, b):
     run, rec = main_env
-    seen = []
-    real = os.lstat
-    monkeypatch.setattr(os, "lstat", lambda p: seen.append(p) or real(p))
+    made, seen = [], []
+
+    def resolver(appcontainer, root=None):
+        made.append((appcontainer, root))
+        return lambda p: seen.append(p) or "/resolved" + p
+    b["_resolver"] = resolver
     run("win32", job_handle=12, appcontainer=True, read_roots=[str(rec.work / "r")])
-    assert rec.steps[3][2] == (N(str(rec.work / "r")),) and str(rec.work / "r") in seen
+    assert made == [(True, str(rec.work))]
+    assert seen[0] == str(rec.work / "r") and str(rec.tmp) in seen
+    assert rec.steps[3][2] == (N("/resolved" + str(rec.work / "r")),)
 
 
+@posix_branch
 def test_main_follows_a_linked_workspace_and_needs_no_library_list(main_env, b):
     run, rec = main_env
     (rec.tmp / "wl").symlink_to(rec.work)
@@ -2115,7 +2214,7 @@ def native(b, tmp_path, monkeypatch):
         mp.setattr(importlib, "import_module", import_module)
         mp.delitem(sys.modules, "deltalake.query", raising=False)
         stand_in(b, hooks, modules)
-        held, duck = b["_wrap_native"](str(work))
+        held, duck, _locked = b["_wrap_native"](str(work))
     hooks += [b["_duckdb_hook"](*duck, [0]), library_hook(b, held)]
     return SimpleNamespace(audit=b["_through"].__defaults__[0], b_through=b["_through"], ipc=ipc, ipc_writer_init=ipc_writer_init,
                            duck=duck, held=held, before=before, log=log, work=work, out=tmp_path / "out", pl=pl, pl_sub=pl_sub, dl=dl, pq=pq, ds=ds, fs=fs,
@@ -2344,7 +2443,7 @@ def test_the_query_builders_own_functions_are_held_with_no_path_check(b, delta, 
     monkeypatch.setattr(importlib, "import_module",
                         lambda name: delta.top if name == "deltalake" else (_ for _ in ()).throw(ImportError(name)))
     stand_in(b, [], {"deltalake": delta.top, "deltalake.query": delta.query})
-    held, duck = b["_wrap_native"](str(tmp_path))
+    held, duck, _locked = b["_wrap_native"](str(tmp_path))
     assert duck is None and len(held) == 5
     assert [e[1].__name__ for e in held[:2]] == ["check", "check"]
     assert [e[1:] for e in held[2:]] == [(None, None, b["_ARG_NAMES"], None, None)] * 3
@@ -2408,6 +2507,458 @@ def test_main_on_windows_a_shared_handle_of_1_is_a_handle(main_env):
     assert rec.win.calls[:2] == [("in_job", -1, 1), ("close", 1)] and len(rec.ran) == 1
 
 
+# --------------------------------------------------------------------------- the first hook's own helpers
+
+def kept(fn):
+    """A function's default arguments, by name."""
+    code = fn.__code__
+    names = code.co_varnames[:code.co_argcount]
+    return dict(zip(names[len(names) - len(fn.__defaults__ or ()):], fn.__defaults__ or (), strict=True))
+
+
+class Spelled:
+    """A path object: its own __fspath__ answers, and every call is counted."""
+
+    def __init__(self, path):
+        self.path, self.asked = path, 0
+
+    def __fspath__(self):
+        self.asked += 1
+        CALLED.append("Spelled.__fspath__")
+        return self.path
+
+
+@pytest.fixture
+def first(b, places, monkeypatch):
+    """The first hook over ``places``, run from the workspace; reads are allowed under places.reads."""
+    monkeypatch.chdir(places.work)
+    return hook(b, places.work, reads=[places.reads], denied=[places.app])
+
+
+def test_the_hooks_text_takes_only_str_and_bytes_and_their_subclasses_by_their_characters(first, called):
+    text = kept(first)["_text"]
+    assert text("a/b") == "a/b" and type(text(Text("a/b"))) is str and text(Text("a/b")) == "a/b"
+    assert text(b"a/b") == "a/b" and text(Bytes(b"a/b")) == "a/b"
+    if WIN:   # Windows decodes a path strictly (surrogatepass), as os.fsdecode does there
+        with pytest.raises(UnicodeDecodeError):
+            text(b"a\xff")
+    else:
+        assert text(b"a\xff") == "a\udcff"   # undecodable bytes kept, as os.fsdecode keeps them
+    assert called == []
+    path = Spelled("x")
+    for value in (path, PurePosixPath("x"), 3, None, ["x"]):
+        with pytest.raises(TypeError):
+            text(value)
+    assert path.asked == 0
+
+
+def test_the_hooks_text_keeps_the_encoding_it_was_made_with(first, monkeypatch):
+    text = kept(first)["_text"]
+    errors = "surrogatepass" if WIN else "surrogateescape"
+    assert kept(text)["_enc"] == sys.getfilesystemencoding() and kept(text)["_errors"] == errors
+    monkeypatch.setattr(sys, "getfilesystemencoding", lambda: "latin-1")
+    assert text("é".encode()) == "é"
+
+
+def test_under_takes_a_root_itself_and_what_is_below_it_only(first):
+    under = kept(first)["_under"]
+
+    def p(path):   # the hook compares paths with the platform's separator
+        return path.replace("/", os.sep)
+    assert under(p("/r"), (p("/r"),)) and under(p("/r/x"), (p("/q"), p("/r"))) and under(p("/r/x"), (p("/r/"),))
+    assert not under(p("/r2"), (p("/r"),)) and not under(p("/"), (p("/r"),)) and not under(p("/r"), ())
+    assert under(p("/x"), (p("/"),))
+
+
+def test_named_takes_an_event_or_a_family_that_ends_with_a_dot(first):
+    named = kept(first)["_named"]
+    assert named("os.remove", ("os.x", "os.remove")) and named("shutil.copyfile", ("shutil.",))
+    assert not named("os.removex", ("os.remove",)) and not named("os.remove", ("os.rem",))
+    assert not named("shutilx", ("shutil.",)) and not named("os.remove", ())
+
+
+def test_climbs_finds_a_dotdot_in_a_relative_path_only(first):
+    climbs = kept(first)["_climbs"]
+    for path in ("..", "../x", "a/../b", "a/..", "a\\..\\b", "./.."):
+        assert climbs(path), path
+    for path in ("/a/../b", "a/b", "..a", "a..", "a/...", "", ".", "a/.b"):
+        assert not climbs(path), path
+
+
+def test_climbs_on_windows_takes_a_path_from_a_drives_root_as_whole(b, places):
+    climbs = kept(hook(b, places.work, platform="win32"))["_climbs"]
+    for path in ("C:\\a\\..\\b", "c:/a/../b", "\\a\\..\\b", "/a/../b"):
+        assert not climbs(path), path
+    for path in ("C:a\\..\\b", "a\\..\\b", "..", "a/../b"):   # C:name is under that drive's current folder
+        assert climbs(path), path
+
+
+def test_the_hook_takes_its_folder_handle_table_as_it_was_made(first):
+    assert kept(first)["_at"] == {
+        "os.remove": ((0, 1),), "os.rmdir": ((0, 1),), "os.mkdir": ((0, 2),), "os.chmod": ((0, 2),),
+        "os.chown": ((0, 3),), "os.utime": ((0, 3),), "os.mkfifo": ((0, 2),), "os.mknod": ((0, 3),),
+        "os.rename": ((0, 2), (1, 3)), "os.replace": ((0, 2), (1, 3))}
+
+
+HANDLE = r"^An Academy exercise changes files by a path without '\.\.' here\.$"
+CHANGE = r"^An Academy exercise can change files only in its own folder\.$"
+
+
+@pytest.mark.parametrize("event, at_path, at_fd", [
+    ("os.remove", 0, 1), ("os.rmdir", 0, 1), ("os.mkdir", 0, 2), ("os.chmod", 0, 2), ("os.chown", 0, 3),
+    ("os.utime", 0, 3), ("os.mkfifo", 0, 2), ("os.mknod", 0, 3),
+    ("os.rename", 0, 2), ("os.rename", 1, 3), ("os.replace", 0, 2), ("os.replace", 1, 3)])
+def test_a_name_with_a_dotdot_given_with_a_folder_handle_is_refused(first, event, at_path, at_fd, called):
+    def args(path, fd):
+        out = [-1] * (at_fd + 1)
+        out[0] = out[1] = "plain"   # a name in the current folder
+        out[at_path], out[at_fd] = path, fd
+        return tuple(out)
+    for path in ("sub/../x", b"sub/../x", Text("sub/../x"), Bytes(b"sub/../x"), "../x"):
+        for fd in (3, 0):
+            with pytest.raises(PermissionError, match=HANDLE):
+                first(event, args(path, fd))
+    assert first(event, args("sub/../x", -1)) is None   # no handle: whole under the current folder, inside
+    assert first(event, args("sub/../x", True)) is None   # not a handle
+    assert first(event, args("sub/x", 3)) is None
+    assert first(event, args(os.path.join(os.getcwd(), "x"), 3)) is None   # a whole path doesn't use the handle
+    with pytest.raises(PermissionError, match=CHANGE):
+        first(event, args("../x", -1))
+    assert called == []
+
+
+def test_a_folder_handle_is_looked_for_only_where_the_event_has_one(first):
+    assert first("os.chown", ("sub/../x", 0, 0)) is None   # no handle argument
+    assert first("os.remove", ("sub/../x",)) is None
+    assert first("os.truncate", ("sub/../x", 3)) is None   # no handle in this event
+    assert first("os.rename", ("a", "b", -1, -1)) is None
+    path = Spelled("sub/../x")
+    assert first("os.remove", (path, 3)) is None and path.asked == 0   # not a path: os.remove gives text
+
+
+OPENS = r"^An Academy exercise opens files by a path without '\.\.' here\.$"
+FOLDERS = r"^An Academy exercise can open folders only in its own folder\.$"
+
+
+def test_os_open_of_a_name_with_a_dotdot_is_refused_even_inside(first, places):
+    (places.work / "sub").mkdir()
+    for path in ("sub/../x", b"sub/../x", Text("sub/../x"), Bytes(b"sub/../x"), "sub/..", ".."):
+        with pytest.raises(PermissionError, match=OPENS):
+            first("open", (path, None, os.O_RDONLY))
+    assert first("open", ("sub/../x", "r", os.O_RDONLY)) is None   # Python's open, which has no handle
+    assert first("open", ("sub/x", None, os.O_RDONLY)) is None
+    assert first("open", (str(places.work / "sub" / ".." / "x"), None, os.O_RDONLY)) is None
+
+
+def test_os_open_of_a_folder_outside_its_own_is_refused(first, places, monkeypatch):
+    (places.reads / "pkg").mkdir()
+    (places.reads / "f.py").write_text("")
+    (places.work / "sub").mkdir()
+    (places.work / "out").symlink_to(places.reads, target_is_directory=True)
+    for path in (str(places.reads), str(places.reads / "pkg"), "out", str(places.reads).encode()):
+        with pytest.raises(PermissionError, match=FOLDERS):
+            first("open", (path, None, os.O_RDONLY))
+    assert first("open", (str(places.reads), "r", 0)) is None   # Python's open of a folder fails by itself
+    assert first("open", (str(places.reads / "f.py"), None, os.O_RDONLY)) is None
+    assert first("open", (str(places.reads / "gone"), None, os.O_RDONLY)) is None
+    assert first("open", ("sub", None, os.O_RDONLY)) is None and first("open", (".", None, os.O_RDONLY)) is None
+    with monkeypatch.context() as m, pytest.raises(PermissionError, match=FOLDERS):
+        m.setattr(os, "stat", lambda *a, **k: SimpleNamespace(st_mode=FILE))
+        first("open", (str(places.reads), None, os.O_RDONLY))   # os.stat as it was when the hook was made
+
+
+def test_os_open_of_what_cant_be_looked_at_is_not_a_folder(b, places, monkeypatch):
+    seen = []
+
+    def stat(p):
+        seen.append(p)
+        raise PermissionError("denied")
+    monkeypatch.chdir(places.work)
+    with monkeypatch.context() as m:   # only while the hook is made: it keeps the os.stat it finds then
+        m.setattr(os, "stat", stat)
+        h = hook(b, places.work, reads=[places.reads])
+    assert h("open", (str(places.reads), None, os.O_RDONLY)) is None
+    assert [os.path.normcase(p) for p in seen] == [os.path.normcase(str(places.reads))]
+    assert h("open", (str(places.work), None, os.O_RDONLY)) is None and len(seen) == 1   # its own: not looked at
+    with pytest.raises(PermissionError, match="read only its own folder"):
+        h("open", (str(places.other), None, os.O_RDONLY))
+
+
+WRITE_ONLY = r"^An Academy exercise can write only in its own folder\.$"
+
+
+def test_the_open_check_reads_the_mode_and_flags_as_given(first, places):
+    target = str(places.reads / "x")
+
+    class Flags(int):
+        def __and__(self, other):
+            CALLED.append("Flags.__and__")
+            return 0
+    for mode, flags in ((5, 0), (object(), 0), ("r", Flags(0)), ("r", True), ("r", "0"), ("r", 0.0), (None, Flags(0))):
+        with pytest.raises(PermissionError, match=WRITE_ONLY):
+            first("open", (target, mode, flags))
+    for mode in ("r", "rb", b"r", Text("r"), Bytes(b"rb"), None):
+        assert first("open", (target, mode, None)) is None and first("open", (target, mode, 0)) is None
+    assert first("open", (None, "w", 0)) is None and first("open", (7, "w", os.O_WRONLY)) is None
+
+
+def test_the_open_check_uses_the_flags_it_was_made_with(first, places, monkeypatch):
+    target = str(places.reads / "x")
+    names = ("O_WRONLY", "O_RDWR", "O_CREAT", "O_APPEND", "O_TRUNC")
+    flags = [getattr(os, name) for name in names]   # this platform's values, as the hook took them
+    reading = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)   # not a write
+    for name in names:
+        monkeypatch.setattr(os, name, 0)
+    for flag in flags:
+        with pytest.raises(PermissionError, match=WRITE_ONLY):
+            first("open", (target, None, flag))
+    assert first("open", (target, None, reading)) is None
+
+
+def test_the_open_check_takes_no_path_object(first, called):
+    path = Spelled("x")
+    with pytest.raises(TypeError):
+        first("open", (path, "r", 0))
+    assert path.asked == 0 and called == []
+
+
+def test_the_write_and_list_checks_try_every_argument_as_a_path(first, places, called):
+    other = str(places.other / "x")
+    for args in ((other,), (3, other), (None, 7, other), ("a", other), (Spelled(other), other)):
+        with pytest.raises(PermissionError, match=CHANGE):
+            first("shutil.copyfile", args)
+    for args in ((Spelled(other), "a"), (3, None, b"a", Text("a")), (1.5, ["/"], {"/": 1})):
+        assert first("shutil.copyfile", args) is None
+    with pytest.raises(PermissionError, match="can't look in the app's folders"):
+        first("os.walk", (Spelled("x"), 3, str(places.app)))
+    assert first("os.walk", (str(places.other), Spelled(str(places.app)))) is None
+    assert called == []
+
+
+def test_the_import_check_of_a_blocked_package_and_of_duckdb(b, places):
+    site = str(places.reads)
+    first_only = hook(b, places.work, reads=[places.reads])
+    assert first_only("import", ("duckdb", None, None, None, None)) is None   # no DuckDB lock: nothing to keep
+    assert first_only("import", ("_duckdb", site + "/_duckdb.so", None, None, None)) is None
+    with pytest.raises(PermissionError, match=r"^msal\.x isn't available in an Academy exercise\.$"):
+        first_only("import", (Text("msal.x"), None, None, None, None))
+    duck = (lambda **k: None, (), (), str(places.work), lambda *a: None)
+    h = installed(b, places.work, duck=duck, reads=[places.reads])[0]
+    for name, file in (("duckdb", None), ("_duckdb", None), ("pkg._duckdb", None), ("pkg._duckdb.x", None),
+                       ("mine", site + "/_duckdb.cpython-313-x86_64-linux-gnu.so"), ("mine", "C:\\site\\_duckdb.pyd"),
+                       ("mine", (site + "/_duckdb.so").encode()), (Text("duckdb"), None)):
+        with pytest.raises(PermissionError, match=r"^An Academy exercise uses the duckdb module it starts with\.$"):
+            h("import", (name, file, None, None, None))
+    for name, file in (("duckdbx", None), ("pkg.duckdb_x", None), ("mine", site + "/_duckdb/x.py"),
+                       ("mine", site + "/my_duckdb.so"), ("duckdb.x", None), ("json", site + "/json/__init__.py")):
+        assert h("import", (name, file, None, None, None)) is None
+
+
+NATIVE_HOME = r"^An Academy exercise loads native modules only from the Python install\.$"
+
+
+def test_native_code_loads_only_from_the_python_install(b, places, monkeypatch):
+    monkeypatch.chdir(places.work)
+    (places.reads / "pkg").mkdir()
+    (places.reads / "pkg" / "_m.so").write_bytes(b"")
+    (places.work / "_m.so").write_bytes(b"")
+    (places.work / "in").symlink_to(places.reads / "pkg")
+    (places.reads / "into").symlink_to(places.work)
+    h = hook(b, places.work, reads=[places.reads])
+    for file in (str(places.reads / "pkg" / "_m.so"), (str(places.reads / "pkg" / "_m.so")).encode(), "in/_m.so",
+                 Text(str(places.reads / "pkg" / "_m.so"))):
+        assert h("import", ("pkg._m", file, None, None, None)) is None
+    for file in (str(places.work / "_m.so"), "_m.so", str(places.other / "_m.so"), str(places.reads) + "2/_m.so",
+                 str(places.reads / "into" / "_m.so"), b"_m.so"):
+        with pytest.raises(PermissionError, match=NATIVE_HOME):
+            h("import", ("pkg._m", file, None, None, None))
+    assert h("import", ("pkg._m", None, None, None, None)) is None   # not a native module's file
+    around = hook(b, places.work, reads=[places.work.parent])   # the workspace inside a read root
+    with pytest.raises(PermissionError, match=NATIVE_HOME):
+        around("import", ("pkg._m", str(places.work / "_m.so"), None, None, None))
+
+
+def test_a_native_module_whose_names_were_replaced_cant_be_imported_again(b, places, monkeypatch):
+    monkeypatch.chdir(places.work)
+    (places.reads / "pkg").mkdir()
+    native_file = places.reads / "pkg" / "_native.so"
+    native_file.write_bytes(b"")
+    (places.reads / "pkg" / "other.so").write_bytes(b"")
+    (places.reads / "link.so").symlink_to(native_file)
+    h = installed(b, places.work, reads=[places.reads], locked=(("pkg._native", "pkg.lib"), (str(native_file),)))[0]
+    for name, shown in (("pkg._native", "pkg._native"), ("pkg.lib", "pkg.lib"), (Text("pkg.lib"), "pkg.lib")):
+        with pytest.raises(PermissionError, match=rf"^An Academy exercise uses the {shown} module it starts with\.$"):
+            h("import", (name, None, None, None, None))
+    for file in (str(native_file), str(places.reads / "link.so"), str(native_file).encode()):
+        with pytest.raises(PermissionError, match=r"^An Academy exercise uses the native modules it starts with\.$"):
+            h("import", ("mine", file, None, None, None))
+    for name, file in (("pkg._nativex", None), ("pkg", None), ("pkg.lib2", None), ("mine", str(places.reads / "pkg" / "other.so"))):
+        assert h("import", (name, file, None, None, None)) is None
+
+
+def test_the_first_hook_uses_none_of_the_names_it_would_look_up_when_it_runs(first, places, b, monkeypatch, called):
+    def outcome(event, args):
+        try:
+            return first(event, args)
+        except PermissionError as exc:
+            return str(exc)
+    calls = [("open", (str(places.reads / "x"), "w", 0)), ("open", ("../../../other/x", "r", 0)),
+             ("open", (str(places.reads), None, 0)), ("os.remove", (b"a/../x", 3)),
+             ("os.remove", (str(places.other / "x"), -1)), ("open", ("x", "w", os.O_WRONLY)), ("os.remove", ("x", -1))]
+    before = [outcome(*c) for c in calls]
+    with monkeypatch.context() as m:   # put back before anything is reported
+        for name in ("len", "type", "str", "int", "tuple", "isinstance", "any", "all", "map", "iter", "dict", "id",
+                     "PermissionError", "OSError", "TypeError", "ValueError", "bytes", "frozenset"):
+            m.setitem(b, name, None)   # the bootstrap's own globals
+        for name in ("stat", "lstat", "readlink", "fspath"):
+            m.setattr(os, name, None)
+        m.setattr(os, "getcwd", lambda: "/")
+        for name in ("O_WRONLY", "O_RDWR", "O_CREAT", "O_APPEND", "O_TRUNC"):
+            m.setattr(os, name, 0)
+        m.setattr(os.path, "realpath", lambda p, **k: str(places.work / "x"))
+        m.setattr(os.path, "normcase", lambda p: str(places.work / "x"))
+        m.setattr(os, "fsdecode", lambda p: str(places.work / "x"))
+        after = [outcome(*c) for c in calls]
+    assert after == before
+    assert [bool(re.match(rx, o or "")) for rx, o in zip(
+        (WRITE_ONLY, "^An Academy exercise can read only its own folder", FOLDERS, HANDLE, CHANGE), before[:5], strict=True)] == [True] * 5
+    assert before[5:] == [None, None] and called == []
+
+
+# --------------------------------------------------------------------------- _path_parts, _home_parts and _real_path
+
+class Reparse:
+    """os.lstat on Windows, stood in for: ``entries`` maps a path to (attributes, reparse tag, target)
+    or "dir"; anything else isn't there. readlink answers a reparse point's target."""
+
+    def __init__(self, entries):
+        self.entries, self.read = entries, []
+
+    def lstat(self, path):
+        e = self.entries.get(path)
+        if e is None:
+            raise FileNotFoundError(path)
+        if e == "dir":
+            return SimpleNamespace(st_mode=DIR, st_file_attributes=0x10, st_reparse_tag=0)
+        return SimpleNamespace(st_mode=FILE, st_file_attributes=e[0], st_reparse_tag=e[1])
+
+    def readlink(self, path):
+        self.read.append(path)
+        return self.entries[path][2]
+
+
+def test_a_reparse_point_that_names_no_other_path_is_the_file_it_is_when_asked(b):
+    disk = Reparse({"c:\\w\\cloud": (0x400, 0x9000001A, "c:\\elsewhere"),   # a cloud file: no name-surrogate bit
+                    "c:\\w\\link": (0x400, 0xA000000C, "c:\\w\\d"),   # a symbolic link
+                    "c:\\w\\junction": (0x400, 0xA0000003, "c:\\w\\d"),
+                    "c:\\w\\plain": (0x20, 0xA000000C, "c:\\elsewhere"), "c:\\w\\d": "dir"})
+    some = b["_path_parts"](True, every_reparse_point=False)
+    every = b["_path_parts"](True)
+    base = ["c:", "w"]
+
+    def parts(fn, value):
+        return fn(value, base, base, disk.lstat, disk.readlink)
+    assert parts(some, "cloud\\x") == ["c:", "w", "cloud", "x"] and disk.read == []
+    assert parts(every, "cloud\\x") == ["c:", "elsewhere", "x"] and disk.read == ["c:\\w\\cloud"]
+    for fn in (some, every):
+        assert parts(fn, "link\\x") == ["c:", "w", "d", "x"] and parts(fn, "junction") == ["c:", "w", "d"]
+        assert parts(fn, "plain\\x") == ["c:", "w", "plain", "x"]   # no reparse attribute: a tag means nothing
+    assert disk.read == ["c:\\w\\cloud", "c:\\w\\link", "c:\\w\\junction"] * 1 + ["c:\\w\\link", "c:\\w\\junction"]
+    assert kept(some)["_all"] is False and kept(every)["_all"] is True
+
+
+def test_path_parts_looks_only_below_the_trusted_folders(b):
+    disk = Disk({"/w/ws/a": "dir", "/w/x": "dir", "/w/ws2": "dir"})
+    parts = b["_path_parts"](False)
+    trusted = ["", "w", "ws"]
+    assert parts("/w/ws/a/f", ["", "q"], trusted, disk.lstat, disk.readlink) == ["", "w", "ws", "a", "f"]
+    assert disk.stated() == ["/w/ws/a", "/w/ws/a/f"]
+    assert parts("/w/x", ["", "q"], trusted, disk.lstat, disk.readlink) == ["", "w", "x"]
+    assert disk.stated()[2:] == ["/w/x"]   # "w" is trusted, "x" isn't
+    assert parts("/w/ws2", ["", "q"], trusted, disk.lstat, disk.readlink) == ["", "w", "ws2"]
+    assert parts("f", ["", "q"], [], disk.lstat, disk.readlink) == ["", "q", "f"]
+    assert disk.stated()[3:] == ["/w/ws2", "/q"]   # under the base; /q isn't there, so nothing below it is looked at
+    assert parts("/", ["", "q"], [], disk.lstat, disk.readlink) == [""]
+    assert parts("/..", ["", "q"], [], disk.lstat, disk.readlink) == [""]
+
+
+def test_path_parts_refuses_a_target_that_isnt_text_and_more_than_forty_links(b):
+    parts = b["_path_parts"](False)
+    disk = Disk({"/l": "/l"})
+    with pytest.raises(PermissionError, match=r"^An Academy exercise can't use that path\.$") as err:
+        parts("/l", [""], [], disk.lstat, disk.readlink)
+    assert err.value.__cause__ is None and err.value.__suppress_context__ is False
+    assert sum(c == "readlink" for c, _ in disk.calls) == 40
+    with pytest.raises(PermissionError, match="can't use that path"):
+        parts("/l", [""], [], disk.lstat, lambda p: Text("/x"))
+
+
+def test_home_parts_gives_the_parts_path_parts_compares(b):
+    home = b["_home_parts"]
+    assert home("/", False) == [""] and home("/a//b/", False) == ["", "a", "b"] and home("/A", False) == ["", "A"]
+    assert home("C:\\Users\\W\\", True) == ["c:", "users", "w"] and home("D:/a/B", True) == ["d:", "a", "b"]
+    assert home("D:\\", True) == ["d:"]
+
+
+def test_real_path_follows_links_under_the_current_folder(b, tmp_path, monkeypatch):
+    (tmp_path / "d").mkdir()
+    (tmp_path / "l").symlink_to(tmp_path / "d", target_is_directory=True)
+    real = b["_real_path"](WIN)   # the real disk, so this platform's rules (lowercase on Windows)
+    monkeypatch.chdir(tmp_path)
+    home = tmp_path.resolve()
+    root = os.path.abspath(os.sep)   # "/", or the current drive's root on Windows
+    assert real("l/x") == N(str(home / "d" / "x")) and real(root) == N(root)
+    assert real(str(tmp_path / "l")) == N(str(home / "d"))
+    assert real("l/../x") == N(str(home / "x"))   # POSIX follows l first, Windows takes ".." out first: the same here
+    d = N(str(home / "d"))
+    with monkeypatch.context() as m:
+        m.setattr(os, "getcwd", lambda: "/elsewhere")
+        m.setattr(os, "lstat", None)
+        got = real("l")
+    assert got == d   # what it was made with
+    assert kept(kept(real)["_follow"])["_all"] is False
+
+
+def test_real_path_on_windows_joins_lowercase_parts_with_one_separator(b):
+    real = b["_real_path"](True)
+    seen = []
+
+    def follow(value, base, trusted):
+        seen.append((value, base, trusted))
+        return ["c:", "users", "w", "x"] if value != "c:\\" else ["c:"]
+    assert real("x", follow, lambda: "C:\\Users\\W") == "c:\\users\\w\\x"
+    assert seen == [("x", ["c:", "users", "w"], [])]
+    assert real("c:\\", follow, lambda: "C:\\") == "c:\\"
+
+
+# --------------------------------------------------------------------------- the library hook after a refusal
+
+def test_after_a_refused_check_the_library_hook_lets_go_of_the_original_first(b):
+    frames, seen_by_bare = [], []
+
+    def lib(*a):
+        return "not called"
+
+    def check(path, what):
+        frames.append(sys._getframe(1))   # the library hook's own frame
+        raise PermissionError("outside the folder")
+
+    def bare(exc):
+        seen_by_bare.append(dict(sys._getframe(1).f_locals))
+        return exc
+    b["_bare_error"] = bare
+    h = library_hook(b, (entry(lib, check, "a thing"), entry(lambda: None)))
+    failed, error = answer(h, ("a",))
+    assert failed and str(error) == "outside the folder"
+    (held,) = seen_by_bare
+    assert held["entry"] is None and held["_o"] is None
+    (frame,) = frames
+    left = dict(frame.f_locals)
+    assert left["entry"] is None and left["_o"] is None
+    for value in (*held.values(), *left.values()):
+        assert value is not lib and not (type(value) is tuple and lib in value)
+
+
 @pytest.mark.parametrize(("version", "threads"), [("2.0.0", True), ("1.5.6", False), (None, False)])
 def test_duckdb_2_connections_get_one_io_thread(b, version, threads):
     """DuckDB 2.0 starts 16 I/O threads a connection, about 150 MB of stacks the memory limit counts (WR-179)."""
@@ -2424,3 +2975,561 @@ def test_duckdb_2_connections_get_one_io_thread(b, version, threads):
     config = opened[-1][1][1]
     assert ("SET async_threads = 1" in default.ran) is threads and ("async_threads" in config) is threads
     assert (config.get("async_threads") == 1) is threads and default.ran[-1] == "SET lock_configuration = true"
+
+
+# --------------------------------------------------------------------------- native modules: deltalake, pyarrow, plugins
+
+def test_swap_everywhere_replaces_the_original_in_every_module_of_the_packages(b):
+    original, other, stand = (lambda: 1), (lambda: 2), (lambda: 3)
+
+    class Frozen(types.ModuleType):
+        def __setattr__(self, name, value):
+            raise AttributeError(name)
+    frozen = Frozen("pkg.frozen")
+    vars(frozen)["f"] = original
+    mods = {"pkg": _mod("pkg", f=original, g=other), "pkg._native": _mod("pkg._native", f=original, h=original),
+            "pkgx": _mod("pkgx", f=original), "other.pkg": _mod("other.pkg", f=original), "pkg.gone": None,
+            "pkg.frozen": frozen, "two": _mod("two", f=original)}
+    stand_in(b, [], mods)
+    b["_swap_everywhere"](("pkg", "two"), [(original, stand)])
+    assert mods["pkg"].f is stand and mods["pkg"].g is other
+    assert mods["pkg._native"].f is stand and mods["pkg._native"].h is stand and mods["two"].f is stand
+    assert mods["pkgx"].f is original and mods["other.pkg"].f is original and frozen.f is original
+
+
+def test_by_position_hands_every_argument_by_position_with_defaults(b):
+    seen = []
+    hooks = [lambda event, args: event == b["_CALL_EVENT"] and (seen.append(args[:3]), args[3].append((False, "ran")))]
+    stand_in(b, hooks)
+
+    def native(table_uri, data, mode="error", storage_options=None):
+        """Native help."""
+    call = b["_by_position"](native, 4)
+    assert call("t", 1) == "ran" and call("t", data=2, storage_options={}) == "ran"
+    assert call(PurePosixPath("t"), 3, "append") == "ran"
+    assert seen == [(4, ("t", 1, "error", None), {}), (4, ("t", 2, "error", {}), {}), (4, ("t", 3, "append", None), {})]
+    with pytest.raises(TypeError):
+        call("t")
+    assert call.__name__ == "native" and call.__doc__ == "Native help." and holds_none_of(call, [native])
+
+
+def test_a_native_entry_checks_its_path_and_storage_options_then_calls_by_position(b):
+    ran, checked = [], []
+    run = b["_native_entry"](lambda *a: ran.append(a) or "done", 4, 1, (2, 3), "a thing", _recording_check(checked))
+    assert run("x", "in", None, {}) == "done" and ran == [("x", "in", None, {})] and checked == [("in", "a thing")]
+    with pytest.raises(PermissionError, match="outside the folder"):
+        run("x", "outside", None, None)
+    for options in ({"k": "v"}, [], "", 0, False, Pair(())):
+        with pytest.raises(PermissionError, match=r"^An Academy exercise can't use remote storage options\.$"):
+            run("x", "in", None, options)
+        with pytest.raises(PermissionError, match="remote storage options"):
+            run("x", "in", options, None)
+    for path in (b"in", Text("in"), None, PurePosixPath("in")):
+        with pytest.raises(PermissionError, match=r"^An Academy exercise names a thing in plain text\.$"):
+            run("x", path, None, None)
+    for args in (("x", "in", None), ("x", "in", None, None, None)):
+        with pytest.raises(PermissionError, match=r"^An Academy exercise can't call that\.$"):
+            run(*args)
+    assert len(ran) == 1
+    before = len(checked)
+    unchecked = b["_native_entry"](lambda *a: "done", 1, None, (), "a thing", _recording_check(checked))
+    assert unchecked(b"anything") == "done" and len(checked) == before
+
+
+class _Raw:
+    """deltalake's RawDeltaTable, stood in for."""
+    made = []
+
+    def __init__(self, table_uri, version=None, storage_options=None):
+        _Raw.made.append((table_uri, version, storage_options))
+        self.uri = table_uri
+
+    @staticmethod
+    def is_deltatable(table_uri, storage_options=None):
+        return ("is", table_uri)
+
+    @staticmethod
+    def get_table_uri_from_data_catalog(data_catalog, database_name, table_name):
+        return "catalog"
+
+
+class _Handler:
+    def __init__(self, table_uri, options=None, known_sizes=None):
+        self.root = ("root", table_uri, known_sizes)
+
+    @classmethod
+    def from_table(cls, table, options=None, known_sizes=None):
+        h = cls.__new__(cls)
+        h.root = ("table", table.uri, known_sizes)
+        return h
+
+
+def _delta_native(log):
+    def write_to_deltalake(table_uri, data, batch_schema, mode, schema_mode=None, partition_by=None, predicate=None,
+                           target_file_size=None, name=None, description=None, configuration=None,
+                           storage_options=None, writer_properties=None, commit_properties=None,
+                           post_commithook_properties=None):
+        log.append(("write", table_uri, data, mode, storage_options))
+        return "written"
+
+    def create_deltalake(table_uri, schema, partition_by, mode, raise_if_key_not_exists, name=None, description=None,
+                         configuration=None, storage_options=None, commit_properties=None,
+                         post_commithook_properties=None):
+        log.append(("create", table_uri, schema))
+
+    def convert_to_deltalake(uri, partition_schema=None, partition_strategy=None, name=None, description=None,
+                             configuration=None, storage_options=None, collect_stats=True, commit_properties=None,
+                             post_commithook_properties=None):
+        log.append(("convert", uri, storage_options))
+
+    def create_table_with_add_actions(table_uri, schema, add_actions, mode, partition_by, name=None, description=None,
+                                      configuration=None, storage_options=None, commit_properties=None,
+                                      post_commithook_properties=None):
+        log.append(("actions", table_uri, add_actions))
+
+    return dict(write_to_deltalake=write_to_deltalake, create_deltalake=create_deltalake,
+                convert_to_deltalake=convert_to_deltalake, create_table_with_add_actions=create_table_with_add_actions,
+                init_tracing=_rec(log, "init_tracing"), shutdown_tracing=_rec(log, "shutdown_tracing"),
+                rust_core_version=_rec(log, "rust_core_version"), RawDeltaTable=_Raw, DeltaFileSystemHandler=_Handler)
+
+
+@pytest.fixture
+def dl_native(b, monkeypatch):
+    """_lock_deltalake over a stand-in deltalake._internal (and the deltalake modules that imported its
+    names), with the library hook built from what it held; the check records and refuses "outside"."""
+    log, checked = [], []
+    _Raw.made.clear()
+    names = _delta_native(log)
+    internal = _mod("deltalake._internal", **names)
+    mods = {"deltalake._internal": internal,
+            "deltalake.table": _mod("deltalake.table", RawDeltaTable=_Raw, _create_deltalake=names["create_deltalake"]),
+            "deltalake.writer.writer": _mod("deltalake.writer.writer", write_deltalake_rust=names["write_to_deltalake"]),
+            "deltalake.fs._base_handler": _mod("deltalake.fs._base_handler", DeltaFileSystemHandler=_Handler, RawDeltaTable=_Raw),
+            "deltalakex": _mod("deltalakex", RawDeltaTable=_Raw)}
+    imported = []
+    monkeypatch.setattr(importlib, "import_module", lambda name: imported.append(name) or (_ for _ in ()).throw(ImportError(name)))
+    hooks = []
+    stand_in(b, hooks, mods)
+    kept, held = holder(b, _recording_check(checked))
+    locked = b["_lock_deltalake"](held, _recording_check(checked))
+    hooks.append(library_hook(b, kept))
+    return SimpleNamespace(log=log, checked=checked, mods=mods, internal=internal, kept=kept, held=held, locked=locked,
+                           imported=imported, names=names)
+
+
+def test_deltalakes_native_names_get_stand_ins_in_every_deltalake_module(dl_native):
+    n = dl_native
+    assert n.locked == ("deltalake._internal",) and n.imported == ["deltalake.fs"]
+    for name, original in n.names.items():
+        if name != "rust_core_version":
+            assert getattr(n.internal, name) is not original, name
+    assert n.internal.rust_core_version is n.names["rust_core_version"]
+    assert n.mods["deltalake.table"].RawDeltaTable is n.internal.RawDeltaTable
+    assert n.mods["deltalake.table"]._create_deltalake is n.internal.create_deltalake
+    assert n.mods["deltalake.writer.writer"].write_deltalake_rust is n.internal.write_to_deltalake
+    assert n.mods["deltalake.fs._base_handler"].DeltaFileSystemHandler is n.internal.DeltaFileSystemHandler
+    assert n.mods["deltalake.fs._base_handler"].RawDeltaTable is n.internal.RawDeltaTable
+    assert n.mods["deltalakex"].RawDeltaTable is _Raw
+    assert all(e[1] is None for e in n.kept)   # the bootstrap's own functions, which check themselves
+    stand = n.internal.RawDeltaTable
+    assert _Raw not in vars(stand).values() and _Raw not in stand.__mro__
+
+
+def test_deltalakes_native_functions_check_their_path_and_storage_options(dl_native):
+    n = dl_native
+    i = n.internal
+    assert i.write_to_deltalake("t", "data", "schema", "append") == "written"
+    assert i.write_to_deltalake(table_uri=PurePosixPath("t2"), data="d", batch_schema="s", mode="overwrite",
+                                storage_options={}) == "written"
+    i.create_deltalake("c", "schema", [], "error", False)
+    i.convert_to_deltalake("conv")
+    i.create_table_with_add_actions("a", "schema", ["add"], "error", [])
+    assert n.log == [("write", "t", "data", "append", None), ("write", "t2", "d", "overwrite", {}),
+                     ("create", "c", "schema"), ("convert", "conv", None), ("actions", "a", ["add"])]
+    assert [c[0] for c in n.checked] == ["t", "t2", "c", "conv", "a"]
+    assert {c[1] for c in n.checked} == {"a Delta table"}
+    calls = (lambda p, **k: i.write_to_deltalake(p, "d", "s", "append", **k),
+             lambda p, **k: i.create_deltalake(p, "s", [], "error", False, **k),
+             lambda p, **k: i.convert_to_deltalake(p, **k),
+             lambda p, **k: i.create_table_with_add_actions(p, "s", [], "error", [], **k))
+    for call in calls:
+        with pytest.raises(PermissionError, match="outside the folder"):
+            call("outside")
+        with pytest.raises(PermissionError, match="remote storage options"):
+            call("t", storage_options={"AWS_REGION": "x"})
+        with pytest.raises(PermissionError, match="names a Delta table in plain text"):
+            call(b"t")
+    assert len(n.log) == 5
+    for name in ("init_tracing", "shutdown_tracing"):
+        with pytest.raises(PermissionError, match=rf"can't use deltalake\.{name}"):
+            getattr(i, name)("http://collector")
+    assert n.log[-1][0] != "init_tracing"
+
+
+def test_deltalakes_raw_table_is_opened_through_the_check(dl_native):
+    import datetime
+    n = dl_native
+    stand = n.internal.RawDeltaTable
+    raw = stand("t")
+    assert type(raw) is _Raw and _Raw.made == [("t", None, None)] and n.checked == [("t", "a Delta table")]
+    for version in (3, "2024-01-01", datetime.datetime(2024, 1, 1)):
+        assert type(stand("t", version=version, storage_options={})) is _Raw
+    for version in (1.5, True, [1], b"1"):
+        with pytest.raises(PermissionError, match="version as a number, text or a datetime"):
+            stand("t", version)
+    with pytest.raises(PermissionError, match="outside the folder"):
+        stand("outside")
+    with pytest.raises(PermissionError, match="remote storage options"):
+        stand("t", None, {"k": "v"})
+    with pytest.raises(PermissionError, match="names a Delta table in plain text"):
+        stand(b"t")
+    assert type(stand(Text("t"))) is _Raw and _Raw.made[-1][0].__class__ is str   # the hook passes plain text
+    assert len(_Raw.made) == 5
+    assert isinstance(raw, stand) and issubclass(_Raw, stand) and not isinstance("t", stand)
+    assert stand.is_deltatable("t") == ("is", "t") and n.checked[-1] == ("t", "a Delta table")
+    with pytest.raises(PermissionError, match="outside the folder"):
+        stand.is_deltatable("outside")
+    with pytest.raises(PermissionError, match="remote storage options"):
+        stand.is_deltatable("t", {"k": "v"})
+    with pytest.raises(PermissionError, match="can't use a data catalog"):
+        stand.get_table_uri_from_data_catalog("unity", "db", "t")
+    assert stand.__name__ == "RawDeltaTable" and stand.__doc__ == _Raw.__doc__
+
+
+def test_deltalakes_file_handler_opens_only_a_checked_folder_or_table(dl_native):
+    n = dl_native
+    stand = n.internal.DeltaFileSystemHandler
+    h = stand("t", known_sizes={"a": 1})
+    assert type(h) is _Handler and h.root == ("root", "t", {"a": 1}) and n.checked == [("t", "a Delta table's folder")]
+    with pytest.raises(PermissionError, match="outside the folder"):
+        stand("outside")
+    with pytest.raises(PermissionError, match="remote storage options"):
+        stand("t", {"k": "v"})
+    raw = n.internal.RawDeltaTable("tab")
+    assert stand.from_table(raw, {}, {"f": 2}).root == ("table", "tab", {"f": 2})
+    assert stand.from_table(raw).root == ("table", "tab", None)
+
+    class Sub(_Raw):
+        pass
+    for table in (Sub("x"), "tab", SimpleNamespace(uri="tab")):
+        with pytest.raises(PermissionError, match="from a deltalake.DeltaTable"):
+            stand.from_table(table)
+    with pytest.raises(PermissionError, match="remote storage options"):
+        stand.from_table(raw, {"k": "v"})
+    for sizes in ([], "x", 1):
+        with pytest.raises(PermissionError, match=r"^An Academy exercise can't call that\.$"):
+            stand.from_table(raw, None, sizes)
+    assert isinstance(h, stand) and stand.__name__ == "DeltaFileSystemHandler"
+
+
+def test_without_deltalakes_native_module_nothing_is_locked(b, monkeypatch):
+    stand_in(b, [], {})
+    kept, held = holder(b)
+    assert b["_lock_deltalake"](held, lambda *a: None) == () and kept == []
+
+
+def test_the_own_functions_keep_what_they_call_as_defaults(dl_native):
+    n = dl_native
+    for fn, *_ in n.kept:
+        defaults = {**dict(zip(fn.__code__.co_varnames[-len(fn.__defaults__ or ()):], fn.__defaults__ or (), strict=False)),
+                    **(fn.__kwdefaults__ or {})}
+        assert defaults and all(not name.startswith("_") or True for name in defaults)
+        assert fn.__closure__ is None, fn   # what it calls is in its defaults, not a closure cell
+
+
+class _Native:
+    """A native class stood in for: it opens a path when made, in open and in create."""
+    opened = []
+
+    def __new__(cls, *args, **kwargs):
+        _Native.opened.append(("new", cls.__name__, args, kwargs))
+        return super().__new__(cls)
+
+    def __init__(self, source=None, *more, **kwargs):
+        _Native.opened.append(("init", source, kwargs))
+
+    def open(self, source, **kwargs):
+        _Native.opened.append(("open", source, kwargs))
+        return "opened"
+
+    @classmethod
+    def create(cls, path, size):
+        _Native.opened.append(("create", cls.__name__, path, size))
+        return "created"
+
+    @staticmethod
+    def helper():
+        return "helper"
+
+
+@pytest.fixture
+def subclass_env(b):
+    _Native.opened.clear()
+    checked = []
+    hooks = []
+    stand_in(b, hooks)
+    kept, held = holder(b, _recording_check(checked))
+    hooks.append(lambda event, args: library_hook(b, kept)(event, args))
+    return SimpleNamespace(b=b, kept=kept, held=held, checked=checked)
+
+
+def test_a_checked_subclass_routes_the_methods_that_take_a_path(subclass_env):
+    e = subclass_env
+    stand = e.b["_checked_subclass"](_Native, "a pyarrow file", e.held, ("open",), ("create",))
+    assert stand.__name__ == "_Native" and stand.__module__ == _Native.__module__ and stand.__doc__ == _Native.__doc__
+    obj = stand()
+    assert type(obj) is stand and obj.open("in.parquet", memory_map=True) == "opened"
+    assert stand.create("in.mm", 10) == "created"
+    assert _Native.opened[-2:] == [("open", "in.parquet", {"memory_map": True}), ("create", "_Native", "in.mm", 10)]
+    assert [c[0] for c in e.checked] == ["in.parquet", "in.mm"]
+    with pytest.raises(PermissionError, match="outside the folder"):
+        obj.open("outside.parquet")
+    with pytest.raises(PermissionError, match="outside the folder"):
+        stand.create("outside.mm", 1)
+    with pytest.raises(PermissionError, match="outside the folder"):
+        obj.open(source="outside.parquet")
+    assert stand.helper() == "helper" and stand.open.__name__ == "open" and stand.create.__name__ == "create"
+    original = _Native()
+    assert isinstance(original, stand) and issubclass(_Native, stand) and issubclass(stand, _Native)
+    assert not isinstance(object(), stand)
+    assert [e_[1] for e_ in e.kept] == [e.kept[0][1]] * 2 and e.kept[0][2] == "a pyarrow file"
+
+
+def test_a_checked_subclass_routes_its_making(subclass_env):
+    e = subclass_env
+    made = e.b["_checked_subclass"](_Native, "a pyarrow file", e.held, new=True)
+    _Native.opened.clear()
+    obj = made("in.feather", use_threads=True)
+    assert type(obj) is made
+    assert _Native.opened == [("new", "_Native", ("in.feather",), {"use_threads": True})]   # __init__ left to the type
+    assert e.checked == [("in.feather", "a pyarrow file")]
+    with pytest.raises(PermissionError, match="outside the folder"):
+        made("outside.feather")
+    both = e.b["_checked_subclass"](_Native, "a pyarrow file", e.held, new=True, init=True)
+    _Native.opened.clear()
+    both("in.gz", compression="gzip")
+    assert _Native.opened == [("new", "_Native", ("in.gz",), {"compression": "gzip"}),
+                              ("init", "in.gz", {"compression": "gzip"})]
+    assert e.checked[-2:] == [("in.gz", "a pyarrow file")] * 2
+    started = e.b["_checked_subclass"](_Native, "a pyarrow file", e.held, init=True)
+    _Native.opened.clear()
+    started("in.csv")
+    assert _Native.opened == [("new", "_Native", ("in.csv",), {}), ("init", "in.csv", {})]
+    with pytest.raises(PermissionError, match="outside the folder"):
+        started(source="outside.csv")
+
+
+def test_a_class_that_cant_be_subclassed_gets_none(subclass_env):
+    assert subclass_env.b["_checked_subclass"](bool, "a pyarrow file", subclass_env.held, new=True) is None
+
+
+def test_a_refused_class_makes_nothing_and_answers_isinstance_for_the_original(b):
+    stand = b["_refused_class"](_Native, "pyarrow's _Native")
+    _Native.opened.clear()
+    for call in (stand, lambda: stand("x"), stand.create, stand.helper):
+        with pytest.raises(PermissionError, match=r"^An Academy exercise can't use pyarrow's _Native\.$"):
+            call()
+    assert _Native.opened == [] and stand.__name__ == "_Native" and stand.__doc__ == _Native.__doc__
+    assert isinstance(_Native(), stand) and issubclass(_Native, stand) and not isinstance(1, stand)
+    assert _Native not in stand.__mro__ and not hasattr(stand, "open")
+
+
+def test_stand_in_meta_answers_for_the_original(b):
+    meta = b["_stand_in_meta"](_Native)
+    stand = meta("S", (), {})
+    assert isinstance(_Native(), stand) and issubclass(_Native, stand) and not issubclass(int, stand)
+    assert issubclass(b["_stand_in_meta"](_Native, type), type)
+
+
+@pytest.fixture
+def pa_native(b, monkeypatch):
+    """_lock_pyarrow over stand-in pyarrow native modules."""
+    log, checked = [], []
+    _Native.opened.clear()
+
+    def cls(name, module, base=_Native):
+        c = type(name, (base,), {})
+        c.__module__ = module
+        return c
+    lib = _mod("pyarrow.lib", MemoryMappedFile=cls("MemoryMappedFile", "pyarrow.lib"),
+               CompressedInputStream=cls("CompressedInputStream", "pyarrow.lib"),
+               _RecordBatchFileWriter=type("_RecordBatchFileWriter", (), {"_open": lambda self, sink, schema: "w"}),
+               __file__="/site/pyarrow/lib.cpython-313-x86_64-linux-gnu.so")
+    feather = _mod("pyarrow._feather", write_feather=_rec(log, "write_feather"), FeatherReader=cls("FeatherReader", "pyarrow._feather"),
+                   __file__="/site/pyarrow/_feather.pyd")
+    parquet = _mod("pyarrow._parquet", ParquetReader=cls("ParquetReader", "pyarrow._parquet"),
+                   ParquetWriter=bool, __file__="/site/pyarrow/_parquet.so")
+
+    class SubTreeFileSystem:
+        @staticmethod
+        def make():
+            return "sub"
+    SubTreeFileSystem.__module__ = "pyarrow._fs"
+    remote = type("S3FileSystem", (), {"__module__": "pyarrow._s3fs"})
+    local = type("LocalFileSystem", (), {"__module__": "pyarrow._fs"})
+    mine = type("MyFileSystem", (), {"__module__": "learner"})
+    fs = _mod("pyarrow._fs", SubTreeFileSystem=SubTreeFileSystem, LocalFileSystem=local, FileSystem=local,
+              _copy_files=_rec(log, "_copy_files"), _copy_files_selector=_rec(log, "_copy_files_selector"),
+              FileSelector=type("FileSelector", (), {}), __file__="/site/pyarrow/_fs.so")
+    s3 = _mod("pyarrow._s3fs", S3FileSystem=remote, __file__="/site/pyarrow/_s3fs.so")
+    dataset = _mod("pyarrow._dataset", _filesystemdataset_write=_rec(log, "_filesystemdataset_write"),
+                   FileSystemDataset=type("FileSystemDataset", (), {
+                       "from_paths": classmethod(lambda c, paths, **k: ("dataset", paths)), "__module__": "pyarrow._dataset"}))
+    pa_fs = _mod("pyarrow.fs", SubTreeFileSystem=SubTreeFileSystem, S3FileSystem=remote, MyFileSystem=mine)
+    py_mod = _mod("pyarrow._compute_docstrings", __file__="/site/pyarrow/_compute_docstrings.py")
+    top = _mod("pyarrow", MemoryMappedFile=lib.MemoryMappedFile, write_feather=feather.write_feather)
+    csv_writer = cls("CSVWriter", "pyarrow._csv")
+    csv_inner = _mod("pyarrow._csv", CSVWriter=csv_writer, __file__="/site/pyarrow/_csv.so")
+    mods = {"pyarrow.lib": lib, "pyarrow._feather": feather, "pyarrow._parquet": parquet, "pyarrow._fs": fs,
+            "pyarrow._s3fs": s3, "pyarrow._dataset": dataset, "pyarrow.fs": pa_fs, "pyarrow": top,
+            "pyarrow._compute_docstrings": py_mod, "pyarrow._csv": csv_inner, "pyarrow.gone": None,
+            "pyarrowx": _mod("pyarrowx", S3FileSystem=remote)}
+    originals = SimpleNamespace(lib=dict(vars(lib)), feather=dict(vars(feather)), fs=dict(vars(fs)),
+                                dataset=dict(vars(dataset)), csv_writer=csv_writer)
+    hooks = []
+    stand_in(b, hooks, mods)
+    kept, held = holder(b, _recording_check(checked))
+
+    def guard(fn, what):
+        index = held(fn, what)
+        return lambda *a, **k: b["_through"](index, a, k)
+    csv_stand = guard(csv_writer, "a pyarrow file")
+    locked = b["_lock_pyarrow"](held, guard, [(csv_writer, csv_stand)])
+    hooks.append(lambda event, args: library_hook(b, kept)(event, args))
+    return SimpleNamespace(b=b, log=log, checked=checked, mods=mods, kept=kept, locked=locked, originals=originals,
+                           SubTreeFileSystem=SubTreeFileSystem, remote=remote, local=local, mine=mine, csv_stand=csv_stand)
+
+
+def test_pyarrows_native_names_get_checked_stand_ins_in_every_pyarrow_module(pa_native):
+    n = pa_native
+    lib, top = n.mods["pyarrow.lib"], n.mods["pyarrow"]
+    assert n.locked == ("pyarrow._csv", "pyarrow._feather", "pyarrow._fs", "pyarrow._parquet", "pyarrow._s3fs",
+                        "pyarrow.lib")   # native files only: not a Python module of the package
+    assert top.MemoryMappedFile is lib.MemoryMappedFile and lib.MemoryMappedFile is not n.originals.lib["MemoryMappedFile"]
+    assert issubclass(lib.MemoryMappedFile, n.originals.lib["MemoryMappedFile"])
+    assert lib.MemoryMappedFile.create("in.mm", 4) == "created"
+    with pytest.raises(PermissionError, match="outside the folder"):
+        top.MemoryMappedFile.create("outside.mm", 4)
+    with pytest.raises(PermissionError, match="outside the folder"):
+        lib.CompressedInputStream("outside.gz", "gzip")
+    lib.CompressedInputStream("in.gz", "gzip")
+    with pytest.raises(PermissionError, match="outside the folder"):
+        lib._RecordBatchFileWriter()._open("outside.arrow", None)
+    assert lib._RecordBatchFileWriter()._open("in.arrow", None) == "w"
+    feather = n.mods["pyarrow._feather"]
+    assert top.write_feather is feather.write_feather and feather.write_feather("t", "in.feather") == "write_feather"
+    with pytest.raises(PermissionError, match="outside the folder"):
+        feather.write_feather("t", "outside.feather")
+    with pytest.raises(PermissionError, match="outside the folder"):
+        feather.FeatherReader("outside.feather")
+    with pytest.raises(PermissionError, match="outside the folder"):
+        n.mods["pyarrow._parquet"].ParquetReader().open("outside.parquet")
+    writer = n.mods["pyarrow._parquet"].ParquetWriter   # bool can't be subclassed: a checked function instead
+    assert writer is not bool and writer("in.parquet") is True
+    with pytest.raises(PermissionError, match="outside the folder"):
+        writer("outside.parquet")
+    with pytest.raises(PermissionError, match="outside the folder"):
+        n.mods["pyarrow._dataset"]._filesystemdataset_write("data", "outside")
+    with pytest.raises(PermissionError, match="outside the folder"):
+        n.mods["pyarrow._dataset"].FileSystemDataset.from_paths(["outside.parquet"])
+    assert n.mods["pyarrow._dataset"].FileSystemDataset.from_paths(["in.parquet"], format=1) == ("dataset", ["in.parquet"])
+    assert n.mods["pyarrow._csv"].CSVWriter is n.csv_stand   # replaced before, now in pyarrow._csv too
+    assert n.log == [("write_feather", ("t", "in.feather"), {})]
+
+
+def test_pyarrows_other_file_systems_and_copies_are_refused_everywhere(pa_native):
+    n = pa_native
+    fs, pa_fs = n.mods["pyarrow._fs"], n.mods["pyarrow.fs"]
+    for stand in (fs.SubTreeFileSystem, pa_fs.SubTreeFileSystem, n.mods["pyarrow._s3fs"].S3FileSystem, pa_fs.S3FileSystem):
+        with pytest.raises(PermissionError, match=r"^An Academy exercise can't use pyarrow's \w+FileSystem; read and write files by their names\.$"):
+            stand("/")
+    with pytest.raises(PermissionError, match="SubTreeFileSystem"):
+        fs.SubTreeFileSystem.make()
+    assert isinstance(n.SubTreeFileSystem(), fs.SubTreeFileSystem)
+    assert fs.LocalFileSystem is n.local and fs.FileSystem is n.local and pa_fs.MyFileSystem is n.mine
+    assert n.mods["pyarrowx"].S3FileSystem is n.remote
+    for name in ("_copy_files", "_copy_files_selector"):
+        with pytest.raises(PermissionError, match=r"can't use pyarrow\.fs\.copy_files"):
+            getattr(fs, name)("a", "b")
+    assert n.log == []
+
+
+def test_without_pyarrow_native_modules_nothing_is_locked(b):
+    stand_in(b, [], {"pyarrow": _mod("pyarrow")})
+    kept, held = holder(b)
+    assert b["_lock_pyarrow"](held, lambda fn, what: fn, []) == () and kept == []
+
+
+@pytest.fixture
+def plugins(b, monkeypatch):
+    log = []
+    runtime = _mod("_polars_runtime_32._polars_runtime", register_plugin_function=_rec(log, "plugin"),
+                   read_ipc_schema=_rec(log, "read_ipc_schema"))
+    plugins_mod = _mod("polars.plugins", plr=runtime)
+
+    def getfont(filename, size, index=0, encoding="", font_bytes=b"", layout_engine=0):
+        log.append(("getfont", filename, size, index, encoding, font_bytes, layout_engine))
+        return "font"
+    ft = _mod("PIL._imagingft", getfont=getfont)
+    image_font = _mod("PIL.ImageFont", core=ft)
+    mods = {"polars._plr": runtime, "_polars_runtime_32._polars_runtime": runtime, "polars.plugins": plugins_mod,
+            "PIL._imagingft": ft, "PIL.ImageFont": image_font, "polarsx": _mod("polarsx", f=runtime.register_plugin_function),
+            "_polars_runtime_32": _mod("_polars_runtime_32", register_plugin_function=runtime.register_plugin_function)}
+    monkeypatch.setattr(importlib, "import_module", lambda name: mods[name] if name in mods else (_ for _ in ()).throw(ImportError(name)))
+    hooks = []
+    stand_in(b, hooks, mods)
+    kept, held = holder(b)
+    locked = b["_lock_plugins"](held)
+    hooks.append(lambda event, args: library_hook(b, kept)(event, args))
+    return SimpleNamespace(log=log, runtime=runtime, ft=ft, kept=kept, locked=locked, mods=mods, getfont=getfont)
+
+
+def test_polars_plugins_are_refused_where_polars_looks_them_up(plugins):
+    n = plugins
+    with pytest.raises(PermissionError, match=r"^An Academy exercise can't use Polars plugins\.$"):
+        n.mods["polars.plugins"].plr.register_plugin_function(plugin_path="x.so", function_name="f")
+    assert n.runtime.read_ipc_schema is not None and n.mods["polarsx"].f is not n.runtime.register_plugin_function
+    with pytest.raises(PermissionError, match=r"^An Academy exercise can't use Polars plugins\.$"):
+        n.mods["_polars_runtime_32"].register_plugin_function(plugin_path="x.so", function_name="f")
+    assert sorted(n.locked) == ["PIL._imagingft", "_polars_runtime_32._polars_runtime", "polars._plr"]
+    assert n.log == []
+
+
+def test_pillow_fonts_are_read_through_pythons_open(plugins, tmp_path, monkeypatch):
+    n = plugins
+    font_file = tmp_path / "f.ttf"
+    font_file.write_bytes(b"font data")
+    import builtins
+    opened = []
+    real_open = open
+    monkeypatch.setattr(builtins, "open", lambda *a, **k: opened.append(a) or real_open(*a, **k))
+    getfont = n.mods["PIL.ImageFont"].core.getfont
+    assert getfont is n.ft.getfont and getfont is not n.getfont
+    assert getfont(str(font_file), 12, layout_engine=1) == "font"
+    assert opened == [(str(font_file), "rb")]
+    assert n.log == [("getfont", "", 12, 0, "", b"font data", 1)]
+    assert getfont("", 10, 0, "", b"given", 0) == "font" and len(opened) == 1
+    own = n.kept[0][0]
+    for data in (b"", Bytes(b"x"), "x", None):
+        with pytest.raises(PermissionError, match=r"^An Academy exercise opens a font through Python's open\.$"):
+            own(12, 0, "", data, 0)
+    with pytest.raises(FileNotFoundError):
+        getfont(str(tmp_path / "gone.ttf"), 12)
+    assert len(n.log) == 2 and n.kept[0][1] is None
+
+
+def test_pillow_that_cant_be_read_is_locked_by_name_and_the_bootstrap_goes_on(b, monkeypatch):
+    """In an AppContainer, Pillow is installed but not granted: importing it is refused with an OSError."""
+    def denied(name):
+        raise PermissionError(13, "Access is denied", name)
+    monkeypatch.setattr(importlib, "import_module", denied)
+    stand_in(b, [], {})
+    kept, held = holder(b)
+    assert b["_lock_plugins"](held) == ("PIL._imagingft",) and kept == []
+
+
+def test_without_polars_or_pillow_nothing_is_locked(b, monkeypatch):
+    monkeypatch.setattr(importlib, "import_module", lambda name: (_ for _ in ()).throw(ImportError(name)))
+    stand_in(b, [], {})
+    kept, held = holder(b)
+    assert b["_lock_plugins"](held) == () and kept == []

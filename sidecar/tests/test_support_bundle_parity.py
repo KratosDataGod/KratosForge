@@ -48,6 +48,9 @@ def pc(tmp_path, monkeypatch):
     logs.mkdir(parents=True)
     (logs / "agent.log").write_text(f"agent up {NON_ASCII}\n{leak}\n", encoding="utf-16")  # with its BOM
     (logs / "agent-crash.log").write_text(f"Fatal Python error: Segmentation fault\n{leak}\n", encoding="utf-8")
+    for name in ("engine-crash.prev.log", "engine-crash.log"):  # the engine's native crash reports (WR-825)
+        (data / name).write_text(f"2026-12-08T09:00:00Z engine started, pid 7\nWindows fatal exception: access violation\n"
+                                 f"  File \"C:\\Users\\{NON_ASCII}\\x.py\", line 1 in run\n{leak}\n", encoding="utf-8")
     app_settings.policy_path().write_text(json.dumps({"support_url": f"https://help.contoso.com/?u={EMAIL}"}),
                                           encoding="utf-8")
     app_settings.user_path().write_text(json.dumps({"sql_temp_dir": "C:\\Temp\\Zoë"}), encoding="utf-8")
@@ -104,7 +107,7 @@ def test_settings_and_the_cli_save_the_same_bundle(tmp_path, pc, capsys):
 
     # Every file a bundle can carry is here, so a file only one path adds can't hide behind a missing log.
     assert list(settings_zip) == ["about.json", "sidecar.log", "agent.log", "sidecar.prev.log", "app-crash.log",
-                                  "agent-crash.log", "CONTENTS.txt"]
+                                  "agent-crash.log", "engine-crash.prev.log", "engine-crash.log", "CONTENTS.txt"]
     assert list(cli_zip) == list(settings_zip), "the two bundles hold different files"
     for name in settings_zip:
         assert _normalised(name, cli_zip[name]) == _normalised(name, settings_zip[name]), f"{name} differs"
@@ -128,7 +131,7 @@ def test_settings_and_the_cli_save_the_same_bundle(tmp_path, pc, capsys):
 
 
 def test_a_pc_without_the_optional_logs_gives_the_same_bundle_both_ways(tmp_path, pc, capsys):
-    for name in ("sidecar.log", "sidecar.prev.log", "app-crash.log"):
+    for name in ("sidecar.log", "sidecar.prev.log", "app-crash.log", "engine-crash.log", "engine-crash.prev.log"):
         (pc / name).unlink()
     for name in ("agent.log", "agent-crash.log"):
         (tmp_path / "agent" / "logs" / name).unlink()
@@ -147,6 +150,6 @@ def test_the_save_dialog_describes_every_file_a_bundle_can_hold(tmp_path, pc):
     assert block, "settings.js has no BUNDLE_FILES"
     described = dict(re.findall(r'^\s*"([^"]+)": "([^"]+)",?$', block.group(1), re.M))
     names = [f["name"] for f in Service(root=pc).support_bundle_preview()["files"]]
-    assert len(names) == 7, names  # every file a bundle can carry
+    assert len(names) == 9, names  # every file a bundle can carry
     assert [n for n in names if not described.get(n, "").strip()] == [], "files the save dialog doesn't describe"
     assert set(described) == set(names), "BUNDLE_FILES describes a file no bundle holds"

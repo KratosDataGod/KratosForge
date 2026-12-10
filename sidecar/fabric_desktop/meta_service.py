@@ -880,6 +880,7 @@ class MetaMixin:
         target_store = self._store(project, target, create=True)
         uses_keys = bool(project.key_tables or project.source_systems)
         keys_store = self._keys_store(project, target, create=True) if uses_keys else None  # fails before promoting
+        self._set_up_sign_in()  # so the record names the account, in a new session too
         result = promote(project, src, target_store, dt.date.today(),
                          release=release.record(project, source, target, git, self._signed_in_object_id()))
         if keys_store is not None:
@@ -1009,6 +1010,7 @@ class MetaMixin:
             raise GateError("rollback", errors)
         self._confirm_typed(project, env, confirm_name, "rolling it back", "Nothing was rolled back.")
         store = self._store(project, env)
+        self._set_up_sign_in()  # so the record names the account, in a new session too
         result = rollback(project, store, version, duties.current_user(), self._signed_in_object_id())
         released = result.pop("project")
         if self._compute(project, env) == "fabric":  # type: ignore[attr-defined]
@@ -1056,6 +1058,16 @@ class MetaMixin:
             return errors, []
         return [], [f"The release record can't name a pushed commit that holds these files: {'; '.join(found)}"]
 
+    def _set_up_sign_in(self) -> None:
+        """In a new session nothing may have called Fabric yet, so the sign-in isn't set up and no one
+        reads as signed in. Set it up from its cache: never a window, and never a sign-in."""
+        if getattr(self, "_auth", None) is not None:
+            return
+        try:
+            self.auth  # type: ignore[attr-defined]  # noqa: B018
+        except Exception as exc:  # noqa: BLE001 - then no one reads as signed in
+            _log.info("Couldn't set up the sign-in to read who is signed in: %s", describe_error(exc))
+
     def _signed_in_object_id(self) -> str | None:
         """The signed-in person's Entra object id, for release records; None when not signed in.
         Never starts a sign-in."""
@@ -1085,18 +1097,25 @@ class MetaMixin:
             except Exception:  # noqa: BLE001 - promote_checks already says when the source can't be read
                 rows = []
             last = rows[-1] if rows else {}
-            their_id, my_id = duties.recorded_object_id(last.get("receipt")), self._signed_in_object_id()
-            problem = duties.separation_problem(source, target, project.version, last.get("by"),
-                                                duties.current_user(), their_id, my_id)
-            if problem:
-                errors.append(problem)
-            if last and (note := duties.separation_note(their_id, my_id)):
-                notes.append(note)
+            their_id = duties.recorded_object_id(last.get("receipt"))
+            if their_id:
+                self._set_up_sign_in()
+            my_id = self._signed_in_object_id()
+            if their_id and not my_id:
+                # The record names who promoted to the source by account; comparing PC login names
+                # instead would let the same person through from another PC.
+                errors.append(f"{target.title()} needs someone other than whoever promoted metadata "
+                              f"{project.version} to {source.title()}, and KratosForge couldn't tell who is "
+                              "signed in to check. Sign in again.")
+            else:
+                problem = duties.separation_problem(source, target, project.version, last.get("by"),
+                                                    duties.current_user(), their_id, my_id)
+                if problem:
+                    errors.append(problem)
+                if last and (note := duties.separation_note(their_id, my_id)):
+                    notes.append(note)
         if cfg.get("target", "onelake") == "local":
             return errors, notes  # tables on this PC: no workspace roles to check
-        auth = getattr(self, "_auth", None)  # already signed in by the store; never start a sign-in here
-        me = {v.lower() for v in (getattr(auth, "signed_in_object_id", lambda: None)(),
-                                  getattr(auth, "signed_in_user", lambda: None)()) if v}
         spaces = {cfg.get("workspace_id"): cfg.get("workspace_name")} | {
             (s or {}).get("id"): (s or {}).get("name") for s in (cfg.get("workspaces") or {}).values()}
         for ws, name in spaces.items():
@@ -1107,6 +1126,19 @@ class MetaMixin:
                 assignments, error = self.fabric.list_role_assignments(ws), None  # type: ignore[attr-defined]
             except Exception as exc:  # noqa: BLE001 - reading roles can need more than writing tables
                 assignments, error = None, str(exc)
+            # Who you are is read only now: in a new session the sign-in exists once Fabric has been
+            # called, and reading it before then found no one, so you were never on the list.
+            auth = getattr(self, "_auth", None)  # never start a sign-in here
+            try:
+                me = {v.lower() for v in (getattr(auth, "signed_in_object_id", lambda: None)(),
+                                          getattr(auth, "signed_in_user", lambda: None)()) if v}
+            except Exception as exc:  # noqa: BLE001 - no one read: blocks below
+                _log.info("Couldn't read who is signed in for the role check: %s", describe_error(exc))
+                me = set()
+            if not me:  # with no one to look for, the check can't pass anyone
+                errors.append(f"Couldn't tell who is signed in, so KratosForge can't check your role in {label}. "
+                              "Sign in again.")
+                continue
             e, n = duties.role_problems(label, assignments, me, error)
             errors += e
             notes += n
@@ -1162,7 +1194,13 @@ class MetaMixin:
         try:
             saved = self._catalog().call("enrichment", project=mesh.project_name(project))  # type: ignore[attr-defined]
         except Exception:  # noqa: BLE001 - the catalog is unreachable: judge on the text in Git alone
-            saved = {}
+            # Text checks still run on the files, but a product that shares data can't be checked
+            # against its data's classification without the catalog, so it doesn't move on.
+            shared = [p.name for p in project.products.values()
+                      if p.status == "published" and p.access != "private" and p.ports]
+            return mesh.publish_problems(project, {}) + [
+                f"products/{n}: couldn't read the catalog's classifications, so the product can't be checked. "
+                "Check the catalog is reachable, then try again" for n in shared]
         return mesh.publish_problems(project, saved)
 
     # ---- surrogate keys and source systems

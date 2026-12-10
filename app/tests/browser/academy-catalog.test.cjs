@@ -78,7 +78,7 @@ test("Open on another live or draft pack switches the path below the cards", { s
   await card("Databricks DE Associate").locator("button", { hasText: "Open" }).click();
   await page().waitForFunction(() => academyPage.pack === "dbx-de-associate");
   await page().locator(".academy-cert-card.sel", { hasText: "Databricks DE Associate" }).waitFor();
-  assert.match(await page().locator(".academy-path-title").textContent(), /Databricks DE Associate: objectives/);
+  assert.match(await page().locator(".academy-path-title").textContent(), /Databricks DE Associate objectives/);
   await page().evaluate(() => { academyPage.pack = "dp-700"; });
 });
 

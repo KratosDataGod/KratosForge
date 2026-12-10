@@ -182,7 +182,7 @@ function academyCached(key, call) {
 
 function academyCatalog() {
   const host = h("section", { class: "academy-catalog", "aria-labelledby": "academy-choose" },
-    h("h2", { id: "academy-choose" }, "Choose a certification"), h("p", { class: "muted-text" }, "Reading the certifications..."));
+    h("h2", { id: "academy-choose" }, "Choose a certification"), h("p", { class: "muted-text" }, "Reading the certifications…"));
   academyCached("list", () => rpc("academy_certifications")).then(({ certifications }) => {
     if (!host.isConnected) return;
     const checked = certifications.map((c) => c.verified_on).filter(Boolean).sort().pop();
@@ -226,7 +226,7 @@ function academyCertCard(c) {
 
 function academyPlannedPanel(pid) {
   const host = h("section", { class: "card pad academy-planned", "aria-labelledby": "academy-planned-title" },
-    h("p", { class: "muted-text" }, "Reading the objectives..."));
+    h("p", { class: "muted-text" }, "Reading the objectives…"));
   academyCached(pid, () => rpc("academy_certification", { pack_id: pid })).then((d) => {
     if (!host.isConnected) return;
     const code = academyCode(d.id);
@@ -305,7 +305,7 @@ function academyPath({ pack, ready }) {
           })));
       }) : null);
   });
-  return [h("div", { class: "row wrap academy-path-head" }, h("h2", { class: "academy-path-title" }, `${academyCode(pack.pack.id)}: objectives`),
+  return [h("div", { class: "row wrap academy-path-head" }, h("h2", { class: "academy-path-title" }, `${academyCode(pack.pack.id)} objectives`),
     h("span", { class: "spacer" }), h("label", { class: "row small" }, leftBox, "Show only what's left")),
   h("p", { class: "muted-text small" }, `Objectives are the vendor's, word for word, from the study guide of ${ready.version}. An objective that needs ${plat} stays incomplete until you pass a ${plat.toUpperCase()} VERIFIED exercise in your own workspace; local work still counts as practice. Exercises in ${plat} aren't available yet: when they are, each asks first and shows its risk check, because their OneLake reads and writes use your capacity.`),
   ...sections];

@@ -291,6 +291,27 @@ def test_places_folded_without_running_the_query_refuse_anything_else_by_name(sp
     assert time.monotonic() - started < 2  # wall clock: as above
 
 
+@pytest.mark.parametrize("call", ["CAST('1e999999999' AS INT)", "CAST('1e99999' AS DECIMAL(10,2))",
+                                  "CAST('1e999999999' AS DECIMAL(38,2))", "CAST('1e999999' AS STRING) % 7",
+                                  "'1e999' + 1", "99999999999999999999999999999999999999 * 99999999999999999999999999999"])
+def test_places_past_any_size_that_rounds_are_refused_by_name_at_once(call):
+    # '1e999999999' as a whole number took minutes and gigabytes; decimal and fmod errors escaped (Security, #3833)
+    import time
+
+    started = time.thread_time()
+    with pytest.raises(ValueError, match=r"only from numbers written in the query .*so nothing ran"):
+        sql.parse(f"SELECT round(0.285D, {call})")
+    assert time.thread_time() - started < 1
+
+
+@pytest.mark.parametrize(("call", "places"), [("CAST(CAST('1e50' AS DECIMAL(38,0)) AS STRING)", "NULL"),
+                                              ("CAST('1e30' AS INT)", "NULL"), ("CAST(' 2 ' AS INT)", "2")])
+def test_places_that_spark_casts_to_null_fold_to_null(call, places):
+    # Spark 3.5.3 (ANSI off): text or a decimal past the type's range casts to NULL
+    assert f"ROUND(TRY_CAST(0.285 AS DOUBLE), {'CAST(NULL AS INT)' if places == 'NULL' else places})" in \
+        sql.parse(f"SELECT round(0.285D, {call})")[0].sql("duckdb")
+
+
 DOUBLE_TEXT = [
     ("SELECT CAST('1.5d' AS DOUBLE), CAST('1.5D' AS DOUBLE), CAST('1.5f' AS DOUBLE), CAST('1.5F' AS DOUBLE)",
      (1.5, 1.5, 1.5, 1.5)),

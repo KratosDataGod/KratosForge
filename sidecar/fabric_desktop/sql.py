@@ -558,11 +558,12 @@ def _constant_int(places: exp.Expression, name: str, whole_only: bool = False) -
     and floor) places that aren't an int, or are NULL, are refused, as Spark stops on them: ceil(x, '2') and
     ceil(x, 2L) don't run there."""
     try:
-        value, kind = _PlacesFold().fold(places)
-        whole = _PlacesFold.to_int(value, kind)
-    except _NotFolded:
+        with decimal.localcontext(prec=200):  # past the default 28 digits; _MOST_DIGITS keeps numbers far smaller
+            value, kind = _PlacesFold().fold(places)
+            whole = _PlacesFold.to_int(value, kind)
+    except (_NotFolded, ArithmeticError, ValueError):
         raise ValueError(f"{name}()'s number of places can be worked out on this PC only from numbers written in the "
-                         "query (with + - * / %, abs, length of text and CAST to a number or string type), so nothing "
+                         "query (with + - * / %, div, abs, length of text and CAST to a number or string type), so nothing "
                          f"ran. Write the number of places in the query, for example {name}(x, 2).") from None
     if whole_only and (kind != "int" or whole is None):
         raise ValueError(f"{name}() takes its number of places only as a whole number of type int, and Spark stops on "
@@ -580,6 +581,19 @@ _WHOLE_BITS = {exp.DataType.Type.TINYINT: 8, exp.DataType.Type.SMALLINT: 16, exp
 _WHOLE_NAMES = {8: "tinyint", 16: "smallint", 32: "int", 64: "bigint"}
 _TEXT_TYPES = (exp.DataType.Type.TEXT, exp.DataType.Type.VARCHAR, exp.DataType.Type.CHAR)
 _NUMBER_TEXT = re.compile(r"[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?")
+
+
+def _text_number(text: str) -> decimal.Decimal | None:
+    """Number text as Spark reads it for a cast, or None when it isn't one. Its exponent is checked before the
+    number is ever written out in full: text such as '1e999999999' would take minutes and gigabytes as an int,
+    so a number past 10^60 is refused (_NotFolded), as places that big round nothing anyway."""
+    text = text.strip()
+    if len(text) > 60 or not _NUMBER_TEXT.fullmatch(text):
+        return None
+    number = decimal.Decimal(text)
+    if number and abs(number.adjusted()) > 60:
+        raise _NotFolded
+    return number
 
 
 class _PlacesFold:
@@ -628,15 +642,15 @@ class _PlacesFold:
         if re.fullmatch(r"\d*\.\d*", text) and text != ".":
             return decimal.Decimal(text), "decimal"
         if _NUMBER_TEXT.fullmatch(text):
-            return float(text), "double"
+            return self._fits(float(text), "double"), "double"  # 1e999 is Infinity: refused
         raise _NotFolded
 
     @staticmethod
     def _number(value: Any, kind: str) -> tuple[Any, str]:
         """Text in arithmetic is read as a double, as Spark's (ANSI off) implicit cast does."""
         if kind == "string":
-            text = value.strip() if isinstance(value, str) else None
-            return (float(text) if text and _NUMBER_TEXT.fullmatch(text) else None), "double"
+            number = _text_number(value) if isinstance(value, str) else None
+            return (None if number is None else float(number)), "double"
         return value, kind
 
     @staticmethod
@@ -721,8 +735,7 @@ class _PlacesFold:
         if value is None:
             return None
         if kind == "string":
-            text = value.strip()
-            return decimal.Decimal(text) if _NUMBER_TEXT.fullmatch(text) and len(text) <= 60 else None
+            return _text_number(value)
         if isinstance(value, float):
             raise _NotFolded
         return decimal.Decimal(value)
@@ -735,10 +748,10 @@ class _PlacesFold:
         if value is None:
             return None
         if kind == "string":
-            text = value.strip()
-            if not _NUMBER_TEXT.fullmatch(text) or len(text) > 60:
+            number = _text_number(value)
+            if number is None:
                 return None
-            whole = int(decimal.Decimal(text))
+            whole = int(number)
             return whole if -2**(bits - 1) <= whole < 2**(bits - 1) else None
         if isinstance(value, float) and (value != value or value in (float("inf"), float("-inf"))):
             raise _NotFolded

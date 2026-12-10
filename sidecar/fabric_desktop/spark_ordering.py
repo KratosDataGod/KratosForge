@@ -689,11 +689,13 @@ def _complex_columns(statement: exp.Expr, conn: Any, schema: MappingSchema | Non
         kinds = [k for name, cols in schema.mapping.items() if name in tables and isinstance(cols, dict)
                  for k in cols.values()]
     else:  # a LIMIT 0 read of each table's columns: about a tenth of a duckdb_columns() scan
+        from .sql import duckdb_sql
         named = {c.alias_or_name.lower() for c in statement.find_all(exp.CTE)}
         kinds = []
         for table in (t for t in statement.find_all(exp.Table) if t.name.lower() not in named):
             try:
-                kinds += [str(d[1]) for d in conn.execute(f"SELECT * FROM {table.sql('duckdb')} LIMIT 0").description]
+                read = duckdb_sql(exp.select("*").from_(table.copy()).limit(0))
+                kinds += [str(d[1]) for d in conn.execute(read).description]
             except Exception:  # noqa: BLE001  # silent-ok: a table read another way is typed in full instead
                 return True
     return any(isinstance(kind, str) and _COMPLEX_TEXT.search(kind) for kind in kinds)

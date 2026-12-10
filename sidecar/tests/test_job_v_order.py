@@ -20,7 +20,7 @@ class Fabric:
         self.version = lambda: None
 
     def find_lakehouse(self, workspace_id, name):
-        return {"id": "lh1"}
+        return {"id": "lh1", "properties": {"defaultSchema": "dbo"}}  # created with schemas: Tables/dbo/<table>
 
     def run_table_maintenance(self, workspace_id, lakehouse_id, table, schema=None, **kw):
         self.maintenance.append({"workspace_id": workspace_id, "lakehouse_id": lakehouse_id, "table": table,
@@ -164,6 +164,8 @@ def test_a_failed_v_order_is_kept_in_the_history_and_older_runs_still_read(lake,
 def test_the_fabric_client_asks_for_no_vacuum_when_v_order_runs_alone(monkeypatch):
     sent = []
     monkeypatch.setattr(fabric_api.FabricClient, "run_item_job", lambda self, *a, **k: sent.append((a, k)) or "job-1")
+    monkeypatch.setattr(fabric_api.FabricClient, "list_job_instances", lambda self, ws, item: [])  # none running
+    monkeypatch.setattr(fabric_api, "_MAINTENANCE_STARTED", {})
     client = fabric_api.FabricClient(lambda: "tok")
     assert client.run_table_maintenance("ws1", "lh1", "Sales Orders", "sales", v_order=True,
                                         vacuum_retention=None) == "job-1"

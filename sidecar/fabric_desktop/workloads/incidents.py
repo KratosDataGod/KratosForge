@@ -104,7 +104,11 @@ def default_priority(inc: dict[str, Any]) -> str:
         return "P4"
     crit = inc.get("criticality") or ""
     if crit == "critical":
-        return "P1" if inc.get("kind") == "run_failed" and int(inc.get("occurrences") or 1) >= 3 else "P2"
+        try:
+            n = int(inc.get("occurrences") or 1)
+        except (TypeError, ValueError, OverflowError):
+            n = 1
+        return "P1" if inc.get("kind") == "run_failed" and n >= 3 else "P2"
     return {"high": "P2", "low": "P4"}.get(crit, "P3")
 
 

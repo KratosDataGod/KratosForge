@@ -625,6 +625,42 @@ A row is governed only when the caller passes its (source, table, name) in `gove
 and nothing is inferred governed. No row or report holds expression text, row-level security filter text or role
 members: an expression is its length and keyed fingerprint, and other text is cut to 80 characters.
 
+## Semantic findings for Optimize (engine only)
+
+`semantic_share.analysis_rows(models, checked_at=...)` (OSSIE-009a; `sidecar/fabric_desktop/semantic_share.py`)
+turns the metric registry's results into the input of the shared Optimize lakehouse's `record_analysis`: one run,
+every model as an item, and one finding and one recommendation for each model a problem touches. Each model is
+given with its workspace id, item id, display name and definition. It reads only what it's given and writes
+nothing. There's no screen yet. Two engine methods share it through the Optimize lakehouse's own consent step:
+
+| Method | What it does | Changes |
+| --- | --- | --- |
+| `model_semantic_share_preview(env, names?)` | Reads the environment's semantic models from Fabric (their definitions as TMSL, read only), or only the ones in `names`, and returns what sharing the check would add, the consent step's sentence, its `confirm`, the lakehouse, the count per rule, and the models that couldn't be read (`unread`) | Nothing |
+| `model_semantic_share(env, names?, approve?, confirm?)` | Adds the check's findings to the central Optimize lakehouse, so they show in **Optimize > Opportunities** | Without `approve` and the matching `confirm`, nothing changes, and it says what it would add. With them, rows in the Optimize lakehouse |
+
+A confirm from the preview shares exactly the rows that preview showed: they're kept in memory on this PC until
+they're shared. With any other confirm, or after the engine restarts, the models are read again and you're asked
+again. A model that can't be read is named and left out, and the run is recorded as partial. One check reads at
+most 200 models; with more, name the ones to check. The consent sentence says that model, table and metric names
+and ids go to the lakehouse, where everyone who can read it sees them.
+
+| Rule | Found when | Severity | Recommendation |
+| --- | --- | --- | --- |
+| `semantic.metric-conflict` | One metric name has expressions that don't agree, as `conflicts` decides | High when a governed definition is among them, else medium | Consolidate on one definition, confidence high |
+| `semantic.duplicate-measure` | One expression is under two or more names, in one model or across models. Inferred | Low | Consolidate if they mean the same thing, confidence medium for an L2 match and low for text only |
+| `semantic.duplicate-table` | One table name has the same column names in two or more models. Inferred from names only | Low | Keep one copy if they load the same data, confidence low |
+
+A finding's fingerprint is the rule, the model and the target (the metric name, the names that share an
+expression, or the table), so a finding someone dismissed stays dismissed when a later check finds it again.
+Recording the same check twice adds nothing, whatever order the models are in and however the time is written.
+Each model keeps its own label even when display names repeat or look like another model's label, and a governed
+metric is named by its workspace id, item id, table and name. No finding claims a saving or an effort: impact is "not estimated",
+as for every finding that hasn't been measured. The evidence holds no expression text. An expression is its length
+and keyed fingerprint, and a conflict's evidence is L2's change lines, which name functions, tables and columns.
+Display names and other free text go through the same secret redaction as the other shared analyses. A check
+takes at most 200 models, needs a finish time with its time zone, and refuses a model with no workspace or item id
+or a model listed twice.
+
 ## Fixture corpus
 
 `sidecar/tests/fixtures/ossie_corpus/` holds small synthetic files that every converter and reader

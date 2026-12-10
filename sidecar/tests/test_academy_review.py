@@ -54,6 +54,13 @@ def test_due_orders_most_overdue_then_lowest_box():
     assert len(review.due(s, "2026-12-04", limit=1)) == 1
 
 
+def test_due_puts_the_most_overdue_first_even_against_box_and_id():
+    s = review.new_state()
+    s = _rec(s, "dp-700/z", today="2026-11-28")                      # box 2, due 12-01: 3 days overdue
+    s = _rec(s, "dp-700/a", correct=False, today="2026-12-03")       # box 1, due 12-04: due today
+    assert [r["item"] for r in review.due(s, "2026-12-04")] == ["dp-700/z", "dp-700/a"]
+
+
 def test_repetition_stops_counting_toward_knowledge():
     s = review.new_state()
     for d in ("2026-12-01", "2026-12-02", "2026-12-03"):

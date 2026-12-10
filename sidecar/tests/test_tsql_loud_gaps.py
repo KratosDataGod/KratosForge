@@ -156,7 +156,7 @@ def test_top_with_ties_keeps_the_tied_rows(engine):
     "SELECT TOP 1 WITH TIES DISTINCT boxes FROM dbo.orders ORDER BY boxes",
     "SELECT value FROM STRING_SPLIT('a,b', ',', 1)",
     "SELECT ROUND(1.5, 0, boxes) FROM dbo.orders",
-    "SELECT DATALENGTH(5)",
+    "SELECT DATALENGTH(1.5)",  # a decimal(2,1); DATALENGTH(5) is 4 (WR-280)
     "SELECT POWER(2.0, 0.5)",
     "SELECT POWER(-2.5, 2)",
     "SELECT POWER(CAST(2 AS DECIMAL(5, 2)), 2)",
@@ -238,7 +238,6 @@ def test_the_refused_list_in_the_docs_names_every_refused_function():
 
 
 @pytest.mark.parametrize("sql, name", [
-    ("SELECT ISDATE('2024-01-01')", "ISDATE"),
     ("SELECT CHECKSUM('a')", "CHECKSUM"),
     ("SELECT DIFFERENCE('a', 'b')", "DIFFERENCE"),
     ("SELECT id FROM dbo.orders WHERE BINARY_CHECKSUM(id) > 0", "BINARY_CHECKSUM"),
@@ -268,13 +267,13 @@ REFUSED_IN_THE_DOCS = {
     "CREATE TABLE ... AS CLONE OF": "CREATE TABLE dbo.c AS CLONE OF dbo.t",
     "ALTER DATABASE ... SET TIMESTAMP": "ALTER DATABASE s SET TIMESTAMP = CURRENT_TIMESTAMP",
     "JOIN ... USING": "SELECT * FROM dbo.t JOIN dbo.u USING (s)",
+    "REGEXP_INSTR": "SELECT REGEXP_INSTR('abc', 'b(c)', 1, 1, 0, 'i', 1)",
     "POWER": "SELECT POWER(2.5, 2)",
     "DEGREES": "SELECT DEGREES(1.0)",
     "RADIANS": "SELECT RADIANS(-45.01)",
     "SYSDATETIMEOFFSET": "SELECT SYSDATETIMEOFFSET()",
     "MONEY": "SELECT CONVERT(VARCHAR(20), CAST(1234.5 AS MONEY), 1)",
     "SMALLMONEY": "SELECT CAST(1 AS SMALLMONEY)",
-    "ISDATE": "SELECT ISDATE('2024-01-01')",
     "CHECKSUM": "SELECT CHECKSUM('a')",
     "DIFFERENCE": "SELECT DIFFERENCE('a', 'b')",
     "FORMATMESSAGE": "SELECT FORMATMESSAGE('x %s', 'y')",
@@ -291,6 +290,7 @@ REFUSED_IN_THE_DOCS = {
     "OBJECT_ID": "SELECT OBJECT_ID('dbo.orders')",
     "SCHEMA_NAME": "SELECT SCHEMA_NAME(1)",
     "REGEXP_SUBSTR": "SELECT REGEXP_SUBSTR('abc', 'b')",
+    "BIT_COUNT": "SELECT BIT_COUNT(1.5)",
     "GET_BIT": "SELECT GET_BIT(3, 0)",
     "SET_BIT": "SELECT SET_BIT(0, 1)",
     "STRING_AGG": "SELECT STRING_AGG(CAST(id AS VARCHAR(5)), CAST(boxes AS VARCHAR(5))) FROM dbo.orders",  # WR-270

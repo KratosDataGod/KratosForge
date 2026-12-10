@@ -395,6 +395,48 @@ def median(col: Any) -> Column:
     return _call("median(CAST({0} AS DOUBLE))", col)
 
 
+def percentile(col: Any, percentage: Any, frequency: Any = 1) -> Column:
+    """Spark's exact percentile (WR-188): the values read as doubles and interpolated, as Spark's Percentile does,
+    so a double (an array of doubles for a list of percentages); of an interval column, an interval of the same
+    kind, cut toward zero (WR-178, through spark_decimal_columns as F.median's, WR-192). ``percentage`` is a
+    number from 0 to 1, a list or tuple of them, or lit() of one. A frequency other than 1 is refused, as in Spark
+    SQL here (WR-177): each value would be counted once, where Spark counts it that many times."""
+    if not (isinstance(frequency, int) and not isinstance(frequency, bool) and frequency == 1):
+        raise ValueError(_PERCENTILE_FREQUENCY)
+    many = isinstance(percentage, (list, tuple))
+    given = list(percentage) if many else [_percentage_value(percentage)]
+    for p in given:
+        if isinstance(p, bool) or not isinstance(p, (int, float)) or not 0.0 <= float(p) <= 1.0:
+            raise ValueError(_PERCENTAGE_RANGE.format(value=p))
+    shown = [repr(float(p)) for p in given]  # as Spark names them: 0.5, array(0.25, 0.75)
+    spark_name = f"array({', '.join(shown)})" if many else shown[0]
+    duck = f"[{', '.join(shown)}]" if many else shown[0]
+    # the values read as doubles as F.median reads them, so an interval column is found the same way (WR-192)
+    value = _col_sql(_call("median(CAST({0} AS DOUBLE))", col))
+    if not (value.lower().startswith("median(") and value.endswith(")")):  # DuckDB wrote it back another way
+        raise ValueError(f"percentile() of {_name_of(col)} couldn't be written for DuckDB here, so nothing ran.")
+    return _sql(f"quantile_cont({value[len('median('):-1]}, {duck})").alias(f"percentile({_name_of(col)}, {spark_name}, 1)")
+
+
+_PERCENTILE_FREQUENCY = ("percentile() with a frequency other than 1 isn't supported on this PC, so nothing ran: it "
+                         "would count each value once, where Spark counts it that many times. Leave the frequency out "
+                         "or make it 1, or repeat each row that many times first.")
+_PERCENTAGE_RANGE = "percentile()'s percentage must be a number from 0.0 to 1.0, as in Spark (current value = {value})."
+
+
+def _percentage_value(percentage: Any) -> Any:
+    """A percentage given as a number, or as lit() of one (its constant)."""
+    if isinstance(percentage, Column):
+        text = str(percentage.expr).strip()
+        number = _LIT_NUMBER.fullmatch(text)
+        return float(number[1]) if number else text  # not a constant number: refused by the range check
+    return percentage
+
+
+# lit(0.5) as DuckDB writes it back: 0.5, or CAST(0.5 AS "DOUBLE")
+_LIT_NUMBER = re.compile(r'\(?(?:CAST\()?\s*(-?\d+(?:\.\d*)?(?:[eE][-+]?\d+)?)\s*(?:AS "?[A-Z]+"?\))?\)?', re.I)
+
+
 def kurtosis(col: Any) -> Column:
     return _call("kurtosis({0})", col)
 

@@ -436,7 +436,7 @@ class _Exact:
             if isinstance(columns, dict) and name.lower() in columns:
                 try:
                     return _canon(exp.DataType.build(columns[name.lower()], dialect="duckdb"))
-                except Exception:  # noqa: BLE001 - silent-ok: a type this module doesn't read is unknown
+                except Exception:  # noqa: BLE001  # silent-ok: an unread type is unknown
                     return None
         return None
 

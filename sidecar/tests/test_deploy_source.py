@@ -357,3 +357,47 @@ def test_junctions_count_as_links(tmp_path, monkeypatch):
     root = repo(tmp_path)
     monkeypatch.setattr(Path, "is_junction", lambda self: self.name == "pl_daily.DataPipeline")
     assert [i.name for i in ds.read_source(root)["items"]] == ["nb_silver"]
+
+
+def test_total_regex_budget_skips_the_rest(tmp_path, monkeypatch):
+    monkeypatch.setattr(ds, "REGEX_SECONDS", 1.0)
+    monkeypatch.setattr(ds, "REGEX_TOTAL_SECONDS", 1.5)
+    root = tmp_path / "r"
+    item(root, "n", "Notebook", {"notebook-content.py": "a" * 40 + "!\n"})
+    rule = "  - {find_value: '(a|a)*$', is_regex: true, replace_value: {TEST: q}}\n"
+    (root / "parameter.yml").write_text("find_replace:\n" + rule * 5, encoding="utf-8")
+    started = __import__("time").monotonic()
+    got = ds.prepare(root, "", "TEST", target())
+    assert __import__("time").monotonic() - started < 6
+    ids = [f["id"] for f in got["findings"]]
+    assert ids.count("param.regex-timeout") == 2
+    budget = [f for f in got["findings"] if f["id"] == "param.regex-budget"]
+    assert len(budget) == 1 and budget[0]["text"].startswith("3 regex rules")
+
+
+def test_worker_runs_without_a_console_window(tmp_path, monkeypatch):
+    seen = {}
+    real = ds.subprocess.run
+
+    def spy(argv, **kw):
+        seen.update(kw)
+        return real(argv, **kw)
+
+    monkeypatch.setattr(ds.subprocess, "run", spy)
+    monkeypatch.setattr(ds.subprocess, "CREATE_NO_WINDOW", 0x08000000, raising=False)
+    root = repo(tmp_path)
+    params(root, "find_replace:\n  - {find_value: '(dev)-lh', is_regex: true, replace_value: {TEST: q}}\n")
+    try:
+        ds.prepare(root, "", "TEST", target())
+    except ValueError:
+        pass  # creationflags is Windows-only; on other systems run refuses it, which is fine here
+    assert seen["creationflags"] == 0x08000000
+
+
+def test_pattern_that_breaks_after_tokens_is_refused_in_process(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr(ds, "_run_regex", lambda *a: calls.append(a) or {})
+    root = repo(tmp_path)
+    params(root, "find_replace:\n  - {find_value: '(dev)$items.Notebook.x.$sqlendpoint[', is_regex: true, replace_value: {TEST: q}}\n")
+    got = ds.load_parameters(root, "TEST")
+    assert [f["id"] for f in got["findings"]] == ["param.rule"] and calls == []

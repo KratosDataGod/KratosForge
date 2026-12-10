@@ -24,6 +24,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -40,6 +41,7 @@ MAX_PARAMETER_BYTES = 1024 * 1024
 MAX_PATTERN = 500  # characters in a find_value or find_key
 MAX_RULES = 500
 REGEX_SECONDS = 20.0  # each regex rule runs in its own process and is stopped after this
+REGEX_TOTAL_SECONDS = 60.0  # all regex rules of one preview together; the rest are skipped and reported
 PARAMETER_FILES = ("parameter.yml", "parameter.yaml")
 SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv"}
 NOT_APPLIED_SECTIONS = ("spark_pool", "semantic_model_binding")
@@ -518,8 +520,13 @@ def apply_parameters(items: list[SourceItem], rules: list[Rule], target: Target)
     replacements: list[dict[str, Any]] = []
     out = [SourceItem(i.item_type, i.name, i.logical_id, i.folder, dict(i.files), i.platform, i.supported, i.reason)
            for i in items]
+    regex_left = REGEX_TOTAL_SECONDS
+    skipped: list[str] = []
     for rule in rules:
         assert rule.replace is not None
+        if rule.kind == "find_replace" and rule.is_regex and regex_left <= 0:
+            skipped.append(rule.label)
+            continue
         value, unresolved, pending = resolve_tokens(rule.replace, target, items)
         for token in sorted(set(unresolved)):
             findings.append(_f("param.token", "info" if token.startswith("$ENV") else "warning",
@@ -543,17 +550,26 @@ def apply_parameters(items: list[SourceItem], rules: list[Rule], target: Target)
                             continue  # a binary file: nothing to replace
             if rule.is_regex:
                 try:
-                    changed = _run_regex(find, rule.ignore_case, value, texts)
+                    re.compile(find)
+                except re.error as exc:
+                    findings.append(_f("param.rule", "error", f"This regex can't be applied: {exc}.",
+                                       "Fix it in parameter.yml.", f"{rule.source} · {rule.label}"))
+                    continue
+                started = time.monotonic()
+                try:
+                    changed = _run_regex(find, rule.ignore_case, value, texts, min(REGEX_SECONDS, regex_left))
                 except RegexFailed as exc:
                     findings.append(_f("param.rule", "error", f"This regex can't be applied: {exc}.",
                                        "Fix it in parameter.yml.", f"{rule.source} · {rule.label}"))
                     continue
                 except RegexTimeout:
                     findings.append(_f("param.regex-timeout", "error",
-                                       f"This regex ran for over {REGEX_SECONDS:.0f} seconds, so it was stopped and nothing was replaced.",
+                                       "This regex ran too long, so it was stopped and nothing was replaced.",
                                        "Simplify the pattern, or narrow it with item_type, item_name or file_path.",
                                        f"{rule.source} · {rule.label}"))
                     continue
+                finally:
+                    regex_left -= time.monotonic() - started
             else:
                 pattern = re.compile(re.escape(find), re.IGNORECASE if rule.ignore_case else 0)
                 changed = {}
@@ -605,6 +621,12 @@ def apply_parameters(items: list[SourceItem], rules: list[Rule], target: Target)
         if not hits:
             findings.append(_f("param.unmatched", "warning", f"{rule.find!r} matched nothing.",
                                "Check the find value in parameter.yml.", f"{rule.source} · {rule.label}"))
+    if skipped:
+        findings.append(_f("param.regex-budget", "error",
+                           f"{len(skipped)} regex rule{'s' if len(skipped) != 1 else ''} weren't applied: the regex rules "
+                           f"before them used the preview's {REGEX_TOTAL_SECONDS:.0f} seconds.",
+                           "Simplify the slow patterns, or narrow them with item_type, item_name or file_path.",
+                           ", ".join(skipped[:10]) + (" and more" if len(skipped) > 10 else "")))
     return {"items": out, "replacements": replacements, "findings": findings}
 
 
@@ -616,10 +638,10 @@ class RegexTimeout(Exception):
     """A regex rule ran past REGEX_SECONDS and its process was stopped."""
 
 
-def _run_regex(pattern: str, ignore_case: bool, value: str,
-               texts: dict[tuple[int, str], str]) -> dict[tuple[int, str], tuple[str, int]]:
+def _run_regex(pattern: str, ignore_case: bool, value: str, texts: dict[tuple[int, str], str],
+               seconds: float = REGEX_SECONDS) -> dict[tuple[int, str], tuple[str, int]]:
     """Replace group 1 of ``pattern`` in each text, in a separate process (deploy_regex) that is killed
-    after REGEX_SECONDS: re can't be stopped from inside, and the pattern comes from the repository."""
+    after ``seconds``: re can't be stopped from inside, and the pattern comes from the repository."""
     if not texts:
         return {}
     keys = list(texts)
@@ -627,7 +649,8 @@ def _run_regex(pattern: str, ignore_case: bool, value: str,
                       "files": [[str(n), texts[k]] for n, k in enumerate(keys)]}, ensure_ascii=False).encode("utf-8")
     try:
         done = subprocess.run([sys.executable, "-m", "fabric_desktop.deploy_regex"], input=job,  # noqa: S603 - our own module, no shell
-                              capture_output=True, timeout=REGEX_SECONDS, check=False)
+                              capture_output=True, timeout=max(seconds, 0.1), check=False,
+                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except subprocess.TimeoutExpired:
         raise RegexTimeout() from None
     if done.returncode != 0:

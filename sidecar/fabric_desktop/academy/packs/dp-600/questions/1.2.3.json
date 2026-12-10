@@ -346,6 +346,291 @@
       "source": "https://learn.microsoft.com/en-us/fabric/cicd/deployment-pipelines/compare-pipeline-content",
       "version": 1,
       "status": "draft"
+    },
+    {
+      "id": "1.2.3-q11",
+      "type": "single",
+      "stem": "A fix was made directly to a report in the Production stage of a three-stage pipeline. The team wants the Test stage, which still holds its own content, to get the fix by deploying backward from Production. What can they do?",
+      "explanation": "Backward deployment is only possible when you deploy all the items, and deploying to a previous stage works only if the previous stage is empty. Test still holds content, so (c) is right. (a) and (b) are wrong because you can't selectively deploy items backwards. (d) is wrong because deploying all the items backward still needs the previous stage to be empty.",
+      "source": "https://learn.microsoft.com/en-us/fabric/cicd/deployment-pipelines/deploy-content",
+      "version": 1,
+      "status": "draft",
+      "options": [
+        {
+          "id": "a",
+          "text": "Select only the fixed report and deploy it from Production to Test"
+        },
+        {
+          "id": "b",
+          "text": "Select the report, use Select related, and deploy both to Test"
+        },
+        {
+          "id": "c",
+          "text": "Neither works, because Test isn't an empty stage"
+        },
+        {
+          "id": "d",
+          "text": "Deploy all the items from Production so that they overwrite Test"
+        }
+      ],
+      "answer": [
+        "c"
+      ]
+    },
+    {
+      "id": "1.2.3-q12",
+      "type": "yesno",
+      "stem": "A semantic model and its report are deployed from Test to a Production stage where both are already paired with earlier copies. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "explanation": "Deployment overwrites the paired target item's content, including report pages and visuals, so statement 2 is Yes. For semantic models, role assignments and endorsement settings aren't copied, so statements 1 and 3 are No. The target item's ID, URL and permissions stay the same, so statement 4 is Yes.",
+      "source": "https://learn.microsoft.com/en-us/fabric/cicd/deployment-pipelines/understand-the-deployment-process",
+      "version": 1,
+      "status": "draft",
+      "parts": [
+        {
+          "text": "The Production model's role assignments are replaced with the role assignments from Test."
+        },
+        {
+          "text": "The report's pages and visuals in Production are replaced with the ones from Test."
+        },
+        {
+          "text": "The Production model's endorsement setting is replaced with the setting from Test."
+        },
+        {
+          "text": "The Production model keeps its own ID and URL after the deployment."
+        }
+      ],
+      "answer": [
+        "no",
+        "yes",
+        "no",
+        "yes"
+      ]
+    },
+    {
+      "id": "1.2.3-q13",
+      "type": "order",
+      "stem": "A release manager deploys three changed items from Test to Production and wants the reason for the change recorded in the pipeline's deployment history. Put the steps in order.",
+      "explanation": "You select the target stage, choose the adjacent stage to deploy from, and select the items to deploy. A pop-up window then lists the items you're about to deploy, where you expand Add a note and write the note, which is added to the deployment history. When you're ready, you select Deploy.",
+      "source": "https://learn.microsoft.com/en-us/fabric/cicd/deployment-pipelines/deploy-content",
+      "version": 1,
+      "status": "draft",
+      "options": [
+        {
+          "id": "a",
+          "text": "In the review window, expand Add a note and describe the change"
+        },
+        {
+          "id": "b",
+          "text": "Choose Test as the adjacent stage to deploy from"
+        },
+        {
+          "id": "c",
+          "text": "Select Deploy"
+        },
+        {
+          "id": "d",
+          "text": "Select the Production stage as the target"
+        },
+        {
+          "id": "e",
+          "text": "Select the three items to deploy"
+        }
+      ],
+      "answer": [
+        "d",
+        "b",
+        "e",
+        "a",
+        "c"
+      ]
+    },
+    {
+      "id": "1.2.3-q14",
+      "type": "single",
+      "stem": "A semantic model named Sales was renamed Sales Model in Development and then deployed through Test to Production. In Production's deployment history, the release manager can't find Sales Model in any deployment before the rename. Why?",
+      "explanation": "Deployment history displays an item's name during deployment, and when you change an item's name, history treats it as a new item that appears in the log for the first time after it's deployed. (a) is wrong because the log lists up to the 1000 most recent deployments. (c) is wrong because the Note column shows a note only if one exists, and detailed information is displayed for deployments from June 2022. (d) is wrong because each row of the log is a single deployment, and the log lists all past deployments.",
+      "source": "https://learn.microsoft.com/en-us/fabric/cicd/deployment-pipelines/deployment-history",
+      "version": 1,
+      "status": "draft",
+      "options": [
+        {
+          "id": "a",
+          "text": "The log keeps only the deployments of the last 30 days"
+        },
+        {
+          "id": "b",
+          "text": "History treats an item with a changed name as a new item"
+        },
+        {
+          "id": "c",
+          "text": "Detailed history is kept only for deployments that have a note"
+        },
+        {
+          "id": "d",
+          "text": "Each item shows only its most recent deployment in the log"
+        }
+      ],
+      "answer": [
+        "b"
+      ]
+    },
+    {
+      "id": "1.2.3-q15",
+      "type": "matching",
+      "stem": "A release manager uses a pipeline's deployment history. Match each need to the column of the history log that meets it. Each column may be used once or not at all.",
+      "explanation": "Deployed by shows the person or service principal who performed the deployment. Items shows labels such as Unchanged items, for deployed items identical to the ones in the target stage. ID is the deployment ID, used as a reference when troubleshooting a failed deployment. Note shows the note added when deploying. Date and time is the date and time of the end of the deployment. Deployed to (the target stage) and Status (successful or unsuccessful) don't meet any of the needs.",
+      "source": "https://learn.microsoft.com/en-us/fabric/cicd/deployment-pipelines/deployment-history",
+      "version": 1,
+      "status": "draft",
+      "options": [
+        {
+          "id": "a",
+          "text": "Deployed to"
+        },
+        {
+          "id": "b",
+          "text": "Date and time"
+        },
+        {
+          "id": "c",
+          "text": "Deployed by"
+        },
+        {
+          "id": "d",
+          "text": "Items"
+        },
+        {
+          "id": "e",
+          "text": "Note"
+        },
+        {
+          "id": "f",
+          "text": "ID"
+        },
+        {
+          "id": "g",
+          "text": "Status"
+        }
+      ],
+      "parts": [
+        {
+          "text": "Find whether a deployment was run by a person or a service principal"
+        },
+        {
+          "text": "See which deployed items were identical to the ones already in the target stage"
+        },
+        {
+          "text": "Give a reference to a failed deployment when troubleshooting"
+        },
+        {
+          "text": "Read the comment added in the deployment dialog"
+        },
+        {
+          "text": "Find when a deployment ended"
+        }
+      ],
+      "answer": [
+        "c",
+        "d",
+        "f",
+        "e",
+        "b"
+      ]
+    },
+    {
+      "id": "1.2.3-q16",
+      "type": "single",
+      "stem": "A semantic model imports from a data source type that isn't in the list of sources that data source rules support. In Production it must read the production source. What should the team do?",
+      "explanation": "Data source rules support a listed set of data sources; for other data sources, the page says to use parameters instead, and a parameter rule sets the value to apply after each deployment. (a) is wrong because rules can't be created in the development stage. (b) is wrong because Other only lets you enter a new source of the same type in a supported data source rule, and this source type isn't supported. (c) is wrong because default lakehouse rules are for notebooks only.",
+      "source": "https://learn.microsoft.com/en-us/fabric/cicd/deployment-pipelines/create-rules",
+      "version": 1,
+      "status": "draft",
+      "options": [
+        {
+          "id": "a",
+          "text": "Add a data source rule in the Development stage so it travels on"
+        },
+        {
+          "id": "b",
+          "text": "Add a data source rule in Production and enter the server under Other"
+        },
+        {
+          "id": "c",
+          "text": "Add a default lakehouse rule to the semantic model in Production"
+        },
+        {
+          "id": "d",
+          "text": "Use a query parameter for the source and add a parameter rule"
+        }
+      ],
+      "answer": [
+        "d"
+      ]
+    },
+    {
+      "id": "1.2.3-q17",
+      "type": "multiple",
+      "stem": "A release manager plans data source rules in the Production stage. Which two items can get a data source rule? Each correct answer is a complete solution.",
+      "explanation": "Semantic models support data source rules, and Oracle is in the list of supported data sources, so (a) is right. Mirrored databases support data source rules, so (c) is right. (b) is wrong because data source rules for semantic models that use dataflows gen1 as their source aren't supported. (d) is wrong because data source rules for dataflows gen1 that use other dataflows as sources aren't supported. (e) is wrong because SAP HANA is supported only in Import mode, not DirectQuery.",
+      "source": "https://learn.microsoft.com/en-us/fabric/cicd/deployment-pipelines/create-rules",
+      "version": 1,
+      "status": "draft",
+      "options": [
+        {
+          "id": "a",
+          "text": "A semantic model that imports from an Oracle database"
+        },
+        {
+          "id": "b",
+          "text": "A semantic model that uses a dataflow gen1 as its source"
+        },
+        {
+          "id": "c",
+          "text": "A mirrored database"
+        },
+        {
+          "id": "d",
+          "text": "A dataflow gen1 that uses another dataflow as its source"
+        },
+        {
+          "id": "e",
+          "text": "A semantic model that queries SAP HANA in DirectQuery mode"
+        }
+      ],
+      "answer": [
+        "a",
+        "c"
+      ]
+    },
+    {
+      "id": "1.2.3-q18",
+      "type": "single",
+      "stem": "In the Sales pipeline's Development stage, a report connects to a semantic model in the Development stage of a separate Core pipeline. Both pipelines have three stages. Core's Test stage holds the deployed copy of the model. The report is deployed to the Sales pipeline's Test stage. What does it connect to in Test?",
+      "explanation": "Across pipelines, autobinding binds items that are in the same stage position, by index, when both pipelines have the same number of stages, so the report binds to the model in Core's Test stage. (a) is wrong because autobinding binds the report to the dependency in the matching stage instead of keeping the Development connection. (b) and (c) are wrong because across pipelines the report binds to the existing model in the same stage position, and Core's Test stage holds one.",
+      "source": "https://learn.microsoft.com/en-us/fabric/cicd/deployment-pipelines/understand-the-deployment-process",
+      "version": 1,
+      "status": "draft",
+      "options": [
+        {
+          "id": "a",
+          "text": "The same semantic model in Core's Development stage"
+        },
+        {
+          "id": "b",
+          "text": "Nothing, so the deployment fails for a missing model"
+        },
+        {
+          "id": "c",
+          "text": "A copy of the model created in Sales' Test workspace"
+        },
+        {
+          "id": "d",
+          "text": "The semantic model in Core's Test stage"
+        }
+      ],
+      "answer": [
+        "d"
+      ]
     }
   ]
 }

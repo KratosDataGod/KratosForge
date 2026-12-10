@@ -376,6 +376,281 @@
       "source": "https://learn.microsoft.com/en-us/power-bi/connect-data/service-datasets-across-workspaces",
       "version": 1,
       "status": "draft"
+    },
+    {
+      "id": "1.2.6-q11",
+      "type": "single",
+      "stem": "A team shares a .pbids file for a SharePoint list of projects. Authors who open it get an error instead of their data. The file's address holds the list's URL. What should the team change?",
+      "explanation": "For SharePoint, the URL in a .pbids file must point to the site, not a list; users then pick lists from a navigator, and each list becomes a table. (a) is wrong because a view of the list is still not the site. (b) is wrong because the address, not the options, must point to the site. (c) is wrong because mode only sets DirectQuery or Import; it doesn't change what the address points to.",
+      "source": "https://learn.microsoft.com/en-us/power-bi/connect-data/desktop-data-sources",
+      "version": 1,
+      "status": "draft",
+      "options": [
+        {
+          "id": "a",
+          "text": "Point the address to the list's default view page"
+        },
+        {
+          "id": "b",
+          "text": "Add the list's name in the file's options object"
+        },
+        {
+          "id": "c",
+          "text": "Set mode to Import so that the list can load"
+        },
+        {
+          "id": "d",
+          "text": "Point the address to the site, not the list"
+        }
+      ],
+      "answer": [
+        "d"
+      ]
+    },
+    {
+      "id": "1.2.6-q12",
+      "type": "yesno",
+      "stem": "A data team plans to hand out Power BI data source (.pbids) files to new report authors. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "explanation": "A .pbids file doesn't include authentication information or table and schema information: Desktop prompts for credentials and then shows the Navigator to select tables, so statements 1 and 3 are No. If mode is missing or null, the user is prompted to choose DirectQuery or Import, so statement 2 is Yes. The dataflow example uses the powerbi-dataflows protocol with the workspace ID in its address, so statement 4 is Yes.",
+      "source": "https://learn.microsoft.com/en-us/power-bi/connect-data/desktop-data-sources",
+      "version": 1,
+      "status": "draft",
+      "parts": [
+        {
+          "text": "The file can hold the credentials, so authors aren't prompted when they open it."
+        },
+        {
+          "text": "If the file has no mode, authors are prompted to choose DirectQuery or Import."
+        },
+        {
+          "text": "The file can name the tables to load, so the Navigator dialog is skipped."
+        },
+        {
+          "text": "A file can point to the dataflows in a workspace by the workspace's ID."
+        }
+      ],
+      "answer": [
+        "no",
+        "yes",
+        "no",
+        "yes"
+      ]
+    },
+    {
+      "id": "1.2.6-q13",
+      "type": "hotarea",
+      "stem": "A BI lead hands out one file per workspace so that authors open its dataflows in Power BI Desktop. Fill in the two missing values of the file.",
+      "explanation": "The page's dataflow example uses the protocol powerbi-dataflows, with an address that holds the workspace ID (GUID) and, optionally, the dataflow ID and entity name. dataflow isn't the protocol name the example uses, tds is the SQL Server protocol and odata is for OData feeds. server is the address key of the SQL Server and SAP BW examples, url is the OData example's key, and path is the key for folders and files.",
+      "source": "https://learn.microsoft.com/en-us/power-bi/connect-data/desktop-data-sources",
+      "version": 1,
+      "status": "draft",
+      "snippet": "{\n  \"version\": \"0.1\",\n  \"connections\": [\n    {\n      \"details\": {\n        \"protocol\": \"{{1}}\",\n        \"address\": {\n          \"{{2}}\": \"workspace-guid\"\n        }\n      }\n    }\n  ]\n}",
+      "snippet_label": "Power BI data source (.pbids) file",
+      "parts": [
+        {
+          "label": "protocol",
+          "options": [
+            {
+              "id": "a",
+              "text": "powerbi-dataflows"
+            },
+            {
+              "id": "b",
+              "text": "dataflow"
+            },
+            {
+              "id": "c",
+              "text": "tds"
+            },
+            {
+              "id": "d",
+              "text": "odata"
+            }
+          ]
+        },
+        {
+          "label": "address key",
+          "options": [
+            {
+              "id": "a",
+              "text": "server"
+            },
+            {
+              "id": "b",
+              "text": "url"
+            },
+            {
+              "id": "c",
+              "text": "workspace"
+            },
+            {
+              "id": "d",
+              "text": "path"
+            }
+          ]
+        }
+      ],
+      "answer": [
+        "a",
+        "c"
+      ]
+    },
+    {
+      "id": "1.2.6-q14",
+      "type": "single",
+      "stem": "A shared semantic model and its report were published from Sales.pbix. A workspace member edits a copy of Sales.pbix and tries to publish it to the same workspace under the same name. What happens?",
+      "explanation": "Workspace members can't replace the original shared report; if they try, they're prompted to rename the file and publish. (b) is wrong because only the owner's republish of the original shared .pbix overwrites the shared semantic model and report. (c) is wrong because there's no approval step: the member is prompted to rename the file. (d) is wrong because reports built on the shared model stay on it and reflect changes to that model.",
+      "source": "https://learn.microsoft.com/en-us/power-bi/connect-data/desktop-report-lifecycle-datasets",
+      "version": 1,
+      "status": "draft",
+      "options": [
+        {
+          "id": "a",
+          "text": "The member is prompted to rename the file and publish"
+        },
+        {
+          "id": "b",
+          "text": "The shared model and report are overwritten with the copy"
+        },
+        {
+          "id": "c",
+          "text": "The publish waits until the owner approves the change"
+        },
+        {
+          "id": "d",
+          "text": "Reports built on the shared model switch to the copy"
+        }
+      ],
+      "answer": [
+        "a"
+      ]
+    },
+    {
+      "id": "1.2.6-q15",
+      "type": "yesno",
+      "stem": "A Fabric admin turns off the tenant setting Use semantic models across workspaces. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "explanation": "With the setting off, the button to copy reports across workspaces isn't available, so statement 1 is Yes, and Desktop's discovery only shows semantic models from workspaces where you're a member, so statement 2 is Yes. Statement 3 is No: in the Data hub, users still see semantic models shared with them outside the workspace, but they can't interact with them. Statement 4 is No: in a report based on a shared semantic model, the Edit report button isn't available.",
+      "source": "https://learn.microsoft.com/en-us/power-bi/connect-data/service-datasets-admin-across-workspaces",
+      "version": 1,
+      "status": "draft",
+      "parts": [
+        {
+          "text": "The button to copy reports across workspaces isn't available."
+        },
+        {
+          "text": "In Power BI Desktop, discovery shows only semantic models from workspaces where the user is a member."
+        },
+        {
+          "text": "In the Data hub, users no longer see semantic models shared with them from outside the workspace."
+        },
+        {
+          "text": "The Edit report button stays available in reports based on a shared semantic model."
+        }
+      ],
+      "answer": [
+        "yes",
+        "yes",
+        "no",
+        "no"
+      ]
+    },
+    {
+      "id": "1.2.6-q16",
+      "type": "single",
+      "stem": "A contractor got Build on a semantic model through an app that granted Build to its audience. The contractor was removed from the app's audience, but can still build reports on the model. What else must the owner do?",
+      "explanation": "Removing someone from an app's audience doesn't automatically remove their Reshare and Build permissions; after updating the app's audience, you revoke Build on the semantic model, for example through Manage direct access. (a) is wrong because the Viewer role doesn't give Build by default, so removing it doesn't remove the Build the app granted. (c) is wrong because removing Reshare leaves the Build permission in place. (d) is wrong because the permissions aren't removed automatically; they must be removed separately.",
+      "source": "https://learn.microsoft.com/en-us/power-bi/connect-data/service-datasets-build-permissions",
+      "version": 1,
+      "status": "draft",
+      "options": [
+        {
+          "id": "a",
+          "text": "Remove the contractor's Viewer role in the workspace"
+        },
+        {
+          "id": "b",
+          "text": "Revoke the contractor's Build on the semantic model"
+        },
+        {
+          "id": "c",
+          "text": "Remove only the contractor's Reshare permission"
+        },
+        {
+          "id": "d",
+          "text": "Wait for the audience change to reach the model"
+        }
+      ],
+      "answer": [
+        "b"
+      ]
+    },
+    {
+      "id": "1.2.6-q17",
+      "type": "single",
+      "stem": "A semantic model owner tries to delete an old shared semantic model, but the deletion isn't allowed. What most likely blocks it?",
+      "explanation": "If a report outside the semantic model's workspace uses the semantic model, the semantic model can't be deleted. (a), (b) and (d) are wrong because the page names use by a report outside the model's workspace, not endorsement or the permissions granted on the model, as what prevents deletion.",
+      "source": "https://learn.microsoft.com/en-us/power-bi/connect-data/service-datasets-build-permissions",
+      "version": 1,
+      "status": "draft",
+      "options": [
+        {
+          "id": "a",
+          "text": "The semantic model is still certified"
+        },
+        {
+          "id": "b",
+          "text": "Build was granted to a security group of users"
+        },
+        {
+          "id": "c",
+          "text": "A report in another workspace uses it"
+        },
+        {
+          "id": "d",
+          "text": "Some users have Reshare on the model"
+        }
+      ],
+      "answer": [
+        "c"
+      ]
+    },
+    {
+      "id": "1.2.6-q18",
+      "type": "order",
+      "stem": "An analyst builds a new report in Power BI Desktop on a certified shared semantic model and publishes it. Put the steps in order.",
+      "explanation": "You start from Get data, Power BI semantic models, which opens the OneLake catalog, where you can filter to Endorsed in your org. You select the model and choose Connect, and Desktop loads its fields and values. You then build the report on them and publish it by selecting Publish and choosing a workspace.",
+      "source": "https://learn.microsoft.com/en-us/power-bi/connect-data/desktop-report-lifecycle-datasets",
+      "version": 1,
+      "status": "draft",
+      "options": [
+        {
+          "id": "a",
+          "text": "Select Publish and choose a workspace"
+        },
+        {
+          "id": "b",
+          "text": "Filter the OneLake catalog to Endorsed in your org"
+        },
+        {
+          "id": "c",
+          "text": "Build visuals on the semantic model's fields"
+        },
+        {
+          "id": "d",
+          "text": "Select Get data, then Power BI semantic models"
+        },
+        {
+          "id": "e",
+          "text": "Select the semantic model and choose Connect"
+        }
+      ],
+      "answer": [
+        "d",
+        "b",
+        "e",
+        "c",
+        "a"
+      ]
     }
   ]
 }

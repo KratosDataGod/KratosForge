@@ -349,6 +349,313 @@
       "source": "https://learn.microsoft.com/en-us/power-bi/developer/projects/projects-report",
       "version": 1,
       "status": "draft"
+    },
+    {
+      "id": "1.2.2-q11",
+      "type": "single",
+      "stem": "The Sales report and Sales semantic model share a Git-connected workspace, so Fabric Git integration exports the report's definition.pbir with a byPath reference. A developer also wants to open the report in Power BI Desktop live-connected to the published model, to add report-level measures, without changing what Git integration deploys. What should she do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Change definition.pbir itself to a byConnection reference and commit the change"
+        },
+        {
+          "id": "b",
+          "text": "Add a second file, such as definition-liveConnect.pbir, using byConnection"
+        },
+        {
+          "id": "c",
+          "text": "Point the byPath reference at the published model with an absolute path"
+        },
+        {
+          "id": "d",
+          "text": "Switch the semantic model's storage mode to DirectQuery so the report goes live"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Fabric Git integration always exports a byPath reference when the report and model are in the same workspace. To force live connect, for example to use report-level measures, you can keep a second file such as definition-liveConnect.pbir with a byConnection reference; Git integration processes only definition.pbir and ignores other .pbir files. (a) is wrong because definition.pbir is the file Git integration processes, so changing it changes what's deployed. (c) is wrong because byPath takes a relative path to the semantic model folder, and absolute paths aren't supported. (d) is wrong because datasetReference only identifies the semantic model; it doesn't set or depend on the model's storage mode.",
+      "source": "https://learn.microsoft.com/en-us/power-bi/developer/projects/projects-report",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.2.2-q12",
+      "type": "single",
+      "stem": "Mia's Power BI project has a .pbi/unappliedChanges.json file from Power Query edits she saved with Apply later. Meanwhile Raj changed the same queries' expressions in the project files outside Power BI Desktop, and she pulls his commit. When she opens the project and selects Apply changes, Raj's query edits are gone. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Apply changes overwrote the model's queries with those in unappliedChanges.json"
+        },
+        {
+          "id": "b",
+          "text": "The cache.abf file overwrote the project's model definition with its cached metadata"
+        },
+        {
+          "id": "c",
+          "text": "Her localSettings.json held an older copy of the queries that Desktop reloaded"
+        },
+        {
+          "id": "d",
+          "text": "Desktop reads Power Query expressions from diagramLayout.json, not from TMDL"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "unappliedChanges.json holds Transform Data (Power Query) changes saved with Apply later. Selecting Apply changes overwrites the queries in the semantic model metadata with the ones in unappliedChanges.json, so query edits made outside Power BI Desktop are lost when a previous unappliedChanges.json exists. (b) is wrong because when cache.abf exists, Power BI Desktop loads the data and overwrites the cached model definition with the metadata in the project, not the other way round. (c) is wrong because localSettings.json holds settings for the current user and computer only. (d) is wrong because diagramLayout.json holds diagram metadata; the model definition is in model.bim or the TMDL definition folder.",
+      "source": "https://learn.microsoft.com/en-us/power-bi/developer/projects/projects-dataset",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.2.2-q13",
+      "type": "yesno",
+      "stem": "A team writes scripts that read and change the PBIR files of its Power BI projects. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "parts": [
+        {
+          "text": "A visual.json file can hold values from the semantic model, such as the value a filter uses."
+        },
+        {
+          "text": "A page's folder can be renamed to Sales Overview, with the space."
+        },
+        {
+          "text": "Power BI Desktop ignores annotations that a script adds to a page.json file."
+        },
+        {
+          "text": "Every visual folder must contain a mobile.json file."
+        }
+      ],
+      "answer": [
+        "yes",
+        "no",
+        "yes",
+        "no"
+      ],
+      "explanation": "Yes: some files, such as visual.json, can contain data values from the semantic model; a filter on Company = 'Contoso' persists the value Contoso. No: PBIR names may contain only letters, digits, underscores and hyphens, so a name with a space doesn't follow the convention and the object is ignored. Yes: annotations can be added to visual, page and report objects, and Power BI Desktop ignores them while external scripts can read them. No: mobile.json holds a visual's mobile layout and isn't required.",
+      "source": "https://learn.microsoft.com/en-us/power-bi/developer/projects/projects-report",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.2.2-q14",
+      "type": "matching",
+      "stem": "A developer reviews a pull request that changes a report saved in the PBIR format. Match each change to the file in the report's definition folder that holds it. Each file may be used once, more than once, or not at all.",
+      "options": [
+        {
+          "id": "a",
+          "text": "report.json"
+        },
+        {
+          "id": "b",
+          "text": "pages.json"
+        },
+        {
+          "id": "c",
+          "text": "page.json"
+        },
+        {
+          "id": "d",
+          "text": "visual.json"
+        },
+        {
+          "id": "e",
+          "text": "reportExtensions.json"
+        },
+        {
+          "id": "f",
+          "text": "version.json"
+        },
+        {
+          "id": "g",
+          "text": "bookmarks.json"
+        }
+      ],
+      "parts": [
+        {
+          "text": "A new report-level measure"
+        },
+        {
+          "text": "The order of the pages and which page is active"
+        },
+        {
+          "text": "A new page-level filter"
+        },
+        {
+          "text": "A visual moved to another spot on its page"
+        },
+        {
+          "text": "A new report-level filter"
+        }
+      ],
+      "answer": [
+        "e",
+        "b",
+        "c",
+        "d",
+        "a"
+      ],
+      "explanation": "reportExtensions.json holds report-level extensions, such as report-level measures. pages.json holds the page order and the active page. Each page's page.json holds page metadata, such as page-level filters and formatting. Each visual's visual.json holds visual metadata, such as its position, formatting and query. The report.json file in the definition folder holds report-level metadata, such as report filters and formatting. version.json holds the PBIR version, and bookmarks.json holds bookmark order and groups.",
+      "source": "https://learn.microsoft.com/en-us/power-bi/developer/projects/projects-report",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.2.2-q15",
+      "type": "order",
+      "stem": "A developer wants a page in a PBIR report to have a readable folder name, sales_overview, in place of its 20-character identifier. Put the steps in order.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Restart Power BI Desktop"
+        },
+        {
+          "id": "b",
+          "text": "Turn on Copy object names when right clicking on report objects in the report settings"
+        },
+        {
+          "id": "c",
+          "text": "Save the project in Power BI Desktop"
+        },
+        {
+          "id": "d",
+          "text": "Rename the page's folder and the name property in its page.json to sales_overview"
+        },
+        {
+          "id": "e",
+          "text": "Right-click the page and select Copy object name to find its folder"
+        }
+      ],
+      "answer": [
+        "b",
+        "e",
+        "d",
+        "a",
+        "c"
+      ],
+      "explanation": "To find an object's folder, enable File > Options and settings > Report settings > Report objects > Copy object names when right clicking on report objects, then right-click the object and select Copy object name. You can then rename the name property in the JSON and the folder; sales_overview follows the naming convention of letters, digits, underscores and hyphens. After renaming files or folders, restart Power BI Desktop, which then keeps the new names when saving.",
+      "source": "https://learn.microsoft.com/en-us/power-bi/developer/projects/projects-report",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.2.2-q16",
+      "type": "hotarea",
+      "stem": "A team lead checks which files in a Power BI project's semantic model folder reach the team's Git repository when nobody has changed the defaults. For each file, choose whether Git ignores it or it's saved in Git.",
+      "snippet": ".pbi/localSettings.json      {{1}}\n.pbi/cache.abf               {{2}}\n.pbi/unappliedChanges.json   {{3}}",
+      "snippet_label": "Semantic model folder files",
+      "parts": [
+        {
+          "label": "localSettings.json",
+          "options": [
+            {
+              "id": "a",
+              "text": "Ignored by Git by default"
+            },
+            {
+              "id": "b",
+              "text": "Saved in Git by default"
+            }
+          ]
+        },
+        {
+          "label": "cache.abf",
+          "options": [
+            {
+              "id": "a",
+              "text": "Ignored by Git by default"
+            },
+            {
+              "id": "b",
+              "text": "Saved in Git by default"
+            }
+          ]
+        },
+        {
+          "label": "unappliedChanges.json",
+          "options": [
+            {
+              "id": "a",
+              "text": "Ignored by Git by default"
+            },
+            {
+              "id": "b",
+              "text": "Saved in Git by default"
+            }
+          ]
+        }
+      ],
+      "answer": [
+        "a",
+        "a",
+        "b"
+      ],
+      "explanation": "localSettings.json contains settings for the current user and computer only, and by default Git ignores it. cache.abf, the local cached copy of the model and data, is also ignored by Git by default. unappliedChanges.json, which holds Power Query changes saved with Apply later, is saved in Git by default, so it can serve as a backup and be shared with team members; you can exclude it to keep unfinished query work from affecting other developers.",
+      "source": "https://learn.microsoft.com/en-us/power-bi/developer/projects/projects-dataset",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.2.2-q17",
+      "type": "single",
+      "stem": "A developer's Power BI project, with long table and measure names, sits several folders deep under her Documents folder on Windows. Saving it from Power BI Desktop has started to fail. What should she do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Move the project into a locally synced OneDrive folder"
+        },
+        {
+          "id": "b",
+          "text": "Save the project directly to a SharePoint document library"
+        },
+        {
+          "id": "c",
+          "text": "Save the project files as UTF-8 with a byte order mark"
+        },
+        {
+          "id": "d",
+          "text": "Save it under a short root folder, such as C:\\PBI"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Windows has a default 260-character path limit, and long object names can cause save failures, so use a short root folder for the project. (a) is wrong because saving to a locally synced OneDrive folder can cause sync issues and failed saves. (b) is wrong because a PBIP shouldn't be saved directly to OneDrive or SharePoint. (c) is wrong because externally edited PBIP files should be saved as UTF-8 without BOM, and the encoding doesn't shorten the path.",
+      "source": "https://learn.microsoft.com/en-us/power-bi/developer/projects/projects-overview",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.2.2-q18",
+      "type": "single",
+      "stem": "A team has 200 .pbix files that it wants to keep as Power BI projects in Git, and it hopes to run the conversion as an overnight script. What does Microsoft document about converting them?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A Fabric REST API call converts each .pbix into a project folder"
+        },
+        {
+          "id": "b",
+          "text": "The Power BI Report Server version of Desktop saves them as projects"
+        },
+        {
+          "id": "c",
+          "text": "Each one is converted with File > Save as in Power BI Desktop"
+        },
+        {
+          "id": "d",
+          "text": "A script that unzips each .pbix produces the project folders"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Converting between PBIX and PBIP is possible in both directions through File > Save as in Power BI Desktop, and it can't be done programmatically. (a) and (d) are wrong because the conversion can't be done programmatically. (b) is wrong because Power BI projects aren't supported in the Power BI Report Server version of Power BI Desktop.",
+      "source": "https://learn.microsoft.com/en-us/power-bi/developer/projects/projects-overview",
+      "version": 1,
+      "status": "draft"
     }
   ]
 }

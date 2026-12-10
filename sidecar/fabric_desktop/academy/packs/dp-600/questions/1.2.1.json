@@ -352,6 +352,313 @@
       "source": "https://learn.microsoft.com/en-us/fabric/cicd/git-integration/git-get-started",
       "version": 1,
       "status": "draft"
+    },
+    {
+      "id": "1.2.1-q11",
+      "type": "single",
+      "stem": "The Inventory workspace is connected to an Azure DevOps repository. Dana has the Viewer role in the workspace and Read=Allow on the repository. She wants to check which items have uncommitted changes, but she sees no Git status column or source control information at all. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The workspace admin hasn't turned on Allow users with at least Contributor role to change Git branch"
+        },
+        {
+          "id": "b",
+          "text": "She also needs Contribute=Allow on the repository before Git status is shown"
+        },
+        {
+          "id": "c",
+          "text": "She hasn't connected her own Git account from the Accounts tab yet"
+        },
+        {
+          "id": "d",
+          "text": "A Viewer can't see any Git-related information in the workspace"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A Viewer can't perform any Git actions and can't see any Git-related information in the workspace; seeing the workspace's Git status needs the Admin, Member or Contributor role, plus Read=Allow in Git. (a) is wrong because that setting only lets Contributors and Members switch and check out branches; it doesn't show Git information to Viewers. (b) is wrong because seeing Git status needs only Read=Allow in Git; Contribute=Allow is for committing. (c) is wrong because a Viewer can't perform any Git actions, so connecting an account wouldn't show her the Git status.",
+      "source": "https://learn.microsoft.com/en-us/fabric/cicd/git-integration/git-integration-process",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.2.1-q12",
+      "type": "single",
+      "stem": "In a Git-connected workspace, the Updates section of the Source control panel lists three items changed in the branch: a notebook, a pipeline and a report. A developer wants to bring in only the notebook now and leave the other two for later. What can she do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Select only the notebook in Updates, then select Update"
+        },
+        {
+          "id": "b",
+          "text": "Nothing like that; Update brings in the whole branch"
+        },
+        {
+          "id": "c",
+          "text": "Commit the pipeline and report first so that Update skips them"
+        },
+        {
+          "id": "d",
+          "text": "Mark the pipeline and report as conflicts and keep the workspace version"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Unlike commit and undo, the Update command always updates the entire branch and syncs to the most recent commit; you can't select specific items to update. (a) is wrong because there's no selecting individual items for Update. (c) is wrong because, when the Git branch has updates, commits are disabled until you update the workspace. (d) is wrong because an item is in conflict only when it was changed in both the workspace and the Git branch, and these items changed only in the branch.",
+      "source": "https://learn.microsoft.com/en-us/fabric/cicd/git-integration/git-integration-process",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.2.1-q13",
+      "type": "yesno",
+      "stem": "A team stores its Fabric workspace in Git and sometimes edits the repository directly. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "parts": [
+        {
+          "text": "An item whose display name ends with a period is stored in a Git folder named after its logical ID and type."
+        },
+        {
+          "text": "Renaming the SalesFolder folder to salesFolder in Git is applied to the workspace by Update from Git."
+        },
+        {
+          "text": "A 40 MB file in an item folder can be synced, because the 25 MB limit applies only to commits through a service principal."
+        },
+        {
+          "text": "On commit, a file the team added inside an item folder that isn't part of the item definition is deleted."
+        }
+      ],
+      "answer": [
+        "yes",
+        "no",
+        "no",
+        "yes"
+      ],
+      "explanation": "Yes: if an item's display name ends with a . or a space, has more than 256 characters or contains forbidden characters, its Git folder is renamed to the logical ID (GUID) and type. No: renaming a folder by changing only the letter casing isn't supported, so renaming SalesFolder to salesFolder in Git can't be applied with Update from Git. No: the maximum file size is 25 MB; the 25 MB commit limit for the Azure DevOps connector with a service principal is a separate limit. Yes: during Commit to Git, the Fabric service deletes files inside the item folder that aren't part of the item definition, while unrelated files outside item folders aren't deleted.",
+      "source": "https://learn.microsoft.com/en-us/fabric/cicd/git-integration/git-integration-process",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.2.1-q14",
+      "type": "matching",
+      "stem": "A repository administrator sets Git permissions in Azure Repos for developers who work in Git-connected Fabric workspaces. Match each operation to the least Git permissions it needs. Each answer may be used once, more than once, or not at all.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Read=Allow"
+        },
+        {
+          "id": "b",
+          "text": "Read=Allow and Contribute=Allow, with a branch policy that allows direct commit"
+        },
+        {
+          "id": "c",
+          "text": "Read=Allow and Create branch=Allow"
+        },
+        {
+          "id": "d",
+          "text": "No Git permissions"
+        }
+      ],
+      "parts": [
+        {
+          "text": "Update the workspace from Git"
+        },
+        {
+          "text": "Commit workspace changes to Git"
+        },
+        {
+          "text": "Branch out to another workspace"
+        },
+        {
+          "text": "Disconnect the workspace from Git"
+        },
+        {
+          "text": "See the workspace's Git status"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "c",
+        "d",
+        "a"
+      ],
+      "explanation": "Update from Git needs Read=Allow. Committing workspace changes needs Read=Allow and Contribute=Allow, and the branch policy should allow direct commit. Branching out to another workspace needs Read=Allow and Create branch=Allow. Disconnecting a workspace from its Git repo needs no Git permissions, though only a workspace admin can do it. Seeing the workspace's Git status needs Read=Allow.",
+      "source": "https://learn.microsoft.com/en-us/fabric/cicd/git-integration/git-integration-process",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.2.1-q15",
+      "type": "single",
+      "stem": "Ana, the workspace admin, connected the Claims workspace to a GitHub repository with her own personal access token. When Ben, a Contributor, opens the Source control panel, he's asked to sign in to a Git account. What should Ben do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Choose and connect his own account on the Accounts tab of the panel"
+        },
+        {
+          "id": "b",
+          "text": "Use Ana's personal access token so that both users share one connection"
+        },
+        {
+          "id": "c",
+          "text": "Ask Ana to disconnect the workspace and reconnect it under his own account"
+        },
+        {
+          "id": "d",
+          "text": "Get the Admin role, because only admins can work in a connected workspace"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The Git connection is per user, so each user who works in the workspace configures their own connection; with GitHub, you configure your own connection rather than share the same personal access token. Ben goes to the Accounts tab on the right side of the Source control panel, chooses an account and connects to it. (b) is wrong because sharing the same personal access token is what the guidance says not to do. (c) is wrong because the workspace stays connected; the prompt only asks Ben to set up his own connection. (d) is wrong because only a workspace admin can connect a workspace, but once it's connected, anyone with permissions can work in it.",
+      "source": "https://learn.microsoft.com/en-us/fabric/cicd/git-integration/git-integration-process",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.2.1-q16",
+      "type": "single",
+      "stem": "A developer deleted the Orders lakehouse from a Git-connected workspace by mistake, and it's still in the recycle bin. The team needs it back with its data and its original item ID, so that the items that depend on it keep working. What should they do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Select Undo for the deletion in the Source control panel"
+        },
+        {
+          "id": "b",
+          "text": "Select Update all so that Git re-creates the lakehouse from the branch"
+        },
+        {
+          "id": "c",
+          "text": "Restore the lakehouse from the recycle bin"
+        },
+        {
+          "id": "d",
+          "text": "Switch to another branch and back so that the lakehouse is synced again"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Restoring an item from the recycle bin preserves its original item ID and restores both its definition and its data. Git operations such as Undo or Update from Git re-create a deleted item with a new item ID and re-create only its definition, not its data, which can leave duplicate items with different identities and affect existing dependencies. (a) and (b) are wrong for that reason: they bring back a new item without its data. (d) is wrong because syncing the workspace from Git is still a Git operation, so it also re-creates the definition only, with a new item ID.",
+      "source": "https://learn.microsoft.com/en-us/fabric/cicd/git-integration/git-integration-process",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.2.1-q17",
+      "type": "order",
+      "stem": "A developer has edited two notebooks in a Git-connected workspace and wants to commit only one of them to the connected branch. Put the steps in order.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Select Commit"
+        },
+        {
+          "id": "b",
+          "text": "Select the Source control icon in the workspace"
+        },
+        {
+          "id": "c",
+          "text": "Select the notebook to commit"
+        },
+        {
+          "id": "d",
+          "text": "Select Changes in the Source control panel"
+        },
+        {
+          "id": "e",
+          "text": "Add a comment for the commit"
+        }
+      ],
+      "answer": [
+        "b",
+        "d",
+        "c",
+        "e",
+        "a"
+      ],
+      "explanation": "Go to the workspace and select the Source control icon, which shows the number of uncommitted changes. Select Changes in the Source control panel to see the changed items, select the items you want to commit, add a comment (a default message is added if you don't), and then select Commit.",
+      "source": "https://learn.microsoft.com/en-us/fabric/cicd/git-integration/git-get-started",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.2.1-q18",
+      "type": "hotarea",
+      "stem": "A workspace admin connects three workspaces to three Git branches for the first time. For each starting point, choose what happens during the initial sync.",
+      "snippet": "Workspace has items, branch is empty      {{1}}\nWorkspace is empty, branch has items      {{2}}\nBoth the workspace and branch have items  {{3}}",
+      "snippet_label": "Initial sync after connecting to Git",
+      "parts": [
+        {
+          "label": "Branch is empty",
+          "options": [
+            {
+              "id": "a",
+              "text": "Workspace content is copied to the branch"
+            },
+            {
+              "id": "b",
+              "text": "Branch content is copied to the workspace"
+            },
+            {
+              "id": "c",
+              "text": "You're asked which direction to sync"
+            }
+          ]
+        },
+        {
+          "label": "Workspace is empty",
+          "options": [
+            {
+              "id": "a",
+              "text": "Workspace content is copied to the branch"
+            },
+            {
+              "id": "b",
+              "text": "Branch content is copied to the workspace"
+            },
+            {
+              "id": "c",
+              "text": "You're asked which direction to sync"
+            }
+          ]
+        },
+        {
+          "label": "Both have items",
+          "options": [
+            {
+              "id": "a",
+              "text": "Workspace content is copied to the branch"
+            },
+            {
+              "id": "b",
+              "text": "Branch content is copied to the workspace"
+            },
+            {
+              "id": "c",
+              "text": "You're asked which direction to sync"
+            }
+          ]
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "c"
+      ],
+      "explanation": "During the initial sync, if either the workspace or the Git branch is empty while the other has content, the content is copied from the nonempty location to the empty one: workspace items go to an empty branch, and branch items go to an empty workspace. If both have content, you have to decide which direction the sync goes, and you can't continue working until you choose.",
+      "source": "https://learn.microsoft.com/en-us/fabric/cicd/git-integration/git-integration-process",
+      "version": 1,
+      "status": "draft"
     }
   ]
 }

@@ -4757,7 +4757,7 @@ def _date_add_in_range(node: exp.Expression, kind: str) -> None:
     to = "DATE" if kind == "date" else "TIMESTAMP"
     message = _DATE_ADD_OVERFLOW.format(kind=kind)
     if isinstance(outer, exp.LastDay):  # EOMONTH's page names no error, so it has no number here
-        message = "EOMONTH''s result is past 9999-12-31 or before 0001-01-01."
+        message = "EOMONTH''s result is past 9999-12-31 or before 0001-01-01. Check the date and the months you add to it."
     _checked(node, f"CASE WHEN kf_value < CAST('0001-01-01' AS DATE) OR kf_value >= CAST('10000-01-01' AS DATE) "
                    f"THEN CAST(error('{message}') AS {to}) ELSE kf_value END")
 

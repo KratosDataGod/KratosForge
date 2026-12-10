@@ -120,7 +120,7 @@ def test_dateadd_past_the_last_day_is_517(engine, sql, kind):
 
 
 def test_eomonth_past_the_last_day_stops_in_its_own_words(engine):
-    with pytest.raises(Exception, match="EOMONTH's result is past 9999-12-31"):
+    with pytest.raises(Exception, match="EOMONTH.s result is past 9999-12-31 or before 0001-01-01. Check the date and the months you add to it."):
         engine.execute("SELECT EOMONTH(CAST('9999-12-15' AS DATE), 1)", dialect="tsql")
 
 

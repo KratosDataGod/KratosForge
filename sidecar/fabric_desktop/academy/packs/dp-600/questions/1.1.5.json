@@ -347,7 +347,7 @@
       "answer": [
         "b"
       ],
-      "explanation": "Master data is turned on and authorized through its own tenant setting, Endorse master data (preview), where the administrator specifies who can apply the badge. Being authorized to certify doesn't include it, so she isn't in the groups that setting authorizes (or it isn't enabled). Authorized users also need write permission, which she has. (a) is wrong because a lakehouse contains data, so it can carry the Master data badge. (c) is wrong because certification isn't a prerequisite for the Master data badge. (d) is wrong because the setting authorizes the entire organization or specific security groups; it isn't limited to domain admins.",
+      "explanation": "Master data is turned on and authorized through its own tenant setting, Endorse master data (preview), where the administrator specifies who can apply the badge. Being authorized to certify doesn't include it, so she isn't in the groups that setting authorizes (or it isn't enabled). Authorized users also need write permission, which she has. (a) and (c) are wrong because the setting's page makes the badge depend on who the Endorse master data setting authorizes and on write permission; it names no item-type or certification condition that would grey it out for her. (d) is wrong because the setting authorizes the entire organization or specific security groups; it isn't limited to domain admins.",
       "source": "https://learn.microsoft.com/en-us/fabric/admin/endorsement-master-data-enable",
       "version": 1,
       "status": "draft"

@@ -241,7 +241,7 @@
           "text": "Gives a developer an isolated workspace on a new branch for a feature"
         },
         {
-          "text": "Is available to a Contributor with no extra workspace setting"
+          "text": "Creates a new workspace connected to the new branch"
         }
       ],
       "answer": [
@@ -250,7 +250,7 @@
         "a",
         "a"
       ],
-      "explanation": "Checkout new branch creates a branch from the last synced commit in the workspace and changes the current workspace's Git connection without changing its content. Switch branch syncs the workspace with another branch and overrides all workspace items with that branch's content. Branch out to another workspace creates a new branched workspace on a new branch based on the source workspace's last commit, and it's available to Contributors and above, whereas Checkout new branch needs a workspace admin (or a Member or Contributor when the change-branch setting is on).",
+      "explanation": "Checkout new branch creates a branch from the last synced commit in the workspace and changes the current workspace's Git connection without changing its content. Switch branch syncs the workspace with another branch and overrides all workspace items with that branch's content. Branch out to another workspace creates a new branched workspace on a new branch based on the source workspace's last commit, so it is the only one of the three that creates a workspace.",
       "source": "https://learn.microsoft.com/en-us/fabric/cicd/git-integration/git-integration-process",
       "version": 1,
       "status": "draft"
@@ -310,7 +310,7 @@
       "answer": [
         "c"
       ],
-      "explanation": "The tenant admin must enable cross-geo export when the workspace and the Azure repo are in different regions; this restriction doesn't apply to GitHub. (a) is wrong because nothing requires moving the workspace to the repository's region. (c) is wrong because a service principal doesn't change the region rule. (d) is wrong because the restriction is a tenant setting, and the workspace setting for Contributors only concerns changing branches.",
+      "explanation": "The tenant admin must enable cross-geo export when the workspace and the Azure repo are in different regions; this restriction doesn't apply to GitHub. (a) is wrong because nothing requires moving the workspace to the repository's region. (b) is wrong because a service principal doesn't change the region rule. (d) is wrong because the restriction is a tenant setting, and the workspace setting for Contributors only concerns changing branches.",
       "source": "https://learn.microsoft.com/en-us/fabric/cicd/git-integration/git-integration-process",
       "version": 1,
       "status": "draft"

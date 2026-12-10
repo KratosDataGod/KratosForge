@@ -27,7 +27,7 @@
       "answer": [
         "c"
       ],
-      "explanation": "The page notes that to enforce row-level security on Power BI items for users who browse content in a workspace, you assign them the Viewer role. (a) is wrong because RLS isn't enforced for the Contributor role, so adding Contributors to an RLS role wouldn't limit their rows. (b) is wrong because Members aren't restricted by RLS either, and they get far more access than browsing needs. (d) is wrong because Viewers can open reports, and the Viewer role is the one that makes RLS apply.",
+      "explanation": "The page notes that to enforce row-level security on Power BI items for users who browse content in a workspace, you assign them the Viewer role. (a) is wrong because the page ties enforcing RLS for people who browse a workspace to the Viewer role, not Contributor. (b) is wrong for the same reason, and Member gives far more access than browsing needs. (d) is wrong because Viewers can open reports, and the Viewer role is the one that makes RLS apply.",
       "source": "https://learn.microsoft.com/en-us/fabric/fundamentals/give-access-workspaces",
       "version": 1,
       "status": "draft"

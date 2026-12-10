@@ -138,7 +138,7 @@
       "answer": [
         "c"
       ],
-      "explanation": "Different from source covers deployment rules that were set for an item but not applied yet; rules take effect only at the next deployment to that stage, and the comparison already uses the new rule. (a) is wrong because an unpaired item isn't created by adding a rule; pairing happens on assignment or deployment. (b) is wrong because the comparison looks at item metadata such as schema and properties, not data. (d) is wrong because data source credentials aren't part of what's deployed or compared.",
+      "explanation": "Different from source covers deployment rules that were set for an item but not applied yet; rules take effect only at the next deployment to that stage, and the comparison already uses the new rule. (a) is wrong because an unpaired item isn't created by adding a rule; pairing happens on assignment or deployment. (b) is wrong because a refresh changes the model's data, while the comparison looks at the item itself, such as its schema and properties. (d) is wrong because the page's reasons for Different from source are changes to the item's content or rules not yet applied, and nothing in either stage's content changed.",
       "source": "https://learn.microsoft.com/en-us/fabric/cicd/deployment-pipelines/compare-pipeline-content",
       "version": 1,
       "status": "draft"
@@ -197,7 +197,7 @@
       "answer": [
         "d"
       ],
-      "explanation": "Data source credentials and refresh schedules are among the semantic model properties a deployment doesn't copy, so they're configured in the target stage. (a) is wrong because rules change data sources, parameters or a default lakehouse, not schedules, and they are created in the target stage. (b) is wrong because Select related adds dependent items to the deployment; it doesn't copy settings that are never copied. (c) is wrong because reassigning a workspace pairs items by name and type; it copies no settings, and it loses the stage's rules and history.",
+      "explanation": "Data source credentials and refresh schedules are among the semantic model properties a deployment doesn't copy, so they're configured in the target stage. (a) is wrong because rules change data sources, parameters or a default lakehouse, not schedules, and they are created in the target stage. (b) is wrong because Select related adds dependent items to the deployment; it doesn't copy settings that are never copied. (c) is wrong because credentials and the refresh schedule are among the properties a deployment never copies, so they still have to be set in Production whatever the workspace assignment.",
       "source": "https://learn.microsoft.com/en-us/fabric/cicd/deployment-pipelines/understand-the-deployment-process",
       "version": 1,
       "status": "draft"
@@ -265,7 +265,7 @@
       "answer": [
         "a"
       ],
-      "explanation": "The change review window supports schema changes for textual item types, which today are semantic models (excluding data modeling format v1) and dataflows, so Compare is disabled for an unsupported item type. (b) is wrong because Different from source means the item has a paired item in the source stage. (c) is wrong because the page doesn't make Compare depend on the target workspace role. (d) is wrong because pending rules are one reason for the Different label, not a reason to disable Compare, and reports don't support deployment rules.",
+      "explanation": "The change review window supports schema changes for textual item types, which today are semantic models (excluding data modeling format v1) and dataflows, so Compare is disabled for an unsupported item type. (b) is wrong because Different from source means the item has a paired item in the source stage. (c) is wrong because the page doesn't make Compare depend on the target workspace role. (d) is wrong because pending rules are one reason for the Different label label, not a reason to disable Compare.",
       "source": "https://learn.microsoft.com/en-us/fabric/cicd/deployment-pipelines/compare-pipeline-content",
       "version": 1,
       "status": "draft"

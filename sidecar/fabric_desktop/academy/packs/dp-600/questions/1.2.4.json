@@ -27,7 +27,7 @@
       "answer": [
         "b"
       ],
-      "explanation": "Impact analysis shows the workspaces and items a change might affect, and the All downstream items tab includes everything downstream, not only direct children. (a) is wrong because lineage view doesn't show downstream items in other workspaces; it points you to impact analysis for those. (c) is wrong because the Child items tab shows only direct children, one step downstream. (d) is wrong because query history isn't a dependency view and doesn't list the items that would break.",
+      "explanation": "Impact analysis shows the workspaces and items a change might affect, and the All downstream items tab includes everything downstream, not only direct children. (a) is wrong because the list of every affected workspace and item is what impact analysis gives; highlighting an item's lineage doesn't produce that list. (c) is wrong because the Child items tab shows only direct children, one step downstream. (d) is wrong because query history isn't a dependency view and doesn't list the items that would break.",
       "source": "https://learn.microsoft.com/en-us/fabric/governance/impact-analysis",
       "version": 1,
       "status": "draft"

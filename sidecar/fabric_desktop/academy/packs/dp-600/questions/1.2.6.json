@@ -343,7 +343,7 @@
         "c",
         "d"
       ],
-      "explanation": "Owners assign Build to specific users or security groups on the Manage permissions page. An Admin or Member publishing an app can give app users Build on the underlying models. Users with at least the Contributor role have Build on the workspace's models and can copy its reports. A user with Reshare and Build who shares a report can give recipients Build. (e) is wrong because Build comes with Contributor or higher, not Viewer. (f) is wrong because promoting helps others discover a model; it grants no permission.",
+      "explanation": "Owners assign Build to specific users or security groups on the Manage permissions page. An Admin or Member publishing an app can give app users Build on the underlying models. Users with at least the Contributor role have Build on the workspace's models and can copy its reports. A user with Reshare and Build who shares a report can give recipients Build. (e) is wrong because the developers must edit and copy reports in the workspace, which the read-only Viewer role doesn't allow. (f) is wrong because promoting helps others discover a model; it grants no permission.",
       "source": "https://learn.microsoft.com/en-us/power-bi/connect-data/service-datasets-build-permissions",
       "version": 1,
       "status": "draft"

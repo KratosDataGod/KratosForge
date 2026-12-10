@@ -258,7 +258,7 @@
         "c",
         "d"
       ],
-      "explanation": "With Direct Lake the report reads data directly from the lakehouse, so recipients need access to it. You can give ReadData permission on the lakehouse directly (c), or switch the data source credential from SSO to a fixed identity that has access to the files (d). (a) is wrong because Build is for creating new content on the model and doesn't grant access to the lake. (b) is wrong because Reshare only lets them share the report. (e) is wrong because Execute is for running or cancelling execution of an item, not reading its data.",
+      "explanation": "With Direct Lake the report reads data directly from the lakehouse, so recipients need access to it. You can give ReadData permission on the lakehouse directly (c), or switch the data source credential from SSO to a fixed identity that has access to the files (d). (a), (b) and (e) are wrong because the page's two fixes for Direct Lake with SSO are access to the lakehouse's data or a fixed identity; Build and Reshare on Power BI items and Execute on the lakehouse aren't either of those.",
       "source": "https://learn.microsoft.com/en-us/fabric/security/permission-model",
       "version": 1,
       "status": "draft"

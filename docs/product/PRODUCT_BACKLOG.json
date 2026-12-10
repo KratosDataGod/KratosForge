@@ -7487,7 +7487,8 @@
         3787,
         3802,
         3818,
-        3823
+        3823,
+        3827
       ],
       "problem": "Each engine claimed its own capabilities, and nothing said how far each platform was really proven.",
       "capability": "A conformance check every engine adapter passes, one manifest per platform with support levels from evidence, SQL portability per statement, and comparing one query on two engines.",
@@ -7536,7 +7537,8 @@
         "SQL translator sweeps WR-278/280 (T-SQL argument counts and types) and WR-283 (nested TO_BOOLEAN linear) (#3731, #3753); Databricks SQL cast stops carry Spark's error class (#3684, WR-175); div() and mod() take long.MinValue as .NET does (#3755) on main at bf801dd7",
         "Spark from_json refuses a schema it can't fully read, and a bad TIMESTAMP literal stops in any zone (#3787) on main at c4b71696",
         "SQL translator sweeps: DuckDB queries starting with a :name parameter (#3802); Snowflake TO_TIMESTAMP_LTZ and LEFT/SUBSTR by type, T-SQL fractions, DATETRUNC and REGEXP flags, Spark date range (#3818) on main at aff1deb3",
-        "T-SQL COUNT is an int and AVG of an int keeps its type (#3823) on main at 2251880d"
+        "T-SQL COUNT is an int and AVG of an int keeps its type (#3823) on main at 2251880d",
+        "SQL translator sweep: Spark mixed-type arrays, max_by with NULLs, RANGE interval frames and concat_ws of array columns (#3827) on main at 5957f56e"
       ],
       "features": [
         "FEAT-EXT-05",
@@ -8455,7 +8457,8 @@
         "Learner process file checks use only what they captured (#3727); dbx E02 reads Delta history as a list on deltalake 1.7 (#3752, WR-755) on main at bf801dd7",
         "The data libraries' native modules open only files in the exercise folder (#3788) on main at c4b71696",
         "DP-700: 40 practice questions in the matching, hot area, yes/no and code types (#3804); labs give plain errors and don't stick offline (#3648); sandbox starts when Pillow can't be read on Windows (#3805, priority main fix) on main at aff1deb3",
-        "Every reviewed DP-700 exercise is live, so Practice lists all 102 (#3822); program docs updated to match (#3830, WR-750) on main at 2251880d"
+        "Every reviewed DP-700 exercise is live, so Practice lists all 102 (#3822); program docs updated to match (#3830, WR-750) on main at 2251880d",
+        "Accepted with Documented Limitations (Chris 'Accept with limits documented', 2026-12-09 21:06Z, cmsg_018T4o2pQdpbLBNhHpgVNNGpXwPUu52617oh2DWC7o8cgB): all 102 DP-700 exercises live (#3822), 574 questions (#3804); limits: no Fabric-verified checks (ACD-014) and no local KQL engine; see docs/product/reviews/PB-128-academy.md"
       ],
       "features": [
         "FEAT-DEV-04"

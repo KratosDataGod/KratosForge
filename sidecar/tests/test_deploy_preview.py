@@ -86,7 +86,7 @@ def test_states_counts_and_workspace_only_kept(tmp_path):
                       ("DataPipeline", "pl_same"): "same", ("DataPipeline", "pl_new"): "new",
                       ("UserDataFunction", "fn"): "unsupported", ("Notebook", "nb_scratch"): "workspace_only",
                       ("Lakehouse", "lh_silver"): "workspace_only"}
-    assert out["counts"] == {"new": 2, "changed": 1, "same": 1, "workspace_only": 2, "unsupported": 1}
+    assert out["counts"] == {"new": 2, "changed": 1, "same": 1, "workspace_only": 2, "unsupported": 1, "not_compared": 0}
     scratch = next(r for r in out["items"] if r["name"] == "nb_scratch")
     assert scratch["reason"] == "Stays as it is. Deploying won't remove it."
 
@@ -254,3 +254,22 @@ def test_deploy_preview_needs_a_link(tmp_path, git_home):
 def test_listed_and_read_only():
     assert "deploy_preview" in server.METHODS
     assert "deploy_preview" in audit.READ_ONLY
+
+
+def test_definition_reads_have_a_time_budget(tmp_path, monkeypatch):
+    monkeypatch.setattr(dp, "DEFINITION_SECONDS", -1.0)
+    out = run(tmp_path)
+    assert out["counts"]["not_compared"] == 2 and out["ready"] is False
+    assert {r["name"] for r in out["items"] if r["state"] == "not_compared"} == {"nb_silver", "pl_same"}
+
+
+def test_diffs_hide_secrets_and_have_a_total_cap(tmp_path, monkeypatch):
+    defs = definitions()
+    defs[NB_ID] = {"notebook-content.py": b'conn = "Server=x;Password=OldHunter2Secret!"\n'}
+    nb = next(r for r in run(tmp_path, defs)["items"] if r["name"] == "nb_silver")
+    text = "\n".join(nb["diffs"]["notebook-content.py"])
+    assert "OldHunter2Secret" not in text and "[a secret was here; see Checks]" in text
+    shutil.rmtree(tmp_path / "src")
+    monkeypatch.setattr(dp, "MAX_TOTAL_DIFF_LINES", 0)
+    nb = next(r for r in run(tmp_path)["items"] if r["name"] == "nb_silver")
+    assert nb["diffs"]["notebook-content.py"] == ["(diff not shown: the preview's diffs are already long)"]

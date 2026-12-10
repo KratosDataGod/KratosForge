@@ -14,6 +14,7 @@ import difflib
 import hashlib
 import json
 import re
+import time
 from collections.abc import Callable
 from typing import Any
 
@@ -21,7 +22,9 @@ from . import artifacts
 from .deploy_source import SourceItem, Target, _f
 from .git import secrets
 
-MAX_DIFF_LINES = 400
+MAX_DIFF_LINES = 400  # per file
+MAX_TOTAL_DIFF_LINES = 20000  # per preview; later files say their diff wasn't shown
+DEFINITION_SECONDS = 300.0  # reading the workspace's definitions; items left are "not compared"
 _GUID = re.compile(r"[0-9a-fA-F]{8}-(?:[0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}")
 _META_LAKEHOUSE = re.compile(r'"default_lakehouse"\s*:\s*"([^"]*)"')
 _META_LAKEHOUSE_WS = re.compile(r'"default_lakehouse_workspace_id"\s*:\s*"([^"]*)"')
@@ -53,7 +56,9 @@ def _diff(path: str, old: bytes | None, new: bytes | None) -> list[str]:
                 text = json.dumps(json.loads(text), indent=2, sort_keys=True, ensure_ascii=False)
             except (ValueError, RecursionError):
                 pass
-        return text.splitlines()
+        hidden = {f["line"] for f in secrets.scan_text(text) if f.get("line")}
+        return ["[a secret was here; see Checks]" if n in hidden else line
+                for n, line in enumerate(text.splitlines(), 1)]
     out = list(difflib.unified_diff(lines(old), lines(new), "workspace", "source", n=2, lineterm=""))
     return out[:MAX_DIFF_LINES] + ([f"… {len(out) - MAX_DIFF_LINES} more lines"] if len(out) > MAX_DIFF_LINES else [])
 
@@ -68,6 +73,8 @@ def compare(items: list[SourceItem], target: Target, get_definition: GetDefiniti
     by_key = {_key(str(t.get("type", "")), str(t.get("displayName", ""))): t for t in target.items}
     rows: list[dict[str, Any]] = []
     digest = hashlib.sha256(target.workspace_id.encode())
+    diff_left = MAX_TOTAL_DIFF_LINES
+    deadline = time.monotonic() + DEFINITION_SECONDS
     for item in items:
         row: dict[str, Any] = {"type": item.item_type, "name": item.name, "folder": item.folder, "files": [],
                                "diffs": {}, "reason": item.reason, "target_id": None}
@@ -79,13 +86,19 @@ def compare(items: list[SourceItem], target: Target, get_definition: GetDefiniti
         elif not found:
             row["state"] = "new"
             row["files"] = sorted(item.files)
+        elif time.monotonic() > deadline:
+            row["state"] = "not_compared"
+            row["reason"] = "Reading the workspace's definitions took too long, so this item wasn't compared. Preview again, or pick a smaller folder."
         else:
             parts = {p: d for p, d in get_definition(str(found["id"])).items() if p != ".platform"}
             changed = sorted(p for p in set(parts) | set(item.files)
                              if p not in parts or p not in item.files or _norm(p, parts[p]) != _norm(p, item.files[p]))
             row["state"] = "changed" if changed else "same"
             row["files"] = changed
-            row["diffs"] = {p: _diff(p, parts.get(p), item.files.get(p)) for p in changed}
+            for p in changed:
+                lines = _diff(p, parts.get(p), item.files.get(p)) if diff_left > 0 else ["(diff not shown: the preview's diffs are already long)"]
+                diff_left -= len(lines)
+                row["diffs"][p] = lines
             for p in sorted(parts):
                 digest.update(p.encode() + b"\0" + hashlib.sha256(parts[p]).digest())
         for p in sorted(item.files):
@@ -99,7 +112,7 @@ def compare(items: list[SourceItem], target: Target, get_definition: GetDefiniti
         rows.append({"type": kind, "name": name, "folder": "", "files": [], "diffs": {}, "target_id": t.get("id"),
                      "state": "workspace_only", "reason": "Stays as it is. Deploying won't remove it."})
         digest.update(f"ws/{kind}/{name}/{t.get('id')}".encode())
-    counts = {s: sum(1 for r in rows if r["state"] == s) for s in ("new", "changed", "same", "workspace_only", "unsupported")}
+    counts = {s: sum(1 for r in rows if r["state"] == s) for s in ("new", "changed", "same", "workspace_only", "unsupported", "not_compared")}
     return {"items": rows, "counts": counts, "fingerprint": digest.hexdigest()}
 
 
@@ -278,4 +291,4 @@ def preview(prepared: dict[str, Any], target: Target, get_definition: GetDefinit
             "replacements": prepared["replacements"], "dependencies": deps["edges"],
             "order": order(items, deps["edges"]), "findings": findings,
             "errors": sum(1 for f in findings if f["level"] == "error"),
-            "ready": not any(f["level"] == "error" for f in findings)}
+            "ready": not any(f["level"] == "error" for f in findings) and not compared["counts"]["not_compared"]}

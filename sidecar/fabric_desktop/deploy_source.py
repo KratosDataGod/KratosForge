@@ -623,7 +623,7 @@ def apply_parameters(items: list[SourceItem], rules: list[Rule], target: Target)
                                "Check the find value in parameter.yml.", f"{rule.source} · {rule.label}"))
     if skipped:
         findings.append(_f("param.regex-budget", "error",
-                           f"{len(skipped)} regex rule{'s' if len(skipped) != 1 else ''} weren't applied: the regex rules "
+                           f"{len(skipped)} regex rule{' wasn' if len(skipped) == 1 else 's weren'}'t applied: the regex rules "
                            f"before them used the preview's {REGEX_TOTAL_SECONDS:.0f} seconds.",
                            "Simplify the slow patterns, or narrow them with item_type, item_name or file_path.",
                            ", ".join(skipped[:10]) + (" and more" if len(skipped) > 10 else "")))

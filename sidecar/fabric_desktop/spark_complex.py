@@ -434,6 +434,9 @@ def _value_type(node: exp.Expr, seen: dict[int, Any]) -> Any:
             held = _value_type(node.this, seen)
             typed = held.expressions[1] if held is not None and held.is_type(exp.DataType.Type.MAP) \
                 and len(held.expressions) == 2 else _element_type(held)
+        elif node.meta.get("kf_sorted_values") and isinstance(node.this, exp.Expr) \
+                and isinstance(node.this.this, exp.Expr):  # spark_ordering.SORTED: Spark's order of the values
+            typed = _value_type(node.this.this.this, seen)  # LIST_TRANSFORM(LIST_SORT(LIST_TRANSFORM(arg, ...)))
         elif isinstance(node, exp.Transform) and isinstance(node.args.get("expression"), exp.Lambda):
             body = node.args["expression"].this  # transform(aa, x -> x): an array of what its lambda gives (WR-361)
             element = _value_type(body, seen)

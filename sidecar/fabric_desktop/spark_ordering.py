@@ -558,6 +558,16 @@ def _pick(shape: Type, which: str, values: str) -> str:
             f"kf_og -> {{'k': {_key(shape, 'kf_og', 1)}, 'v': kf_og}})), 'v')")
 
 
+SORTED = "kf_sorted_values"  # spark_complex._value_type reads it: the same array as the sort's argument, reordered
+
+
+def _sorted_values(node: exp.Expr) -> exp.Expr:
+    """``node``, a _sorted call, marked so a later pass types it as its argument's type: sqlglot types the
+    LIST_TRANSFORM that takes each value back out of its key as unknown (#3856's a[i] offset needs the type)."""
+    node.meta[SORTED] = True
+    return node
+
+
 def _sorted(shape: Type, up: bool, nulls_first: bool) -> str:
     flag = "IS NOT NULL" if nulls_first == up else "IS NULL"
     return (f"LIST_TRANSFORM(LIST_SORT(LIST_TRANSFORM(fj_arg0, kf_oa -> {{'n': kf_oa {flag}, "
@@ -884,7 +894,7 @@ def _job(kind: str, detail: Any, members: list[tuple[exp.Expr, exp.Expr | None]]
             op.expressions[0] if isinstance(op, exp.Anonymous) else op.this]))
     if kind == "sort_array" and isinstance(op, exp.Anonymous) and str(op.this).upper() == "LIST_SORT":
         up, nulls_first = detail[1]
-        return _depth(op), lambda: op.replace(_template(_sorted(inner, up, nulls_first), [op.expressions[0]]))
+        return _depth(op), lambda: op.replace(_sorted_values(_template(_sorted(inner, up, nulls_first), [op.expressions[0]])))
     return None
 
 

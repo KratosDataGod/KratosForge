@@ -959,6 +959,15 @@ The most common mistakes after those (WR-738), in SQL Server's words and with it
 | `Msg 2760, Level 16: The specified schema name "s" either does not exist or you do not have permission to use it.` | `CREATE TABLE` or `CREATE VIEW` in a schema that isn't there |
 | `Msg 1011, Level 16: The correlation name 'a' is specified multiple times in a FROM clause.` | Two tables in `FROM` with the same alias |
 
+Query shapes a warehouse stops on before anything runs (WR-739). The local engine ran these and gave rows, and now stops on them the same way:
+
+| A warehouse says | When |
+| --- | --- |
+| `Msg 1033, Level 15: The ORDER BY clause is invalid in views, inline functions, derived tables, subqueries, and common table expressions, unless TOP, OFFSET or FOR XML is also specified.` | `ORDER BY` inside a derived table, subquery, CTE or view, with no `TOP` or `OFFSET`. Sort the outer query instead. `ORDER BY` in `OVER (...)` and at the outer query runs |
+| `Msg 145, Level 15: ORDER BY items must appear in the select list if SELECT DISTINCT is specified.` | A `DISTINCT` query sorted by a column it doesn't select. Only a plain column is checked, so an expression in `ORDER BY` runs as it did |
+| `Msg 8155, Level 16: No column name was specified for column 1 of 's'.` | A derived table or CTE column with no name, such as `(SELECT COUNT(*) FROM t) AS s`. In a view it's `Msg 4511`. Name it with `AS`, or with a column list such as `AS s(n)` |
+| `Msg 8156, Level 16: The column 'a' was specified multiple times for 's'.` | Two columns of one name in a derived table or CTE (names are compared without case). In a view it's `Msg 4506`. A select list with `*` isn't checked, because its names come from the tables |
+
 SQL Server's state isn't shown for these either, because Microsoft Learn's list of errors gives each one's number, severity and words but not its state. A `NULL` in a `NOT NULL` column and text too long for its column keep the local engine's words for now, because SQL Server's message names the warehouse's database (515, 2628).
 
 These keep the local engine's words, with no number, because SQL Server's words depend on what the local engine's message doesn't say:

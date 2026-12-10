@@ -210,6 +210,13 @@ def test_an_interval_of_months_then_one_of_days_added_to_a_date_still_runs(spark
 
 ROUND_PLACES = [
     ("SELECT round(0.285D, 1+1), typeof(round(0.285D, 1+1))", (0.29, "double")),
+    # folded in Python from the query's text, as Spark 3.5.3 folds them
+    ("SELECT round(0.285D, 7 % 5), round(0.285D, 5 div 2), round(0.285D, -7 % 5 + 4), round(1250.0D, -(5/2))",
+     (0.29, 0.29, 0.29, 1300.0)),
+    ("SELECT round(0.285D, CAST(1.5 AS DECIMAL(3,0))), round(0.285D, '1' + 1), round(0.285D, CAST(2 AS STRING))",
+     (0.29, 0.29, 0.29)),
+    ("SELECT round(0.285D, 'x'), round(0.285D, 2.5 * 1), round(0.285D, 10 / 4), round(0.285D, length('ab') + 0)",
+     (None, 0.29, 0.29, 0.29)),
     ("SELECT bround(0.285D, 1+1), bround(0.125D, 1+1)", (0.28, 0.12)),
     ("SELECT round(0.285D, 3-1), round(0.285D, CAST(2 AS INT)), round(0.285D, CAST('2' AS INT))", (0.29, 0.29, 0.29)),
     ("SELECT round(0.285D, -(-2)), round(0.285D, (2)), round(0.285D, abs(-2)), round(0.285D, length('ab'))",
@@ -268,6 +275,20 @@ def test_round_to_places_that_arent_a_constant_is_refused_as_spark_stops(spark, 
     with pytest.raises(ValueError, match=r"(NON_FOLDABLE_INPUT|int literal)\), so nothing ran\. Write the number of "
                                          r"places"):
         spark.sql(query)
+
+
+@pytest.mark.parametrize("call", ["sleep_ms(2000)", "length(current_setting('home_directory'))",
+                                  "error('stop')", "CAST(getenv('HOME') AS INT)", "hash(1) % 3", "CAST(2.5D AS INT)",
+                                  "2147483647 + 1"])
+def test_places_folded_without_running_the_query_refuse_anything_else_by_name(spark, call):
+    # The places are worked out in Python from numbers written in the query; nothing is run to fold them, so a
+    # call is refused here before it could run (Security's review of #3833). Spark folds only constants too.
+    import time
+
+    started = time.monotonic()  # wall clock: sleep_ms would wait without using CPU
+    with pytest.raises(ValueError, match=r"only from numbers written in the query .*so nothing ran"):
+        sql.parse(f"SELECT round(0.285D, {call})")
+    assert time.monotonic() - started < 2  # wall clock: as above
 
 
 DOUBLE_TEXT = [

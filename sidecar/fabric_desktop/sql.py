@@ -13,6 +13,7 @@ import decimal
 import functools
 import itertools
 import logging
+import math
 import re
 from typing import Any, Callable, Iterator, cast
 
@@ -27,7 +28,7 @@ from sqlglot.tokens import TokenType
 from . import (spark_aggregates, spark_branch_types, spark_builtins_sql, spark_coercion, spark_complex, spark_datetime,
                spark_decimals, spark_float_keys, spark_hash, spark_intervals, spark_sql_names, spark_strings, spark_time_zone,
                spark_windows, sql_dialects)
-from .duckdb_rows import arrow_reader, duckdb_major, for_arrow, keep_try_cast, one_row, run_through
+from .duckdb_rows import arrow_reader, duckdb_major, for_arrow, keep_try_cast, run_through
 
 # sqlglot logs a warning when it reads a statement as a bare command ('SHOW TABLES' ...). With no
 # handler of its own, Python prints that to stderr, so it showed in a notebook cell's output.
@@ -550,26 +551,200 @@ def _round_places(statement: exp.Expression) -> exp.Expression:
 
 
 def _constant_int(places: exp.Expression, name: str, whole_only: bool = False) -> int | None:
-    """The constant ``places``, cast to INT as Spark's CAST reads it ('2.7' is 2), worked out on its own. With
-    ``whole_only`` (ceil and floor) places that aren't an int, or are NULL, are refused, as Spark stops on them:
-    ceil(x, '2') and ceil(x, 2L) don't run there."""
+    """The constant ``places``, cast to INT as Spark's CAST reads it ('2.7' is 2), worked out in Python from the
+    query's own text: nothing is run to fold it. Only numbers and number text written in the query, unary minus,
+    + - * / % and div, abs, length of text, and CAST to a whole number, decimal or string type are read
+    (_PlacesFold); anything else is refused by name, as Spark too folds only constants. With ``whole_only`` (ceil
+    and floor) places that aren't an int, or are NULL, are refused, as Spark stops on them: ceil(x, '2') and
+    ceil(x, 2L) don't run there."""
     try:
-        query = _parse(f"SELECT CAST(({places.sql(dialect='spark')}) AS INT), "
-                       f"typeof(({places.sql(dialect='spark')}))", "spark")[0]
-        con = _connect()
-        try:
-            row = one_row(con.execute(duckdb_sql(query)))
-        finally:
-            con.close()
-    except (ValueError, LookupError, duckdb.Error) as exc:
-        raise ValueError(f"{name}()'s number of places couldn't be worked out on this PC as Spark works it out "
-                         f"({str(exc).splitlines()[0] if str(exc) else type(exc).__name__}), so nothing ran. Write the "
-                         f"number of places in the query, for example {name}(x, 2).") from None
-    if whole_only and (str(row[1]).lower() not in ("int", "integer") or row[0] is None):
+        value, kind = _PlacesFold().fold(places)
+        whole = _PlacesFold.to_int(value, kind)
+    except _NotFolded:
+        raise ValueError(f"{name}()'s number of places can be worked out on this PC only from numbers written in the "
+                         "query (with + - * / %, abs, length of text and CAST to a number or string type), so nothing "
+                         f"ran. Write the number of places in the query, for example {name}(x, 2).") from None
+    if whole_only and (kind != "int" or whole is None):
         raise ValueError(f"{name}() takes its number of places only as a whole number of type int, and Spark stops on "
                          f"this one too (the scale must be an int literal), so nothing ran. Write the number of places "
                          f"in the query, for example {name}(x, 2).")
-    return None if row[0] is None else int(row[0])
+    return whole
+
+
+class _NotFolded(Exception):
+    """Places this module doesn't fold in Python: a call, a column, a type or a size it doesn't read."""
+
+
+_WHOLE_BITS = {exp.DataType.Type.TINYINT: 8, exp.DataType.Type.SMALLINT: 16, exp.DataType.Type.INT: 32,
+               exp.DataType.Type.BIGINT: 64}
+_WHOLE_NAMES = {8: "tinyint", 16: "smallint", 32: "int", 64: "bigint"}
+_TEXT_TYPES = (exp.DataType.Type.TEXT, exp.DataType.Type.VARCHAR, exp.DataType.Type.CHAR)
+_NUMBER_TEXT = re.compile(r"[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?")
+
+
+class _PlacesFold:
+    """Spark's (ANSI off) value and type of a constant number of places, worked out in Python. Values are
+    int (tinyint..bigint), decimal.Decimal (decimal), float (double), str (string) or None (NULL)."""
+
+    _MOST_DEPTH = 50  # nesting read; deeper places are refused by name
+    _MOST_DIGITS = 60  # a decimal or whole number this long is refused rather than worked out
+
+    def fold(self, node: exp.Expression, depth: int = 0) -> tuple[Any, str]:
+        if depth > self._MOST_DEPTH:
+            raise _NotFolded
+        if isinstance(node, exp.Paren):
+            return self.fold(node.this, depth + 1)
+        if isinstance(node, exp.Null):
+            return None, "null"
+        if isinstance(node, exp.Literal):
+            return self._literal(node)
+        if isinstance(node, exp.Neg):
+            value, kind = self._number(*self.fold(node.this, depth + 1))
+            return (None if value is None else self._fits(-value, kind)), kind
+        if isinstance(node, (exp.Cast, exp.TryCast)):
+            return self._cast(*self.fold(node.this, depth + 1), node.to)
+        if isinstance(node, exp.Abs):
+            value, kind = self._number(*self.fold(node.this, depth + 1))
+            return (None if value is None else self._fits(abs(value), kind)), kind
+        if isinstance(node, exp.Length):
+            value, kind = self.fold(node.this, depth + 1)
+            if kind not in ("string", "null"):
+                raise _NotFolded  # Spark's length of a number reads its text: not folded here
+            return (None if value is None else len(value)), "int"
+        if isinstance(node, (exp.Add, exp.Sub, exp.Mul, exp.Div, exp.Mod, exp.IntDiv)):
+            return self._arithmetic(node, self.fold(node.this, depth + 1), self.fold(node.expression, depth + 1))
+        raise _NotFolded
+
+    def _literal(self, node: exp.Literal) -> tuple[Any, str]:
+        text = node.this
+        if node.is_string:
+            return text, "string"
+        if len(text) > self._MOST_DIGITS:
+            raise _NotFolded
+        if text.isdigit():
+            whole = int(text)
+            return (whole, "int") if whole < 2**31 else (whole, "bigint") if whole < 2**63 else (
+                decimal.Decimal(whole), "decimal")
+        if re.fullmatch(r"\d*\.\d*", text) and text != ".":
+            return decimal.Decimal(text), "decimal"
+        if _NUMBER_TEXT.fullmatch(text):
+            return float(text), "double"
+        raise _NotFolded
+
+    @staticmethod
+    def _number(value: Any, kind: str) -> tuple[Any, str]:
+        """Text in arithmetic is read as a double, as Spark's (ANSI off) implicit cast does."""
+        if kind == "string":
+            text = value.strip() if isinstance(value, str) else None
+            return (float(text) if text and _NUMBER_TEXT.fullmatch(text) else None), "double"
+        return value, kind
+
+    @staticmethod
+    def _fits(value: Any, kind: str) -> Any:
+        """An int-typed result past its type's range wraps in Spark: refused here instead."""
+        bits = {v: k for k, v in _WHOLE_NAMES.items()}.get(kind)
+        if bits is not None and not -2**(bits - 1) <= value < 2**(bits - 1):
+            raise _NotFolded
+        if isinstance(value, float) and value != value or value in (float("inf"), float("-inf")):
+            raise _NotFolded
+        return value
+
+    def _arithmetic(self, node: exp.Expression, left: tuple[Any, str], right: tuple[Any, str]) -> tuple[Any, str]:
+        (a, ka), (b, kb) = self._number(*left), self._number(*right)
+        kinds = {ka, kb} - {"null"}
+        if isinstance(node, exp.IntDiv):
+            kind = "bigint"
+        elif "double" in kinds:
+            kind = "double"
+        elif isinstance(node, exp.Div):
+            kind = "decimal" if "decimal" in kinds else "double"
+        elif "decimal" in kinds:
+            kind = "decimal"
+        else:
+            bits = max((b_ for b_, n in _WHOLE_NAMES.items() if n in kinds), default=32)
+            kind = _WHOLE_NAMES[bits]
+        if a is None or b is None:
+            return None, kind
+        if kind == "double":
+            a, b = float(a), float(b)
+        elif kind == "decimal" or isinstance(node, (exp.Div, exp.IntDiv)):
+            a, b = decimal.Decimal(a), decimal.Decimal(b)
+        if isinstance(node, (exp.Div, exp.Mod, exp.IntDiv)) and b == 0:
+            return None, kind  # Spark (ANSI off) gives NULL
+        if isinstance(node, exp.Add):
+            out = a + b
+        elif isinstance(node, exp.Sub):
+            out = a - b
+        elif isinstance(node, exp.Mul):
+            out = a * b
+        elif isinstance(node, exp.Div):
+            out = a / b
+        elif isinstance(node, exp.IntDiv):
+            out = int(a / b)  # truncated toward zero, as Java's
+        elif isinstance(a, float):
+            out = math.fmod(a, b)  # the dividend's sign, as Java's %
+        else:
+            out = decimal.Decimal(a) % decimal.Decimal(b)  # Decimal's % keeps the dividend's sign too
+            out = int(out) if kind not in ("decimal",) else out
+        if isinstance(out, decimal.Decimal) and len(out.as_tuple().digits) > self._MOST_DIGITS:
+            raise _NotFolded
+        if kind == "double" and not isinstance(out, float):
+            out = float(out)
+        return self._fits(out, kind), kind
+
+    def _cast(self, value: Any, kind: str, to: exp.DataType) -> tuple[Any, str]:
+        bits = _WHOLE_BITS.get(to.this)
+        if bits is not None:
+            name = _WHOLE_NAMES[bits]
+            whole = self.to_int(value, kind, bits)
+            return whole, name
+        if to.this == exp.DataType.Type.DECIMAL:
+            sizes = [int(p.this.name) for p in to.expressions if isinstance(p.this, exp.Literal)]
+            precision, scale = (sizes + [10, 0][len(sizes):])[:2]
+            number = self._decimal(value, kind)
+            if number is None:
+                return None, "decimal"
+            number = number.quantize(decimal.Decimal(1).scaleb(-scale), rounding=decimal.ROUND_HALF_UP)
+            return (None if len(number.as_tuple().digits) - max(-number.as_tuple().exponent, 0) > precision - scale
+                    else number), "decimal"
+        if to.this in _TEXT_TYPES:
+            if value is None or kind == "string":
+                return value, "string"
+            if kind == "double":
+                raise _NotFolded  # Java's double text isn't written here
+            return str(value), "string"
+        raise _NotFolded
+
+    @staticmethod
+    def _decimal(value: Any, kind: str) -> decimal.Decimal | None:
+        if value is None:
+            return None
+        if kind == "string":
+            text = value.strip()
+            return decimal.Decimal(text) if _NUMBER_TEXT.fullmatch(text) and len(text) <= 60 else None
+        if isinstance(value, float):
+            raise _NotFolded
+        return decimal.Decimal(value)
+
+    @staticmethod
+    def to_int(value: Any, kind: str, bits: int = 32) -> int | None:
+        """``value`` cast to a whole number of ``bits`` as Spark's CAST (ANSI off) reads it: truncated toward zero;
+        text that isn't a number, or a number past the type's range read from text, is NULL; any other number past
+        the range wraps in Spark and is refused here."""
+        if value is None:
+            return None
+        if kind == "string":
+            text = value.strip()
+            if not _NUMBER_TEXT.fullmatch(text) or len(text) > 60:
+                return None
+            whole = int(decimal.Decimal(text))
+            return whole if -2**(bits - 1) <= whole < 2**(bits - 1) else None
+        if isinstance(value, float) and (value != value or value in (float("inf"), float("-inf"))):
+            raise _NotFolded
+        whole = int(value)  # int() of a float or Decimal truncates toward zero
+        if not -2**(bits - 1) <= whole < 2**(bits - 1):
+            raise _NotFolded
+        return whole
 
 
 def _bround(places: int) -> str:

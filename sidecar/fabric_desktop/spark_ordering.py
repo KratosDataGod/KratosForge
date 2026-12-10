@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import itertools
 import logging
+import re
 from typing import Any, cast
 
 from sqlglot import exp
@@ -603,6 +604,8 @@ def spark_orderings(statement: exp.Expr, conn: Any, schema: MappingSchema | None
     if not marked and not sets:
         return statement
     try:
+        if _plainly_scalar(statement) and not _complex_columns(statement, conn, schema):
+            return _unmark(statement)
         if schema is None:
             from .spark_decimals import _schema
             schema = _schema(conn)
@@ -645,6 +648,55 @@ def spark_orderings(statement: exp.Expr, conn: Any, schema: MappingSchema | None
     finally:
         _unmark(statement)
     return statement
+
+
+_SCALAR_CALLS = (exp.Count, exp.Sum, exp.Avg, exp.Min, exp.Max, exp.Upper, exp.Lower, exp.Length, exp.Substring,
+                 exp.Coalesce, exp.If, exp.Case, exp.Abs, exp.Round, exp.Floor, exp.Ceil, exp.Year, exp.Month, exp.Day,
+                 exp.Concat, exp.Trim, exp.CurrentDate, exp.CurrentTimestamp, exp.Cast, exp.TryCast)
+_SCALAR_TYPES = (exp.DataType.Type.INT, exp.DataType.Type.BIGINT, exp.DataType.Type.SMALLINT, exp.DataType.Type.TINYINT,
+                 exp.DataType.Type.TEXT, exp.DataType.Type.VARCHAR, exp.DataType.Type.CHAR, exp.DataType.Type.DATE,
+                 exp.DataType.Type.TIMESTAMP, exp.DataType.Type.BOOLEAN, exp.DataType.Type.DECIMAL)
+_COMPLEX_TEXT = re.compile(r"\[\]|STRUCT|MAP|UNION|DOUBLE|FLOAT|REAL|JSON", re.IGNORECASE)
+
+
+def _plainly_scalar(statement: exp.Expr) -> bool:
+    """Whether no value written in ``statement`` can be an array, struct, map, double or float: then, unless a
+    column it reads is one (_complex_columns), nothing here has a key to write or a -0.0 to fold, and the typed
+    copy (qualify and annotate_types, most of this pass's time) is skipped. Any call outside a short list of
+    scalar calls, a cast to another type, a /, a field access or a number with an exponent says no.
+    (Fourth's review of #3834)"""
+    for node in statement.walk():
+        if isinstance(node, (exp.Cast, exp.TryCast)) and node.to.this not in _SCALAR_TYPES:
+            return False
+        if isinstance(node, exp.Anonymous) and str(node.this).upper() in ("LIST_SORT", "LIST_POSITION"):
+            return False  # spark_complex's own calls: sort_array, array_sort, array_position
+        if isinstance(node, exp.Func) and not isinstance(node, _SCALAR_CALLS) or isinstance(node, (exp.Div, exp.Dot)):
+            return False
+        if isinstance(node, exp.Literal) and not node.is_string and not node.this.replace(".", "", 1).isdigit():
+            return False
+        if isinstance(node, exp.Lambda):
+            return False
+    return True
+
+
+def _complex_columns(statement: exp.Expr, conn: Any, schema: MappingSchema | None) -> bool:
+    """Whether a table or view ``statement`` reads has a column of a type _plainly_scalar can't rule out. Only
+    those tables' column types are read, not every table's."""
+    tables = {t.name.lower() for t in statement.find_all(exp.Table)}
+    if not tables:
+        return False
+    if schema is not None:
+        kinds = [k for name, cols in schema.mapping.items() if name in tables and isinstance(cols, dict)
+                 for k in cols.values()]
+    else:  # a LIMIT 0 read of each table's columns: about a tenth of a duckdb_columns() scan
+        named = {c.alias_or_name.lower() for c in statement.find_all(exp.CTE)}
+        kinds = []
+        for table in (t for t in statement.find_all(exp.Table) if t.name.lower() not in named):
+            try:
+                kinds += [str(d[1]) for d in conn.execute(f"SELECT * FROM {table.sql('duckdb')} LIMIT 0").description]
+            except Exception:  # noqa: BLE001  # silent-ok: a table read another way is typed in full instead
+                return True
+    return any(isinstance(kind, str) and _COMPLEX_TEXT.search(kind) for kind in kinds)
 
 
 _ORDERING = ("order", "sort", "minmax", "greatest", "array_max", "sort_array")  # the kinds whose job writes a key

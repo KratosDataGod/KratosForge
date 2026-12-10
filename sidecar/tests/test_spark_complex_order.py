@@ -151,3 +151,31 @@ def test_a_key_past_the_limits_is_refused_by_name_and_quickly(spark, query):
 def test_a_key_within_the_limits_still_runs(spark, query):
     _stacked(spark, 18)
     assert len(spark.sql(query).collect()) == 1
+
+
+def test_a_query_with_no_complex_or_floating_value_skips_the_typed_copy(spark, monkeypatch):
+    # qualify and annotate_types took about a quarter of a plain query's translate time (Fourth's review of #3834)
+    spark.sql("SELECT * FROM VALUES (1, 'a', 2), (2, 'b', 3) AS t(i, k, v)").createOrReplaceTempView("plain")
+    spark.sql("SELECT * FROM VALUES (-0.0D, array(2)) AS t(d, a)").createOrReplaceTempView("floats")
+    copies = []
+    real = spark_ordering.qualify
+
+    def counted(*args, **kwargs):
+        copies.append(1)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(spark_ordering, "qualify", counted)
+
+    def copied(query: str) -> bool:
+        copies.clear()
+        spark.sql(query).collect()
+        return bool(copies)
+
+    assert not copied("SELECT k, sum(v) FROM plain WHERE i > 0 GROUP BY k ORDER BY k")
+    assert not copied("WITH c AS (SELECT k FROM plain) SELECT DISTINCT k FROM c ORDER BY k")
+    for query in ("SELECT d, count(*) FROM floats GROUP BY d", "SELECT a FROM floats ORDER BY a",
+                  "SELECT k FROM plain ORDER BY array(i)", "SELECT k FROM plain GROUP BY k, i / 2",
+                  "SELECT max(CAST(i AS DOUBLE)) FROM plain"):
+        assert copied(query), query
+    rows = spark.sql("SELECT d, count(*) FROM floats GROUP BY d").collect()
+    assert str(rows[0][0]) == "0.0"  # -0.0 is still grouped as 0.0, as Spark gives it

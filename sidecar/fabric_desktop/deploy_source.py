@@ -228,10 +228,7 @@ class _YamlError(ValueError):
 def _read_yaml(path: Path) -> Any:
     """A SafeLoader that refuses anchors and aliases, so a small file can't expand into a huge one. PyYAML is
     imported here, not at start-up: the engine starts and answers without it (test_optional_packages)."""
-    try:
-        import yaml
-    except ImportError:
-        raise _YamlError("reading parameter.yml needs the PyYAML package, which isn't installed") from None
+    import yaml
 
     class _NoAliasLoader(yaml.SafeLoader):
         def compose_node(self, parent: Any, index: Any) -> Any:
@@ -300,6 +297,13 @@ def load_parameters(root: Path, environment: str) -> dict[str, Any]:
     path = next((root / n for n in PARAMETER_FILES if (root / n).is_file()), None)
     if path is None:
         return {"file": None, "rules": [], "findings": findings}
+    try:
+        import yaml  # noqa: F401 - only checks PyYAML is there; _read_yaml imports it for use
+    except ImportError:
+        findings.append(_f("param.pyyaml-missing", "error",
+                           f"{path.name} can't be read here, because this engine is missing the PyYAML package.",
+                           "Reinstall KratosForge to restore it.", path.name))
+        return {"file": path.name, "rules": [], "findings": findings}
     try:
         doc = _read_yaml(path)
     except RecursionError:

@@ -409,4 +409,5 @@ def test_missing_pyyaml_is_a_finding_not_a_crash(tmp_path: Path, monkeypatch: py
     params(root, "find_replace: []\n")
     monkeypatch.setitem(sys.modules, "yaml", None)
     got = ds.load_parameters(root, "TEST")
-    assert any("PyYAML" in f["text"] for f in got["findings"])
+    assert [(f["id"], f["fix"]) for f in got["findings"]] == [("param.pyyaml-missing", "Reinstall KratosForge to restore it.")]
+    assert got["findings"][0]["text"] == "parameter.yml can't be read here, because this engine is missing the PyYAML package."

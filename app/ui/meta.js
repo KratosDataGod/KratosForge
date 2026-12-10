@@ -2636,12 +2636,12 @@ function metricsAcrossCard(plan) {
   const line = h("div", { class: "sem-share-line" });
   const card = h("div", { class: "card pad sem-card" },
     h("div", { class: "row wrap" }, title, h("span", { class: "spacer" }), acts),
-    h("p", { class: "muted-text" }, `Compares every semantic model in ${ws} for a metric defined more than one way, measures that share one expression under different names, and tables copied into several models. It reads each model's definition from Fabric and changes nothing. Sharing adds what it finds to Optimize > Opportunities, so your team can agree one definition.`),
+    h("p", { class: "muted-text" }, `Compares every semantic model in ${ws} for a metric defined more than one way, measures that share one expression under different names, and tables copied into several models. It reads each model's definition from Fabric and changes nothing. Sharing adds what it finds to Optimize > Opportunities, so your team can agree on one definition.`),
     line,
     howItWorks("semanticShare", {
       reads: `Each semantic model's definition in ${ws}, from Fabric, read only. At most ${SEM_MAX} models in one check.`,
       changes: "Nothing in Fabric. Sharing adds findings and recommendations to the central Optimize lakehouse, only after you confirm what the dialog shows.",
-      results: "Optimize > Opportunities, for everyone who can read the central lakehouse. No expression text is shared: an expression is its length and a fingerprint.",
+      results: "Optimize > Opportunities, for everyone who can read the central lakehouse. Model, metric and table names are shared. No expression text is: each expression is sent as its length and a fingerprint.",
       more: [["What it finds", "A metric name with definitions that don't agree, one expression under several names, and one table with the same columns in several models. Duplicates are inferred, so check them before you merge anything. Nothing here claims a saving."]],
       anchor: "metrics-across-models-preview",
     }));
@@ -2657,7 +2657,7 @@ function metricsAcrossCard(plan) {
     const noLake = !!status && (!status.allowed || !status.active);
     const readOnly = !!status?.active && status.active.access === "read";
     const busy = st?.state === "busy";
-    const label = st?.state === "shared" ? "Shared" : st?.state === "queued" ? "Waiting to share" : busy ? "Reading the models..." : "Share with your team...";
+    const label = st?.state === "shared" ? "Shared" : st?.state === "queued" ? "Waiting to share" : busy ? "Reading the models…" : "Share with your team…";
     const why = noLake || readOnly;
     acts.replaceChildren(btn(label, null, () => ask(false), "tool primary small", {
       title: `Compare the semantic models in ${ws} and add what's found to Optimize > Opportunities`,
@@ -2677,7 +2677,7 @@ function metricsAcrossCard(plan) {
     } else if (st?.state === "shared") {
       const left = st.unread.length ? `${semList(st.unread)} couldn't be read, so they weren't checked. ` : "";
       shown = note("ok", "status", `Shared to ${lh} at ${st.at}.`,
-        `${st.counts} from ${st.models} models. ${left}Your team sees them in Opportunities.`,
+        `${st.counts} from ${st.models} ${st.total === 1 ? "model" : "models"}. ${left}Your team sees them in Opportunities.`,
         btn("Open Opportunities", null, () => { optimizePage.tab = "opportunities"; go("optimize"); }, "tool outline small"));
     } else if (st?.state === "queued") {
       shown = note("wait", "status", "Waiting to share.",
@@ -2685,10 +2685,10 @@ function metricsAcrossCard(plan) {
     } else if (st?.state === "none") {
       const left = st.unread.length ? ` ${semList(st.unread)} couldn't be read, so they weren't checked.` : "";
       shown = note("ok", "status", "Nothing to share.",
-        `The ${assessPlural(st.items, "model")} in ${ws} have no metric conflicts, duplicate measures or duplicate tables.${left}`);
+        `The ${assessPlural(st.items, "model")} in ${ws} ${st.items === 1 ? "has" : "have"} no metric conflicts, duplicate measures or duplicate tables.${left}`);
     } else if (st?.state === "many") {
       shown = note("warn", "alert", "Too many models for one check.", st.text,
-        btn("Choose models...", null, () => choose(), "tool outline small"));
+        btn("Choose models…", null, () => choose(), "tool outline small"));
     } else if (st?.state === "error") {
       shown = note("warn", "alert", "Couldn't share.", `${st.text} Nothing was shared.`, btn("Try again", null, () => ask(false), "tool outline small"));
     }
@@ -2732,7 +2732,7 @@ function metricsAcrossCard(plan) {
     try {
       const out = await rpc("model_semantic_share", { ...target(), approve: true, confirm: would.confirm });
       if (out.queued) set("queued", { findings: out.queued });
-      else set("shared", { at: timeText(new Date()), counts: semCounts(would), models: semModels(would), unread });
+      else set("shared", { at: timeText(new Date()), counts: semCounts(would), models: semModels(would), total: would.items + unread.length, unread });
     } catch (err) {
       const text = friendlyError(err).text;
       if (/changed since you looked/.test(text)) { delete semShared[key]; paint(); ask(true); return; }

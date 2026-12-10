@@ -40,7 +40,7 @@ class SemanticShareMixin:
             wanted = {str(n).strip() for n in names if str(n).strip()}
             missing = sorted(wanted - {str(m.get("displayName")) for m in found})
             if missing:
-                raise LookupError(f"Not in {cfg.get('workspace_name') or 'the workspace'}: {', '.join(missing)}.")
+                raise LookupError(f"Not in {cfg.get('workspace_name') or 'the workspace'}: {', '.join(missing)}. Choose the models again.")
             found = [m for m in found if str(m.get("displayName")) in wanted]
         if not found:
             raise LookupError(f"There are no semantic models in {cfg.get('workspace_name') or 'the workspace'} to check.")

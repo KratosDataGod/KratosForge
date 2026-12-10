@@ -632,8 +632,8 @@ turns the metric registry's results into the input of the shared Optimize lakeho
 every model as an item, and one finding and one recommendation for each model a problem touches. Each model is
 given with its workspace id, item id, display name and definition. It reads only what it's given and writes
 nothing. On screen it's the **Metrics across models** card (Preview) on **Data mesh > Deploy > Semantic model**:
-**Share with your team...** asks first, in a dialog with the count per rule and the consent step's own sentence,
-and **Choose models...** appears when the workspace has more models than one check reads. Two engine methods
+**Share with your team…** asks first, in a dialog with the count per rule and the consent step's own sentence,
+and **Choose models…** appears when the workspace has more models than one check reads. Two engine methods
 share it through the Optimize lakehouse's own consent step:
 
 | Method | What it does | Changes |

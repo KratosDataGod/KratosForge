@@ -64,7 +64,7 @@ test("Share asks first: counts per rule, the engine's own words, then its confir
   const { app, page, card, calls, button, line } = await open();
   await live(page);
   assert.match(await card.locator("b").first().textContent(), /Metrics across models/);
-  assert.equal(await button.textContent(), "Share with your team...");
+  assert.equal(await button.textContent(), "Share with your team…");
   assert.equal(await button.getAttribute("title"), "Compare the semantic models in Sales Test and add what's found to Optimize > Opportunities");
   assert.deepStrictEqual(calls, [], "nothing is read until you ask");
   await button.click();
@@ -158,7 +158,7 @@ test("too many models: choose the ones to check, at most 200, and only those are
   await card.locator(".assess-share-state.warn[role=alert]").waitFor();
   assert.match(await line.textContent(), /Too many models for one check\. Sales Test has 205 semantic models, and one check reads at most 200\. Choose the models to check\./);
   await shot(page, "sem-share-many");
-  await line.getByRole("button", { name: "Choose models..." }).click();
+  await line.getByRole("button", { name: "Choose models…" }).click();
   const dlg = page.locator(".dialog");
   await dlg.waitFor();
   assert.match(await dlg.textContent(), /Choose models to check/);
@@ -187,7 +187,7 @@ test("choosing more than one check reads keeps Check off", { skip }, async () =>
   await live(page);
   await button.click();
   await card.locator(".assess-share-state.warn[role=alert]").waitFor();
-  await line.getByRole("button", { name: "Choose models..." }).click();
+  await line.getByRole("button", { name: "Choose models…" }).click();
   const dlg = page.locator(".dialog");
   await dlg.waitFor();
   await dlg.locator(".sem-pick input[type=checkbox]").evaluateAll((boxes) => boxes.forEach((b) => { b.checked = true; b.dispatchEvent(new Event("change")); }));

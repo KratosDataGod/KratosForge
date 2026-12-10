@@ -47,6 +47,11 @@ _ARITHMETIC = re.compile(r"^Out of Range Error: Overflow in (?:addition|subtract
                          r"(?P<kind>INT32|INT64|INT16|UINT8|DECIMAL\(\d+\)) \(")
 _ABS = re.compile(r"^Out of Range Error: Overflow on abs\((?P<value>-\d+)\)$")
 _ABS_KINDS = {str(-2 ** 31): "int", str(-2 ** 63): "bigint"}  # the one value of each whose ABS overflows
+# WR-278: x / -1 overflows only for a type's smallest value, so the value names the type (a tinyint is never negative).
+# DuckDB says the same for %, which this leaves in DuckDB's words.
+_DIVISION = re.compile(r"^Out of Range Error: Overflow in division of (?P<value>-\d+) / -1$")
+_DIVISION_KINDS = {str(-2 ** 15): "smallint", **_ABS_KINDS}
+_QUOTED = re.compile(r"'(?:[^']|'')*'")
 # A column's value that doesn't fit an integer type; a constant has its own words in SQL Server (220).
 _COLUMN_CAST = re.compile(r"^Conversion Error: Type (?:U?INT\d+|DECIMAL\(\d+,\d+\)|DOUBLE|FLOAT) with value \S+ "
                           r"can't be cast because the value is out of range for the destination type "
@@ -68,12 +73,22 @@ _NUMBERS = [
     (re.compile(r"^Ambiguous column name '"), 209, 16),
     (re.compile(r"^Duplicate common table expression name '.*' was specified\.$"), 239, 16),
     (re.compile(r"^Divide by zero error encountered\.$"), 8134, 16),
+    # WR-281: the translator's own words for these (tsql.py, tsql_windows.py)
+    (re.compile(r"^Operand data type bit is invalid for (?:min|max|sum|avg|stdev|stdevp|var|varp) operator\.$"), 8117, 16),
+    (re.compile(r"^The function '[A-Z_]+' must have an OVER clause with ORDER BY\.$"), 4112, 16),
+    (re.compile(r"^Use of DISTINCT is not allowed with the OVER clause\.$"), 10759, 16),
     (re.compile(r"^Arithmetic overflow error converting expression to data type \w+\.$"), 8115, 16),
     (re.compile(r"^Arithmetic overflow error for type int, value = -?\d+\.\d{6}\.$"), 232, 16),
+    (re.compile(r"^The \w+ function requires \d+ argument\(s\)\.$"), 174, 16),  # WR-278 (tsql_arity)
+    (re.compile(r"^The \w+ function requires \d+ to \d+ arguments\.$"), 189, 16),
     (re.compile(r"^Conversion failed when converting the n?varchar value '.*' to data type \w+\.$", re.DOTALL), 245, 16),
     (re.compile(r"^The conversion of the n?varchar value '.*' overflowed an int column\.$", re.DOTALL), 248, 16),
     (re.compile(r"^Error converting data type varchar to (?:numeric|float|real)\.$"), 8114, 16),
     (re.compile(r"^Conversion failed when converting date and/or time from character string\.$"), 241, 16),
+    # WR-719: Database Engine events and errors 289 and 517, in their words
+    (re.compile(r"^Cannot construct data type date, some of the arguments have values which are not valid\.$"), 289, 16),
+    (re.compile(r"^Adding a value to a '(?:date|datetime2)' column caused an overflow\.$"), 517, 16),
+    (re.compile(r"^Invalid length parameter passed to the (?:LEFT|RIGHT) function\.$"), 536, 16),
     (re.compile(r"^The conversion of a varchar data type to a (?:small)?datetime data type resulted in an "
                 r"out-of-range value\.$"), 242, 16),
     # WR-738: the commonest mistakes after those
@@ -169,6 +184,8 @@ def _arithmetic(first: str, sql: str) -> str | None:
     overflow = "Arithmetic overflow error converting expression to data type {}."
     if found := _ARITHMETIC.match(first):
         return overflow.format(_INTEGERS.get(found["kind"], "numeric"))
+    if (found := _DIVISION.fullmatch(first)) and found["value"] in _DIVISION_KINDS and "%" not in _QUOTED.sub("", sql):
+        return overflow.format(_DIVISION_KINDS[found["value"]])
     if (found := _ABS.fullmatch(first)) and found["value"] in _ABS_KINDS:
         return overflow.format(_ABS_KINDS[found["value"]])
     if found := _COLUMN_CAST.match(first):
@@ -279,7 +296,7 @@ def _query(sql: str) -> Any:
     from sqlglot.errors import SqlglotError
     try:
         tree = parse_one(sql, read="duckdb")
-    except SqlglotError:
+    except (SqlglotError, RecursionError):  # a query nested too deep to read keeps DuckDB's mapped words
         return None, exp
     return tree, exp
 
@@ -288,7 +305,9 @@ def _in_its_table(name: str, sql: str) -> str | None:
     """``name``, a column a GROUP BY leaves out, as SQL Server names it: with the name its one table has in the
     FROM clause (its alias, or the table as written). None when the query reads more than one table."""
     tree, exp = _query(sql)
-    if not isinstance(tree, exp.Select) or tree.args.get("joins") or tree.find(exp.Subquery):
+    # An inner query (a subquery, EXISTS, IN or a CTE) may hold the mistake, so its table isn't certain.
+    if not isinstance(tree, exp.Select) or tree.args.get("joins") or tree.args.get("with_") or tree.args.get("with") \
+            or any(s is not tree for s in tree.find_all(exp.Select)):
         return None
     source = tree.args.get("from_") or tree.args.get("from")
     table = source.this if source is not None else None

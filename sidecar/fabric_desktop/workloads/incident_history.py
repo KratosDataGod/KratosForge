@@ -95,19 +95,18 @@ class Sent:
     def __init__(self, path: Path):
         self.path = path
 
-    def _load(self) -> dict[str, list[str]]:
-        try:
-            data = jsonfile.read_json(self.path, {})
-            return data if isinstance(data, dict) else {}
-        except (OSError, ValueError):
-            return {}
+    def _load(self, for_save: bool = False) -> dict[str, list[str]]:
+        """``for_save``: a file that couldn't be read raises (jsonfile.read_store), so adding ids doesn't
+        drop every other lakehouse's."""
+        data = jsonfile.read_store(self.path, {}, for_save)
+        return data if isinstance(data, dict) else {}
 
     def new(self, lakehouse_id: str, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         sent = set(self._load().get(lakehouse_id, []))
         return [r for r in rows if r["record_id"] not in sent]
 
     def add(self, lakehouse_id: str, ids: list[str]) -> None:
-        data = self._load()
+        data = self._load(for_save=True)
         known = data.get(lakehouse_id, [])
         seen = set(known)
         known += [i for i in ids if i not in seen]

@@ -74,6 +74,10 @@ NOT_GUESSED = [
     ("a column not in GROUP BY, two tables", "SELECT t.name, COUNT(*) FROM dbo.t JOIN dbo.u ON t.id = u.id"),
     ("a missing prefix on two columns", "SELECT x.id, x.name FROM dbo.t"),
     ("dropping two tables", "DROP TABLE dbo.nope, dbo.other"),
+    # Quality's review of #3850: the mistake is in an inner query, so the outer table isn't named
+    ("a column not in GROUP BY, in EXISTS", "SELECT * FROM dbo.t WHERE EXISTS (SELECT id FROM dbo.u GROUP BY v)"),
+    ("a column not in GROUP BY, in a CTE", "WITH c AS (SELECT id, COUNT(*) AS n FROM dbo.u) SELECT * FROM c"),
+    ("a column not in GROUP BY, in IN", "SELECT * FROM dbo.t WHERE id IN (SELECT id FROM dbo.u GROUP BY v)"),
 ]
 
 

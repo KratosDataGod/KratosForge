@@ -201,6 +201,7 @@ def maintain_mixin(name, monkeypatch):
     """ws-dev (LH_Silver's two tables) has the reading under test; ws-serve (LH_Gold) runs, as a control."""
     jobs, retention = [], []
     monkeypatch.setattr(maintenance, "set_retention", lambda uri, days, options=None, **k: retention.append(uri))
+    monkeypatch.setattr(maintenance, "fabric_keep_days", lambda uri, days, options=None: (days, days))  # no table to read
     dev = reader(name)
     m = SimpleNamespace(
         _project=lambda: SimpleNamespace(environments={}),

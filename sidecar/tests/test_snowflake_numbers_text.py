@@ -166,7 +166,7 @@ def test_sfx034_text_to_a_whole_number():
     assert "0x1F" in stops("'0x1F'::INT")
     # data-type-conversion: "Converting a FLOAT value to an INTEGER value rounds the value."
     assert value("2.5::FLOAT::INT") == 3 and value("(-2.5)::FLOAT::BIGINT") == -3
-    assert value("LEFT('abc', '2'::INT)") == "ab"  # still DuckDB's INTEGER, so a function takes it
+    assert value("LEFT('abc', '2'::INT)") == "ab"  # a BIGINT (SFX-080), which a function still takes
 
 
 def test_sfx034_text_to_number_and_float():
@@ -176,11 +176,14 @@ def test_sfx034_text_to_number_and_float():
         duckdb.connect().execute(sf.translate("SELECT '0x1F'::FLOAT").duckdb_sql).fetchall()
 
 
-def test_sfn036_a_whole_number_past_duckdbs_type_stops_by_name():
-    error = stops("'3000000000'::INT")
+def test_sfn036_a_whole_number_past_64_bits_stops_by_name():
+    # data-types-numeric: INT and its synonyms are NUMBER(38, 0); here they are 64-bit (SFX-080), so a value that
+    # fits 64 bits is kept and one past them stops by name
+    assert value("'3000000000'::INT") == 3000000000 and value("40000::SMALLINT") == 40000
+    assert value("'3000000000'::BIGINT") == 3000000000 and value("'9223372036854775807'::TINYINT") == 2 ** 63 - 1
+    error = stops("'9223372036854775808'::INT")
     assert "SFN-036" in error and sf.stopped_by_name(duckdb.Error(error))
-    assert value("'3000000000'::BIGINT") == 3000000000
-    assert "SFN-036" in stops("40000::SMALLINT")
+    assert "SFN-036" in stops("'-9223372036854775809'::SMALLINT")
 
 
 def test_sfx034_grows_linearly():
@@ -275,7 +278,7 @@ def test_sfx036_grows_linearly():
 
 def test_the_new_rules_are_listed():
     table = sf.docs_table()
-    assert sf.RULES_VERSION == "2026.11.24"
+    assert sf.RULES_VERSION >= "2026.12.03"
     assert all(f"| {rule} |" in table for rule in ("SFX-032", "SFX-033", "SFX-034", "SFX-035", "SFX-036",
                                                      "SFN-035", "SFN-036", "SFN-037"))
 

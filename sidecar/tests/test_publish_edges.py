@@ -29,6 +29,7 @@ class Fabric:
     def __init__(self, lakehouses=()):
         self.lakehouses = list(lakehouses)
         self.created = []
+        self.asked = []
 
     def find_lakehouse(self, workspace_id, name):
         return next((lh for lh in self.lakehouses if lh["displayName"] == name), None)
@@ -36,6 +37,13 @@ class Fabric:
     def create_lakehouse(self, workspace_id, name):
         self.created.append(name)
         return {"id": "lh-new", "displayName": name}
+
+    def get_lakehouse(self, workspace_id, lakehouse_id):
+        self.asked.append(lakehouse_id)
+        found = next(lh for lh in self.lakehouses if lh["id"] == lakehouse_id)
+        if found.get("broken"):
+            raise ConnectionError("no route to Fabric")
+        return {"id": lakehouse_id, "properties": found.get("details", {})}
 
 
 def job(tmp_path, sql="SELECT 1 AS id, 'a' AS name"):
@@ -50,8 +58,46 @@ def test_a_lakehouse_that_isnt_there_yet_is_created():
     ref = P.resolve_target(job(None), fabric)
     assert fabric.created == ["LH_Sales"]
     assert ref == TableRef("ws1", "lh-new", "dbo", "orders")
-    fabric = Fabric([{"id": "lh1", "displayName": "LH_Sales"}])
-    assert P.resolve_target(job(None), fabric).lakehouse_id == "lh1" and fabric.created == []
+    fabric = Fabric([{"id": "lh1", "displayName": "LH_Sales", "details": {"defaultSchema": "dbo"}}])
+    assert P.resolve_target(job(None), fabric) == TableRef("ws1", "lh1", "dbo", "orders")
+    assert fabric.created == []
+
+
+def test_a_lakehouse_without_schemas_gets_the_table_under_tables_not_tables_dbo():
+    """WR-828: a job wrote Tables/dbo/<table> in a lakehouse created without schemas, which Fabric doesn't list."""
+    fabric = Fabric([{"id": "lh1", "displayName": "LH_Sales", "details": {}}])
+    ref = P.resolve_target(job(None), fabric)
+    assert ref == TableRef("ws1", "lh1", "dbo", "orders", flat=True)
+    assert ref.uri.endswith("/lh1/Tables/orders") and "/dbo/" not in ref.uri
+    assert fabric.asked == ["lh1"]
+    upper = Job("orders", "duckdb", None, Target("ws1", "LH_Sales", "orders", schema="DBO"), sql="SELECT 1")
+    assert P.resolve_target(upper, fabric).uri.endswith("/lh1/Tables/orders")  # dbo in any case is no schema
+
+
+def test_a_lakehouse_with_schemas_keeps_the_schema_folder():
+    fabric = Fabric([{"id": "lh1", "displayName": "LH_Sales", "details": {"defaultSchema": "dbo"}}])
+    sales = Job("orders", "duckdb", None, Target("ws1", "LH_Sales", "orders", schema="sales"), sql="SELECT 1")
+    ref = P.resolve_target(sales, fabric)
+    assert ref == TableRef("ws1", "lh1", "sales", "orders") and ref.uri.endswith("/lh1/Tables/sales/orders")
+    assert P.resolve_target(job(None), fabric).uri.endswith("/lh1/Tables/dbo/orders")
+
+
+def test_the_list_answers_whether_it_has_schemas_when_it_carries_properties():
+    fabric = Fabric([{"id": "lh1", "displayName": "LH_Sales", "properties": {"oneLakeTablesPath": "x"}}])
+    assert P.resolve_target(job(None), fabric).flat and fabric.asked == []
+
+
+def test_another_schema_in_a_lakehouse_without_schemas_is_refused():
+    fabric = Fabric([{"id": "lh1", "displayName": "LH_Sales", "details": {}}])
+    sales = Job("orders", "duckdb", None, Target("ws1", "LH_Sales", "orders", schema="sales"), sql="SELECT 1")
+    with pytest.raises(ValueError, match="created without schemas, so a table can't go in 'sales'"):
+        P.resolve_target(sales, fabric)
+
+
+def test_a_failed_schema_lookup_writes_nothing():
+    fabric = Fabric([{"id": "lh1", "displayName": "LH_Sales", "broken": True}])
+    with pytest.raises(RuntimeError, match="uses schemas .*ConnectionError.*Nothing was written"):
+        P.resolve_target(job(None), fabric)
 
 
 @pytest.mark.parametrize("mode, schema_mode, needle", [

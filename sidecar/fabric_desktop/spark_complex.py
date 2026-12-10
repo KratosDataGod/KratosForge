@@ -335,22 +335,6 @@ def _reverse_arrays(statement: exp.Expr, conn: Any) -> exp.Expr:
     return statement
 
 
-def _concat_type(node: exp.Expr) -> Any:
-    """``node``'s type; for a || b (concat), an array when either side is one, which sqlglot types as text."""
-    from .spark_text_compare import _guarded  # a part of concat read through sql.concat_part's guard
-    while isinstance(node, exp.Paren):
-        node = node.this
-    node = _guarded(node)
-    if isinstance(node, (exp.DPipe, exp.Concat)):
-        for side in (node.args.get("this"), node.args.get("expression"), *node.expressions):
-            if side is None:
-                continue
-            typed = _concat_type(side)
-            if typed is not None and typed.is_type(exp.DataType.Type.ARRAY):
-                return typed
-    return node.type
-
-
 _INDEX = "kf_complex_index"
 
 
@@ -437,8 +421,10 @@ def _value_type(node: exp.Expr, seen: dict[int, Any]) -> Any:
     """``node``'s type, where sqlglot's is text or unknown for what is an array: a || b (concat) when either side is
     one, a reverse of one, an element of one (reverse(aa)[0]) or a map's value, and a lambda's variable over one (x in
     transform(aa, x -> reverse(x)), WR-355). ``seen`` holds what is already worked out, so each node is read once."""
+    from .spark_text_compare import _guarded  # a part of concat read through sql.concat_part's guard
     while isinstance(node, exp.Paren):
         node = node.this
+    node = _guarded(node)
     key = id(node)
     if key not in seen:
         seen[key] = node.type

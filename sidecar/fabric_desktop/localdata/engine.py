@@ -2234,7 +2234,7 @@ def _as_warehouse_says(exc: Exception, step: dict[str, Any]) -> Exception:
     without a suggestion of DuckDB's own system tables; DuckDB's text goes to the log for support."""
     text = str(exc)
     if not isinstance(exc, duckdb.Error):
-        words = tsql_errors.numbered(text)  # WR-234: such as the duplicate CTE name, in SQL Server's words already
+        words = tsql_errors.numbered(tsql_errors.own(text))  # WR-234: such as the duplicate CTE name (WR-738: 213)
         return exc if words == text else _same_kind(exc, words)
     mapped = tsql_errors.warehouse(text, step.get("sql") or "", step.get("kind") or "")
     words = tsql_errors.without_system_hint(text) if mapped is None else mapped

@@ -34,10 +34,10 @@ def item(root: Path, name: str, kind: str, files: dict[str, str], logical: str =
     here = root / f"{name}.{kind}"
     here.mkdir(parents=True)
     (here / ".platform").write_text(json.dumps({"metadata": {"type": kind, "displayName": name},
-                                                "config": {"logicalId": logical or f"lid-{name}"}}), encoding="utf-8")
+                                                "config": {"logicalId": logical or f"lid-{name}"}}), encoding="utf-8", newline="\n")
     for rel, text in files.items():
         (here / rel).parent.mkdir(parents=True, exist_ok=True)
-        (here / rel).write_text(text, encoding="utf-8")
+        (here / rel).write_text(text, encoding="utf-8", newline="\n")
 
 
 TARGET_ITEMS = [
@@ -156,7 +156,7 @@ def test_checks(tmp_path):
     item(root, "n", "Notebook", {"x.ipynb": '{"metadata": {}}',
                                  "notebook-content.py": 'conn = "Server=x;Password=Hunter2Secret!"\nid = "$items.Lakehouse.lh.$sqlendpoint"\n'},
          logical="")
-    (root / "n.Notebook" / ".platform").write_text(json.dumps({"metadata": {"type": "Notebook", "displayName": "n"}}), encoding="utf-8")
+    (root / "n.Notebook" / ".platform").write_text(json.dumps({"metadata": {"type": "Notebook", "displayName": "n"}}), encoding="utf-8", newline="\n")
     target = ds.Target(WS, "kf_tenant_test", [])
     out = dp.preview(ds.prepare(root, "", "TEST", target), target, lambda _i: {})
     ids = {f["id"] for f in out["findings"]}
@@ -180,7 +180,7 @@ pytestmark_git = pytest.mark.skipif(shutil.which("git") is None, reason="needs g
 @pytest.fixture
 def git_home(tmp_path, monkeypatch):
     cfg = tmp_path / "gitconfig"
-    cfg.write_text("[user]\n\tname = T\n\temail = t@example.com\n[init]\n\tdefaultBranch = main\n", encoding="utf-8")
+    cfg.write_text("[user]\n\tname = T\n\temail = t@example.com\n[init]\n\tdefaultBranch = main\n", encoding="utf-8", newline="\n")
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(cfg))
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
 

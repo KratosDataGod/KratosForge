@@ -228,7 +228,10 @@ class _YamlError(ValueError):
 def _read_yaml(path: Path) -> Any:
     """A SafeLoader that refuses anchors and aliases, so a small file can't expand into a huge one. PyYAML is
     imported here, not at start-up: the engine starts and answers without it (test_optional_packages)."""
-    import yaml
+    try:
+        import yaml
+    except ImportError:
+        raise _YamlError("reading parameter.yml needs the PyYAML package, which isn't installed") from None
 
     class _NoAliasLoader(yaml.SafeLoader):
         def compose_node(self, parent: Any, index: Any) -> Any:

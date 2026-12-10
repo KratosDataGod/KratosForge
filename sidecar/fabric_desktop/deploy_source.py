@@ -155,7 +155,7 @@ def read_source(root: Path) -> dict[str, Any]:
         dirnames[:] = []  # an item's subfolders are its files, not more items
         where = rel if rel != "." else "(root)"
         if len(items) >= MAX_ITEMS:
-            findings.append(_f("source.too-many", "error", f"More than {MAX_ITEMS} items; the rest weren't read.",
+            findings.append(_f("source.too-many", "error", f"More than {MAX_ITEMS} items, so the rest weren't read.",
                                "Pick a smaller folder.", where))
             break
         plat = here / ".platform"
@@ -312,7 +312,7 @@ def load_parameters(root: Path, environment: str) -> dict[str, Any]:
             names = _as_list(extend) or []
         except ValueError:
             names = []
-            findings.append(_f("param.extend", "error", "extend must list file names.", "", path.name))
+            findings.append(_f("param.extend", "error", "extend must list file names.", "Fix it in parameter.yml.", path.name))
         for name in names:
             rel = PurePosixPath(name.replace("\\", "/"))
             other = root / rel
@@ -349,11 +349,12 @@ def load_parameters(root: Path, environment: str) -> dict[str, Any]:
             if entries is None:
                 continue
             if not isinstance(entries, list):
-                findings.append(_f("param.shape", "error", f"{kind} must be a list.", "", source))
+                findings.append(_f("param.shape", "error", f"{kind} must be a list.", "Fix it in parameter.yml.", source))
                 continue
             for i, entry in enumerate(entries):
                 if len(rules) >= MAX_RULES:
-                    findings.append(_f("param.too-many", "error", f"More than {MAX_RULES} rules; the rest are ignored.", "", source))
+                    findings.append(_f("param.too-many", "error", f"More than {MAX_RULES} rules, so the rest are ignored.",
+                                       "Remove rules you don't need, or split the folder.", source))
                     break
                 where = f"{source} · {kind} #{i + 1}"
                 try:
@@ -376,7 +377,7 @@ def load_parameters(root: Path, environment: str) -> dict[str, Any]:
                         if _NESTED_QUANTIFIER.search(find):
                             raise ValueError("the pattern repeats a group that itself repeats, which can take hours to run")
                         if re.compile(find).groups < 1:
-                            raise ValueError("a regex find_value needs a capture group: group 1 is the part replaced, as in fabric-cicd")
+                            raise ValueError("a regex find_value needs a capture group, because group 1 is the part that's replaced, as in fabric-cicd")
                 except (ValueError, re.error) as exc:
                     findings.append(_f("param.rule", "error", f"This rule can't be used: {exc}.", "Fix it in parameter.yml.", where))
                     continue
@@ -534,7 +535,7 @@ def apply_parameters(items: list[SourceItem], rules: list[Rule], target: Target)
                                "Use $workspace.$id, $workspace.$name or $items.<Type>.<Name>.$id.",
                                f"{rule.source} · {rule.label}"))
         for name in sorted(set(pending)):
-            findings.append(_f("param.pending-item", "info", f"{name} isn't in {target.workspace_name} yet; its id is set when it's deployed.",
+            findings.append(_f("param.pending-item", "info", f"{name} isn't in {target.workspace_name} yet, so its id is set when it's deployed.",
                                "", f"{rule.source} · {rule.label}"))
         hits = 0
         yaml_files: set[str] = set()
@@ -616,15 +617,15 @@ def apply_parameters(items: list[SourceItem], rules: list[Rule], target: Target)
                                              "item": f"{item.name}.{item.item_type}", "file": rel_file,
                                              "find": rule.find, "replace": value, "count": n})
         if rule.kind == "key_value_replace" and yaml_files:
-            findings.append(_f("param.yaml-files", "info", "KratosForge applies key_value_replace to JSON files only so far; YAML files in scope are left as they are.",
+            findings.append(_f("param.yaml-files", "info", "KratosForge applies key_value_replace to JSON files only so far, so YAML files in scope are left as they are.",
                                "Check these files by hand.", ", ".join(sorted(yaml_files)[:5])))
         if not hits:
             findings.append(_f("param.unmatched", "warning", f"{rule.find!r} matched nothing.",
                                "Check the find value in parameter.yml.", f"{rule.source} · {rule.label}"))
     if skipped:
         findings.append(_f("param.regex-budget", "error",
-                           f"{len(skipped)} regex rule{' wasn' if len(skipped) == 1 else 's weren'}'t applied: the regex rules "
-                           f"before them used the preview's {REGEX_TOTAL_SECONDS:.0f} seconds.",
+                           f"{len(skipped)} regex rule{' wasn' if len(skipped) == 1 else 's weren'}'t applied, because the regex "
+                           f"rules before them used up the preview's {REGEX_TOTAL_SECONDS:.0f} seconds.",
                            "Simplify the slow patterns, or narrow them with item_type, item_name or file_path.",
                            ", ".join(skipped[:10]) + (" and more" if len(skipped) > 10 else "")))
     return {"items": out, "replacements": replacements, "findings": findings}

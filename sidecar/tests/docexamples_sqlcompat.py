@@ -195,6 +195,14 @@ CLAIMS: list[Claim] = [
     _ts("ISNULL(int_column, 2.7)", query="SELECT ISNULL(int_column, 2.7) FROM (VALUES (CAST(NULL AS INT))) AS t(int_column)"),
     _ts("ROUND(150.75, 0)"),
     _ts("ROUND(748.58, -1)"),
+    # ISNUMERIC with SQL Server's rules (WR-265)
+    _ts("ISNUMERIC('$')"),
+    _ts("ISNUMERIC(',')"),
+    _ts("ISNUMERIC('1,000')"),
+    _ts("ISNUMERIC('1d5')"),
+    _ts("ISNUMERIC('e5')"),
+    _ts("ISNUMERIC('')"),
+    _ts("ISNUMERIC('1' + CHAR(9))"),
     _ts("LOWER(1)"),  # WR-278
     _ts("ABS('-1.5')"),
     _ts("REGEXP_REPLACE(12, '1', 'z')"),  # WR-280

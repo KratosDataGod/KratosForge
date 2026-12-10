@@ -15,8 +15,17 @@ from fabric_desktop import cpu_cap
 from fabric_desktop import side_by_side as sbs
 from fabric_desktop.kernel_proc import ProcessKernel
 from fabric_desktop.notebook import Kernel
+from fabric_desktop.benchmark import BENCHMARK_NOTEBOOK as BENCH  # side by side runs only these (PB-076)
 
 from test_side_by_side import CELLS, FakeFabric, call, payload, svc, tables, wait  # noqa: F401 - fixtures
+
+
+@pytest.fixture(autouse=True)
+def _benchmark_by_name(monkeypatch):
+    """These tests run side by side's own steps with small notebooks under the benchmark's names; the gate on
+    the benchmark's code (benchmark.is_benchmark) has its own tests in test_side_by_side_benchmark_gate.py."""
+    from fabric_desktop import benchmark as _bm
+    monkeypatch.setattr(_bm, "is_benchmark", lambda name, cells: name in (_bm.DATA_NOTEBOOK, _bm.BENCHMARK_NOTEBOOK))
 
 # The engine's own folder, for a child process. Not all of sys.path: other tests add project folders
 # to it, and on Windows a variable longer than 32,767 characters stops the child starting.
@@ -103,15 +112,15 @@ def test_no_cap_asked_changes_nothing(monkeypatch):
 def test_the_choice_is_kept_with_the_notebook(svc, monkeypatch):
     monkeypatch.setattr(sbs, "DEFAULT_CORES", "match")
     monkeypatch.setattr(os, "cpu_count", lambda: 24)
-    svc.notebooks.save("NB", CELLS, None)
-    first = call(svc, "side_by_side_cores", name="NB", cells=CELLS)
+    svc.notebooks.save(BENCH, CELLS, None)
+    first = call(svc, "side_by_side_cores", name=BENCH, cells=CELLS)
     assert first == {"choice": "match", "pc_cores": 24, "engine": "python", "fabric_vcores": 2, "cores": 2}
-    assert call(svc, "side_by_side_cores_set", name="NB", cells=CELLS, choice=6)["cores"] == 6
-    assert call(svc, "side_by_side_cores", name="NB", cells=CELLS)["choice"] == 6
-    assert call(svc, "side_by_side_cores_set", name="NB", cells=CELLS, choice="all")["cores"] == 24
+    assert call(svc, "side_by_side_cores_set", name=BENCH, cells=CELLS, choice=6)["cores"] == 6
+    assert call(svc, "side_by_side_cores", name=BENCH, cells=CELLS)["choice"] == 6
+    assert call(svc, "side_by_side_cores_set", name=BENCH, cells=CELLS, choice="all")["cores"] == 24
     for bad in (0, 25, "half", True):
         with pytest.raises(ValueError):
-            svc.side_by_side_cores_set("NB", CELLS, bad)
+            svc.side_by_side_cores_set(BENCH, CELLS, bad)
 
 
 # ---- a run held to fewer cores
@@ -136,7 +145,7 @@ def test_a_matched_run_uses_its_own_kernel_and_says_so(svc, tables, monkeypatch)
     CappedKernel.made = []
     monkeypatch.setattr(svc, "_new_kernel", lambda process=None: CappedKernel())
     svc.sessions.in_process, svc.sessions._make = True, lambda _process: Kernel()
-    svc.sessions.kernel("NB").run("y = 7")
+    svc.sessions.kernel(BENCH).run("y = 7")
     svc.fake = FakeFabric(tables, lambda t: t.write(pa.table({"id": [2, 1]}), "bench.q01"))
     out = wait(svc, call(svc, "side_by_side_start", **payload())["id"])
     assert out["state"] == "done", out["message"]
@@ -145,7 +154,7 @@ def test_a_matched_run_uses_its_own_kernel_and_says_so(svc, tables, monkeypatch)
     assert out["machine"]["cores_used"] == 2 and out["fabric"]["vcores"] == 2
     assert out["speed"]["cores"].startswith("Same cores on both sides")
     # The notebook's own session kept its variables: the run didn't restart it.
-    assert svc.sessions.kernel("NB").run("print(y)")["outputs"][0]["text"] == "7\n"
+    assert svc.sessions.kernel(BENCH).run("print(y)")["outputs"][0]["text"] == "7\n"
 
 
 def test_cancel_ends_a_capped_runs_own_process(svc):
@@ -159,6 +168,6 @@ def test_cancel_ends_a_capped_runs_own_process(svc):
             self.interrupted = True
 
     proc = Proc()
-    svc._sbs_state()["r1"] = {"id": "r1", "name": "NB", "state": "local", "_cancel": False, "_kernel": proc}
+    svc._sbs_state()["r1"] = {"id": "r1", "name": BENCH, "state": "local", "_cancel": False, "_kernel": proc}
     assert svc.side_by_side_cancel("r1") == {"cancelled": True}
     assert proc.stopped and not proc.interrupted

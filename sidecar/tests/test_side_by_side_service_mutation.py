@@ -14,6 +14,15 @@ import pytest
 from fabric_desktop import side_by_side as sbs
 from fabric_desktop import side_by_side_service as sbss
 from fabric_desktop.side_by_side_service import SideBySideMixin
+from fabric_desktop.benchmark import BENCHMARK_NOTEBOOK as BENCH  # side by side runs only these (PB-076)
+
+
+@pytest.fixture(autouse=True)
+def _benchmark_by_name(monkeypatch):
+    """These tests run side by side's own steps with small notebooks under the benchmark's names; the gate on
+    the benchmark's code (benchmark.is_benchmark) has its own tests in test_side_by_side_benchmark_gate.py."""
+    from fabric_desktop import benchmark as _bm
+    monkeypatch.setattr(_bm, "is_benchmark", lambda name, cells: name in (_bm.DATA_NOTEBOOK, _bm.BENCHMARK_NOTEBOOK))
 
 LAKEHOUSE = {"workspace_id": "w", "lakehouse_id": "l", "name": "LH"}
 
@@ -47,13 +56,13 @@ class Host(SideBySideMixin):
                                            (-3, sbs.DEFAULT_CORES), ("half", sbs.DEFAULT_CORES),
                                            (None, sbs.DEFAULT_CORES)])
 def test_a_saved_cores_choice_is_kept_only_when_it_is_one_of_the_choices(tmp_path, saved, choice):
-    assert Host(tmp_path / "app", saved)._sbs_cores_choice("NB") == choice
+    assert Host(tmp_path / "app", saved)._sbs_cores_choice(BENCH) == choice
 
 
 @pytest.mark.parametrize("choice", ["all", "match", 1])
 def test_setting_a_good_cores_choice_saves_it_and_answers_with_the_new_card(tmp_path, choice):
     host = Host(tmp_path / "app")
-    answer = host.side_by_side_cores_set("NB", [], choice)
+    answer = host.side_by_side_cores_set(BENCH, [], choice)
     assert host.notebooks.saved == {"sbs_cores": choice}
     assert answer["choice"] == choice
     assert answer["pc_cores"] == os.cpu_count()
@@ -64,7 +73,7 @@ def test_setting_a_good_cores_choice_saves_it_and_answers_with_the_new_card(tmp_
 def test_setting_a_bad_cores_choice_saves_nothing(tmp_path, bad):
     host = Host(tmp_path / "app")
     with pytest.raises(ValueError, match="Cores must be all, match, or a number from 1 to"):
-        host.side_by_side_cores_set("NB", [], bad)
+        host.side_by_side_cores_set(BENCH, [], bad)
     assert host.notebooks.saved == {}
 
 
@@ -113,7 +122,7 @@ def test_fabric_is_asked_every_five_seconds_and_given_up_on_after_six_hours(tmp_
     monkeypatch.setattr(sbss, "time", SimpleNamespace(monotonic=clock.monotonic, sleep=clock.sleep))
     monkeypatch.setattr(sbss, "FileStore", NoTiming)
     host = FabricHost(tmp_path / "app")
-    r = {"id": "r1", "name": "NB", "fabric": {"status": "pending", "engine": "python", "vcores": 4}}
+    r = {"id": "r1", "name": BENCH, "fabric": {"status": "pending", "engine": "python", "vcores": 4}}
     host._sbs_fabric(r, [], LAKEHOUSE, None, {})
     assert clock.sleeps == [5] * 6
     assert r["fabric"]["total_seconds"] == 6 * 3600
@@ -123,7 +132,7 @@ def test_fabric_is_asked_every_five_seconds_and_given_up_on_after_six_hours(tmp_
 # ---- the history file
 
 def _row(i: int) -> dict[str, Any]:
-    return {"id": f"r{i:03d}", "name": "NB", "started_at": f"2026-11-07T10:{i // 60:02d}:{i % 60:02d}+00:00",
+    return {"id": f"r{i:03d}", "name": BENCH, "started_at": f"2026-11-07T10:{i // 60:02d}:{i % 60:02d}+00:00",
             "local": {"status": "ok"}}
 
 
@@ -176,25 +185,25 @@ def test_the_list_shows_the_newest_20_by_default(tmp_path):
 
 def test_the_cores_card_says_what_a_choice_comes_to_on_this_pc(tmp_path, monkeypatch):
     monkeypatch.setattr(sbss, "os", SimpleNamespace(cpu_count=lambda: 8))
-    assert Host(tmp_path / "a", 2).side_by_side_cores("NB", [])["cores"] == 2
-    assert Host(tmp_path / "b", "all").side_by_side_cores("NB", [])["cores"] == 8
+    assert Host(tmp_path / "a", 2).side_by_side_cores(BENCH, [])["cores"] == 2
+    assert Host(tmp_path / "b", "all").side_by_side_cores(BENCH, [])["cores"] == 8
 
 
 def test_a_pc_that_cant_count_its_cores_takes_one(tmp_path, monkeypatch):
     monkeypatch.setattr(sbss, "os", SimpleNamespace(cpu_count=lambda: None))
     host = Host(tmp_path / "app")
-    host.side_by_side_cores_set("NB", [], 1)
+    host.side_by_side_cores_set(BENCH, [], 1)
     assert host.notebooks.saved == {"sbs_cores": 1}
     with pytest.raises(ValueError, match="a number from 1 to 1$"):
-        host.side_by_side_cores_set("NB", [], 2)
+        host.side_by_side_cores_set(BENCH, [], 2)
 
 
 def test_a_count_up_to_this_pcs_cores_is_kept(tmp_path, monkeypatch):
     monkeypatch.setattr(sbss, "os", SimpleNamespace(cpu_count=lambda: 8))
     host = Host(tmp_path / "app")
-    assert host.side_by_side_cores_set("NB", [], 8)["choice"] == 8
+    assert host.side_by_side_cores_set(BENCH, [], 8)["choice"] == 8
     with pytest.raises(ValueError, match="a number from 1 to 8$"):
-        host.side_by_side_cores_set("NB", [], 9)
+        host.side_by_side_cores_set(BENCH, [], 9)
 
 
 # ---- starting a run
@@ -250,7 +259,7 @@ CELLS = [{"type": "code", "source": "x = 1"}]
 def test_a_reason_it_cant_run_here_names_its_cell_when_it_has_one(tmp_path, monkeypatch, reason, said):
     monkeypatch.setattr(sbss, "compute_check", _checked([reason]))
     with pytest.raises(ValueError) as err:
-        StartHost(tmp_path / "app").side_by_side_start("NB", CELLS, LAKEHOUSE)
+        StartHost(tmp_path / "app").side_by_side_start(BENCH, CELLS, LAKEHOUSE)
     assert str(err.value) == f"This notebook can't run on this PC: {said}."
 
 
@@ -258,14 +267,14 @@ def test_a_save_that_doesnt_name_every_cell_stops_the_start(tmp_path, monkeypatc
     monkeypatch.setattr(sbss, "compute_check", _checked())
     monkeypatch.setattr(sbss, "threading", SimpleNamespace(Thread=FakeThread))
     with pytest.raises(ValueError):
-        StartHost(tmp_path / "app", cell_ids=[]).side_by_side_start("NB", CELLS, LAKEHOUSE)
+        StartHost(tmp_path / "app", cell_ids=[]).side_by_side_start(BENCH, CELLS, LAKEHOUSE)
 
 
 def test_a_started_run_has_a_dated_id_and_runs_on_a_background_thread(tmp_path, monkeypatch):
     monkeypatch.setattr(sbss, "compute_check", _checked())
     monkeypatch.setattr(sbss, "threading", SimpleNamespace(Thread=FakeThread))
     FakeThread.made.clear()
-    status = StartHost(tmp_path / "app").side_by_side_start("NB", CELLS, LAKEHOUSE)
+    status = StartHost(tmp_path / "app").side_by_side_start(BENCH, CELLS, LAKEHOUSE)
     assert re.fullmatch(r"\d{8}-\d{6}-[0-9a-f]{6}", status["id"])
     assert len(FakeThread.made) == 1
     made = FakeThread.made[0]
@@ -320,7 +329,7 @@ class LocalHost(Host):
 
 
 def _local_record(**over) -> dict[str, Any]:
-    r = {"id": "r1", "name": "NB", "_cancel": False, "_cores": 2,
+    r = {"id": "r1", "name": BENCH, "_cancel": False, "_cores": 2,
          "local": {"status": "pending", "seconds": None, "cell": None, "cells_total": 1, "cells": {}}}
     return r | over
 
@@ -398,7 +407,7 @@ def _fabric_run(tmp_path, monkeypatch, start: str, end: str, run_seconds: float,
     monkeypatch.setattr(sbss, "FileStore", _timing(run_seconds))
     host = FabricHost(tmp_path / "app")
     host.fabric = SimpleNamespace(job_instance=lambda *a: {"status": "Completed", "startTimeUtc": start, "endTimeUtc": end})
-    r = {"id": "r1", "name": "NB", "fabric": {"status": "pending", "engine": engine, "vcores": 4}}
+    r = {"id": "r1", "name": BENCH, "fabric": {"status": "pending", "engine": engine, "vcores": 4}}
     host._sbs_fabric(r, [], LAKEHOUSE, None, {})
     return r["fabric"]
 

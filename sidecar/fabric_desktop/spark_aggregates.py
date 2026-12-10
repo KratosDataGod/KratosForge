@@ -64,6 +64,20 @@ def _quantile_is_array(node: exp.Expr) -> bool:
     return isinstance(node.args.get("quantile"), exp.Array)
 
 
+def _is_list(node: exp.Expr | None) -> bool:
+    """A list literal, as DuckDB writes one back: [a, b], or main.list_value(a, b)."""
+    node = node.expression if isinstance(node, exp.Dot) and node.this.name.lower() == "main" else node
+    return isinstance(node, exp.Array) or (isinstance(node, exp.Anonymous) and node.name.lower() == "list_value")
+
+
+def _whole_call(node: exp.Expr) -> exp.Expr:
+    """A percentile_cont with its WITHIN GROUP; any other quantile call itself. F.percentile writes DuckDB's
+    quantile_cont(x, p), which sqlglot reads as a PercentileCont with no WITHIN GROUP (WR-188)."""
+    if isinstance(node, exp.PercentileCont) and isinstance(node.parent, exp.WithinGroup):
+        return node.parent
+    return node
+
+
 _BY_COUNT = ("{name}() takes two arguments in Spark, and this call gives it a third (a count), so nothing ran. Spark "
              "stops on it too ([WRONG_NUM_ARGS]), where DuckDB gave an array of that many values. Use "
              "{name}(x, y) for one value, or collect the values with a window and row_number().")
@@ -163,8 +177,8 @@ _DEPTH = "kf_interval_quantile_depth"
 
 def _quantile_argument(node: exp.Expr) -> exp.Expr | None:
     """The column a median, percentile or percentile_cont reads, inside the cast to DOUBLE _as_double put on it."""
-    if isinstance(node, exp.PercentileCont):
-        order = node.parent.args.get("expression") if isinstance(node.parent, exp.WithinGroup) else None
+    if isinstance(node, exp.PercentileCont) and isinstance(node.parent, exp.WithinGroup):
+        order = node.parent.args.get("expression")
         ordered = order.expressions if isinstance(order, exp.Order) else []
         value = ordered[0].this if len(ordered) == 1 else None
     elif isinstance(node, exp.Anonymous):
@@ -259,7 +273,7 @@ _DONE = "kf_interval_quantile_done"
 
 def _inside(node: exp.Expr, outer: exp.Expr) -> bool:
     """Whether ``node`` sits in ``outer``'s whole call: under it, or in its FILTER, OVER or WITHIN GROUP."""
-    top = _outer(outer.parent if isinstance(outer, exp.PercentileCont) and outer.parent is not None else outer)
+    top = _outer(_whole_call(outer))
     parent = node.parent
     while parent is not None:
         if parent is top:
@@ -310,9 +324,11 @@ _INTERVAL_KEY = "kf_interval_quantile"
 
 def _interval_quantile(call: exp.Expr, argument: exp.Expr) -> tuple[exp.Expr, exp.Expr] | None:
     from .spark_decimals import _with_args
-    aggregate: exp.Expr = call.parent if isinstance(call, exp.PercentileCont) and call.parent is not None else call
+    aggregate = _whole_call(call)
     top = _outer(aggregate)
     wrapper, many = _double_wrapper(top)
+    bare = isinstance(call, exp.PercentileCont) and aggregate is call  # F.percentile's quantile_cont(x, p)
+    many = many or (bare and _is_list(call.expression))  # its list of percentages gives a list
 
     def inner(copy: exp.Expr) -> exp.Expr:
         """The aggregate inside a copy of ``top``, under its FILTER and OVER."""
@@ -339,7 +355,7 @@ def _interval_quantile(call: exp.Expr, argument: exp.Expr) -> tuple[exp.Expr, ex
         return copy
 
     name = "median" if isinstance(call, exp.Median) else "percentile_cont" if isinstance(call, exp.PercentileCont) \
-        else "percentile"
+        and not bare else "percentile"
     depth = 1 + max((n.meta.get(_DEPTH, 0) for n in top.walk()), default=0)
     if depth > MAX_NESTED_QUANTILES:  # refused, reading its FILTER and OVER once: linear however deep it goes
         refusal = NESTED_INTERVALS.format(name=name, max=MAX_NESTED_QUANTILES)

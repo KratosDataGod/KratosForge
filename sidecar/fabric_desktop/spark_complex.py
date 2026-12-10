@@ -411,7 +411,7 @@ def _ansi_index(base: exp.Expr, index: exp.Expr) -> exp.Expr:
 
 def _value_type(node: exp.Expr, seen: dict[int, Any]) -> Any:
     """``node``'s type, where sqlglot's is text or unknown for what is an array: a || b (concat) when either side is
-    one, a reverse of one, an element of one (reverse(aa)[0]) or a map's value, and a lambda's variable over one (x in
+    one, a reverse of one, an element of one (reverse(aa)[0]) or a map's value, transform's and filter's results, and a lambda's variable over one (x in
     transform(aa, x -> reverse(x)), WR-355). ``seen`` holds what is already worked out, so each node is read once."""
     while isinstance(node, exp.Paren):
         node = node.this
@@ -431,12 +431,33 @@ def _value_type(node: exp.Expr, seen: dict[int, Any]) -> Any:
             held = _value_type(node.this, seen)
             typed = held.expressions[1] if held is not None and held.is_type(exp.DataType.Type.MAP) \
                 and len(held.expressions) == 2 else _element_type(held)
+        elif isinstance(node, exp.Transform) and isinstance(node.args.get("expression"), exp.Lambda):
+            body = node.args["expression"].this  # transform(aa, x -> x): an array of what its lambda gives (WR-361)
+            element = _value_type(body, seen)
+            typed = exp.DataType.build("ARRAY", expressions=[element]) \
+                if element is not None and not element.is_type(exp.DataType.Type.UNKNOWN) else None
+        elif isinstance(node, _SAME_ARRAY):  # filter(aa, ...), array_sort(aa): an array of aa's elements (WR-361)
+            typed = _value_type(node.this, seen)
+        elif isinstance(node, exp.Anonymous) and str(node.this).upper() in _SAME_ARRAY_CALLS and node.expressions:
+            typed = _value_type(node.expressions[0], seen)  # the same, as the rewrites before write them
+        elif isinstance(node, (exp.Case, exp.Coalesce)):  # array_distinct's CASE: the first branch that is an array
+            values = [*(i.args.get("true") for i in node.args.get("ifs") or []), node.args.get("default")] \
+                if isinstance(node, exp.Case) else [node.this, *node.expressions]
+            typed = next((t for t in (_value_type(v, seen) for v in values if v is not None) if _is_array(t)), None)
         elif isinstance(node, exp.Identifier) or isinstance(node, exp.Column) and not node.table:
             host = _lambda_host(node)
             typed = None if host is None else _element_type(_value_type(host, seen))
         if _is_array(typed):
             seen[key] = typed
     return seen[key]
+
+
+_SAME_ARRAY = (exp.ArrayFilter, exp.ArraySort, exp.ArrayDistinct, exp.ArrayCompact,
+               *(c for c in (getattr(exp, "SortArray", None),) if c is not None))
+
+
+_SAME_ARRAY_CALLS = ("LIST_SORT", "LIST_REVERSE_SORT", "ARRAY_SORT", "ARRAY_REVERSE_SORT", "LIST_DISTINCT",
+                     "LIST_REVERSE", "LIST_FILTER")
 
 
 def _is_array(dtype: Any) -> bool:

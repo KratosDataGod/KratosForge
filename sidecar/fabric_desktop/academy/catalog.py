@@ -46,7 +46,11 @@ def _all_certs() -> dict[str, dict[str, Any]]:
 
 def _counts(pid: str) -> tuple[int, int]:
     """(live exercises, questions) for a pack a learner can open."""
-    live = sum(e.get("status") == "live" for e in exercises.exercises(pid))
+    try:
+        live = sum(e.get("status") == "live" for e in exercises.exercises(pid))
+    except (OSError, ValueError) as exc:          # a damaged exercises file: the card shows, with none
+        _log.warning("The certification catalog couldn't count %s's exercises: %s", pid, exc)
+        live = 0
     try:
         questions = len(exam.load_bank(pid)["questions"])
     except (OSError, ValueError) as exc:
@@ -63,7 +67,7 @@ def _card(pid: str, cert: dict[str, Any], certs: dict[str, dict[str, Any]], prov
     objs = registry.objectives(cert)
     links = _shared_links(pid, cert, certs)
     shared_with: dict[str, int] = {}
-    for oid, ls in links.items():
+    for ls in links.values():
         for other in sorted({link.partition(":")[0] for link in ls}):
             shared_with[other] = shared_with.get(other, 0) + 1
     return {"id": pid, "code": pid.upper() if pack.get("vendor") == "Microsoft" else None,

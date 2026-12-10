@@ -94,3 +94,33 @@ def test_service_reads_only_and_survives_a_pack_without_readiness(tmp_path, monk
     monkeypatch.setattr(readiness, "readiness", fails)
     assert [c["proved"] for c in _Svc(tmp_path).academy_certifications()["certifications"]] == [0] * 5
     assert list(tmp_path.iterdir()) == []                # nothing written
+
+
+def _cert(pid, *objs):
+    return {"id": pid, "domains": [{"id": "1", "title": "D", "weight": {"min": 1, "max": 2},
+                                    "objectives": [{"id": oid, "text": oid, "shared": links} for oid, links in objs]}]}
+
+
+def test_a_link_to_another_pack_never_lands_on_the_same_id_here():
+    # Objective ids like 1.1 repeat across packs: C naming B:1.1 is not a link to A:1.1.
+    certs = {"a": _cert("a", ("1.1", [])), "b": _cert("b", ("1.1", [])), "c": _cert("c", ("2.1", ["b:1.1"]))}
+    assert catalog._shared_links("a", certs["a"], certs) == {}
+    assert catalog._shared_links("b", certs["b"], certs) == {"1.1": ["c:2.1"]}
+    assert catalog._shared_links("c", certs["c"], certs) == {"2.1": ["b:1.1"]}
+
+
+def test_a_damaged_exercises_file_still_shows_the_card(monkeypatch):
+    from fabric_desktop.academy import exercises
+
+    def broken(pid, *a, **k):
+        raise ValueError("damaged")
+
+    monkeypatch.setattr(exercises, "exercises", broken)
+    cards = {c["id"]: c for c in catalog.certifications()}
+    assert cards["dp-700"]["exercises"] == 0 and cards["dp-700"]["state"] == "draft"
+
+
+def test_a_refused_pack_id_is_not_echoed_in_full():
+    with pytest.raises(ValueError) as e:
+        catalog.detail("x" * 5000)
+    assert len(str(e.value)) < 120

@@ -25,6 +25,7 @@ function academyMeta(e) {
 }
 
 function academyOpen(eid) {
+  academyCatalogCache.at = 0;              // a pass in the exercise changes what the cards say is proved
   Object.assign(academyPage, { open: eid, panel: "task", run: null, check: null, hint: null });
   go("academy");
 }
@@ -164,10 +165,25 @@ function academyDate(iso) {
   return `${Number(m[3])} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][Number(m[2]) - 1]} ${m[1]}`;
 }
 
+// What the engine said, kept for a minute so redrawing Path (a click on See objectives, Show more) neither
+// flickers nor reads every pack's readiness again.
+const academyCatalogCache = { list: null, at: 0, detail: {} };
+const ACADEMY_CATALOG_TTL = 60000;
+
+function academyCached(key, call) {
+  const c = academyCatalogCache, now = Date.now();
+  if (now - c.at > ACADEMY_CATALOG_TTL) Object.assign(c, { list: null, detail: {}, at: now });
+  const slot = key === "list" ? c.list : c.detail[key];
+  if (slot) return slot;
+  const p = call().catch((err) => { if (key === "list") c.list = null; else delete c.detail[key]; throw err; });
+  if (key === "list") c.list = p; else c.detail[key] = p;
+  return p;
+}
+
 function academyCatalog() {
   const host = h("section", { class: "academy-catalog", "aria-labelledby": "academy-choose" },
     h("h2", { id: "academy-choose" }, "Choose a certification"), h("p", { class: "muted-text" }, "Reading the certifications..."));
-  rpc("academy_certifications").then(({ certifications }) => {
+  academyCached("list", () => rpc("academy_certifications")).then(({ certifications }) => {
     if (!host.isConnected) return;
     const checked = certifications.map((c) => c.verified_on).filter(Boolean).sort().pop();
     fill(host, h("div", { class: "row wrap academy-catalog-head" }, h("h2", { id: "academy-choose" }, "Choose a certification"),
@@ -211,7 +227,7 @@ function academyCertCard(c) {
 function academyPlannedPanel(pid) {
   const host = h("section", { class: "card pad academy-planned", "aria-labelledby": "academy-planned-title" },
     h("p", { class: "muted-text" }, "Reading the objectives..."));
-  rpc("academy_certification", { pack_id: pid }).then((d) => {
+  academyCached(pid, () => rpc("academy_certification", { pack_id: pid })).then((d) => {
     if (!host.isConnected) return;
     const code = academyCode(d.id);
     const links = d.domains.flatMap((dm) => dm.objectives.flatMap((o) => o.shared.map((s) => ({ ...s, mine: o }))));

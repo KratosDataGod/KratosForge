@@ -291,7 +291,9 @@ def _in_its_table(name: str, sql: str) -> str | None:
     """``name``, a column a GROUP BY leaves out, as SQL Server names it: with the name its one table has in the
     FROM clause (its alias, or the table as written). None when the query reads more than one table."""
     tree, exp = _query(sql)
-    if not isinstance(tree, exp.Select) or tree.args.get("joins") or tree.find(exp.Subquery):
+    # An inner query (a subquery, EXISTS, IN or a CTE) may hold the mistake, so its table isn't certain.
+    if not isinstance(tree, exp.Select) or tree.args.get("joins") or tree.args.get("with_") or tree.args.get("with") \
+            or any(s is not tree for s in tree.find_all(exp.Select)):
         return None
     source = tree.args.get("from_") or tree.args.get("from")
     table = source.this if source is not None else None

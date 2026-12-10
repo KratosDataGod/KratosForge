@@ -680,10 +680,42 @@ def _reduce_finish(node: exp.Reduce) -> exp.Expression | None:
     if not ((finish is None or isinstance(finish, exp.Lambda) and len(finish.expressions) == 1)
             and isinstance(merge, exp.Lambda) and len(merge.expressions) == 2):
         return None
-    text = _REDUCE_FINISH.format(duckdb_sql(node.this), duckdb_sql(node.args["initial"]),
-                                 _bind(merge, ("kf_a.s", "kf_b.x")),
-                                 "kf_f" if finish is None else _bind(finish, ("kf_f",)))
-    return cast(exp.Expression, sqlglot.parse_one(text, read="duckdb"))
+    # the person's nodes themselves go in, not their text, so a[n] in merge keeps spark_complex's index mark
+    # (read from 0, and out of range as each engine does), as it did before aggregate was written this way
+    depth = 1 + max((n.meta.get(_REDUCE_DEPTH, 0) for f in (merge, finish) if f is not None
+                     for n in f.find_all(exp.Expression)), default=0)
+    if depth > _REDUCE_MOST:  # DuckDB's bind of these nested lambdas grows about 10 times a level past this
+        raise ValueError(sql_dialects.TOO_DEEP)
+    args = [node.this, node.args["initial"], _bound_body(merge)]
+    if finish is not None:
+        args.append(_bound_body(finish))
+    text = _REDUCE_FINISH.format("fj_arg0", "fj_arg1", _bound(merge, ("kf_a.s", "kf_b.x"), "fj_arg2"),
+                                 "kf_f" if finish is None else _bound(finish, ("kf_f",), "fj_arg3"))
+    written = _with_args(text, args)
+    written.meta[_REDUCE_DEPTH] = depth
+    return written
+
+
+_REDUCE_DEPTH = "kf_reduce_depth"
+_REDUCE_MOST = 4  # aggregates inside one another's merge or finish: 4 bind in 0.1 s, 5 in 1 s, 6 in 25 s
+
+
+def _bound_body(func: exp.Lambda) -> exp.Expression:
+    """``func``'s body, its arguments quoted (as _bind does), for _bound's template to take as a node."""
+    names = {param.name.lower() for param in func.expressions}
+    body = func.this.copy()
+    for ident in [body, *body.find_all(exp.Identifier)]:
+        if isinstance(ident, exp.Identifier) and ident.name.lower() in names:
+            ident.set("quoted", True)
+    return body
+
+
+def _bound(func: exp.Lambda, values: tuple[str, ...], body: str) -> str:
+    """_bind's text, with ``body`` (a placeholder for the node from _bound_body) in place of the body's text."""
+    text = body
+    for param, value in reversed(list(zip(func.expressions, values, strict=True))):
+        text = f"(LIST_TRANSFORM([{value}], {duckdb_sql(exp.to_identifier(param.name, quoted=True))} -> {text}))[1]"
+    return text
 
 
 # array_sort(a, (left, right) -> ...) as Spark's stable sort with that comparator: each element's place

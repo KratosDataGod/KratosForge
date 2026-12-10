@@ -28,6 +28,7 @@ def run(request):
         if result.status != "ok":
             return "error: " + str(output.get("evalue") or output.get("text"))
         return output.get("rows")
+    run.dialect = dialect  # type: ignore[attr-defined]
     assert not str(run(TABLE)).startswith("error")
     yield run
     session.close()
@@ -83,10 +84,28 @@ def _nested_in_merge(depth):
     return "SELECT " + body
 
 
-def test_aggregates_nested_in_merge_answer_to_two_levels_then_stop_plainly(run):
-    """Known limitation: each aggregate inside another's merge lambda is written inside that lambda's template, so
-    3 levels there are refused as too deep (main answered more without finish). It stops with the plain message,
-    never a crash."""
+def test_aggregates_nested_in_merge_answer_to_four_levels_then_stop_plainly(run):
+    """Each aggregate inside another's merge (or finish) is written inside that one's lambdas, and DuckDB's bind of
+    them grows about 10 times a level, so a 5th level is refused with the plain message, never a long wait."""
     assert run(_nested_in_merge(1)) == [[3]]
     assert run(_nested_in_merge(2)) == [[9]]
-    assert "nested too deeply" in str(run(_nested_in_merge(3)))
+    assert run(_nested_in_merge(4)) == [[45]]
+    assert "nested too deeply" in str(run(_nested_in_merge(5)))
+    assert "nested too deeply" in str(run(_nested_in_merge(5).replace("x5 + 0)", "x5 + 0, r -> r)")))
+
+
+@pytest.mark.parametrize("code, spark, databricks", [
+    # the person's nodes go into the template, so a[n] in merge and finish keeps its index mark (Fifth quality
+    # review of #3854): read from 0, and past the end as each engine does
+    ("SELECT aggregate(array(1, 2), 0, (acc, x) -> acc + a[n]) FROM j", [[12]], [[12]]),
+    ("SELECT aggregate(array(1, 2), 0, (acc, x) -> acc + a[n], r -> r + a[n]) FROM j", [[18]], [[18]]),
+    ("SELECT aggregate(aa, 0, (acc, x) -> acc + reverse(x)[n]) FROM j", [[7]], [[7]]),
+    ("SELECT aggregate(array(1, 2), 0, (acc, x) -> acc + a[n + 5]) FROM j", [[None]],
+     "[INVALID_ARRAY_INDEX] The index 6 is out of bounds. The array has 3 elements."),
+])
+def test_an_index_in_merge_or_finish_reads_from_zero(run, code, spark, databricks):
+    run("CREATE OR REPLACE TEMP VIEW j AS SELECT array(5, 6, 7) AS a, 1 AS n, "
+        "array(array(1, 2, 3), array(4, 5, 6)) AS aa")
+    got = run(code)
+    want = databricks if run.dialect == "databricks" else spark
+    assert got == want if isinstance(want, list) else want in str(got), got

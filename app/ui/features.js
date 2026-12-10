@@ -159,6 +159,7 @@ const PREVIEW_FEATURES = {
   ucVolumes: "Unity Catalog volumes on this PC",
   ucCatalog: "Unity Catalog in Workspaces",
   dbxCompute: "Databricks compute",
+  deployPreview: "Deploy preview",
 };
 
 function previewShown() {

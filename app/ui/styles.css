@@ -4787,3 +4787,30 @@ html[data-motion="on"] .tree-ach.earned .tree-ach-badge { filter: drop-shadow(0 
 .as-fab-runs { color: var(--warn); font-weight: 600; }
 .as-fab-diff .add { color: var(--ok); }
 .as-fab-diff .del { color: var(--danger); }
+
+/* Source control > Deploy (Preview, PB-041, deploy-preview.js) */
+.deploy-preview { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.deploy-preview h2 { margin: 0 0 6px; font-size: 15px; }
+.deploy-head p { margin: 0; }
+.card.pad.deploy-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px 16px; }
+.deploy-form .field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+.deploy-form .deploy-value { min-height: 32px; display: flex; align-items: center; flex-wrap: wrap; gap: 4px; font-size: 13px; color: var(--text); overflow-wrap: anywhere; }
+.deploy-summary { display: flex; flex-direction: column; gap: 6px; }
+.deploy-summary p { margin: 0; }
+.deploy-count { font-size: 12px; padding: 3px 10px; }
+.deploy-cols { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
+.deploy-items { flex: 999 1 560px; min-width: 0; }
+.deploy-items .table-scroll { overflow-x: auto; }
+.deploy-items td { vertical-align: top; }
+.deploy-side { flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.deploy-preview ul.plain { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; overflow-wrap: anywhere; }
+.deploy-finding { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: var(--r-sm); background: var(--hover); font-size: 13px; }
+.deploy-finding.fail { background: var(--danger-soft-2); }
+.deploy-finding.fail b { color: var(--danger); }
+.deploy-finding.wrn { background: var(--warn-soft); }
+.deploy-finding.wrn b { color: var(--warn-ink-2); }
+.deploy-diff { margin-top: 6px; }
+.deploy-diff pre { margin: 2px 0 0; max-height: 320px; overflow: auto; padding: 6px 8px; border-radius: var(--r-sm); background: var(--surface-2); font-family: var(--mono); white-space: pre; }
+.deploy-diff .add { color: var(--ok-ink, var(--ok)); }
+.deploy-diff .del { color: var(--danger); }
+.deploy-later { margin: 0; }

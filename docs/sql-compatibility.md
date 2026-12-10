@@ -1216,7 +1216,7 @@ Refused by name: variables (`DECLARE`, `@x`, `@@ROWCOUNT`), `IF`, `WHILE`, `BEGI
 
 What can still differ:
 
-- In a warehouse, some run-time errors (dividing by zero, a value that doesn't convert) end only their own statement, and the batch goes on to the next one. Here the script stops at the first error, and the error says which statements didn't run.
+- An error part way through doesn't differ: in a warehouse, as here, a divide by zero stops the batch at that statement. What ran before it is kept and the rest doesn't run (live run of 2026-12-07, outside a transaction).
 - Inside a transaction, a warehouse's error ends the whole transaction: in live run 11 a divide by zero in a batch inside `BEGIN TRAN` rolled back a table the transaction had made.
 - A script of only session options (`SET NOCOUNT ON`) has nothing to run here, and says so.
 

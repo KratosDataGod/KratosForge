@@ -82,6 +82,8 @@ def test_distinct_ordered_by_a_column_it_doesnt_select_is_145(engine, sql):
     ("SELECT DISTINCT name FROM dbo.t ORDER BY name", [["a"], ["b"]]),
     ("SELECT DISTINCT t.name FROM dbo.t ORDER BY name DESC", [["b"], ["a"]]),
     ("SELECT DISTINCT name AS n FROM dbo.t ORDER BY n", [["a"], ["b"]]),
+    ("SELECT DISTINCT name AS n FROM dbo.t ORDER BY name DESC", [["b"], ["a"]]),  # Parallel QA: matches name AS n
+    ("SELECT DISTINCT t.name AS n FROM dbo.t ORDER BY t.name", [["a"], ["b"]]),
     ("SELECT DISTINCT name FROM dbo.t ORDER BY 1", [["a"], ["b"]]),
 ])
 def test_distinct_ordered_by_what_it_selects_runs(engine, sql, want):

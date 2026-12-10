@@ -103,6 +103,9 @@ def _distinct_order(select: exp.Select) -> None:
     if names is None:
         return
     selected = {n.lower() for n in names if n is not None}
+    # ORDER BY a matches the select list's a AS x too: SQL Server sorts by that expression, so it runs
+    selected |= {e.this.name.lower() for e in select.expressions if isinstance(e, exp.Alias)
+                 and isinstance(e.this, exp.Column) and not isinstance(e.this.this, exp.Star)}
     for ordered in order.expressions:
         key = ordered.this if isinstance(ordered, exp.Ordered) else ordered
         if isinstance(key, exp.Column) and not isinstance(key.this, exp.Star) and key.name.lower() not in selected:

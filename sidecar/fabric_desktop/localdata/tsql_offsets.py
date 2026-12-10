@@ -282,11 +282,11 @@ def parse_literal(text: str, digits: int, safe: bool, exact: bool = True) -> _Dt
     # optional offset would otherwise take time that grows with the square of its length.
     match = _LITERAL.fullmatch(text) if len(text) <= 64 else None
     if not match:
-        raise ValueError(_NOT_YET + f"the text '{text}' isn't read as a datetimeoffset here. Write it as "
+        raise ValueError(_NOT_YET + f"the text '{text if len(text) <= 80 else text[:77] + '...'}' isn't read as a datetimeoffset here. Write it as "
                          f"'{_TEXT_FORM}'.")
     year, month, day, sep, hour, minute, second, fraction, zulu, sign, oh, om = match.groups()
     if zulu and sep != "T":
-        raise ValueError(_NOT_YET + f"the text '{text}' isn't read as a datetimeoffset here. Write it as "
+        raise ValueError(_NOT_YET + f"the text '{text if len(text) <= 80 else text[:77] + '...'}' isn't read as a datetimeoffset here. Write it as "
                          f"'{_TEXT_FORM}'.")
     if hour is None and (sign or zulu):
         if safe:  # a date with an offset and no time: T-SQL doesn't take it

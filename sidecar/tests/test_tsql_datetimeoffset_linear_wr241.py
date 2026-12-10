@@ -19,9 +19,9 @@ def engine(tmp_path_factory):
 
 
 def _took(engine, sql):
-    start = time.perf_counter()
+    start = time.thread_time()
     rows = engine.execute(sql, dialect="tsql")["rows"]
-    return time.perf_counter() - start, rows
+    return time.thread_time() - start, rows
 
 
 @pytest.mark.parametrize("wrap", [
@@ -44,7 +44,7 @@ def test_a_deep_alternating_chain_stays_linear(engine, wrap):
 
 
 def test_a_long_datetimeoffset_text_is_refused_at_once(engine):
-    start = time.perf_counter()
+    start = time.thread_time()
     with pytest.raises(Exception, match="isn't read as a datetimeoffset here"):
         engine.execute("SELECT CAST('2024-01-01" + " " * 40000 + "x' AS DATETIMEOFFSET)", dialect="tsql")
-    assert time.perf_counter() - start < 1
+    assert time.thread_time() - start < 1

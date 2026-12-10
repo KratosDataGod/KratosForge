@@ -698,6 +698,10 @@ A capacity repository holds `capacity.toml`: the capacities there should be, the
 
 A repository's **Fabric workspace** tab shows how a Fabric workspace's own Git connection relates to the repository on this PC. **Link a workspace…** links one for Dev, Test or Prod. The link is saved in `fabric-desktop.toml` in the repository as a change to commit. **Check status in Fabric** lists the items that differ between the workspace and Git. Linking and checking change nothing in Fabric and nothing in Git, and pushing to Git never updates the workspace. See [Fabric workspace](source-control.md#fabric-workspace).
 
+### Deploy preview
+
+A repository's **Deploy** tab (Preview) shows what deploying a folder of the repository to a linked Dev, Test or Prod workspace would do, before anything moves: each item New, Changed (with its changes), the same, only in the workspace (never removed) or not supported, the checks a deploy would refuse on, the values `parameter.yml` sets for that environment, and what each item depends on. The folder is read in the layout Fabric Git and fabric-cicd use. Previewing reads the workspace and writes nothing anywhere. See [Deploy](source-control.md#deploy-preview).
+
 ## Profile (Preview)
 
 **Profile**, in the account menu (top right), is a private record of work KratosForge verified: notebooks that passed Validate with a clean run. It shows your level and achievements (for fun, not a skill rating), skills as evidence coverage, **Skill trees** with a mastery level for each talent of fourteen developer classes, and a **Professional report** you can save as Markdown for a review. Recording is on from the start and stays on this PC; turn it off in **Profile > Settings**. The whole page is described in [Profile](profile.md).

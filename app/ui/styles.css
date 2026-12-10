@@ -4760,6 +4760,12 @@ html[data-motion="on"] .tree-ach.earned .tree-ach-badge { filter: drop-shadow(0 
 .assess-share-would { background: var(--surface-2); border: 1px solid var(--border-soft); border-radius: 6px; padding: 10px 12px; margin: 0; }
 /* Share with your team on the Best practices card (meta.js bpaShare); its line and dialog reuse assess-share-*. */
 .bpa-share-acts { display: inline-flex; gap: 8px; align-items: center; }
+.sem-share-line:empty { display: none; }
+.sem-share-line { margin-top: 8px; }
+.sem-rule-tiles { grid-template-columns: repeat(3, 1fr); margin-bottom: 10px; }
+@media (max-width: 600px) { .sem-rule-tiles { grid-template-columns: 1fr; } }
+.sem-choose input[type=search] { width: 100%; min-height: 32px; padding: 0 8px; margin-bottom: 6px; border: 1px solid var(--border-input); border-radius: var(--r-sm); background: var(--surface); color: inherit; }
+.sem-pick { max-height: 260px; overflow: auto; border: 1px solid var(--border); border-radius: 4px; padding: 6px 8px; display: grid; gap: 4px; }
 .bpa-share-line:empty { display: none; }
 .bpa-share-line { margin: 8px 0; }
 /* App Studio > Fabric App (WR-775) */

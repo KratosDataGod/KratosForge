@@ -662,12 +662,13 @@ def _higher_order(node: exp.Anonymous) -> exp.Expression | None:
 # aggregate/reduce with a finish lambda. DuckDB's LIST_REDUCE keeps the accumulator in the elements'
 # type, so the start rides in front of the elements as {s: start} and each step makes a new {s: ...};
 # a merge that returns another type than start is refused, as Spark refuses it, rather than cast.
-_REDUCE_FINISH = ("CASE WHEN ({0}) IS NULL THEN NULL ELSE (LIST_TRANSFORM([LIST_REDUCE(LIST_CONCAT("
-                  "[{{'s': {1}, 'x': NULL}}], LIST_TRANSFORM({0}, kf_e -> {{'s': NULL, 'x': kf_e}})), "
+# the array is read once, through kf_arr, so a nested aggregate grows linearly (WR-350, Security review)
+_REDUCE_FINISH = ("(LIST_TRANSFORM([{0}], kf_arr -> CASE WHEN kf_arr IS NULL THEN NULL ELSE (LIST_TRANSFORM([LIST_REDUCE("
+                  "LIST_CONCAT([{{'s': {1}, 'x': NULL}}], LIST_TRANSFORM(kf_arr, kf_e -> {{'s': NULL, 'x': kf_e}})), "
                   "(kf_a, kf_b) -> {{'s': (LIST_TRANSFORM([{2}], kf_m -> CASE WHEN TYPEOF(kf_m) = TYPEOF(kf_a.s) "
                   "THEN kf_m ELSE ERROR('aggregate''s merge lambda returns another type than its start value, which "
                   "Databricks refuses. Cast the start value to the type merge returns.') END))[1], 'x': NULL}}).s], "
-                  "kf_f -> {3}))[1] END")
+                  "kf_f -> {3}))[1] END))[1]")
 
 
 def _reduce_finish(node: exp.Reduce) -> exp.Expression | None:

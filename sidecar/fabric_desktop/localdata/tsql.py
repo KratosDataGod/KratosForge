@@ -3482,11 +3482,10 @@ _ISNUM_UNSURE = "|".join([
 ])
 _ISNUM_NUMBERS = r"(?:U?(?:TINYINT|SMALLINT|INTEGER|BIGINT|HUGEINT)|DECIMAL\(.*\)|DOUBLE|FLOAT|BOOLEAN)"
 _ISNUM_TIMES = r"(?:DATE|TIME|TIMESTAMP)(?:_[A-Z]+| WITH TIME ZONE)?"
-_ISNUM_UNKNOWN = (_NOT_YET + "ISNUMERIC of this value has no documented answer to copy: only blanks with a tab or line "
-                  "break, a sign, currency symbol, '.' or ',' that isn't alone and has no digits, a currency symbol "
-                  "next to a sign, a space after a sign or currency symbol, a comma after the decimal point, a comma "
-                  "or currency symbol with an exponent, or a number too big or too small for a float. Use "
-                  "TRY_CAST(x AS FLOAT) IS NOT NULL, or TRY_CAST to the type you need.")
+_ISNUM_UNKNOWN = (_NOT_YET + "ISNUMERIC of this value isn't mapped yet, because SQL Server's documented rules don't "
+                  "say what it gives. That's so only for a few unusual values, such as a sign or currency symbol with "
+                  "no digits, a space after a sign, a comma after the decimal point, or a number too big for a float. "
+                  "Nothing ran. Use TRY_CAST(x AS FLOAT) IS NOT NULL, or TRY_CAST to the type you need.")
 _ISNUM_OTHER_TYPE = (_NOT_YET + "ISNUMERIC runs here on text, numbers, BIT and dates and times. CAST the value "
                      "to VARCHAR first.")
 

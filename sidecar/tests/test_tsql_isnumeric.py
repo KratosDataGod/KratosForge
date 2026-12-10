@@ -172,7 +172,7 @@ def test_isnumeric_by_type(engine, sql, want):
     "1e999", "1" * 400, "1e-400",  # too big or too small for a float
 ])
 def test_isnumeric_refuses_text_with_no_documented_answer(engine, text):
-    with pytest.raises(Exception, match="on the local engine: ISNUMERIC of this value has no documented answer"):
+    with pytest.raises(Exception, match="on the local engine: ISNUMERIC of this value isn't mapped yet, because SQL Server's documented rules"):
         _isnumeric(engine, text)
 
 

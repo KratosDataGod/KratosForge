@@ -85,5 +85,6 @@ def test_a_deep_reverse_chain_in_a_lambda_stays_linear(run):
         assert not str(run(f"SELECT transform(aa, x -> size({body})) FROM r")).startswith("error")
         return time.thread_time() - start
     took(5)
-    small, large = took(6), took(24)
-    assert large < max(small, 0.05) * 12  # 4 times as deep: well under the 16 times a quadratic read would take
+    # the best of three each, over a 0.2 s floor: a loaded CI runner's one slow read failed the 0.05 s floor (RM)
+    small, large = min(took(6) for _ in range(3)), min(took(24) for _ in range(3))
+    assert large < max(small, 0.2) * 12  # 4 times as deep: well under the 16 times a quadratic read would take

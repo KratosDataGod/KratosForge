@@ -923,7 +923,7 @@ When a T-SQL statement on this PC names a column or table that isn't there, the 
 | `Invalid object name 'dbo.x'.` (error 208) | A table or view that isn't there, with its schema as the statement wrote it, and a `#temp` table after it's dropped |
 | `Ambiguous column name 'x'.` (error 209) | A column two of the tables the statement reads both have |
 
-Any other error from the local engine keeps its own words, without a "Did you mean" that names one of DuckDB's system tables (such as `pg_catalog.pg_settings`), which a warehouse project never has. `DROP TABLE` of a table that isn't there, and a column prefixed by a table alias that isn't in `FROM` (`x.id`), keep the local engine's words too, because a warehouse answers those with other errors (3701 and 4104) whose text the local engine can't give in full.
+Any other error from the local engine keeps its own words, without a "Did you mean" that names one of DuckDB's system tables (such as `pg_catalog.pg_settings`), which a warehouse project never has. `DROP TABLE` of a table that isn't there, and a column prefixed by a table alias that isn't in `FROM` (`x.id`), get SQL Server's errors 3701 and 4104 (see the most common mistakes below).
 
 Where SQL Server's number is certain, the error shows it and its severity as SQL Server prints them, such as `Msg 207, Level 16: Invalid column name 'x'.` That covers 207, 208 and 209 above, `Msg 239` for two CTEs of one name, `Msg 8134` for `Divide by zero error encountered.` (`/` and `%`, for integers, decimals and floats), `Msg 8117`, `Msg 4112` and `Msg 10759` for a `bit` in `MIN`, `MAX`, `SUM` or `AVG`, a ranking function without `ORDER BY` and `DISTINCT` in a window (see Local T-SQL ordering and window functions), and the arithmetic and conversion errors below. In a script, the error also names the statement and what ran before it: `Statement 2 of 3 (SELECT) failed: Msg 8134, Level 16: Divide by zero error encountered. Statement 1 ran, and what it changed is kept; the last statement didn't run.` No number is guessed for any other error. SQL Server's state and line aren't shown, and the statement number takes the line's place.
 
@@ -942,6 +942,33 @@ Arithmetic and conversion errors (WR-247), with SQL Server's words as Microsoft 
 | `Msg 536, Level 16: Invalid length parameter passed to the LEFT function.` (or `RIGHT`) | `LEFT` or `RIGHT` of a negative length |
 
 A whole number written in a query that's too big for an `int` is a `decimal` of its digits, as in T-SQL, so `9223372036854775807 + 1` is `9223372036854775808` and `ABS(-2147483648)` is `2147483648`, where the local engine overflowed a `bigint`. A result column that is only such a number is a `decimal` too, not a `bigint`, so a query that reads it as an integer may need a `CAST`. When an error shows a value, it shows the value's first 1,000 characters.
+
+The most common mistakes after those (WR-738), in SQL Server's words and with its number and severity. Each stops the statement, and nothing it would have changed is changed:
+
+| A warehouse says | When |
+| --- | --- |
+| `Msg 8120, Level 16: Column 'dbo.t.id' is invalid in the select list because it is not contained in either an aggregate function or the GROUP BY clause.` | A column in `SELECT` that isn't in `GROUP BY` or an aggregate. The column is named with its table's alias, or the table as the query wrote it. A query that reads more than one table keeps the local engine's words, because they don't say which table the column is in |
+| `Msg 147, Level 15: An aggregate may not appear in the WHERE clause unless ...` | `COUNT`, `SUM` and the other aggregates in `WHERE`. Use `HAVING` |
+| `Msg 213, Level 16: Column name or number of supplied values does not match table definition.` | An `INSERT` with no column list and a different number of values from the table's columns |
+| `Msg 109, Level 15` or `Msg 110, Level 15: There are more (fewer) columns in the INSERT statement than values specified in the VALUES clause. ...` | An `INSERT` column list longer (shorter) than its `VALUES`. With `INSERT ... SELECT` it's `Msg 120` or `Msg 121`, "The select list for the INSERT statement contains fewer (more) items than the insert list." |
+| `Msg 2714, Level 16: There is already an object named 't' in the database.` | `CREATE TABLE` or `CREATE VIEW` of a name that's taken |
+| `Msg 3701, Level 11: Cannot drop the table 'dbo.t', because it does not exist or you do not have permission.` | `DROP TABLE` or `DROP VIEW` of one that isn't there. `DROP TABLE IF EXISTS` runs |
+| `Msg 512, Level 16: Subquery returned more than 1 value. ...` | A subquery used as a value that returns more than one row |
+| `Msg 205, Level 16: All queries combined using a UNION, INTERSECT or EXCEPT operator must have an equal number of expressions in their target lists.` | `UNION`, `INTERSECT` or `EXCEPT` of queries with different numbers of columns |
+| `Msg 4104, Level 16: The multi-part identifier "x.id" could not be bound.` | A column prefixed with a table or alias that isn't in `FROM`. When the query uses that prefix with more than one column, the local engine's words stay, because they don't say which column came first |
+| `Msg 2760, Level 16: The specified schema name "s" either does not exist or you do not have permission to use it.` | `CREATE TABLE` or `CREATE VIEW` in a schema that isn't there |
+| `Msg 1011, Level 16: The correlation name 'a' is specified multiple times in a FROM clause.` | Two tables in `FROM` with the same alias |
+
+Query shapes a warehouse stops on before anything runs (WR-739). The local engine ran these and gave rows, and now stops on them the same way:
+
+| A warehouse says | When |
+| --- | --- |
+| `Msg 1033, Level 15: The ORDER BY clause is invalid in views, inline functions, derived tables, subqueries, and common table expressions, unless TOP, OFFSET or FOR XML is also specified.` | `ORDER BY` inside a derived table, subquery, CTE or view, with no `TOP` or `OFFSET`. Sort the outer query instead. `ORDER BY` in `OVER (...)` and at the outer query runs |
+| `Msg 145, Level 15: ORDER BY items must appear in the select list if SELECT DISTINCT is specified.` | A `DISTINCT` query sorted by a column it doesn't select. Only a plain column is checked, so an expression in `ORDER BY` runs as it did |
+| `Msg 8155, Level 16: No column name was specified for column 1 of 's'.` | A derived table or CTE column with no name, such as `(SELECT COUNT(*) FROM t) AS s`. In a view it's `Msg 4511`. Name it with `AS`, or with a column list such as `AS s(n)` |
+| `Msg 8156, Level 16: The column 'a' was specified multiple times for 's'.` | Two columns of one name in a derived table or CTE (names are compared without case). In a view it's `Msg 4506`. A select list with `*` isn't checked, because its names come from the tables |
+
+SQL Server's state isn't shown for these either, because Microsoft Learn's list of errors gives each one's number, severity and words but not its state. A `NULL` in a `NOT NULL` column and text too long for its column keep the local engine's words for now, because SQL Server's message names the warehouse's database (515, 2628).
 
 These keep the local engine's words, with no number, because SQL Server's words depend on what the local engine's message doesn't say:
 

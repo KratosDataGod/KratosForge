@@ -1097,14 +1097,18 @@ def _format_string(node: exp.Expression, args: list[exp.Expression]) -> exp.Expr
 def _map_zip_with(node: exp.Expression, args: list[exp.Expression]) -> exp.Expression | None:
     """map_zip_with(m1, m2, (k, v1, v2) -> ...): the keys of m1, then m2's other keys, each with the
     lambda's value for it (NULL for a map without the key)."""
-    from .sql import _bind  # sql imports this module
+    from .sql import _REDUCE_DEPTH, _bound, _bound_body, _deeper  # sql imports this module
     if len(args) != 3 or not isinstance(args[2], exp.Lambda) or len(args[2].expressions) != 3:
         return None
-    body = _bind(args[2], ("kf_k", "fj_arg0[kf_k]", "fj_arg1[kf_k]"))
+    depth = _deeper([args[2]])  # the body, nested in the template's lambdas (WR-363, Security review)
+    # the lambda's body goes in as a node, so a[n] in it keeps its index mark (WR-363)
+    body = _bound(args[2], ("kf_k", "fj_arg0[kf_k]", "fj_arg1[kf_k]"), "fj_arg2")
     keys = "LIST_CONCAT(MAP_KEYS(fj_arg0), MAP_KEYS(fj_arg1))"
-    return _with_args(f"CASE WHEN fj_arg0 IS NULL OR fj_arg1 IS NULL THEN NULL ELSE MAP_FROM_ENTRIES(LIST_TRANSFORM("
-                      f"LIST_FILTER({keys}, (kf_v, kf_i) -> LIST_POSITION({keys}, kf_v) = kf_i), "
-                      f"kf_k -> {{'key': kf_k, 'value': {body}}})) END", args[:2])
+    written = _with_args(f"CASE WHEN fj_arg0 IS NULL OR fj_arg1 IS NULL THEN NULL ELSE MAP_FROM_ENTRIES(LIST_TRANSFORM("
+                         f"LIST_FILTER({keys}, (kf_v, kf_i) -> LIST_POSITION({keys}, kf_v) = kf_i), "
+                         f"kf_k -> {{'key': kf_k, 'value': {body}}})) END", [*args[:2], _bound_body(args[2])])
+    written.meta[_REDUCE_DEPTH] = depth
+    return written
 
 
 def _struct(fields: list[tuple[str, exp.Expression]]) -> exp.Struct:

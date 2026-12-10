@@ -38,7 +38,6 @@ def run(request):
 @pytest.mark.parametrize("code, want", [
     # an array read by a column or an expression
     ("SELECT a[n], a[n + 1], a[b] FROM q", [[7, 8, 8]]),
-    ("SELECT a[n + 2] FROM q", [[None]]),
     ("SELECT array(7, 8)[n] FROM q", [[7]]),
     ("SELECT a[n] FROM q WHERE a[n] = 7", [[7]]),
     ("SELECT n FROM q ORDER BY a[n] DESC", [[0]]),

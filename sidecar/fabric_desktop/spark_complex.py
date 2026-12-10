@@ -25,6 +25,7 @@ from __future__ import annotations
 import logging
 from typing import Any, Callable, cast
 
+import sqlglot
 from sqlglot import exp
 
 from . import spark_coercion, spark_json, spark_sql_names, sql_dialects
@@ -180,7 +181,7 @@ def spark_complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] |
     statement = _complex_types(statement, conn, kinds)
     if kinds is None or "reverse" in kinds:
         statement = _reverse_arrays(statement, conn)
-    return _index_offsets(statement, conn)
+    return _index_offsets(statement, conn, ansi=kinds is not None and "ansi_index" in kinds)
 
 
 def _complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] | None = None) -> exp.Expr:
@@ -329,7 +330,7 @@ def _reverse_arrays(statement: exp.Expr, conn: Any) -> exp.Expr:
 _INDEX = "kf_complex_index"
 
 
-def _index_offsets(statement: exp.Expr, conn: Any) -> exp.Expr:
+def _index_offsets(statement: exp.Expr, conn: Any, ansi: bool = False) -> exp.Expr:
     """WR-356: a[i] as the query wrote it, where Spark counts from 0 and DuckDB from 1. sqlglot adds DuckDB's 1 only
     to an index it types as a whole number on a base it types as an array or can't type, so a[n] of a column n
     read the element before (a[0] was NULL) and m[0] of a map column read key 1. Each is typed here from the
@@ -359,7 +360,7 @@ def _index_offsets(statement: exp.Expr, conn: Any) -> exp.Expr:
                 found[n.meta[_INDEX]] = (base, n.expressions[0].type)
     except Exception as exc:  # noqa: BLE001  # silent-ok: an untyped index is left as sqlglot writes it; logged
         log.info("index not typed: %s: %s", type(exc).__name__, exc)
-    for node in brackets:
+    for node in reversed(brackets):  # an inner bracket first, so a rewrite of it is what the outer one types
         base, index = found.get(node.meta.pop(_INDEX), (None, None))
         if base is None:
             continue
@@ -367,10 +368,45 @@ def _index_offsets(statement: exp.Expr, conn: Any) -> exp.Expr:
             node.this.type = base  # a key, never an index: sqlglot adds nothing to it
         elif _is_array(base) and (index is None or index.is_type(exp.DataType.Type.UNKNOWN)
                                   or index.is_type(*exp.DataType.INTEGER_TYPES)):
+            if ansi:
+                node.replace(_ansi_index(node.this, node.expressions[0]))
+                continue
             node.this.type = base
-            node.expressions[0].type = index if index is not None and index.is_type(*exp.DataType.INTEGER_TYPES) \
-                else exp.DataType.build("INT")
+            typed = index if index is not None and index.is_type(*exp.DataType.INTEGER_TYPES) else exp.DataType.build("INT")
+            node.expressions[0].type = typed
+            if not _whole_literal(node.expressions[0]):  # Spark's NULL for a negative index, never one from the end
+                kept = exp.func("NULLIF", exp.func("GREATEST", node.expressions[0].copy(), exp.Literal.number(-1)),
+                                exp.Literal.number(-1))
+                kept.type = typed
+                node.set("expressions", [kept])
     return statement
+
+
+_ANSI_INDEX = "kf_ix"
+
+
+def _whole_literal(index: exp.Expr) -> bool:
+    """``index`` is a whole number of 0 or more written in the query, which DuckDB reads as Spark does."""
+    return isinstance(index, exp.Literal) and not index.is_string and index.this.isdigit()
+
+
+def _ansi_index(base: exp.Expr, index: exp.Expr) -> exp.Expr:
+    """WR-360: Databricks SQL's a[i] (ANSI on): an index below 0 or past the end stops with INVALID_ARRAY_INDEX, where
+    DuckDB reads from the end or gives NULL. The array and the index are each read once, through one lambda, so a
+    chain a[i][j][k] grows linearly; a NULL array or index is NULL, as in Databricks. DuckDB reads kf_ix in the body
+    as the lambda's own variable even where a column has that name, and a lambda variable of the person's named kf_...
+    is refused before this (sql._no_reserved_names' kind), so the name can't be taken for another."""
+    template = sqlglot.parse_one(
+        f"(LIST_TRANSFORM([{{'a': kf_ix_base, 'i': kf_ix_index}}], {_ANSI_INDEX} -> CASE "
+        f"WHEN struct_extract({_ANSI_INDEX}, 'i') < 0 OR struct_extract({_ANSI_INDEX}, 'i') >= "
+        f"LEN(struct_extract({_ANSI_INDEX}, 'a')) THEN ERROR('[INVALID_ARRAY_INDEX] The index ' || "
+        f"struct_extract({_ANSI_INDEX}, 'i') || ' is out of bounds. The array has ' || "
+        f"LEN(struct_extract({_ANSI_INDEX}, 'a')) || ' elements. Use the SQL function `get()` to tolerate accessing "
+        "element at invalid index and return NULL instead. If necessary set ansi_mode to false to bypass this error.') "
+        f"ELSE struct_extract({_ANSI_INDEX}, 'a')[struct_extract({_ANSI_INDEX}, 'i') + 1] END))[1]", read="duckdb")
+    for name, value in (("kf_ix_base", base), ("kf_ix_index", index)):
+        next(c for c in template.find_all(exp.Column) if c.name == name).replace(value)
+    return template
 
 
 def _value_type(node: exp.Expr, seen: dict[int, Any]) -> Any:

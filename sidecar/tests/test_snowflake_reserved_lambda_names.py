@@ -41,6 +41,8 @@ def test_a_reserved_lambda_variable_name_is_refused_by_name(code):
     translation = sf.translate(code)
     assert not translation.runnable
     assert REFUSAL in translation.first_refusal()
+    # the lambda's own refusal, not the column-clash one that would also catch some of these
+    assert "The lambda variable " in translation.first_refusal()
 
 
 @pytest.mark.parametrize("code, want", [

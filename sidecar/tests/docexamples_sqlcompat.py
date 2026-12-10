@@ -199,6 +199,14 @@ CLAIMS: list[Claim] = [
     _ts("REPLACE(12.5, '.', ',')"),  # WR-720
     _ts("LAG(int_column, 1, 1.5)", query="SELECT LAG(int_column, 1, 1.5) OVER (ORDER BY int_column) "
         "FROM (VALUES (7)) AS t(int_column)"),
+    # ISNUMERIC with SQL Server's rules (WR-265)
+    _ts("ISNUMERIC('$')"),
+    _ts("ISNUMERIC(',')"),
+    _ts("ISNUMERIC('1,000')"),
+    _ts("ISNUMERIC('1d5')"),
+    _ts("ISNUMERIC('e5')"),
+    _ts("ISNUMERIC('')"),
+    _ts("ISNUMERIC('1' + CHAR(9))"),
     _ts("LOWER(1)"),  # WR-278
     _ts("ABS('-1.5')"),
     _ts("REGEXP_REPLACE(12, '1', 'z')"),  # WR-280

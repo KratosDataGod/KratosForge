@@ -3,8 +3,9 @@ in the audit's characterization folder): statements that stop with DuckDB's own 
 answer, or of the "can't be run on the local engine" message.
 
 Each expected value is SQL Server's documented answer, UNVERIFIED on a Fabric Warehouse (no tenant
-calls). Each case is xfail(strict=True): the PR that maps or refuses a function removes its marker, and
-a case that starts passing without that fails the run. The guard test below is not xfail: a loud gap
+calls). REFUSED is empty since ISNUMERIC was mapped (WR-265, WR-737). A case added to it goes in with
+@pytest.mark.xfail(strict=True) and its story id on test_a_refused_function_would_give_tsqls_answer, and the
+PR that maps it removes the marker. The guard test below is not xfail: a loud gap
 may stop with an error, but it must never give a wrong answer.
 """
 
@@ -92,12 +93,15 @@ MAPPED = [  # decimals come back as text, as the engine sends them
     ("NCHAR out of range", "SELECT NCHAR(1114112)", None),
     ("STRING_ESCAPE json", "SELECT STRING_ESCAPE('\\' + CHAR(9) + '/' + CHAR(10) + '\\\\' + CHAR(9) + '" + DQ + "' + CHAR(9), "
      "'json')", "\\\\\\t\\/\\n\\\\\\\\\\t\\" + DQ + "\\t"),
-]
-# Refused with the local-engine message: mapping them faithfully needs more than a rewrite.
-REFUSED = [
+    # WR-265: ISNUMERIC with SQL Server's rules (more in test_tsql_isnumeric.py)
     ("ISNUMERIC of a number", "SELECT ISNUMERIC('12.5')", 1),
     ("ISNUMERIC of text", "SELECT ISNUMERIC('x')", 0),
+    ("ISNUMERIC of a dollar sign alone", "SELECT ISNUMERIC('$')", 1),
+    ("ISNUMERIC with a thousands separator", "SELECT ISNUMERIC('1,000')", 1),
+    ("ISNUMERIC of d as the exponent", "SELECT ISNUMERIC('1d5')", 1),
 ]
+# Refused with the local-engine message: mapping them faithfully needs more than a rewrite.
+REFUSED: list[tuple[str, str, object]] = []
 GAPS = MAPPED + REFUSED
 
 
@@ -113,7 +117,6 @@ def test_a_mapped_function_gives_tsqls_answer(engine, sql, want):
 
 
 @pytest.mark.parametrize("sql, want", [(s, w) for _, s, w in REFUSED], ids=[c for c, _, _ in REFUSED])
-@pytest.mark.xfail(strict=True, reason="WR-737, T-SQL loud gap: refused on the local engine for now")
 def test_a_refused_function_would_give_tsqls_answer(engine, sql, want):
     assert _same(first(engine, sql), want)
 
@@ -230,7 +233,7 @@ def test_the_refused_list_in_the_docs_names_every_refused_function():
     assert named >= {"ISNUMERIC", "POWER", "DATALENGTH", "STRING_SPLIT", "ROUND", "FORMAT"}
     for name in named:
         assert f"`{name}" in section, f"{name} is refused in tsql.py but not in docs/local-data.md's T-SQL section"
-    for whole in ("ISNUMERIC", "POWER"):  # refused outright, or for a whole kind of argument
+    for whole in ("POWER",):  # refused outright, or for a whole kind of argument (ISNUMERIC runs, WR-265)
         assert f"`{whole}" in refused, f"{whole} is missing from the docs' refused list"
 
 
@@ -263,7 +266,6 @@ def test_a_macro_in_the_database_is_a_known_function(engine):
 REFUSED_IN_THE_DOCS = {
     "CREATE TABLE ... AS CLONE OF": "CREATE TABLE dbo.c AS CLONE OF dbo.t",
     "ALTER DATABASE ... SET TIMESTAMP": "ALTER DATABASE s SET TIMESTAMP = CURRENT_TIMESTAMP",
-    "ISNUMERIC": "SELECT ISNUMERIC('1')",
     "JOIN ... USING": "SELECT * FROM dbo.t JOIN dbo.u USING (s)",
     "REGEXP_INSTR": "SELECT REGEXP_INSTR('abc', 'b(c)', 1, 1, 0, 'i', 1)",
     "POWER": "SELECT POWER(2.5, 2)",
@@ -388,7 +390,7 @@ def test_every_function_refused_whole_is_in_the_docs_refused_list():
 
     from fabric_desktop.localdata import tsql
     whole = set(re.findall(r'_NOT_YET \+ "([A-Z_]{3,}) isn\'t mapped yet', inspect.getsource(tsql)))
-    assert whole >= {"ISNUMERIC", "SYSDATETIMEOFFSET"}
+    assert whole >= {"SYSDATETIMEOFFSET"}
     listed = _docs_refused_list()
     assert not [n for n in whole if f"`{n}" not in listed], "a function refused whole is missing from the docs' list"
 

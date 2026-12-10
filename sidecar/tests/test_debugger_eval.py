@@ -14,6 +14,7 @@ import pytest
 from fabric_desktop import debugger
 from fabric_desktop.kernel_proc import ProcessKernel
 from fabric_desktop.notebook import Kernel
+from tests._untraced import NO_HOOK
 
 CODE = ("items = [1, 2]\n"
         "def grow(n):\n"
@@ -52,7 +53,7 @@ def ended_in_time(k, seconds=10):
 
 def alive(k):
     """The kernel (and its process) still answers, and the next cell runs untraced."""
-    k.start("import sys\nprint(sys.gettrace() is None)")
+    k.start("import sys\nprint(" + NO_HOOK + ")")
     snap = wait(k)
     assert snap["status"] == "ok", snap
     assert snap["outputs"][-1]["text"].strip() == "True"

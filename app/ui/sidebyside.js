@@ -1,12 +1,19 @@
 // Side by side: with the ribbon's Side by side toggle on, Run all runs the notebook on this PC,
 // then publishes it and runs it in Fabric, then checks both wrote the same tables. The engine
 // does the work (side_by_side_service.py); this file starts it, follows it and shows the result.
-// The toggle is remembered per notebook on this PC.
+// The toggle is remembered per notebook on this PC. It's offered only on the TPC-H benchmark
+// notebooks: any other notebook is checked against Fabric with Prove, which writes to a sandbox
+// instead of the real tables (PB-076; the engine refuses the rest too).
 
 const SBS_RUNNING = new Set(["local", "fabric", "checking"]);
+const SBS_NOTEBOOKS = ["TPC-H data", "TPC-H benchmark"];  // benchmark.py DATA_NOTEBOOK, BENCHMARK_NOTEBOOK
+
+function sbsAllowed(nb) {
+  return SBS_NOTEBOOKS.includes(nb?.name);
+}
 
 function sbsOn(nb) {
-  if (!nb || !previewShown()) return false;
+  if (!nb || !previewShown() || !sbsAllowed(nb)) return false;
   try { return localStorage.getItem(`fd.sbs.${nb.name}`) === "1"; } catch { return !!nb.sbsOn; }
 }
 
@@ -23,10 +30,11 @@ function setSbsOn(nb, on) {
 
 // The ribbon button.
 function sbsToggle(nb) {
+  if (!sbsAllowed(nb)) return null;
   const on = sbsOn(nb);
   return preview("sideBySide", btn(`Side by side${on ? ": On" : ""}`, "dataBarVertical", () => setSbsOn(nb, !on),
     `tool${on ? " toggled" : ""}`, { "aria-pressed": String(on), disabled: sbsRunning(nb),
-      title: "Run all on this PC and in Fabric, then compare time and results" }));
+      title: "Run the TPC-H benchmark on this PC and in Fabric, then compare time and results" }));
 }
 
 async function runSideBySide() {
@@ -368,8 +376,8 @@ function sbsResult(nb, s) {
 registerFeature({
   id: "sideBySide", preview: true,
   commands: [
-    { label: "Side by side: compare this notebook on this PC and in Fabric", icon: "dataBarVertical",
-      keywords: "benchmark compare performance speed local fabric laptop", when: () => state.view === "notebook" && !!state.notebook,
+    { label: "Side by side: run the TPC-H benchmark on this PC and in Fabric", icon: "dataBarVertical",
+      keywords: "benchmark compare performance speed local fabric laptop", when: () => state.view === "notebook" && sbsAllowed(state.notebook),
       run: () => setSbsOn(state.notebook, !sbsOn(state.notebook)) },
     { label: "Add the TPC-H benchmark notebooks", icon: "notebook", keywords: "benchmark tpch performance side by side test at scale",
       run: addBenchmarkNotebooks },

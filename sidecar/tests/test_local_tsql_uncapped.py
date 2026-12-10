@@ -408,7 +408,8 @@ def test_strs_length_runs_from_1_to_8000():
 
 
 def test_translate_of_numbers_still_checks_the_lists_lengths():
-    assert translate("SELECT TRANSLATE('abc', 1, 2)")[0][0].startswith("SELECT CASE WHEN LENGTH(1) <> LENGTH(2)")
+    assert translate("SELECT TRANSLATE('abc', 1, 2)")[0][0].startswith(
+        "SELECT CASE WHEN LENGTH(CAST(1 AS TEXT)) <> LENGTH(CAST(2 AS TEXT))")  # WR-280: a number is text there
 
 
 def test_a_replicate_count_under_one_is_cut_to_zero():
@@ -448,8 +449,8 @@ def test_charindex_from_a_column_below_1_looks_from_the_start():
 
 
 def test_a_function_duckdb_cant_write_is_refused_by_name():
-    with pytest.raises(ValueError, match="This T-SQL can't be run on the local engine: SOUNDEX is not supported in DuckDB"):
-        translate("SELECT SOUNDEX('abc')")
+    with pytest.raises(ValueError, match=r"This T-SQL can't be run on the local engine: DuckDB does not support the COMPRESS\(\) function"):
+        translate("SELECT COMPRESS('abc')")
 
 
 @pytest.mark.parametrize("sql", ["CREATE TABLE x (a INT); THROW 50000, 'x', 1",
@@ -651,9 +652,8 @@ def test_a_decimal_avg_in_a_product_has_scale_6_and_precision_38():
         "SELECT CAST(CAST(CAST(AVG(d) AS DECIMAL(38, 6)) AS DECIMAL(38, 6)) * 2 AS DECIMAL(38, 6)) FROM dbo.t"]
 
 
-def test_isnumeric_is_refused_by_name():
-    with pytest.raises(ValueError, match="ISNUMERIC isn't mapped yet"):
-        translate("SELECT ISNUMERIC('1')")
+def test_isnumeric_runs():  # WR-265: mapped with SQL Server's rules (test_tsql_isnumeric.py)
+    assert run("SELECT ISNUMERIC('1')") == [(1,)]
 
 
 @pytest.mark.parametrize("sql, n", [("SELECT QUOTENAME()", 0), ("SELECT QUOTENAME('a', '[', 1)", 3)])

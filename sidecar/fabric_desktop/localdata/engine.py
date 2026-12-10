@@ -53,6 +53,7 @@ from ..jsonfile import damaged as damaged_file
 from ..redact import describe, one_line
 from ..sql import KfDuckDB, refuse_spark_hashes
 from .. import trees
+from .. import delta_history
 
 _REFRESH_EVERY = 2.0  # seconds between automatic looks for changed files
 # An open DuckDB connection keeps a few hundred bytes of native memory for every query that reads a CSV
@@ -233,7 +234,7 @@ def _load(folder: str, version: int | None, timestamp: str | None, name: str) ->
             raise ValueError(f"{name or folder} can't be read at version {version}: {_short(exc)}") from None
         return table
     when = delta.as_of_time(timestamp or "")
-    first = min((h.get("timestamp") or 0 for h in table.history()), default=0)
+    first = min((h.get("timestamp") or 0 for h in delta_history.history(table)), default=0)
     if first and when.timestamp() * 1000 < first:
         start = _utc(first)
         raise ValueError(f"{name or folder} has no version as of {timestamp} (UTC): its first is from {start}.")
@@ -1737,7 +1738,7 @@ class LocalEngine:
         entry = self._delta_entry(*delta.split_name(table or ""))
         dt_ = DeltaTable(entry["folder"])
         versions = []
-        for item in dt_.history(max(1, min(int(limit), 1000))):
+        for item in delta_history.history(dt_, max(1, min(int(limit), 1000))):
             when = item.get("timestamp")
             metrics = item.get("operationMetrics") or {}
             versions.append({
@@ -2334,7 +2335,7 @@ def _committed(folder: Path, before: int, query_id: str) -> bool:
     try:
         table = DeltaTable(str(folder))
         return any(v.get("fabric_desktop.query") == query_id
-                   for v in table.history(max(1, table.version() - before)))
+                   for v in delta_history.history(table, max(1, table.version() - before)))
     except Exception:  # noqa: BLE001  # silent-ok: an unreadable log means it may have committed, and the error says so
         return True
 

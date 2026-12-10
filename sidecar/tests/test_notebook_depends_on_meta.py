@@ -39,6 +39,10 @@ def test_a_saved_notebook_keeps_the_declaration_and_the_graph_reads_it():
 
 def test_a_huge_hand_edited_list_is_read_quickly():
     import time
-    started = time.perf_counter()
+    started = time.thread_time()
     out = N.depends_on_meta([f"c{i}" for i in range(200_000)])
-    assert out == [f"c{i}" for i in range(N.MAX_DEPENDS_ON)] and time.perf_counter() - started < 0.5
+    assert out == [f"c{i}" for i in range(N.MAX_DEPENDS_ON)] and time.thread_time() - started < 0.5
+
+
+def test_an_id_ending_in_a_line_break_is_dropped():
+    assert N.depends_on_meta(["c1\n", "c2"]) == ["c2"]

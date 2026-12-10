@@ -2887,7 +2887,7 @@ def depends_on_meta(value: Any) -> list[str]:
     out: list[str] = []
     seen: set[str] = set()
     for v in value:
-        if isinstance(v, str) and v not in seen and _CELL_ID.match(v):
+        if isinstance(v, str) and v not in seen and _CELL_ID.fullmatch(v):
             seen.add(v)
             out.append(v)
             if len(out) == MAX_DEPENDS_ON:

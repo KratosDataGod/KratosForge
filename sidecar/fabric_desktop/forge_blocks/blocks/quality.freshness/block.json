@@ -1,0 +1,418 @@
+{
+  "schema": "kratosforge/forge-block@1",
+  "id": "quality.freshness",
+  "version": "1.0.0",
+  "name": "Check data freshness",
+  "description": "Checks that the newest date or timestamp in a column is no older than you allow, so a feed that stopped arriving fails the run instead of serving yesterday's numbers.",
+  "category": "quality",
+  "tags": [
+    "freshness",
+    "staleness",
+    "timeliness",
+    "latency",
+    "SLA",
+    "late data",
+    "timestamp",
+    "data quality"
+  ],
+  "purpose": "A pipeline that succeeds on an empty or stale source looks healthy while every report goes out of date. A freshness check on the load timestamp turns a silent delay into a clear failure.",
+  "learning_objectives": [
+    "Measure data age from the newest timestamp.",
+    "Choose a freshness limit that matches how often the source updates.",
+    "Make a check repeatable with a fixed as-of time."
+  ],
+  "inputs": [
+    {
+      "name": "source",
+      "kind": "dataframe",
+      "description": "The data to check."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "metrics_name",
+      "kind": "dict",
+      "description": "check, column, latest, as_of, age_hours, max_age_hours, passed."
+    }
+  ],
+  "parameters": [
+    {
+      "name": "source",
+      "label": "Data",
+      "type": "dataframe",
+      "default": "df",
+      "help": "The DataFrame variable to check."
+    },
+    {
+      "name": "column",
+      "label": "Date or timestamp column",
+      "type": "column",
+      "help": "The column that says when each row arrived or happened, such as loaded_at."
+    },
+    {
+      "name": "max_age_hours",
+      "label": "Oldest allowed (hours)",
+      "type": "number",
+      "default": 24,
+      "min": 0,
+      "help": "How old the newest value may be, in hours."
+    },
+    {
+      "name": "as_of",
+      "label": "Measure from",
+      "type": "text",
+      "required": false,
+      "help": "A date and time like 2026-12-01T06:00:00 to measure the age from. Leave blank to use now (UTC)."
+    },
+    {
+      "name": "severity",
+      "label": "When the check fails",
+      "type": "option",
+      "options": [
+        "error",
+        "warning"
+      ],
+      "default": "error",
+      "help": "error stops the run with a message; warning prints it and carries on."
+    },
+    {
+      "name": "metrics_name",
+      "label": "Metrics variable",
+      "type": "variable",
+      "default": "dq_metrics",
+      "help": "Name for the check's counts."
+    }
+  ],
+  "implementations": {
+    "polars": {
+      "dependencies": [
+        "polars>=1.20"
+      ],
+      "runtimes": [
+        "local_polars",
+        "fabric_python"
+      ]
+    },
+    "duckdb": {
+      "dependencies": [
+        "duckdb>=1.1"
+      ],
+      "runtimes": [
+        "local_duckdb",
+        "fabric_python"
+      ]
+    },
+    "pyspark": {
+      "dependencies": [
+        "pyspark>=3.5"
+      ],
+      "runtimes": [
+        "local_spark",
+        "fabric_spark",
+        "databricks_spark"
+      ]
+    }
+  },
+  "example": {
+    "config": {
+      "source": "orders",
+      "column": "loaded_at",
+      "max_age_hours": 24
+    }
+  },
+  "expected_results": "dq_metrics holds the newest loaded_at, its age in hours and passed; the run stops when the newest row is older than allowed.",
+  "error_handling": "Raises ValueError when the newest value is too old or the column has no values (severity error), when as_of isn't a date and time, or when the column isn't a date or timestamp.",
+  "limitations": [
+    "Timestamps without a time zone are read as UTC; with a time zone they are converted to UTC. Spark reads them in its session time zone, so set spark.sql.session.timeZone to UTC.",
+    "A date counts as midnight at the start of that day.",
+    "Checks only the newest value; it doesn't find gaps in older data."
+  ],
+  "performance": "One max over the column. On partitioned data, filter to recent partitions first.",
+  "security": "The column name and as_of reach the code as quoted literals; as_of is parsed as a date, never run.",
+  "owner": "Data Governance agent (quality standards) with the Data Engineering agent",
+  "license": "Apache-2.0",
+  "academy": [
+    "dq-freshness"
+  ],
+  "tests": [
+    {
+      "name": "fresh within the limit, nulls ignored",
+      "config": {
+        "source": "df",
+        "column": "loaded_at",
+        "max_age_hours": 24,
+        "as_of": "2026-12-01T18:00:00"
+      },
+      "inputs": {
+        "df": {
+          "columns": {
+            "id": "int",
+            "loaded_at": "timestamp"
+          },
+          "rows": [
+            [
+              1,
+              "2026-12-01T02:00:00"
+            ],
+            [
+              2,
+              "2026-12-01T06:00:00"
+            ],
+            [
+              3,
+              null
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "values": {
+          "dq_metrics": {
+            "check": "freshness",
+            "latest": "2026-12-01 06:00:00",
+            "as_of": "2026-12-01 18:00:00",
+            "age_hours": 12.0,
+            "max_age_hours": 24,
+            "passed": true
+          }
+        }
+      }
+    },
+    {
+      "name": "exactly at the limit passes",
+      "config": {
+        "source": "df",
+        "column": "loaded_at",
+        "max_age_hours": 24,
+        "as_of": "2026-12-02T06:00:00"
+      },
+      "inputs": {
+        "df": {
+          "columns": {
+            "id": "int",
+            "loaded_at": "timestamp"
+          },
+          "rows": [
+            [
+              1,
+              "2026-12-01T02:00:00"
+            ],
+            [
+              2,
+              "2026-12-01T06:00:00"
+            ],
+            [
+              3,
+              null
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "values": {
+          "dq_metrics": {
+            "age_hours": 24.0,
+            "max_age_hours": 24,
+            "passed": true
+          }
+        }
+      }
+    },
+    {
+      "name": "error severity stops stale data",
+      "config": {
+        "source": "df",
+        "column": "loaded_at",
+        "max_age_hours": 24,
+        "as_of": "2026-12-02T12:00:00"
+      },
+      "inputs": {
+        "df": {
+          "columns": {
+            "id": "int",
+            "loaded_at": "timestamp"
+          },
+          "rows": [
+            [
+              1,
+              "2026-12-01T02:00:00"
+            ],
+            [
+              2,
+              "2026-12-01T06:00:00"
+            ],
+            [
+              3,
+              null
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "raises": "Freshness check failed: the newest 'loaded_at' is 30.0 hours old; 24 allowed."
+      }
+    },
+    {
+      "name": "dates, a time zone in as_of and warning severity",
+      "config": {
+        "source": "df",
+        "column": "business day",
+        "max_age_hours": 36,
+        "as_of": "2026-12-03T02:00:00+02:00",
+        "severity": "warning"
+      },
+      "inputs": {
+        "df": {
+          "columns": {
+            "business day": "date"
+          },
+          "rows": [
+            [
+              "2026-11-30"
+            ],
+            [
+              "2026-12-01"
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "values": {
+          "dq_metrics": {
+            "latest": "2026-12-01 00:00:00",
+            "as_of": "2026-12-03 00:00:00",
+            "age_hours": 48.0,
+            "passed": false
+          }
+        }
+      }
+    },
+    {
+      "name": "no values fails",
+      "config": {
+        "source": "df",
+        "column": "loaded_at"
+      },
+      "inputs": {
+        "df": {
+          "columns": {
+            "loaded_at": "timestamp"
+          },
+          "rows": [
+            [
+              null
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "raises": "Freshness check failed: 'loaded_at' has no values."
+      }
+    },
+    {
+      "name": "refuses an as_of that isn't a date",
+      "config": {
+        "source": "df",
+        "column": "loaded_at",
+        "as_of": "yesterday"
+      },
+      "inputs": {
+        "df": {
+          "columns": {
+            "id": "int",
+            "loaded_at": "timestamp"
+          },
+          "rows": [
+            [
+              1,
+              "2026-12-01T02:00:00"
+            ],
+            [
+              2,
+              "2026-12-01T06:00:00"
+            ],
+            [
+              3,
+              null
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "raises": "as_of 'yesterday' isn't a date and time"
+      }
+    },
+    {
+      "name": "refuses a column that isn't a date",
+      "config": {
+        "source": "df",
+        "column": "id",
+        "as_of": "2026-12-01T00:00:00"
+      },
+      "inputs": {
+        "df": {
+          "columns": {
+            "id": "int",
+            "loaded_at": "timestamp"
+          },
+          "rows": [
+            [
+              1,
+              "2026-12-01T02:00:00"
+            ],
+            [
+              2,
+              "2026-12-01T06:00:00"
+            ],
+            [
+              3,
+              null
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "raises": "Freshness check: 'id' holds int values, not dates or timestamps."
+      }
+    },
+    {
+      "name": "without as_of, measures from now",
+      "config": {
+        "source": "df",
+        "column": "loaded_at",
+        "max_age_hours": 1,
+        "severity": "warning"
+      },
+      "inputs": {
+        "df": {
+          "columns": {
+            "id": "int",
+            "loaded_at": "timestamp"
+          },
+          "rows": [
+            [
+              1,
+              "2026-12-01T02:00:00"
+            ],
+            [
+              2,
+              "2026-12-01T06:00:00"
+            ],
+            [
+              3,
+              null
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "values": {
+          "dq_metrics": {
+            "latest": "2026-12-01 06:00:00",
+            "passed": false
+          }
+        }
+      }
+    }
+  ]
+}

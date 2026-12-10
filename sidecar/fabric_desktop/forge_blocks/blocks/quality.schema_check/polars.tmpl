@@ -1,0 +1,47 @@
+import polars as pl
+
+expected_entries = [{% for e in expected sep ", " %}{{e|py}}{% endfor %}]
+allow_extra = {{allow_extra|py}}
+FAMILIES = ("string", "int", "float", "decimal", "bool", "date", "timestamp", "any")
+# Each engine names its types its own way; compare by family so one rule fits Polars, DuckDB and Spark.
+PREFIXES = (("decimal", ("decimal",)), ("timestamp", ("timestamp", "datetime")), ("date", ("date",)),
+            ("bool", ("bool",)), ("float", ("float", "double", "real")),
+            ("int", ("int", "uint", "bigint", "smallint", "tinyint", "hugeint", "ubigint", "uinteger",
+                     "usmallint", "utinyint", "uhugeint", "long", "short", "byte")),
+            ("string", ("string", "varchar", "str", "utf8", "char", "text")))
+
+
+def type_family(type_name):
+    lowered = type_name.lower()
+    for name, starts in PREFIXES:
+        if lowered.startswith(starts):
+            return name
+    return lowered
+
+
+expected = {}
+for entry in expected_entries:
+    name, sep, wanted = entry.rpartition(":")
+    name, wanted = name.strip(), wanted.strip().lower()
+    if not sep or not name or wanted not in FAMILIES:
+        raise ValueError(f"Schema check: write each expected column as name: type ({', '.join(FAMILIES)}), not {entry!r}.")
+    expected[name] = wanted
+
+actual = {c: str(t) for c, t in {{source|py_ident}}.schema.items()}
+
+missing = [c for c in expected if c not in actual]
+type_mismatches = [{"column": c, "expected": t, "actual": type_family(actual[c])}
+                   for c, t in expected.items() if c in actual and t != "any" and type_family(actual[c]) != t]
+extra = [c for c in actual if c not in expected]
+{{metrics_name|py_ident}} = {"check": "schema", "columns": len(expected), "missing": missing,
+    "type_mismatches": type_mismatches, "extra": extra,
+    "passed": not missing and not type_mismatches and (allow_extra or not extra)}
+print({{metrics_name|py_ident}})
+if not {{metrics_name|py_ident}}["passed"]:
+    problems = ([f"missing {missing}"] if missing else []) + [
+        f"{m['column']!r} is {m['actual']}, expected {m['expected']}" for m in type_mismatches
+    ] + ([f"unexpected columns {extra}"] if extra and not allow_extra else [])
+    message = "Schema check failed: " + "; ".join(problems) + "."
+{% if severity == "error" %}    raise ValueError(message)
+{% else %}    print("Warning:", message)
+{% endif %}

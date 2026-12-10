@@ -1,0 +1,443 @@
+{
+  "schema": "kratosforge/forge-block@1",
+  "id": "quality.pattern_check",
+  "version": "1.0.0",
+  "name": "Check a pattern",
+  "description": "Checks that a column's values match a regular expression (the whole value, or anywhere in it), quarantines the rows that don't with the value they had, and stops the run when more fail than you allow.",
+  "category": "quality",
+  "tags": [
+    "pattern",
+    "regex",
+    "regular expression",
+    "format",
+    "email",
+    "postcode",
+    "quarantine",
+    "data quality"
+  ],
+  "purpose": "An email without an @, a postcode with a letter too many or a product code in the old format passes a type check and breaks matching later. A pattern check at load time catches the format and names the value that broke it.",
+  "learning_objectives": [
+    "Write a format rule as a regular expression.",
+    "Tell a whole-value match from a match anywhere in the value.",
+    "Keep to the regular expression features every engine shares."
+  ],
+  "inputs": [
+    {
+      "name": "source",
+      "kind": "dataframe",
+      "description": "The data to check."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "valid_name",
+      "kind": "dataframe",
+      "description": "Rows that pass."
+    },
+    {
+      "name": "rejected_name",
+      "kind": "dataframe",
+      "description": "Rows that fail, with _reject_reason."
+    },
+    {
+      "name": "metrics_name",
+      "kind": "dict",
+      "description": "check, rows, failed, failed_pct, max_failure_pct, passed."
+    }
+  ],
+  "parameters": [
+    {
+      "name": "source",
+      "label": "Data",
+      "type": "dataframe",
+      "default": "df",
+      "help": "The DataFrame variable to check."
+    },
+    {
+      "name": "column",
+      "label": "Column",
+      "type": "column",
+      "help": "The column to check. Other types are compared as text."
+    },
+    {
+      "name": "pattern",
+      "label": "Pattern",
+      "type": "text",
+      "help": "A regular expression, such as [A-Z]{2}[0-9]{4}. Use the features Polars, DuckDB and Spark share: classes, repeats, groups and alternation."
+    },
+    {
+      "name": "full_match",
+      "label": "Whole value must match",
+      "type": "bool",
+      "default": true,
+      "help": "On: the whole value must match. Off: a match anywhere in the value is enough."
+    },
+    {
+      "name": "ignore_case",
+      "label": "Ignore case",
+      "type": "bool",
+      "default": false,
+      "help": "Treat upper and lower case letters as the same."
+    },
+    {
+      "name": "allow_missing",
+      "label": "Missing values pass",
+      "type": "bool",
+      "default": true,
+      "help": "Whether a null passes this check (use Check required fields to require a value)."
+    },
+    {
+      "name": "max_failure_pct",
+      "label": "Failures allowed (%)",
+      "type": "number",
+      "default": 0,
+      "min": 0,
+      "max": 100,
+      "help": "The share of rows that may fail before the check fails."
+    },
+    {
+      "name": "severity",
+      "label": "When the check fails",
+      "type": "option",
+      "options": [
+        "error",
+        "warning"
+      ],
+      "default": "error",
+      "help": "error stops the run with a message; warning prints it and carries on."
+    },
+    {
+      "name": "valid_name",
+      "label": "Valid rows variable",
+      "type": "variable",
+      "default": "valid_df",
+      "help": "Name for the rows that pass."
+    },
+    {
+      "name": "rejected_name",
+      "label": "Rejected rows variable",
+      "type": "variable",
+      "default": "rejected_df",
+      "help": "Name for the rows that fail, with their reason."
+    },
+    {
+      "name": "metrics_name",
+      "label": "Metrics variable",
+      "type": "variable",
+      "default": "dq_metrics",
+      "help": "Name for the check's counts."
+    }
+  ],
+  "implementations": {
+    "polars": {
+      "dependencies": [
+        "polars>=1.20"
+      ],
+      "runtimes": [
+        "local_polars",
+        "fabric_python"
+      ]
+    },
+    "duckdb": {
+      "dependencies": [
+        "duckdb>=1.1"
+      ],
+      "runtimes": [
+        "local_duckdb",
+        "fabric_python"
+      ]
+    },
+    "pyspark": {
+      "dependencies": [
+        "pyspark>=3.5"
+      ],
+      "runtimes": [
+        "local_spark",
+        "fabric_spark",
+        "databricks_spark"
+      ]
+    }
+  },
+  "example": {
+    "config": {
+      "source": "customers",
+      "column": "email",
+      "pattern": "[^@ ]+@[^@ ]+\\.[^@ ]+"
+    }
+  },
+  "expected_results": "valid_df has rows whose email matches; rejected_df the rest with _reject_reason like \"email 'bob.example.com' doesn't match the pattern\".",
+  "error_handling": "Raises ValueError with the counts when the check fails with severity error. A pattern the engine can't read stops the cell with the engine's own regular expression error.",
+  "limitations": [
+    "Each engine has its own regular expression flavour (Rust regex in Polars, RE2 in DuckDB, Java in Spark). Look-ahead, look-behind and back-references work only in Spark.",
+    "Ignore case follows each engine's own rules for letters outside ASCII.",
+    "Values are compared as text after casting; a float column may read 1.0 where you expect 1."
+  ],
+  "performance": "One pass to tag rows plus one count per output. A pattern is compiled once per run.",
+  "security": "The column name and pattern reach the code as quoted literals. A slow pattern can only slow this cell: Polars and DuckDB use linear-time engines; on Spark avoid nested repeats such as (a+)+.",
+  "owner": "Data Governance agent (quality standards) with the Data Engineering agent",
+  "license": "Apache-2.0",
+  "academy": [
+    "dq-pattern-check"
+  ],
+  "tests": [
+    {
+      "name": "whole value must match, nulls pass",
+      "config": {
+        "source": "df",
+        "column": "code",
+        "pattern": "[A-Z]{2}[0-9]{3}",
+        "max_failure_pct": 100
+      },
+      "inputs": {
+        "df": {
+          "columns": {
+            "id": "int",
+            "code": "string"
+          },
+          "rows": [
+            [
+              1,
+              "AB123"
+            ],
+            [
+              2,
+              "AB1234"
+            ],
+            [
+              3,
+              null
+            ],
+            [
+              4,
+              "ab123"
+            ],
+            [
+              5,
+              "xAB123"
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "tables": {
+          "valid_df": {
+            "columns": [
+              "id",
+              "code"
+            ],
+            "rows": [
+              [
+                1,
+                "AB123"
+              ],
+              [
+                3,
+                null
+              ]
+            ]
+          },
+          "rejected_df": {
+            "columns": [
+              "id",
+              "code",
+              "_reject_reason"
+            ],
+            "rows": [
+              [
+                2,
+                "AB1234",
+                "code 'AB1234' doesn't match the pattern"
+              ],
+              [
+                4,
+                "ab123",
+                "code 'ab123' doesn't match the pattern"
+              ],
+              [
+                5,
+                "xAB123",
+                "code 'xAB123' doesn't match the pattern"
+              ]
+            ]
+          }
+        },
+        "values": {
+          "dq_metrics": {
+            "rows": 5,
+            "failed": 3,
+            "failed_pct": 60.0,
+            "passed": true
+          }
+        }
+      }
+    },
+    {
+      "name": "match anywhere, ignore case, missing not allowed",
+      "config": {
+        "source": "df",
+        "column": "email",
+        "pattern": "@example\\.com",
+        "full_match": false,
+        "ignore_case": true,
+        "allow_missing": false,
+        "max_failure_pct": 100
+      },
+      "inputs": {
+        "df": {
+          "columns": {
+            "email": "string"
+          },
+          "rows": [
+            [
+              "ann@EXAMPLE.com"
+            ],
+            [
+              "bob@example.org"
+            ],
+            [
+              null
+            ],
+            [
+              "x@example.com.au"
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "tables": {
+          "rejected_df": {
+            "columns": [
+              "email",
+              "_reject_reason"
+            ],
+            "rows": [
+              [
+                "bob@example.org",
+                "email 'bob@example.org' doesn't match the pattern"
+              ],
+              [
+                null,
+                "email is missing"
+              ]
+            ]
+          }
+        },
+        "values": {
+          "dq_metrics": {
+            "failed": 2
+          }
+        }
+      }
+    },
+    {
+      "name": "alternation stays inside the anchors; numbers compare as text",
+      "config": {
+        "source": "df",
+        "column": "n",
+        "pattern": "1|22",
+        "max_failure_pct": 100
+      },
+      "inputs": {
+        "df": {
+          "columns": {
+            "n": "int"
+          },
+          "rows": [
+            [
+              1
+            ],
+            [
+              22
+            ],
+            [
+              122
+            ],
+            [
+              221
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "tables": {
+          "valid_df": {
+            "columns": [
+              "n"
+            ],
+            "rows": [
+              [
+                1
+              ],
+              [
+                22
+              ]
+            ]
+          }
+        },
+        "values": {
+          "dq_metrics": {
+            "failed": 2
+          }
+        }
+      }
+    },
+    {
+      "name": "quotes and backslashes in the pattern and the name are safe",
+      "config": {
+        "source": "df",
+        "column": "a \"b\" 'c' `d`",
+        "pattern": "it's \\d+ \"x\"",
+        "max_failure_pct": 100
+      },
+      "inputs": {
+        "df": {
+          "columns": {
+            "a \"b\" 'c' `d`": "string"
+          },
+          "rows": [
+            [
+              "it's 42 \"x\""
+            ],
+            [
+              "its 42 \"x\""
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "values": {
+          "dq_metrics": {
+            "failed": 1
+          }
+        }
+      }
+    },
+    {
+      "name": "error severity stops over threshold",
+      "config": {
+        "source": "df",
+        "column": "v",
+        "pattern": "[0-9]+",
+        "max_failure_pct": 10
+      },
+      "inputs": {
+        "df": {
+          "columns": {
+            "v": "string"
+          },
+          "rows": [
+            [
+              "12"
+            ],
+            [
+              "1a"
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "raises": "Pattern check failed: 1 of 2 rows (50.0%)"
+      }
+    }
+  ]
+}

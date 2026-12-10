@@ -15,6 +15,12 @@ use them from the command line. Nothing here reaches Fabric or Databricks.
 | `quality.required_fields` | Moves rows missing a required value to a rejected table with the reason; stops when too many fail |
 | `quality.accepted_values` | Checks a column only holds values from your list |
 | `quality.unique_key` | Checks a key is unique, and rejects every row of a repeated key |
+| `quality.range_check` | Checks numbers fall between a lowest and highest value (inclusive or not) |
+| `quality.pattern_check` | Checks values match a regular expression, whole value or anywhere in it |
+| `quality.referential_integrity` | Checks each key exists in a reference table, with semi and anti joins |
+| `quality.freshness` | Checks the newest date or timestamp is no older than you allow |
+| `quality.schema_check` | Checks the expected columns and type families are there, and optionally no others |
+| `quality.quality_score` | Combines up to six checks' metrics into one score from 0 to 100 |
 | `cleansing.deduplicate` | Keeps the latest (or earliest) row per key, and stops on ties by default |
 | `cleansing.standardize_text` | Trims, collapses spaces, changes case, blank to missing |
 | `keys.hash_key` | A SHA-256 hash key from one or more columns, the same on every engine |

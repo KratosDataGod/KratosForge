@@ -1,0 +1,28 @@
+import duckdb
+
+column = {{column|py}}
+pattern = {{pattern|py}}
+max_failure_pct = {{max_failure_pct|num}}
+
+checked = duckdb.sql({% pystr %}
+    SELECT *,
+        CASE
+            WHEN {{column|sql_ident}} IS NULL THEN {% if allow_missing %}NULL{% else %}{{column|sql_str}} || ' is missing'{% endif %}
+            WHEN NOT {% if full_match %}regexp_full_match{% else %}regexp_matches{% endif %}(CAST({{column|sql_ident}} AS VARCHAR), {% if ignore_case %}'(?i)' || {% endif %}{{pattern|sql_str}})
+                THEN {{column|sql_str}} || ' ''' || CAST({{column|sql_ident}} AS VARCHAR) || ''' doesn''t match the pattern'
+        END AS _reject_reason
+    FROM {{source|sql_ident}}
+{% endpystr %})
+{{valid_name|py_ident}} = duckdb.sql("SELECT * EXCLUDE (_reject_reason) FROM checked WHERE _reject_reason IS NULL")
+{{rejected_name|py_ident}} = duckdb.sql("SELECT * FROM checked WHERE _reject_reason IS NOT NULL")
+
+rows, failed = duckdb.sql("SELECT count(*), count(_reject_reason) FROM checked").fetchall()[0]
+failed_pct = round(100 * failed / rows, 4) if rows else 0.0
+{{metrics_name|py_ident}} = {"check": "pattern", "rows": rows, "failed": failed, "failed_pct": failed_pct,
+    "max_failure_pct": max_failure_pct, "passed": failed_pct <= max_failure_pct}
+print({{metrics_name|py_ident}})
+if not {{metrics_name|py_ident}}["passed"]:
+    message = f"Pattern check failed: {failed} of {rows} rows ({failed_pct}%) in {column!r}; {max_failure_pct}% allowed."
+{% if severity == "error" %}    raise ValueError(message)
+{% else %}    print("Warning:", message)
+{% endif %}

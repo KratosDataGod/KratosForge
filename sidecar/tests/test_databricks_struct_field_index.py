@@ -78,3 +78,39 @@ def test_names_stay_the_persons(run):
     assert run("SELECT zip_with(a, a, (left, right) -> left + right)[1] FROM q") == [[18]]
     assert run("SELECT transform_values(ma, (k, left) -> left.l[1])[1] FROM q") == [[8]]
     assert run("SELECT map_zip_with(map(1, 2), map(1, 3), (k, x, y) -> x + y)[1] FROM q") == [[5]]
+
+
+def _chain(depth: int, wrap: str, start: str) -> str:
+    code = start
+    for _ in range(depth):
+        code = wrap.format(code)
+    return code
+
+
+TOO_DEEP = "nested too deeply"
+ZIP_BODY = "size(zip_with(a, a, (x, y) -> x + {}))"
+SORT_COMPARATOR = "size(array_sort(a, (l, r) -> {} - 1))"
+VALUES_BODY = "size(map_keys(transform_values(ma, (k, v) -> v.l[0] + {})))"
+
+
+@pytest.mark.parametrize("wrap, most", [(ZIP_BODY, 3), (VALUES_BODY, 3), (SORT_COMPARATOR, 2)])
+def test_a_lambda_body_chain_stops_past_its_depth(run, wrap, most):
+    """Security review: the person's lambda body now goes into these rewrites as a node, so their nesting is
+    counted with aggregate's (sql._deeper) and refused by name past it, where DuckDB's bind of the nested lambdas
+    took GBs. The comparator's own template is deeper still, so it stops a level sooner."""
+    assert not str(run(f"SELECT {_chain(most, wrap, '1')} FROM q")).startswith("error")
+    assert TOO_DEEP in str(run(f"SELECT {_chain(most + 1, wrap, '1')} FROM q"))
+
+
+def test_a_mix_of_aggregate_and_zip_with_shares_the_count(run):
+    inner = "aggregate(a, 0, (s, z) -> s + {})"
+    code = _chain(2, inner, "size(zip_with(a, a, (x, y) -> x + 1))")
+    assert not str(run(f"SELECT {code} FROM q")).startswith("error")
+    assert TOO_DEEP in str(run(f"SELECT {inner.format(code)} FROM q"))
+
+
+def test_a_zip_with_chain_through_its_arrays_stays_linear(run):
+    """zip_with reads each array once (through kf_z), so a chain through its first argument grows by one copy a
+    level, not four, and isn't counted: its arrays sit outside the template's lambdas."""
+    code = _chain(10, "zip_with({}, a, (x, y) -> x + y)", "a")
+    assert str(run(f"SELECT {code} FROM q")[0][0]) in ("[0, 99]",)  # a = [0, 9], added 10 more times

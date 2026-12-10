@@ -148,3 +148,19 @@ def test_a_plain_notebook_has_no_lesson(svc):
     assert svc.forge_lesson_info("No such notebook") is None
     svc.notebooks.set_extra("Plain", "academy", {"pack": "dp-700", "exercise": 7})  # damaged link
     assert svc.forge_lesson_info("Plain") is None
+
+
+def test_answer_from_parses_only_cells_that_set_answer_and_stops_at_its_budget(monkeypatch):
+    import ast as _ast
+
+    from fabric_desktop.academy import notebook_starter as ns
+    parsed = []
+    real = _ast.parse
+    monkeypatch.setattr(ns.ast, "parse", lambda s, *a, **k: parsed.append(len(s)) or real(s, *a, **k))
+    big = "x = 1\n" * 150_000  # about 900 KB of data, no answer
+    assert ns.answer_from([big] * 499 + ['answer = "SELECT 1"']) == "SELECT 1"
+    assert parsed == [len('answer = "SELECT 1"')]
+    parsed.clear()
+    heavy = "answer = 'x'\n" + "y = 2\n" * 150_000
+    assert ns.answer_from([heavy] * 10 + ['answer = "late"']) == "x"  # past the 2 MB budget, later cells aren't read
+    assert sum(parsed) <= ns.MAX_PARSED

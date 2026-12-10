@@ -15,6 +15,7 @@ the Academy page does. Nothing here reads or changes a pack, a grader or a refer
 from __future__ import annotations
 
 import ast
+import re
 from typing import Any
 
 from ..forge_blocks.render import py_string
@@ -23,6 +24,8 @@ from . import exercises
 ADAPTERS = ("duckdb_lab",)
 ANSWER = "answer"
 MAX_SOURCE = 1024 * 1024
+MAX_PARSED = 2 * 1024 * 1024  # bytes parsed in all, so a notebook of big data cells can't hold the engine
+_SETS_ANSWER = re.compile(rf"^\s*{ANSWER}\s*=", re.M)
 
 
 def supported(ex: dict[str, Any]) -> bool:
@@ -60,9 +63,13 @@ def answer_from(sources: list[str]) -> str:
     """The text assigned to ``answer`` in the notebook's cells (the last assignment wins), read by parsing:
     nothing in the notebook is run. ValueError when no cell sets it to plain text."""
     found = None
+    budget = MAX_PARSED
     for source in sources[:500]:
-        if not isinstance(source, str) or len(source) > MAX_SOURCE:
-            continue
+        if not isinstance(source, str) or len(source) > MAX_SOURCE or not _SETS_ANSWER.search(source):
+            continue  # only cells that set answer are parsed
+        budget -= len(source)
+        if budget < 0:
+            break
         try:
             tree = ast.parse(source)
         except (SyntaxError, ValueError, RecursionError, MemoryError):

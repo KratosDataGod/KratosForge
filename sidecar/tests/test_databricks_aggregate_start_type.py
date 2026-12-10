@@ -84,14 +84,32 @@ def _nested_in_merge(depth):
     return "SELECT " + body
 
 
-def test_aggregates_nested_in_merge_answer_to_four_levels_then_stop_plainly(run):
-    """Each aggregate inside another's merge (or finish) is written inside that one's lambdas, and DuckDB's bind of
-    them grows about 10 times a level, so a 5th level is refused with the plain message, never a long wait."""
+def _nested_in_start(depth):
+    value = "0"
+    for i in range(depth):
+        value = f"aggregate(array(1, 2), {value}, (s{i}, x{i}) -> s{i} + x{i})"
+    return "SELECT " + value
+
+
+def _alternating(depth):
+    value = "0"
+    for i in range(depth):
+        value = (f"aggregate(array(1, 2), 0, (s{i}, x{i}) -> s{i} + {value})" if i % 2
+                 else f"aggregate(array(1, 2), {value}, (s{i}, x{i}) -> s{i} + x{i})")
+    return "SELECT " + value
+
+
+def test_aggregates_nested_in_start_merge_or_finish_answer_to_three_levels_then_stop_plainly(run):
+    """Each aggregate inside another's start, merge or finish is written inside that one's lambdas, and DuckDB's bind
+    of them grows in time and memory (4 levels can take gigabytes), so a 4th level is refused with the plain message,
+    never a long wait (Security review). Aggregates in the array argument sit outside the lambdas and go deeper."""
     assert run(_nested_in_merge(1)) == [[3]]
-    assert run(_nested_in_merge(2)) == [[9]]
-    assert run(_nested_in_merge(4)) == [[45]]
-    assert "nested too deeply" in str(run(_nested_in_merge(5)))
-    assert "nested too deeply" in str(run(_nested_in_merge(5).replace("x5 + 0)", "x5 + 0, r -> r)")))
+    assert run(_nested_in_merge(3)) == [[21]]
+    assert run(_nested_in_start(3)) == [[9]]
+    assert run(_alternating(3)) == [[9]]  # 3, then 3 + 3, then 6 + 1 + 2
+    for deep in (_nested_in_merge(4), _nested_in_merge(4).replace("x4 + 0)", "x4 + 0, r -> r)"), _nested_in_start(4),
+                 _alternating(4)):
+        assert "nested too deeply" in str(run(deep)), deep
 
 
 @pytest.mark.parametrize("code, spark, databricks", [

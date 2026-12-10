@@ -164,3 +164,12 @@ def test_answer_from_parses_only_cells_that_set_answer_and_stops_at_its_budget(m
     heavy = "answer = 'x'\n" + "y = 2\n" * 150_000
     assert ns.answer_from([heavy] * 10 + ['answer = "late"']) == "x"  # past the 2 MB budget, later cells aren't read
     assert sum(parsed) <= ns.MAX_PARSED
+
+
+def test_finding_the_answer_cell_stays_linear_on_blank_lines():
+    import time
+
+    from fabric_desktop.academy import notebook_starter as ns
+    start = time.thread_time()  # CPU time of this thread, not wall clock
+    assert ns.answer_from(["\n" * 200_000, " \n" * 200_000, "    " * 100_000, 'answer = "SELECT 1"']) == "SELECT 1"
+    assert time.thread_time() - start < 2  # the old pattern took minutes here

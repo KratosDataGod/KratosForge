@@ -25,7 +25,7 @@ ADAPTERS = ("duckdb_lab",)
 ANSWER = "answer"
 MAX_SOURCE = 1024 * 1024
 MAX_PARSED = 2 * 1024 * 1024  # bytes parsed in all, so a notebook of big data cells can't hold the engine
-_SETS_ANSWER = re.compile(rf"^\s*{ANSWER}\s*=", re.M)
+_SETS_ANSWER = re.compile(rf"^[ \t]*{ANSWER}[ \t]*=", re.M)  # [ \t], not \s: \s runs across newlines (quadratic)
 
 
 def supported(ex: dict[str, Any]) -> bool:

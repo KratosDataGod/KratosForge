@@ -3,10 +3,15 @@
 The state of development at the end of the last product management cycle. It's replaced each
 cycle, and the history is in Git. The counts come from `python docs/product/tools/product_data.py summary`.
 
-**Product check of 2026-12-10 11:42 UTC, main 1af5fa7e.** Covers the PRs merged from #135 to #3854.
+**Product check of 2026-12-10 23:42 UTC, main 6cd02f86.** Covers the PRs merged from #135 to #3863.
 
 ## Summary
 
+- Evening check, 2026-12-10: 10 PRs merged after 1af5fa7e. 1 was product data, and the other 9 were linked by title.
+  No backlog item changed state. Local T-SQL numbers 14 more common mistakes and stops on query shapes a Fabric
+  Warehouse refuses, and a divide by zero stops a warehouse batch as the 12-07 live run found (PB-106). Databricks
+  VARIANT percentiles stop by name and more array index paths are fixed (PB-140). A SQL translator sweep makes Spark
+  arrays, structs and maps compare as Spark 3.5 (PB-120).
 - Morning check, 2026-12-10: 13 PRs merged after 5957f56e. 1 was product data, and the other 12 were linked by title.
   Side by side now runs only the TPC-H benchmark, with Prove checking notebooks (#3728), so PB-076 moves to In review.
   Deployment preview reads a Fabric Git folder with parameter.yml and compares it with the workspace (#3838, #3843), so

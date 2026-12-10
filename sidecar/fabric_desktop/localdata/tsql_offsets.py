@@ -120,7 +120,7 @@ def rewrite(tree: exp.Expression, schema: Any) -> list[str]:
         _leftover(tree)
         return []
     if any(True for _ in tree.find_all(exp.CurrentTimestampLTZ)):
-        raise ValueError(_NOT_YET + "SYSDATETIMEOFFSET isn't mapped yet. A warehouse's clock is UTC: "
+        raise ValueError(_NOT_YET + "SYSDATETIMEOFFSET isn't mapped yet. A warehouse's clock is UTC, so "
                          "SYSUTCDATETIME() gives the same time without the offset.")
     kinds = _kinds(tree, schema)
     pass_ = _Pass(tree, kinds)
@@ -246,11 +246,14 @@ def _fail(message: str) -> exp.Expression:
     return _fn("error", exp.Literal.string(message))
 
 
+def _cut(text: str) -> str:
+    return text if len(text) <= 80 else text[:79] + "\u2026"
+
+
 def _shown(node: exp.Expr | None) -> str:
     if node is None:
         return ""
-    text = node.sql(dialect="tsql")
-    return text if len(text) <= 80 else text[:77] + "..."
+    return _cut(node.sql(dialect="tsql"))
 
 
 def _literal_offset(node: exp.Expression | None, what: str) -> int:
@@ -264,14 +267,15 @@ def _literal_offset(node: exp.Expression | None, what: str) -> int:
     elif isinstance(value, exp.Literal) and value.is_string:
         match = _OFFSET.fullmatch(value.name.strip())
         if not match or int(match.group(3)) > 59:
-            raise ValueError(_NOT_YET + f"the offset '{value.name}' given to {what} isn't read here: write it as "
+            raise ValueError(_NOT_YET + f"the offset '{value.name}' given to {what} isn't read here. Write it as "
                              "'+hh:mi' or '-hh:mi', or as a whole number of minutes.")
         minutes = (int(match.group(2)) * 60 + int(match.group(3))) * (-1 if match.group(1) == "-" else 1)
     if minutes is None:
         raise ValueError(_NOT_YET + f"{what} with an offset that isn't written in the query ({_shown(node)}) isn't "
                          "mapped yet. Write the offset as '+hh:mi', '-hh:mi' or a whole number of minutes.")
     if abs(minutes) > 840:
-        raise ValueError(f"The offset given to {what} is outside -14:00 to +14:00, the range T-SQL takes.")
+        raise ValueError(f"The offset given to {what} is outside -14:00 to +14:00, the range T-SQL takes, so nothing "
+                         "ran. Use an offset in that range.")
     return minutes
 
 
@@ -282,11 +286,11 @@ def parse_literal(text: str, digits: int, safe: bool, exact: bool = True) -> _Dt
     # optional offset would otherwise take time that grows with the square of its length.
     match = _LITERAL.fullmatch(text) if len(text) <= 64 else None
     if not match:
-        raise ValueError(_NOT_YET + f"the text '{text if len(text) <= 80 else text[:77] + '...'}' isn't read as a datetimeoffset here. Write it as "
+        raise ValueError(_NOT_YET + f"the text '{_cut(text)}' isn't read as a datetimeoffset here. Write it as "
                          f"'{_TEXT_FORM}'.")
     year, month, day, sep, hour, minute, second, fraction, zulu, sign, oh, om = match.groups()
     if zulu and sep != "T":
-        raise ValueError(_NOT_YET + f"the text '{text if len(text) <= 80 else text[:77] + '...'}' isn't read as a datetimeoffset here. Write it as "
+        raise ValueError(_NOT_YET + f"the text '{_cut(text)}' isn't read as a datetimeoffset here. Write it as "
                          f"'{_TEXT_FORM}'.")
     if hour is None and (sign or zulu):
         if safe:  # a date with an offset and no time: T-SQL doesn't take it
@@ -296,8 +300,8 @@ def parse_literal(text: str, digits: int, safe: bool, exact: bool = True) -> _Dt
     if not exact:
         fraction = fraction[:6]
     if len(fraction) == 7 and fraction[6] != "0":
-        raise ValueError(_NOT_YET + f"the seventh digit of a second in '{text}' isn't carried: times are kept to "
-                         "the microsecond here. Use 6 digits.")
+        raise ValueError(_NOT_YET + f"the seventh digit of a second in '{text}' isn't carried, because times are kept "
+                         "to the microsecond here. Use 6 digits.")
     if fraction[digits:].strip("0"):
         raise ValueError(_NOT_YET + f"'{text}' has more digits of a second than datetimeoffset({digits}) keeps, and "
                          "Microsoft's pages don't say how they're rounded. Write it with at most "
@@ -437,7 +441,7 @@ class _Pass:
         if zone.name not in ZONES:
             raise ValueError(_NOT_YET + f"the time zone '{zone.name}' isn't mapped yet. AT TIME ZONE takes a "
                              "Windows time zone name, and the local engine has these: "
-                             + ", ".join(f"'{z}'" for z in ZONES) + ".")
+                             + ", ".join(f"'{z}'" for z in ZONES) + ". Use one of them, or run the query in a Fabric Warehouse.")
         iana, first = ZONES[zone.name]
         source = node.this
         if _producer(source):
@@ -555,8 +559,8 @@ class _Pass:
             return self.text(d, kind)
         name = kind.sql(dialect="tsql").lower()
         if kind.this in (T.DATETIME, T.SMALLDATETIME):
-            raise ValueError(_NOT_YET + f"converting a datetimeoffset to {name} isn't mapped yet: Microsoft's page "
-                             "doesn't say how its digits of a second are rounded there. Convert it to datetime2.")
+            raise ValueError(_NOT_YET + f"converting a datetimeoffset to {name} isn't mapped yet, because Microsoft's "
+                             "page doesn't say how its digits of a second are rounded there. Convert it to datetime2.")
         raise ValueError(_NOT_YET + f"converting a datetimeoffset to {name} isn't mapped yet. " + _CAN)
 
     def text(self, d: _Dto, kind: exp.DataType) -> exp.Expression:

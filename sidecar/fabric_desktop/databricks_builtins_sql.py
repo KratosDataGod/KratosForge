@@ -904,6 +904,8 @@ def _refuse_variant_ordering(statement: exp.Expression) -> None:
                 and _maybe_variant(quantile.expressions[0]):
             quantile.expressions[0].replace(_no_variant(quantile.expressions[0], "approx_percentile()"))
     for within in list(statement.find_all(exp.WithinGroup)):  # percentile_disc and mode() WITHIN GROUP
+        if not isinstance(within.this, (exp.Mode, exp.PercentileDisc)):
+            continue  # percentile_cont reads numbers and intervals, written by Spark's own rewrite
         order = within.expression
         name = within.this.sql_name().lower() if isinstance(within.this, exp.Func) else "WITHIN GROUP"
         template = _VARIANT_GROUP if isinstance(within.this, exp.Mode) else _VARIANT_ORDER

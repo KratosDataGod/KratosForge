@@ -44,7 +44,7 @@ def test_percent(engine, sql, want):
     ("FORMAT(-1234.5, 'C0')", "($1,235)"),
     ("FORMAT(-1234.5, 'C3')", "($1,234.500)"),
     ("FORMAT(-5, 'C')", "($5.00)"),
-    ("FORMAT(-0.001, 'C')", "$0.00"),  # rounds to zero: no parentheses
+    ("FORMAT(-0.001, 'C')", "$0.00"),  # rounds to zero: no parentheses (inferred from the live 0.00 rule, not seen live yet)
     ("FORMAT(1234.5, 'C')", "$1,234.50"),
     ("FORMAT(0, 'C')", "$0.00"),
 ])
@@ -59,7 +59,7 @@ def test_currency_below_zero_is_in_parentheses(engine, sql, want):
     ("FORMAT(-0.4, 'N0')", "0"),
     ("FORMAT(-0.001, 'N2', 'de-DE')", "0,00"),
     ("FORMAT(-0.001, '#,##0.0')", "0.0"),
-    ("FORMAT(-0.0001, '0.0%')", "0.0%"),
+    ("FORMAT(-0.0001, '0.0%')", "0.0%"),  # inferred from the live 0.00 rule, not seen live yet
     ("FORMAT(-0.005, 'N2')", "-0.01"),  # rounds away from zero: keeps its sign
     ("FORMAT(-1.5, 'N2')", "-1.50"),
 ])

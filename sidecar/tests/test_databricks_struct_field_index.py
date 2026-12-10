@@ -110,6 +110,15 @@ def test_a_mix_of_aggregate_and_zip_with_shares_the_count(run):
     assert TOO_DEEP in str(run(f"SELECT {inner.format(code)} FROM q"))
 
 
+def test_a_mix_of_aggregate_and_the_comparator_shares_the_count(run):
+    """Three comparators deep are already refused by the reader, so this mix is what shows the comparator counts one
+    and a half levels: one inside an aggregate answers, one inside two aggregates is refused (Fifth on #3864)."""
+    inner = "aggregate(a, 0, (s, z) -> s + {})"
+    code = inner.format("size(array_sort(a, (l, r) -> l - r))")
+    assert not str(run(f"SELECT {code} FROM q")).startswith("error")
+    assert TOO_DEEP in str(run(f"SELECT {inner.format(code)} FROM q"))
+
+
 def test_a_zip_with_chain_through_its_arrays_stays_linear(run):
     """zip_with reads each array once (through kf_z), so a chain through its first argument grows by one copy a
     level, not four, and isn't counted: its arrays sit outside the template's lambdas."""

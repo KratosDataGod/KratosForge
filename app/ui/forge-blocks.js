@@ -48,7 +48,7 @@ function fbPlaces(compat, engine) {
 // ---------- the Blocks tab in the notebook's Explorer ----------
 
 function fbExplorer() {
-  const box = h("div", { class: "fb-explorer" }, h("p", { class: "muted-text" }, "Loading blocks..."));
+  const box = h("div", { class: "fb-explorer" }, h("p", { class: "muted-text" }, "Loading blocks…"));
   fbCatalog().then(() => fbDrawExplorer(box), (err) => box.replaceChildren(h("p", { class: "error-text" }, `Couldn't read the blocks: ${friendlyError(err).text}`)));
   return box;
 }
@@ -67,7 +67,7 @@ function fbDrawExplorer(box) {
   drawList();
   const cats = [...new Set(cat.blocks.map((b) => b.category))];
   box.replaceChildren(
-    h("label", { class: "field" }, "Search blocks", h("input", { type: "search", value: fbs.query, placeholder: "required, dedupe, hash...",
+    h("label", { class: "field" }, "Search blocks", h("input", { type: "search", value: fbs.query, placeholder: "required, dedupe, hash…",
       oninput: (e) => { fbs.query = e.target.value; fbDrawExplorer(box); box.querySelector("input")?.focus(); } })),
     h("div", { class: "fb-cats", role: "group", "aria-label": "Category" }, cats.map((c) => h("button", {
       class: `fb-cat${fbs.category === c ? " on" : ""}`, "aria-pressed": String(fbs.category === c),
@@ -145,7 +145,7 @@ function forgeBlockPanel(nb) {
           fbs.more ? "Fewer settings" : "More settings (variable names)") : null,
         ...(fbs.more ? names.map(field) : [])),
       h("div", { class: "fb-errors", "aria-live": "polite" }),
-      h("pre", { class: "fb-code", tabindex: "0", "aria-label": "The code Insert adds" }, "Writing the code..."),
+      h("pre", { class: "fb-code", tabindex: "0", "aria-label": "The code Insert adds" }, "Writing the code…"),
       h("p", { class: "muted-text" }, "The code above is exactly what is inserted. Edit it after.")),
     h("div", { class: "fb-actions" },
       btn("Save to my library", "save", fbSaveDialog, "tool outline", { "data-fb-save": true, disabled: true }),
@@ -263,7 +263,7 @@ function fbStatusPills(a) {
 
 async function renderForgeLibrary() {
   const lib = fbs.lib;
-  const slot = h("div", {}, h("p", { class: "muted-text" }, "Reading the library..."));
+  const slot = h("div", {}, h("p", { class: "muted-text" }, "Reading the library…"));
   setView(h("div", { class: "page fb-library" },
     h("div", { class: "page-head" },
       h("div", {}, h("h1", {}, "Library ", previewTag()),
@@ -304,7 +304,7 @@ function fbDrawLibrary(slot) {
     h("td", {}, fbStatusPills(a)),
     h("td", { class: "fb-row-actions" }, a.damaged ? null : [
       btn("View code", null, () => fbView(a), "tool small outline"),
-      otherPlaces.length ? btn("Copy to...", null, (e) => showMenu(e.currentTarget, otherPlaces.map((p) =>
+      otherPlaces.length ? btn("Copy to…", null, (e) => showMenu(e.currentTarget, otherPlaces.map((p) =>
         btn(p.label, null, () => fbCopy(a, p), "tool"))), "tool small outline") : null,
       btn("Insert", null, () => fbInsertAsset(a), "tool small primary", { disabled: !state.notebook, title: state.notebook ? null : "Open a notebook first" })])));
   slot.replaceChildren(fbLibTabs(),
@@ -364,7 +364,7 @@ function fbCodeBlock(asset) {
 async function fbView(a) {
   const asset = await fbGet(a);
   if (!asset) return;
-  showDialog(asset.name, h("div", {}, asset.trusted ? null : h("p", { class: "warn-text" }, "Read this code before you run it: it came from a file or a shared folder."),
+  showDialog(asset.name, h("div", {}, asset.trusted ? null : h("p", { class: "warn-text" }, "Read this code before you run it. It came from a file or a shared folder."),
     fbCodeBlock(asset)), [btn("Close", null, closeDialog, "tool outline")]);
 }
 
@@ -377,7 +377,7 @@ async function fbInsertAsset(a) {
   if (!asset.trusted) {
     const ok = await new Promise((resolve) => {
       showDialog(`Read before inserting: ${asset.name}`, h("div", {},
-        h("p", { class: "text" }, "This came from a file or a shared folder, so KratosForge can't vouch for it. Read the code. Inserting adds the cells; nothing runs until you run it."),
+        h("p", { class: "text" }, "This came from a file or a shared folder, so KratosForge can't vouch for it. Read the code. Inserting adds the cells, and nothing runs until you run it."),
         fbCodeBlock(asset)),
       [btn("Cancel", null, () => { resolve(false); closeDialog(); }, "tool outline"), btn("Insert", null, () => { resolve(true); closeDialog(); }, "tool primary")],
       () => resolve(false));

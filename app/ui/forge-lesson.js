@@ -35,7 +35,7 @@ function forgeLessonPanel(nb) {
   const c = fls.check.get(nb.name);
   const passed = !!c?.passed;
   const checks = !c ? h("p", { class: "muted-text" }, "Check my work grades the SQL in the answer cell on a fresh copy of this exercise's data.")
-    : c.running ? h("p", { class: "muted-text", role: "status" }, "Checking on this PC...")
+    : c.running ? h("p", { class: "muted-text", role: "status" }, "Checking on this PC…")
       : c.error ? h("p", { class: "error-text", role: "alert" }, c.error)
         : h("div", { class: `fl-result ${passed ? "pass" : "fail"}`, role: "status" },
           h("b", {}, passed ? `Check my work: passed ${c.results.length} of ${c.results.length}.` :
@@ -56,7 +56,7 @@ function forgeLessonPanel(nb) {
         btn("Save to my library", "save", () => flSave(nb, info, nameIn.value), "tool primary", { disabled: !passed }),
         info.suggested_block ? btn("Use the block instead", null, () => { state.showExplorer = true; state.explorerTab = "blocks"; fbOpen(info.suggested_block); }, "tool outline") : null),
       h("h3", { class: "fl-h" }, "Before you deploy"),
-      h("p", { class: "muted-text" }, "Where this code has been checked. It only says checked after a real check."),
+      h("p", { class: "muted-text" }, "Where this code has really been checked. It says Checked only after a check passes there."),
       row(`This PC (${info.engine || "DuckDB"})`, passed ? "Checked" : "Not checked yet", passed ? "pass" : "neu"),
       row("Fabric", "Not run yet", "neu", "A run on Fabric uses your test workspace and needs your OK first."),
       row("Databricks", "Not run yet", "neu"),

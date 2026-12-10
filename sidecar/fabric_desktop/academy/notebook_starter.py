@@ -33,14 +33,14 @@ def cells(pack_id: str, exercise_id: str) -> list[dict[str, Any]]:
     """The notebook's cells for an exercise; ValueError for one that doesn't open in a notebook yet."""
     ex = exercises.get(pack_id, exercise_id)
     if not supported(ex):
-        raise ValueError(f"{ex['id']} opens on the Academy page only: notebooks take DuckDB SQL exercises for now.")
+        raise ValueError(f"{ex['id']} opens on the Academy page only, because notebooks take only DuckDB SQL exercises for now.")
     setup = exercises.file_text(pack_id, exercise_id, ex["setup"]) if ex.get("setup") else ""
     starter = exercises.file_text(pack_id, exercise_id, ex["starter"])
     verifies = "".join(f"- {v}\n" for v in ex.get("verifies") or [])
     not_verified = "".join(f"- {v}\n" for v in ex.get("does_not_verify") or [])
     intro = (f"# {ex['id']} {ex['title']}\n\n{ex['scenario']}\n\n**Your task:** {ex['objective_text']}\n\n"
-             "Write your SQL in the `answer` cell below and run it. When it looks right, choose **Check my work**: "
-             "it grades the SQL in `answer` on a fresh copy of this exercise's data.\n\n"
+             "Write your SQL in the `answer` cell below and run it. When it looks right, choose **Check my work**. "
+             "It grades the SQL in `answer` on a fresh copy of this exercise's data.\n\n"
              f"**Check my work proves**\n\n{verifies}\n**It doesn't prove**\n\n{not_verified}")
     data = ("# This exercise's sample data, made up, in DuckDB on this PC. Check my work uses its own fresh copy.\n"
             "import duckdb\nimport polars as pl\n\ncon = duckdb.connect()\n"

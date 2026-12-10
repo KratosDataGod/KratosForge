@@ -119,7 +119,7 @@ def test_a_same_kind_type_change_is_not_retyped_and_untyped_or_derived_columns_a
 
 def test_reading_from_an_entity_only_reports_a_missing_column_this_entity_uses():
     up = SimpleNamespace(columns={"id": "int64", "spare": "string", "used": "string"}, derived=[], hook_adds=[],
-                         mode_columns=lambda: set())
+                         mode_columns=lambda: set(), spec={}, table_columns=lambda: {"id", "spare", "used"})
     project = _project(entities={"bronze.orders": up})
     e = _entity({"source": {"entity": "bronze.orders"}}, columns={"id": "int64", "used": "string"})
     out = drift.detect(project, e, pl.DataFrame({"id": [1]}))
@@ -128,10 +128,12 @@ def test_reading_from_an_entity_only_reports_a_missing_column_this_entity_uses()
 
 
 def test_an_expected_column_with_no_type_drops_with_an_empty_type():
-    up = SimpleNamespace(columns={}, derived=["full"], hook_adds=[], mode_columns=lambda: set())
-    e = _entity({"source": {"entity": "u"}}, columns={"full": ""})
+    # is_current: the upstream's write adds it, and its contract gives it no type.
+    up = SimpleNamespace(columns={}, derived=[], hook_adds=[], mode_columns=lambda: {"is_current"}, spec={},
+                         table_columns=lambda: {"is_current"})
+    e = _entity({"source": {"entity": "u"}}, columns={"is_current": ""})
     out = drift.detect(_project(entities={"u": up}), e, pl.DataFrame({"x": [1]}))
-    assert out["dropped"] == [{"column": "full", "type": "", "key": False}]
+    assert out["dropped"] == [{"column": "is_current", "type": "", "key": False}]
 
 
 # ---------------------------------------------------------------- the config edits

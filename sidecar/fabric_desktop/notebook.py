@@ -53,6 +53,7 @@ from . import write_queue
 from . import secret_redaction
 from .frames import Frames, pandas_table, type_name
 from .redact import describe
+from .filenames import is_windows_device
 
 if TYPE_CHECKING:
     from .proof_runtime import ProofRuntime  # annotations only; bind_proof imports it when a proof starts
@@ -611,11 +612,18 @@ class _OutputSink:
 
 
 def capped_error(output: dict[str, Any]) -> dict[str, Any]:
-    """An error output with its message and traceback each kept to ERROR_CHARS, saying so where cut."""
+    """An error output with its message and traceback each kept to ERROR_CHARS, saying so where cut.
+    A line of either that ends in the start of a secret dbutils.secrets or getSecret read (a message
+    Python cut short) has that start masked (secret_redaction.mask_tail)."""
     evalue, tb = output.get("evalue"), output.get("traceback")
     if isinstance(tb, list):
         tb = "".join(str(t) for t in tb)
     cut = dict(output)
+    if secret_redaction.active():
+        if isinstance(evalue, str):
+            evalue = cut["evalue"] = secret_redaction.mask_tail(secret_redaction.redact(evalue))
+        if isinstance(tb, str):
+            tb = cut["traceback"] = secret_redaction.mask_tail(secret_redaction.redact(tb))
     if isinstance(evalue, str) and len(evalue) > ERROR_CHARS:
         cut["evalue"] = evalue[:ERROR_CHARS] + f"\n[KratosForge kept the first {ERROR_CHARS:,} of this message's {len(evalue):,} characters.]"
     if isinstance(tb, str) and len(tb) > ERROR_CHARS:
@@ -853,6 +861,7 @@ class Kernel:
             value = get_secret(*args, **kwargs)
             with self._secrets_lock:
                 self._secrets.add(value)
+            secret_redaction.remember(value)  # masked in printed output, as dbutils.secrets.get's are
             return value
         utils.credentials.getSecret = remembered_secret
 
@@ -1194,6 +1203,7 @@ class Kernel:
         history.record_input(self.namespace, run.count, code)
         writes = None
         write_queue.cell_writes.stats = run.onelake
+        write_queue.cell_writes.notebook = run.notebook or ""  # named in a queued write's note (pending_writes)
         try:
             with run.cancel_lock:
                 run.armed = True
@@ -1240,6 +1250,7 @@ class Kernel:
                 write_queue.cell_writes.queue = None
                 writes.flush(cancel=True)  # only left after a second Cancel: drop what hasn't started
             write_queue.cell_writes.stats = None
+            write_queue.cell_writes.notebook = ""
             out.targets.pop(ident, None)
             err.targets.pop(ident, None)
             from . import lakehouse as _lakehouse
@@ -1298,14 +1309,16 @@ class Kernel:
             started = time.monotonic()
             try:
                 value = eval(compile(expr, "<watch>", "eval"), self.namespace)  # noqa: S307 - the person's own notebook code
-                shown = "hidden" if self._hidden(expr, value) else _redacted(_preview(value))
+                # As the Variables pane and a paused cell's watches show it: hidden when it holds a secret.
+                preview, holds_secret = ("", True) if self._hidden(expr, value) else self._secret_preview(value)
+                shown = "hidden" if holds_secret else preview
                 results.append({"expr": expr, "value": shown, "type": type(value).__name__})
             except KeyboardInterrupt:
                 run.interrupted = True
                 results += [{"expr": e, "skipped": True} for e in watches[i:]]
                 break
             except BaseException as exc:  # noqa: BLE001 - exit() and the like too: shown next to the watch
-                results.append({"expr": expr, "error": _redacted(f"{type(exc).__name__}: {exc}")})
+                results.append({"expr": expr, "error": self._debug_redacted(f"{type(exc).__name__}: {exc}")})
             results[-1]["seconds"] = round(time.monotonic() - started, 3)
         with run.lock:
             run.watches = results
@@ -1879,7 +1892,7 @@ class Kernel:
         cut short, and a cut that falls inside one hides the start of it too."""
         secrets = self._secret_values()
         if not secrets:
-            return secret_redaction.redact(_preview(value)), False
+            return _redacted(_preview(value)), False
         found = False
 
         def clean(text: str) -> str:
@@ -1889,13 +1902,16 @@ class Kernel:
             return out
         text = _preview(value, clean)
         cut = secret_redaction.mask_cut(text, secrets)
-        return secret_redaction.redact(cut), found or cut != text
+        return _redacted(cut), found or cut != text
 
     def _debug_redacted(self, text: str) -> str:
         """What the debugger shows of a value or an error: ``_redacted``, and without the values
         getSecret read, so one held in a list, a longer text, an object's repr or an error's message
-        while a cell is paused shows as [REDACTED]."""
-        return secret_redaction.redact_values(_redacted(text), self._secret_values())
+        while a cell is paused shows as [REDACTED]. A message Python cut short inside one has the start
+        of it masked too (secret_redaction.mask_tail), for those values and the ones remembered."""
+        secrets = self._secret_values()
+        text = secret_redaction.redact_values(_redacted(text), secrets)
+        return secret_redaction.mask_tail(secret_redaction.mask_tail(text, secrets))
 
     def _secret_values(self) -> tuple[str, ...]:
         """The values getSecret read so far, copied under the lock: a cell can read one while the
@@ -1946,7 +1962,7 @@ class Kernel:
             # A dict keyed by a secret: the key is replaced as values are, and its item is hidden too.
             shown_key = secret_redaction.redact_values(key, self._secret_values())
             holds_secret = holds_secret or shown_key != key
-            return {"key": secret_redaction.redact(shown_key), "type": type(v).__name__, "size": _size(v),
+            return {"key": _redacted(shown_key), "type": type(v).__name__, "size": _size(v),
                     "value": "hidden" if holds_secret else preview}
         # Too slow to read: its key isn't shown either, since a key's text could be a secret's.
         unknown = {"key": "?" if keyed else str(k), "type": type(v).__name__, "size": "", "value": "?"}
@@ -2019,7 +2035,13 @@ class Kernel:
                 return None
             name, index, kw = found
             obj = self._lookup(name)
-            return None if obj is _MISSING else intellisense.call_help(obj, name, index, kw)
+            sig = None if obj is _MISSING else intellisense.call_help(obj, name, index, kw)
+            if sig is None:
+                return None
+            # A default argument is shown as the hover card shows it: without credential-shaped text or a
+            # value dbutils.secrets read.
+            sig["params"] = [_redacted(p) for p in sig["params"]]
+            return secret_redaction.redact_output(sig)
         at = intellisense.dotted_at(code, cursor)
         if not at:
             return None
@@ -2072,12 +2094,26 @@ def plain_error(exc: BaseException) -> str:
         plain = blocked
     elif disk_full.is_disk_full(exc):
         plain = disk_full.message(None, "A Delta table write that failed changed nothing.")
+    elif _PAST_THE_RANGE.search(raw) and type(exc).__module__.startswith(("duckdb", "_duckdb")):
+        plain = _PAST_THE_RANGE_TEXT
     elif any(isinstance(e, MemoryError) for e in _chain(exc)):
         plain = ("This PC ran out of memory in this cell. Variables from earlier cells are kept. "
                  "Close other apps, or work on less data at once, and run it again.")
     else:
         return raw
     return f"{plain} ({raw})" if raw else plain
+
+
+# DuckDB's errors for a date or a timestamp past what it holds (dates to 5881580-07-10, timestamps to 294247-01-10),
+# as date_add, make_date, add_months or + INTERVAL far past the year 9999 give them. Spark's limits are close (a date
+# to the year 5881580, a timestamp to about 290308), and past them it answers with a wrapped value or stops with its
+# own overflow error (checked on Spark 3.5.3); the DuckDB text named neither the function nor what to do.
+_PAST_THE_RANGE = re.compile(r"Date out of range|Date and time not in timestamp range|ICU date overflows timestamp "
+                             r"range")
+_PAST_THE_RANGE_TEXT = ("A date or time in this query is past what the local engine holds (dates to the year 5881580, "
+                        "times to the year 294247, close to Spark's own limits), so the query stopped. Check the date "
+                        "arithmetic (date_add, add_months, make_date, + INTERVAL) for a count that is too large, or "
+                        "run the cell in Fabric.")
 
 
 def _chain(exc: BaseException) -> list[BaseException]:
@@ -2728,13 +2764,10 @@ def _check_part(part: str, whole: str) -> str:
     if not part or _SAFE_NAME.search(part) or part.endswith("."):
         raise ValueError(f"Invalid notebook name {whole!r}: avoid < > : \" \\ | ? * and a trailing dot"
                          " (a / only separates folders).")
-    if part.split(".")[0].strip().upper() in _WINDOWS_DEVICES:  # CON, con.txt, COM1...: Windows can't save these
+    if is_windows_device(part):  # CON, con.txt, COM1...: Windows can't save these
         raise ValueError(f"{part!r} is a name Windows keeps for devices, so it can't be a notebook or folder name. "
                          "Pick another name.")
     return part
-
-
-_WINDOWS_DEVICES = frozenset({"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))})
 
 
 def check_folder_part(part: str, whole: str | None = None) -> str:
@@ -3378,8 +3411,8 @@ class NotebookStore:
             raise jsonfile.damaged(damaged) from exc
         problem = ipynb_cell_problem(nb["cells"]) if isinstance(nb, dict) and isinstance(nb.get("cells"), list) else None
         if problem:
-            raise jsonfile.damaged(f"{self.path(name).name} can't be opened, because {problem}. The file has been left as it "
-                                        "is. Fix that cell in a text editor or Jupyter, then open it again.")
+            raise jsonfile.damaged(f"{self.path(name).name} can't be opened, because {problem}. The file has been left "
+                                   "as it is. Fix that cell in a text editor or Jupyter, then open it again.")
         try:
             loaded = _loaded_notebook(nb)
             stamp = disk_stamp(nb)

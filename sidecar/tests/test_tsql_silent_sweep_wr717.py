@@ -70,7 +70,7 @@ def test_a_delta_tables_text_is_varchar_8000(engine):
 
 # ---------- WR-718: '' to a type T-SQL's reference gives no answer for
 
-@pytest.mark.parametrize("kind", ["FLOAT", "REAL", "BIT", "DATE", "TIME", "DATETIME2"])
+@pytest.mark.parametrize("kind", ["FLOAT", "REAL", "BIT", "TIME"])  # a date reads '' as 1900-01-01 (WR-275)
 @pytest.mark.parametrize("call", ["CAST('' AS {k})", "TRY_CAST(' ' AS {k})", "TRY_CONVERT({k}, '')"])
 def test_empty_text_to_an_undocumented_type_is_refused(engine, call, kind):
     with pytest.raises(ValueError, match=r"of empty text \(''\) to \w+ isn't mapped yet") as err:
@@ -155,7 +155,7 @@ def test_a_number_column_in_a_text_function_is_its_text(engine, table):
 
 @pytest.mark.parametrize("sql, name", [("SELECT CONCAT('a')", "CONCAT"), ("SELECT CONCAT_WS(',', 'a')", "CONCAT_WS")])
 def test_concat_of_one_value_stops(engine, sql, name):
-    with pytest.raises(ValueError, match=f"{name} takes"):
+    with pytest.raises(ValueError, match=f"Msg 189, Level 16: The {name.lower()} function requires"):
         engine.execute(sql, dialect="tsql")
 
 

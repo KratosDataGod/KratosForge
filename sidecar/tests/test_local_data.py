@@ -395,17 +395,41 @@ def test_partitioned_delta_tables_keep_their_partition_columns(local, tmp_path):
     assert entry["delta"]["partitions"] == ["year"] and entry["delta"]["version"] == 0
 
 
+def _with_features(table: Path, features: list[str]) -> None:
+    """``table``'s first commit listing ``features`` as its reader and writer features. delta-rs 1.6 listed
+    variantType on a table it made with deletion vectors and 1.7 doesn't (WR-184), so the tests set them."""
+    log = table / "_delta_log" / "00000000000000000000.json"
+    actions = [json.loads(line) for line in log.read_text().splitlines() if line.strip()]
+    for action in actions:
+        if "protocol" in action:
+            action["protocol"].update(readerFeatures=list(features), writerFeatures=list(features))
+    log.write_text("\n".join(json.dumps(a) for a in actions) + "\n")
+
+
 def test_delta_features_a_file_read_would_get_wrong_are_refused(local, tmp_path):
     d = tmp_path / "lake"
-    # delta-rs lists the variant type feature on a table it makes with deletion vectors, and variant columns
-    # can't be read from the files alone.
+    # variant columns can't be read from the files alone
     write_deltalake(str(d / "dv"), pa.table({"a": [1]}), configuration={"delta.enableDeletionVectors": "true"})
+    _with_features(d / "dv", ["deletionVectors", "variantType"])
     pid = local.create("Delta dv")["id"]
     added = local.add_source(pid, str(d))
     entry = added["tables"][0]
     assert entry["status"] == "error" and "variant columns" in entry["error"]
     with pytest.raises(duckdb.CatalogException):
         local.engine(pid).execute("SELECT * FROM dv")
+
+
+def test_a_delta_rs_table_with_deletion_vectors_on_and_none_written_is_read(local, tmp_path):
+    # what delta-rs 1.7 makes with deletion vectors on: the feature listed, no variant, no vector yet (WR-184)
+    d = tmp_path / "lake"
+    from deltalake import DeltaTable
+    write_deltalake(str(d / "dv"), pa.table({"a": [1, 2, 3]}), configuration={"delta.enableDeletionVectors": "true"})
+    _with_features(d / "dv", ["deletionVectors"])
+    DeltaTable(str(d / "dv")).delete("a = 2")
+    pid = local.create("Delta dv on")["id"]
+    entry = local.add_source(pid, str(d))["tables"][0]
+    assert entry["status"] == "ok", entry
+    assert local.engine(pid).execute("SELECT a FROM dv ORDER BY a")["rows"] == [[1], [3]]
 
 
 def test_a_spark_table_with_deletion_vectors_is_read_without_its_deleted_rows(local, tmp_path):

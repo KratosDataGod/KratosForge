@@ -40,6 +40,7 @@ Press **Ctrl+K** anywhere, or click the search box. Type a few letters to find:
 
 - **Pages**, such as Monitor or Settings.
 - **Actions**, such as New notebook, New lakehouse, Run all entities, Data mesh: Surrogate keys, OneLake shortcuts, Report a problem, What's new or Sign out.
+- **Settings buttons** by name, such as Save support bundle, Check for updates, Set up incident alerts or Guide for IT admins. Each does what its button on Settings does.
 - **Notebooks** on this PC, **workspaces** you can open, and **entities** in your metadata project.
 
 Use the arrow keys and **Enter**, or click. **Esc** closes it. Actions for preview features only show when preview features are on.
@@ -273,7 +274,7 @@ In a notebook, select lines of a cell's code (or none, for the whole cell) and c
 
 ## Workspaces
 
-Every Fabric workspace you can open. Workspaces has two tabs: **Your workspaces**, below, and **Fabric portal**, which is [Fabric's own portal](#fabric) inside the app. While preview features are shown, two more follow: **Power BI** (Preview), the reports and dashboards you can open in [Embed Studio](embed-studio.md), and **Databricks** (Preview), with three views. **Catalog** (Preview) is the Unity Catalog of a Databricks workspace, read with your sign-in: its catalogs, schemas, tables, views and volumes, and a table's columns ([Unity Catalog in Workspaces](engines.md#unity-catalog-in-workspaces-preview)). **Synced folders** are folders of notebooks on this PC kept in step with a Databricks workspace folder ([Databricks workspace sync](engines.md#databricks-workspace-sync-preview)). **Volumes on this PC** (Preview) are the Unity Catalog volumes that Databricks notebooks and SQL cells on this PC read and write, with their files ([Unity Catalog volumes on this PC](engines.md#unity-catalog-volumes-on-this-pc-preview)).
+Every Fabric workspace you can open. Workspaces has two tabs: **Your workspaces**, below, and **Fabric portal**, which is [Fabric's own portal](#fabric) inside the app. While preview features are shown, two more follow: **Power BI** (Preview), the reports and dashboards you can open in [Embed Studio](embed-studio.md), and **Databricks** (Preview), with four views. **Catalog** (Preview) is the Unity Catalog of a Databricks workspace, read with your sign-in: its catalogs, schemas, tables, views and volumes, and a table's columns ([Unity Catalog in Workspaces](engines.md#unity-catalog-in-workspaces-preview)). **Compute** (Preview) lists the workspace's clusters and SQL warehouses without starting any, and says whether a notebook on this PC can use each cluster with Databricks Connect ([Databricks compute](engines.md#databricks-compute-preview)). **Synced folders** are folders of notebooks on this PC kept in step with a Databricks workspace folder ([Databricks workspace sync](engines.md#databricks-workspace-sync-preview)). **Volumes on this PC** (Preview) are the Unity Catalog volumes that Databricks notebooks and SQL cells on this PC read and write, with their files ([Unity Catalog volumes on this PC](engines.md#unity-catalog-volumes-on-this-pc-preview)).
 
 - **+** next to a workspace lists its items. Each item opens in the [Fabric page](#fabric); lakehouses also have **Open** and **SQL query**. The pin on an item's row pins it to Home (Preview, see [Pinned items](home-notebooks.md#pinned-items-preview)).
 - The **pin** keeps a workspace at the top, in the order you pinned them. The **star** marks a favorite. The chips at the top show **All**, **Favorites** or **Pinned**. Pins and favorites are kept on this PC.
@@ -538,6 +539,8 @@ More than three running runs adds **N more running, see the table below**. When 
 - **The hub window** is the Monitoring hub with **Back**, **Home**, **Reload** and **Open in browser**. It is signed in as the docked view is (they share one sign-in on this PC), and it follows the same rule: only Fabric and Microsoft sign-in pages open in it, other links open in your browser (see [security](security.md), SH-12). **Sign out** closes it.
 
 Each window has **Keep on top** and **Dock back**. Closing the window docks the section back too, and closing the main window closes them all. The app remembers each window's size and place on this PC (`pop-out-windows.json` in the app's folder) and whether it stays on top; a window last left on a screen that is no longer there opens in the middle of the main screen. A pop-out window starts nothing of its own: it uses the engine the main window started, and checks for no updates.
+
+If KratosForge ends while Fabric's view is open (for example, it stopped answering and you ended it in Task Manager), the next start doesn't open Fabric's view again by itself. The Fabric tab says so and shows **Open Fabric here**. If Fabric's view takes more than 30 seconds to start, the tab says that instead, and the rest of the app keeps working.
 
 ### Workloads (Preview)
 

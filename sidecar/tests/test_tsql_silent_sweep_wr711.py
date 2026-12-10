@@ -153,13 +153,11 @@ def test_a_fractional_lag_offset_is_cut(engine, table):
         [None], ["e"], [None]]  # 0.5 is cut to 0 (NULL), 5.5 to 5
 
 
-@pytest.mark.parametrize("sql, name", [
-    ("SELECT TOP (2.5) id FROM dbo.t ORDER BY id", "TOP"),
-    ("SELECT NTILE(2.5) OVER (ORDER BY id) FROM dbo.t", "NTILE"),
-])
-def test_top_and_ntile_of_a_fraction_are_refused(engine, sql, name):
-    with pytest.raises(ValueError, match=f"{name} with a number that isn't whole"):
-        engine.execute(sql, dialect="tsql")
+def test_top_of_a_fraction_is_cut_and_ntile_of_one_stops(engine):
+    # queries/top-transact-sql: "converted to bigint", so TOP (2.5) is 2 rows (tsql_windows, from main)
+    assert rows(engine, "SELECT TOP (2.5) id FROM dbo.t ORDER BY id") == [[1], [2]]
+    with pytest.raises(ValueError, match="NTILE takes a positive whole number"):
+        engine.execute("SELECT NTILE(2.5) OVER (ORDER BY id) FROM dbo.t", dialect="tsql")
 
 
 def test_top_percent_still_takes_a_fraction(engine):

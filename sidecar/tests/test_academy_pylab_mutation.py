@@ -57,7 +57,8 @@ def test_an_error_is_named_by_its_last_line_cut_at_300_characters():
     run = {"status": "error", "stderr": "Traceback\n  ...\nValueError: " + "v" * 400 + "\n\n", "stdout": ""}
     got = pylab._ran(run, None)
     assert got == {"kind": "notebook_ran", "passed": False,
-                   "detail": "Your script stopped with an error: " + ("ValueError: " + "v" * 400)[:300]}
+                   "detail": "Your script stopped with an error: " + ("ValueError: " + "v" * 400)[:300],
+                   "ungraded": True}
 
 
 def test_grading_shows_the_last_20000_characters_of_output(tmp_path, monkeypatch):

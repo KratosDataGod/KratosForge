@@ -858,7 +858,7 @@ _HELD_CALLS = ("get", "map_values", "array_repeat", "array_prepend", "array_inse
                "try_element_at", "element_at", "map_from_arrays", "named_struct", "struct", "array", "map",
                "zip_with", "map_filter", "transform_values", "transform_keys", "map_zip_with", "collect_list",
                "array_agg", "first", "last", "any_value", "first_value", "last_value", "nth_value", "lag", "lead",
-               "max_by", "min_by", "map_entries")
+               "max_by", "min_by", "map_entries", "arg_max_null", "arg_min_null")  # max_by and min_by as written here
 
 
 def _held(node: exp.Expression) -> list[exp.Expression]:
@@ -1073,6 +1073,18 @@ def _type_only(part: exp.Expression) -> exp.Expression:
     return copy
 
 
+def _refuse_written_lambda_names(statement: exp.Expression) -> None:
+    """WR-351: a lambda variable of the person's own named as this PC's rewrites name theirs (kf_x, fj_j, __sf_e)
+    is refused by name, as it would be taken for one of them and skip the VARIANT stops (transform(l, kf_x ->
+    kf_x) ordered by JSON text). Checked on the statement as written, before any rewrite adds its own."""
+    for lambda_ in statement.find_all(exp.Lambda):
+        for variable in lambda_.expressions:
+            if _WRITTEN_LAMBDA.fullmatch(variable.name):
+                raise ValueError(f"The lambda variable {variable.name} can't be used on this PC. Names that start "
+                                 "with kf_, fj_ or __sf_ are kept for this PC's own rewrites. Rename it, for "
+                                 "example to x, and run it again.")
+
+
 def mark_variant_sets(statement: exp.Expression) -> exp.Expression:
     """Before Spark's own rewrites, which write these functions over again (some through their SQL text, so a
     mark in the tree wouldn't last): each set function, with those nested in it (array_distinct(
@@ -1080,6 +1092,7 @@ def mark_variant_sets(statement: exp.Expression) -> exp.Expression:
     argument there that can hold VARIANTs, and ``_refuse_variant_sets`` turns that into its stops once the
     rewrites are done. The stops sit outside the call, so Spark's rewrites, which write a call's arguments
     several times over (and a nested call's at each level), don't write them over too."""
+    _refuse_written_lambda_names(statement)
     nodes = [n for n in statement.find_all(*_SET_FUNCTIONS, exp.Anonymous) if _set_parts(n) is not None]
     ids = {id(n) for n in nodes}
     owned: dict[int, list[exp.Expression]] = {}  # a set function's, by id: those inside it checked with it

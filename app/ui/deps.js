@@ -10,9 +10,11 @@
 // Which cells are out of date. `cells`: [{cell_id, source, ran}] where ran = {source, seq, epoch}
 // from the cell's last successful run (null if it hasn't run or its last run failed). `graph`:
 // notebook_dependencies' answer. Returns {cell_id: {why, text}} for stale cells only. Conservative:
-// a cell is stale when its code changed, its kernel restarted, a cell it depends on is stale or ran
-// again after it, or (for cells reading can't follow: exec, %run, import *) any cell above changed.
-function depsStale(cells, graph, epoch) {
+// a cell is stale when its code changed, its kernel restarted, a table it reads has a newer Delta
+// version than when it ran, a cell it depends on is stale or ran again after it, or (for cells
+// reading can't follow: exec, %run, import *) any cell above changed. `versions`: {table: latest
+// version} from notebook_table_versions; ran.versions holds the same, read just after the cell ran.
+function depsStale(cells, graph, epoch, versions = {}) {
   const byId = new Map(cells.map((c) => [c.cell_id, c]));
   const out = {};
   const seen = [];
@@ -30,6 +32,11 @@ function depsStale(cells, graph, epoch) {
       out[g.cell_id] = { why: "code", text: "Stale: code changed" };
       continue;
     }
+    const moved = depsMovedTable(g, ran, versions);
+    if (moved) {
+      out[g.cell_id] = { why: "table", text: `Stale: ${moved} has a new version`, table: moved };
+      continue;
+    }
     const upstream = g.dynamic?.length ? seen.slice(0, -1).map((u) => ({ cell_id: u.cell_id, n: u.n })) : g.upstream || [];
     for (const u of upstream) {
       const uc = byId.get(u.cell_id);
@@ -44,6 +51,23 @@ function depsStale(cells, graph, epoch) {
     }
   }
   return out;
+}
+
+// The first table `g` reads whose latest version is past the one it saw when it ran, or null. A
+// table whose version isn't known (either side) never marks a cell: only a version seen to move does.
+function depsMovedTable(g, ran, versions) {
+  for (const r of g.reads || []) {
+    if (r.kind !== "table") continue;
+    const was = ran?.versions?.[r.name];
+    const now = versions?.[r.name];
+    if (Number.isInteger(was) && Number.isInteger(now) && now > was) return r.name;
+  }
+  return null;
+}
+
+// The tables the cells read, in notebook order, each once (what notebook_table_versions is asked).
+function depsReadTables(graph) {
+  return [...new Set((graph?.cells || []).flatMap((g) => (g.reads || []).filter((r) => r.kind === "table").map((r) => r.name)))];
 }
 
 // What "Run stale cells" runs: the stale cells in notebook order, the ones among them that change
@@ -88,6 +112,7 @@ function depsLines(g) {
 let depsSeq = 0;      // order of successful runs
 let depsEpoch = 0;    // bumped when the kernel restarts or stops: variables are gone
 let depsTimer = null;
+const DEPS_VERSION_SECONDS = 15;  // how often an edit or a run may ask OneLake for table versions again
 
 function depsOn() {
   return !!state.showDeps && previewShown();
@@ -97,10 +122,44 @@ function depsCells(nb) {
   return nb.cells.filter((c) => c.type === "code").map((c) => ({ cell_id: c.cell_id, source: c.source, ran: c.ran || null }));
 }
 
-// Called by notebook.js after a cell finishes.
+// Called by notebook.js after a cell finishes. The versions of the tables it reads are asked for
+// straight after, so a later version marks it stale.
 function depsRan(cell, ok) {
   cell.ran = ok ? { source: cell.source, seq: ++depsSeq, epoch: depsEpoch } : null;
+  if (ok) depsRanVersions(state.notebook, cell, cell.ran);
   depsChanged();
+}
+
+async function depsRanVersions(nb, cell, ran) {
+  const g = depsOn() && nb ? nb.deps?.byId.get(cell.cell_id) : null;
+  const tables = g ? depsReadTables({ cells: [g] }) : [];
+  const lakehouse_ref = nb && tables.length ? nbLakehouse(nb) : null;
+  if (!lakehouse_ref) return;
+  try {
+    const out = await rpc("notebook_table_versions", { lakehouse_ref, tables });
+    ran.versions = out?.versions || {};  // on this run's record: a later run of the cell has its own
+  } catch {
+    // Unknown versions never mark a cell stale; the other reasons still do.
+  }
+}
+
+// The latest versions of the tables the notebook's cells read, kept on the notebook. Asked at most
+// every DEPS_VERSION_SECONDS unless `force` (Run stale cells, coming back to the window).
+async function depsCheckVersions(nb, force = false) {
+  const graph = nb?.deps?.graph;
+  if (!graph || !nb.cells.some((c) => c.ran?.versions)) return;
+  if (!force && nb.depVersions && Date.now() - nb.depVersions.at < DEPS_VERSION_SECONDS * 1000) return;
+  const tables = depsReadTables(graph);
+  const lakehouse_ref = tables.length ? nbLakehouse(nb) : null;
+  if (!lakehouse_ref) return;
+  nb.depVersions = { at: Date.now(), versions: nb.depVersions?.versions || {} };
+  try {
+    const out = await rpc("notebook_table_versions", { lakehouse_ref, tables: tables.slice(0, 100) });
+    nb.depVersions = { at: Date.now(), versions: out?.versions || {} };
+  } catch {
+    return;  // kept as it was: an unreachable OneLake doesn't clear or invent a stale mark
+  }
+  if (state.notebook === nb) depsPaint(nb);
 }
 
 function depsRestarted() {
@@ -131,11 +190,12 @@ async function depsRefresh(nb = state.notebook) {
     }
   }
   if (state.notebook === nb) depsPaint(nb);
+  depsCheckVersions(nb);
   return nb.deps;
 }
 
 function depsStaleNow(nb) {
-  return nb.deps?.graph ? depsStale(depsCells(nb), nb.deps.graph, depsEpoch) : {};
+  return nb.deps?.graph ? depsStale(depsCells(nb), nb.deps.graph, depsEpoch, nb.depVersions?.versions) : {};
 }
 
 // ---------- the notebook screen ----------
@@ -203,6 +263,7 @@ function depsPaint(nb) {
 async function runStale(nb) {
   if (state.kernel === "busy") return;
   const deps = await depsRefresh(nb);
+  if (deps?.graph) await depsCheckVersions(nb, true);
   if (!deps?.graph) {
     toast(deps?.problem ? `Couldn't read the notebook's dependencies: ${deps.problem}` : "Couldn't read the notebook's dependencies.", true,
       { title: "Couldn't read the notebook's dependencies", details: deps?.details || "" });
@@ -226,5 +287,8 @@ async function runStale(nb) {
     btn("Cancel", null, closeDialog, "tool outline"),
   ].filter(Boolean));
 }
+
+// Back in the window: a table may have moved on while the person was elsewhere.
+if (typeof window !== "undefined") window.addEventListener("focus", () => { if (depsOn() && state.view === "notebook") depsCheckVersions(state.notebook, true); });
 
 registerFeature({ id: "deps" });

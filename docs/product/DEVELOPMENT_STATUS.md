@@ -3,10 +3,16 @@
 The state of development at the end of the last product management cycle. It's replaced each
 cycle, and the history is in Git. The counts come from `python docs/product/tools/product_data.py summary`.
 
-**Product check of 2026-12-09 23:42 UTC, main 5957f56e.** Covers the PRs merged from #135 to #3831.
+**Product check of 2026-12-10 11:42 UTC, main 1af5fa7e.** Covers the PRs merged from #135 to #3854.
 
 ## Summary
 
+- Morning check, 2026-12-10: 13 PRs merged after 5957f56e. 1 was product data, and the other 12 were linked by title.
+  Side by side now runs only the TPC-H benchmark, with Prove checking notebooks (#3728), so PB-076 moves to In review.
+  Deployment preview reads a Fabric Git folder with parameter.yml and compares it with the workspace (#3838, #3843), so
+  PB-041 moves to In progress; its live read on kf_tenant_test still needs Chris's go. Also Databricks/Spark array and
+  Snowflake lambda fixes (PB-140), twelve more local T-SQL answers and ISNUMERIC (PB-106), Depends on… (PB-085) and
+  F.percentile (PB-103).
 - Evening check, 2026-12-09: 2 PRs merged after 2251880d. 1 was product data, and the other was a SQL translator sweep
   (#3827). Chris accepted DP-700 offline practice (PB-128) with documented limits by card tap at 21:06Z: there are no
   Fabric-verified checks and no local KQL engine. The PB-128 review records both. PB-128 stays Accepted.

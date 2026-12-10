@@ -74,3 +74,19 @@ def test_nested_aggregates_grow_linearly(finish):
         lengths.append(len(text))
     steps = [b - a for a, b in zip(lengths, lengths[1:], strict=False)]
     assert max(steps) <= min(steps) * 1.2, lengths  # a constant step per level, not a doubling
+
+
+def _nested_in_merge(depth):
+    body = "0"
+    for i in range(depth, 0, -1):
+        body = f"aggregate(array(1, 2), 0, (a{i}, x{i}) -> a{i} + x{i} + {body})"
+    return "SELECT " + body
+
+
+def test_aggregates_nested_in_merge_answer_to_two_levels_then_stop_plainly(run):
+    """Known limitation: each aggregate inside another's merge lambda is written inside that lambda's template, so
+    3 levels there are refused as too deep (main answered more without finish). It stops with the plain message,
+    never a crash."""
+    assert run(_nested_in_merge(1)) == [[3]]
+    assert run(_nested_in_merge(2)) == [[9]]
+    assert "nested too deeply" in str(run(_nested_in_merge(3)))

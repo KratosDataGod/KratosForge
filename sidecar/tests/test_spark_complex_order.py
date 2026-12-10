@@ -114,3 +114,40 @@ def test_a_deep_struct_type_grows_the_key_linearly():
     steps = [b - a for a, b in zip(sizes, sizes[1:], strict=False)]
     assert max(steps) <= 1.2 * min(steps), sizes
 
+
+
+def _stacked(spark, depth: int) -> None:
+    """Views ord0..ord{depth}, each wrapping the last's i and d in an array, so a short query reads a type ``depth``
+    levels deep; and wide0..wide{min(depth, 12)}, each doubling s into a struct of two, 2^k values wide.
+    (Security's review of #3834: 22 s for max(i) at 18 deep, and Python's recursion limit for a wide s)"""
+    if getattr(spark, "_kf_stacked", 0) >= depth:  # built once per module's session
+        return
+    spark.sql("SELECT * FROM VALUES (1, 1.5D) AS t(i, d)").createOrReplaceTempView("ord0")
+    for k in range(1, depth + 1):
+        spark.sql(f"SELECT array(i) AS i, array(d) AS d FROM ord{k - 1}").createOrReplaceTempView(f"ord{k}")
+    spark.sql("SELECT named_struct('a', 1) AS s").createOrReplaceTempView("wide0")
+    for k in range(1, min(depth, 12) + 1):
+        spark.sql(f"SELECT named_struct('x', s, 'y', s) AS s FROM wide{k - 1}").createOrReplaceTempView(f"wide{k}")
+    spark._kf_stacked = depth
+
+
+@pytest.mark.parametrize("query", ["SELECT i FROM ord{k} ORDER BY i", "SELECT max(i) FROM ord{k}",
+                                   "SELECT i < i FROM ord{k}", "SELECT d FROM ord{k} ORDER BY d DESC",
+                                   "SELECT greatest(i, i) FROM ord{k}", "SELECT s FROM wide{w} ORDER BY s",
+                                   "SELECT max(s) FROM wide{w}"])
+def test_a_key_past_the_limits_is_refused_by_name_and_quickly(spark, query):
+    import time
+
+    _stacked(spark, 18)
+    for k, w in ((9, 6), (14, 9), (18, 12)):
+        started = time.thread_time()  # translating happens on this thread
+        with pytest.raises(ValueError, match="can't order as Spark does in a reasonable time, so nothing ran"):
+            spark.sql(query.format(k=k, w=w)).collect()
+        assert time.thread_time() - started < 5  # 22 s at 18 deep before; each level about doubled it
+
+
+@pytest.mark.parametrize("query", ["SELECT i FROM ord8 ORDER BY i", "SELECT max(i) FROM ord8",
+                                   "SELECT s FROM wide5 ORDER BY s", "SELECT s, count(*) FROM wide9 GROUP BY s"])
+def test_a_key_within_the_limits_still_runs(spark, query):
+    _stacked(spark, 18)
+    assert len(spark.sql(query).collect()) == 1

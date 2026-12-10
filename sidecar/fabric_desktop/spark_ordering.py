@@ -473,17 +473,50 @@ def _shape(dt: Any) -> Type:
     return ("leaf",)
 
 
-def _key(shape: Type, value: str, depth: int = 0) -> str:
+_MOST_LEVELS = 8  # levels of arrays and structs a key is written for: each is a lambda, and DuckDB's bind time
+_MOST_LEAVES = 32  # about doubles with each one; a wide struct's fields each add their own path through them
+_TOO_BIG = ("Spark compares and sorts this value element by element and field by field, but its arrays and structs "
+            "nest more than {levels} deep or hold more than {leaves} values in all, which this PC can't order as Spark "
+            "does in a reasonable time, so nothing ran. Compare or sort a part of it instead, such as one field, "
+            "or run the cell in Fabric.")
+
+
+def _levels(shape: Type) -> int:
+    if shape[0] == "array":
+        return 1 + _levels(shape[1])
+    if shape[0] == "struct":
+        return 1 + max((_levels(f) for f in shape[1]), default=0)
+    return 0
+
+
+def _key_leaves(shape: Type, most: int) -> int:
+    """How many values ``shape`` holds at its ends, counted no further than past ``most``."""
+    if shape[0] == "array":
+        return _key_leaves(shape[1], most)
+    if shape[0] == "struct":
+        total = 0
+        for f in shape[1]:
+            total += _key_leaves(f, most - total)
+            if total > most:
+                break
+        return total
+    return 1
+
+
+def _key(shape: Type, value: str, depth: int = 0, top: bool = True) -> str:
     """DuckDB SQL that DuckDB orders as Spark orders ``value`` (of ``shape``): each element or field becomes
-    {'n': it IS NOT NULL, 'v': its key}, so a NULL compares lower than any value. ``value`` is read once."""
+    {'n': it IS NOT NULL, 'v': its key}, so a NULL compares lower than any value. ``value`` is read once.
+    A shape past _MOST_LEVELS levels or _MOST_LEAVES values is refused by name before any SQL is written."""
+    if top and (_levels(shape) > _MOST_LEVELS or _key_leaves(shape, _MOST_LEAVES) > _MOST_LEAVES):
+        raise Refused(_TOO_BIG.format(levels=_MOST_LEVELS, leaves=_MOST_LEAVES))
     if shape[0] == "array":
         e = f"kf_oe{depth}"
-        return f"LIST_TRANSFORM({value}, {e} -> {{'n': {e} IS NOT NULL, 'v': {_key(shape[1], e, depth + 1)}}})"
+        return f"LIST_TRANSFORM({value}, {e} -> {{'n': {e} IS NOT NULL, 'v': {_key(shape[1], e, depth + 1, False)}}})"
     if shape[0] == "struct":
         s = f"kf_os{depth}"
         fields = ", ".join(
             f"'f{i}': {{'n': STRUCT_EXTRACT_AT({s}, {i}) IS NOT NULL, "
-            f"'v': {_key(f, f'STRUCT_EXTRACT_AT({s}, {i})', depth + 1)}}}" for i, f in enumerate(shape[1], 1))
+            f"'v': {_key(f, f'STRUCT_EXTRACT_AT({s}, {i})', depth + 1, False)}}}" for i, f in enumerate(shape[1], 1))
         return f"(LIST_TRANSFORM([{value}], {s} -> CASE WHEN {s} IS NULL THEN NULL ELSE {{{fields}}} END))[1]"
     return value
 
@@ -573,12 +606,20 @@ def spark_orderings(statement: exp.Expr, conn: Any, schema: MappingSchema | None
         if schema is None:
             from .spark_decimals import _schema
             schema = _schema(conn)
+        wide = _wide_columns(statement, marked, schema)
+        if wide:  # reading such a type takes longer than DuckDB takes to run the query; Spark's key would too
+            if any(n.meta.get(_KEY, n.meta.get(_CALL, ("",)))[0] in _ORDERING for n in wide):
+                raise Refused(_TOO_BIG.format(levels=_MOST_LEVELS, leaves=_MOST_LEAVES))
+            return _unmark(statement)
         for i, node in enumerate(marked):
             node.meta[_ID] = i
         copy = qualify(statement.copy(), schema=schema, dialect="spark", validate_qualify_columns=False,
                        quote_identifiers=False, identify=False)
         annotate_types(copy, schema=schema, dialect="spark")
         by_id = {n.meta[_ID]: n for n in copy.walk() if _ID in n.meta}
+    except Refused:
+        _unmark(statement)
+        raise
     except Exception as exc:  # noqa: BLE001 - a fix of comparisons only: an untyped statement runs as it was; logged
         log.info("Spark order of complex values not applied: %s: %s", type(exc).__name__, exc)
         return _unmark(statement)
@@ -598,9 +639,27 @@ def spark_orderings(statement: exp.Expr, conn: Any, schema: MappingSchema | None
         _normalize(marked, by_id, exact)
         statement = cast(exp.Expr, holder.expressions[0])
         statement.pop()
+    except RecursionError:  # a type too deep for sqlglot to walk: named, not Python's own message
+        from .sql_dialects import TOO_DEEP
+        raise Refused(TOO_DEEP) from None
     finally:
         _unmark(statement)
     return statement
+
+
+_ORDERING = ("order", "sort", "minmax", "greatest", "array_max", "sort_array")  # the kinds whose job writes a key
+_MOST_TYPE_TEXT = 4000  # characters of a column's DuckDB type: past it, a struct holds hundreds of values
+
+
+def _wide_columns(statement: exp.Expr, marked: list[exp.Expr], schema: MappingSchema) -> list[exp.Expr]:
+    """The marked values that read a column whose type, as DuckDB writes it, is longer than _MOST_TYPE_TEXT:
+    such a type is past _MOST_LEAVES values, and only reading it (before any key is written) grows with it."""
+    read = {t.name.lower() for t in statement.find_all(exp.Table)}
+    long = {c for table, cols in schema.mapping.items() if table in read and isinstance(cols, dict)
+            for c, kind in cols.items() if isinstance(kind, str) and len(kind) > _MOST_TYPE_TEXT}
+    if not long:
+        return []
+    return [n for n in marked if any(c.name.lower() in long for c in n.find_all(exp.Column))]
 
 
 def _unmark(statement: exp.Expr) -> exp.Expr:
@@ -846,7 +905,8 @@ def _normalize(marked: list[exp.Expr], by_id: dict[int, exp.Expr], exact: _Exact
         if n.meta.get(_OUT):
             outs.append((n, exact.of(typed) if typed is not None else None))
     for node, kind in outs:
-        if kind is None or not _has_float(kind) or node.parent is None or _nesting(kind) > _MOST_NESTING:
+        if kind is None or not _has_float(kind) or node.parent is None or _nesting(kind) > _MOST_NESTING \
+                or _norm_leaves(kind) > _MOST_LEAVES:
             continue  # past _MOST_NESTING levels, spark_float_keys' bounded rewrite is left to do it
         group = node.parent if isinstance(node.parent, exp.Group) else node.find_ancestor(exp.Group)
         if group is not None and isinstance(group.parent, exp.Select):
@@ -864,6 +924,14 @@ def _nesting(t: Type) -> int:
     if t[0] == "struct":
         return 1 + max((_nesting(f) for _, f in t[1]), default=0)
     return 0
+
+
+def _norm_leaves(t: Type) -> int:
+    if t[0] == "array":
+        return _norm_leaves(t[1])
+    if t[0] == "struct":
+        return sum(_norm_leaves(f) for _, f in t[1])
+    return 1
 
 
 def _normalized(node: exp.Expr, kind: Type) -> exp.Expr:

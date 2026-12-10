@@ -25,8 +25,9 @@ const deployPlural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}
 function gitDeployTab(st) {
   const p = deployPage;
   if (p.root !== st.root) {
+    p.run += 1;  // an answer still out for the last repository is dropped, and its busy state with it
     Object.assign(p, { root: st.root, links: null, linksError: null, env: "", folder: null, result: null, error: null,
-      at: null, showSame: false, showAllReplacements: false, open: new Set() });
+      busy: false, at: null, showSame: false, showAllReplacements: false, open: new Set() });
     rpc("fabric_git_links", { repo: st.root })
       .then((l) => { if (p.root === st.root) p.links = l; })
       .catch((err) => { if (p.root === st.root) p.linksError = err; })

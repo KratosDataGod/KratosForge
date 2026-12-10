@@ -622,8 +622,6 @@ def _no_reserved_names(statement: exp.Expression) -> None:
             continue   # EXISTS (SELECT ...) is a subquery, not the rewritten exists(array, x -> ...)
         if isinstance(call, exp.ArraySort) and not isinstance(call.args.get("expression"), exp.Lambda):
             continue   # array_sort without a comparator isn't wrapped in lambdas
-        if isinstance(call, exp.Reduce) and call.args.get("finish") is None:
-            continue   # aggregate without finish is left as sqlglot writes it
         for ident in call.find_all(exp.Identifier):
             if ident.name.lower().startswith("kf_"):
                 raise ValueError(f"The name {ident.name} can't be used inside this function on this PC: names "
@@ -664,23 +662,27 @@ def _higher_order(node: exp.Anonymous) -> exp.Expression | None:
 # aggregate/reduce with a finish lambda. DuckDB's LIST_REDUCE keeps the accumulator in the elements'
 # type, so the start rides in front of the elements as {s: start} and each step makes a new {s: ...};
 # a merge that returns another type than start is refused, as Spark refuses it, rather than cast.
-_REDUCE_FINISH = ("CASE WHEN ({0}) IS NULL THEN NULL ELSE (LIST_TRANSFORM([LIST_REDUCE(LIST_CONCAT("
-                  "[{{'s': {1}, 'x': NULL}}], LIST_TRANSFORM({0}, kf_e -> {{'s': NULL, 'x': kf_e}})), "
+# the array is read once, through kf_arr, so a nested aggregate grows linearly (WR-350, Security review)
+_REDUCE_FINISH = ("(LIST_TRANSFORM([{0}], kf_arr -> CASE WHEN kf_arr IS NULL THEN NULL ELSE (LIST_TRANSFORM([LIST_REDUCE("
+                  "LIST_CONCAT([{{'s': {1}, 'x': NULL}}], LIST_TRANSFORM(kf_arr, kf_e -> {{'s': NULL, 'x': kf_e}})), "
                   "(kf_a, kf_b) -> {{'s': (LIST_TRANSFORM([{2}], kf_m -> CASE WHEN TYPEOF(kf_m) = TYPEOF(kf_a.s) "
                   "THEN kf_m ELSE ERROR('aggregate''s merge lambda returns another type than its start value, which "
                   "Databricks refuses. Cast the start value to the type merge returns.') END))[1], 'x': NULL}}).s], "
-                  "kf_f -> {3}))[1] END")
+                  "kf_f -> {3}))[1] END))[1]")
 
 
 def _reduce_finish(node: exp.Reduce) -> exp.Expression | None:
-    """aggregate/reduce with a finish lambda, whose accumulator may be another type than the elements
-    (a struct, say): NULL for a NULL array, as in Spark, which doesn't call finish then."""
+    """aggregate/reduce, whose accumulator may be another type than the elements (a struct, a string over
+    numbers, a number over VARIANTs): NULL for a NULL array, as in Spark, which doesn't call finish then.
+    Without a finish lambda the accumulator is the answer (WR-350: DuckDB's LIST_REDUCE keeps its accumulator
+    in the elements' type, so aggregate(array(1, 2), '', ...) stopped with a binder error)."""
     merge, finish = node.args.get("merge"), node.args.get("finish")
-    if not (isinstance(finish, exp.Lambda) and len(finish.expressions) == 1
+    if not ((finish is None or isinstance(finish, exp.Lambda) and len(finish.expressions) == 1)
             and isinstance(merge, exp.Lambda) and len(merge.expressions) == 2):
         return None
     text = _REDUCE_FINISH.format(duckdb_sql(node.this), duckdb_sql(node.args["initial"]),
-                                 _bind(merge, ("kf_a.s", "kf_b.x")), _bind(finish, ("kf_f",)))
+                                 _bind(merge, ("kf_a.s", "kf_b.x")),
+                                 "kf_f" if finish is None else _bind(finish, ("kf_f",)))
     return cast(exp.Expression, sqlglot.parse_one(text, read="duckdb"))
 
 

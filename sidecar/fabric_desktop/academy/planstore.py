@@ -171,5 +171,5 @@ def load(root: Path, pack_id: str) -> dict[str, Any] | None:
     try:
         return view(doc, pack_id)
     except (ValueError, TypeError, AttributeError) as exc:
-        _log.warning("The study plan for %s was left out because it doesn't look right: %s", pack_id, exc)
+        _log.warning("The study plan for %s was left out because it doesn't look right: %s", pack_id, str(exc)[:200])
         return None

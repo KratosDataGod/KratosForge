@@ -22,7 +22,7 @@ How it plans:
 6. **Finish.** When the last week has room, a practice exam goes there.
 
 When the work doesn't fit, the plan says so, lists what didn't fit, and gives the hours a week that would
-(checked by planning again with them, so they really do).
+(checked by planning again with them, so they really do); when even ``MAX_HOURS`` can't, it offers none.
 An exercise longer than a whole week's study time is listed as too long for a week and the rest still plans.
 The plan is KratosForge's suggestion, never a promise of passing.
 """
@@ -171,11 +171,16 @@ def plan(readiness: dict[str, Any], activities: list[dict[str, Any]], *, today: 
                       math.ceil(longest / (1 - REVIEW_SHARE) / 60 * 2) / 2)               # and the longest fits a week
         suggest = min(suggest, MAX_HOURS)
         # Weeks fill in order, so a week can end with room too small for the next activity: check the hours
-        # really fit, and add half hours until they do, so "use this many hours" always fits.
-        while _suggest and suggest < MAX_HOURS and not plan(readiness, activities, today=today, hours_per_week=suggest,
-                                                             target=target, template=template, weak=weak,
-                                                             _suggest=False)["fits"]:
-            suggest = min(suggest + 0.5, MAX_HOURS)
+        # really fit, and add half hours until they do (up to MAX_HOURS, where a very short plan may still not fit).
+        def fits_at(h: float) -> bool:
+            return plan(readiness, activities, today=today, hours_per_week=h, target=target, template=template,
+                        weak=weak, _suggest=False)["fits"]
+
+        if _suggest:
+            while suggest < MAX_HOURS and not fits_at(suggest):
+                suggest = min(suggest + 0.5, MAX_HOURS)
+            if not fits_at(suggest):       # even MAX_HOURS can't fit it: no number is offered
+                suggest = None
     return {"certification": pack, "start": start.isoformat(), "days": days, "self_paced": self_paced,
             "hours_per_week": hours_per_week, "weeks": weeks, "skipped_shown": shown, "unplanned": unplanned,
             "fits": fits, "needed_minutes": needed, "hours_per_week_to_fit": suggest,

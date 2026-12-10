@@ -140,4 +140,11 @@ def test_the_hours_it_suggests_really_fit_the_real_pack(hours, days):
     if p["fits"]:
         return
     again = planner.plan(r, acts, today="2026-12-14", hours_per_week=p["hours_per_week_to_fit"], target=target)
-    assert again["fits"] or p["hours_per_week_to_fit"] == planner.MAX_HOURS
+    assert again["fits"]
+
+
+def test_no_hours_are_offered_when_even_the_most_cant_fit():
+    r = readiness.readiness(progress.empty(), "dp-700")
+    acts = [e for e in exercises.exercises("dp-700") if e["status"] == "live"]
+    p = planner.plan(r, acts, today="2026-12-14", hours_per_week=6, target="2026-12-15")
+    assert not p["fits"] and p["hours_per_week_to_fit"] is None

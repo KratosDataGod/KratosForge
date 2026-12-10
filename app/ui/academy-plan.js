@@ -121,7 +121,8 @@ function academyPlanWeeks(plan, passed, today) {
     const day = academyShortDay(end);
     status = h("div", { class: "academy-notice warn", role: "status" },
       h("span", {}, `At ${hrs} h a week, ${n} ${n === 1 ? "activity" : "activities"} (about ${academyMinutes(leftMin)}) don't fit before ${day.day} ${day.mon}.` +
-        (plan.hours_per_week_to_fit ? ` About ${plan.hours_per_week_to_fit} h a week would fit everything.` : "")),
+        (plan.hours_per_week_to_fit ? ` About ${plan.hours_per_week_to_fit} h a week would fit everything.`
+          : plan.self_paced ? "" : " More hours a week wouldn't fit it all, so choose a later date.")),
       h("span", { class: "row academy-notice-actions" },
         plan.hours_per_week_to_fit ? btn(`Use ${plan.hours_per_week_to_fit} h`, null, async () => {
           const out = await attempt(() => rpc("academy_plan_make", { pack_id: academyPage.pack, hours_per_week: plan.hours_per_week_to_fit,

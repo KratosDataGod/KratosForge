@@ -114,6 +114,7 @@ def test_an_edited_file_never_puts_its_own_words_on_screen(svc, tmp_path):
     lambda d: d["settings"].update(hours_per_week=500), lambda d: d["settings"].update(template="7"),
     lambda d: d.update(unplanned="E01"), lambda d: d.update(unplanned=[1]), lambda d: d.update(days=10 ** 9),
     lambda d: d.update(hours_per_week_to_fit="lots"), lambda d: d["weeks"][0].update(items=[{"kind": "exercise"}] * 501),
+    lambda d: d["settings"].update(target=None, template="8"), lambda d: d.update(weeks=d["weeks"] * 30),
 ])
 def test_a_file_that_doesnt_pass_reads_as_no_plan(svc, tmp_path, damage):
     doc = _doc(target=_in(30))
@@ -140,3 +141,31 @@ def test_passed_exercises_are_ticked(svc, tmp_path, monkeypatch):
 
     monkeypatch.setattr(readiness, "readiness", with_pass)
     assert svc.academy_plan("dp-700")["passed"] == ["E01"]
+
+
+@pytest.mark.parametrize("pid", ["../x", "dp-600", "nope", "dp-700/../dp-700"])
+def test_the_plan_path_itself_refuses_planned_unknown_and_traversal_ids(tmp_path, pid):
+    with pytest.raises(ValueError):
+        planstore.path(tmp_path, pid)
+
+
+def test_an_exercise_no_longer_published_is_dropped(svc, tmp_path, monkeypatch):
+    doc = _doc(target=_in(30))
+    first = next(i for i in doc["weeks"][0]["items"] if i["kind"] == "exercise")["exercise"]
+    planstore.save(tmp_path, doc)
+    real = planstore.exercises.exercises
+
+    def drafted(pid, *a, **k):
+        return [{**e, "status": "draft"} if e["id"] == first else e for e in real(pid, *a, **k)]
+
+    monkeypatch.setattr(planstore.exercises, "exercises", drafted)
+    plan = svc.academy_plan("dp-700")["plan"]
+    assert first not in {i.get("exercise") for w in plan["weeks"] for i in w["items"]}
+    assert plan["weeks"][0]["items"]
+
+
+def test_fits_is_true_only_when_it_says_true(svc, tmp_path):
+    doc = _doc(target=_in(30))
+    doc["fits"] = "yes"
+    planstore.save(tmp_path, doc)
+    assert svc.academy_plan("dp-700")["plan"]["fits"] is False

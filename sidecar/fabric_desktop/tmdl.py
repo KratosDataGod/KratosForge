@@ -21,6 +21,8 @@ import re
 from pathlib import PurePosixPath
 from typing import Any
 
+from .filenames import WINDOWS_DEVICES
+
 MAX_CHARS = 20_000_000
 # Levels of nesting a model may have: a model.bim nests about ten (a culture's translations), an Ossie file about
 # eight. Deeper is refused before a converter or a writer recurses into it (model_ossie and the schema check use it).
@@ -501,8 +503,7 @@ _EXPRESSION_KEYS = {"expression", "filterExpression", "query", "description"}
 # Model collections that get files of their own, as Fabric and Power BI projects lay them out.
 _FILES = {"tables": "tables", "roles": "roles", "perspectives": "perspectives"}
 _ONE_FILE = {"relationships": "relationships.tmdl", "expressions": "expressions.tmdl", "dataSources": "dataSources.tmdl"}
-_RESERVED = {"CON", "PRN", "AUX", "NUL", "CLOCK$", "CONIN$", "CONOUT$", *(f"COM{i}" for i in "123456789¹²³"),
-             *(f"LPT{i}" for i in "123456789¹²³")}
+_RESERVED = WINDOWS_DEVICES  # Windows device names (filenames.WINDOWS_DEVICES, the one list)
 
 
 class _Unwritable(ValueError):

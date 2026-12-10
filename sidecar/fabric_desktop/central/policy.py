@@ -144,7 +144,7 @@ def policy_id(value: Any) -> str:
     return value
 
 
-def _date(value: Any, what: str) -> str:
+def _policy_date(value: Any, what: str) -> str:
     value = str(value or "").strip()
     if not value:
         return ""
@@ -195,7 +195,7 @@ def clean_definition(d: dict[str, Any]) -> dict[str, Any]:
     applies = d.get("applies_to") or {}
     if not isinstance(applies, dict) or set(applies) - {"layers", "environments", "asset_types"}:
         raise PlatformError("applies_to may list layers, environments and asset_types")
-    effective, expires = _date(d.get("effective_from"), "Effective from"), _date(d.get("expires_on"), "Expires on")
+    effective, expires = _policy_date(d.get("effective_from"), "Effective from"), _policy_date(d.get("expires_on"), "Expires on")
     if effective and expires and expires <= effective:
         raise PlatformError("A policy must expire after it takes effect")
     params = d.get("params") or {}
@@ -273,7 +273,7 @@ def _policy_out(row: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def _require_open(row: dict[str, Any]) -> None:
+def _require_policy_open(row: dict[str, Any]) -> None:
     if row["status"] == "retired":
         raise PlatformError(f"{row['id']} is retired: its versions stay readable but it can't change any more")
 
@@ -309,7 +309,7 @@ def save_policy_draft(db: Db, id: str, policy: dict[str, Any], note: str = "", b
     _ready(db)
     row = _policy(db, id)
     require_admin(db, by, "edit governance policies")
-    _require_open(row)
+    _require_policy_open(row)
     d = clean_definition(policy)
     now = _now()
     if row.get("draft_version"):
@@ -368,7 +368,7 @@ def publish_policy(db: Db, id: str, note: str = "", by: str = "") -> dict[str, A
     _ready(db)
     row = _policy(db, id)
     require_admin(db, by, "publish governance policies")
-    _require_open(row)
+    _require_policy_open(row)
     if not row.get("draft_version"):
         raise PlatformError(f"{row['id']} has no draft to publish")
     n = int(row["draft_version"])
@@ -396,7 +396,7 @@ def set_policy_status(db: Db, id: str, status: str, note: str = "", by: str = ""
     row = _policy(db, id)
     require_admin(db, by, "deprecate or retire governance policies")
     _choice(status, ("published", "deprecated", "retired"), "status")
-    _require_open(row)
+    _require_policy_open(row)
     if not row.get("current_version"):
         raise PlatformError(f"{row['id']} was never published: discard its draft instead")
     if status == row["status"]:
@@ -489,7 +489,7 @@ def _check_exception(db: Db, target: str, detail: dict[str, Any], reason: str, b
         where = domain_id(where)
         if _row(db, "domain", "id", where) is None:
             raise PlatformError(f"{where} isn't one of the platform's domains")
-    until = _date(detail.get("until"), "Until")
+    until = _policy_date(detail.get("until"), "Until")
     today = _today()
     if not until:
         raise PlatformError("Say until when: an exception ends on its date")
@@ -574,7 +574,7 @@ def claim_exception_warning(db: Db, id: str, until: str, by: str = "") -> dict[s
     Every PC asks before posting; only the call whose UPDATE changes the row (warned_until set to this end
     date) gets ``claimed: true``. One conditional UPDATE, so two PCs asking at once can't both claim it.
     Anyone may ask: it only records that the notice went, on the exception's own row."""
-    eid, until = str(id or "").strip(), _date(until, "Until")
+    eid, until = str(id or "").strip(), _policy_date(until, "Until")
     row = _row(db, "policy_exception", "id", eid) if eid and len(eid) <= 64 and db.exists("catalog", "policy_exception") else None
     if row is None:
         raise PlatformError(f"There's no policy exception {eid[:64]!r}")
@@ -686,7 +686,7 @@ def save_assignment(db: Db, policy: str, scope: str, target: str = "", settings:
     _choice(scope, SCOPES, "scope")
     target = _target(db, scope, target)
     _may_assign(db, scope, target, by)
-    _require_open(row)
+    _require_policy_open(row)
     if not row.get("current_version"):
         raise PlatformError(f"{row['id']} isn't published yet: publish it before assigning it")
     versions = [v["version"] for v in _versions(db, row["id"]) if v["status"] == "published"]

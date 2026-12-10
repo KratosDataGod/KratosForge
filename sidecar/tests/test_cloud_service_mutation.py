@@ -11,7 +11,9 @@ from __future__ import annotations
 import json
 import types
 
+import pyarrow as pa
 import pytest
+from deltalake import write_deltalake
 
 from fabric_desktop import maintenance
 from fabric_desktop.fabric_api import FabricClient
@@ -221,6 +223,7 @@ def test_maintenance_without_a_layer_retention_keeps_the_default_days(tmp_path):
 
         def workspace_of(self, lh):
             return "ws1"
+    write_deltalake(str(tmp_path / "t"), pa.table({"id": [1]}))
     s = CloudService(root=tmp_path / "app")
     s.fake = FakeFabric()
     out = s._maintain(Store(), [{"lakehouse": "LH", "schema": "dbo", "table": "t", "retention_days": None}], "test")

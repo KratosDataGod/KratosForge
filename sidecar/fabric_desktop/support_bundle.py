@@ -11,6 +11,9 @@
     agent.log       the last lines of the headless agent's log, on a server with an agent
     agent-crash.log the agent's native crashes (where each happened, by file and function) and its starts,
                     when it has a crash
+    engine-crash.log  the same for the desktop engine (and engine-crash.prev.log, set aside past 1 MB).
+                    In these, only each start's last fault report is in full; faults the process ran
+                    on after are counted
     CONTENTS.txt    what is in the zip and what was taken out
 
 Every file passes through :func:`redact.for_support` (no tokens, keys, passwords, email
@@ -184,10 +187,51 @@ def policy_record(data_dir: Path) -> dict[str, Any]:
     return record
 
 
+_STARTED = re.compile(r" (agent|engine) started, pid \d+$")
+_FAULT = re.compile(r"^(Fatal Python error|Windows fatal exception|Windows exception)\b")
+
+
 def _has_trace(text: str) -> bool:
-    """Whether faulthandler wrote anything there, beyond the line the agent writes at each start."""
-    from .logs import START_LINE
-    return any(line.strip() and START_LINE not in line for line in text.splitlines())
+    """Whether faulthandler wrote anything there, beyond the line the process writes at each start."""
+    from .logs import CRASH_LOG_TRIMMED
+    return any(line.strip() and not _STARTED.search(line) and line != CRASH_LOG_TRIMMED for line in text.splitlines())
+
+
+def _last_faults(text: str) -> str:
+    """A crash log with, for each start, only the last fault report in full: the one a crash would
+    have written. On Windows faulthandler also reports faults native code handled itself, the process
+    running on after each; those earlier in a start are counted, so thousands don't fill the bundle."""
+    out: list[str] = []
+    reports: list[list[str]] = []
+
+    def close_start() -> None:
+        if len(reports) > 1:
+            out.append(f"({len(reports) - 1} earlier fault reports left out, because the process ran on after them)")
+        if reports:
+            out.extend(reports[-1])
+        reports.clear()
+
+    for line in text.splitlines():
+        if _STARTED.search(line):
+            close_start()
+            out.append(line)
+        elif _FAULT.match(line):
+            reports.append([line])
+        elif reports:
+            reports[-1].append(line)
+        else:
+            out.append(line)  # a trim note, or a report whose start was cut off
+    close_start()
+    return "\n".join(out) + "\n"
+
+
+def _crash_log(path: Path) -> str | None:
+    """A crash log as the bundle holds it (_last_faults), its last LOG_LINES lines; None when it holds
+    no fault report. Summed up from all of it that _tail reads, so a start line stays with its reports."""
+    text = _tail(path, lines=sys.maxsize)
+    if not text or not _has_trace(text):
+        return None
+    return _without_cut_key("".join(_last_faults(text).splitlines(keepends=True)[-LOG_LINES:]))
 
 
 def _files(data_dir: Path, agent_home: Path | None) -> dict[str, str]:
@@ -210,9 +254,13 @@ def _files(data_dir: Path, agent_home: Path | None) -> dict[str, str]:
     crashes = _tail(data_dir / "app-crash.log")  # only there once the app itself has crashed
     if crashes is not None:
         files["app-crash.log"] = crashes
-    agent_crashes = _tail(agent_home / "logs" / "agent-crash.log") if agent_home else None
-    if agent_crashes and _has_trace(agent_crashes):  # start lines alone: the agent never crashed
+    agent_crashes = _crash_log(agent_home / "logs" / "agent-crash.log") if agent_home else None
+    if agent_crashes:  # start lines alone: the agent never crashed
         files["agent-crash.log"] = agent_crashes
+    for name in ("engine-crash.prev.log", "engine-crash.log"):  # the engine's native crash reports (server.py)
+        engine_crashes = _crash_log(data_dir / name)
+        if engine_crashes:
+            files[name] = engine_crashes
     contents = ["KratosForge support bundle", "",
                 *[f"{name}" for name in files], *[f"{name} (not found on this PC)" for name in missing], "",
                 "Taken out of every file: tokens, keys, passwords, email addresses (a guest's too), the tenant's",
@@ -270,6 +318,14 @@ def _plain(text: str) -> str:
         if text == before:
             break
     return text
+
+
+def default_agent_home() -> Path | None:
+    """The agent's folder when this PC runs the agent and it has written a log; else None. Settings and
+    ``support-bundle`` without ``--agent-home`` both use it, so the two bundles hold the same files."""
+    from .agent_config import default_home
+    home = default_home()
+    return home if (home / "logs" / "agent.log").is_file() else None
 
 
 def preview(data_dir: Path | None = None, agent_home: Path | None = None) -> dict[str, Any]:

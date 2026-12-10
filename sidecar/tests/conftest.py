@@ -99,6 +99,15 @@ def no_interactive_sign_in(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_sign_in_announcement(monkeypatch):
+    """cli.main sets auth.announce for the rest of the process (a command says whose sign-in it uses). In
+    tests each test starts without it, so one test's command line doesn't print lines into another's."""
+    from fabric_desktop import auth, cli
+    monkeypatch.setattr(auth, "announce", None)
+    monkeypatch.setattr(cli, "_identity_said", False)
+
+
+@pytest.fixture(autouse=True)
 def no_remembered_secrets():
     """dbutils.secrets keeps the values it read for the process, so one test's secret would be
     redacted in the next test's output."""
@@ -149,6 +158,17 @@ def cli_pipeline_runs_keep_their_data_in_tmp(request):
     folder = tmp_path / "cli-data"
     monkeypatch.setenv("LOCALAPPDATA", str(folder))
     monkeypatch.setattr("fabric_desktop.service.data_dir", lambda: folder / "FabricDesktop")
+
+
+@pytest.fixture(autouse=True)
+def table_maintenance_jobs_are_recorded_in_tmp(request, tmp_path_factory, monkeypatch):
+    """FabricClient.run_table_maintenance records each job it starts in this PC's data folder (maintenance_jobs,
+    WR-676), so every test's record is its own file under the run's temporary folder, never the real one. Nothing
+    is made until a test starts a job."""
+    from fabric_desktop import maintenance_jobs
+
+    name = f"{abs(hash(request.node.nodeid)):x}.json"
+    monkeypatch.setattr(maintenance_jobs, "path", lambda: tmp_path_factory.getbasetemp() / "maintenance-jobs" / name)
 
 
 class _NoSignInService:

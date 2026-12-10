@@ -92,6 +92,11 @@ PLATFORM_FLOWS = [
     Flow(16, "Central platform: restrict a central lakehouse family (central_restrict)", ["FEAT-ADM-11"],
          [("Optimize > Access > Who may read it: with a central lakehouse in the test workspace (OneLake security on, "
           "a lakehouse with schemas), pick the readers, confirm, and check the OneLake security role in Fabric.")]),
+    Flow(18, "Central platform: join the platform, as a team would", ["FEAT-MESH-01"],
+         ["On a second PC (or after Platform > Settings > Forget), Join the test workspace's platform: it shows as ready."]),
+    Flow(19, "Central platform: import Fabric's domains", ["FEAT-MESH-04"],
+         [("Only a Fabric administrator: the counts flow 19 reports match the domains and subdomains in "
+           "Fabric's Admin portal > Domains.")]),
 ]
 
 # With --warehouse (WR-218): local T-SQL's answers next to the test warehouse's (warehouse_livecheck.py).

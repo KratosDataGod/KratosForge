@@ -6,13 +6,14 @@ use std::collections::{BTreeMap, VecDeque};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use serde_json::{json, Value};
 use tauri::webview::{NewWindowResponse, WebviewBuilder};
 use tauri::{Emitter, LogicalPosition, LogicalSize, Manager, Url, WebviewUrl};
 
+mod ai_signin;
 mod crash;
 mod deep_link;
 mod disk_space;
@@ -27,6 +28,7 @@ mod replies;
 mod signature;
 mod ssms_link;
 mod update_guard;
+mod view_guard;
 mod vscode_link;
 mod watchdog;
 mod win_proxy;
@@ -1242,7 +1244,8 @@ fn main_window_only<R: tauri::Runtime>(webview: &tauri::Webview<R>) -> Result<()
     if from_main_window(webview) { Ok(()) } else { Err("Only the main window can do this.".into()) }
 }
 
-const MAIN_WINDOW_ONLY: [&str; 6] = ["check_components", "confirm_started", "check_for_update", "update_sidecar", "update_app", "take_pending_link"];
+const MAIN_WINDOW_ONLY: [&str; 7] = ["check_components", "confirm_started", "check_for_update", "update_sidecar", "update_app", "take_pending_link",
+    "close_ready"];
 
 const INVOKE_REFUSED: &str = "Only KratosForge's own page can use the app's commands.";
 
@@ -1482,6 +1485,7 @@ fn watch_start(app: tauri::AppHandle) {
     if let Err(e) = Command::new(&exe).spawn() {
         eprintln!("put the previous build back but could not start it: {e}");
     }
+    view_guard::mark_closed(&fabric_view_marker()); // a chosen exit, not a freeze
     app.exit(0);
 }
 
@@ -1980,6 +1984,7 @@ impl update_guard::Handover for ExeHandover<'_> {
     }
 
     fn exit(&mut self) {
+        view_guard::mark_closed(&fabric_view_marker()); // a chosen exit (an update), not a freeze
         self.app.exit(0);
     }
 }
@@ -2198,6 +2203,94 @@ fn fabric_page(page: &str, tenant: Option<&str>) -> Result<Url, String> {
 /// navigates only when the page changes.
 static FABRIC_SHOWN: Mutex<BTreeMap<&'static str, String>> = Mutex::new(BTreeMap::new());
 
+/// Set at start when the last run ended with a Fabric view open (view_guard.rs): no view starts until
+/// the person asks (Open Fabric here).
+static FABRIC_HELD_BACK: AtomicBool = AtomicBool::new(false);
+
+/// A Fabric view that is starting; it stops counting when this goes out of scope.
+struct Starting(&'static str);
+
+static STARTING: Mutex<Vec<&'static str>> = Mutex::new(Vec::new());
+
+impl Starting {
+    fn begin(label: &'static str) -> Option<Starting> {
+        let mut starting = STARTING.lock().unwrap();
+        if starting.contains(&label) {
+            return None;
+        }
+        starting.push(label);
+        Some(Starting(label))
+    }
+}
+
+impl Drop for Starting {
+    fn drop(&mut self) {
+        STARTING.lock().unwrap().retain(|l| *l != self.0);
+    }
+}
+
+fn fabric_view_marker() -> PathBuf {
+    data_dir().join("fabric-view.open")
+}
+
+/// Removes the marker once no Fabric view is left, leaving out `closing`, which is on its way out.
+fn forget_fabric_view_marker(app: &tauri::AppHandle, closing: Option<&str>) {
+    let open = [FABRIC_VIEW, FABRIC_POP_OUT_VIEW].into_iter().any(|l| Some(l) != closing && app.get_webview(l).is_some());
+    if !open {
+        view_guard::mark_closed(&fabric_view_marker());
+    }
+}
+
+/// The main window's close waits for its page to save (view_guard::CloseGate, WR-829).
+static MAIN_CLOSE: view_guard::CloseGate = view_guard::CloseGate::new();
+
+/// The main window asks its page to save what it must keep (app.js, app-closing), waits for its
+/// close_ready for a few seconds at most, then closes. A second X while it waits does nothing more.
+fn close_main_after_save(window: &tauri::Window) {
+    if MAIN_CLOSE.requested() == view_guard::OnClose::AlreadyWaiting {
+        return;
+    }
+    if let Err(e) = window.emit_to("main", "app-closing", ()) {
+        eprintln!("Could not ask the page to save before closing ({e})");
+        MAIN_CLOSE.page_ready();
+    }
+    let window = window.clone();
+    std::thread::spawn(move || {
+        if !MAIN_CLOSE.wait(view_guard::SAVE_BEFORE_CLOSE) {
+            eprintln!("The page didn't say it had saved within {} seconds; closing anyway", view_guard::SAVE_BEFORE_CLOSE.as_secs());
+        }
+        close_window(&window);
+    });
+}
+
+/// The main window's page has saved what it must keep, so the window may close.
+#[tauri::command]
+fn close_ready(webview: tauri::Webview) -> Result<(), String> {
+    main_window_only(&webview)?;
+    MAIN_CLOSE.page_ready();
+    Ok(())
+}
+
+/// Closes a window of the app. A window holding a Fabric view closes that view first, as WebView2
+/// asks: destroying the window under a live view could leave the main thread stuck, so Dock back and
+/// the title bar's X did nothing and the main window stopped answering (WR-824).
+fn close_window(window: &tauri::Window) {
+    save_pop_out_place(window);
+    let app = window.app_handle();
+    if let Ok(label) = fabric_view_label(window.label()) {
+        if let Some(view) = app.get_webview(label) {
+            FABRIC_SHOWN.lock().unwrap().remove(label);
+            if let Err(e) = view.close() {
+                eprintln!("Fabric view: could not close it before its window ({e})");
+            }
+            forget_fabric_view_marker(app, Some(label));
+        }
+    }
+    if let Err(e) = window.destroy() {
+        eprintln!("Could not close the {} window ({e})", window.label());
+    }
+}
+
 /// Shows the calling window's Fabric view over the page's placeholder, creating it the first time.
 /// Coordinates are CSS pixels inside the window, which are Tauri's logical pixels.
 // Each argument is a field the page sends by name; one struct would change the call the page makes.
@@ -2213,6 +2306,7 @@ async fn fabric_view_show(
     tenant: Option<String>,
     page: Option<String>,
     force: Option<bool>,
+    open: Option<bool>,
 ) -> Result<(), String> {
     let page = page.unwrap_or_else(|| "monitor".into());
     let target = fabric_page(&page, tenant.as_deref())?;
@@ -2230,8 +2324,17 @@ async fn fabric_view_show(
         }
         return view.show().map_err(|e| e.to_string());
     }
+    // The last run ended with a Fabric view open (it may have frozen there, WR-824): the page the app
+    // reopened on doesn't start the view by itself. open is the person's Open Fabric here.
+    view_guard::may_start(&FABRIC_HELD_BACK, open.unwrap_or(false))?;
+    // One start at a time for each view: the page asks again on every resize while it starts, and
+    // WebView2 may take a while to answer. The start under way shows it.
+    let Some(_starting) = Starting::begin(label) else { return Ok(()) };
     // A sign-out whose profile delete was held up finishes before any view uses the profile.
     signin::finish_forget()?;
+    if !view_guard::mark_open(&fabric_view_marker()) {
+        eprintln!("Fabric view: could not note that it is open; a freeze won't be caught at the next start");
+    }
     // Start blank: the saved sign-in goes in before the first Fabric request.
     let blank = Url::parse("about:blank").map_err(|e| e.to_string())?;
     // The organization's identity provider hosts, read once for this view.
@@ -2243,12 +2346,20 @@ async fn fabric_view_show(
     #[cfg(windows)]
     let builder = match sso::environment(&app) {
         Ok(environment) => builder.with_environment(environment),
-        Err(e) => {
+        // It didn't start in time: WebView2 isn't answering, and the view would hang on it too.
+        Err(view_guard::NoAnswer::Late(e)) => {
+            forget_fabric_view_marker(&app, None);
+            return Err(e);
+        }
+        Err(view_guard::NoAnswer::Failed(e)) => {
             eprintln!("Fabric view: Windows sign-in is not available ({e}); Fabric will ask for the account.");
             builder
         }
     };
-    let view = window.add_child(builder, position, size).map_err(|e| e.to_string())?;
+    let view = window.add_child(builder, position, size).map_err(|e| {
+        forget_fabric_view_marker(&app, None);
+        e.to_string()
+    })?;
     for cookie in signin::load() {
         let _ = view.set_cookie(cookie);
     }
@@ -2385,7 +2496,7 @@ mod signin {
         }
         // The pop-out's window closes; the main view hides.
         if let Some(window) = app.get_window(&super::pop_out_label("fabric")) {
-            let _ = window.close();
+            super::close_window(&window);
         }
         if let Some(view) = app.get_webview(super::FABRIC_VIEW) {
             let _ = view.hide();
@@ -2564,23 +2675,36 @@ mod sso {
     };
     use webview2_com::{CoreWebView2EnvironmentOptions, CreateCoreWebView2EnvironmentCompletedHandler};
     use windows::core::{HSTRING, PCWSTR};
-    use windows::Win32::Foundation::{E_POINTER, E_UNEXPECTED};
+    use windows::Win32::Foundation::E_POINTER;
 
     /// COM objects are not Send; this one is only created and used on the main thread.
     struct OnMainThread(ICoreWebView2Environment);
     unsafe impl Send for OnMainThread {}
 
-    pub fn environment(app: &tauri::AppHandle) -> Result<ICoreWebView2Environment, String> {
+    /// The environment, started on the main thread and waited for here, off it (a command's thread):
+    /// the main thread goes back to its own message loop, which delivers WebView2's answer. Before,
+    /// the main thread waited in a loop of its own with no time limit, so a WebView2 that never
+    /// answered froze the app (WR-824).
+    pub fn environment(app: &tauri::AppHandle) -> Result<ICoreWebView2Environment, super::view_guard::NoAnswer> {
         let folder = super::data_dir().join("fabric-view");
         let (tx, rx) = std::sync::mpsc::channel();
         app.run_on_main_thread(move || {
-            let _ = tx.send(create(&folder).map(OnMainThread));
+            let answer = tx.clone();
+            if let Err(e) = start(&folder, move |result| {
+                let _ = answer.send(result.map(OnMainThread));
+            }) {
+                let _ = tx.send(Err(e));
+            }
         })
-        .map_err(|e| e.to_string())?;
-        rx.recv().map_err(|e| e.to_string())?.map(|env| env.0)
+        .map_err(|e| super::view_guard::NoAnswer::Failed(e.to_string()))?;
+        super::view_guard::wait_for(&rx, super::view_guard::START_LIMIT, "The Fabric view").map(|env| env.0)
     }
 
-    fn create(folder: &std::path::Path) -> Result<ICoreWebView2Environment, String> {
+    /// Asks WebView2 for the environment; `done` gets the answer later, from the main thread's loop.
+    fn start(
+        folder: &std::path::Path,
+        done: impl FnOnce(Result<ICoreWebView2Environment, String>) + 'static,
+    ) -> Result<(), String> {
         let options = CoreWebView2EnvironmentOptions::default();
         unsafe {
             // The arguments wry uses for the main view, except that SmartScreen stays on here
@@ -2588,7 +2712,6 @@ mod sso {
             options.set_additional_browser_arguments("--disable-features=msWebOOUI,msPdfOOUI".to_string());
             options.set_allow_single_sign_on_using_os_primary_account(true);
         }
-        let (tx, rx) = std::sync::mpsc::channel();
         unsafe {
             CreateCoreWebView2EnvironmentWithOptions(
                 PCWSTR::null(),
@@ -2599,12 +2722,12 @@ mod sso {
                         error_code?;
                         environment.ok_or_else(|| windows::core::Error::from(E_POINTER))
                     })();
-                    tx.send(result).map_err(|_| windows::core::Error::from(E_UNEXPECTED))
+                    done(result.map_err(|e| e.to_string()));
+                    Ok(())
                 })),
             )
         }
-        .map_err(|e| e.to_string())?;
-        webview2_com::wait_with_pump(rx).map_err(|e| e.to_string())?.map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())
     }
 }
 
@@ -2808,10 +2931,10 @@ async fn pop_out_open(app: tauri::AppHandle, section: String, on_top: Option<boo
 #[tauri::command]
 async fn pop_out_close(app: tauri::AppHandle, section: String) -> Result<(), String> {
     pop_out_title(&section)?;
-    match app.get_window(&pop_out_label(&section)) {
-        Some(window) => window.close().map_err(|e| e.to_string()),
-        None => Ok(()),
+    if let Some(window) = app.get_window(&pop_out_label(&section)) {
+        close_window(&window);
     }
+    Ok(())
 }
 
 /// Keep on top, for the window that asks.
@@ -2840,21 +2963,73 @@ async fn pop_out_open_in_fabric(app: tauri::AppHandle, page: String) -> Result<(
     main.set_focus().map_err(|e| e.to_string())
 }
 
+/// App Studio's AI tiles: opens the tile's key page in a window of its own (ai_signin.rs), or brings
+/// it forward. One at a time: another tile's window is closed first.
+#[tauri::command]
+async fn ai_sign_in_open(app: tauri::AppHandle, tile: String) -> Result<(), String> {
+    let (id, page, _) = ai_signin::tile(&tile).ok_or("Not an AI tile with a key page")?;
+    if let Some(window) = app.get_webview_window(ai_signin::LABEL) {
+        if window.url().ok().is_some_and(|u| ai_signin::allows(id, &u)) {
+            let _ = window.unminimize();
+            return window.set_focus().map_err(|e| e.to_string());
+        }
+        let _ = window.destroy();
+    }
+    let url = Url::parse(page).map_err(|e| e.to_string())?;
+    let tile_id = id.to_string();
+    tauri::WebviewWindowBuilder::new(&app, ai_signin::LABEL, WebviewUrl::External(url))
+        .title("Sign in")
+        .inner_size(1000.0, 760.0)
+        .center()
+        .devtools(false)
+        .data_directory(data_dir().join("ai-signin-webview"))
+        .on_navigation(move |u| ai_signin::allows(&tile_id, u))
+        .on_new_window(|_, _| NewWindowResponse::Deny)
+        .on_download(|_, _| false)
+        .on_document_title_changed(|window, title| {
+            let _ = window.set_title(&title);
+        })
+        .build()
+        .map_err(|e| e.to_string())?;
+    let _ = app.emit("ai-signin", json!({"tile": id, "open": true}));
+    Ok(())
+}
+
+/// Closes the AI tile's window, once its key is kept or the person cancels.
+#[tauri::command]
+async fn ai_sign_in_close(app: tauri::AppHandle) -> Result<(), String> {
+    match app.get_webview_window(ai_signin::LABEL) {
+        Some(window) => window.destroy().map_err(|e| e.to_string()),
+        None => Ok(()),
+    }
+}
+
 fn on_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
     match event {
-        tauri::WindowEvent::CloseRequested { .. } => save_pop_out_place(window),
+        // The title bar's X, Alt+F4 or WM_CLOSE: the window closes the same way as Dock back.
+        tauri::WindowEvent::CloseRequested { api, .. } => {
+            api.prevent_close();
+            if window.label() == "main" {
+                close_main_after_save(window);
+            } else {
+                close_window(window);
+            }
+        }
         tauri::WindowEvent::Destroyed => {
             let app = window.app_handle();
             if let Some(section) = window.label().strip_prefix(POP_OUT_PREFIX) {
                 let _ = app.emit("pop-out", json!({"section": section, "open": false}));
+            } else if window.label() == ai_signin::LABEL {
+                let _ = app.emit("ai-signin", json!({"open": false}));
             } else if window.label() == "main" {
                 // Pop-out windows don't outlive the app: closing the main window closes them.
                 for (label, other) in app.windows() {
                     if label.starts_with(POP_OUT_PREFIX) {
-                        save_pop_out_place(&other);
-                        let _ = other.destroy();
+                        close_window(&other);
                     }
                 }
+                // The app is ending cleanly, with every Fabric view closed above.
+                view_guard::mark_closed(&fabric_view_marker());
             }
         }
         _ => {}
@@ -3229,6 +3404,7 @@ fn main() {
     tauri::Builder::default()
         .manage(PendingLink(Mutex::new(pending)))
         .setup(move |app| {
+            FABRIC_HELD_BACK.store(view_guard::take_at_start(&fabric_view_marker()), Ordering::SeqCst);
             build_main_window(app)?;
             let handle = app.handle().clone();
             if !links_on {
@@ -3253,7 +3429,7 @@ fn main() {
         .invoke_handler(guarded(tauri::generate_handler![
             rpc, stop_kernel, check_components, confirm_started, check_for_update, update_sidecar, update_app,
             fabric_view_show, fabric_view_hide, fabric_view_action, fabric_view_url, open_doc, fabric_view_sign_out, open_link, add_to_vscode, open_in_vscode, ssms_find, open_in_ssms, open_in_mssql, take_pending_link, pick_folder, pick_sql_file, pick_file,
-            pop_out_open, pop_out_close, pop_out_on_top, pop_out_list, pop_out_open_in_fabric
+            close_ready, pop_out_open, pop_out_close, pop_out_on_top, pop_out_list, pop_out_open_in_fabric, ai_sign_in_open, ai_sign_in_close
         ]))
         .run(tauri::generate_context!())
         .expect("error while running KratosForge");
@@ -3640,6 +3816,14 @@ mod fabric_nav_tests {
     }
 
     #[test]
+    fn a_fabric_view_starts_once_however_often_the_page_asks() {
+        let first = Starting::begin(FABRIC_POP_OUT_VIEW).expect("nothing is starting");
+        assert!(Starting::begin(FABRIC_POP_OUT_VIEW).is_none(), "a second ask while it starts does nothing");
+        drop(first);
+        assert!(Starting::begin(FABRIC_POP_OUT_VIEW).is_some(), "once it has started or failed, it may start again");
+    }
+
+    #[test]
     fn each_window_has_its_own_fabric_view() {
         assert_eq!(fabric_view_label("main"), Ok(FABRIC_VIEW));
         assert_eq!(fabric_view_label("pop-out-fabric"), Ok(FABRIC_POP_OUT_VIEW));
@@ -3797,7 +3981,7 @@ mod embed_host_tests {
             assert!(chain.contains(".on_navigation(") && chain.contains(".on_new_window("), "{chain}");
             n += 1;
         }
-        assert_eq!(n, 3, "the main window, the pop-out windows and the Fabric view's pop-ups");
+        assert_eq!(n, 4, "the main window, the pop-out windows, the Fabric view's pop-ups and the AI tiles' sign-in window");
         // A new-window request always gets Deny; only a web link that isn't the app's own page goes to the browser.
         assert!(main_rs.split("fn app_new_window(").nth(1).unwrap().split("\n\u{7d}").next().unwrap().ends_with("NewWindowResponse::Deny"));
         let browser = |u: &str| new_window_opens_in_browser(&Url::parse(u).unwrap());

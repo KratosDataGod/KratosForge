@@ -2,6 +2,7 @@
 than it can write (MAX_NESTED_TARGETS), where it used to spend seconds before failing; and only a call to
 round or bround, not a name holding "round", sends a frame of whole numbers through it."""
 
+import gc
 import logging
 import time
 
@@ -17,12 +18,28 @@ def _chain(n: int, term: str = "x") -> str:
     return "ROUND(" + " + ".join([term] * n) + ", 2)"
 
 
+def took(call) -> float:
+    """The least thread CPU time of 3 calls, with what the worker already holds left out of garbage collection
+    (WR-659). Late in a long pytest worker a full collection walks every object the earlier tests left, and a
+    Windows run took 1.59 s here, where the call takes about 0.01 s: the collection, not the call."""
+    gc.collect()
+    gc.freeze()
+    try:
+        best = float("inf")
+        for _ in range(3):
+            started = time.thread_time()
+            call()
+            best = min(best, time.thread_time() - started)
+        return best
+    finally:
+        gc.unfreeze()
+
+
 def test_a_long_whole_number_chain_under_round_is_left_as_it_is_at_once(caplog):
     caplog.set_level(logging.INFO, logger=spark_decimals.__name__)
     spark_decimal_columns([_chain(3)], [("x", "INT")])  # first-call imports and caches stay out of the bound
-    started = time.thread_time()
     assert spark_decimal_columns([_chain(500)], [("x", "INT")]) == [None]
-    assert time.thread_time() - started < 1  # was about 23 s
+    assert took(lambda: spark_decimal_columns([_chain(500)], [("x", "INT")])) < 1  # was about 23 s
     assert f"more than {MAX_NESTED_TARGETS} operations inside one another" in caplog.text
 
 
@@ -39,9 +56,8 @@ def test_the_sql_path_leaves_a_long_chain_as_it_is_too():
     con = duckdb.connect()
     con.execute("CREATE TABLE t (x INTEGER)")
     statement = parse_one(f"SELECT {_chain(200)} AS r FROM t", read="duckdb")
-    started = time.thread_time()
     assert spark_decimal_types(statement, con) is statement
-    assert time.thread_time() - started < 1
+    assert took(lambda: spark_decimal_types(statement, con)) < 1
 
 
 @pytest.mark.parametrize("text", ["around + 1", "x + rounding", '"ROUND" + 1'])

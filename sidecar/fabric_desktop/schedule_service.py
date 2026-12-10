@@ -23,7 +23,7 @@ from .orchestration.definition import DefinitionError
 from .redact import describe
 from .redact import without_webhook as _without_webhook
 from .time_zones import time_zones
-from .timeutil import now_iso as _now, seconds_between
+from .timeutil import fabric_iso, now_iso as _now, seconds_between
 from .workloads.notify import (UNCONFIRMED, OutcomeUnknown, Outbox, audit_trouble, outcome_unknown, send,
                                 settle_failed, single)
 
@@ -650,8 +650,8 @@ class ScheduleMixin:
                      "configuration": s.get("configuration") or {}, "job_type": job,
                      "workspace_id": it["workspace_id"], "workspace_name": it["workspace_name"],
                      "item_id": it["id"], "name": it.get("displayName"), "type": TYPE_LABELS[it["type"]], "item_type": it["type"],
-                     "last": {"status": last.get("status"), "started": last.get("startTimeUtc"),
-                              "ended": last.get("endTimeUtc"),
+                     "last": {"status": last.get("status"), "started": fabric_iso(last.get("startTimeUtc")),
+                              "ended": fabric_iso(last.get("endTimeUtc")),
                               "message": (last.get("failureReason") or {}).get("message", "")} if last else None}
                     for s in found]
 

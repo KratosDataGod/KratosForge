@@ -14,7 +14,7 @@ dependencies = [
     "sqlglot>=30.23,<30.28",  # the versions the SQL tests pass on; CI runs them on both ends (tests/test_sqlglot_version.py)
     "polars>=1.20",
     "pyarrow>=16",
-    "deltalake>=1.2",  # VACUUM keep_versions (maintenance.vacuum_keep)
+    "deltalake>=1.2,<1.7",  # VACUUM keep_versions (maintenance.vacuum_keep); <1.7 until WR-183 and WR-184 are fixed
     "msal>=1.31",
     # Snowflake key-pair sign-in signs a JWT on this PC (engines/snowflake_auth.py). msal brings both
     # today; they are named here so a change in msal can't drop them.
@@ -85,6 +85,8 @@ include = ["fabric_desktop*"]
 "fabric_desktop.learn" = ["content/*.json", "content/*/*", "rule_guides.json", "patterns.json"]
 # The optimization engine's demonstration fixture (opportunities/fixture.py).
 "fabric_desktop.opportunities" = ["fixtures/*.json"]
+# The Rayfin CLI's pinned package.json and lockfile, installed as App Studio's app tools (fabricapps/tools.py)
+"fabric_desktop.fabricapps" = ["app_tools/*.json", "templates/*/*.json"]
 # Academy certification packs (academy/registry.py), one folder per certification.
 "fabric_desktop.academy" = ["packs/*/*.json", "packs/*/*/*", "packs/*/*/*/*"]
 # Developer classes and talent trees (mastery/catalog.py).

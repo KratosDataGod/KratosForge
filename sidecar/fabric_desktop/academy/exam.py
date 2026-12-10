@@ -58,6 +58,8 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import logging
+import math
 import random
 import re
 import secrets
@@ -67,6 +69,8 @@ from typing import Any
 
 from .. import jsonfile
 from . import registry
+
+_log = logging.getLogger(__name__)
 
 QUESTION_SCHEMA = "kratosforge/academy-question@1"
 SESSION_SCHEMA = "kratosforge/academy-exam-session@1"
@@ -151,7 +155,14 @@ def load_bank(pack: str, packs: Path = PACKS, include_drafts: bool = False) -> d
     cases = _read_json(root / "cases.json") if (root / "cases.json").is_file() else {}
     questions: dict[str, dict[str, Any]] = {}
     for f in sorted((root / "questions").glob("*.json")):
-        doc = _read_json(f)
+        try:
+            doc = _read_json(f)
+        except (OSError, ValueError) as exc:   # damaged on disk after install: the other objectives still work
+            _log.warning("Assessments left out %s/questions/%s: it can't be read: %s", pack, f.name, exc)
+            continue
+        if not isinstance(doc, dict):
+            _log.warning("Assessments left out %s/questions/%s: it isn't a question file", pack, f.name)
+            continue
         for q in doc.get("questions") or []:
             status = q.get("status")
             if status == "retired" or (status == "draft" and not include_drafts):
@@ -779,6 +790,124 @@ def evidence_row(session: dict[str, Any]) -> dict[str, Any]:
             "timing": {"elapsed": res["elapsed"], "minutes": session["minutes"], "time_up": res["time_up"]}}
 
 
+# ---------------------------------------------------------------- checking a saved session
+
+def _read_session(path: Path) -> Any:
+    try:
+        return _read_json(path)
+    except (ValueError, RecursionError):    # not UTF-8, not JSON, a number too long, or nested too deep
+        raise ExamError("That exam can't be opened, because its file on this PC is damaged. "
+                        "Start a new exam instead.") from None
+
+
+def _readable(path: Path) -> dict[str, Any] | None:
+    """A saved session for the lists, or None (with a warning) when it can't be read or is damaged."""
+    try:
+        s = _read_session(path)
+    except ExamError:
+        s = None
+    if not isinstance(s, dict) or s.get("schema") != SESSION_SCHEMA or _session_problem(s, path.stem):
+        _log.warning("Skipped the exam file %s, because it is damaged", path.name)
+        return None
+    return s
+
+
+def _is_int(x: Any) -> bool:
+    return isinstance(x, int) and not isinstance(x, bool)
+
+
+def _is_num(x: Any) -> bool:
+    return (_is_int(x) or isinstance(x, float)) and math.isfinite(x)
+
+
+def _strs(x: Any) -> bool:
+    return isinstance(x, list) and all(isinstance(v, str) for v in x)
+
+
+def _session_problem(s: dict[str, Any], session_id: str) -> str | None:
+    """What makes a saved session unusable, in a few words, or None. Every field the exam reads has the type
+    and range build() and finish() give it, and a stored result adds up to what its own rows say, so a damaged
+    file is never scored, timed or shown as more than it earned."""
+    if s.get("id") != session_id:
+        return "its id isn't its file name"
+    if not isinstance(s.get("pack"), str) or not _PACK.fullmatch(s["pack"]) or not isinstance(s.get("cert_version"), str):
+        return "its certification is missing"
+    if s.get("kind") not in KINDS or s.get("status") not in ("in_progress", "finished"):
+        return "its kind or status is unknown"
+    minutes = s.get("minutes", False)
+    if minutes is not None and (not _is_int(minutes) or not 1 <= minutes <= MAX_MINUTES):
+        return "its time limit is out of range"
+    if not _is_num(s.get("elapsed")) or s["elapsed"] < 0 or not isinstance(s.get("running"), bool):
+        return "its clock is unreadable"
+    if not isinstance(s.get("last_seen"), str) or not isinstance(s.get("created_at"), str):
+        return "its times are missing"
+    items = s.get("items")
+    if not isinstance(items, list) or not items:
+        return "it has no questions"
+    ids: set[str] = set()
+    for it in items:
+        if (not isinstance(it, dict) or not isinstance(it.get("q"), str) or it["q"] in ids or not _is_int(it.get("version"))
+                or not isinstance(it.get("objective"), str) or not _OBJECTIVE.fullmatch(it["objective"])
+                or not _strs(it.get("options"))
+                or ("parts" in it and not (isinstance(it["parts"], list) and all(_strs(p) for p in it["parts"]))
+                    or ("type" in it and it["type"] not in PART_TYPES))):
+            return "a question in it is unreadable"
+        ids.add(it["q"])
+    answers = s.get("answers")
+    if not isinstance(answers, dict) or any(q not in ids or not _strs(c) for q, c in answers.items()):
+        return "its answers are unreadable"
+    for it in items:
+        c = answers.get(it["q"])
+        if c is None:
+            continue
+        parts = it.get("parts")
+        if (len(c) != len(parts) or any(x and x not in ok for x, ok in zip(c, parts, strict=True))) if parts is not None \
+                else (any(x not in it["options"] for x in c) or len(set(c)) != len(c)):
+            return "an answer in it names an option its question doesn't have"
+    for key in ("flags", "checked"):
+        if not _strs(s.get(key, None if key == "flags" else [])) or any(q not in ids for q in s.get(key, [])):
+            return f"its {'flags' if key == 'flags' else 'checked answers'} are unreadable"
+    for key in ("domain",):
+        if key in s and s[key] is not None and not isinstance(s[key], str):
+            return "its domain is unreadable"
+    if "objectives" in s and not _strs(s["objectives"]):
+        return "its objectives are unreadable"
+    if s["status"] == "in_progress":
+        return None if s.get("result") is None else "an unfinished exam has a result"
+    return _result_problem(s.get("result"), ids) if isinstance(s.get("finished_at"), str) else "its finish time is missing"
+
+
+def _result_problem(res: Any, ids: set[str]) -> str | None:
+    """A finished session's stored result: each row's parts in range, and the totals, percent and tallies
+    exactly what the rows add up to."""
+    if not isinstance(res, dict) or not isinstance(res.get("items"), list) or not _strs(res.get("left_out", [])):
+        return "its result is unreadable"
+    rows = res["items"]
+    seen: set[str] = set()
+    for r in rows:
+        if (not isinstance(r, dict) or r.get("q") not in ids or r["q"] in seen or not _is_int(r.get("version"))
+                or not isinstance(r.get("objective"), str) or not _OBJECTIVE.fullmatch(r["objective"])
+                or r.get("domain") != _domain(r["objective"]) or not isinstance(r.get("correct"), bool)
+                or not _strs(r.get("key")) or not isinstance(r.get("also_accept", []), list)
+                or not all(_strs(a) for a in r.get("also_accept", []))):
+            return "a scored question in its result is unreadable"
+        seen.add(r["q"])
+        if "parts_right" in r or "parts" in r:
+            right, n = r.get("parts_right"), r.get("parts")
+            if not isinstance(right, int) or not isinstance(n, int) or not _is_int(right) or not _is_int(n) \
+                    or not 0 <= right <= n or n < 1 or r["correct"] != (right == n):
+                return "a scored question in its result is out of range"
+    correct = sum((_points(r) for r in rows), Fraction(0))
+    want = {"correct": _num(correct), "total": len(rows), "percent": round(100 * correct / len(rows)) if rows else 0}
+    if any(type(res.get(k)) is not type(v) or res.get(k) != v for k, v in want.items()):
+        return "its score doesn't match its answers"
+    if res.get("by_objective") != _tally(rows, "objective") or res.get("by_domain") != _tally(rows, "domain"):
+        return "its score by objective doesn't match its answers"
+    if not _is_num(res.get("elapsed")) or not isinstance(res.get("time_up"), bool):
+        return "its result is unreadable"
+    return None
+
+
 # ---------------------------------------------------------------- storage
 
 class ExamStore:
@@ -800,9 +929,13 @@ class ExamStore:
         path = self._path(session_id)
         if not path.is_file():
             raise ExamError("That exam isn't on this PC")
-        session = _read_json(path)
-        if session.get("schema") != SESSION_SCHEMA:
+        session = _read_session(path)
+        if not isinstance(session, dict) or session.get("schema") != SESSION_SCHEMA:
             raise ExamError("That exam file isn't one KratosForge can open")
+        why = _session_problem(session, path.stem)
+        if why:
+            raise ExamError(f"That exam can't be opened, because its file on this PC is damaged ({why}). "
+                            "Start a new exam instead.")
         session["running"] = False   # the clock restarts only when the screen resumes it
         return session
 
@@ -812,11 +945,8 @@ class ExamStore:
         for f in self.root.glob("*.json") if self.root.is_dir() else []:
             if not _SESSION.fullmatch(f.stem):
                 continue
-            try:
-                s = _read_json(f)
-            except ValueError:
-                continue
-            if isinstance(s, dict) and s.get("pack") == pack and s.get("status") == "finished":
+            s = _readable(f)
+            if s is not None and s.get("pack") == pack and s.get("status") == "finished":
                 out.append(s)
         return out
 
@@ -826,9 +956,8 @@ class ExamStore:
         for f in self.root.glob("*.json") if self.root.is_dir() else []:
             if not _SESSION.fullmatch(f.stem):
                 continue
-            try:
-                s = _read_json(f)
-            except ValueError:
+            s = _readable(f)
+            if s is None:
                 continue
             res = s.get("result") or {}
             out.append({"id": s.get("id"), "pack": s.get("pack"), "kind": s.get("kind"), "domain": s.get("domain"), "status": s.get("status"),

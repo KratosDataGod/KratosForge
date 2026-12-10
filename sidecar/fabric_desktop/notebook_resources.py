@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any
 from . import jsonfile
 from . import trees
+from .filenames import is_windows_device
 
 MAX_FILES = 100
 MAX_FILE_BYTES = 50 * 1024 * 1024
@@ -32,7 +33,6 @@ SUFFIX = ".resources"
 BUILTIN = "builtin"
 
 _BAD = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
-_RESERVED = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}
 _PREFIX = re.compile(r"^(?:\./)?builtin[/\\]")
 
 
@@ -45,7 +45,7 @@ def check_name(name: str) -> str:
         raise ValueError(f"{name!r} can't be a file name here: avoid / \\ : * ? \" < > | and control characters.")
     if name.endswith((".", " ")):
         raise ValueError(f"{name!r} can't end with a dot or a space on Windows.")
-    if name.split(".")[0].upper().rstrip() in _RESERVED:
+    if is_windows_device(name):
         raise ValueError(f"{name!r} is a name Windows keeps for devices. Pick another name.")
     if len(name) > MAX_NAME:
         raise ValueError(f"Keep file names to {MAX_NAME} characters.")

@@ -59,7 +59,7 @@ You can also run it in a terminal:
 kratosforge nb validate "notebooks\Daily sales.ipynb" [--runs-on pc|fabric] [--json]
 ```
 
-- Each finding is one line, `file:1:1: severity: message`. The message names the cell, because an `.ipynb` has no line per cell, so VS Code lists the finding against the notebook as a whole.
+- Each finding is one line, `file:line:1: severity: message`. The line is where the finding's code sits in the `.ipynb` file, so VS Code opens the notebook at it. A finding with no line of its own, such as a missing package, is on line 1. The message names the cell too.
 - **--runs-on** says where the notebook will run. Without it, the notebook's own **Runs on** is used. If that isn't set, anything that stops it running in one place or the other is a warning.
 - **--path-from-env NAME** reads the file's path from an environment variable instead. The task uses it (`KRATOSFORGE_FILE`), so no shell reads the notebook's name: a name with `&` or other characters a command line treats specially can't run anything.
 - It exits with 1 when there are errors, and 2 when the file isn't a notebook.
@@ -96,7 +96,7 @@ Preview. This needs the KratosForge extension for VS Code, which adds **KratosFo
 2. In VS Code, pick KratosForge as the notebook's kernel. KratosForge asks **Let VS Code run notebooks on this PC?** with the window's folder and a pairing code. Check VS Code shows the same code, choose how long to keep the pairing, and **Pair this window**.
 ![Let VS Code run notebooks on this PC?, with the window's folder, the pairing code and what it may do](images/editor-pairing.png)
 
-3. Cells you run in that window run in the notebook's own session here: the same variables, `spark`, default lakehouse and limits as running them in KratosForge. Stop in VS Code stops the cell, even one pressed before the cell reached KratosForge: a cell stopped while the window is still pairing isn't sent at all, and says it was stopped before it ran.
+3. Cells you run in that window run in the notebook's own session here: the same variables, `spark`, default lakehouse and limits as running them in KratosForge. Stop in VS Code stops the cell, even one pressed before the cell reached KratosForge: a cell stopped while the window is still pairing isn't sent at all, and says it was stopped before it ran. As in Jupyter, Run all stops at a cell that fails or is stopped, in VS Code or in KratosForge, and the cells after it don't run.
 
 What a paired window can and can't do:
 

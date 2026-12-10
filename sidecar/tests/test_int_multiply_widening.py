@@ -41,6 +41,9 @@ SAFE = {
     ("snowflake_sql.py", "0.1::REAL * 3"): "a docstring's example, not SQL that runs",
     ("spark_builtins_sql.py", "kf_i * 8"): "a byte index",
     ("tsql_types.py", "{half}) // {step} * {step}"): "EPOCH_US is a BIGINT",
+    ("snowflake_sql.py", "__sf_m -> CAST((year(__sf_m[1]) * 12"): "year() is a BIGINT",
+    ("snowflake_sql.py", "- (year(__sf_m[2]) * 12"): "year() is a BIGINT",
+    ("snowflake_sql.py", "(day(__sf_m[1]) - day(__sf_m[2])) * 86400"): "day() is a BIGINT",
 }
 
 

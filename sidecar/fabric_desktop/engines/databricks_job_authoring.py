@@ -551,6 +551,8 @@ class JobAuthoring:
     It must also build the RemoteAuthorization only from the app's own confirm flow, never from fields
     the caller sends, and keep create and run out of audit.READ_ONLY."""
 
+    _hints = _HINTS   # what to do after a refusal, by path and status; a subclass adds its own paths
+
     def __init__(self, client: Client, sender: Sender, now: Callable[[], dt.datetime] | None = None):
         if client.host != sender.host:
             raise ValueError("The reader and the sender are for different workspaces. Open one connection.")
@@ -605,7 +607,7 @@ class JobAuthoring:
                             status, idempotency_token=token)
         if status >= 400:
             said = _message(resp)
-            hint = _HINTS[path].get(status, "Check the request in Databricks and try again.")
+            hint = self._hints.get(path, {}).get(status, "Check the request in Databricks and try again.")
             raise JobsError(f"Databricks refused the request (HTTP {status}). " + (f"{said} " if said else "")
                             + f"{hint} Nothing was created or started.", status, idempotency_token=token)
         try:

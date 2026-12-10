@@ -54,6 +54,28 @@ def test_a_normal_exercise_runs_and_writes_in_its_folder(lab: tuple[Path, Path])
     assert "without your sign-in" in res["runs_as"] and "sandbox" not in res["runs_as"]
 
 
+def test_the_learner_gets_the_engine_s_duckdb(lab: tuple[Path, Path]) -> None:
+    # An exercise runs with none of the engine's environment, so a DuckDB put on PYTHONPATH (as the
+    # DuckDB 2 lane once did) never reached it: its tests passed on the pinned DuckDB.
+    import duckdb
+    res = run(lab, "import duckdb\nprint(duckdb.__version__)\n")
+    assert res["status"] == "ok", res["stderr"]
+    assert res["stdout"].strip() == duckdb.__version__
+
+
+def test_duckdb_2_runs_one_io_thread_a_learner_cant_raise(lab: tuple[Path, Path]) -> None:
+    # DuckDB 2.0 starts 16 I/O threads per connection, about 150 MB of stacks the memory limit counts.
+    import duckdb
+    if duckdb.__version__.startswith("1."):
+        pytest.skip("DuckDB 1.x has no async_threads")
+    res = run(lab, "import duckdb\n"
+                   "print(duckdb.sql(\"SELECT current_setting('async_threads')\").fetchall()[0][0])\n"
+                   "print(duckdb.connect().sql(\"SELECT current_setting('async_threads')\").fetchall()[0][0])\n"
+                   "duckdb.connect(config={'async_threads': 16})\n")
+    assert res["stdout"].split() == ["1", "1"], res["stderr"]
+    assert res["status"] == "error" and "can't give DuckDB the setting 'async_threads'" in res["stderr"]
+
+
 def test_a_learner_error_is_reported(lab: tuple[Path, Path]) -> None:
     res = run(lab, "1 / 0\n")
     assert res["status"] == "error" and "ZeroDivisionError" in res["stderr"]
@@ -632,3 +654,18 @@ print(seen)
     assert out.returncode == 0, out.stderr
     # an object that only claims to equal -1 (or an int subclass, or a float) names some other handle
     assert out.stdout.strip() == str(["allowed"] * 2 + ["refused"] * 7)
+
+
+def test_output_names_the_workspace_and_not_the_appcontainers_copy_of_it(tmp_path: Path) -> None:
+    """In an AppContainer the learner runs in a copy of the workspace in its profile's folder; what it
+    prints names the workspace itself, however the copy's path was written."""
+    from fabric_desktop.academy import sandbox
+    copy, work = tmp_path / "Packages" / "box" / "work", tmp_path / "data" / "E22"
+    flip = str.maketrans("/\\", "\\/")
+    text = (f'File "{copy}/answer.py", line 1\n  File "{str(copy).translate(flip)}{os.sep}lib.py"\n'
+            f'{str(copy).upper()}/x.csv {copy}more/y.csv')
+    got = sandbox._as_workspace(text, copy, work)
+    assert got.splitlines()[0] == f'File "{work}/answer.py", line 1'
+    assert f'"{work}' in got.splitlines()[1] and str(copy) not in got.splitlines()[1]
+    assert f"{copy}more/y.csv" in got   # only the folder itself, not a name that starts the same
+    assert got.split()[-2] == f"{work}/x.csv"   # any case

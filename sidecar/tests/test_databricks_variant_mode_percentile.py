@@ -43,6 +43,8 @@ def _run(session, code):
     ("SELECT approx_percentile(v, 0.5) FROM t", "approx_percentile() can't order"),
     ("SELECT percentile_approx(v, array(0.5, 0.9), 100) FROM t", "approx_percentile() can't order"),
     ("SELECT approx_percentile(coalesce(v, v), 0.5) FROM t", "approx_percentile() can't order"),
+    ("SELECT approx_percentile(DISTINCT v, 0.5) FROM t", "approx_percentile() can't order"),  # Second's review
+    ("SELECT percentile_approx(DISTINCT v, 0.5) FROM t", "approx_percentile() can't order"),
 ])
 def test_a_variant_grouped_or_ordered_by_an_aggregate_stops_by_name(session, code, stop):
     assert f"{stop} a VARIANT value on this PC" in _run(session, code)
@@ -58,6 +60,10 @@ def test_a_variant_grouped_or_ordered_by_an_aggregate_stops_by_name(session, cod
     ("SELECT percentile_disc(0.25) WITHIN GROUP (ORDER BY n) FROM t", [[1]]),
     ("SELECT approx_percentile(n, 0.5) FROM t", [[2]]),
     ("SELECT count(v) FROM t", [[4]]),  # counted, not grouped
+    ("SELECT approx_percentile(DISTINCT v::int, 0.5) FROM t", [[9]]),
+    # percentile_cont WITHIN GROUP is left to Spark's own rewrite, which reads numbers and intervals (WR-358 stops
+    # a VARIANT there); a cast one runs
+    ("SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY v::int) FROM t", [[10.0]]),  # 9, 10, 10, 10
 ])
 def test_a_cast_variant_or_another_value_runs(session, code, want):
     assert _run(session, code) == want
@@ -87,3 +93,4 @@ def test_a_variant_averaged_by_a_percentile_stops_by_name(session, code, stop):
 ])
 def test_a_percentile_of_a_cast_variant_or_a_number_runs(session, code, want):
     assert _run(session, code) == want
+

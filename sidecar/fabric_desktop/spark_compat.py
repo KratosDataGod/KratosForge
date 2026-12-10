@@ -395,6 +395,57 @@ def median(col: Any) -> Column:
     return _call("median(CAST({0} AS DOUBLE))", col)
 
 
+def percentile(col: Any, percentage: Any, frequency: Any = 1) -> Column:
+    """Spark's exact percentile (WR-188): the values read as doubles and interpolated, as Spark's Percentile does,
+    so a double (an array of doubles for a list of percentages); of an interval column, an interval of the same
+    kind, cut toward zero (WR-178, through spark_decimal_columns as F.median's, WR-192). ``percentage`` is a
+    number from 0 to 1, a list or tuple of them, or lit() of one. A frequency other than 1 is refused, as in Spark
+    SQL here (WR-177): each value would be counted once, where Spark counts it that many times."""
+    if not _frequency_is_1(frequency):
+        raise ValueError(_PERCENTILE_FREQUENCY)
+    many = isinstance(percentage, (list, tuple))
+    given = list(percentage) if many else [_percentage_value(percentage)]
+    for p in given:
+        if isinstance(p, bool) or not isinstance(p, (int, float)) or not 0.0 <= float(p) <= 1.0:
+            raise ValueError(_PERCENTAGE_RANGE.format(value=p))
+    shown = [repr(float(p)) for p in given]  # as Spark names them: 0.5, array(0.25, 0.75)
+    spark_name = f"array({', '.join(shown)})" if many else shown[0]
+    duck = f"[{', '.join(shown)}]" if many else shown[0]
+    # the values read as doubles as F.median reads them, so an interval column is found the same way (WR-192)
+    value = _col_sql(_call("median(CAST({0} AS DOUBLE))", col))
+    if not (value.lower().startswith("median(") and value.endswith(")")):  # DuckDB wrote it back another way
+        raise ValueError(f"percentile() of {_name_of(col)} couldn't be written for DuckDB here, so nothing ran. "
+                         "Write it as percentile() in spark.sql() instead.")
+    return _sql(f"quantile_cont({value[len('median('):-1]}, {duck})").alias(f"percentile({_name_of(col)}, {spark_name}, 1)")
+
+
+_PERCENTILE_FREQUENCY = ("percentile() with a frequency other than 1 isn't supported on this PC, so nothing ran. It "
+                         "would count each value once, where Spark counts it that many times. Leave the frequency out "
+                         "or make it 1, or repeat each row that many times first.")
+_PERCENTAGE_RANGE = "percentile()'s percentage must be a number from 0.0 to 1.0, as in Spark (current value = {value})."
+
+
+def _frequency_is_1(frequency: Any) -> bool:
+    """The frequency 1, given as an int or as lit(1), as Spark takes it."""
+    if isinstance(frequency, Column):
+        number = _LIT_NUMBER.fullmatch(str(frequency.expr).strip())
+        return number is not None and number[1] == "1"
+    return isinstance(frequency, int) and not isinstance(frequency, bool) and frequency == 1
+
+
+def _percentage_value(percentage: Any) -> Any:
+    """A percentage given as a number, or as lit() of one (its constant)."""
+    if isinstance(percentage, Column):
+        text = str(percentage.expr).strip()
+        number = _LIT_NUMBER.fullmatch(text)
+        return float(number[1]) if number else text  # not a constant number: refused by the range check
+    return percentage
+
+
+# lit(0.5) as DuckDB writes it back: 0.5, or CAST(0.5 AS "DOUBLE")
+_LIT_NUMBER = re.compile(r'\(?(?:CAST\()?\s*(-?\d+(?:\.\d*)?(?:[eE][-+]?\d+)?)\s*(?:AS "?[A-Z]+"?\))?\)?', re.I)
+
+
 def kurtosis(col: Any) -> Column:
     return _call("kurtosis({0})", col)
 
@@ -1398,6 +1449,23 @@ def _frame(df: DataFrame, relation: Any) -> DataFrame:
     return DataFrame(relation, df.session)
 
 
+# The rules read only the expressions' text and the frame's column types, and a frame's column is often
+# worked out again by a later select or withColumn: on DuckDB 2.x, whose text sqlglot reads (1.5's
+# "(lambda x: ...)" it doesn't), a long expression took a second each time (WR-181).
+@functools.lru_cache(maxsize=32)
+def _text_rules(texts: tuple[str, ...], types: tuple[tuple[str, str], ...]) -> tuple[tuple[str, str | None] | None, ...]:
+    from .spark_text_compare import spark_text_comparison_columns
+    return tuple(spark_text_comparison_columns(list(texts), list(types)))
+
+
+@functools.lru_cache(maxsize=32)
+def _decimal_rules(texts: tuple[str, ...], types: tuple[tuple[str, str], ...], past_max: bool
+                   ) -> tuple[tuple[str, str | None] | None, ...]:
+    # past_max is in the key: a connection without __kf_decimal_op (an Academy lab's) gets other answers (WR-190)
+    from .spark_decimals import spark_decimal_columns
+    return tuple(spark_decimal_columns(list(texts), list(types), past_max=past_max))
+
+
 def _spark_decimals(df: DataFrame, cols: Any) -> list[Any]:
     """``cols`` (columns and column names over ``df``) with Spark's decimal result types for ``+ - * /``,
     ``sum`` and ``avg`` of decimals (EA-004, #1682), by the rules Spark SQL on this PC follows
@@ -1410,13 +1478,17 @@ def _spark_decimals(df: DataFrame, cols: Any) -> list[Any]:
     if not at or any(t.strip() == "*" or t.endswith(".*") for t in texts):
         return cols
     texts = [_unqualified(t, getattr(df.relation, "alias", "")) for t in texts]  # df.d is the frame's own d
-    from .spark_decimals import spark_decimal_columns
-    from .spark_text_compare import spark_text_comparison_columns
-    for i, compared in zip(at, spark_text_comparison_columns(texts, _types(df)), strict=True):
+    types = tuple(_types(df))
+    for i, compared in zip(at, _text_rules(tuple(texts), types), strict=True):
         if compared is not None:  # text compared with a number as Spark compares them (WR-254)
             cols[i] = Column(duckdb.SQLExpression(compared[0]).alias(compared[1] or _bound_name(df, cols[i].expr)))
             texts[at.index(i)] = str(cols[i].expr)
-    for i, new in zip(at, spark_decimal_columns(texts, _types(df)), strict=True):
+    from .spark_decimals import _has_decimal_op, decimal_rules_apply
+    if not decimal_rules_apply(texts, list(types)):
+        return cols
+    conn = getattr(getattr(df, "session", None), "conn", None)  # whether it has __kf_decimal_op (WR-190)
+    past_max = conn is None or _has_decimal_op(conn)
+    for i, new in zip(at, _decimal_rules(tuple(texts), types, past_max), strict=True):
         if new is not None:
             # The rewritten column keeps the column's name: its alias, or the name DuckDB gives the expression.
             cols[i] = Column(duckdb.SQLExpression(new[0]).alias(new[1] or _bound_name(df, cols[i].expr)))
@@ -1475,6 +1547,37 @@ def _agg(self: DataFrame, *exprs: Any) -> DataFrame:
     return DataFrame(self.relation.aggregate([c.expr for c in _spark_decimals(self, exprs)]), self.session)
 
 
+def _zero_signed_keys(df: DataFrame, keys: list[str]) -> DataFrame:
+    """``df`` with its float and double ``keys``, and those inside a struct or array key, written so -0.0 is 0.0,
+    as Spark gives a grouping, DISTINCT or dropDuplicates key back normalized (WR-173, WR-180; spark_float_keys
+    does it for SQL)."""
+    if len(set(df.columns)) < len(df.columns):
+        return df
+    from .spark_float_keys import normalized_sql
+    # a struct or array key's floats too, field by field and element by element (WR-180)
+    written = dict(zip(df.columns, (str(t) for t in df.relation.types), strict=True))
+    given = {k: normalized_sql(k, written[k]) for k in keys if k in written}
+    if not any(given.values()):
+        return df
+    parts = [f"({given[c]}) AS {_col_sql(c)}" if given.get(c) else _col_sql(c) for c in df.columns]
+    return _frame(df, df.relation.project(", ".join(parts)))
+
+
+def _keys_given_back(fn: Any) -> Any:
+    """GroupedData's own aggregates (count and the like): its grouping columns, first, with -0.0 as 0.0."""
+    def api(self: GroupedData, *args: Any) -> DataFrame:
+        out = fn(self, *args)
+        return _zero_signed_keys(out, out.columns[:len(self._grouping._cols)])
+    return api
+
+
+def _distinct(fn: Any) -> Any:
+    def distinct(self: DataFrame) -> DataFrame:
+        return _zero_signed_keys(fn(self), self.columns)
+    distinct.__doc__ = fn.__doc__
+    return distinct
+
+
 def _grouped_agg(fn: Any) -> Any:
     """``df.groupBy("k").agg({"x": "avg"})``: DuckDB's GroupedData takes only columns."""
     def agg(self: GroupedData, *exprs: Any) -> DataFrame:
@@ -1486,7 +1589,8 @@ def _grouped_agg(fn: Any) -> Any:
         if not self._grouping._cols:  # groupBy() with no columns: one row over the whole frame, as in Spark
             return _agg(self._df, *exprs)
         exprs = tuple(_all_grouping_id(self, e) for e in exprs)
-        return fn(self, *_spark_decimals(self._df, exprs))
+        out = fn(self, *_spark_decimals(self._df, exprs))
+        return _zero_signed_keys(out, out.columns[:len(self._grouping._cols)])
     agg.__doc__ = fn.__doc__
     return agg
 
@@ -1982,7 +2086,8 @@ def _with_column_renamed(fn: Any) -> Any:
 def _drop_duplicates(fn: Any) -> Any:
     """An unknown column in ``subset`` is Spark's error, not DuckDB's binder error."""
     def dedupe(self: DataFrame, subset: Any = None) -> DataFrame:
-        return fn(self, _known(self, subset) if subset else subset)
+        known = _known(self, subset) if subset else subset
+        return _zero_signed_keys(fn(self, known), list(known) if known else self.columns)
     dedupe.__doc__ = fn.__doc__
     return dedupe
 
@@ -2711,6 +2816,13 @@ def install() -> None:
             setattr(DataFrame, name, _same)
     GroupedData.pivot = _pivot  # type: ignore[attr-defined]
     GroupedData.agg = _grouped_agg(GroupedData.agg)  # type: ignore[method-assign]
+    # count and the like: DuckDB 2's run through GroupedData._agg, DuckDB 1.5's through group._api_internal
+    if hasattr(GroupedData, "_agg"):
+        GroupedData._agg = _keys_given_back(GroupedData._agg)
+    else:
+        from duckdb.experimental.spark.sql import group as group_module
+        group_module._api_internal = _keys_given_back(group_module._api_internal)
+    DataFrame.distinct = _distinct(DataFrame.distinct)  # type: ignore[method-assign]
     DataFrame.select = _naming(DataFrame.select)  # type: ignore[method-assign]
     DataFrame.agg = _naming(DataFrame.agg)  # type: ignore[attr-defined]
     GroupedData.agg = _naming(GroupedData.agg)  # type: ignore[method-assign]

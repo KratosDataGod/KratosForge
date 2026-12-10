@@ -99,6 +99,7 @@ class Store(OneLakeStore):
 def mixin(capacity_by_ws, monkeypatch):
     jobs, retention = [], []
     monkeypatch.setattr(maintenance, "set_retention", lambda uri, days, options=None, **k: retention.append(uri))
+    monkeypatch.setattr(maintenance, "fabric_keep_days", lambda uri, days, options=None: (days, days))  # no table to read
     m = SimpleNamespace(_project=lambda: SimpleNamespace(environments={}),
                         _risk_capacity=lambda ws, name, refresh, reads: capacity_by_ws.get(ws),
                         fabric_jobs=SimpleNamespace(run_table_maintenance=lambda *a, **k: jobs.append(a) or f"job-{len(jobs)}"),

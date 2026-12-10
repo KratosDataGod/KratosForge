@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated": "2026-12-03",
+  "updated": "2026-12-09",
   "scoring": {
     "benefit_weights": {
       "developer_value": 0.25,
@@ -696,7 +696,8 @@
         "MERGE INTO (#933) and UPDATE and DELETE (#1028) run on this PC as Preview, and the run check judges them against the notebook's lakehouse (#1054) on main at 02118fa4. Criterion 4: Prove takes Spark notebooks (proof_spark.py), and a MERGE, UPDATE and DELETE proof matched with Apache Spark 3.5 and Delta 3.2 standing in for Fabric; the live run in Fabric waits on Chris's yes",
         "Prove takes Spark notebooks with MERGE, UPDATE and DELETE: in Fabric the proof copy's first cell points Spark at the proof, tested with a real Spark and Delta standing in for Fabric (#1157) on main at 0c96c9ce. Criterion 4's live Prove run is still to do",
         "MERGE on deletion-vector and column-mapped tables; DeltaTable.merge without .alias() refused as in delta-spark (#3464) on main at c8511f1b",
-        "A merge's struct field isn't taken for an unknown qualifier (#3528) on main at ef315da8"
+        "A merge's struct field isn't taken for an unknown qualifier (#3528) on main at ef315da8",
+        "MERGE, UPDATE and DELETE give Spark's answers and every refusal is named (#3637) on main at d126dc08"
       ],
       "features": [
         "FEAT-NB-04"
@@ -743,7 +744,8 @@
         1157,
         1272,
         3464,
-        3528
+        3528,
+        3637
       ],
       "issues": [
         848
@@ -1490,7 +1492,8 @@
       "problem": "The wizard can't be launched from a lakehouse table, where most people start.",
       "capability": "Open the wizard pre-filled from a table in the catalog or explorer.",
       "evidence": [
-        "wizard.js entry points"
+        "wizard.js entry points",
+        "Started on Chris's go (card tap 2026-12-03 23:45Z, 'Start the 5 P2 items only'; mockup approved 2026-12-08); New notebook from this table opens the wizard on the table's templates (#3808, WR-526) on main at aff1deb3"
       ],
       "features": [
         "FEAT-NB-10"
@@ -1514,13 +1517,16 @@
       ],
       "effort": "S",
       "confidence": "High",
-      "state": "Proposed",
+      "state": "In progress",
       "computed": {
         "benefit": 2.4,
         "cost": 1.0,
         "score": 2.4,
         "priority": "P2"
-      }
+      },
+      "prs": [
+        3808
+      ]
     },
     {
       "id": "PB-035",
@@ -2246,7 +2252,10 @@
         "A test runs every role write in the role matrix and requires an audit row naming the caller; three unaudited writes are now audited (#1200) on main at f3750b9d",
         "Requests record what their approval made, declines and withdrawals say what stays in Fabric, deletes refuse while something still uses the domain, landing zone or source, and changes anyone may make are on the audit trail (#1205 to #1354, with Fabric faked) on main at b3c5b223; not run on a tenant",
         "UDF_Platform's connected data source names SqlDbNative too (#1754) on main at 9b7848eb",
-        "UDF_Platform: the SQL connection's type in artifactType as Fabric documents, and parameter names without underscores (#1813, #1819) on main at 03d2b53a"
+        "UDF_Platform: the SQL connection's type in artifactType as Fabric documents, and parameter names without underscores (#1813, #1819) on main at 03d2b53a",
+        "Central platform dry run with Fabric faked, plus the live check plan (#3662); no tenant run yet on main at d126dc08",
+        "Live harness checks the caller, concurrent keys, join and domain import (#3695); UDF_Platform 500s retried and unchanged builds not republished (#3784, WR-675) on main at c4b71696",
+        "issue_keys works inside UDF_Platform again (#3811, WR-826) on main at aff1deb3"
       ],
       "features": [
         "FEAT-MESH-01",
@@ -2315,7 +2324,11 @@
         1716,
         1754,
         1813,
-        1819
+        1819,
+        3662,
+        3695,
+        3784,
+        3811
       ],
       "issues": [
         909
@@ -2563,7 +2576,8 @@
       "problem": "Columns carry no classification; a UDF exists with no caller.",
       "capability": "Classification captured in contracts and carried to products, reading and writing Fabric sensitivity labels rather than replacing them.",
       "evidence": [
-        "central/udf.py set_classification has no caller"
+        "central/udf.py set_classification has no caller",
+        "Started on Chris's go (card tap 2026-12-03 23:45Z, 'Start the 5 P2 items only'); scan an entity for sensitive columns and accept suggestions on the About card (#3777, WR-443); carry classification to data products and refuse publishing data stricter than the product (#3778, WR-444) on main at aff1deb3"
       ],
       "features": [
         "FEAT-GOV-06"
@@ -2591,7 +2605,7 @@
       ],
       "effort": "L",
       "confidence": "Low",
-      "state": "Proposed",
+      "state": "In progress",
       "external_dependencies": [
         "Direction (Chris's unit testing, 2026-10-18, item 27): integrate with external catalogs such as Collibra rather than build catalog features"
       ],
@@ -2600,7 +2614,11 @@
         "cost": 3.0,
         "score": 1.8,
         "priority": "P2"
-      }
+      },
+      "prs": [
+        3777,
+        3778
+      ]
     },
     {
       "id": "PB-061",
@@ -2678,7 +2696,8 @@
         "Support bundles: proven to carry no secrets, a private key cut by the log tail is dropped (#2433), subscription keys and embed tokens hidden and UTF-16 logs read (#2457) on main at 47416473",
         "Support-text redaction reads long text once (#3027) on main at ad1ac4cf",
         "PEM blocks on Cookie-style lines are redacted (#3182) on main at 293fb38d",
-        "The support bundle is listed as saved from Settings, with two Home copy fixes (#3356) on main at 7b43ff88"
+        "The support bundle is listed as saved from Settings, with two Home copy fixes (#3356) on main at 7b43ff88",
+        "The CLI and Settings support bundles hold the same files (#3714) on main at 5d5a87c0"
       ],
       "features": [
         "FEAT-SHL-11"
@@ -2719,7 +2738,8 @@
         2599,
         3027,
         3182,
-        3356
+        3356,
+        3714
       ]
     },
     {
@@ -2742,7 +2762,10 @@
         "Accessibility audit of Profile > Skill trees at 200% and in a contrast theme (#3364); the audit checks every tab of every rail page (#3378) on main at 3b422564",
         "The accessibility audit opens every tab and sub-tab on every page (#3439); the Narrator checklist has one table per rail page with every tab (#3488, WR-511); the Windows Narrator pass itself is still open on main at ba0bcac7",
         "Enter or Space on a tab keeps focus on it (#3504, WR-511) on main at ef315da8",
-        "Narrator checklist rows for Platform parity, Connections Check and Databricks Catalog (#3562) on main at d5980e9d"
+        "Narrator checklist rows for Platform parity, Connections Check and Databricks Catalog (#3562) on main at d5980e9d",
+        "Narrator checklist rows checked against the accessibility tree, 10 rows automated, catalog tree names and Check announcement fixed (#3650, #3672, WR-656, WR-657); EA-030 still needs Chris's Narrator pass on main at d126dc08",
+        "Settings actions found with Ctrl+K (#3775, WR-519); Power BI find box keeps focus (#3776, WR-520); no page shows null or undefined as text (#3789, WR-524) on main at c4b71696",
+        "No stray null under Quiet hours (#3798, WR-523); axe checks a lakehouse table's menu (#3815, WR-527) on main at aff1deb3"
       ],
       "features": [
         "FEAT-SHL-07",
@@ -2813,7 +2836,14 @@
         3439,
         3488,
         3504,
-        3562
+        3562,
+        3650,
+        3672,
+        3775,
+        3776,
+        3789,
+        3798,
+        3815
       ],
       "issues": [
         880,
@@ -3794,7 +3824,8 @@
       "capability": "UI to declare a dependency and staleness driven by Delta versions.",
       "evidence": [
         "depgraph.py depends_on",
-        "deps.js"
+        "deps.js",
+        "Started on Chris's go (card tap 2026-12-03 23:45Z, 'Start the 5 P2 items only'); notebook cells go stale when a table they read gets a new version (#3726) on main at 40082b8f"
       ],
       "features": [
         "FEAT-NB-09"
@@ -3816,13 +3847,16 @@
       "owner": "Prove",
       "effort": "S",
       "confidence": "Medium",
-      "state": "Proposed",
+      "state": "In progress",
       "computed": {
         "benefit": 2.55,
         "cost": 2.0,
         "score": 2.04,
         "priority": "P2"
-      }
+      },
+      "prs": [
+        3726
+      ]
     },
     {
       "id": "PB-086",
@@ -4719,7 +4753,15 @@
         "Test hardening WR-630 to WR-633: integrations store writers take turns, sleep faked per module, a midnight-safe history test, browser tests wait for the engine (#3558, #3560, #3564, #3566) on main at d5980e9d",
         "Test hardening WR-634 to WR-640: os faked per module, thread CPU time bounds, scoped batch thread counts, grant-run failures explained, a call that couldn't record its start says why (#3572, #3574, #3578); sqlglot-range and next-DuckDB suites run as their own CI jobs (#3577, WR-640) on main at 9ef36fe6",
         "A wide select list read in linear time (#3589, WR-642) on main at be20c203",
-        "Reads cached for a connection or account are dropped when it changes (#3605, WR-650); Snowflake objects survive a page redraw during a list read (#3604, WR-649); wide select read bounded by its ratio to a narrower one (#3611, WR-654); tests hold the ports they pick (#3601, WR-647); soak counts held AnyIO workers only (#3597, WR-645); receipt masking scan skips the receipt id hash (#3599, WR-646) on main at aa25ca38"
+        "Reads cached for a connection or account are dropped when it changes (#3605, WR-650); Snowflake objects survive a page redraw during a list read (#3604, WR-649); wide select read bounded by its ratio to a narrower one (#3611, WR-654); tests hold the ports they pick (#3601, WR-647); soak counts held AnyIO workers only (#3597, WR-645); receipt masking scan skips the receipt id hash (#3599, WR-646) on main at aa25ca38",
+        "Pages drop what they read for a Fabric account when it changes (#3618, WR-651); the Variables listing budget counts the hidden share (#3665, WR-658); wide-select ratio test reads the two sizes in turn (#3616, WR-655); mutation batch 223 (localdata/tsql.py, 66.9% to 93.9%) and re-scores 551 to 575 (#3623, #3624) on main at afdd92f3",
+        "Fuzzing of metadata, mesh, outbox, X-ray, estate, pipeline expression, export and App Studio readers (#3661, #3664); work queue tolerates odd agent records and calendar-edge times (#3636, #3640); mutation batches 576-625 re-scores and 676-689 first scores (#3628, #3655, #3657, #3670) on main at d126dc08",
+        "Saved queries on the lakehouse SQL page, Preview (#3638, S37); Windows hardening round 9 (#3653); notebook watches mask secrets like the Variables pane (#3642); AI tools page large notebooks and findings (#3641); Explorer scroll keeps focus in view (#3692, WR-660); fuzzing (#3688, #3690, #3718); workload error-path and bad-record tests (#3685, #3702, #3712); UI, debugger and CPU-bound test fixes (#3677, #3680, #3681); mutation batches 176, 627-650, 651-675, 690-739 (#3679, #3689, #3691, #3693, #3707) on main at 5d5a87c0",
+        "Account change drops every page's Fabric data and late answers (#3710, WR-653); run log keeps the starting account (#3733, WR-662); SQLite writer turn fairness (#3734, WR-663); pipelines refuse two content parts (#3706, WR-661); workloads and source systems tolerate bad settings (#3716, #3735, #3739); one Windows device-name list (#3732); fuzzing (#3713, #3736); tests and mutation batches (#3698, #3705, #3721, #3725, #3730, #3740) on main at 40082b8f",
+        "Save gate refuses check and derive expressions that can't run on their column types (#3635); nb validate fixes (#3770); signature help defaults (#3751, WR-434); data mesh map No domain card (#3663); Fabric runs not cancelled while sign-in can't say who is signed in (#3750); serde_json for RUSTSEC-2026-0649 (#3748, WR-669); test timing fixes (#3742, #3758, #3760); coverage and mutation batches (#3745, #3747, #3754, #3757, #3759) on main at bf801dd7",
+        "CLI names the account and tenant before the first Fabric call and keeps a redacted traceback for refused jobs (#3771, #3796); job commands end in one line (#3783); save gate refuses a hook or derived column the contract leaves out (#3790, WR-678); bundle check names unknown keys (#3781, WR-518); debugger Variables drop IPython history names (#3785, WR-521); docs and test fixes (#3744, #3779, #3795) on main at c4b71696",
+        "Clean dedupe_keep fixes (#3800, #3812, WR-668, WR-681); shell Fabric pop-out closes and a freeze doesn't return (#3810, WR-824); native fault reports go to their own file (#3809, WR-825); every typed name checks the Windows device list (#3814); test fixes (#3819, #3820) on main at aff1deb3",
+        "A job's table in a lakehouse without schemas goes in Tables/<table> (#3817, WR-828); the main window saves the open notebook before it closes (#3825, WR-829); drill test fix (#3821) on main at 2251880d"
       ],
       "features": [
         "FEAT-SHL-09",
@@ -5429,7 +5471,87 @@
         3601,
         3604,
         3605,
-        3611
+        3611,
+        3616,
+        3618,
+        3623,
+        3624,
+        3628,
+        3635,
+        3636,
+        3638,
+        3640,
+        3641,
+        3642,
+        3653,
+        3655,
+        3657,
+        3661,
+        3663,
+        3664,
+        3665,
+        3670,
+        3677,
+        3679,
+        3680,
+        3681,
+        3685,
+        3688,
+        3689,
+        3690,
+        3691,
+        3692,
+        3693,
+        3698,
+        3702,
+        3705,
+        3706,
+        3707,
+        3710,
+        3712,
+        3713,
+        3716,
+        3718,
+        3721,
+        3725,
+        3730,
+        3732,
+        3733,
+        3734,
+        3735,
+        3736,
+        3739,
+        3740,
+        3742,
+        3744,
+        3745,
+        3747,
+        3748,
+        3750,
+        3751,
+        3754,
+        3757,
+        3758,
+        3759,
+        3760,
+        3770,
+        3771,
+        3779,
+        3781,
+        3783,
+        3785,
+        3790,
+        3796,
+        3800,
+        3809,
+        3810,
+        3812,
+        3814,
+        3817,
+        3819,
+        3820,
+        3821,
+        3825
       ],
       "issues": [
         910,
@@ -5618,7 +5740,14 @@
         "Local Spark ceil and floor typed as Spark 3.5 (#3569, WR-156, WR-157); csv nullValue on write and applyInPandas on an expression (#3565, WR-155); explain prints Spark's plan headings and each differing DataFrame method records why (#3559, WR-153) on main at d5980e9d",
         "Decimal text written and exponent text read as Spark does in casts and text functions (#3570, #3571, WR-158 to WR-160) on main at 9ef36fe6",
         "Local Spark decimal text in concat, double-to-decimal rounding, and nested decimals cast to string as Spark writes them (#3583, #3584, #3588, WR-161 to WR-163); near editors put in one per frame (#3586, WR-641) on main at be20c203",
-        "Local Spark: window keys and named windows (plain and chained) holding ANSI casts bind on DuckDB 2 (#3593, #3606, #3608, WR-164, WR-167, WR-168); arrays, maps and structs cast to string as Spark writes them (#3600, WR-165); a dollar-quoted string column is left as is (#3603, WR-166); array set functions read a nested argument once (#3595, WR-644) on main at aa25ca38"
+        "Local Spark: window keys and named windows (plain and chained) holding ANSI casts bind on DuckDB 2 (#3593, #3606, #3608, WR-164, WR-167, WR-168); arrays, maps and structs cast to string as Spark writes them (#3600, WR-165); a dollar-quoted string column is left as is (#3603, WR-166); array set functions read a nested argument once (#3595, WR-644) on main at aa25ca38",
+        "Local Spark median and percentile of a decimal give Spark's exact double (#3615, WR-172); chained named windows keep the partition on DuckDB 1.5 and bind in any order on 2.0 (#3609, WR-170, WR-176) on main at afdd92f3",
+        "Decimal +, - and * past 38 digits and interval median/percentile match Spark (#3656, #3660, WR-174, WR-178) on main at d126dc08",
+        "-0.0 float keys from GROUP BY or DISTINCT come back as 0.0 (#3668, WR-173); the DuckDB 2 lane runs exercises on DuckDB 2 too (#3619, WR-179) on main at 5d5a87c0",
+        "Spark percentile() with a frequency is refused instead of giving a wrong answer (#3717, WR-177) on main at 40082b8f",
+        "Spark answers: decimal division past 38 digits (#3696, WR-190), number-to-integer casts and CAST_OVERFLOW (#3763, WR-193/194), struct and array keys normalize -0.0 (#3768, WR-180), floor/ceil linear with nesting (#3724, WR-181), MERGE commits only on the version it read (#3741, WR-182), Delta reads match on deltalake 1.6 and 1.7 (#3749, #3764, #3767, WR-183, WR-184, WR-665) on main at bf801dd7",
+        "Nested interval quantiles and F.median of an interval (#3762, WR-191/192); OneLake meta reads filter in Polars (#3780, WR-187); Prove on Fabric says why a cell stopped (#3772, WR-186) on main at c4b71696",
+        "ALTER TABLE ... SET TBLPROPERTIES from notebook code is refused by name (#3813, WR-666) on main at aff1deb3"
       ],
       "features": [
         "FEAT-NB-04",
@@ -5932,7 +6061,26 @@
         3600,
         3603,
         3606,
-        3608
+        3608,
+        3609,
+        3615,
+        3619,
+        3656,
+        3660,
+        3668,
+        3696,
+        3717,
+        3724,
+        3741,
+        3749,
+        3762,
+        3763,
+        3764,
+        3767,
+        3768,
+        3772,
+        3780,
+        3813
       ]
     },
     {
@@ -5955,7 +6103,12 @@
         "An item left unread by the read limits isn't reported as an access problem (#3411) on main at 42631cfc",
         "A recommendation state a newer version wrote is refused, not a KeyError (#3410) on main at 26c78c04",
         "Share with your team on the Best practices card (#3475, Preview) on main at e034465c",
-        "Near-identical notebooks and template copies grouped with their fixed template (#3514, #3524, #3530); the share line and dialog fit the narrowest window (#3494) on main at ef315da8"
+        "Near-identical notebooks and template copies grouped with their fixed template (#3514, #3524, #3530); the share line and dialog fit the narrowest window (#3494) on main at ef315da8",
+        "Optimization engine finds a notebook run both by its own schedule and by a scheduled pipeline (#3643, OE-RUN-TWICE) on main at d126dc08",
+        "Table maintenance keeps a table's own longer retention and clock-skew days and starts no job for a table not yet in OneLake (#3708); X-ray Vacuum counts what Fabric's VACUUM deletes and never undersizes it (#3626) on main at 5d5a87c0",
+        "Table maintenance waits while a run is going on the table (#3738, WR-664); review follow-ups: redacted history error, 7-day refusal pinned, bounded state, partly listed vacuum stays unsized (#3715); optimization engine flags scheduled notebooks whose code makes Spark do more work (#3694, OE-SLOW-CODE) on main at 40082b8f",
+        "Maintenance KratosForge queued itself is known in every process and after a run in Fabric (#3786, WR-676) on main at c4b71696",
+        "A one-file table's V-Order is read from its file, and Optimize isn't advised where it can't help (#3799, WR-677) on main at aff1deb3"
       ],
       "features": [
         "FEAT-ADM-01"
@@ -6022,7 +6175,15 @@
         3494,
         3514,
         3524,
-        3530
+        3530,
+        3626,
+        3643,
+        3694,
+        3708,
+        3715,
+        3738,
+        3786,
+        3799
       ]
     },
     {
@@ -6136,7 +6297,11 @@
         "A T-SQL MERGE INSERT with no VALUES is refused, not run (#3250) on main at 7b43ff88",
         "Compare data between two tables or queries on the SQL page (#3304, S34, Preview) on main at f679a9ca",
         "Local T-SQL MERGE after WITH gets a warehouse's checks, error 8672 included (#3446, WR-259); DEFAULT flagged as unsupported on Warehouse and the endpoint (#3445, WR-700); Compare data tolerance and page counts fixed (#3431) on main at 26c78c04",
-        "Compare data on the warehouse SQL page with its browser tests (#3437, S34, Preview) on main at c8511f1b"
+        "Compare data on the warehouse SQL page with its browser tests (#3437, S34, Preview) on main at c8511f1b",
+        "DATETIME2FROMPARTS and SMALLDATETIMEFROMPARTS run on the local engine (#3649, WR-740) on main at d126dc08",
+        "ISDATE runs on the local engine with a warehouse's rules (#3658, WR-741) on main at 40082b8f",
+        "SOUNDEX runs on the local engine and DIFFERENCE is refused with its reason (#3701, WR-742) on main at bf801dd7",
+        "DATE_BUCKET runs on the local engine (#3746, WR-743) on main at 2251880d"
       ],
       "features": [
         "FEAT-FAB-11",
@@ -6293,7 +6458,11 @@
         3431,
         3437,
         3445,
-        3446
+        3446,
+        3649,
+        3658,
+        3701,
+        3746
       ],
       "mandatory": "none",
       "state": "In progress",
@@ -6573,7 +6742,9 @@
         "Every pairing and handshake failure names a next step; a cell setting changed in VS Code isn't overwritten (#2923) on main at 7be2906d",
         "A notebook changed in VS Code and here merges by cell (#3306, Preview); the extension's inputs from the app are fuzzed and checked (#3322) on main at 84a36dd6",
         "The extension never sends a garbled kept token, cuts long app messages and names a broken table (#3365); an unknown cell status isn't ok and polls are paced (#3385) on main at 3b422564",
-        "The VS Code extension accepts only the cell statuses the app sends (#3413, WR-510) on main at ba0bcac7"
+        "The VS Code extension accepts only the cell statuses the app sends (#3413, WR-510) on main at ba0bcac7",
+        "Notebook merge by cell never applies picks to an unseen VS Code save (#3622, WR-514) on main at 40082b8f",
+        "VS Code extension tests: kernel controller, Run all stops at a failed or stopped cell, Stop during a finishing cell (#3743, #3761) on main at bf801dd7"
       ],
       "features": [
         "FEAT-EXT-01",
@@ -6639,7 +6810,10 @@
         3322,
         3365,
         3385,
-        3413
+        3413,
+        3622,
+        3743,
+        3761
       ],
       "mandatory": "none",
       "computed": {
@@ -6671,7 +6845,9 @@
         "Role filters and members are withheld from the AI tools' Ossie export and preview (#3392) on main at f679a9ca",
         "A deployment record for each confirmed Ossie import (#3441, OSSIE-015b, engine only) on main at c8511f1b",
         "Metric registry across models with conflict detection (#3442, OSSIE-008a, engine only) on main at e034465c",
-        "Direct Lake card covers a failed check and one unreadable table, with tests (#3495, #3343 Preview-exit gaps) on main at ba0bcac7"
+        "Direct Lake card covers a failed check and one unreadable table, with tests (#3495, #3343 Preview-exit gaps) on main at ba0bcac7",
+        "Semantic findings for Optimize: metric conflicts, duplicate measures and tables (#3632, OSSIE-009a, engine only) on main at d126dc08",
+        "Semantic findings preview and share through the Optimize consent step, engine methods (#3682, OSSIE-009a) on main at 40082b8f"
       ],
       "features": [
         "FEAT-META-19",
@@ -6731,7 +6907,9 @@
         3392,
         3441,
         3442,
-        3495
+        3495,
+        3632,
+        3682
       ],
       "mandatory": "none",
       "computed": {
@@ -7294,7 +7472,23 @@
         3596,
         3602,
         3607,
-        3610
+        3610,
+        3620,
+        3644,
+        3647,
+        3659,
+        3669,
+        3684,
+        3711,
+        3729,
+        3731,
+        3753,
+        3755,
+        3787,
+        3802,
+        3818,
+        3823,
+        3827
       ],
       "problem": "Each engine claimed its own capabilities, and nothing said how far each platform was really proven.",
       "capability": "A conformance check every engine adapter passes, one manifest per platform with support levels from evidence, SQL portability per statement, and comparing one query on two engines.",
@@ -7335,7 +7529,16 @@
         "Snowflake REDUCE, GET_IGNORE_CASE, MAP_INSERT, ARRAY_UNION_AGG, PARSE_URL, PARSE_IP and DECOMPRESS_* run as in Snowflake (#3557, #3568, WR-331, WR-333); ARRAY_UNION_AGG in linear time (#3567, WR-332) on main at d5980e9d",
         "Snowflake compares VARIANT values by value (#3575, WR-334a); Databricks no longer orders a VARIANT by name (#3573, WR-335) on main at 9ef36fe6",
         "VARIANT semantics: Snowflake ORDER BY sorts by value and FLATTEN's VALUE is a VARIANT, empty ARRAY_AGG is an empty array (#3580, #3585, #3590, WR-334b, WR-337, WR-340); Databricks refuses grouping, comparing or lambda-comparing a VARIANT by name, and a path on a STRING is a STRING (#3579, #3582, #3587, #3592, WR-336, WR-338, WR-339, WR-341) on main at be20c203",
-        "Databricks stops by name on a set, ordering, or array, struct or map of VARIANTs, and a column declared VARIANT is treated as one by every stop (#3594, #3602, #3607, #3610, WR-342, WR-343, WR-345, WR-346); a typed column's VARIANT stop is removed so DuckDB 2 decorrelates EXISTS (#3596, WR-344) on main at aa25ca38"
+        "Databricks stops by name on a set, ordering, or array, struct or map of VARIANTs, and a column declared VARIANT is treated as one by every stop (#3594, #3602, #3607, #3610, WR-342, WR-343, WR-345, WR-346); a typed column's VARIANT stop is removed so DuckDB 2 decorrelates EXISTS (#3596, WR-344) on main at aa25ca38",
+        "Databricks VARIANT passed on by a lambda, aggregate or window stops by name (#3620, WR-347, WR-349) on main at afdd92f3",
+        "Databricks lambda variables with reserved prefixes stop by name (#3669, WR-351) on main at d126dc08",
+        "SQL translator sweeps WR-275, WR-277, WR-279: T-SQL date text and datetime arithmetic, Snowflake text to BOOLEAN, epoch date parts, INT as NUMBER(38, 0), MONTHS_BETWEEN and NULLs in LISTAGG (#3644, #3647, #3711); reverse() of an array in Databricks and Spark SQL cells (#3659, WR-348) on main at 5d5a87c0",
+        "SQL translator sweep WR-281: T-SQL window functions, aggregates, TOP and OFFSET/FETCH (#3729) on main at 40082b8f",
+        "SQL translator sweeps WR-278/280 (T-SQL argument counts and types) and WR-283 (nested TO_BOOLEAN linear) (#3731, #3753); Databricks SQL cast stops carry Spark's error class (#3684, WR-175); div() and mod() take long.MinValue as .NET does (#3755) on main at bf801dd7",
+        "Spark from_json refuses a schema it can't fully read, and a bad TIMESTAMP literal stops in any zone (#3787) on main at c4b71696",
+        "SQL translator sweeps: DuckDB queries starting with a :name parameter (#3802); Snowflake TO_TIMESTAMP_LTZ and LEFT/SUBSTR by type, T-SQL fractions, DATETRUNC and REGEXP flags, Spark date range (#3818) on main at aff1deb3",
+        "T-SQL COUNT is an int and AVG of an int keeps its type (#3823) on main at 2251880d",
+        "SQL translator sweep: Spark mixed-type arrays, max_by with NULLs, RANGE interval frames and concat_ws of array columns (#3827) on main at 5957f56e"
       ],
       "features": [
         "FEAT-EXT-05",
@@ -7581,7 +7784,13 @@
         "Fuzz of Delta logs, variable libraries, pipeline imports, App Studio and skins (#3450); Windows hardening rounds 7 and 8: quick shutdown, device names, held files and dropped OneLake uploads (#3443) on main at 26c78c04",
         "Remediation progress re-checked row by row: EA-028 multi-file changes through one transaction helper (#1839, #1872), EA-030 Narrator checklist written (#1930) with the pass still to do on a Windows PC, EA-024 merged (#1596) but not yet checked on Windows, EA-009 still blocked on the maintainer (signing identity check, live harness run); EA-016 accepted by the product owner as a documented limitation (Polars and other native code finish before Cancel takes effect), 2026-11-29",
         "Secret values shown masked in every view, with property tests (#3485, WR-422); logs and receipts mask remembered secrets in long lines and encoded forms (#3486, WR-424); EA-016 closed as a documented limitation and progress re-checked (#3484) on main at ba0bcac7",
-        "Enterprise hardening WR-420 to WR-428 all merged: policy keys follow their documented classification (#3520, WR-423), list restrictions take their safest value while Group Policy can't be read (#3526, WR-425), receipt exports mask secrets a kernel read (#3503, WR-426), a Windows check that a failed update rolls back (#3502, WR-427, EA-024; Chris still runs it on his PC), each Group Policy template setting reaches the app (#3517, WR-428) on main at ef315da8"
+        "Enterprise hardening WR-420 to WR-428 all merged: policy keys follow their documented classification (#3520, WR-423), list restrictions take their safest value while Group Policy can't be read (#3526, WR-425), receipt exports mask secrets a kernel read (#3503, WR-426), a Windows check that a failed update rolls back (#3502, WR-427, EA-024; Chris still runs it on his PC), each Group Policy template setting reaches the app (#3517, WR-428) on main at ef315da8",
+        "Reviewer follow-ups for WR-426 to WR-428 (#3631, WR-430) on main at afdd92f3",
+        "A secret a Databricks Connect cell reads is masked by the engine (#3630, WR-429) on main at d126dc08",
+        "A secret read through the SDK's secrets.get_secret is masked too (#3678, WR-431) on main at 5d5a87c0",
+        "Secret masking: unpadded secrets API values decoded, every value sent to the engine fits a line it reads (#3722, #3737, WR-432, WR-433) on main at 40082b8f",
+        "Promote role check in a new session and promote docs (#3773, #3774, WR-439, WR-440); hover and signature help drop credential-shaped text (#3769, WR-435); data access roles name tables correctly in a lakehouse without schemas (#3782, WR-438) on main at c4b71696",
+        "App errors mask values a notebook read from secrets (#3801, WR-436); Fabric run times without a zone read as UTC (#3793, WR-441); separate-promoter check and release records set up sign-in first (#3794, WR-442) on main at aff1deb3"
       ],
       "features": [
         "FEAT-SHL-01"
@@ -7881,7 +8090,18 @@
         3503,
         3517,
         3520,
-        3526
+        3526,
+        3630,
+        3631,
+        3678,
+        3722,
+        3737,
+        3769,
+        3773,
+        3782,
+        3793,
+        3794,
+        3801
       ],
       "issues": [],
       "computed": {
@@ -8026,7 +8246,14 @@
         2524,
         2733,
         2739,
-        3059
+        3059,
+        3652,
+        3654,
+        3673,
+        3675,
+        3676,
+        3697,
+        3703
       ],
       "problem": "People can't describe an application and get a Power BI report or app they can preview, change, save in Git and publish.",
       "capability": "Describe an application, have the person's own AI model turn it into a structured specification, preview it on this PC, edit it by asking or by hand, save it as a Git-friendly project and publish it to a destination Microsoft supports (docs/architecture/app-studio.md).",
@@ -8042,7 +8269,12 @@
         "App Studio: Describe an app and Ask for a change screens (#2524, Preview) on main at af7d786b",
         "App Studio PBIR checks page ids as folder-safe names (#2733) on main at 7bd752a5",
         "App Studio discovery removes an expression's emails and user paths too (#2739) on main at 58a112e4",
-        "Two components added in one change don't share a row (#3059) on main at 1719d5db"
+        "Two components added in one change don't share a row (#3059) on main at 1719d5db",
+        "App Studio program plan for Microsoft Fabric Apps (#3652, WR-770, docs only); a Rayfin project read into an App Studio app manifest in the engine (#3654, WR-771) on main at afdd92f3",
+        "App Studio opens, checks and dry-runs a Fabric App project (#3673, WR-772, WR-773, WR-775) on main at 542d5a41",
+        "App Studio connects an AI from provider tiles with in-app sign-in and starts a new Fabric App with its own Node.js (#3675, #3676, WR-776, WR-777) on main at d126dc08",
+        "Deploy a Fabric App after the workspace's name is typed (#3697, WR-782) on main at bf801dd7",
+        "Ask for a change for Fabric Apps (#3703, WR-779) on main at c4b71696"
       ],
       "features": [
         "FEAT-FAB-05"
@@ -8173,7 +8405,22 @@
         3404,
         3428,
         3436,
-        3613
+        3612,
+        3613,
+        3614,
+        3617,
+        3625,
+        3648,
+        3666,
+        3667,
+        3671,
+        3727,
+        3752,
+        3788,
+        3804,
+        3805,
+        3822,
+        3830
       ],
       "problem": "Learn teaches concepts, but people preparing for DP-700 or the Databricks Data Engineer Associate exam can't practise each exam objective, get graded on what they build, or see how ready they are.",
       "capability": "An Academy over Learn: objective registries per certification, exercises graded on the tables and files a learner writes on this PC, practice exams on one exam engine, and readiness by objective (docs/academy/).",
@@ -8203,7 +8450,15 @@
         "Second exercises for settings, pipelines and monitoring, E85 to E92 (#3360); a diagnostic from Home with one screen for a domain or all (#3355) on main at f679a9ca",
         "The Readiness dashboard with an exported report (#3404, ACD-015) on main at 26c78c04",
         "Second exercises for streaming, KQL and troubleshooting, E93 to E100 (#3436); learner DuckDB keeps extensions outside the exercise folder (#3428) on main at c8511f1b",
-        "Academy program plan: current state, certification catalog, capability matrix, architecture and backlog (#3613, WR-750, docs only) on main at aa25ca38"
+        "Academy program plan: current state, certification catalog, capability matrix, architecture and backlog (#3613, WR-750, docs only) on main at aa25ca38",
+        "Academy spaced review engine (#3617, WR-752); DP-600, PL-300 and DP-900 as planned packs hidden from learners (#3614, WR-751); finished exams count toward Readiness and a signed-in learner keeps their profile offline (#3612) on main at afdd92f3",
+        "DP-700 batch 1 published: fifteen SQL exercises that run on this PC (#3671); multi-industry dataset generator (#3667, WR-754) on main at d126dc08",
+        "Academy study planner (#3666, WR-753); learner data readers open only files in the exercise folder (#3625) on main at 5d5a87c0",
+        "Learner process file checks use only what they captured (#3727); dbx E02 reads Delta history as a list on deltalake 1.7 (#3752, WR-755) on main at bf801dd7",
+        "The data libraries' native modules open only files in the exercise folder (#3788) on main at c4b71696",
+        "DP-700: 40 practice questions in the matching, hot area, yes/no and code types (#3804); labs give plain errors and don't stick offline (#3648); sandbox starts when Pillow can't be read on Windows (#3805, priority main fix) on main at aff1deb3",
+        "Every reviewed DP-700 exercise is live, so Practice lists all 102 (#3822); program docs updated to match (#3830, WR-750) on main at 2251880d",
+        "Accepted with Documented Limitations (Chris 'Accept with limits documented', 2026-12-09 21:06Z, cmsg_018T4o2pQdpbLBNhHpgVNNGpXwPUu52617oh2DWC7o8cgB): all 102 DP-700 exercises live (#3822), 574 questions (#3804); limits: no Fabric-verified checks (ACD-014) and no local KQL engine; see docs/product/reviews/PB-128-academy.md"
       ],
       "features": [
         "FEAT-DEV-04"
@@ -8530,7 +8785,9 @@
         3229,
         3277,
         3401,
-        3438
+        3438,
+        3633,
+        3646
       ],
       "problem": "The profile turns verified evidence into XP, a level, ranks and achievements, but it doesn't say which data engineering skills someone has shown, to what depth, or what to learn next. So it can't back a competency conversation with a manager.",
       "capability": "Developer classes (for example Lakehouse Warden, an enterprise data engineer) with specializations as talent trees. Each talent has a mastery level from Initiate to Grandmaster, worked out from the evidence the app already verifies. There's an interactive, accessible talent tree in a Profile tab, and a professional competency report. Character level stays separate from mastery, and nothing claims to be a certification.",
@@ -8543,7 +8800,8 @@
         "The other 13 developer class catalogs, engine only (#2934); Profile > Skill trees shows the classes as forged talent trees (#2955, Preview), as the product owner asked on 2026-11-17 on main at 0fdeb4d7",
         "Class achievements earned from a rule and 61 more skills hooked to existing content (#3229, engine only); class achievement cards above the skill trees (#3277, Preview) on main at 84a36dd6",
         "Skill trees zoom, pan and fit to view (#3401) on main at 42631cfc",
-        "Class achievements say 'can be earned' only when published content gets there, with six evidence hooks (#3438) on main at c8511f1b"
+        "Class achievements say 'can be earned' only when published content gets there, with six evidence hooks (#3438) on main at c8511f1b",
+        "Checked notebook work reaches Journeyman (rules v2, #3646); second published sources open seven more class achievements (#3633) on main at d126dc08"
       ],
       "features": [
         "FEAT-DEV-01",
@@ -8777,7 +9035,11 @@
         "A failed critical control caps the rating below Exemplary (#3305), as Chris chose on 2026-11-24; Warehouse and SQL analytics endpoint controls (#3275, FEA-303) on main at 84a36dd6",
         "Fabric API capability matrix for the assessment (#3367, FEA-106); Direct Lake table counts read correctly (#3389, FEA-SM-003) on main at 3b422564",
         "Excellence coverage per item type (#3394, FEA-306) on main at f679a9ca",
-        "Change templates per control shown as proposals on findings (#3425, FEA-402); trends across snapshots and capacity scores (#3417, FEA-603, FEA-503; engine only) on main at 42631cfc"
+        "Change templates per control shown as proposals on findings (#3425, FEA-402); trends across snapshots and capacity scores (#3417, FEA-603, FEA-503; engine only) on main at 42631cfc",
+        "Remediation plans for findings (#3627, FEA-401) and organization policy packs (#3639, FEA-504), engine only on main at d126dc08",
+        "Change-based reassessment engine (#3686, FEA-506), optimization planning handoff without double counting (#3709, FEA-604), controls mapped to Academy lessons and exercises with a progress rule (#3699, FEA-601) on main at 5d5a87c0",
+        "Remediation verification: before/after, billed savings only (#3723, FEA-602) on main at 40082b8f",
+        "Workspace rankings by assured score within workload categories (#3719, FEA-502) on main at bf801dd7"
       ],
       "features": [
         "FEAT-ADM-11"
@@ -8823,7 +9085,14 @@
         3389,
         3394,
         3417,
-        3425
+        3425,
+        3627,
+        3639,
+        3686,
+        3699,
+        3709,
+        3719,
+        3723
       ],
       "computed": {
         "benefit": 4.3,
@@ -8913,7 +9182,9 @@
         "One registry answer for where an action can run (#3493, PAR-005, library only) on main at ba0bcac7",
         "Settings > Platform parity (#3532, PAR-004, Preview, from the approved mockup); Unity Catalog objects listed read-only (#3499, DBX-002, engine side); Databricks jobs validated, created paused and started (#3513, DBX-003, engine side, Preview) on main at ef315da8",
         "Settings > Connections > Check (#3537, PAR-003, Preview, from the approved mockup); Workspaces > Databricks > Catalog (#3543, DBX-002, Preview); clusters and SQL warehouses listed with a Databricks Connect verdict (#3515, DBX-005, engine side, read only); Platform parity Preview-exit tests for an unreadable matrix, focus and narrow windows (#3540) and follow-ups (#3547) on main at e19d5e2d",
-        "Keyboard focus on Check and the Catalog tree, with announced evidence (#3563, Preview-exit gaps) on main at d5980e9d"
+        "Keyboard focus on Check and the Catalog tree, with announced evidence (#3563, Preview-exit gaps) on main at d5980e9d",
+        "DBX-004 Lakeflow pipeline update, engine side, Preview (#3634); DBX-005 Workspaces > Databricks > Compute, read only, Preview (#3651) on main at d126dc08",
+        "SF-008: a long CREATE TASK header keeps its scripting block in one statement (#3687) on main at 5d5a87c0"
       ],
       "features": [
         "FEAT-EXT-05"
@@ -8968,7 +9239,10 @@
         3540,
         3543,
         3547,
-        3563
+        3563,
+        3634,
+        3651,
+        3687
       ],
       "computed": {
         "benefit": 3.8,
@@ -8985,7 +9259,9 @@
       "capability": "Owned and specified by the mobile companion program (docs/product/mobile-companion-plan.md, -decisions.md, -security.md, -ux.md and -backlog.md: MC-001 onwards); not restated here. The product owner approved the $0 PoC build by card on 2026-11-28; any cloud relay or other cost still needs his go.",
       "evidence": [
         "Architecture evaluation, ADRs, UX spec, security design and stories (#3194, docs only); MC-001 read-only run feed over the existing run types (#3408, engine only) on main at 26c78c04",
-        "PoC merged behind the developer flag: pairing, LAN listener, phone clients, relay, PC page and phone screens (#3491); no cloud resources on main at ef315da8"
+        "PoC merged behind the developer flag: pairing, LAN listener, phone clients, relay, PC page and phone screens (#3491); no cloud resources on main at ef315da8",
+        "Relay: bounded frames, a queue per phone, LAN-only PoC host (#3629) on main at d126dc08",
+        "Listener and relay rate tables stay bounded (#3683) on main at 5d5a87c0"
       ],
       "features": [
         "FEAT-EXT-07"
@@ -9016,7 +9292,9 @@
       "prs": [
         3194,
         3408,
-        3491
+        3491,
+        3629,
+        3683
       ],
       "computed": {
         "benefit": 2.75,

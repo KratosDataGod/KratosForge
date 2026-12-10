@@ -64,7 +64,7 @@ def test_a_deep_transform_chain_stays_linear(run):
         assert got == [[3]], got
         return time.thread_time() - start
     took(2)
-    # the best of three each, over a 0.2 s floor: one slow read on a loaded CI runner failed the single-run 0.05 s
-    # floor (RM, #3865's compat job: 1.79 s against 6 x 0.06 s)
+    # the best of three each: one slow read on a loaded CI runner failed a single run (RM, #3865's compat job: 1.79 s
+    # against 6 x 0.06 s). The 0.05 s floor stays, so a quadratic read (9 times) still fails
     small, large = min(took(4) for _ in range(3)), min(took(12) for _ in range(3))
-    assert large < max(small, 0.2) * 6  # 3 times as deep: well under the 9 times a quadratic read would take
+    assert large < max(small, 0.05) * 6  # 3 times as deep: well under the 9 times a quadratic read would take

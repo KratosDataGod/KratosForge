@@ -655,8 +655,9 @@ def _higher_order(node: exp.Anonymous) -> exp.Expression | None:
     func = args[-1] if args else None
     if len(args) != count or not isinstance(func, exp.Lambda) or len(func.expressions) != 2:
         return None
-    text = template.format(*(duckdb_sql(a) for a in args[:-1]), _bind(func, values))
-    return cast(exp.Expression, sqlglot.parse_one(text, read="duckdb"))
+    # the person's nodes go in, not their text, so a[n] in the lambda keeps spark_complex's index mark (WR-363)
+    text = template.format(*(f"fj_arg{i}" for i in range(count - 1)), _bound(func, values, f"fj_arg{count - 1}"))
+    return _with_args(text, [*args[:-1], _bound_body(func)])
 
 
 # aggregate/reduce with a finish lambda. DuckDB's LIST_REDUCE keeps the accumulator in the elements'
@@ -744,8 +745,9 @@ def _array_sort_by(node: exp.Expression) -> exp.Expression | None:
     func = node.args.get("expression") if isinstance(node, exp.ArraySort) else None
     if not isinstance(func, exp.Lambda) or len(func.expressions) != 2:
         return None
-    text = _ARRAY_SORT_BY.format(duckdb_sql(node.this), _bind(func, ("kf_l[kf_j]", "kf_x")))
-    return cast(exp.Expression, sqlglot.parse_one(text, read="duckdb"))
+    # the nodes go in, not their text, so a[n] in the comparator keeps its index mark (WR-363)
+    return _with_args(_ARRAY_SORT_BY.format("fj_arg0", _bound(func, ("kf_l[kf_j]", "kf_x"), "fj_arg1")),
+                      [node.this, _bound_body(func)])
 
 
 def _arity(template: str) -> int:

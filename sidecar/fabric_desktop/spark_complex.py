@@ -52,6 +52,7 @@ def _parse(text: str) -> exp.Expr:
 
 def _put(node: exp.Expr, text: str) -> exp.Expr:
     new = _parse(text)
+    new.meta.update({k: v for k, v in node.meta.items() if k.startswith("kf_order")})  # spark_ordering's marks
     node.replace(new)
     return new
 
@@ -222,6 +223,8 @@ def _complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] | None
     """``statement`` with the map forms and typed fixes in the module docstring. Its tables must be bound
     to the connection's views already. When its types can't be worked out it is returned as it was, but
     a to_json in it is refused (spark_json.Refused). ``kinds``: only those fixes (the others' marks stay)."""
+    from .spark_ordering import spark_orderings
+    statement = spark_orderings(statement, conn)  # Spark's comparisons and order of arrays, structs and maps
     marked = [n for n in statement.walk() if _KEY in n.meta and (kinds is None or n.meta[_KEY] in kinds)]
     if not marked:
         return statement
@@ -469,6 +472,9 @@ def _value_type(node: exp.Expr, seen: dict[int, Any]) -> Any:
             held = _value_type(node.this, seen)
             typed = held.expressions[1] if held is not None and held.is_type(exp.DataType.Type.MAP) \
                 and len(held.expressions) == 2 else _element_type(held)
+        elif node.meta.get("kf_sorted_values") and isinstance(node.this, exp.Expr) \
+                and isinstance(node.this.this, exp.Expr):  # spark_ordering.SORTED: Spark's order of the values
+            typed = _value_type(node.this.this.this, seen)  # LIST_TRANSFORM(LIST_SORT(LIST_TRANSFORM(arg, ...)))
         elif isinstance(node, exp.Transform) and isinstance(node.args.get("expression"), exp.Lambda):
             body = node.args["expression"].this  # transform(aa, x -> x): an array of what its lambda gives (WR-361)
             element = _value_type(body, seen)

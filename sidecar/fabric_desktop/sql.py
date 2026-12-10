@@ -682,9 +682,10 @@ def _reduce_finish(node: exp.Reduce) -> exp.Expression | None:
         return None
     # the person's nodes themselves go in, not their text, so a[n] in merge keeps spark_complex's index mark
     # (read from 0, and out of range as each engine does), as it did before aggregate was written this way
-    depth = 1 + max((n.meta.get(_REDUCE_DEPTH, 0) for f in (merge, finish) if f is not None
+    # the start, merge and finish all sit inside the template's lambdas (only the array is outside them)
+    depth = 1 + max((n.meta.get(_REDUCE_DEPTH, 0) for f in (node.args["initial"], merge, finish) if f is not None
                      for n in f.find_all(exp.Expression)), default=0)
-    if depth > _REDUCE_MOST:  # DuckDB's bind of these nested lambdas grows about 10 times a level past this
+    if depth > _REDUCE_MOST:  # DuckDB's bind of these nested lambdas grows in time and memory past this
         raise ValueError(sql_dialects.TOO_DEEP)
     args = [node.this, node.args["initial"], _bound_body(merge)]
     if finish is not None:
@@ -697,7 +698,7 @@ def _reduce_finish(node: exp.Reduce) -> exp.Expression | None:
 
 
 _REDUCE_DEPTH = "kf_reduce_depth"
-_REDUCE_MOST = 4  # aggregates inside one another's merge or finish: 4 bind in 0.1 s, 5 in 1 s, 6 in 25 s
+_REDUCE_MOST = 3  # aggregates inside one another's start, merge or finish: 3 bind in 0.3 s; 4 can take GBs
 
 
 def _bound_body(func: exp.Lambda) -> exp.Expression:

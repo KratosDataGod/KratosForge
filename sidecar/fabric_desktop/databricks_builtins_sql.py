@@ -900,9 +900,12 @@ def _refuse_variant_ordering(statement: exp.Expression) -> None:
         if agg.this is not None and _maybe_variant(agg.this):
             agg.this.replace(_no_variant(agg.this, "mode()", _VARIANT_GROUP))
     for quantile in list(statement.find_all(exp.Anonymous)):  # approx_percentile, as Spark's rewrite writes it
-        if str(quantile.this).upper() == "QUANTILE_DISC" and quantile.expressions \
-                and _maybe_variant(quantile.expressions[0]):
-            quantile.expressions[0].replace(_no_variant(quantile.expressions[0], "approx_percentile()"))
+        if str(quantile.this).upper() != "QUANTILE_DISC" or not quantile.expressions:
+            continue
+        first = quantile.expressions[0]  # approx_percentile(DISTINCT v, ...): each value inside the DISTINCT
+        for value in list(first.expressions) if isinstance(first, exp.Distinct) else [first]:
+            if _maybe_variant(value):
+                value.replace(_no_variant(value, "approx_percentile()"))
     for within in list(statement.find_all(exp.WithinGroup)):  # percentile_disc and mode() WITHIN GROUP
         if not isinstance(within.this, (exp.Mode, exp.PercentileDisc)):
             continue  # percentile_cont reads numbers and intervals, written by Spark's own rewrite

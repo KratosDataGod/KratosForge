@@ -11,6 +11,11 @@ Library page lists saved assets (forge_blocks/library.py) in two kinds of place,
 
 A call names a place and an asset id (32 hex characters), never a path. Nothing here runs code or
 calls Fabric.
+
+An Academy exercise can open as a notebook (WR-854, academy/notebook_starter.py): the notebook remembers
+its exercise (``fabric_desktop.academy`` in its metadata), and Check my work grades the SQL its answer
+cell holds with the exercise's own validation (academy_validate), so a pass is recorded as on the
+Academy page.
 """
 
 from __future__ import annotations
@@ -19,11 +24,16 @@ from pathlib import Path
 from typing import Any
 
 from . import forge_blocks as fb
+from .academy import exercises as academy_exercises
+from .filenames import file_stem
+from .notebook import check_notebook_name
+from .academy import notebook_starter
 from .forge_blocks import library
 
 METHODS = {"forge_blocks_catalog", "forge_block_describe", "forge_block_generate",
            "forge_library_list", "forge_library_get", "forge_library_save_block", "forge_library_favorite",
-           "forge_library_import", "forge_library_copy"}
+           "forge_library_import", "forge_library_copy", "forge_library_save_cells",
+           "forge_lesson_open", "forge_lesson_info", "forge_lesson_check"}
 
 MINE = "mine"
 MINE_LABEL = "My library"
@@ -94,3 +104,52 @@ class ForgeBlocksMixin:
         original = library.load(folder, asset_id, personal=personal)
         return library.clone(folder, asset_id, (name or original.get("name") or "Copy")[:library.MAX_NAME],
                              to_folder=to_folder, personal=personal)
+
+    def forge_library_save_cells(self, place: str, name: str, cells: list[dict[str, Any]], lesson: str = "",
+                                 description: str = "") -> dict[str, Any]:
+        """Notebook cells saved as a new asset (what a learner built in a lesson, say)."""
+        folder, _ = self._forge_place(place)
+        return library.save(folder, library.new_asset(name, cells, kind="cells", description=description,
+                                                      origin="notebook", academy=lesson or ""))
+
+    def forge_lesson_open(self, pack_id: str, exercise_id: str) -> dict[str, Any]:
+        """A new notebook for an exercise (see academy/notebook_starter.py); returns it as open_notebook does."""
+        pid, eid = str(pack_id), str(exercise_id)
+        ex = academy_exercises.get(pid, eid)
+        cells = notebook_starter.cells(pid, eid)
+        store = self.notebooks  # type: ignore[attr-defined]
+        base = check_notebook_name(file_stem(f"{ex['id']} {ex['title']}", "Exercise"))
+        name, n = base, 2
+        while store.path(name).exists():
+            name, n = f"{base} ({n})", n + 1
+        store.save(name, cells, None, "local")
+        store.set_extra(name, "academy", {"pack": pid, "exercise": eid})
+        return self.open_notebook(name)  # type: ignore[attr-defined]
+
+    def forge_lesson_info(self, notebook: str) -> dict[str, Any] | None:
+        """The exercise a notebook was opened for, with what Check my work proves and doesn't; None for others."""
+        try:
+            link = self.notebooks.extra(str(notebook), "academy")  # type: ignore[attr-defined]
+        except (OSError, ValueError):
+            return None
+        if not isinstance(link, dict) or not isinstance(link.get("pack"), str) or not isinstance(link.get("exercise"), str):
+            return None
+        try:
+            ex = academy_exercises.get(link["pack"], link["exercise"])
+        except (KeyError, ValueError, OSError):
+            return None
+        return {"pack": link["pack"], "exercise": ex["id"], "title": ex["title"], "engine": ex.get("engine_label", ""),
+                "verifies": list(ex.get("verifies") or []), "does_not_verify": list(ex.get("does_not_verify") or []),
+                "suggested_block": "quality.required_fields" if "quarantine" in (ex["title"] + ex["objective_text"]).lower() else None}
+
+    def forge_lesson_check(self, notebook: str, sources: list[str]) -> dict[str, Any]:
+        """Check my work for a notebook opened from an exercise: the SQL in its answer cell, graded by the
+        exercise's own validation on a fresh copy of its data."""
+        info = self.forge_lesson_info(notebook)
+        if not info:
+            raise ValueError("This notebook wasn't opened from an Academy exercise.")
+        if not isinstance(sources, list):
+            raise ValueError("Send the notebook's cells.")
+        answer = notebook_starter.answer_from([s for s in sources if isinstance(s, str)])
+        self.academy_start(info["pack"], info["exercise"])  # type: ignore[attr-defined]
+        return {**self.academy_validate(info["pack"], info["exercise"], answer), "lesson": info}  # type: ignore[attr-defined]

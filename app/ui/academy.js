@@ -379,7 +379,7 @@ async function renderAcademyExercise(eid) {
   ]), "tool outline", { "aria-label": "More actions", "aria-haspopup": "menu", "aria-expanded": "false" });
   editor.addEventListener("keydown", (e) => { if (isRunKey(e)) { e.preventDefault(); runIt(); } });
   fill(work, h("div", { role: "toolbar", "aria-label": "Exercise", class: "row wrap" },
-    btn("Run", "play", runIt, "tool primary", RUN_BOX_TIP), btn("Check my work", "ok", checkIt, "tool outline"), more,
+    btn("Run", "play", runIt, "tool primary", RUN_BOX_TIP), btn("Check my work", "ok", checkIt, "tool outline"), forgeLessonButton(ex, pack), more,
     h("span", { class: "spacer" }), saved),
   editor, h("p", { class: "muted-text small" }, "F5 or Ctrl+Enter runs (just the selected text, when you select some). Changes are undone after each run, so the exercise's data stays as it was."), out);
   academyPanel(aside, ex, ws);

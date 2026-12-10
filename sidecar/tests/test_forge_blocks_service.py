@@ -23,7 +23,8 @@ def svc(tmp_path, monkeypatch):
 
 def test_every_method_is_served_and_the_reads_are_read_only():
     assert fbs.METHODS <= server.METHODS
-    reads = {"forge_blocks_catalog", "forge_block_describe", "forge_block_generate", "forge_library_list", "forge_library_get"}
+    reads = {"forge_blocks_catalog", "forge_block_describe", "forge_block_generate", "forge_library_list", "forge_library_get",
+             "forge_lesson_info"}
     assert not any(audit.audited(m) for m in reads)
     assert all(audit.audited(m) for m in fbs.METHODS - reads)  # saves, favorites, imports and copies are audited
 
@@ -100,3 +101,50 @@ def test_a_library_folder_that_is_a_link_elsewhere_is_refused(svc, tmp_path):
         pytest.skip("symlinks need a privilege on this system")
     with pytest.raises(ValueError, match="points somewhere else"):
         svc.forge_library_list("mine")
+
+
+# Lesson to notebook (WR-854). The exercise is picked by shape, not by id: the first DuckDB SQL
+# exercise with a starter and a reference solution.
+def _lesson():
+    from fabric_desktop.academy import exercises, notebook_starter
+    for ex in exercises.exercises("dp-700", include_drafts=False):
+        if notebook_starter.supported(ex):
+            return "dp-700", ex["id"], exercises.reference("dp-700", ex["id"])["solution"]
+    pytest.skip("no DuckDB SQL exercise in the DP-700 pack")
+
+
+def test_answer_from_reads_the_answer_text_without_running_anything():
+    from fabric_desktop.academy.notebook_starter import answer_from
+    assert answer_from(["x = 1", 'answer = "SELECT 1"', 'answer = """SELECT 2"""']) == "SELECT 2"
+    assert answer_from(['answer = "SELECT 1"', "def (", 42]) == "SELECT 1"  # broken and odd cells are skipped
+    for bad in (["answer = f'SELECT {x}'"], ["answer = open('x').read()"], ["answers = 'SELECT 1'"], []):
+        with pytest.raises(ValueError, match="answer"):
+            answer_from(bad)
+
+
+def test_an_exercise_opens_as_a_notebook_and_check_my_work_grades_it(svc):
+    pack, eid, solution = _lesson()
+    nb = svc.forge_lesson_open(pack, eid)
+    assert [c["type"] for c in nb["cells"]] == ["markdown", "code", "code"]
+    assert svc.forge_lesson_open(pack, eid)["name"] == f"{nb['name']} (2)"  # never overwrites a notebook
+    info = svc.forge_lesson_info(nb["name"])
+    assert info["pack"] == pack and info["exercise"] == eid and isinstance(info["does_not_verify"], list)
+    sources = [c["source"] for c in nb["cells"]]
+    assert svc.forge_lesson_check(nb["name"], sources)["passed"] is False  # the starter isn't the answer
+    from fabric_desktop.forge_blocks.render import py_string
+    sources[2] = f"answer = {py_string(solution)}\n"
+    done = svc.forge_lesson_check(nb["name"], sources)
+    assert done["passed"] is True and done["lesson"]["exercise"] == eid
+    saved = svc.forge_library_save_cells("mine", "My quarantine", [{"type": "code", "source": sources[2]}],
+                                         lesson=f"{pack}/{eid}")
+    assert saved["academy"] == f"{pack}/{eid}" and saved["origin"] == "notebook"
+
+
+def test_a_plain_notebook_has_no_lesson(svc):
+    svc.notebooks.save("Plain", [{"type": "code", "source": "answer = 'SELECT 1'"}], None, "local")
+    assert svc.forge_lesson_info("Plain") is None
+    with pytest.raises(ValueError, match="Academy exercise"):
+        svc.forge_lesson_check("Plain", ["answer = 'SELECT 1'"])
+    assert svc.forge_lesson_info("No such notebook") is None
+    svc.notebooks.set_extra("Plain", "academy", {"pack": "dp-700", "exercise": 7})  # damaged link
+    assert svc.forge_lesson_info("Plain") is None

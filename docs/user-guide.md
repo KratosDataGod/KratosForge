@@ -266,6 +266,8 @@ In a notebook, the Explorer's **Blocks** tab lists tested building blocks for co
 
 The **Library** page (Ctrl+K, "Forge Blocks library") lists what you saved. **My library** is on this PC and works offline. A repository opened in Source control has its own project library, in its `forge-library` folder, which the team shares by committing it. Anything imported from a file, or in a project library, is marked **read before running**, and Insert shows its code first. When a standard block gets a new version, your saved copy doesn't change: it says an update is available. See [Forge Blocks](forge-blocks/guide.md).
 
+On the Academy page, a DuckDB SQL exercise has **Open in notebook**. It makes a notebook with the exercise's task, its sample data and an `answer` cell. The notebook's **Exercise** pane has **Check my work**, which grades the SQL in `answer` the same way the Academy page does and counts in your progress. After a pass, **Save to my library** keeps what you built, and **Before you deploy** shows where the code has really been checked.
+
 ## Notebook version history
 
 In a notebook, **Versions** (Home tab > Share) lists the notebook's earlier versions on this PC: one per save (one every 5 minutes while you edit, kept 30 days) and named checkpoints you create. **Compare** shows the cells that changed, and **Restore** puts a version's cells back after keeping the notebook as it is now as a version. See [Notebook version history](notebook-versions.md).

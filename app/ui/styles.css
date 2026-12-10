@@ -4814,3 +4814,11 @@ html[data-motion="on"] .tree-ach.earned .tree-ach-badge { filter: drop-shadow(0 
 .fb-row-actions { display: flex; justify-content: flex-end; gap: 6px; white-space: nowrap; }
 .fb-notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; margin-top: 16px; }
 .fb-view { display: flex; flex-direction: column; gap: 8px; max-height: 60vh; overflow: auto; }
+.fl-pane { width: 380px; }
+.fl-h { margin: 6px 0 0; font-size: 13px; }
+.fl-result { padding: 8px 10px; border-radius: var(--r-md); border: 1px solid var(--border); font-size: 12.5px; }
+.fl-result.pass { background: var(--ok-soft); border-color: var(--ok); }
+.fl-result.fail { background: var(--warn-soft-2); border-color: var(--warn); }
+.fl-result ul, .fl-list { margin: 6px 0 0; padding-left: 18px; }
+.fl-where { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; }
+.fb-actions-inline { display: flex; flex-wrap: wrap; gap: 8px; }

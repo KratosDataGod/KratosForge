@@ -10,7 +10,8 @@ let app;
 const page = () => app.page;
 const ENGINE = ["app_settings", "save_app_settings", "skins_list", "forge_blocks_catalog", "forge_block_describe",
   "forge_block_generate", "forge_library_list", "forge_library_get", "forge_library_save_block", "forge_library_favorite",
-  "forge_library_import", "forge_library_copy"];
+  "forge_library_import", "forge_library_copy", "academy_catalog", "forge_lesson_open", "open_notebook", "forge_lesson_info",
+  "forge_lesson_check", "forge_library_save_cells"];
 
 async function openNotebook() {
   await page().evaluate(() => {
@@ -99,4 +100,29 @@ test("an imported asset is marked read before running, and Insert shows its code
   }
   await dialog.getByRole("button", { name: "Insert" }).click();
   await page().waitForFunction(() => state.view === "notebook" && state.notebook.cells.length === 3);
+});
+
+test("an Academy SQL exercise opens as a notebook whose Exercise pane checks the answer cell", { skip }, async () => {
+  const name = await page().evaluate(async () => {
+    const ex = (await rpc("academy_catalog")).packs.flatMap((p) => p.exercises.map((e) => ({ ...e, pack: p.pack.id })))
+      .find((e) => e.adapter === "duckdb_lab" && e.status !== "draft");
+    if (forgeLessonButton({ ...ex, adapter: "quiz" }, ex.pack) !== null) throw new Error("button shown for a quiz");
+    if (!forgeLessonButton(ex, ex.pack)) throw new Error("no Open in notebook button");
+    const nb = await rpc("forge_lesson_open", { pack_id: ex.pack, exercise_id: ex.id });
+    fbs.open = false;
+    await openNotebook(nb.name);
+    return nb.name;
+  });
+  const pane = page().getByRole("complementary", { name: "Exercise" });
+  await pane.getByRole("button", { name: "Check my work" }).waitFor();
+  assert.strictEqual(await page().evaluate(() => state.notebook.cells.length), 3);
+  await pane.getByText("Fabric", { exact: true }).waitFor();
+  assert.ok(await pane.getByRole("button", { name: "Save to my library" }).isDisabled());
+  await pane.getByRole("button", { name: "Check my work" }).click();
+  await pane.getByText(/^Not yet: \d+ of \d+ checks pass\.$/).waitFor();  // the starter SQL isn't the answer
+  assert.ok(await pane.getByRole("button", { name: "Save to my library" }).isDisabled());
+  if (axeSource) assert.deepStrictEqual(await axeFindings(page(), ".fl-pane"), []);
+  await pane.getByRole("button", { name: "Hide the exercise pane" }).click();
+  assert.strictEqual(await page().getByRole("complementary", { name: "Exercise" }).count(), 0);
+  assert.ok(name);
 });

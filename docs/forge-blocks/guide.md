@@ -24,6 +24,10 @@ project library.
 **Update available** (your copy never changes on its own) or **Customized**. Anything imported, or in a
 project library, shows **read before running**, and **Insert** shows its code before adding it.
 
+## From an Academy exercise
+
+On the Academy page, a DuckDB SQL exercise has **Open in notebook**. The new notebook has three cells: the task (with what Check my work proves and doesn't), the exercise's sample data, and an `answer` cell holding the starter SQL as text. The **Exercise** pane's **Check my work** reads the text in `answer` (it doesn't run the notebook) and grades it with the exercise's own checks on a fresh copy of the data, so a pass counts in your Academy progress. **Save to my library** turns on after a pass. **Before you deploy** says Checked for this PC only after a pass, and Not run yet for Fabric and Databricks: nothing in the pane runs in the cloud.
+
 ## The first blocks
 
 | Block | What it does |

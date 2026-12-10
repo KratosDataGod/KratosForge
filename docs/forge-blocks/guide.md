@@ -5,8 +5,24 @@ that you configure and KratosForge turns into ordinary notebook code. The code i
 it, run it in KratosForge, in a plain Python process, in Fabric or in Databricks, wherever its engine runs.
 No KratosForge package is needed to run it.
 
-Forge Blocks are in **Preview**. There's no notebook panel yet, because it needs an approved design. Today you
-use them from the command line. Nothing here reaches Fabric or Databricks.
+Forge Blocks are in **Preview**. Use them in a notebook (Explorer > **Blocks**), on the **Library** page
+(Ctrl+K, "Forge Blocks library") or from the command line. Nothing here reaches Fabric or Databricks.
+
+## In a notebook
+
+Open the Explorer's **Blocks** tab, search or pick a category, and choose a block. The pane on the right
+shows its settings, where it has really been run (This PC, Fabric, Databricks), and the exact code it
+writes for the engine you pick. A setting that doesn't check out is named under the form, and no code is
+shown until it does. **Insert cells** adds a Markdown cell and a code cell below the selected cell; nothing
+runs until you run it. **Save to my library** keeps the block and its settings in My library or in a
+project library.
+
+## The Library page
+
+**My library** is on this PC. Each repository opened in Source control has a tab for its project library.
+**Standard blocks** lists every block with where it has run. A saved block shows **Up to date**,
+**Update available** (your copy never changes on its own) or **Customized**. Anything imported, or in a
+project library, shows **read before running**, and **Insert** shows its code before adding it.
 
 ## The first blocks
 

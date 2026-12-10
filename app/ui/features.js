@@ -67,6 +67,7 @@ const PREVIEW_FEATURES = {
   wizard: "New notebook wizard",
   deps: "Cell dependencies",
   practices: "Notebook best practices",
+  forgeBlocks: "Forge Blocks and the Library",
   debug: "Breakpoints, variable history and watches",
   replay: "Failure replay bundles",
   inputs: "Parameters and widgets bar",

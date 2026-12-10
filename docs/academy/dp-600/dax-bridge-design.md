@@ -71,12 +71,68 @@ SQL translation is never shown as a DAX result.
 6. Close Power BI Desktop's window for the scratch file only, and delete the scratch folder.
 
 No Fabric sign-in, no network calls, no changes to Power BI Desktop's settings or the External Tools
-folder. The results go into this page before WR-890 starts.
+folder. Results are below.
+
+## Spike results (2026-12-10)
+
+Run on Chris's PC under the Security conditions below (S1 to S4). Only versions and yes/no outcomes are
+recorded here.
+
+| Check | Result |
+|---|---|
+| Power BI Desktop edition and version | Microsoft Store, 2.160.1151.0 (x64) |
+| `PBIDesktop.exe` and the client library signed by Microsoft | Yes |
+| Lab `.pbip` opens cleanly | Yes, with a PBIR report (see below) |
+| Bridge pipe present, with no setting changed | Yes |
+| Bridge methods | `application.state.get/v1`, `report.snapshot.capture/v1`, `report.snapshot.capture/v2`, `file.reload/v1` (no DAX method; the manifest has no version or policy fields) |
+| `currentFilePath` is the lab `.pbip` | Yes |
+| `GetNamedPipeServerProcessId` returns the Power BI Desktop process | Yes |
+| Engine found as a child of that process, without administrator rights | Yes (`msmdsrv.exe` 2025.170.97.16, ready in about a second) |
+| Engine listens on loopback only | Yes |
+| One catalog, name matches the GUID pattern | Yes |
+| Installed client library usable without redistributing it | Yes (`Microsoft.PowerBI.AdomdClient.dll` 17.0.97.16, .NET Framework 4.6.2, Windows PowerShell 5.1) |
+| `EVALUATE ROW("x", 1+1)` | 2 |
+| `SUMMARIZECOLUMNS` over the seeded rows | East 15, West 20 (as expected) |
+| `DEFINE MEASURE` average | 11.6666666666667 (as expected) |
+| Only the spike's own window closed; scratch folder deleted | Yes |
+
+What this changes in the design:
+
+- **Lab reports must be PBIR.** A hand-written PBIR-Legacy `report.json` made Desktop show an error and
+  not load the report; Microsoft documents that `report.json` doesn't support external editing. Lab
+  projects use `definition.pbism` 4.2, TMDL (`compatibilityLevel` 1601) and a PBIR `definition/` folder.
+- **Queries go through ADOMD to the loopback engine port.** The bridge confirms the window and reloads
+  TMDL; it can't run DAX.
+- **Engine discovery** uses the non-admin route: the `msmdsrv.exe` whose parent is the confirmed
+  Power BI Desktop process, and its loopback listening port. External Tools registration isn't needed.
+- **Bridge client details.** Calls need an `args` object in `params`. While a report is broken, every
+  call returns `HostNotReady` (retryable) without end, so the client has a total timeout and then
+  tells the learner to check Power BI Desktop.
+- **Client library loading.** Loading reports a type-load error for the cloud sign-in types (a
+  dependency Desktop doesn't ship beside it). Local connections work; the loader ignores only that
+  error, for those types.
+- Not yet checked: the installer (non-Store) edition, and whether the bridge is on by default on a
+  fresh install.
+
+## Security conditions for WR-890 (Security read, 2026-12-09)
+
+1. **Pipe identity.** `GetNamedPipeServerProcessId` equals the confirmed Power BI Desktop process, and its
+   image is a Microsoft-signed binary. JSON-RPC replies are size-capped and type-checked. Only
+   `application.state.get/v1`, `bridge.manifest` and `file.reload/v1` are called.
+2. **Engine identity, before every query.** The port belongs to an `msmdsrv.exe` whose parent is that
+   process, listening on loopback only. The connection string holds only the integer port and a
+   GUID-pattern database name.
+3. **Query filter.** `//`, `--` and `/* */` comments are stripped before the `DEFINE`/`EVALUATE` check,
+   and XML envelope markers are refused. Caps on size, time (with cancel), rows and cells.
+4. **Client library.** Loaded only from Power BI Desktop's protected install folder after a Microsoft
+   Authenticode check. Any helper starts by its full path, without a shell.
+5. **Files.** TMDL writes stay inside the lab workspace, symlinks refused; `file.reload/v1` only for the
+   confirmed lab path.
+6. **Logs** hold no DAX text or result rows, only counts and timings.
 
 ## Open questions
 
-- Can the installed client library be loaded without redistributing it, on both editions of Power BI
-  Desktop? (spike)
-- Is a non-admin engine discovery route reliable across versions? (spike)
-- Licence for redistributing ADOMD.NET if needed (Chris).
+- Installer (non-Store) edition: same results? (check on first WR-890 test run)
+- Licence: the spike shows the installed library can be used in place, so no redistribution is
+  planned. Chris confirms before WR-890 ships.
 - DAX Studio and Tabular Editor: launch them for diagnostics when installed, never embed (no change).

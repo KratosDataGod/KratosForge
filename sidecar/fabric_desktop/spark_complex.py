@@ -444,6 +444,8 @@ def _value_type(node: exp.Expr, seen: dict[int, Any]) -> Any:
             values = [*(i.args.get("true") for i in node.args.get("ifs") or []), node.args.get("default")] \
                 if isinstance(node, exp.Case) else [node.this, *node.expressions]
             typed = next((t for t in (_value_type(v, seen) for v in values if v is not None) if _is_array(t)), None)
+        elif _is_reduce_element(node):
+            typed = _reduce_element(node, seen)
         elif isinstance(node, exp.Identifier) or isinstance(node, exp.Column) and not node.table:
             host = _lambda_host(node)
             typed = None if host is None else _element_type(_value_type(host, seen))
@@ -484,6 +486,30 @@ def _lambda_host(column: exp.Column | exp.Identifier) -> exp.Expr | None:
                 and node is host.args.get("expression"):
             return host.this
         return None  # named by a lambda this doesn't read: it hides any column of that name
+    return None
+
+
+def _is_reduce_element(node: exp.Expr) -> bool:
+    """kf_b.x, as a column or a struct field (sqlglot reads it either way)."""
+    if isinstance(node, exp.Column):
+        return node.table.lower() == "kf_b" and node.name.lower() == "x"
+    return isinstance(node, exp.Dot) and isinstance(node.this, (exp.Identifier, exp.Column)) \
+        and node.this.name.lower() == "kf_b" and node.expression.name.lower() == "x"
+
+
+def _reduce_element(column: exp.Expr, seen: dict[int, Any]) -> Any:
+    """kf_b.x, an element as sql._REDUCE_FINISH hands it to aggregate's merge: LIST_REDUCE(LIST_CONCAT([start],
+    LIST_TRANSFORM(kf_arr, kf_e -> {'s': NULL, 'x': kf_e})), (kf_a, kf_b) -> ...), with kf_arr the array. Typed as
+    an element of that array, so reverse(x) in the merge is an array's reverse (sql reads the array once, WR-350)."""
+    for node in _ancestors(column):
+        if isinstance(node, exp.Lambda) and [v.name.lower() for v in node.expressions] == ["kf_a", "kf_b"]:
+            reduce_ = node.parent
+            listed = reduce_.expressions[0] if isinstance(reduce_, exp.Anonymous) and reduce_.expressions else None
+            each = next((t for t in listed.find_all(exp.Transform)
+                         if isinstance(t.args.get("expression"), exp.Lambda)
+                         and [v.name.lower() for v in t.args["expression"].expressions] == ["kf_e"]), None) \
+                if listed is not None else None
+            return None if each is None else _element_type(_value_type(each.this, seen))
     return None
 
 

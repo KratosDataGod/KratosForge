@@ -159,9 +159,30 @@ function depsHelpers() {
   const src = fs.readFileSync(path.join(ui, "deps.js"), "utf8");
   const code = src.slice(0, src.indexOf("// ---------- state ----------"));
   const ctx = {};
-  vm.runInNewContext(`${code}; Object.assign(this, { depsStale, depsPlan, depsList, depsLines, depsReadTables });`, ctx);
+  vm.runInNewContext(`${code}; Object.assign(this, { depsStale, depsPlan, depsList, depsLines, depsReadTables, depsAbove, depsFirstLine, depsDeclared });`, ctx);
   return ctx;
 }
+
+// "Depends on…" (PB-085): only code cells above can be picked, shown by the number the cell's head
+// shows and its first line; Save keeps the picked ids in notebook order and drops any no longer above.
+test("Depends on offers the code cells above and saves their ids in order", () => {
+  const { depsAbove, depsFirstLine, depsDeclared } = depsHelpers();
+  const nb = { cells: [
+    { type: "code", cell_id: "a", source: "\n\n  import polars as pl" },
+    { type: "markdown", cell_id: "m", source: "# Notes" },
+    { type: "code", cell_id: "b", source: "x".repeat(45) },
+    { type: "code", source: "no id yet" },
+    { type: "code", cell_id: "c", source: "" },
+  ] };
+  const above = depsAbove(nb, nb.cells[4]);
+  assert.deepStrictEqual(above.map((x) => [x.n, x.cell.cell_id, x.first]),
+    [[1, "a", "import polars as pl"], [3, "b", `${"x".repeat(40)}…`]]);
+  assert.deepStrictEqual([...depsAbove(nb, nb.cells[0])], []);
+  assert.strictEqual(depsFirstLine("   \n"), "(empty)");
+  assert.strictEqual(depsFirstLine("y".repeat(40)), "y".repeat(40));
+  assert.deepStrictEqual([...depsDeclared(above, new Set(["b", "gone", "a"]))], ["a", "b"]);
+  assert.deepStrictEqual([...depsDeclared(above, [])], []);
+});
 
 // Cells 1 (imports), 2 (reads orders), 3 (writes a table from 2's variable), 4 (reads 3's table).
 const depsGraph = { cells: [

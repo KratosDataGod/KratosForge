@@ -652,9 +652,8 @@ def test_a_decimal_avg_in_a_product_has_scale_6_and_precision_38():
         "SELECT CAST(CAST(CAST(AVG(d) AS DECIMAL(38, 6)) AS DECIMAL(38, 6)) * 2 AS DECIMAL(38, 6)) FROM dbo.t"]
 
 
-def test_isnumeric_is_refused_by_name():
-    with pytest.raises(ValueError, match="ISNUMERIC isn't mapped yet"):
-        translate("SELECT ISNUMERIC('1')")
+def test_isnumeric_runs():  # WR-265: mapped with SQL Server's rules (test_tsql_isnumeric.py)
+    assert run("SELECT ISNUMERIC('1')") == [(1,)]
 
 
 @pytest.mark.parametrize("sql, n", [("SELECT QUOTENAME()", 0), ("SELECT QUOTENAME('a', '[', 1)", 3)])

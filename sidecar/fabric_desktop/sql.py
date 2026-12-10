@@ -2455,7 +2455,7 @@ def _spark_names(statement: exp.Expression) -> exp.Expression:
                     or any(str(a.this).upper() in _ANON_TEMPLATES or str(a.this).upper() in _MAP_LAMBDAS
                            or str(a.this).upper() in _BUILTIN_NAMES
                                                     for a in column.find_all(exp.Anonymous))
-                    or column.find(exp.Reduce)
+                    or any(r.args.get("finish") is not None for r in column.find_all(exp.Reduce))
                     # Spark's CAST is DuckDB's TRY_CAST, and casts to whole numbers and timestamps are written out.
                     or column.find(exp.Cast, exp.TryCast)):
                 continue

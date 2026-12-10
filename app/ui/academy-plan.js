@@ -66,7 +66,7 @@ function academyPlanForm(today, hasPlan) {
     "aria-describedby": "academy-plan-hours-note", oninput: (e) => { ui.hours = e.target.value; } });
   const make = async () => {
     const n = Number(ui.hours);
-    if (!(n > 0 && n <= 80)) { err.textContent = "Hours a week is more than 0 and at most 80."; hours.focus(); return; }
+    if (!(n >= 0.5 && n <= 80)) { err.textContent = "Enter 0.5 to 80 hours a week."; hours.focus(); return; }
     if (ui.length === "date" && !(ui.target > today)) { err.textContent = "Choose a date after today."; date.focus(); return; }
     err.textContent = "";
     const params = { pack_id: academyPage.pack, hours_per_week: n,

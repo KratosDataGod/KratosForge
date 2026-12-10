@@ -27,7 +27,7 @@ const inDays = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return
 
 async function openPlan() {
   await page().evaluate(() => { Object.assign(academyPage, { open: null, tab: "home", pack: "dp-700" }); academyPlanUi.open = false; go("academy"); });
-  await page().locator(".academy-next .tool", { hasText: "Study plan" }).click();
+  await page().locator(".academy-next .tool", { hasText: "Open the study plan" }).click();
   await page().locator("#academy-plan-make").waitFor();
 }
 
@@ -86,7 +86,7 @@ test("a date in the past is refused before anything is sent", { skip }, async ()
   assert.strictEqual(await page().locator(".academy-plan-err").textContent(), "Choose a date after today.");
   await page().locator("#academy-plan-hours").fill("0");
   await page().locator(".academy-plan-form .tool", { hasText: "Plan again" }).click();
-  assert.strictEqual(await page().locator(".academy-plan-err").textContent(), "Hours a week is more than 0 and at most 80.");
+  assert.strictEqual(await page().locator(".academy-plan-err").textContent(), "Enter 0.5 to 80 hours a week.");
 });
 
 test("the study plan has no serious axe findings", { skip: noAxe }, async () => {

@@ -69,7 +69,7 @@ def make(readiness: dict[str, Any], pack_id: str, *, today: str, hours_per_week:
     if target is not None:
         target = _iso(target)
         if (dt.date.fromisoformat(target) - start).days > MAX_DAYS:
-            raise ValueError("The target date must be within two years")
+            raise ValueError("Choose a target date within two years of today.")
     if template is not None:
         template = str(template)
     acts = [{k: e.get(k) for k in ("id", "title", "objectives", "mode", "minutes", "prerequisites")}

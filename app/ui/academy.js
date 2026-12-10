@@ -113,7 +113,7 @@ function academyHome({ pack, ready }) {
     h("div", { class: "row wrap" }, academyPill(first.class), h("span", { class: "academy-chip" }, first.objective), h("span", { class: "academy-chip" }, academyMeta(first))),
     h("div", { class: "row" }, btn("Continue", null, () => academyOpen(first.id), "tool primary"),
       btn("See the path", null, () => { academyPage.tab = "path"; render(); }, "tool outline"),
-      typeof academyPlanOpen === "function" ? btn("Study plan", null, academyPlanOpen, "tool link", { title: "Make or change a week-by-week study plan" }) : null))
+      typeof academyPlanOpen === "function" ? btn("Open the study plan", null, academyPlanOpen, "tool link", { title: "Make or change a week-by-week study plan" }) : null))
     : emptyState({ icon: "beaker", title: "Every published exercise is passed", text: "New exercises arrive with app updates. Readiness shows what's still open." });
   const domains = h("section", { class: "card pad", "aria-labelledby": "academy-cert" },
     h("h2", { id: "academy-cert", class: "academy-cert-title" }, `${cert.id.toUpperCase()}: ${cert.title || cert.id}`),

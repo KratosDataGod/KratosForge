@@ -260,6 +260,10 @@ METHODS |= NOTEBOOK_FILES_METHODS
 from .sql_templates_service import METHODS as SQL_TEMPLATE_METHODS  # noqa: E402
 
 METHODS |= SQL_TEMPLATE_METHODS
+# Forge Blocks: the notebook's Blocks panel and the Library page (forge_blocks_service.py).
+from .forge_blocks_service import METHODS as FORGE_BLOCKS_METHODS  # noqa: E402
+
+METHODS |= FORGE_BLOCKS_METHODS
 from .sql_queries_service import METHODS as SQL_QUERY_METHODS  # noqa: E402
 
 METHODS |= SQL_QUERY_METHODS

@@ -5,8 +5,28 @@ that you configure and KratosForge turns into ordinary notebook code. The code i
 it, run it in KratosForge, in a plain Python process, in Fabric or in Databricks, wherever its engine runs.
 No KratosForge package is needed to run it.
 
-Forge Blocks are in **Preview**. There's no notebook panel yet, because it needs an approved design. Today you
-use them from the command line. Nothing here reaches Fabric or Databricks.
+Forge Blocks are in **Preview**. Use them in a notebook (Explorer > **Blocks**), on the **Library** page
+(Ctrl+K, "Forge Blocks library") or from the command line. Nothing here reaches Fabric or Databricks.
+
+## In a notebook
+
+Open the Explorer's **Blocks** tab, search or pick a category, and choose a block. The pane on the right
+shows its settings, where it has really been run (This PC, Fabric, Databricks), and the exact code it
+writes for the engine you pick. A setting that doesn't check out is named under the form, and no code is
+shown until it does. **Insert cells** adds a Markdown cell and a code cell below the selected cell. Nothing
+runs until you run it. **Save to my library** keeps the block and its settings in My library or in a
+project library.
+
+## The Library page
+
+**My library** is on this PC. Each repository opened in Source control has a tab for its project library.
+**Standard blocks** lists every block with where it has run. A saved block shows **Up to date**,
+**Update available** (your copy never changes on its own) or **Customized**. Anything imported, or in a
+project library, shows **read before running**, and **Insert** shows its code before adding it.
+
+## From an Academy exercise
+
+On the Academy page, a DuckDB SQL exercise has **Open in notebook**. The new notebook has three cells: the task (with what Check my work proves and doesn't), the exercise's sample data, and an `answer` cell holding the starter SQL as text. The **Exercise** pane's **Check my work** reads the text in `answer` (it doesn't run the notebook) and grades it with the exercise's own checks on a fresh copy of the data, so a pass counts in your Academy progress. **Save to my library** turns on after a pass. **Before you deploy** says Checked for this PC only after a pass, and Not run yet for Fabric and Databricks, because nothing in the pane runs in the cloud.
 
 ## The first blocks
 

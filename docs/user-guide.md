@@ -260,6 +260,14 @@ In a notebook, **Recent runs** (Home tab > Schedule, or the Run tab) lists the n
 
 **All notebooks** (on Home, under Recent notebooks) lists every notebook, with a search that finds names and text inside cells. From there you can **Open a notebook file** from anywhere on this PC (a copy is added; the file isn't changed), **Save a copy**, **Rename**, **Move** and **Delete**, which keeps the notebook in **Recently deleted** for 30 days and turns its schedules on this PC off until you restore it. In Workspaces, **Edit on this PC** (Preview) copies a Fabric notebook here, linked to its item; Publish then shows any changes made in Fabric before it would replace them. See [Notebook files](notebook-files.md).
 
+## Forge Blocks and the Library (Preview)
+
+In a notebook, the Explorer's **Blocks** tab lists tested building blocks for common data engineering steps: check required fields or accepted values, find duplicate keys, deduplicate, standardize text, build a hash key, filter by a watermark and reconcile row counts. Pick one and fill in its settings. The pane shows the exact Polars, DuckDB or PySpark code it writes and where that code has really been run. **Insert cells** adds a Markdown cell and a code cell below the selected cell. Nothing runs until you run it, and the code doesn't need KratosForge, so you can edit it like any other cell. **Save to my library** keeps the block and its settings.
+
+The **Library** page (Ctrl+K, "Forge Blocks library") lists what you saved. **My library** is on this PC and works offline. A repository opened in Source control has its own project library, in its `forge-library` folder, which the team shares by committing it. Anything imported from a file, or in a project library, is marked **read before running**, and Insert shows its code first. When a standard block gets a new version, your saved copy doesn't change, and it says an update is available. See [Forge Blocks](forge-blocks/guide.md).
+
+On the Academy page, a DuckDB SQL exercise has **Open in notebook**. It makes a notebook with the exercise's task, its sample data and an `answer` cell. The notebook's **Exercise** pane has **Check my work**, which grades the SQL in `answer` the same way the Academy page does and counts in your progress. After a pass, **Save to my library** keeps what you built, and **Before you deploy** shows where the code has really been checked.
+
 ## Notebook version history
 
 In a notebook, **Versions** (Home tab > Share) lists the notebook's earlier versions on this PC: one per save (one every 5 minutes while you edit, kept 30 days) and named checkpoints you create. **Compare** shows the cells that changed, and **Restore** puts a version's cells back after keeping the notebook as it is now as a version. See [Notebook version history](notebook-versions.md).

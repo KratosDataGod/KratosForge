@@ -282,7 +282,7 @@ def _query(sql: str) -> Any:
     from sqlglot.errors import SqlglotError
     try:
         tree = parse_one(sql, read="duckdb")
-    except SqlglotError:
+    except (SqlglotError, RecursionError):  # a query nested too deep to read keeps DuckDB's mapped words
         return None, exp
     return tree, exp
 

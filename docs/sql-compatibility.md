@@ -920,7 +920,7 @@ When a T-SQL statement on this PC names a column or table that isn't there, the 
 | `Invalid object name 'dbo.x'.` (error 208) | A table or view that isn't there, with its schema as the statement wrote it, and a `#temp` table after it's dropped |
 | `Ambiguous column name 'x'.` (error 209) | A column two of the tables the statement reads both have |
 
-Any other error from the local engine keeps its own words, without a "Did you mean" that names one of DuckDB's system tables (such as `pg_catalog.pg_settings`), which a warehouse project never has. `DROP TABLE` of a table that isn't there, and a column prefixed by a table alias that isn't in `FROM` (`x.id`), get SQL Server's errors 3701 and 4104 (see the commonest mistakes below).
+Any other error from the local engine keeps its own words, without a "Did you mean" that names one of DuckDB's system tables (such as `pg_catalog.pg_settings`), which a warehouse project never has. `DROP TABLE` of a table that isn't there, and a column prefixed by a table alias that isn't in `FROM` (`x.id`), get SQL Server's errors 3701 and 4104 (see the most common mistakes below).
 
 Where SQL Server's number is certain, the error shows it and its severity as SQL Server prints them, such as `Msg 207, Level 16: Invalid column name 'x'.` That covers 207, 208 and 209 above, `Msg 239` for two CTEs of one name, `Msg 8134` for `Divide by zero error encountered.` (`/` and `%`, for integers, decimals and floats), `Msg 8117`, `Msg 4112` and `Msg 10759` for a `bit` in `MIN`, `MAX`, `SUM` or `AVG`, a ranking function without `ORDER BY` and `DISTINCT` in a window (see Local T-SQL ordering and window functions), and the arithmetic and conversion errors below. In a script, the error also names the statement and what ran before it: `Statement 2 of 3 (SELECT) failed: Msg 8134, Level 16: Divide by zero error encountered. Statement 1 ran, and what it changed is kept; the last statement didn't run.` No number is guessed for any other error. SQL Server's state and line aren't shown, and the statement number takes the line's place.
 
@@ -937,7 +937,7 @@ Arithmetic and conversion errors (WR-247), with SQL Server's words as Microsoft 
 
 A whole number written in a query that's too big for an `int` is a `decimal` of its digits, as in T-SQL, so `9223372036854775807 + 1` is `9223372036854775808` and `ABS(-2147483648)` is `2147483648`, where the local engine overflowed a `bigint`. A result column that is only such a number is a `decimal` too, not a `bigint`, so a query that reads it as an integer may need a `CAST`. When an error shows a value, it shows the value's first 1,000 characters.
 
-The commonest mistakes after those (WR-738), in SQL Server's words and with its number and severity. Each stops the statement, and nothing it would have changed is changed:
+The most common mistakes after those (WR-738), in SQL Server's words and with its number and severity. Each stops the statement, and nothing it would have changed is changed:
 
 | A warehouse says | When |
 | --- | --- |

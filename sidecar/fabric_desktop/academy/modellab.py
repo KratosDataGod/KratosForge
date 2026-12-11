@@ -86,6 +86,7 @@ _MARKER = re.compile(r"^//[ \t]*(file|delete)[ \t]*:[ \t]*(.*?)[ \t]*$", re.IGNO
 _SEGMENT = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9 _.()&+,'-]{0,119}$")
 _WINDOWS_DEVICES = {"con", "prn", "aux", "nul", *(f"com{i}" for i in range(10)), *(f"lpt{i}" for i in range(10))}
 _SPACE = re.compile(r"\s+")
+_QUOTED_TABLE = re.compile(r"'((?:[^']|'')+)'(?=\s*\[)")   # 'Store'[Region]: the table's quotes are optional in DAX
 
 
 class Refused(ValueError):
@@ -105,8 +106,10 @@ def _fold(name: Any) -> str:
 
 
 def _squash(text: Any) -> str:
-    """Text compared without regard to case or white space, as a DAX or M expression may be laid out."""
-    return _SPACE.sub("", str(text or "")).casefold()
+    """Text compared without regard to case, white space or the quotes around a table name before a column or
+    measure reference ('Store'[Region] and Store[Region] are the same in DAX), as an expression may be laid out."""
+    text = _QUOTED_TABLE.sub(lambda m: m.group(1).replace("''", "'"), str(text or ""))
+    return _SPACE.sub("", text).casefold()
 
 
 def project_path(rel: str) -> str:

@@ -159,9 +159,30 @@ function depsHelpers() {
   const src = fs.readFileSync(path.join(ui, "deps.js"), "utf8");
   const code = src.slice(0, src.indexOf("// ---------- state ----------"));
   const ctx = {};
-  vm.runInNewContext(`${code}; Object.assign(this, { depsStale, depsPlan, depsList, depsLines, depsReadTables });`, ctx);
+  vm.runInNewContext(`${code}; Object.assign(this, { depsStale, depsPlan, depsList, depsLines, depsReadTables, depsAbove, depsFirstLine, depsDeclared });`, ctx);
   return ctx;
 }
+
+// "Depends on…" (PB-085): only code cells above can be picked, shown by the number the cell's head
+// shows and its first line; Save keeps the picked ids in notebook order and drops any no longer above.
+test("Depends on offers the code cells above and saves their ids in order", () => {
+  const { depsAbove, depsFirstLine, depsDeclared } = depsHelpers();
+  const nb = { cells: [
+    { type: "code", cell_id: "a", source: "\n\n  import polars as pl" },
+    { type: "markdown", cell_id: "m", source: "# Notes" },
+    { type: "code", cell_id: "b", source: "x".repeat(45) },
+    { type: "code", source: "no id yet" },
+    { type: "code", cell_id: "c", source: "" },
+  ] };
+  const above = depsAbove(nb, nb.cells[4]);
+  assert.deepStrictEqual(above.map((x) => [x.n, x.cell.cell_id, x.first]),
+    [[1, "a", "import polars as pl"], [3, "b", `${"x".repeat(40)}…`]]);
+  assert.deepStrictEqual([...depsAbove(nb, nb.cells[0])], []);
+  assert.strictEqual(depsFirstLine("   \n"), "(empty)");
+  assert.strictEqual(depsFirstLine("y".repeat(40)), "y".repeat(40));
+  assert.deepStrictEqual([...depsDeclared(above, new Set(["b", "gone", "a"]))], ["a", "b"]);
+  assert.deepStrictEqual([...depsDeclared(above, [])], []);
+});
 
 // Cells 1 (imports), 2 (reads orders), 3 (writes a table from 2's variable), 4 (reads 3's table).
 const depsGraph = { cells: [
@@ -7116,6 +7137,47 @@ test("an Academy exercise's How this works names the AppContainer only for pytho
   }
 });
 
+// Offline audit 2026-11-26 (D4, D14): an Academy lab's own message (LabError, academy/errors.py) is shown
+// as it is, never as a bug report or a Fabric message, and a refusal loses its class name.
+test("an Academy lab's error is shown in its own words, with no Fabric wording", () => {
+  const src = fs.readFileSync(path.join(ui, "activity.js"), "utf8");
+  const ctx = {};
+  vm.runInNewContext(`${src.match(/function friendlyError\([\s\S]*?\n}\n/)[0]}; this.friendlyError = friendlyError;`, ctx);
+  const cases = [
+    "LabError: Your SQL didn't run: Catalog Error: Table with name no_such_table does not exist!\nDid you mean \"pg_tables\"?",
+    "LabError: Your SQL didn't run: Parser Error: syntax error at or near \"SELEC\"",
+    "LabError: Your SQL didn't run: Permission Error: Cannot access file \"https://x\" - file system operations are disabled by configuration",
+    "LabError: Write a query first. There's no SQL here to run yet.",
+    "LabError: This exercise's files are damaged on this PC. Reinstall or update KratosForge to repair them.",
+  ];
+  for (const raw of cases) {
+    const f = ctx.friendlyError(raw);
+    assert.strictEqual(f.text, raw.slice("LabError: ".length), raw);
+    assert.doesNotMatch(f.text, /Fabric|inside the app/, raw);
+  }
+  assert.strictEqual(ctx.friendlyError("Refused: Line 1: git fetch isn't part of this lab.").text, "Line 1: git fetch isn't part of this lab.");
+});
+
+// Offline audit 2026-11-26 (D11): a Python, Delta or PySpark Run has a status and output, no columns. It is
+// drawn as its status in words and what it printed; SQL rows still go through learnResult.
+test("an Academy Run of a script shows its status and output, and SQL rows still show as a table", () => {
+  const src = fs.readFileSync(path.join(ui, "academy.js"), "utf8");
+  const code = src.match(/const ACADEMY_RUN_STATUS = [\s\S]*?\n};\n/)[0] + src.match(/function academyRunResult\(r\) \{[\s\S]*?\n\}\n/)[0];
+  const h = (tag, attrs, ...kids) => ({ tag, attrs: attrs || {}, kids: kids.flat().filter((k) => k !== null && k !== undefined && k !== false) });
+  const text = (n) => (n && typeof n === "object" ? n.kids.map(text).join(" ") : String(n ?? ""));
+  const ctx = { h, learnResult: (r) => (r ? h("p", {}, r.error || `table of ${r.columns.length}`) : null) };
+  vm.runInNewContext(`${code}; this.show = academyRunResult;`, ctx);
+  const failed = ctx.show({ status: "error", exit_code: 1, stdout: "hi\n", stderr: "Traceback\nValueError: boom\n", ms: 1500 });
+  assert.match(text(failed), /Your script stopped with an error\. Its output is below\. It took 1\.5 s on this PC\./);
+  assert.match(text(failed), /hi/);
+  assert.match(text(failed), /ValueError: boom/);
+  assert.strictEqual(failed.kids[0].attrs.role, "alert");
+  assert.match(text(ctx.show({ status: "time_limit", stdout: "", stderr: "", ms: 60000 })), /ran past its time limit.*It printed nothing\./);
+  assert.strictEqual(text(ctx.show({ columns: ["a", "b"], rows: [], ms: 3 })), "table of 2");
+  assert.strictEqual(text(ctx.show({ error: "Write a query first." })), "Write a query first.");
+  assert.strictEqual(ctx.show(null), null);
+});
+
 // ---------- breakpoints follow their lines through random edits (seeded, story S3) ----------
 // dbgEdited runs on real CodeMirror transactions (codemirror.js needs no page for EditorState). A
 // model of the cell, a list of lines that each remember which old lines they hold, says where every
@@ -7389,4 +7451,134 @@ test("each write left waiting is an Activity notice, and the toast says it or ho
   none.showPendingWrites({ notes: [] });
   none.showPendingWrites(undefined);
   assert.deepStrictEqual([none.activity, none.toasts], [[], []]);
+});
+
+// WR-441: Fabric's endTimeUtc has no zone (2026-12-07T21:07:44.8566415) and Date reads that as local
+// time, so on a PC at UTC-6 a 27 s run read as "Took 6h 0m". Run where the clock isn't UTC.
+test("Monitor > Runs reads a Fabric run's end time with no zone as UTC", () => {
+  const { spawnSync } = require("node:child_process");
+  const activity = fs.readFileSync(path.join(ui, "activity.js"), "utf8");
+  const helpers = `${activity.match(/const fabricUtc = .*\n/)[0]}${activity.match(/function fabricRunSeconds\([\s\S]*?\n}\n/)[0]}`;
+  const script = `${helpers}
+const out = {
+  offset: new Date("2026-12-07T21:07:44").getTimezoneOffset(),
+  naive: fabricRunSeconds({ started_at: "2026-12-07T21:07:17+00:00", finished_at: "2026-12-07T21:07:44.8566415" }),
+  zoned: fabricRunSeconds({ started_at: "2026-12-07T21:07:17+00:00", finished_at: "2026-12-07T15:07:44-06:00" }),
+  open: fabricRunSeconds({ started_at: "2026-12-07T21:07:17+00:00", finished_at: null }),
+  utc: [fabricUtc("2026-12-07T21:07:44.8566415"), fabricUtc("2026-12-07T21:07:44Z"), fabricUtc("2026-12-07T21:07:44+0100"), fabricUtc("")],
+};
+process.stdout.write(JSON.stringify(out));`;
+  const run = spawnSync(process.execPath, ["-e", script], { env: { ...process.env, TZ: "America/Chicago" }, encoding: "utf8" });
+  assert.strictEqual(run.status, 0, run.stderr);
+  const out = JSON.parse(run.stdout);
+  assert.strictEqual(out.offset, 360, "the child runs at UTC-6");
+  assert.ok(Math.abs(out.naive - 27.857) < 0.001, `took ${out.naive} s`);
+  assert.ok(Math.abs(out.zoned - 27) < 0.001, `took ${out.zoned} s`);
+  assert.strictEqual(out.open, "");
+  assert.deepStrictEqual(out.utc, ["2026-12-07T21:07:44.8566415Z", "2026-12-07T21:07:44Z", "2026-12-07T21:07:44+0100", ""]);
+  const app = fs.readFileSync(path.join(ui, "app.js"), "utf8");
+  assert.match(app, /\.\.\.\(cloud \|\| \[\]\)\.map\(\(r\) => \(\{[\s\S]{0,400}seconds: fabricRunSeconds\(r\)/, "the Fabric rows use fabricRunSeconds");
+});
+
+// WR-824: the Fabric view that fails to open, or that the shell holds back because the last run ended
+// with it open (a freeze), says why and offers Open Fabric here, which asks the shell with open: true.
+function fabricViewHarness(answers) {
+  const src = fs.readFileSync(path.join(ui, "app.js"), "utf8");
+  const pick = (re) => src.match(re)[0];
+  const calls = [];
+  const node = (tag, attrs, ...kids) => ({ tag, attrs: attrs || {}, kids: kids.flat().filter((k) => k != null) });
+  const slot = { isConnected: true, kids: [], getBoundingClientRect: () => ({ left: 10, top: 20, width: 300, height: 200 }),
+    replaceChildren(...k) { this.kids = k; }, querySelector(sel) { return this.kids.find((k) => sel === `.${k.attrs?.class}`) && { remove: () => { this.kids = []; } }; } };
+  const ctx = {
+    calls, slot, state: { view: "monitor", tenant: "t1" }, activity: { open: false },
+    document: { getElementById: () => ({ childElementCount: 0 }) },
+    cancelAnimationFrame: () => {}, requestAnimationFrame: (f) => f(),
+    friendlyError: (e) => ({ text: String(e) }), h: node,
+    btn: (label, icon, onclick) => node("button", { onclick }, label),
+    invoke: (cmd, args) => { calls.push({ cmd, args }); const a = answers.shift(); return a instanceof Error ? Promise.reject(a.message) : Promise.resolve(a); },
+  };
+  vm.runInNewContext(`${pick(/const fabricView = \{[^\n]*\};/)}\n${pick(/function fabricViewFailed\(text\) \{[\s\S]*?\n\}\n/)}\n${pick(/function placeFabricView\(\) \{[\s\S]*?\n\}\n/)}
+    fabricView.slot = slot; fabricView.owner = "monitor"; this.placeFabricView = placeFabricView; this.fabricView = fabricView;`, ctx);
+  return ctx;
+}
+
+const tick = () => new Promise((r) => setImmediate(r));
+
+test("a Fabric view held back after a freeze offers Open Fabric here, which opens it", async () => {
+  const held = "KratosForge closed with Fabric still open last time, so Fabric wasn't opened again by itself. Select Open Fabric here to open it.";
+  const ctx = fabricViewHarness([new Error(held), undefined]);
+  ctx.placeFabricView();
+  await tick();
+  assert.strictEqual(ctx.calls[0].cmd, "fabric_view_show");
+  assert.strictEqual(ctx.calls[0].args.open, false, "the page never opens a held-back view by itself");
+  const box = ctx.slot.kids[0];
+  assert.strictEqual(box.attrs.class, "fabric-view-failed");
+  assert.strictEqual(texts(box.kids[0]), held, "held back on purpose: the shell's sentence alone, not 'could not open'");
+  const open = findAll(box, (n) => n.tag === "button")[0];
+  assert.strictEqual(texts(open), "Open Fabric here");
+  open.attrs.onclick();
+  await tick();
+  assert.strictEqual(ctx.calls[1].args.open, true);
+  assert.deepStrictEqual(ctx.slot.kids, [], "the message goes once the view opens");
+  assert.strictEqual(ctx.fabricView.open, false, "open counts for that one ask only");
+});
+
+test("the shell is told where the Fabric view goes and is never asked to open it unasked", async () => {
+  const ctx = fabricViewHarness([undefined, new Error("The Fabric view didn't start within 30 seconds.")]);
+  ctx.placeFabricView();
+  await tick();
+  assert.deepStrictEqual({ ...ctx.calls[0].args }, { x: 10, y: 20, width: 300, height: 200, tenant: "t1", page: "monitor", force: false, open: false });
+  ctx.placeFabricView();
+  await tick();
+  assert.strictEqual(texts(ctx.slot.kids[0].kids[0]), "The Fabric view didn't start within 30 seconds.");
+  const other = fabricViewHarness([new Error("unknown action")]);
+  other.placeFabricView();
+  await tick();
+  assert.strictEqual(texts(other.slot.kids[0].kids[0]), "The Fabric view couldn't open. unknown action");
+});
+
+// WR-829: the shell destroys the main window rather than unloading it, so it asks the page first
+// (app-closing). The open notebook's last edits are saved before the page says close_ready.
+function closeHarness({ dirty, save = async () => true, steps = [] }) {
+  const src = fs.readFileSync(path.join(ui, "app.js"), "utf8");
+  const order = [];
+  const ctx = {
+    order, state: { notebook: dirty === undefined ? null : { dirty } }, POP_OUT: null, listened: [],
+    saveNotebook: async () => { order.push("save"); await save(); order.push("saved"); },
+    invoke: async (cmd) => { order.push(cmd); },
+  };
+  ctx.window = { addEventListener: () => {}, __TAURI__: { event: { listen: (name, fn) => ctx.listened.push([name, fn]) } } };
+  vm.runInNewContext(`${src.match(/window\.addEventListener\("beforeunload"[^\n]*\n\n\/\/ WR-829[\s\S]*?listenForClose\("app-closing", readyToClose\);/)[0]}
+    for (const s of extra) beforeClose.push(s);`, Object.assign(ctx, { extra: steps }));
+  return ctx;
+}
+
+test("closing the main window saves the notebook's last edits before the shell may close it", async () => {
+  let finish;
+  const ctx = closeHarness({ dirty: true, save: () => new Promise((r) => { finish = r; }) });
+  assert.deepStrictEqual(ctx.listened.map(([n]) => n), ["app-closing"]);
+  const closing = ctx.listened[0][1]();
+  await new Promise((r) => setImmediate(r));
+  assert.deepStrictEqual(ctx.order, ["save"], "close_ready waits for the save to finish");
+  finish();
+  await closing;
+  assert.deepStrictEqual(ctx.order, ["save", "saved", "close_ready"]);
+});
+
+test("with nothing to save, or a step that fails, the page still says it is ready to close", async () => {
+  for (const dirty of [undefined, false]) {
+    const ctx = closeHarness({ dirty });
+    await ctx.listened[0][1]();
+    assert.deepStrictEqual(ctx.order, ["close_ready"], String(dirty));
+  }
+  const ctx = closeHarness({ dirty: true, steps: [() => { throw new Error("engine gone"); }, async () => { throw new Error("no"); }] });
+  await ctx.listened[0][1]();
+  assert.deepStrictEqual(ctx.order, ["save", "saved", "close_ready"]);
+});
+
+test("a pop-out window never answers the main window's close", () => {
+  const src = fs.readFileSync(path.join(ui, "app.js"), "utf8");
+  assert.match(src, /if \(!POP_OUT && listenForClose\) listenForClose\("app-closing", readyToClose\);/);
+  const academy = fs.readFileSync(path.join(ui, "academy-assessments.js"), "utf8");
+  assert.match(academy, /beforeClose\.push\(assessPauseOnClose\)/, "a running exam is paused on close too");
 });

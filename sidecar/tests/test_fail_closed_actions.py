@@ -207,6 +207,7 @@ PREVIEWS: dict[str, str] = {
     "appstudio_publish_check": "what publishing would do; appstudio_publish makes the change",
     "cp_adopt_preview": "the manifest adopting would write; cp_adopt writes it",
     "cp_upgrade_plan": "what upgrading would do; cp_upgrade makes the change",
+    "deploy_preview": "what deploying a repository folder would do: reads the repository and the workspace's items and definitions, writes nothing",
     "databricks_bundle_plan": "databricks bundle plan; changes nothing in Databricks (allow_commands lets the plan run the bundle's own scripts)",
     "databricks_bundle_validate": "databricks bundle validate; changes nothing in Databricks",
     "meta_promote_check": "what promoting would do; meta_promote makes the change",

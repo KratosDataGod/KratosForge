@@ -100,7 +100,8 @@ def test_between_with_ends_of_two_types_casts_the_text_to_each(conn):
 def test_between_a_number_and_text_ends_casts_each_text_end():
     assert rewrite("SELECT n BETWEEN s AND 3 FROM t") == f"SELECT n BETWEEN {whole('s')} AND 3 FROM t"
     assert rewrite("SELECT n BETWEEN 0 AND s FROM t") == f"SELECT n BETWEEN 0 AND {whole('s')} FROM t"
-    assert rewrite("SELECT d BETWEEN s AND 3 FROM t").startswith("SELECT CAST(d AS DOUBLE) BETWEEN (CASE")
+    # the text end read once, as Java's Double.parseDouble reads it (double_text)
+    assert rewrite("SELECT d BETWEEN s AND 3 FROM t").startswith("SELECT CAST(d AS DOUBLE) BETWEEN ((LIST_TRANSFORM(")
 
 
 def test_a_simple_case_keeps_its_else(conn):
@@ -166,17 +167,21 @@ def _growth(length: int) -> int:
     return len(rewrite(query, schema)) - 2 * len(unchanged(query))
 
 
-def test_a_rewrite_past_its_growth_limit_is_refused_by_name():
-    assert _growth(11) - _growth(10) == 1
-    edge = 10 + 20_000 - _growth(10)  # grows by exactly 20,000 characters: still run
-    assert _growth(edge) == 20_000
-    name = "a" * (edge + 1)
-    schema = MappingSchema({"t": {name: "VARCHAR"}}, dialect="duckdb", normalize=False)
+def test_a_rewrite_past_its_growth_limit_is_refused_by_name(monkeypatch):
+    # The text side is read once (spark_text_compare.double_text), so a longer name adds nothing to the rewrite
+    # beyond itself: the growth past twice the statement falls by one per character.
+    assert _growth(11) - _growth(10) == -1
+    # The limit itself, with a smaller allowance per comparison than the casts' fixed text needs
+    from fabric_desktop import spark_text_compare
+    monkeypatch.setattr(spark_text_compare, "_GROWTH", _growth(10) - 1)
+    schema = MappingSchema({"t": {"a" * 10: "VARCHAR"}}, dialect="duckdb", normalize=False)
     with pytest.raises(Refused, match="1 comparisons of text with numbers"):
-        rewrite(f"SELECT {name} = 1.5 FROM t", schema)
-    longer = name + "a" * 50  # the frame's statement is a little longer
+        rewrite(f"SELECT {'a' * 10} = 1.5 FROM t", schema)
+    monkeypatch.setattr(spark_text_compare, "_GROWTH", 20_000)
+    assert rewrite(f"SELECT {'a' * 10} = 1.5 FROM t", schema)  # within the limit: written
+    monkeypatch.setattr(spark_text_compare, "_GROWTH", 1)  # the frame's statement differs a little: no allowance
     with pytest.raises(Refused):
-        spark_text_comparison_columns([f"{longer} = 1.5"], [(longer, "VARCHAR")])
+        spark_text_comparison_columns(["aaaaaaaaaa = 1.5"], [("aaaaaaaaaa", "VARCHAR")])
 
 
 FRAME = [("s", "VARCHAR"), ("n", "INTEGER")]

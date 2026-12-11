@@ -408,6 +408,10 @@ class SignInError(RuntimeError):
         super().__init__(f"{code}: {description}" if description else code)
 
 
+# Entra's refusal of a token for a resource Microsoft's app isn't pre-authorized for, as Entra and WAM word it
+_NOT_PREAUTHORIZED = re.compile(r"AADSTS65002|IncorrectConfiguration", re.IGNORECASE)
+
+
 class SignInCancelled(SignInError):
     """The person closed or cancelled the sign-in window: nothing to report."""
 
@@ -794,10 +798,24 @@ class Authenticator:
         return self._token(STORAGE_SCOPES, STORAGE_MIN_SECONDS)
 
     def warehouse_token(self) -> str:
-        return self._token(WAREHOUSE_SCOPES)
+        return self._service_token(WAREHOUSE_SCOPES, "warehouse queries", "Azure SQL Database")
 
     def kusto_token(self) -> str:
-        return self._token(KUSTO_SCOPES)
+        return self._service_token(KUSTO_SCOPES, "warehouse Monitoring", "Azure Data Explorer")
+
+    def _service_token(self, scopes: list[str], feature: str, api: str) -> str:
+        """WR-791: a token for a service Microsoft's Fabric sign-in app isn't pre-authorized for. Entra refuses it
+        with AADSTS65002, which Windows sign-in reports as Status_IncorrectConfiguration (live runs 2026-10-30 and
+        2026-12-07), so the refusal names the feature and the one fix: the organization's own app registration."""
+        try:
+            return self._token(scopes)
+        except SignInError as exc:
+            if not self.microsoft or not _NOT_PREAUTHORIZED.search(str(exc)):
+                raise
+            raise SignInError("AADSTS65002", f"Your organization's own sign-in app is needed for {feature}. Microsoft's "
+                              f"Fabric sign-in, which KratosForge uses by default, isn't allowed a token for {api}. "
+                              f"An admin can register one with {api} user_impersonation (docs/permissions.md).",
+                              exc.error) from exc
 
     def sign_out(self) -> None:
         """Every account and its tokens, removed in one change under the cache's lock, so a token

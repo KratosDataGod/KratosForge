@@ -21,11 +21,11 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 
 | Status | Functions |
 | --- | ---: |
-| Runs | 82 |
+| Runs | 87 |
 | Differs | 0 |
-| Refused | 27 |
+| Refused | 23 |
 | Fails | 0 |
-| Not checked | 69 |
+| Not checked | 68 |
 | **All** | **178** |
 
 ## String
@@ -96,12 +96,12 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 | Name | Status | Sample | Note |
 | --- | --- | --- | --- |
 | `CURRENT_TIMESTAMP` | Not checked | `SELECT CURRENT_TIMESTAMP` |  |
-| `DATE_BUCKET` | Refused | `SELECT DATE_BUCKET(week, 1, CAST('2024-03-06' AS date))` | DATE_BUCKET isn't mapped yet. |
+| `DATE_BUCKET` | Runs |  | 17 value checks |
 | `DATEADD` | Runs |  | 3 value checks |
 | `DATEDIFF` | Runs |  | 2 value checks |
 | `DATEDIFF_BIG` | Not checked | `SELECT DATEDIFF_BIG(second, '2024-01-01', '2024-01-02')` |  |
 | `DATEFROMPARTS` | Runs |  | 1 value check |
-| `DATENAME` | Runs |  | 1 value check |
+| `DATENAME` | Runs |  | 2 value checks |
 | `DATEPART` | Runs |  | 8 value checks |
 | `DATETIME2FROMPARTS` | Runs |  | 9 value checks |
 | `DATETIMEFROMPARTS` | Not checked | `SELECT DATETIMEFROMPARTS(2024, 3, 6, 13, 45, 30, 0)` |  |
@@ -113,20 +113,20 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 | `ISDATE` | Runs |  | 29 value checks |
 | `MONTH` | Not checked |  |  |
 | `SMALLDATETIMEFROMPARTS` | Runs |  | 5 value checks |
-| `SWITCHOFFSET` | Refused | `SELECT SWITCHOFFSET(SYSDATETIMEOFFSET(), '+01:00')` | SWITCHOFFSET isn't mapped yet. |
+| `SWITCHOFFSET` | Runs |  | 1 value check |
 | `SYSDATETIME` | Not checked | `SELECT SYSDATETIME()` |  |
 | `SYSDATETIMEOFFSET` | Refused | `SELECT SYSDATETIMEOFFSET()` | SYSDATETIMEOFFSET isn't mapped yet. A warehouse's clock is UTC: SYSUTCDATETIME() gives the same time without the of |
 | `SYSUTCDATETIME` | Not checked | `SELECT SYSUTCDATETIME()` |  |
 | `TIMEFROMPARTS` | Runs |  | 4 value checks |
-| `TODATETIMEOFFSET` | Refused | `SELECT TODATETIMEOFFSET(CAST('2024-03-06' AS datetime2), '+01:00')` | TODATETIMEOFFSET isn't mapped yet. |
+| `TODATETIMEOFFSET` | Runs |  | 1 value check |
 | `YEAR` | Not checked |  |  |
 
 ## Conversion
 
 | Function | Status | Note |
 | --- | --- | --- |
-| `CAST` | Runs | 39 value checks |
-| `CONVERT` | Runs | 5 value checks |
+| `CAST` | Runs | 60 value checks |
+| `CONVERT` | Runs | 19 value checks |
 | `PARSE` | Runs | 1 value check |
 | `TRY_CAST` | Runs | 3 value checks |
 | `TRY_CONVERT` | Runs | 1 value check |
@@ -202,7 +202,7 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 | `BINARY_CHECKSUM` | Refused | `SELECT BINARY_CHECKSUM(a) FROM dbo.t` | BINARY_CHECKSUM isn't mapped yet. |
 | `CHECKSUM` | Refused |  | CHECKSUM takes at least 1 argument, and this call has 0. Nothing ran. |
 | `HASHBYTES` | Refused | `SELECT HASHBYTES('SHA2_256', 'abc')` | HASHBYTES isn't mapped yet: T-SQL gives the hash as bytes (VARBINARY), and here it would be hex text, so comparison |
-| `ISNUMERIC` | Refused |  | ISNUMERIC of a number: ISNUMERIC isn't mapped yet (its rules accept '$', ',' and '-' alone). Use TRY_CAST(x AS FLOAT) IS NOT NULL, or TRY_ |
+| `ISNUMERIC` | Runs |  | 5 value checks |
 | `NEWID` | Not checked | `SELECT NEWID()` |  |
 
 ## Statements and operators
@@ -228,7 +228,7 @@ System, metadata, security and cursor functions aren't listed: they read a serve
 | `GROUP BY CUBE` | Not checked | `SELECT a, SUM(b) FROM dbo.t GROUP BY CUBE(a)` |  |
 | `GROUPING SETS` | Not checked | `SELECT a, SUM(b) FROM dbo.t GROUP BY GROUPING SETS ((a), ())` |  |
 | `UNION, EXCEPT, INTERSECT` | Not checked | `SELECT a FROM dbo.t EXCEPT SELECT 9` |  |
-| `AT TIME ZONE` | Not checked | `SELECT CAST('2024-03-06' AS datetime2) AT TIME ZONE 'UTC'` |  |
+| `AT TIME ZONE` | Runs |  | 1 value check |
 | `QUALIFY` | Runs |  | 1 value check |
 | `SELECT ... INTO` | Not checked | `SELECT a INTO dbo.t_copy FROM dbo.t` |  |
 | `Temporary tables (#t)` | Runs |  | 1 value check |

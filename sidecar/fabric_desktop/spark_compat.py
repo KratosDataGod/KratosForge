@@ -51,8 +51,13 @@ def _col_sql(c: Any) -> str:
 def spark_expr(text: str) -> str:
     """One Spark SQL expression as DuckDB SQL."""
     tree = spark_complex.mark_calls(spark_builtins_sql.mark(_parse(text)))
-    return spark_sql.duckdb_sql(spark_complex.spark_complex_results(spark_sql.spark_legacy_times(
-        spark_builtins_sql.rewrite(spark_sql.spark_substring(spark_sql.spark_integer_casts(tree))))))
+    # concat and || with text write their parts as Spark does. Parts of columns alone aren't guarded here
+    # (sql._guard_concat_parts): its lambda would keep the DataFrame pass that writes a decimal part as Spark does
+    # (spark_text_compare.spark_text_comparison_columns) from reading the expression.
+    tree = spark_sql._spark_concat_text(tree)
+    return spark_sql.duckdb_sql(spark_complex.spark_complex_results(
+        spark_sql.spark_legacy_times(spark_builtins_sql.rewrite(spark_sql.spark_substring(
+            spark_sql.spark_integer_casts(tree))))))
 
 
 def _parse(text: str) -> exp.Expression:
@@ -393,6 +398,57 @@ def median(col: Any) -> Column:
     """The values read as doubles, as Spark's Percentile reads them (WR-172): DuckDB's median of a decimal kept
     its scale, so the median of 1 and 2 as DECIMAL(10,0) was 1, not 1.5."""
     return _call("median(CAST({0} AS DOUBLE))", col)
+
+
+def percentile(col: Any, percentage: Any, frequency: Any = 1) -> Column:
+    """Spark's exact percentile (WR-188): the values read as doubles and interpolated, as Spark's Percentile does,
+    so a double (an array of doubles for a list of percentages); of an interval column, an interval of the same
+    kind, cut toward zero (WR-178, through spark_decimal_columns as F.median's, WR-192). ``percentage`` is a
+    number from 0 to 1, a list or tuple of them, or lit() of one. A frequency other than 1 is refused, as in Spark
+    SQL here (WR-177): each value would be counted once, where Spark counts it that many times."""
+    if not _frequency_is_1(frequency):
+        raise ValueError(_PERCENTILE_FREQUENCY)
+    many = isinstance(percentage, (list, tuple))
+    given = list(percentage) if many else [_percentage_value(percentage)]
+    for p in given:
+        if isinstance(p, bool) or not isinstance(p, (int, float)) or not 0.0 <= float(p) <= 1.0:
+            raise ValueError(_PERCENTAGE_RANGE.format(value=p))
+    shown = [repr(float(p)) for p in given]  # as Spark names them: 0.5, array(0.25, 0.75)
+    spark_name = f"array({', '.join(shown)})" if many else shown[0]
+    duck = f"[{', '.join(shown)}]" if many else shown[0]
+    # the values read as doubles as F.median reads them, so an interval column is found the same way (WR-192)
+    value = _col_sql(_call("median(CAST({0} AS DOUBLE))", col))
+    if not (value.lower().startswith("median(") and value.endswith(")")):  # DuckDB wrote it back another way
+        raise ValueError(f"percentile() of {_name_of(col)} couldn't be written for DuckDB here, so nothing ran. "
+                         "Write it as percentile() in spark.sql() instead.")
+    return _sql(f"quantile_cont({value[len('median('):-1]}, {duck})").alias(f"percentile({_name_of(col)}, {spark_name}, 1)")
+
+
+_PERCENTILE_FREQUENCY = ("percentile() with a frequency other than 1 isn't supported on this PC, so nothing ran. It "
+                         "would count each value once, where Spark counts it that many times. Leave the frequency out "
+                         "or make it 1, or repeat each row that many times first.")
+_PERCENTAGE_RANGE = "percentile()'s percentage must be a number from 0.0 to 1.0, as in Spark (current value = {value})."
+
+
+def _frequency_is_1(frequency: Any) -> bool:
+    """The frequency 1, given as an int or as lit(1), as Spark takes it."""
+    if isinstance(frequency, Column):
+        number = _LIT_NUMBER.fullmatch(str(frequency.expr).strip())
+        return number is not None and number[1] == "1"
+    return isinstance(frequency, int) and not isinstance(frequency, bool) and frequency == 1
+
+
+def _percentage_value(percentage: Any) -> Any:
+    """A percentage given as a number, or as lit() of one (its constant)."""
+    if isinstance(percentage, Column):
+        text = str(percentage.expr).strip()
+        number = _LIT_NUMBER.fullmatch(text)
+        return float(number[1]) if number else text  # not a constant number: refused by the range check
+    return percentage
+
+
+# lit(0.5) as DuckDB writes it back: 0.5, or CAST(0.5 AS "DOUBLE")
+_LIT_NUMBER = re.compile(r'\(?(?:CAST\()?\s*(-?\d+(?:\.\d*)?(?:[eE][-+]?\d+)?)\s*(?:AS "?[A-Z]+"?\))?\)?', re.I)
 
 
 def kurtosis(col: Any) -> Column:
@@ -1110,9 +1166,14 @@ def _over(self: Column, window: WindowSpec) -> Column:
     if m := _IGNORING_NULLS.fullmatch(text):  # F.first(x, True).over(w): a window takes IGNORE NULLS, not FILTER
         text = f"{m.group(1)}_value({m.group(2)} IGNORE NULLS)"
     called = m.group(1).lower() if (m := _WINDOW_CALL.match(text)) else None
+    if "DISTINCT" in text.upper():  # F.countDistinct("n").over(w): Spark stops on it, as in SQL (WR-368)
+        try:
+            spark_windows.check_distinct(exp.Window(this=sqlglot.parse_one(text, read="duckdb")))
+        except sqlglot.errors.ParseError:
+            pass  # silent-ok: not a call sqlglot reads; DuckDB reads it below as before
     if called is not None and (why := spark_windows.refusal(called, bool(window._order), window._frame or None)):
         raise ValueError(why)
-    over = f"{text} OVER ({window.sql()})"
+    over = spark_windows.over_wrapped(text, window.sql()) or f"{text} OVER ({window.sql()})"
     if called in ("row_number", "rank", "dense_rank", "ntile"):  # an int in Spark, a bigint in DuckDB
         over = f"CAST({over} AS INTEGER)"
     out = _sql(over)
@@ -2572,7 +2633,10 @@ _INT_CAST_NAMES = {"tinyint": ("TINYINT", "TINYINT"), "byte": ("TINYINT", "TINYI
                    "smallint": ("SMALLINT", "SMALLINT"), "short": ("SMALLINT", "SMALLINT"),
                    "int": ("INTEGER", "INT"), "integer": ("INTEGER", "INT"),
                    "bigint": ("BIGINT", "BIGINT"), "long": ("BIGINT", "BIGINT")}
-_INT_CAST_TYPES = {"ByteType": "tinyint", "ShortType": "smallint", "IntegerType": "int", "LongType": "bigint"}
+_INT_CAST_TYPES = {"ByteType": "tinyint", "ShortType": "smallint", "IntegerType": "int", "LongType": "bigint",
+                   "DoubleType": "double", "FloatType": "float"}
+# Column.cast to a double or float reads text as Java's Double.parseDouble does ('1.5d' is 1.5; sql.spark_double_cast)
+_DOUBLE_CAST_NAMES = {"double": "DOUBLE", "float": "FLOAT"}
 
 
 # Read on the stripped text, with possessive runs: blanks can't be split between two runs (linear time)
@@ -2594,6 +2658,21 @@ def _decimal_cast_target(data_type: Any) -> tuple[int, int] | None:
     return (precision, scale) if 0 < precision <= 38 and scale <= precision else None
 
 
+def _plainly_a_number(sql: str) -> bool:
+    """Whether DuckDB SQL ``sql`` is a number written in the query (0.285, CAST(0.285 AS DOUBLE)): its cast to a
+    double stays DuckDB's plain cast, which the DataFrame pass that rounds a double as Spark does can still read
+    (text is read as Java reads it only where it may be text)."""
+    try:
+        node = sql_dialects.parse_one(sql, read="duckdb")
+    except Exception:  # noqa: BLE001  # silent-ok: anything that doesn't parse may be text, so it is read as text
+        return False
+    while isinstance(node, (exp.Paren, exp.Cast)) and not (isinstance(node, exp.Cast) and node.to.is_type(
+            exp.DataType.Type.VARCHAR, exp.DataType.Type.TEXT)):
+        node = node.this
+    return isinstance(node, (exp.Literal, exp.Neg)) and not (isinstance(node, exp.Literal) and node.is_string) and (
+        not isinstance(node, exp.Neg) or (isinstance(node.this, exp.Literal) and not node.this.is_string))
+
+
 def _int_cast(original: Any) -> Any:
     def cast(self: Column, dataType: Any) -> Column:
         name = dataType.strip().lower() if isinstance(dataType, str) else _INT_CAST_TYPES.get(type(dataType).__name__)
@@ -2604,10 +2683,14 @@ def _int_cast(original: Any) -> Any:
             stamp = str(dataType.duckdb_type)
         else:
             stamp = None
+        double = _DOUBLE_CAST_NAMES.get(name or "") if not _plainly_a_number(_col_sql(self)) else None
         decimal = _decimal_cast_target(dataType)
-        if target is None and stamp is None and decimal is None:
+        if target is None and stamp is None and double is None and decimal is None:
             return original(self, dataType)
         named = original(self, dataType).expr.get_name()   # the name DuckDB's own cast would give the column
+        if double is not None:
+            cast_sql = spark_sql.spark_double_cast("kf_cast", double, "legacy")
+            return _sql(f"(LIST_TRANSFORM([{_col_sql(self)}], lambda kf_cast: {cast_sql}))[1]").alias(named)
         # A number cast to a timestamp is its seconds since 1970 (EA-014), as spark_timestamp_cast writes it.
         if decimal is not None:  # text with an exponent read exactly (WR-158)
             cast_sql = spark_sql.spark_decimal_cast("kf_cast", decimal[0], decimal[1], "legacy")

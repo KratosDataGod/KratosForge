@@ -10,6 +10,10 @@ gives in Fabric, where DuckDB's own aggregate answers differently.
   percentages), from the values read as doubles, as Spark does; percentile_approx and percentile_disc keep the column's type, as
   Databricks documents (percentile_disc(0.5) of ints is 6).
 - grouping() is a tinyint, count_if() and regr_count() a bigint.
+- max_by(x, y) and min_by(x, y) give x from the row with the largest (smallest) y even when that x is
+  NULL, as aggregates and over a window; DuckDB's arg_max and arg_min skip a row whose x is NULL. Rows
+  whose y is NULL are skipped in both. A third argument (DuckDB's count, which gives an array) is refused, as
+  Spark stops on it ([WRONG_NUM_ARGS]).
 
 DuckDB's sum of an int or bigint is a 128-bit integer, which Spark doesn't have; spark_local's writes
 store it as a bigint, and typeof and the schema name it bigint.
@@ -31,26 +35,62 @@ def _outer(node: exp.Expr) -> exp.Expr:
     return node
 
 
+IMPLICIT = "kf_implicit_cast"  # a cast written here for Spark's result type, not one in the query: sql reads it plainly
+
+
 def _cast(node: exp.Expr, to: str) -> None:
     outer = _outer(node)
     if isinstance(outer.parent, exp.Cast) and outer.parent.this is outer:
         return  # already cast once
     hold = exp.Null()
     outer.replace(hold)
-    hold.replace(exp.Cast(this=outer, to=exp.DataType.build(to)))
+    written = exp.Cast(this=outer, to=exp.DataType.build(to))
+    written.meta[IMPLICIT] = True
+    hold.replace(written)
+
+
+AS_DOUBLE = "kf_spark_as_double"
+VARIANT_STOP = "kf_variant_stop"  # databricks_builtins_sql's stop on a VARIANT around a median's value (WR-358)
 
 
 def _as_double(value: exp.Expr | None) -> None:
     """``value`` read as a double, as Spark's Percentile reads each value before it interpolates (WR-172): DuckDB's
-    quantile of a decimal interpolates in the decimal's scale, so median(1, 2) of a DECIMAL(10,0) was 1, not 1.5."""
+    quantile of a decimal interpolates in the decimal's scale, so median(1, 2) of a DECIMAL(10,0) was 1, not 1.5.
+    median(DISTINCT x): each value inside the DISTINCT (WR-366: the cast around DISTINCT x was a parser error)."""
+    if isinstance(value, exp.Distinct):
+        for each in list(value.expressions):
+            _as_double(each)
+        return
     if isinstance(value, exp.Expr) and not (isinstance(value, exp.Cast) and value.to.is_type("double")):
         hold = exp.Null()
         value.replace(hold)
-        hold.replace(exp.Cast(this=value, to=exp.DataType.build("DOUBLE")))
+        cast = exp.Cast(this=value, to=exp.DataType.build("DOUBLE"))
+        cast.meta[AS_DOUBLE] = True  # this rewrite's cast, not the query's (databricks_builtins_sql, WR-358)
+        cast.meta[IMPLICIT] = True
+        hold.replace(cast)
 
 
 def _quantile_is_array(node: exp.Expr) -> bool:
     return isinstance(node.args.get("quantile"), exp.Array)
+
+
+def _is_list(node: exp.Expr | None) -> bool:
+    """A list literal, as DuckDB writes one back: [a, b], or main.list_value(a, b)."""
+    node = node.expression if isinstance(node, exp.Dot) and node.this.name.lower() == "main" else node
+    return isinstance(node, exp.Array) or (isinstance(node, exp.Anonymous) and node.name.lower() == "list_value")
+
+
+def _whole_call(node: exp.Expr) -> exp.Expr:
+    """A percentile_cont with its WITHIN GROUP; any other quantile call itself. F.percentile writes DuckDB's
+    quantile_cont(x, p), which sqlglot reads as a PercentileCont with no WITHIN GROUP (WR-188)."""
+    if isinstance(node, exp.PercentileCont) and isinstance(node.parent, exp.WithinGroup):
+        return node.parent
+    return node
+
+
+_BY_COUNT = ("{name}() takes two arguments in Spark, and this call gives it a third (a count), so nothing ran. Spark "
+             "stops on it too ([WRONG_NUM_ARGS]), where DuckDB gave an array of that many values. Use "
+             "{name}(x, y) for one value, or collect the values with a window and row_number().")
 
 
 def spark_aggregate_results(statement: exp.Expression) -> exp.Expression:
@@ -95,10 +135,25 @@ def spark_aggregate_results(statement: exp.Expression) -> exp.Expression:
         else:
             _cast(node, "DOUBLE[]" if _quantile_is_array(node) else "DOUBLE")
             _as_double(node.this)
+    for node in list(statement.find_all(exp.ArgMax, exp.ArgMin)):
+        if node.args.get("count") is not None:
+            name = "max_by" if isinstance(node, exp.ArgMax) else "min_by"
+            raise ValueError(_BY_COUNT.format(name=name))
     for node in list(statement.find_all(exp.Grouping)):
         _cast(node, "TINYINT")
     for node in list(statement.find_all(exp.CountIf, exp.RegrCount)):
         _cast(node, "BIGINT")
+    return statement
+
+
+def null_keeping_by(statement: exp.Expression) -> exp.Expression:
+    """max_by and min_by keep the value of the row with the largest (smallest) key even when that value is NULL, as
+    Spark does; DuckDB's arg_max skips it. Written after the Databricks checks, which look for max_by and min_by
+    by their sqlglot node (a VARIANT key is refused there)."""
+    for node in list(statement.find_all(exp.ArgMax, exp.ArgMin)):
+        if node.expression is not None:
+            name = "ARG_MAX_NULL" if isinstance(node, exp.ArgMax) else "ARG_MIN_NULL"
+            node.replace(exp.Anonymous(this=name, expressions=[node.this, node.expression]))
     return statement
 
 
@@ -132,20 +187,36 @@ _DEPTH = "kf_interval_quantile_depth"
 
 def _quantile_argument(node: exp.Expr) -> exp.Expr | None:
     """The column a median, percentile or percentile_cont reads, inside the cast to DOUBLE _as_double put on it."""
-    if isinstance(node, exp.PercentileCont):
-        order = node.parent.args.get("expression") if isinstance(node.parent, exp.WithinGroup) else None
+    if isinstance(node, exp.PercentileCont) and isinstance(node.parent, exp.WithinGroup):
+        order = node.parent.args.get("expression")
         ordered = order.expressions if isinstance(order, exp.Order) else []
         value = ordered[0].this if len(ordered) == 1 else None
     elif isinstance(node, exp.Anonymous):
         value = node.expressions[0] if node.expressions else None
     else:
         value = node.this
+    if isinstance(value, exp.Distinct) and len(value.expressions) == 1:  # median(DISTINCT i) (WR-366)
+        value = value.expressions[0]
     return _inside_double(value)
 
 
 def _inside_double(value: exp.Expr | None) -> exp.Expr | None:
     """``value`` inside the cast to DOUBLE _as_double put on it, as sql.parse wrote it (a CAST, or
-    LIST_TRANSFORM([value], kf_cast -> ...)[1]). The encodings below are doubles already, so the cast stays."""
+    LIST_TRANSFORM([value], kf_cast -> ...)[1]), and inside Databricks' stop on a VARIANT there (an INTERVAL is
+    never one, so the interval rewrite reads the value itself). The encodings below are doubles already."""
+    return _past_stop(_inside_double_cast(_past_stop(value)))
+
+
+def _past_stop(value: exp.Expr | None) -> exp.Expr | None:
+    """The value inside a Databricks VARIANT stop (VARIANT_STOP), else ``value``: around the cast (median(DISTINCT
+    i)'s, WR-366) or inside it (WR-358)."""
+    if isinstance(value, exp.Case) and value.meta.get(VARIANT_STOP) and value.args.get("default") is not None:
+        return value.args["default"]
+    return value
+
+
+def _inside_double_cast(value: exp.Expr | None) -> exp.Expr | None:
+    """_inside_double without the VARIANT stop."""
     if isinstance(value, exp.Cast) and value.to.is_type("double"):
         return value.this
     paren = value.this if isinstance(value, exp.Bracket) else None
@@ -196,7 +267,29 @@ def _double_wrapper(top: exp.Expr) -> tuple[exp.Expr, bool]:
     bracket = paren.parent if isinstance(paren, exp.Paren) else None
     if isinstance(bracket, exp.Bracket) and bracket.this is paren:
         return bracket, False
-    return top, False
+    return _list_double_wrapper(top), False
+
+
+def _list_double_wrapper(top: exp.Expr) -> exp.Expr:
+    """The cast to DOUBLE around ``top`` as DuckDB writes it back (F.expr's text, WR-189):
+    list_transform(main.list_value(top), (lambda kf_cast: ...))[1] (DuckDB 1.5), or
+    (LIST_TRANSFORM([top], LAMBDA kf_cast : ...))[1] (DuckDB 2), read by sqlglot as a Transform; else ``top``."""
+    items = top.parent
+    if not ((isinstance(items, exp.Array) or (isinstance(items, exp.Anonymous) and items.name.lower() == "list_value"))
+            and len(items.expressions) == 1 and items.expressions[0] is top):
+        return top
+    holder = items.parent if isinstance(items.parent, exp.Dot) and items.parent.this.name.lower() == "main" else items
+    transform = holder.parent
+    if not (isinstance(transform, exp.Transform) and transform.this is holder):
+        return top
+    lam = transform.expression.this if isinstance(transform.expression, exp.Paren) else transform.expression
+    if not (isinstance(lam, exp.Lambda) and [p.name for p in lam.expressions] == ["kf_cast"]):
+        return top
+    outer = transform.parent if isinstance(transform.parent, exp.Paren) else transform
+    bracket = outer.parent
+    if isinstance(bracket, exp.Bracket) and bracket.this is outer and _inside_list_cast(bracket) is top:
+        return bracket
+    return top
 
 
 def interval_quantiles(statement: exp.Expr, conn: Any, schema: Any = None) -> exp.Expr:
@@ -228,7 +321,7 @@ _DONE = "kf_interval_quantile_done"
 
 def _inside(node: exp.Expr, outer: exp.Expr) -> bool:
     """Whether ``node`` sits in ``outer``'s whole call: under it, or in its FILTER, OVER or WITHIN GROUP."""
-    top = _outer(outer.parent if isinstance(outer, exp.PercentileCont) and outer.parent is not None else outer)
+    top = _outer(_whole_call(outer))
     parent = node.parent
     while parent is not None:
         if parent is top:
@@ -279,9 +372,11 @@ _INTERVAL_KEY = "kf_interval_quantile"
 
 def _interval_quantile(call: exp.Expr, argument: exp.Expr) -> tuple[exp.Expr, exp.Expr] | None:
     from .spark_decimals import _with_args
-    aggregate: exp.Expr = call.parent if isinstance(call, exp.PercentileCont) and call.parent is not None else call
+    aggregate = _whole_call(call)
     top = _outer(aggregate)
     wrapper, many = _double_wrapper(top)
+    bare = isinstance(call, exp.PercentileCont) and aggregate is call  # F.percentile's quantile_cont(x, p)
+    many = many or (bare and _is_list(call.expression))  # its list of percentages gives a list
 
     def inner(copy: exp.Expr) -> exp.Expr:
         """The aggregate inside a copy of ``top``, under its FILTER and OVER."""
@@ -308,7 +403,7 @@ def _interval_quantile(call: exp.Expr, argument: exp.Expr) -> tuple[exp.Expr, ex
         return copy
 
     name = "median" if isinstance(call, exp.Median) else "percentile_cont" if isinstance(call, exp.PercentileCont) \
-        else "percentile"
+        and not bare else "percentile"
     depth = 1 + max((n.meta.get(_DEPTH, 0) for n in top.walk()), default=0)
     if depth > MAX_NESTED_QUANTILES:  # refused, reading its FILTER and OVER once: linear however deep it goes
         refusal = NESTED_INTERVALS.format(name=name, max=MAX_NESTED_QUANTILES)

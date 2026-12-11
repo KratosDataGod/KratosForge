@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any, Iterable
 
 from . import model
+from ..timeutil import fabric_iso
 from .model import ROLES, observation, run_state
 
 ENV_LABELS = {"dev": "Dev", "test": "Test", "prod": "Prod"}
@@ -75,7 +76,8 @@ def fabric_job(j: dict[str, Any], workspace_name: str = "") -> dict[str, Any]:
     """A Fabric job instance (the job scheduler API)."""
     reason = j.get("failureReason") or {}
     return {"id": j.get("id") or "", "state": run_state(j.get("status"), "fabric"), "native_status": j.get("status"),
-            "started_at": j.get("startTimeUtc") or j.get("started"), "ended_at": j.get("endTimeUtc") or j.get("ended"),
+            "started_at": fabric_iso(j.get("startTimeUtc") or j.get("started")),
+            "ended_at": fabric_iso(j.get("endTimeUtc") or j.get("ended")),
             "seconds": None, "env": "", "where": "fabric", "ran_on": f"Fabric · {workspace_name or 'workspace'}",
             "message": (reason.get("message", "") if isinstance(reason, dict) else str(reason)) or j.get("message", ""),
             "rows": None, "job_id": j.get("id") or "", "source": "Fabric job history",

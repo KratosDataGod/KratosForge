@@ -20,6 +20,8 @@ from typing import Any, cast
 from sqlglot import exp, parse_one
 from sqlglot.errors import ParseError, SqlglotError
 
+from .spark_aggregates import AS_DOUBLE, VARIANT_STOP, _past_stop
+
 _WAREHOUSE = "Run the cell on a Databricks SQL warehouse"
 
 # DataSketches sketches (KLL quantiles, Theta and Tuple distinct counts) and approx_top_k's state are bytes
@@ -763,7 +765,26 @@ def _is_variant_test(value: exp.Expression, aggregate: bool = False) -> exp.Expr
         node = node.this
     while isinstance(checked, exp.Paren):
         checked = checked.this
-    return _variant_type_test(exp.AnyValue(this=checked.copy()) if aggregate else exp.Paren(this=checked.copy()))
+    from .spark_text_compare import unguarded  # concat's guard gives back its value: its type is the value's
+    checked = cast(exp.Expression, unguarded(checked.copy()))
+    return _variant_type_test(exp.AnyValue(this=checked) if aggregate else exp.Paren(this=checked))
+
+
+def _cast_operand(value: exp.Expression | None) -> exp.Expression | None:
+    """What the cast to DOUBLE that Spark's median and percentile add (spark_aggregates._as_double) reads, as
+    sql._timestamp_seconds writes it, read once: (LIST_TRANSFORM([x], kf_cast -> ...))[1]'s x; else ``value``
+    itself. A cast the query wrote stays: its value is a number."""
+    while isinstance(value, exp.Paren):
+        value = value.this
+    if isinstance(value, exp.Bracket) and isinstance(value.this, exp.Paren):
+        call = value.this.this
+        if isinstance(call, exp.Anonymous) and str(call.this).upper() == "LIST_TRANSFORM" \
+                and len(call.expressions) == 2 and isinstance(call.expressions[0], exp.Array) \
+                and len(call.expressions[0].expressions) == 1 and isinstance(call.expressions[1], exp.Lambda) \
+                and [v.name for v in call.expressions[1].expressions] == ["kf_cast"] \
+                and any(c.meta.get(AS_DOUBLE) for c in call.expressions[1].find_all(exp.Cast)):
+            return call.expressions[0].expressions[0]
+    return value
 
 
 def _no_variant(value: exp.Expression, what: str, template: str = _VARIANT_ORDER) -> exp.Expression:
@@ -858,7 +879,7 @@ _HELD_CALLS = ("get", "map_values", "array_repeat", "array_prepend", "array_inse
                "try_element_at", "element_at", "map_from_arrays", "named_struct", "struct", "array", "map",
                "zip_with", "map_filter", "transform_values", "transform_keys", "map_zip_with", "collect_list",
                "array_agg", "first", "last", "any_value", "first_value", "last_value", "nth_value", "lag", "lead",
-               "max_by", "min_by", "map_entries")
+               "max_by", "min_by", "map_entries", "arg_max_null", "arg_min_null")  # max_by and min_by as written here
 
 
 def _held(node: exp.Expression) -> list[exp.Expression]:
@@ -894,6 +915,43 @@ def _refuse_variant_ordering(statement: exp.Expression) -> None:
         for agg in list(statement.find_all(aggregate)):
             if not agg.expressions and _maybe_variant(agg.this):
                 agg.this.replace(_no_variant(agg.this, what))
+    # WR-352: mode() groups its values and approx_percentile orders them; DuckDB did both by the JSON text, so
+    # mode of 10, 10.0, 9, 9 was 10 and the median a text one
+    for agg in list(statement.find_all(exp.Mode)):
+        if agg.this is not None and _maybe_variant(agg.this):
+            agg.this.replace(_no_variant(agg.this, "mode()", _VARIANT_GROUP))
+    for quantile in list(statement.find_all(exp.Anonymous)):  # approx_percentile, as Spark's rewrite writes it
+        if str(quantile.this).upper() != "QUANTILE_DISC" or not quantile.expressions:
+            continue
+        first = quantile.expressions[0]  # approx_percentile(DISTINCT v, ...): each value inside the DISTINCT
+        for value in list(first.expressions) if isinstance(first, exp.Distinct) else [first]:
+            if _maybe_variant(value):
+                value.replace(_no_variant(value, "approx_percentile()"))
+    # WR-358: median, percentile and percentile_cont order their values too. Spark's rewrite casts the value to
+    # DOUBLE first (a timestamp as its seconds), and DuckDB's cast of JSON to DOUBLE answered, where Databricks
+    # refuses: the value inside the cast is tested
+    averaged: list[tuple[exp.Expression | None, str]] = [(m.this, "median()") for m in statement.find_all(exp.Median)]
+    averaged += [(q.expressions[0] if q.expressions else None, "percentile()")
+                 for q in statement.find_all(exp.Anonymous) if str(q.this).upper() == "QUANTILE_CONT"]
+    for within in statement.find_all(exp.WithinGroup):
+        if isinstance(within.this, exp.PercentileCont) and isinstance(within.expression, exp.Order):
+            averaged += [(o.this, "percentile_cont() WITHIN GROUP") for o in within.expression.expressions]
+    for value, what in averaged:  # median(DISTINCT v): each value inside the DISTINCT (and its stop), WR-366
+        for each in list(value.expressions) if isinstance(value, exp.Distinct) else [value]:
+            inner = _cast_operand(cast(exp.Expression | None, _past_stop(each)))
+            if inner is not None and _maybe_variant(inner):
+                stop = _no_variant(inner, what)
+                stop.meta[VARIANT_STOP] = True  # the interval rewrite reads through it (WR-358)
+                inner.replace(stop)
+    for within in list(statement.find_all(exp.WithinGroup)):  # percentile_disc and mode() WITHIN GROUP
+        if not isinstance(within.this, (exp.Mode, exp.PercentileDisc)):
+            continue  # percentile_cont reads numbers and intervals, written by Spark's own rewrite
+        order = within.expression
+        name = within.this.sql_name().lower() if isinstance(within.this, exp.Func) else "WITHIN GROUP"
+        template = _VARIANT_GROUP if isinstance(within.this, exp.Mode) else _VARIANT_ORDER
+        for ordered in order.expressions if isinstance(order, exp.Order) else []:
+            if _maybe_variant(ordered.this):
+                ordered.this.replace(_no_variant(ordered.this, f"{name}() WITHIN GROUP", template))
     for pick, what in ((exp.Greatest, "greatest()"), (exp.Least, "least()")):
         for call in list(statement.find_all(pick)):
             for part in [call.this, *call.expressions]:
@@ -944,7 +1002,9 @@ def _refuse_variant_grouping(statement: exp.Expression) -> None:
             what = f"{distinct.parent.sql_name().lower()}(DISTINCT)"
             for part in list(distinct.expressions):
                 if _maybe_variant(part):
-                    part.replace(_no_variant(part, what, _VARIANT_GROUP))
+                    stop = _no_variant(part, what, _VARIANT_GROUP)
+                    stop.meta[VARIANT_STOP] = True  # median(DISTINCT i): the interval rewrite reads through it
+                    part.replace(stop)
     for select in list(statement.find_all(exp.Select)):
         if select.args.get("distinct") and not select.args["distinct"].args.get("on"):
             _guard_outputs(select, "SELECT DISTINCT")
@@ -1197,7 +1257,8 @@ def _refuse_variant_sets(statement: exp.Expression) -> None:
             if kind == "element":
                 test = _is_variant_test(value)
             else:
-                test = _variant_type_test(exp.Paren(this=value))
+                from .spark_text_compare import unguarded  # its type is the guarded value's
+                test = _variant_type_test(exp.Paren(this=unguarded(value)))
             stop = exp.Anonymous(this="error", expressions=[exp.Literal.string(template.format(what=name))])
             ifs.append(exp.If(this=test, true=stop))
         once = {i.sql(): i for i in ifs}  # array_union(array_union(a, a), a): a is checked once

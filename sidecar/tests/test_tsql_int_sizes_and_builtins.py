@@ -165,7 +165,6 @@ def test_string_escape_of_another_type_is_refused_by_name(engine):
     ("SELECT COL_LENGTH('dbo.t', 'c')", "COL_LENGTH"),
     ("SELECT DIFFERENCE('a', 'b')", "DIFFERENCE"),
     ("SELECT FORMATMESSAGE('x %s', 'y')", "FORMATMESSAGE"),
-    ("SELECT TODATETIMEOFFSET(SYSUTCDATETIME(), '+01:00')", "TODATETIMEOFFSET"),
     ("SELECT CURRENT_TIMEZONE()", "CURRENT_TIMEZONE"),
     ("SELECT CURRENT_TIMEZONE_ID()", "CURRENT_TIMEZONE_ID"),
     ("SELECT JARO_WINKLER_SIMILARITY('Colour', 'Color')", "JARO_WINKLER_SIMILARITY"),  # T-SQL's is an int, 97

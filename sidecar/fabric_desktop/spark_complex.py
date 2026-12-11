@@ -8,7 +8,8 @@ Databricks SQL share it):
 - flatten is NULL when one of the inner arrays is NULL.
 - map_concat stops with Spark's message when two maps share a key (spark.sql.mapKeyDedupPolicy is
   EXCEPTION by default).
-- size and cardinality are -1 for NULL (spark.sql.legacy.sizeOfNull, true with ANSI off), and an int.
+- size and cardinality are -1 for NULL (spark.sql.legacy.sizeOfNull, true with ANSI off), NULL in Databricks SQL
+  (ANSI on), and an int.
 - LATERAL VIEW OUTER explode (and posexplode) of an empty or NULL array keeps the row, with NULLs.
 
 Some answers depend on whether a column is an array or a map, which only the bound tables tell. Once
@@ -91,14 +92,17 @@ def _once_arg(new: exp.Expr, name: str = "a") -> exp.Expr | None:
     return None
 
 
-def _size_sql(arg: exp.Expr, is_map: bool) -> str:
+def _size_sql(arg: exp.Expr, is_map: bool, ansi: bool = False) -> str:
+    """size and cardinality: -1 for NULL with ANSI off (spark.sql.legacy.sizeOfNull), NULL with it on, as in
+    Databricks SQL (WR-372)."""
     count = "CARDINALITY({a})" if is_map else "ARRAY_LENGTH({a})"
-    return _once(f"CASE WHEN {{a}} IS NULL THEN -1 ELSE CAST({count} AS INT) END", a=arg)
+    return _once(f"CASE WHEN {{a}} IS NULL THEN {'NULL' if ansi else '-1'} ELSE CAST({count} AS INT) END", a=arg)
 
 
 _CALLS = (exp.ArrayContains, exp.ArrayPosition, exp.Flatten, exp.ArraySize, exp.Reverse, exp.GenerateSeries,
           exp.Explode, exp.Lateral, exp.Anonymous, exp.JSONFormat)
 _WRITTEN = "kf_complex_written"
+_ANSI = "kf_complex_ansi"  # Databricks SQL (ANSI on): size of NULL is NULL (WR-372)
 
 
 def mark_calls(statement: exp.Expression) -> exp.Expression:
@@ -116,8 +120,8 @@ def _mine(nodes: Any) -> list[Any]:
     return [n for n in nodes if n.meta.pop(_WRITTEN, False)]
 
 
-def spark_complex_results(statement: exp.Expression) -> exp.Expression:
-    """``statement`` with the fixes in the module docstring that don't need its types."""
+def spark_complex_results(statement: exp.Expression, ansi: bool = False) -> exp.Expression:
+    """``statement`` with the fixes in the module docstring that don't need its types; ``ansi`` for Databricks SQL."""
     holder = exp.Tuple(expressions=[statement])  # so the statement itself can be replaced, as in spark_expr
     for node in _mine(list(statement.find_all(exp.ArrayContains))):
         new = _put(node, _once("CASE WHEN {a} IS NULL OR {v} IS NULL THEN NULL WHEN LIST_CONTAINS({a}, {v}) THEN TRUE "
@@ -146,7 +150,8 @@ def spark_complex_results(statement: exp.Expression) -> exp.Expression:
             _put(node, _once("CASE WHEN {a} IS NULL THEN NULL ELSE CAST(ARRAY_LENGTH({a}) AS INT) END", a=node.this))
             continue
         literal_map = isinstance(node.this, (exp.Map, exp.VarMap, exp.MapFromEntries))
-        new = _put(node, _size_sql(node.this, is_map=literal_map))
+        new = _put(node, _size_sql(node.this, is_map=literal_map, ansi=ansi))
+        new.meta[_ANSI] = ansi
         _mark(new, "size", _once_arg(new) or cast(exp.Is, new.find(exp.Is)).this)
     for node in _mine(list(statement.find_all(exp.Reverse))):
         _mark(node, "reverse", node.this)
@@ -298,7 +303,7 @@ def _complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] | None
         value = source if source is not None else arg
         a = _sql(value)
         if kind == "size" and is_map:
-            node.replace(_parse(_size_sql(value, is_map=True)))
+            node.replace(_parse(_size_sql(value, is_map=True, ansi=bool(node.meta.get(_ANSI)))))
         elif kind == "sequence" and dtype.is_type(*exp.DataType.INTEGER_TYPES):
             whole = "INT" if dtype.is_type(exp.DataType.Type.INT) else "BIGINT"
             parts = {"s": node.args["start"], "e": node.args["end"]}
@@ -856,7 +861,7 @@ def frame_text_casts(statement: exp.Expr, schema: Any, casts: list[tuple[exp.Exp
 
 def _unmark(statement: exp.Expr) -> exp.Expr:
     for node in statement.walk():
-        for key in (_KEY, _ARG, _ID, TYPED, "kf_complex_source", _PLAIN):
+        for key in (_KEY, _ARG, _ID, TYPED, "kf_complex_source", _PLAIN, _ANSI):
             node.meta.pop(key, None)
     return statement
 

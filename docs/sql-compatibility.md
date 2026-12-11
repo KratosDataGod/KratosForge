@@ -339,7 +339,7 @@ Spark SQL run on this PC gives Spark's values and types for its array, map and s
 
 | Function | On this PC, as in Spark |
 | --- | --- |
-| `size`, `cardinality` | An `int`; -1 for NULL (Spark's `spark.sql.legacy.sizeOfNull`, on with ANSI off); a map's number of keys |
+| `size`, `cardinality` | An `int`; -1 for NULL in Spark SQL (Spark's `spark.sql.legacy.sizeOfNull`, on with ANSI off), NULL in Databricks SQL, where ANSI mode is on; a map's number of keys |
 | `element_at`, `[ ]` | NULL for an index past either end or a key the map doesn't have. `element_at(array, 0)` stops, as in Spark. `array[0]` is the first element |
 | `array_contains` | NULL when the value isn't found and the array holds a NULL, or when either is NULL |
 | `array_position` | A `bigint`; 0 when the value isn't found |

@@ -24,6 +24,7 @@ def run(request):
         if result.status != "ok":
             return "error: " + str(output.get("evalue") or output.get("text"))
         return output.get("rows")
+    run.dialect = request.param  # type: ignore[attr-defined]
     assert not str(run(TABLE)).startswith("error")
     yield run
     session.close()
@@ -41,4 +42,6 @@ def run(request):
     ("SELECT size(map('x', 1)), size(array(1, 2, 3))", [[1, 3]]),
 ])
 def test_a_map_columns_size_and_explode(run, code, want):
+    if run.dialect == "databricks":  # size of NULL is NULL with ANSI on (WR-372), -1 with it off
+        want = [[None if v == -1 else v for v in row] for row in want]
     assert run(code) == want

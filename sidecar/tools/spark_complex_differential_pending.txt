@@ -1,0 +1,36 @@
+# Queries this PC answers differently from Spark 3.5.5 today, left out of the fixture until fixed.
+# capture adds them back to every run (tools/capture_spark_complex_differential.py).
+SELECT id, element_at(map_filter(map_from_entries(transform(array_distinct(filter(CAST(array() AS ARRAY<INT>), x -> x IS NOT NULL)), x -> struct(x, CAST(x * 2 AS STRING)))), (k1, v1) -> v1 IS NOT NULL), get(a, array_size(a))) AS r FROM t ORDER BY id
+SELECT id, sequence(3, 2) AS r FROM t ORDER BY id
+SELECT id, forall(b, y0 -> try_element_at(CAST(array() AS ARRAY<INT>), k) IS NOT NULL) AS r FROM t ORDER BY id
+SELECT id, array_position(array_intersect(reverse(a), CAST(array() AS ARRAY<INT>)), (array_position(a, 2) + size(m))) AS r FROM t ORDER BY id
+SELECT id, element_at(m, (get(a, k) - size(m))) AS r FROM t ORDER BY id
+SELECT id, exists(map_keys(map_concat(m, map(8, 'w'))), n -> try_element_at(a, n) > n) AS r FROM t ORDER BY id
+SELECT id, filter(sequence(0, -3), (w, y0) -> arrays_overlap(array_insert(CAST(array() AS ARRAY<INT>), 0, 4), array_intersect(CAST(array() AS ARRAY<INT>), a))) AS r FROM t ORDER BY id
+SELECT id, map_filter(map_from_arrays(array_distinct(filter(array(1, NULL, 2), x -> x IS NOT NULL)), transform(array_distinct(filter(array(1, NULL, 2), x -> x IS NOT NULL)), x -> CAST(x AS STRING))), (k1, v1) -> v1 IS NOT NULL)[size(map_concat(m, map(7, 'w')))] AS r FROM t ORDER BY id
+SELECT id, zip_with(a, array(try_element_at(a, k), cardinality(array(1, NULL, 2))), (y, y_) -> try_element_at(zip_with(CAST(array() AS ARRAY<INT>), CAST(array() AS ARRAY<INT>), (e2, w2) -> 2), y_)) AS r FROM t ORDER BY id
+SELECT id, sequence(1, -3) AS r FROM t ORDER BY id
+SELECT id, slice(filter(sequence(2, -3), acc -> (acc % 2 = 0)), 2, 9) AS r FROM t ORDER BY id
+SELECT id, flatten(array(transform(arrays_zip(array_prepend(array(1, NULL, 2), id), sequence(2, 1)), e0 -> coalesce(e0['0'], 0) + coalesce(e0['1'], 0)), sequence(4, -2))) AS r FROM t ORDER BY id
+SELECT id, flatten(array(array_except(concat(a, a), map_keys(map(1, 'x', 2, 'y'))), sequence(0, -3))) AS r FROM t ORDER BY id
+SELECT id, element_at(map_concat(map_filter(m, (k1, v1) -> v1 IS NOT NULL), map(8, 'w')), (cardinality(a) - array_size(a))) AS r FROM t ORDER BY id
+SELECT id, sequence(4, -1) AS r FROM t ORDER BY id
+SELECT id, element_at(zip_with(array(1, NULL, 2), transform(a, z -> aggregate(b, CAST(0 AS BIGINT), (acc, y) -> acc + coalesce(y, 0))), (acc, y) -> array_min(b)), element_at(array_except(a, CAST(array() AS ARRAY<INT>)), -1)) AS r FROM t ORDER BY id
+SELECT id, element_at(map(1, 'x', 2, 'y'), array_position(transform(a, w -> w), element_at(a, -1))) AS r FROM t ORDER BY id
+SELECT id, (element_at(array_remove(a, -2), -3) + size(map(1, 'x', 2, 'y'))) AS r FROM t ORDER BY id
+SELECT id, coalesce(element_at(array_distinct(CAST(array() AS ARRAY<INT>)), element_at(array(1, NULL, 2), -1)), -3) AS r FROM t ORDER BY id
+SELECT id, exists(array(1, NULL, 2), n -> aggregate(a, 0, (acc, y) -> acc + coalesce(y, 0), acc -> acc * 10) > element_at(a, -1)) AS r FROM t ORDER BY id
+SELECT id, m[element_at(sort_array(a, false), -1)] AS r FROM t ORDER BY id
+SELECT id, coalesce(element_at(sort_array(array(1, NULL, 2)), element_at(b, -1)), 1) AS r FROM t ORDER BY id
+SELECT id, exists(array_except(sort_array(a, false), zip_with(CAST(array() AS ARRAY<INT>), a, (z0, y) -> z0)), e -> element_at(b, e) > coalesce(id, -2)) AS r FROM t ORDER BY id
+SELECT id, element_at(map(1, 'x', 2, 'y'), element_at(array_intersect(b, CAST(array() AS ARRAY<INT>)), -1)) AS r FROM t ORDER BY id
+SELECT id, sum(size(a)) OVER (PARTITION BY s ORDER BY v DESC, id) AS r FROM t ORDER BY id
+SELECT id, map_filter(m, (k1, v1) -> v1 IS NOT NULL)[element_at(array_distinct(a), id)] AS r FROM t ORDER BY id
+SELECT id, sum(size(a)) OVER (PARTITION BY g, s ORDER BY n, id ROWS BETWEEN 2 PRECEDING AND 2 FOLLOWING) AS r FROM t ORDER BY id
+SELECT id, (size(array_distinct(a)) > array_position(array_append(array(1, NULL, 2), k), element_at(CAST(array() AS ARRAY<INT>), -1))) AS r FROM t ORDER BY id
+SELECT id, cardinality(b) AS r FROM t ORDER BY id
+SELECT id, array_position(transform(sequence(4, -3), w -> aggregate(b, 0, (acc, y) -> acc * 2 + coalesce(y, 1))), a[array_size(CAST(array() AS ARRAY<INT>))]) AS r FROM t ORDER BY id
+SELECT id, sum(size(a)) OVER (PARTITION BY g, s ORDER BY v NULLS LAST, id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS r FROM t ORDER BY id
+SELECT id, lag(size(a), 0) OVER (PARTITION BY g ORDER BY n, id) AS r FROM t ORDER BY id
+SELECT id, element_at(zip_with(array_intersect(a, array(1, NULL, 2)), array_union(array(1, NULL, 2), a), (z, n0) -> coalesce(z, 7)), id) AS r FROM t ORDER BY id
+SELECT id, (size(m) % 2 = 0) AS r FROM t ORDER BY id

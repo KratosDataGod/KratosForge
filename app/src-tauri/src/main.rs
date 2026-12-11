@@ -2356,7 +2356,11 @@ async fn fabric_view_show(
             builder
         }
     };
-    let view = window.add_child(builder, position, size).map_err(|e| {
+    // wry creates the controller on the main thread and waits for it with no limit (WR-692).
+    let watch = view_guard::Watch::start(view_guard::CREATE_LIMIT, fabric_view_stuck, close_stuck_app);
+    let added = window.add_child(builder, position, size);
+    watch.done();
+    let view = added.map_err(|e| {
         forget_fabric_view_marker(&app, None);
         e.to_string()
     })?;
@@ -2367,6 +2371,41 @@ async fn fabric_view_show(
     view.navigate(target).map_err(|e| e.to_string())?;
     signin::keep_saving(app.clone());
     Ok(())
+}
+
+/// What the person sees when Fabric's view has been starting for longer than CREATE_LIMIT. The
+/// main thread is stuck waiting for WebView2 then, so the app can't show a page of its own: this is
+/// Windows' own message box, on the watch's thread.
+const FABRIC_VIEW_STUCK: &str = "Fabric's view hasn't started after a minute, and KratosForge can't do \
+    anything else until it does.\n\nSelect Retry to keep waiting, or Cancel to close KratosForge. The next \
+    time it opens, it won't open Fabric's view by itself.";
+
+#[cfg(windows)]
+fn fabric_view_stuck() -> view_guard::Stuck {
+    use windows::core::HSTRING;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        MessageBoxW, IDCANCEL, MB_ICONWARNING, MB_RETRYCANCEL, MB_SETFOREGROUND, MB_TOPMOST,
+    };
+    let answer = unsafe {
+        MessageBoxW(None, &HSTRING::from(FABRIC_VIEW_STUCK), &HSTRING::from("KratosForge"),
+                    MB_RETRYCANCEL | MB_ICONWARNING | MB_TOPMOST | MB_SETFOREGROUND)
+    };
+    if answer == IDCANCEL { view_guard::Stuck::Close } else { view_guard::Stuck::Wait }
+}
+
+/// Development builds elsewhere have no WebView2: keep waiting.
+#[cfg(not(windows))]
+fn fabric_view_stuck() -> view_guard::Stuck {
+    eprintln!("{FABRIC_VIEW_STUCK}");
+    view_guard::Stuck::Wait
+}
+
+/// Cancel on that message box. The main thread can't run the app's own exit, so the process ends
+/// here. The engine sees its input close and stops. The Fabric view marker stays, so the next start
+/// holds the view back.
+fn close_stuck_app() {
+    eprintln!("Fabric view: still starting after the person chose to close; ending KratosForge");
+    std::process::exit(1);
 }
 
 /// Pop-ups the Fabric view opens (sign-in windows, mostly). An allowed one gets a window the app

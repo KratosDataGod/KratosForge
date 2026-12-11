@@ -93,18 +93,28 @@ SORT_COMPARATOR = "size(array_sort(a, (l, r) -> {} - 1))"
 VALUES_BODY = "size(map_keys(transform_values(ma, (k, v) -> v.l[0] + {})))"
 
 
-@pytest.mark.parametrize("wrap, most", [(ZIP_BODY, 3), (VALUES_BODY, 3), (SORT_COMPARATOR, 2)])
+@pytest.mark.parametrize("wrap, most", [(ZIP_BODY, 2), (VALUES_BODY, 3), (SORT_COMPARATOR, 2)])
 def test_a_lambda_body_chain_stops_past_its_depth(run, wrap, most):
     """Security review: the person's lambda body now goes into these rewrites as a node, so their nesting is
     counted with aggregate's (sql._deeper) and refused by name past it, where DuckDB's bind of the nested lambdas
-    took GBs. The comparator's own template is deeper still, so it stops a level sooner."""
+    took GBs. zip_with and the comparator hold the body a lambda deeper, so they count one and a half levels and stop
+    a level sooner (WR-365): three took 1.2 to 1.8 GB on DuckDB 2.0."""
     assert not str(run(f"SELECT {_chain(most, wrap, '1')} FROM q")).startswith("error")
     assert TOO_DEEP in str(run(f"SELECT {_chain(most + 1, wrap, '1')} FROM q"))
 
 
 def test_a_mix_of_aggregate_and_zip_with_shares_the_count(run):
     inner = "aggregate(a, 0, (s, z) -> s + {})"
-    code = _chain(2, inner, "size(zip_with(a, a, (x, y) -> x + 1))")
+    code = _chain(1, inner, "size(zip_with(a, a, (x, y) -> x + 1))")  # one and a half levels, then one
+    assert not str(run(f"SELECT {code} FROM q")).startswith("error")
+    assert TOO_DEEP in str(run(f"SELECT {inner.format(code)} FROM q"))
+
+
+def test_a_mix_of_aggregate_and_the_comparator_shares_the_count(run):
+    """Three comparators deep are already refused by the reader, so this mix is what shows the comparator counts one
+    and a half levels: one inside an aggregate answers, one inside two aggregates is refused (Fifth on #3864)."""
+    inner = "aggregate(a, 0, (s, z) -> s + {})"
+    code = inner.format("size(array_sort(a, (l, r) -> l - r))")
     assert not str(run(f"SELECT {code} FROM q")).startswith("error")
     assert TOO_DEEP in str(run(f"SELECT {inner.format(code)} FROM q"))
 

@@ -20,7 +20,7 @@ from typing import Any, cast
 from sqlglot import exp, parse_one
 from sqlglot.errors import ParseError, SqlglotError
 
-from .spark_aggregates import AS_DOUBLE, VARIANT_STOP
+from .spark_aggregates import AS_DOUBLE, VARIANT_STOP, _past_stop
 
 _WAREHOUSE = "Run the cell on a Databricks SQL warehouse"
 
@@ -765,7 +765,9 @@ def _is_variant_test(value: exp.Expression, aggregate: bool = False) -> exp.Expr
         node = node.this
     while isinstance(checked, exp.Paren):
         checked = checked.this
-    return _variant_type_test(exp.AnyValue(this=checked.copy()) if aggregate else exp.Paren(this=checked.copy()))
+    from .spark_text_compare import unguarded  # concat's guard gives back its value: its type is the value's
+    checked = cast(exp.Expression, unguarded(checked.copy()))
+    return _variant_type_test(exp.AnyValue(this=checked) if aggregate else exp.Paren(this=checked))
 
 
 def _cast_operand(value: exp.Expression | None) -> exp.Expression | None:
@@ -934,12 +936,13 @@ def _refuse_variant_ordering(statement: exp.Expression) -> None:
     for within in statement.find_all(exp.WithinGroup):
         if isinstance(within.this, exp.PercentileCont) and isinstance(within.expression, exp.Order):
             averaged += [(o.this, "percentile_cont() WITHIN GROUP") for o in within.expression.expressions]
-    for value, what in averaged:
-        inner = _cast_operand(value)
-        if inner is not None and _maybe_variant(inner):
-            stop = _no_variant(inner, what)
-            stop.meta[VARIANT_STOP] = True  # the interval rewrite reads through it (WR-358)
-            inner.replace(stop)
+    for value, what in averaged:  # median(DISTINCT v): each value inside the DISTINCT (and its stop), WR-366
+        for each in list(value.expressions) if isinstance(value, exp.Distinct) else [value]:
+            inner = _cast_operand(cast(exp.Expression | None, _past_stop(each)))
+            if inner is not None and _maybe_variant(inner):
+                stop = _no_variant(inner, what)
+                stop.meta[VARIANT_STOP] = True  # the interval rewrite reads through it (WR-358)
+                inner.replace(stop)
     for within in list(statement.find_all(exp.WithinGroup)):  # percentile_disc and mode() WITHIN GROUP
         if not isinstance(within.this, (exp.Mode, exp.PercentileDisc)):
             continue  # percentile_cont reads numbers and intervals, written by Spark's own rewrite
@@ -999,7 +1002,9 @@ def _refuse_variant_grouping(statement: exp.Expression) -> None:
             what = f"{distinct.parent.sql_name().lower()}(DISTINCT)"
             for part in list(distinct.expressions):
                 if _maybe_variant(part):
-                    part.replace(_no_variant(part, what, _VARIANT_GROUP))
+                    stop = _no_variant(part, what, _VARIANT_GROUP)
+                    stop.meta[VARIANT_STOP] = True  # median(DISTINCT i): the interval rewrite reads through it
+                    part.replace(stop)
     for select in list(statement.find_all(exp.Select)):
         if select.args.get("distinct") and not select.args["distinct"].args.get("on"):
             _guard_outputs(select, "SELECT DISTINCT")
@@ -1252,7 +1257,8 @@ def _refuse_variant_sets(statement: exp.Expression) -> None:
             if kind == "element":
                 test = _is_variant_test(value)
             else:
-                test = _variant_type_test(exp.Paren(this=value))
+                from .spark_text_compare import unguarded  # its type is the guarded value's
+                test = _variant_type_test(exp.Paren(this=unguarded(value)))
             stop = exp.Anonymous(this="error", expressions=[exp.Literal.string(template.format(what=name))])
             ifs.append(exp.If(this=test, true=stop))
         once = {i.sql(): i for i in ifs}  # array_union(array_union(a, a), a): a is checked once

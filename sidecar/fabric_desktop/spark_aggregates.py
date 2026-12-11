@@ -35,13 +35,18 @@ def _outer(node: exp.Expr) -> exp.Expr:
     return node
 
 
+IMPLICIT = "kf_implicit_cast"  # a cast written here for Spark's result type, not one in the query: sql reads it plainly
+
+
 def _cast(node: exp.Expr, to: str) -> None:
     outer = _outer(node)
     if isinstance(outer.parent, exp.Cast) and outer.parent.this is outer:
         return  # already cast once
     hold = exp.Null()
     outer.replace(hold)
-    hold.replace(exp.Cast(this=outer, to=exp.DataType.build(to)))
+    written = exp.Cast(this=outer, to=exp.DataType.build(to))
+    written.meta[IMPLICIT] = True
+    hold.replace(written)
 
 
 AS_DOUBLE = "kf_spark_as_double"
@@ -50,12 +55,18 @@ VARIANT_STOP = "kf_variant_stop"  # databricks_builtins_sql's stop on a VARIANT 
 
 def _as_double(value: exp.Expr | None) -> None:
     """``value`` read as a double, as Spark's Percentile reads each value before it interpolates (WR-172): DuckDB's
-    quantile of a decimal interpolates in the decimal's scale, so median(1, 2) of a DECIMAL(10,0) was 1, not 1.5."""
+    quantile of a decimal interpolates in the decimal's scale, so median(1, 2) of a DECIMAL(10,0) was 1, not 1.5.
+    median(DISTINCT x): each value inside the DISTINCT (WR-366: the cast around DISTINCT x was a parser error)."""
+    if isinstance(value, exp.Distinct):
+        for each in list(value.expressions):
+            _as_double(each)
+        return
     if isinstance(value, exp.Expr) and not (isinstance(value, exp.Cast) and value.to.is_type("double")):
         hold = exp.Null()
         value.replace(hold)
         cast = exp.Cast(this=value, to=exp.DataType.build("DOUBLE"))
         cast.meta[AS_DOUBLE] = True  # this rewrite's cast, not the query's (databricks_builtins_sql, WR-358)
+        cast.meta[IMPLICIT] = True
         hold.replace(cast)
 
 
@@ -184,6 +195,8 @@ def _quantile_argument(node: exp.Expr) -> exp.Expr | None:
         value = node.expressions[0] if node.expressions else None
     else:
         value = node.this
+    if isinstance(value, exp.Distinct) and len(value.expressions) == 1:  # median(DISTINCT i) (WR-366)
+        value = value.expressions[0]
     return _inside_double(value)
 
 
@@ -191,10 +204,15 @@ def _inside_double(value: exp.Expr | None) -> exp.Expr | None:
     """``value`` inside the cast to DOUBLE _as_double put on it, as sql.parse wrote it (a CAST, or
     LIST_TRANSFORM([value], kf_cast -> ...)[1]), and inside Databricks' stop on a VARIANT there (an INTERVAL is
     never one, so the interval rewrite reads the value itself). The encodings below are doubles already."""
-    inner = _inside_double_cast(value)
-    if isinstance(inner, exp.Case) and inner.meta.get(VARIANT_STOP) and inner.args.get("default") is not None:
-        return inner.args["default"]
-    return inner
+    return _past_stop(_inside_double_cast(_past_stop(value)))
+
+
+def _past_stop(value: exp.Expr | None) -> exp.Expr | None:
+    """The value inside a Databricks VARIANT stop (VARIANT_STOP), else ``value``: around the cast (median(DISTINCT
+    i)'s, WR-366) or inside it (WR-358)."""
+    if isinstance(value, exp.Case) and value.meta.get(VARIANT_STOP) and value.args.get("default") is not None:
+        return value.args["default"]
+    return value
 
 
 def _inside_double_cast(value: exp.Expr | None) -> exp.Expr | None:

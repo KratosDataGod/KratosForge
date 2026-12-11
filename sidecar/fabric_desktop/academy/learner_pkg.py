@@ -44,6 +44,7 @@ SOURCES: dict[str, Path] = {
     "spark_datetime.py": _ENGINE / "spark_datetime.py",
     "spark_time_zone.py": _ENGINE / "spark_time_zone.py",
     "spark_windows.py": _ENGINE / "spark_windows.py",
+    "spark_intervals.py": _ENGINE / "spark_intervals.py",
     "spark_branch_types.py": _ENGINE / "spark_branch_types.py",
     "spark_float_keys.py": _ENGINE / "spark_float_keys.py",
     "spark_replace_where.py": _ENGINE / "spark_replace_where.py",

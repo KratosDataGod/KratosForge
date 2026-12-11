@@ -108,13 +108,46 @@ These cases can still differ, and LOC-005 notes them:
 
 ## Rounding a double on this PC
 
-Spark SQL run on this PC, and the DataFrame API's `round` and `bround`, round a `double` or `float` as Spark does: the value's shortest decimal text is rounded half up (`round`) or half even (`bround`) and turned back into a `double` (a `float` stays a `float`). For example, `round(0.285D, 2)` is 0.29 and `round(1.005D, 2)` is 1.01, as in Spark, where rounding the binary value gives 0.28 and 1.0. NaN and infinity are kept. These are checked against Apache Spark 3.5.3's own answers in `sidecar/tests/test_spark_double_rounding.py`. None has been compared with a Fabric run, so treat them as UNVERIFIED in Fabric.
+Spark SQL run on this PC, and the DataFrame API's `round` and `bround`, round a `double` or `float` as Spark does: the value's shortest decimal text is rounded half up (`round`) or half even (`bround`) and turned back into a `double` (a `float` stays a `float`). For example, `round(0.285D, 2)` is 0.29 and `round(1.005D, 2)` is 1.01, as in Spark, where rounding the binary value gives 0.28 and 1.0. NaN and infinity are kept. A number of places written as an expression of constants is worked out first, as Spark folds it to an `int`, so `round(0.285D, 1 + 1)` is 0.29 too (it was 0.28 here). The expression is worked out from the query's text, without running anything: numbers and number text, `+`, `-`, `*`, `/`, `%`, `div`, `abs`, `length` of text and `CAST` to a whole number, decimal or string type. Any other function in it is refused by name. These are checked against Apache Spark 3.5.3's own answers in `sidecar/tests/test_spark_double_rounding.py`. None has been compared with a Fabric run, so treat them as UNVERIFIED in Fabric.
 
 | Case | Spark | This PC |
 | --- | --- | --- |
 | More than 20 places, or fewer than -20, such as `round(x, 25)` | Rounds | Refused by name: cast the value to a decimal first |
-| A number of places that isn't written in the query, such as `round(x, n)` | Rounds the decimal text | Rounds the binary value, as DuckDB does |
+| A number of places read from a column, a subquery or a random value, such as `round(x, n)` (also `bround`, `ceil` and `floor`) | Stops with `DATATYPE_MISMATCH.NON_FOLDABLE_INPUT` (`ceil` and `floor`: the scale must be an int literal) | Refused by name, and nothing runs |
+| `ceil` or `floor` with a number of places that isn't an `int`, such as `ceil(x, '2')`, `ceil(x, 2L)` or `floor(x, 2.0)` | Stops: the scale must be an int literal | Refused by name, and nothing runs |
+| `ceil` or `floor` of a `double` to a number of places, such as `ceil(0.285D, 2)` | A `decimal`, such as `decimal(18,2)` | The same value as a `double` |
 | A statement whose types can't be worked out | Rounds the decimal text | Rounds the binary value, as DuckDB does |
+
+## Decimals, intervals and doubles as text on this PC
+
+Spark SQL run on this PC writes a decimal as text as Spark does, with Java's `BigDecimal` text: `CAST(CAST(0.00000001 AS DECIMAL(9,8)) AS STRING)` is `1E-8`, and `CAST(CAST(0 AS DECIMAL(38,10)) AS STRING)` is `0E-10`, where DuckDB wrote every digit plainly (`0.00000001`) and `.5` for a `DECIMAL(1,1)`. Plain digits stay for a value whose first digit is 10^-6 or larger, as in Java. The same text is used by `CAST(... AS STRING)` and `Column.cast("string")`, by `||` and `concat` with text, and by functions that read text, such as `upper`, `length`, `replace`, `reverse`, `octet_length` and `format_string`. An array cast to text is written as Spark writes it, each element as above and a NULL as `null`: `CAST(array(1.0E20D, NULL) AS STRING)` is `[1.0E20, null]`, where DuckDB wrote `[1e+20, NULL]` (and quoted text with a comma in it).
+
+`concat` and `||` of columns with no text literal among them may join arrays, so each part keeps its type. A decimal part is written as Spark writes it (`0.5`, `-6E-7`). Any other part that is a double, timestamp or interval whose text on this PC isn't Spark's text of it (a double such as 1.0E20, any timestamp with a time zone, any interval), or a decimal whose type can't be worked out here, stops the query by name. Before, it was joined as DuckDB writes it (`1e+20`, `2024-01-01 00:00:00+00`). A double such as 1.5, whose text is the same, is joined as before. Cast such a part to string first, for example `concat(CAST(x AS STRING), y)`. The DataFrame API's `F.concat` writes a decimal part as Spark does, but joins a double, timestamp or interval part as DuckDB writes it. Cast that part to string first, or use `F.expr("concat(...)")`.
+
+An interval is written as Spark writes its type, an interval literal of its fields: `CAST(INTERVAL '5' SECOND AS STRING)` is `INTERVAL '05' SECOND`, `CAST(make_dt_interval(1, 12, 30, 1.001001) AS STRING)` is `INTERVAL '1 12:30:01.001001' DAY TO SECOND` and `CAST(INTERVAL 1 YEAR 2 MONTH AS STRING)` is `INTERVAL '1-2' YEAR TO MONTH`, where DuckDB wrote `00:00:05`, `1 day 12:30:01.001001` and `1 year 2 months`. A timestamp minus a timestamp or a date is `DAY TO SECOND`, a date minus a date is `DAY` (`INTERVAL '1' DAY`), and `make_interval` is written as Spark's calendar interval (`1 years 2 months 25 days 5 hours 6 minutes 7.5 seconds`). The fields are read from the query: an interval literal, `make_dt_interval`, `make_interval`, a subtraction of timestamps or dates, and sums, differences, negations and whole-number multiples of these. `-make_dt_interval(...)` and `make_dt_interval(...) * 2` now apply to the whole interval; they negated only its first part and multiplied only its last. An interval literal that mixes years or months with days or times, such as `INTERVAL 1 MONTH 2 DAY`, is refused by name wherever it is, as Spark 3.5 stops on it (it gave 32 days here); `d + INTERVAL 1 MONTH + INTERVAL 2 DAY` still runs.
+
+Text cast to a `double` or `float` is read as Spark reads it, with Java's `Double.parseDouble`: `CAST('1.5d' AS DOUBLE)` is 1.5, as are `'1.5f'` and `'  1.5  '`, hexadecimal text such as `'0x1p3'` reads as 8.0, `'Infinity'`, `'inf'` and `'NaN'` are read in any case, and `CAST('1_000' AS DOUBLE)` is NULL, where DuckDB gave NULL for `'1.5d'` and 1000 for `'1_000'`. Comparisons of text with a double read the text the same way. Text given to `median`, `percentile` or `percentile_cont` is still read with DuckDB's cast, as before, so a `d` or `f` suffix isn't read there.
+
+These are checked against Apache Spark 3.5.3's own answers in `sidecar/tests/test_spark_text_of_values.py`. None has been compared with a Fabric run, so treat them as UNVERIFIED in Fabric.
+
+Refused by name, and nothing runs:
+
+| Case | Why |
+| --- | --- |
+| An interval whose fields the query doesn't show, cast to text or given to a function that reads text: a column, a CASE, a function's result, or an interval divided or multiplied by a fraction | Spark writes it by its type's fields (`DAY TO SECOND`, `HOUR`...), which DuckDB's interval doesn't carry. Cast the interval where it is made, such as `CAST(end_time - start_time AS STRING)` |
+| An interval literal that mixes years or months with days or times, such as `INTERVAL 1 MONTH 2 DAY`, anywhere in the query | Spark 3.5 stops on it too (Cannot mix year-month and day-time fields). Use `make_interval`, or add the two intervals one after the other |
+| A subtraction cast to text whose operands aren't columns, literals or casts, such as `CAST(date_trunc('DAY', t) - t AS STRING)` | Spark writes the interval's text; this PC can't tell from the query that it is an interval of `DAY TO SECOND`. Cast the operands, such as `CAST(date_trunc('DAY', t) AS TIMESTAMP) - t` |
+| A map, a struct, or an array of arrays, maps, structs, binary or intervals, cast to text | Spark writes them its own way (a struct as `{1, x}`, a map as `{k -> v}`), which DuckDB's text isn't. Cast the fields or elements to string one by one |
+| `\|\|` or `concat` of text and an array, a map or a struct, such as `'x' \|\| array(1)` | Spark stops on it too (`DATATYPE_MISMATCH`). Cast it to string first |
+| A part of `concat` or `\|\|` of columns whose text here isn't Spark's (see above) | Cast that part to string first |
+| Hexadecimal text cast to a `double` whose digits pass 53 bits or whose value is below 2^-1022, such as `'0x1p-1100'` | This PC reads a hexadecimal double only in that range. Write the number in decimal |
+
+These cases still differ:
+
+| Case | Spark | This PC |
+| --- | --- | --- |
+| A date minus a date that isn't cast to text | An `interval day` | A `bigint` of days |
+| A year-month interval as a value, such as `INTERVAL '1 year 2 months'` read into Python | 14 (months) | 420 days |
 
 ## Text compared with a number on this PC
 
@@ -609,20 +642,21 @@ When a project runs T-SQL on this PC, `FORMAT`, `PARSE` and `TRY_PARSE` give the
 | What | Here, as in a warehouse |
 | --- | --- |
 | Cultures | `en-US` (a warehouse's default, also when none is named), `en-GB` and `de-DE`, written in the query in any case (`'DE-de'`). Any other culture is refused by name |
-| `FORMAT` of a number: `N`, `F`, `D` | `FORMAT(1234.5, 'N')` is `1,234.50`, and `1.234,50` in `de-DE`. Rounded half away from zero |
+| `FORMAT` of a number: `N`, `F`, `D` | `FORMAT(1234.5, 'N')` is `1,234.50`, and `1.234,50` in `de-DE`. Rounded half away from zero. A negative number that rounds to zero is written without its sign, as Fabric writes it: `FORMAT(-0.001, 'N2')` is `0.00` |
 | `FORMAT` of a number: `X` | Hexadecimal for an integer: `FORMAT(255, 'X4')` is `00FF`, and a negative `int` is its 32 bits, so `FORMAT(-1, 'X')` is `FFFFFFFF` |
-| `FORMAT` of a number: `C` | `en-US` only, at zero or above: `FORMAT(1234.5, 'C')` is `$1,234.50` |
-| `FORMAT` of a number: custom | `0`, `#`, `.`, `,` between digits, `%`, text in quotes or after `\`, and a second section for numbers below zero, written without their `-`: `'#,##0.00'`, `'0.0%'` (`25.0%`), `'000-00-0000'` (`123-45-6789`), `'$#,##0.00;($#,##0.00)'` (`($5.50)`). The culture's separators replace `,` and `.` |
+| `FORMAT` of a number: `C` | `en-US` only: `FORMAT(1234.5, 'C')` is `$1,234.50`, and below zero it is in parentheses, as Fabric writes it: `FORMAT(-1234.5, 'C')` is `($1,234.50)` |
+| `FORMAT` of a number: `P` | `en-US` only, at zero or above: the value times 100 with `%` after it and no space, as Fabric writes it. `FORMAT(0.1234, 'P')` is `12.34%` |
+| `FORMAT` of a number: custom | `0`, `#`, `.`, `,` between digits, `%`, text in quotes or after `\`, and a second section for numbers below zero, written without their `-`: `'#,##0.00'`, `'0.0%'` (`25.0%`), `'0.00'` of `-0.001` (`0.00`, with no sign), `'000-00-0000'` (`123-45-6789`), `'$#,##0.00;($#,##0.00)'` (`($5.50)`). The culture's separators replace `,` and `.` |
 | `FORMAT` of a date | .NET's custom date formats, where `/` is the culture's date separator (`dd/MM/yyyy` is `05.03.2024` in `de-DE`) and `dddd` and `MMMM` are its day and month names (`Dienstag`, `März`). The standard formats `d`, `g`, `G`, `t` and `T` in each culture, `s`, `u`, `o` and `R` in all, and every other one in `en-US` |
-| `PARSE`, `TRY_PARSE` | Text read as a number (`int`, `bigint`, `smallint`, `tinyint`, `decimal`, `float`, `real`) in the culture: a sign, digits, the culture's separator between thousands and its decimal separator, with spaces around. `PARSE('1.234,5' AS DECIMAL(10, 2) USING 'de-DE')` is `1234.50`. Text with no digit is T-SQL's "Error converting string value" with `PARSE` and `NULL` with `TRY_PARSE`, as is a number too big for the type with `TRY_PARSE` |
+| `PARSE`, `TRY_PARSE` | Text read as a number (`int`, `bigint`, `smallint`, `tinyint`, `decimal`, `float`, `real`) in the culture: a sign, digits, the culture's separator between thousands and its decimal separator, with spaces around. `PARSE('1.234,5' AS DECIMAL(10, 2) USING 'de-DE')` is `1234.50`. An integer type takes zeros after the decimal separator, as Fabric reads them: `TRY_PARSE('12.0' AS int)` is `12`. Text with no digit is T-SQL's "Error converting string value" with `PARSE` and `NULL` with `TRY_PARSE`, as is a number too big for the type with `TRY_PARSE` |
 | `STR` | Right-aligned text of the length asked (10), rounded, with fewer decimals when they don't fit and asterisks when the whole number doesn't: `STR(1234.5)` is `'      1235'` |
 
 Refused, each by name:
 
-- `FORMAT`'s `P` (percent), `C` below zero or outside `en-US`, a culture's `D`, `f`, `F`, `M` and `Y` outside `en-US`, and its abbreviated names (`ddd`, `MMM`) and AM/PM (`tt`) outside `en-US`: .NET Framework and .NET (Core) write them differently, for instance `12.34 %` or `12.34%`, `($5.00)` or `-$5.00`. A custom format such as `'0.00%'` gives one answer.
-- `FORMAT` of a negative number that the format rounds to zero (`FORMAT(-0.001, '0.00')`, `FORMAT(-0.001, 'N2')`, `'F2'` too): one .NET writes `-0.00`, the other `0.00`. Round the value first.
+- `FORMAT`'s `P` below zero, `P` and `C` outside `en-US`, a culture's `D`, `f`, `F`, `M` and `Y` outside `en-US`, and its abbreviated names (`ddd`, `MMM`) and AM/PM (`tt`) outside `en-US`: .NET Framework and .NET (Core) write them differently, for instance `-12.34 %` or `-12.34%`. A custom format such as `'0.00%'` gives one answer.
+- `FORMAT` of a negative number that a custom format with two sections rounds to zero (`FORMAT(-0.001, '0.00;(0.00)')`): .NET's versions choose the section differently. Round the value first.
 - `FORMAT`'s `E`, `G` and `R` number formats, a precision of more than two digits, a custom format with a third section, scientific notation, `‰`, more than one `%`, `,` right before the point (which divides by 1,000), text among the digits with `#` or `,`, and `FORMAT` of a `float`, `money` or `time`.
-- `PARSE` and `TRY_PARSE` of text .NET may read another way: a currency sign, parentheses, an exponent, a sign at the end, `Infinity`, decimals for an integer type, or separators away from groups of three. Text with no digit at all gives T-SQL's answer.
+- `PARSE` and `TRY_PARSE` of text .NET may read another way: a currency sign, parentheses, an exponent, a sign at the end, `Infinity`, decimals other than zeros for an integer type (`'12.5'`), or separators away from groups of three. Text with no digit at all gives T-SQL's answer.
 - `PARSE` and `TRY_PARSE` to a date or time (use `CONVERT` with a style), and to `money`, which isn't carried (use `DECIMAL(19, 4)`). `CONVERT`'s `money` styles are refused with `money`.
 - A `CONVERT` style that isn't a number written in the query, such as one from a column: it would be ignored here. Write the style as a number, such as `101`.
 - A number with a fraction where a date function takes a date (`DAY(1.5)`), which T-SQL reads as a datetime part of a day after 1900-01-01. A whole number is carried as T-SQL reads it, that many days after 1900-01-01: `YEAR(5)` is `1900`, and `DATEADD(day, DATEDIFF(day, 0, d), 0)` is the date of `d`. That holds for `YEAR`, `MONTH`, `DAY`, `EOMONTH`, `DATENAME`, `DATEPART`, `DATEADD`, `DATEDIFF` and `DATETRUNC`.

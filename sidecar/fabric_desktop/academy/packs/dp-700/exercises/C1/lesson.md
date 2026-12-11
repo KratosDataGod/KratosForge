@@ -4,7 +4,7 @@ A shop drops each day's orders and customer changes into landing. Orders get sen
 
 ## What you'll do
 
-Build a small lakehouse end to end: land new days through a parameterised notebook, MERGE them into Silver with quality checks, keep a type 2 customer dimension, and build a Gold fact table and a denormalised aggregate, so that a rerun changes nothing.
+Build a small lakehouse end to end: land new days through a parameterized notebook, MERGE them into Silver with quality checks, keep a type 2 customer dimension, and build a Gold fact table and a denormalized aggregate, so that a rerun changes nothing.
 
 ## What the tables must hold
 

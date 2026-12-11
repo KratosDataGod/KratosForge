@@ -91,14 +91,21 @@ def test_bare_aggregates_still_take_over_at_the_end(df, F, W):
 @pytest.mark.parametrize("text", ["sum(x)", "(sum(x) + 1)", "x", "COALESCE(x, 1)",
                                   "COALESCE(sum(x), sum(y))", "COALESCE(sum(x)", "COALESCE(sum(x), 0)",
                                   "COALESCE(list(x), main.list_value())", 'CAST(sum(x) AS VARCHAR)',
-                                  'CAST(sum(x) AS "DOUBLE")'])
+                                  'CAST(sum(x) AS "DOUBLE")', "COALESCE(list(x) FILTER (WHERE x > 0), 0)",
+                                  "COALESCE(sum(x) FILTER (WHERE x > 0), [])", 'CAST(sum(x) AS "DOUBLE"[])',
+                                  ("list_transform(main.list_value(sum(x)), (lambda kf_cast: "
+                                   'CAST(kf_cast AS "DOUBLE")))[1]'),
+                                  ("list_transform(main.list_value(median(x)), (lambda kf_cast: "
+                                   "CAST(kf_cast AS VARCHAR)))[1]"),
+                                  "(LIST_TRANSFORM([MEDIAN(x)], LAMBDA kf_cast : TRY_CAST(kf_cast AS DOUBLE)))[1]"])
 def test_over_wrapped_leaves_other_text(text):
     assert spark_windows.over_wrapped(text, "PARTITION BY g") is None
 
 
 def test_wrappers_the_notebook_wrote_are_not_moved(df, F, W):
     """Spark refuses these over a window (MISSING_GROUP_BY, Spark 3.5.3); OVER isn't moved inside them."""
-    for column in (F.coalesce(F.sum("x"), F.lit(0)), F.sum("x").cast("string"), F.expr("coalesce(sum(x), 0)")):
+    for column in (F.coalesce(F.sum("x"), F.lit(0)), F.sum("x").cast("string"), F.expr("coalesce(sum(x), 0)"),
+                   F.expr("cast(sum(x) as string)"), F.expr("cast(median(x) as string)")):
         with pytest.raises(Exception):  # noqa: B017, PT011 - DuckDB's parser error, as on main
             df.select(column.over(W.partitionBy("g"))).collect()
 
@@ -107,4 +114,9 @@ def test_over_wrapped_reads_past_quoted_brackets():
     text = "COALESCE(list(x) FILTER (WHERE (x <> ')(')), main.list_value())"
     assert spark_windows.over_wrapped(text, "PARTITION BY g") == (
         "COALESCE(list(x) FILTER (WHERE (x <> ')(')) OVER (PARTITION BY g), main.list_value())")
-    assert spark_windows.over_wrapped('CAST("mode"(x) AS "DOUBLE"[])', "w") == 'CAST("mode"(x) OVER (w) AS "DOUBLE"[])'
+    assert spark_windows.over_wrapped('CAST(quantile_cont(x, [0.5]) AS "DOUBLE"[])', "w") == (
+        'CAST(quantile_cont(x, [0.5]) OVER (w) AS "DOUBLE"[])')
+    for text in (("list_transform(main.list_value(median(x)), (lambda kf_cast: CASE WHEN f(')') THEN 1 "
+                  'ELSE CAST(kf_cast AS "DOUBLE") END))[1]'),
+                 "(LIST_TRANSFORM([MEDIAN(x)], LAMBDA kf_cast : CASE WHEN 1 THEN 1 ELSE CAST(kf_cast AS DOUBLE) END))[1]"):
+        assert "MEDIAN(X) OVER (W)" in spark_windows.over_wrapped(text, "w").upper()

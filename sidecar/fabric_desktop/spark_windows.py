@@ -276,13 +276,20 @@ def _ours(prefix: str, call: str, suffix: str) -> bool:
     if head == "coalesce(":
         return (_COLLECTED.match(call) is not None and re.search(r"\bfilter\s*\(", call, re.I) is not None
                 and tail in (", main.list_value())", ", [])"))
+    quantile = _QUANTILE.match(call) is not None
     if head == "list_transform(main.list_value(":
-        return tail.startswith("), (lambda kf_cast:")
+        return quantile and tail.startswith("), (lambda kf_cast:") and tail.endswith(_DOUBLE_TAILS)
     if head == "(list_transform([":
-        return tail.startswith("], lambda kf_cast :")
+        return quantile and tail.startswith("], lambda kf_cast :") and tail.endswith(_DOUBLE_TAILS)
     if head == "cast(":
-        return tail in (' as "double"[])', " as double[])")
+        return quantile and tail in (' as "double"[])', " as double[])")
     return False
+
+
+# F.expr's cast to DOUBLE is put only on a quantile (median, percentile, percentile_cont), and ends in a plain CAST;
+# a cast the notebook wrote has the same lambda but ends in TRY_CAST or another type (Fifth, WR-195)
+_QUANTILE = re.compile(r'"?(?:median|quantile_cont|quantile)"?\s*\(', re.I)
+_DOUBLE_TAILS = ('else cast(kf_cast as "double") end))[1]', "else cast(kf_cast as double) end))[1]")
 
 
 _COLLECTED = re.compile(r'"?(?:list|array_agg)"?\s*\(', re.I)

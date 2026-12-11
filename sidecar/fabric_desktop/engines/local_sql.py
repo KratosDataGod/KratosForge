@@ -50,7 +50,7 @@ from ..duckdb_rows import duckdb_major, first_row, keep_try_cast
 _T = "unit_tests"
 # a map column's size/cardinality and explode/LATERAL VIEW, written from its type as the notebook's Spark SQL does
 # (spark_complex): without them DuckDB's ARRAY_LENGTH and UNNEST of a MAP stopped with a binder error (WR-367)
-_MAP_FORMS = ("size", "explode", "lateral")
+_MAP_FORMS = ("size", "explode", "lateral", "sequence")  # sequence: WR-375
 _LOCAL_COST = Support("unsupported", "Runs on this PC, so the engine bills nothing; Metrics has the measured "
                       "time. Reading or writing OneLake from this PC still uses Fabric capacity.")
 _NO_VARIABLES = Support("unsupported", "A SQL session holds tables, not variables; Catalog lists them.")

@@ -1,0 +1,86 @@
+"""WR-375: a Spark or Databricks SQL cell wrote sequence as DuckDB's generate_series, which counts up only, takes no
+dates, and gives BIGINT elements: sequence(5, 1) was [] where Spark gives [5, 4, 3, 2, 1], sequence of two dates
+stopped with a binder error, and aggregate(sequence(1, 9, 2), 0, (s, y) -> s * 2 + y) was refused (its BIGINT
+elements against an INT start). The cell now writes spark_complex's sequence fix: it counts down without a step,
+counts dates and timestamps by a day (or the step, added to start once per element, as Spark does), and its
+elements are the wider of start's and stop's types. Answers are Spark 3.5.5's (session zone UTC)."""
+
+from __future__ import annotations
+
+import datetime
+
+import pytest
+
+from fabric_desktop.engines import local_sql
+from fabric_desktop.engines.contract import CellRequest, SessionConfig
+
+TABLE = "CREATE TABLE t (k INT, b BIGINT, d DATE); INSERT INTO t VALUES (2, 2, DATE'2024-01-03')"
+
+
+@pytest.fixture(scope="module", params=["databricks", "spark"])
+def run(request):
+    session = local_sql.DuckDBSession(SessionConfig("nb"))
+
+    def run(code):
+        result = session.execute(CellRequest(code, "sql", request.param))
+        output = result.outputs[-1] if result.outputs else {}
+        if result.status != "ok":
+            return "error: " + str(output.get("evalue") or output.get("text"))
+        return output.get("rows")
+    assert not str(run(TABLE)).startswith("error")
+    yield run
+    session.close()
+
+
+def _days(*days: int) -> str:
+    return str([datetime.date(2024, 1, day) for day in days])
+
+
+@pytest.mark.parametrize("code, want", [
+    ("SELECT sequence(5, 1) FROM t", "[5, 4, 3, 2, 1]"),
+    ("SELECT sequence(k, 1) FROM t", "[2, 1]"),
+    ("SELECT sequence(b, 0) FROM t", "[2, 1, 0]"),
+    ("SELECT sequence(1, 9, 2) FROM t", "[1, 3, 5, 7, 9]"),
+    ("SELECT sequence(5, 1, -2) FROM t", "[5, 3, 1]"),
+    ("SELECT sequence(5, 5) FROM t", "[5]"),
+    ("SELECT sequence(DATE'2024-01-03', DATE'2024-01-01') FROM t", _days(3, 2, 1)),
+    ("SELECT sequence(DATE'2024-01-01', DATE'2024-01-03') FROM t", _days(1, 2, 3)),
+    ("SELECT sequence(d, DATE'2024-01-01') FROM t", _days(3, 2, 1)),
+    ("SELECT sequence(DATE'2024-01-01', DATE'2024-01-05', INTERVAL 2 DAY) FROM t", _days(1, 3, 5)),
+    ("SELECT sequence(DATE'2024-01-31', DATE'2024-04-01', INTERVAL 1 MONTH) FROM t",
+     str([datetime.date(2024, 1, 31), datetime.date(2024, 2, 29), datetime.date(2024, 3, 31)])),
+    ("SELECT sequence(DATE'2024-01-31', DATE'2024-03-30', INTERVAL 1 MONTH) FROM t",
+     str([datetime.date(2024, 1, 31), datetime.date(2024, 2, 29)])),  # 03-31 is past stop
+])
+def test_sequence_counts_as_spark(run, code, want):
+    rows = run(code)
+    assert rows is not None and len(rows) == 1 and str(rows[0][0]) == want, rows
+
+
+@pytest.mark.parametrize("code, want", [
+    ("SELECT typeof(sequence(1, 3)), typeof(sequence(b, 3)), typeof(sequence(1, b)) FROM t",
+     [["array<int>", "array<bigint>", "array<bigint>"]]),
+    ("SELECT typeof(sequence(CAST(1 AS TINYINT), CAST(3 AS TINYINT))) FROM t", [["array<tinyint>"]]),
+    ("SELECT typeof(sequence(DATE'2024-01-01', DATE'2024-01-02')) FROM t", [["array<date>"]]),
+    ("SELECT aggregate(sequence(1, 9, 2), 0, (s, y) -> s * 2 + y) FROM t", [[83]]),
+    ("SELECT sequence(NULL, 3) FROM t", [[None]]),
+])
+def test_sequence_types_and_sizes(run, code, want):
+    assert run(code) == want
+
+
+@pytest.mark.parametrize("code, want", [
+    ("SELECT sequence(TIMESTAMP'2024-01-01 00:00:00', TIMESTAMP'2024-01-03 00:00:00') FROM t",
+     [datetime.datetime(2024, 1, day) for day in (1, 2, 3)]),
+    ("SELECT sequence(TIMESTAMP'2024-01-03 00:00:00', TIMESTAMP'2024-01-01 00:00:00') FROM t",
+     [datetime.datetime(2024, 1, day) for day in (3, 2, 1)]),
+    ("SELECT sequence(TIMESTAMP'2024-01-01 00:00:00', TIMESTAMP'2024-01-01 02:00:00', INTERVAL 1 HOUR) FROM t",
+     [datetime.datetime(2024, 1, 1, hour) for hour in (0, 1, 2)]),
+    ("SELECT sequence(DATE'2024-01-01', TIMESTAMP'2024-01-02 00:00:00') FROM t",
+     [datetime.datetime(2024, 1, day) for day in (1, 2)]),  # a date with a timestamp counts timestamps
+])
+def test_timestamps_count_by_a_day_or_the_step(run, code, want):
+    rows = run(code)
+    utc = datetime.timezone.utc
+    assert rows is not None and str(rows[0][0]) == str([w.replace(tzinfo=utc) for w in want]).replace(
+        "datetime.timezone.utc", "zoneinfo.ZoneInfo(key='UTC')"), rows

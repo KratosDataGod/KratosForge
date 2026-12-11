@@ -36,6 +36,8 @@ def run(request):
     ("SELECT percentile(DISTINCT n, 0.5) OVER () FROM t", "percentile()"),
     ("SELECT first(DISTINCT n) OVER () FROM t", "first()"),
     ("SELECT n FROM t WHERE n IN (SELECT count(DISTINCT n) OVER () FROM t)", "count()"),  # in a subquery too
+    ("SELECT count(DISTINCT n) FILTER (WHERE n > 0) OVER () FROM t", "count()"),  # through FILTER (Second)
+    ("SELECT sum(DISTINCT n) FILTER (WHERE n > 0) OVER (PARTITION BY n) FROM t", "sum()"),
 ])
 def test_distinct_inside_a_window_stops_by_name(run, code, call):
     got = str(run(code))

@@ -1,0 +1,35 @@
+import hashlib
+
+import polars as pl
+
+key_columns = {{columns|py}}
+key_column = {{key_column|py}}
+
+# Engines write floats, decimals and timestamps as different text, so they would hash differently.
+for name in key_columns:
+    dtype = {{source|py_ident}}.schema[name]
+    if not (dtype == pl.String or dtype.is_integer() or dtype == pl.Date):
+        raise TypeError(f"Column {name!r} is {dtype}, which can't be part of a hash key; format it as text first.")
+
+
+def key_part(name):
+    """The part as text, trimmed; null when missing or blank."""
+    text = pl.col(name).cast(pl.String).str.strip_chars(" \t\r\n")
+    return pl.when(text == "").then(None).otherwise(text)
+
+
+if len(key_columns) == 1:
+    key_text = key_part(key_columns[0])
+else:
+    # Each | inside a part is written \| so that different keys never give the same text.
+    key_text = pl.concat_str([key_part(c).str.replace_all("|", "\\|", literal=True) for c in key_columns], separator="||")
+
+{{output_name|py_ident}} = {{source|py_ident}}.with_columns(key_text.alias(key_column + "_text"))
+{% if on_missing == "error" %}missing = {{output_name|py_ident}}.filter(pl.col(key_column + "_text").is_null()).height
+if missing:
+    raise ValueError(f"{missing} rows are missing a business key part in {key_columns}.")
+{% endif %}{{output_name|py_ident}} = {{output_name|py_ident}}.with_columns(
+    pl.col(key_column + "_text")
+    .map_elements(lambda text: hashlib.sha256(text.encode("utf-8")).hexdigest(), return_dtype=pl.String)
+    .alias(key_column)
+){% if keep_text %}.select(pl.all().exclude(key_column + "_text"), pl.col(key_column + "_text")){% else %}.drop(key_column + "_text"){% endif %}

@@ -1,0 +1,27 @@
+import duckdb
+
+keys = {{keys|py}}
+max_failure_pct = {{max_failure_pct|num}}
+
+counted = duckdb.sql({% pystr %}
+    SELECT *, count(*) OVER (PARTITION BY {% for c in keys sep ", " %}{{c|sql_ident}}{% endfor %}) AS _key_rows
+    FROM {{source|sql_ident}}
+{% endpystr %})
+{{valid_name|py_ident}} = duckdb.sql("SELECT * EXCLUDE (_key_rows) FROM counted WHERE _key_rows = 1")
+{{rejected_name|py_ident}} = duckdb.sql(
+    "SELECT * EXCLUDE (_key_rows), 'key appears ' || _key_rows || ' times' AS _reject_reason FROM counted WHERE _key_rows > 1"
+)
+
+rows, failed = duckdb.sql("SELECT count(*), count(*) FILTER (WHERE _key_rows > 1) FROM counted").fetchall()[0]
+duplicate_keys = duckdb.sql({% pystr %}
+    SELECT count(*) FROM (SELECT DISTINCT {% for c in keys sep ", " %}{{c|sql_ident}}{% endfor %} FROM counted WHERE _key_rows > 1)
+{% endpystr %}).fetchall()[0][0]
+failed_pct = round(100 * failed / rows, 4) if rows else 0.0
+{{metrics_name|py_ident}} = {"check": "unique_key", "rows": rows, "failed": failed, "failed_pct": failed_pct,
+    "duplicate_keys": duplicate_keys, "max_failure_pct": max_failure_pct, "passed": failed_pct <= max_failure_pct}
+print({{metrics_name|py_ident}})
+if not {{metrics_name|py_ident}}["passed"]:
+    message = f"Unique key check failed: {duplicate_keys} keys in {keys} repeat, {failed} of {rows} rows ({failed_pct}%); {max_failure_pct}% allowed."
+{% if severity == "error" %}    raise ValueError(message)
+{% else %}    print("Warning:", message)
+{% endif %}

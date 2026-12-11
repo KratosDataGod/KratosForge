@@ -1,0 +1,20 @@
+import polars as pl
+
+keys = {{keys|py}}
+order_column = {{order_column|py}}
+
+# Number the rows, then mark each key's winning value of the order column ({{keep|option}}).
+numbered = {{source|py_ident}}.with_row_index("_row")
+marked = numbered.with_columns(pl.col(order_column).{% if keep == "latest" %}max{% else %}min{% endif %}().over(keys).alias("_best"))
+is_best = pl.col(order_column).eq_missing(pl.col("_best"))
+keys_with_ties = marked.filter(is_best).group_by(keys).len().filter(pl.col("len") > 1).height
+{% if on_tie == "error" %}if keys_with_ties:
+    raise ValueError(f"{keys_with_ties} keys have more than one row with the {{keep|option}} {order_column}; "
+                     "add a column that breaks the tie or check why the source repeats them.")
+{% endif %}
+kept_rows = marked.filter(is_best).unique(subset=keys, keep="first", maintain_order=True).select("_row")
+{{output_name|py_ident}} = numbered.join(kept_rows, on="_row", how="semi").drop("_row")
+{{removed_name|py_ident}} = numbered.join(kept_rows, on="_row", how="anti").drop("_row")
+{{metrics_name|py_ident}} = {"rows": numbered.height, "kept": {{output_name|py_ident}}.height,
+    "removed": {{removed_name|py_ident}}.height, "keys_with_ties": keys_with_ties}
+print({{metrics_name|py_ident}})

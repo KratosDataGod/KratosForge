@@ -1,0 +1,21 @@
+import duckdb
+
+previous = {{last_watermark|py_ident}}  # None on a first run
+
+# The previous watermark is a bound parameter (?), never pasted into the SQL.
+{{output_name|py_ident}} = duckdb.sql({% pystr %}
+    SELECT * FROM {{source|sql_ident}}
+    WHERE {{watermark_column|sql_ident}} IS NOT NULL
+      AND (CAST(? AS VARCHAR) IS NULL OR {{watermark_column|sql_ident}} {% if boundary == "include" %}>={% else %}>{% endif %} ?)
+{% endpystr %}, params=[previous, previous])
+
+newest = duckdb.sql({% pystr %}SELECT max({{watermark_column|sql_ident}}) FROM {{output_name|sql_ident}}{% endpystr %}).fetchall()[0][0]
+# Save this only after the load and its checks succeed.
+{{next_name|py_ident}} = newest if newest is not None else previous
+rows, no_watermark = duckdb.sql({% pystr %}
+    SELECT count(*), count(*) FILTER (WHERE {{watermark_column|sql_ident}} IS NULL) FROM {{source|sql_ident}}
+{% endpystr %}).fetchall()[0]
+selected = duckdb.sql({% pystr %}SELECT count(*) FROM {{output_name|sql_ident}}{% endpystr %}).fetchall()[0][0]
+{{metrics_name|py_ident}} = {"rows": rows, "selected": selected, "no_watermark": no_watermark,
+    "previous": previous, "next": {{next_name|py_ident}}}
+print({{metrics_name|py_ident}})

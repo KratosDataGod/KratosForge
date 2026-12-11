@@ -1,0 +1,20 @@
+from pyspark.sql import functions as F
+
+text_columns = {{columns|py}}
+column_types = dict({{source|py_ident}}.dtypes)
+for name in text_columns:
+    if column_types[name] != "string":
+        raise TypeError(f"Column {name!r} is {column_types[name]}, which isn't text.")
+
+
+def standardize(name):
+    value = F.col("`" + name.replace("`", "``") + "`")
+{% if trim %}    value = F.regexp_replace(value, r"^[ \t\r\n]+|[ \t\r\n]+$", "")
+{% endif %}{% if collapse_spaces %}    value = F.regexp_replace(value, r"[ \t\r\n]+", " ")
+{% endif %}{% if case == "upper" %}    value = F.upper(value)
+{% endif %}{% if case == "lower" %}    value = F.lower(value)
+{% endif %}{% if blank_to_null %}    value = F.when(value != "", value)
+{% endif %}    return value
+
+
+{{output_name|py_ident}} = {{source|py_ident}}.withColumns({c: standardize(c) for c in text_columns})

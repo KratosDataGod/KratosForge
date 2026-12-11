@@ -1,0 +1,93 @@
+{
+  "schema": "kratosforge/forge-block@1",
+  "id": "incremental.watermark_filter",
+  "version": "1.0.0",
+  "name": "Apply incremental watermark filtering",
+  "description": "Keeps only the rows that changed since the last run, by a watermark column such as updated_at, and works out the next watermark without saving it.",
+  "category": "incremental",
+  "tags": ["incremental", "watermark", "high water mark", "updated_at", "delta load", "cdc"],
+  "purpose": "Reading only what changed makes loads fast and cheap, but a watermark saved too early or compared the wrong way silently loses rows. This block filters and proposes the next watermark; you save it only after the load and its checks succeed.",
+  "learning_objectives": [
+    "Filter a source by a high watermark from the previous run.",
+    "Choose between > and >= and know what each loses or repeats.",
+    "Advance a watermark only after the load and validation succeed."
+  ],
+  "inputs": [
+    {"name": "source", "kind": "dataframe", "description": "The source rows (all of them, or a superset of what changed)."},
+    {"name": "last_watermark", "kind": "value", "description": "The watermark saved by the last successful run, or None on the first run."}
+  ],
+  "outputs": [
+    {"name": "output_name", "kind": "dataframe", "description": "The rows to process in this run."},
+    {"name": "next_name", "kind": "value", "description": "The watermark to save after this run succeeds (the previous one when nothing is new)."},
+    {"name": "metrics_name", "kind": "dict", "description": "rows, selected, no_watermark, previous, next."}
+  ],
+  "parameters": [
+    {"name": "source", "label": "Data", "type": "dataframe", "default": "df", "help": "The DataFrame variable to filter."},
+    {"name": "watermark_column", "label": "Watermark column", "type": "column", "help": "A column that grows when a row changes: a timestamp or a sequence number."},
+    {"name": "last_watermark", "label": "Previous watermark variable", "type": "variable", "default": "last_watermark", "help": "A variable holding the watermark saved by the last successful run, or None for a first run."},
+    {"name": "boundary", "label": "Rows at the previous watermark", "type": "option", "options": ["include", "exclude"], "default": "include", "help": "include (>=) re-reads rows that share the last value, so a row that arrived late with the same time isn't lost; your load must then be idempotent (merge on a key). exclude (>) never re-reads them but can miss those rows."},
+    {"name": "output_name", "label": "Rows to process variable", "type": "variable", "default": "new_rows", "help": "Name for the selected rows."},
+    {"name": "next_name", "label": "Next watermark variable", "type": "variable", "default": "next_watermark", "help": "Name for the watermark to save after success."},
+    {"name": "metrics_name", "label": "Metrics variable", "type": "variable", "default": "watermark_metrics", "help": "Name for the counts."}
+  ],
+  "implementations": {
+    "polars": {"dependencies": ["polars>=1.20"], "runtimes": ["local_polars", "fabric_python"]},
+    "duckdb": {"dependencies": ["duckdb>=1.1"], "runtimes": ["local_duckdb", "fabric_python"]},
+    "pyspark": {"dependencies": ["pyspark>=3.5"], "runtimes": ["local_spark", "fabric_spark", "databricks_spark"],
+      "partial": {"fabric_spark": "Timestamps are compared in the Spark session time zone; set spark.sql.session.timeZone to the zone the watermark was saved in.",
+                  "databricks_spark": "Timestamps are compared in the Spark session time zone; set spark.sql.session.timeZone to the zone the watermark was saved in."}}
+  },
+  "example": {"config": {"source": "orders", "watermark_column": "updated_at"}},
+  "expected_results": "new_rows holds rows with updated_at at or after last_watermark (all rows on a first run); next_watermark is their largest updated_at. Nothing is saved.",
+  "error_handling": "A previous watermark of a type the column can't be compared with stops the cell with the engine's type error.",
+  "limitations": [
+    "Rows with no watermark value are never selected; they are counted in no_watermark so you can see them.",
+    "Deleted source rows are never seen by a watermark; use change data capture for deletes.",
+    "Rows that arrive later with a watermark older than the previous one are skipped. Re-read a safety window (subtract an interval from the previous watermark) if your source does that, and keep the load idempotent.",
+    "The watermark is not saved here: save next_watermark only after the load and validation succeed."
+  ],
+  "performance": "One filter and one max over the selected rows. Push the filter into the source read (partition or predicate) for large tables.",
+  "security": "The previous watermark is passed as a bound value, never written into SQL text.",
+  "owner": "Data Engineering agent",
+  "license": "Apache-2.0",
+  "academy": ["incremental-watermark"],
+  "tests": [
+    {
+      "name": "first run takes everything with a watermark",
+      "config": {"source": "df", "watermark_column": "ts"},
+      "inputs": {"df": {"columns": {"id": "int", "ts": "timestamp"}, "rows": [[1, "2026-01-01T00:00:00"], [2, "2026-01-03T00:00:00"], [3, null]]}},
+      "scalars": {"last_watermark": {"type": "timestamp", "value": null}},
+      "expect": {
+        "tables": {"new_rows": {"columns": ["id", "ts"], "rows": [[1, "2026-01-01 00:00:00"], [2, "2026-01-03 00:00:00"]]}},
+        "values": {"watermark_metrics": {"rows": 3, "selected": 2, "no_watermark": 1, "next": "2026-01-03 00:00:00"}}
+      }
+    },
+    {
+      "name": "include re-reads the boundary",
+      "config": {"source": "df", "watermark_column": "ts"},
+      "inputs": {"df": {"columns": {"id": "int", "ts": "timestamp"}, "rows": [[1, "2026-01-01T00:00:00"], [2, "2026-01-02T00:00:00"], [3, "2026-01-03T00:00:00"]]}},
+      "scalars": {"last_watermark": {"type": "timestamp", "value": "2026-01-02T00:00:00"}},
+      "expect": {
+        "tables": {"new_rows": {"columns": ["id", "ts"], "rows": [[2, "2026-01-02 00:00:00"], [3, "2026-01-03 00:00:00"]]}},
+        "values": {"watermark_metrics": {"selected": 2, "previous": "2026-01-02 00:00:00", "next": "2026-01-03 00:00:00"}}
+      }
+    },
+    {
+      "name": "exclude with a sequence number",
+      "config": {"source": "df", "watermark_column": "seq", "boundary": "exclude"},
+      "inputs": {"df": {"columns": {"seq": "int"}, "rows": [[5], [6], [7]]}},
+      "scalars": {"last_watermark": {"type": "int", "value": 6}},
+      "expect": {
+        "tables": {"new_rows": {"columns": ["seq"], "rows": [[7]]}},
+        "values": {"watermark_metrics": {"selected": 1, "next": 7}}
+      }
+    },
+    {
+      "name": "nothing new keeps the previous watermark",
+      "config": {"source": "df", "watermark_column": "seq", "boundary": "exclude"},
+      "inputs": {"df": {"columns": {"seq": "int"}, "rows": [[5]]}},
+      "scalars": {"last_watermark": {"type": "int", "value": 5}},
+      "expect": {"values": {"watermark_metrics": {"selected": 0, "previous": 5, "next": 5}}}
+    }
+  ]
+}

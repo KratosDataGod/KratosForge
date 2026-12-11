@@ -1,0 +1,17 @@
+import polars as pl
+
+watermark_column = {{watermark_column|py}}
+previous = {{last_watermark|py_ident}}  # None on a first run
+
+has_watermark = pl.col(watermark_column).is_not_null()
+if previous is None:
+    {{output_name|py_ident}} = {{source|py_ident}}.filter(has_watermark)
+else:
+    {{output_name|py_ident}} = {{source|py_ident}}.filter(has_watermark & (pl.col(watermark_column) {% if boundary == "include" %}>={% else %}>{% endif %} previous))
+
+newest = {{output_name|py_ident}}.select(pl.col(watermark_column).max()).item()
+# Save this only after the load and its checks succeed.
+{{next_name|py_ident}} = newest if newest is not None else previous
+{{metrics_name|py_ident}} = {"rows": {{source|py_ident}}.height, "selected": {{output_name|py_ident}}.height,
+    "no_watermark": {{source|py_ident}}.filter(~has_watermark).height, "previous": previous, "next": {{next_name|py_ident}}}
+print({{metrics_name|py_ident}})

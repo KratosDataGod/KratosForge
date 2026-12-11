@@ -1,0 +1,394 @@
+"""Forge Blocks: reusable, configurable engineering components that write readable notebook code.
+
+A Forge Block is a folder in ``blocks/``: ``block.json`` (what it does, its parameters, inputs and
+outputs, tests, limits; schema ``kratosforge/forge-block@1``, docs/forge-blocks/component-spec.md) and
+one template per engine (``polars.tmpl``, ``duckdb.tmpl``, ``pyspark.tmpl``) in the closed template
+language of ``render.py``.
+
+The same definition serves every way in: the notebook's block panel, the ``fabric-desktop blocks``
+command, the local API for AI agents, and Academy lessons. ``configure`` checks a configuration and
+``generate`` turns it into notebook cells. The code it writes is ordinary Polars, DuckDB or PySpark,
+with no KratosForge import, so it runs wherever its engine runs; its first line is a comment that
+names the block, version, engine and settings, so the panel can reopen it and a template update can
+offer, never force, a newer version.
+
+Nothing here runs code, reads data or writes files: ``verify.py`` runs a block's tests and
+``library.py`` keeps saved assets.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass
+from functools import cache
+from importlib import resources
+from typing import Any
+
+from . import render as _render
+
+SCHEMA = "kratosforge/forge-block@1"
+ENGINES = {
+    "polars": "Polars",
+    "duckdb": "DuckDB",
+    "pyspark": "PySpark",
+}
+# Where code can run. Status per block comes from verification.json (recorded runs) and the
+# block's own ``partial``/``unsupported`` notes; anything else is "unverified".
+RUNTIMES = {
+    "local_polars": {"label": "This PC: Polars", "engine": "polars", "cloud": False},
+    "local_duckdb": {"label": "This PC: DuckDB", "engine": "duckdb", "cloud": False},
+    "local_spark": {"label": "This PC: Apache Spark 4.1 (if installed)", "engine": "pyspark", "cloud": False},
+    "fabric_python": {"label": "Fabric Python notebook", "engine": "polars|duckdb", "cloud": True},
+    "fabric_spark": {"label": "Fabric Spark (Runtime 2.0)", "engine": "pyspark", "cloud": True},
+    "databricks_spark": {"label": "Databricks (classic or serverless)", "engine": "pyspark", "cloud": True},
+}
+STATUSES = ("verified", "partial", "unverified", "unsupported")
+CATEGORIES = {
+    "ingestion": "Data ingestion",
+    "cleansing": "Data cleansing",
+    "transformation": "Data transformation",
+    "quality": "Data quality",
+    "keys": "Key management",
+    "incremental": "Incremental processing",
+    "modeling": "Dimensional modeling",
+    "operations": "Operational engineering",
+}
+PARAM_TYPES = ("dataframe", "variable", "column", "columns", "text", "texts", "int", "number", "bool", "option")
+_ID = re.compile(r"[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+")
+_VERSION = re.compile(r"\d+\.\d+\.\d+")
+MAX_TEXT = 256
+MAX_LIST = 64
+MAX_VALUES = 500
+MARKER = "# kratosforge:block "
+
+
+class BlockError(ValueError):
+    """A block definition that breaks the spec (caught by tests before it ships)."""
+
+
+@dataclass(frozen=True)
+class Block:
+    data: dict[str, Any]
+    templates: dict[str, list[Any]]  # engine -> parsed template
+
+    @property
+    def id(self) -> str:
+        return self.data["id"]
+
+    @property
+    def version(self) -> str:
+        return self.data["version"]
+
+    @property
+    def params(self) -> list[dict[str, Any]]:
+        return self.data["parameters"]
+
+    def options(self) -> dict[str, list[str]]:
+        return {p["name"]: list(p["options"]) for p in self.params if p["type"] == "option"}
+
+
+def _blocks_root() -> Any:
+    return resources.files(__package__) / "blocks"
+
+
+@cache
+def _load_all() -> dict[str, Block]:
+    out: dict[str, Block] = {}
+    for folder in sorted(_blocks_root().iterdir(), key=lambda p: p.name):
+        if not folder.is_dir() or folder.name.startswith(("_", ".")):
+            continue
+        data = json.loads((folder / "block.json").read_text(encoding="utf-8"))
+        block = _check(data, folder)
+        if block.id in out:
+            raise BlockError(f"two blocks have the id {block.id}")
+        if folder.name != block.id:
+            raise BlockError(f"block {block.id} is in folder {folder.name}; the folder must be named after the id")
+        out[block.id] = block
+    return out
+
+
+def _check(data: dict[str, Any], folder: Any) -> Block:
+    """Check a definition against the spec; return it with its templates parsed."""
+    def need(cond: bool, what: str) -> None:
+        if not cond:
+            raise BlockError(f"{data.get('id', folder.name)}: {what}")
+
+    need(data.get("schema") == SCHEMA, f"schema must be {SCHEMA}")
+    need(isinstance(data.get("id"), str) and bool(_ID.fullmatch(data["id"])), "id must look like category.name")
+    need(isinstance(data.get("version"), str) and bool(_VERSION.fullmatch(data["version"])), "version must be x.y.z")
+    for key in ("name", "description", "purpose", "performance", "security", "owner", "license", "error_handling"):
+        need(isinstance(data.get(key), str) and data[key].strip() != "", f"{key} is required")
+    need(data.get("category") in CATEGORIES, f"category must be one of {sorted(CATEGORIES)}")
+    for key in ("tags", "learning_objectives", "limitations"):
+        need(isinstance(data.get(key), list) and all(isinstance(t, str) and t for t in data[key]) and data[key] != [],
+             f"{key} must be a non-empty list of text")
+    for key in ("inputs", "outputs"):
+        need(isinstance(data.get(key), list) and data[key] != [], f"{key} must be a non-empty list")
+        for io in data[key]:
+            need(isinstance(io, dict) and isinstance(io.get("name"), str) and isinstance(io.get("description"), str)
+                 and io.get("kind") in ("dataframe", "dict", "value"), f"each of {key} needs name, kind, description")
+    params: list[dict[str, Any]] = data.get("parameters") or []
+    need(isinstance(params, list) and params != [], "parameters must be a non-empty list")
+    names: set[str] = set()
+    for p in params:
+        need(isinstance(p, dict) and isinstance(p.get("name"), str) and bool(_render.PY_IDENT.fullmatch(p["name"])),
+             "each parameter needs a name")
+        need(p["name"] not in names, f"parameter {p['name']} appears twice")
+        names.add(p["name"])
+        need(p.get("type") in PARAM_TYPES, f"parameter {p['name']} type must be one of {PARAM_TYPES}")
+        need(isinstance(p.get("label"), str) and isinstance(p.get("help"), str), f"parameter {p['name']} needs label and help")
+        if p["type"] == "option":
+            need(isinstance(p.get("options"), list) and p["options"] != []
+                 and all(isinstance(o, str) and _render.PY_IDENT.fullmatch(o) for o in p["options"]),
+                 f"parameter {p['name']} needs options that are plain words")
+        if "default" in p:
+            errs = _param_errors(p, p["default"], None)
+            need(not errs, f"parameter {p['name']} default is invalid: {errs}")
+    impls: dict[str, Any] = data.get("implementations") or {}
+    need(isinstance(impls, dict) and impls != {} and set(impls) <= set(ENGINES), f"implementations must name engines from {sorted(ENGINES)}")
+    templates: dict[str, list[Any]] = {}
+    for engine, impl in impls.items():
+        need(isinstance(impl, dict) and isinstance(impl.get("dependencies"), list), f"{engine} needs dependencies")
+        need(isinstance(impl.get("runtimes"), list) and set(impl["runtimes"]) <= set(RUNTIMES), f"{engine} runtimes unknown")
+        for k in ("partial", "unsupported"):
+            need(isinstance(impl.get(k, {}), dict) and set(impl.get(k, {})) <= set(RUNTIMES), f"{engine} {k} must map runtimes to reasons")
+        text = (folder / f"{engine}.tmpl").read_text(encoding="utf-8")
+        try:
+            nodes = _render.parse(text)
+        except _render.TemplateError as exc:
+            raise BlockError(f"{data['id']} {engine}.tmpl: {exc}") from exc
+        unknown = _render.names_used(nodes) - names - {f"{p['name']}__many" for p in params if p["type"] == "columns"}
+        need(not unknown, f"{engine}.tmpl uses names that aren't parameters: {sorted(unknown)}")
+        templates[engine] = nodes
+    tests = data.get("tests")
+    need(isinstance(tests, list) and len(tests) >= 2, "a block needs at least two tests")
+    example = data.get("example")
+    need(isinstance(example, dict) and isinstance(example.get("config"), dict), "example.config is required")
+    need(isinstance(data.get("expected_results"), str), "expected_results is required")
+    need(isinstance(data.get("academy", []), list), "academy must be a list of lesson ids")
+    return Block(data, templates)
+
+
+def catalog() -> list[dict[str, Any]]:
+    """Every standard block, for search and the panel's list: no templates or tests."""
+    keep = ("id", "version", "name", "description", "category", "tags", "purpose", "academy")
+    out = []
+    for b in _load_all().values():
+        item = {k: b.data.get(k) for k in keep}
+        item["category_label"] = CATEGORIES[b.data["category"]]
+        item["engines"] = list(b.data["implementations"])
+        item["compatibility"] = compatibility(b.id)
+        out.append(item)
+    return out
+
+
+def search(query: str, category: str = "") -> list[dict[str, Any]]:
+    """Blocks whose name, description, tags or id hold every word of ``query`` (any order, any case)."""
+    words = [w for w in (query or "").lower().split() if w][:10]
+    out = []
+    for item in catalog():
+        if category and item["category"] != category:
+            continue
+        hay = " ".join([item["id"], item["name"], item["description"], " ".join(item["tags"]), item["category_label"]]).lower()
+        if all(w in hay for w in words):
+            out.append(item)
+    return out
+
+
+def get(block_id: str) -> Block:
+    try:
+        return _load_all()[block_id]
+    except KeyError:
+        raise KeyError(f"There's no block {block_id!r}.") from None
+
+
+def describe(block_id: str) -> dict[str, Any]:
+    """Everything about a block that a panel, CLI or agent needs, without its tests."""
+    b = get(block_id)
+    out = {k: v for k, v in b.data.items() if k not in ("tests", "schema")}
+    out["category_label"] = CATEGORIES[b.data["category"]]
+    out["compatibility"] = compatibility(block_id)
+    return out
+
+
+def _param_errors(p: dict[str, Any], value: Any, columns: list[str] | None) -> list[str]:
+    t = p["type"]
+    if t in ("dataframe", "variable"):
+        if not isinstance(value, str) or not _render.PY_IDENT.fullmatch(value) or _is_keyword(value):
+            return ["Use a Python name: letters, digits and _, not starting with a digit."]
+        return []
+    if t == "column":
+        return _text_errors(value, columns, column=True)
+    if t == "columns":
+        if not isinstance(value, list) or not value:
+            return ["Pick at least one column."]
+        if len(value) > MAX_LIST:
+            return [f"Pick at most {MAX_LIST} columns."]
+        errs = [e for v in value for e in _text_errors(v, columns, column=True)]
+        if len(set(value)) != len(value):
+            errs.append("A column is picked twice.")
+        return errs
+    if t == "text":
+        return _text_errors(value, None, column=False)
+    if t == "texts":
+        if not isinstance(value, list) or not value:
+            return ["Add at least one value."]
+        if len(value) > MAX_VALUES:
+            return [f"Use at most {MAX_VALUES} values."]
+        return sorted({e for v in value for e in _text_errors(v, None, column=False)})
+    if t == "int":
+        if isinstance(value, bool) or not isinstance(value, int):
+            return ["Use a whole number."]
+        return _range_errors(p, value)
+    if t == "number":
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or value != value or value in (float("inf"), float("-inf")):
+            return ["Use a number."]
+        return _range_errors(p, value)
+    if t == "bool":
+        return [] if isinstance(value, bool) else ["Use yes or no."]
+    if t == "option":
+        return [] if value in p["options"] else [f"Pick one of: {', '.join(p['options'])}."]
+    return ["Unknown parameter type."]
+
+
+def _is_keyword(name: str) -> bool:
+    import keyword
+    return keyword.iskeyword(name)
+
+
+def _text_errors(value: Any, columns: list[str] | None, column: bool) -> list[str]:
+    if not isinstance(value, str) or (column and not value):
+        return ["Use text."] if not column else ["Pick a column."]
+    if len(value) > MAX_TEXT:
+        return [f"Use at most {MAX_TEXT} characters."]
+    if any(ord(c) < 32 for c in value) or "\x7f" in value:
+        return ["Line breaks and control characters can't be used."]
+    if column and columns is not None and value not in columns:
+        return [f"There's no column {value!r} in the data."]
+    return []
+
+
+def _range_errors(p: dict[str, Any], value: float) -> list[str]:
+    if "min" in p and value < p["min"]:
+        return [f"Use {p['min']} or more."]
+    if "max" in p and value > p["max"]:
+        return [f"Use {p['max']} or less."]
+    return []
+
+
+def configure(block_id: str, config: dict[str, Any], columns: list[str] | None = None) -> tuple[dict[str, Any], dict[str, list[str]]]:
+    """(full configuration with defaults filled in, {parameter: [problems]}). ``columns``, when known,
+    are the source data's columns, so a column that isn't there is caught before any code is written."""
+    b = get(block_id)
+    if not isinstance(config, dict):
+        return {}, {"": ["The settings must be an object."]}
+    unknown = sorted(set(config) - {p["name"] for p in b.params})
+    errors: dict[str, list[str]] = {}
+    if unknown:
+        errors[""] = [f"Unknown setting: {', '.join(unknown)}."]
+    full: dict[str, Any] = {}
+    for p in b.params:
+        if p["name"] in config:
+            value = config[p["name"]]
+        elif "default" in p:
+            value = p["default"]
+        elif p.get("required", True):
+            errors[p["name"]] = ["This is required."]
+            continue
+        else:
+            value = None
+        if value is None and not p.get("required", True):
+            full[p["name"]] = None
+            continue
+        errs = _param_errors(p, value, columns)
+        if errs:
+            errors[p["name"]] = errs
+        else:
+            full[p["name"]] = value
+    return full, errors
+
+
+def generate(block_id: str, config: dict[str, Any], engine: str, columns: list[str] | None = None) -> dict[str, Any]:
+    """Notebook cells for a block: a Markdown cell that says what it does, then the code cell.
+
+    Returns {"cells", "code", "engine", "block", "version", "dependencies", "compatibility", "config"}.
+    Raises ValueError with every problem when the configuration doesn't check out: no code is written
+    from a configuration that hasn't passed ``configure``."""
+    b = get(block_id)
+    if engine not in b.templates:
+        raise ValueError(f"{b.data['name']} has no {ENGINES.get(engine, engine)} version. It has: "
+                         f"{', '.join(ENGINES[e] for e in b.templates)}.")
+    full, errors = configure(block_id, config, columns)
+    if errors:
+        raise ValueError("; ".join(f"{k or 'settings'}: {' '.join(v)}" for k, v in errors.items()))
+    values = dict(full)
+    for p in b.params:  # derived: whether a column list has more than one column
+        if p["type"] == "columns":
+            values[f"{p['name']}__many"] = len(full.get(p["name"]) or []) > 1
+    body = _render.render(b.templates[engine], values, b.options()).strip("\n") + "\n"
+    head = (f"{MARKER}id={b.id} version={b.version} engine={engine} "
+            f"config={_render._json_comment(full)}\n"
+            f"# {b.data['name']} ({ENGINES[engine]}). Generated by a KratosForge Forge Block; edit it freely.\n")
+    code = head + body
+    impl = b.data["implementations"][engine]
+    md = (f"### {b.data['name']}\n\n{b.data['description']}\n\n"
+          f"**Why:** {b.data['purpose']}\n\n"
+          f"**Engine:** {ENGINES[engine]}. **Needs:** {', '.join(impl['dependencies']) or 'nothing extra'}.")
+    return {
+        "block": b.id, "version": b.version, "engine": engine, "config": full, "code": code,
+        "dependencies": list(impl["dependencies"]),
+        "compatibility": compatibility(block_id).get(engine, {}),
+        "cells": [{"type": "markdown", "source": md, "meta": {}},
+                  {"type": "code", "source": code, "meta": {"forge_block": {"id": b.id, "version": b.version, "engine": engine}}}],
+    }
+
+
+def read_marker(code: str) -> dict[str, Any] | None:
+    """The block, version, engine and configuration from a generated cell's first line, or None.
+    The configuration is only ever re-checked with ``configure`` before it is used again."""
+    first = code.split("\n", 1)[0]
+    if not first.startswith(MARKER):
+        return None
+    m = re.fullmatch(r"id=(\S+) version=(\S+) engine=(\S+) config=(\{.*\})", first[len(MARKER):])
+    if not m:
+        return None
+    try:
+        config = json.loads(m.group(4))
+    except ValueError:
+        return None
+    if not isinstance(config, dict):
+        return None
+    return {"id": m.group(1), "version": m.group(2), "engine": m.group(3), "config": config}
+
+
+@cache
+def _verification() -> dict[str, Any]:
+    path = resources.files(__package__) / "verification.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    return data.get("results", {})
+
+
+def compatibility(block_id: str) -> dict[str, dict[str, dict[str, Any]]]:
+    """{engine: {runtime: {"status", "label", "note"}}}: verified only where a recorded test run passed
+    on that runtime; partial or unsupported where the block says so; unverified everywhere else."""
+    b = get(block_id)
+    recorded = _verification().get(f"{b.id}@{b.version}", {})
+    out: dict[str, dict[str, dict[str, Any]]] = {}
+    for engine, impl in b.data["implementations"].items():
+        rows: dict[str, dict[str, Any]] = {}
+        for rt in impl["runtimes"]:
+            row = {"label": RUNTIMES[rt]["label"], "status": "unverified", "note": "Not run on this runtime yet."}
+            if rt in impl.get("unsupported", {}):
+                row.update(status="unsupported", note=impl["unsupported"][rt])
+            elif rt in impl.get("partial", {}):
+                row.update(status="partial", note=impl["partial"][rt])
+            rec = recorded.get(engine, {}).get(rt)
+            if rec and rec.get("status") == "verified" and row["status"] == "unverified":
+                row.update(status="verified", note=f"{rec.get('tests', 0)} tests passed on {rec.get('engine_version', '?')} ({rec.get('date', '?')}).")
+            rows[rt] = row
+        out[engine] = rows
+    return out

@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated": "2026-12-10",
+  "updated": "2026-12-11",
   "scoring": {
     "benefit_weights": {
       "developer_value": 0.25,
@@ -6315,7 +6315,9 @@
         "ISDATE runs on the local engine with a warehouse's rules (#3658, WR-741) on main at 40082b8f",
         "SOUNDEX runs on the local engine and DIFFERENCE is refused with its reason (#3701, WR-742) on main at bf801dd7",
         "DATE_BUCKET runs on the local engine (#3746, WR-743) on main at 2251880d",
-        "Local T-SQL gives Fabric's answer in twelve more places (#3835, WR-711 to WR-722); ISNUMERIC runs locally and loud gaps are marked (#3836, WR-265, WR-737) on main at 1af5fa7e"
+        "Local T-SQL gives Fabric's answer in twelve more places (#3835, WR-711 to WR-722); ISNUMERIC runs locally and loud gaps are marked (#3836, WR-265, WR-737) on main at 1af5fa7e",
+        "Local T-SQL numbers 14 more common mistakes as SQL Server does (#3850, WR-738) and stops on query shapes a Fabric Warehouse refuses (#3862, WR-739); a divide by zero stops a warehouse batch, as the 12-07 live run found (#3857, WR-790); argument-count nesting test checks shape as a ratio (#3863) on main at 6cd02f86",
+        "FORMAT 'P', negative 'C', negative zero and TRY_PARSE('12.0' AS int) as Fabric writes them (#3865, WR-792, WR-793) on main at 7ed22afc"
       ],
       "features": [
         "FEAT-FAB-11",
@@ -6478,7 +6480,12 @@
         3701,
         3746,
         3835,
-        3836
+        3836,
+        3850,
+        3857,
+        3862,
+        3863,
+        3865
       ],
       "mandatory": "none",
       "state": "In progress",
@@ -7504,7 +7511,9 @@
         3802,
         3818,
         3823,
-        3827
+        3827,
+        3833,
+        3834
       ],
       "problem": "Each engine claimed its own capabilities, and nothing said how far each platform was really proven.",
       "capability": "A conformance check every engine adapter passes, one manifest per platform with support levels from evidence, SQL portability per statement, and comparing one query on two engines.",
@@ -7554,7 +7563,9 @@
         "Spark from_json refuses a schema it can't fully read, and a bad TIMESTAMP literal stops in any zone (#3787) on main at c4b71696",
         "SQL translator sweeps: DuckDB queries starting with a :name parameter (#3802); Snowflake TO_TIMESTAMP_LTZ and LEFT/SUBSTR by type, T-SQL fractions, DATETRUNC and REGEXP flags, Spark date range (#3818) on main at aff1deb3",
         "T-SQL COUNT is an int and AVG of an int keeps its type (#3823) on main at 2251880d",
-        "SQL translator sweep: Spark mixed-type arrays, max_by with NULLs, RANGE interval frames and concat_ws of array columns (#3827) on main at 5957f56e"
+        "SQL translator sweep: Spark mixed-type arrays, max_by with NULLs, RANGE interval frames and concat_ws of array columns (#3827) on main at 5957f56e",
+        "SQL translator sweep: Spark arrays, structs and maps compare and sort as Spark 3.5 (#3834, WR-271) on main at 6cd02f86",
+        "SQL translator sweep: Spark text of decimals, intervals, doubles and arrays as Spark 3.5 (#3833) on main at 7ed22afc"
       ],
       "features": [
         "FEAT-EXT-05",
@@ -9201,7 +9212,9 @@
         "Keyboard focus on Check and the Catalog tree, with announced evidence (#3563, Preview-exit gaps) on main at d5980e9d",
         "DBX-004 Lakeflow pipeline update, engine side, Preview (#3634); DBX-005 Workspaces > Databricks > Compute, read only, Preview (#3651) on main at d126dc08",
         "SF-008: a long CREATE TASK header keeps its scripting block in one statement (#3687) on main at 5d5a87c0",
-        "Databricks/Spark arrays: index from 0 when not a literal, out of range as each engine does, map literal keys, reverse of a lambda's array (#3848, WR-354, WR-355, WR-357, WR-360); aggregate with a start value of another type (#3851, WR-350) and its follow-up (#3854); transform, filter, array_sort and array_distinct element index (#3853, WR-361); Snowflake lambda variables named like local rewrites refused by name (#3849, WR-353) on main at 1af5fa7e"
+        "Databricks/Spark arrays: index from 0 when not a literal, out of range as each engine does, map literal keys, reverse of a lambda's array (#3848, WR-354, WR-355, WR-357, WR-360); aggregate with a start value of another type (#3851, WR-350) and its follow-up (#3854); transform, filter, array_sort and array_distinct element index (#3853, WR-361); Snowflake lambda variables named like local rewrites refused by name (#3849, WR-353) on main at 1af5fa7e",
+        "Databricks: mode(), percentile_disc() and approx_percentile() (#3855, WR-352) and median(), percentile() and percentile_cont() (#3861, WR-358) of a VARIANT stop by name; reverse and index on aggregate's accumulator (#3856, WR-362); lambda struct-field index, nine untyped index paths and lambda arguments named like columns (#3859, WR-363, WR-364) on main at 6cd02f86",
+        "Databricks/Spark: median(DISTINCT x) and percentile(DISTINCT x, p) run as Spark answers them (#3867, WR-366); zip_with and array_sort comparators count nesting correctly (#3864, WR-365); index-chain timing tests take the best of three runs (#3870, test-only) on main at 7ed22afc"
       ],
       "features": [
         "FEAT-EXT-05"
@@ -9264,7 +9277,14 @@
         3849,
         3851,
         3853,
-        3854
+        3854,
+        3855,
+        3856,
+        3859,
+        3861,
+        3864,
+        3867,
+        3870
       ],
       "computed": {
         "benefit": 3.8,

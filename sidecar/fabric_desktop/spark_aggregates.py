@@ -93,8 +93,77 @@ _BY_COUNT = ("{name}() takes two arguments in Spark, and this call gives it a th
              "{name}(x, y) for one value, or collect the values with a window and row_number().")
 
 
+_PERCENT_RANGE = ("{name}() takes a percentage from 0.0 to 1.0, and this call gives it {value}, so nothing ran. Spark "
+                  "stops on it too ([DATATYPE_MISMATCH.VALUE_OUT_OF_RANGE]). Give a percentage from 0.0 to 1.0, such as "
+                  "0.5 for the median.")
+_PERCENT_NULL = ("{name}()'s percentage is NULL, so nothing ran. Spark stops on it too "
+                 "([DATATYPE_MISMATCH.UNEXPECTED_NULL]). Give a percentage from 0.0 to 1.0.")
+_PERCENT_COLUMN = ("{name}()'s percentage reads a column ({value}), so nothing ran. Spark stops on it too "
+                   "([DATATYPE_MISMATCH.NON_FOLDABLE_INPUT]): the percentage must be a constant. Give a number from "
+                   "0.0 to 1.0, or an array of them.")
+_PERCENT_NAMES = {exp.ApproxQuantile: "percentile_approx", exp.Quantile: "percentile",
+                  exp.PercentileCont: "percentile_cont", exp.PercentileDisc: "percentile_disc"}
+
+
+def _constant(node: exp.Expr) -> list[float | None] | None:
+    """The percentages a constant gives, None for NULL; None when ``node`` isn't a constant read here."""
+    while isinstance(node, (exp.Paren, exp.Cast, exp.TryCast)):
+        node = node.this
+    if isinstance(node, exp.Null):
+        return [None]
+    if isinstance(node, exp.Literal):
+        try:
+            return [float(node.this)]
+        except ValueError:
+            return None
+    if isinstance(node, exp.Neg):
+        inner = _constant(node.this)
+        return [None if v is None else -v for v in inner] if inner is not None and len(inner) == 1 else None
+    if isinstance(node, exp.Array):
+        values = [_constant(e) for e in node.expressions]
+        return None if any(v is None or len(v) != 1 for v in values) else [v[0] for v in values if v is not None]
+    if isinstance(node, (exp.Add, exp.Sub, exp.Mul, exp.Div)):
+        left, right = _constant(node.this), _constant(node.expression)
+        if left is None or right is None or len(left) != 1 or len(right) != 1:
+            return None
+        a, b = left[0], right[0]
+        if a is None or b is None:
+            return [None]
+        if isinstance(node, exp.Div):
+            return [None] if b == 0 else [a / b]
+        return [a + b if isinstance(node, exp.Add) else a - b if isinstance(node, exp.Sub) else a * b]
+    return None
+
+
+def check_percentages(statement: exp.Expression) -> None:
+    """Refuse (ValueError) a percentile, percentile_approx, percentile_cont or percentile_disc whose percentage
+    Spark stops on: outside 0.0 to 1.0, NULL, or read from a column (WR-371). DuckDB took a negative percentage
+    as one from the top (percentile(n, -0.1) answered), and stopped on the others with its own binder error."""
+    for node in statement.find_all(exp.Quantile, exp.PercentileCont, exp.PercentileDisc):
+        if isinstance(node, (exp.PercentileCont, exp.PercentileDisc)):
+            if not isinstance(node.parent, exp.WithinGroup):
+                continue  # F.percentile's quantile_cont(x, p), whose percentage spark_compat checks
+            percentage = node.this
+        else:
+            percentage = node.args.get("quantile")
+        if not isinstance(percentage, exp.Expr):
+            continue
+        name = str(node.meta.get("fd_spark_name") or _PERCENT_NAMES[type(node)]).lower()  # spark_sql_names._NAME
+        if percentage.find(exp.Column):
+            raise ValueError(_PERCENT_COLUMN.format(name=name, value=percentage.sql("spark")))
+        values = _constant(percentage)
+        if values is None:
+            continue  # not a constant read here: DuckDB reads it as before
+        if None in values:
+            raise ValueError(_PERCENT_NULL.format(name=name))
+        outside = next((v for v in values if v is not None and not 0.0 <= v <= 1.0), None)
+        if outside is not None:
+            raise ValueError(_PERCENT_RANGE.format(name=name, value=outside))
+
+
 def spark_aggregate_results(statement: exp.Expression) -> exp.Expression:
     """``statement`` with Spark's answers for the aggregates listed in the module docstring."""
+    check_percentages(statement)
     for select in statement.find_all(exp.Select):
         group = select.args.get("group")
         if group is None:

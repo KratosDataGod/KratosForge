@@ -389,6 +389,11 @@ def monotonically_increasing_id() -> Column:
 
 
 def percentile_approx(col: Any, percentage: Any, accuracy: int = 10000) -> Column:
+    """DuckDB's approximate quantile of ``col``. A percentage outside 0.0 to 1.0 is refused, as in Spark and in
+    percentile() (WR-371): DuckDB read a negative one as from the top."""
+    for p in list(percentage) if isinstance(percentage, (list, tuple)) else [_percentage_value(percentage)]:
+        if isinstance(p, (int, float)) and not isinstance(p, bool) and not 0.0 <= float(p) <= 1.0:
+            raise ValueError(_PERCENTAGE_RANGE.replace("percentile()", "percentile_approx()").format(value=p))
     if accuracy != 10000:
         print("Note: percentile_approx's accuracy is ignored on this PC; DuckDB's approximation is used.")
     return _call(f"percentile_approx({{0}}, {_lit(percentage)})", col)

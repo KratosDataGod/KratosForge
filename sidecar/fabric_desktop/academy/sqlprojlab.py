@@ -63,7 +63,7 @@ CHECKS = ("project_builds", "objects_present", "deploy_safe", "result_matches")
 MAX_BYTES = 1024 * 1024        # a change set is a few KB
 MAX_FILES = 500                # files in one exercise project
 MAX_ROWS = 10_000              # rows result_matches compares
-_MARKER = re.compile(r"^--[ \t]*(file|delete)[ \t]*:[ \t]*(.*?)[ \t]*$", re.IGNORECASE)
+_MARKER = re.compile(r"--[ \t]*(file|delete)[ \t]*:(.*)", re.IGNORECASE)   # the path is stripped in code: linear
 _KINDS = ("schema", "table", "view", "procedure", "function")
 
 
@@ -104,7 +104,7 @@ def parse(text: str) -> dict[str, str | None]:
             out[current] = "\n".join(body).strip("\n") + "\n"
 
     for n, line in enumerate(raw.lstrip("﻿").replace("\r\n", "\n").split("\n"), 1):
-        m = _MARKER.fullmatch(line)
+        m = _MARKER.fullmatch(line) if line.startswith("--") else None
         if not m:
             if current is None and line.strip() and not line.strip().startswith("--"):
                 raise Refused(f"Line {n}: start each file with a line like -- file: dbo/Tables/DimCustomer.sql.")
@@ -112,7 +112,7 @@ def parse(text: str) -> dict[str, str | None]:
             continue
         close()
         try:
-            path = project_path(m.group(2))
+            path = project_path(m.group(2).strip(" \t"))
         except Refused as exc:
             raise Refused(f"Line {n}: {exc}") from None
         if path in out or path == current:

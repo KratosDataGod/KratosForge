@@ -4,6 +4,8 @@ and nothing reaches the network."""
 
 from __future__ import annotations
 
+import time
+
 import pytest
 
 from fabric_desktop.academy import sqlprojlab as sp
@@ -620,3 +622,13 @@ def test_run_lists_a_problem_that_names_no_file(tmp_path):
     problem = [r for r in rows if r[0] == "(problem)"]
     assert len(problem) == 1 and problem[0][1] == "" and problem[0][3] == ""
     assert problem[0][2].startswith("The exercise's rows couldn't be loaded")
+
+
+def test_a_long_marker_line_is_read_in_linear_time():
+    started = time.thread_time()
+    for line in ("-- file: a" + " " * 500_000 + "x", "-- file:" + " \t" * 250_000):
+        with pytest.raises(sp.Refused):
+            sp.parse(line)
+    assert time.thread_time() - started < 5
+    assert sp.parse("--File :  dbo/Tables/A.sql \t\nCREATE TABLE dbo.A (x INT);") == {
+        "dbo/Tables/A.sql": "CREATE TABLE dbo.A (x INT);\n"}

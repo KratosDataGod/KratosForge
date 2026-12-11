@@ -40,9 +40,9 @@ def test_names_and_limits():
         "lab.duckdb", "answer.sql", "state.json", "run", "check")
     assert lab.MAX_ANSWER_BYTES == MB
     assert lab.LAB_ADAPTERS == ("duckdb_lab", "dbsql_lab", "python_lab", "delta_lab", "config_model", "quiz",
-                                "git_lab", "sqlproj_lab", "pyspark_lab", "pipeline_lab")
+                                "git_lab", "sqlproj_lab", "pyspark_lab", "pipeline_lab", "model_lab")
     assert lab.STARTER_ADAPTERS == ("python_lab", "delta_lab", "config_model", "git_lab", "sqlproj_lab",
-                                    "pyspark_lab", "pipeline_lab")
+                                    "pyspark_lab", "pipeline_lab", "model_lab")
 
 
 def test_answer_file_by_adapter():

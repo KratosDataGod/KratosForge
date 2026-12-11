@@ -30,15 +30,17 @@ import duckdb
 
 from ..learn import checks
 from ..learn import content as learn_content
-from . import configlab, gitlab, pipelab, pylab, quizlab, registry, sqlprojlab, validators
+from . import configlab, gitlab, modellab, pipelab, pylab, quizlab, registry, sqlprojlab, validators
 
 SCHEMA = "kratosforge/academy-exercise@1"
 MODES = ("guided", "challenge", "troubleshoot")
 STATUSES = ("draft", "live", "retired")
 ADAPTERS = ("duckdb_lab", "dbsql_lab", "python_lab", "pyspark_lab", "delta_lab", "pipeline_lab", "config_model", "git_lab",
-            "sqlproj_lab", "quiz", *(p["adapter"] for p in registry.PLATFORMS.values()))
-# Adapters that run the learner's artifact, so a pass can be LOCAL VERIFIED.
-EXECUTING = ("duckdb_lab", "dbsql_lab", "python_lab", "pyspark_lab", "delta_lab", "pipeline_lab", "git_lab", "sqlproj_lab")
+            "sqlproj_lab", "model_lab", "quiz", *(p["adapter"] for p in registry.PLATFORMS.values()))
+# Adapters that run the learner's artifact (or, for model_lab, read the whole definition with the reader the
+# semantic model tools use), so a pass can be LOCAL VERIFIED.
+EXECUTING = ("duckdb_lab", "dbsql_lab", "python_lab", "pyspark_lab", "delta_lab", "pipeline_lab", "git_lab", "sqlproj_lab",
+             "model_lab")
 # What each adapter can check today. Adapters with nothing here aren't built yet (ACD-004, 011, 012, 014).
 ADAPTER_CHECKS: dict[str, tuple[str, ...]] = {"duckdb_lab": ("result_matches", "table_shape", "integrity", "unchanged",
                                                              "no_findings"),
@@ -47,7 +49,7 @@ ADAPTER_CHECKS: dict[str, tuple[str, ...]] = {"duckdb_lab": ("result_matches", "
                                               **{a: pylab.CHECKS for a in pylab.ADAPTERS},
                                               pipelab.ADAPTER: pipelab.CHECKS, configlab.ADAPTER: configlab.CHECKS,
                                               quizlab.ADAPTER: quizlab.CHECKS, gitlab.ADAPTER: gitlab.CHECKS,
-                                              sqlprojlab.ADAPTER: sqlprojlab.CHECKS}
+                                              sqlprojlab.ADAPTER: sqlprojlab.CHECKS, modellab.ADAPTER: modellab.CHECKS}
 # Adapters that check a model of the service, so a pass is SIMULATED and never more.
 MODEL_ADAPTERS = {configlab.ADAPTER: "simulated", quizlab.ADAPTER: "knowledge_only"}
 # Adapters whose answers are SQL files checked in DuckDB (dbsql_lab after translation).
@@ -228,6 +230,8 @@ def self_test(pack_id: str, exercise_id: str, root: Path = registry.ROOT) -> dic
         return gitlab.self_test(_folder(pack_id, root) / exercise_id, _grading(pack_id, exercise_id, root), ex)
     if ex["adapter"] == sqlprojlab.ADAPTER:   # the change set applied as text and built in memory
         return sqlprojlab.self_test(_folder(pack_id, root) / exercise_id, _grading(pack_id, exercise_id, root), ex)
+    if ex["adapter"] == modellab.ADAPTER:   # the change set applied as text and the definition read; nothing runs
+        return modellab.self_test(_folder(pack_id, root) / exercise_id, _grading(pack_id, exercise_id, root), ex)
     if ex["adapter"] == quizlab.ADAPTER:   # questions scored against their key; nothing runs
         return quizlab.self_test(_grading(pack_id, exercise_id, root), ex)
     if ex["adapter"] == "dbsql_lab":
@@ -238,7 +242,7 @@ def self_test(pack_id: str, exercise_id: str, root: Path = registry.ROOT) -> dic
         return pyspark_lab.self_test(pack_id, exercise_id, root)
     if ex["adapter"] != "duckdb_lab":
         raise ValueError(f"{exercise_id}: only duckdb_lab, dbsql_lab, pyspark_lab, python_lab, delta_lab, "
-                         "pipeline_lab, config_model, git_lab, sqlproj_lab and quiz exercises can be self-tested so far")
+                         "pipeline_lab, config_model, git_lab, sqlproj_lab, model_lab and quiz exercises can be self-tested so far")
     ref = reference(pack_id, exercise_id, root)
     return {"solution": grade(ref["setup"], ex["validation"], ref["solution"], ref["solution"]),
             "wrong": {name: grade(ref["setup"], ex["validation"], sql, ref["solution"]) for name, sql in ref["wrong"].items()}}
@@ -319,6 +323,8 @@ def _exercise_problems(pack_id: str, folder: Path, ex: dict[str, Any], cert: dic
             out += [f"{eid}: {p}" for c in ex["validation"] for p in gitlab.check_problems(c)]
         if ex["adapter"] == sqlprojlab.ADAPTER:
             out += [f"{eid}: {p}" for c in ex["validation"] for p in sqlprojlab.check_problems(c)]
+        if ex["adapter"] == modellab.ADAPTER:
+            out += [f"{eid}: {p}" for c in ex["validation"] for p in modellab.check_problems(c)]
         for c in ex["validation"]:
             need = {"table_shape": ("table",), "integrity": ("child", "column", "parent"),
                     "idempotent": ("table",), "unchanged": ("tables",), "no_findings": ("rules",)}.get(c.get("kind"), ())
@@ -375,7 +381,7 @@ def _file_problems(pack_id: str, folder: Path, ex: dict[str, Any], root: Path) -
                 out.append(f"{eid}: uses {ex['uses']}, which isn't a Learn exercise")
         out += [f"{eid}: with uses, {k} comes from the Learn lab" for k in ("setup", "starter") if ex.get(k)]
         if ex.get("adapter") in (*pylab.ADAPTERS, pipelab.ADAPTER, configlab.ADAPTER, quizlab.ADAPTER, gitlab.ADAPTER,
-                                  sqlprojlab.ADAPTER):
+                                  sqlprojlab.ADAPTER, modellab.ADAPTER):
             out.append(f"{eid}: uses reuses a Learn SQL lab, so it's only for duckdb_lab exercises")
     elif ex.get("adapter") == pipelab.ADAPTER:
         if not str(ex.get("starter") or "").endswith(".json"):
@@ -415,6 +421,13 @@ def _file_problems(pack_id: str, folder: Path, ex: dict[str, Any], root: Path) -
             out.append(f"{eid}: needs a reference change set at grading/{eid}/solution.sql")
         if len(list(grading.glob("wrong-*.sql")) if grading.is_dir() else []) < 2:
             out.append(f"{eid}: needs at least two planted wrong answers (grading/{eid}/wrong-*.sql) that validation must fail")
+    elif ex.get("adapter") == modellab.ADAPTER:
+        out += modellab.spec_problems(eid, ex)
+        if not (grading / modellab.SOLUTION_FILE).is_file():
+            out.append(f"{eid}: needs a reference change set at grading/{eid}/{modellab.SOLUTION_FILE}")
+        if len(list(grading.glob(modellab.WRONG_GLOB)) if grading.is_dir() else []) < 2:
+            out.append(f"{eid}: needs at least two planted wrong answers (grading/{eid}/{modellab.WRONG_GLOB}) "
+                       "that validation must fail")
     elif ex.get("adapter") in pylab.ADAPTERS:
         if not str(ex.get("starter") or "").endswith(".py"):
             out.append(f"{eid}: a {ex['adapter']} exercise starts from a Python script (starter: answer.py)")

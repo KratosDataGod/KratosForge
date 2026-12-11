@@ -428,13 +428,14 @@ function academyExerciseHow(ex) {
     : a === "config_model" ? "Nothing runs. Run lists the settings your document holds, and Check my work reads it against the exercise's rules."
     : a === "git_lab" ? "Run and Check my work each replay your Git commands with real Git, in a fresh repository made from the exercise's history."
     : a === "sqlproj_lab" ? "Run and Check my work apply your change set to the exercise's database project as text and build it in memory. Nothing is deployed."
+    : a === "model_lab" ? "Run and Check my work apply your change set to the exercise's semantic model files and read them the way KratosForge's semantic model tools do. They check the definition, not query results."
     : a === "quiz" ? "Check my work marks your answers. The answer key stays with KratosForge, not in the exercise's folder."
     : "Run tries your answer and shows what it gives. Nothing is graded. Check my work runs the exercise's checks on it.";
   const reach = sql ? "Your SQL runs with no file or network access, a memory limit, locked settings and a time limit."
     : a === "python_lab" ? "Your script runs as you on this PC, without your sign-in, with time and memory limits. On Windows it runs in an AppContainer by default instead, with no network and no access to your own files. Settings > Advanced > Exercise sandbox says whether that's on."
     : py || a === "pyspark_lab" ? "Your code runs as you on this PC, without your sign-in, with time and memory limits."
     : a === "git_lab" ? "Only Git runs, in a repository made for that run, never in one of your own."
-    : ["config_model", "sqlproj_lab", "quiz"].includes(a) ? "Nothing you write runs as code."
+    : ["config_model", "sqlproj_lab", "model_lab", "quiz"].includes(a) ? "Nothing you write runs as code."
     : null;
   return howItWorks("academy.exercise", {
     reads: "This exercise's folder on this PC (academy/<certification>/<exercise>), which holds its data and your answer, and its checks, which ship with KratosForge.",

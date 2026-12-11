@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from fabric_desktop import deploy_source as ds
+from tests.module_time import own_module
 
 WS = "11111111-1111-1111-1111-111111111111"
 
@@ -438,14 +439,15 @@ def test_a_folder_that_cant_be_listed_is_named(tmp_path, monkeypatch):
     (root / "nb_silver.Notebook" / "lib" / "util.py").write_text("x = 1\n", encoding="utf-8", newline="\n")
     item(root, "nb_gold", "Notebook", {"notebook-content.py": "print(2)\n"}, folder="gold/nb_gold.Notebook")
     blocked = {root / "nb_silver.Notebook" / "lib", root / "gold"}
-    real = ds.os.scandir
 
-    def scandir(path="."):
-        if Path(os.fsdecode(path)) in blocked:
-            raise PermissionError(13, "Permission denied", os.fsdecode(path))
-        return real(path)
+    def walk(top, onerror=None, followlinks=False):   # as os.walk does when it can't list a folder it goes into
+        for dirpath, dirnames, filenames in os.walk(top, onerror=onerror, followlinks=followlinks):
+            yield dirpath, dirnames, filenames
+            for d in [d for d in dirnames if Path(dirpath) / d in blocked]:   # still there after the caller pruned
+                dirnames.remove(d)
+                onerror(PermissionError(13, "Permission denied", os.path.join(dirpath, d)))
 
-    monkeypatch.setattr(ds.os, "scandir", scandir)
+    own_module(monkeypatch, ds, "os").walk = walk
     got = ds.read_source(root)
     names = {i.name: i for i in got["items"]}
     assert set(names) == {"nb_silver", "pl_daily"}

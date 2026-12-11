@@ -24,6 +24,10 @@ The engine suite also includes these repository rules:
 - Version-pin tests for Python, DuckDB and sqlglot.
 - The T-SQL contract cases.
 
+## Before merging a batch (release management)
+
+A batch of pull requests that each passed alone can still clash once merged together, and main's own run only shows that after they land. `bash .github/scripts/preflight.sh N N ...` merges main and each pull request's head, in the order given, onto a `preflight/<main>-<numbers>` branch. ci.yml then runs every job there, compat included, under the run name `Preflight <branch>`, and publishes nothing. It refuses a pull request that's closed, comes from a fork, or doesn't merge cleanly, naming it. A batch merges when its preflight run is green on the same main; if main has moved since, for anything but docs, it is preflighted again. Release management preflights every batch of 5 or more pull requests, and any batch touching SQL rewriting, the UI or browser tests, or compat paths. Docs-only and test-only batches skip it. `preflight-cleanup.yml` deletes `preflight/*` branches over 3 days old.
+
 ## Before pushing (contributors and agents)
 
 Run all of these on the files you changed:

@@ -1,8 +1,13 @@
 name: CI
+# A preflight run (a merge batch tried on top of main before it's merged, .github/scripts/preflight.sh) is
+# named for its branch, so it never reads as a main run.
+run-name: ${{ startsWith(github.ref, 'refs/heads/preflight/') && format('Preflight {0}', github.ref_name) || '' }}
 
 on:
   push:
-    branches: [main]
+    # preflight/**: every job runs, as on main (changes job), but each signing, release and Preview step
+    # asks for refs/heads/main, so a preflight run tests and publishes nothing.
+    branches: [main, "preflight/**"]
   pull_request:
     # ready_for_review: a draft runs without its Windows engine tests and engine build (see the
     # changes job), so marking it ready runs everything on the same head.
@@ -18,8 +23,9 @@ permissions:
 # newest, so a burst of merges builds the running commit and then main's tip
 # (only the newest commit's build publishes a Preview anyway). A merge that lands
 # mid-burst gets no main build of its own; its pull request was tested.
+# A preflight branch has a group of its own, so it never waits behind or replaces a main build.
 concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || 'main' }}
+  group: ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref == 'refs/heads/main' && 'main' || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

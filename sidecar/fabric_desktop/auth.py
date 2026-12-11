@@ -805,8 +805,8 @@ class Authenticator:
 
     def _service_token(self, scopes: list[str], feature: str, api: str) -> str:
         """WR-791: a token for a service Microsoft's Fabric sign-in app isn't pre-authorized for. Entra refuses it
-        with AADSTS65002, which Windows sign-in reports as Status_IncorrectConfiguration (live runs 2 and
-        12-07), so the refusal names the feature and the one fix: the organization's own app registration."""
+        with AADSTS65002, which Windows sign-in reports as Status_IncorrectConfiguration (live runs 2026-10-30 and
+        2026-12-07), so the refusal names the feature and the one fix: the organization's own app registration."""
         try:
             return self._token(scopes)
         except SignInError as exc:

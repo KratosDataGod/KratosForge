@@ -1,0 +1,617 @@
+{
+  "schema": "kratosforge/academy-question@1",
+  "objective": "1.2.4",
+  "questions": [
+    {
+      "id": "1.2.4-q1",
+      "type": "single",
+      "stem": "A data engineer plans to rename a column in a lakehouse table. Reports in several other workspaces may depend on it, some through intermediate semantic models. What should the engineer use to list every affected item and workspace?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The workspace lineage view, with the lakehouse's lineage highlighted"
+        },
+        {
+          "id": "b",
+          "text": "Impact analysis on the lakehouse, on the All downstream items tab"
+        },
+        {
+          "id": "c",
+          "text": "Impact analysis on the lakehouse, on the Child items tab"
+        },
+        {
+          "id": "d",
+          "text": "The lakehouse's SQL analytics endpoint, with its query history"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Impact analysis shows the workspaces and items a change might affect, and the All downstream items tab includes everything downstream, not only direct children. (a) is wrong because the list of every affected workspace and item is what impact analysis gives; highlighting an item's lineage doesn't produce that list. (c) is wrong because the Child items tab shows only direct children, one step downstream. (d) is wrong because query history isn't a dependency view and doesn't list the items that would break.",
+      "source": "https://learn.microsoft.com/en-us/fabric/governance/impact-analysis",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.2.4-q2",
+      "type": "single",
+      "stem": "An analyst with the Viewer role in a workspace opens its lineage view. They see the lakehouse, semantic models and reports, but no cards for the external databases the semantic models load from. A colleague with the Contributor role sees them. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Lineage view shows external sources only in full-screen mode"
+        },
+        {
+          "id": "b",
+          "text": "External data sources appear only in impact analysis, not lineage"
+        },
+        {
+          "id": "c",
+          "text": "The semantic models must be refreshed before sources appear"
+        },
+        {
+          "id": "d",
+          "text": "Users with the Viewer role can't see data sources"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Any user with a role in the workspace can open lineage view, but users with the Viewer role can't see data sources. (a) is wrong because full screen only gives the graph more room. (b) is wrong because lineage view does show the data sources that semantic models and dataflows draw from, one step upstream. (c) is wrong because the colleague sees the sources on the same models, so the difference is the role, not a refresh.",
+      "source": "https://learn.microsoft.com/en-us/fabric/governance/lineage",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.2.4-q3",
+      "type": "single",
+      "stem": "An Azure SQL database that feeds several semantic models will move to a new server. Impact analysis on the data source's card lists only the semantic models. You also need the reports built on them. What do you do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Switch the data source's impact analysis to the All downstream items tab"
+        },
+        {
+          "id": "b",
+          "text": "Open the lineage view of each workspace that holds a report"
+        },
+        {
+          "id": "c",
+          "text": "Run impact analysis on each of the semantic models that use the data source"
+        },
+        {
+          "id": "d",
+          "text": "Select Notify contacts so the report owners reply with their reports"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "For data sources, impact analysis shows only direct children, so to see further downstream you run impact analysis on those direct children, here the semantic models. (a) is wrong because data sources show direct child items only. (b) is wrong because you'd have to know every workspace in advance, and lineage view doesn't show downstream items in other workspaces. (d) is wrong because Notify contacts sends a message; it doesn't list affected items.",
+      "source": "https://learn.microsoft.com/en-us/fabric/governance/impact-analysis",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.2.4-q4",
+      "type": "yesno",
+      "stem": "A developer runs impact analysis on a warehouse before changing a view. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "parts": [
+        {
+          "text": "The developer needs write permission on the warehouse to run its impact analysis."
+        },
+        {
+          "text": "Affected items the developer can't access are listed with their real names, but can't be opened."
+        },
+        {
+          "text": "A Notify contacts message reaches the contact lists of affected workspaces the developer can't access."
+        },
+        {
+          "text": "Notify contacts emails every user who viewed an affected report in the last 30 days."
+        }
+      ],
+      "answer": [
+        "yes",
+        "no",
+        "yes",
+        "no"
+      ],
+      "explanation": "1 Yes: you must have write permissions on an item to perform its impact analysis. 2 No: items you can't access are listed as Limited access, because names can contain personal information. 3 Yes: notify contacts messages still reach the contact lists of workspaces you don't have access to. 4 No: the email goes to the contact lists of the impacted workspaces, not to the items' viewers.",
+      "source": "https://learn.microsoft.com/en-us/fabric/governance/impact-analysis",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.2.4-q5",
+      "type": "single",
+      "stem": "Impact analysis on a semantic model shows a report with Viewers 42 and Views 310. The owner uses these to decide which report owners to warn first. What does Viewers 42 mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "42 users have been given permission to open the report and its app"
+        },
+        {
+          "id": "b",
+          "text": "42 distinct users viewed it in the last 30 days, excluding today"
+        },
+        {
+          "id": "c",
+          "text": "42 views of the report in the last 7 days, through the workspace only"
+        },
+        {
+          "id": "d",
+          "text": "42 users have marked the report as a favorite in the last 30 days"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Viewers is the number of distinct users who viewed the report, and the usage metrics cover the last 30 days, excluding the current day, including views through related apps. (a) is wrong because the metric counts viewing, not permissions. (c) is wrong because views are a separate metric, the period is 30 days, and app usage counts too. (d) is wrong because favorites aren't part of the impact analysis usage metrics.",
+      "source": "https://learn.microsoft.com/en-us/power-bi/collaborate-share/service-dataset-impact-analysis",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.2.4-q6",
+      "type": "single",
+      "stem": "A modeler republishes a changed semantic model from Power BI Desktop. Desktop reports 3 workspaces and 12 reports potentially impacted and asks whether to replace the published model. What should the modeler understand?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The 12 reports have already failed because of the change"
+        },
+        {
+          "id": "b",
+          "text": "Desktop will republish the 12 reports along with the model"
+        },
+        {
+          "id": "c",
+          "text": "It's potential impact only; check the full impact analysis first"
+        },
+        {
+          "id": "d",
+          "text": "The replacement is blocked until each affected report owner approves it"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The message indicates potential impact only and links to the full impact analysis in the service; many changes have no adverse effect, and you then confirm whether to replace the model. (a) is wrong because the message doesn't mean anything has broken. (b) is wrong because republishing the model doesn't republish other people's reports. (d) is wrong because the modeler confirms the replacement; no approval from report owners is involved.",
+      "source": "https://learn.microsoft.com/en-us/power-bi/collaborate-share/service-dataset-impact-analysis",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.2.4-q7",
+      "type": "single",
+      "stem": "In the Marketing workspace's lineage view, a semantic model from the Finance workspace appears upstream of Marketing's reports. You own that model and want its impact analysis. What do you do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Run impact analysis on the Marketing reports that use the model"
+        },
+        {
+          "id": "b",
+          "text": "Select impact analysis on the Finance model's card in Marketing's lineage view"
+        },
+        {
+          "id": "c",
+          "text": "Copy the semantic model into Marketing, then run impact analysis on the copy"
+        },
+        {
+          "id": "d",
+          "text": "Open the lineage view in the Finance workspace and run impact analysis from there"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "You can't run impact analysis on an external semantic model that appears in lineage view but belongs to another workspace; you go to its source workspace and run it there. (a) is wrong because impact analysis on the reports shows what depends on the reports, not on the model. (b) is wrong because impact analysis isn't available for external models from another workspace. (c) is wrong because a copy has no downstream items, so its impact analysis says nothing about the original.",
+      "source": "https://learn.microsoft.com/en-us/power-bi/collaborate-share/service-dataset-impact-analysis",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.2.4-q8",
+      "type": "matching",
+      "stem": "A data team assesses a change to a semantic model in the Fabric service. Match each need to the feature that meets it. Each feature may be used once or not at all.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Lineage view"
+        },
+        {
+          "id": "b",
+          "text": "The Child items tab of impact analysis"
+        },
+        {
+          "id": "c",
+          "text": "The All downstream items tab of impact analysis"
+        },
+        {
+          "id": "d",
+          "text": "Notify contacts"
+        },
+        {
+          "id": "e",
+          "text": "The arrow on an item's card in lineage view"
+        },
+        {
+          "id": "f",
+          "text": "Browse by workspace in impact analysis"
+        },
+        {
+          "id": "g",
+          "text": "Browse by item type in impact analysis"
+        }
+      ],
+      "parts": [
+        {
+          "text": "See how data flows between all the items in one workspace"
+        },
+        {
+          "text": "Count every affected workspace downstream, however many steps away"
+        },
+        {
+          "text": "Email the people responsible for the affected workspaces"
+        },
+        {
+          "text": "Highlight only the items related to one item and dim the rest"
+        },
+        {
+          "text": "Group the affected items by the workspace they are in"
+        }
+      ],
+      "answer": [
+        "a",
+        "c",
+        "d",
+        "e",
+        "f"
+      ],
+      "explanation": "Lineage view shows the relationships among the items in a workspace. The All downstream items tab includes every affected item and workspace; the Child items tab (b) is wrong because it stops one step downstream. Notify contacts sends a message to the contact lists of the affected workspaces. The arrow in a card's corner highlights that item's related items and dims the rest. Browse by workspace groups affected items by workspace; Browse by item type (g) is wrong because it groups them by type.",
+      "source": "https://learn.microsoft.com/en-us/fabric/governance/impact-analysis",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.2.4-q9",
+      "type": "order",
+      "stem": "A developer must change a warehouse view that reports in other workspaces depend on. Put the steps in order.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Make the change to the view"
+        },
+        {
+          "id": "b",
+          "text": "Select Notify contacts, describe the change and send it"
+        },
+        {
+          "id": "c",
+          "text": "Open the workspace's lineage view"
+        },
+        {
+          "id": "d",
+          "text": "Switch to All downstream items to see every affected item"
+        },
+        {
+          "id": "e",
+          "text": "Open impact analysis from the warehouse's card"
+        }
+      ],
+      "answer": [
+        "c",
+        "e",
+        "d",
+        "b",
+        "a"
+      ],
+      "explanation": "Impact analysis opens from an item's card in lineage view (or from the item's details page), so you start in lineage view and open it from the warehouse's card. You switch to All downstream items to see everything affected, notify the contacts of the affected workspaces about the planned change, and only then make the change.",
+      "source": "https://learn.microsoft.com/en-us/fabric/governance/impact-analysis",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.2.4-q10",
+      "type": "yesno",
+      "stem": "A team relies on lineage view to track dependencies. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "parts": [
+        {
+          "text": "Every workspace has a lineage view without any setup."
+        },
+        {
+          "text": "Lineage view shows upstream items from other workspaces, one level up."
+        },
+        {
+          "text": "Opening lineage view from a single item limits the canvas to that item's lineage."
+        },
+        {
+          "text": "Lineage between a semantic model and a dataflow is guaranteed when the connection uses a manually written Mashup query."
+        }
+      ],
+      "answer": [
+        "yes",
+        "yes",
+        "no",
+        "no"
+      ],
+      "explanation": "1 Yes: every workspace automatically has a lineage view. 2 Yes: lineage view includes upstream items outside the workspace, one level up, labeled with their source workspace. 3 No: opening it from an item still shows the connections among all items in that workspace; you highlight an item's lineage to focus on it. 4 No: lineage between semantic models and dataflows displays correctly only when the connection was set up through Get Data with the Dataflows connector, and isn't guaranteed for a manually created Mashup query.",
+      "source": "https://learn.microsoft.com/en-us/fabric/governance/lineage",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.2.4-q11",
+      "type": "single",
+      "stem": "Reports in the Finance workspace are built on a lakehouse in the Data workspace. In the Data workspace's lineage view, the lakehouse card shows no downstream items from Finance. Why?",
+      "explanation": "Lineage view shows all the items in the workspace and upstream connections outside it, one level up, but downstream items in different workspaces aren't shown; to explore them, open the item's impact analysis. (b) is wrong because downstream items in different workspaces aren't shown in lineage view, whatever their state. (c) is wrong because the Viewer role limits only the data sources a user sees in lineage view. (d) is wrong because lineage view does show upstream connections outside the workspace, one level up.",
+      "source": "https://learn.microsoft.com/en-us/fabric/governance/lineage",
+      "version": 1,
+      "status": "draft",
+      "options": [
+        {
+          "id": "a",
+          "text": "Lineage view doesn't show downstream items that are in other workspaces"
+        },
+        {
+          "id": "b",
+          "text": "The Finance reports must be refreshed before lineage shows them"
+        },
+        {
+          "id": "c",
+          "text": "Users with the Viewer role in Data can't see Finance's reports"
+        },
+        {
+          "id": "d",
+          "text": "Lineage view shows no items from outside the workspace at all"
+        }
+      ],
+      "answer": [
+        "a"
+      ]
+    },
+    {
+      "id": "1.2.4-q12",
+      "type": "yesno",
+      "stem": "A data engineer opens impact analysis on a lakehouse. The Child items tab shows 2 items in 1 workspace, and the All downstream items tab shows 9 items in 4 workspaces. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "explanation": "The Child items tab shows only direct children, one step downstream, and the All downstream items tab shows all the affected dependent items downstream, so statements 1 and 2 are Yes. Statement 3 is No: affected items you don't have access to are listed as Limited access instead of being left out. Statement 4 is Yes: you can open impact analysis from the item's card in lineage view or from the Lineage option on the item's details page.",
+      "source": "https://learn.microsoft.com/en-us/fabric/governance/impact-analysis",
+      "version": 1,
+      "status": "draft",
+      "parts": [
+        {
+          "text": "The 2 items on the Child items tab are the lakehouse's direct children, one step downstream."
+        },
+        {
+          "text": "The 9 items can include items more than one step downstream of the lakehouse."
+        },
+        {
+          "text": "Items in workspaces the engineer can't access are left out of the 9 items."
+        },
+        {
+          "text": "The engineer could also open this impact analysis from the Lineage option on the lakehouse's details page."
+        }
+      ],
+      "answer": [
+        "yes",
+        "yes",
+        "no",
+        "yes"
+      ]
+    },
+    {
+      "id": "1.2.4-q13",
+      "type": "order",
+      "stem": "A modeler changes a shared semantic model in Power BI Desktop and wants to warn the affected report owners before the change goes live. Put the steps in order.",
+      "explanation": "Republishing a modified semantic model from Desktop shows a message with the number of potentially impacted items, asks you to confirm replacing the published model, and links to the full impact analysis in the service. There you can see each report's Viewers and Views and select Notify contacts to email the contact lists of the impacted workspaces. Confirming the replacement last means the owners are warned before the change takes effect.",
+      "source": "https://learn.microsoft.com/en-us/power-bi/collaborate-share/service-dataset-impact-analysis",
+      "version": 1,
+      "status": "draft",
+      "options": [
+        {
+          "id": "a",
+          "text": "Select Notify contacts and describe the change"
+        },
+        {
+          "id": "b",
+          "text": "Follow the message's link to the full impact analysis"
+        },
+        {
+          "id": "c",
+          "text": "Confirm replacing the published semantic model in Desktop"
+        },
+        {
+          "id": "d",
+          "text": "Select Publish in Power BI Desktop"
+        },
+        {
+          "id": "e",
+          "text": "Check Viewers and Views to see which reports are used most"
+        }
+      ],
+      "answer": [
+        "d",
+        "b",
+        "e",
+        "a",
+        "c"
+      ]
+    },
+    {
+      "id": "1.2.4-q14",
+      "type": "single",
+      "stem": "An analyst's semantic model and its reports are all in the analyst's My workspace. Impact analysis on the model lists the reports, but shows no Views or Viewers for them. Why?",
+      "explanation": "Usage metrics aren't supported for personal workspaces. (a) is wrong because running impact analysis needs write permission on the semantic model, and usage metrics are shown even in summarized form for workspaces you can't access. (c) is wrong because usage through related apps is included in the metrics, but the metrics aren't limited to apps. (d) is wrong because Viewers and Views are shown for each report and dashboard.",
+      "source": "https://learn.microsoft.com/en-us/power-bi/collaborate-share/service-dataset-impact-analysis",
+      "version": 1,
+      "status": "draft",
+      "options": [
+        {
+          "id": "a",
+          "text": "The analyst needs Build permission to see usage metrics"
+        },
+        {
+          "id": "b",
+          "text": "Usage metrics aren't supported for reports in personal workspaces"
+        },
+        {
+          "id": "c",
+          "text": "Metrics appear only after the reports are added to an app"
+        },
+        {
+          "id": "d",
+          "text": "Usage metrics are shown for dashboards only, not reports"
+        }
+      ],
+      "answer": [
+        "b"
+      ]
+    },
+    {
+      "id": "1.2.4-q15",
+      "type": "matching",
+      "stem": "While reviewing the Sales workspace on the lineage canvas, engineers have four questions. Pick what answers each one; some answers go unused.",
+      "explanation": "An item outside the workspace shows the name of its external workspace on its card. Data source cards show information that helps identify the source, such as the database name for Azure SQL server. Downstream items in other workspaces aren't shown in lineage view, so you open the item's impact analysis. Lineage view is an interactive canvas you can zoom with the mouse and touchpad. (e) meets none of the needs: users with the Viewer role can open lineage view but don't see data sources.",
+      "source": "https://learn.microsoft.com/en-us/fabric/governance/lineage",
+      "version": 1,
+      "status": "draft",
+      "options": [
+        {
+          "id": "a",
+          "text": "The name of another workspace shown on an item's card"
+        },
+        {
+          "id": "b",
+          "text": "A data source card"
+        },
+        {
+          "id": "c",
+          "text": "The item's impact analysis"
+        },
+        {
+          "id": "d",
+          "text": "Zooming the canvas with the mouse or touchpad"
+        },
+        {
+          "id": "e",
+          "text": "The Viewer role in the workspace"
+        }
+      ],
+      "parts": [
+        {
+          "text": "Tell whether an upstream KQL database lives outside the workspace"
+        },
+        {
+          "text": "See which Azure SQL database a semantic model gets its data from"
+        },
+        {
+          "text": "Find the reports in other workspaces that use a lakehouse"
+        },
+        {
+          "text": "Look closely at a crowded part of the canvas"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "c",
+        "d"
+      ]
+    },
+    {
+      "id": "1.2.4-q16",
+      "type": "yesno",
+      "stem": "Before renaming measures in a widely used semantic model, its owner reads the usage figures and summary in the side pane. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "explanation": "The impact summary shows the number of potentially impacted workspaces, reports and dashboards, so statement 1 is Yes. Usage metrics include usage through related apps, so statement 2 is Yes. You still see summarized usage metrics for workspaces you can't access, so statement 3 is Yes. Statement 4 is No: Desktop shows the workspace count only if more than one workspace contains impacted items.",
+      "source": "https://learn.microsoft.com/en-us/power-bi/collaborate-share/service-dataset-impact-analysis",
+      "version": 1,
+      "status": "draft",
+      "parts": [
+        {
+          "text": "The impact summary counts potentially impacted dashboards as well as reports."
+        },
+        {
+          "text": "Views of a report through a related app are included in its usage metrics."
+        },
+        {
+          "text": "Summarized usage metrics are shown for workspaces the owner can't access."
+        },
+        {
+          "text": "When republishing from Desktop, the message always shows the number of affected workspaces."
+        }
+      ],
+      "answer": [
+        "yes",
+        "yes",
+        "yes",
+        "no"
+      ]
+    },
+    {
+      "id": "1.2.4-q17",
+      "type": "single",
+      "stem": "Several semantic models load from what looks like the same SQL Server. Before the server is retired, an engineer must confirm the exact connection the models use. What should the engineer open?",
+      "explanation": "For data sources, impact analysis shows the connection string used to connect to the data source, along with its direct children. (a) and (d) are wrong because they show items downstream of a semantic model, either one step down or grouped by type, not the source it connects to. (b) is wrong because Notify contacts sends an email to the contact lists of the impacted workspaces.",
+      "source": "https://learn.microsoft.com/en-us/fabric/governance/impact-analysis",
+      "version": 1,
+      "status": "draft",
+      "options": [
+        {
+          "id": "a",
+          "text": "The Child items tab of one semantic model's impact analysis"
+        },
+        {
+          "id": "b",
+          "text": "Notify contacts in the semantic models' impact analysis"
+        },
+        {
+          "id": "c",
+          "text": "Impact analysis on the data source"
+        },
+        {
+          "id": "d",
+          "text": "Browse by item type in a semantic model's impact analysis"
+        }
+      ],
+      "answer": [
+        "c"
+      ]
+    },
+    {
+      "id": "1.2.4-q18",
+      "type": "multiple",
+      "stem": "A developer must open impact analysis for a warehouse before changing it. Which two places open it? Each correct answer is a complete solution.",
+      "explanation": "You can open an item's impact analysis from its card in lineage view, or from the Lineage option on the item's details page. (a), (c) and (e) are wrong because the page names only those two places for opening impact analysis.",
+      "source": "https://learn.microsoft.com/en-us/fabric/governance/impact-analysis",
+      "version": 1,
+      "status": "draft",
+      "options": [
+        {
+          "id": "a",
+          "text": "The Manage access pane in the settings of the workspace"
+        },
+        {
+          "id": "b",
+          "text": "The warehouse's card in the workspace's lineage view"
+        },
+        {
+          "id": "c",
+          "text": "The Monitoring hub entry for the warehouse"
+        },
+        {
+          "id": "d",
+          "text": "The Lineage option on the warehouse's details page"
+        },
+        {
+          "id": "e",
+          "text": "The workspace's contact list settings"
+        }
+      ],
+      "answer": [
+        "b",
+        "d"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,685 @@
+{
+  "schema": "kratosforge/academy-question@1",
+  "objective": "1.1.1",
+  "questions": [
+    {
+      "id": "1.1.1-q1",
+      "type": "single",
+      "stem": "Contoso's finance workspace holds Power BI reports on a semantic model with row-level security roles. Forty business users must browse the workspace's reports, and the RLS roles must limit the rows each of them sees. Which workspace role do you assign them?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Contributor, with each user also added to an RLS role on the semantic model"
+        },
+        {
+          "id": "b",
+          "text": "Member, so that they can also open the semantic model's Security page"
+        },
+        {
+          "id": "c",
+          "text": "Viewer"
+        },
+        {
+          "id": "d",
+          "text": "Contributor, because Viewers can't open reports that use RLS"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The page notes that to enforce row-level security on Power BI items for users who browse content in a workspace, you assign them the Viewer role. (a) is wrong because the page ties enforcing RLS for people who browse a workspace to the Viewer role, not Contributor. (b) is wrong for the same reason, and Member gives far more access than browsing needs. (d) is wrong because Viewers can open reports, and the Viewer role is the one that makes RLS apply.",
+      "source": "https://learn.microsoft.com/en-us/fabric/fundamentals/give-access-workspaces",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.1-q2",
+      "type": "single",
+      "stem": "Ravi leads a BI team. He must publish the workspace's Power BI app, update it, and change who has permission to it. He must not be able to delete the workspace. Which workspace role gives him this with the least privilege?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Admin"
+        },
+        {
+          "id": "b",
+          "text": "Member"
+        },
+        {
+          "id": "c",
+          "text": "Contributor, after an Admin allows Contributors to update the app"
+        },
+        {
+          "id": "d",
+          "text": "Viewer"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Admins and Members can publish, unpublish and change permissions for an app, and only Admins can update or delete the workspace, so Member is the least role that fits. (a) is wrong because Admin can also delete the workspace, which Ravi must not be able to do. (c) is wrong because a Contributor that an Admin has allowed can only update the existing app; Contributors can't publish a new app or change who has permission to it. (d) is wrong because Viewers can't publish or update apps.",
+      "source": "https://learn.microsoft.com/en-us/power-bi/collaborate-share/service-roles-new-workspaces",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.1-q3",
+      "type": "multiple",
+      "stem": "Lena has the Contributor role in a Power BI workspace. Which two can she do in that workspace through her role? Each correct answer is a complete solution.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Feature the workspace app on colleagues' Home"
+        },
+        {
+          "id": "b",
+          "text": "Download a report as a PBIX file"
+        },
+        {
+          "id": "c",
+          "text": "Manage the permissions of a semantic model"
+        },
+        {
+          "id": "d",
+          "text": "Copy a report"
+        },
+        {
+          "id": "e",
+          "text": "Allow other people to reshare items"
+        }
+      ],
+      "answer": [
+        "b",
+        "d"
+      ],
+      "explanation": "The Contributor role includes downloading a PBIX file and copying a report. (a) is wrong because featuring apps on colleagues' Home is for Admins and Members. (c) is wrong because managing semantic model permissions is for Admins and Members. (e) is wrong because allowing others to reshare items is also limited to Admins and Members.",
+      "source": "https://learn.microsoft.com/en-us/power-bi/collaborate-share/service-roles-new-workspaces",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.1-q4",
+      "type": "matching",
+      "stem": "Fabrikam's analytics workspace is in Power BI. For each task, choose the least privileged workspace role that can do it. Each role may be used once, more than once, or not at all.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Admin"
+        },
+        {
+          "id": "b",
+          "text": "Member"
+        },
+        {
+          "id": "c",
+          "text": "Contributor"
+        },
+        {
+          "id": "d",
+          "text": "Viewer"
+        }
+      ],
+      "parts": [
+        {
+          "text": "Manage report subscriptions that other people created"
+        },
+        {
+          "text": "Feature the workspace app on colleagues' Home"
+        },
+        {
+          "text": "Subscribe other people to a report"
+        },
+        {
+          "text": "Update the workspace app, which the Admin has allowed Contributors to do"
+        },
+        {
+          "text": "Change who has permission to an app"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "c",
+        "c",
+        "b"
+      ],
+      "explanation": "Only Admins can manage subscriptions created by others, so (a) Admin fits the first task. Featuring apps on colleagues' Home and publishing or changing permissions for an app are Admin and Member capabilities, so (b) Member is the least role for the second and fifth tasks. Subscribing others to reports is available to Contributors but not Viewers, so (c) Contributor fits the third task. Contributors can update the workspace app when the Admin delegates it, so (c) Contributor also fits the fourth. (d) Viewer fits none, because Viewers can't subscribe others, update apps or feature them. Any higher role would also work for each task but gives more access than needed.",
+      "source": "https://learn.microsoft.com/en-us/power-bi/collaborate-share/service-roles-new-workspaces",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.1-q5",
+      "type": "yesno",
+      "stem": "A workspace Member manages access to the Sales Analytics workspace. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "parts": [
+        {
+          "text": "The Member can add a colleague to the workspace in the Admin role."
+        },
+        {
+          "text": "A security group that has 1,500 users can't be added, because a workspace is limited to 1,000 users."
+        },
+        {
+          "text": "External guest users count toward the workspace's limit of users or groups in workspace roles."
+        },
+        {
+          "text": "A user whose workspace role is removed while signed in loses the access the next time they sign in to Fabric."
+        }
+      ],
+      "answer": [
+        "no",
+        "no",
+        "yes",
+        "yes"
+      ],
+      "explanation": "1: No. A Member can only add others to the Member, Contributor or Viewer roles; adding Admins needs the Admin role. 2: No. The limit is 1,000 users or groups in workspace roles, and it doesn't affect the number of users within a group, so one group can have over 1,000 users. 3: Yes. The limit also covers external guests. 4: Yes. A change to workspace access takes effect the next time the user logs into Microsoft Fabric.",
+      "source": "https://learn.microsoft.com/en-us/fabric/fundamentals/give-access-workspaces",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.1-q6",
+      "type": "single",
+      "stem": "Priya is in the security group SG-Readers, which has the Viewer role in a workspace, and in SG-Builders, which has the Contributor role in the same workspace. What access does she get?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Viewer, because the most restrictive of her roles wins"
+        },
+        {
+          "id": "b",
+          "text": "Contributor, the highest permission of her roles"
+        },
+        {
+          "id": "c",
+          "text": "None, until an Admin removes one of the two groups from the workspace's access list"
+        },
+        {
+          "id": "d",
+          "text": "Whichever role was assigned to her groups most recently"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Every member of a group gets the group's role, and a user in several groups gets the highest permission any of their roles provides, so Priya has Contributor access. (a) is wrong because roles don't resolve to the most restrictive one. (c) is wrong because overlapping group roles aren't a conflict that blocks access. (d) is wrong because the order of assignment doesn't matter.",
+      "source": "https://learn.microsoft.com/en-us/fabric/fundamentals/roles-workspaces",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.1-q7",
+      "type": "hotarea",
+      "stem": "Tailspin plans the role for each group in its Power BI workspace. Each group must get the least privileged role that meets its need. Complete the plan.",
+      "snippet": "Group               Need                                                Role\nSG-ReportReaders    Browse reports, with RLS limiting their rows        {{1}}\nSG-ModelAuthors     Create, edit and delete content in the workspace    {{2}}\nSG-BI-Leads         Manage semantic model permissions                   {{3}}\nWorkspace owner     Allow Contributors to update the workspace app      {{4}}",
+      "snippet_label": "Workspace role plan",
+      "parts": [
+        {
+          "label": "SG-ReportReaders",
+          "options": [
+            {
+              "id": "a",
+              "text": "Contributor"
+            },
+            {
+              "id": "b",
+              "text": "Viewer"
+            },
+            {
+              "id": "c",
+              "text": "Member"
+            }
+          ]
+        },
+        {
+          "label": "SG-ModelAuthors",
+          "options": [
+            {
+              "id": "a",
+              "text": "Member"
+            },
+            {
+              "id": "b",
+              "text": "Viewer"
+            },
+            {
+              "id": "c",
+              "text": "Contributor"
+            }
+          ]
+        },
+        {
+          "label": "SG-BI-Leads",
+          "options": [
+            {
+              "id": "a",
+              "text": "Admin"
+            },
+            {
+              "id": "b",
+              "text": "Contributor"
+            },
+            {
+              "id": "c",
+              "text": "Member"
+            }
+          ]
+        },
+        {
+          "label": "Workspace owner",
+          "options": [
+            {
+              "id": "a",
+              "text": "Member"
+            },
+            {
+              "id": "b",
+              "text": "Admin"
+            },
+            {
+              "id": "c",
+              "text": "Contributor"
+            }
+          ]
+        }
+      ],
+      "answer": [
+        "b",
+        "c",
+        "c",
+        "b"
+      ],
+      "explanation": "1: Viewer. Use the Viewer role to enforce RLS for users who browse content in a workspace; Contributor and Member would bypass RLS. 2: Contributor. Contributors can create, edit and delete content; Viewer can't, and Member adds sharing and people management they don't need. 3: Member. Managing semantic model permissions is for Admins and Members; Contributor can't, and Admin is more than needed. 4: Admin. Only Admins can allow Contributors to update the app for the workspace; Member and Contributor can't.",
+      "source": "https://learn.microsoft.com/en-us/power-bi/collaborate-share/service-roles-new-workspaces",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.1-q8",
+      "type": "single",
+      "stem": "A workspace is in a Power BI Premium capacity. Three hundred employees who have no Power BI Pro or Premium Per User license must open the workspace's reports. What do you do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Give them the Viewer role; they can access the workspace without a Pro or PPU license"
+        },
+        {
+          "id": "b",
+          "text": "Give them the Contributor role, because only Contributors can open reports without a license"
+        },
+        {
+          "id": "c",
+          "text": "Buy each of them a Pro license, because every workspace role needs Pro or PPU"
+        },
+        {
+          "id": "d",
+          "text": "Give them the Member role, then buy them PPU licenses"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "When the workspace is in a Power BI Premium capacity, users with the Viewer role can access it even if they don't have a Pro or PPU license. (b) is wrong because the Contributor role is for creating and editing content, not the role that lets free users read. (c) is wrong because Viewers in a Premium capacity don't need Pro or PPU. (d) is wrong because Member is far more access than reading needs, and PPU licenses aren't required for Viewers here.",
+      "source": "https://learn.microsoft.com/en-us/power-bi/collaborate-share/service-roles-new-workspaces",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.1-q9",
+      "type": "single",
+      "stem": "An automation app registered in Microsoft Entra ID uses a service principal to create and update notebooks in a workspace through the Items REST API. It must not manage people or share items. What do you give the service principal?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The Viewer workspace role, because API callers only need read access"
+        },
+        {
+          "id": "b",
+          "text": "The Member workspace role"
+        },
+        {
+          "id": "c",
+          "text": "Nothing; service principals can't hold workspace roles, so the app needs a user account"
+        },
+        {
+          "id": "d",
+          "text": "The Contributor workspace role"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Service principals can be assigned workspace roles and get the same permissions as users for API operations. Admin, Member and Contributor can create, modify and delete notebooks through the Items REST API, so Contributor is the least role that fits. (a) is wrong because Viewers can't perform notebook create, modify or delete operations. (b) is wrong because Member also lets the principal add people and reshare items. (c) is wrong because service principals can be assigned to workspace roles.",
+      "source": "https://learn.microsoft.com/en-us/fabric/fundamentals/roles-workspaces",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.1-q10",
+      "type": "order",
+      "stem": "You are a workspace Admin. Put the steps to give the security group SG-Analysts the Viewer role in the workspace in order.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Select Add people or groups"
+        },
+        {
+          "id": "b",
+          "text": "Open the workspace and select Manage access on the command bar"
+        },
+        {
+          "id": "c",
+          "text": "Select Add"
+        },
+        {
+          "id": "d",
+          "text": "Enter SG-Analysts and select the Viewer role"
+        }
+      ],
+      "answer": [
+        "b",
+        "a",
+        "d",
+        "c"
+      ],
+      "explanation": "From the workspace, Manage access (sometimes under More options) opens the access pane. You then select Add people or groups, enter the name or email of the group, choose a role, and select Add. Security groups can be added to any of the four roles.",
+      "source": "https://learn.microsoft.com/en-us/fabric/fundamentals/give-access-workspaces",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.1-q11",
+      "type": "single",
+      "stem": "Dana has the Member role in the Operations workspace. A colleague who has the Viewer role there now needs the Contributor role, and Dana opens Manage access to make the change. What has to happen?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Dana changes their role from Viewer to Contributor in the list"
+        },
+        {
+          "id": "b",
+          "text": "An Admin removes him; then Dana re-adds him as Contributor"
+        },
+        {
+          "id": "c",
+          "text": "Dana removes him from the Viewer role, then adds him back as a Contributor"
+        },
+        {
+          "id": "d",
+          "text": "Only an Admin can do it, because Members can't add Contributors"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Members can add users to a workspace with lower permissions, but they can't change existing users' roles or remove users from any workspace role. To change an existing user's role, an admin must first remove the user, and then the member can add them back with the new role. (a) is wrong because Members can't change existing users' roles. (c) is wrong because Members can't remove users from any workspace role. (d) is wrong because Members can add members or others with lower permissions, so Dana can add him back as a Contributor once an admin has removed him.",
+      "source": "https://learn.microsoft.com/en-us/power-bi/collaborate-share/service-roles-new-workspaces",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.1-q12",
+      "type": "yesno",
+      "stem": "Joon has the Viewer role in a Fabric workspace that holds a lakehouse and a notebook. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "parts": [
+        {
+          "text": "Joon can connect to the lakehouse's SQL analytics endpoint."
+        },
+        {
+          "text": "Joon can browse the lakehouse's data in Lakehouse explorer."
+        },
+        {
+          "text": "Joon can subscribe to the lakehouse's OneLake events."
+        },
+        {
+          "text": "Through the Job Scheduler API, Joon can check the status of a notebook run and read its exit value."
+        }
+      ],
+      "answer": [
+        "yes",
+        "no",
+        "no",
+        "yes"
+      ],
+      "explanation": "1: Yes. All four roles, Viewer included, can connect to the SQL analytics endpoint of a lakehouse. 2: No. Reading lakehouse data through Lakehouse explorer (ReadAll) is for Admin, Member and Contributor. 3: No. Subscribing to OneLake events is also for Admin, Member and Contributor only. 4: Yes. For Job Scheduler API execution, all roles including Viewer can monitor run status and view execution output, including exit values returned by notebook runs.",
+      "source": "https://learn.microsoft.com/en-us/fabric/fundamentals/roles-workspaces",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.1-q13",
+      "type": "single",
+      "stem": "A contractor's account is disabled in Microsoft Entra ID while her contract is paused, and it might be re-enabled next quarter. What happens to the Power BI workspace roles and item access she was granted?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The access records are deleted when the account is disabled"
+        },
+        {
+          "id": "b",
+          "text": "The records remain, and she keeps access through any sharing links she received"
+        },
+        {
+          "id": "c",
+          "text": "The records remain, but she can't use those items while disabled"
+        },
+        {
+          "id": "d",
+          "text": "The records are handed to the workspace Admin to reassign"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Disabling a user in Microsoft Entra ID doesn't remove the access records for Power BI workspaces or other items the user was granted access to, so access can be restored if the account is reenabled. The records remain until the user is permanently (hard) deleted, and while the user is disabled, they can't access or interact with any items associated with those records. (a) is wrong because only a hard delete removes the records. (b) is wrong because a disabled user can't access any items tied to the records. (d) is wrong because the records stay in place for the user, which is what lets access be restored when the account is reenabled.",
+      "source": "https://learn.microsoft.com/en-us/power-bi/collaborate-share/service-roles-new-workspaces",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.1-q14",
+      "type": "single",
+      "stem": "A workspace is in a Power BI Premium capacity. Mei has no Pro or PPU license and was given the Contributor role instead of Viewer. What happens when she uses the workspace?",
+      "options": [
+        {
+          "id": "a",
+          "text": "She can browse it, and gets a Pro trial prompt only when creating an item"
+        },
+        {
+          "id": "b",
+          "text": "She is blocked from opening it until she starts a Pro trial"
+        },
+        {
+          "id": "c",
+          "text": "She can open it, but only with Viewer capabilities until an Admin changes her role"
+        },
+        {
+          "id": "d",
+          "text": "The assignment fails, because unlicensed users can't be given roles that need a license"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "When the workspace is in a Power BI Premium capacity, users assigned a higher role such as Admin, Member or Contributor can still access and browse the workspace without being prompted to upgrade. They're only prompted to start a Pro trial when they try to create an artifact in the workspace. (b) is wrong because she isn't prompted while she only browses. (c) is wrong because the page keeps her Contributor role and only prompts her when she tries to create something. (d) is wrong because you can assign users who don't have Pro or PPU licenses to a role that requires a license.",
+      "source": "https://learn.microsoft.com/en-us/power-bi/collaborate-share/service-roles-new-workspaces",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.1-q15",
+      "type": "matching",
+      "stem": "Lamna Healthcare is planning access to a Fabric workspace that holds a lakehouse. Match each capability to the lowest workspace role that includes it. A role can match several capabilities or none.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Admin"
+        },
+        {
+          "id": "b",
+          "text": "Member"
+        },
+        {
+          "id": "c",
+          "text": "Contributor"
+        },
+        {
+          "id": "d",
+          "text": "Viewer"
+        }
+      ],
+      "parts": [
+        {
+          "text": "Connect the workspace to a Git repository"
+        },
+        {
+          "text": "Modify gateway connection settings"
+        },
+        {
+          "text": "Subscribe to OneLake events for a lakehouse"
+        },
+        {
+          "text": "Connect to the SQL analytics endpoint of a lakehouse"
+        }
+      ],
+      "answer": [
+        "a",
+        "c",
+        "c",
+        "d"
+      ],
+      "explanation": "Connecting a workspace to a Git repository is an Admin-only capability, so (a) Admin. Modifying gateway connection settings is available to Admin, Member and Contributor, so (c) Contributor is the least role; permissions on the gateway itself are also needed and are managed separately from workspace roles. Subscribing to OneLake events is also available to Admin, Member and Contributor, so (c) Contributor. Connecting to the SQL analytics endpoint of a lakehouse is available to every role, so (d) Viewer. (b) Member fits none, because each task is either Admin-only or available to Contributor or Viewer.",
+      "source": "https://learn.microsoft.com/en-us/fabric/fundamentals/roles-workspaces",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.1-q16",
+      "type": "hotarea",
+      "stem": "Three service principals automate a Fabric workspace through the REST APIs. Each must get the least privileged workspace role that meets its need. Complete the plan.",
+      "snippet": "Service principal   Need                                                  Role\nsp-scheduler        Start and cancel notebook runs (Job Scheduler API)    {{1}}\nsp-monitor          Monitor run status and read notebook exit values      {{2}}\nsp-onboarding       Add other principals to the Contributor role          {{3}}",
+      "snippet_label": "Workspace role plan",
+      "parts": [
+        {
+          "label": "sp-scheduler",
+          "options": [
+            {
+              "id": "a",
+              "text": "Viewer"
+            },
+            {
+              "id": "b",
+              "text": "Contributor"
+            },
+            {
+              "id": "c",
+              "text": "Member"
+            }
+          ]
+        },
+        {
+          "label": "sp-monitor",
+          "options": [
+            {
+              "id": "a",
+              "text": "Contributor"
+            },
+            {
+              "id": "b",
+              "text": "Member"
+            },
+            {
+              "id": "c",
+              "text": "Viewer"
+            }
+          ]
+        },
+        {
+          "label": "sp-onboarding",
+          "options": [
+            {
+              "id": "a",
+              "text": "Member"
+            },
+            {
+              "id": "b",
+              "text": "Contributor"
+            },
+            {
+              "id": "c",
+              "text": "Admin"
+            }
+          ]
+        }
+      ],
+      "answer": [
+        "b",
+        "c",
+        "a"
+      ],
+      "explanation": "Service principals assigned workspace roles get the same permissions as users for API operations. 1: Contributor. For Job Scheduler API execution, Admin, Member and Contributor can start and cancel runs; Viewer can't, and Member is more than needed. 2: Viewer. All roles including Viewer can monitor run status and view execution output, including exit values returned by notebook runs, so Contributor and Member are more than needed. 3: Member. Adding members or others with lower permissions is for Admins and Members; Contributor can't add people, and Admin is more than needed.",
+      "source": "https://learn.microsoft.com/en-us/fabric/fundamentals/roles-workspaces",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.1-q17",
+      "type": "single",
+      "stem": "Three hundred store managers must read the Sales reports with row-level security applied. The BI team doesn't want them to have access to the workspace or its other content. How do you distribute the reports?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Give the managers the Viewer role in the workspace"
+        },
+        {
+          "id": "b",
+          "text": "Add the managers as Members, then hide the other items in the workspace"
+        },
+        {
+          "id": "c",
+          "text": "Give the managers the Contributor role and add them to the RLS roles"
+        },
+        {
+          "id": "d",
+          "text": "Publish an app and distribute it to the managers"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "You can enforce RLS without giving access to the workspace: publish an app and distribute it to those users, or use sharing to distribute content. (a) is wrong because the Viewer role enforces RLS for users who browse content in the workspace, which means giving them workspace access. (b) is wrong because Member is a workspace role as well, and Members can also add people and allow others to reshare items. (c) is wrong because Contributor is a workspace role, and it also lets them create, edit and delete content.",
+      "source": "https://learn.microsoft.com/en-us/power-bi/collaborate-share/service-roles-new-workspaces",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.1-q18",
+      "type": "yesno",
+      "stem": "Fabrikam's Power BI admins review their workspace access rules. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "parts": [
+        {
+          "text": "A B2B guest user with the Contributor role keeps it if the tenant setting that lets guest users edit and manage content is disabled."
+        },
+        {
+          "text": "A B2B guest user with the Contributor role can subscribe colleagues to a report."
+        },
+        {
+          "text": "You can assign a user who has no Pro or PPU license to a workspace role that requires a license."
+        },
+        {
+          "text": "A user with a Power BI Pro license can be a member of any number of workspaces."
+        }
+      ],
+      "answer": [
+        "yes",
+        "no",
+        "yes",
+        "no"
+      ],
+      "explanation": "1: Yes. Guest users who are assigned workspace roles keep them even if the Allow Microsoft Entra guest users to edit and manage content in the organization tenant setting is disabled. 2: No. B2B guest users can't subscribe others, only themselves. 3: Yes. You can assign users to roles even if they can't use the role, such as users without Pro or PPU licenses in a role that requires a license. 4: No. A person with a Power BI Pro license can be a member of a maximum of 1,000 workspaces.",
+      "source": "https://learn.microsoft.com/en-us/power-bi/collaborate-share/service-roles-new-workspaces",
+      "version": 1,
+      "status": "draft"
+    }
+  ]
+}

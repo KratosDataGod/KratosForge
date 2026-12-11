@@ -1,0 +1,699 @@
+{
+  "schema": "kratosforge/academy-question@1",
+  "objective": "1.2.5",
+  "questions": [
+    {
+      "id": "1.2.5-q1",
+      "type": "single",
+      "stem": "A BI team's workspace is on a Power BI Premium capacity. The team wants to deploy semantic model changes from Visual Studio through the XMLA endpoint, but write operations are refused. Where is the setting that allows them?",
+      "options": [
+        {
+          "id": "a",
+          "text": "In the workspace settings, under Premium, by turning on Workspace Connection"
+        },
+        {
+          "id": "b",
+          "text": "In the tenant setting Allow XMLA endpoints and Analyze in Excel with on-premises semantic models"
+        },
+        {
+          "id": "c",
+          "text": "In the capacity's Workloads settings, by setting XMLA Endpoint to Read Write"
+        },
+        {
+          "id": "d",
+          "text": "In each semantic model's settings, by turning on large semantic model storage"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The XMLA endpoint is read-only by default; a capacity admin sets XMLA Endpoint to Read Write in the capacity's Workloads settings in the admin portal, and it applies to every workspace and semantic model on that capacity. (a) is wrong because Workspace Connection is where you copy the connection URL, not where access is set. (b) is wrong because that tenant setting must be on for XMLA at all and is enabled by default; it doesn't switch the endpoint from read-only to read-write. (d) is wrong because large models are recommended to make write operations faster, but they don't enable writes.",
+      "source": "https://learn.microsoft.com/en-us/fabric/enterprise/powerbi/service-premium-connect-tools",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.2.5-q2",
+      "type": "hotarea",
+      "stem": "A developer in the home tenant connects Tabular Editor to a workspace named Sales Analytics through the XMLA endpoint. Complete the workspace connection URL.",
+      "snippet": "powerbi://api.powerbi.com/{{1}}/{{2}}/{{3}}",
+      "snippet_label": "XMLA workspace connection URL",
+      "parts": [
+        {
+          "label": "Version",
+          "options": [
+            {
+              "id": "a",
+              "text": "v2.0"
+            },
+            {
+              "id": "b",
+              "text": "v1.0"
+            },
+            {
+              "id": "c",
+              "text": "v1"
+            }
+          ]
+        },
+        {
+          "label": "Tenant",
+          "options": [
+            {
+              "id": "a",
+              "text": "home"
+            },
+            {
+              "id": "b",
+              "text": "myorg"
+            },
+            {
+              "id": "c",
+              "text": "tenant"
+            }
+          ]
+        },
+        {
+          "label": "Workspace",
+          "options": [
+            {
+              "id": "a",
+              "text": "Sales+Analytics"
+            },
+            {
+              "id": "b",
+              "text": "Sales Analytics"
+            },
+            {
+              "id": "c",
+              "text": "Sales%20Analytics"
+            }
+          ]
+        }
+      ],
+      "answer": [
+        "b",
+        "b",
+        "c"
+      ],
+      "explanation": "Workspace URLs have the form powerbi://api.powerbi.com/v1.0/[tenant name]/[workspace name]. v1.0 is right; v2.0 is the format for personal workspaces and v1 isn't a format. In the home tenant, myorg can replace the tenant name; home appears only in the personal-workspace path, and tenant isn't a valid value. The workspace name must be URI-encoded, so the space becomes %20; a literal space or a plus sign isn't the encoding the page shows.",
+      "source": "https://learn.microsoft.com/en-us/fabric/enterprise/powerbi/service-premium-connect-tools",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.2.5-q3",
+      "type": "single",
+      "stem": "You deploy a tabular model project from Visual Studio to a Premium workspace for the first time. The metadata deployment succeeds, but processing fails. What do you do so the semantic model can load data?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Add the data source credentials to the model.bim file and deploy again"
+        },
+        {
+          "id": "b",
+          "text": "Set the data source credentials in the service, then process the model"
+        },
+        {
+          "id": "c",
+          "text": "Change the XMLA endpoint to Read Write in the capacity settings and deploy again"
+        },
+        {
+          "id": "d",
+          "text": "Give the deploying account the Build permission on the semantic model"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Metadata deployed through the XMLA endpoint can create data source connections but can't set credentials, so after the first deployment you edit the data source credentials in the semantic model settings in the service and then process. (a) is wrong because credentials can't be specified as part of the deployment. (c) is wrong because the metadata deployment already succeeded, which needs read-write. (d) is wrong because the deploying account already has write access; Build is the reader-level permission.",
+      "source": "https://learn.microsoft.com/en-us/fabric/enterprise/powerbi/service-premium-connect-tools",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.2.5-q4",
+      "type": "single",
+      "stem": "A semantic model was authored in Power BI Desktop and published to a Premium workspace. The team then added partitions to it by using Tabular Editor through the XMLA endpoint. Now an analyst wants to download the model from the service as a .pbix file to edit it in Desktop. What happens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The download works, but the partitions added through XMLA are dropped from the file"
+        },
+        {
+          "id": "b",
+          "text": "The download works once the semantic model has been refreshed in the service"
+        },
+        {
+          "id": "c",
+          "text": "The download works after the model is upgraded to the enhanced metadata format"
+        },
+        {
+          "id": "d",
+          "text": "The download isn't possible; the team needs the original .pbix that it kept"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A write operation through the XMLA endpoint prevents the model from being downloaded back as a .pbix file, which is why you keep the original .pbix. (a) and (b) are wrong because no download is possible at all after the write, whatever the refresh state. (c) is wrong because enhanced metadata is a prerequisite for XMLA writes on Desktop models, so the model already has it; it doesn't restore the download.",
+      "source": "https://learn.microsoft.com/en-us/fabric/enterprise/powerbi/service-premium-connect-tools",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.2.5-q5",
+      "type": "yesno",
+      "stem": "Before granting access to a Premium workspace's XMLA endpoint, an admin reviews what each kind of user can do. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "parts": [
+        {
+          "text": "A user with the Contributor role in the workspace can run a TMSL script that changes a model's metadata."
+        },
+        {
+          "text": "A user with only Read permission on a semantic model, and no Build permission, can query it from DAX Studio through the endpoint."
+        },
+        {
+          "text": "A user with Build permission who queries a model through the endpoint is subject to its row-level security."
+        },
+        {
+          "text": "A service principal can be added as a member of a model role to test row-level security."
+        }
+      ],
+      "answer": [
+        "yes",
+        "no",
+        "yes",
+        "no"
+      ],
+      "explanation": "1 Yes: workspace contributors and above have Write semantic model permissions, effectively Analysis Services database admin rights, so they can run TMSL scripts. 2 No: Build permission is required for read access through the XMLA endpoint, regardless of the model's roles. 3 Yes: Build is equivalent to an Analysis Services database reader, and row-level security is honored. 4 No: service principals don't work with RLS and OLS and can't be added as model role members.",
+      "source": "https://learn.microsoft.com/en-us/fabric/enterprise/powerbi/service-premium-connect-tools",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.2.5-q6",
+      "type": "single",
+      "stem": "A semantic model uses incremental refresh. One historical month has corrected source data. The team wants to reload only that month without reloading the rest of the history. What should they do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Refresh that one historical partition through the XMLA endpoint"
+        },
+        {
+          "id": "b",
+          "text": "Run an on-demand refresh of the semantic model in the service"
+        },
+        {
+          "id": "c",
+          "text": "Republish the model from Power BI Desktop with the refresh policy unchanged"
+        },
+        {
+          "id": "d",
+          "text": "Shorten the incremental refresh policy's archive period and refresh again"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The XMLA endpoint allows fine-grained refresh, such as refreshing individual incremental refresh historical partitions without reloading all historical data, from SSMS, PowerShell or TOM-based code. (b) is wrong because the page names XMLA refresh, not a service refresh, as the way to refresh one historical partition. (c) is wrong because republishing replaces the model and doesn't reload a chosen month. (d) is wrong because changing the archive period changes how much history is kept, not which partition is refreshed.",
+      "source": "https://learn.microsoft.com/en-us/fabric/enterprise/powerbi/service-premium-connect-tools",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.2.5-q7",
+      "type": "matching",
+      "stem": "A team manages Premium semantic models through the XMLA endpoint. Match each need to the tool to use. Each tool may be used once or not at all.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Analysis Services Deployment Wizard"
+        },
+        {
+          "id": "b",
+          "text": "SQL Server Profiler"
+        },
+        {
+          "id": "c",
+          "text": "SQL Server Management Studio"
+        },
+        {
+          "id": "d",
+          "text": "The SqlServer PowerShell module"
+        },
+        {
+          "id": "e",
+          "text": "The Az.AnalysisServices PowerShell module"
+        },
+        {
+          "id": "f",
+          "text": "Microsoft Excel PivotTables"
+        }
+      ],
+      "parts": [
+        {
+          "text": "Deploy a Visual Studio tabular project from the command line in a release job"
+        },
+        {
+          "text": "Trace the queries that run against one semantic model"
+        },
+        {
+          "text": "Run a TMSL script interactively to change a model's metadata"
+        },
+        {
+          "text": "Automate a refresh from a PowerShell script"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "c",
+        "d"
+      ],
+      "explanation": "The Analysis Services Deployment Wizard deploys Visual Studio tabular projects and can run from the command line. SQL Server Profiler traces a semantic model when you name it as the Initial Catalog. SSMS runs DAX, MDX, XMLA and TMSL and is read-write for scripting metadata. PowerShell automation uses the SqlServer module's cmdlets; (e) is wrong because the Az.AnalysisServices module isn't supported. (f) is wrong because Excel PivotTables are a read-only client.",
+      "source": "https://learn.microsoft.com/en-us/fabric/enterprise/powerbi/service-premium-connect-tools",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.2.5-q8",
+      "type": "single",
+      "stem": "The tenant setting Block republish and disable package refresh is enabled. A workspace Member connects to the workspace through the XMLA endpoint and sees only some of its semantic models. What explains this?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Members see only models that have the enhanced metadata format"
+        },
+        {
+          "id": "b",
+          "text": "Members see only models on which they have Build permission"
+        },
+        {
+          "id": "c",
+          "text": "Through XMLA, users discover only the models they own"
+        },
+        {
+          "id": "d",
+          "text": "The setting hides every model until XMLA Endpoint is set to Read Write"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "With Block republish and disable package refresh enabled, a user discovers only the semantic models they own through the XMLA endpoint, and on models they don't own they're equivalent to a database reader even as Admin, Member or Contributor. (a) is wrong because the metadata format isn't what filters the list. (b) is wrong because the setting filters by ownership, not by Build permission. (d) is wrong because read-only access still lets users discover models; the setting filters by owner.",
+      "source": "https://learn.microsoft.com/en-us/fabric/enterprise/powerbi/service-premium-connect-tools",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.2.5-q9",
+      "type": "hotarea",
+      "stem": "A developer connects SQL Server Management Studio to a Premium workspace to manage its semantic models. Complete the Connect to Server dialog.",
+      "snippet": "Server type      {{1}}\nServer name      {{2}}\nAuthentication   {{3}}",
+      "snippet_label": "SSMS Connect to Server dialog",
+      "parts": [
+        {
+          "label": "Server type",
+          "options": [
+            {
+              "id": "a",
+              "text": "Database Engine"
+            },
+            {
+              "id": "b",
+              "text": "Analysis Services"
+            },
+            {
+              "id": "c",
+              "text": "Integration Services"
+            }
+          ]
+        },
+        {
+          "label": "Server name",
+          "options": [
+            {
+              "id": "a",
+              "text": "The workspace connection URL"
+            },
+            {
+              "id": "b",
+              "text": "The workspace's SQL analytics endpoint"
+            },
+            {
+              "id": "c",
+              "text": "The semantic model's name"
+            }
+          ]
+        },
+        {
+          "label": "Authentication",
+          "options": [
+            {
+              "id": "a",
+              "text": "Windows Authentication"
+            },
+            {
+              "id": "b",
+              "text": "SQL Server Authentication"
+            },
+            {
+              "id": "c",
+              "text": "Active Directory - Universal with MFA"
+            }
+          ]
+        }
+      ],
+      "answer": [
+        "b",
+        "a",
+        "c"
+      ],
+      "explanation": "Connecting SSMS to a workspace is like connecting to an Analysis Services server: you choose Analysis Services as the server type, enter the workspace URL as the server name, and must use Active Directory - Universal with MFA authentication. Database Engine and Integration Services are other server types. A SQL analytics endpoint isn't the XMLA endpoint, and the model's name isn't a server; the models appear as databases once you're connected. Windows and SQL Server authentication aren't the method the page requires.",
+      "source": "https://learn.microsoft.com/en-us/fabric/enterprise/powerbi/service-premium-connect-tools",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.2.5-q10",
+      "type": "single",
+      "stem": "An auditor must find who changed a production semantic model's metadata from an external tool through the XMLA endpoint. Which Power BI audit log operation should they search for?",
+      "options": [
+        {
+          "id": "a",
+          "text": "ConnectFromExternalApplication"
+        },
+        {
+          "id": "b",
+          "text": "RefreshDatasetFromExternalApplication"
+        },
+        {
+          "id": "c",
+          "text": "CreateDatasetFromExternalApplication"
+        },
+        {
+          "id": "d",
+          "text": "EditDatasetFromExternalApplication"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Access through the XMLA endpoint is logged in the Power BI audit logs, and EditDatasetFromExternalApplication is the operation for editing a semantic model from an external application. (a) is wrong because it logs a connection, not a change. (b) is wrong because it logs a refresh request. (c) is wrong because it logs the creation of a new semantic model, not a change to an existing one.",
+      "source": "https://learn.microsoft.com/en-us/fabric/enterprise/powerbi/service-premium-connect-tools",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.2.5-q11",
+      "type": "single",
+      "stem": "A team deploys a tabular model project from Visual Studio to a Premium workspace whose XMLA endpoint is Read Write. The deployment is refused because the model is at compatibility level 1400. What should they do?",
+      "explanation": "Visual Studio can deploy a tabular model to a Premium workspace only when the model is at the 1500 or higher compatibility level. (a) is wrong because deploying from Visual Studio requires XMLA read-write. (c) is wrong because Do Not Process only skips processing; it doesn't change the model's compatibility level. (d) is wrong because version 18.9 is the requirement for SSMS, not for deploying from Visual Studio.",
+      "source": "https://learn.microsoft.com/en-us/fabric/enterprise/powerbi/service-premium-connect-tools",
+      "version": 1,
+      "status": "draft",
+      "options": [
+        {
+          "id": "a",
+          "text": "Set the XMLA endpoint to Read Only and deploy again"
+        },
+        {
+          "id": "b",
+          "text": "Raise the model's compatibility level to 1500 or higher"
+        },
+        {
+          "id": "c",
+          "text": "Set the Processing Option to Do Not Process and deploy"
+        },
+        {
+          "id": "d",
+          "text": "Install SQL Server Management Studio 18.9 or higher"
+        }
+      ],
+      "answer": [
+        "b"
+      ]
+    },
+    {
+      "id": "1.2.5-q12",
+      "type": "hotarea",
+      "stem": "A developer deploys a tabular project from Visual Studio to the Finance Models workspace in the contoso.com tenant for the first time. The data source credentials will be set in the service after the deployment. Complete the settings so the first deployment doesn't try to load data.",
+      "explanation": "The Server property takes the workspace connection URL, powerbi://api.powerbi.com/v1.0/[tenant name]/[workspace name], with the workspace name URI encoded, so the space is %20. An https://app.powerbi.com address isn't that form, and v2.0 is the format for personal workspaces. Visual Studio's Processing Option is honored: Do Not Process skips processing, while with Default processing runs and fails on the first deployment because credentials can't be supplied during deployment. The model must be at the 1500 or higher compatibility level to deploy, so 1200 and 1400 are too low.",
+      "source": "https://learn.microsoft.com/en-us/fabric/enterprise/powerbi/service-premium-connect-tools",
+      "version": 1,
+      "status": "draft",
+      "snippet": "Server: {{1}}\nProcessing Option: {{2}}\nModel compatibility level: {{3}}",
+      "snippet_label": "Visual Studio tabular project settings",
+      "parts": [
+        {
+          "label": "Server",
+          "options": [
+            {
+              "id": "a",
+              "text": "https://app.powerbi.com/contoso.com/Finance%20Models"
+            },
+            {
+              "id": "b",
+              "text": "powerbi://api.powerbi.com/v1.0/contoso.com/Finance%20Models"
+            },
+            {
+              "id": "c",
+              "text": "powerbi://api.powerbi.com/v2.0/contoso.com/Finance Models"
+            }
+          ]
+        },
+        {
+          "label": "Processing Option",
+          "options": [
+            {
+              "id": "a",
+              "text": "Default"
+            },
+            {
+              "id": "b",
+              "text": "Do Not Process"
+            }
+          ]
+        },
+        {
+          "label": "Compatibility level",
+          "options": [
+            {
+              "id": "a",
+              "text": "1200"
+            },
+            {
+              "id": "b",
+              "text": "1400"
+            },
+            {
+              "id": "c",
+              "text": "1500"
+            }
+          ]
+        }
+      ],
+      "answer": [
+        "b",
+        "b",
+        "c"
+      ]
+    },
+    {
+      "id": "1.2.5-q13",
+      "type": "yesno",
+      "stem": "A Premium capacity's XMLA endpoint is set to Read Only. Different teams use different tools on its semantic models. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "explanation": "DAX Studio requires XMLA read-only for query operations, so statement 1 is Yes. Power BI Report Builder requires XMLA read-only, so statement 2 is No. Tabular Editor requires read-write for metadata operations, so statement 3 is No. Excel PivotTables need read-only for query operations, so statement 4 is Yes.",
+      "source": "https://learn.microsoft.com/en-us/fabric/enterprise/powerbi/service-premium-connect-tools",
+      "version": 1,
+      "status": "draft",
+      "parts": [
+        {
+          "text": "Analysts can run DAX queries against a model from DAX Studio."
+        },
+        {
+          "text": "Report authors need Read Write to build paginated reports on a model in Power BI Report Builder."
+        },
+        {
+          "text": "Modelers can still change a model's metadata from Tabular Editor."
+        },
+        {
+          "text": "Business users can still analyze a model in Excel PivotTables."
+        }
+      ],
+      "answer": [
+        "yes",
+        "no",
+        "no",
+        "yes"
+      ]
+    },
+    {
+      "id": "1.2.5-q14",
+      "type": "single",
+      "stem": "Two workspaces in a tenant are both named Contoso Sales. Connecting SSMS to powerbi://api.powerbi.com/v1.0/myorg/Contoso Sales fails with Cannot connect. How do you connect to the right workspace?",
+      "explanation": "When workspace names are duplicated, the connection can fail with Cannot connect, and you append the workspace ObjectID GUID to the workspace name in the URL. (b) is wrong because myorg already stands for the home tenant's name. (c) is wrong because the v2.0 connection string is for personal workspaces. (d) is wrong because the initial catalog names a semantic model for tools such as SQL Server Profiler; it doesn't tell two workspaces apart.",
+      "source": "https://learn.microsoft.com/en-us/fabric/enterprise/powerbi/service-premium-connect-tools",
+      "version": 1,
+      "status": "draft",
+      "options": [
+        {
+          "id": "a",
+          "text": "Add the workspace ObjectID GUID to the name"
+        },
+        {
+          "id": "b",
+          "text": "Replace myorg with the tenant name contoso.com"
+        },
+        {
+          "id": "c",
+          "text": "Switch the URL to the v2.0 format of the workspace"
+        },
+        {
+          "id": "d",
+          "text": "Enter a semantic model name as the initial catalog"
+        }
+      ],
+      "answer": [
+        "a"
+      ]
+    },
+    {
+      "id": "1.2.5-q15",
+      "type": "single",
+      "stem": "A developer connects Tabular Editor to a Premium workspace through the XMLA endpoint. One of the workspace's semantic models never appears in the list. Which model is it most likely to be?",
+      "explanation": "Semantic models with push data through the REST API aren't accessible through the XMLA endpoint. The others aren't among the kinds the page lists as not accessible: (a) is wrong because write operations on Desktop-authored models are supported when they have enhanced metadata, (b) is wrong because the XMLA endpoint supports refreshing individual incremental refresh partitions, and (d) is wrong because a DirectQuery model isn't one of the unsupported kinds (live connections to Analysis Services or to another workspace's model, push data and Excel workbook models).",
+      "source": "https://learn.microsoft.com/en-us/fabric/enterprise/powerbi/service-premium-connect-tools",
+      "version": 1,
+      "status": "draft",
+      "options": [
+        {
+          "id": "a",
+          "text": "An import model published from Power BI Desktop"
+        },
+        {
+          "id": "b",
+          "text": "A model with an incremental refresh policy"
+        },
+        {
+          "id": "c",
+          "text": "A model fed push data through the REST API"
+        },
+        {
+          "id": "d",
+          "text": "A DirectQuery model that reads an Azure SQL database"
+        }
+      ],
+      "answer": [
+        "c"
+      ]
+    },
+    {
+      "id": "1.2.5-q16",
+      "type": "single",
+      "stem": "A Premium semantic model must be refreshed about 60 times a day, which is more than the service's scheduled refreshes allow. Which approach should the team use?",
+      "explanation": "Refresh operations through the XMLA endpoint aren't limited to 48 refreshes per day, and they can be run with PowerShell, which requires XMLA read-write and the SqlServer PowerShell module. (a) is wrong because Azure Analysis Services cmdlets in the Az.AnalysisServices module aren't supported for Power BI semantic models. (b) is wrong because SQL Server Profiler is a tracing tool. (c) is wrong because Power BI Report Builder is for authoring paginated reports and requires only XMLA read-only.",
+      "source": "https://learn.microsoft.com/en-us/fabric/enterprise/powerbi/service-premium-connect-tools",
+      "version": 1,
+      "status": "draft",
+      "options": [
+        {
+          "id": "a",
+          "text": "Run the refreshes with Az.AnalysisServices cmdlets in Azure Automation"
+        },
+        {
+          "id": "b",
+          "text": "Trigger the refreshes by tracing the model in SQL Server Profiler"
+        },
+        {
+          "id": "c",
+          "text": "Connect Power BI Report Builder to the model and refresh it there"
+        },
+        {
+          "id": "d",
+          "text": "Run the refreshes from a PowerShell script that uses the SqlServer module"
+        }
+      ],
+      "answer": [
+        "d"
+      ]
+    },
+    {
+      "id": "1.2.5-q17",
+      "type": "single",
+      "stem": "An Azure Function refreshes a semantic model through the XMLA endpoint every hour. Users say a report's cached tiles still show old values after a refresh completes. When are the tile caches refreshed?",
+      "explanation": "XMLA refreshes don't automatically refresh tile caches; tile caches refresh only when a user opens the report. (a), (c) and (d) are wrong because the page says opening the report is the only thing that refreshes tile caches after an XMLA refresh.",
+      "source": "https://learn.microsoft.com/en-us/fabric/enterprise/powerbi/service-premium-connect-tools",
+      "version": 1,
+      "status": "draft",
+      "options": [
+        {
+          "id": "a",
+          "text": "When the next refresh scheduled in the service runs"
+        },
+        {
+          "id": "b",
+          "text": "When a user opens the report"
+        },
+        {
+          "id": "c",
+          "text": "Once the XMLA endpoint is set to Read Write"
+        },
+        {
+          "id": "d",
+          "text": "Only after the model is republished from Desktop"
+        }
+      ],
+      "answer": [
+        "b"
+      ]
+    },
+    {
+      "id": "1.2.5-q18",
+      "type": "matching",
+      "stem": "A Fabric admin reviews two tenant settings: Allow XMLA endpoints and Analyze in Excel with on-premises semantic models, and Users can work with semantic models in Excel using a live connection. Match each combination to its result. Each result may be used once, more than once or not at all.",
+      "explanation": "With Allow XMLA enabled and the live connection setting disabled, XMLA is allowed and Analyze in Excel is disallowed. With Allow XMLA disabled and the live connection setting enabled, XMLA is disallowed and Analyze in Excel is allowed. With both enabled, both are allowed, and with both disabled, both are disallowed.",
+      "source": "https://learn.microsoft.com/en-us/fabric/enterprise/powerbi/service-premium-connect-tools",
+      "version": 1,
+      "status": "draft",
+      "options": [
+        {
+          "id": "a",
+          "text": "XMLA and Analyze in Excel are both allowed"
+        },
+        {
+          "id": "b",
+          "text": "Only XMLA is allowed"
+        },
+        {
+          "id": "c",
+          "text": "Only Analyze in Excel is allowed"
+        },
+        {
+          "id": "d",
+          "text": "Neither is allowed"
+        }
+      ],
+      "parts": [
+        {
+          "text": "Allow XMLA enabled, live connection disabled"
+        },
+        {
+          "text": "Allow XMLA disabled, live connection enabled"
+        },
+        {
+          "text": "Both settings enabled"
+        },
+        {
+          "text": "Both settings disabled"
+        }
+      ],
+      "answer": [
+        "b",
+        "c",
+        "a",
+        "d"
+      ]
+    }
+  ]
+}

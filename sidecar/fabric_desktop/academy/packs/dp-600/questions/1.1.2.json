@@ -1,0 +1,683 @@
+{
+  "schema": "kratosforge/academy-question@1",
+  "objective": "1.1.2",
+  "questions": [
+    {
+      "id": "1.1.2-q1",
+      "type": "single",
+      "stem": "An analyst in the marketing department has no role in the Sales workspace. She must build her own Power BI reports in Power BI Desktop on the Sales semantic model, but must not change or republish the model. Which permission do you grant her on the semantic model?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Write"
+        },
+        {
+          "id": "b",
+          "text": "Reshare"
+        },
+        {
+          "id": "c",
+          "text": "Build"
+        },
+        {
+          "id": "d",
+          "text": "The Contributor role in the Sales workspace"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Build lets a user build new content from the semantic model and find content that uses it. (a) is wrong because Write lets her republish the model and change it through XMLA, which she must not do. (b) is wrong because Reshare only lets her grant others access to the model. (d) is wrong because a workspace role gives her access to the whole workspace and edit rights, wider than one item needs.",
+      "source": "https://learn.microsoft.com/en-us/power-bi/connect-data/service-datasets-permissions",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.2-q2",
+      "type": "single",
+      "stem": "Ana shares a report with Specific people and keeps the link's default settings. What can the recipients do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Reshare the report, but not build reports on its data elsewhere"
+        },
+        {
+          "id": "b",
+          "text": "Build their own reports on its data in other workspaces, but not reshare the report"
+        },
+        {
+          "id": "c",
+          "text": "Both share the report and build their own reports on its data"
+        },
+        {
+          "id": "d",
+          "text": "Only open the report; the link grants neither resharing nor building"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "When you share a report, the link includes Reshare permission by default and excludes Build permission by default. (b) is wrong because it reverses the defaults. (c) is wrong because Build is excluded unless you include it. (d) is wrong because Reshare is included unless you exclude it.",
+      "source": "https://learn.microsoft.com/en-us/power-bi/collaborate-share/service-share-dashboards",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.2-q3",
+      "type": "single",
+      "stem": "A data steward has no workspace role. She must republish a semantic model and run Refresh now when the source data is corrected. Which permission on the semantic model meets this with the least privilege?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Build"
+        },
+        {
+          "id": "b",
+          "text": "Reshare"
+        },
+        {
+          "id": "c",
+          "text": "Read"
+        },
+        {
+          "id": "d",
+          "text": "Write"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Write lets a user republish the semantic model and manually trigger a refresh with Refresh now. (a) is wrong because Build is for creating new content from the model and querying it, not republishing it. (b) is wrong because Reshare only lets the user grant access to the model. (c) is wrong because Read only lets the user use reports and solutions that read from the model.",
+      "source": "https://learn.microsoft.com/en-us/power-bi/connect-data/service-datasets-permissions",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.2-q4",
+      "type": "single",
+      "stem": "A semantic model has row-level security roles. Omar has only Build permission on it and belongs to no RLS role. Sofia has Write permission and also belongs to no RLS role. What data do they see when they query the model?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Both see all data, because neither belongs to a role"
+        },
+        {
+          "id": "b",
+          "text": "Omar sees no data; Sofia sees all data"
+        },
+        {
+          "id": "c",
+          "text": "Both see no data until they're added to an RLS role"
+        },
+        {
+          "id": "d",
+          "text": "Omar sees all data, because Build bypasses RLS; Sofia sees no data"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "When RLS is defined, users with only Read or Build permission can't read data unless they belong to an RLS role, while users with Write permission read data whatever their role membership. (a) is wrong because RLS doesn't fall back to showing everything to people outside the roles. (c) is wrong because Write permission reads data regardless of RLS roles. (d) is wrong because Build doesn't bypass RLS; it's Write that does.",
+      "source": "https://learn.microsoft.com/en-us/power-bi/connect-data/service-datasets-permissions",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.2-q5",
+      "type": "single",
+      "stem": "Nikhil has Write permission on a semantic model. He can republish it but can't change its scheduled refresh or data source credentials. What must happen for him to change them?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Take over the semantic model in its settings"
+        },
+        {
+          "id": "b",
+          "text": "A workspace Member must also give him Reshare permission"
+        },
+        {
+          "id": "c",
+          "text": "He must be added to an RLS role on the model"
+        },
+        {
+          "id": "d",
+          "text": "He must also be given Build permission"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Only the semantic model owner can configure scheduled refresh, credentials and automatic aggregations. The owner is the creator, or later the last person to take the model over in its settings. (b) is wrong because Reshare only lets him grant access. (c) is wrong because RLS roles limit which rows are read, not who manages refresh. (d) is wrong because Build is for building content and doesn't add any settings rights.",
+      "source": "https://learn.microsoft.com/en-us/power-bi/connect-data/service-datasets-permissions",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.2-q6",
+      "type": "yesno",
+      "stem": "A semantic model is in a workspace where people hold Admin, Member, Contributor and Viewer roles. For each statement about the permissions they get on the model, choose Yes if it is true. Otherwise, choose No.",
+      "parts": [
+        {
+          "text": "Members get Reshare permission on the semantic model through their workspace role."
+        },
+        {
+          "text": "You can remove Build permission from a workspace Contributor on the model's Manage permissions page."
+        },
+        {
+          "text": "Viewers get Build permission on the semantic model through their workspace role."
+        },
+        {
+          "text": "A workspace Contributor can grant other users permissions on the model's Manage permissions page."
+        }
+      ],
+      "answer": [
+        "yes",
+        "no",
+        "no",
+        "no"
+      ],
+      "explanation": "1: Yes. Admins and Members get Read, Build, Reshare and Write through their role. 2: No. Permissions that come from a workspace role can only be changed by changing or removing the role, not on the manage permissions page. 3: No. Viewers get Read but not Build through their role. 4: No. A user with the Admin or Member role grants permissions on the manage permissions page; Contributors don't get Reshare through their role.",
+      "source": "https://learn.microsoft.com/en-us/power-bi/connect-data/service-datasets-permissions",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.2-q7",
+      "type": "matching",
+      "stem": "Woodgrove shares Fabric items. Match each need to the way of sharing that meets it. Each may be used once, more than once, or not at all.",
+      "options": [
+        {
+          "id": "a",
+          "text": "A People in your organization link"
+        },
+        {
+          "id": "b",
+          "text": "A Specific people link"
+        },
+        {
+          "id": "c",
+          "text": "A People with existing access link"
+        },
+        {
+          "id": "d",
+          "text": "Direct access from Manage permissions, without a link"
+        }
+      ],
+      "parts": [
+        {
+          "text": "Send a URL to a colleague who already has the Viewer role, without granting anything new"
+        },
+        {
+          "text": "Let a partner who is a guest user in your Microsoft Entra ID open a lakehouse"
+        },
+        {
+          "text": "Grant a service account permission on a warehouse"
+        },
+        {
+          "text": "Let anyone in the company who receives the link open a report, but not guest users"
+        }
+      ],
+      "answer": [
+        "c",
+        "b",
+        "d",
+        "a"
+      ],
+      "explanation": "A People with existing access link (c) generates a URL but grants no access, so it suits someone who already has access. A Specific people link (b) can share with guest users in your Microsoft Entra ID; a People in your organization link doesn't work for guests. Direct access (d) is for cases such as granting permission to a service account. A People in your organization link (a) works for anyone in your organization and doesn't work for external or guest users.",
+      "source": "https://learn.microsoft.com/en-us/fabric/fundamentals/share-items",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.2-q8",
+      "type": "multiple",
+      "stem": "Sales reps see a Power BI app whose report reads a lakehouse in Direct Lake mode through single sign-on. The reps have no workspace role, and the report shows no data for them. Which two changes let them see the data without giving them a workspace role? Each correct answer is a complete solution.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Grant the reps Build permission on the semantic model"
+        },
+        {
+          "id": "b",
+          "text": "Grant the reps Reshare permission on the report so they can open it"
+        },
+        {
+          "id": "c",
+          "text": "Grant the reps ReadData permission on the lakehouse"
+        },
+        {
+          "id": "d",
+          "text": "Switch the data source credential from SSO to a fixed identity"
+        },
+        {
+          "id": "e",
+          "text": "Grant the reps Execute permission on the lakehouse"
+        }
+      ],
+      "answer": [
+        "c",
+        "d"
+      ],
+      "explanation": "With Direct Lake the report reads data directly from the lakehouse, so recipients need access to it. You can give ReadData permission on the lakehouse directly (c), or switch the data source credential from SSO to a fixed identity that has access to the files (d). (a), (b) and (e) are wrong because the page's two fixes for Direct Lake with SSO are access to the lakehouse's data or a fixed identity; Build and Reshare on Power BI items and Execute on the lakehouse aren't either of those.",
+      "source": "https://learn.microsoft.com/en-us/fabric/security/permission-model",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.2-q9",
+      "type": "hotarea",
+      "stem": "You share items in a workspace with people who have no workspace role. For each recipient's need, choose the permission to add when sharing.",
+      "snippet": "Recipient need                                               Permission\nQuery lakehouse tables with T-SQL through the TDS endpoint    {{1}}\nCreate new reports on a semantic model                       {{2}}\nRun or cancel a notebook                                     {{3}}\nPass the item on to colleagues, up to their own permissions  {{4}}",
+      "snippet_label": "Item permission plan",
+      "parts": [
+        {
+          "label": "Query with T-SQL",
+          "options": [
+            {
+              "id": "a",
+              "text": "Read all with Apache Spark"
+            },
+            {
+              "id": "b",
+              "text": "Read All with SQL analytics endpoint"
+            },
+            {
+              "id": "c",
+              "text": "Edit"
+            }
+          ]
+        },
+        {
+          "label": "Create new reports",
+          "options": [
+            {
+              "id": "a",
+              "text": "Build"
+            },
+            {
+              "id": "b",
+              "text": "Edit"
+            },
+            {
+              "id": "c",
+              "text": "Share"
+            }
+          ]
+        },
+        {
+          "label": "Run or cancel a notebook",
+          "options": [
+            {
+              "id": "a",
+              "text": "Edit"
+            },
+            {
+              "id": "b",
+              "text": "Read"
+            },
+            {
+              "id": "c",
+              "text": "Execute"
+            }
+          ]
+        },
+        {
+          "label": "Pass the item on",
+          "options": [
+            {
+              "id": "a",
+              "text": "Edit"
+            },
+            {
+              "id": "b",
+              "text": "Share"
+            },
+            {
+              "id": "c",
+              "text": "Build"
+            }
+          ]
+        }
+      ],
+      "answer": [
+        "b",
+        "a",
+        "c",
+        "b"
+      ],
+      "explanation": "1: Read All with SQL analytics endpoint reads data through TDS endpoints; Read all with Apache Spark is for OneLake APIs and Spark, and Edit changes the item. 2: Build lets the recipient build new content on a semantic model; Edit changes the item itself and Share only passes it on. 3: Execute lets the recipient execute or cancel execution of the item; Edit lets them change it and Read only opens it. 4: Share lets the recipient share the item and grant permissions up to the ones they have; Edit and Build don't let them share.",
+      "source": "https://learn.microsoft.com/en-us/fabric/fundamentals/share-items",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.2-q10",
+      "type": "single",
+      "stem": "A contractor with no workspace role was given direct access to a warehouse. No sharing links exist. You remove his direct access from Manage permissions while he is signed in, and thirty minutes later he can still open the warehouse. What explains this?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Direct access can only be removed by a workspace Admin, so the removal didn't apply"
+        },
+        {
+          "id": "b",
+          "text": "Revoking a signed-in user's permission can take up to two hours to take effect"
+        },
+        {
+          "id": "c",
+          "text": "He kept access because Read is always granted when an item is shared"
+        },
+        {
+          "id": "d",
+          "text": "Removed permissions take effect only after the warehouse is refreshed"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "When a user's item permission is revoked through the manage permissions experience, the change can take up to two hours to take effect if the user is signed in. (a) is wrong because the permission list lets you modify or remove direct access, and the removal wasn't refused. (c) is wrong because the Read that came with the share is part of the direct access you removed; it doesn't outlast the removal. (d) is wrong because permission changes aren't tied to refreshing an item.",
+      "source": "https://learn.microsoft.com/en-us/fabric/fundamentals/share-items",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.2-q11",
+      "type": "matching",
+      "stem": "Reports built on the SalesDW warehouse are shared with business users who have no workspace role. Each report's semantic model uses a different storage mode. For each mode, choose what the recipients need on the warehouse to see the report's data. Each answer may be used once, more than once, or not at all.",
+      "options": [
+        {
+          "id": "a",
+          "text": "ReadAll (Read all data using Apache Spark)"
+        },
+        {
+          "id": "b",
+          "text": "No additional warehouse permissions"
+        },
+        {
+          "id": "c",
+          "text": "ReadData, or granular SQL permissions on the tables and views"
+        },
+        {
+          "id": "d",
+          "text": "Write permission on the warehouse"
+        }
+      ],
+      "parts": [
+        {
+          "text": "DirectQuery"
+        },
+        {
+          "text": "Direct Lake"
+        },
+        {
+          "text": "Import"
+        }
+      ],
+      "answer": [
+        "c",
+        "c",
+        "b"
+      ],
+      "explanation": "When a report built on a warehouse is shared, the access mode of the semantic model decides the extra permissions. DirectQuery mode needs ReadData permissions (or granular SQL permissions to specific tables or views) on the warehouse, so (c). Direct Lake mode, the default for semantic models that use a warehouse, needs the same, so (c). Import mode needs no additional permissions, so (b). (a) ReadAll is for complete access to the warehouse's files with the Spark engine, and (d) Write isn't a shareable permission, so neither fits any mode.",
+      "source": "https://learn.microsoft.com/en-us/fabric/data-warehouse/share-warehouse-manage-permissions",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.2-q12",
+      "type": "single",
+      "stem": "Tomas has no Pro or PPU license. He has Build permission on a semantic model hosted on a Fabric F64 capacity, and he authors a report on it. Where can he store the report, and can he share it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "In any workspace on the F64 capacity, and he can share it with Viewers"
+        },
+        {
+          "id": "b",
+          "text": "In the model's own workspace, because Build covers publishing there"
+        },
+        {
+          "id": "c",
+          "text": "Only in My workspace, and he can't share it"
+        },
+        {
+          "id": "d",
+          "text": "Nowhere, because Build without a Pro license only allows reading"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "By using Build permission, users without a Pro or PPU license can author reports from shared semantic models hosted on Premium or Fabric F64 or higher capacity, but they can store the reports only in My workspace and can't share them. (a) and (b) are wrong because his reports can be stored only in My workspace, and (a) also because he can't share them. (d) is wrong because Build lets him author reports from the model on F64 capacity even without a Pro license.",
+      "source": "https://learn.microsoft.com/en-us/power-bi/connect-data/service-datasets-permissions",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.2-q13",
+      "type": "yesno",
+      "stem": "Proseware's data team shares Fabric items with links and direct access. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "parts": [
+        {
+          "text": "A recipient who has Read and Share permissions can grant the next recipient Edit permission."
+        },
+        {
+          "text": "If the admin disables links for People in your organization, users can still share with Specific people links."
+        },
+        {
+          "text": "When you create a People with existing access link, you can add Build permission to it."
+        },
+        {
+          "text": "The Shared with me option in the Browse pane lists a warehouse that someone shared with you."
+        }
+      ],
+      "answer": [
+        "no",
+        "yes",
+        "no",
+        "no"
+      ],
+      "explanation": "1: No. Share lets the recipient grant permissions up to the permissions that they have, so someone with Read and Share can't grant Edit. 2: Yes. If your admin has disabled shareable links to People in your organization, you can still copy and share links using the People with existing access and Specific people options. 3: No. Links for People with existing access don't have additional permission settings, because these links don't give access to the item. 4: No. Shared with me currently only displays Power BI items shared with you, not non-Power BI Fabric items.",
+      "source": "https://learn.microsoft.com/en-us/fabric/fundamentals/share-items",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.2-q14",
+      "type": "single",
+      "stem": "A lakehouse is shared with an auditor, who receives only the default Read permission. What does that permission let the auditor do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Query the lakehouse's tables through the SQL analytics endpoint"
+        },
+        {
+          "id": "b",
+          "text": "See the lakehouse's metadata and view reports associated with it"
+        },
+        {
+          "id": "c",
+          "text": "Read the lakehouse's files through OneLake APIs and Spark"
+        },
+        {
+          "id": "d",
+          "text": "View its reports and query the Delta tables that those reports read in Direct Lake mode"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Sharing an item grants Read by default. Read lets users see the metadata for that item and view any reports associated with it, but it doesn't let them access underlying data in SQL or OneLake. (a) and (c) are wrong because Read doesn't allow access to underlying data in SQL or OneLake; deeper access needs additional compute-level permissions through the SQL analytics endpoint or semantic model security. (d) is wrong because a recipient of a Direct Lake report can view the report but must also have OneLake data permissions to query the underlying Delta tables directly.",
+      "source": "https://learn.microsoft.com/en-us/fabric/security/permission-model",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.2-q15",
+      "type": "multiple",
+      "stem": "A data scientist has Read and Build permission on a semantic model, but not Write or Reshare. Which two can she do with the model? Each correct answer is a complete solution.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Build a composite model on it"
+        },
+        {
+          "id": "b",
+          "text": "Republish the model from Power BI Desktop after editing it"
+        },
+        {
+          "id": "c",
+          "text": "Query it through an external API such as XMLA"
+        },
+        {
+          "id": "d",
+          "text": "Trigger a manual refresh of the model with Refresh now"
+        },
+        {
+          "id": "e",
+          "text": "Grant a colleague access to the model"
+        }
+      ],
+      "answer": [
+        "a",
+        "c"
+      ],
+      "explanation": "Build allows users to build composite models and allows querying using external APIs such as XMLA. (b) is wrong because republishing the semantic model is a Write capability. (d) is wrong because manually triggering a refresh with Refresh now is also a Write capability. (e) is wrong because granting semantic model access is what Reshare allows.",
+      "source": "https://learn.microsoft.com/en-us/power-bi/connect-data/service-datasets-permissions",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.2-q16",
+      "type": "hotarea",
+      "stem": "Access requests for the Finance semantic model come from people who have no workspace role. Grant each requester the semantic model permission that covers their need.",
+      "snippet": "Requester   Need                                               Permission\nAiko        Back up and restore the semantic model             {{1}}\nBen         Find the content that uses the semantic model      {{2}}\nCarla       Give other users access to the semantic model      {{3}}",
+      "snippet_label": "Semantic model access requests",
+      "parts": [
+        {
+          "label": "Aiko",
+          "options": [
+            {
+              "id": "a",
+              "text": "Build"
+            },
+            {
+              "id": "b",
+              "text": "Write"
+            },
+            {
+              "id": "c",
+              "text": "Reshare"
+            }
+          ]
+        },
+        {
+          "label": "Ben",
+          "options": [
+            {
+              "id": "a",
+              "text": "Reshare"
+            },
+            {
+              "id": "b",
+              "text": "Read"
+            },
+            {
+              "id": "c",
+              "text": "Build"
+            }
+          ]
+        },
+        {
+          "label": "Carla",
+          "options": [
+            {
+              "id": "a",
+              "text": "Write"
+            },
+            {
+              "id": "b",
+              "text": "Reshare"
+            },
+            {
+              "id": "c",
+              "text": "Build"
+            }
+          ]
+        }
+      ],
+      "answer": [
+        "b",
+        "c",
+        "b"
+      ],
+      "explanation": "1: Write. Write allows a user to back up and restore the semantic model; Build is for building content and Reshare for granting access. 2: Build. Build allows a user to build new content from the semantic model and find content that uses it; Read is for using reports and solutions that read from the model, and Reshare only grants access. 3: Reshare. Reshare allows a user to grant semantic model access; Write and Build don't.",
+      "source": "https://learn.microsoft.com/en-us/power-bi/connect-data/service-datasets-permissions",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.2-q17",
+      "type": "order",
+      "stem": "A partner's Read all with Apache Spark permission on a shared lakehouse must be removed, while the partner keeps their other access. Put the steps in order.",
+      "options": [
+        {
+          "id": "a",
+          "text": "From More options, select Manage permissions"
+        },
+        {
+          "id": "b",
+          "text": "Remove the custom permission from the partner's entry"
+        },
+        {
+          "id": "c",
+          "text": "In the workspace, select the ellipsis (...) next to the lakehouse name"
+        },
+        {
+          "id": "d",
+          "text": "In Direct access, review the existing access entries and find the partner"
+        }
+      ],
+      "answer": [
+        "c",
+        "a",
+        "d",
+        "b"
+      ],
+      "explanation": "After you share an item, you edit or remove permissions on the Direct access screen for that item. In the workspace you select the ellipsis next to the lakehouse name, then Manage permissions from More options, review the existing entries in Direct access, and add custom permissions or remove access and custom permissions as needed.",
+      "source": "https://learn.microsoft.com/en-us/fabric/data-engineering/lakehouse-sharing",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.2-q18",
+      "type": "single",
+      "stem": "A popular report has reached its limit of 1,000 sharing links, and a manager still needs to give it to new colleagues. What does the guidance say to do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Ask a Fabric admin to raise the report's link limit in the tenant settings"
+        },
+        {
+          "id": "b",
+          "text": "Delete the report and republish it to reset the link count"
+        },
+        {
+          "id": "c",
+          "text": "Convert the existing links to People with existing access links"
+        },
+        {
+          "id": "d",
+          "text": "Remove links for Specific people and grant those users direct access"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Each report can't have more than 1,000 sharing links. If you reach this limit, remove links for Specific people and grant those users direct access. (a) is wrong because the page's way to deal with the limit is to remove Specific people links and grant direct access. (b) is wrong because the page's remedy for the limit is to remove Specific people links and use direct access, not to republish. (c) is wrong because a People with existing access link doesn't give any access to the report, so new colleagues still couldn't open it.",
+      "source": "https://learn.microsoft.com/en-us/power-bi/collaborate-share/service-share-dashboards",
+      "version": 1,
+      "status": "draft"
+    }
+  ]
+}

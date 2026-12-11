@@ -1,0 +1,760 @@
+{
+  "schema": "kratosforge/academy-question@1",
+  "objective": "1.1.3",
+  "questions": [
+    {
+      "id": "1.1.3-q1",
+      "type": "hotarea",
+      "stem": "A semantic model has two RLS roles. The West role must show only rows whose Region is West. The Reps role must show each salesperson only their own rows by matching the Email column, which holds user principal names, both when testing in Power BI Desktop and in the Power BI service. Complete the table filter expressions.",
+      "snippet": "Role: West   Table: Geography     Filter: [Region] = {{1}}\nRole: Reps   Table: Salesperson   Filter: [Email] = {{2}}",
+      "snippet_label": "RLS role table filters (DAX)",
+      "parts": [
+        {
+          "label": "West filter value",
+          "options": [
+            {
+              "id": "a",
+              "text": "USERNAME()"
+            },
+            {
+              "id": "b",
+              "text": "\"West\""
+            },
+            {
+              "id": "c",
+              "text": "[West]"
+            }
+          ]
+        },
+        {
+          "label": "Reps filter function",
+          "options": [
+            {
+              "id": "a",
+              "text": "USERNAME()"
+            },
+            {
+              "id": "b",
+              "text": "CUSTOMDATA()"
+            },
+            {
+              "id": "c",
+              "text": "USERPRINCIPALNAME()"
+            }
+          ]
+        }
+      ],
+      "answer": [
+        "b",
+        "c"
+      ],
+      "explanation": "1: A static rule compares the column with a text value, \"West\". USERNAME() would compare the region with the user's name, and [West] refers to a column, not a value. 2: USERPRINCIPALNAME() returns the user@contoso.com form in both Desktop and the service. USERNAME() returns DOMAIN\\User in Desktop, so it wouldn't match the stored UPNs while testing there. CUSTOMDATA() is for embedded scenarios.",
+      "source": "https://learn.microsoft.com/en-us/fabric/security/service-admin-row-level-security",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.3-q2",
+      "type": "hotarea",
+      "stem": "In an HR semantic model, members of the HRViewers role must not see the Salary column of the Employees table at all, as if it didn't exist. The rest of the table stays visible. Complete the TMDL script.",
+      "snippet": "createOrReplace\n\n    role HRViewers\n        modelPermission: read\n\n        {{1}} Employees\n            {{2}} Salary\n                metadataPermission: {{3}}",
+      "snippet_label": "TMDL script",
+      "parts": [
+        {
+          "label": "Table object",
+          "options": [
+            {
+              "id": "a",
+              "text": "columnPermission"
+            },
+            {
+              "id": "b",
+              "text": "tablePermission"
+            },
+            {
+              "id": "c",
+              "text": "role"
+            }
+          ]
+        },
+        {
+          "label": "Column object",
+          "options": [
+            {
+              "id": "a",
+              "text": "tablePermission"
+            },
+            {
+              "id": "b",
+              "text": "columnPermission"
+            }
+          ]
+        },
+        {
+          "label": "Metadata permission",
+          "options": [
+            {
+              "id": "a",
+              "text": "read"
+            },
+            {
+              "id": "b",
+              "text": "none"
+            }
+          ]
+        }
+      ],
+      "answer": [
+        "b",
+        "b",
+        "b"
+      ],
+      "explanation": "1: Object-level security is defined in a role with a tablePermission for the table; columnPermission belongs inside it, and role starts the role itself. 2: A columnPermission under the table secures one column; a second tablePermission would name a table. 3: metadataPermission: none hides the column from the role; read leaves it visible. Putting metadataPermission: none directly on the tablePermission would hide the whole table instead.",
+      "source": "https://learn.microsoft.com/en-us/fabric/security/service-admin-object-level-security",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.3-q3",
+      "type": "single",
+      "stem": "A semantic model has an RLS role that limits each regional manager to their region. The managers have the Contributor role in the workspace, and they see every region in the reports. What do you do so that RLS limits them?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Give them the Viewer role in the workspace instead of Contributor"
+        },
+        {
+          "id": "b",
+          "text": "Select Apply security filter in both directions on the model's relationships"
+        },
+        {
+          "id": "c",
+          "text": "Remove their Build permission on the semantic model"
+        },
+        {
+          "id": "d",
+          "text": "Add them to the RLS role a second time through a security group"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "RLS only restricts data for users with Viewer permissions and doesn't apply to the Admin, Member or Contributor roles, so the managers must be Viewers. (b) is wrong because bidirectional security filtering changes how filters flow between tables, not who RLS applies to. (c) is wrong because Contributors still have edit access to the model, which is why RLS doesn't apply. (d) is wrong because role membership doesn't matter while their workspace role exempts them.",
+      "source": "https://learn.microsoft.com/en-us/fabric/security/service-admin-row-level-security",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.3-q4",
+      "type": "single",
+      "stem": "An admin tries to add the Microsoft 365 group Sales Team to an RLS role on a semantic model's Security page, and it can't be added. What should the admin add to the role instead?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A group created in Power BI with the same members"
+        },
+        {
+          "id": "b",
+          "text": "The workspace that the Sales Team group uses"
+        },
+        {
+          "id": "c",
+          "text": "An Entra security group with the same members"
+        },
+        {
+          "id": "d",
+          "text": "The Microsoft 365 group again, entered by its email address instead of its name"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "RLS roles accept distribution groups, mail-enabled groups and Microsoft Entra security groups; Microsoft 365 groups aren't supported. (a) is wrong because groups created in Power BI can't be added. (b) is wrong because roles take users and groups, not workspaces. (d) is wrong because Microsoft 365 groups can't be added to any RLS role, however they're entered.",
+      "source": "https://learn.microsoft.com/en-us/fabric/security/service-admin-row-level-security",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.3-q5",
+      "type": "single",
+      "stem": "A Power BI report uses a Direct Lake semantic model on a Fabric warehouse. After a security policy for row-level security is added to a warehouse table, the report's queries on that table get slower. What is the most likely cause?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Direct Lake is turned off for the whole model until the security policy is dropped"
+        },
+        {
+          "id": "b",
+          "text": "Its queries fall back to DirectQuery to apply the RLS"
+        },
+        {
+          "id": "c",
+          "text": "The semantic model now runs a full refresh before every query"
+        },
+        {
+          "id": "d",
+          "text": "The security policy copies the table into a filtered table for each user"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Power BI queries on a warehouse in Direct Lake mode fall back to DirectQuery mode to abide by row-level security. (a) is wrong because the model isn't switched off; the affected queries fall back. (c) is wrong because RLS doesn't trigger refreshes. (d) is wrong because a security policy applies a filter predicate to the table; it doesn't copy data.",
+      "source": "https://learn.microsoft.com/en-us/fabric/data-warehouse/row-level-security",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.3-q6",
+      "type": "single",
+      "stem": "A report author hides the Salary column and two report pages from report viewers. An auditor shows that a viewer can still reach salary values through the semantic model. What should the author use to stop viewers from accessing the column?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Object-level security on the semantic model"
+        },
+        {
+          "id": "b",
+          "text": "Hide the column in model view as well as in the report"
+        },
+        {
+          "id": "c",
+          "text": "Change the report's sharing link to People with existing access"
+        },
+        {
+          "id": "d",
+          "text": "Remove the viewers' Reshare permission on the report"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Hiding a table, column, measure, visual or page doesn't stop users from accessing it; it only gives a clutter-free experience. Object-level security restricts access to columns and tables. (b) is wrong because hiding in model view is still hiding, not security. (c) is wrong because a People with existing access link only generates a URL and grants nothing, so it doesn't limit what current viewers can reach in the model. (d) is wrong because Reshare controls sharing the report, not access to the model's columns.",
+      "source": "https://learn.microsoft.com/en-us/power-bi/collaborate-share/service-share-dashboards",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.3-q7",
+      "type": "yesno",
+      "stem": "A OneLake security role on a lakehouse grants Read on Files/landing/finance. Users in the Viewer workspace role are its members. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "parts": [
+        {
+          "text": "Members can read files in subfolders of Files/landing/finance."
+        },
+        {
+          "text": "Members can list Files/landing to navigate to the finance folder."
+        },
+        {
+          "text": "Members can read Files/landing/budget.csv, a file next to the finance folder."
+        },
+        {
+          "text": "If the role granted ReadWrite instead, it could also carry row-level security on a table."
+        }
+      ],
+      "answer": [
+        "yes",
+        "yes",
+        "no",
+        "no"
+      ],
+      "explanation": "1: Yes. Permissions granted on a folder apply downward to its files and subfolders. 2: Yes. OneLake security lets users list and traverse the parent folders of data they can access. 3: No. Traversal doesn't grant access to sibling files or folders. 4: No. Roles that grant ReadWrite can't contain row-level or column-level security constraints.",
+      "source": "https://learn.microsoft.com/en-us/fabric/onelake/security/data-access-control-model",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.3-q8",
+      "type": "single",
+      "stem": "A lakehouse uses OneLake security. A custom role grants Read only on the Customers table. Ali has the Contributor role in the workspace and is added to the role, yet he can still read every table. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The custom role takes effect only after the lakehouse is redeployed to the workspace"
+        },
+        {
+          "id": "b",
+          "text": "Contributors already have read and write access to all of the workspace's data"
+        },
+        {
+          "id": "c",
+          "text": "A OneLake security role can only restrict folders under Files, never tables under Tables"
+        },
+        {
+          "id": "d",
+          "text": "Ali is also in the DefaultReader role, which overrides custom roles"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "OneLake security roles govern users in the Viewer role or with Read item permission. Admins, Members and Contributors already have read and write access to all data in the workspace, so roles don't restrict them. (a) is wrong because roles don't wait for a redeployment. (c) is wrong because the data in a role can be tables, folders or schemas. (d) is wrong because DefaultReader is for users with ReadAll, and Ali's access comes from his workspace role.",
+      "source": "https://learn.microsoft.com/en-us/fabric/onelake/security/get-started-security",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.3-q9",
+      "type": "order",
+      "stem": "Put the steps to set up dynamic row-level security on a semantic model and check it in the Power BI service in order.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Publish the semantic model to the Power BI service"
+        },
+        {
+          "id": "b",
+          "text": "Enter a DAX filter such as [Email] = USERPRINCIPALNAME() on the user table"
+        },
+        {
+          "id": "c",
+          "text": "On the semantic model's Security page, add members to the role"
+        },
+        {
+          "id": "d",
+          "text": "In Power BI Desktop, select Manage roles on the Modeling tab and create a role"
+        },
+        {
+          "id": "e",
+          "text": "Select Test as role next to the role to see what a member sees"
+        }
+      ],
+      "answer": [
+        "d",
+        "b",
+        "a",
+        "c",
+        "e"
+      ],
+      "explanation": "Roles are created in Power BI Desktop from Manage roles, where you define the table filter in DAX. Role definitions publish with the model, and users are assigned to roles in the service on the semantic model's Security page. Test as role, in the More options menu next to the role, then shows the reports as that role sees them.",
+      "source": "https://learn.microsoft.com/en-us/fabric/security/service-admin-row-level-security",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.3-q10",
+      "type": "matching",
+      "stem": "Margie's Travel secures data in Fabric. Match each requirement to the layer that implements it. Each layer may be used once, more than once, or not at all.",
+      "options": [
+        {
+          "id": "a",
+          "text": "A OneLake security role"
+        },
+        {
+          "id": "b",
+          "text": "SQL permissions on the SQL analytics endpoint"
+        },
+        {
+          "id": "c",
+          "text": "Semantic model roles defined with DAX"
+        },
+        {
+          "id": "d",
+          "text": "A workspace role"
+        }
+      ],
+      "parts": [
+        {
+          "text": "Limit which lakehouse tables and folders a user can read when accessing OneLake"
+        },
+        {
+          "text": "Restrict rows for users who query the lakehouse with T-SQL, applying only to SQL queries"
+        },
+        {
+          "text": "Restrict rows for users of Power BI reports built on the model"
+        },
+        {
+          "text": "Let a user create items and write data in the workspace"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "c",
+        "d"
+      ],
+      "explanation": "OneLake security (a) lets you create custom roles in a lakehouse that grant read only on specified tables and folders when accessing OneLake. SQL permissions on the SQL analytics endpoint (b) are configured through SQL commands and only apply to queries made through SQL. Semantic model security (c) is defined with DAX and applies to users querying through the model or Power BI reports built on it. A workspace role (d) such as Contributor is what lets a user create items and write data.",
+      "source": "https://learn.microsoft.com/en-us/fabric/security/permission-model",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.3-q11",
+      "type": "single",
+      "stem": "Regional analysts have the Viewer role in a workspace, and an RLS role limits each of them to their region. They're also given Build permission on the semantic model so that they can build their own reports. What data do they see through the model?",
+      "options": [
+        {
+          "id": "a",
+          "text": "No rows, because Build and RLS can't be combined"
+        },
+        {
+          "id": "b",
+          "text": "All rows, because Build permission bypasses RLS"
+        },
+        {
+          "id": "c",
+          "text": "Only their region's rows, because RLS still applies to Viewers with Build"
+        },
+        {
+          "id": "d",
+          "text": "All rows in their own reports, but only their region in the workspace's reports"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "RLS only restricts data access for users with Viewer permissions, and even if Viewers are given Build permissions to the semantic model, RLS still applies. (a) is wrong because the page states RLS still applies to Viewers with Build, so they see their region's rows rather than nothing. (b) is wrong because Build doesn't lift RLS for Viewers. (d) is wrong because RLS still applies to Viewers with Build permission, including in reports they build on the model.",
+      "source": "https://learn.microsoft.com/en-us/fabric/security/service-admin-row-level-security",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.3-q12",
+      "type": "single",
+      "stem": "An ISV embeds Power BI reports in its web app, which authenticates with a service principal. The semantic model has RLS roles, but every customer sees all rows. What should the developers do so that each customer sees only their own rows?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Add the service principal to each RLS role on the Security page"
+        },
+        {
+          "id": "b",
+          "text": "Pass each customer's effective identity through the REST API when embedding"
+        },
+        {
+          "id": "c",
+          "text": "Replace USERPRINCIPALNAME() in the role filters with USERNAME()"
+        },
+        {
+          "id": "d",
+          "text": "Give the service principal the Viewer role in the workspace"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Service principals can't be added to an RLS role, so RLS isn't applied for apps that use a service principal as the final effective identity. For per-user RLS in embedding, use the effective identity feature of the REST API. (a) is wrong because service principals can't be added to an RLS role. (c) is wrong because with a service principal, both USERPRINCIPALNAME() and USERNAME() return the service principal's application ID or an empty string, not an end user's identity. (d) is wrong because the service principal still can't be added to an RLS role, so RLS isn't applied while it is the final effective identity.",
+      "source": "https://learn.microsoft.com/en-us/fabric/security/service-admin-row-level-security",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.3-q13",
+      "type": "yesno",
+      "stem": "Coho Winery's semantic model has RLS roles named Sales and Marketing. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "parts": [
+        {
+          "text": "A user in both the Sales and Marketing roles sees the data that either role allows."
+        },
+        {
+          "text": "Test as role shows what a role sees on a DirectQuery semantic model that has single sign-on enabled."
+        },
+        {
+          "text": "Roles that were first defined in the Power BI service must be re-created in Power BI Desktop."
+        },
+        {
+          "text": "If a table takes part in several bi-directional relationships, Apply security filter in both directions can be selected on each of them."
+        }
+      ],
+      "answer": [
+        "yes",
+        "no",
+        "yes",
+        "no"
+      ],
+      "explanation": "1: Yes. Users in multiple roles get the union of those roles, so a user in both Sales and Marketing sees data for both. 2: No. The Test as role feature doesn't work for DirectQuery semantic models with single sign-on (SSO) enabled. 3: Yes. If you previously defined roles and rules in the Power BI service, you must re-create them in Power BI Desktop. 4: No. If a table takes part in multiple bi-directional relationships, you can only select this option for one of those relationships.",
+      "source": "https://learn.microsoft.com/en-us/fabric/security/service-admin-row-level-security",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.3-q14",
+      "type": "order",
+      "stem": "In a Fabric warehouse, the security policy SalesFilter uses Security.tvf_securitypredicate as the filter predicate on sales.Orders, with SCHEMABINDING. The function must now also let the finance director see every row. Put the steps in order.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Run CREATE SECURITY POLICY SalesFilter with ADD FILTER PREDICATE on sales.Orders WITH (STATE = ON)"
+        },
+        {
+          "id": "b",
+          "text": "Run ALTER FUNCTION Security.tvf_securitypredicate with the new WHERE condition"
+        },
+        {
+          "id": "c",
+          "text": "Run DROP SECURITY POLICY SalesFilter"
+        }
+      ],
+      "answer": [
+        "c",
+        "b",
+        "a"
+      ],
+      "explanation": "To modify a row-level security function, you must first drop the security policy: attempts to modify a function that is used as a predicate on a table within a schema bound security policy result in an error. Once the policy is dropped, you alter the function and then re-create the security policy with the filter predicate and STATE = ON.",
+      "source": "https://learn.microsoft.com/en-us/fabric/data-warehouse/row-level-security",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.3-q15",
+      "type": "single",
+      "stem": "A filter predicate on sales.Orders lets each sales rep read only rows whose SalesRep column holds their user name. A rep runs an INSERT for a row whose SalesRep is another rep. What happens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The INSERT fails, because the row would be filtered for the rep"
+        },
+        {
+          "id": "b",
+          "text": "The INSERT is skipped silently, and no row is added"
+        },
+        {
+          "id": "c",
+          "text": "The INSERT succeeds, and the row stays visible to the rep until the next refresh"
+        },
+        {
+          "id": "d",
+          "text": "The INSERT succeeds, and the rep can't read the row afterward"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "With a filter predicate, the application can INSERT rows even if they will be filtered during any other operation. Filter predicates are applied while reading data from the base table and affect SELECT, DELETE and UPDATE, so the rep can't select the new row. (a) is wrong because filter predicates don't stop inserts. (b) is wrong because the application can insert rows; filter predicates silently filter the rows available to read operations. (c) is wrong because filter predicates are applied every time data is read from the base table.",
+      "source": "https://learn.microsoft.com/en-us/fabric/data-warehouse/row-level-security",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.3-q16",
+      "type": "single",
+      "stem": "A warehouse security policy was created with SCHEMABINDING = OFF. Its predicate function looks up each user's region in dbo.RepRegion. Analysts now get permission errors when they query the protected table. What fixes this while keeping the rows filtered?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Grant the analysts permission on the predicate function and on dbo.RepRegion"
+        },
+        {
+          "id": "b",
+          "text": "Grant the analysts the ALTER ANY SECURITY POLICY permission"
+        },
+        {
+          "id": "c",
+          "text": "Grant the analysts REFERENCES permission on the protected table"
+        },
+        {
+          "id": "d",
+          "text": "Re-create the policy with STATE = OFF so that the predicate function isn't evaluated anymore"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "With SCHEMABINDING = OFF, users must have the SELECT or EXECUTE permission on the predicate function and on any additional tables, views or functions used within it in order to query the target table. (b) is wrong because ALTER ANY SECURITY POLICY is what creating, altering or dropping security policies requires. (c) is wrong because REFERENCES on the target table is required for adding a predicate to the policy, not for querying. (d) is wrong because a predicate that is defined but disabled doesn't affect the rows that would be filtered, so the table wouldn't stay filtered.",
+      "source": "https://learn.microsoft.com/en-us/fabric/data-warehouse/row-level-security",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.3-q17",
+      "type": "single",
+      "stem": "A OneLake security role gives its members the Customers table with column-level security that leaves out the Phone column. A member runs SELECT * on the table in a Spark notebook and then through the SQL analytics endpoint. What happens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Both queries succeed and return every column except Phone"
+        },
+        {
+          "id": "b",
+          "text": "Spark returns the allowed columns; the SQL endpoint returns an error"
+        },
+        {
+          "id": "c",
+          "text": "Both queries fail with an error on the Phone column"
+        },
+        {
+          "id": "d",
+          "text": "Spark returns an error, while the SQL endpoint returns only the allowed columns"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "For a select * query on a table where the user can access only some columns, CLS behaves differently by engine: in Spark notebooks the query succeeds and shows only the allowed columns, while the SQL analytics endpoint returns an error and blocks access to the columns the user can't access. (a) is wrong because the SQL analytics endpoint returns an error. (c) is wrong because the Spark query succeeds. (d) is wrong because it reverses the two engines' behavior.",
+      "source": "https://learn.microsoft.com/en-us/fabric/onelake/security/table-column-row-security",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.3-q18",
+      "type": "single",
+      "stem": "In a lakehouse with OneLake security, Role1 allows columns c1 and c2 of the Orders table with a row filter, and Role2 allows columns c2 and c3 of the same table. Pat is added to both roles. What should you do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing; Pat sees c1, c2 and c3 for the filtered rows"
+        },
+        {
+          "id": "b",
+          "text": "Nothing; Pat sees only c2, the column that both roles allow"
+        },
+        {
+          "id": "c",
+          "text": "Change the role design, because Pat's role combination isn't supported"
+        },
+        {
+          "id": "d",
+          "text": "Copy the row filter into Role2 as well, so that both roles filter the rows in the same way"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "OneLake doesn't support a role combination in which two roles allow a different set of columns for a table and either role also applies RLS to that table; a user can't belong to Role1, which allows c1 and c2 and a subset of rows, and Role2, which allows c2 and c3. Keep RLS and CLS rules that must apply together in the same role. (a) and (b) are wrong because the combination isn't supported, so it doesn't resolve to a union or an intersection of columns. (d) is wrong because the two roles would still allow different sets of columns while applying RLS, which is the unsupported combination.",
+      "source": "https://learn.microsoft.com/en-us/fabric/onelake/security/data-access-control-model",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.3-q19",
+      "type": "matching",
+      "stem": "A lakehouse's SQL analytics endpoint must meet several security requirements. For each requirement, choose the data access mode that supports it. Each answer may be used once, more than once, or not at all.",
+      "options": [
+        {
+          "id": "a",
+          "text": "User's identity access mode"
+        },
+        {
+          "id": "b",
+          "text": "Delegated identity access mode"
+        },
+        {
+          "id": "c",
+          "text": "Either mode"
+        }
+      ],
+      "parts": [
+        {
+          "text": "Mask the Email column with Dynamic Data Masking"
+        },
+        {
+          "text": "Define a row filter once in OneLake and have it apply to Spark and SQL queries alike"
+        },
+        {
+          "text": "Restrict rows with CREATE SECURITY POLICY"
+        },
+        {
+          "text": "Grant EXECUTE on a stored procedure"
+        },
+        {
+          "text": "Query a shortcut whose source table has OneLake row-level security"
+        }
+      ],
+      "answer": [
+        "b",
+        "a",
+        "b",
+        "c",
+        "a"
+      ],
+      "explanation": "Dynamic Data Masking isn't supported in OneLake security and is defined with SQL in delegated mode, so (b). In user's identity mode, the endpoint passes the user's identity to OneLake and RLS is defined as part of OneLake security roles, giving consistent governance across tools, so (a). CREATE SECURITY POLICY is how RLS is defined in delegated mode; in user's identity mode you can't define RLS with T-SQL, so (b). GRANT EXECUTE on stored procedures works in both modes, so (c). Shortcuts to source tables with OneLake RLS or CLS aren't accessible through the endpoint in delegated mode, and the page says to use user identity mode for them, so (a).",
+      "source": "https://learn.microsoft.com/en-us/fabric/onelake/security/sql-analytics-endpoint-onelake-security",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.3-q20",
+      "type": "yesno",
+      "stem": "A OneLake security role grants ReadWrite on the Files/uploads folder of a lakehouse. Its members have the Viewer role in the workspace. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "parts": [
+        {
+          "text": "Members can upload files to Files/uploads through OneLake file explorer."
+        },
+        {
+          "text": "Members can rename a shortcut inside Files/uploads."
+        },
+        {
+          "text": "Members can write data in Files/uploads through the SQL analytics endpoint."
+        },
+        {
+          "text": "Adding a workspace Contributor to the role gives the Contributor write access they didn't have before."
+        }
+      ],
+      "answer": [
+        "yes",
+        "yes",
+        "no",
+        "no"
+      ],
+      "explanation": "1: Yes. ReadWrite lets users upload or edit files, and write operations can be done through Spark notebooks, the OneLake file explorer or OneLake APIs. 2: Yes. ReadWrite also lets users create, delete or rename a shortcut. 3: No. Users with ReadWrite permission can write to that data only through OneLake. 4: No. Assigning ReadWrite to a workspace Admin, Member or Contributor has no effect, because these roles already have write access.",
+      "source": "https://learn.microsoft.com/en-us/fabric/onelake/security/data-access-control-model",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.3-q21",
+      "type": "single",
+      "stem": "A Fabric warehouse uses a SQL security policy to limit sales reps to their own rows. Another team creates a OneLake shortcut to the warehouse table in their lakehouse and reads it from Spark. What should the warehouse owner expect?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The shortcut applies the same row filter, because RLS travels with the table"
+        },
+        {
+          "id": "b",
+          "text": "The shortcut can't be created while the table has a security policy"
+        },
+        {
+          "id": "c",
+          "text": "Readers might see all rows, as SQL RLS isn't carried into OneLake"
+        },
+        {
+          "id": "d",
+          "text": "Spark readers see no rows until the policy is re-created in OneLake security"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Security policies defined with SQL constructs in a warehouse, such as RLS, CLS or OLS, are enforced only within the SQL execution context of the warehouse (TDS endpoint). When you access warehouse data through shortcuts in OneLake, these SQL security semantics aren't translated into OneLake security policies, so users might see the full warehouse data. (a) is wrong because the SQL policy isn't translated to OneLake. (b) is wrong because the page describes users accessing warehouse data through shortcuts. (d) is wrong because the page warns that shortcut readers might see the full data, not none of it.",
+      "source": "https://learn.microsoft.com/en-us/fabric/onelake/security/sql-analytics-endpoint-onelake-security",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "1.1.3-q22",
+      "type": "multiple",
+      "stem": "A semantic model uses object-level security to hide the Salary column from one role. Which two Power BI features aren't supported on this model? Each correct answer is a complete solution.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Smart narrative visualizations"
+        },
+        {
+          "id": "b",
+          "text": "Defining the OLS rules in TMDL view"
+        },
+        {
+          "id": "c",
+          "text": "The Excel Data Types gallery"
+        },
+        {
+          "id": "d",
+          "text": "Assigning groups to the role on the Security page"
+        },
+        {
+          "id": "e",
+          "text": "Publishing the model to the Power BI service"
+        }
+      ],
+      "answer": [
+        "a",
+        "c"
+      ],
+      "explanation": "Semantic models with OLS configured for one or more table or column objects aren't supported with Quick insights visualizations, Smart narrative visualizations and the Excel Data Types gallery. (b) is wrong because TMDL view lets you define OLS rules directly within the semantic model. (d) is wrong because after publishing you assign members or groups to their roles on the semantic model's Security page. (e) is wrong because publishing the model to the Power BI service is a step in setting up OLS.",
+      "source": "https://learn.microsoft.com/en-us/fabric/security/service-admin-object-level-security",
+      "version": 1,
+      "status": "draft"
+    }
+  ]
+}

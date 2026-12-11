@@ -348,11 +348,19 @@ function assessQuestion(v, it) {
     h("div", { class: "assess-qhead" }, h("span", {}, `Question ${it.n} of ${v.total} · objective ${it.objective}`), h("span", {}, ASSESS_TYPES[it.type] || "")),
     it.case ? h("details", { class: "assess-case", open: true }, h("summary", {}, `Case study: ${it.case.title}`), h("p", {}, it.case.text)) : null,
     h("p", { class: "assess-stem", id: stemId, tabindex: "-1", "data-assess-focus": "" }, it.stem),
+    assessReadCode(it),
     assessBody(v, it, stemId, locked),
     !v.running ? h("p", { class: "muted-text" }, "Paused. Resume to answer.") : null,
     v.kind === "drill" ? assessDrillCheck(v, it, check) : null,
     assessNav(v));
   return panel;
+}
+
+// A single or multiple answer question may show code to reason about (DAX, KQL, TMDL...): shown, never run.
+function assessReadCode(it) {
+  if (!it.snippet || ["hotarea", "code"].includes(it.type)) return null;
+  return h("figure", { class: "assess-code" }, h("figcaption", { class: "muted-text small" }, it.snippet_label),
+    h("pre", { class: "assess-snippet", tabindex: "0" }, it.snippet));
 }
 
 function assessBody(v, it, stemId, locked) {

@@ -393,3 +393,19 @@ test("The diagnostic screen offers each domain or all of them, with its size, an
   assert.strictEqual(start.params.domain, "all");
   assert.strictEqual(await page().evaluate(() => assess.view.title), "Diagnostic: all of DP-700");
 });
+
+test("A single answer question shows its DAX snippet to read, labelled; a code completion question doesn't repeat it", { skip }, async () => {
+  const got = await page().evaluate(() => {
+    const box = h("div", { id: "assess-code-test" }, assessReadCode({ type: "single", snippet: "Total = SUMX ( Sales, Sales[Qty] * Sales[Price] )", snippet_label: "DAX code" }));
+    document.body.append(box);
+    const out = { caption: box.querySelector("figcaption")?.textContent, code: box.querySelector("pre.assess-snippet")?.textContent,
+      none: assessReadCode({ type: "code", snippet: "{{1}}", snippet_label: "DAX code" }) === null && assessReadCode({ type: "single" }) === null };
+    return out;
+  });
+  assert.deepStrictEqual(got, { caption: "DAX code", code: "Total = SUMX ( Sales, Sales[Qty] * Sales[Price] )", none: true });
+  if (axeSource) {
+    const found = await axeFindings(page(), "#assess-code-test");
+    assert.deepStrictEqual(found, [], JSON.stringify(found, null, 1));
+  }
+  await page().evaluate(() => document.getElementById("assess-code-test").remove());
+});

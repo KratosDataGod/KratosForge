@@ -24,8 +24,13 @@ The multi-part types have one answer per part, in the parts' order (``PART_TYPES
                snippet_label (what the snippet is: "Copy activity JSON"); parts [{label (the setting the
                blank sets), options [{id, text}] (2 to 6)}], one per blank; no question-level options
     yesno      parts [{text}] are the statements (2 to 5); answer is "yes" or "no" for each; no options
-    code       language ("pyspark" | "tsql"), snippet with numbered gaps written {{1}}...; options are the
-               token bank, more tokens than gaps (up to 8); answer is a token for each gap, each token once
+    code       language ("pyspark" | "tsql" | "dax" | "kql" | "tmdl"), snippet with numbered gaps written
+               {{1}}...; options are the token bank, more tokens than gaps (up to 8); answer is a token for each
+               gap, each token once
+
+A single or multiple answer question may show code to reason about: ``snippet`` (no blanks, at most
+``MAX_SNIPPET`` characters), its ``language`` and an optional ``snippet_label``. It is shown, never run:
+a DAX, KQL or TMDL question is marked against its key like any other choice (WR-882).
 
 A multi-part question earns partial credit: k of its n parts right earns k/n of its one point. A learner's
 answer to one is a list with an entry for every part ("" while a part is empty); it counts as answered only
@@ -79,7 +84,9 @@ PACKS = Path(__file__).resolve().parent / "packs"
 CHOICE_TYPES = ("single", "multiple", "order")
 PART_TYPES = ("matching", "hotarea", "yesno", "code")      # one answer per part, partial credit
 TYPES = CHOICE_TYPES + PART_TYPES
-CODE_LANGUAGES = {"pyspark": "PySpark", "tsql": "T-SQL"}
+CODE_LANGUAGES = {"pyspark": "PySpark", "tsql": "T-SQL", "dax": "DAX", "kql": "KQL", "tmdl": "TMDL"}
+SNIPPET_TYPES = ("single", "multiple")   # choice questions that may show a code snippet (no blanks)
+MAX_SNIPPET = 4000
 YES_NO = ({"id": "yes", "text": "Yes"}, {"id": "no", "text": "No"})
 STATUSES = ("draft", "live", "retired")
 KINDS = ("practice", "diagnostic", "drill")   # a drill shows the answer and why after each question
@@ -310,10 +317,31 @@ def _choice_problems(where: str, q: dict[str, Any]) -> list[str]:
         out.append(f"{where}: an ordering question has 3 to 6 steps and its answer lists every step once")
     elif q["type"] == "order" and answer == sorted(answer):
         out.append(f"{where}: the steps' ids give the order away; store the steps out of order")
+    if any(k in q for k in ("snippet", "language", "snippet_label")):
+        out += _choice_snippet_problems(where, q)
     also = q.get("also_accept")
     if also is not None and (q["type"] != "order" or not isinstance(also, list) or not also or any(
             not isinstance(a, list) or sorted(a) != sorted(ids) or a == answer for a in also)):
         out.append(f"{where}: also_accept is for ordering questions: other full step orders, each different from the answer")
+    return out
+
+
+def _choice_snippet_problems(where: str, q: dict[str, Any]) -> list[str]:
+    """A snippet shown with a single or multiple answer question: code to read, with no blanks."""
+    if q["type"] not in SNIPPET_TYPES:
+        return [f"{where}: only single and multiple answer questions show a snippet to read"]
+    snippet = q.get("snippet")
+    out = []
+    if not isinstance(snippet, str) or not snippet.strip():
+        out.append(f"{where} snippet is empty")
+    elif len(snippet) > MAX_SNIPPET:
+        out.append(f"{where}: a snippet is at most {MAX_SNIPPET} characters")
+    elif _BLANK.search(snippet):
+        out.append(f"{where}: a snippet to read has no blanks; use a code or hotarea question for gaps")
+    if q.get("language") not in CODE_LANGUAGES:
+        out.append(f"{where}: language is one of {', '.join(CODE_LANGUAGES)}")
+    if "snippet_label" in q:
+        out += _text_problems(f"{where} snippet_label", q.get("snippet_label"))
     return out
 
 
@@ -671,6 +699,9 @@ def _shown(q: dict[str, Any], it: dict[str, Any]) -> dict[str, Any]:
     texts = {o["id"]: o["text"] for o in q.get("options") or []}
     out: dict[str, Any] = {"options": [{"id": o, "text": texts.get(o, "")} for o in it["options"]]}
     if q["type"] not in PART_TYPES:
+        if q["type"] in SNIPPET_TYPES and isinstance(q.get("snippet"), str) and q["snippet"].strip():
+            out["snippet"] = q["snippet"]
+            out["snippet_label"] = q.get("snippet_label") or f"{CODE_LANGUAGES.get(q.get('language', ''), 'The')} code"
         return out
     labels = q.get("parts") or [{} for _ in q["answer"]]
     choices = _part_options(q, it["options"])

@@ -67,6 +67,11 @@ _ID = re.compile(r"^(E\d{2,3}|C\d)$")   # E01 to E999, capstones C1 to C9
 _FILE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}$")
 _USES = re.compile(r"^((?:LM|LAB)-\d{2})/([a-z0-9][a-z0-9-]{0,60})$")
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+# Optional parts of the exercise standard (WR-882): an independent ``challenge`` (text), common ``mistakes``,
+# enterprise ``practice`` and ``performance`` notes (lists of sentences), related ``templates`` (T01..T99) and a
+# ``level``. The screen doesn't show them yet; problems() checks their shape so content can carry them now.
+LEVELS = ("Beginner", "Intermediate", "Advanced", "Expert")
+_TEMPLATE = re.compile(r"^T\d{2}$")
 _REQUIRED = ("id", "version", "status", "title", "objectives", "objective_text", "scenario", "minutes", "mode", "class",
              "adapter", "engine_label", "verifies", "does_not_verify", "validation", "explanation", "reset")
 
@@ -282,9 +287,17 @@ def _exercise_problems(pack_id: str, folder: Path, ex: dict[str, Any], cert: dic
     for key in ("difficulty",):
         if key in ex and ex[key] not in (1, 2, 3):
             out.append(f"{eid}: difficulty is 1, 2 or 3")
-    for key in ("verifies", "does_not_verify", "hints"):
-        if not all(isinstance(s, str) and s.strip() for s in ex.get(key) or []):
+    for key in ("verifies", "does_not_verify", "hints", "mistakes", "practice", "performance"):
+        if not isinstance(ex.get(key) or [], list) or not all(isinstance(s, str) and s.strip() for s in ex.get(key) or []):
             out.append(f"{eid}: {key} is a list of sentences")
+    if "challenge" in ex and not (isinstance(ex["challenge"], str) and ex["challenge"].strip()):
+        out.append(f"{eid}: challenge is the independent task, in words")
+    if "level" in ex and ex["level"] not in LEVELS:
+        out.append(f"{eid}: level is one of {', '.join(LEVELS)}")
+    templates = ex.get("templates") or []
+    if not isinstance(templates, list) or not all(isinstance(t, str) and _TEMPLATE.fullmatch(t) for t in templates) \
+            or len(set(templates)) != len(templates):
+        out.append(f"{eid}: templates lists template ids like T01, each once")
     objs = {o["id"]: o for o in registry.objectives(cert)}
     for oid in ex["objectives"]:
         if oid not in objs:

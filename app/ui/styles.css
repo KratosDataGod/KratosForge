@@ -3912,6 +3912,9 @@ tr.fg-conflict { background: var(--danger-soft); }
 .assess-score .part { color: var(--warn); }
 .assess-score { font-size: 13px; font-weight: 600; margin: 0 0 8px; }
 .assess-snippet { background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-md); padding: 10px 12px; font-family: var(--mono); font-size: 13px; line-height: 2.1; white-space: pre-wrap; overflow-x: auto; }
+.assess-code { margin: 0 0 12px; }
+.assess-code figcaption { margin-bottom: 4px; }
+.assess-code .assess-snippet { margin: 0; line-height: 1.5; }
 .assess-snippet select { font-family: var(--mono); font-size: 12.5px; padding: 1px 4px; border: 1px solid var(--accent-border, var(--border)); border-radius: 3px; background: var(--surface); color: var(--text); vertical-align: baseline; }
 .assess-gapn { font-family: var(--font-ui); font-size: 10px; font-weight: 700; background: var(--accent); color: var(--on-accent); border-radius: 8px; padding: 0 5px; margin-right: 2px; vertical-align: 2px; }
 .assess-fill { border: 1px solid; border-radius: 3px; padding: 0 4px; }

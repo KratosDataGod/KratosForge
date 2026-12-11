@@ -1,0 +1,71 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E61",
+  "version": 1,
+  "status": "draft",
+  "title": "Profile, then dedupe customers on the business key",
+  "objectives": [
+    "2.2.7"
+  ],
+  "objective_text": "Profile a customer extract to find duplicates hidden by case and spaces in the business key, then keep the most recently updated row per normalized key.",
+  "scenario": "The CRM extract has repeated customers: some rows are exact copies, others are older versions or have the code typed as ' c001'. The customer dimension needs one row per customer code.",
+  "prerequisites": [],
+  "minutes": 25,
+  "mode": "guided",
+  "class": "local_verified",
+  "adapter": "duckdb_lab",
+  "engine_label": "DuckDB on this PC",
+  "lesson": "lesson.md",
+  "setup": "setup.sql",
+  "starter": "starter.sql",
+  "verifies": [
+    "Your SQL ran on this PC with DuckDB; customers_clean has one row per normalized customer code, with the newest details."
+  ],
+  "does_not_verify": [
+    "That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling may differ.",
+    "Fuzzy matching of names, such as 'Alder' and 'Alder Co', which needs a matching tool or a rule the business agrees."
+  ],
+  "datasets": [],
+  "expected": {
+    "tables": {
+      "customers_clean": {
+        "unique": [
+          "customer_code"
+        ]
+      }
+    },
+    "result": "The cleaned customers, by code."
+  },
+  "validation": [
+    {
+      "kind": "result_matches",
+      "ordered": true,
+      "pass": "One row per customer, with the newest details.",
+      "fail": "Check C001 (two spellings; the February row is newest), C002 (an exact copy) and C003 (a trailing space)."
+    },
+    {
+      "kind": "table_shape",
+      "table": "customers_clean",
+      "unique": [
+        "customer_code"
+      ],
+      "not_null": [
+        "customer_code"
+      ],
+      "pass": "Each customer code appears once.",
+      "fail": "A customer code appears twice in customers_clean."
+    }
+  ],
+  "hints": [
+    "The profile shows 5 rows, 5 raw codes but only 3 customers once codes are trimmed and upper-cased.",
+    "row_number() OVER (PARTITION BY upper(trim(customer_code)) ORDER BY updated_at DESC) numbers each customer's rows newest first.",
+    "Keep rn = 1 and store the normalized code."
+  ],
+  "explanation": "The profile shows the problem: five raw codes, but three customers once case and spaces are removed. Partitioning by the normalized code groups ' c001' with 'C001', and ordering by updated_at descending keeps February's Alder Co row. DISTINCT only removes exact copies, so C001 would stay twice, and partitioning by the raw code misses the spelling variants.",
+  "remediation": [
+    "https://learn.microsoft.com/power-query/data-profiling-tools",
+    "https://learn.microsoft.com/sql/t-sql/queries/select-over-clause-transact-sql"
+  ],
+  "reset": "Reset drops customers_clean and restores stg_customers.",
+  "parity": null
+}

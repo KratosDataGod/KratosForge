@@ -1,0 +1,75 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E45",
+  "version": 1,
+  "status": "draft",
+  "title": "From orders OLTP to a star: declare the grain",
+  "objectives": [
+    "2.2.3"
+  ],
+  "objective_text": "Declare the grain of a sales fact as one order line, then build it from the order header and lines with a date key, the dimension keys and the line's net amount, keeping header-only amounts out.",
+  "scenario": "The orders system stores a header (customer, date, store, shipping fee) and its lines (product, quantity, price, discount). Analysts want sales by product and by day, so the fact needs the line's detail.",
+  "prerequisites": [],
+  "minutes": 25,
+  "mode": "guided",
+  "class": "local_verified",
+  "adapter": "duckdb_lab",
+  "engine_label": "DuckDB on this PC",
+  "lesson": "lesson.md",
+  "setup": "setup.sql",
+  "starter": "starter.sql",
+  "verifies": [
+    "Your SQL ran on this PC with DuckDB; fact_sales has one row per order line with the right keys and net amounts."
+  ],
+  "does_not_verify": [
+    "That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling differs in places, which the lesson names.",
+    "An order-grain fact for the shipping fee, which a full model would also have."
+  ],
+  "datasets": [],
+  "expected": {
+    "tables": {
+      "fact_sales": {
+        "unique": [
+          "order_id",
+          "line_no"
+        ]
+      }
+    },
+    "result": "Units and net sales by product."
+  },
+  "validation": [
+    {
+      "kind": "result_matches",
+      "ordered": true,
+      "pass": "Units and net sales by product are right.",
+      "fail": "Check the discount on lines 1001/2 and 1002/2, and that the shipping fee isn't in any line."
+    },
+    {
+      "kind": "table_shape",
+      "table": "fact_sales",
+      "columns": {
+        "line_no": "INTEGER",
+        "date_key": "INTEGER",
+        "net_amount": "DECIMAL"
+      },
+      "unique": [
+        "order_id",
+        "line_no"
+      ],
+      "pass": "One row per order line.",
+      "fail": "fact_sales isn't at order-line grain."
+    }
+  ],
+  "hints": [
+    "One row per order line means starting from order_lines and joining orders for the header's columns.",
+    "strftime(order_date, '%Y%m%d') cast to INTEGER makes the date key.",
+    "Leave orders.shipping out: added to each line it counts once per line."
+  ],
+  "explanation": "Declaring the grain as one order line means each row has one product, so sales by product add up. The header's date, customer and store are the same for each of its lines, so joining them on is safe. The shipping fee is different: it's one amount for the whole order, and adding it to each line would count order 1001's $5 twice. Rolling up to order grain loses the product, so by-product totals become wrong.",
+  "remediation": [
+    "https://learn.microsoft.com/power-bi/guidance/star-schema",
+    "https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area"
+  ],
+  "reset": "Reset drops fact_sales and restores orders and order_lines.",
+  "parity": null
+}

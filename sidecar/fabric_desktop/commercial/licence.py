@@ -18,13 +18,13 @@ features marked always_available, such as platform.data.own_work).
 from __future__ import annotations
 
 import datetime as dt
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
 STATES = ("none", "active", "trial", "grace", "expired", "revoked")
 DEFAULT_GRACE_DAYS = 30
 # How long a cached validation lets a paid licence work offline before the app asks to reconnect.
-# It never blocks work: past it the licence reads as grace until the grace period ends too.
+# Past it the licence reads as grace for grace_days more, then expired (Community; nothing is locked).
 OFFLINE_DAYS = 30
 
 
@@ -42,7 +42,7 @@ class Licence:
     organization: str | None = None     # an organization's display name, never a tenant secret
     attributes: tuple[str, ...] = ()    # membership attributes, e.g. founding_forger
     features: tuple[str, ...] = ()      # feature-specific entitlements on top of the edition
-    last_validated: dt.datetime | None = field(default=None, compare=False)
+    last_validated: dt.datetime | None = None
 
 
 def _utc(value: dt.datetime) -> dt.datetime:
@@ -58,12 +58,18 @@ def state(licence: Licence | None, now: dt.datetime) -> str:
     now = _utc(now)
     if licence.starts is not None and now < _utc(licence.starts):
         return "none"
-    if licence.ends is not None and now >= _utc(licence.ends):
-        grace_end = _utc(licence.ends) + dt.timedelta(days=max(0, licence.grace_days))
-        return "grace" if now < grace_end else "expired"
-    if licence.last_validated is not None and now - _utc(licence.last_validated) > dt.timedelta(days=OFFLINE_DAYS):
-        return "grace"
+    lapse = _lapse(licence)
+    if lapse is not None and now >= lapse:
+        return "grace" if now < lapse + dt.timedelta(days=max(0, licence.grace_days)) else "expired"
     return "trial" if licence.trial else "active"
+
+
+def _lapse(licence: Licence) -> dt.datetime | None:
+    """When the licence stops being active: its end, or the end of the offline window, whichever is first."""
+    moments = [_utc(licence.ends)] if licence.ends is not None else []
+    if licence.last_validated is not None:
+        moments.append(_utc(licence.last_validated) + dt.timedelta(days=OFFLINE_DAYS))
+    return min(moments) if moments else None
 
 
 def effective_edition(licence: Licence | None, now: dt.datetime) -> str:
@@ -80,6 +86,8 @@ def summary(licence: Licence | None, now: dt.datetime) -> dict[str, Any]:
                     "organization": licence.organization, "attributes": list(licence.attributes),
                     "ends": _utc(licence.ends).isoformat() if licence.ends else None,
                     "perpetual": licence.ends is None})
-        if current == "grace" and licence.ends is not None and now >= _utc(licence.ends):
-            out["grace_ends"] = (_utc(licence.ends) + dt.timedelta(days=licence.grace_days)).isoformat()
+        lapse = _lapse(licence)
+        if current == "grace" and lapse is not None:
+            out["grace_ends"] = (lapse + dt.timedelta(days=max(0, licence.grace_days))).isoformat()
+            out["reconnect"] = licence.ends is None or lapse < _utc(licence.ends)
     return out

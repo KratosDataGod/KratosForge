@@ -197,6 +197,8 @@ def days(n: int) -> dt.timedelta:
     (lic.Licence("professional", starts=NOW + days(1)), "none"),
     (lic.Licence("professional", last_validated=NOW - days(45)), "grace"),
     (lic.Licence("professional", last_validated=NOW - days(5)), "active"),
+    (lic.Licence("professional", last_validated=NOW - days(61)), "expired"),
+    (lic.Licence("professional", last_validated=NOW - days(31), grace_days=0), "expired"),
 ])
 def test_licence_state(licence, expected):
     assert lic.state(licence, NOW) == expected
@@ -214,7 +216,14 @@ def test_expired_licence_falls_back_to_community_and_summary_has_no_secrets():
     assert summary["state"] == "expired" and summary["edition"] == "community"
     assert set(summary) == {"state", "edition", "kind", "plan", "seats", "organization", "attributes", "ends", "perpetual"}
     grace = lic.summary(lic.Licence("team", ends=NOW - days(1)), NOW)
-    assert grace["grace_ends"].startswith("2027-01-09")
+    assert grace["grace_ends"].startswith("2027-01-09") and grace["reconnect"] is False
+    offline = lic.summary(lic.Licence("team", last_validated=NOW - days(40)), NOW)
+    assert offline["state"] == "grace" and offline["reconnect"] is True
+    assert offline["grace_ends"].startswith("2026-12-31")
+
+
+def test_licences_differing_only_in_validation_are_different():
+    assert lic.Licence("team", last_validated=NOW) != lic.Licence("team")
 
 
 # ---- entitlements --------------------------------------------------------------------------------------

@@ -138,7 +138,7 @@ security, support, the person's own work and exports, opt-in telemetry) are neve
 |---|---|---|
 | none | No licence | Community |
 | active / trial | Within term | The licence's edition |
-| grace | Past end, inside the grace period (30 days default), or not validated online for 30 days | Everything keeps working, with a renewal note |
+| grace | Past its end, or 30 days without an online check, and inside the grace period (30 days default) | Everything keeps working, with a renewal or reconnect note |
 | expired | Past grace | Falls back to Community. Nothing is deleted or locked |
 | revoked | Withdrawn by the issuer | Falls back to Community |
 

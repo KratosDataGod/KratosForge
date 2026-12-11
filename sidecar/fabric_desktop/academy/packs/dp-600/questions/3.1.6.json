@@ -1,0 +1,216 @@
+{
+ "schema": "kratosforge/academy-question@1",
+ "objective": "3.1.6",
+ "questions": [
+  {
+   "id": "3.1.6-q1",
+   "type": "single",
+   "stem": "A semantic model on an F64 capacity will grow past 10 GB through incremental refresh. What must be true before it can?",
+   "options": [
+    {
+     "id": "a",
+     "text": "It must be published from Power BI Desktop as a file over 10 GB"
+    },
+    {
+     "id": "b",
+     "text": "It must move to a Pro workspace"
+    },
+    {
+     "id": "c",
+     "text": "It must use DirectQuery"
+    },
+    {
+     "id": "d",
+     "text": "Large semantic model storage format must be enabled"
+    }
+   ],
+   "answer": [
+    "d"
+   ],
+   "explanation": "Large semantic model storage format is required for models to grow beyond 10 GB in the service. DirectQuery (c) doesn't store the data. Desktop uploads are still limited to 10 GB (a); the model grows in the service on refresh. Pro workspaces (b) are limited to 1 GB.",
+   "source": "https://learn.microsoft.com/fabric/enterprise/powerbi/service-premium-large-models",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.6-q2",
+   "type": "single",
+   "stem": "Besides size, why would you turn on large semantic model storage format for a 2 GB model?",
+   "options": [
+    {
+     "id": "a",
+     "text": "It can speed up XMLA write operations, even for a small model"
+    },
+    {
+     "id": "b",
+     "text": "It is required before a model can use Direct Lake tables"
+    },
+    {
+     "id": "c",
+     "text": "It removes the need to schedule refreshes for Import tables"
+    },
+    {
+     "id": "d",
+     "text": "XMLA read access needs the large format on Fabric capacities"
+    }
+   ],
+   "answer": [
+    "a"
+   ],
+   "explanation": "Microsoft recommends the large format for models that XMLA tools write to, even small ones, because it can improve XMLA write performance. XMLA read access (d) doesn't need it. Direct Lake (b) and refresh (c) are unrelated to the storage format.",
+   "source": "https://learn.microsoft.com/fabric/enterprise/powerbi/service-premium-large-models",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.6-q3",
+   "type": "single",
+   "stem": "A model must be enabled for semantic model scale-out (read-only replicas). Which setting is a prerequisite?",
+   "options": [
+    {
+     "id": "a",
+     "text": "DirectQuery storage mode for every table in the model"
+    },
+    {
+     "id": "b",
+     "text": "Large semantic model storage format"
+    },
+    {
+     "id": "c",
+     "text": "Automatic page refresh on every report that uses the model"
+    },
+    {
+     "id": "d",
+     "text": "Query caching turned off in the model's settings"
+    }
+   ],
+   "answer": [
+    "b"
+   ],
+   "explanation": "Scale-out needs the large semantic model storage format on the model. (c) automatic page refresh, (d) query caching and (a) storage modes aren't prerequisites for read-only replicas.",
+   "source": "https://learn.microsoft.com/fabric/enterprise/powerbi/service-premium-scale-out",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.6-q4",
+   "type": "single",
+   "stem": "Which workspaces can turn on large semantic model storage format?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Only Pro workspaces"
+    },
+    {
+     "id": "b",
+     "text": "Any workspace, including My workspace on a Free licence"
+    },
+    {
+     "id": "c",
+     "text": "F, P and A capacities, and Premium Per User"
+    },
+    {
+     "id": "d",
+     "text": "Only workspaces on an F64 or larger capacity, because smaller SKUs lack the feature"
+    }
+   ],
+   "answer": [
+    "c"
+   ],
+   "explanation": "The setting is available for Fabric F SKUs, Premium P SKUs, Embedded A SKUs and Premium Per User (and Pro workspaces on Reserved Capacity for Pro Workspaces, still limited to 1 GB). (b) shared Free workspaces don't support it. (d) is too narrow: every F SKU qualifies. (a) is wrong: ordinary Pro workspaces don't.",
+   "source": "https://learn.microsoft.com/fabric/enterprise/powerbi/service-premium-large-models",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.6-q5",
+   "type": "single",
+   "stem": "With large semantic model storage format on, how large can a model grow in the service?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Without any limit"
+    },
+    {
+     "id": "b",
+     "text": "Up to 1 GB per table"
+    },
+    {
+     "id": "c",
+     "text": "Up to 10 GB, the same limit that applies to uploads from Power BI Desktop"
+    },
+    {
+     "id": "d",
+     "text": "Up to the capacity size, or a lower admin maximum"
+    }
+   ],
+   "answer": [
+    "d"
+   ],
+   "explanation": "With the large format the size limit equals the capacity size or the maximum the capacity admin sets. (c) is the upload limit from Desktop; models can grow past it on refresh in the service. (a) is wrong: capacity memory still applies. (b) isn't a documented limit.",
+   "source": "https://learn.microsoft.com/fabric/enterprise/powerbi/service-premium-large-models",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.6-q6",
+   "type": "single",
+   "stem": "Which benefit comes with large semantic model storage format besides size?",
+   "options": [
+    {
+     "id": "a",
+     "text": "On-demand load: data pages are paged in as queries need them"
+    },
+    {
+     "id": "b",
+     "text": "Reports can't be downloaded"
+    },
+    {
+     "id": "c",
+     "text": "DAX queries are answered by the SQL analytics endpoint instead of the model's own engine"
+    },
+    {
+     "id": "d",
+     "text": "Refresh no longer needs memory"
+    }
+   ],
+   "answer": [
+    "a"
+   ],
+   "explanation": "On-demand load is on by default for large models: data pages are paged into memory as queries need them, so evicted models are available quickly. (b) isn't a benefit or a documented effect of the setting. (c) is unrelated: the model still answers DAX itself. (d) is wrong: refresh still needs memory, up to about double the model.",
+   "source": "https://learn.microsoft.com/fabric/enterprise/powerbi/service-premium-large-models",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.6-q7",
+   "type": "single",
+   "stem": "A capacity admin wants every new semantic model in a workspace to use the large storage format automatically. Where is this set?",
+   "options": [
+    {
+     "id": "a",
+     "text": "In each report's Optimize ribbon"
+    },
+    {
+     "id": "b",
+     "text": "In the workspace settings, as the default storage format"
+    },
+    {
+     "id": "c",
+     "text": "In Power Query options in Desktop"
+    },
+    {
+     "id": "d",
+     "text": "Through the REST API that updates workspace settings"
+    }
+   ],
+   "answer": [
+    "b"
+   ],
+   "explanation": "Workspace Settings > Premium > Default storage format makes new models use the large format. (a) controls report query behaviour in Desktop. (c) is unrelated to service storage. (d) is wrong: Microsoft states you can't use REST APIs to change this workspace default.",
+   "source": "https://learn.microsoft.com/fabric/enterprise/powerbi/service-premium-large-models",
+   "version": 1,
+   "status": "draft"
+  }
+ ]
+}

@@ -1,0 +1,249 @@
+{
+ "schema": "kratosforge/academy-question@1",
+ "objective": "3.2.3",
+ "questions": [
+  {
+   "id": "3.2.3-q1",
+   "type": "single",
+   "stem": "A Direct Lake on SQL model must return an error rather than silently run slow DirectQuery queries when a table can't be read directly. Which setting do you choose for the Direct Lake behavior property?",
+   "options": [
+    {
+     "id": "a",
+     "text": "DirectLakeOnly"
+    },
+    {
+     "id": "b",
+     "text": "DirectQueryOnly"
+    },
+    {
+     "id": "c",
+     "text": "Dual"
+    },
+    {
+     "id": "d",
+     "text": "Automatic"
+    }
+   ],
+   "answer": [
+    "a"
+   ],
+   "explanation": "DirectLakeOnly disables fallback, so a query that can't be answered in Direct Lake fails instead of falling back. Automatic (d) is the default and allows fallback. DirectQueryOnly (b) sends every query to DirectQuery. Dual (c) is a table storage mode, not a Direct Lake behavior value.",
+   "source": "https://learn.microsoft.com/fabric/fundamentals/direct-lake-how-it-works",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.3-q2",
+   "type": "single",
+   "stem": "What does a refresh of a Direct Lake semantic model do?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Rewrites the Delta tables with V-Order so the engine can read them"
+    },
+    {
+     "id": "b",
+     "text": "Points the model at the latest version of each Delta table, which is called framing"
+    },
+    {
+     "id": "c",
+     "text": "Runs the SQL analytics endpoint's metadata sync for the source tables"
+    },
+    {
+     "id": "d",
+     "text": "Copies every row from the Delta tables into the model's in-memory cache"
+    }
+   ],
+   "answer": [
+    "b"
+   ],
+   "explanation": "A Direct Lake refresh is framing: it reads Delta metadata and points the model at the latest files, which takes seconds. Copying all rows (d) is an Import refresh. Rewriting tables (a) is table maintenance, done upstream. (c) is a separate SQL analytics endpoint process.",
+   "source": "https://learn.microsoft.com/fabric/fundamentals/direct-lake-overview",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.3-q3",
+   "type": "single",
+   "stem": "Automatic updates are turned off on a Direct Lake model. A pipeline appends rows to a fact table at 02:00. When do reports show the new rows?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Never, until the table is recreated"
+    },
+    {
+     "id": "b",
+     "text": "Immediately, because Direct Lake reads OneLake on every query"
+    },
+    {
+     "id": "c",
+     "text": "After the next refresh (framing) of the semantic model"
+    },
+    {
+     "id": "d",
+     "text": "After the SQL analytics endpoint is restarted"
+    }
+   ],
+   "answer": [
+    "c"
+   ],
+   "explanation": "Direct Lake queries use the table versions fixed at the last framing. With automatic updates off, new rows appear after a refresh, which the pipeline can trigger as its last step. (b) is a common misunderstanding: framing, not every query, decides which files are read. (d) and (a) aren't needed.",
+   "source": "https://learn.microsoft.com/fabric/fundamentals/direct-lake-how-it-works",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.3-q4",
+   "type": "single",
+   "stem": "A Delta table behind a Direct Lake model has 9,000 small Parquet files on an F64 capacity, above its 5,000-file guardrail. What fixes the cause rather than the symptom?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Switch the model's Direct Lake behavior to DirectQueryOnly"
+    },
+    {
+     "id": "b",
+     "text": "Add an Import aggregation table at month grain over the fact"
+    },
+    {
+     "id": "c",
+     "text": "Scale the capacity to F512, where the guardrail is 10,000 files"
+    },
+    {
+     "id": "d",
+     "text": "Run OPTIMIZE to compact the files, then refresh"
+    }
+   ],
+   "answer": [
+    "d"
+   ],
+   "explanation": "Compacting the small files brings the table under the files-per-table guardrail and also speeds up queries; then a refresh frames the new version. Scaling up (c) raises the limit at a cost and leaves the small-file problem. (a) gives up Direct Lake. Aggregation tables (b) aren't supported for Direct Lake.",
+   "source": "https://learn.microsoft.com/fabric/fundamentals/direct-lake-overview",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.3-q5",
+   "type": "order",
+   "stem": "A nightly pipeline loads a Direct Lake model's gold tables. Put the steps in the order that keeps reports consistent.",
+   "explanation": "Load all tables first, then maintain them, then frame once, so reports never see a fact table that's ahead of its dimensions. With automatic updates on, each table could be reframed separately mid-load, which is why many teams turn it off and refresh as the last step.",
+   "source": "https://learn.microsoft.com/fabric/fundamentals/direct-lake-how-it-works",
+   "options": [
+    {
+     "id": "a",
+     "text": "Refresh (frame) the semantic model"
+    },
+    {
+     "id": "b",
+     "text": "Load the dimension tables"
+    },
+    {
+     "id": "c",
+     "text": "Load the fact tables"
+    },
+    {
+     "id": "d",
+     "text": "Run table maintenance on the changed tables"
+    }
+   ],
+   "answer": [
+    "b",
+    "c",
+    "d",
+    "a"
+   ],
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.3-q6",
+   "type": "single",
+   "stem": "The first query after a Direct Lake model is refreshed takes longer than later identical queries. Why?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Framing rewrites the Delta tables"
+    },
+    {
+     "id": "b",
+     "text": "Columns are loaded from OneLake into memory the first time a query needs them"
+    },
+    {
+     "id": "c",
+     "text": "Every query reads the Parquet files again"
+    },
+    {
+     "id": "d",
+     "text": "The model falls back to DirectQuery for the first query of each day"
+    }
+   ],
+   "answer": [
+    "b"
+   ],
+   "explanation": "Direct Lake loads (transcodes) columns on demand; once resident in memory, later queries reuse them. (c) is wrong: resident columns aren't read again. (d) isn't a documented behaviour. (a) is wrong: framing only reads Delta metadata and updates which Parquet files the model references.",
+   "source": "https://learn.microsoft.com/fabric/fundamentals/direct-lake-how-it-works",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.3-q7",
+   "type": "single",
+   "stem": "Which is a documented reason a resident Direct Lake column is removed from memory?",
+   "options": [
+    {
+     "id": "a",
+     "text": "A measure referencing the column is renamed"
+    },
+    {
+     "id": "b",
+     "text": "A report reader closes the report"
+    },
+    {
+     "id": "c",
+     "text": "Memory pressure, or the column going unused for a while"
+    },
+    {
+     "id": "d",
+     "text": "The DirectLakeBehavior property is set to Automatic, which unloads columns after each query"
+    }
+   ],
+   "answer": [
+    "c"
+   ],
+   "explanation": "Columns can be evicted after a refresh following source changes, when unused for a while, or under memory pressure. (b) isn't a trigger: other readers may still be querying. (d) controls fallback, not eviction. (a) a rename is a metadata change, not an eviction reason.",
+   "source": "https://learn.microsoft.com/fabric/fundamentals/direct-lake-how-it-works",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.3-q8",
+   "type": "single",
+   "stem": "A gold table feeding a Direct Lake model is written without V-Order. Why does Microsoft recommend enabling it?",
+   "options": [
+    {
+     "id": "a",
+     "text": "It turns on DirectQuery fallback"
+    },
+    {
+     "id": "b",
+     "text": "It removes the need for refresh"
+    },
+    {
+     "id": "c",
+     "text": "V-Order is required for framing to succeed"
+    },
+    {
+     "id": "d",
+     "text": "Better compression makes column loading faster and lets queries work on compressed data"
+    }
+   ],
+   "answer": [
+    "d"
+   ],
+   "explanation": "V-Order optimizes Parquet layout for VertiPaq, so transcoding streams compressed data faster and queries can compute on compressed data. (c) is wrong: framing works without it. (a) is unrelated: fallback is a model setting and V-Order doesn't change it. (b) is wrong: framing is still needed to pick up new data.",
+   "source": "https://learn.microsoft.com/fabric/fundamentals/direct-lake-understand-storage",
+   "version": 1,
+   "status": "draft"
+  }
+ ]
+}

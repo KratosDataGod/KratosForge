@@ -1,0 +1,271 @@
+{
+ "schema": "kratosforge/academy-question@1",
+ "objective": "3.1.3",
+ "questions": [
+  {
+   "id": "3.1.3-q1",
+   "type": "single",
+   "stem": "Customers can share bank accounts, and the Transactions fact is at account grain. Which model lets a Customer slicer filter Transactions correctly?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Customer 1:* Transactions, repeating each transaction once per account holder"
+    },
+    {
+     "id": "b",
+     "text": "Customer 1:* bridge *:1 Account 1:* Transactions, bridge filters both ways"
+    },
+    {
+     "id": "c",
+     "text": "Customer *:* Transactions on account number with single-direction filtering"
+    },
+    {
+     "id": "d",
+     "text": "Merge Customer columns into Transactions and use them as slicers"
+    }
+   ],
+   "answer": [
+    "b"
+   ],
+   "explanation": "A bridge table resolves the many-to-many between customers and accounts; letting the filter cross the bridge (both directions on the bridge relationship) carries the customer filter to accounts and then to transactions. (a) duplicates transactions. (c) has no shared key at the right grain. (d) repeats rows and double-counts shared accounts.",
+   "source": "https://learn.microsoft.com/power-bi/guidance/relationships-many-to-many",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.3-q2",
+   "type": "single",
+   "stem": "A Sales fact has OrderDate and ShipDate, both related to one Date table. Only one relationship can be active. How do you calculate sales by ship date?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Use CROSSFILTER(Sales[ShipDate], 'Date'[Date], Both) in the measure"
+    },
+    {
+     "id": "b",
+     "text": "Make both relationships active and pick the date in each visual"
+    },
+    {
+     "id": "c",
+     "text": "Keep OrderDate active and use USERELATIONSHIP(Sales[ShipDate], 'Date'[Date]) in a measure"
+    },
+    {
+     "id": "d",
+     "text": "Delete the OrderDate relationship and relate ShipDate instead"
+    }
+   ],
+   "answer": [
+    "c"
+   ],
+   "explanation": "USERELATIONSHIP activates the inactive relationship for one calculation. Two active paths between the same tables (b) aren't allowed. Deleting the order date relationship (d) breaks every order date report. CROSSFILTER (a) changes filter direction, not which relationship is used. A role-playing copy of Date is the other valid design.",
+   "source": "https://learn.microsoft.com/power-bi/guidance/relationships-active-inactive",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.3-q3",
+   "type": "single",
+   "stem": "When should a relationship use bi-directional cross filtering?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Whenever a slicer lists values that have no data in the visual"
+    },
+    {
+     "id": "b",
+     "text": "Never, because Import models don't support bi-directional filters"
+    },
+    {
+     "id": "c",
+     "text": "On every relationship by default, so slicers always filter each other"
+    },
+    {
+     "id": "d",
+     "text": "Only for specific needs, such as a bridge table"
+    }
+   ],
+   "answer": [
+    "d"
+   ],
+   "explanation": "Microsoft recommends single-direction filtering by default and bi-directional only for specific needs, such as many-to-many through a bridge; extra bi-directional relationships risk ambiguous paths and worse performance. (c) is the anti-pattern. (a) is better solved with a measure filter on the visual. (b) is false.",
+   "source": "https://learn.microsoft.com/power-bi/guidance/relationships-bidirectional-filtering",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.3-q4",
+   "type": "single",
+   "stem": "Two tables are related on a column whose values are not unique on either side, and the model uses Many-to-many cardinality. What should the modeller know?",
+   "options": [
+    {
+     "id": "a",
+     "text": "It is limited: no blank row for missing values, and RELATED doesn't work"
+    },
+    {
+     "id": "b",
+     "text": "It is always faster than a bridge table because there is one join"
+    },
+    {
+     "id": "c",
+     "text": "It makes the relationship filter in both directions automatically"
+    },
+    {
+     "id": "d",
+     "text": "It is a regular relationship and behaves exactly like one-to-many"
+    }
+   ],
+   "answer": [
+    "a"
+   ],
+   "explanation": "Many-to-many cardinality creates a limited relationship: the engine doesn't add a blank row for unmatched values, and RELATED doesn't work across it. (d) is wrong because a limited relationship doesn't behave like a regular one-to-many. (b) is wrong: it isn't automatically faster than a bridge. (c) is wrong: its filter direction is chosen separately.",
+   "source": "https://learn.microsoft.com/power-bi/transform-model/desktop-relationships-understand",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.3-q5",
+   "type": "yesno",
+   "stem": "A model has Product 1:* Sales and Date 1:* Sales, all single direction. For each statement, choose Yes if it is true.",
+   "explanation": "With single-direction filtering, dimensions filter the fact, not each other: a Date slicer filters Sales but doesn't filter the Product slicer's list. RELATED works from the many side (Sales) to the one side (Product).",
+   "source": "https://learn.microsoft.com/power-bi/transform-model/desktop-relationships-understand",
+   "parts": [
+    {
+     "text": "A Date slicer filters the Sales rows."
+    },
+    {
+     "text": "A Date slicer limits the products listed in a Product slicer."
+    },
+    {
+     "text": "A calculated column in Sales can use RELATED(Product[Category])."
+    }
+   ],
+   "answer": [
+    "yes",
+    "no",
+    "yes"
+   ],
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.3-q6",
+   "type": "single",
+   "stem": "What is true when a query uses a limited relationship?",
+   "options": [
+    {
+     "id": "a",
+     "text": "RELATED can still read the one-side column"
+    },
+    {
+     "id": "b",
+     "text": "INNER JOIN semantics, so unmatched rows drop instead of showing (Blank)"
+    },
+    {
+     "id": "c",
+     "text": "The relationship is always treated as one-to-one"
+    },
+    {
+     "id": "d",
+     "text": "Table expansion happens from many to one with LEFT OUTER JOIN semantics, as usual"
+    }
+   ],
+   "answer": [
+    "b"
+   ],
+   "explanation": "Limited relationships (many-to-many cardinality or cross source group) don't expand tables; joins use INNER JOIN semantics, so rows without a match disappear instead of showing as (Blank). (d) describes regular one-to-many relationships. (a) is wrong: RELATED can't be used across a limited relationship. (c) is wrong: cardinality isn't changed.",
+   "source": "https://learn.microsoft.com/power-bi/transform-model/desktop-relationships-understand",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.3-q7",
+   "type": "single",
+   "stem": "Product and ProductDetails share ProductKey, both are Import and both keys are unique. What does Microsoft's guidance recommend?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Two inactive relationships used with USERELATIONSHIP"
+    },
+    {
+     "id": "b",
+     "text": "A one-to-one relationship with bi-directional filtering"
+    },
+    {
+     "id": "c",
+     "text": "Merge them into one Product table in Power Query"
+    },
+    {
+     "id": "d",
+     "text": "A many-to-many relationship on ProductKey"
+    }
+   ],
+   "answer": [
+    "c"
+   ],
+   "explanation": "For one-to-one intra source group relationships, the guidance is to consolidate the columns into one table, which removes a relationship and avoids blank rows from unmatched keys. (b) works but keeps two tables that report authors must understand. (d) creates a limited relationship and loses table expansion. (a) adds complexity for no reason.",
+   "source": "https://learn.microsoft.com/power-bi/guidance/relationships-one-to-one",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.3-q8",
+   "type": "single",
+   "stem": "Power BI Desktop won't make a new relationship active and marks it inactive instead. What is the usual reason?",
+   "options": [
+    {
+     "id": "a",
+     "text": "The relationship uses a whole number key"
+    },
+    {
+     "id": "b",
+     "text": "The columns have different names"
+    },
+    {
+     "id": "c",
+     "text": "Both tables use Import mode, which allows only one active relationship per table"
+    },
+    {
+     "id": "d",
+     "text": "It would create a second filter path between two tables"
+    }
+   ],
+   "answer": [
+    "d"
+   ],
+   "explanation": "Active relationships must not create ambiguous filter paths; when a new relationship would add a second path, Desktop sets it inactive. (b) is irrelevant: related columns can have any names. (c) is the normal case and allows active relationships. (a) whole number keys are the recommended key type.",
+   "source": "https://learn.microsoft.com/power-bi/transform-model/desktop-relationships-understand",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.3-q9",
+   "type": "single",
+   "stem": "A DirectQuery Sales table relates to a DirectQuery Product table in the same source, and a foreign key constraint guarantees every ProductID exists. Which setting makes the native queries faster?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Assume referential integrity on the relationship"
+    },
+    {
+     "id": "b",
+     "text": "Set the relationship to many-to-many"
+    },
+    {
+     "id": "c",
+     "text": "Switch cross filter direction to Both"
+    },
+    {
+     "id": "d",
+     "text": "Mark Product as a date table"
+    }
+   ],
+   "answer": [
+    "a"
+   ],
+   "explanation": "With Assume referential integrity, native queries use INNER JOIN instead of OUTER JOIN, which is usually faster; it's safe when a foreign key guarantees the matches. (b) makes the relationship limited and doesn't speed it up. (c) adds filter propagation and ambiguity. (d) is meaningless for Product.",
+   "source": "https://learn.microsoft.com/power-bi/connect-data/desktop-assume-referential-integrity",
+   "version": 1,
+   "status": "draft"
+  }
+ ]
+}

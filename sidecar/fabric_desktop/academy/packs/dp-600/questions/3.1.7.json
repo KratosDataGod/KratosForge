@@ -1,0 +1,216 @@
+{
+ "schema": "kratosforge/academy-question@1",
+ "objective": "3.1.7",
+ "questions": [
+  {
+   "id": "3.1.7-q1",
+   "type": "single",
+   "stem": "In a composite model, the Product table uses Dual storage mode. How does Product behave when the model is refreshed and queried?",
+   "options": [
+    {
+     "id": "a",
+     "text": "It is never refreshed, because every query reads the source"
+    },
+    {
+     "id": "b",
+     "text": "Its cached copy is refreshed like Import; DirectQuery queries read the source"
+    },
+    {
+     "id": "c",
+     "text": "Only rows used by the DirectQuery facts are refreshed"
+    },
+    {
+     "id": "d",
+     "text": "It is refreshed again each time an Import visual renders"
+    }
+   ],
+   "answer": [
+    "b"
+   ],
+   "explanation": "A Dual table is imported and refreshed like an Import table, so queries that run with Import tables use the cache, which is only as fresh as the last refresh; queries that run with DirectQuery tables read the source. (a) describes DirectQuery mode. (c) isn't how refresh works: the whole table is imported. (d) is wrong: rendering a visual never triggers a refresh.",
+   "source": "https://learn.microsoft.com/power-bi/transform-model/desktop-storage-mode",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.7-q2",
+   "type": "single",
+   "stem": "A DirectQuery fact has 2 billion rows and most visuals show totals by month and region. What composite-model feature reduces source queries?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Turning off query caching so each visual gets fresh DirectQuery results"
+    },
+    {
+     "id": "b",
+     "text": "A calculated column for month on the DirectQuery fact table"
+    },
+    {
+     "id": "c",
+     "text": "An Import aggregation table at month and region grain"
+    },
+    {
+     "id": "d",
+     "text": "Bi-directional relationships between the fact and its dimensions"
+    }
+   ],
+   "answer": [
+    "c"
+   ],
+   "explanation": "User-defined aggregations let queries at month and region grain be answered from an Import table, while detailed queries still go to DirectQuery. (d) bi-directional relationships add work rather than removing source queries. (a) turning off caching sends more queries to the source. (b) a calculated column on a DirectQuery table doesn't avoid the source query.",
+   "source": "https://learn.microsoft.com/power-bi/transform-model/aggregations-advanced",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.7-q3",
+   "type": "single",
+   "stem": "An analyst connects live to a certified shared semantic model and selects Make changes to this model to add an Excel budget table. What is created?",
+   "options": [
+    {
+     "id": "a",
+     "text": "A change saved into the shared model itself for every report"
+    },
+    {
+     "id": "b",
+     "text": "A Direct Lake model that reads the shared model's OneLake export"
+    },
+    {
+     "id": "c",
+     "text": "A full copy of the shared model with all its data imported locally"
+    },
+    {
+     "id": "d",
+     "text": "A local composite model that reaches the shared model through DirectQuery"
+    }
+   ],
+   "answer": [
+    "d"
+   ],
+   "explanation": "Making changes to a live-connected model creates a local composite model: the remote model is reached through DirectQuery for Power BI semantic models, and the analyst's own tables are added locally. (c) is wrong: nothing is copied. (a) is wrong: the shared model isn't changed. (b) is wrong: the local model isn't a Direct Lake model.",
+   "source": "https://learn.microsoft.com/power-bi/transform-model/desktop-composite-models",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.7-q4",
+   "type": "single",
+   "stem": "User-defined aggregations are set up with Manage aggregations. Which storage mode must the detail table use?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Direct Lake"
+    },
+    {
+     "id": "b",
+     "text": "Import"
+    },
+    {
+     "id": "c",
+     "text": "DirectQuery"
+    },
+    {
+     "id": "d",
+     "text": "Dual"
+    }
+   ],
+   "answer": [
+    "c"
+   ],
+   "explanation": "The detail table behind user-defined aggregations must be DirectQuery; the aggregation table is usually Import, and shared dimensions Dual. (b) An Import detail table can't be the target of aggregation mapping. (d) Dual is for dimensions related to both. (a) isn't the documented detail table mode for Manage aggregations.",
+   "source": "https://learn.microsoft.com/power-bi/transform-model/aggregations-advanced",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.7-q5",
+   "type": "single",
+   "stem": "When a composite model combines a DirectQuery source with Import data, what security consideration does Microsoft call out?",
+   "options": [
+    {
+     "id": "a",
+     "text": "RLS can't be defined anywhere in the model"
+    },
+    {
+     "id": "b",
+     "text": "The DirectQuery source must allow anonymous access"
+    },
+    {
+     "id": "c",
+     "text": "Import data is encrypted with the DirectQuery source's key"
+    },
+    {
+     "id": "d",
+     "text": "Values from one source can be included in queries sent to another source"
+    }
+   ],
+   "answer": [
+    "d"
+   ],
+   "explanation": "A query can carry filter values from imported data into the native query sent to a DirectQuery source, so data can move between sources; Desktop warns about this. (c) isn't how storage works. (a) is wrong: RLS can be defined on local tables. (b) is wrong: sources keep their own authentication.",
+   "source": "https://learn.microsoft.com/power-bi/transform-model/desktop-composite-models",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.7-q6",
+   "type": "single",
+   "stem": "Semantic model B uses DirectQuery to model A, and model C uses DirectQuery to B. Can a model D use DirectQuery to C?",
+   "options": [
+    {
+     "id": "a",
+     "text": "No, the maximum chain length is three"
+    },
+    {
+     "id": "b",
+     "text": "Yes, if all models are in one workspace"
+    },
+    {
+     "id": "c",
+     "text": "No, models can't use DirectQuery to a composite model"
+    },
+    {
+     "id": "d",
+     "text": "Yes, chains have no limit"
+    }
+   ],
+   "answer": [
+    "a"
+   ],
+   "explanation": "Chaining models through DirectQuery is limited to a length of three; going beyond it isn't supported and fails. (d) is wrong for that reason. (b) the workspace doesn't change the limit. (c) is wrong: a composite model can be a source, as model C using B shows.",
+   "source": "https://learn.microsoft.com/power-bi/transform-model/desktop-composite-models",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.7-q7",
+   "type": "single",
+   "stem": "A large fact needs imported history for speed plus the last hours of data live from the source, in one table. Which feature delivers this?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Two copies of the fact and a field parameter"
+    },
+    {
+     "id": "b",
+     "text": "A hybrid table from incremental refresh with real-time DirectQuery"
+    },
+    {
+     "id": "c",
+     "text": "A calculated table that unions Import and DirectQuery rows"
+    },
+    {
+     "id": "d",
+     "text": "Dual storage on the fact"
+    }
+   ],
+   "answer": [
+    "b"
+   ],
+   "explanation": "Incremental refresh with \"Get the latest data in real time with DirectQuery\" adds a DirectQuery partition after the imported partitions, making a hybrid table. (c) calculated tables are evaluated at refresh, so they can't be live. (d) Dual is for dimensions and doesn't split a table by time. (a) duplicates data and makes users choose a table.",
+   "source": "https://learn.microsoft.com/power-bi/connect-data/incremental-refresh-overview",
+   "version": 1,
+   "status": "draft"
+  }
+ ]
+}

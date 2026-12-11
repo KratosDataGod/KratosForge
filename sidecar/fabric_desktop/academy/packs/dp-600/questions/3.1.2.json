@@ -1,0 +1,255 @@
+{
+ "schema": "kratosforge/academy-question@1",
+ "objective": "3.1.2",
+ "questions": [
+  {
+   "id": "3.1.2-q1",
+   "type": "single",
+   "stem": "Why does Microsoft recommend a star schema for Power BI semantic models?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Star schemas remove the need for explicit measures in reports"
+    },
+    {
+     "id": "b",
+     "text": "Direct Lake semantic models can only read tables shaped as a star"
+    },
+    {
+     "id": "c",
+     "text": "Simple, efficient filtering from dimensions to facts"
+    },
+    {
+     "id": "d",
+     "text": "A star schema stores fewer rows than any normalized design"
+    }
+   ],
+   "answer": [
+    "c"
+   ],
+   "explanation": "Star schemas let dimension filters flow along one-to-many relationships into facts, which the engine handles efficiently and authors understand. Direct Lake (b) doesn't require it. A star often repeats attributes in dimensions (d). Measures (a) are still needed.",
+   "source": "https://learn.microsoft.com/power-bi/guidance/star-schema",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.2-q2",
+   "type": "single",
+   "stem": "A Product table is snowflaked into Product, Subcategory and Category tables. In the semantic model, what is the usual recommendation?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Relate Category directly to the fact table with a new key column"
+    },
+    {
+     "id": "b",
+     "text": "Use many-to-many relationships between the three tables"
+    },
+    {
+     "id": "c",
+     "text": "Keep the three tables chained with one-to-many relationships"
+    },
+    {
+     "id": "d",
+     "text": "One Product dimension with a hierarchy"
+    }
+   ],
+   "answer": [
+    "d"
+   ],
+   "explanation": "Microsoft's guidance is to denormalize snowflake dimensions into one table, which reduces relationships and makes the model easier to use; a hierarchy keeps the levels. (c) works but adds joins and clutter. Category has no key in the fact (a). Many-to-many (b) adds ambiguity for no reason.",
+   "source": "https://learn.microsoft.com/power-bi/guidance/star-schema",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.2-q3",
+   "type": "single",
+   "stem": "A fact table stores SalesAmount and a CustomerKey. Report authors keep summing the CustomerKey column by mistake. What do you change?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Hide the key columns and set their summarization to Don't summarize"
+    },
+    {
+     "id": "b",
+     "text": "Delete the relationship and use LOOKUPVALUE in each measure instead"
+    },
+    {
+     "id": "c",
+     "text": "Rename CustomerKey to Customer so it reads like a dimension attribute"
+    },
+    {
+     "id": "d",
+     "text": "Convert CustomerKey to text in every table so it can't be summed"
+    }
+   ],
+   "answer": [
+    "a"
+   ],
+   "explanation": "Hiding keys and turning off summarization stops accidental aggregation while keeping relationships working. Deleting the relationship (b) breaks filtering. Renaming (c) makes it look like a dimension attribute. Converting keys to text (d) makes the model bigger and slower.",
+   "source": "https://learn.microsoft.com/power-bi/guidance/star-schema",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.2-q4",
+   "type": "matching",
+   "stem": "Classify each table for a retail star schema.",
+   "explanation": "Facts hold measurable events or snapshots at a grain (sales order lines, daily stock on hand per product and store); dimensions describe them and are used to filter and group (store, date).",
+   "source": "https://learn.microsoft.com/power-bi/guidance/star-schema",
+   "options": [
+    {
+     "id": "a",
+     "text": "Fact table"
+    },
+    {
+     "id": "b",
+     "text": "Dimension table"
+    }
+   ],
+   "parts": [
+    {
+     "text": "Sales order lines with quantity and amount"
+    },
+    {
+     "text": "Store with region and manager"
+    },
+    {
+     "text": "Daily stock on hand per product and store"
+    },
+    {
+     "text": "Date with fiscal month and holiday flag"
+    }
+   ],
+   "answer": [
+    "a",
+    "b",
+    "a",
+    "b"
+   ],
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.2-q5",
+   "type": "single",
+   "stem": "Time intelligence measures return wrong year-to-date values. Which property of the date table does Microsoft's guidance require?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Only the dates that appear in the sales fact, so the table stays as small as possible"
+    },
+    {
+     "id": "b",
+     "text": "A gap-free date column spanning whole years, marked as the date table"
+    },
+    {
+     "id": "c",
+     "text": "A datetime column that includes the time of each sale"
+    },
+    {
+     "id": "d",
+     "text": "A bi-directional relationship to every fact table"
+    }
+   ],
+   "answer": [
+    "b"
+   ],
+   "explanation": "A date table needs a column of unique dates with no gaps that spans whole years, and should be marked as a date table. (a) leaves gaps, which breaks time intelligence. (c) mixes time into the key and raises cardinality; time belongs in a separate column or table. (d) is not required and adds ambiguity.",
+   "source": "https://learn.microsoft.com/power-bi/guidance/model-date-tables",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.2-q6",
+   "type": "single",
+   "stem": "Order number is needed to filter and count orders, but it has no other attributes. Where should it be stored in a star schema?",
+   "options": [
+    {
+     "id": "a",
+     "text": "In a calculated table built with DISTINCT"
+    },
+    {
+     "id": "b",
+     "text": "In its own dimension table with one column"
+    },
+    {
+     "id": "c",
+     "text": "In the fact table, as a degenerate dimension"
+    },
+    {
+     "id": "d",
+     "text": "In the Date table"
+    }
+   ],
+   "answer": [
+    "c"
+   ],
+   "explanation": "An attribute with no other descriptive columns that belongs to the fact's grain is a degenerate dimension and stays in the fact table. (b) adds a table and a relationship with the same cardinality as the fact for no benefit. (d) is unrelated to dates. (a) creates a dimension as large as the fact and gains nothing.",
+   "source": "https://learn.microsoft.com/power-bi/guidance/star-schema",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.2-q7",
+   "type": "single",
+   "stem": "A sales fact has five low-cardinality flags (IsReturn, PaymentType, Channel, IsGift, IsPromo) that clutter the fact table. What does star schema guidance suggest?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Convert each flag to a measure"
+    },
+    {
+     "id": "b",
+     "text": "Move the flags into the Customer dimension"
+    },
+    {
+     "id": "c",
+     "text": "One separate dimension table for each flag, each with its own relationship to the fact"
+    },
+    {
+     "id": "d",
+     "text": "Combine them into a junk dimension and store one key in the fact"
+    }
+   ],
+   "answer": [
+    "d"
+   ],
+   "explanation": "A junk dimension holds the combinations of several low-cardinality flags, so the fact stores one key and the model stays tidy. (c) creates five tiny dimensions and five relationships. (a) is wrong: flags are used to filter and group, which measures can't do. (b) is wrong: the flags describe the transaction, not the customer.",
+   "source": "https://learn.microsoft.com/power-bi/guidance/star-schema",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.2-q8",
+   "type": "single",
+   "stem": "Freight is recorded once per order header, but the fact table is at order-line grain, so summing Freight across lines overstates it. What is a sound fix?",
+   "options": [
+    {
+     "id": "a",
+     "text": "A header-grain fact for freight, or allocate freight across lines"
+    },
+    {
+     "id": "b",
+     "text": "Set the Freight column's summarization to Average"
+    },
+    {
+     "id": "c",
+     "text": "Mark the fact table as a date table"
+    },
+    {
+     "id": "d",
+     "text": "Divide Freight by the number of lines in a measure only when one order is selected"
+    }
+   ],
+   "answer": [
+    "a"
+   ],
+   "explanation": "Each fact table should hold measures at its own grain: put header-level freight in a header-grain fact, or allocate it to lines so it sums correctly. (d) fixes one selection and stays wrong for every total. (b) averages per line, which is still wrong when orders have different line counts. (c) has nothing to do with grain.",
+   "source": "https://learn.microsoft.com/power-bi/guidance/star-schema",
+   "version": 1,
+   "status": "draft"
+  }
+ ]
+}

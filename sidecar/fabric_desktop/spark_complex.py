@@ -57,6 +57,21 @@ def _put(node: exp.Expr, text: str) -> exp.Expr:
     return new
 
 
+def _marks_in(node: exp.Expr) -> list[tuple[type, str, dict[str, Any]]]:
+    """The fix marks on nodes inside ``node`` (an inner size already written), by each node's SQL, for _put_marks."""
+    return [(type(n), _sql(n), {k: v for k, v in n.meta.items() if k in (_KEY, _ARG)})
+            for n in node.walk() if _KEY in n.meta or _ARG in n.meta]
+
+
+def _put_marks(new: exp.Expr, marks: list[tuple[type, str, dict[str, Any]]]) -> None:
+    """Each mark _marks_in read, on every node of ``new`` written from that node: _put builds ``new`` from text,
+    which drops them, so size(map('x', size(m))) kept the array form of its inner size (WR-370)."""
+    for kind, text, meta in marks:
+        for n in new.walk():
+            if n is not new and type(n) is kind and not (_KEY in n.meta or _ARG in n.meta) and _sql(n) == text:
+                n.meta.update(meta)
+
+
 def _mark(node: exp.Expr, kind: str, arg: exp.Expr) -> None:
     """``node`` is fixed by its argument's type, ``arg`` (a node inside ``node``, typed in place)."""
     node.meta[_KEY] = kind
@@ -145,13 +160,15 @@ def spark_complex_results(statement: exp.Expression) -> exp.Expression:
             stop = exp.Literal.string(_MAP_KEYS).sql("duckdb").replace("{", "{{").replace("}", "}}")
             _put(node, _once(f"CASE WHEN {nulls} THEN NULL WHEN ARRAY_LENGTH(MAP_KEYS({joined})) < {keys} "
                              f"THEN ERROR({stop}) ELSE {joined} END", **maps))
-    for node in _mine(list(statement.find_all(exp.ArraySize))):
+    for node in _mine(reversed(list(statement.find_all(exp.ArraySize)))):  # inner first: an outer one's text holds it
         if node.meta.get(spark_sql_names._NAME) == "array_size":  # NULL for NULL, and arrays only, as in Spark
             _put(node, _once("CASE WHEN {a} IS NULL THEN NULL ELSE CAST(ARRAY_LENGTH({a}) AS INT) END", a=node.this))
             continue
         literal_map = isinstance(node.this, (exp.Map, exp.VarMap, exp.MapFromEntries))
+        inner = _marks_in(node.this)
         new = _put(node, _size_sql(node.this, is_map=literal_map))
         _mark(new, "size", _once_arg(new) or cast(exp.Is, new.find(exp.Is)).this)
+        _put_marks(new, inner)
     for node in _mine(list(statement.find_all(exp.Reverse))):
         _mark(node, "reverse", node.this)
     for node in _mine(list(statement.find_all(exp.GenerateSeries))):
@@ -248,19 +265,26 @@ def _complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] | None
     args = [n for n in statement.walk() if n.meta.get(_ARG)]
     for i, arg in enumerate(args):
         arg.meta[_ID] = i
-    def worked_out(keep: Any, alike: bool = False) -> dict[int, Any]:
+    map_args = {a.meta[_ID] for n in marked if n.meta[_KEY] in ("size", "explode", "lateral")
+                for a in n.walk() if _ID in a.meta}
+    def worked_out(keep: Any, alike: bool = False, overwrite: bool = False) -> dict[int, Any]:
         copy = qualify(statement.copy(), schema=schema, dialect="spark", validate_qualify_columns=False,
                        quote_identifiers=False, identify=False)
         for n in copy.walk():  # only the types rewrites gave (``keep``) are kept; the rest are worked out here
             if not keep(n):
                 n.type = None
-        annotate_types(copy, schema=schema, dialect="spark", overwrite_types=False)
+        annotate_types(copy, schema=schema, dialect="spark", overwrite_types=overwrite)
         seen: dict[int, Any] = {}
         for n in list(copy.find_all(exp.Reverse)):  # sqlglot types reverse as text; of an array it is that array
             typed = _value_type(n, seen)  # (WR-348), reverse(reverse(a)) too (WR-354)
             if typed is not None and typed.is_type(exp.DataType.Type.ARRAY):
                 n.type = typed
         found = {n.meta[_ID]: n.type for n in copy.walk() if _ID in n.meta}
+        for n in copy.walk():  # a map a rewrite built (map_filter, map_concat, ...): sqlglot can't type it (WR-370)
+            if n.meta.get(_ID) in map_args and (n.type is None or n.type.is_type(exp.DataType.Type.UNKNOWN)):
+                typed = _value_type(n, seen)
+                if typed is not None and typed.is_type(exp.DataType.Type.MAP):
+                    found[n.meta[_ID]] = typed
         if alike:  # a column written in several places (sql.spark_text_cast) is typed in some: any of them will do
             typed = {n.sql(): n.type for n in copy.find_all(exp.Column) if n.type is not None
                      and not n.is_type(exp.DataType.Type.UNKNOWN)}
@@ -271,6 +295,8 @@ def _complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] | None
     try:
         schema = _schema(conn)
         types = worked_out(lambda n: n.meta.get(TYPED))
+        untyped = [n for n in marked if n.meta[_KEY] in ("size", "explode", "lateral") and any(
+            types.get(a.meta[_ID]) is None for a in n.walk() if a.meta.get(_ARG) and _ID in a.meta)]
         if any(n.meta[_KEY] == "text" for n in marked):
             # A text cast keeps its type (STRING) for what reads it, which leaves what it casts untyped: sqlglot
             # doesn't type inside a typed node. Its argument's type is worked out with the types rewrites gave
@@ -279,6 +305,14 @@ def _complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] | None
             for node in (n for n in marked if n.meta[_KEY] == "text"):
                 for i in (a.meta[_ID] for a in node.walk() if a.meta.get(_ARG) and _ID in a.meta):
                     types[i] = types.get(i) or texts.get(i)
+        if untyped:
+            # a map form inside a cast (Spark's overflow-checked size(m) * 2): sqlglot doesn't type inside a cast,
+            # whose type is its target's, so its map is typed with every type worked out afresh (WR-370)
+            fresh = worked_out(lambda n: False, overwrite=True)
+            for node in untyped:
+                for i in (a.meta[_ID] for a in node.walk() if a.meta.get(_ARG) and _ID in a.meta):
+                    if types.get(i) is None and fresh.get(i) is not None and fresh[i].is_type(exp.DataType.Type.MAP):
+                        types[i] = fresh[i]
     except Exception as exc:  # noqa: BLE001 - a type fix only: untyped statements keep the array forms; logged
         log.info("Spark map forms not applied: %s: %s", type(exc).__name__, exc)
         if to_json:
@@ -286,6 +320,10 @@ def _complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] | None
         return _unmark(statement)
     # to_json is written last, innermost first, from its argument as the other fixes leave it
     json_types = [(n, types.get(n.this.meta.get(_ID, -1))) for n in to_json]
+    sizes = iter(reversed([n for n in marked if n.meta.get(_KEY) == "size"]))
+    # a size inside another's argument (size(map('x', size(m)))) first: the outer one is written from its argument's
+    # text, where an inner one not yet written would keep the array form (WR-370)
+    marked = [next(sizes) if n.meta.get(_KEY) == "size" else n for n in marked]
     for node in marked:
         if any(node is n for n in to_json):
             node.meta.pop(_KEY)

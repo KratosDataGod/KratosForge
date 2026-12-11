@@ -238,7 +238,7 @@
     {
       "id": "2.3.3-q7",
       "type": "single",
-      "stem": "An analyst compares State with \"texas\" and wants matches whatever the case, but is told to prefer the faster form when case is known. The data stores \"TEXAS\". What should they use?",
+      "stem": "State values are always stored in upper case, such as \"TEXAS\". An analyst needs the best-performing filter that returns only the Texas rows. What should they use?",
       "options": [
         {
           "id": "a",
@@ -260,7 +260,7 @@
       "answer": [
         "b"
       ],
-      "explanation": "When two operators do the same task, the case-sensitive one performs better, so == with the stored casing is preferred over =~. (a) works but is the slower case-insensitive form. (c) is wrong because contains scans and matches partial values. (d) is wrong because in~ is case-insensitive and slower than in or ==.",
+      "explanation": "When two operators do the same task, the case-sensitive one performs better, so == with the stored casing is preferred over =~. (a) is wrong because it returns the same rows with the slower case-insensitive form, and the page advises == over =~ when the case is known. (c) is wrong because contains scans and matches partial values. (d) is wrong because in~ is case-insensitive and slower than in or ==.",
       "source": "https://learn.microsoft.com/kusto/query/datatypes-string-operators?view=microsoft-fabric",
       "version": 1,
       "status": "draft"
@@ -320,7 +320,7 @@
       "answer": [
         "d"
       ],
-      "explanation": "With empty input, summarize with a by clause returns no rows; without by, it returns one row. (b) and (c) describe the no-by case. (a) is wrong because empty input isn't an error.",
+      "explanation": "With empty input, summarize with a by clause returns no rows; without by, it returns a single (empty) row. (b) and (c) are wrong because only summarize without by returns a single (empty) row for empty input. (a) is wrong because empty input isn't an error.",
       "source": "https://learn.microsoft.com/kusto/query/summarize-operator?view=microsoft-fabric",
       "version": 1,
       "status": "draft"
@@ -404,7 +404,7 @@
         },
         {
           "id": "d",
-          "text": "where StartTime between (datetime(2026-01-01) .. datetime(2026-12-31))"
+          "text": "where StartTime >= datetime(2026-01-01) and StartTime < datetime(2027-01-01)"
         }
       ],
       "answer": [
@@ -508,7 +508,7 @@
         "a",
         "b"
       ],
-      "explanation": "bin() reduces ranges to discrete values, and the output has one row per distinct combination of group values. (e) is wrong because automatic hourly bins are no longer supported; bin explicitly. (c) is wrong because without by, empty input returns one row with count 0. (d) is wrong because the page's examples add sort by to order results.",
+      "explanation": "bin() reduces ranges to discrete values, and the output has one row per distinct combination of group values. (e) is wrong because automatic hourly bins are no longer supported; bin explicitly. (c) is wrong because without by, empty input returns a single (empty) row, not no rows. (d) is wrong because the page's examples add sort by to order results.",
       "source": "https://learn.microsoft.com/kusto/query/summarize-operator?view=microsoft-fabric",
       "version": 1,
       "status": "draft"
@@ -538,7 +538,7 @@
       "answer": [
         "a"
       ],
-      "explanation": "union stacks tables, and each side can be filtered first, as the cheat sheet shows: dependencies | where timestamp > ago(1d) | union (exceptions | where timestamp > ago(1d)). (b) is wrong because join matches rows on keys instead of stacking them. (c) and (d) are wrong because neither a comma list with project nor piping one table into another is how KQL stacks tables.",
+      "explanation": "union stacks tables, and each side can be filtered first, as the cheat sheet shows: dependencies | where timestamp > ago(1d) | union (exceptions | where timestamp > ago(1d)). (b) is wrong because join matches rows on keys instead of stacking them. (c) is wrong because, although union accepts a comma list of tables, this approach filters neither table to the last day. (d) is wrong because piping one table into another isn't how KQL stacks tables.",
       "source": "https://learn.microsoft.com/kusto/query/sql-cheat-sheet?view=microsoft-fabric",
       "version": 1,
       "status": "draft"

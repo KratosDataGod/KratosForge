@@ -438,33 +438,30 @@
     },
     {
       "id": "2.3.4-q14",
-      "type": "order",
-      "stem": "A developer adds a description to a new measure through DAX query view. Put the steps in order.",
+      "type": "single",
+      "stem": "A developer writes a new measure in DAX query view, with /// description lines above the MEASURE line. When do the measure and its description reach the semantic model?",
       "options": [
         {
           "id": "a",
-          "text": "Select Update model with changes"
+          "text": "At the next scheduled refresh of the model"
         },
         {
           "id": "b",
-          "text": "Write /// description lines above the MEASURE line"
+          "text": "As soon as the query runs without errors"
         },
         {
           "id": "c",
-          "text": "Write DEFINE and the MEASURE definition"
+          "text": "When the DAX query view tab is saved"
         },
         {
           "id": "d",
-          "text": "Run the query to check the measure"
+          "text": "When they select Update model with changes"
         }
       ],
       "answer": [
-        "c",
-        "b",
-        "d",
-        "a"
+        "d"
       ],
-      "explanation": "You write the DEFINE block with the measure, put /// description lines above MEASURE, run the query to check the result, and then Update model with changes adds the measure with its description to the model.",
+      "explanation": "Measures in a DEFINE block are query scoped until Update model with changes adds them, with their /// descriptions, to the model. (b) is wrong because running the query keeps the measure query scoped. (c) is wrong because saving the query keeps it as a query. (a) is wrong because a data refresh doesn't add query-scoped measures to the model.",
       "source": "https://learn.microsoft.com/power-bi/transform-model/dax-query-view",
       "version": 1,
       "status": "draft"

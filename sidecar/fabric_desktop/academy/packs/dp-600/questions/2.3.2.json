@@ -342,25 +342,25 @@
       "options": [
         {
           "id": "a",
-          "text": "Sales / SUM(Sales) OVER (PARTITION BY Category)"
+          "text": "Sales * 1. / SUM(Sales) OVER (PARTITION BY Category)"
         },
         {
           "id": "b",
-          "text": "Sales / SUM(Sales) with GROUP BY Product"
+          "text": "Sales * 1. / SUM(Sales) with GROUP BY Product"
         },
         {
           "id": "c",
-          "text": "Sales / COUNT(*) OVER ()"
+          "text": "Sales * 1. / COUNT(*) OVER ()"
         },
         {
           "id": "d",
-          "text": "A HAVING clause on Category"
+          "text": "A HAVING clause on the Category column"
         }
       ],
       "answer": [
         "a"
       ],
-      "explanation": "A window SUM partitioned by Category returns the category total on each row, so the division gives each product's share. (b) is wrong because grouping by product gives the product total, not the category total. (c) is wrong because it divides by a row count. (d) is wrong because HAVING filters groups.",
+      "explanation": "A window SUM partitioned by Category returns the category total on each row, so the division gives each product's share; multiplying by 1. first avoids integer division, as the page's example does. (b) is wrong because grouping by product gives the product total, not the category total. (c) is wrong because it divides by a row count. (d) is wrong because HAVING filters groups.",
       "source": "https://learn.microsoft.com/sql/t-sql/queries/select-over-clause-transact-sql",
       "version": 1,
       "status": "draft"

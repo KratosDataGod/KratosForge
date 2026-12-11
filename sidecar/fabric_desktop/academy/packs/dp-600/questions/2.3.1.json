@@ -187,7 +187,7 @@
     {
       "id": "2.3.1-q7",
       "type": "single",
-      "stem": "An analyst tries Save as view on a visual query and sees: \"The query is not supported as a warehouse view, since it cannot be fully translated to SQL.\" What is the cause?",
+      "stem": "An analyst builds a visual query, but Save as view shows a warning and the view can't be saved. What is the most likely cause?",
       "options": [
         {
           "id": "a",
@@ -203,13 +203,13 @@
         },
         {
           "id": "d",
-          "text": "A step in the query can't be fully translated to SQL"
+          "text": "One of the query's steps has no full SQL equivalent"
         }
       ],
       "answer": [
         "d"
       ],
-      "explanation": "Some steps can't be fully translated to SQL, and then the editor shows that banner and can't save the query as a view. (b) is wrong because the message is about translation, not role. (c) is wrong because views can join tables. (a) is wrong because no view count limit is described.",
+      "explanation": "Some steps can't be fully translated to SQL, and then the editor shows a warning that the query isn't supported as a warehouse view and can't save it. (b) is wrong because the message is about translation, not role. (c) is wrong because views can join tables. (a) is wrong because no view count limit is described.",
       "source": "https://learn.microsoft.com/fabric/data-warehouse/visual-query-editor",
       "version": 1,
       "status": "draft"
@@ -357,13 +357,13 @@
       "stem": "A team decides who can use the warehouse query editors. For each statement, choose Yes if it is true. Otherwise, choose No.",
       "parts": [
         {
-          "text": "SSMS can query a warehouse through its connection string."
+          "text": "The visual query editor can be used on a Warehouse item."
         },
         {
           "text": "The visual query editor can be used on the SQL analytics endpoint of a lakehouse."
         },
         {
-          "text": "Tables can be added to the canvas with Insert to canvas from the Explorer."
+          "text": "Tables can be added to the canvas only by typing a FROM clause."
         },
         {
           "text": "The visual query editor can run CREATE TABLE statements typed by the user."
@@ -372,10 +372,10 @@
       "answer": [
         "yes",
         "yes",
-        "yes",
-        "no"
+        "no",
+        "yes"
       ],
-      "explanation": "Any T-SQL tool such as SSMS connects through the connection string. The visual query editor applies to the SQL analytics endpoint, Warehouse and Mirrored Database. Tables are added by dragging or with Insert to canvas. It runs only read-only SELECT statements, so DDL such as CREATE TABLE isn't supported; Save as table generates its own CTAS.",
+      "explanation": "The visual query editor applies to Warehouse, the SQL analytics endpoint and Mirrored Database. Tables are added by dragging them from the Explorer onto the canvas, with no SQL typed. It runs only read-only SELECT statements, so DDL such as CREATE TABLE isn't supported; Save as table generates its own CTAS.",
       "source": "https://learn.microsoft.com/fabric/data-warehouse/visual-query-editor",
       "version": 1,
       "status": "draft"

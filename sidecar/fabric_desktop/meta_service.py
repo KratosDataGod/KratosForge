@@ -19,7 +19,7 @@ import polars as pl
 
 from . import audit, delta_profile, duties, lakehouse, risk, sealed_settings
 from .meta import keys as keys_mod
-from .meta import change_impact, lineage, openlineage, release
+from .meta import change_impact, lineage, lineage_push, openlineage, release
 from .meta import mesh
 from .meta import Engine, GateError, Layer, LocalStore, OneLakeStore, Project, impact, promote
 from .meta.engine import RunResult
@@ -777,6 +777,7 @@ class MetaMixin:
             results = engine.run_many(names, backfill=backfill)
         out = [r.to_dict() for r in results]
         self._after_run(project, env, store, out)  # type: ignore[attr-defined]
+        lineage_push.send(project, env, store, out)  # off until the environment sets openlineage_url
         return out
 
     def meta_runs(self, env: str = "dev", limit: int = 100) -> list[dict[str, Any]]:

@@ -314,6 +314,25 @@ test("problems in the project show on every tab and keep Run all off", { skip },
   await page().locator(".problems", { hasText: "2 problems to fix" }).waitFor();
 });
 
+test("a run's results say whether each table's lineage event reached the catalog (WR-695)", { skip }, async () => {
+  db.runQueue.push([
+    { entity: "bronze.customers", status: "ok", rows_written: 5, run_id: "r1", lineage: "sent", lineage_message: "Lineage event sent to lineage.example." },
+    { entity: "silver.customers", status: "failed", message: "boom", run_id: "r2", lineage: "not sent", lineage_message: "lineage.example couldn't be reached (ConnectTimeout), so the lineage event wasn't sent." },
+    { entity: "gold.sales", status: "ok", rows_written: 3, run_id: "r3" },
+  ]);
+  await openTab("entities");
+  await page().locator(".page-head").getByRole("button", { name: "Run all" }).click();
+  const rows = dialog().locator(".result-row");
+  await rows.nth(2).waitFor();
+  assert.match(await rows.nth(0).textContent(), /bronze\.customers.*5 rows written.*Lineage sent \(Preview\)/);
+  assert.strictEqual(await rows.nth(0).locator(".pill-s.info").getAttribute("title"), "Lineage event sent to lineage.example.");
+  assert.match(await rows.nth(1).textContent(), /Lineage not sent/);
+  assert.match(await rows.nth(1).locator(".pill-s.wrn").getAttribute("title"), /couldn't be reached/);
+  assert.doesNotMatch(await rows.nth(2).textContent(), /Lineage/);  // off until an address is set: nothing said
+  await dialog().locator(".dialog-actions").getByRole("button", { name: "Close" }).click();
+  assert.deepStrictEqual(app.errors, []);
+});
+
 test("a run's results say which tables were optimized afterwards and which weren't", { skip }, async () => {
   db.runQueue.push([
     { entity: "bronze.customers", status: "ok", rows_written: 5, run_id: "r1", maintenance: "queued" },

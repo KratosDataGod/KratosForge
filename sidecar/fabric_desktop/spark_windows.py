@@ -124,11 +124,28 @@ def _check_frame_units(window: exp.Expression) -> None:
                                             end=cast(exp.Expression, end).sql("spark")))
 
 
+DISTINCT_WINDOW = ("{call} can't take DISTINCT inside a window (OVER), so nothing ran. Spark stops on it too "
+                   "([DISTINCT_WINDOW_FUNCTION_UNSUPPORTED]). Work out the DISTINCT value in a subquery grouped by "
+                   "the window's PARTITION BY columns and join it back, or for a count use "
+                   "size(collect_set(...) OVER (...)).")
+
+
+def check_distinct(window: exp.Expression) -> None:
+    """Spark stops on any aggregate with DISTINCT used as a window, count(DISTINCT n) OVER () and the like
+    (WR-368); DuckDB answered it. The DataFrame API's F.countDistinct(...).over(w) is checked here too."""
+    func = window.this
+    while isinstance(func, (exp.Filter, exp.IgnoreNulls, exp.RespectNulls)):
+        func = func.this
+    if isinstance(func, exp.Expression) and any(isinstance(arg, exp.Distinct) for arg in func.iter_expressions()):
+        raise ValueError(DISTINCT_WINDOW.format(call=f"{func.sql('spark').split('(')[0].lower()}()"))
+
+
 def check_windows(statement: exp.Expression) -> exp.Expression:
     """Refuse (ValueError) a window Spark stops on, and mark the query's own windows, before other
     rewrites write theirs (monotonically_increasing_id's row_number() OVER ())."""
     for window in statement.find_all(exp.Window):
         _check_frame_units(window)
+        check_distinct(window)
         func = window.this
         inner = func.this if isinstance(func, (exp.IgnoreNulls, exp.RespectNulls)) else func
         if not isinstance(inner, (*_RANKING, *_SHIFTS)) or window.meta.get("kf_own_window"):

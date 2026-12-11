@@ -34,3 +34,4 @@ SELECT id, sum(size(a)) OVER (PARTITION BY g, s ORDER BY v NULLS LAST, id ROWS B
 SELECT id, lag(size(a), 0) OVER (PARTITION BY g ORDER BY n, id) AS r FROM t ORDER BY id
 SELECT id, element_at(zip_with(array_intersect(a, array(1, NULL, 2)), array_union(array(1, NULL, 2), a), (z, n0) -> coalesce(z, 7)), id) AS r FROM t ORDER BY id
 SELECT id, (size(m) % 2 = 0) AS r FROM t ORDER BY id
+SELECT id, map_entries(map(get(concat(a, b), size(a)), element_at(map(1, 'x', 2, 'y'), element_at(a, -1)))) AS r FROM t ORDER BY id

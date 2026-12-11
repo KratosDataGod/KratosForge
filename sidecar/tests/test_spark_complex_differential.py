@@ -17,6 +17,7 @@ import contextlib
 import datetime as dt
 import json
 import math
+import re
 from collections.abc import Callable, Iterator
 from decimal import Decimal
 from pathlib import Path
@@ -28,6 +29,18 @@ from fabric_desktop.engines.contract import CellRequest, SessionConfig
 
 FIXTURE = Path(__file__).resolve().parent / "fixtures" / "spark_3_5_5_complex_differential.json"
 CHUNK = 60
+
+# Where Spark stops, this PC must stop for the same reason: each Spark error class and the local messages that
+# name the same cause. Any other local error is a difference, so a query that fails here for an unrelated reason
+# (a binder error, say) can't pass as "both stopped".
+CAUSES = {
+    "INVALID_INDEX_OF_ZERO": r"index 0 is invalid",
+    "INVALID_ARRAY_INDEX": r"INVALID_ARRAY_INDEX\] The index -?\d+ is out of bounds",
+    "INVALID_ARRAY_INDEX_IN_ELEMENT_AT": r"INVALID_ARRAY_INDEX(_IN_ELEMENT_AT)?\] The index -?\d+ is out of bounds",
+    "NULL_MAP_KEY": r"Map keys can not be NULL|NULL_MAP_KEY",
+    "FIELD_NOT_FOUND": r'Could not find key "\d+" in struct|two of its arrays are named',
+    "DISTINCT_WINDOW_FUNCTION_UNSUPPORTED": r"can't take DISTINCT inside a window",
+}
 
 
 def load() -> dict:
@@ -41,7 +54,8 @@ def tagged(value: object) -> object:
     if isinstance(value, dict):
         return {"struct": [tagged(v) for v in value.values()]}
     if isinstance(value, list):
-        if value and all(isinstance(v, tuple) and len(v) == 2 for v in value):   # Arrow gives a map as pairs
+        # Of all the types here, only a map comes back from pyarrow's to_pylist as a list of (key, value) tuples
+        if value and all(isinstance(v, tuple) and len(v) == 2 for v in value):
             return {"map": [[tagged(k), tagged(v)] for k, v in value]}
         return [tagged(v) for v in value]
     if isinstance(value, Decimal):
@@ -64,6 +78,8 @@ def _number(value: object) -> float | None:
 def same(want: object, got: object) -> bool:
     """Equal values: numbers by value (a BIGINT and an INT, or a decimal and a double, can agree), maps whatever
     their key order, and an empty map equal to an empty map in either form."""
+    if isinstance(want, bool) or isinstance(got, bool):   # True isn't 1
+        return type(want) is type(got) and want == got
     a, b = _number(want), _number(got)
     if a is not None and b is not None:
         return (math.isnan(a) and math.isnan(b)) or math.isclose(a, b, rel_tol=1e-9, abs_tol=1e-12)
@@ -108,7 +124,12 @@ def outcome(run: Run, case: dict) -> str | None:
     try:
         got = run(case["dialect"], case["sql"])
     except Exception as exc:  # noqa: BLE001 - silent-ok: any error is compared with Spark's answer below
-        return None if "error" in case else f"stops here ({str(exc).splitlines()[0][:160]}), Spark answers"
+        text = (str(exc).splitlines() or [""])[0]
+        if "error" not in case:
+            return f"stops here ({text[:160]}), Spark answers"
+        cls = re.match(r"\[([A-Z_]+)", case["error"])
+        cause = CAUSES.get(cls.group(1) if cls else "")
+        return None if cause and re.search(cause, text) else f"stops here for another reason ({text[:160]}): {case['error']}"
     if "error" in case:
         return f"answers here, Spark stops: {case['error']}"
     return None if same(case["rows"], got) else f"Spark gives {case['rows']}, this PC gives {got}"

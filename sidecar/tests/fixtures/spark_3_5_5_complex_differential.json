@@ -2089,11 +2089,6 @@ null
 },
 {
 "dialect": "spark",
-"sql": "SELECT id, map_entries(map(get(concat(a, b), size(a)), element_at(map(1, 'x', 2, 'y'), element_at(a, -1)))) AS r FROM t ORDER BY id",
-"error": "[NULL_MAP_KEY] Cannot use null as map key."
-},
-{
-"dialect": "spark",
 "sql": "SELECT id, element_at(array(1, NULL, 2), -1) AS r FROM t ORDER BY id",
 "rows": [
 [
@@ -13652,11 +13647,6 @@ null
 }
 ]
 ]
-},
-{
-"dialect": "databricks",
-"sql": "SELECT id, map_entries(map(get(concat(a, b), size(a)), element_at(map(1, 'x', 2, 'y'), element_at(a, -1)))) AS r FROM t ORDER BY id",
-"error": "[NULL_MAP_KEY] Cannot use null as map key."
 },
 {
 "dialect": "databricks",

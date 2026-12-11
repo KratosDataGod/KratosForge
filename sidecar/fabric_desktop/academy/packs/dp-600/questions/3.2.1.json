@@ -100,6 +100,126 @@
    "source": "https://learn.microsoft.com/power-bi/guidance/import-modeling-data-reduction",
    "version": 1,
    "status": "draft"
+  },
+  {
+   "id": "3.2.1-q4",
+   "type": "single",
+   "stem": "Performance Analyzer shows one visual's DAX query takes 6 seconds. What is the documented next step to study that query?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Delete the visual and recreate it"
+    },
+    {
+     "id": "b",
+     "text": "Clear the browser cache"
+    },
+    {
+     "id": "c",
+     "text": "Copy the query from Performance Analyzer and run it in DAX query view or another query tool"
+    },
+    {
+     "id": "d",
+     "text": "Turn on large semantic model storage format"
+    }
+   ],
+   "answer": [
+    "c"
+   ],
+   "explanation": "Performance Analyzer can copy the DAX query each visual sends, so you can run and tune it in a query tool. (d) only matters for size and XMLA writes. (a) recreates the same query. (b) affects nothing in Desktop's engine.",
+   "source": "https://learn.microsoft.com/power-bi/create-reports/desktop-performance-analyzer",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.1-q5",
+   "type": "single",
+   "stem": "A DirectQuery report sends a query to the source each time a reader picks a slicer value, and readers pick several values in a row. Which Desktop setting reduces those queries?",
+   "options": [
+    {
+     "id": "a",
+     "text": "The Interactivity preset, which applies slicer changes immediately as readers click"
+    },
+    {
+     "id": "b",
+     "text": "Auto date/time"
+    },
+    {
+     "id": "c",
+     "text": "Show items with no data"
+    },
+    {
+     "id": "d",
+     "text": "The Query reduction preset (Apply buttons, no cross-highlighting)"
+    }
+   ],
+   "answer": [
+    "d"
+   ],
+   "explanation": "Query reduction adds Apply buttons to slicers and the filter pane and turns off default cross-highlighting and cross-filtering, so selections send one query. (a) is the default, best for Import, and keeps every change live. (b) adds hidden date tables. (c) makes visuals show more rows, which adds work.",
+   "source": "https://learn.microsoft.com/power-bi/create-reports/desktop-optimize-ribbon",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.1-q6",
+   "type": "single",
+   "stem": "An Import model has twelve date columns and Auto date/time is on. Why does turning it off reduce model size?",
+   "options": [
+    {
+     "id": "a",
+     "text": "It removes a hidden date table per date column"
+    },
+    {
+     "id": "b",
+     "text": "It converts all dates to text"
+    },
+    {
+     "id": "c",
+     "text": "It removes the Date dimension"
+    },
+    {
+     "id": "d",
+     "text": "It switches the date columns to DirectQuery so they are no longer held in memory"
+    }
+   ],
+   "answer": [
+    "a"
+   ],
+   "explanation": "Auto date/time creates a hidden calendar table for every date column, which costs memory; a single shared date table is better. (b) is wrong: types don't change. (c) is wrong: your own Date table stays. (d) is wrong: storage mode doesn't change.",
+   "source": "https://learn.microsoft.com/power-bi/guidance/import-modeling-data-reduction",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.1-q7",
+   "type": "single",
+   "stem": "A report page has 30 visuals, and each sends its own query when the page opens. What does Microsoft's optimization guidance suggest?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Raising the capacity SKU before any design change"
+    },
+    {
+     "id": "b",
+     "text": "Fewer visuals per page, moving detail to drillthrough pages and tooltips"
+    },
+    {
+     "id": "c",
+     "text": "Converting every visual to a table"
+    },
+    {
+     "id": "d",
+     "text": "Putting the visuals in a single group"
+    }
+   ],
+   "answer": [
+    "b"
+   ],
+   "explanation": "Each visual adds queries and rendering work, so the guidance is to limit visuals per page and move detail to drillthrough or tooltip pages. (c) doesn't reduce queries and often returns more rows. (d) grouping is a layout feature, not a query reduction. (a) spends money without fixing the design.",
+   "source": "https://learn.microsoft.com/power-bi/guidance/power-bi-optimization",
+   "version": 1,
+   "status": "draft"
   }
  ]
 }

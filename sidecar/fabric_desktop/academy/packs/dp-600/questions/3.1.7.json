@@ -91,6 +91,126 @@
    "source": "https://learn.microsoft.com/power-bi/transform-model/desktop-composite-models",
    "version": 1,
    "status": "draft"
+  },
+  {
+   "id": "3.1.7-q4",
+   "type": "single",
+   "stem": "User-defined aggregations are set up with Manage aggregations. Which storage mode must the detail table use?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Direct Lake"
+    },
+    {
+     "id": "b",
+     "text": "Import"
+    },
+    {
+     "id": "c",
+     "text": "DirectQuery"
+    },
+    {
+     "id": "d",
+     "text": "Dual"
+    }
+   ],
+   "answer": [
+    "c"
+   ],
+   "explanation": "The detail table behind user-defined aggregations must be DirectQuery; the aggregation table is usually Import, and shared dimensions Dual. (b) An Import detail table can't be the target of aggregation mapping. (d) Dual is for dimensions related to both. (a) isn't the documented detail table mode for Manage aggregations.",
+   "source": "https://learn.microsoft.com/power-bi/transform-model/aggregations-advanced",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.7-q5",
+   "type": "single",
+   "stem": "When a composite model combines a DirectQuery source with Import data, what security consideration does Microsoft call out?",
+   "options": [
+    {
+     "id": "a",
+     "text": "RLS can't be defined anywhere in the model"
+    },
+    {
+     "id": "b",
+     "text": "The DirectQuery source must allow anonymous access"
+    },
+    {
+     "id": "c",
+     "text": "Import data is encrypted with the DirectQuery source's key"
+    },
+    {
+     "id": "d",
+     "text": "Values from one source can be included in queries sent to another source"
+    }
+   ],
+   "answer": [
+    "d"
+   ],
+   "explanation": "A query can carry filter values from imported data into the native query sent to a DirectQuery source, so data can move between sources; Desktop warns about this. (c) isn't how storage works. (a) is wrong: RLS can be defined on local tables. (b) is wrong: sources keep their own authentication.",
+   "source": "https://learn.microsoft.com/power-bi/transform-model/desktop-composite-models",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.7-q6",
+   "type": "single",
+   "stem": "Semantic model B uses DirectQuery to model A, and model C uses DirectQuery to B. Can a model D use DirectQuery to C?",
+   "options": [
+    {
+     "id": "a",
+     "text": "No, the maximum chain length is three"
+    },
+    {
+     "id": "b",
+     "text": "Yes, if all models are in one workspace"
+    },
+    {
+     "id": "c",
+     "text": "No, models can't use DirectQuery to a composite model"
+    },
+    {
+     "id": "d",
+     "text": "Yes, chains have no limit"
+    }
+   ],
+   "answer": [
+    "a"
+   ],
+   "explanation": "Chaining models through DirectQuery is limited to a length of three; going beyond it isn't supported and fails. (d) is wrong for that reason. (b) the workspace doesn't change the limit. (c) is wrong: a composite model can be a source, as model C using B shows.",
+   "source": "https://learn.microsoft.com/power-bi/transform-model/desktop-composite-models",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.7-q7",
+   "type": "single",
+   "stem": "A large fact needs imported history for speed plus the last hours of data live from the source, in one table. Which feature delivers this?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Two copies of the fact and a field parameter"
+    },
+    {
+     "id": "b",
+     "text": "A hybrid table from incremental refresh with real-time DirectQuery"
+    },
+    {
+     "id": "c",
+     "text": "A calculated table that unions Import and DirectQuery rows"
+    },
+    {
+     "id": "d",
+     "text": "Dual storage on the fact"
+    }
+   ],
+   "answer": [
+    "b"
+   ],
+   "explanation": "Incremental refresh with \"Get the latest data in real time with DirectQuery\" adds a DirectQuery partition after the imported partitions, making a hybrid table. (c) calculated tables are evaluated at refresh, so they can't be live. (d) Dual is for dimensions and doesn't split a table by time. (a) duplicates data and makes users choose a table.",
+   "source": "https://learn.microsoft.com/power-bi/connect-data/incremental-refresh-overview",
+   "version": 1,
+   "status": "draft"
   }
  ]
 }

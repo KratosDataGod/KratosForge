@@ -172,6 +172,156 @@
    ],
    "version": 1,
    "status": "draft"
+  },
+  {
+   "id": "3.1.4-q6",
+   "type": "single",
+   "stem": "Sales has Quantity and UnitPrice columns but no revenue column. Which measure returns revenue correctly at every level of a report without adding a column?",
+   "options": [
+    {
+     "id": "a",
+     "text": "SUM(Sales[Quantity]) * SUM(Sales[UnitPrice])"
+    },
+    {
+     "id": "b",
+     "text": "SUMX(Sales, Sales[Quantity] * Sales[UnitPrice])"
+    },
+    {
+     "id": "c",
+     "text": "AVERAGE(Sales[UnitPrice]) * COUNTROWS(Sales)"
+    },
+    {
+     "id": "d",
+     "text": "CALCULATE(SUM(Sales[Quantity]), Sales[UnitPrice])"
+    }
+   ],
+   "answer": [
+    "b"
+   ],
+   "explanation": "SUMX iterates the rows in the filter context, multiplies quantity by price per row, then sums, so totals are right at any level. (a) multiplies two totals, which is wrong as soon as more than one row is in context. (c) ignores quantity. (d) isn't a valid filter and doesn't multiply by price.",
+   "source": "https://learn.microsoft.com/dax/sumx-function-dax",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.4-q7",
+   "type": "single",
+   "stem": "A measure must show the previous month's sales next to each month in a visual sorted by month. Which window function returns the row one position before the current one?",
+   "options": [
+    {
+     "id": "a",
+     "text": "INDEX"
+    },
+    {
+     "id": "b",
+     "text": "WINDOW"
+    },
+    {
+     "id": "c",
+     "text": "OFFSET"
+    },
+    {
+     "id": "d",
+     "text": "RANKX"
+    }
+   ],
+   "answer": [
+    "c"
+   ],
+   "explanation": "OFFSET returns a row at a position relative to the current row, so OFFSET(-1, ...) gives the previous month. (a) INDEX returns a row at an absolute position, such as the first or last. (b) WINDOW returns a range of rows, used for moving totals. (d) RANKX returns a rank number, not a row.",
+   "source": "https://learn.microsoft.com/dax/offset-function-dax",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.4-q8",
+   "type": "single",
+   "stem": "In a matrix with Category and Subcategory on rows, a measure should show % of parent only on Subcategory rows and BLANK on Category rows and the total. Which test identifies a Subcategory row?",
+   "options": [
+    {
+     "id": "a",
+     "text": "HASONEVALUE(Product[Category])"
+    },
+    {
+     "id": "b",
+     "text": "ISBLANK(Product[Subcategory])"
+    },
+    {
+     "id": "c",
+     "text": "ISFILTERED(Product[Subcategory])"
+    },
+    {
+     "id": "d",
+     "text": "ISINSCOPE(Product[Subcategory])"
+    }
+   ],
+   "answer": [
+    "d"
+   ],
+   "explanation": "ISINSCOPE returns TRUE when the column is a grouping level in the current visual row, which is exactly how to tell hierarchy levels apart. (c) is TRUE whenever a slicer or filter touches Subcategory, even on totals. (a) is TRUE on Category rows too. (b) checks a value, not the visual level.",
+   "source": "https://learn.microsoft.com/dax/isinscope-function-dax",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.4-q9",
+   "type": "single",
+   "stem": "% of total should divide each product's sales by the total of the products the reader has selected in slicers, ignoring the product on each row. Which denominator does that?",
+   "options": [
+    {
+     "id": "a",
+     "text": "CALCULATE([Sales], ALLSELECTED(Product))"
+    },
+    {
+     "id": "b",
+     "text": "CALCULATE([Sales], REMOVEFILTERS())"
+    },
+    {
+     "id": "c",
+     "text": "CALCULATE([Sales], VALUES(Product[Name]))"
+    },
+    {
+     "id": "d",
+     "text": "CALCULATE([Sales], ALL(Product))"
+    }
+   ],
+   "answer": [
+    "a"
+   ],
+   "explanation": "ALLSELECTED removes the row's product filter but keeps filters that come from outside the visual, such as slicers. (d) removes every product filter, including slicers, so it divides by all products. (b) removes all filters in the model. (c) keeps the row's filter, so every row shows 100%.",
+   "source": "https://learn.microsoft.com/dax/allselected-function-dax",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.4-q10",
+   "type": "single",
+   "stem": "What does this measure return? VAR s = [Sales] RETURN CALCULATE(s, ALL('Date'))",
+   "options": [
+    {
+     "id": "a",
+     "text": "Sales for all dates"
+    },
+    {
+     "id": "b",
+     "text": "Sales in the current filter context"
+    },
+    {
+     "id": "c",
+     "text": "An error, because variables can't be used inside CALCULATE"
+    },
+    {
+     "id": "d",
+     "text": "BLANK"
+    }
+   ],
+   "answer": [
+    "b"
+   ],
+   "explanation": "A variable is evaluated once, in the context where it's defined, and then acts as a constant; CALCULATE can't change it. (a) would need CALCULATE([Sales], ALL('Date')) with the measure inside. (c) is wrong: variables are allowed in CALCULATE. (d) is wrong: the constant is returned.",
+   "source": "https://learn.microsoft.com/dax/best-practices/dax-variables",
+   "version": 1,
+   "status": "draft"
   }
  ]
 }

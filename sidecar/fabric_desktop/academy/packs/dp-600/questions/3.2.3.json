@@ -154,6 +154,96 @@
    ],
    "version": 1,
    "status": "draft"
+  },
+  {
+   "id": "3.2.3-q6",
+   "type": "single",
+   "stem": "The first query after a Direct Lake model is refreshed takes longer than later identical queries. Why?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Framing rewrites the Delta tables"
+    },
+    {
+     "id": "b",
+     "text": "Columns are loaded from OneLake into memory the first time a query needs them"
+    },
+    {
+     "id": "c",
+     "text": "Every query reads the Parquet files again"
+    },
+    {
+     "id": "d",
+     "text": "The model falls back to DirectQuery for the first query of each day"
+    }
+   ],
+   "answer": [
+    "b"
+   ],
+   "explanation": "Direct Lake loads (transcodes) columns on demand; once resident in memory, later queries reuse them. (c) is wrong: resident columns aren't read again. (d) isn't a documented behaviour. (a) is wrong: framing only reads Delta metadata and updates which Parquet files the model references.",
+   "source": "https://learn.microsoft.com/fabric/fundamentals/direct-lake-how-it-works",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.3-q7",
+   "type": "single",
+   "stem": "Which is a documented reason a resident Direct Lake column is removed from memory?",
+   "options": [
+    {
+     "id": "a",
+     "text": "A measure referencing the column is renamed"
+    },
+    {
+     "id": "b",
+     "text": "A report reader closes the report"
+    },
+    {
+     "id": "c",
+     "text": "Memory pressure, or the column going unused for a while"
+    },
+    {
+     "id": "d",
+     "text": "The DirectLakeBehavior property is set to Automatic, which unloads columns after each query"
+    }
+   ],
+   "answer": [
+    "c"
+   ],
+   "explanation": "Columns can be evicted after a refresh following source changes, when unused for a while, or under memory pressure. (b) isn't a trigger: other readers may still be querying. (d) controls fallback, not eviction. (a) a rename is a metadata change, not an eviction reason.",
+   "source": "https://learn.microsoft.com/fabric/fundamentals/direct-lake-how-it-works",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.3-q8",
+   "type": "single",
+   "stem": "A gold table feeding a Direct Lake model is written without V-Order. Why does Microsoft recommend enabling it?",
+   "options": [
+    {
+     "id": "a",
+     "text": "It turns on DirectQuery fallback"
+    },
+    {
+     "id": "b",
+     "text": "It removes the need for refresh"
+    },
+    {
+     "id": "c",
+     "text": "V-Order is required for framing to succeed"
+    },
+    {
+     "id": "d",
+     "text": "Better compression makes column loading faster and lets queries work on compressed data"
+    }
+   ],
+   "answer": [
+    "d"
+   ],
+   "explanation": "V-Order optimizes Parquet layout for VertiPaq, so transcoding streams compressed data faster and queries can compute on compressed data. (c) is wrong: framing works without it. (a) is unrelated: fallback is a model setting and V-Order doesn't change it. (b) is wrong: framing is still needed to pick up new data.",
+   "source": "https://learn.microsoft.com/fabric/fundamentals/direct-lake-understand-storage",
+   "version": 1,
+   "status": "draft"
   }
  ]
 }

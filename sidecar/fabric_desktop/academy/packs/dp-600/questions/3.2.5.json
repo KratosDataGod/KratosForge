@@ -154,6 +154,126 @@
    "source": "https://learn.microsoft.com/power-bi/connect-data/incremental-refresh-overview",
    "version": 1,
    "status": "draft"
+  },
+  {
+   "id": "3.2.5-q6",
+   "type": "single",
+   "stem": "What does the incremental refresh option \"Only refresh complete days\" do?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Skips refreshing rows for a day the refresh detects isn't complete yet"
+    },
+    {
+     "id": "b",
+     "text": "Refreshes only weekdays"
+    },
+    {
+     "id": "c",
+     "text": "Deletes partitions for incomplete days"
+    },
+    {
+     "id": "d",
+     "text": "Stops the policy from creating monthly partitions"
+    }
+   ],
+   "answer": [
+    "a"
+   ],
+   "explanation": "With this option, if the current day isn't complete, its rows aren't refreshed until it is; it's turned on automatically with the real-time DirectQuery option. (b) weekdays aren't a policy concept. (c) nothing is deleted. (d) partition granularity isn't changed.",
+   "source": "https://learn.microsoft.com/power-bi/connect-data/incremental-refresh-configure",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.5-q7",
+   "type": "single",
+   "stem": "Which licence supports incremental refresh but not the real-time DirectQuery partition?",
+   "options": [
+    {
+     "id": "a",
+     "text": "A Premium capacity"
+    },
+    {
+     "id": "b",
+     "text": "Power BI Pro"
+    },
+    {
+     "id": "c",
+     "text": "Premium Per User"
+    },
+    {
+     "id": "d",
+     "text": "Power BI Embedded"
+    }
+   ],
+   "answer": [
+    "b"
+   ],
+   "explanation": "Incremental refresh works with Pro, Premium Per User, Premium and Embedded; the real-time DirectQuery partition needs Premium, Premium Per User or Embedded. (c), (d) and (a) support both.",
+   "source": "https://learn.microsoft.com/power-bi/connect-data/incremental-refresh-overview",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.5-q8",
+   "type": "single",
+   "stem": "An incremental refresh filter step doesn't fold to a SQL source. What happens?",
+   "options": [
+    {
+     "id": "a",
+     "text": "The RangeStart and RangeEnd parameters are ignored and the whole table is loaded as one partition"
+    },
+    {
+     "id": "b",
+     "text": "Publishing fails"
+    },
+    {
+     "id": "c",
+     "text": "Each partition query pulls extra rows and filters them locally"
+    },
+    {
+     "id": "d",
+     "text": "Power BI switches the table to DirectQuery"
+    }
+   ],
+   "answer": [
+    "c"
+   ],
+   "explanation": "The filter must fold so each partition query asks the source only for its range; without folding, the mashup engine retrieves more rows and filters locally. (b) is wrong: publishing works; Desktop may warn. (d) storage mode doesn't change. (a) is wrong: partitions are still created.",
+   "source": "https://learn.microsoft.com/power-bi/connect-data/incremental-refresh-overview",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.5-q9",
+   "type": "single",
+   "stem": "One historical partition of a model on a Premium capacity has bad data. How can only that partition be refreshed?",
+   "options": [
+    {
+     "id": "a",
+     "text": "By changing the policy in Power BI Desktop and publishing the model to the workspace again"
+    },
+    {
+     "id": "b",
+     "text": "With Refresh now in the workspace"
+    },
+    {
+     "id": "c",
+     "text": "Partitions can't be refreshed one at a time"
+    },
+    {
+     "id": "d",
+     "text": "Through the XMLA endpoint, for example a TMSL refresh in SSMS"
+    }
+   ],
+   "answer": [
+    "d"
+   ],
+   "explanation": "With Premium, partitions are visible and manageable through the XMLA endpoint, so a single partition can be refreshed. (a) republishing a changed policy can drop and rebuild partitions. (b) refreshes the policy's refresh window, not a chosen historical partition. (c) is wrong for the XMLA route.",
+   "source": "https://learn.microsoft.com/power-bi/connect-data/incremental-refresh-xmla",
+   "version": 1,
+   "status": "draft"
   }
  ]
 }

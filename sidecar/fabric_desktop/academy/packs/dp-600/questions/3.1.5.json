@@ -146,6 +146,126 @@
    ],
    "version": 1,
    "status": "draft"
+  },
+  {
+   "id": "3.1.5-q6",
+   "type": "single",
+   "stem": "How is a field parameter stored in the semantic model?",
+   "options": [
+    {
+     "id": "a",
+     "text": "As a report-level setting outside the model"
+    },
+    {
+     "id": "b",
+     "text": "As a calculation group"
+    },
+    {
+     "id": "c",
+     "text": "As a calculated table whose rows reference fields with NAMEOF"
+    },
+    {
+     "id": "d",
+     "text": "As a what-if parameter with a GENERATESERIES table"
+    }
+   ],
+   "answer": [
+    "c"
+   ],
+   "explanation": "Creating a field parameter adds a calculated table; each row names a field with NAMEOF, plus display text and order. (b) calculation groups apply logic to measures, which is a different feature. (d) describes numeric what-if parameters. (a) is wrong: the table is part of the model and other reports can use it.",
+   "source": "https://learn.microsoft.com/power-bi/create-reports/power-bi-field-parameters",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.5-q7",
+   "type": "single",
+   "stem": "Why use a dynamic format string on a measure instead of wrapping the measure in FORMAT()?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Dynamic format strings are evaluated once at refresh, so visuals render without extra work"
+    },
+    {
+     "id": "b",
+     "text": "FORMAT() can't use currency symbols"
+    },
+    {
+     "id": "c",
+     "text": "FORMAT() runs only in calculated columns"
+    },
+    {
+     "id": "d",
+     "text": "The measure stays numeric, so it still sorts and charts as a number"
+    }
+   ],
+   "answer": [
+    "d"
+   ],
+   "explanation": "A dynamic format string changes only how the value is displayed; FORMAT() returns text, which breaks charts and numeric sorting. (c) is wrong: FORMAT works in measures. (a) is wrong: the format string expression is evaluated in each filter context at query time. (b) is wrong: FORMAT supports currency formats.",
+   "source": "https://learn.microsoft.com/power-bi/create-reports/desktop-dynamic-format-strings",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.5-q8",
+   "type": "single",
+   "stem": "A Year-to-date calculation item must leave a [Margin %] measure unchanged. Which function inside the calculation item tests for that measure?",
+   "options": [
+    {
+     "id": "a",
+     "text": "ISSELECTEDMEASURE([Margin %])"
+    },
+    {
+     "id": "b",
+     "text": "HASONEVALUE([Margin %])"
+    },
+    {
+     "id": "c",
+     "text": "SELECTEDVALUE('Time Intelligence'[Name])"
+    },
+    {
+     "id": "d",
+     "text": "SELECTEDMEASUREFORMATSTRING()"
+    }
+   ],
+   "answer": [
+    "a"
+   ],
+   "explanation": "ISSELECTEDMEASURE returns TRUE when the measure in context is one of those listed, so the item can return SELECTEDMEASURE() unchanged for it. (d) returns the format string, not which measure is active. (b) works on columns, not measures. (c) returns the selected calculation item, not the measure.",
+   "source": "https://learn.microsoft.com/analysis-services/tabular-models/calculation-groups",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.5-q9",
+   "type": "single",
+   "stem": "Where can a modeler create calculation groups for a Power BI semantic model?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Only in Power Query Editor"
+    },
+    {
+     "id": "b",
+     "text": "In Desktop's Model view, or with a tool such as Tabular Editor"
+    },
+    {
+     "id": "c",
+     "text": "Only by editing the report's visual JSON"
+    },
+    {
+     "id": "d",
+     "text": "Only in a Fabric notebook that writes the model definition with semantic link"
+    }
+   ],
+   "answer": [
+    "b"
+   ],
+   "explanation": "Calculation groups can be authored in Desktop's Model view and with tools that edit the model's metadata, such as Tabular Editor. (a) Power Query shapes data, not model calculations. (c) report JSON holds visuals, not model objects. (d) is wrong: no notebook is required.",
+   "source": "https://learn.microsoft.com/analysis-services/tabular-models/calculation-groups",
+   "version": 1,
+   "status": "draft"
   }
  ]
 }

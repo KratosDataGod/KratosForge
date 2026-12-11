@@ -130,6 +130,126 @@
    ],
    "version": 1,
    "status": "draft"
+  },
+  {
+   "id": "3.1.2-q5",
+   "type": "single",
+   "stem": "Time intelligence measures return wrong year-to-date values. Which property of the date table does Microsoft's guidance require?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Only the dates that appear in the sales fact, so the table stays as small as possible"
+    },
+    {
+     "id": "b",
+     "text": "A gap-free date column spanning whole years, marked as the date table"
+    },
+    {
+     "id": "c",
+     "text": "A datetime column that includes the time of each sale"
+    },
+    {
+     "id": "d",
+     "text": "A bi-directional relationship to every fact table"
+    }
+   ],
+   "answer": [
+    "b"
+   ],
+   "explanation": "A date table needs a column of unique dates with no gaps that spans whole years, and should be marked as a date table. (a) leaves gaps, which breaks time intelligence. (c) mixes time into the key and raises cardinality; time belongs in a separate column or table. (d) is not required and adds ambiguity.",
+   "source": "https://learn.microsoft.com/power-bi/guidance/model-date-tables",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.2-q6",
+   "type": "single",
+   "stem": "Order number is needed to filter and count orders, but it has no other attributes. Where should it be stored in a star schema?",
+   "options": [
+    {
+     "id": "a",
+     "text": "In a calculated table built with DISTINCT"
+    },
+    {
+     "id": "b",
+     "text": "In its own dimension table with one column"
+    },
+    {
+     "id": "c",
+     "text": "In the fact table, as a degenerate dimension"
+    },
+    {
+     "id": "d",
+     "text": "In the Date table"
+    }
+   ],
+   "answer": [
+    "c"
+   ],
+   "explanation": "An attribute with no other descriptive columns that belongs to the fact's grain is a degenerate dimension and stays in the fact table. (b) adds a table and a relationship with the same cardinality as the fact for no benefit. (d) is unrelated to dates. (a) creates a dimension as large as the fact and gains nothing.",
+   "source": "https://learn.microsoft.com/power-bi/guidance/star-schema",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.2-q7",
+   "type": "single",
+   "stem": "A sales fact has five low-cardinality flags (IsReturn, PaymentType, Channel, IsGift, IsPromo) that clutter the fact table. What does star schema guidance suggest?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Convert each flag to a measure"
+    },
+    {
+     "id": "b",
+     "text": "Move the flags into the Customer dimension"
+    },
+    {
+     "id": "c",
+     "text": "One separate dimension table for each flag, each with its own relationship to the fact"
+    },
+    {
+     "id": "d",
+     "text": "Combine them into a junk dimension and store one key in the fact"
+    }
+   ],
+   "answer": [
+    "d"
+   ],
+   "explanation": "A junk dimension holds the combinations of several low-cardinality flags, so the fact stores one key and the model stays tidy. (c) creates five tiny dimensions and five relationships. (a) is wrong: flags are used to filter and group, which measures can't do. (b) is wrong: the flags describe the transaction, not the customer.",
+   "source": "https://learn.microsoft.com/power-bi/guidance/star-schema",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.2-q8",
+   "type": "single",
+   "stem": "Freight is recorded once per order header, but the fact table is at order-line grain, so summing Freight across lines overstates it. What is a sound fix?",
+   "options": [
+    {
+     "id": "a",
+     "text": "A header-grain fact for freight, or allocate freight across lines"
+    },
+    {
+     "id": "b",
+     "text": "Set the Freight column's summarization to Average"
+    },
+    {
+     "id": "c",
+     "text": "Mark the fact table as a date table"
+    },
+    {
+     "id": "d",
+     "text": "Divide Freight by the number of lines in a measure only when one order is selected"
+    }
+   ],
+   "answer": [
+    "a"
+   ],
+   "explanation": "Each fact table should hold measures at its own grain: put header-level freight in a header-grain fact, or allocate it to lines so it sums correctly. (d) fixes one selection and stays wrong for every total. (b) averages per line, which is still wrong when orders have different line counts. (c) has nothing to do with grain.",
+   "source": "https://learn.microsoft.com/power-bi/guidance/star-schema",
+   "version": 1,
+   "status": "draft"
   }
  ]
 }

@@ -138,6 +138,126 @@
    ],
    "version": 1,
    "status": "draft"
+  },
+  {
+   "id": "3.1.1-q5",
+   "type": "single",
+   "stem": "Order data in an Azure SQL database changes every few seconds, the table holds 3 TB, and managers need each visual to show the current state without waiting for a scheduled refresh. Which storage mode fits the fact table?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Import with eight scheduled refreshes a day"
+    },
+    {
+     "id": "b",
+     "text": "DirectQuery"
+    },
+    {
+     "id": "c",
+     "text": "Direct Lake on OneLake"
+    },
+    {
+     "id": "d",
+     "text": "Import with a large semantic model storage format"
+    }
+   ],
+   "answer": [
+    "b"
+   ],
+   "explanation": "DirectQuery sends each visual's query to the source, so results reflect the data at query time and nothing has to fit in memory. (a) can only be as fresh as the last refresh. (c) needs Delta tables in OneLake, not an Azure SQL database. (d) raises the size limit but still shows data as of the last refresh.",
+   "source": "https://learn.microsoft.com/power-bi/connect-data/desktop-directquery-about",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.1-q6",
+   "type": "single",
+   "stem": "Gold tables already land as Delta tables in a Fabric lakehouse, they are too large to refresh comfortably in Import, and the team wants to avoid a second copy of the data. Which storage mode should the semantic model use?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Dual on every table"
+    },
+    {
+     "id": "b",
+     "text": "DirectQuery to a copy of the tables in Azure SQL"
+    },
+    {
+     "id": "c",
+     "text": "Direct Lake"
+    },
+    {
+     "id": "d",
+     "text": "Import, with incremental refresh on every table"
+    }
+   ],
+   "answer": [
+    "c"
+   ],
+   "explanation": "Direct Lake reads the Delta tables in OneLake into memory on demand, so there is no import copy and no long data refresh, only framing. (d) still copies the data into the model and needs refresh windows. (a) Dual tables are imported, so they keep a copy too. (b) adds a second copy in another store and gives DirectQuery performance.",
+   "source": "https://learn.microsoft.com/fabric/fundamentals/direct-lake-overview",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.1-q7",
+   "type": "single",
+   "stem": "Which consequence of choosing DirectQuery for a fact table is true?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Tables in DirectQuery can't take part in model relationships"
+    },
+    {
+     "id": "b",
+     "text": "Report changes appear only after the next scheduled data refresh"
+    },
+    {
+     "id": "c",
+     "text": "The full table is cached in memory, so model size is limited by capacity memory"
+    },
+    {
+     "id": "d",
+     "text": "Each visual's query goes to the source, so the source sets report speed"
+    }
+   ],
+   "answer": [
+    "d"
+   ],
+   "explanation": "In DirectQuery the model holds metadata only, and each visual query becomes a native query to the source, so source performance sets report speed. (b) and (c) describe Import. (a) is wrong: DirectQuery tables have relationships like any other table.",
+   "source": "https://learn.microsoft.com/power-bi/connect-data/desktop-directquery-about",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.1.1-q8",
+   "type": "single",
+   "stem": "A department publishes an Import model to a Pro workspace and it fails because the model is 1.4 GB. What explains it?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Import models in Pro workspaces are limited to 1 GB"
+    },
+    {
+     "id": "b",
+     "text": "Import models must be published to a Fabric capacity first"
+    },
+    {
+     "id": "c",
+     "text": "The model needs Direct Lake above 1 GB"
+    },
+    {
+     "id": "d",
+     "text": "Only DirectQuery models can be published from Power BI Desktop"
+    }
+   ],
+   "answer": [
+    "a"
+   ],
+   "explanation": "The default semantic model size limit is 1 GB; only capacity workspaces with large semantic model storage format can grow beyond it. (b) is wrong: Import models publish to Pro workspaces. (c) is wrong: Direct Lake needs Delta tables in OneLake and a Fabric capacity, and isn't a fix for size. (d) is wrong: Import models publish from Desktop all the time.",
+   "source": "https://learn.microsoft.com/fabric/enterprise/powerbi/service-premium-large-models",
+   "version": 1,
+   "status": "draft"
   }
  ]
 }

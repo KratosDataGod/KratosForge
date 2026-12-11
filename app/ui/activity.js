@@ -54,9 +54,12 @@ function when(iso) {
 // a time with no zone as local. Only for Fabric's times: this PC's own times keep their reading.
 const fabricUtc = (iso) => (iso && !/(Z|[+-]\d\d:?\d\d)$/.test(iso) ? `${iso}Z` : iso);
 
-// Seconds a Fabric run started from this app took, or "" while it hasn't ended.
+// Seconds a Fabric run started from this app took, or "" while it hasn't ended. Fabric's own start
+// when it gave one (ours is this PC's clock, in whole seconds, after the request), and never below 0.
 function fabricRunSeconds(r) {
-  return r.finished_at ? (new Date(fabricUtc(r.finished_at)) - new Date(fabricUtc(r.started_at))) / 1000 : "";
+  if (!r.finished_at) return "";
+  const took = (new Date(fabricUtc(r.finished_at)) - new Date(fabricUtc(r.fabric_started_at || r.started_at))) / 1000;
+  return Number.isFinite(took) ? Math.max(0, took) : "";
 }
 
 function took(seconds) {

@@ -125,6 +125,28 @@ test("Answers and why mark answers in words and link the source page", { skip },
   if (SHOTS) await page().screenshot({ path: path.join(SHOTS, "assess-answers.png") });
 });
 
+// Answer the question on screen the way its type needs; returns the selector of its part controls, if it has parts.
+async function answerCurrent() {
+  const n = await page().evaluate(() => assess.cur);
+  const { type, parts } = await item(n);
+  const panel = page().locator(".assess-qpanel");
+  if (type === "order") await panel.locator(".tool", { hasText: "Answer with this order" }).click();
+  else if (type === "single" || type === "multiple") await page().locator(".assess-options input").first().check();
+  else if (type === "yesno") {
+    for (let i = 0; i < parts.length; i++) await panel.locator(`.assess-yn input[data-part="${i}"]`).first().check();
+  } else {   // matching, hot area and code completion: one list per part; code tokens must differ, so take the i-th
+    for (let i = 0; i < parts.length; i++) {
+      const list = panel.locator(`select[data-part="${i}"]`);
+      const values = (await list.locator("option").evaluateAll((os) => os.map((o) => o.value))).filter(Boolean);
+      await list.selectOption(values[type === "code" ? i : 0]);
+      await page().waitForFunction(([j, k]) => assess.view.items[j].answer?.[k], [n, i]);
+    }
+  }
+  await page().waitForFunction((j) => assessDone(assess.view.items[j]), n);
+  if (!parts?.length) return { type, parts: null };
+  return { type, parts: type === "yesno" ? ".assess-qpanel .assess-yn input" : ".assess-qpanel select[data-part]" };
+}
+
 test("A drill checks each answer, then locks it", { skip }, async () => {
   await openTab();
   assert.match(await page().locator("#assess-test").textContent(), /Finished[\s\S]*DP-700 practice exam/);
@@ -134,15 +156,14 @@ test("A drill checks each answer, then locks it", { skip }, async () => {
   await page().locator(".assess-qpanel").waitFor();
   const check = page().locator(".assess-checkrow .tool", { hasText: "Check answer" });
   assert.ok(await check.isDisabled(), "nothing to check before answering");
-  const isOrder = await page().evaluate(() => assess.view.items[0].type === "order");
-  if (isOrder) await page().locator(".assess-qpanel .tool", { hasText: "Answer with this order" }).click();
-  else await page().locator(".assess-options input").first().check();
-  await page().waitForFunction(() => assess.view.items[0].answer);
+  // The drill's first question is random: answer it the way its type needs.
+  const { type, parts } = await answerCurrent();
   await check.click();
   await page().locator(".assess-why").waitFor();
   assert.ok(await page().evaluate(() => document.activeElement.classList.contains("assess-why")));
   assert.ok(calls("academy_exam_check").length === 1);
-  if (!isOrder) assert.ok(await page().locator(".assess-options input").first().isDisabled());
+  if (type === "single" || type === "multiple") assert.ok(await page().locator(".assess-options input").first().isDisabled());
+  if (parts) assert.ok(await page().locator(parts).first().isDisabled(), `a checked ${type} answer can't change`);
   if (axeSource) await axe();
 });
 

@@ -151,6 +151,14 @@ const markdown = { kind: 1, document: { getText: () => "# notes" } };
 const execute = (fake, cells) => fake.controller().executeHandler(cells, fake.notebook, fake.controller());
 const folderKey = (folder) => `kratosforge.pairing:${folder}`;
 const NB_FOLDER = () => path.join(home, "repo", "nb");
+// Waits for the fake app to get a call; one that never comes fails the test instead of hanging it.
+async function called(what, match, ms = 5000) {
+  const until = Date.now() + ms;
+  while (!calls.some(match)) {
+    assert.ok(Date.now() < until, `the app was never sent ${what}`);
+    await new Promise((r) => setTimeout(r, 5));
+  }
+}
 
 test("a kept pairing runs a cell: its output, its number and a success, and only code cells run", async () => {
   const { fake } = start({}, { [folderKey(NB_FOLDER())]: TOKEN });
@@ -228,7 +236,7 @@ test("Stop while a cell runs interrupts it in KratosForge, and the cell ends as 
   routes["POST /v1/interrupt"] = () => { interrupted = true; return { result: {} }; };
   const { fake } = start({}, { [folderKey(NB_FOLDER())]: TOKEN });
   const running = execute(fake, [code("while True: pass"), code("print('after')")]);
-  while (!calls.some((c) => c.method === "GET" && c.path === "/v1/run")) await new Promise((r) => setTimeout(r, 5));
+  await called("a status poll", (c) => c.method === "GET" && c.path === "/v1/run");
   fake.runs[0].stop();
   await running;
   assert.strictEqual(fake.runs.length, 1, "nothing runs after a Stop");
@@ -267,7 +275,7 @@ test("Stop pressed as a cell finishes leaves that cell a success, and Run all st
   assert.strictEqual(fake.runs[0].ok, true, "the cell finished, so it ends as a success");
   assert.strictEqual(fake.runs.length, 1, "Stop was pressed, so the cell after it doesn't run");
   // The Stop still asks KratosForge to interrupt; wait for it so it lands in this test.
-  while (!calls.some((c) => c.path === "/v1/interrupt")) await new Promise((r) => setTimeout(r, 5));
+  await called("the interrupt", (c) => c.path === "/v1/interrupt");
 });
 
 test("Run all stopped while a cell waits in line says that cell didn't run", async () => {

@@ -21,7 +21,7 @@ import re
 import sys
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
@@ -34,6 +34,11 @@ from .leases import _file_lock
 from .redact import describe
 
 _log = logging.getLogger(__name__)
+
+# A command-line run says whose sign-in it uses before its first Fabric call: cli.py sets this to a
+# function that is told each time a token is handed out. Windows sign-in (WAM) can sign in silently,
+# so without it a person can't tell which account a command acts as. The app and headless runs leave it None.
+announce: Callable[[Authenticator], None] | None = None
 
 AUTHORITY = "https://login.microsoftonline.com/organizations"
 
@@ -659,6 +664,11 @@ class Authenticator:
         if "access_token" not in result:
             raise sign_in_error(result)
         self._check_tenant(result)
+        if announce is not None:
+            try:
+                announce(self)
+            except Exception as exc:  # noqa: BLE001 - saying who is signed in never stops the call
+                _log.warning("Couldn't say which account is signed in: %s", describe(exc))
         return result["access_token"]
 
     def _sign_in(self, scopes: list[str], refused: str = "", claims: str = "") -> dict:

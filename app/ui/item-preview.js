@@ -102,7 +102,7 @@ async function drawPreview(panel) {
       btn("SQL query", null, () => openSqlQuery(ref), "tool small outline"),
       btn("Open in Fabric", "open", () => openInFabric(fabricItemLink(t.item)), "tool small outline")]),
     h("div", { class: "preview-body" }, h("p", { class: "muted-text" }, "Click a table or file to preview it."), tree));
-    renderTree(tree, ref, null, (pick) => selectPreview({ ...pick, ref }, t));
+    renderTree(tree, ref, null, (pick) => selectPreview({ ...pick, ref }, t), true);
     return;
   }
 
@@ -124,7 +124,8 @@ async function drawPreview(panel) {
   const type = t.kind === "table" ? "Table" : t.kind === "file" ? "File" : "Notebook";
   const actions = t.kind === "table" ? [
     btn("SQL query", null, () => { openSqlQuery(t.ref); }, "tool small outline"),
-    btn("Open in notebook", null, () => newNotebook(t.ref), "tool small outline")]
+    btn("Open in notebook", null, () => newNotebook(t.ref), "tool small outline"),
+    preview("wizard", btn("New notebook from this table…", null, () => openWizard({ ref: t.ref, schema: t.schema, table: t.table }), "tool small outline"))]
     : t.kind === "item" ? [preview("fabricEdit", btn("Edit on this PC", "desktop", () => nbEditFromFabric(t.item), "tool small primary")),
       btn("Open in Fabric", "open", () => openInFabric(fabricItemLink(t.item)), "tool small outline")] : [];
   panel.replaceChildren(previewHead(title, type, t.kind === "item" ? t.item.workspace_name : t.kind === "file" ? sizeText(t.size) : "", actions), body);
@@ -142,7 +143,7 @@ async function drawPreview(panel) {
   if (d.kind === "other") { body.replaceChildren(h("p", { class: "muted-text" }, "This kind of file can't be previewed. Data files (CSV, Parquet, JSON) and text files can.")); return; }
   if (d.kind === "too_big") { body.replaceChildren(h("p", { class: "muted-text" }, `This file is ${sizeText(d.size)}, too big to download for a preview.`)); return; }
   if (d.kind === "text") {
-    body.replaceChildren(h("pre", { class: "preview-text" }, d.text), d.truncated ? h("p", { class: "muted-text" }, "Showing the start of the file.") : null);
+    body.replaceChildren(h("pre", { class: "preview-text" }, d.text), d.truncated ? h("p", { class: "muted-text" }, "Showing the start of the file.") : "");
     return;
   }
   drawRowsPreview(panel, body, d);

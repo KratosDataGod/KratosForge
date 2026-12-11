@@ -7,7 +7,8 @@ Read-only. Nothing is written, nothing is sent, and no call grants or removes ac
     commercial_view_as   what one edition or plan includes (works in every mode; grants nothing)
     commercial_compare   what one edition adds over another
     commercial_matrix    every capability against every edition, for the product owner: Development
-                         Mode only, so the owner's matrix never reaches customers' builds
+                         Mode only (an environment variable, not a security boundary: the catalog it
+                         shows ships in every build and holds nothing secret)
 """
 
 from __future__ import annotations

@@ -37,8 +37,8 @@ test("My KratosForge shows Community in Community Preview, with no licence neede
   const text = await box().textContent();
   assert.match(text, /My KratosForge.*Preview/);
   assert.match(text, /Edition.*Community.*Community Preview/);
-  assert.match(text, /No licence needed.*never changes your Fabric, Databricks or Snowflake permissions/);
-  assert.match(text, /\d+ capabilities are in your edition; \d+ more are open to you during Community Preview\./);
+  assert.match(text, /No license needed.*never changes your Fabric, Databricks or Snowflake permissions/);
+  assert.match(text, /\d+ capabilities are in your edition\. \d+ more are open to you during Community Preview\./);
   assert.ok(!/Edition matrix/.test(text), "the owner's matrix is for development builds only");
   assert.deepStrictEqual(await axeFindings(page(), "#view .editions-tab"), []);
   assert.deepStrictEqual(app.errors, []);
@@ -68,9 +68,9 @@ test("Compare lists what an edition adds over another, with proposed prices", { 
   await openTab();
   assert.match(await box().textContent(), /Community: Free\. Professional: \$299 a year, proposed\. Learning is free in every edition\./);
   assert.match(await box().textContent(), /Notebook debugger/);
-  await box().getByLabel("Compare to").selectOption("team");
+  await box().getByLabel("to", { exact: true }).selectOption("team");
   await box().getByText(/Team: \$2,499 a year, proposed/).waitFor();
   assert.match(await box().textContent(), /Central savings tracking/);
-  await box().getByLabel("Compare from").selectOption("enterprise");
+  await box().getByLabel("From", { exact: true }).selectOption("enterprise");
   await box().getByText("Team adds nothing over Enterprise.").waitFor();
 });

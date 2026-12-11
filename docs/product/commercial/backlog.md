@@ -16,7 +16,7 @@ service, payment provider or price needs the product owner's explicit approval.
 | WR-907 | Compare editions, generated from the catalog | 2 | P1 | WR-905 | Commercialization | Mockup tap (approved 2026-12-11), UX copy | Built (Editions PR) |
 | WR-908 | Subtle premium marks: a small edition tag beside a capability, one explanation panel, no pop-ups | 2 | P2 | WR-905 | Commercialization | Mockup tap, UX copy | Planned |
 | WR-909 | Founding Forger profile badge (attribute, never a rank) | 2 | P2 | WR-906 | Mastery | Mockup tap, Chris art | Planned |
-| WR-910 | Product owner matrix: feature x edition (read-only in development builds now; editing as a catalog diff later) | 2 | P1 | WR-905 | Commercialization | Mockup tap | Partly built (Editions PR) |
+| WR-910 | Product owner matrix: feature x edition (read-only in Development Mode now; editing as a catalog diff later) | 2 | P1 | WR-905 | Commercialization | Mockup tap | Partly built (Editions PR) |
 | WR-911 | Simulated trial and upgrade flow (Development Mode, no payments) | 2 | P2 | WR-906 | Commercialization | Mockup tap | Planned |
 | WR-912 | Readiness evidence in release management (15 criteria per capability) | 2 | P1 | WR-900 | Release management | - | Planned |
 | WR-913 | Signed licence documents and offline activation (established library, public key only in app) | 3 | P1 | WR-902 | Commercialization | Security read, product owner go | Planned |

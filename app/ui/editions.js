@@ -12,6 +12,8 @@ const READINESS_TEXT = {
   public_preview: "Public Preview", commercially_ready: "Ready", enterprise_ready: "Enterprise ready",
 };
 
+const LICENSE_STATE_TEXT = { active: "Active", trial: "Trial", grace: "Grace period", expired: "Expired", revoked: "Revoked" };
+
 const FAMILY_TEXT = {
   platform: "Platform", academy: "Academy", professional: "Professional", enterprise: "Enterprise",
   marketplace: "Marketplace", partner: "Partner Program",
@@ -45,16 +47,16 @@ function editionsMineCard(status, names) {
     h("div", { class: "row" }, h("h2", {}, "My KratosForge"), previewTag()),
     h("p", { class: "muted-text small" }, preview
       ? "Everything that exists today stays available while editions are being shaped. Prices aren't set yet."
-      : "Your edition and licence."),
+      : "Your edition and license."),
     h("div", { class: "edition-grid" },
       cell("Edition", [names[lic.edition] || lic.edition, " ", preview ? h("span", { class: "pill-s neu" }, "Community Preview") : null]),
-      cell("Licence", lic.state === "none" ? "No licence needed" : lic.state,
-        "KratosForge works offline. A licence never changes your Fabric, Databricks or Snowflake permissions."),
+      cell("License", lic.state === "none" ? "No license needed" : LICENSE_STATE_TEXT[lic.state] || lic.state,
+        "KratosForge works offline. A license never changes your Fabric, Databricks or Snowflake permissions."),
       cell("Organization", lic.organization || "Not part of an organization",
         "Team and Enterprise seats are assigned by your organization's admin."),
       cell("Membership", (lic.attributes || []).includes("founding_forger") ? "Founding Forger" : "None",
         "Founding Forger shows on your profile beside your rank. It never replaces an earned rank.")),
-    h("p", { class: "muted-text small" }, `${status.features.included} capabilities are in your edition; `
+    h("p", { class: "muted-text small" }, `${status.features.included} capabilities are in your edition. `
       + `${status.features.preview_access} more are open to you during Community Preview.`));
 }
 
@@ -62,7 +64,7 @@ async function editionsViewAsCard(targets, refresh) {
   const option = (t) => h("option", { value: t.id, selected: t.id === editionsView.target ? true : null }, t.name);
   const pick = h("select", { id: "editions-view-as", onchange: (e) => { editionsView.target = e.target.value; refresh(); } },
     h("optgroup", { label: "Editions" }, targets.filter((t) => t.kind === "edition").map(option)),
-    h("optgroup", { label: "Plans and licence types" }, targets.filter((t) => t.kind !== "edition").map(option)));
+    h("optgroup", { label: "Plans and license types" }, targets.filter((t) => t.kind !== "edition").map(option)));
   const head = h("div", { class: "row wrap" }, h("h2", { class: "grow" }, "View as"),
     h("label", { for: "editions-view-as", class: "muted-text small" }, "Edition or plan"), pick);
   const view = await rpc("commercial_view_as", { target: editionsView.target }).catch((err) => ({ error: friendlyError(err).text }));
@@ -91,7 +93,7 @@ function editionPrice(e) {
 }
 
 async function editionsCompareCard(editions, refresh) {
-  const select = (key, label) => h("select", { id: `editions-${key}`, "aria-label": label,
+  const select = (key) => h("select", { id: `editions-${key}`,
     onchange: (e) => { editionsView[key] = e.target.value; refresh(); } },
   editions.map((t) => h("option", { value: t.id, selected: t.id === editionsView[key] ? true : null }, t.name)));
   const out = await rpc("commercial_compare", { current: editionsView.from, other: editionsView.to }).catch((err) => ({ error: friendlyError(err).text }));
@@ -106,14 +108,15 @@ async function editionsCompareCard(editions, refresh) {
   }
   return h("section", { class: "card pad" },
     h("h2", {}, "Compare editions"),
-    h("div", { class: "row wrap" }, h("label", { for: "editions-from", class: "muted-text small" }, "From"), select("from", "Compare from"),
-      h("label", { for: "editions-to", class: "muted-text small" }, "to"), select("to", "Compare to")),
+    h("div", { class: "row wrap" }, h("label", { for: "editions-from", class: "muted-text small" }, "From"), select("from"),
+      h("label", { for: "editions-to", class: "muted-text small" }, "to"), select("to")),
     out.error ? null : h("p", { class: "muted-text small" },
       `${out.current.name}: ${editionPrice(out.current)}. ${out.other.name}: ${editionPrice(out.other)}. Learning is free in every edition.`),
     body);
 }
 
-// The product owner's matrix: development builds only (the engine refuses it otherwise), read-only here.
+// The product owner's matrix: only when the engine runs in Development Mode (an environment variable,
+// FABRIC_DESKTOP_COMMERCIAL_DEV). It holds nothing secret: the same catalog ships in every build.
 async function editionsMatrixCard() {
   const m = await rpc("commercial_matrix").catch(() => null);
   if (!m) return null;
@@ -121,8 +124,10 @@ async function editionsMatrixCard() {
     h("div", { class: "row" }, h("h2", {}, "Edition matrix"), h("span", { class: "pill-s neu" }, "Development build")),
     h("p", { class: "muted-text small" }, `Catalog ${m.catalog_version}. Change it in commercial/catalog.json through a reviewed pull request.`),
     h("div", { class: "table-scroll" }, h("table", { class: "edition-matrix" },
-      h("thead", {}, h("tr", {}, h("th", {}, "Capability"), m.editions.map((e) => h("th", {}, e)))),
-      h("tbody", {}, m.rows.map((r) => h("tr", {}, h("td", {}, r.name),
-        m.editions.map((e) => h("td", { "aria-label": r.included[e] ? "Included" : "Not included" }, r.included[e] ? "✓" : ""))))),
-      h("tfoot", {}, h("tr", {}, h("th", {}, "Included"), m.editions.map((e) => h("th", {}, String(m.totals[e]))))))));
+      h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "Capability"), m.editions.map((e) => h("th", { scope: "col" }, e)))),
+      h("tbody", {}, m.rows.map((r) => h("tr", {}, h("th", { scope: "row" }, r.name),
+        m.editions.map((e) => h("td", {}, r.included[e]
+          ? [h("span", { "aria-hidden": "true" }, "✓"), h("span", { class: "sr-only" }, "Included")]
+          : h("span", { class: "sr-only" }, "Not included")))))),
+      h("tfoot", {}, h("tr", {}, h("th", { scope: "row" }, "Included"), m.editions.map((e) => h("td", {}, String(m.totals[e]))))))));
 }

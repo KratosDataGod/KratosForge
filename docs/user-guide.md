@@ -724,13 +724,13 @@ Anything your organization has set shows "Set by your organization's policy" and
 
 ### Editions (Preview)
 
-Settings > Editions shows **My KratosForge**: your edition, licence, organization and membership. While
+Settings > Editions shows **My KratosForge**: your edition, license, organization and membership. While
 KratosForge is in Community Preview, everything that exists stays available to you, whatever the edition,
 and no prices are set.
 
-**View as** lists every edition and plan. Pick one to see what it includes and what it doesn't. It is a
-preview only: it changes nothing you can use. **Compare editions** lists what one edition adds over
-another. Learning is free in every edition. A licence never changes your Fabric, Databricks or Snowflake
+**View as** lists every edition and plan. Pick one to see what it includes and what it doesn't. It's a
+preview only and changes nothing you can use. **Compare editions** lists what one edition adds over
+another. Learning is free in every edition. A license never changes your Fabric, Databricks or Snowflake
 permissions. How editions work: [commercial foundation](product/commercial/README.md).
 
 ### KratosForge Environment (Preview)

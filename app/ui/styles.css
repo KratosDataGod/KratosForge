@@ -4800,5 +4800,6 @@ html[data-motion="on"] .tree-ach.earned .tree-ach-badge { filter: drop-shadow(0 
 .edition-list li.out .edition-mark { color: var(--muted); }
 .edition-matrix { border-collapse: collapse; font-size: 13px; }
 .edition-matrix th, .edition-matrix td { padding: 4px 8px; border-bottom: 1px solid var(--border-soft); text-align: center; }
-.edition-matrix td:first-child, .edition-matrix th:first-child { text-align: left; }
+.edition-matrix tbody th, .edition-matrix thead th:first-child, .edition-matrix tfoot th { text-align: left; font-weight: normal; }
 .editions-tab .table-scroll { overflow-x: auto; }
+.page.settings .subtabs { flex-wrap: wrap; }

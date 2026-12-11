@@ -24,7 +24,7 @@ For year-over-year, `lag(sales, 12)` counts twelve rows back, which is only the 
 
 ## What it doesn't prove
 
-- That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling differs in places, which the lesson names. T-SQL writes the date shift as DATEADD(year, -1, month_start).
+- That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling may differ. T-SQL writes the date shift as DATEADD(year, -1, month_start).
 - DAX time intelligence (TOTALYTD, SAMEPERIODLASTYEAR), the model-side version.
 
 ## Microsoft Learn

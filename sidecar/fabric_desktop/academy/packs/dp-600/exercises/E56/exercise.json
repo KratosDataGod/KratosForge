@@ -22,7 +22,7 @@
     "Your SQL ran on this PC with DuckDB; monthly_balance takes each account's last snapshot per month and adds across accounts only."
   ],
   "does_not_verify": [
-    "That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling differs in places, which the lesson names.",
+    "That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling may differ.",
     "The DAX version of the same rule, which a semantic model measure would use."
   ],
   "datasets": [],

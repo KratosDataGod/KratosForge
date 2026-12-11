@@ -22,7 +22,7 @@
     "Your SQL ran on this PC with DuckDB; the query returns details, region subtotals and a grand total with correct labels."
   ],
   "does_not_verify": [
-    "That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling differs in places, which the lesson names.",
+    "That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling may differ.",
     "Subtotals in a Power BI matrix visual, which the visual computes itself."
   ],
   "datasets": [],

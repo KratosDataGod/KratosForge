@@ -24,7 +24,7 @@ Choose the function for ties on purpose: rank() gives tied rows the same number 
 
 ## What it doesn't prove
 
-- That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling differs in places, which the lesson names.
+- That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling may differ.
 - The same ranking as a DAX measure with TOPN or RANKX.
 
 ## Microsoft Learn

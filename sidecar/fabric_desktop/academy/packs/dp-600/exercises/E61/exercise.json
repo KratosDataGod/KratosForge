@@ -22,7 +22,7 @@
     "Your SQL ran on this PC with DuckDB; customers_clean has one row per normalized customer code, with the newest details."
   ],
   "does_not_verify": [
-    "That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling differs in places, which the lesson names.",
+    "That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling may differ.",
     "Fuzzy matching of names, such as 'Alder' and 'Alder Co', which needs a matching tool or a rule the business agrees."
   ],
   "datasets": [],

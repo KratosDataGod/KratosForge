@@ -24,7 +24,7 @@ Compare the bare column with the bounds. Wrapping the column in a function, such
 
 ## What it doesn't prove
 
-- That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling differs in places, which the lesson names.
+- That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling may differ.
 - How much data the engine skips, which depends on how the table's files are laid out.
 
 ## Microsoft Learn

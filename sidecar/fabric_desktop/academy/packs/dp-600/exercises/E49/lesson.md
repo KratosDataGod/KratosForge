@@ -24,7 +24,7 @@ Balance by customer counts a joint account under each holder; that's correct per
 
 ## What it doesn't prove
 
-- That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling differs in places, which the lesson names.
+- That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling may differ.
 - A many-to-many relationship in a Power BI model, which uses the bridge with a bi-directional filter.
 
 ## Microsoft Learn

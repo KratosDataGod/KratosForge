@@ -24,7 +24,7 @@ Join on a normalized key, such as lower and trimmed text, so 'bike ' and 'Bikes'
 
 ## What it doesn't prove
 
-- That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling differs in places, which the lesson names.
+- That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling may differ.
 - Keeping the map up to date, which is a business process.
 
 ## Microsoft Learn

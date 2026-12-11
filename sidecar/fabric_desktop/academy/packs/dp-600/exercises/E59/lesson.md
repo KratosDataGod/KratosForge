@@ -24,7 +24,7 @@ UNION without ALL also removes duplicate rows, which costs a sort and can drop r
 
 ## What it doesn't prove
 
-- That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling differs in places, which the lesson names. T-SQL parses dates with CONVERT or TRY_CONVERT and a style number.
+- That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling may differ. T-SQL parses dates with CONVERT or TRY_CONVERT and a style number.
 - Currency conversion, which these two sources don't need.
 
 ## Microsoft Learn

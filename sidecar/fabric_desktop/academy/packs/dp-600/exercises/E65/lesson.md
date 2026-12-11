@@ -24,7 +24,7 @@ Convert each amount to DECIMAL before aggregating. Converting after the sum hide
 
 ## What it doesn't prove
 
-- That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling differs in places, which the lesson names.
+- That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling may differ.
 - Rounding rules for tax or currency conversion, which need a business decision.
 
 ## Microsoft Learn

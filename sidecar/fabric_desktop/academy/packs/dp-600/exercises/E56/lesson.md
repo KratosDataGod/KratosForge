@@ -24,7 +24,7 @@ Don't assume a snapshot exists on the last calendar day; take the latest one tha
 
 ## What it doesn't prove
 
-- That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling differs in places, which the lesson names.
+- That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling may differ.
 - The DAX version of the same rule, which a semantic model measure would use.
 
 ## Microsoft Learn

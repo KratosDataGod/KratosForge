@@ -22,7 +22,7 @@
     "Your SQL ran on this PC with DuckDB; the query returns each store's March sales and target without repeated rows."
   ],
   "does_not_verify": [
-    "That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling differs in places, which the lesson names.",
+    "That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling may differ.",
     "The same fan-out in a Power BI model, where relationships at the wrong grain cause it."
   ],
   "datasets": [],

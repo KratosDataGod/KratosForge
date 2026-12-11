@@ -24,7 +24,7 @@ To keep one row per key, number the rows within each normalized key, newest firs
 
 ## What it doesn't prove
 
-- That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling differs in places, which the lesson names.
+- That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling may differ.
 - Fuzzy matching of names, such as 'Alder' and 'Alder Co', which needs a matching tool or a rule the business agrees.
 
 ## Microsoft Learn

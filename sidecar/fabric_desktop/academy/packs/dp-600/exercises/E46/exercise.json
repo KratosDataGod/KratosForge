@@ -22,7 +22,7 @@
     "Your SQL ran on this PC with DuckDB; existing keys stayed, new customers got the next keys, and every sale points at a customer or at the Unknown member."
   ],
   "does_not_verify": [
-    "That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling differs in places, which the lesson names. Fabric Warehouse IDENTITY columns are another way to assign keys.",
+    "That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling may differ. Fabric Warehouse IDENTITY columns are another way to assign keys.",
     "Type 2 history, which E47 covers."
   ],
   "datasets": [],

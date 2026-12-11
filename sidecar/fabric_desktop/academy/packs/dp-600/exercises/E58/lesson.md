@@ -26,7 +26,7 @@ A sale with no product id at all isn't an orphan; it belongs to the unknown memb
 
 ## What it doesn't prove
 
-- That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling differs in places, which the lesson names.
+- That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling may differ.
 - Foreign key constraints, which a Fabric Warehouse accepts as NOT ENFORCED and doesn't check.
 
 ## Microsoft Learn

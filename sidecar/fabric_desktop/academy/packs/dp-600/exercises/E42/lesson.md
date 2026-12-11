@@ -25,7 +25,7 @@ Two details trip people up. Age is the number of birthdays passed, not the diffe
 
 ## What it doesn't prove
 
-- That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling differs in places, which the lesson names. T-SQL uses DATEDIFF and DATEPART instead of age() and date_part().
+- That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling may differ. T-SQL uses DATEDIFF and DATEPART instead of age() and date_part().
 - Computed columns in a Power BI model, which this exercise doesn't build.
 
 ## Microsoft Learn

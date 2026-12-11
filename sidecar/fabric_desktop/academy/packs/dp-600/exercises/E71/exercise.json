@@ -22,7 +22,7 @@
     "Your SQL ran on this PC with DuckDB; ytd restarts each year and the year-over-year comparison uses the same month a year earlier."
   ],
   "does_not_verify": [
-    "That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling differs in places, which the lesson names. T-SQL writes the date shift as DATEADD(year, -1, month_start).",
+    "That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling may differ. T-SQL writes the date shift as DATEADD(year, -1, month_start).",
     "DAX time intelligence (TOTALYTD, SAMEPERIODLASTYEAR), the model-side version."
   ],
   "datasets": [],

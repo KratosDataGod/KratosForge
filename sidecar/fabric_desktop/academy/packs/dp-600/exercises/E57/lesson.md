@@ -24,7 +24,7 @@ Join tables at the same grain. Aggregate sales to one row per store, pick the on
 
 ## What it doesn't prove
 
-- That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling differs in places, which the lesson names.
+- That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling may differ.
 - The same fan-out in a Power BI model, where relationships at the wrong grain cause it.
 
 ## Microsoft Learn

@@ -28,7 +28,7 @@ A type 1 change overwrites the attribute on every row of that customer, because 
 
 ## What it doesn't prove
 
-- That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling differs in places, which the lesson names. A Fabric Warehouse often does this with MERGE or a pipeline's dataflow.
+- That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling may differ. A Fabric Warehouse often does this with MERGE or a pipeline's dataflow.
 - Re-pointing facts at the new keys, which happens when the next facts load.
 
 ## Microsoft Learn

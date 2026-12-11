@@ -12,6 +12,8 @@ A date table has one row per day with no gaps, a key such as 20250701, and the a
 
 Generate the days instead of taking them from the facts, so days with no sales still exist. Watch the end of the range: a generator that includes its end date adds 1 July 2026, which belongs to the next fiscal year.
 
+Dates here are formatted with DuckDB's `strftime`; in a Fabric Warehouse the T-SQL is `FORMAT` or `CONVERT`, and the rest of the query is the same.
+
 ## Steps
 
 1. Generate one row per day from 1 July 2025 up to, not including, 1 July 2026.

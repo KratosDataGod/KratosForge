@@ -34,7 +34,7 @@ The visual query's steps:
 ## What it doesn't prove
 
 - The visual query editor itself, which runs in the Fabric portal.
-- That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling differs in places, which the lesson names. T-SQL writes LIMIT 2 as TOP 2.
+- That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling may differ. T-SQL writes LIMIT 2 as TOP 2.
 
 ## Microsoft Learn
 

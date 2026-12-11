@@ -24,7 +24,7 @@ Group by the start of the month (a date), not the month number, or the same mont
 
 ## What it doesn't prove
 
-- That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling differs in places, which the lesson names.
+- That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling may differ.
 - Keeping the aggregate in step with new sales, which a load process or a materialized view handles.
 
 ## Microsoft Learn

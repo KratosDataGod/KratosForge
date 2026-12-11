@@ -12,6 +12,8 @@ A factless fact records that something happened or was in effect, with no measur
 
 Choose the grain carefully. With the promotion in the grain, overlapping promotions are two rows, so you can still tell which promotion ran.
 
+Dates here are formatted with DuckDB's `strftime`; in a Fabric Warehouse the T-SQL is `FORMAT` or `CONVERT`, and the rest of the query is the same.
+
 ## On your own
 
 Work out the grain, the date expansion and the key columns yourself. The final SELECT tells you the columns it reads.

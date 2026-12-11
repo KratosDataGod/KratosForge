@@ -25,7 +25,7 @@ Keep customers without orders with a LEFT JOIN, and turn their missing count int
 ## What it doesn't prove
 
 - That the rewrite is faster; on this small sample both are instant, and this check doesn't time them.
-- That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling differs in places, which the lesson names.
+- That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling may differ.
 
 ## Microsoft Learn
 

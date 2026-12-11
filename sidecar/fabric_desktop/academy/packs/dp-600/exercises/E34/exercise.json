@@ -22,7 +22,7 @@
     "Your SQL ran on this PC with DuckDB; tgt_orders keeps the old orders, takes the changed and new ones once each, and the watermark moved to the newest change."
   ],
   "does_not_verify": [
-    "That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling differs in places, which the lesson names.",
+    "That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling may differ.",
     "A pipeline's Lookup and Copy activities around the load; this exercise is the SQL step only."
   ],
   "datasets": [],

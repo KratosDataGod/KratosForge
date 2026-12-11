@@ -25,7 +25,7 @@ Filtering before the join also means less data flows into it. Run EXPLAIN on you
 ## What it doesn't prove
 
 - Where the filter sits in the plan; that's for you to read in EXPLAIN, and this check doesn't grade it.
-- That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling differs in places, which the lesson names.
+- That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling may differ.
 
 ## Microsoft Learn
 

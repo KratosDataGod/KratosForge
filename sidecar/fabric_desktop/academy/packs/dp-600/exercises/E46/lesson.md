@@ -24,7 +24,7 @@ An unknown member (often key 0 or -1) gives every fact a valid key. A sale with 
 
 ## What it doesn't prove
 
-- That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling differs in places, which the lesson names. Fabric Warehouse IDENTITY columns are another way to assign keys.
+- That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling may differ. Fabric Warehouse IDENTITY columns are another way to assign keys.
 - Type 2 history, which E47 covers.
 
 ## Microsoft Learn

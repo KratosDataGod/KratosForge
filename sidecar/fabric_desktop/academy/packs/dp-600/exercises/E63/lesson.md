@@ -27,7 +27,7 @@ NULL means unknown, and SQL treats it consistently once you know the rules:
 
 ## What it doesn't prove
 
-- That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling differs in places, which the lesson names. T-SQL has no FILTER clause; use SUM(CASE WHEN ... THEN 1 ELSE 0 END).
+- That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling may differ. T-SQL has no FILTER clause; use SUM(CASE WHEN ... THEN 1 ELSE 0 END).
 - Blank versus NULL in a Power BI model, where DAX treats BLANK differently.
 
 ## Microsoft Learn

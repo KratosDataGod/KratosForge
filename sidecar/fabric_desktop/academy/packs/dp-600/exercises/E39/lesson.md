@@ -24,7 +24,7 @@ A fact row whose dimension row hasn't arrived yet should still count. A LEFT JOI
 
 ## What it doesn't prove
 
-- That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling differs in places, which the lesson names.
+- That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling may differ.
 - Permissions on the view, such as GRANT SELECT to a report reader.
 
 ## Microsoft Learn

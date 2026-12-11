@@ -22,7 +22,7 @@
     "Your SQL ran on this PC with DuckDB; orphan_sales has exactly the sales whose product isn't in the dimension, written without NOT IN."
   ],
   "does_not_verify": [
-    "That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling differs in places, which the lesson names.",
+    "That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling may differ.",
     "Foreign key constraints, which a Fabric Warehouse accepts as NOT ENFORCED and doesn't check."
   ],
   "datasets": [],

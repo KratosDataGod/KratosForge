@@ -25,7 +25,7 @@ In a Fabric Warehouse the same pattern is usually a pipeline with a Lookup for t
 
 ## What it doesn't prove
 
-- That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling differs in places, which the lesson names.
+- That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling may differ.
 - A pipeline's Lookup and Copy activities around the load; this exercise is the SQL step only.
 
 ## Microsoft Learn

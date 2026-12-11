@@ -12,6 +12,8 @@ A periodic snapshot fact has one row per item per period (here, per product per 
 
 Build the full grid of days and products first, then compute the running balance: the opening balance plus the movements up to and including each day.
 
+Dates here are formatted with DuckDB's `strftime`; in a Fabric Warehouse the T-SQL is `FORMAT` or `CONVERT`, and the rest of the query is the same.
+
 ## Steps
 
 1. Make one row for each product in opening and each day from 1 to 5 May.

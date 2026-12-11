@@ -22,7 +22,7 @@
     "Your SQL ran on this PC with DuckDB; sales_enriched has the right margin, age band and fiscal period for every order."
   ],
   "does_not_verify": [
-    "That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling differs in places, which the lesson names. T-SQL uses DATEDIFF and DATEPART instead of age() and date_part().",
+    "That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling may differ. T-SQL uses DATEDIFF and DATEPART instead of age() and date_part().",
     "Computed columns in a Power BI model, which this exercise doesn't build."
   ],
   "datasets": [],

@@ -22,7 +22,7 @@
     "Your SQL ran on this PC with DuckDB; v_sales_mart returns the right totals, keeps the sale with an unknown product and names its columns."
   ],
   "does_not_verify": [
-    "That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling differs in places, which the lesson names.",
+    "That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling may differ.",
     "Permissions on the view, such as GRANT SELECT to a report reader."
   ],
   "datasets": [],

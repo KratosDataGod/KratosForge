@@ -1,0 +1,677 @@
+{
+  "schema": "kratosforge/academy-question@1",
+  "objective": "2.1.5",
+  "questions": [
+    {
+      "id": "2.1.5-q1",
+      "type": "single",
+      "stem": "A data engineer turns on OneLake availability once, at the database level, for a KQL database. The tables there already hold two years of data, and that history must appear in OneLake too. What must they choose?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Run .export to OneLake for each table afterwards"
+        },
+        {
+          "id": "b",
+          "text": "Run a backfill pipeline that copies the history after enabling"
+        },
+        {
+          "id": "c",
+          "text": "Nothing; database-level availability always writes the full history"
+        },
+        {
+          "id": "d",
+          "text": "Select Apply to existing tables when enabling availability"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "At the database level, selecting Apply to existing tables includes historic backfill for tables that already exist. (b) is wrong because no separate backfill pipeline is needed. (c) is wrong because, at the database level, existing data is included only when you choose Apply to existing tables. (a) is wrong because a manual export isn't part of OneLake availability.",
+      "source": "https://learn.microsoft.com/fabric/real-time-intelligence/event-house-onelake-availability",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.5-q2",
+      "type": "single",
+      "stem": "After enabling OneLake availability on an Eventhouse table, a lakehouse shortcut to it shows new rows hours late. Ingestion is light. What explains the delay?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The shortcut caches data for 24 hours by default before it refreshes"
+        },
+        {
+          "id": "b",
+          "text": "OneLake availability copies data once a day at midnight UTC"
+        },
+        {
+          "id": "c",
+          "text": "Writes are batched for up to 3 hours by default"
+        },
+        {
+          "id": "d",
+          "text": "The table has an update policy, which delays OneLake writes until it runs"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The Eventhouse can delay writes to OneLake until there's enough data for good Parquet files: by default up to 3 hours, or until files of sufficient size, typically 200-256 MB, are created. (a) is wrong because the shortcut reads the Delta table directly; no 24-hour cache applies. (b) is wrong because writes aren't a daily schedule. (d) is wrong because the page ties the delay to batching, not to update policies.",
+      "source": "https://learn.microsoft.com/fabric/real-time-intelligence/event-house-onelake-availability",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.5-q3",
+      "type": "hotarea",
+      "stem": "A data engineer wants an Eventhouse table's data written to OneLake within about 5 minutes. Complete the command.",
+      "snippet_label": "KQL management command",
+      "snippet": ".alter-merge table Telemetry policy {{1}} dataformat=parquet with (IsEnabled=true, {{2}}=5);",
+      "parts": [
+        {
+          "label": "policy",
+          "options": [
+            {
+              "id": "a",
+              "text": "retention"
+            },
+            {
+              "id": "b",
+              "text": "update"
+            },
+            {
+              "id": "c",
+              "text": "caching"
+            },
+            {
+              "id": "d",
+              "text": "mirroring"
+            }
+          ]
+        },
+        {
+          "label": "setting",
+          "options": [
+            {
+              "id": "a",
+              "text": "MaxBatchingTimeSpan"
+            },
+            {
+              "id": "b",
+              "text": "TargetLatencyInMinutes"
+            },
+            {
+              "id": "c",
+              "text": "HotCachePeriod"
+            },
+            {
+              "id": "d",
+              "text": "SoftDeletePeriod"
+            }
+          ]
+        }
+      ],
+      "answer": [
+        "d",
+        "b"
+      ],
+      "explanation": "The mirroring policy controls OneLake availability, and TargetLatencyInMinutes sets the write delay, from 5 minutes to 3 hours. Retention, caching and update are other table policies. SoftDeletePeriod is a retention setting, MaxBatchingTimeSpan belongs to the ingestion batching policy, and HotCachePeriod belongs to the caching policy. Shorter delays can create many small files, and the OneLake table can't be optimized afterwards.",
+      "source": "https://learn.microsoft.com/fabric/real-time-intelligence/event-house-onelake-availability",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.5-q4",
+      "type": "yesno",
+      "stem": "A KQL database has OneLake availability turned on. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "parts": [
+        {
+          "text": "You can rename a table while availability is on."
+        },
+        {
+          "text": "You can add a column to a table while availability is on."
+        },
+        {
+          "text": "You can apply row-level security to a table while availability is on."
+        },
+        {
+          "text": "Data removed by the database's retention policy is also removed from OneLake."
+        }
+      ],
+      "answer": [
+        "no",
+        "yes",
+        "no",
+        "yes"
+      ],
+      "explanation": "While availability is on, you can't rename tables, change a column's type, apply row-level security, or delete, truncate or purge data; adding or deleting a column is supported. The workaround for the blocked tasks is to turn availability off, do the task, and turn it back on. The database's retention policy also applies in OneLake.",
+      "source": "https://learn.microsoft.com/fabric/real-time-intelligence/event-house-onelake-availability",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.5-q5",
+      "type": "single",
+      "stem": "A data engineer must change a column's data type in an Eventhouse table that has OneLake availability turned on. What is the documented approach?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Run .alter column directly; OneLake updates the Delta schema"
+        },
+        {
+          "id": "b",
+          "text": "Change the type in the lakehouse shortcut instead"
+        },
+        {
+          "id": "c",
+          "text": "Create a new table in OneLake with the new type"
+        },
+        {
+          "id": "d",
+          "text": "Turn off availability, change the column type, then turn availability back on"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Altering a column type isn't allowed while availability is on; the workaround is to turn it off, make the change and turn it back on, which makes the data available again with backfill. (a) is wrong because the change is blocked while it's on. (c) is wrong because the OneLake table is read-only. (b) is wrong because a shortcut can't change the schema of its target.",
+      "source": "https://learn.microsoft.com/fabric/real-time-intelligence/event-house-onelake-availability",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.5-q6",
+      "type": "single",
+      "stem": "A team turns off OneLake availability on a KQL database. What happens to the data in OneLake?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It stays in OneLake as a frozen copy"
+        },
+        {
+          "id": "b",
+          "text": "It moves to the lakehouse that had a shortcut to it"
+        },
+        {
+          "id": "c",
+          "text": "It is soft-deleted from OneLake"
+        },
+        {
+          "id": "d",
+          "text": "It is archived to cool storage for 90 days"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Turning off availability soft-deletes the data from OneLake and sets the mirroring policy's IsEnabled to false. (a) is wrong because no frozen copy stays. (b) is wrong because shortcuts only point at data and don't receive it. (d) is wrong because no archive tier is described.",
+      "source": "https://learn.microsoft.com/fabric/real-time-intelligence/event-house-onelake-availability",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.5-q7",
+      "type": "matching",
+      "stem": "A data team wants to read Eventhouse data that has OneLake availability turned on. Match each consumer to the documented way to reach it. Each way may be used once, more than once, or not at all.",
+      "options": [
+        {
+          "id": "a",
+          "text": "A OneLake shortcut"
+        },
+        {
+          "id": "b",
+          "text": "Direct Lake mode"
+        },
+        {
+          "id": "c",
+          "text": "A notebook reading the abfss path with the delta format"
+        },
+        {
+          "id": "d",
+          "text": "A .pbids file"
+        }
+      ],
+      "parts": [
+        {
+          "text": "A lakehouse that must show the table next to its own tables"
+        },
+        {
+          "text": "A Power BI semantic model reading the Delta data without import"
+        },
+        {
+          "text": "A PySpark data scientist exploring the table"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "c"
+      ],
+      "explanation": "You can create a OneLake shortcut from a lakehouse or warehouse, query the data in Power BI with Direct Lake, or read it in a notebook from its abfss path with spark.read.format(\"delta\"). A .pbids file is a Power BI Desktop connection file, not a way to reach Eventhouse OneLake data.",
+      "source": "https://learn.microsoft.com/fabric/real-time-intelligence/event-house-onelake-availability",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.5-q8",
+      "type": "single",
+      "stem": "A finance lead asks whether turning on OneLake availability for an Eventhouse doubles the storage bill. What does the page say?",
+      "options": [
+        {
+          "id": "a",
+          "text": "There's no extra storage cost to turn it on"
+        },
+        {
+          "id": "b",
+          "text": "Yes, OneLake storage is billed separately at the same rate"
+        },
+        {
+          "id": "c",
+          "text": "Only data older than the hot cache period is billed"
+        },
+        {
+          "id": "d",
+          "text": "Storage is free only for databases smaller than 1 TB"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The page states there is no extra storage cost to turn on OneLake availability. (b) is wrong for that reason. (c) is wrong because the hot cache period isn't tied to OneLake billing on this page. (d) is wrong because no size threshold is given.",
+      "source": "https://learn.microsoft.com/fabric/real-time-intelligence/event-house-onelake-availability",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.5-q9",
+      "type": "single",
+      "stem": "A Power BI developer wants the Import tables of a semantic model written to OneLake so data engineers can use them in Spark. Which feature does this?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Exporting the model to a .pbit template"
+        },
+        {
+          "id": "b",
+          "text": "Direct Lake mode on the semantic model"
+        },
+        {
+          "id": "c",
+          "text": "OneLake availability for the semantic model's Eventhouse"
+        },
+        {
+          "id": "d",
+          "text": "OneLake integration for semantic models"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "OneLake integration for semantic models writes data imported into model tables to Delta tables in OneLake, where T-SQL, Spark and other engines can query it. (b) is wrong because Direct Lake reads Delta tables; it doesn't export a model's Import tables. (c) is wrong because OneLake availability is an Eventhouse feature, and a semantic model has no Eventhouse. (a) is wrong because a .pbit template carries no data.",
+      "source": "https://learn.microsoft.com/fabric/enterprise/powerbi/onelake-integration-overview",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.5-q10",
+      "type": "multiple",
+      "stem": "A semantic model has Import tables, a DirectQuery table, a calculation group and several measures. OneLake integration is turned on. Which two kinds of objects can't be exported to Delta tables? Each correct answer is a complete solution.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Import tables used by relationships"
+        },
+        {
+          "id": "b",
+          "text": "Import tables with a date hierarchy"
+        },
+        {
+          "id": "c",
+          "text": "The DirectQuery table"
+        },
+        {
+          "id": "d",
+          "text": "The calculation group table"
+        },
+        {
+          "id": "e",
+          "text": "Import tables"
+        }
+      ],
+      "answer": [
+        "c",
+        "d"
+      ],
+      "explanation": "Measures, DirectQuery tables, hybrid tables, calculation group tables and system-managed aggregation tables can't be exported. (e), (b) and (a) are wrong because they're all Import tables, which OneLake integration does export whatever their hierarchies or relationships.",
+      "source": "https://learn.microsoft.com/fabric/enterprise/powerbi/onelake-integration-overview",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.5-q11",
+      "type": "single",
+      "stem": "A workspace is on a Power BI Premium Per User license. The developer can't find the OneLake integration setting for a semantic model. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The setting appears only after the first scheduled refresh"
+        },
+        {
+          "id": "b",
+          "text": "OneLake integration is supported only on Premium P and Fabric F SKUs"
+        },
+        {
+          "id": "c",
+          "text": "The setting is only available in Power BI Desktop"
+        },
+        {
+          "id": "d",
+          "text": "OneLake integration needs the model to use DirectQuery"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "OneLake integration is supported on Power BI Premium P and Fabric F SKUs only, not on Pro, Premium Per User or Embedded A/EM SKUs. (a) is wrong because a refresh writes the data but doesn't reveal the setting. (c) is wrong because the setting is in the model's settings in the service. (d) is wrong because only Import data is exported.",
+      "source": "https://learn.microsoft.com/fabric/enterprise/powerbi/onelake-integration-overview",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.5-q12",
+      "type": "order",
+      "stem": "A developer turns on OneLake integration for an Import semantic model and wants a lakehouse to use its tables. Put the steps in order.",
+      "options": [
+        {
+          "id": "a",
+          "text": "In Lakehouse explorer, create a OneLake shortcut to the model's tables"
+        },
+        {
+          "id": "b",
+          "text": "Turn on OneLake integration in the model settings and select Apply"
+        },
+        {
+          "id": "c",
+          "text": "Run a manual or scheduled refresh of the model"
+        }
+      ],
+      "answer": [
+        "b",
+        "c",
+        "a"
+      ],
+      "explanation": "The setting is turned on first, then at least one manual or scheduled refresh must run before data is written to OneLake. After that, a shortcut in Lakehouse explorer (New shortcut, Microsoft OneLake, the model and its tables) brings the Delta tables into the lakehouse.",
+      "source": "https://learn.microsoft.com/fabric/enterprise/powerbi/onelake-integration-overview",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.5-q13",
+      "type": "single",
+      "stem": "Between two scheduled refreshes, a source system adds 10,000 rows. What do the Delta tables written by OneLake integration show before the next refresh?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The new rows, because Delta tables stream changes from the source"
+        },
+        {
+          "id": "b",
+          "text": "Only the 10,000 new rows"
+        },
+        {
+          "id": "c",
+          "text": "Nothing, because Delta tables are emptied between refreshes"
+        },
+        {
+          "id": "d",
+          "text": "The data from the last successful refresh"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Exported Delta tables are refreshed when the model refreshes; between refreshes they reflect the last successful refresh. (a) is wrong because the export reads the model, not the source. (c) is wrong because tables aren't emptied. (b) is wrong because the export writes the model's tables, not deltas from the source.",
+      "source": "https://learn.microsoft.com/fabric/enterprise/powerbi/onelake-integration-overview",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.5-q14",
+      "type": "yesno",
+      "stem": "A semantic model has RLS roles and OneLake integration turned on. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "parts": [
+        {
+          "text": "Workspace Contributors get read access to the exported data in OneLake."
+        },
+        {
+          "text": "Users with only Read and Build permission on the model get access to the exported data."
+        },
+        {
+          "text": "Creating a shortcut to the model folder needs model contributor (read, write, explore) permissions."
+        },
+        {
+          "text": "Old versions of the exported Delta tables are kept for 30 days."
+        }
+      ],
+      "answer": [
+        "yes",
+        "no",
+        "yes",
+        "no"
+      ],
+      "explanation": "Workspace Admins, Members and Contributors get Read on the exported folder. Because the model has RLS or OLS roles, only users with write access get read access to the data; Read+Build users get access only when the model has no RLS/OLS roles. Creating shortcuts to the folder needs model contributor permissions. Old Delta versions are deleted after three days.",
+      "source": "https://learn.microsoft.com/fabric/enterprise/powerbi/onelake-integration-overview",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.5-q15",
+      "type": "single",
+      "stem": "An admin turns off the tenant setting \"Users can create Fabric items\". What happens to semantic models already configured for OneLake integration?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They keep exporting until each owner turns the model setting off"
+        },
+        {
+          "id": "b",
+          "text": "They stop exporting Import tables to OneLake"
+        },
+        {
+          "id": "c",
+          "text": "They export only measures from then on"
+        },
+        {
+          "id": "d",
+          "text": "They switch to DirectQuery"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "If \"Users can create Fabric items\" is turned off, semantic models configured for OneLake integration stop exporting Import tables to OneLake. (a) is wrong because the page says configured models stop exporting; owners don't have to turn anything off. (c) is wrong because measures can't be exported at all. (d) is wrong because the setting never changes a model's storage mode.",
+      "source": "https://learn.microsoft.com/fabric/enterprise/powerbi/onelake-integration-overview",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.5-q16",
+      "type": "hotarea",
+      "stem": "A model admin exports a semantic model's tables to OneLake by hand from SQL Server Management Studio. Complete the TMSL command.",
+      "snippet_label": "TMSL command",
+      "snippet": "{\n  \"{{1}}\": {\n    \"layout\": \"{{2}}\",\n    \"type\": \"full\",\n    \"objects\": [ { \"database\": \"Sales Model\" } ]\n  }\n}",
+      "parts": [
+        {
+          "label": "command",
+          "options": [
+            {
+              "id": "a",
+              "text": "backup"
+            },
+            {
+              "id": "b",
+              "text": "refresh"
+            },
+            {
+              "id": "c",
+              "text": "createOrReplace"
+            },
+            {
+              "id": "d",
+              "text": "export"
+            }
+          ]
+        },
+        {
+          "label": "layout",
+          "options": [
+            {
+              "id": "a",
+              "text": "onelake"
+            },
+            {
+              "id": "b",
+              "text": "csv"
+            },
+            {
+              "id": "c",
+              "text": "parquet"
+            },
+            {
+              "id": "d",
+              "text": "delta"
+            }
+          ]
+        }
+      ],
+      "answer": [
+        "d",
+        "d"
+      ],
+      "explanation": "A manual export uses the TMSL export command with layout delta and type full, run against a model in a workspace with XMLA read-write enabled. refresh reloads data from sources, backup writes an .abf file and createOrReplace defines model objects. The layout value is delta, the table format OneLake integration writes; parquet, csv and onelake aren't the documented layout.",
+      "source": "https://learn.microsoft.com/fabric/enterprise/powerbi/onelake-integration-overview",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.5-q17",
+      "type": "single",
+      "stem": "A data engineer browses OneLake file explorer to find a model's exported tables. Where are they?",
+      "options": [
+        {
+          "id": "a",
+          "text": "In a lakehouse named after the model's workspace"
+        },
+        {
+          "id": "b",
+          "text": "In the model owner's OneDrive"
+        },
+        {
+          "id": "c",
+          "text": "In the Files folder of the default lakehouse of the workspace"
+        },
+        {
+          "id": "d",
+          "text": "In a .SemanticModel folder in the workspace folder"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "In the workspace folder, the exported data is in a subfolder that matches the semantic model and ends with .SemanticModel, with a subfolder of Parquet files and a log for each Import table. (a) and (c) are wrong because the export doesn't create or use a lakehouse; you can add shortcuts from one. (b) is wrong because OneDrive isn't involved.",
+      "source": "https://learn.microsoft.com/fabric/enterprise/powerbi/onelake-integration-overview",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.5-q18",
+      "type": "single",
+      "stem": "A data engineer reads an exported model table in Spark and sees tiny rounding differences in a currency column. What limitation explains this?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Spark rounds Delta decimals to two places"
+        },
+        {
+          "id": "b",
+          "text": "Exports convert currency to float to save space"
+        },
+        {
+          "id": "c",
+          "text": "Values past 18 decimal points can lose precision"
+        },
+        {
+          "id": "d",
+          "text": "Currency columns are exported only when the model uses DirectQuery"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The page notes that currency values larger than 18 decimal points can lose some precision when exported to Delta files. (a) is wrong because Spark doesn't round decimals that way. (b) is wrong because the page doesn't describe a float conversion. (d) is wrong because DirectQuery tables aren't exported at all.",
+      "source": "https://learn.microsoft.com/fabric/enterprise/powerbi/onelake-integration-overview",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.5-q19",
+      "type": "yesno",
+      "stem": "An Eventhouse table has OneLake availability on and schema synchronization on. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "parts": [
+        {
+          "text": "Analyze data with offers the SQL analytics endpoint."
+        },
+        {
+          "text": "The OneLake Delta table can be optimized after it's created."
+        },
+        {
+          "text": "Partitioning the Delta table adds columns that the source table doesn't have."
+        },
+        {
+          "text": ".show table mirroring operations shows a latency of 00:00:00 when all data is in OneLake."
+        }
+      ],
+      "answer": [
+        "yes",
+        "no",
+        "yes",
+        "yes"
+      ],
+      "explanation": "With OneLake availability and schema synchronization both on, Analyze data with offers the SQL analytics endpoint to query the Delta copy. The OneLake table is read-only and can't be optimized after creation. Partitioning through the mirroring policy turns each partition into its own column, so the copy has more columns than the source. A latency of 00:00:00 means all data is in OneLake.",
+      "source": "https://learn.microsoft.com/fabric/real-time-intelligence/event-house-onelake-availability",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.5-q20",
+      "type": "single",
+      "stem": "A company has a Multi-Geo capacity and wants OneLake integration for a semantic model on it. What does the documentation say?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Multi-Geo capacities aren't yet supported"
+        },
+        {
+          "id": "b",
+          "text": "It is supported for models in the capacity's home region only"
+        },
+        {
+          "id": "c",
+          "text": "It is supported if BYOK is also enabled"
+        },
+        {
+          "id": "d",
+          "text": "It is supported only for models under 10 GB"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The limitations list says Multi-Geo capacities aren't yet supported. (b) is wrong because there's no home-region exception. (c) is wrong because BYOK-enabled workspaces aren't supported either. (d) is wrong because the page gives no size limit.",
+      "source": "https://learn.microsoft.com/fabric/enterprise/powerbi/onelake-integration-overview",
+      "version": 1,
+      "status": "draft"
+    }
+  ]
+}

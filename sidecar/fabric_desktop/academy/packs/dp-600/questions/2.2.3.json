@@ -1,0 +1,803 @@
+{
+  "schema": "kratosforge/academy-question@1",
+  "objective": "2.2.3",
+  "questions": [
+    {
+      "id": "2.2.3-q1",
+      "type": "single",
+      "stem": "A sales-target table has Date and ProductKey columns, and Date always holds the first day of a month. What is the table's granularity?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Day and product, because Date is a date column"
+        },
+        {
+          "id": "b",
+          "text": "Product only, because the date is always the first of the month"
+        },
+        {
+          "id": "c",
+          "text": "Month and product"
+        },
+        {
+          "id": "d",
+          "text": "Year and product, because targets are set once a year"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Dimension key values set granularity: Date holds the first day of each month, so each row is one month for one product. (a) is wrong because the column's type doesn't set the grain; its values do. (b) is wrong because Date is still a dimension key that splits rows by month. (d) is wrong because the values are monthly, not yearly.",
+      "source": "https://learn.microsoft.com/power-bi/guidance/star-schema",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.3-q2",
+      "type": "single",
+      "stem": "A modeler loads a table that holds both customer attributes and each order's amounts. Which star schema guidance applies?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Keep it as one table so visuals need no relationships"
+        },
+        {
+          "id": "b",
+          "text": "Split it into a customer dimension and an order fact"
+        },
+        {
+          "id": "c",
+          "text": "Mark it as both a fact and a dimension table in its properties"
+        },
+        {
+          "id": "d",
+          "text": "Turn it into a snowflake dimension with the orders as a lower level"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The guidance is to avoid mixing dimension and fact data in one table; facts must load at a consistent grain. (a) is wrong because a mixed table breaks that rule. (c) is wrong because table type isn't a property; it's set by the model's relationships. (d) is wrong because a snowflake is a set of normalized tables for one business entity, not a way to hold facts.",
+      "source": "https://learn.microsoft.com/power-bi/guidance/star-schema",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.3-q3",
+      "type": "yesno",
+      "stem": "A modeler reviews table roles in a Power BI model. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "parts": [
+        {
+          "text": "A table's type is set by a property in the model view."
+        },
+        {
+          "text": "The table on the one side of a one-to-many relationship acts as a dimension."
+        },
+        {
+          "text": "Fact tables usually have far fewer rows than dimension tables."
+        },
+        {
+          "text": "A date dimension table is the most consistent table found in star schemas."
+        }
+      ],
+      "answer": [
+        "no",
+        "yes",
+        "no",
+        "yes"
+      ],
+      "explanation": "Table type isn't a property you set; it's determined by relationships, and the one side of a one-to-many relationship is always a dimension while the many side is a fact. Fact tables can hold a large number of rows and keep growing, while dimensions usually have relatively few. The page calls the date dimension the most consistent table in a star schema.",
+      "source": "https://learn.microsoft.com/power-bi/guidance/star-schema",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.3-q4",
+      "type": "single",
+      "stem": "A Product dimension from an extract has no single unique column. The modeler must relate it to Sales in Power BI Desktop. What does the guidance suggest?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Use a many-to-many relationship on Product Name"
+        },
+        {
+          "id": "b",
+          "text": "Concatenate every Product column into a DAX calculated key"
+        },
+        {
+          "id": "c",
+          "text": "Leave the tables unrelated and use LOOKUPVALUE in every measure"
+        },
+        {
+          "id": "d",
+          "text": "Add a Power Query index column as a surrogate key"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A surrogate key is a unique identifier you add for star schema modeling. In Power BI Desktop you can add a Power Query index column, merge it into the many-side query so Sales gets the key too, and then create the one-to-many relationship. (a) is wrong because a non-unique name doesn't give a proper one side. (c) is wrong because it avoids relationships rather than modeling them. (b) is wrong because the guidance adds an index column in Power Query.",
+      "source": "https://learn.microsoft.com/power-bi/guidance/star-schema",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.3-q5",
+      "type": "single",
+      "stem": "Adventure Works stores DimProductCategory, DimProductSubcategory and DimProduct as three tables. A modeler wants a Category > Subcategory > Product hierarchy in Power BI. What does the guidance recommend?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Keep the three tables and build the hierarchy across them"
+        },
+        {
+          "id": "b",
+          "text": "Create a factless fact table that links the three tables"
+        },
+        {
+          "id": "c",
+          "text": "Denormalize them into one product table and define the hierarchy there"
+        },
+        {
+          "id": "d",
+          "text": "Use a role-playing dimension for each level"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A hierarchy can't use columns from more than one table, and the guidance says the benefits of a single model table generally outweigh those of multiple tables. (a) is wrong because a hierarchy across tables isn't possible. (b) is wrong because a bridge is for relating two dimensions in a many-to-many relationship. (d) is wrong because role-playing is about one dimension filtering facts in different ways.",
+      "source": "https://learn.microsoft.com/power-bi/guidance/star-schema",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.3-q6",
+      "type": "multiple",
+      "stem": "A modeler weighs keeping a snowflake dimension as several tables. Which two drawbacks does the guidance list? Each correct answer is part of the solution.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Relationships must be many-to-many"
+        },
+        {
+          "id": "b",
+          "text": "Longer relationship filter chains"
+        },
+        {
+          "id": "c",
+          "text": "More tables in the Data pane"
+        },
+        {
+          "id": "d",
+          "text": "Facts can't be loaded at a consistent grain"
+        },
+        {
+          "id": "e",
+          "text": "Measures can't be explicit"
+        }
+      ],
+      "answer": [
+        "b",
+        "c"
+      ],
+      "explanation": "Keeping a snowflake loads more tables, lengthens relationship filter chains and adds tables to the Data pane, making the model less intuitive. (d) is wrong because fact grain doesn't depend on how a dimension is stored. (a) is wrong because the snowflake tables still relate one-to-many. (e) is wrong because measures can be explicit either way.",
+      "source": "https://learn.microsoft.com/power-bi/guidance/star-schema",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.3-q7",
+      "type": "single",
+      "stem": "A customer's email address changes. The business only ever needs the latest email. Which approach fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Type 1: overwrite the existing dimension member"
+        },
+        {
+          "id": "b",
+          "text": "Type 2: insert a new version with new validity dates"
+        },
+        {
+          "id": "c",
+          "text": "Type 3: add a previous-email column"
+        },
+        {
+          "id": "d",
+          "text": "Move the email to the fact table as a measure"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Type 1 overwrites the member and keeps no history; the Fabric guidance says it suits most changing attributes such as name or email. (b) is wrong because versioning isn't needed when only the latest value matters. (c) is wrong because Type 3 keeps limited history nobody asked for. (d) is wrong because an email is an attribute, not a measure to summarize.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/dimensional-modeling-dimension-tables",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.3-q8",
+      "type": "single",
+      "stem": "A salesperson moves from the West region to the East region. Past sales must stay with West. Which design fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Type 1: overwrite the salesperson's region"
+        },
+        {
+          "id": "b",
+          "text": "Create a calculated column that looks up the current region"
+        },
+        {
+          "id": "c",
+          "text": "Store the region only in the fact table as a measure"
+        },
+        {
+          "id": "d",
+          "text": "Type 2: add a new version with its own surrogate key"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Type 2 versions dimension members: the change ends the current version and adds a new one with its own surrogate key, so old facts keep pointing to the West version. (a) is wrong because overwriting moves history to East. (c) is wrong because a region isn't a measure. (b) is wrong because the current region would also relabel past sales.",
+      "source": "https://learn.microsoft.com/power-bi/guidance/star-schema",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.3-q9",
+      "type": "order",
+      "stem": "A data engineer loads a change for a Type 2 salesperson dimension in a Fabric warehouse. Put the steps in order.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Insert a new current row whose start validity follows the previous version's end"
+        },
+        {
+          "id": "b",
+          "text": "Detect that a tracked attribute changed for the employee ID"
+        },
+        {
+          "id": "c",
+          "text": "Update the current row: set its end validity to the ETL date and RecIsCurrent to FALSE"
+        },
+        {
+          "id": "d",
+          "text": "Load related fact rows with a time-based lookup that picks the version valid on the fact date"
+        }
+      ],
+      "answer": [
+        "b",
+        "c",
+        "a",
+        "d"
+      ],
+      "explanation": "The change is detected first. The current version is then expired by updating its end validity and current flag, and a new current version is inserted starting from the previous end. Facts are loaded afterwards with a time-based lookup so each fact gets the dimension key that was valid on its date.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/dimensional-modeling-dimension-tables",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.3-q10",
+      "type": "matching",
+      "stem": "A data engineer designs a Type 2 dimension in a Fabric warehouse. Match each column to its purpose. Each purpose may be used once, more than once, or not at all.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Retrieve only current versions"
+        },
+        {
+          "id": "b",
+          "text": "Store why the version was inserted"
+        },
+        {
+          "id": "c",
+          "text": "Mark the version's validity range"
+        },
+        {
+          "id": "d",
+          "text": "Identify each version uniquely"
+        },
+        {
+          "id": "e",
+          "text": "Hold the source system's identifier"
+        }
+      ],
+      "parts": [
+        {
+          "text": "Salesperson_SK"
+        },
+        {
+          "text": "EmployeeID"
+        },
+        {
+          "text": "RecIsCurrent"
+        },
+        {
+          "text": "RecValidFromKey and RecValidToKey"
+        },
+        {
+          "text": "RecReason"
+        }
+      ],
+      "answer": [
+        "a",
+        "e",
+        "c",
+        "d",
+        "b"
+      ],
+      "explanation": "The surrogate key identifies each version uniquely, while the natural key EmployeeID repeats across versions. RecIsCurrent retrieves current versions only. RecValidFromKey and RecValidToKey hold the validity dates, with 01/01/9999 suggested for current versions. RecReason optionally stores why the version was inserted.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/dimensional-modeling-dimension-tables",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.3-q11",
+      "type": "single",
+      "stem": "While loading facts, a lookup fails to find a matching product. The fact table's Product_FK is NOT NULL. Which key value does the Fabric guidance use for this case?",
+      "options": [
+        {
+          "id": "a",
+          "text": "-1"
+        },
+        {
+          "id": "b",
+          "text": "0"
+        },
+        {
+          "id": "c",
+          "text": "-2"
+        },
+        {
+          "id": "d",
+          "text": "NULL"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The guidance's special members use -1 for Unknown, a lookup failure during a fact load. (b) is wrong because 0 means Missing, not available in the source system. (c) is wrong because -2 means not applicable. (d) is wrong because dimension keys in facts should be NOT NULL, with special members covering these states.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/dimensional-modeling-dimension-tables",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.3-q12",
+      "type": "hotarea",
+      "stem": "A data engineer designs the date dimension for a Fabric warehouse. Complete the table definition.",
+      "snippet_label": "T-SQL",
+      "snippet": "CREATE TABLE d_Date\n(\n    Date_SK  {{1}} NOT NULL,   -- 20261231\n    [Date]   {{2}} NOT NULL,   -- natural key\n    [Year]   smallint NOT NULL,\n    RelativeMonthOffset smallint NOT NULL\n);",
+      "parts": [
+        {
+          "label": "Surrogate key type",
+          "options": [
+            {
+              "id": "a",
+              "text": "datetime2"
+            },
+            {
+              "id": "b",
+              "text": "varchar(8)"
+            },
+            {
+              "id": "c",
+              "text": "int"
+            },
+            {
+              "id": "d",
+              "text": "date"
+            }
+          ]
+        },
+        {
+          "label": "Natural key type",
+          "options": [
+            {
+              "id": "a",
+              "text": "varchar(10)"
+            },
+            {
+              "id": "b",
+              "text": "int"
+            },
+            {
+              "id": "c",
+              "text": "date"
+            },
+            {
+              "id": "d",
+              "text": "datetime2"
+            }
+          ]
+        }
+      ],
+      "answer": [
+        "c",
+        "c"
+      ],
+      "explanation": "The surrogate key stores the date in YYYYMMDD form with the int data type, and the natural key uses the date data type. date or datetime2 for the surrogate key would ignore the guidance, and varchar wastes space. A datetime2 natural key would bring in time of day, which belongs in a separate time dimension.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/dimensional-modeling-dimension-tables",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.3-q13",
+      "type": "single",
+      "stem": "A fact table records event timestamps to the second. A modeler adds the time of day to the date dimension. What does the Fabric guidance say?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Store time of day in the date dimension so one key covers both"
+        },
+        {
+          "id": "b",
+          "text": "Store time only in a Type 2 column on the date dimension"
+        },
+        {
+          "id": "c",
+          "text": "Keep time out; use a separate time dimension"
+        },
+        {
+          "id": "d",
+          "text": "Drop the time, because facts can't be stored below day grain"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A date dimension shouldn't include time of day; a separate time dimension, with a natural key of the time data type and a surrogate key such as HHMM or HHMMSS, handles it. (a) is wrong because it multiplies date rows by time values. (b) is wrong because SCD columns track change, not time of day. (d) is wrong because facts can be stored at fine grain.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/dimensional-modeling-dimension-tables",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.3-q14",
+      "type": "single",
+      "stem": "A date dimension uses RelativeMonthOffset, where 0 is the current month and -1 is the previous month. How often must its ETL run?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Once a year, when new years are added"
+        },
+        {
+          "id": "b",
+          "text": "Daily"
+        },
+        {
+          "id": "c",
+          "text": "Only when a fiscal calendar changes"
+        },
+        {
+          "id": "d",
+          "text": "Never; the offsets are computed at query time"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "If relative offsets are used, the ETL must run daily so 0 always means the current period. Adding future years is typically done at the start of each year, but that alone doesn't keep offsets right. (a) is wrong for that reason. (c) is wrong because offsets move with time, not with calendar changes. (d) is wrong because the offsets are stored columns.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/dimensional-modeling-dimension-tables",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.3-q15",
+      "type": "single",
+      "stem": "A daily inventory table stores the end-of-day stock balance of every product. Which fact table type is it, and how do its measures behave?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A periodic snapshot fact table with semi-additive measures"
+        },
+        {
+          "id": "b",
+          "text": "A transaction fact table with additive measures"
+        },
+        {
+          "id": "c",
+          "text": "An accumulating snapshot fact table with duration measures"
+        },
+        {
+          "id": "d",
+          "text": "A factless fact table with no measures"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A periodic snapshot stores measurements at set intervals, such as end-of-day stock, and its measures are always semi-additive. (b) is wrong because transactions are events that never change and are usually additive. (c) is wrong because accumulating snapshots track milestones in a workflow. (d) is wrong because the table has a stock balance measure.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/dimensional-modeling-fact-tables",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.3-q16",
+      "type": "matching",
+      "stem": "A data engineer classifies measures. Match each measure to its type. Each type may be used once, more than once, or not at all.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Additive"
+        },
+        {
+          "id": "b",
+          "text": "Semi-additive"
+        },
+        {
+          "id": "c",
+          "text": "Non-additive"
+        }
+      ],
+      "parts": [
+        {
+          "text": "Order quantity"
+        },
+        {
+          "text": "Stock balance across dates"
+        },
+        {
+          "text": "Unit price"
+        },
+        {
+          "text": "Temperature reading"
+        },
+        {
+          "text": "Sales revenue in one currency"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "c",
+        "c",
+        "a"
+      ],
+      "explanation": "Additive measures, such as order quantity and single-currency revenue, sum across any dimension. Semi-additive measures, such as a stock balance, sum across some dimensions but not time. Non-additive measures, such as unit price and temperature, can't be summed across any dimension but can be counted, averaged or given a min or max.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/dimensional-modeling-fact-tables",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.3-q17",
+      "type": "single",
+      "stem": "A fact table stores discount as a percentage. Analysts get wrong totals when they sum it. What does the guidance recommend?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Mark the column as additive in the model"
+        },
+        {
+          "id": "b",
+          "text": "Change the column's data type to decimal"
+        },
+        {
+          "id": "c",
+          "text": "Store the discount amount instead of the percentage"
+        },
+        {
+          "id": "d",
+          "text": "Move the percentage into a dimension table"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Ratios are non-additive, so the guidance recommends storing the components, such as a discount amount, so totals can be computed correctly. (b) is wrong because a data type doesn't make a ratio additive. (a) is wrong because labeling doesn't change the math. (d) is wrong because a dimension doesn't hold per-transaction values.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/dimensional-modeling-fact-tables",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.3-q18",
+      "type": "single",
+      "stem": "An order fulfillment table has one row per order and is updated as each order is packed, shipped and delivered, with a date key for each milestone. Which fact table type is this?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Transaction"
+        },
+        {
+          "id": "b",
+          "text": "Accumulating snapshot"
+        },
+        {
+          "id": "c",
+          "text": "Periodic snapshot"
+        },
+        {
+          "id": "d",
+          "text": "Aggregate"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "An accumulating snapshot is loaded after the first event and updated at each milestone, with several date keys, some marked N/A until the milestone happens, and duration measures. (a) is wrong because transaction rows don't change. (c) is wrong because periodic snapshots record states at fixed intervals. (d) is wrong because aggregate tables are rollups for query speed.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/dimensional-modeling-fact-tables",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.3-q19",
+      "type": "single",
+      "stem": "A reseller sales fact must filter by order date, ship date and delivery date in the same visual. What does the Power BI guidance recommend?",
+      "options": [
+        {
+          "id": "a",
+          "text": "One date dimension table per role, each with its own active relationship"
+        },
+        {
+          "id": "b",
+          "text": "One date table with three relationships, two of them inactive and used with USERELATIONSHIP"
+        },
+        {
+          "id": "c",
+          "text": "A many-to-many relationship between the fact and one date table"
+        },
+        {
+          "id": "d",
+          "text": "Three date columns in the fact table and no date dimension"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The guidance recommends a dimension table per role, from a referencing query or calculated table, so each has an active relationship; the storage duplication is rarely a concern. (b) is wrong because only one relationship can be active, which needs many measures and can't plot order-date sales by ship-date sales in one visual. (c) is wrong because many-to-many doesn't solve the roles. (d) is wrong because columns in the fact can't give the date attributes a dimension provides.",
+      "source": "https://learn.microsoft.com/power-bi/guidance/star-schema",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.3-q20",
+      "type": "single",
+      "stem": "Order status, payment type and a gift-wrap flag each have only a few values. A modeler wants to cut the number of tiny dimension tables. What fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Three role-playing dimensions"
+        },
+        {
+          "id": "b",
+          "text": "A degenerate dimension for each attribute"
+        },
+        {
+          "id": "c",
+          "text": "A Type 2 dimension that versions the three attributes"
+        },
+        {
+          "id": "d",
+          "text": "A junk dimension with a surrogate key"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A junk dimension combines many small, low-cardinality attributes, typically as the Cartesian product of their values with a surrogate key, to reduce storage and Data pane clutter. (b) is wrong because a degenerate dimension is a fact attribute needed for filtering, such as an order number. (c) is wrong because versioning isn't the need. (a) is wrong because role-playing is one dimension used in several ways.",
+      "source": "https://learn.microsoft.com/power-bi/guidance/star-schema",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.3-q21",
+      "type": "single",
+      "stem": "Analysts must filter reseller sales by sales order number, which has no other attributes. Where does it belong?",
+      "options": [
+        {
+          "id": "a",
+          "text": "In its own Type 2 dimension"
+        },
+        {
+          "id": "b",
+          "text": "In a junk dimension with the date"
+        },
+        {
+          "id": "c",
+          "text": "In the fact table, as a degenerate dimension"
+        },
+        {
+          "id": "d",
+          "text": "In a calculated table"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A degenerate dimension is a fact table attribute needed for filtering, such as an order number, and keeping it in the fact table is an accepted exception to not mixing table types. (b) is wrong because a junk dimension groups small attributes, and the date has its own dimension. (a) is wrong because there are no attributes to version. (d) is wrong because a calculated table adds nothing an attribute in the fact can't give.",
+      "source": "https://learn.microsoft.com/power-bi/guidance/star-schema",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.3-q22",
+      "type": "single",
+      "stem": "Salespeople can be assigned to one or more regions. A modeler needs to relate a Salesperson dimension and a Region dimension. What does the guidance call the best practice?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A region column on Salesperson that lists every region separated by commas"
+        },
+        {
+          "id": "b",
+          "text": "A factless fact table that stores salesperson key and region key pairs as a bridge"
+        },
+        {
+          "id": "c",
+          "text": "A one-to-one relationship between Salesperson and Region"
+        },
+        {
+          "id": "d",
+          "text": "A Type 3 column for each additional region"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A factless fact table with only dimension keys can act as a bridging table for the many-to-many relationship, which the guidance calls the best practice when relating two dimensions. (a) is wrong because a delimited list can't drive relationships. (c) is wrong because the assignment is many-to-many. (d) is wrong because a column per extra region can't hold an open-ended number of assignments; the guidance uses a bridge table for this.",
+      "source": "https://learn.microsoft.com/power-bi/guidance/star-schema",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.3-q23",
+      "type": "yesno",
+      "stem": "A modeler reviews measures in a Power BI model. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "parts": [
+        {
+          "text": "Explicit measure values are stored in the model."
+        },
+        {
+          "text": "Analyze in Excel needs explicit measures, because MDX queries can't summarize column values."
+        },
+        {
+          "text": "A column that visuals can summarize acts as an implicit measure."
+        },
+        {
+          "text": "Hiding a column and adding explicit measures controls how report authors can summarize it."
+        }
+      ],
+      "answer": [
+        "no",
+        "yes",
+        "yes",
+        "yes"
+      ],
+      "explanation": "Explicit measures are DAX formulas whose values are never stored; they're computed at query time. MDX clients such as Excel PivotTables can't summarize column values, so the model needs explicit measures. Columns that visuals can summarize are implicit measures. Hiding a column such as Unit Price and providing only certain measures controls summarization, though live connections can let authors show hidden fields.",
+      "source": "https://learn.microsoft.com/power-bi/guidance/star-schema",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.3-q24",
+      "type": "single",
+      "stem": "A Fabric warehouse fact table needs to relate to dimensions, and Power BI Desktop should detect the relationships. What does the guidance say about foreign keys?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Create them only on the fact table's primary key"
+        },
+        {
+          "id": "b",
+          "text": "Don't create them, because Fabric Warehouse rejects foreign key constraints"
+        },
+        {
+          "id": "c",
+          "text": "Create enforced foreign keys so bad rows are rejected on insert"
+        },
+        {
+          "id": "d",
+          "text": "Create them unenforced and test integrity in the ETL"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Fabric Warehouse supports foreign key constraints but can't enforce them, so the ETL must check integrity; unenforced keys are still recommended so tools like Power BI Desktop can detect relationships. (b) is wrong because the constraints are supported. (c) is wrong because they can't be enforced. (a) is wrong because foreign keys go on dimension key columns, and the sample fact has no primary key at all.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/dimensional-modeling-dimension-tables",
+      "version": 1,
+      "status": "draft"
+    }
+  ]
+}

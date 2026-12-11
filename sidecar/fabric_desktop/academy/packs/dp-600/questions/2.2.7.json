@@ -1,0 +1,653 @@
+{
+  "schema": "kratosforge/academy-question@1",
+  "objective": "2.2.7",
+  "questions": [
+    {
+      "id": "2.2.7-q1",
+      "type": "single",
+      "stem": "An analyst profiles a 2-million-row customer query and sees no empty values in the Email column, but users report blanks. What is the likely reason?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Column quality hides empty values when the column is typed as text"
+        },
+        {
+          "id": "b",
+          "text": "Column distribution counts blanks as unique values instead of empty ones"
+        },
+        {
+          "id": "c",
+          "text": "Profiling reads only the first 1,000 rows by default"
+        },
+        {
+          "id": "d",
+          "text": "Profiling only reads rows that came from the most recent refresh"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Data profiling uses the first 1,000 rows by default; changing the message in the lower-left corner to Column profiling based on entire data set profiles all rows. (a) is wrong because Empty is one of the column quality categories for any type. (b) is wrong because blanks are reported as Empty in column quality, not hidden in distribution. (d) is wrong because sampling is by row position, not refresh time.",
+      "source": "https://learn.microsoft.com/power-query/data-profiling-tools",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.7-q2",
+      "type": "matching",
+      "stem": "An analyst reads Power Query profiling for a ProductCode column. Match each finding to the tool that shows it. Each tool may be used once, more than once, or not at all.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Column quality"
+        },
+        {
+          "id": "b",
+          "text": "Column distribution"
+        },
+        {
+          "id": "c",
+          "text": "Column profile"
+        }
+      ],
+      "parts": [
+        {
+          "text": "2 percent of values are errors"
+        },
+        {
+          "text": "How many different values exist, and how many appear only once"
+        },
+        {
+          "text": "Detailed statistics such as minimum, maximum and count for the selected column"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "c"
+      ],
+      "explanation": "Column quality shows the share of valid, error and empty values. Column distribution shows value frequency with distinct and unique counts. Column profile adds a column statistics chart for an in-depth look at one column.",
+      "source": "https://learn.microsoft.com/power-query/data-profiling-tools",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.7-q3",
+      "type": "yesno",
+      "stem": "An analyst reads column distribution for a CustomerID column of 500 rows. It reports 480 distinct and 460 unique values. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "parts": [
+        {
+          "text": "460 values appear exactly once."
+        },
+        {
+          "text": "There are 480 different values in total."
+        },
+        {
+          "text": "Every CustomerID appears only once."
+        },
+        {
+          "text": "Some CustomerID values are repeated."
+        }
+      ],
+      "answer": [
+        "yes",
+        "yes",
+        "no",
+        "yes"
+      ],
+      "explanation": "Distinct is the number of different values, and unique is the number of values with a single instance. So 480 different IDs exist, 460 of them appear once and 20 appear more than once, which together cover the other rows. Because distinct (480) is less than the row count (500), the column has repeats and can't be a unique key as is.",
+      "source": "https://learn.microsoft.com/power-query/data-profiling-tools",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.7-q4",
+      "type": "single",
+      "stem": "A Product query has duplicate rows only in Category. The analyst wants one row per Category. What should they do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Group by Category with All rows"
+        },
+        {
+          "id": "b",
+          "text": "Select all columns and choose Remove duplicates"
+        },
+        {
+          "id": "c",
+          "text": "Select only Category and choose Keep duplicates"
+        },
+        {
+          "id": "d",
+          "text": "Select only Category and choose Remove duplicates"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Selecting only Category and removing duplicates keeps one row per Category value. (b) is wrong because using all columns removes only rows that repeat in every column. (c) is wrong because Keep duplicates keeps only the repeated rows. (a) is wrong because All rows keeps every row nested inside each group.",
+      "source": "https://learn.microsoft.com/power-query/working-with-duplicates",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.7-q5",
+      "type": "single",
+      "stem": "Customer names \"ACME\" and \"Acme\" both survive Remove duplicates on the Name column. How should the analyst fix this?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Profile the entire data set first"
+        },
+        {
+          "id": "b",
+          "text": "Turn on fuzzy grouping in the Remove duplicates dialog so similar names collapse"
+        },
+        {
+          "id": "c",
+          "text": "Apply an uppercase or lowercase transform before removing duplicates"
+        },
+        {
+          "id": "d",
+          "text": "Use Keep errors before removing duplicates"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Power Query is case-sensitive when comparing values; the documented workaround is to apply an uppercase or lowercase transform before removing duplicates. (b) is wrong because Remove duplicates has no fuzzy option. (a) is wrong because profiling doesn't change comparison. (d) is wrong because the rows aren't errors.",
+      "source": "https://learn.microsoft.com/power-query/working-with-duplicates",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.7-q6",
+      "type": "single",
+      "stem": "An analyst sorts orders by date descending and then removes duplicate CustomerIDs, expecting to keep each customer's latest order. What does the documentation warn?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Remove duplicates always keeps the last row of each set"
+        },
+        {
+          "id": "b",
+          "text": "The first row of each set isn't guaranteed to stay"
+        },
+        {
+          "id": "c",
+          "text": "Remove duplicates ignores sort order unless the query uses DirectQuery"
+        },
+        {
+          "id": "d",
+          "text": "Remove duplicates can't run after a sort step"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Power Query doesn't guarantee that it keeps the first instance when it removes duplicates; the page points to Preserve sort guidance for keeping order. (a) is wrong because no last-row rule is promised. (c) is wrong because storage mode isn't the issue. (d) is wrong because the step can follow a sort, it just doesn't promise which row stays.",
+      "source": "https://learn.microsoft.com/power-query/working-with-duplicates",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.7-q7",
+      "type": "single",
+      "stem": "A data steward wants to see every order row whose OrderID appears more than once, to investigate them. Which step fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Select OrderID and choose Keep duplicates"
+        },
+        {
+          "id": "b",
+          "text": "Select OrderID and choose Remove duplicates"
+        },
+        {
+          "id": "c",
+          "text": "Select all columns and choose Keep errors"
+        },
+        {
+          "id": "d",
+          "text": "Select OrderID and choose Fill down"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Keep duplicates with only OrderID selected returns all rows where the OrderID value appears more than once. (b) is wrong because it removes the repeats. (c) is wrong because Keep errors shows rows with errors. (d) is wrong because Fill down replaces nulls.",
+      "source": "https://learn.microsoft.com/power-query/working-with-duplicates",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.7-q8",
+      "type": "yesno",
+      "stem": "An analyst works with duplicates in Power Query. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "parts": [
+        {
+          "text": "Remove duplicates is under Home > Reduce rows > Remove rows."
+        },
+        {
+          "text": "Removing duplicates can increase memory use a lot if the step can't fold to the source."
+        },
+        {
+          "text": "Keep duplicates with all columns selected keeps rows that appear more than once across all columns."
+        },
+        {
+          "text": "Power Query ignores text case when comparing duplicates."
+        }
+      ],
+      "answer": [
+        "yes",
+        "yes",
+        "yes",
+        "no"
+      ],
+      "explanation": "Remove duplicates is in Home > Reduce rows > Remove rows. If the step can't be folded to the source, memory use can rise significantly. Keep duplicates on all columns keeps rows that repeat across every column. Power Query is case-sensitive, so it doesn't ignore case.",
+      "source": "https://learn.microsoft.com/power-query/working-with-duplicates",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.7-q9",
+      "type": "single",
+      "stem": "A report export has a Date value only on the first row of each block, with null below it until the next date. Which transform fills the gaps?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Replace errors on Date"
+        },
+        {
+          "id": "b",
+          "text": "Fill up on Date"
+        },
+        {
+          "id": "c",
+          "text": "Fill down on Date"
+        },
+        {
+          "id": "d",
+          "text": "Remove empty rows"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Fill down traverses the column and fills null values in the following rows until it finds a new value. (b) is wrong because fill up copies later values into earlier rows, which would give rows the next block's date. (a) is wrong because the cells are null, not errors. (d) is wrong because removing rows loses data.",
+      "source": "https://learn.microsoft.com/power-query/fill-values-column",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.7-q10",
+      "type": "order",
+      "stem": "A Comments column looks empty in some rows, but Fill up does nothing. Put the fix in order.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Select Fill > Up on the column"
+        },
+        {
+          "id": "b",
+          "text": "Select the Comments column and open Transform > Replace values"
+        },
+        {
+          "id": "c",
+          "text": "Leave Value to find blank and enter null in Replace with"
+        }
+      ],
+      "answer": [
+        "b",
+        "c",
+        "a"
+      ],
+      "explanation": "Fill operations act only on null values, and these cells are empty, not null. So you first replace the blank values with null, leaving Value to find empty and typing null in Replace with, and then run Fill up.",
+      "source": "https://learn.microsoft.com/power-query/fill-values-column",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.7-q11",
+      "type": "single",
+      "stem": "A Sales column has the text \"NA\" in some rows. After converting it to whole number, those cells show Error. The analyst wants them to become 0. Which step fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Replace errors with 0"
+        },
+        {
+          "id": "b",
+          "text": "Remove errors"
+        },
+        {
+          "id": "c",
+          "text": "Keep errors, then edit the cells"
+        },
+        {
+          "id": "d",
+          "text": "Fill down from the row above"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Replace errors, under Transform > Replace values, swaps every error in the column for a value you enter. (b) is wrong because removing errors drops the rows. (c) is wrong because Keep errors shows only the error rows. (d) is wrong because fill down acts on nulls, not errors.",
+      "source": "https://learn.microsoft.com/power-query/dealing-with-errors",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.7-q12",
+      "type": "single",
+      "stem": "A data steward needs a list of only the rows that failed a type conversion, to send back to the source owner. Which step fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Remove duplicates"
+        },
+        {
+          "id": "b",
+          "text": "Remove errors"
+        },
+        {
+          "id": "c",
+          "text": "Replace errors"
+        },
+        {
+          "id": "d",
+          "text": "Keep errors"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Keep errors (Home > Reduce rows > Keep rows) shows only rows with errors, which is useful for auditing. (b) is wrong because it removes those rows. (c) is wrong because it hides the errors behind a value. (a) is wrong because duplicates aren't the issue.",
+      "source": "https://learn.microsoft.com/power-query/dealing-with-errors",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.7-q13",
+      "type": "matching",
+      "stem": "An analyst sees several Power Query errors. Match each one to its kind. Each kind may be used once, more than once, or not at all.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Step-level error"
+        },
+        {
+          "id": "b",
+          "text": "Cell-level error"
+        }
+      ],
+      "parts": [
+        {
+          "text": "DataSource.NotFound because a colleague lacks drive D"
+        },
+        {
+          "text": "Couldn't convert NA to a whole number"
+        },
+        {
+          "text": "Expression.Error: the column 'Region' of the table wasn't found"
+        },
+        {
+          "text": "\"Total: \" & [Sales] where Sales is a number"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "a",
+        "b"
+      ],
+      "explanation": "Step-level errors stop the query from loading, such as a source that can't be found or a step that references a column that no longer exists. Cell-level errors don't stop loading; the cell shows Error, as with a failed type conversion or an operation such as concatenating text with a number.",
+      "source": "https://learn.microsoft.com/power-query/dealing-with-errors",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.7-q14",
+      "type": "single",
+      "stem": "A query fails with Expression.Error: The column 'Column' of the table wasn't found, right after a Renamed Columns step. The source already has the right name. What is the fix?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Change privacy levels"
+        },
+        {
+          "id": "b",
+          "text": "Remove the rename step"
+        },
+        {
+          "id": "c",
+          "text": "Replace errors on the column"
+        },
+        {
+          "id": "d",
+          "text": "Convert the column to text"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The page's example shows this error when a step references a column name that no longer exists; when the source already has the right name, removing the rename step fixes it. (a) is wrong because privacy levels cause Formula.Firewall errors. (c) is wrong because this is a step-level error, not cell errors. (d) is wrong because the type isn't the problem.",
+      "source": "https://learn.microsoft.com/power-query/dealing-with-errors",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.7-q15",
+      "type": "single",
+      "stem": "A warehouse Customer table has NULL in Phone for some rows. A report must show \"Not provided\" instead. Which expression fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "COALESCE(Phone, 'Not provided')"
+        },
+        {
+          "id": "b",
+          "text": "NULLIF(Phone, 'Not provided')"
+        },
+        {
+          "id": "c",
+          "text": "Phone = NULL"
+        },
+        {
+          "id": "d",
+          "text": "ISNUMERIC(Phone)"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "COALESCE returns the first non-null value among its arguments, so a NULL phone becomes 'Not provided'. (b) is wrong because NULLIF returns NULL when two values are equal, the opposite of what's needed. (c) is wrong because comparing to NULL with = doesn't test for NULL. (d) is wrong because ISNUMERIC checks the format of a value.",
+      "source": "https://learn.microsoft.com/sql/t-sql/language-elements/coalesce-transact-sql",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.7-q16",
+      "type": "hotarea",
+      "stem": "A warehouse developer removes duplicate customer rows, keeping the most recent row per CustomerID. Complete the query.",
+      "snippet_label": "T-SQL",
+      "snippet": "SELECT *\nFROM (\n    SELECT *, {{1}}() OVER (PARTITION BY CustomerID ORDER BY ModifiedDate DESC) AS rn\n    FROM stg.Customer\n) AS x\nWHERE rn {{2}} 1;",
+      "parts": [
+        {
+          "label": "Function",
+          "options": [
+            {
+              "id": "a",
+              "text": "ROW_NUMBER"
+            },
+            {
+              "id": "b",
+              "text": "NTILE"
+            },
+            {
+              "id": "c",
+              "text": "COUNT"
+            },
+            {
+              "id": "d",
+              "text": "RANK"
+            }
+          ]
+        },
+        {
+          "label": "Comparison",
+          "options": [
+            {
+              "id": "a",
+              "text": ">"
+            },
+            {
+              "id": "b",
+              "text": "="
+            },
+            {
+              "id": "c",
+              "text": ">="
+            },
+            {
+              "id": "d",
+              "text": "<>"
+            }
+          ]
+        }
+      ],
+      "answer": [
+        "a",
+        "b"
+      ],
+      "explanation": "ROW_NUMBER gives each row in a CustomerID partition a distinct number, ordered newest first, so rn = 1 keeps exactly one latest row per customer. RANK can give ties the same number and keep two rows, NTILE splits rows into buckets, and COUNT counts rows rather than numbering them. > 1 or <> 1 would keep the older duplicates, and >= 1 keeps everything.",
+      "source": "https://learn.microsoft.com/sql/t-sql/functions/row-number-transact-sql",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.7-q17",
+      "type": "multiple",
+      "stem": "An analyst uses column quality to clean a Price column. Which two categories does it show? Each correct answer is part of the solution.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Outlier"
+        },
+        {
+          "id": "b",
+          "text": "Error"
+        },
+        {
+          "id": "c",
+          "text": "Duplicate"
+        },
+        {
+          "id": "d",
+          "text": "Empty"
+        },
+        {
+          "id": "e",
+          "text": "Truncated"
+        }
+      ],
+      "answer": [
+        "b",
+        "d"
+      ],
+      "explanation": "Column quality shows Valid, Error, Empty, Unknown and Unexpected error categories as percentages. (c) is wrong because duplicates show in column distribution as distinct and unique counts, not in column quality. (a) and (e) are wrong because outliers and truncated values aren't column quality categories.",
+      "source": "https://learn.microsoft.com/power-query/data-profiling-tools",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.7-q18",
+      "type": "single",
+      "stem": "Column quality for Amount shows a dashed green section labeled Unknown. What does it mean?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Values are valid but stored as text"
+        },
+        {
+          "id": "b",
+          "text": "Errors make the rest of the column's quality unknown"
+        },
+        {
+          "id": "c",
+          "text": "The column hasn't been profiled yet"
+        },
+        {
+          "id": "d",
+          "text": "Values are empty strings"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Unknown, shown as dashed green, indicates that the column has errors, so the quality of the remaining data is unknown. (a) is wrong because type doesn't produce this category. (c) is wrong because the column was profiled to show the bar. (d) is wrong because empty values have their own Empty category.",
+      "source": "https://learn.microsoft.com/power-query/data-profiling-tools",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.7-q19",
+      "type": "single",
+      "stem": "An analyst wants a quick action from the column quality bar, such as removing errors, without opening the ribbon. Where do they find it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The ellipsis (...) on the column quality bar"
+        },
+        {
+          "id": "b",
+          "text": "The Applied steps pane"
+        },
+        {
+          "id": "c",
+          "text": "Query settings > Properties, under the query name"
+        },
+        {
+          "id": "d",
+          "text": "The Advanced editor"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Selecting the ellipsis on the column quality bar opens quick action buttons for operations on the values. (b) is wrong because Applied steps lists steps already made. (c) is wrong because Properties renames and describes the query. (d) is wrong because the Advanced editor edits M code.",
+      "source": "https://learn.microsoft.com/power-query/data-profiling-tools",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.7-q20",
+      "type": "yesno",
+      "stem": "An analyst fills missing values in Power Query. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "parts": [
+        {
+          "text": "Fill down replaces null values with the value above until a new value appears."
+        },
+        {
+          "text": "Fill down treats empty-looking text cells as null."
+        },
+        {
+          "text": "Fill up fills null values in earlier rows with the next value found below them."
+        },
+        {
+          "text": "Fill is opened by right-clicking the column and choosing Fill."
+        }
+      ],
+      "answer": [
+        "yes",
+        "no",
+        "yes",
+        "yes"
+      ],
+      "explanation": "Fill down fills nulls with the nearest value above until it finds a new value, and fill up fills nulls in the previous rows from the value below. Empty-looking cells aren't null, so they must be replaced with null before either operation fills them. Both are on the column's right-click menu under Fill.",
+      "source": "https://learn.microsoft.com/power-query/fill-values-column",
+      "version": 1,
+      "status": "draft"
+    }
+  ]
+}

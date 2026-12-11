@@ -1,0 +1,665 @@
+{
+  "schema": "kratosforge/academy-question@1",
+  "objective": "2.2.2",
+  "questions": [
+    {
+      "id": "2.2.2-q1",
+      "type": "single",
+      "stem": "An analyst in Power Query Desktop adds a custom column Total Sale = [Units] * [Unit Price] and wants it typed as Currency. The Custom column dialog has no data type field. What should they do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Type the column as Currency inside the M formula with a cast function before it can be saved"
+        },
+        {
+          "id": "b",
+          "text": "Create the column, then set its data type to Currency in a later step"
+        },
+        {
+          "id": "c",
+          "text": "Switch the query to DirectQuery so that the type field appears in the dialog"
+        },
+        {
+          "id": "d",
+          "text": "Recreate the column as a DAX calculated column, which is the only way to type it"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The Data type selection in Custom column is available only in Power Query Online; in Power Query Desktop you set the type after creating the column. (a) is wrong because nothing requires a cast in the formula before saving. (c) is wrong because the storage mode doesn't add the field. (d) is wrong because Power Query columns can be typed with a change-type step, so DAX isn't required.",
+      "source": "https://learn.microsoft.com/power-query/add-custom-column",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.2-q2",
+      "type": "single",
+      "stem": "An analyst must create a Full Name column shaped like \"Enders, Maria\" from First Name and Last Name, but isn't sure which transformations produce it. Which Power Query feature fits best?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Column from examples, From all columns, typing the first value as an example"
+        },
+        {
+          "id": "b",
+          "text": "Conditional column with one rule for each possible last name in the table"
+        },
+        {
+          "id": "c",
+          "text": "Index column, which numbers the rows so the names can be joined later"
+        },
+        {
+          "id": "d",
+          "text": "Group by Last Name with an All rows aggregation, then expand the result"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Column from examples builds a column from values you type, for when you know the output but not the steps; From all columns lets it use First Name and Last Name. (b) is wrong because a conditional column tests conditions and returns values, which doesn't combine text from two columns. (c) is wrong because an index column only adds row numbers. (d) is wrong because grouping changes the table's grain.",
+      "source": "https://learn.microsoft.com/power-query/column-from-example",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.2-q3",
+      "type": "yesno",
+      "stem": "A data analyst uses Column from examples. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "parts": [
+        {
+          "text": "It looks only at the top 100 rows of the data preview."
+        },
+        {
+          "text": "The M formula it finds is shown above the table preview."
+        },
+        {
+          "text": "It supports every transformation that the Power Query UI offers."
+        },
+        {
+          "text": "It can bucket a numeric column into ranges such as 15,000 to 20,000."
+        }
+      ],
+      "answer": [
+        "yes",
+        "yes",
+        "no",
+        "yes"
+      ],
+      "explanation": "Column from examples works on the top 100 rows of the preview and shows the matching M formula above the table. The page says many, but not all, transformations are supported. Bucketing and ranges are on the supported list, as in the Monthly Income example with the bin 15,000 to 20,000.",
+      "source": "https://learn.microsoft.com/power-query/column-from-example",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.2-q4",
+      "type": "single",
+      "stem": "An analyst added a custom column yesterday and now must change its formula. Where do they edit it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Edit the formula in the model view's column properties pane"
+        },
+        {
+          "id": "b",
+          "text": "Delete the column and add it again with a new name and formula"
+        },
+        {
+          "id": "c",
+          "text": "Select the Added custom step in Applied steps to reopen the dialog"
+        },
+        {
+          "id": "d",
+          "text": "Open the dataflow's refresh history and change the step there"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Power Query adds an Added custom step to Applied steps in Query settings, and selecting it reopens the Custom column dialog with the formula. (b) is wrong because the step can be edited, not just recreated. (a) is wrong because the model view edits DAX columns, not Power Query steps. (d) is wrong because refresh history shows runs, not editable steps.",
+      "source": "https://learn.microsoft.com/power-query/add-custom-column",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.2-q5",
+      "type": "single",
+      "stem": "A model's Geography table has City and State columns already loaded. A report author wants a CityState column without changing the Power Query steps. Which choice fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A Power Query custom column, which is added after the data is loaded into the model"
+        },
+        {
+          "id": "b",
+          "text": "A DAX calculated column such as CityState = [City] & \",\" & [State]"
+        },
+        {
+          "id": "c",
+          "text": "A measure, because a measure returns one value for each row of Geography"
+        },
+        {
+          "id": "d",
+          "text": "A calculated table that returns only the two columns joined together"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A calculated column adds a column to a table already in the model with a DAX formula, computed for every row, and the page's example builds CityState this way. (a) is wrong because a Power Query custom column is part of the query, which the author wants to leave alone. (c) is wrong because a measure is evaluated over filtered data in a report and doesn't store a value per row. (d) is wrong because a calculated table adds a whole new table instead of a column on Geography.",
+      "source": "https://learn.microsoft.com/power-bi/transform-model/desktop-calculated-columns",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.2-q6",
+      "type": "matching",
+      "stem": "A modeler checks how calculated columns are stored. Match each table storage mode to how a calculated column on it is stored. Each answer may be used once, more than once, or not at all.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Materialized"
+        },
+        {
+          "id": "b",
+          "text": "Unmaterialized"
+        },
+        {
+          "id": "c",
+          "text": "Materialized for Import, unmaterialized for DirectQuery"
+        }
+      ],
+      "parts": [
+        {
+          "text": "Import"
+        },
+        {
+          "text": "DirectQuery"
+        },
+        {
+          "text": "Dual"
+        },
+        {
+          "text": "Direct Lake on OneLake (preview)"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "c",
+        "b"
+      ],
+      "explanation": "In Import tables calculated columns are materialized, which can slow refresh. In DirectQuery they're unmaterialized, which can slow queries. In Dual they're materialized for Import queries and unmaterialized for DirectQuery queries. In Direct Lake on OneLake they're unmaterialized, a preview feature that can't be used in relationships.",
+      "source": "https://learn.microsoft.com/power-bi/transform-model/desktop-calculated-columns",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.2-q7",
+      "type": "single",
+      "stem": "A modeler plans a calculated column on a Direct Lake on OneLake table and wants to use it as a relationship key. What does the documentation say?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It works, because calculated columns are materialized on Direct Lake tables"
+        },
+        {
+          "id": "b",
+          "text": "It works if the column is typed as whole number"
+        },
+        {
+          "id": "c",
+          "text": "It works only after the model is refreshed twice"
+        },
+        {
+          "id": "d",
+          "text": "It can't be used in relationships"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "On Direct Lake on OneLake tables, calculated columns are unmaterialized (preview), work in user context only, and can't be used in relationships. (a) is wrong because they're unmaterialized there. (c) and (b) are wrong because neither refreshes nor data types lift that restriction.",
+      "source": "https://learn.microsoft.com/power-bi/transform-model/desktop-calculated-columns",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.2-q8",
+      "type": "single",
+      "stem": "Northwest Employees and Southwest Employees have the same columns. A modeler needs one Western Region Employees table inside the model, built from the loaded tables. Which DAX fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A measure that adds the two tables' row counts together"
+        },
+        {
+          "id": "b",
+          "text": "CROSSJOIN('Northwest Employees', 'Southwest Employees') as a new calculated table"
+        },
+        {
+          "id": "c",
+          "text": "UNION('Northwest Employees', 'Southwest Employees') as a new calculated table"
+        },
+        {
+          "id": "d",
+          "text": "A calculated column on Northwest Employees that uses RELATED"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A calculated table defined with UNION appends the two tables into one, which is the page's example. (b) is wrong because CROSSJOIN pairs every row of one table with every row of the other. (a) is wrong because a measure returns a value, not a table. (d) is wrong because a calculated column adds a column, not rows from another table.",
+      "source": "https://learn.microsoft.com/power-bi/transform-model/desktop-calculated-tables",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.2-q9",
+      "type": "yesno",
+      "stem": "A modeler builds calculated tables. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "parts": [
+        {
+          "text": "A calculated table can take part in relationships."
+        },
+        {
+          "text": "A calculated table is recalculated when a table it pulls data from is refreshed."
+        },
+        {
+          "text": "With DirectQuery source tables, a calculated table reflects source changes before the model is refreshed."
+        },
+        {
+          "text": "Any DAX expression that returns a table can define a calculated table."
+        }
+      ],
+      "answer": [
+        "yes",
+        "yes",
+        "no",
+        "yes"
+      ],
+      "explanation": "Calculated tables can have relationships, data types and formatting, and they're recalculated when a table they pull from is refreshed or updated. With DirectQuery, they aren't refreshed by default and show changes only after the semantic model is refreshed. Any DAX expression that returns a table works, even a simple reference to another table.",
+      "source": "https://learn.microsoft.com/power-bi/transform-model/desktop-calculated-tables",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.2-q10",
+      "type": "single",
+      "stem": "A warehouse developer must add a LoyaltyTier column to an existing warehouse table without rebuilding it. Existing rows have no tier yet. What does Fabric Data Warehouse support?",
+      "options": [
+        {
+          "id": "a",
+          "text": "ALTER TABLE ... ADD of a nullable column"
+        },
+        {
+          "id": "b",
+          "text": "ALTER TABLE ... ADD of a NOT NULL column with a default"
+        },
+        {
+          "id": "c",
+          "text": "Only CREATE TABLE AS SELECT into a new table"
+        },
+        {
+          "id": "d",
+          "text": "sp_rename to create the new column"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Warehouse supports ALTER TABLE ADD for nullable columns of supported data types. (b) is wrong because only nullable columns can be added. (c) is wrong because a rebuild isn't needed for a nullable column. (d) is wrong because sp_rename renames existing columns; it doesn't add them.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.2-q11",
+      "type": "order",
+      "stem": "An analyst adds a Total Sale after Discount column in Power Query Desktop. Total Sale before Discount doesn't exist yet. Put the steps in order.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Add Total Sale after Discount = [Total Sale before Discount] * (1 - [Discount])"
+        },
+        {
+          "id": "b",
+          "text": "Add Total Sale before Discount = [Units] * [Unit Price]"
+        },
+        {
+          "id": "c",
+          "text": "Set both new columns' data type to Currency"
+        }
+      ],
+      "answer": [
+        "b",
+        "a",
+        "c"
+      ],
+      "explanation": "The after-discount formula refers to Total Sale before Discount, so that column must exist first. The type change comes after both columns exist; in Power Query Desktop the Custom column dialog has no type field, so it's a separate step.",
+      "source": "https://learn.microsoft.com/power-query/add-custom-column",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.2-q12",
+      "type": "multiple",
+      "stem": "A modeler decides between a Power Query custom column and a DAX calculated column. Which two statements are true? Each correct answer is a complete solution.",
+      "options": [
+        {
+          "id": "a",
+          "text": "A Power Query custom column is created in Report view"
+        },
+        {
+          "id": "b",
+          "text": "A DAX calculated column uses data already loaded into the model"
+        },
+        {
+          "id": "c",
+          "text": "A DAX calculated column always speeds up refresh"
+        },
+        {
+          "id": "d",
+          "text": "A Power Query custom column is part of the query that loads the table"
+        },
+        {
+          "id": "e",
+          "text": "A DAX calculated column can use a different formula on each row, like Excel"
+        }
+      ],
+      "answer": [
+        "b",
+        "d"
+      ],
+      "explanation": "A Power Query custom column is created as part of a query, while a calculated column uses data already in the model. (e) is wrong because a calculated column's formula calculates a result for every row; unlike Excel, you can't have a different formula per row. (a) is wrong because custom columns are created in the Power Query editor; calculated columns are the ones created in Report, Table or Model view. (c) is wrong because materialized calculated columns can slow refresh.",
+      "source": "https://learn.microsoft.com/power-bi/transform-model/desktop-calculated-columns",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.2-q13",
+      "type": "hotarea",
+      "stem": "An analyst writes custom columns in Power Query Online for an Orders query. Complete the formulas.",
+      "snippet_label": "Power Query M custom column formulas",
+      "snippet": "Gross   = [Units] {{1}} [Unit Price]\nNet     = [Gross] * ({{2}} - [Discount])",
+      "parts": [
+        {
+          "label": "Operator",
+          "options": [
+            {
+              "id": "a",
+              "text": "/"
+            },
+            {
+              "id": "b",
+              "text": "&"
+            },
+            {
+              "id": "c",
+              "text": "+"
+            },
+            {
+              "id": "d",
+              "text": "*"
+            }
+          ]
+        },
+        {
+          "label": "Value",
+          "options": [
+            {
+              "id": "a",
+              "text": "0"
+            },
+            {
+              "id": "b",
+              "text": "100"
+            },
+            {
+              "id": "c",
+              "text": "1"
+            },
+            {
+              "id": "d",
+              "text": "[Discount]"
+            }
+          ]
+        }
+      ],
+      "answer": [
+        "d",
+        "c"
+      ],
+      "explanation": "Gross multiplies units by unit price, so the operator is *. Net applies the discount as (1 - [Discount]), which leaves the share of the price that is kept. & joins text, + would add units to a price, and / divides. 0 would make the result negative, 100 assumes a percent scale the Discount column doesn't use, and [Discount] would give zero.",
+      "source": "https://learn.microsoft.com/power-query/add-custom-column",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.2-q14",
+      "type": "single",
+      "stem": "A report needs a Price Band column (Low, Medium, High) from the Unit Price column, and the analyst wants Power Query to infer the rule from a few typed values, without building a separate band table. Which approach fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Column from examples, From selection, on Unit Price"
+        },
+        {
+          "id": "b",
+          "text": "Group by Unit Price"
+        },
+        {
+          "id": "c",
+          "text": "Merge queries with a band table"
+        },
+        {
+          "id": "d",
+          "text": "Pivot Unit Price"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Column from examples From selection builds the new column from the selected column using values you type, and conditional columns and bucketing are supported transformations. (b) is wrong because grouping changes the grain. (c) is wrong because a merge needs a band table, which the analyst doesn't want to build. (d) is wrong because pivoting turns values into columns.",
+      "source": "https://learn.microsoft.com/power-query/column-from-example",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.2-q15",
+      "type": "single",
+      "stem": "A modeler wants an intermediate table that cross joins Products and Regions so every pair appears in visuals, stored as part of the model. Which approach fits the documentation?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A .pbids file with both tables"
+        },
+        {
+          "id": "b",
+          "text": "A calculated column with UNION"
+        },
+        {
+          "id": "c",
+          "text": "A measure with CROSSJOIN"
+        },
+        {
+          "id": "d",
+          "text": "A calculated table with CROSSJOIN"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Calculated tables suit intermediate data stored in the model, such as a union or cross join of two existing tables. (b) is wrong because a calculated column adds one column, and UNION appends rows rather than pairing them. (c) is wrong because a measure returns a value, not a stored table. (a) is wrong because a .pbids file only holds a connection.",
+      "source": "https://learn.microsoft.com/power-bi/transform-model/desktop-calculated-tables",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.2-q16",
+      "type": "single",
+      "stem": "A modeler tries to define a calculated table and needs to find the command. Where is it in Power BI Desktop?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Manage relationships"
+        },
+        {
+          "id": "b",
+          "text": "New column in Power Query's Add column tab"
+        },
+        {
+          "id": "c",
+          "text": "New table in the Calculations group"
+        },
+        {
+          "id": "d",
+          "text": "Transform data > Append queries"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Calculated tables are created with New table in the Calculations group; Table view is the easiest place. (b) is wrong because that adds a Power Query column. (a) is wrong because Manage relationships edits relationships. (d) is wrong because Append queries combines queries in Power Query rather than creating a DAX calculated table.",
+      "source": "https://learn.microsoft.com/power-bi/transform-model/desktop-calculated-tables",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.2-q17",
+      "type": "yesno",
+      "stem": "An analyst enriches an Orders query in Power Query Online. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "parts": [
+        {
+          "text": "The Custom column dialog lets them pick the new column's data type."
+        },
+        {
+          "text": "A syntax error in the formula shows a yellow warning icon with a reason."
+        },
+        {
+          "text": "In experiences with Copilot, a prompt in a dialog that already has a formula can replace that formula."
+        },
+        {
+          "text": "The custom column formula is written in DAX."
+        }
+      ],
+      "answer": [
+        "yes",
+        "yes",
+        "yes",
+        "no"
+      ],
+      "explanation": "The Data type selection appears in Power Query Online. A syntax error shows a yellow warning icon with the message and reason. A Copilot prompt in a dialog with an existing formula can fully replace it. The formula is Power Query M, not DAX.",
+      "source": "https://learn.microsoft.com/power-query/add-custom-column",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.2-q18",
+      "type": "matching",
+      "stem": "A team enriches data in different tools. Match each need to the best tool. Each tool may be used once, more than once, or not at all.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Power Query custom column"
+        },
+        {
+          "id": "b",
+          "text": "DAX calculated column"
+        },
+        {
+          "id": "c",
+          "text": "DAX calculated table"
+        },
+        {
+          "id": "d",
+          "text": "Warehouse ALTER TABLE ADD"
+        }
+      ],
+      "parts": [
+        {
+          "text": "Add a Margin column while loading data in a Dataflow Gen2"
+        },
+        {
+          "text": "Add a stored column to a warehouse table that SQL users query"
+        },
+        {
+          "text": "Add a combined CityState column to a table already in a semantic model"
+        },
+        {
+          "text": "Build a table in the model that appends two loaded tables"
+        }
+      ],
+      "answer": [
+        "a",
+        "d",
+        "b",
+        "c"
+      ],
+      "explanation": "A Dataflow Gen2 uses Power Query, so a custom column adds Margin during the load. A warehouse table gets a new nullable column with ALTER TABLE ADD. A calculated column adds a column to a table already loaded in a semantic model. A calculated table with UNION appends two loaded tables.",
+      "source": "https://learn.microsoft.com/power-bi/transform-model/desktop-calculated-columns",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.2-q19",
+      "type": "single",
+      "stem": "A modeler uses a DAX calculated column on a DirectQuery table, and visuals that use it are slow. What explains this?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The column is stored in OneLake and read over the network"
+        },
+        {
+          "id": "b",
+          "text": "Calculated columns on DirectQuery tables are materialized during refresh"
+        },
+        {
+          "id": "c",
+          "text": "DirectQuery tables can't have calculated columns"
+        },
+        {
+          "id": "d",
+          "text": "They're unmaterialized and computed at query time"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "On DirectQuery tables calculated columns are unmaterialized, which can slow queries because they're computed as queries run. (b) is wrong because materialization applies to Import tables. (c) is wrong because DirectQuery tables can have them. (a) is wrong because they aren't written to OneLake.",
+      "source": "https://learn.microsoft.com/power-bi/transform-model/desktop-calculated-columns",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.2-q20",
+      "type": "single",
+      "stem": "An analyst uses Column from examples on a large table, but the rows they care about are far down the table. How can they make the feature see them?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Use From all columns instead of From selection"
+        },
+        {
+          "id": "b",
+          "text": "Increase the preview to 10,000 rows in options"
+        },
+        {
+          "id": "c",
+          "text": "Bring a sample to the top with steps, then delete them"
+        },
+        {
+          "id": "d",
+          "text": "Load the whole table into the model first"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The feature works on the top 100 rows of the preview, and the page says you can use earlier steps to build a sample and delete them afterwards without affecting the new column. (b) is wrong because the limit is the top 100 rows. (a) is wrong because both options use the same preview rows. (d) is wrong because loading the model doesn't change what Power Query's preview shows.",
+      "source": "https://learn.microsoft.com/power-query/column-from-example",
+      "version": 1,
+      "status": "draft"
+    }
+  ]
+}

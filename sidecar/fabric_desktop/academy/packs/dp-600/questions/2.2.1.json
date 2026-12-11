@@ -1,0 +1,664 @@
+{
+  "schema": "kratosforge/academy-question@1",
+  "objective": "2.2.1",
+  "questions": [
+    {
+      "id": "2.2.1-q1",
+      "type": "single",
+      "stem": "A BI developer works only with a lakehouse's SQL analytics endpoint. They want report authors to query a cleaned set of columns from a Delta table without copying data. What can they create?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A view in the SQL analytics endpoint"
+        },
+        {
+          "id": "b",
+          "text": "A materialized view that stores the cleaned columns and refreshes when the table changes"
+        },
+        {
+          "id": "c",
+          "text": "A new table built with CREATE TABLE AS SELECT in the SQL analytics endpoint"
+        },
+        {
+          "id": "d",
+          "text": "A trigger that rewrites the table each time the Delta data changes"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "You can create T-SQL views, functions and procedures on top of the tables in a lakehouse's SQL analytics endpoint, and a view adds no copy of the data. (b) is wrong because materialized views aren't supported. (c) is wrong because creating tables is supported only in a Warehouse, not the SQL analytics endpoint. (d) is wrong because triggers aren't supported.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.1-q2",
+      "type": "single",
+      "stem": "A stored procedure in a lakehouse's SQL analytics endpoint tries to DELETE stale rows from a Delta table. It fails. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Procedures in the SQL analytics endpoint must be created WITH ENCRYPTION before they can change data"
+        },
+        {
+          "id": "b",
+          "text": "Procedures in the SQL analytics endpoint can delete only from #temp tables"
+        },
+        {
+          "id": "c",
+          "text": "DELETE needs SET XACT_ABORT ON, which the procedure didn't set"
+        },
+        {
+          "id": "d",
+          "text": "The endpoint is read-only for table data"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The SQL analytics endpoint supports read-only access to table data, so a procedure there can't create or modify persisted tables or their data. (a) is wrong because ENCRYPTION only hides the definition. (c) is wrong because SET XACT_ABORT ON isn't supported in procedures at all. (b) is wrong because the page doesn't describe such an exception for the endpoint.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/develop-procedures",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.1-q3",
+      "type": "yesno",
+      "stem": "A warehouse developer checks which T-SQL features Fabric Data Warehouse supports. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "parts": [
+        {
+          "text": "MERGE is supported."
+        },
+        {
+          "text": "Triggers are supported."
+        },
+        {
+          "text": "Recursive CTEs are supported."
+        },
+        {
+          "text": "Session-scoped #temp tables are supported."
+        }
+      ],
+      "answer": [
+        "yes",
+        "no",
+        "no",
+        "yes"
+      ],
+      "explanation": "MERGE is supported and generally available, and session-scoped #temp tables are supported in Warehouse. Triggers and recursive queries are on the list of unsupported commands. Standard and sequential CTEs are supported (nested CTEs are in preview), but recursive queries aren't.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.1-q4",
+      "type": "single",
+      "stem": "A procedure that loads several tables calls three child procedures. A developer wants all of the changes to succeed or fail together. What should they do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing, because a procedure call in Warehouse is atomic on its own"
+        },
+        {
+          "id": "b",
+          "text": "Wrap the changes in an explicit transaction"
+        },
+        {
+          "id": "c",
+          "text": "Add SET XACT_ABORT ON at the top of the procedure"
+        },
+        {
+          "id": "d",
+          "text": "Set the isolation level to SERIALIZABLE"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "In Warehouse, use an explicit transaction for changes that must succeed or fail together; a procedure call alone isn't atomic. (a) is wrong for that reason. (c) is wrong because SET XACT_ABORT ON isn't supported in procedures. (d) is wrong because SET TRANSACTION ISOLATION LEVEL isn't supported; Fabric enforces snapshot isolation.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/develop-procedures",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.1-q5",
+      "type": "single",
+      "stem": "A developer's recursive procedure walks a parts hierarchy and fails once the hierarchy is deeper than 32 levels. What explains the failure?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nesting is capped at 32 levels, recursion included"
+        },
+        {
+          "id": "b",
+          "text": "Recursive CTEs are limited to 32 levels by MAXRECURSION"
+        },
+        {
+          "id": "c",
+          "text": "Procedures can return at most 32 result sets"
+        },
+        {
+          "id": "d",
+          "text": "The warehouse allows 32 concurrent procedure calls"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Procedure calls nest up to 32 levels; direct and indirect recursion count toward that limit, and exceeding it fails the whole call chain. (b) is wrong because recursive CTEs aren't supported at all. (c) is wrong because the page puts no 32 limit on result sets. (d) is wrong because the limit is about nesting depth, not concurrency.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/develop-procedures",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.1-q6",
+      "type": "order",
+      "stem": "A developer adds a procedure that cleans the staging table and wants a reader group to run it. Put the steps in order.",
+      "options": [
+        {
+          "id": "a",
+          "text": "GRANT EXECUTE on the procedure to the reader group"
+        },
+        {
+          "id": "b",
+          "text": "Run CREATE OR ALTER PROCEDURE in its own batch"
+        },
+        {
+          "id": "c",
+          "text": "Have a member of the reader group run EXEC on the procedure"
+        }
+      ],
+      "answer": [
+        "b",
+        "a",
+        "c"
+      ],
+      "explanation": "The procedure must exist before permissions can be granted on it, so it's created first, in its own batch. EXECUTE is then granted to the group, and only after that can a member run it with EXEC, because running a procedure needs EXECUTE on it.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/develop-procedures",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.1-q7",
+      "type": "single",
+      "stem": "A procedure is defined as CREATE PROCEDURE dbo.usp_TopN @N int = 10. A caller runs EXEC dbo.usp_TopN @N = NULL. What value does @N have inside the procedure?",
+      "options": [
+        {
+          "id": "a",
+          "text": "10"
+        },
+        {
+          "id": "b",
+          "text": "0"
+        },
+        {
+          "id": "c",
+          "text": "NULL"
+        },
+        {
+          "id": "d",
+          "text": "The call fails because NULL isn't allowed for a parameter with a default"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Passing NULL supplies a null value, not a request for the default, so @N is NULL. Leaving the parameter out or passing DEFAULT would give 10. (a) is wrong for that reason. (b) is wrong because NULL isn't converted to 0. (d) is wrong because NULL is a valid argument.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/develop-procedures",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.1-q8",
+      "type": "single",
+      "stem": "A developer runs EXEC dbo.usp_Load @RunDate = GETDATE(); and gets an error. How should they pass the current date?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Wrap GETDATE() in parentheses in the call"
+        },
+        {
+          "id": "b",
+          "text": "Assign GETDATE() to a variable, then pass the variable"
+        },
+        {
+          "id": "c",
+          "text": "Use SET ROWCOUNT before the call"
+        },
+        {
+          "id": "d",
+          "text": "Give the parameter a default of GETDATE()"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Function calls such as GETDATE() and expressions such as 20 + 5 aren't valid arguments directly in a procedure call; assign the result to a variable and pass the variable. (a) is wrong because parentheses don't change that rule. (c) is wrong because SET ROWCOUNT isn't supported and is unrelated. (d) is wrong because a parameter default must be a constant or NULL.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/develop-procedures",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.1-q9",
+      "type": "hotarea",
+      "stem": "A developer writes a procedure that returns the number of rows it loaded to the caller through a parameter. Complete the code.",
+      "snippet_label": "T-SQL",
+      "snippet": "CREATE OR ALTER PROCEDURE dbo.usp_LoadSales @Loaded int {{1}}\nAS\n    INSERT INTO dbo.Sales SELECT * FROM stg.Sales;\n    SET @Loaded = @@ROWCOUNT;\nGO\n\nDECLARE @n int;\nEXEC dbo.usp_LoadSales @Loaded = @n {{2}};\nSELECT @n;",
+      "parts": [
+        {
+          "label": "Definition keyword",
+          "options": [
+            {
+              "id": "a",
+              "text": "READONLY"
+            },
+            {
+              "id": "b",
+              "text": "OUTPUT"
+            },
+            {
+              "id": "c",
+              "text": "RETURN"
+            },
+            {
+              "id": "d",
+              "text": "DEFAULT"
+            }
+          ]
+        },
+        {
+          "label": "Call keyword",
+          "options": [
+            {
+              "id": "a",
+              "text": "RESULT SETS NONE"
+            },
+            {
+              "id": "b",
+              "text": "WITH RECOMPILE"
+            },
+            {
+              "id": "c",
+              "text": "OUTPUT"
+            },
+            {
+              "id": "d",
+              "text": "RETURN"
+            }
+          ]
+        }
+      ],
+      "answer": [
+        "b",
+        "c"
+      ],
+      "explanation": "OUTPUT must be specified in both the definition and the call for the value to come back to the caller's variable. RETURN sends an integer status code, not a named parameter value. READONLY is for table-valued parameters, DEFAULT isn't a parameter direction, and WITH RECOMPILE and RESULT SETS NONE are execute options that don't return values.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/develop-procedures",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.1-q10",
+      "type": "multiple",
+      "stem": "A developer reviews which statements a Fabric Warehouse procedure body may contain. Which two are allowed? Each correct answer is a complete solution.",
+      "options": [
+        {
+          "id": "a",
+          "text": "CREATE SCHEMA"
+        },
+        {
+          "id": "b",
+          "text": "WHILE loops"
+        },
+        {
+          "id": "c",
+          "text": "USE another database"
+        },
+        {
+          "id": "d",
+          "text": "MERGE into a warehouse table"
+        },
+        {
+          "id": "e",
+          "text": "CREATE VIEW"
+        }
+      ],
+      "answer": [
+        "b",
+        "d"
+      ],
+      "explanation": "In Warehouse, a procedure body can modify data with INSERT, UPDATE, DELETE and MERGE, and can declare variables and use IF...ELSE and WHILE. (e) is wrong because CREATE or ALTER for views, procedures or functions can't go directly in the body. (a) and (c) are wrong because CREATE SCHEMA and USE aren't supported in the body.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/develop-procedures",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.1-q11",
+      "type": "single",
+      "stem": "A developer alters an existing procedure that was created WITH RECOMPILE and wants to keep that behavior. What must they do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Nothing; ALTER keeps all WITH options automatically"
+        },
+        {
+          "id": "b",
+          "text": "Drop and recreate the procedure, then reapply permissions"
+        },
+        {
+          "id": "c",
+          "text": "Include WITH RECOMPILE again in the ALTER statement"
+        },
+        {
+          "id": "d",
+          "text": "Set RECOMPILE at the database level"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "If you alter a procedure that uses ENCRYPTION or RECOMPILE, you must include the option again to keep it. (a) is wrong because options aren't carried over. (b) is wrong because dropping would also remove object-level permissions, while ALTER and CREATE OR ALTER keep them. (d) is wrong because RECOMPILE isn't a database setting.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/develop-procedures",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.1-q12",
+      "type": "matching",
+      "stem": "A warehouse developer needs to change existing tables. Match each change to how Fabric Data Warehouse handles it. Each answer may be used once, more than once, or not at all.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Supported with ALTER TABLE"
+        },
+        {
+          "id": "b",
+          "text": "Supported with sp_rename"
+        },
+        {
+          "id": "c",
+          "text": "Supported only with NOT ENFORCED"
+        },
+        {
+          "id": "d",
+          "text": "Not supported"
+        }
+      ],
+      "parts": [
+        {
+          "text": "Rename a column in a user table"
+        },
+        {
+          "text": "Add a nullable column"
+        },
+        {
+          "text": "Add a primary key constraint"
+        },
+        {
+          "text": "Create a trigger that audits inserts"
+        }
+      ],
+      "answer": [
+        "b",
+        "a",
+        "c",
+        "d"
+      ],
+      "explanation": "Renaming a column uses sp_rename. ALTER TABLE can ADD nullable columns of supported types and DROP COLUMN. PRIMARY KEY, UNIQUE and FOREIGN KEY constraints can be added only with NOT ENFORCED. Triggers aren't supported.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.1-q13",
+      "type": "single",
+      "stem": "A developer must stop a procedure's queries from returning more than 1,000 rows. They try SET ROWCOUNT 1000 in the procedure. What does the documentation recommend instead?",
+      "options": [
+        {
+          "id": "a",
+          "text": "TOP or query predicates"
+        },
+        {
+          "id": "b",
+          "text": "SET NOCOUNT ON"
+        },
+        {
+          "id": "c",
+          "text": "SET TRANSACTION ISOLATION LEVEL"
+        },
+        {
+          "id": "d",
+          "text": "WITH RECOMPILE"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "SET ROWCOUNT isn't supported; the page says to use TOP or query predicates to limit rows. (b) is wrong because NOCOUNT only stops row-count messages. (c) is wrong because isolation level settings aren't supported and don't limit rows. (d) is wrong because RECOMPILE only compiles a fresh plan.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/develop-procedures",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.1-q14",
+      "type": "single",
+      "stem": "A developer writes a procedure that builds a table name from a user's input and runs it with dynamic SQL. A reviewer flags it. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Dynamic SQL isn't allowed in Warehouse procedures"
+        },
+        {
+          "id": "b",
+          "text": "Dynamic SQL disables snapshot isolation"
+        },
+        {
+          "id": "c",
+          "text": "Dynamic SQL always runs as the procedure owner, which bypasses all permissions"
+        },
+        {
+          "id": "d",
+          "text": "Untrusted input concatenated into SQL risks injection"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Parameters should be used for values to avoid SQL injection, but they can't replace table or column names, and concatenating untrusted input is still unsafe. (a) is wrong because the page discusses dynamic SQL rather than banning it. (c) is wrong because dynamic SQL needs separate permission checks; ownership chaining doesn't cover it. (b) is wrong because isolation isn't affected.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/develop-procedures",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.1-q15",
+      "type": "single",
+      "stem": "A data steward wants a list of every stored procedure in a warehouse and their parameters. Which catalog views help?",
+      "options": [
+        {
+          "id": "a",
+          "text": "sys.dm_exec_requests"
+        },
+        {
+          "id": "b",
+          "text": "sys.tables and sys.columns"
+        },
+        {
+          "id": "c",
+          "text": "sys.procedures and sys.parameters"
+        },
+        {
+          "id": "d",
+          "text": "INFORMATION_SCHEMA.VIEWS"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "sys.procedures lists procedures and sys.parameters lists their parameters; sys.objects, sys.sql_modules and sys.sql_expression_dependencies also help. (b) is wrong because those describe tables and columns. (a) is wrong because it shows running requests. (d) is wrong because it lists views, not procedures.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/develop-procedures",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.1-q16",
+      "type": "yesno",
+      "stem": "A developer reads a procedure's metadata. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "parts": [
+        {
+          "text": "sys.parameters stores parameter defaults in default_value."
+        },
+        {
+          "text": "A procedure created WITH ENCRYPTION has a readable definition."
+        },
+        {
+          "text": "References built in dynamic SQL are tracked as dependencies."
+        },
+        {
+          "text": "Procedures have type = 'P' in sys.objects."
+        }
+      ],
+      "answer": [
+        "no",
+        "no",
+        "no",
+        "yes"
+      ],
+      "explanation": "To find a parameter's default you read the procedure's definition; sys.parameters doesn't store it in default_value. You can't retrieve the definition of a procedure created WITH ENCRYPTION. References built in dynamic SQL aren't tracked. In sys.objects procedures have type = 'P' and type_desc = 'SQL_STORED_PROCEDURE'.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/develop-procedures",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.1-q17",
+      "type": "single",
+      "stem": "A team wants custom Python logic callable from their warehouse. They try to create a CLR procedure with AS EXTERNAL NAME. What does the documentation suggest?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Use Fabric user data functions (preview)"
+        },
+        {
+          "id": "b",
+          "text": "Enable CLR in the warehouse settings"
+        },
+        {
+          "id": "c",
+          "text": "Wrap the Python in a T-SQL scalar function"
+        },
+        {
+          "id": "d",
+          "text": "Add EXECUTE AS so the procedure runs the Python under another account"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "CLR procedures aren't supported; for custom Python logic the page suggests Fabric user data functions (preview). (b) is wrong because no setting enables CLR. (c) is wrong because a T-SQL function can't host Python. (d) is wrong because EXECUTE AS isn't supported in procedures and wouldn't run Python anyway.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/develop-procedures",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.1-q18",
+      "type": "single",
+      "stem": "A developer creates a procedure with CREATE OR ALTER and later changes its body the same way. What happens to the EXECUTE permission granted to the Analysts role?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It's removed and must be granted again"
+        },
+        {
+          "id": "b",
+          "text": "It's kept only if the procedure is encrypted"
+        },
+        {
+          "id": "c",
+          "text": "It's moved to the schema level"
+        },
+        {
+          "id": "d",
+          "text": "It's kept by ALTER and CREATE OR ALTER"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "ALTER and CREATE OR ALTER preserve object-level permissions; dropping a procedure removes them. (a) is wrong because nothing was dropped. (c) is wrong because permissions don't move to the schema. (b) is wrong because encryption has no effect on permissions.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/develop-procedures",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.1-q19",
+      "type": "code",
+      "language": "tsql",
+      "stem": "A developer writes a warehouse procedure that fills in a default region and returns a status code to the caller. Complete the code.",
+      "snippet": "CREATE OR ALTER PROCEDURE dbo.usp_SetRegion @Region varchar(20) {{1}} 'Unknown'\nAS\n    UPDATE dbo.Stores SET Region = @Region WHERE Region IS NULL;\n    {{2}} 0;\nGO\n\nDECLARE @Status int;\nEXEC @Status = dbo.usp_SetRegion;\nSELECT @Status;",
+      "options": [
+        {
+          "id": "a",
+          "text": "="
+        },
+        {
+          "id": "b",
+          "text": "OUTPUT"
+        },
+        {
+          "id": "c",
+          "text": "RETURN"
+        },
+        {
+          "id": "d",
+          "text": "THROW"
+        },
+        {
+          "id": "e",
+          "text": "DEFAULT"
+        },
+        {
+          "id": "f",
+          "text": "SET"
+        }
+      ],
+      "answer": [
+        "a",
+        "c"
+      ],
+      "explanation": "A parameter default is written with = and a constant, so a call that leaves @Region out uses 'Unknown'. RETURN sends an integer status code that EXEC @Status = captures. OUTPUT would make @Region an output parameter rather than give it a default, DEFAULT is used in a call, not a definition, THROW raises an error, and SET assigns a variable but doesn't return a status.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/develop-procedures",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.1-q20",
+      "type": "single",
+      "stem": "A developer needs a single statement that updates matching rows and inserts new ones from a staging table into a warehouse dimension. Which T-SQL feature fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A trigger on the staging table"
+        },
+        {
+          "id": "b",
+          "text": "MERGE"
+        },
+        {
+          "id": "c",
+          "text": "A materialized view"
+        },
+        {
+          "id": "d",
+          "text": "SELECT ... FOR XML"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "MERGE is supported in Fabric Data Warehouse and generally available, and it updates and inserts in one statement. (a) is wrong because triggers aren't supported. (c) is wrong because materialized views aren't supported and don't load tables. (d) is wrong because SELECT FOR XML isn't supported and only formats output.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area",
+      "version": 1,
+      "status": "draft"
+    }
+  ]
+}

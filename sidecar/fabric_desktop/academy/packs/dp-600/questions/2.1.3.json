@@ -1,0 +1,683 @@
+{
+  "schema": "kratosforge/academy-question@1",
+  "objective": "2.1.3",
+  "questions": [
+    {
+      "id": "2.1.3-q1",
+      "type": "single",
+      "stem": "A marketing analytics team needs campaign files that another department already keeps in an ADLS Gen2 account. The data must stay where it is, with no copy to maintain. What should the team create in their lakehouse?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A pipeline Copy activity that runs every hour into the lakehouse Files folder"
+        },
+        {
+          "id": "b",
+          "text": "A shortcut to the ADLS Gen2 location"
+        },
+        {
+          "id": "c",
+          "text": "A Dataflow Gen2 that reads the files and loads them into a lakehouse table"
+        },
+        {
+          "id": "d",
+          "text": "A mirrored database item that replicates the storage account into OneLake"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A shortcut points to data in another location, inside or outside OneLake, without copying it, and ADLS Gen2 is a supported external target. (a) and (c) are wrong because both copy the data, which the team wants to avoid. (d) is wrong because mirroring replicates databases and catalogs; it doesn't point at files in a storage account.",
+      "source": "https://learn.microsoft.com/fabric/onelake/onelake-shortcuts",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.3-q2",
+      "type": "single",
+      "stem": "A data engineer deletes a shortcut named Suppliers from a lakehouse. The shortcut pointed to a folder in another team's lakehouse. What happens to the target folder?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It stays unchanged, because deleting a shortcut deletes only the shortcut object"
+        },
+        {
+          "id": "b",
+          "text": "It is deleted too, because shortcuts cascade deletes to their targets"
+        },
+        {
+          "id": "c",
+          "text": "It is moved to the recycle bin of the other team's workspace for seven days"
+        },
+        {
+          "id": "d",
+          "text": "It becomes read-only until the other team confirms the change"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Shortcuts don't support cascading deletes: deleting a shortcut removes only the shortcut object, and the target data stays unchanged. (b) is wrong for that reason. (c) is wrong because nothing in the target moves. (d) is wrong because deleting the shortcut doesn't change the target's permissions. Note that deleting a file inside a shortcut is different: that does delete it in the target if you have permission there.",
+      "source": "https://learn.microsoft.com/fabric/onelake/onelake-shortcuts",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.3-q3",
+      "type": "yesno",
+      "stem": "A data engineer plans shortcuts in a lakehouse. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "parts": [
+        {
+          "text": "A shortcut can be created in a subfolder of the Tables folder."
+        },
+        {
+          "text": "A shortcut can be created at any level of the Files folder."
+        },
+        {
+          "text": "A shortcut in Tables that points to Delta data is recognized as a table automatically."
+        },
+        {
+          "text": "A shortcut named \"Sales Orders\" in Tables is recognized as a Delta table."
+        }
+      ],
+      "answer": [
+        "no",
+        "yes",
+        "yes",
+        "no"
+      ],
+      "explanation": "In the Tables folder, shortcuts can be created only at the top level, not in subdirectories. The Files folder has no such restriction. When a shortcut's target holds a supported table format such as Delta, the lakehouse syncs the table metadata and treats the folder as a table. Delta doesn't support spaces in table names, so a shortcut with a space in its name isn't recognized as a Delta table.",
+      "source": "https://learn.microsoft.com/fabric/onelake/onelake-shortcuts",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.3-q4",
+      "type": "single",
+      "stem": "Two analysts query the same internal shortcut through Spark. One sees the data and the other gets an access error. The shortcut points to another workspace's lakehouse. What is the likely cause?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The shortcut was created with the second analyst's credentials, which have since expired"
+        },
+        {
+          "id": "b",
+          "text": "Internal shortcuts can be read by only one user at a time"
+        },
+        {
+          "id": "c",
+          "text": "The second analyst can't read the target location"
+        },
+        {
+          "id": "d",
+          "text": "Spark can't read shortcuts; only the SQL analytics endpoint can"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "For internal shortcuts, OneLake uses the identity of the calling user, who must have permission in the target location to read the data. (a) is wrong because internal shortcuts don't store a user's credentials. (b) is wrong because there's no single-reader limit. (d) is wrong because Spark reads shortcuts with paths such as Tables/MyShortcut.",
+      "source": "https://learn.microsoft.com/fabric/onelake/onelake-shortcuts",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.3-q5",
+      "type": "single",
+      "stem": "A Direct Lake semantic model uses Direct Lake over SQL and reads a shortcut table. Report users see data even though they have no access to the shortcut's target. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Direct Lake caches the target's permissions from the model's last refresh"
+        },
+        {
+          "id": "b",
+          "text": "The model owner's identity is passed, not the user's"
+        },
+        {
+          "id": "c",
+          "text": "Shortcut targets are always readable by anyone who can open a report"
+        },
+        {
+          "id": "d",
+          "text": "The SQL analytics endpoint copies the target data into the lakehouse"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "When users reach shortcuts through semantic models using Direct Lake over SQL, or T-SQL in Delegated identity mode, the calling item owner's identity is passed, not the user's. Direct Lake over OneLake or T-SQL in User identity mode pass the user's identity instead. (a) is wrong because no permission cache explains it. (c) is wrong because shortcut targets normally need the caller's permission. (d) is wrong because the endpoint reads through the shortcut; it doesn't copy data.",
+      "source": "https://learn.microsoft.com/fabric/onelake/onelake-shortcuts",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.3-q6",
+      "type": "single",
+      "stem": "A team wants to create an S3 shortcut using an existing cloud connection that a colleague owns. They can't pick the connection. What is the most likely reason?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They have no permission on that connection"
+        },
+        {
+          "id": "b",
+          "text": "S3 shortcuts can only be created from the SQL analytics endpoint"
+        },
+        {
+          "id": "c",
+          "text": "S3 shortcuts must be created in the Tables folder, and they chose Files"
+        },
+        {
+          "id": "d",
+          "text": "The lakehouse already has 10 shortcuts, which is the maximum per item"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "ADLS and S3 shortcuts use cloud connections, and only users with permission on the connection can bind it; without it, you can't create shortcuts with that connection. (b) is wrong because shortcuts are created in the lakehouse, not the endpoint. (c) is wrong because shortcuts can be created in Files at any level. (d) is wrong because an item can hold up to 100,000 shortcuts; 10 is the limit per single OneLake path.",
+      "source": "https://learn.microsoft.com/fabric/onelake/onelake-shortcuts",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.3-q7",
+      "type": "matching",
+      "stem": "A data team picks an ingestion tool for each job, following the decision guide. Match each requirement to the option that fits best. Each option may be used once, more than once, or not at all.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Copy job"
+        },
+        {
+          "id": "b",
+          "text": "Dataflow Gen2"
+        },
+        {
+          "id": "c",
+          "text": "Pipeline Copy activity"
+        },
+        {
+          "id": "d",
+          "text": "Eventstream"
+        },
+        {
+          "id": "e",
+          "text": "Spark notebook"
+        }
+      ],
+      "parts": [
+        {
+          "text": "Copy CDC-enabled tables from SQL Server to Azure SQL Database: a full load, then automatic incremental loads"
+        },
+        {
+          "text": "Clean data and apply business rules in Power Query before loading several destinations"
+        },
+        {
+          "text": "Land a nightly bulk extract of many files into a bronze lakehouse with a drag-and-drop UI"
+        },
+        {
+          "text": "Bring in clickstream events from Kafka as they arrive, with no extraction schedule"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "c",
+        "d"
+      ],
+      "explanation": "The guide's scenarios use Copy job for an initial full load and then incremental loads from CDC-enabled tables, Dataflow Gen2 for Power Query cleaning and business logic, the pipeline Copy activity for scheduled bulk ingestion into a bronze lakehouse with a drag-and-drop canvas, and Eventstream for real-time events without managing extraction schedules (its comparison table lists Kafka among Eventstream sources). A Spark notebook needs code, which none of these jobs asks for.",
+      "source": "https://learn.microsoft.com/fabric/fundamentals/decision-guide-pipeline-dataflow-spark",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.3-q8",
+      "type": "single",
+      "stem": "A data engineer weighs mirroring an Azure SQL Database into Fabric. Finance asks what the replication itself costs in capacity. What does the documentation say?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Replication is billed per table per day outside the capacity"
+        },
+        {
+          "id": "b",
+          "text": "Replication consumes capacity units in proportion to the rows changed"
+        },
+        {
+          "id": "c",
+          "text": "Replication compute is free and uses no capacity"
+        },
+        {
+          "id": "d",
+          "text": "Replication is free only on trial capacities"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Background Fabric compute used to replicate data into OneLake is free and doesn't consume capacity; querying the mirrored data with SQL, Power BI or Spark is charged at regular rates. (b) is wrong because replication compute doesn't consume capacity. (a) is wrong because no per-table charge is described. (d) is wrong because the free replication isn't limited to trial capacities.",
+      "source": "https://learn.microsoft.com/fabric/mirroring/overview",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.3-q9",
+      "type": "yesno",
+      "stem": "A platform lead reviews mirroring before approving it. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "parts": [
+        {
+          "text": "An F64 capacity includes 64 TB of free mirroring storage."
+        },
+        {
+          "text": "Mirroring keeps replicating while the capacity is paused."
+        },
+        {
+          "text": "Mirroring creates a SQL analytics endpoint in the workspace."
+        },
+        {
+          "text": "Mirrored data is stored in OneLake in Delta Lake format."
+        }
+      ],
+      "answer": [
+        "yes",
+        "no",
+        "yes",
+        "yes"
+      ],
+      "explanation": "Mirroring gives a free terabyte of mirroring storage for every capacity unit bought, so an F64 gets 64 TB. A running capacity is required; with a paused or deleted capacity no data is replicated. Mirroring creates a replication process and a SQL analytics endpoint, and data lands in Delta Lake format in OneLake.",
+      "source": "https://learn.microsoft.com/fabric/mirroring/overview",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.3-q10",
+      "type": "single",
+      "stem": "A company keeps its main catalog in Azure Databricks. It wants the catalog's schemas and tables to appear in Fabric while the files stay in Databricks storage. Which kind of mirroring fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Metadata mirroring"
+        },
+        {
+          "id": "b",
+          "text": "Database mirroring"
+        },
+        {
+          "id": "c",
+          "text": "Open mirroring"
+        },
+        {
+          "id": "d",
+          "text": "Fabric SQL database mirroring"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Metadata mirroring syncs catalog names, schemas and tables instead of moving the data, using OneLake shortcuts; Azure Databricks is a metadata mirroring source. (b) is wrong because database mirroring replicates the data itself. (c) is wrong because open mirroring is for applications that write their own change data through public APIs. (d) is wrong because Fabric SQL database mirroring is configured automatically for Fabric SQL databases only.",
+      "source": "https://learn.microsoft.com/fabric/mirroring/overview",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.3-q11",
+      "type": "single",
+      "stem": "A software vendor wants its SaaS application to push its own change data into Fabric, instead of Fabric connecting to one of the supported source databases. Which mirroring type fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Database mirroring"
+        },
+        {
+          "id": "b",
+          "text": "Metadata mirroring"
+        },
+        {
+          "id": "c",
+          "text": "Shortcut mirroring"
+        },
+        {
+          "id": "d",
+          "text": "Open mirroring"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Open mirroring lets any developer write an application's change data directly into a mirrored database item, using the open mirroring approach and public APIs. (a) is wrong because database mirroring replicates from a supported source database that Fabric connects to. (b) is wrong because metadata mirroring syncs catalog metadata through shortcuts. (c) is wrong because there's no mirroring type by that name.",
+      "source": "https://learn.microsoft.com/fabric/mirroring/overview",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.3-q12",
+      "type": "single",
+      "stem": "A business analyst with no coding skills must copy CDC-enabled tables from an on-premises SQL Server to Azure SQL Database: one full load, then automatic incremental loads on a schedule. Which option fits best?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Eventstream"
+        },
+        {
+          "id": "b",
+          "text": "Spark notebook"
+        },
+        {
+          "id": "c",
+          "text": "Copy job"
+        },
+        {
+          "id": "d",
+          "text": "OneLake shortcut"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Copy job is no-code and the decision guide's scenario uses it for exactly this: an initial full load from CDC-enabled tables, then automatic incremental loads on a schedule. (b) is wrong because Spark needs code. (a) is wrong because Eventstream processes event streams, not scheduled table copies to Azure SQL Database. (d) is wrong because a shortcut reads data in place and can't write into Azure SQL Database.",
+      "source": "https://learn.microsoft.com/fabric/fundamentals/decision-guide-pipeline-dataflow-spark",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.3-q13",
+      "type": "single",
+      "stem": "An analyst experienced in Power Query must clean supplier data, apply business rules and load it into a lakehouse. Volumes are low to medium. Which tool fits best?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Spark notebook"
+        },
+        {
+          "id": "b",
+          "text": "Dataflow Gen2"
+        },
+        {
+          "id": "c",
+          "text": "Pipeline Copy activity"
+        },
+        {
+          "id": "d",
+          "text": "Eventstream"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Dataflow Gen2 uses Power Query, offers 300+ transformation functions and fits a Power Query user cleaning and shaping data at low to medium volume. (a) is wrong because Spark needs code. (c) is wrong because the Copy activity only does lightweight transforms such as type conversion and column mapping. (d) is wrong because Eventstream is for real-time event data.",
+      "source": "https://learn.microsoft.com/fabric/fundamentals/decision-guide-pipeline-dataflow-spark",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.3-q14",
+      "type": "multiple",
+      "stem": "A data engineer reads JSON reviews, PDF text and CSV files in Python and writes the results as Delta tables. Which two statements about choosing Spark for this are true? Each correct answer is a complete solution.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Spark can read structured, semi-structured and unstructured data"
+        },
+        {
+          "id": "b",
+          "text": "Spark is a no-code option"
+        },
+        {
+          "id": "c",
+          "text": "Spark supports native Spark and open-source libraries for complex transformations"
+        },
+        {
+          "id": "d",
+          "text": "Spark's only destinations are lakehouse tables"
+        },
+        {
+          "id": "e",
+          "text": "Spark is limited to low data volumes"
+        }
+      ],
+      "answer": [
+        "a",
+        "c"
+      ],
+      "explanation": "The decision guide's Spark scenario reads structured, semi-structured and unstructured data with Python or Scala, and Spark handles low to high complexity transformations through native and open-source libraries. (b) is wrong because Spark is a code option. (d) is wrong because Spark can write to hundreds of destinations through its libraries. (e) is wrong because Spark handles low to high volumes.",
+      "source": "https://learn.microsoft.com/fabric/fundamentals/decision-guide-pipeline-dataflow-spark",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.3-q15",
+      "type": "hotarea",
+      "stem": "A data engineer queries a shortcut named Returns in the Tables section of lakehouse Sales from different engines. Complete the code.",
+      "snippet_label": "Engine queries",
+      "snippet": "-- SQL analytics endpoint\nSELECT TOP (100) * FROM [Sales].[{{1}}].[Returns]\n\n# Spark notebook attached to Sales\ndf = spark.read.format(\"delta\").load(\"{{2}}/Returns\")\n\n// KQL database with a shortcut named Returns\n{{3}}('Returns') | take 100",
+      "parts": [
+        {
+          "label": "SQL schema",
+          "options": [
+            {
+              "id": "a",
+              "text": "Tables"
+            },
+            {
+              "id": "b",
+              "text": "dbo"
+            },
+            {
+              "id": "c",
+              "text": "shortcuts"
+            },
+            {
+              "id": "d",
+              "text": "Files"
+            }
+          ]
+        },
+        {
+          "label": "Spark path",
+          "options": [
+            {
+              "id": "a",
+              "text": "Tables"
+            },
+            {
+              "id": "b",
+              "text": "Shortcuts"
+            },
+            {
+              "id": "c",
+              "text": "abfss"
+            },
+            {
+              "id": "d",
+              "text": "Files"
+            }
+          ]
+        },
+        {
+          "label": "KQL function",
+          "options": [
+            {
+              "id": "a",
+              "text": "cluster"
+            },
+            {
+              "id": "b",
+              "text": "table"
+            },
+            {
+              "id": "c",
+              "text": "materialized_view"
+            },
+            {
+              "id": "d",
+              "text": "external_table"
+            }
+          ]
+        }
+      ],
+      "answer": [
+        "b",
+        "a",
+        "d"
+      ],
+      "explanation": "Shortcuts in a lakehouse's Tables section are read through the SQL analytics endpoint under the dbo schema, Spark reads them with a relative path such as Tables/Returns, and a KQL database treats a shortcut as an external table read with external_table(). Files is for unmanaged files, not a SQL schema, and table() and materialized_view() read KQL tables and views, not shortcuts.",
+      "source": "https://learn.microsoft.com/fabric/onelake/onelake-shortcuts",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.3-q16",
+      "type": "single",
+      "stem": "A data engineer enables caching for S3 shortcuts in a workspace. One Parquet file is 3 GB. How does caching treat it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It is cached for 28 days and then refreshed"
+        },
+        {
+          "id": "b",
+          "text": "It is split into 1-GB parts and each part is cached"
+        },
+        {
+          "id": "c",
+          "text": "It isn't cached, because files larger than 1 GB aren't cached"
+        },
+        {
+          "id": "d",
+          "text": "It is cached only if the shortcut is in the Tables folder"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Caching for external shortcuts such as S3 keeps files for 1 to 28 days, but files greater than 1 GB aren't cached. (a) is wrong because the size limit applies before retention. (b) is wrong because files aren't split for caching. (d) is wrong because caching isn't tied to the Tables folder; it's turned on in Workspace settings on the OneLake tab.",
+      "source": "https://learn.microsoft.com/fabric/onelake/onelake-shortcuts",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.3-q17",
+      "type": "order",
+      "stem": "A data engineer sets up mirroring of an Azure SQL Database. Put what happens in order, from setup to the first query.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Fabric merges the incoming changes into Delta tables in OneLake"
+        },
+        {
+          "id": "b",
+          "text": "Configure the mirrored database item with a connection to the source"
+        },
+        {
+          "id": "c",
+          "text": "Analysts query the tables through the SQL analytics endpoint"
+        },
+        {
+          "id": "d",
+          "text": "The initial snapshot and then changes replicate from the source"
+        }
+      ],
+      "answer": [
+        "b",
+        "d",
+        "a",
+        "c"
+      ],
+      "explanation": "You first configure the mirrored database with the source connection. Data then replicates, a snapshot and then ongoing changes, and Fabric merges incoming changes into the target Delta tables in OneLake. Once tables exist, analysts query them through the SQL analytics endpoint that mirroring creates.",
+      "source": "https://learn.microsoft.com/fabric/mirroring/overview",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.3-q18",
+      "type": "single",
+      "stem": "A team needs data from a file share behind the corporate firewall to appear in a lakehouse without copying it. What makes this possible?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A shortcut through the on-premises data gateway"
+        },
+        {
+          "id": "b",
+          "text": "A personal-mode gateway on one analyst's PC"
+        },
+        {
+          "id": "c",
+          "text": "Opening an inbound firewall port for OneLake"
+        },
+        {
+          "id": "d",
+          "text": "Mirroring the file share as a database"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Shortcuts can reach on-premises or network-restricted locations through the Fabric on-premises data gateway, so the data stays in place. (b) is wrong because personal mode gateways only serve one user in Power BI. (c) is wrong because the gateway needs no inbound ports. (d) is wrong because mirroring sources are databases and catalogs, not file shares.",
+      "source": "https://learn.microsoft.com/fabric/onelake/onelake-shortcuts",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.3-q19",
+      "type": "yesno",
+      "stem": "A data engineer reviews shortcut limits. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "parts": [
+        {
+          "text": "One Fabric item can hold up to 100,000 shortcuts."
+        },
+        {
+          "text": "A single OneLake path supports up to 10 shortcuts."
+        },
+        {
+          "text": "Internal shortcuts count toward the 100 data source connections per item."
+        },
+        {
+          "text": "A shortcut name can contain a plus sign (+)."
+        }
+      ],
+      "answer": [
+        "yes",
+        "yes",
+        "no",
+        "no"
+      ],
+      "explanation": "An item can have up to 100,000 shortcuts and a single OneLake path supports up to 10. Up to 100 unique data source connections are allowed per item, and internal shortcuts don't count toward that limit. Shortcut names, parent paths and target paths can't contain % or +.",
+      "source": "https://learn.microsoft.com/fabric/onelake/onelake-shortcuts",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.3-q20",
+      "type": "single",
+      "stem": "A data engineer wants to create a schema shortcut in a lakehouse. What does the documentation require?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The shortcut must be created in the Files folder"
+        },
+        {
+          "id": "b",
+          "text": "The target table must be smaller than 1 GB"
+        },
+        {
+          "id": "c",
+          "text": "The lakehouse that holds the shortcut must be schema-enabled"
+        },
+        {
+          "id": "d",
+          "text": "The target must be in the same workspace"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Schema shortcuts require a schema-enabled lakehouse. (b) is wrong because 1 GB is the size above which external shortcut files aren't cached, not a schema shortcut rule. (a) is wrong because tables are discovered in Tables, not Files. (d) is wrong because shortcuts can cross workspaces and item types.",
+      "source": "https://learn.microsoft.com/fabric/onelake/onelake-shortcuts",
+      "version": 1,
+      "status": "draft"
+    }
+  ]
+}

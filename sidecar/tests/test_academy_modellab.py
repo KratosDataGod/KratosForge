@@ -172,6 +172,17 @@ def test_a_planted_mistake_fails_its_check(tmp_path, change, kind, detail):
     assert _failed(got)[kind] == detail
 
 
+def test_quotes_around_a_table_name_in_a_reference_dont_matter(tmp_path):
+    assert modellab._squash("'Sales'[Price]") == modellab._squash("Sales[Price]") == "sales[price]"
+    assert modellab._squash("'Sales Order'[Amount]") == modellab._squash("Sales Order [Amount]")
+    assert modellab._squash("'It''s'[A]") == "it's[a]"
+    assert modellab._squash("\"'x'\"") == "\"'x'\""          # quotes not before a reference stay
+    quoted = SOLUTION.replace("Sales[Quantity] * Sales[Price]", "'Sales'[Quantity] * 'Sales'[Price]").replace(
+        '[Region] = "West"', "'Customer'[Region] = \"West\"")
+    check = [VALIDATION[4], {"kind": "role", "name": "West", "filters": {"Customer": ["Customer[Region]"]}}]
+    assert _grade(tmp_path, quoted, check)["passed"]
+
+
 def test_names_are_compared_without_case(tmp_path):
     text = SOLUTION.replace("fromColumn: Sales.CustomerKey", "fromColumn: sales.customerkey")
     assert _grade(tmp_path, text)["passed"]

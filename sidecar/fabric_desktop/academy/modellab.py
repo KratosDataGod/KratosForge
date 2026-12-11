@@ -191,6 +191,8 @@ def _json(path: str, text: str) -> tuple[Any, str | None]:
         return None, f"{path} is over 1 MB, so it wasn't read."
     try:
         value = json.loads(text.lstrip("﻿"))
+    except RecursionError:   # nested past the parser's stack: too_deep below never sees it
+        return None, f"{path} nests too deeply to be read."
     except ValueError as exc:
         return None, f"{path} isn't valid JSON: {str(exc).split(chr(10))[0]}."
     if tmdl.too_deep(value):

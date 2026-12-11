@@ -239,6 +239,12 @@ def test_deeply_nested_json_is_not_read(tmp_path):
     assert got["problems"] == ["a.json nests too deeply to be read."]
 
 
+def test_json_nested_past_the_parsers_stack_is_a_learner_message(tmp_path):
+    assert modellab.read({"x.json": "[" * 200_000})["problems"] == ["x.json nests too deeply to be read."]
+    got = _grade(tmp_path, SOLUTION + _section("x.json", "[" * 200_000), [{"kind": "definition_reads"}])
+    assert _failed(got) == {"definition_reads": "x.json nests too deeply to be read."}
+
+
 def test_no_tables(tmp_path):
     got = modellab.read({"definition/model.tmdl": "model Model\n"})
     assert got["problems"] == ["The model has no tables."]

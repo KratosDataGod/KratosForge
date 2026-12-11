@@ -50,8 +50,8 @@ def _parse(text: str) -> exp.Expr:
     return sql_dialects.parse_one(text, read="duckdb")
 
 
-def _put(node: exp.Expr, text: str) -> exp.Expr:
-    new = _parse(text)
+def _put(node: exp.Expr, text: str | exp.Expr) -> exp.Expr:
+    new = _parse(text) if isinstance(text, str) else text
     new.meta.update({k: v for k, v in node.meta.items() if k.startswith("kf_order")})  # spark_ordering's marks
     node.replace(new)
     return new
@@ -76,6 +76,23 @@ def _once(template: str, **parts: exp.Expr) -> str:
     fields = ", ".join(f"'kf_{name}': {_sql(part)}" for name, part in parts.items())
     body = template.format(**{name: f"kf_once.kf_{name}" for name in parts})
     return f"(LIST_TRANSFORM([{{{fields}}}], kf_once -> {body}))[1]"
+
+
+def _placed(template: str, *, read_once: bool = False, **parts: exp.Expr) -> exp.Expr:
+    """_once's SQL as a tree, with a copy of each part's node put in its place rather than its text: an outer call
+    written after an inner one keeps the inner one's tree as it is (and reads no deeper text than the template's).
+    ``read_once``: read the parts once, through a one-element list, also when none is volatile."""
+    if read_once or any(part.find(*_VOLATILE) for part in parts.values()):
+        fields = ", ".join(f"'kf_{name}': kf_part_{name}" for name in parts)
+        body = template.format(**{name: f"kf_once.kf_{name}" for name in parts})
+        text = f"(LIST_TRANSFORM([{{{fields}}}], kf_once -> {body}))[1]"
+    else:
+        text = template.format(**{name: f"kf_part_{name}" for name in parts})
+    tree = _parse(text)
+    for column in list(tree.find_all(exp.Column)):
+        if not column.table and column.name.startswith("kf_part_"):
+            column.replace(parts[column.name[len("kf_part_"):]].copy())
+    return tree
 
 
 def _once_arg(new: exp.Expr, name: str = "a") -> exp.Expr | None:
@@ -112,6 +129,19 @@ def mark_calls(statement: exp.Expression) -> exp.Expression:
     return statement
 
 
+_SEARCHED = "kf_complex_searched"  # an array_contains or array_position spark_complex_results wrote
+
+
+def _innermost_first(statement: exp.Expr, *kinds: type) -> list[Any]:
+    """The nodes of these kinds in ``statement``, each one inside another before it."""
+    def depth(node: exp.Expr) -> int:
+        count = 0
+        while node.parent is not None:
+            node, count = node.parent, count + 1
+        return count
+    return sorted(statement.find_all(*kinds), key=depth, reverse=True)
+
+
 def _mine(nodes: Any) -> list[Any]:
     return [n for n in nodes if n.meta.pop(_WRITTEN, False)]
 
@@ -119,16 +149,23 @@ def _mine(nodes: Any) -> list[Any]:
 def spark_complex_results(statement: exp.Expression) -> exp.Expression:
     """``statement`` with the fixes in the module docstring that don't need its types."""
     holder = exp.Tuple(expressions=[statement])  # so the statement itself can be replaced, as in spark_expr
-    for node in _mine(list(statement.find_all(exp.ArrayContains))):
-        new = _put(node, _once("CASE WHEN {a} IS NULL OR {v} IS NULL THEN NULL WHEN LIST_CONTAINS({a}, {v}) THEN TRUE "
-                               "WHEN LIST_COUNT({a}) < ARRAY_LENGTH({a}) THEN NULL ELSE FALSE END",
-                               a=node.this, v=node.expression))
-        spark_coercion.carry(node, new, "ARRAY_CONTAINS")
-    for node in _mine(list(statement.find_all(exp.ArrayPosition))):
-        new = _put(node, _once("CASE WHEN {a} IS NULL OR {v} IS NULL THEN NULL "
-                               "ELSE CAST(COALESCE(LIST_POSITION({a}, {v}), 0) AS BIGINT) END",
-                               a=node.this, v=node.expression))
-        spark_coercion.carry(node, new, "LIST_POSITION")
+    # array_contains and array_position innermost first: each is written from its arguments' text, so an outer one
+    # written first held an inner one as DuckDB's, and array_position(array(0), array_position(a, 9)) read the
+    # inner one's NULL for "not found" where Spark gives 0 (WR-374)
+    # An inner one already written is read once by the outer one, so nesting grows the SQL linearly.
+    for node in _mine(_innermost_first(statement, exp.ArrayContains, exp.ArrayPosition)):
+        nested = any(n.meta.get(_SEARCHED) for part in (node.this, node.expression) for n in part.walk())
+        if isinstance(node, exp.ArrayContains):
+            new = _put(node, _placed("CASE WHEN {a} IS NULL OR {v} IS NULL THEN NULL WHEN LIST_CONTAINS({a}, {v}) "
+                                     "THEN TRUE WHEN LIST_COUNT({a}) < ARRAY_LENGTH({a}) THEN NULL ELSE FALSE END",
+                                     read_once=nested, a=node.this, v=node.expression))
+            spark_coercion.carry(node, new, "ARRAY_CONTAINS")
+        else:
+            new = _put(node, _placed("CASE WHEN {a} IS NULL OR {v} IS NULL THEN NULL "
+                                     "ELSE CAST(COALESCE(LIST_POSITION({a}, {v}), 0) AS BIGINT) END",
+                                     read_once=nested, a=node.this, v=node.expression))
+            spark_coercion.carry(node, new, "LIST_POSITION")
+        new.meta[_SEARCHED] = True
     for node in _mine(list(statement.find_all(exp.Flatten))):
         _put(node, _once("CASE WHEN {a} IS NULL OR LIST_COUNT({a}) < ARRAY_LENGTH({a}) THEN NULL ELSE FLATTEN({a}) END",
                          a=node.this))

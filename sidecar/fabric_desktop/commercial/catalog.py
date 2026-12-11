@@ -183,7 +183,7 @@ def validate(data: dict[str, Any]) -> list[str]:
         if fid in seen:
             problems.append(f"{fid}: listed twice")
         seen.add(fid)
-        if not FEATURE_ID.match(fid):
+        if not FEATURE_ID.fullmatch(fid):
             problems.append(f"{fid}: id must look like family.area.capability")
         elif fid.split(".", 1)[0] != row.get("family"):
             problems.append(f"{fid}: id must start with its family {row.get('family')!r}")
@@ -209,7 +209,7 @@ def validate(data: dict[str, Any]) -> list[str]:
             if platform not in PLATFORMS:
                 problems.append(f"{fid}: unknown platform {platform!r}")
         for ref in row.get("inventory", []):
-            if not INVENTORY_ID.match(ref):
+            if not INVENTORY_ID.fullmatch(ref):
                 problems.append(f"{fid}: inventory id {ref!r} is not a FEAT- id")
         if not row.get("inventory") and not row.get("source") and row.get("status") != "planned":
             problems.append(f"{fid}: a built capability needs inventory ids or source paths as evidence")

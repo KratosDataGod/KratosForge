@@ -333,7 +333,7 @@
         },
         {
           "id": "b",
-          "text": "Master data has its own tenant setting, and it doesn't authorize her"
+          "text": "Master data has its own tenant setting, and that setting doesn't authorize her"
         },
         {
           "id": "c",
@@ -367,7 +367,7 @@
         },
         {
           "id": "c",
-          "text": "In the Certification tenant setting, as the documentation URL"
+          "text": "In the Certification tenant setting, entered as the documentation URL"
         },
         {
           "id": "d",

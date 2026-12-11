@@ -419,7 +419,7 @@
         },
         {
           "id": "b",
-          "text": "Pass each customer's effective identity through the REST API"
+          "text": "Pass each customer's effective identity through the REST API when embedding"
         },
         {
           "id": "c",

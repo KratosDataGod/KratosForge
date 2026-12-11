@@ -77,7 +77,7 @@
         },
         {
           "id": "c",
-          "text": "Run impact analysis on each of the semantic models that use the source"
+          "text": "Run impact analysis on each of the semantic models that use the data source"
         },
         {
           "id": "d",
@@ -200,7 +200,7 @@
         },
         {
           "id": "d",
-          "text": "Open the lineage view in the Finance workspace and run impact analysis there"
+          "text": "Open the lineage view in the Finance workspace and run impact analysis from there"
         }
       ],
       "answer": [
@@ -352,7 +352,7 @@
       "options": [
         {
           "id": "a",
-          "text": "Lineage view doesn't show downstream items in other workspaces"
+          "text": "Lineage view doesn't show downstream items that are in other workspaces"
         },
         {
           "id": "b",
@@ -453,7 +453,7 @@
         },
         {
           "id": "b",
-          "text": "Usage metrics aren't supported for personal workspaces"
+          "text": "Usage metrics aren't supported for reports in personal workspaces"
         },
         {
           "id": "c",

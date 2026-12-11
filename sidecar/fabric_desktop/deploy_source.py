@@ -103,7 +103,14 @@ def _link(path: Path) -> bool:
 def _inside(root: Path, path: Path) -> bool:
     try:
         return path.resolve().is_relative_to(root.resolve())
-    except OSError:
+    except (OSError, ValueError):  # ValueError: a NUL in the name, which no file can have
+        return False
+
+
+def _is_file(path: Path) -> bool:
+    try:
+        return path.is_file()
+    except (OSError, ValueError):  # a name too long for the file system, or with a NUL in it
         return False
 
 
@@ -329,7 +336,7 @@ def load_parameters(root: Path, environment: str) -> dict[str, Any]:
         for name in names:
             rel = PurePosixPath(name.replace("\\", "/"))
             other = root / rel
-            if rel.is_absolute() or ".." in rel.parts or not _inside(root, other) or not other.is_file():
+            if "\0" in name or rel.is_absolute() or ".." in rel.parts or not _inside(root, other) or not _is_file(other):
                 findings.append(_f("param.extend", "error", f"extend names {name!r}, which isn't a file in this folder.",
                                    "Name a file inside the folder.", path.name))
                 continue
@@ -389,7 +396,11 @@ def load_parameters(root: Path, environment: str) -> dict[str, Any]:
                     if rule.is_regex:
                         if _NESTED_QUANTIFIER.search(find):
                             raise ValueError("the pattern repeats a group that itself repeats, which can take hours to run")
-                        if re.compile(find).groups < 1:
+                        try:
+                            groups = re.compile(find).groups
+                        except OverflowError:  # a{4294967296}: re.compile can't hold the count
+                            raise ValueError("a repeat count in the pattern is too large") from None
+                        if groups < 1:
                             raise ValueError("a regex find_value needs a capture group, because group 1 is the part that's replaced, as in fabric-cicd")
                 except (ValueError, re.error) as exc:
                     findings.append(_f("param.rule", "error", f"This rule can't be used: {exc}.", "Fix it in parameter.yml.", where))

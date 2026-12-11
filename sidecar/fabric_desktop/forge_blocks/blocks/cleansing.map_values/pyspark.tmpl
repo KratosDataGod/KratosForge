@@ -1,0 +1,27 @@
+from pyspark.sql import functions as F
+
+column = {{column|py}}
+from_values = {{from_values|py}}
+to_values = {{to_values|py}}
+if len(from_values) != len(to_values):
+    raise ValueError(f"Codes and replacements must have the same length: {len(from_values)} codes, {len(to_values)} replacements.")
+repeated = sorted({v for v in from_values if from_values.count(v) > 1})
+if repeated:
+    raise ValueError(f"These codes are listed more than once: {repeated}")
+column_type = dict({{source|py_ident}}.dtypes)[column]
+if column_type != "string":
+    raise TypeError(f"Column {column!r} is {column_type}, which isn't text.")
+
+value = F.col("`" + column.replace("`", "``") + "`")
+is_mapped = value.isin(from_values)
+unmapped_codes = sorted(r[0] for r in {{source|py_ident}}.filter(value.isNotNull() & ~is_mapped).select(value).distinct().collect())
+counts = {{source|py_ident}}.agg(F.count(F.lit(1)).alias("rows"), F.count(F.when(is_mapped, 1)).alias("mapped"),
+                       F.count(F.when(value.isNull(), 1)).alias("missing")).first()
+{{metrics_name|py_ident}} = {"rows": counts["rows"], "mapped": counts["mapped"], "missing": counts["missing"],
+    "unmapped": counts["rows"] - counts["mapped"] - counts["missing"], "unmapped_codes": unmapped_codes[:20]}
+print({{metrics_name|py_ident}})
+{% if unmapped == "error" %}if unmapped_codes:
+    raise ValueError(f"{len(unmapped_codes)} codes in {column!r} aren't mapped: {unmapped_codes[:20]}")
+{% endif %}
+mapping = F.create_map(*[F.lit(v) for pair in zip(from_values, to_values) for v in pair])
+{{output_name|py_ident}} = {{source|py_ident}}.withColumn(column, F.when(is_mapped, F.try_element_at(mapping, value)){% if unmapped == "keep" %}.otherwise(value){% endif %})

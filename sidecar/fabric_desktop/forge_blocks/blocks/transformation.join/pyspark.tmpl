@@ -1,0 +1,30 @@
+from pyspark.sql import functions as F
+
+left_columns, right_columns = {{left|py_ident}}.columns, {{right|py_ident}}.columns
+keys = {{keys|py}}
+missing = {"left": [k for k in keys if k not in left_columns], "right": [k for k in keys if k not in right_columns]}
+if missing["left"] or missing["right"]:
+    raise ValueError(f"Key columns missing: {missing}")
+shared = [c for c in right_columns if c in left_columns and c not in keys]
+if shared:
+    raise ValueError(f"Both tables have these columns, which aren't keys: {shared}; rename one side first.")
+
+
+def col(name):
+    """A column by its exact name, even with dots or spaces in it."""
+    return F.col("`" + name.replace("`", "``") + "`")
+
+
+# Keys with a missing part never match, so they can't be duplicates either.
+right_keys = {{right|py_ident}}.select(*[col(k) for k in keys]).dropna()
+right_duplicate_keys = right_keys.groupBy(*[col(k) for k in keys]).count().filter(F.col("count") > 1).count()
+{% if on_duplicate_keys == "error" %}{% if how != "semi" %}{% if how != "anti" %}if right_duplicate_keys:
+    raise ValueError(f"The right table repeats {right_duplicate_keys} key value(s), so the join would multiply rows; "
+                     "deduplicate it first or set on_duplicate_keys to allow.")
+{% endif %}{% endif %}{% endif %}joined = {{left|py_ident}}.join({{right|py_ident}}, on=keys, how={% if how == "inner" %}"inner"{% endif %}{% if how == "left" %}"left"{% endif %}{% if how == "semi" %}"left_semi"{% endif %}{% if how == "anti" %}"left_anti"{% endif %})
+# Spark puts the keys first; put the left table's order back.
+{{output_name|py_ident}} = joined.select(*[col(c) for c in left_columns]{% if how == "inner" %}, *[col(c) for c in right_columns if c not in keys]{% endif %}{% if how == "left" %}, *[col(c) for c in right_columns if c not in keys]{% endif %})
+left_unmatched = {{left|py_ident}}.join(right_keys.distinct(), on=keys, how="left_anti").count()
+{{metrics_name|py_ident}} = {"left_rows": {{left|py_ident}}.count(), "right_rows": {{right|py_ident}}.count(), "output_rows": {{output_name|py_ident}}.count(),
+    "left_unmatched": left_unmatched, "right_duplicate_keys": right_duplicate_keys}
+print({{metrics_name|py_ident}})

@@ -1,0 +1,166 @@
+{
+  "schema": "kratosforge/forge-block@1",
+  "id": "transformation.aggregate",
+  "version": "1.0.0",
+  "name": "Group and summarize",
+  "description": "Groups rows by the columns you pick and adds a row count plus count, sum, average, minimum and maximum of the measures you choose, with the same answer for missing values on every engine.",
+  "category": "transformation",
+  "tags": [
+    "group by",
+    "aggregate",
+    "summarize",
+    "sum",
+    "average",
+    "count",
+    "min",
+    "max",
+    "transformation"
+  ],
+  "purpose": "Totals per customer, day or product are the heart of most reports. One block that names its outputs plainly and treats missing values the same everywhere keeps totals from changing when the engine does.",
+  "learning_objectives": [
+    "Summarize data at the grain a report needs.",
+    "Know how missing values count: count skips them, and a sum of nothing is missing, not zero.",
+    "Name summary columns so they say what they hold."
+  ],
+  "inputs": [
+    {
+      "name": "source",
+      "kind": "dataframe",
+      "description": "The data to summarize."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "output_name",
+      "kind": "dataframe",
+      "description": "One row per group: the group columns, rows, then <measure>_count, _sum, _mean, _min, _max as chosen."
+    }
+  ],
+  "parameters": [
+    {
+      "name": "source",
+      "label": "Data",
+      "type": "dataframe",
+      "default": "df",
+      "help": "The DataFrame variable to summarize."
+    },
+    {
+      "name": "group_by",
+      "label": "Group by",
+      "type": "columns",
+      "help": "One row per combination of these. Missing values form their own group."
+    },
+    {
+      "name": "measures",
+      "label": "Measures",
+      "type": "columns",
+      "help": "Number columns to summarize (count, minimum and maximum also take text and dates)."
+    },
+    {
+      "name": "count",
+      "label": "Count",
+      "type": "bool",
+      "default": false,
+      "help": "Values that aren't missing."
+    },
+    {
+      "name": "sum",
+      "label": "Sum",
+      "type": "bool",
+      "default": true,
+      "help": "Missing when a group has no values."
+    },
+    {
+      "name": "mean",
+      "label": "Average",
+      "type": "bool",
+      "default": false,
+      "help": "Of the values that aren't missing."
+    },
+    {
+      "name": "min",
+      "label": "Minimum",
+      "type": "bool",
+      "default": false,
+      "help": "Smallest value."
+    },
+    {
+      "name": "max",
+      "label": "Maximum",
+      "type": "bool",
+      "default": false,
+      "help": "Largest value."
+    },
+    {
+      "name": "output_name",
+      "label": "Result variable",
+      "type": "variable",
+      "default": "summary_df",
+      "help": "Name for the summary."
+    }
+  ],
+  "implementations": {
+    "polars": {
+      "dependencies": [
+        "polars>=1.20"
+      ],
+      "runtimes": [
+        "local_polars",
+        "fabric_python"
+      ]
+    },
+    "duckdb": {
+      "dependencies": [
+        "duckdb>=1.1"
+      ],
+      "runtimes": [
+        "local_duckdb",
+        "fabric_python"
+      ]
+    },
+    "pyspark": {
+      "dependencies": [
+        "pyspark>=3.5"
+      ],
+      "runtimes": [
+        "local_spark",
+        "fabric_spark",
+        "databricks_spark"
+      ]
+    }
+  },
+  "example": {
+    "config": {
+      "source": "orders",
+      "group_by": [
+        "customer_id"
+      ],
+      "measures": [
+        "amount"
+      ],
+      "sum": true,
+      "count": true
+    }
+  },
+  "expected_results": "summary_df has one row per customer_id with rows, amount_count and amount_sum.",
+  "error_handling": "Stops with TypeError when sum or average is asked of a column that isn't a number, and with ValueError when no summary is chosen, a column is both grouped and measured, or an output name clashes.",
+  "limitations": [
+    "Row order isn't guaranteed; sort afterwards if you need it.",
+    "Sums of whole numbers can overflow differently on each engine past about 9 quintillion.",
+    "Averages are double precision."
+  ],
+  "performance": "One grouped pass; on Spark one shuffle by the group columns.",
+  "security": "Column names reach the code as quoted literals.",
+  "owner": "Data Engineering agent",
+  "license": "Apache-2.0",
+  "academy": [
+    "transformation-aggregate"
+  ],
+  "tests": [
+    {"name": "sum, count, mean, min, max with missing values", "config": {"source": "df", "group_by": ["g"], "measures": ["v"], "count": true, "mean": true, "min": true, "max": true}, "inputs": {"df": {"columns": {"g": "string", "v": "int"}, "rows": [["a", 1], ["a", 3], ["a", null], ["b", null], [null, 5]]}}, "expect": {"tables": {"summary_df": {"columns": ["g", "rows", "v_count", "v_sum", "v_mean", "v_min", "v_max"], "rows": [["a", 3, 2, 4, 2.0, 1, 3], ["b", 1, 0, null, null, null, null], [null, 1, 1, 5, 5.0, 5, 5]]}}}},
+    {"name": "two groups and two measures", "config": {"source": "df", "group_by": ["g", "h"], "measures": ["x", "y"]}, "inputs": {"df": {"columns": {"g": "string", "h": "int", "x": "float", "y": "int"}, "rows": [["a", 1, 0.5, 1], ["a", 1, 0.25, 2], ["a", 2, 1.0, 3]]}}, "expect": {"tables": {"summary_df": {"columns": ["g", "h", "rows", "x_sum", "y_sum"], "rows": [["a", 1, 2, 0.75, 3], ["a", 2, 1, 1.0, 3]]}}}},
+    {"name": "sum of text is refused", "config": {"source": "df", "group_by": ["g"], "measures": ["t"]}, "inputs": {"df": {"columns": {"g": "int", "t": "string"}, "rows": [[1, "x"]]}}, "expect": {"raises": "isn't a number"}},
+    {"name": "count and max of text work", "config": {"source": "df", "group_by": ["g"], "measures": ["t"], "sum": false, "count": true, "max": true}, "inputs": {"df": {"columns": {"g": "int", "t": "string"}, "rows": [[1, "x"], [1, "y"]]}}, "expect": {"tables": {"summary_df": {"columns": ["g", "rows", "t_count", "t_max"], "rows": [[1, 2, 2, "y"]]}}}},
+    {"name": "a column can't be grouped and measured", "config": {"source": "df", "group_by": ["g"], "measures": ["g"]}, "inputs": {"df": {"columns": {"g": "int"}, "rows": [[1]]}}, "expect": {"raises": "both"}}
+  ]
+}

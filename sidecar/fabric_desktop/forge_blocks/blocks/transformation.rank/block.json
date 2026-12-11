@@ -1,0 +1,153 @@
+{
+  "schema": "kratosforge/forge-block@1",
+  "id": "transformation.rank",
+  "version": "1.0.0",
+  "name": "Rank rows",
+  "description": "Adds a rank by one column, within groups if you like, with ties sharing a rank and rows missing that value getting no rank, the same way on every engine.",
+  "category": "transformation",
+  "tags": [
+    "rank",
+    "dense rank",
+    "window",
+    "top n",
+    "order",
+    "partition by",
+    "over",
+    "transformation"
+  ],
+  "purpose": "Top customers per region, latest status per order and first purchase per customer all start with a rank. Defining ties and missing values once stops a 'top 10' from quietly differing between engines.",
+  "learning_objectives": [
+    "Rank within groups with a window.",
+    "Choose how ties count: rank skips numbers after a tie, dense rank doesn't.",
+    "Keep rows with no value out of the ranking."
+  ],
+  "inputs": [
+    {
+      "name": "source",
+      "kind": "dataframe",
+      "description": "The data to rank."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "output_name",
+      "kind": "dataframe",
+      "description": "The same rows with the rank column added at the end."
+    }
+  ],
+  "parameters": [
+    {
+      "name": "source",
+      "label": "Data",
+      "type": "dataframe",
+      "default": "df",
+      "help": "The DataFrame variable to rank."
+    },
+    {
+      "name": "partition_by",
+      "label": "Within groups of (optional)",
+      "type": "columns",
+      "required": false,
+      "help": "Rank separately inside each combination of these. Leave empty to rank all rows together."
+    },
+    {
+      "name": "order_column",
+      "label": "Rank by",
+      "type": "column",
+      "help": "The column whose order decides the rank."
+    },
+    {
+      "name": "direction",
+      "label": "Highest first",
+      "type": "option",
+      "options": [
+        "descending",
+        "ascending"
+      ],
+      "default": "descending",
+      "help": "descending gives rank 1 to the highest value; ascending to the lowest."
+    },
+    {
+      "name": "method",
+      "label": "Ties",
+      "type": "option",
+      "options": [
+        "rank",
+        "dense_rank"
+      ],
+      "default": "rank",
+      "help": "rank: 1, 1, 3. dense_rank: 1, 1, 2."
+    },
+    {
+      "name": "rank_column",
+      "label": "Rank column name",
+      "type": "text",
+      "default": "rank",
+      "help": "Name for the new column."
+    },
+    {
+      "name": "output_name",
+      "label": "Result variable",
+      "type": "variable",
+      "default": "ranked_df",
+      "help": "Name for the ranked data."
+    }
+  ],
+  "implementations": {
+    "polars": {
+      "dependencies": [
+        "polars>=1.20"
+      ],
+      "runtimes": [
+        "local_polars",
+        "fabric_python"
+      ]
+    },
+    "duckdb": {
+      "dependencies": [
+        "duckdb>=1.1"
+      ],
+      "runtimes": [
+        "local_duckdb",
+        "fabric_python"
+      ]
+    },
+    "pyspark": {
+      "dependencies": [
+        "pyspark>=3.5"
+      ],
+      "runtimes": [
+        "local_spark",
+        "fabric_spark",
+        "databricks_spark"
+      ]
+    }
+  },
+  "example": {
+    "config": {
+      "source": "sales",
+      "partition_by": [
+        "region"
+      ],
+      "order_column": "revenue"
+    }
+  },
+  "expected_results": "ranked_df has a rank column: 1 for the highest revenue in each region, ties sharing a rank.",
+  "error_handling": "Stops with ValueError when the rank column name is empty or already a column.",
+  "limitations": [
+    "Text is ranked by each engine's own ordering, which can differ for accented and mixed-case letters.",
+    "Row order isn't changed; sort by the rank if you need it."
+  ],
+  "performance": "One window; on Spark a shuffle by the groups, or all rows in one partition when there are no groups.",
+  "security": "Column names reach the code as quoted literals.",
+  "owner": "Data Engineering agent",
+  "license": "Apache-2.0",
+  "academy": [
+    "transformation-rank"
+  ],
+  "tests": [
+    {"name": "rank within groups, ties and missing values", "config": {"source": "df", "partition_by": ["g"], "order_column": "v"}, "inputs": {"df": {"columns": {"g": "string", "v": "int"}, "rows": [["a", 10], ["a", 30], ["a", 30], ["a", 5], ["a", null], ["b", 1]]}}, "expect": {"tables": {"ranked_df": {"columns": ["g", "v", "rank"], "rows": [["a", 10, 3], ["a", 30, 1], ["a", 30, 1], ["a", 5, 4], ["a", null, null], ["b", 1, 1]]}}}},
+    {"name": "dense rank, lowest first, all rows", "config": {"source": "df", "order_column": "v", "direction": "ascending", "method": "dense_rank", "rank_column": "position"}, "inputs": {"df": {"columns": {"v": "float"}, "rows": [[2.5], [1.0], [1.0], [3.0]]}}, "expect": {"tables": {"ranked_df": {"columns": ["v", "position"], "rows": [[2.5, 2], [1.0, 1], [1.0, 1], [3.0, 3]]}}}},
+    {"name": "the rank column can't replace a column", "config": {"source": "df", "order_column": "v", "rank_column": "v"}, "inputs": {"df": {"columns": {"v": "int"}, "rows": [[1]]}}, "expect": {"raises": "already"}}
+  ]
+}

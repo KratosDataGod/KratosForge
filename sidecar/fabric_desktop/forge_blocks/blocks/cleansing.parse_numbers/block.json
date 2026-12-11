@@ -1,0 +1,155 @@
+{
+  "schema": "kratosforge/forge-block@1",
+  "id": "cleansing.parse_numbers",
+  "version": "1.0.0",
+  "name": "Parse numbers from text",
+  "description": "Turns text such as '1,234.50' or '1.234,50' into decimal numbers, with one strict rule on every engine, and lists the values it couldn't read instead of guessing.",
+  "category": "cleansing",
+  "tags": [
+    "parse",
+    "number",
+    "cast",
+    "decimal",
+    "thousands separator",
+    "european format",
+    "text to number",
+    "cleansing"
+  ],
+  "purpose": "Amounts often arrive as text with thousands separators or a decimal comma. A plain cast fails or, worse, reads '1.234' as one point two. Parsing with a stated format, and reporting what didn't fit, keeps amounts right.",
+  "learning_objectives": [
+    "Parse numbers with an explicit format instead of a loose cast.",
+    "Tell a missing value from one that couldn't be read.",
+    "Decide whether unreadable values stop the run."
+  ],
+  "inputs": [
+    {
+      "name": "source",
+      "kind": "dataframe",
+      "description": "The data with number text."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "output_name",
+      "kind": "dataframe",
+      "description": "The same rows, with the columns as decimal numbers (double)."
+    },
+    {
+      "name": "metrics_name",
+      "kind": "dict",
+      "description": "rows, and per column the count of values that couldn't be read with up to 5 examples."
+    }
+  ],
+  "parameters": [
+    {
+      "name": "source",
+      "label": "Data",
+      "type": "dataframe",
+      "default": "df",
+      "help": "The DataFrame variable to parse."
+    },
+    {
+      "name": "columns",
+      "label": "Text columns",
+      "type": "columns",
+      "help": "Text columns holding numbers."
+    },
+    {
+      "name": "style",
+      "label": "Format",
+      "type": "option",
+      "options": [
+        "plain",
+        "comma_thousands",
+        "period_thousands"
+      ],
+      "default": "plain",
+      "help": "plain is 1234.5; comma_thousands is 1,234.5; period_thousands is 1.234,5 (decimal comma)."
+    },
+    {
+      "name": "on_invalid",
+      "label": "Values that can't be read",
+      "type": "option",
+      "options": [
+        "missing",
+        "error"
+      ],
+      "default": "missing",
+      "help": "missing makes them null and counts them; error stops the run and shows examples."
+    },
+    {
+      "name": "output_name",
+      "label": "Result variable",
+      "type": "variable",
+      "default": "parsed_df",
+      "help": "Name for the parsed data."
+    },
+    {
+      "name": "metrics_name",
+      "label": "Metrics variable",
+      "type": "variable",
+      "default": "parse_metrics",
+      "help": "Name for the counts."
+    }
+  ],
+  "implementations": {
+    "polars": {
+      "dependencies": [
+        "polars>=1.20"
+      ],
+      "runtimes": [
+        "local_polars",
+        "fabric_python"
+      ]
+    },
+    "duckdb": {
+      "dependencies": [
+        "duckdb>=1.1"
+      ],
+      "runtimes": [
+        "local_duckdb",
+        "fabric_python"
+      ]
+    },
+    "pyspark": {
+      "dependencies": [
+        "pyspark>=3.5"
+      ],
+      "runtimes": [
+        "local_spark",
+        "fabric_spark",
+        "databricks_spark"
+      ]
+    }
+  },
+  "example": {
+    "config": {
+      "source": "invoices",
+      "columns": [
+        "amount"
+      ],
+      "style": "comma_thousands"
+    }
+  },
+  "expected_results": "parsed_df has amount as a number, 1234.5 where it was '1,234.50'; parse_metrics lists values like 'n/a' that couldn't be read.",
+  "error_handling": "Stops with TypeError when a column isn't text, and with ValueError when on_invalid is error and a value can't be read.",
+  "limitations": [
+    "Only the digits 0-9, one sign at the start and one decimal mark are read: no currency symbols, percent signs, spaces inside or exponents.",
+    "Thousands separators are removed wherever they are; '1,2,3' reads as 123.",
+    "Results are double precision: very long amounts lose digits; cast to a decimal afterwards if you need exact cents."
+  ],
+  "performance": "A few string expressions and one regular expression per column, no shuffle.",
+  "security": "Column names reach the code as quoted literals.",
+  "owner": "Data Engineering agent",
+  "license": "Apache-2.0",
+  "academy": [
+    "cleansing-parse-numbers"
+  ],
+  "tests": [
+    {"name": "comma thousands, blanks and bad values", "config": {"source": "df", "columns": ["a"], "style": "comma_thousands"}, "inputs": {"df": {"columns": {"id": "int", "a": "string"}, "rows": [[1, " 1,234.50 "], [2, "-7"], [3, ""], [4, null], [5, "n/a"], [6, ".5"], [7, "1e3"]]}}, "expect": {"tables": {"parsed_df": {"columns": ["id", "a"], "rows": [[1, 1234.5], [2, -7.0], [3, null], [4, null], [5, null], [6, 0.5], [7, null]]}}, "values": {"parse_metrics": {"rows": 7, "invalid": {"a": 2}, "examples": {"a": ["1e3", "n/a"]}}}}},
+    {"name": "decimal comma", "config": {"source": "df", "columns": ["a"], "style": "period_thousands"}, "inputs": {"df": {"columns": {"a": "string"}, "rows": [["1.234,5"], ["+0,25"], ["12"]]}}, "expect": {"tables": {"parsed_df": {"columns": ["a"], "rows": [[1234.5], [0.25], [12.0]]}}}},
+    {"name": "plain refuses separators and non-ASCII digits", "config": {"source": "df", "columns": ["a"]}, "inputs": {"df": {"columns": {"a": "string"}, "rows": [["1,5"], ["٣"], ["3."]]}}, "expect": {"tables": {"parsed_df": {"columns": ["a"], "rows": [[null], [null], [3.0]]}}}},
+    {"name": "bad values stop the run when asked", "config": {"source": "df", "columns": ["a"], "on_invalid": "error"}, "inputs": {"df": {"columns": {"a": "string"}, "rows": [["1"], ["x1"]]}}, "expect": {"raises": "'x1'"}},
+    {"name": "a column that isn't text is refused", "config": {"source": "df", "columns": ["n"]}, "inputs": {"df": {"columns": {"n": "int"}, "rows": [[1]]}}, "expect": {"raises": "isn't text"}}
+  ]
+}

@@ -1,0 +1,31 @@
+import duckdb
+
+group_by = {{group_by|py}}
+measures = {{measures|py}}
+functions = [f for f, on in [("count", {{count|py}}), ("sum", {{sum|py}}), ("mean", {{mean|py}}), ("min", {{min|py}}), ("max", {{max|py}})] if on]
+if not functions:
+    raise ValueError("Choose at least one of count, sum, average, minimum and maximum.")
+both = sorted(set(group_by) & set(measures))
+if both:
+    raise ValueError(f"These columns are both grouped and measured: {both}")
+outputs = ["rows"] + [f"{c}_{f}" for c in measures for f in functions]
+clash = sorted(set(outputs) & set(group_by))
+if clash:
+    raise ValueError(f"These summary names are already group columns: {clash}")
+source = duckdb.sql({% pystr %}SELECT * FROM {{source|sql_ident}}{% endpystr %})
+column_types = {name: str(kind) for name, kind in zip(source.columns, source.types)}
+NUMBERS = {"TINYINT", "SMALLINT", "INTEGER", "BIGINT", "HUGEINT", "UTINYINT", "USMALLINT", "UINTEGER", "UBIGINT", "FLOAT", "DOUBLE"}
+for name in measures:
+    if ("sum" in functions or "mean" in functions) and column_types[name] not in NUMBERS and not column_types[name].startswith("DECIMAL"):
+        raise TypeError(f"Column {name!r} is {column_types[name]}, which isn't a number, so it can't be summed or averaged.")
+
+{{output_name|py_ident}} = duckdb.sql({% pystr %}
+    SELECT {% for c in group_by sep ", " %}{{c|sql_ident}}{% endfor %}, count(*) AS "rows"{% for c in measures %}{% if count %},
+        count({{c|sql_ident}}) AS {{c|sql_ident:_count}}{% endif %}{% if sum %},
+        sum({{c|sql_ident}}) AS {{c|sql_ident:_sum}}{% endif %}{% if mean %},
+        avg({{c|sql_ident}}) AS {{c|sql_ident:_mean}}{% endif %}{% if min %},
+        min({{c|sql_ident}}) AS {{c|sql_ident:_min}}{% endif %}{% if max %},
+        max({{c|sql_ident}}) AS {{c|sql_ident:_max}}{% endif %}{% endfor %}
+    FROM source
+    GROUP BY {% for c in group_by sep ", " %}{{c|sql_ident}}{% endfor %}
+{% endpystr %})

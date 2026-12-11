@@ -1,0 +1,154 @@
+{
+  "schema": "kratosforge/forge-block@1",
+  "id": "transformation.align_schema",
+  "version": "1.0.0",
+  "name": "Align to a target schema",
+  "description": "Puts columns in the order of a target list, adds target columns the data lacks as missing text or stops, and drops or refuses columns the target doesn't have.",
+  "category": "transformation",
+  "tags": [
+    "schema",
+    "align",
+    "select columns",
+    "column order",
+    "schema drift",
+    "conform",
+    "transformation"
+  ],
+  "purpose": "Files from the same feed gain, lose and reorder columns. Aligning each one to the agreed list before it's appended stops a union from failing, or worse, from shifting values into the wrong column.",
+  "learning_objectives": [
+    "Conform data to an agreed column list.",
+    "Decide what a missing or an extra column should do.",
+    "See schema drift as counts instead of a failed load."
+  ],
+  "inputs": [
+    {
+      "name": "source",
+      "kind": "dataframe",
+      "description": "The data to align."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "output_name",
+      "kind": "dataframe",
+      "description": "The data with exactly the target columns, in order."
+    },
+    {
+      "name": "metrics_name",
+      "kind": "dict",
+      "description": "missing and extra column names."
+    }
+  ],
+  "parameters": [
+    {
+      "name": "source",
+      "label": "Data",
+      "type": "dataframe",
+      "default": "df",
+      "help": "The DataFrame variable to align."
+    },
+    {
+      "name": "target",
+      "label": "Target columns",
+      "type": "texts",
+      "help": "The column names, in the order they should be."
+    },
+    {
+      "name": "missing",
+      "label": "Target columns not in the data",
+      "type": "option",
+      "options": [
+        "error",
+        "add_empty"
+      ],
+      "default": "error",
+      "help": "error stops the run; add_empty adds them as missing text."
+    },
+    {
+      "name": "extra",
+      "label": "Columns not in the target",
+      "type": "option",
+      "options": [
+        "drop",
+        "error"
+      ],
+      "default": "drop",
+      "help": "drop leaves them out; error stops the run."
+    },
+    {
+      "name": "output_name",
+      "label": "Result variable",
+      "type": "variable",
+      "default": "aligned_df",
+      "help": "Name for the aligned data."
+    },
+    {
+      "name": "metrics_name",
+      "label": "Metrics variable",
+      "type": "variable",
+      "default": "schema_metrics",
+      "help": "Name for the missing and extra columns."
+    }
+  ],
+  "implementations": {
+    "polars": {
+      "dependencies": [
+        "polars>=1.20"
+      ],
+      "runtimes": [
+        "local_polars",
+        "fabric_python"
+      ]
+    },
+    "duckdb": {
+      "dependencies": [
+        "duckdb>=1.1"
+      ],
+      "runtimes": [
+        "local_duckdb",
+        "fabric_python"
+      ]
+    },
+    "pyspark": {
+      "dependencies": [
+        "pyspark>=3.5"
+      ],
+      "runtimes": [
+        "local_spark",
+        "fabric_spark",
+        "databricks_spark"
+      ]
+    }
+  },
+  "example": {
+    "config": {
+      "source": "daily_file",
+      "target": [
+        "order_id",
+        "order_date",
+        "amount"
+      ],
+      "missing": "add_empty"
+    }
+  },
+  "expected_results": "aligned_df has order_id, order_date and amount in that order; schema_metrics lists what was added or dropped.",
+  "error_handling": "Stops with ValueError listing the columns when missing or extra is error and there are any, or when the target repeats a name.",
+  "limitations": [
+    "Names are matched exactly, case included.",
+    "Added columns are text; cast them if the target type differs.",
+    "Types of existing columns aren't changed or checked; use Check the schema for that."
+  ],
+  "performance": "Selects only; no data is read.",
+  "security": "Names reach the code as quoted literals.",
+  "owner": "Data Engineering agent",
+  "license": "Apache-2.0",
+  "academy": [
+    "transformation-align-schema"
+  ],
+  "tests": [
+    {"name": "reorders, adds empty and drops extra", "config": {"source": "df", "target": ["c", "a", "new"], "missing": "add_empty"}, "inputs": {"df": {"columns": {"a": "int", "b": "string", "c": "string"}, "rows": [[1, "x", "y"]]}}, "expect": {"tables": {"aligned_df": {"columns": ["c", "a", "new"], "rows": [["y", 1, null]]}}, "values": {"schema_metrics": {"missing": ["new"], "extra": ["b"]}}}},
+    {"name": "missing columns stop the run by default", "config": {"source": "df", "target": ["a", "z"]}, "inputs": {"df": {"columns": {"a": "int"}, "rows": [[1]]}}, "expect": {"raises": "['z']"}},
+    {"name": "extra columns stop the run when asked", "config": {"source": "df", "target": ["a"], "extra": "error"}, "inputs": {"df": {"columns": {"a": "int", "b": "int"}, "rows": [[1, 2]]}}, "expect": {"raises": "['b']"}},
+    {"name": "a repeated target name is refused", "config": {"source": "df", "target": ["a", "a"]}, "inputs": {"df": {"columns": {"a": "int"}, "rows": [[1]]}}, "expect": {"raises": "more than once"}}
+  ]
+}

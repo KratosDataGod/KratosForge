@@ -1,0 +1,34 @@
+import polars as pl
+
+columns = {{columns|py}}
+for name in columns:
+    dtype = {{source|py_ident}}.schema[name]
+    if dtype != pl.String:
+        raise TypeError(f"Column {name!r} is {dtype}, which isn't text.")
+
+# One rule on every engine: trim spaces, tabs and line breaks, drop the thousands separator, read a decimal
+# comma as a point when the format says so, then accept only an optional sign, digits 0-9 and one decimal point.
+NUMBER = r"^[+-]?([0-9]+([.][0-9]*)?|[.][0-9]+)$"
+
+
+def cleaned(name):
+    value = pl.col(name).str.strip_chars(" \t\r\n")
+{% if style == "comma_thousands" %}    value = value.str.replace_all(",", "", literal=True)
+{% endif %}{% if style == "period_thousands" %}    value = value.str.replace_all(".", "", literal=True).str.replace_all(",", ".", literal=True)
+{% endif %}    return pl.when(value != "").then(value)
+
+
+text = {{source|py_ident}}.select([cleaned(c).alias(c) for c in columns])
+invalid, examples = {}, {}
+for c in columns:
+    bad = {{source|py_ident}}.get_column(c).filter(text.get_column(c).is_not_null() & ~text.get_column(c).str.contains(NUMBER))
+    invalid[c] = bad.len()
+    examples[c] = sorted(bad.unique().to_list())[:5]
+{{metrics_name|py_ident}} = {"rows": {{source|py_ident}}.height, "invalid": invalid, "examples": examples}
+print({{metrics_name|py_ident}})
+{% if on_invalid == "error" %}bad = {c: n for c, n in invalid.items() if n}
+if bad:
+    raise ValueError(f"Some values couldn't be read as numbers: {bad}; examples: { {c: examples[c] for c in bad} }")
+{% endif %}
+{{output_name|py_ident}} = {{source|py_ident}}.with_columns([
+    pl.when(text.get_column(c).str.contains(NUMBER)).then(text.get_column(c)).cast(pl.Float64).alias(c) for c in columns])

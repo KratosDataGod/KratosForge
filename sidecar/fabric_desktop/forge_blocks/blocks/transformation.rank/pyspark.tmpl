@@ -1,0 +1,18 @@
+from pyspark.sql import Window, functions as F
+
+existing = {{source|py_ident}}.columns
+rank_column = {{rank_column|py}}
+if not rank_column:
+    raise ValueError("The rank column needs a name.")
+if rank_column in existing:
+    raise ValueError(f"There's already a column {rank_column!r}; pick another name for the rank.")
+
+
+def col(name):
+    """A column by its exact name, even with dots or spaces in it."""
+    return F.col("`" + name.replace("`", "``") + "`")
+
+
+order = col({{order_column|py}})
+window = Window{% if partition_by %}.partitionBy(*[col(c) for c in {{partition_by|py}}]){% endif %}.orderBy(order.{% if direction == "descending" %}desc_nulls_last{% else %}asc_nulls_last{% endif %}())
+{{output_name|py_ident}} = {{source|py_ident}}.withColumn(rank_column, F.when(order.isNotNull(), F.{{method|option}}().over(window)))

@@ -29,6 +29,9 @@ use them from the command line. Nothing here reaches Fabric or Databricks.
 | `transformation.aggregate` | Groups rows and adds counts, sums, averages, minimums and maximums; a sum of nothing is missing |
 | `transformation.join` | Joins two tables on same-named keys, and stops before a repeated right key multiplies rows |
 | `transformation.rank` | Ranks rows, within groups if you like; ties share a rank, missing values get none |
+| `transformation.running_total` | A running total in date order, within groups if you like; rows that tie share a total |
+| `transformation.pivot` | Turns listed values of one column into columns, summarizing a measure in each |
+| `transformation.unpivot` | Turns columns such as months into rows of name and value, keeping missing values |
 
 Each block has Polars, DuckDB and PySpark versions.
 

@@ -1,0 +1,24 @@
+from pyspark.sql import Window, functions as F
+
+existing = {{source|py_ident}}.columns
+total_column = {{total_column|py}}
+if not total_column:
+    raise ValueError("The total column needs a name.")
+if total_column in existing:
+    raise ValueError(f"There's already a column {total_column!r}; pick another name for the total.")
+value_column = {{value_column|py}}
+value_type = dict({{source|py_ident}}.dtypes)[value_column]
+if value_type not in {"tinyint", "smallint", "int", "bigint", "float", "double"} and not value_type.startswith("decimal"):
+    raise TypeError(f"Column {value_column!r} is {value_type}, which isn't a number.")
+
+
+def col(name):
+    """A column by its exact name, even with dots or spaces in it."""
+    return F.col("`" + name.replace("`", "``") + "`")
+
+
+order = col({{order_column|py}})
+# rangeBetween gives rows that tie on the order the same total.
+window = (Window{% if partition_by %}.partitionBy(*[col(c) for c in {{partition_by|py}}]){% endif %}.orderBy(order.asc_nulls_last())
+          .rangeBetween(Window.unboundedPreceding, Window.currentRow))
+{{output_name|py_ident}} = {{source|py_ident}}.withColumn(total_column, F.when(order.isNotNull(), F.sum(col(value_column)).over(window)))

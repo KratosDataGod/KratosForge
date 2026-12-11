@@ -1,0 +1,27 @@
+import duckdb
+
+index = {{index|py}}
+values = {{values|py}}
+repeated = sorted({v for v in values if values.count(v) > 1})
+if repeated:
+    raise ValueError(f"These values are listed more than once: {repeated}")
+clash = sorted(set(values) & set(index))
+if clash:
+    raise ValueError(f"These values are already row column names: {clash}")
+source = duckdb.sql({% pystr %}SELECT * FROM {{source|sql_ident}}{% endpystr %})
+{% if summary == "sum" %}measure = {{measure|py}}
+measure_type = str(dict(zip(source.columns, source.types))[measure])
+if measure_type not in {"TINYINT", "SMALLINT", "INTEGER", "BIGINT", "HUGEINT", "UTINYINT", "USMALLINT", "UINTEGER", "UBIGINT", "FLOAT", "DOUBLE"} and not measure_type.startswith("DECIMAL"):
+    raise TypeError(f"Column {measure!r} is {measure_type}, which isn't a number, so it can't be summed.")
+{% endif %}
+{{output_name|py_ident}} = duckdb.sql({% pystr %}
+    SELECT {% for c in index sep ", " %}{{c|sql_ident}}{% endfor %}{% for v in values %},
+        {{summary|option}}({{measure|sql_ident}}) FILTER (WHERE CAST({{pivot_column|sql_ident}} AS VARCHAR) = {{v|sql_str}}) AS {{v|sql_ident}}{% endfor %}
+    FROM source
+    GROUP BY {% for c in index sep ", " %}{{c|sql_ident}}{% endfor %}
+{% endpystr %})
+rows, unlisted_rows = duckdb.sql({% pystr %}
+    SELECT count(*), count(*) FILTER (WHERE CAST({{pivot_column|sql_ident}} AS VARCHAR) IS NULL OR CAST({{pivot_column|sql_ident}} AS VARCHAR) NOT IN ({% for v in values sep ", " %}{{v|sql_str}}{% endfor %})) FROM source
+{% endpystr %}).fetchall()[0]
+{{metrics_name|py_ident}} = {"rows": rows, "unlisted_rows": unlisted_rows}
+print({{metrics_name|py_ident}})

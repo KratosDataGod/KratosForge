@@ -1,0 +1,22 @@
+from pyspark.sql import functions as F
+
+id_columns, value_columns = {{id_columns|py}}, {{value_columns|py}}
+name_column, value_column = {{name_column|py}}, {{value_column|py}}
+both = sorted(set(id_columns) & set(value_columns))
+if both:
+    raise ValueError(f"These columns are in both lists: {both}")
+new = [name_column, value_column]
+if not all(new) or name_column == value_column or set(new) & set(id_columns):
+    raise ValueError(f"The name and value columns need two different names that don't clash with the id columns: {new}")
+column_types = dict({{source|py_ident}}.dtypes)
+kinds = sorted({str(column_types[c]) for c in value_columns})
+if len(kinds) > 1:
+    raise TypeError(f"The columns to turn into rows must have the same type; they have {kinds}.")
+
+
+def col(name):
+    """A column by its exact name, even with dots or spaces in it."""
+    return F.col("`" + name.replace("`", "``") + "`")
+
+
+{{output_name|py_ident}} = {{source|py_ident}}.unpivot([col(c) for c in id_columns], [col(c) for c in value_columns], name_column, value_column)

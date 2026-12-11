@@ -112,7 +112,7 @@ function, with common operators and statements, and whether each runs, differs, 
 here, kept current by CI.
 
 <!-- Generated from snowflake_sql.docs_table(); a test keeps this table equal to the code. -->
-Rules 2026.12.06.
+Rules 2026.12.08.
 
 | Id | What | Applies to |
 | --- | --- | --- |
@@ -145,6 +145,8 @@ Rules 2026.12.06.
 | SFX-027 | Rewritten | CREATE TABLE makes a table as Snowflake does: PRIMARY KEY, UNIQUE and FOREIGN KEY aren't enforced, so they are dropped, and a PRIMARY KEY column keeps NOT NULL, which the constraint implies. AUTOINCREMENT and IDENTITY columns take their DEFAULT from a sequence that starts and steps as written (1 and 1 unless given); Snowflake's values are unique but not always one after another, so these are among those it could give. The sequence stays in the session when the table is replaced or dropped. TRANSIENT and CLUSTER BY are dropped, as they don't change what a query reads. In MERGE, UPDATE SET target.column = ... names the target's column. START TRANSACTION is BEGIN. |
 | SFX-028 | Rewritten | The regular expression parameters m (^ and $ match at each line) and s (. matches a line break) are read as Snowflake reads them, also together ('sm'), in REGEXP_LIKE, RLIKE, REGEXP_REPLACE, REGEXP_SUBSTR and REGEXP_SUBSTR_ALL. The c parameter is taken in REGEXP_COUNT and REGEXP_INSTR too. An empty pattern matches nothing, except in REGEXP_LIKE and its aliases, where it matches only an empty subject. |
 | SFX-029 | Rewritten | A timestamp or time cast to text (::VARCHAR, CAST, TRY_CAST, and TO_VARCHAR or TO_CHAR with no format), or joined with || or CONCAT, is written in Snowflake's default output formats: TIMESTAMP_NTZ as YYYY-MM-DD HH24:MI:SS.FF3, TIMESTAMP_LTZ and TIMESTAMP_TZ with the session time zone's offset as TZHTZM after it, and TIME as HH24:MI:SS. |
+| SFX-030 | Rewritten | TO_TIMESTAMP_LTZ of a column reads it by its type when the query runs: a number is seconds since 1970 UTC, text holding a whole number is read by its size, and text with no time zone, a DATE or a TIMESTAMP_NTZ is a time in the session's time zone. Text with an offset (after a space too) and a value with a time zone keep their instant. |
+| SFX-031 | Rewritten | LEFT, RIGHT and SUBSTR of a number, date, time, timestamp or boolean cut its text, as Snowflake converts it to VARCHAR: a timestamp as YYYY-MM-DD HH24:MI:SS.FF3 (with +HHMM for TIMESTAMP_LTZ and TIMESTAMP_TZ), a time as HH24:MI:SS, and a FLOAT without a trailing .0. A VARIANT holding a string cuts that string, and an ARRAY, an OBJECT or another VARIANT its JSON text. |
 | SFX-032 | Rewritten | A FLOAT written as text (TO_VARCHAR, TO_CHAR with no format, a cast to VARCHAR) has no trailing zeros and up to 15 significant digits, with an exponent past them, as Snowflake writes it: 100 is '100', 1e15 is '1e+15', 1/3 is '0.333333333333333', and inf, -inf and NaN. A column is written so when it holds a DOUBLE when the query runs. |
 | SFX-033 | Rewritten | TO_VARCHAR and TO_CHAR of a number with a fixed-position format of 9, 0, '.', D, ',', G, $, S or MI at the start or end, and FM: a 9 leaves a leading or trailing zero blank (a zero whole part is one 0), a place is kept for the sign before the first digit, and the value is rounded to the format's places. More whole digits than places stop the query (SFN-037). |
 | SFX-034 | Rewritten | REAL and FLOAT4 are 64-bit, as every Snowflake FLOAT is. A cast to INT, INTEGER, BIGINT, SMALLINT, TINYINT or BYTEINT reads the value as NUMBER(38, 0): hexadecimal text is not a number, and a FLOAT or a fraction rounds half away from zero (2.5 is 3). The value is a 64-bit BIGINT (SFX-080), and one past 64 bits stops the query (SFN-036). |
@@ -208,6 +210,7 @@ Rules 2026.12.06.
 | SFN-031 | Runs only in Snowflake | A regular expression written with a non-greedy quantifier ('*?', '+?', '??') or a backreference ('\1') in the pattern, which Snowflake doesn't support, or with what RE2 can't read or reads another way: a lookahead or lookbehind, an atomic group ('(?>'), a quantifier right after another ('a**'), '\Z', '\C', a word start or end ('\<', '\>'), a repeat with no lower bound ('{,3}'), or a collating element or equivalence class ('[[.x.]]', '[[=x=]]'). With DuckDB 1.x, also REGEXP_COUNT, REGEXP_INSTR, REGEXP_SUBSTR_ALL and REGEXP_SUBSTR with an occurrence, with a pattern that can match empty text at ^, $, \b or \B, whose empty matches DuckDB 1.x counts twice. See Regular expressions in Snowflake SQL. |
 | SFN-032 | Runs only in Snowflake | A UNION, INTERSECT or MINUS with text written in one SELECT and a number in another in the same column: Snowflake converts the text to a number (and stops on text that isn't one), and DuckDB makes the column text. |
 | SFN-033 | Runs only in Snowflake | Nanoseconds: text with a nonzero digit of a second past the sixth cast to a timestamp or time, DATEADD, TIMEADD or TIMESTAMPADD by NANOSECOND, a nanosecond part of TIMESTAMP_FROM_PARTS or TIME_FROM_PARTS, and TO_TIMESTAMP with scale 7 to 9, unless the nanoseconds are written as whole microseconds. Snowflake keeps nanoseconds; DuckDB keeps microseconds. |
+| SFN-034 | Runs only in Snowflake | LEFT, RIGHT and SUBSTR of a BINARY value: Snowflake cuts its bytes, and DuckDB's functions take only text. A BINARY column stops when the query runs. |
 | SFN-035 | Runs only in Snowflake | TO_NUMBER, TO_DECIMAL, TO_NUMERIC and their TRY_ forms with a format: Snowflake's rules for reading text by a format aren't rewritten. |
 | SFN-036 | Runs only in Snowflake | A cast to INT, INTEGER, BIGINT, SMALLINT, TINYINT or BYTEINT of a whole number past 64 bits (the query stops at that row). Snowflake's NUMBER(38, 0) holds 38 digits, so cast to NUMBER(38, 0) instead. |
 | SFN-037 | Runs only in Snowflake | TO_CHAR of a number with more whole digits than its format has places (the query stops at that row), which Snowflake prints as #. |
@@ -1027,10 +1030,11 @@ line, column). It checks:
   are named, because YAML would quietly keep the second).
 - `bundle.name` is set.
 - Unknown keys at the top level and under `bundle`, `targets.<name>`, `variables.<name>`, a job, a job
-  task, a pipeline, an alert, an app, a catalog, an experiment, a model and a SQL warehouse, and unknown
-  resource types. These are **warnings**, because Databricks adds fields, and a newer one isn't wrong. The other
-  resource types' own fields aren't checked yet, because their field lists couldn't all be read
-  from the documentation.
+  task, a pipeline, an alert, an app, a catalog, a cluster, a dashboard, an experiment, a model, a model
+  serving endpoint, a quality monitor, a registered model, a schema, a secret scope, a SQL warehouse and a
+  volume, and unknown resource types. These are **warnings**, because Databricks adds fields, and a newer
+  one isn't wrong. The other resource types' own fields (such as instance pools and the database and
+  Postgres types) aren't checked yet.
 - Field types: a job's `max_concurrent_runs` and `timeout_seconds` are integers, `tasks` is a list and
   `email_notifications` a mapping; a task's `depends_on` and `libraries` are lists, `timeout_seconds` and
   `max_retries` integers and `email_notifications` a mapping; a pipeline's `libraries`, `clusters` and

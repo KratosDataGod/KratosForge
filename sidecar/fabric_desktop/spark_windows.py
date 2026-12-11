@@ -6,6 +6,13 @@
   the statement is refused here too.
 - lag and lead take no frame, and a ranking function takes only its own one (ROWS BETWEEN UNBOUNDED
   PRECEDING AND CURRENT ROW; RANGE for cume_dist). Spark stops on any other; DuckDB ignores it.
+- A RANGE frame between two INTERVALs of different units (INTERVAL 1 DAY PRECEDING AND INTERVAL 2 HOUR
+  FOLLOWING) is refused, as Spark types them apart and stops; DuckDB ran it. A unit is read as Spark reads
+  it: HOURS is HOUR, a WEEK is 7 DAY and a MILLISECOND a SECOND, so those pairs run.
+- A RANGE frame given as an INTERVAL in days or less (RANGE BETWEEN INTERVAL 1 DAY PRECEDING AND CURRENT
+  ROW) needs a timestamp to order by. Spark stops on a date ([DATATYPE_MISMATCH.RANGE_FRAME_INVALID_TYPE]), where
+  DuckDB counted the days, so a date is refused here too, once the query reads a row (DuckDB knows the
+  order's type only when it binds the query).
 
 The rest already answers as Spark does: NULLs first in an ascending window order, ties in rank,
 dense_rank and percent_rank, lag and lead's defaults, the default frames (RANGE up to the current
@@ -15,6 +22,12 @@ and ResolveWindowOrder); none of it was run on a Fabric cluster: UNVERIFIED live
 """
 from __future__ import annotations
 
+import functools
+import re
+from typing import cast
+
+import duckdb
+import sqlglot
 from sqlglot import exp
 
 from . import spark_sql_names
@@ -69,10 +82,73 @@ def _frame(spec: exp.Expression | None) -> str | None:
 _MINE = "kf_spark_window"
 
 
+FRAME_UNITS = ("A RANGE frame's two bounds, {start} and {end}, are intervals of two types, so nothing ran. Spark "
+               "stops on it too ([DATATYPE_MISMATCH.SPECIFIED_WINDOW_FRAME_DIFF_TYPES]). Give both bounds in one "
+               "unit, such as INTERVAL 26 HOUR PRECEDING AND INTERVAL 2 HOUR FOLLOWING.")
+
+
+# Spark's interval types by their fields: a WEEK is 7 DAY, a MILLISECOND or MICROSECOND a SECOND, and a
+# plural (HOURS) is its unit.
+_UNIT_FIELDS = {"WEEK": "DAY", "MILLISECOND": "SECOND", "MICROSECOND": "SECOND"}
+_DAY_TIME = ("DAY", "HOUR", "MINUTE", "SECOND")
+
+
+def _field(unit: object) -> str | None:
+    if not isinstance(unit, exp.Expression):
+        return None
+    name = unit.name.upper()
+    name = name[:-1] if name.endswith("S") else name
+    name = _UNIT_FIELDS.get(name, name)
+    return name if name in ("YEAR", "MONTH", *_DAY_TIME) else None
+
+
+def _interval_unit(bound: object) -> tuple[str, str] | None:
+    """The fields Spark types an INTERVAL bound by, (DAY, DAY) for INTERVAL 1 WEEK and (YEAR, MONTH) for
+    INTERVAL '1-2' YEAR TO MONTH, or None for a bound that isn't one or whose unit isn't read here."""
+    if not isinstance(bound, exp.Interval):
+        return None
+    unit = bound.unit
+    if isinstance(unit, exp.IntervalSpan):
+        start, end = _field(unit.this), _field(unit.expression)
+    else:
+        start = end = _field(unit)
+    return (start, end) if start is not None and end is not None else None
+
+
+def _check_frame_units(window: exp.Expression) -> None:
+    """Spark types INTERVAL 1 DAY and INTERVAL 2 HOUR apart, and stops on a frame between them; DuckDB ran it."""
+    spec = window.args.get("spec")
+    if not isinstance(spec, exp.WindowSpec):
+        return
+    start, end = spec.args.get("start"), spec.args.get("end")
+    units = (_interval_unit(start), _interval_unit(end))
+    if None not in units and units[0] != units[1]:
+        raise ValueError(FRAME_UNITS.format(start=cast(exp.Expression, start).sql("spark"),
+                                            end=cast(exp.Expression, end).sql("spark")))
+
+
+DISTINCT_WINDOW = ("{call} can't take DISTINCT inside a window (OVER), so nothing ran. Spark stops on it too "
+                   "([DISTINCT_WINDOW_FUNCTION_UNSUPPORTED]). Work out the DISTINCT value in a subquery grouped by "
+                   "the window's PARTITION BY columns and join it back, or for a count use "
+                   "size(collect_set(...) OVER (...)).")
+
+
+def check_distinct(window: exp.Expression) -> None:
+    """Spark stops on any aggregate with DISTINCT used as a window, count(DISTINCT n) OVER () and the like
+    (WR-368); DuckDB answered it. The DataFrame API's F.countDistinct(...).over(w) is checked here too."""
+    func = window.this
+    while isinstance(func, (exp.Filter, exp.IgnoreNulls, exp.RespectNulls)):
+        func = func.this
+    if isinstance(func, exp.Expression) and any(isinstance(arg, exp.Distinct) for arg in func.iter_expressions()):
+        raise ValueError(DISTINCT_WINDOW.format(call=f"{func.sql('spark').split('(')[0].lower()}()"))
+
+
 def check_windows(statement: exp.Expression) -> exp.Expression:
     """Refuse (ValueError) a window Spark stops on, and mark the query's own windows, before other
     rewrites write theirs (monotonically_increasing_id's row_number() OVER ())."""
     for window in statement.find_all(exp.Window):
+        _check_frame_units(window)
+        check_distinct(window)
         func = window.this
         inner = func.this if isinstance(func, (exp.IgnoreNulls, exp.RespectNulls)) else func
         if not isinstance(inner, (*_RANKING, *_SHIFTS)) or window.meta.get("kf_own_window"):
@@ -87,8 +163,40 @@ def check_windows(statement: exp.Expression) -> exp.Expression:
     return statement
 
 
+RANGE_DATE = ("A RANGE frame given as an INTERVAL in days, hours, minutes or seconds can't order by a date, so "
+              "nothing ran. Spark stops on it too ([DATATYPE_MISMATCH.RANGE_FRAME_INVALID_TYPE]). Order by a timestamp, such as CAST(d AS TIMESTAMP), "
+              "or give the frame in days, such as RANGE BETWEEN 1 PRECEDING AND CURRENT ROW.")
+
+
+def _interval_range(window: exp.Expression) -> bool:
+    """Whether ``window`` is a RANGE frame with a bound in days or less (INTERVAL 1 DAY, INTERVAL '2' HOURS);
+    Spark takes one in years or months (INTERVAL 1 MONTH) with a date."""
+    spec = window.args.get("spec")
+    if not isinstance(spec, exp.WindowSpec) or str(spec.args.get("kind") or "").upper() != "RANGE":
+        return False
+    units = [_interval_unit(spec.args.get(which)) for which in ("start", "end")]
+    return any(u is not None and u[1] in _DAY_TIME for u in units)
+
+
+def _no_date_order(window: exp.Expression) -> None:
+    """An INTERVAL RANGE window, refused (RANGE_DATE) when its order is a date. The check reads only the
+    order's type, which DuckDB settles when it binds the query; it sits outside the window, since DuckDB 2.0
+    takes nothing volatile, such as ERROR, in a window's ORDER BY."""
+    order = window.args.get("order")
+    keys = [o.this for o in order.expressions] if isinstance(order, exp.Order) else []
+    if not keys:
+        return
+    check = sqlglot.parse_one("CASE WHEN TYPEOF(fj_key) = 'DATE' THEN ERROR(fj_why) ELSE fj_window END", read="duckdb")
+    next(c for c in check.find_all(exp.Column) if c.name == "fj_why").replace(exp.Literal.string(RANGE_DATE))
+    next(c for c in check.find_all(exp.Column) if c.name == "fj_key").replace(keys[0].copy())
+    check.meta.update(spark_sql_names.kept(window))
+    window.replace(check)
+    next(c for c in check.find_all(exp.Column) if c.name == "fj_window").replace(window)
+
+
 def spark_window_results(statement: exp.Expression) -> exp.Expression:
-    """``statement`` with the query's own row_number, rank, dense_rank and ntile windows giving an int."""
+    """``statement`` with the query's own row_number, rank, dense_rank and ntile windows giving an int, and
+    a date refused as the order of an INTERVAL RANGE frame."""
     for window in list(statement.find_all(exp.Window)):
         if not window.meta.pop(_MINE, False):
             continue
@@ -100,4 +208,105 @@ def spark_window_results(statement: exp.Expression) -> exp.Expression:
             new.meta.update(spark_sql_names.kept(window))
             window.replace(new)
             new.set("this", window)
+    for window in list(statement.find_all(exp.Window)):
+        if _interval_range(window) and window is not statement:
+            _no_date_order(window)
     return statement
+
+
+# The wrappers this engine puts around an aggregate (as DuckDB 1.5 and 2.0 write them back): F.collect_set and
+# F.collect_list's COALESCE(... FILTER (...), []), F.expr's cast to DOUBLE (list_transform with kf_cast, or a CAST)
+# (WR-195). Spark's .over(w) applies to the aggregate, so OVER goes inside them, after the call and its FILTER.
+_NAME = re.compile(r'"?([A-Za-z_][A-Za-z0-9_]*)"?\s*\(')
+
+
+@functools.lru_cache(maxsize=1)
+def _aggregate_names() -> frozenset[str]:
+    """DuckDB's aggregate functions, by lower-case name."""
+    with duckdb.connect() as conn:
+        rows = conn.execute("SELECT DISTINCT lower(function_name) FROM duckdb_functions() "
+                            "WHERE function_type = 'aggregate'").fetchall()
+    return frozenset(r[0] for r in rows)
+
+
+def _close(text: str, open_at: int) -> int:
+    """The index just past the bracket that closes the one at ``open_at``, skipping quoted text; -1 if none."""
+    depth, i, n = 0, open_at, len(text)
+    while i < n:
+        ch = text[i]
+        if ch in "'\"":
+            end = text.find(ch, i + 1)
+            while end != -1 and text[end + 1:end + 2] == ch:  # a doubled quote inside the literal
+                end = text.find(ch, end + 2)
+            if end == -1:
+                return -1
+            i = end + 1
+            continue
+        if ch in "([":
+            depth += 1
+        elif ch in ")]":
+            depth -= 1
+            if depth == 0:
+                return i + 1
+        i += 1
+    return -1
+
+
+def _first_aggregate(text: str, start: int = 0) -> tuple[int, int] | None:
+    """(start, end) of the first aggregate call in ``text`` from ``start``, with its FILTER (...) if it has one."""
+    names = _aggregate_names()
+    for m in _NAME.finditer(text, start):
+        if m.group(1).lower() not in names or (m.start() > 0 and (text[m.start() - 1].isalnum()
+                                                                  or text[m.start() - 1] in "_.")):
+            continue
+        end = _close(text, m.end() - 1)
+        if end == -1:
+            return None
+        rest = re.match(r"\s*FILTER\s*\(", text[end:], re.I)
+        if rest:
+            filtered = _close(text, end + rest.end() - 1)
+            if filtered == -1:
+                return None
+            end = filtered
+        return m.start(), end
+    return None
+
+
+def over_wrapped(text: str, window: str) -> str | None:
+    """``text`` with ``OVER (window)`` put on the aggregate inside one of this engine's wrappers (_ours),
+    or None when ``text`` isn't one: a bare aggregate takes OVER at its end, and anything else is left as it was."""
+    span = _first_aggregate(text)
+    if span is None:
+        return None
+    start, end = span
+    if end == len(text) or not _ours(text[:start], text[start:end], text[end:]) or _first_aggregate(text, end):
+        return None
+    return f"{text[:end]} OVER ({window}){text[end:]}"
+
+
+def _ours(prefix: str, call: str, suffix: str) -> bool:
+    """Whether ``call`` sits in one of this engine's wrappers, whole: F.collect_set / F.collect_list's
+    COALESCE(list(...) FILTER (...), []), F.expr's kf_cast lambda, or its CAST to DOUBLE[]. A wrapper the notebook
+    wrote itself (F.coalesce(F.sum(x), 0), .cast("string")) isn't one: Spark refuses those over a window
+    (MISSING_GROUP_BY), so they keep the old text, which DuckDB refuses too."""
+    head, tail = prefix.lower(), suffix.lower()
+    if head == "coalesce(":
+        return (_COLLECTED.match(call) is not None and re.search(r"\bfilter\s*\(", call, re.I) is not None
+                and tail in (", main.list_value())", ", [])"))
+    quantile = _QUANTILE.match(call) is not None
+    if head == "list_transform(main.list_value(":
+        return quantile and tail.startswith("), (lambda kf_cast:") and tail.endswith(_DOUBLE_TAILS)
+    if head == "(list_transform([":
+        return quantile and tail.startswith("], lambda kf_cast :") and tail.endswith(_DOUBLE_TAILS)
+    if head == "cast(":
+        return quantile and tail in (' as "double"[])', " as double[])")
+    return False
+
+
+# F.expr's cast to DOUBLE is put only on a quantile (median, percentile, percentile_cont), and ends in a plain CAST;
+# a cast the notebook wrote has the same lambda but ends in TRY_CAST or another type (Fifth, WR-195)
+_QUANTILE = re.compile(r'"?(?:median|quantile_cont|quantile)"?\s*\(', re.I)
+_DOUBLE_TAILS = ('else cast(kf_cast as "double") end))[1]', "else cast(kf_cast as double) end))[1]")
+
+
+_COLLECTED = re.compile(r'"?(?:list|array_agg)"?\s*\(', re.I)

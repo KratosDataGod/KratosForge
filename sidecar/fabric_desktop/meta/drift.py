@@ -17,7 +17,7 @@ from typing import Any
 
 import polars as pl
 
-from .project import SYSTEM_COLUMNS, Entity, Project, sql_expr
+from .project import SYSTEM_COLUMNS, Entity, Project, entity_output, sql_expr
 
 _TYPE_NAMES: dict[Any, str] = {pl.Int64: "int64", pl.Int32: "int32", pl.Int16: "int32", pl.Int8: "int32", pl.UInt32: "int64",
                pl.UInt64: "int64", pl.Float64: "float64", pl.Float32: "float32", pl.String: "string",
@@ -46,8 +46,10 @@ def expected(project: Project, e: Entity) -> dict[str, str]:
     if "entity" in src:
         up = project.entities[src["entity"]]
         cols = dict(up.columns)
+        written = set(entity_output(project, up))  # what its table has: a column its contract leaves out isn't there
         for c in list(up.derived) + list(up.hook_adds) + sorted(up.mode_columns()):
-            cols.setdefault(c, "")
+            if c in written:
+                cols.setdefault(c, "")
         return cols
     return {c: t for c, t in e.columns.items()
             if c not in e.derived and c not in e.hook_adds and c not in e.mode_columns()}

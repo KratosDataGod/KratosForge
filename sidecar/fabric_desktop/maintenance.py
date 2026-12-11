@@ -128,6 +128,17 @@ def vorder_files(uri: str, options: dict[str, str] | None = None, limit: int = F
     return {"files": len(paths), "checked": min(len(paths), limit), "v_ordered": v_ordered}
 
 
+def _footer_v_ordered(uri: str, options: dict[str, str] | None) -> bool:
+    """Whether a one-file table's file says it's V-Ordered. One that can't be read says no: health still reports."""
+    from .redact import describe
+
+    try:
+        return vorder_files(uri, options, limit=1)["v_ordered"] == 1
+    except Exception as exc:  # noqa: BLE001 - the V-Order column says No, as before; nothing is advised for one file
+        _log.warning("Couldn't read the V-Order of %s's file: %s", uri, describe(exc))
+        return False
+
+
 def health(uri: str, options: dict[str, str] | None = None, local: bool = False,
            table: DeltaTable | None = None) -> dict[str, Any]:
     """File, size and history numbers for one Delta table, plus what maintenance would help.
@@ -156,12 +167,16 @@ def health(uri: str, options: dict[str, str] | None = None, local: bool = False,
     last_write = next((h for h in history if not _NO_FILES.search(str(h.get("operation", "")))), None)
     v_ordered = bool(last_optimize and _vorder_optimize(last_optimize) and last_write
                      and int(last_optimize.get("timestamp", 0)) >= int(last_write.get("timestamp", 0)))
+    if not v_ordered and files == 1 and not local:
+        # Fabric's OPTIMIZE has nothing to compact in a one-file table, so it rewrites nothing and commits nothing
+        # (WR-677): the file's own footer is the only place its V-Order shows.
+        v_ordered = _footer_v_ordered(uri, options)
     vacuum_version = int(last_vacuum.get("version", -1)) if last_vacuum and "version" in last_vacuum else None
     since_vacuum = version - vacuum_version if vacuum_version is not None else version + 1
     advice = []
     if files >= SMALL_FILE_COUNT and total / max(files, 1) < SMALL_FILE_BYTES:
         advice.append(f"{files} small files: compacting them speeds up every read")
-    if not v_ordered and files and not local:
+    if not v_ordered and files > 1 and not local:  # one file: Optimize can't V-Order it, so it isn't advised
         advice.append("No V-Order since the last write: Direct Lake and the SQL endpoint read V-Ordered files faster")
     if since_vacuum >= VERSIONS_BEFORE_VACUUM:
         advice.append(f"{since_vacuum} versions since the last VACUUM: old files still take up storage")

@@ -48,6 +48,9 @@ from .contract import RESULT_BYTES, CellRequest, CellResult, OutputSink, Session
 from ..duckdb_rows import duckdb_major, first_row, keep_try_cast
 
 _T = "unit_tests"
+# a map column's size/cardinality and explode/LATERAL VIEW, written from its type as the notebook's Spark SQL does
+# (spark_complex): without them DuckDB's ARRAY_LENGTH and UNNEST of a MAP stopped with a binder error (WR-367)
+_MAP_FORMS = ("size", "explode", "lateral")
 _LOCAL_COST = Support("unsupported", "Runs on this PC, so the engine bills nothing; Metrics has the measured "
                       "time. Reading or writing OneLake from this PC still uses Fabric capacity.")
 _NO_VARIABLES = Support("unsupported", "A SQL session holds tables, not variables; Catalog lists them.")
@@ -462,6 +465,7 @@ class DuckDBSession(_SqlSession):
             raise Unsupported(f"DuckDB doesn't run the {dialect} dialect. Use Spark SQL, Databricks SQL, Snowflake SQL "
                               "or DuckDB SQL.")
         from .. import sql
+        from ..spark_coercion import spark_coercions
         from ..spark_decimals import spark_decimal_types
         statements = _databricks(code) if dialect == "databricks" else sql.parse(code, "spark")
         if dialect == "databricks":
@@ -479,8 +483,9 @@ class DuckDBSession(_SqlSession):
         try:
             # Spark's (and Databricks') decimal result types, from the session's tables as they are now: a
             # table the same cell creates isn't there yet, so a statement reading it keeps DuckDB's types
-            return ";\n".join(sql.duckdb_sql(self._spark_types(spark_decimal_types(s, self._con, ansi=dialect == "databricks"),
-                                                            dialect)) for s in statements)
+            return ";\n".join(sql.duckdb_sql(self._spark_types(spark_decimal_types(
+                spark_coercions(s, self._con) if dialect == "spark" else s, self._con, ansi=dialect == "databricks"),
+                dialect)) for s in statements)
         except ValueError as exc:
             raise Unsupported(_databricks_wording(str(exc)) if dialect == "databricks" else str(exc)) from None
 
@@ -503,7 +508,8 @@ class DuckDBSession(_SqlSession):
         In both, an array, map or struct holding a decimal cast to STRING is written as Spark writes it (WR-163)."""
         from ..spark_complex import spark_complex_types
         return spark_complex_types(statement, self._con,
-                                   kinds=("text", "reverse") if dialect == "databricks" else ("to_json", "int_shift", "text", "reverse"))
+                                   kinds=("text", "reverse", "ansi_index", *_MAP_FORMS) if dialect == "databricks"
+                                   else ("to_json", "int_shift", "text", "reverse", *_MAP_FORMS))
 
     def _run(self, request: CellRequest) -> tuple[pa.Table | None, int]:
         try:

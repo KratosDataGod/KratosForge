@@ -26,7 +26,7 @@ from . import delta_profile, delta_read, maintenance, runlog
 from .fabric_api import FabricClient
 from .jobs import Job, run_local
 from .leases import LeaseLost, LocalBackend, check_held, onelake_table_lease, table_lease
-from .onelake import TableRef, storage_options
+from .onelake import TableRef, lakehouse_table_ref, storage_options
 from .redact import describe
 from .retrying import data_upload_dropped, log_commit_dropped, write_token_refused
 from . import delta_history
@@ -79,11 +79,32 @@ def stage_locally(data: pa.Table, root: Path, *parts: str) -> DeltaTable:
 
 
 def resolve_target(job: Job, fabric: FabricClient) -> TableRef:
+    """The job's target table: Tables/<schema>/<table> in a lakehouse with schemas, Tables/<table> in one
+    without (WR-828: a job wrote Tables/dbo/<table> there, a folder Fabric doesn't list), as a notebook's
+    lakehouse.write_table addresses it (onelake.lakehouse_table_ref). A lakehouse the job creates has schemas."""
     t = job.target
     lakehouse = fabric.find_lakehouse(t.workspace_id, t.lakehouse)
     if lakehouse is None:
         lakehouse = fabric.create_lakehouse(t.workspace_id, t.lakehouse)
-    return TableRef(t.workspace_id, lakehouse["id"], t.schema, t.table)
+        schemas = True  # FabricClient.create_lakehouse creates it with schemas
+    else:
+        schemas = _has_schemas(fabric, t.workspace_id, lakehouse)
+    return lakehouse_table_ref(t.workspace_id, lakehouse["id"], t.lakehouse, schemas, t.schema, t.table)
+
+
+def _has_schemas(fabric: FabricClient, workspace_id: str, lakehouse: dict[str, Any]) -> bool:
+    """Whether ``lakehouse`` has schemas: Fabric gives a defaultSchema only for one created with them. Its
+    properties are read from the lakehouse itself when the list didn't carry them. A failed lookup raises:
+    guessing wrong puts the table in the wrong folder, so nothing is written."""
+    props = lakehouse.get("properties")
+    if not isinstance(props, dict):
+        try:
+            props = fabric.get_lakehouse(workspace_id, lakehouse["id"]).get("properties") or {}
+        except Exception as exc:
+            raise RuntimeError(f"Couldn't ask Fabric whether {lakehouse.get('displayName') or 'the lakehouse'} uses "
+                               f"schemas ({describe(exc)}), so its table folder isn't known. Nothing was "
+                               "written; run the job again.") from exc
+    return bool(props.get("defaultSchema"))
 
 
 SCHEMA_MODES = ("auto", "overwrite", "merge", None)
@@ -351,6 +372,13 @@ def run_job(job: Job, fabric: FabricClient, storage_token: Callable[[], str],
     writes a table unchecked (service.run_job passes meta_service._job_guard, which refuses Test and Prod).
     ``capacity_gate`` is checked before a V-Order (see _queue_v_order)."""
     t = job.target
+    if not str(t.workspace_id).strip():
+        raise ValueError(f"{job.name} has no workspace (target.workspace_id is empty). Set it to your workspace ID "
+                         "(the GUID after /groups/ in the workspace's address in Fabric), then run it again.")
+    if str(t.workspace_id).strip("0-") == "":  # the examples' 00000000-0000-…: nowhere to write yet
+        raise ValueError(f"{job.name} still has the example's placeholder workspace (target.workspace_id = "
+                         f"{t.workspace_id}). Set it to your workspace ID (the GUID after /groups/ in the workspace's "
+                         "address in Fabric), then run it again.")
     if (reason := guard(t.workspace_id, t.lakehouse, t.schema, t.table)):
         raise PermissionError(reason)
     started = time.monotonic()

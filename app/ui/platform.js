@@ -1613,7 +1613,7 @@ function productAccessCard(p) {
       : p.access === "domain" ? `Projects in ${p.domain_id || "its domain"} can link to it without being given access.` : "";
     const granted = p.granted || [];
     card.replaceChildren(h("div", { class: "row tight" }, h("b", {}, "Access given"), previewTag()),
-      open ? h("p", { class: "muted-text small" }, open) : null,
+      open ? h("p", { class: "muted-text small" }, open) : "",
       granted.length ? h("table", { class: "list" },
         h("thead", {}, h("tr", {}, ["Project", "Linked", reviewing ? "Review" : null, ""].filter((x) => x !== null).map((x) => h("th", {}, x)))),
         h("tbody", {}, granted.map((proj) => h("tr", { "data-project": proj },
@@ -1624,9 +1624,9 @@ function productAccessCard(p) {
             btn("Take access away", null, () => revoke(proj), "tool outline small")) : null)))))
         : h("p", { class: "muted-text small" }, "No project has been given access yet."),
       reviewing && granted.length > 1 ? h("div", { class: "row tight" }, btn("All still needed", null, () => confirm(granted), "tool outline small"),
-        h("span", { class: "muted-text small" }, `Confirm every ${reviews.every_days} days who still needs access. Nothing is taken away by itself.`)) : null,
-      reviews?.available === false ? h("p", { class: "muted-text small" }, reviews.problem) : null,
-      mine || !granted.length ? null : h("p", { class: "muted-text small" }, "Only the product's owner or a platform admin can take access away."));
+        h("span", { class: "muted-text small" }, `Confirm every ${reviews.every_days} days who still needs access. Nothing is taken away by itself.`)) : "",
+      reviews?.available === false ? h("p", { class: "muted-text small" }, reviews.problem) : "",
+      mine || !granted.length ? "" : h("p", { class: "muted-text small" }, "Only the product's owner or a platform admin can take access away."));
   };
   const confirm = async (projects) => {
     try {

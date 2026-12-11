@@ -76,14 +76,16 @@ def should_retry(method: str, status: int, safe: bool | None = None) -> bool:
 def send_with_retry(send: Callable[[], Any], method: str, sleep: Callable[[float], None] = time.sleep,
                     attempts: int = 5, default_wait: float = 2.0, safe: bool | None = None,
                     wait_cap: float = RETRY_AFTER_CAP, deadline: float | None = None,
-                    clock: Callable[[], float] = time.monotonic) -> Any:
+                    clock: Callable[[], float] = time.monotonic, backoff: bool = False) -> Any:
     """Call ``send`` (one HTTP request) until it gets a response not worth repeating, at most
     ``attempts`` times, waiting as the server's ``Retry-After`` says (capped). A read is also repeated
     after a dropped connection or timeout; a write never is, since it may have reached the server.
     The last response is returned whatever its status; the caller decides what an error means.
     ``safe`` is as for should_retry. ``wait_cap`` caps each wait, for a caller that mustn't stall long.
     ``deadline`` (on ``clock``) is when trying again stops: a wait that would end at or after it isn't
-    started, and the answer in hand is returned (or the error raised) instead."""
+    started, and the answer in hand is returned (or the error raised) instead. ``backoff`` doubles
+    the wait after each answer without a Retry-After (``default_wait``, then twice that, ...), for a
+    server that needs a moment after a publish rather than a steady knock."""
     import requests
 
     if safe is None:
@@ -104,7 +106,8 @@ def send_with_retry(send: Callable[[], Any], method: str, sleep: Callable[[float
             continue
         if last or not should_retry(method, resp.status_code, safe):
             return resp
-        wait = retry_after(getattr(resp, "headers", None), default_wait, cap=wait_cap)
+        wait = retry_after(getattr(resp, "headers", None), default_wait * (2 ** attempt if backoff else 1),
+                           cap=wait_cap)
         if no_time_for(wait):
             return resp
         close = getattr(resp, "close", None)

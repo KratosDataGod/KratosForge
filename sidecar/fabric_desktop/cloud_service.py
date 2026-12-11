@@ -157,11 +157,14 @@ class CloudMixin:
             status = job.get("status")
             r["status"] = status if isinstance(status, str) and status else r["status"]  # junk isn't a status
             r["finished_at"] = fabric_iso(job.get("endTimeUtc")) or r.get("finished_at")
+            # Our started_at is this PC's clock after the request, in whole seconds; Fabric's own start
+            # goes with its end, so a run refused at once doesn't read as ending before it started.
+            r["fabric_started_at"] = fabric_iso(job.get("startTimeUtc")) or r.get("fabric_started_at")
             reason = job.get("failureReason") or {}
             r["message"] = one_line((reason.get("message") or "") if isinstance(reason, dict) else reason, 1000)
             if was not in TERMINAL and r["status"] in TERMINAL:  # first seen ending: the start already has its line
                 self._audit_finished("fabric_run_finished", _FINISHED_REASON.get(r["status"], "failed"),  # type: ignore[attr-defined]
-                                     _seconds(r.get("started_at"), r.get("finished_at")),
+                                     _seconds(r.get("fabric_started_at") or r.get("started_at"), r.get("finished_at")),
                                      {k: r.get(k) for k in ("job_id", "kind", "name", "workspace_id", "item_id", "status")})
         return unchecked
 

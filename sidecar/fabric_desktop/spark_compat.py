@@ -51,8 +51,13 @@ def _col_sql(c: Any) -> str:
 def spark_expr(text: str) -> str:
     """One Spark SQL expression as DuckDB SQL."""
     tree = spark_complex.mark_calls(spark_builtins_sql.mark(_parse(text)))
-    return spark_sql.duckdb_sql(spark_complex.spark_complex_results(spark_sql.spark_legacy_times(
-        spark_builtins_sql.rewrite(spark_sql.spark_substring(spark_sql.spark_integer_casts(tree))))))
+    # concat and || with text write their parts as Spark does. Parts of columns alone aren't guarded here
+    # (sql._guard_concat_parts): its lambda would keep the DataFrame pass that writes a decimal part as Spark does
+    # (spark_text_compare.spark_text_comparison_columns) from reading the expression.
+    tree = spark_sql._spark_concat_text(tree)
+    return spark_sql.duckdb_sql(spark_complex.spark_complex_results(
+        spark_sql.spark_legacy_times(spark_builtins_sql.rewrite(spark_sql.spark_substring(
+            spark_sql.spark_integer_casts(tree))))))
 
 
 def _parse(text: str) -> exp.Expression:
@@ -2623,7 +2628,10 @@ _INT_CAST_NAMES = {"tinyint": ("TINYINT", "TINYINT"), "byte": ("TINYINT", "TINYI
                    "smallint": ("SMALLINT", "SMALLINT"), "short": ("SMALLINT", "SMALLINT"),
                    "int": ("INTEGER", "INT"), "integer": ("INTEGER", "INT"),
                    "bigint": ("BIGINT", "BIGINT"), "long": ("BIGINT", "BIGINT")}
-_INT_CAST_TYPES = {"ByteType": "tinyint", "ShortType": "smallint", "IntegerType": "int", "LongType": "bigint"}
+_INT_CAST_TYPES = {"ByteType": "tinyint", "ShortType": "smallint", "IntegerType": "int", "LongType": "bigint",
+                   "DoubleType": "double", "FloatType": "float"}
+# Column.cast to a double or float reads text as Java's Double.parseDouble does ('1.5d' is 1.5; sql.spark_double_cast)
+_DOUBLE_CAST_NAMES = {"double": "DOUBLE", "float": "FLOAT"}
 
 
 # Read on the stripped text, with possessive runs: blanks can't be split between two runs (linear time)
@@ -2645,6 +2653,21 @@ def _decimal_cast_target(data_type: Any) -> tuple[int, int] | None:
     return (precision, scale) if 0 < precision <= 38 and scale <= precision else None
 
 
+def _plainly_a_number(sql: str) -> bool:
+    """Whether DuckDB SQL ``sql`` is a number written in the query (0.285, CAST(0.285 AS DOUBLE)): its cast to a
+    double stays DuckDB's plain cast, which the DataFrame pass that rounds a double as Spark does can still read
+    (text is read as Java reads it only where it may be text)."""
+    try:
+        node = sql_dialects.parse_one(sql, read="duckdb")
+    except Exception:  # noqa: BLE001  # silent-ok: anything that doesn't parse may be text, so it is read as text
+        return False
+    while isinstance(node, (exp.Paren, exp.Cast)) and not (isinstance(node, exp.Cast) and node.to.is_type(
+            exp.DataType.Type.VARCHAR, exp.DataType.Type.TEXT)):
+        node = node.this
+    return isinstance(node, (exp.Literal, exp.Neg)) and not (isinstance(node, exp.Literal) and node.is_string) and (
+        not isinstance(node, exp.Neg) or (isinstance(node.this, exp.Literal) and not node.this.is_string))
+
+
 def _int_cast(original: Any) -> Any:
     def cast(self: Column, dataType: Any) -> Column:
         name = dataType.strip().lower() if isinstance(dataType, str) else _INT_CAST_TYPES.get(type(dataType).__name__)
@@ -2655,10 +2678,14 @@ def _int_cast(original: Any) -> Any:
             stamp = str(dataType.duckdb_type)
         else:
             stamp = None
+        double = _DOUBLE_CAST_NAMES.get(name or "") if not _plainly_a_number(_col_sql(self)) else None
         decimal = _decimal_cast_target(dataType)
-        if target is None and stamp is None and decimal is None:
+        if target is None and stamp is None and double is None and decimal is None:
             return original(self, dataType)
         named = original(self, dataType).expr.get_name()   # the name DuckDB's own cast would give the column
+        if double is not None:
+            cast_sql = spark_sql.spark_double_cast("kf_cast", double, "legacy")
+            return _sql(f"(LIST_TRANSFORM([{_col_sql(self)}], lambda kf_cast: {cast_sql}))[1]").alias(named)
         # A number cast to a timestamp is its seconds since 1970 (EA-014), as spark_timestamp_cast writes it.
         if decimal is not None:  # text with an exponent read exactly (WR-158)
             cast_sql = spark_sql.spark_decimal_cast("kf_cast", decimal[0], decimal[1], "legacy")

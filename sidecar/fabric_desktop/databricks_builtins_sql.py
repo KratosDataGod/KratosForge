@@ -765,7 +765,9 @@ def _is_variant_test(value: exp.Expression, aggregate: bool = False) -> exp.Expr
         node = node.this
     while isinstance(checked, exp.Paren):
         checked = checked.this
-    return _variant_type_test(exp.AnyValue(this=checked.copy()) if aggregate else exp.Paren(this=checked.copy()))
+    from .spark_text_compare import unguarded  # concat's guard gives back its value: its type is the value's
+    checked = cast(exp.Expression, unguarded(checked.copy()))
+    return _variant_type_test(exp.AnyValue(this=checked) if aggregate else exp.Paren(this=checked))
 
 
 def _cast_operand(value: exp.Expression | None) -> exp.Expression | None:
@@ -1255,7 +1257,8 @@ def _refuse_variant_sets(statement: exp.Expression) -> None:
             if kind == "element":
                 test = _is_variant_test(value)
             else:
-                test = _variant_type_test(exp.Paren(this=value))
+                from .spark_text_compare import unguarded  # its type is the guarded value's
+                test = _variant_type_test(exp.Paren(this=unguarded(value)))
             stop = exp.Anonymous(this="error", expressions=[exp.Literal.string(template.format(what=name))])
             ifs.append(exp.If(this=test, true=stop))
         once = {i.sql(): i for i in ifs}  # array_union(array_union(a, a), a): a is checked once

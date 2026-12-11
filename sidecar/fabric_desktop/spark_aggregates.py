@@ -35,13 +35,18 @@ def _outer(node: exp.Expr) -> exp.Expr:
     return node
 
 
+IMPLICIT = "kf_implicit_cast"  # a cast written here for Spark's result type, not one in the query: sql reads it plainly
+
+
 def _cast(node: exp.Expr, to: str) -> None:
     outer = _outer(node)
     if isinstance(outer.parent, exp.Cast) and outer.parent.this is outer:
         return  # already cast once
     hold = exp.Null()
     outer.replace(hold)
-    hold.replace(exp.Cast(this=outer, to=exp.DataType.build(to)))
+    written = exp.Cast(this=outer, to=exp.DataType.build(to))
+    written.meta[IMPLICIT] = True
+    hold.replace(written)
 
 
 AS_DOUBLE = "kf_spark_as_double"
@@ -61,6 +66,7 @@ def _as_double(value: exp.Expr | None) -> None:
         value.replace(hold)
         cast = exp.Cast(this=value, to=exp.DataType.build("DOUBLE"))
         cast.meta[AS_DOUBLE] = True  # this rewrite's cast, not the query's (databricks_builtins_sql, WR-358)
+        cast.meta[IMPLICIT] = True
         hold.replace(cast)
 
 

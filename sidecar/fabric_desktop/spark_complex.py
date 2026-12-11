@@ -361,6 +361,14 @@ def _reverse_arrays(statement: exp.Expr, conn: Any) -> exp.Expr:
         dtype = types.get(node.meta.pop(_REVERSE))
         if (dtype is not None and dtype.is_type(exp.DataType.Type.ARRAY)) or _array_shaped(node.this):
             node.replace(exp.Anonymous(this="LIST_REVERSE", expressions=[node.this]))
+        elif dtype is not None and dtype.is_type(exp.DataType.Type.DECIMAL, exp.DataType.Type.DOUBLE,
+                                                 exp.DataType.Type.FLOAT):
+            # the text Spark writes for the number, reversed: '8-E1' for a decimal 1E-8, where DuckDB reversed
+            # '0.00000001'; the number is read once
+            from .spark_builtins_sql import _java_text  # it imports this module's callers
+            texted = _parse(f"REVERSE((LIST_TRANSFORM([kf_rev_arg], lambda kf_rev: {_java_text('kf_rev')}))[1])")
+            node.replace(texted)
+            next(c for c in texted.find_all(exp.Column) if c.name == "kf_rev_arg").replace(node.this)
     return statement
 
 
@@ -453,8 +461,10 @@ def _value_type(node: exp.Expr, seen: dict[int, Any]) -> Any:
     one, a reverse of one, an element of one (reverse(aa)[0]) or a map's value, transform's and filter's results, and a lambda's variable over one (x in
     transform(aa, x -> reverse(x)), WR-355). WR-363 adds struct fields (r.l, r.s.l, ma[n].l) and the maps and
     entry lists the map rewrites build. ``seen`` holds what is already worked out, so each node is read once."""
+    from .spark_text_compare import _guarded  # a part of concat read through sql.concat_part's guard
     while isinstance(node, exp.Paren):
         node = node.this
+    node = _guarded(node)
     key = id(node)
     if key not in seen:
         seen[key] = node.type
@@ -674,8 +684,10 @@ _ARRAY_CALLS = ("MAP_VALUES", "LIST_REVERSE", "LIST_ZIP", "LIST_VALUE", "STRING_
 def _array_shaped(node: exp.Expr) -> bool:
     """Whether ``node`` always gives an array (or NULL): one of _ARRAY_SHAPED, a cast to an array, or a CASE,
     COALESCE or bracket whose every value does."""
+    from .spark_text_compare import _guarded  # a part of concat read through sql.concat_part's guard
     while isinstance(node, exp.Paren):
         node = node.this
+    node = _guarded(node)
     if isinstance(node, _ARRAY_SHAPED):
         return True
     if isinstance(node, exp.Cast):

@@ -15,7 +15,7 @@ import logging
 from typing import Any
 
 from . import jsonfile, known_folders, progress
-from .academy import appcontainer, exercises, lab, quizlab, readiness, registry, sandbox
+from .academy import appcontainer, exercises, lab, planstore, quizlab, readiness, registry, sandbox
 from .learn import content as learn_content
 from .redact import describe
 
@@ -23,7 +23,7 @@ _log = logging.getLogger(__name__)
 
 METHODS = {"academy_catalog", "academy_exercise", "academy_start", "academy_save", "academy_run", "academy_validate",
            "academy_hint", "academy_explanation", "academy_reset", "academy_readiness", "academy_readiness_export",
-           "academy_sandbox_status",
+           "academy_sandbox_status", "academy_plan", "academy_plan_make", "academy_plan_remove",
            "academy_sandbox_remove_grants"}
 
 _SUMMARY = ("id", "title", "objectives", "minutes", "mode", "class", "adapter", "status", "version")
@@ -145,3 +145,32 @@ class AcademyMixin:
         KratosForge's Python. ``{removed, failed}``; a folder Windows wouldn't change is listed, and
         the next exercise run grants it again. Audited (it changes permissions on this PC)."""
         return appcontainer.revoke_runtime(self.root)  # type: ignore[attr-defined]
+
+    def _academy_plan_view(self, pid: str, profile: dict[str, Any] | None = None) -> dict[str, Any]:
+        profile = progress.load(self._profile_path()) if profile is None else profile  # type: ignore[attr-defined]
+        r = readiness.readiness(profile, pid)
+        passed = sorted({e.split("/", 1)[-1] for o in r["objectives"] for m, v in o["measures"].items()
+                         if m != "knowledge" for e in v})
+        return {"plan": planstore.load(self.root, pid), "passed": passed,  # type: ignore[attr-defined]
+                "today": dt.date.today().isoformat()}
+
+    def academy_plan(self, pack_id: str = "dp-700") -> dict[str, Any]:
+        """Home > Study plan: the learner's plan for a pack (None when there's none), the exercises already
+        passed (ticked off in the week view) and today. Reads only."""
+        return self._academy_plan_view(str(registry.learner_pack(str(pack_id))["id"]))
+
+    def academy_plan_make(self, pack_id: str = "dp-700", hours_per_week: Any = 6, target: Any = None,
+                          template: Any = None) -> dict[str, Any]:
+        """Make a study plan from today (planner.py, deterministic) with the pack's published exercises and
+        this account's evidence, and keep it on this PC (replacing the pack's plan). Nothing is sent anywhere."""
+        pid = str(registry.learner_pack(str(pack_id))["id"])
+        profile = progress.load(self._profile_path())  # type: ignore[attr-defined]
+        doc = planstore.make(readiness.readiness(profile, pid), pid, today=dt.date.today().isoformat(),
+                             hours_per_week=hours_per_week, target=target, template=template)
+        planstore.save(self.root, doc)  # type: ignore[attr-defined]
+        return self._academy_plan_view(pid, profile)
+
+    def academy_plan_remove(self, pack_id: str = "dp-700") -> dict[str, Any]:
+        """Remove the pack's study plan from this PC. Evidence and exercises are untouched."""
+        pid = str(registry.learner_pack(str(pack_id))["id"])
+        return {"removed": planstore.remove(self.root, pid)}  # type: ignore[attr-defined]

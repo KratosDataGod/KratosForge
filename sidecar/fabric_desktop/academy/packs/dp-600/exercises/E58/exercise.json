@@ -1,0 +1,68 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E58",
+  "version": 1,
+  "status": "draft",
+  "title": "Orphan facts: anti-join for referential integrity",
+  "objectives": [
+    "2.2.6"
+  ],
+  "objective_text": "List the sales whose product id isn't in the product dimension with an anti-join that is right even when the dimension holds a NULL key, and that doesn't mistake a missing name for a missing product.",
+  "scenario": "Some sales point at product ids that never reached dim_product. Data quality wants a table of these orphan sales to send back to the source team. dim_product has one bad row with no key, and one real product with no name yet.",
+  "prerequisites": [],
+  "minutes": 20,
+  "mode": "guided",
+  "class": "local_verified",
+  "adapter": "duckdb_lab",
+  "engine_label": "DuckDB on this PC",
+  "lesson": "lesson.md",
+  "setup": "setup.sql",
+  "starter": "starter.sql",
+  "verifies": [
+    "Your SQL ran on this PC with DuckDB; orphan_sales has exactly the sales whose product isn't in the dimension, written without NOT IN."
+  ],
+  "does_not_verify": [
+    "That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling differs in places, which the lesson names.",
+    "Foreign key constraints, which a Fabric Warehouse accepts as NOT ENFORCED and doesn't check."
+  ],
+  "datasets": [],
+  "expected": {
+    "tables": {
+      "orphan_sales": {
+        "columns": [
+          "sale_id",
+          "product_id"
+        ]
+      }
+    },
+    "result": "The orphan sales."
+  },
+  "validation": [
+    {
+      "kind": "result_matches",
+      "ordered": true,
+      "pass": "Exactly the orphan sales are listed.",
+      "fail": "Sales 3, 5 and 6 are orphans. Sale 2's product exists (it has no name yet) and sale 4 has no product id."
+    },
+    {
+      "kind": "no_findings",
+      "rules": [
+        "SQ012"
+      ],
+      "pass": "The anti-join doesn't use NOT IN with a subquery.",
+      "fail": "NOT IN with a subquery returns nothing when the subquery has a NULL; use NOT EXISTS."
+    }
+  ],
+  "hints": [
+    "NOT EXISTS (SELECT 1 FROM dim_product p WHERE p.product_id = f.product_id) is the anti-join.",
+    "Try SELECT 7 NOT IN (1, 2, NULL): it's NULL, not true. That's why NOT IN finds nothing here.",
+    "Leave out sales whose product_id is NULL."
+  ],
+  "explanation": "NOT EXISTS asks 'is there a matching row?', which a NULL in the dimension doesn't disturb, so sales 3, 5 and 6 come back. NOT IN compares with every key including the NULL one, and anything compared with NULL is unknown, so it returns no rows at all. Testing the product name flags sale 2, whose product exists but hasn't been named, and a sale with no product id belongs to the unknown member rather than to this list.",
+  "remediation": [
+    "https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area",
+    "https://learn.microsoft.com/power-bi/guidance/star-schema"
+  ],
+  "reset": "Reset drops orphan_sales and restores dim_product and fact_sales.",
+  "parity": null
+}

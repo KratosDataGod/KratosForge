@@ -1,0 +1,52 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E70",
+  "version": 1,
+  "status": "draft",
+  "title": "Top N per group with window functions",
+  "objectives": [
+    "2.3.2"
+  ],
+  "objective_text": "Return the top two products by revenue in each category, breaking ties by product name, with a window function instead of a global LIMIT.",
+  "scenario": "Category managers want the two best-selling products in each category. Some products tie on revenue, and the rule for a tie is alphabetical order.",
+  "prerequisites": [],
+  "minutes": 20,
+  "mode": "guided",
+  "class": "local_verified",
+  "adapter": "duckdb_lab",
+  "engine_label": "DuckDB on this PC",
+  "lesson": "lesson.md",
+  "setup": "setup.sql",
+  "starter": "starter.sql",
+  "verifies": [
+    "Your SQL ran on this PC with DuckDB; the query returns exactly the top two products per category with ties broken by name."
+  ],
+  "does_not_verify": [
+    "That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling differs in places, which the lesson names.",
+    "The same ranking as a DAX measure with TOPN or RANKX."
+  ],
+  "datasets": [],
+  "expected": {
+    "result": "The top two products in each category."
+  },
+  "validation": [
+    {
+      "kind": "result_matches",
+      "ordered": true,
+      "pass": "Exactly two products per category, ties broken by name.",
+      "fail": "Road 200 totals $600 and ties City 100; Helmet ties Light. Each category returns two rows."
+    }
+  ],
+  "hints": [
+    "Sum revenue per product first: Road 200 has two sales lines.",
+    "row_number() OVER (PARTITION BY category ORDER BY revenue DESC, product_name) restarts at 1 in each category.",
+    "rank() gives tied products the same number, so a category can return three rows."
+  ],
+  "explanation": "Partitioning by category restarts the numbering in each category, which a LIMIT on the whole result can't do. Summing first matters: Road 200's two lines total $600, tying City 100. Ordering by revenue and then name breaks that tie alphabetically, so Bikes returns City 100 and Road 200, and Accessories returns Helmet and Light.",
+  "remediation": [
+    "https://learn.microsoft.com/sql/t-sql/queries/select-over-clause-transact-sql",
+    "https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area"
+  ],
+  "reset": "Reset restores sales.",
+  "parity": null
+}

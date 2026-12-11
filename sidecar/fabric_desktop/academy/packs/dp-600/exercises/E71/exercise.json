@@ -1,0 +1,52 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E71",
+  "version": 1,
+  "status": "draft",
+  "title": "Running totals and year-over-year in SQL",
+  "objectives": [
+    "2.3.2"
+  ],
+  "objective_text": "Add a year-to-date running total that restarts each year and the same month's sales a year earlier, matching on the month rather than counting rows back, so a missing month doesn't shift the comparison.",
+  "scenario": "Finance wants monthly sales with year-to-date and the change against the same month last year. February 2025 is missing from the monthly table because the store was closed.",
+  "prerequisites": [],
+  "minutes": 25,
+  "mode": "guided",
+  "class": "local_verified",
+  "adapter": "duckdb_lab",
+  "engine_label": "DuckDB on this PC",
+  "lesson": "lesson.md",
+  "setup": "setup.sql",
+  "starter": "starter.sql",
+  "verifies": [
+    "Your SQL ran on this PC with DuckDB; ytd restarts each year and the year-over-year comparison uses the same month a year earlier."
+  ],
+  "does_not_verify": [
+    "That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling differs in places, which the lesson names. T-SQL writes the date shift as DATEADD(year, -1, month_start).",
+    "DAX time intelligence (TOTALYTD, SAMEPERIODLASTYEAR), the model-side version."
+  ],
+  "datasets": [],
+  "expected": {
+    "result": "Each month with its year-to-date total and year-over-year change."
+  },
+  "validation": [
+    {
+      "kind": "result_matches",
+      "ordered": true,
+      "pass": "Year-to-date and year-over-year are right for every month.",
+      "fail": "Check February 2026 (no February 2025 to compare with) and that ytd restarts in January 2026."
+    }
+  ],
+  "hints": [
+    "PARTITION BY year(month_start) makes the running total restart in January.",
+    "With February 2025 missing, counting rows back lands on the wrong month; join on month_start - INTERVAL 1 YEAR.",
+    "yoy_pct = (sales - prior) * 100 / prior, rounded to 1 decimal."
+  ],
+  "explanation": "The window sum partitioned by year gives 110, 200 and 350 for 2026, restarting after 2025. Matching on the month a year earlier finds January and March 2025 and finds nothing for February, so February 2026's comparison is empty instead of wrong. Counting rows back would compare with whatever row happens to sit there when a month is missing.",
+  "remediation": [
+    "https://learn.microsoft.com/sql/t-sql/queries/select-over-clause-transact-sql",
+    "https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area"
+  ],
+  "reset": "Reset restores monthly_sales.",
+  "parity": null
+}

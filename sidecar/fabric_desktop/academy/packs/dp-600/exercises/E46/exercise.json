@@ -1,0 +1,92 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E46",
+  "version": 1,
+  "status": "draft",
+  "title": "Surrogate keys and the unknown member",
+  "objectives": [
+    "2.2.3"
+  ],
+  "objective_text": "Give new customers the next surrogate keys while keeping existing keys, update a changed city, and load facts so that a sale with an unknown or missing customer points at the unknown member instead of being lost.",
+  "scenario": "dim_customer has a surrogate key per customer and an Unknown member with key 0. Tonight's staging brings a changed city and two new customers, and some sales arrive with a customer code the dimension doesn't know or with none at all.",
+  "prerequisites": [],
+  "minutes": 30,
+  "mode": "guided",
+  "class": "local_verified",
+  "adapter": "duckdb_lab",
+  "engine_label": "DuckDB on this PC",
+  "lesson": "lesson.md",
+  "setup": "setup.sql",
+  "starter": "starter.sql",
+  "verifies": [
+    "Your SQL ran on this PC with DuckDB; existing keys stayed, new customers got the next keys, and every sale points at a customer or at the Unknown member."
+  ],
+  "does_not_verify": [
+    "That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling differs in places, which the lesson names. Fabric Warehouse IDENTITY columns are another way to assign keys.",
+    "Type 2 history, which E47 covers."
+  ],
+  "datasets": [],
+  "expected": {
+    "tables": {
+      "dim_customer": {
+        "unique": [
+          "customer_sk"
+        ]
+      },
+      "fact_sales": {
+        "columns": [
+          "sale_id",
+          "customer_sk",
+          "amount"
+        ]
+      }
+    },
+    "result": "Each customer's key, code, city and number of sales."
+  },
+  "validation": [
+    {
+      "kind": "result_matches",
+      "ordered": true,
+      "pass": "Keys, cities and sales per customer are right.",
+      "fail": "Check that C001 and C002 keep keys 2 and 1, Denver for C002, and two sales on the Unknown member."
+    },
+    {
+      "kind": "table_shape",
+      "table": "fact_sales",
+      "not_null": [
+        "customer_sk"
+      ],
+      "pass": "Every sale has a customer key.",
+      "fail": "A sale has an empty customer key; point it at the Unknown member."
+    },
+    {
+      "kind": "integrity",
+      "child": "fact_sales",
+      "column": "customer_sk",
+      "parent": "dim_customer",
+      "pass": "Every sale finds its customer.",
+      "fail": "A sale points at a customer key the dimension doesn't have."
+    },
+    {
+      "kind": "table_shape",
+      "table": "dim_customer",
+      "unique": [
+        "customer_sk"
+      ],
+      "pass": "Each key is used once.",
+      "fail": "Two customers share a surrogate key."
+    }
+  ],
+  "hints": [
+    "New keys are the current maximum plus row_number() over the new codes only, ordered by customer_code.",
+    "UPDATE ... FROM stg_customer changes cities in place; the key doesn't move.",
+    "LEFT JOIN stg_sales to dim_customer and COALESCE the key to 0."
+  ],
+  "explanation": "Existing customers keep their keys, so facts loaded last month still point at the right rows; renumbering everything moved C001 from 2 to 1. New codes get 3 and 4 after the current maximum. A type 1 change overwrites the city in place. Sales 3 and 4 have no matching customer, so they point at key 0: they still count in totals, and Unknown in a report tells someone to fix the source.",
+  "remediation": [
+    "https://learn.microsoft.com/power-bi/guidance/star-schema",
+    "https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area"
+  ],
+  "reset": "Reset restores dim_customer, stg_customer and stg_sales and drops fact_sales.",
+  "parity": null
+}

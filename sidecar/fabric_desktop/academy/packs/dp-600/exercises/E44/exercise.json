@@ -1,0 +1,76 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E44",
+  "version": 1,
+  "status": "draft",
+  "title": "Mapping table to enrich product categories",
+  "objectives": [
+    "2.2.2"
+  ],
+  "objective_text": "Enrich products with a clean category from a mapping table, matching despite case and stray spaces, and label anything the map doesn't know as Unmapped instead of losing it.",
+  "scenario": "Source systems type categories by hand: Bikes, bike , HELMETS. Merchandising keeps category_map with the clean name for each spelling. Reports need one category per product.",
+  "prerequisites": [],
+  "minutes": 15,
+  "mode": "guided",
+  "class": "local_verified",
+  "adapter": "duckdb_lab",
+  "engine_label": "DuckDB on this PC",
+  "lesson": "lesson.md",
+  "setup": "setup.sql",
+  "starter": "starter.sql",
+  "verifies": [
+    "Your SQL ran on this PC with DuckDB; every product has one category, matched whatever its case and spaces, and unknown ones say Unmapped."
+  ],
+  "does_not_verify": [
+    "That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling differs in places, which the lesson names.",
+    "Keeping the map up to date, which is a business process."
+  ],
+  "datasets": [],
+  "expected": {
+    "tables": {
+      "products_enriched": {
+        "columns": [
+          "product_id",
+          "product_name",
+          "category"
+        ],
+        "unique": [
+          "product_id"
+        ]
+      }
+    },
+    "result": "Each product's category, ordered by product_id."
+  },
+  "validation": [
+    {
+      "kind": "result_matches",
+      "ordered": true,
+      "pass": "Every product has its clean category.",
+      "fail": "Check product 2 ('bike '), product 4 ('HELMETS') and products 6 and 7, which the map doesn't know."
+    },
+    {
+      "kind": "table_shape",
+      "table": "products_enriched",
+      "unique": [
+        "product_id"
+      ],
+      "not_null": [
+        "category"
+      ],
+      "pass": "One row per product, each with a category.",
+      "fail": "A product is missing, repeated or has no category."
+    }
+  ],
+  "hints": [
+    "The map's keys are lower case and trimmed, so compare with lower(trim(source_category)).",
+    "A LEFT JOIN keeps products the map doesn't know; an inner join drops them.",
+    "COALESCE(m.category, 'Unmapped') labels them."
+  ],
+  "explanation": "Normalizing the key on the product side matches 'bike ', 'Bikes' and ' lock' to their map rows. The LEFT JOIN keeps Kickstand and the product with no category, and the Unmapped label makes them visible, so the map can be extended instead of the products quietly disappearing from totals.",
+  "remediation": [
+    "https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area",
+    "https://learn.microsoft.com/power-bi/guidance/star-schema"
+  ],
+  "reset": "Reset drops products_enriched and restores products and category_map.",
+  "parity": null
+}

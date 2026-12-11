@@ -1,0 +1,74 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E47",
+  "version": 1,
+  "status": "draft",
+  "title": "Slowly changing dimension type 2 for customers",
+  "objectives": [
+    "2.2.3"
+  ],
+  "objective_text": "Load a customer dimension that keeps history for city (type 2: close the old row, add a new one) and overwrites segment (type 1), adding new customers and leaving unchanged ones alone.",
+  "scenario": "Sales by city must show where a customer lived when they bought, so city changes keep history. Segment is a correction field: when it changes, every version should show the new value. The load date is 1 May 2026.",
+  "prerequisites": [
+    "E46"
+  ],
+  "minutes": 35,
+  "mode": "guided",
+  "class": "local_verified",
+  "adapter": "duckdb_lab",
+  "engine_label": "DuckDB on this PC",
+  "lesson": "lesson.md",
+  "setup": "setup.sql",
+  "starter": "starter.sql",
+  "verifies": [
+    "Your SQL ran on this PC with DuckDB; dim_customer keeps city history, overwrites segment, and adds new customers with their own keys."
+  ],
+  "does_not_verify": [
+    "That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling differs in places, which the lesson names. A Fabric Warehouse often does this with MERGE or a pipeline's dataflow.",
+    "Re-pointing facts at the new keys, which happens when the next facts load."
+  ],
+  "datasets": [],
+  "expected": {
+    "tables": {
+      "dim_customer": {
+        "unique": [
+          "customer_sk"
+        ]
+      }
+    },
+    "result": "Every version of every customer, oldest first."
+  },
+  "validation": [
+    {
+      "kind": "result_matches",
+      "ordered": true,
+      "pass": "History, current rows and segments are right.",
+      "fail": "Check C1 (two versions, the first closed on 1 May), C2 (one row, now Enterprise) and C3 (new)."
+    },
+    {
+      "kind": "table_shape",
+      "table": "dim_customer",
+      "unique": [
+        "customer_sk"
+      ],
+      "not_null": [
+        "valid_from",
+        "valid_to"
+      ],
+      "pass": "Every version has its own key and dates.",
+      "fail": "Two versions share a key, or a version has no dates."
+    }
+  ],
+  "hints": [
+    "Do the type 1 overwrite first, on all rows of the customer, so the closed row also shows the corrected segment.",
+    "A customer needs a new row when it isn't in the dimension yet or its current city differs.",
+    "Close the current row before inserting the new one, and give new rows keys after the current maximum."
+  ],
+  "explanation": "City is type 2, so C1's Albany row is closed on 1 May and a Chicago row starts the same day; past sales stay in Albany. Segment is type 1, so C2 changes in place and gets no new version. C3 is new and gets a current row, and C4 hasn't changed, so nothing happens to it. Leaving the old row open makes two current rows, and overwriting the city loses where past sales happened.",
+  "remediation": [
+    "https://learn.microsoft.com/power-bi/guidance/star-schema",
+    "https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area"
+  ],
+  "reset": "Reset restores dim_customer and stg_customer.",
+  "parity": null
+}

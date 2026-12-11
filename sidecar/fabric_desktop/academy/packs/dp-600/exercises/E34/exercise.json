@@ -1,0 +1,73 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E34",
+  "version": 1,
+  "status": "draft",
+  "title": "Incremental load with a high-watermark",
+  "objectives": [
+    "2.1.3"
+  ],
+  "objective_text": "Load only the source rows changed since the last run, update rows that already exist, insert new ones and move the watermark forward, without touching rows the source no longer sends.",
+  "scenario": "The orders extract only holds recent changes; older orders live only in tgt_orders. The nightly load copies the whole extract today, which overwrites good rows and loses the old ones. etl_watermark records the last modified_at that was loaded.",
+  "prerequisites": [],
+  "minutes": 25,
+  "mode": "guided",
+  "class": "local_verified",
+  "adapter": "duckdb_lab",
+  "engine_label": "DuckDB on this PC",
+  "lesson": "lesson.md",
+  "setup": "setup.sql",
+  "starter": "starter.sql",
+  "verifies": [
+    "Your SQL ran on this PC with DuckDB; tgt_orders keeps the old orders, takes the changed and new ones once each, and the watermark moved to the newest change."
+  ],
+  "does_not_verify": [
+    "That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling differs in places, which the lesson names.",
+    "A pipeline's Lookup and Copy activities around the load; this exercise is the SQL step only."
+  ],
+  "datasets": [],
+  "expected": {
+    "tables": {
+      "tgt_orders": {
+        "columns": [
+          "order_id",
+          "amount",
+          "modified_at"
+        ],
+        "unique": [
+          "order_id"
+        ]
+      }
+    },
+    "result": "The starter's final SELECT: tgt_orders with the watermark, ordered by order_id."
+  },
+  "validation": [
+    {
+      "kind": "result_matches",
+      "ordered": true,
+      "pass": "Every order and the watermark are right.",
+      "fail": "Check order 3 (changed), orders 6 and 7 (new), orders 1 and 2 (kept) and the watermark."
+    },
+    {
+      "kind": "table_shape",
+      "table": "tgt_orders",
+      "unique": [
+        "order_id"
+      ],
+      "pass": "One row per order.",
+      "fail": "An order is in tgt_orders twice."
+    }
+  ],
+  "hints": [
+    "Compare modified_at with the watermark using >, not >=: a row stamped exactly at the watermark was loaded last time.",
+    "Two statements do the upsert: an UPDATE ... FROM src_orders for keys that exist, then an INSERT ... WHERE NOT EXISTS for new keys.",
+    "Move the watermark last, to the largest modified_at among the rows you just loaded."
+  ],
+  "explanation": "The extract is a list of changes, so it can only add to or correct the target; deleting and reloading from it loses orders 1 and 2. Filtering on modified_at > watermark picks orders 3, 6 and 7. Updating order 3 and inserting 6 and 7 is an upsert, so running the load again changes nothing. Moving the watermark to the newest loaded change (3 March 08:00) makes the next run start where this one stopped; leaving it behind would reload the same rows every night.",
+  "remediation": [
+    "https://learn.microsoft.com/fabric/data-factory/tutorial-incremental-copy-data-warehouse-lakehouse",
+    "https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area"
+  ],
+  "reset": "Reset restores tgt_orders, src_orders and etl_watermark.",
+  "parity": null
+}

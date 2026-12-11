@@ -1,0 +1,72 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E48",
+  "version": 1,
+  "status": "draft",
+  "title": "Role-playing date dimension: order, ship and due dates",
+  "objectives": [
+    "2.2.3"
+  ],
+  "objective_text": "Let one date dimension play three roles, order, ship and due date, through views with their own column names, so a query can group by order month and ship month at once and find late shipments.",
+  "scenario": "fact_orders has three date keys. Joining dim_date three times in every query is confusing, and reports mix up which month is which. You'll give each role its own view.",
+  "prerequisites": [],
+  "minutes": 20,
+  "mode": "guided",
+  "class": "local_verified",
+  "adapter": "duckdb_lab",
+  "engine_label": "DuckDB on this PC",
+  "lesson": "lesson.md",
+  "setup": "setup.sql",
+  "starter": "starter.sql",
+  "verifies": [
+    "Your SQL ran on this PC with DuckDB; the three role views let one query group by order and ship month and count late shipments correctly."
+  ],
+  "does_not_verify": [
+    "That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling differs in places, which the lesson names.",
+    "Inactive relationships and USERELATIONSHIP in a Power BI model, the model-side way to play roles."
+  ],
+  "datasets": [],
+  "expected": {
+    "tables": {
+      "dim_order_date": {
+        "columns": [
+          "order_date_key",
+          "order_date",
+          "order_month"
+        ]
+      }
+    },
+    "result": "Orders, amount and late shipments by order month and ship month."
+  },
+  "validation": [
+    {
+      "kind": "result_matches",
+      "ordered": true,
+      "pass": "Orders by order month and ship month, with late shipments, are right.",
+      "fail": "Check the December orders shipped in January, and orders 2 and 4, which shipped after their due date."
+    },
+    {
+      "kind": "table_shape",
+      "table": "dim_ship_date",
+      "columns": {
+        "ship_date_key": "INTEGER",
+        "ship_date": "DATE",
+        "ship_month": "VARCHAR"
+      },
+      "pass": "dim_ship_date has its role's columns.",
+      "fail": "dim_ship_date is missing a column, or a type is off."
+    }
+  ],
+  "hints": [
+    "Each view is SELECT date_key AS <role>_date_key, date AS <role>_date, month_label AS <role>_month FROM dim_date.",
+    "Don't filter a role's view to one year: orders placed in December ship in January.",
+    "The three views read the same table; only the column names differ."
+  ],
+  "explanation": "Each role view renames the same date columns, so one query can join the date three times without ambiguity: by order month and ship month, and with the due date to count late shipments. The date table is still maintained once. Filtering a role's view to one year drops orders placed in December and shipped in January.",
+  "remediation": [
+    "https://learn.microsoft.com/power-bi/guidance/star-schema",
+    "https://learn.microsoft.com/power-bi/guidance/model-date-tables"
+  ],
+  "reset": "Reset drops the three views and restores dim_date and fact_orders.",
+  "parity": null
+}

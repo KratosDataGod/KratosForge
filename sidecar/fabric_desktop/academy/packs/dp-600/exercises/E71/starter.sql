@@ -1,0 +1,2 @@
+-- Columns: month_start, sales, ytd (restarts each year), prior_year_sales (same month a year earlier, or NULL),
+-- yoy_pct (percentage change from prior_year_sales, 1 decimal). Order by month_start.

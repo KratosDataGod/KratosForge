@@ -1,0 +1,52 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E40",
+  "version": 1,
+  "status": "draft",
+  "title": "A reusable table function (inline TVF pattern)",
+  "objectives": [
+    "2.2.1"
+  ],
+  "objective_text": "Write a table function that takes a start and an end date and returns sales by store for that half-open range, so every caller asks for a period the same way.",
+  "scenario": "Finance asks for store sales by month, by quarter and for custom ranges, and each query is a copy with different dates. A bug in one copy counted the first day of the next month twice.",
+  "prerequisites": [],
+  "minutes": 20,
+  "mode": "guided",
+  "class": "local_verified",
+  "adapter": "duckdb_lab",
+  "engine_label": "DuckDB on this PC",
+  "lesson": "lesson.md",
+  "setup": "setup.sql",
+  "starter": "starter.sql",
+  "verifies": [
+    "Your SQL ran on this PC with DuckDB; the function returns each period's store sales from its own parameters, with no day counted twice."
+  ],
+  "does_not_verify": [
+    "That the T-SQL CREATE FUNCTION spelling runs on a Fabric Warehouse; DuckDB writes the same idea as a table macro.",
+    "Scalar functions, which this exercise doesn't use."
+  ],
+  "datasets": [],
+  "expected": {
+    "result": "Store sales for February and March from two calls of sales_between."
+  },
+  "validation": [
+    {
+      "kind": "result_matches",
+      "ordered": true,
+      "pass": "February and March each count their own days.",
+      "fail": "Check 1 March: it belongs to March only. And the function must use its two dates."
+    }
+  ],
+  "hints": [
+    "CREATE MACRO sales_between(start_date, end_date) AS TABLE SELECT ... makes a function you call in FROM.",
+    "Filter with sale_date >= start_date AND sale_date < end_date. BETWEEN includes the end date, so 1 March would count in February too.",
+    "Group by store_name and name the total sales."
+  ],
+  "explanation": "A table function puts the period logic in one place: callers pass dates instead of copying the query. The half-open range means the end of one period is the start of the next, and no day is counted twice; BETWEEN includes both ends, so 1 March's $70 also showed up in February. In a Fabric Warehouse the same function is CREATE FUNCTION dbo.sales_between(@start date, @end date) RETURNS TABLE AS RETURN SELECT ....",
+  "remediation": [
+    "https://learn.microsoft.com/sql/t-sql/statements/create-function-transact-sql",
+    "https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area"
+  ],
+  "reset": "Reset drops sales_between and restores sales.",
+  "parity": null
+}

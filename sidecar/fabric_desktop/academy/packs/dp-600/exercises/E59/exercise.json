@@ -1,0 +1,77 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E59",
+  "version": 1,
+  "status": "draft",
+  "title": "UNION ALL two regional sources with aligned columns",
+  "objectives": [
+    "2.2.6"
+  ],
+  "objective_text": "Combine sales from two regional systems with different column names, units and date formats into one table, converting each column to the same meaning and type before UNION ALL.",
+  "scenario": "East's system stores order numbers as text, dates as dates and amounts in dollars. West's stores numeric ids, dates as MM/DD/YYYY text and amounts in cents. Head office wants one sales table.",
+  "prerequisites": [],
+  "minutes": 20,
+  "mode": "guided",
+  "class": "local_verified",
+  "adapter": "duckdb_lab",
+  "engine_label": "DuckDB on this PC",
+  "lesson": "lesson.md",
+  "setup": "setup.sql",
+  "starter": "starter.sql",
+  "verifies": [
+    "Your SQL ran on this PC with DuckDB; all_sales has every sale from both systems with aligned columns, dollar amounts and correct dates."
+  ],
+  "does_not_verify": [
+    "That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling differs in places, which the lesson names. T-SQL parses dates with CONVERT or TRY_CONVERT and a style number.",
+    "Currency conversion, which these two sources don't need."
+  ],
+  "datasets": [],
+  "expected": {
+    "tables": {
+      "all_sales": {
+        "columns": [
+          "source",
+          "order_id",
+          "sale_date",
+          "amount"
+        ]
+      }
+    },
+    "result": "Every sale from both systems."
+  },
+  "validation": [
+    {
+      "kind": "result_matches",
+      "ordered": true,
+      "pass": "All four sales, in dollars, on the right dates and labeled by source.",
+      "fail": "Check West's dates (4 and 15 March) and amounts ($19.99 and $5.00)."
+    },
+    {
+      "kind": "table_shape",
+      "table": "all_sales",
+      "columns": {
+        "source": "VARCHAR",
+        "order_id": "VARCHAR",
+        "sale_date": "DATE",
+        "amount": "DECIMAL"
+      },
+      "not_null": [
+        "sale_date"
+      ],
+      "pass": "all_sales has aligned columns with the right types.",
+      "fail": "A column has the wrong type, or a date didn't parse."
+    }
+  ],
+  "hints": [
+    "UNION ALL matches columns by position, so list them in the same order in both SELECTs.",
+    "strptime(date_text, '%m/%d/%Y') parses West's dates.",
+    "amount_cents / 100 gives dollars."
+  ],
+  "explanation": "Each SELECT produces the same four columns with the same meaning, so UNION ALL can stack them. West's dates are month first, so 03/04/2026 is 4 March, and its cents become dollars. Swapping two columns in one SELECT puts order ids in the source column without any error, because UNION ALL only checks positions and types that can convert.",
+  "remediation": [
+    "https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area",
+    "https://learn.microsoft.com/power-query/data-types"
+  ],
+  "reset": "Reset drops all_sales and restores east_sales and west_sales.",
+  "parity": null
+}

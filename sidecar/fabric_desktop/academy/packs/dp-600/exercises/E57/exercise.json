@@ -1,0 +1,57 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E57",
+  "version": 1,
+  "status": "draft",
+  "title": "Join fan-out inflates totals: find and fix it",
+  "objectives": [
+    "2.2.6"
+  ],
+  "objective_text": "Find why a sales-versus-target query reports inflated totals, and fix it by joining at matching grains: aggregate sales per store first, and take only March's target.",
+  "scenario": "The March sales-versus-target report says store 1 sold $500 against a target of $1,500. The store manager knows they sold $250 against $300. The query is in the starter.",
+  "prerequisites": [],
+  "minutes": 20,
+  "mode": "troubleshoot",
+  "class": "local_verified",
+  "adapter": "duckdb_lab",
+  "engine_label": "DuckDB on this PC",
+  "lesson": "lesson.md",
+  "setup": "setup.sql",
+  "starter": "starter.sql",
+  "verifies": [
+    "Your SQL ran on this PC with DuckDB; the query returns each store's March sales and target without repeated rows."
+  ],
+  "does_not_verify": [
+    "That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling differs in places, which the lesson names.",
+    "The same fan-out in a Power BI model, where relationships at the wrong grain cause it."
+  ],
+  "datasets": [],
+  "expected": {
+    "result": "March sales and target per store."
+  },
+  "validation": [
+    {
+      "kind": "result_matches",
+      "ordered": true,
+      "pass": "Sales and target per store are right.",
+      "fail": "Store 1 sold $250 against $300. Check for rows the join repeats."
+    }
+  ],
+  "fault": {
+    "summary": "The query joins sales lines to a targets table with one row per store per month, on store only.",
+    "symptom": "Sales come out doubled (two target months per store) and targets are multiplied by the number of sales lines.",
+    "planted": "The join condition leaves out the month, and the sums run after the join instead of before it."
+  },
+  "hints": [
+    "Count the joined rows for store 1: three sale lines times two target months is six.",
+    "Filtering targets to March removes one fan-out, but the target still repeats for every sale line.",
+    "Aggregate fact_sales per store in its own subquery, then join one March target row per store. SUM(DISTINCT) isn't a fix: it drops one of the two $100 sales."
+  ],
+  "explanation": "Joining on store alone pairs each of store 1's three sale lines with both of its target months, so sales double and the target counts three times. Filtering to March fixes the first part only. Aggregating sales to store grain before joining, and taking one target row per store, makes the join one-to-one. SUM(DISTINCT) only looks right by accident: it drops the second $100 sale.",
+  "remediation": [
+    "https://learn.microsoft.com/power-bi/guidance/star-schema",
+    "https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area"
+  ],
+  "reset": "Reset restores fact_sales and store_targets.",
+  "parity": null
+}

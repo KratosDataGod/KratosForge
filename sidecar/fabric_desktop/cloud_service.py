@@ -451,7 +451,8 @@ class CloudMixin:
                 schema, _, name = table.rpartition(".")
                 try:
                     uri = TableRef(run["workspace_id"], run["lakehouse_id"], schema or "dbo", name, flat=flat).uri
-                    h = maintenance.health(uri, storage_options(token))
+                    # Its footers are read below, all of them, so health doesn't read a one-file table's too.
+                    h = maintenance.health(uri, storage_options(token), read_footer=False)
                     entry = {"table": table, "v_ordered": None, "files": h.get("files"), "last_optimize": h.get("last_optimize")}
                     if h["exists"]:
                         # The files' footers say whether they're V-Ordered; the Delta log only hints.

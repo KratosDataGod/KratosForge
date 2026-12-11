@@ -177,7 +177,8 @@
   "limitations": [
     "Builds the row only; append audit_df to your audit table with your platform's write.",
     "The credential check catches common shapes, not every possible secret; keep free text to names and ticket numbers.",
-    "Without an actor, the user name is the operating system's, which in a cloud notebook may be a service account."
+    "Without an actor, the user name is the operating system's, which in a cloud notebook may be a service account.",
+    "The actor is a person's name or sign-in name: once audit_df is written to a lakehouse, that name leaves this PC with it."
   ],
   "performance": "One count per DataFrame given.",
   "security": "Holds names, times and counts only, never data values. Refuses credential-shaped text, and reads no environment variables except the user name the operating system gives. Nothing is written to disk.",
@@ -352,6 +353,17 @@
       },
       "expect": {
         "raises": "Audit record: target looks like it holds a credential"
+      }
+    },
+    {
+      "name": "refuses a password in a connection string",
+      "config": {
+        "action": "load",
+        "actor": "job",
+        "notes": "Server=x;Database=y;Password=hunter2"
+      },
+      "expect": {
+        "raises": "Audit record: notes looks like it holds a credential"
       }
     },
     {

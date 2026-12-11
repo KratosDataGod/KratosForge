@@ -1,6 +1,6 @@
 import re
 
-CREDENTIAL_SHAPES = r"(?i)(bearer\s+\S{8,}|accountkey=|sharedaccesskey=|sig=[\w%]{16,}|eyJ[\w-]{8,}\.[\w-]{8,}\.)"
+CREDENTIAL_SHAPES = r"(?i)(bearer\s+\S{8,}|accountkey=|sharedaccesskey=|sig=[\w%]{16,}|eyJ[\w-]{8,}\.[\w-]{8,}\.|\bpass(?:word)?\s*=|\bpwd\s*=|\bAKIA[0-9A-Z]{16}\b|\bghp_[A-Za-z0-9]{20,}|\bxox[bpas]-|-----BEGIN [A-Z ]*PRIVATE KEY-----)"
 environment = {{environment|py}}
 entries = [{% for e in settings sep ", " %}{{e|py}}{% endfor %}]
 require_all = {{require_all|py}}
@@ -29,4 +29,4 @@ if require_all:
     if missing:
         raise ValueError("Environment config: every environment needs every setting: " + "; ".join(missing) + ".")
 {{config_name|py_ident}} = dict(by_environment[environment])
-print(environment, {{config_name|py_ident}})
+print(f"Settings for {environment}:", ", ".join(sorted({{config_name|py_ident}})))  # names only; values stay out of the cell output

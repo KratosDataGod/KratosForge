@@ -150,7 +150,7 @@
     }
   },
   "expected_results": "result_df holds what the step returned; retry_log says how many attempts it took, the waits and each error.",
-  "error_handling": "The last error is raised unchanged when the attempts run out, and an error you didn't name is raised on the first attempt. Raises ValueError when a name isn't an exception name or is Exception.",
+  "error_handling": "Refuses a step named after a Python built-in or starting with _. The last error is raised unchanged when the attempts run out, and an error you didn't name is raised on the first attempt. Raises ValueError when a name isn't an exception name or is Exception.",
   "limitations": [
     "The step runs again from the start each time, so make it safe to repeat (no partial writes).",
     "The longest total wait is bounded by attempts, first wait and growth, with each wait capped at 300 seconds.",
@@ -167,7 +167,7 @@
     {
       "name": "a step that works runs once",
       "config": {
-        "step": "str",
+        "step": "transform",
         "source": "df",
         "retry_on": [
           "ConnectionError"
@@ -188,10 +188,13 @@
           ]
         }
       },
+      "steps": {
+        "transform": "same"
+      },
       "expect": {
         "values": {
           "retry_log": {
-            "step": "str",
+            "step": "transform",
             "attempts": 1,
             "succeeded": true,
             "waits": [],
@@ -201,9 +204,9 @@
       }
     },
     {
-      "name": "an error not named is raised on the first attempt",
+      "name": "a named error is retried; a subclass counts",
       "config": {
-        "step": "int",
+        "step": "transform",
         "source": "df",
         "retry_on": [
           "ConnectionError"
@@ -225,14 +228,64 @@
           ]
         }
       },
+      "steps": {
+        "transform": "flaky"
+      },
       "expect": {
-        "raises": "int() argument must be a string, a bytes-like object or a real number"
+        "values": {
+          "retry_log": {
+            "attempts": 2,
+            "succeeded": true,
+            "waits": [
+              0
+            ],
+            "errors": [
+              {
+                "attempt": 1,
+                "error_class": "ConnectionResetError",
+                "error_message": "the first attempt failed on purpose"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "an error not named is raised on the first attempt",
+      "config": {
+        "step": "transform",
+        "source": "df",
+        "retry_on": [
+          "ConnectionError"
+        ],
+        "backoff_seconds": 0
+      },
+      "inputs": {
+        "df": {
+          "columns": {
+            "id": "int"
+          },
+          "rows": [
+            [
+              1
+            ],
+            [
+              2
+            ]
+          ]
+        }
+      },
+      "steps": {
+        "transform": "fails"
+      },
+      "expect": {
+        "raises": "the step failed on purpose"
       }
     },
     {
       "name": "a named error is retried until the attempts run out",
       "config": {
-        "step": "int",
+        "step": "transform",
         "source": "df",
         "retry_on": [
           "TypeError"
@@ -255,14 +308,17 @@
           ]
         }
       },
+      "steps": {
+        "transform": "fails"
+      },
       "expect": {
-        "raises": "int() argument must be a string, a bytes-like object or a real number"
+        "raises": "the step failed on purpose"
       }
     },
     {
       "name": "refuses Exception as an error to retry",
       "config": {
-        "step": "str",
+        "step": "transform",
         "source": "df",
         "retry_on": [
           "ConnectionError",
@@ -284,6 +340,9 @@
           ]
         }
       },
+      "steps": {
+        "transform": "same"
+      },
       "expect": {
         "raises": "name the errors to retry"
       }
@@ -291,7 +350,7 @@
     {
       "name": "refuses a name that isn't an exception name",
       "config": {
-        "step": "str",
+        "step": "transform",
         "source": "df",
         "retry_on": [
           "Connection Error"
@@ -312,8 +371,67 @@
           ]
         }
       },
+      "steps": {
+        "transform": "same"
+      },
       "expect": {
         "raises": "'Connection Error' isn't an exception name"
+      }
+    },
+    {
+      "name": "refuses a built-in such as exec as the step",
+      "config": {
+        "step": "exec",
+        "source": "df",
+        "retry_on": [
+          "ConnectionError"
+        ]
+      },
+      "inputs": {
+        "df": {
+          "columns": {
+            "id": "int"
+          },
+          "rows": [
+            [
+              1
+            ],
+            [
+              2
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "raises": "Retry: 'exec' is a Python built-in or a private name"
+      }
+    },
+    {
+      "name": "refuses a private name such as __import__ as the step",
+      "config": {
+        "step": "__import__",
+        "source": "df",
+        "retry_on": [
+          "ConnectionError"
+        ]
+      },
+      "inputs": {
+        "df": {
+          "columns": {
+            "id": "int"
+          },
+          "rows": [
+            [
+              1
+            ],
+            [
+              2
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "raises": "Retry: '__import__' is a Python built-in or a private name"
       }
     }
   ]

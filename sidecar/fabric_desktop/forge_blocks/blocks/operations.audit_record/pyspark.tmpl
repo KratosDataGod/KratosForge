@@ -3,7 +3,7 @@ import getpass
 import re
 from datetime import datetime, timezone
 
-CREDENTIAL_SHAPES = r"(?i)(bearer\s+\S{8,}|accountkey=|sharedaccesskey=|sig=[\w%]{16,}|eyJ[\w-]{8,}\.[\w-]{8,}\.)"
+CREDENTIAL_SHAPES = r"(?i)(bearer\s+\S{8,}|accountkey=|sharedaccesskey=|sig=[\w%]{16,}|eyJ[\w-]{8,}\.[\w-]{8,}\.|\bpass(?:word)?\s*=|\bpwd\s*=|\bAKIA[0-9A-Z]{16}\b|\bghp_[A-Za-z0-9]{20,}|\bxox[bpas]-|-----BEGIN [A-Z ]*PRIVATE KEY-----)"
 recorded_text = {{recorded_at|py}}
 actor = {{actor|py}}
 if not actor:

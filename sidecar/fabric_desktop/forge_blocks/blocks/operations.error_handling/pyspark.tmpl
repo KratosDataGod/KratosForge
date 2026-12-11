@@ -1,7 +1,11 @@
 from pyspark.sql import functions as F
+import builtins
+step_function = {{step|py}}
+if step_function.startswith("_") or hasattr(builtins, step_function):
+    raise ValueError(f"Error handling: {step_function!r} is a Python built-in or a private name; name a function you defined, such as transform.")
+step_name = {{step_name|py}} or step_function
 from datetime import datetime, timezone
 
-step_name = {{step_name|py}} or {{step|py}}
 started = datetime.now(timezone.utc).replace(tzinfo=None)
 error = None
 try:

@@ -137,7 +137,7 @@
     }
   },
   "expected_results": "step_error says succeeded or failed, with the error class and message; with quarantine, quarantine_df holds the input rows and _error when the step failed.",
-  "error_handling": "With raise, the step's own exception is raised again unchanged after the record is written. Errors from the block itself (a step name that isn't a function) stop the cell as usual.",
+  "error_handling": "Refuses a step named after a Python built-in (exec, open, print...) or starting with _. With raise, the step's own exception is raised again unchanged after the record is written. Errors from the block itself (a step name that isn't a function) stop the cell as usual.",
   "limitations": [
     "The whole input is quarantined when the step fails; to set aside only the rows that fail a rule, use a quality check block.",
     "Messages are cut to 500 characters. An exception message can include values from your data, so treat the record like the data.",
@@ -154,9 +154,9 @@
     {
       "name": "a step that works is recorded as succeeded",
       "config": {
-        "step": "str",
+        "step": "transform",
         "source": "df",
-        "step_name": "describe"
+        "step_name": "clean"
       },
       "inputs": {
         "df": {
@@ -176,10 +176,13 @@
           ]
         }
       },
+      "steps": {
+        "transform": "same"
+      },
       "expect": {
         "values": {
           "step_error": {
-            "step": "describe",
+            "step": "clean",
             "status": "succeeded",
             "error_class": null,
             "error_message": null
@@ -190,7 +193,144 @@
     {
       "name": "raise stops the run with the step's own error",
       "config": {
-        "step": "int",
+        "step": "transform",
+        "source": "df"
+      },
+      "inputs": {
+        "df": {
+          "columns": {
+            "id": "int",
+            "name": "string"
+          },
+          "rows": [
+            [
+              1,
+              "a"
+            ],
+            [
+              2,
+              "b"
+            ]
+          ]
+        }
+      },
+      "steps": {
+        "transform": "fails"
+      },
+      "expect": {
+        "raises": "the step failed on purpose"
+      }
+    },
+    {
+      "name": "quarantine sets the input aside with the error",
+      "config": {
+        "step": "transform",
+        "source": "df",
+        "on_error": "quarantine"
+      },
+      "inputs": {
+        "df": {
+          "columns": {
+            "id": "int",
+            "name": "string"
+          },
+          "rows": [
+            [
+              1,
+              "a"
+            ],
+            [
+              2,
+              "b"
+            ]
+          ]
+        }
+      },
+      "steps": {
+        "transform": "fails"
+      },
+      "expect": {
+        "tables": {
+          "quarantine_df": {
+            "columns": [
+              "id",
+              "name",
+              "_error"
+            ],
+            "rows": [
+              [
+                1,
+                "a",
+                "TypeError: the step failed on purpose"
+              ],
+              [
+                2,
+                "b",
+                "TypeError: the step failed on purpose"
+              ]
+            ]
+          }
+        },
+        "values": {
+          "step_error": {
+            "step": "transform",
+            "status": "failed",
+            "error_class": "TypeError",
+            "error_message": "the step failed on purpose"
+          }
+        }
+      }
+    },
+    {
+      "name": "quarantine is empty when the step works",
+      "config": {
+        "step": "transform",
+        "source": "df",
+        "on_error": "quarantine"
+      },
+      "inputs": {
+        "df": {
+          "columns": {
+            "id": "int",
+            "name": "string"
+          },
+          "rows": [
+            [
+              1,
+              "a"
+            ],
+            [
+              2,
+              "b"
+            ]
+          ]
+        }
+      },
+      "steps": {
+        "transform": "same"
+      },
+      "expect": {
+        "tables": {
+          "quarantine_df": {
+            "columns": [
+              "id",
+              "name",
+              "_error"
+            ],
+            "rows": []
+          }
+        },
+        "values": {
+          "step_error": {
+            "status": "succeeded"
+          }
+        }
+      }
+    },
+    {
+      "name": "refuses a built-in such as exec as the step",
+      "config": {
+        "step": "exec",
         "source": "df"
       },
       "inputs": {
@@ -212,15 +352,14 @@
         }
       },
       "expect": {
-        "raises": "int() argument must be a string, a bytes-like object or a real number"
+        "raises": "Error handling: 'exec' is a Python built-in or a private name"
       }
     },
     {
-      "name": "quarantine sets the input aside with the error",
+      "name": "refuses a private name such as __import__ as the step",
       "config": {
-        "step": "int",
-        "source": "df",
-        "on_error": "quarantine"
+        "step": "__import__",
+        "source": "df"
       },
       "inputs": {
         "df": {
@@ -241,78 +380,7 @@
         }
       },
       "expect": {
-        "tables": {
-          "quarantine_df": {
-            "columns": [
-              "id",
-              "name",
-              "_error"
-            ],
-            "rows": [
-              [
-                1,
-                "a",
-                "TypeError: int() argument must be a string, a bytes-like object or a real number, not 'DataFrame'"
-              ],
-              [
-                2,
-                "b",
-                "TypeError: int() argument must be a string, a bytes-like object or a real number, not 'DataFrame'"
-              ]
-            ]
-          }
-        },
-        "values": {
-          "step_error": {
-            "step": "int",
-            "status": "failed",
-            "error_class": "TypeError"
-          }
-        }
-      }
-    },
-    {
-      "name": "quarantine is empty when the step works",
-      "config": {
-        "step": "str",
-        "source": "df",
-        "on_error": "quarantine"
-      },
-      "inputs": {
-        "df": {
-          "columns": {
-            "id": "int",
-            "name": "string"
-          },
-          "rows": [
-            [
-              1,
-              "a"
-            ],
-            [
-              2,
-              "b"
-            ]
-          ]
-        }
-      },
-      "expect": {
-        "tables": {
-          "quarantine_df": {
-            "columns": [
-              "id",
-              "name",
-              "_error"
-            ],
-            "rows": []
-          }
-        },
-        "values": {
-          "step_error": {
-            "step": "str",
-            "status": "succeeded"
-          }
-        }
+        "raises": "Error handling: '__import__' is a Python built-in or a private name"
       }
     }
   ]

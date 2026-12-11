@@ -163,7 +163,7 @@ def test_generated_code_is_portable(block_id, engine):
     tree = ast.parse(gen["code"])
     imported = {a.name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
     imported |= {n.module.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module}
-    assert imported <= {engine, "hashlib", "datetime", "time", "re", "random", "getpass"}, imported
+    assert imported <= {engine, "hashlib", "datetime", "time", "re", "random", "getpass", "builtins"}, imported
     lowered = gen["code"].lower()
     for word in ("fabric_desktop", "kratosforge import", "password", "secret", "token", "notebookutils", "dbutils"):
         assert word not in lowered.split("\n", 2)[2], word
@@ -498,3 +498,14 @@ def test_error_handling_raises_the_steps_own_exception():
     with pytest.raises(KeyError, match="attempt 1 failed"):
         exec(fb.generate("operations.error_handling", {"step": "load"}, "polars")["code"], ns)  # noqa: S102
     assert ns["step_error"]["error_class"] == "KeyError" and ns["result_df"] is None
+
+
+def test_step_stand_ins_are_fixed_and_fresh_per_test():
+    flaky = verify._step("flaky")
+    with pytest.raises(ConnectionResetError):
+        flaky(1)
+    assert flaky(1) == 1 and verify._step("flaky") is not flaky
+    with pytest.raises(TypeError, match="on purpose"):
+        verify._step("fails")(1)
+    with pytest.raises(ValueError, match="unknown test step"):
+        verify._step("print")

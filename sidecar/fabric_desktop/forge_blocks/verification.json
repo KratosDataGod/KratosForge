@@ -109,7 +109,7 @@
       "polars": {
         "local_polars": {
           "status": "verified",
-          "tests": 6,
+          "tests": 7,
           "engine_version": "polars 2.0.0",
           "date": "2026-12-09"
         }
@@ -117,7 +117,7 @@
       "duckdb": {
         "local_duckdb": {
           "status": "verified",
-          "tests": 6,
+          "tests": 7,
           "engine_version": "duckdb 1.5.6",
           "date": "2026-12-09"
         }
@@ -125,7 +125,7 @@
       "pyspark": {
         "local_spark": {
           "status": "verified",
-          "tests": 6,
+          "tests": 7,
           "engine_version": "Apache Spark 4.1.4",
           "date": "2026-12-09"
         }
@@ -135,7 +135,7 @@
       "polars": {
         "local_polars": {
           "status": "verified",
-          "tests": 6,
+          "tests": 7,
           "engine_version": "polars 2.0.0",
           "date": "2026-12-09"
         }
@@ -143,7 +143,7 @@
       "duckdb": {
         "local_duckdb": {
           "status": "verified",
-          "tests": 6,
+          "tests": 7,
           "engine_version": "duckdb 1.5.6",
           "date": "2026-12-09"
         }
@@ -151,7 +151,7 @@
       "pyspark": {
         "local_spark": {
           "status": "verified",
-          "tests": 6,
+          "tests": 7,
           "engine_version": "Apache Spark 4.1.4",
           "date": "2026-12-09"
         }
@@ -161,7 +161,7 @@
       "polars": {
         "local_polars": {
           "status": "verified",
-          "tests": 4,
+          "tests": 6,
           "engine_version": "polars 2.0.0",
           "date": "2026-12-09"
         }
@@ -169,7 +169,7 @@
       "duckdb": {
         "local_duckdb": {
           "status": "verified",
-          "tests": 4,
+          "tests": 6,
           "engine_version": "duckdb 1.5.6",
           "date": "2026-12-09"
         }
@@ -177,7 +177,7 @@
       "pyspark": {
         "local_spark": {
           "status": "verified",
-          "tests": 4,
+          "tests": 6,
           "engine_version": "Apache Spark 4.1.4",
           "date": "2026-12-09"
         }
@@ -213,7 +213,7 @@
       "polars": {
         "local_polars": {
           "status": "verified",
-          "tests": 5,
+          "tests": 8,
           "engine_version": "polars 2.0.0",
           "date": "2026-12-09"
         }
@@ -221,7 +221,7 @@
       "duckdb": {
         "local_duckdb": {
           "status": "verified",
-          "tests": 5,
+          "tests": 8,
           "engine_version": "duckdb 1.5.6",
           "date": "2026-12-09"
         }
@@ -229,7 +229,7 @@
       "pyspark": {
         "local_spark": {
           "status": "verified",
-          "tests": 5,
+          "tests": 8,
           "engine_version": "Apache Spark 4.1.4",
           "date": "2026-12-09"
         }

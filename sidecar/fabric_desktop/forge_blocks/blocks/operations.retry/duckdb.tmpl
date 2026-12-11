@@ -1,6 +1,10 @@
+import builtins
+step_function = {{step|py}}
+if step_function.startswith("_") or hasattr(builtins, step_function):
+    raise ValueError(f"Retry: {step_function!r} is a Python built-in or a private name; name a function you defined, such as transform.")
+step_name = {{step_name|py}} or step_function
 import time
 
-step_name = {{step_name|py}} or {{step|py}}
 retry_on = {{retry_on|py}}
 max_attempts = {{max_attempts|num}}
 wait = {{backoff_seconds|num}}

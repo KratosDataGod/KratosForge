@@ -114,7 +114,7 @@
     "Settings live in the notebook, so treat them as visible to everyone who can read it. Credentials belong in your platform's key vault."
   ],
   "performance": "Negligible: parses the entries once.",
-  "security": "Reads no environment variables, files or services; the only input is the text in the block. Credential-shaped values are refused.",
+  "security": "Reads no environment variables, files or services; the only input is the text in the block. Credential-shaped values are refused, and the cell prints only setting names, never values.",
   "owner": "Data Engineering agent (pipeline operations) with the Platform agent",
   "license": "Apache-2.0",
   "academy": [
@@ -224,6 +224,20 @@
       },
       "expect": {
         "raises": "Environment config: dev.a is set twice; 'lakehouse = x' isn't environment.setting = value; dev.key looks like a credential"
+      }
+    },
+    {
+      "name": "refuses connection-string sign-in values and private keys",
+      "config": {
+        "environment": "dev",
+        "settings": [
+          "dev.conn = Server=x;Pwd=abc",
+          "dev.key = -----BEGIN RSA PRIVATE KEY-----",
+          "dev.aws = AKIAABCDEFGHIJKLMNOP"
+        ]
+      },
+      "expect": {
+        "raises": "dev.conn looks like a credential; read those from your platform's key vault instead; dev.key looks like a credential; read those from your platform's key vault instead; dev.aws looks like a credential"
       }
     }
   ]

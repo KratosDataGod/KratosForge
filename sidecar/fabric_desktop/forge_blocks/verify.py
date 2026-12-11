@@ -2,7 +2,8 @@
 
 Each test in ``block.json`` names a configuration, input tables (``{"columns": {name: type}, "rows": [...]}``)
 and what must come out: output tables (rows compared as a multiset unless ``"ordered": true``), dict
-values (each listed key must match) or an error (``{"raises": "text in the message"}``). The generated
+values (each listed key must match) or an error (``{"raises": "text in the message"}``). A block that runs
+a step function gets a fixed stand-in by name (``"steps": {"transform": "same" | "fails" | "flaky"}``). The generated
 code runs exactly as a notebook would run it, in a fresh namespace holding only the inputs.
 
 Only code written by ``generate`` from this package's own templates runs here; this is the test and
@@ -186,6 +187,26 @@ def engine(name: str) -> _Engine:
     return {"polars": _Polars, "duckdb": _DuckDB, "pyspark": _PySpark}[name]()
 
 
+STEPS = ("same", "fails", "flaky")
+
+
+def _step(kind: str) -> Any:
+    """A stand-in for a step function a person wrote, for blocks that run one (``"steps": {name: kind}``).
+    Only these fixed helpers exist: a test names one, it never supplies code. A fresh one per test run."""
+    if kind not in STEPS:
+        raise ValueError(f"unknown test step {kind}; use one of {STEPS}")
+    calls: list[int] = []
+
+    def step(df: Any) -> Any:
+        calls.append(1)
+        if kind == "fails":
+            raise TypeError("the step failed on purpose")
+        if kind == "flaky" and len(calls) == 1:
+            raise ConnectionResetError("the first attempt failed on purpose")
+        return df
+    return step
+
+
 def run_test(block_id: str, test: dict[str, Any], eng: _Engine) -> list[str]:
     """Problems with one test on one engine ([] when it passes)."""
     gen = generate(block_id, test["config"], eng.name)
@@ -194,6 +215,8 @@ def run_test(block_id: str, test: dict[str, Any], eng: _Engine) -> list[str]:
         ns[name] = eng.frame(spec)
     for name, spec in test.get("scalars", {}).items():
         ns[name] = _parse_value(spec["type"], spec["value"])
+    for name, kind in test.get("steps", {}).items():
+        ns[name] = _step(kind)
     expect = test["expect"]
     try:
         with contextlib.redirect_stdout(io.StringIO()):  # the cells print their metrics; keep test output clean

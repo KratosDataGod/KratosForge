@@ -1,0 +1,654 @@
+{
+  "schema": "kratosforge/academy-question@1",
+  "objective": "2.2.9",
+  "questions": [
+    {
+      "id": "2.2.9-q1",
+      "type": "single",
+      "stem": "An analyst opens the filter list on a ProductName column that has 5,000 different values and can't find a product near the end of the alphabet. What explains this?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The list loads only the top 1,000 distinct values; select Load more"
+        },
+        {
+          "id": "b",
+          "text": "The filter list never shows text columns in alphabetical order, so the product is lower down"
+        },
+        {
+          "id": "c",
+          "text": "Products with spaces in their names are hidden from the filter list until the column is trimmed"
+        },
+        {
+          "id": "d",
+          "text": "The column must first be converted to the Any data type for every value to appear"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The auto filter list loads only the top 1,000 distinct values, shows a message that the list might be incomplete, and offers Load more for another 1,000. (b) is wrong because ordering isn't why values are missing. (c) is wrong because spaces don't hide values. (d) is wrong because changing to Any doesn't load more values and is discouraged.",
+      "source": "https://learn.microsoft.com/power-query/filter-values",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.9-q2",
+      "type": "single",
+      "stem": "A Comments column has both null values and blank strings. An analyst wants to drop rows where Comments has neither. Which single command applies both rules?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Keep errors"
+        },
+        {
+          "id": "b",
+          "text": "Filter by values on null only"
+        },
+        {
+          "id": "c",
+          "text": "Remove duplicates"
+        },
+        {
+          "id": "d",
+          "text": "Remove empty"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Remove empty applies two filter rules: one removes null values and the other removes blank values. (b) is wrong because it leaves the blank strings. (c) is wrong because duplicates aren't the problem. (a) is wrong because Keep errors keeps only error rows.",
+      "source": "https://learn.microsoft.com/power-query/filter-values",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.9-q3",
+      "type": "matching",
+      "stem": "An analyst builds filters in Power Query. Match each requirement to the Filter rows dialog mode that can express it in one step. Each mode may be used once, more than once, or not at all.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Basic mode"
+        },
+        {
+          "id": "b",
+          "text": "Advanced mode"
+        }
+      ],
+      "parts": [
+        {
+          "text": "Account Code begins with PA or begins with PTY"
+        },
+        {
+          "text": "Account Code ends with 4 and Sales is greater than 100"
+        },
+        {
+          "text": "Three rules on Region, Product and Amount together"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "b"
+      ],
+      "explanation": "Basic mode allows up to two type-specific rules on the one column named after Keep rows where. Advanced mode allows as many rules as needed across all columns, so rules on Account Code and Sales together, or three rules on three columns, need Advanced.",
+      "source": "https://learn.microsoft.com/power-query/filter-values",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.9-q4",
+      "type": "single",
+      "stem": "An analyst needs rows where (Region = West and Amount > 100) or Region = East. All Advanced clauses act at the same level. What does the documentation suggest?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Use Basic mode with two rules"
+        },
+        {
+          "id": "b",
+          "text": "Create multiple filter steps for filters that rely on other filters"
+        },
+        {
+          "id": "c",
+          "text": "Use Remove empty after the filter"
+        },
+        {
+          "id": "d",
+          "text": "Sort the table before filtering"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "All clauses in Advanced mode act at the same level, so the page suggests multiple filter steps when filters depend on other filters. (a) is wrong because Basic mode allows only two rules on one column. (c) is wrong because Remove empty drops nulls and blanks. (d) is wrong because sorting doesn't change which rows a filter keeps.",
+      "source": "https://learn.microsoft.com/power-query/filter-values",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.9-q5",
+      "type": "yesno",
+      "stem": "An analyst filters a large SQL Server table in Power Query. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "parts": [
+        {
+          "text": "Query folding can translate the filter into the source's native query."
+        },
+        {
+          "text": "CSV files support query folding."
+        },
+        {
+          "text": "The Power Query engine might reorder steps during optimization."
+        },
+        {
+          "text": "Folding indicators beside applied steps are available in Power Query Online."
+        }
+      ],
+      "answer": [
+        "yes",
+        "no",
+        "yes",
+        "yes"
+      ],
+      "explanation": "Query folding translates supported M transformations into operations the source runs, which SQL Server supports. Sources without a query engine, such as CSV and Excel, don't fold. The engine might reorder query steps during optimization. Folding indicators beside applied steps are a Power Query Online feature.",
+      "source": "https://learn.microsoft.com/power-query/query-folding-basics",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.9-q6",
+      "type": "single",
+      "stem": "A dataflow reads 200 million rows from Azure SQL Database, but only the last year is needed. Refreshes are slow. Which change helps most?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Add an index column before the filter"
+        },
+        {
+          "id": "b",
+          "text": "Load all rows and filter in a report-level filter"
+        },
+        {
+          "id": "c",
+          "text": "Convert the date column to text before filtering"
+        },
+        {
+          "id": "d",
+          "text": "Filter on the date in a step that folds, so the database returns only last year's rows"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "When the filter folds, the data source processes it and returns only the rows needed, which is often faster than extracting everything. (b) is wrong because the refresh still reads every row. (c) is wrong because converting to text adds work and may stop folding. (a) is wrong because adding an index column before the filter can stop the later steps from folding.",
+      "source": "https://learn.microsoft.com/power-query/query-folding-basics",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.9-q7",
+      "type": "matching",
+      "stem": "A data engineer checks how much of a query runs at the source. Match each outcome to its description. Each description may be used once, more than once, or not at all.",
+      "options": [
+        {
+          "id": "a",
+          "text": "The data source processes all query transformations"
+        },
+        {
+          "id": "b",
+          "text": "The source processes the steps it can translate; the engine does the rest"
+        },
+        {
+          "id": "c",
+          "text": "The source returns raw data and the engine processes every step"
+        }
+      ],
+      "parts": [
+        {
+          "text": "Full query folding"
+        },
+        {
+          "text": "Partial query folding"
+        },
+        {
+          "text": "No query folding"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "c"
+      ],
+      "explanation": "Full folding sends every transformation to the source. Partial folding sends what can be translated to the native language and finishes the rest in the Power Query engine. With no folding, the source returns the requested data and the engine processes all transformations.",
+      "source": "https://learn.microsoft.com/power-query/query-folding-basics",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.9-q8",
+      "type": "single",
+      "stem": "An analyst wants to see the SQL that Power Query sends to SQL Server for a filtered query. What should they use, where available?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The Advanced editor"
+        },
+        {
+          "id": "b",
+          "text": "View Native Query or View data source query"
+        },
+        {
+          "id": "c",
+          "text": "Column profile"
+        },
+        {
+          "id": "d",
+          "text": "Query settings > Properties"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "View Native Query, or View data source query, shows the request Power Query sends to the source, depending on the connector. (a) is wrong because the Advanced editor shows M, not the native query. (c) is wrong because profiling shows data quality. (d) is wrong because Properties holds the name and description.",
+      "source": "https://learn.microsoft.com/power-query/query-folding-basics",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.9-q9",
+      "type": "hotarea",
+      "stem": "A warehouse developer keeps each customer's latest order with a window function, without a subquery. Complete the query.",
+      "snippet_label": "T-SQL",
+      "snippet": "SELECT CustomerID, OrderID, OrderDate\nFROM dbo.Orders\n{{1}} ROW_NUMBER() OVER (PARTITION BY CustomerID ORDER BY OrderDate DESC) {{2}} 1;",
+      "parts": [
+        {
+          "label": "Clause",
+          "options": [
+            {
+              "id": "a",
+              "text": "WHERE"
+            },
+            {
+              "id": "b",
+              "text": "QUALIFY"
+            },
+            {
+              "id": "c",
+              "text": "HAVING"
+            },
+            {
+              "id": "d",
+              "text": "FILTER"
+            }
+          ]
+        },
+        {
+          "label": "Comparison",
+          "options": [
+            {
+              "id": "a",
+              "text": "="
+            },
+            {
+              "id": "b",
+              "text": ">"
+            },
+            {
+              "id": "c",
+              "text": ">="
+            },
+            {
+              "id": "d",
+              "text": "<>"
+            }
+          ]
+        }
+      ],
+      "answer": [
+        "b",
+        "a"
+      ],
+      "explanation": "Fabric Data Warehouse and the SQL analytics endpoint support SELECT - QUALIFY, which filters on a window function's result, so QUALIFY ... = 1 keeps the newest order per customer. WHERE and HAVING can't reference a window function directly, and FILTER isn't a T-SQL clause. > 1, <> 1 and >= 1 would keep older orders or every row.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.9-q10",
+      "type": "single",
+      "stem": "A developer must return the five largest orders from a warehouse table. Which statement fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "SELECT TOP (5) * FROM dbo.Orders"
+        },
+        {
+          "id": "b",
+          "text": "SET ROWCOUNT 5; SELECT * FROM dbo.Orders ORDER BY Amount DESC"
+        },
+        {
+          "id": "c",
+          "text": "SELECT * FROM dbo.Orders WHERE ROWNUM <= 5"
+        },
+        {
+          "id": "d",
+          "text": "SELECT TOP (5) * FROM dbo.Orders ORDER BY Amount DESC"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "TOP limits the rows returned, and ORDER BY decides which rows are first, so TOP (5) with ORDER BY Amount DESC returns the five largest orders. (b) is wrong because SET ROWCOUNT isn't supported in Fabric Data Warehouse. (c) is wrong because ROWNUM isn't T-SQL. (a) is wrong because without ORDER BY, TOP returns an undefined set of rows.",
+      "source": "https://learn.microsoft.com/sql/t-sql/queries/top-transact-sql",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.9-q11",
+      "type": "yesno",
+      "stem": "A warehouse developer filters rows in T-SQL. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "parts": [
+        {
+          "text": "SET ROWCOUNT is supported in Fabric Data Warehouse."
+        },
+        {
+          "text": "QUALIFY is supported in the Warehouse and the SQL analytics endpoint."
+        },
+        {
+          "text": "FROM-first syntax is supported."
+        },
+        {
+          "text": "TOP without ORDER BY returns a defined set of rows."
+        }
+      ],
+      "answer": [
+        "no",
+        "yes",
+        "yes",
+        "no"
+      ],
+      "explanation": "SET ROWCOUNT is on the unsupported list, while SELECT - QUALIFY and FROM-first syntax are supported in both the Warehouse and the SQL analytics endpoint. TOP without ORDER BY returns rows in an undefined order, so the set isn't defined.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.9-q12",
+      "type": "single",
+      "stem": "An analyst right-clicks a cell containing \"Contoso\" in the Customer column and wants a quick filter on that value. What can they use?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The Advanced editor"
+        },
+        {
+          "id": "b",
+          "text": "The filter options on the cell's shortcut menu"
+        },
+        {
+          "id": "c",
+          "text": "The column profile's Copy menu"
+        },
+        {
+          "id": "d",
+          "text": "Merge queries"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Right-clicking a cell and pointing to the filter icon gives filters based on that cell's value. (a) is wrong because writing M by hand isn't a quick filter. (c) is wrong because Copy copies data. (d) is wrong because merging combines tables.",
+      "source": "https://learn.microsoft.com/power-query/filter-values",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.9-q13",
+      "type": "single",
+      "stem": "A column is typed Date. Which kind of filter commands does Power Query offer in its filter menu?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Date-specific filters that depend on the column's data type"
+        },
+        {
+          "id": "b",
+          "text": "Only text filters such as Begins with"
+        },
+        {
+          "id": "c",
+          "text": "Only a list of values"
+        },
+        {
+          "id": "d",
+          "text": "Number filters such as Greater than"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Type-specific filters depend on the column's data type, so a Date column offers date filters. (b) and (d) are wrong because text and number filters appear on text and number columns. (c) is wrong because the value list is offered alongside the type-specific filters.",
+      "source": "https://learn.microsoft.com/power-query/filter-values",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.9-q14",
+      "type": "single",
+      "stem": "A Power Query user filters a CSV of 10 million rows and wonders why refresh is still slow after adding the filter early. What explains it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "CSV sources fold only text filters"
+        },
+        {
+          "id": "b",
+          "text": "Filters on CSV files are applied after load in the model"
+        },
+        {
+          "id": "c",
+          "text": "CSV filters run only on the first 1,000 rows"
+        },
+        {
+          "id": "d",
+          "text": "CSV files have no query engine, so the whole file is read before Power Query filters it"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Sources without a query engine, such as CSV and Excel, don't support query folding, so Power Query reads the data and applies the filter itself. (b) is wrong because the filter runs in Power Query, not the model. (c) is wrong because 1,000 rows is the profiling and filter list sample, not a filter limit. (a) is wrong because CSV sources don't fold any steps.",
+      "source": "https://learn.microsoft.com/power-query/query-folding-basics",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.9-q15",
+      "type": "order",
+      "stem": "An analyst in Power Query Online wants to filter a SQL Server table and confirm the filter runs at the source. Put the steps in order.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Check the step's folding indicator in Applied steps"
+        },
+        {
+          "id": "b",
+          "text": "Connect to the SQL Server table"
+        },
+        {
+          "id": "c",
+          "text": "Apply a filter on OrderDate"
+        },
+        {
+          "id": "d",
+          "text": "Open View data source query to read the request sent to the server"
+        }
+      ],
+      "answer": [
+        "b",
+        "c",
+        "a",
+        "d"
+      ],
+      "explanation": "You connect first and then add the filter step. The folding indicator beside that step shows whether it folds, and View data source query, where the connector supports it, shows the native request that carries the filter.",
+      "source": "https://learn.microsoft.com/power-query/query-folding-basics",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.9-q16",
+      "type": "multiple",
+      "stem": "An analyst wants filters that reduce refresh time for an Azure SQL source. Which two practices help? Each correct answer is a complete solution.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Turn off privacy levels"
+        },
+        {
+          "id": "b",
+          "text": "Check the native query to confirm the filter is in it"
+        },
+        {
+          "id": "c",
+          "text": "Apply row filters in steps that fold to the source"
+        },
+        {
+          "id": "d",
+          "text": "Convert all columns to Any"
+        },
+        {
+          "id": "e",
+          "text": "Add a custom column before filtering"
+        }
+      ],
+      "answer": [
+        "b",
+        "c"
+      ],
+      "explanation": "Filters that fold make the source return fewer rows, and the native query view confirms the filter reached the source. (e) is wrong because adding a custom column first can stop folding of later steps. (a) is wrong because privacy levels decide how sources combine and turning them off isn't a filtering practice. (d) is wrong because Any types are discouraged.",
+      "source": "https://learn.microsoft.com/power-query/query-folding-basics",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.9-q17",
+      "type": "single",
+      "stem": "A warehouse analyst wants rows whose OrderDate is in 2026 and whose Status isn't Cancelled. Which WHERE clause fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "WHERE OrderDate >= '2026-01-01' AND OrderDate < '2027-01-01' AND Status <> 'Cancelled'"
+        },
+        {
+          "id": "b",
+          "text": "WHERE OrderDate = 2026 OR Status <> 'Cancelled'"
+        },
+        {
+          "id": "c",
+          "text": "HAVING YEAR(OrderDate) = 2026 AND Status <> 'Cancelled'"
+        },
+        {
+          "id": "d",
+          "text": "WHERE OrderDate BETWEEN '2026-01-01' AND '2026-12-31' OR Status = 'Cancelled'"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A half-open date range keeps every timestamp in 2026, and AND with <> excludes cancelled orders. (b) is wrong because a date doesn't equal 2026 and OR keeps rows that meet either test. (c) is wrong because HAVING filters groups, and the query has no GROUP BY. (d) is wrong because OR Status = 'Cancelled' adds cancelled rows back in.",
+      "source": "https://learn.microsoft.com/sql/t-sql/queries/where-transact-sql",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.9-q18",
+      "type": "yesno",
+      "stem": "An analyst uses the Power Query filter list. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "parts": [
+        {
+          "text": "The list includes a search bar."
+        },
+        {
+          "text": "Values that aren't selected are kept by the filter."
+        },
+        {
+          "text": "Clear filter appears only when a filter is applied to the column."
+        },
+        {
+          "text": "If Load more finds exactly 1,000 values again, the list may still be incomplete."
+        }
+      ],
+      "answer": [
+        "yes",
+        "no",
+        "yes",
+        "yes"
+      ],
+      "explanation": "The filter list has a search bar. Selected values are kept and unselected values are filtered out. Clear filter appears only when the column has a filter. If Load more again finds exactly 1,000 values, the list may still be incomplete.",
+      "source": "https://learn.microsoft.com/power-query/filter-values",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.9-q19",
+      "type": "single",
+      "stem": "A model only needs current-year sales, but the report author adds a page-level filter instead of filtering in Power Query. What is the drawback?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Page filters break query folding"
+        },
+        {
+          "id": "b",
+          "text": "Page filters don't work on dates"
+        },
+        {
+          "id": "c",
+          "text": "The model still loads and stores every year's rows"
+        },
+        {
+          "id": "d",
+          "text": "Page filters remove rows from OneLake"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Filtering in Power Query, ideally in a step that folds, keeps unneeded rows out of the refresh and the model; a report filter only hides rows that were already loaded. (b) is wrong because page filters work on dates. (a) is wrong because report filters don't affect Power Query folding. (d) is wrong because report filters don't change stored data.",
+      "source": "https://learn.microsoft.com/power-query/query-folding-basics",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.9-q20",
+      "type": "single",
+      "stem": "An analyst needs to remove the rows that have blank values in every column of a table. Where is a command that does this?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Transform > Detect data type"
+        },
+        {
+          "id": "b",
+          "text": "Home > Reduce Rows > Remove Rows > Remove blank rows"
+        },
+        {
+          "id": "c",
+          "text": "Add column > Index column"
+        },
+        {
+          "id": "d",
+          "text": "Home > Combine > Append queries"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Remove blank rows is under Home > Reduce Rows > Remove Rows. (a) is wrong because it sets types. (c) is wrong because it numbers rows. (d) is wrong because it stacks queries.",
+      "source": "https://learn.microsoft.com/power-query/filter-values",
+      "version": 1,
+      "status": "draft"
+    }
+  ]
+}

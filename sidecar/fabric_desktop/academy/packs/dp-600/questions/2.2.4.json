@@ -1,0 +1,659 @@
+{
+  "schema": "kratosforge/academy-question@1",
+  "objective": "2.2.4",
+  "questions": [
+    {
+      "id": "2.2.4-q1",
+      "type": "single",
+      "stem": "A modeler keeps Product, Subcategory and Category as three model tables. Report users complain that product filters are slow and the Data pane is cluttered. What change does the guidance favor?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Add bi-directional filters between the three product tables"
+        },
+        {
+          "id": "b",
+          "text": "Add a calculated table that cross joins them"
+        },
+        {
+          "id": "c",
+          "text": "Convert the three tables to DirectQuery"
+        },
+        {
+          "id": "d",
+          "text": "Merge Subcategory and Category into one Product table"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The guidance says a snowflake dimension can be denormalized into a single model table, whose benefits generally outweigh multiple tables: shorter filter chains, fewer tables in the Data pane and hierarchies across the levels. (a) is wrong because bi-directional filters don't shorten the chain or tidy the Data pane. (c) is wrong because changing storage mode doesn't simplify the model. (b) is wrong because a cross join creates every combination instead of the real product rows.",
+      "source": "https://learn.microsoft.com/power-bi/guidance/star-schema",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.4-q2",
+      "type": "single",
+      "stem": "A data engineer denormalizes a snowflaked product dimension into one table. What cost does the guidance mention?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Hierarchies can no longer span the levels"
+        },
+        {
+          "id": "b",
+          "text": "Relationships must become many-to-many"
+        },
+        {
+          "id": "c",
+          "text": "Redundant data can increase the model's storage size"
+        },
+        {
+          "id": "d",
+          "text": "The table can no longer be filtered"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A single denormalized table stores redundant values, which can increase model storage size. (a) is wrong because one table is what lets a hierarchy span the levels. (b) is wrong because the product table still relates one-to-many to facts. (d) is wrong because denormalized tables filter normally.",
+      "source": "https://learn.microsoft.com/power-bi/guidance/star-schema",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.4-q3",
+      "type": "order",
+      "stem": "In Power Query, an analyst flattens Category into the Product query by looking up each product's category name. Put the steps in order.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Expand the new Category column and keep only CategoryName"
+        },
+        {
+          "id": "b",
+          "text": "Select the Product query and choose Merge queries"
+        },
+        {
+          "id": "c",
+          "text": "Choose Category as the second table and CategoryID as the matching column in both"
+        },
+        {
+          "id": "d",
+          "text": "Pick Left outer as the join kind and select OK"
+        }
+      ],
+      "answer": [
+        "b",
+        "c",
+        "d",
+        "a"
+      ],
+      "explanation": "Merge queries starts from the selected query, which becomes the left table. You then choose the right table and the matching columns, pick the join kind, and select OK. The merge adds a column named after the right table holding nested values, which you expand to bring in only the fields you need.",
+      "source": "https://learn.microsoft.com/power-query/merge-queries-overview",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.4-q4",
+      "type": "single",
+      "stem": "After a merge, the Product query has a new column called Category that shows nested table values. What should the analyst do to denormalize the category name into Product?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Expand the Category column and select only CategoryName"
+        },
+        {
+          "id": "b",
+          "text": "Delete the Category column, because the merge already copied the fields"
+        },
+        {
+          "id": "c",
+          "text": "Pivot the Category column on CategoryName"
+        },
+        {
+          "id": "d",
+          "text": "Change the Category column's data type to text"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The merge adds a column named after the right table holding matching rows; you expand or aggregate it to bring fields into the left table. (b) is wrong because nothing is copied until you expand. (c) is wrong because pivoting turns values into columns. (d) is wrong because a nested table can't be typed as text to extract a field.",
+      "source": "https://learn.microsoft.com/power-query/merge-queries-overview",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.4-q5",
+      "type": "single",
+      "stem": "A modeler receives a single flat CSV export that holds sales lines with full product and customer details on every row. What does the star schema guidance recommend?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Load it as one table, because flat exports are already optimal for Power BI"
+        },
+        {
+          "id": "b",
+          "text": "Turn it into a junk dimension"
+        },
+        {
+          "id": "c",
+          "text": "Load it twice, once as a fact table and once as a dimension table"
+        },
+        {
+          "id": "d",
+          "text": "Use Power Query to shape it into normalized fact and dimension tables"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Exports and extracts are likely denormalized, and the guidance says to use Power Query to shape the source into normalized tables, striving for normalized facts and dimensions. (a) is wrong because a mixed table breaks star schema design. (c) is wrong because loading the same table twice doesn't separate grain from attributes. (b) is wrong because a junk dimension groups small attributes, not a whole sales table.",
+      "source": "https://learn.microsoft.com/power-bi/guidance/star-schema",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.4-q6",
+      "type": "yesno",
+      "stem": "A modeler balances normalization and denormalization. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "parts": [
+        {
+          "text": "A sales table that stores only the product key is considered normalized."
+        },
+        {
+          "text": "A sales table that also stores product names and colors is considered denormalized."
+        },
+        {
+          "text": "The guidance suggests denormalizing fact tables to include dimension attributes."
+        },
+        {
+          "text": "A snowflake dimension is the exception that may be denormalized into a single model table."
+        }
+      ],
+      "answer": [
+        "yes",
+        "yes",
+        "no",
+        "yes"
+      ],
+      "explanation": "Storing only keys makes a sales table normalized, and storing product details beyond the key makes it denormalized. The guidance says to strive for normalized fact and dimension tables, with one exception: a snowflake dimension may be denormalized into a single model table.",
+      "source": "https://learn.microsoft.com/power-bi/guidance/star-schema",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.4-q7",
+      "type": "single",
+      "stem": "In a Fabric warehouse, a team stores a geography hierarchy as separate Country, State and City tables. When does the Fabric guidance accept a snowflake instead of one denormalized dimension?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Always; snowflakes are the default for warehouses"
+        },
+        {
+          "id": "b",
+          "text": "For very large dimensions or higher-grain keys"
+        },
+        {
+          "id": "c",
+          "text": "Only when the dimension has fewer than 100 rows"
+        },
+        {
+          "id": "d",
+          "text": "Never; Fabric Warehouse doesn't allow related dimension tables"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Dimensions should generally be denormalized; a snowflake is an exception for very large dimensions, when facts need keys at a higher grain, or when history is tracked at higher levels. (a) is wrong because denormalized is the default. (c) is wrong because small size is a reason to denormalize, not snowflake. (d) is wrong because related dimension tables are allowed.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/dimensional-modeling-dimension-tables",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.4-q8",
+      "type": "single",
+      "stem": "An organization chart is stored as a parent-child table with EmployeeID and ManagerID. Reports need levels such as Division, Department and Team. What does the Fabric guidance recommend?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Naturalize it into level columns"
+        },
+        {
+          "id": "b",
+          "text": "Keep the parent-child form and query it recursively in each report"
+        },
+        {
+          "id": "c",
+          "text": "Store each level as its own fact table"
+        },
+        {
+          "id": "d",
+          "text": "Use a Type 3 column for the manager"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "For an unbalanced parent-child hierarchy, the guidance recommends naturalizing it into columns, because parent-child queries can be complex and slow. (b) is wrong for that reason, and recursive CTEs aren't supported in the warehouse anyway. (c) is wrong because levels are attributes, not facts. (d) is wrong because Type 3 tracks a previous value, not levels.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/dimensional-modeling-dimension-tables",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.4-q9",
+      "type": "single",
+      "stem": "A geography hierarchy is ragged: New Zealand has no state level. How does the Fabric guidance fill the missing level in a denormalized dimension?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Leave StateProvince as NULL"
+        },
+        {
+          "id": "b",
+          "text": "Insert a dummy state row named Unknown with the key value -1"
+        },
+        {
+          "id": "c",
+          "text": "Delete New Zealand rows"
+        },
+        {
+          "id": "d",
+          "text": "Repeat the parent value, storing the country in StateProvince"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "In a ragged hierarchy, missing levels repeat the parent value, so for New Zealand the country is stored in the StateProvince column. (a) is wrong because NULLs break the hierarchy in reports. (c) is wrong because deleting rows loses facts. (b) is wrong because -1 is the special member for a failed fact lookup, not a missing hierarchy level.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/dimensional-modeling-dimension-tables",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.4-q10",
+      "type": "hotarea",
+      "stem": "A data engineer builds a denormalized product dimension in a Fabric warehouse from normalized staging tables. Complete the statement.",
+      "snippet_label": "T-SQL",
+      "snippet": "CREATE TABLE dbo.d_Product\nAS\nSELECT p.ProductID, p.ProductName, s.SubcategoryName, c.CategoryName\nFROM stg.Product AS p\n{{1}} stg.Subcategory AS s ON s.SubcategoryID = p.SubcategoryID\n{{2}} stg.Category AS c ON c.CategoryID = s.CategoryID;",
+      "parts": [
+        {
+          "label": "First join",
+          "options": [
+            {
+              "id": "a",
+              "text": "CROSS JOIN"
+            },
+            {
+              "id": "b",
+              "text": "LEFT JOIN"
+            },
+            {
+              "id": "c",
+              "text": "FULL JOIN"
+            },
+            {
+              "id": "d",
+              "text": "RIGHT JOIN"
+            }
+          ]
+        },
+        {
+          "label": "Second join",
+          "options": [
+            {
+              "id": "a",
+              "text": "CROSS JOIN"
+            },
+            {
+              "id": "b",
+              "text": "LEFT JOIN"
+            },
+            {
+              "id": "c",
+              "text": "RIGHT JOIN"
+            },
+            {
+              "id": "d",
+              "text": "FULL JOIN"
+            }
+          ]
+        }
+      ],
+      "answer": [
+        "b",
+        "b"
+      ],
+      "explanation": "LEFT JOIN keeps every product even when a subcategory or category is missing, so no product disappears from the dimension; a missing lookup shows as NULL to fix in the ETL. CROSS JOIN would pair every product with every subcategory. RIGHT JOIN would keep unmatched subcategories and categories and could drop products, and FULL JOIN would add rows for categories that have no products. CREATE TABLE AS SELECT is a supported way to populate a warehouse table.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/data-warehousing",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.4-q11",
+      "type": "multiple",
+      "stem": "A modeler denormalizes a snowflaked Product dimension into one table. Which two benefits does the guidance give? Each correct answer is part of the solution.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Fewer tables in the Data pane"
+        },
+        {
+          "id": "b",
+          "text": "Storage size always shrinks"
+        },
+        {
+          "id": "c",
+          "text": "Facts no longer need a date key"
+        },
+        {
+          "id": "d",
+          "text": "Each relationship can be bi-directional"
+        },
+        {
+          "id": "e",
+          "text": "A hierarchy can run from category down to product in one table"
+        }
+      ],
+      "answer": [
+        "a",
+        "e"
+      ],
+      "explanation": "A single model table lets you define a hierarchy from the highest to the lowest grain and keeps the Data pane simpler, with shorter filter chains. (c) is wrong because fact date keys are unrelated. (d) is wrong because denormalizing doesn't change filter direction. (b) is wrong because denormalized storage is redundant and can increase size.",
+      "source": "https://learn.microsoft.com/power-bi/guidance/star-schema",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.4-q12",
+      "type": "single",
+      "stem": "After merging Category into Product, the analyst expands the nested column and sees column names such as Category.CategoryName. How can they get plain names on expand?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Clear Use original column name as prefix in the expand menu"
+        },
+        {
+          "id": "b",
+          "text": "Rename the Category query before running the merge so the prefix matches"
+        },
+        {
+          "id": "c",
+          "text": "Choose Merge queries as new instead"
+        },
+        {
+          "id": "d",
+          "text": "Use a full outer join"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The expand menu has a Use original column name as prefix option; clearing it keeps the plain column names. (b) is wrong because the prefix is the merged column's name, but the prefix option is what controls it. (c) is wrong because merging as new only creates a new query. (d) is wrong because the join kind doesn't affect column names.",
+      "source": "https://learn.microsoft.com/power-query/merge-queries-overview",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.4-q13",
+      "type": "single",
+      "stem": "A team flattens customer and region attributes into a wide sales table in the warehouse to simplify a few reports. Which drawback must they plan for?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The SQL analytics endpoint can't query wide tables"
+        },
+        {
+          "id": "b",
+          "text": "Wide tables can't be read by Power BI"
+        },
+        {
+          "id": "c",
+          "text": "Warehouse tables can't hold more than 30 columns"
+        },
+        {
+          "id": "d",
+          "text": "A region rename must update every row that repeats it"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Denormalizing repeats attribute values on every row, so a change to them must be applied to all the rows that carry them, and storage grows; this is why the guidance keeps facts normalized. (b) is wrong because Power BI reads wide tables. (c) is wrong because no such column cap applies. (a) is wrong because column count doesn't stop queries.",
+      "source": "https://learn.microsoft.com/power-bi/guidance/star-schema",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.4-q14",
+      "type": "matching",
+      "stem": "A modeler decides how to store several structures. Match each structure to what the guidance suggests. Each answer may be used once, more than once, or not at all.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Denormalize into one model table"
+        },
+        {
+          "id": "b",
+          "text": "Keep as a normalized fact table"
+        },
+        {
+          "id": "c",
+          "text": "Naturalize into level columns"
+        }
+      ],
+      "parts": [
+        {
+          "text": "Product, Subcategory and Category tables for one business entity"
+        },
+        {
+          "text": "Order lines with product keys and amounts"
+        },
+        {
+          "text": "A parent-child employee hierarchy used for org reporting"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "c"
+      ],
+      "explanation": "A snowflake for one entity may be denormalized into a single model table. Fact tables should stay normalized with keys and measures. A parent-child hierarchy is best naturalized into columns because parent-child queries are complex and slow.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/dimensional-modeling-dimension-tables",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.4-q15",
+      "type": "single",
+      "stem": "A modeler merges Category into Product with a two-column key (CategoryID and Language). The result has wrong matches. What is a likely cause?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Merges only allow a single matching column"
+        },
+        {
+          "id": "b",
+          "text": "The columns were selected in a different order in the two tables"
+        },
+        {
+          "id": "c",
+          "text": "Column names must match in both tables"
+        },
+        {
+          "id": "d",
+          "text": "The merge needs an inner join whenever more than one column is matched"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "With multiple matching columns, the selection order shown by small numbers must match in each table, or results can be wrong. (a) is wrong because you can Ctrl-select several columns. (c) is wrong because matching column names aren't required. (d) is wrong because any join kind can use multiple columns.",
+      "source": "https://learn.microsoft.com/power-query/merge-queries-overview",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.4-q16",
+      "type": "single",
+      "stem": "A Product dimension is denormalized and the Category column repeats on every product row. A report author wants totals by Category. What does the denormalized design make possible?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Grouping by Category through the Product relationship"
+        },
+        {
+          "id": "b",
+          "text": "Nothing; Category needs its own table to be grouped"
+        },
+        {
+          "id": "c",
+          "text": "Grouping only after a bi-directional relationship is added"
+        },
+        {
+          "id": "d",
+          "text": "Grouping only with a DAX measure that uses USERELATIONSHIP"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "With Category in the Product table, the one relationship from Product to Sales filters and groups facts by any product attribute, including Category. (b) is wrong because columns in a dimension support filtering and grouping. (c) is wrong because a one-to-many single-direction relationship is enough. (d) is wrong because USERELATIONSHIP activates inactive relationships, which aren't involved.",
+      "source": "https://learn.microsoft.com/power-bi/guidance/star-schema",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.4-q17",
+      "type": "yesno",
+      "stem": "An analyst merges two queries in Power Query to denormalize them. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "parts": [
+        {
+          "text": "The matching columns must have the same data type for correct results."
+        },
+        {
+          "text": "The dialog shows an estimated number of matches."
+        },
+        {
+          "text": "Power Query Online offers the aggregate option on the merged column."
+        },
+        {
+          "text": "Merge queries uses the selected query as the left table."
+        }
+      ],
+      "answer": [
+        "yes",
+        "yes",
+        "no",
+        "yes"
+      ],
+      "explanation": "Columns must share a data type, or the merge might give wrong results, and the dialog shows an estimated number of matches. Power Query Online currently offers only expand, not aggregate, on the merged column. Merge queries opens with the selected query as the left table; Merge queries as new starts with no table selected.",
+      "source": "https://learn.microsoft.com/power-query/merge-queries-overview",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.4-q18",
+      "type": "single",
+      "stem": "A warehouse team's analysts mostly read one wide reporting table built from the star schema. Which approach keeps the star schema as the source of truth?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Create triggers that keep the wide table updated"
+        },
+        {
+          "id": "b",
+          "text": "Delete the dimension tables once the wide table has been built and checked"
+        },
+        {
+          "id": "c",
+          "text": "Create a view that joins the fact and dimensions into the wide shape"
+        },
+        {
+          "id": "d",
+          "text": "Store the wide table as a materialized view"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A view gives readers the denormalized shape while the facts and dimensions stay normalized underneath; views are supported in Fabric Warehouse. (b) is wrong because it removes the source of truth. (a) and (d) are wrong because triggers and materialized views aren't supported.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.4-q19",
+      "type": "single",
+      "stem": "A modeler wants one table per Reseller that includes its geography columns (City, State, Country), which come from a separate Geography table related one-to-many. Which Power Query join kind keeps every reseller even if its geography is missing?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Inner"
+        },
+        {
+          "id": "b",
+          "text": "Left outer, with Reseller as the left table"
+        },
+        {
+          "id": "c",
+          "text": "Right anti, with Geography as the right table"
+        },
+        {
+          "id": "d",
+          "text": "Left anti"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Left outer keeps all rows from the left table and matching rows from the right, so every reseller stays even without a geography match. (a) is wrong because inner keeps only matching rows and drops resellers without one. (c) is wrong because right anti returns only unmatched geography rows. (d) is wrong because left anti returns only resellers that have no match.",
+      "source": "https://learn.microsoft.com/power-query/merge-queries-overview",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.4-q20",
+      "type": "matching",
+      "stem": "A data engineer classifies hierarchies before flattening them into a dimension. Match each hierarchy to its type. Each type may be used once, more than once, or not at all.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Balanced"
+        },
+        {
+          "id": "b",
+          "text": "Unbalanced"
+        },
+        {
+          "id": "c",
+          "text": "Ragged"
+        }
+      ],
+      "parts": [
+        {
+          "text": "Year, Quarter, Month, Date"
+        },
+        {
+          "text": "An employee reporting chain stored with EmployeeID and ManagerID, where branches have different depths"
+        },
+        {
+          "text": "Country, StateProvince, City, where some countries have no states"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "c"
+      ],
+      "explanation": "A balanced hierarchy has the same number of levels everywhere, like a calendar. An unbalanced hierarchy is a parent-child structure whose depth depends on the rows. A ragged hierarchy has a parent that isn't at the level immediately above, so missing levels repeat the parent value.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/dimensional-modeling-dimension-tables",
+      "version": 1,
+      "status": "draft"
+    }
+  ]
+}

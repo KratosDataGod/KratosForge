@@ -1,0 +1,664 @@
+{
+  "schema": "kratosforge/academy-question@1",
+  "objective": "2.1.4",
+  "questions": [
+    {
+      "id": "2.1.4-q1",
+      "type": "single",
+      "stem": "A retail team's SQL developers must load sales data with INSERT, UPDATE and DELETE statements that change several tables in one transaction. Analysts use star schemas. Which Fabric store fits best?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A lakehouse, with the SQL developers writing their changes through its SQL analytics endpoint"
+        },
+        {
+          "id": "b",
+          "text": "An Eventhouse with a KQL database for the sales tables and update policies for the changes"
+        },
+        {
+          "id": "c",
+          "text": "A Fabric Data Warehouse"
+        },
+        {
+          "id": "d",
+          "text": "Cosmos DB in Fabric, with one container for each table"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Fabric Data Warehouse offers full DDL and DML with multi-table ACID transactions and fits SQL-based BI with star schemas. (a) is wrong because a lakehouse's SQL analytics endpoint can define and query objects but can't modify data. (b) is wrong because an Eventhouse is for high-granularity streaming event data, not multi-table transactional loads. (d) is wrong because Cosmos DB in Fabric is a NoSQL database for app developers.",
+      "source": "https://learn.microsoft.com/fabric/fundamentals/decision-guide-data-store",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.4-q2",
+      "type": "single",
+      "stem": "A data engineering team has PySpark and T-SQL skills. The T-SQL users only read the data, and the source is several terabytes of semi-structured files. Which store fits best?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A Fabric Data Warehouse loaded with COPY INTO by the T-SQL users"
+        },
+        {
+          "id": "b",
+          "text": "A lakehouse"
+        },
+        {
+          "id": "c",
+          "text": "A SQL database in Fabric, which is the database for OLTP workloads"
+        },
+        {
+          "id": "d",
+          "text": "An Eventhouse, because the data is several terabytes"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A lakehouse suits big data and semi-structured files with PySpark and notebooks, and the T-SQL users can read through its SQL analytics endpoint because they don't need to write INSERT, UPDATE or DELETE. (a) is wrong because the writers are Spark users and a warehouse is T-SQL-first. (c) is wrong because SQL database in Fabric is for OLTP and normalized operational data. (d) is wrong because an Eventhouse targets streaming, time-based event data, not files from data engineering.",
+      "source": "https://learn.microsoft.com/fabric/fundamentals/decision-guide-data-store",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.4-q3",
+      "type": "matching",
+      "stem": "An architect assigns each workload to a Fabric store. Match each workload to the best store. Each store may be used once, more than once, or not at all.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Eventhouse"
+        },
+        {
+          "id": "b",
+          "text": "SQL database in Fabric"
+        },
+        {
+          "id": "c",
+          "text": "Cosmos DB in Fabric"
+        },
+        {
+          "id": "d",
+          "text": "Fabric Data Warehouse"
+        },
+        {
+          "id": "e",
+          "text": "Lakehouse"
+        }
+      ],
+      "parts": [
+        {
+          "text": "Billions of telemetry rows queried interactively by time window"
+        },
+        {
+          "text": "An order-entry app that needs ACID transactions and strongly enforced foreign keys"
+        },
+        {
+          "text": "A NoSQL document store used by an AI application through REST APIs"
+        },
+        {
+          "text": "Machine learning features built with PySpark over images and JSON"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "c",
+        "e"
+      ],
+      "explanation": "An Eventhouse is for streaming, high-granularity event data with interactive analytics. SQL database in Fabric is for operational OLTP work with ACID transactions. Cosmos DB in Fabric is a NoSQL database reached through REST APIs. A lakehouse fits big data and machine learning over unstructured and semi-structured data with PySpark. The warehouse isn't the best fit for any of these four.",
+      "source": "https://learn.microsoft.com/fabric/fundamentals/decision-guide-data-store",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.4-q4",
+      "type": "single",
+      "stem": "A supply chain analyst must find bottlenecks in billions of shipment events, with time series and geospatial analysis, and fast DirectQuery reports in Power BI. Which store fits best?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A lakehouse with a Spark notebook"
+        },
+        {
+          "id": "b",
+          "text": "A Fabric Data Warehouse"
+        },
+        {
+          "id": "c",
+          "text": "A SQL database in Fabric"
+        },
+        {
+          "id": "d",
+          "text": "An Eventhouse"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "An Eventhouse scales to billions of rows and offers quick responses, time series analysis, geospatial functions and a fast DirectQuery mode in Power BI. (a) is wrong because a lakehouse fits data engineering and ML with Spark, not interactive event analytics for an analyst. (c) is wrong because SQL database in Fabric is for operational transactions. (b) is wrong because a warehouse is for SQL-based BI over structured data, not high-granularity event analytics with KQL.",
+      "source": "https://learn.microsoft.com/fabric/fundamentals/decision-guide-data-store",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.4-q5",
+      "type": "yesno",
+      "stem": "A team compares Fabric stores. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "parts": [
+        {
+          "text": "A KQL database in an Eventhouse is available in OneLake in open table format by default."
+        },
+        {
+          "text": "A warehouse's data is stored as Delta tables in OneLake."
+        },
+        {
+          "text": "SQL database in Fabric uses the same SQL Database Engine as Azure SQL Database."
+        },
+        {
+          "text": "Vector data types point to SQL database in Fabric or Cosmos DB in Fabric."
+        }
+      ],
+      "answer": [
+        "no",
+        "yes",
+        "yes",
+        "yes"
+      ],
+      "explanation": "All Fabric stores are in OneLake in open table format by default except a KQL database in an Eventhouse, where OneLake availability is opt-in. Warehouse data is stored in Delta tables. SQL database in Fabric uses the same engine as Azure SQL Database. The guide points vector data use cases to SQL database in Fabric or Cosmos DB in Fabric.",
+      "source": "https://learn.microsoft.com/fabric/fundamentals/decision-guide-data-store",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.4-q6",
+      "type": "single",
+      "stem": "An analyst connects to a lakehouse's SQL analytics endpoint and tries to UPDATE a table to fix a bad value. The statement fails. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The analyst needs the Admin workspace role to run UPDATE"
+        },
+        {
+          "id": "b",
+          "text": "The SQL analytics endpoint can't modify data"
+        },
+        {
+          "id": "c",
+          "text": "UPDATE is supported only on tables smaller than 1 GB"
+        },
+        {
+          "id": "d",
+          "text": "The table must be converted to Parquet first"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The SQL analytics endpoint is read-only for data: T-SQL can define and query objects such as views, inline TVFs and procedures but can't manipulate or modify the data. (a) is wrong because no role makes the endpoint writable. (c) is wrong because size doesn't matter. (d) is wrong because lakehouse tables are already Delta tables of Parquet files.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/data-warehousing",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.4-q7",
+      "type": "multiple",
+      "stem": "A team must choose between a warehouse and a lakehouse SQL analytics endpoint. Which two things can they do in the SQL analytics endpoint? Each correct answer is a complete solution.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Run a multi-table transaction that updates two tables"
+        },
+        {
+          "id": "b",
+          "text": "Run COPY INTO to load files"
+        },
+        {
+          "id": "c",
+          "text": "Create views over the lakehouse tables"
+        },
+        {
+          "id": "d",
+          "text": "Run INSERT into a lakehouse table"
+        },
+        {
+          "id": "e",
+          "text": "Create inline table-valued functions"
+        }
+      ],
+      "answer": [
+        "c",
+        "e"
+      ],
+      "explanation": "The SQL analytics endpoint can query tables, create views, inline TVFs and procedures, and manage permissions on objects. (d), (a) and (b) are wrong because they all modify data, which the endpoint can't do; inserts, multi-table transactions and COPY INTO belong to the warehouse.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/data-warehousing",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.4-q8",
+      "type": "single",
+      "stem": "A BI team's T-SQL developers need to load a warehouse table from a staging table in another warehouse without exporting files. Which method fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A shortcut from the warehouse to the staging table"
+        },
+        {
+          "id": "b",
+          "text": "A .pbids file pointing at the staging warehouse"
+        },
+        {
+          "id": "c",
+          "text": "An Eventstream from the staging warehouse"
+        },
+        {
+          "id": "d",
+          "text": "CREATE TABLE AS SELECT using a cross-database query"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A warehouse can be populated with cross-database options such as CREATE TABLE AS SELECT, INSERT...SELECT or SELECT INTO. (a) is wrong because a shortcut points at data; it doesn't load a warehouse table. (c) is wrong because an Eventstream is for streaming events. (b) is wrong because a .pbids file is a Power BI Desktop connection file.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/data-warehousing",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.4-q9",
+      "type": "single",
+      "stem": "An application architect needs a high-concurrency database for a .NET app with full ACID compliance, enforced foreign keys and automatic performance tuning. Reports must not slow the app. Which choice fits best?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A Fabric Data Warehouse, with the app writing to it and reports reading from the same tables"
+        },
+        {
+          "id": "b",
+          "text": "A lakehouse, with the app writing Delta files directly through OneLake"
+        },
+        {
+          "id": "c",
+          "text": "A SQL database in Fabric, with reports using its SQL analytics endpoint"
+        },
+        {
+          "id": "d",
+          "text": "An Eventhouse, with the app sending each change as an event"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "SQL database in Fabric fits operational OLTP with ACID transactions and enforced foreign keys and tunes itself automatically. Every Fabric database includes a SQL analytics endpoint, so reporting through Spark or Direct Lake doesn't load the operational database. (a) is wrong because a warehouse is for analytical workloads, not an app's OLTP traffic. (b) is wrong because a lakehouse lacks enforced foreign keys for app transactions. (d) is wrong because an Eventhouse is for event analytics, not an app's system of record.",
+      "source": "https://learn.microsoft.com/fabric/fundamentals/decision-guide-data-store",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.4-q10",
+      "type": "single",
+      "stem": "An architect wants SQL users to query a warehouse table together with a lakehouse Delta table in one statement, without copying data. What does the warehouse support?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Linked servers created with sp_addlinkedserver"
+        },
+        {
+          "id": "b",
+          "text": "Three-part names in cross-database queries"
+        },
+        {
+          "id": "c",
+          "text": "Exporting the lakehouse table to CSV first"
+        },
+        {
+          "id": "d",
+          "text": "PolyBase external tables over the lakehouse"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A warehouse can reference other warehouses and lakehouse Delta tables with three-part names in cross-database queries, with no duplication. (a) is wrong because the guide uses three-part names, not linked servers. (c) is wrong because exporting copies data, which the architect wants to avoid. (d) is wrong because PolyBase external tables aren't how the guide describes reaching lakehouse tables.",
+      "source": "https://learn.microsoft.com/fabric/fundamentals/decision-guide-data-store",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.4-q11",
+      "type": "yesno",
+      "stem": "An architect checks which stores keep their data in OneLake's open table format. For each store, choose Yes if it does so by default. Otherwise, choose No.",
+      "parts": [
+        {
+          "text": "Lakehouse"
+        },
+        {
+          "text": "Fabric Data Warehouse"
+        },
+        {
+          "text": "KQL database in an Eventhouse"
+        },
+        {
+          "text": "SQL database in Fabric"
+        }
+      ],
+      "answer": [
+        "yes",
+        "yes",
+        "no",
+        "yes"
+      ],
+      "explanation": "The decision guide marks lakehouse, warehouse, SQL database in Fabric and Cosmos DB in Fabric as being in OneLake in open table format by default. A KQL database in an Eventhouse is the exception: its OneLake availability is an opt-in feature.",
+      "source": "https://learn.microsoft.com/fabric/fundamentals/decision-guide-data-store",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.4-q12",
+      "type": "single",
+      "stem": "A data scientist wants to prototype an AI app that stores JSON documents and talks to them through REST APIs from Python, similar to Azure Cosmos DB. Which Fabric store fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Lakehouse"
+        },
+        {
+          "id": "b",
+          "text": "Fabric Data Warehouse"
+        },
+        {
+          "id": "c",
+          "text": "Eventhouse"
+        },
+        {
+          "id": "d",
+          "text": "Cosmos DB in Fabric"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Cosmos DB in Fabric is a NoSQL database for AI and app developers, reached through REST APIs from languages such as Python, similar to Azure Cosmos DB. (a) is wrong because a lakehouse is for data engineering with Spark, not an app's document store. (c) is wrong because an Eventhouse is for streaming event analytics. (b) is wrong because a warehouse is for SQL-based BI.",
+      "source": "https://learn.microsoft.com/fabric/fundamentals/decision-guide-data-store",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.4-q13",
+      "type": "yesno",
+      "stem": "A data engineer reviews the warehouse. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "parts": [
+        {
+          "text": "The warehouse and the lakehouse SQL analytics endpoint use the same SQL engine for T-SQL queries."
+        },
+        {
+          "text": "A warehouse can be loaded with COPY INTO."
+        },
+        {
+          "text": "Spark can bulk write directly to a warehouse's Delta tables."
+        },
+        {
+          "text": "Warehouse storage and compute are coupled."
+        }
+      ],
+      "answer": [
+        "yes",
+        "yes",
+        "yes",
+        "no"
+      ],
+      "explanation": "Both the warehouse and the lakehouse use the same SQL engine for T-SQL. A warehouse is loaded with COPY INTO, pipelines, dataflows or cross-database statements, and bulk loading can be done through T-SQL or Spark writing directly to the Delta tables. Storage and compute are separated, not coupled.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/data-warehousing",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.4-q14",
+      "type": "single",
+      "stem": "A team with mostly T-SQL skills builds a new enterprise BI warehouse with star schemas. A few Spark users also need to read the data. Which store fits best?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Lakehouse only, with views in its SQL analytics endpoint"
+        },
+        {
+          "id": "b",
+          "text": "Fabric Data Warehouse"
+        },
+        {
+          "id": "c",
+          "text": "Eventhouse"
+        },
+        {
+          "id": "d",
+          "text": "Cosmos DB in Fabric"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "A warehouse lets the team work mainly in T-SQL with star schema design while Spark users can still read the data, which matches the guide's warehouse scenario. (a) is wrong because the team needs to write with T-SQL, which the SQL analytics endpoint can't do. (c) is wrong because an Eventhouse is for event data. (d) is wrong because Cosmos DB is a NoSQL store.",
+      "source": "https://learn.microsoft.com/fabric/fundamentals/decision-guide-data-store",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.4-q15",
+      "type": "single",
+      "stem": "Which Fabric store lists KQL and T-SQL as its primary languages?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Eventhouse"
+        },
+        {
+          "id": "b",
+          "text": "Lakehouse"
+        },
+        {
+          "id": "c",
+          "text": "SQL database in Fabric"
+        },
+        {
+          "id": "d",
+          "text": "Cosmos DB in Fabric"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The decision guide lists KQL and T-SQL as the Eventhouse's primary languages. (b) is wrong because a lakehouse lists Spark languages. (c) is wrong because SQL database in Fabric lists T-SQL only. (d) is wrong because Cosmos DB in Fabric is reached through REST APIs from languages such as JavaScript, Python and C#.",
+      "source": "https://learn.microsoft.com/fabric/fundamentals/decision-guide-data-store",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.4-q16",
+      "type": "matching",
+      "stem": "A team decides which store each persona should work in. Match each persona's skills to the store the guide aligns them with. Each store may be used once, more than once, or not at all.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Lakehouse"
+        },
+        {
+          "id": "b",
+          "text": "Fabric Data Warehouse"
+        },
+        {
+          "id": "c",
+          "text": "SQL database in Fabric"
+        },
+        {
+          "id": "d",
+          "text": "Eventhouse"
+        }
+      ],
+      "parts": [
+        {
+          "text": "Database admin who uses SSMS for an OLTP system"
+        },
+        {
+          "text": "Data warehouse developer designing star schemas"
+        },
+        {
+          "text": "Data scientist working in PySpark notebooks with Delta Lake"
+        }
+      ],
+      "answer": [
+        "c",
+        "b",
+        "a"
+      ],
+      "explanation": "The guide lists database admins and developers working with SSMS for SQL database in Fabric, data warehouse developers with star schema design for the warehouse, and data engineers and scientists using PySpark, Delta Lake and notebooks for the lakehouse.",
+      "source": "https://learn.microsoft.com/fabric/fundamentals/decision-guide-data-store",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.4-q17",
+      "type": "single",
+      "stem": "A team stores clickstream data and wants Power BI reports to compare this week with last week in near real time, using KQL. Which store fits best?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Fabric Data Warehouse"
+        },
+        {
+          "id": "b",
+          "text": "SQL database in Fabric"
+        },
+        {
+          "id": "c",
+          "text": "Eventhouse"
+        },
+        {
+          "id": "d",
+          "text": "Cosmos DB in Fabric"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "An Eventhouse handles high-granularity activity data for interactive analytics with KQL, and the guide's scenario compares current and previous periods with Power BI and KQL. (a) is wrong because a warehouse is T-SQL BI, not KQL event analytics. (b) is wrong because SQL database is for operational transactions. (d) is wrong because Cosmos DB is a NoSQL app store.",
+      "source": "https://learn.microsoft.com/fabric/fundamentals/decision-guide-data-store",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.4-q18",
+      "type": "single",
+      "stem": "A lakehouse table must be read by T-SQL report developers who will never write data. What do they use?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A mirrored copy of the lakehouse in a warehouse"
+        },
+        {
+          "id": "b",
+          "text": "The lakehouse's SQL analytics endpoint"
+        },
+        {
+          "id": "c",
+          "text": "A KQL database shortcut"
+        },
+        {
+          "id": "d",
+          "text": "A Spark job definition"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Each lakehouse has a SQL analytics endpoint where T-SQL users can query its tables, and read-only access is all these developers need. (a) is wrong because copying into a warehouse duplicates data needlessly. (c) is wrong because a KQL shortcut serves KQL users, not T-SQL report developers. (d) is wrong because a Spark job definition is code for Spark users.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/data-warehousing",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.4-q19",
+      "type": "multiple",
+      "stem": "A data architect must move an operational Azure SQL schema into Fabric with no data type conversions and keep running the app on it. Which two statements about SQL database in Fabric support that choice? Each correct answer is a complete solution.",
+      "options": [
+        {
+          "id": "a",
+          "text": "It doesn't support T-SQL"
+        },
+        {
+          "id": "b",
+          "text": "It needs an Eventhouse to enforce foreign keys"
+        },
+        {
+          "id": "c",
+          "text": "It can't be queried from Spark or Power BI"
+        },
+        {
+          "id": "d",
+          "text": "It uses the same SQL Database Engine as Azure SQL Database"
+        },
+        {
+          "id": "e",
+          "text": "Existing data can be brought in with Fabric Data Factory pipelines without data type conversion"
+        }
+      ],
+      "answer": [
+        "d",
+        "e"
+      ],
+      "explanation": "SQL database in Fabric uses the Azure SQL Database engine, and the guide's scenario imports existing data with Fabric Data Factory pipelines without data type conversion. (c) is wrong because every Fabric database has a SQL analytics endpoint readable from Spark and Power BI. (b) is wrong because foreign keys are enforced by the database itself. (a) is wrong because T-SQL is its primary language.",
+      "source": "https://learn.microsoft.com/fabric/fundamentals/decision-guide-data-store",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.4-q20",
+      "type": "matching",
+      "stem": "A lead plans who will build in each store. Match each store to its primary interface or language in the decision guide. Each choice may be used once, more than once, or not at all.",
+      "options": [
+        {
+          "id": "a",
+          "text": "T-SQL"
+        },
+        {
+          "id": "b",
+          "text": "Spark (Scala, PySpark, Spark SQL, R)"
+        },
+        {
+          "id": "c",
+          "text": "KQL and T-SQL"
+        },
+        {
+          "id": "d",
+          "text": "REST APIs from JavaScript, Python, C# or Java"
+        }
+      ],
+      "parts": [
+        {
+          "text": "Lakehouse"
+        },
+        {
+          "text": "Eventhouse"
+        },
+        {
+          "text": "Cosmos DB in Fabric"
+        },
+        {
+          "text": "SQL database in Fabric"
+        }
+      ],
+      "answer": [
+        "b",
+        "c",
+        "d",
+        "a"
+      ],
+      "explanation": "The guide lists Spark languages for the lakehouse, KQL and T-SQL for the Eventhouse, REST API integration from languages such as JavaScript, Python, C# and Java for Cosmos DB in Fabric, and T-SQL for SQL database in Fabric.",
+      "source": "https://learn.microsoft.com/fabric/fundamentals/decision-guide-data-store",
+      "version": 1,
+      "status": "draft"
+    }
+  ]
+}

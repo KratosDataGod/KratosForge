@@ -1,0 +1,658 @@
+{
+  "schema": "kratosforge/academy-question@1",
+  "objective": "2.1.1",
+  "questions": [
+    {
+      "id": "2.1.1-q1",
+      "type": "single",
+      "stem": "An analyst merges an Excel workbook of employee reviews, set to Private, with a SQL Server table set to Organizational. Power Query blocks the merge. What explains the block?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Organizational data can't be combined with any other source until the gateway is configured"
+        },
+        {
+          "id": "b",
+          "text": "The SQL Server table must be set to Public before it can join with a workbook"
+        },
+        {
+          "id": "c",
+          "text": "Excel workbooks can't be merged with relational sources in Power Query"
+        },
+        {
+          "id": "d",
+          "text": "Private data can't fold into other sources, including SQL Server"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Private is the most restrictive level: Private data can't fold into any other source, so Power Query blocks the combination that could send workbook data to SQL Server. (a) is wrong because Organizational data can fold into Private and Organizational sources, and gateways are unrelated to privacy levels. (c) is wrong because Power Query merges files with relational sources all the time; the privacy levels caused this block. (b) is wrong because making the SQL table Public wouldn't let the Private workbook's data fold into it.",
+      "source": "https://learn.microsoft.com/power-query/privacy-levels",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.1-q2",
+      "type": "single",
+      "stem": "A team stores a list of product prices copied from a public website in a local CSV file. They want Power Query to treat it as data anyone may see, so it can fold into their other sources. Which privacy level fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Private"
+        },
+        {
+          "id": "b",
+          "text": "Organizational"
+        },
+        {
+          "id": "c",
+          "text": "Public"
+        },
+        {
+          "id": "d",
+          "text": "None"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Public is for data anyone can see, such as data copied from a public web page into a local file, and Public data can fold into other sources. (a) is wrong because Private is for sensitive data and can't fold into any other source. (b) is wrong because Organizational is for data visible to a trusted group, not for public data. (d) is wrong because None means no privacy settings at all, meant for controlled development or testing.",
+      "source": "https://learn.microsoft.com/power-query/privacy-levels",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.1-q3",
+      "type": "yesno",
+      "stem": "An analyst sets privacy levels in Power BI Desktop. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "parts": [
+        {
+          "text": "Organizational data can fold into a Public data source."
+        },
+        {
+          "text": "Private data can fold into another Private data source."
+        },
+        {
+          "text": "Organizational data can fold into a Private data source."
+        },
+        {
+          "text": "Public data can fold into other data sources."
+        }
+      ],
+      "answer": [
+        "no",
+        "no",
+        "yes",
+        "yes"
+      ],
+      "explanation": "Organizational data can fold into Private and Organizational sources but not Public ones. Private data can't fold into any other source, including another Private one. Public data can fold into other sources, which is why it's the least restrictive level.",
+      "source": "https://learn.microsoft.com/power-query/privacy-levels",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.1-q4",
+      "type": "single",
+      "stem": "A Power BI Desktop report combines a Private workbook with an Organizational SQL table. The developer turns on \"Ignore the Privacy Levels and potentially improve performance\" for the file and publishes it. What happens with that setting in the Power BI service?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Fast Combine doesn't carry over to the service"
+        },
+        {
+          "id": "b",
+          "text": "The service also ignores privacy levels when it refreshes the semantic model"
+        },
+        {
+          "id": "c",
+          "text": "The service asks each viewer to choose whether to ignore privacy levels"
+        },
+        {
+          "id": "d",
+          "text": "The service turns the setting into a tenant setting that applies to all models"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Fast Combine doesn't work for semantic models published from Power BI Desktop to the Power BI service, so the file-level option stays a Desktop setting. (b) is wrong because the page says Fast Combine doesn't carry to published semantic models. (c) is wrong because viewers don't choose privacy behavior; privacy levels belong to data source connections. (d) is wrong because nothing turns a file option into a tenant setting.",
+      "source": "https://learn.microsoft.com/power-query/privacy-levels",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.1-q5",
+      "type": "matching",
+      "stem": "In Power BI Desktop, an analyst needs to change several privacy settings. Match each task to where it is done. Each place may be used once, more than once, or not at all.",
+      "options": [
+        {
+          "id": "a",
+          "text": "File > Options and settings > Data source settings, then Edit Permissions"
+        },
+        {
+          "id": "b",
+          "text": "File > Options and settings > Options > Privacy"
+        },
+        {
+          "id": "c",
+          "text": "Home > Transform data > Advanced editor"
+        },
+        {
+          "id": "d",
+          "text": "Manage connections and gateways in the Fabric portal"
+        }
+      ],
+      "parts": [
+        {
+          "text": "Set the privacy level of a SQL Server source for every file on this PC"
+        },
+        {
+          "text": "Choose \"Always ignore Privacy Level settings\" as the global privacy option"
+        },
+        {
+          "text": "Choose whether the current file combines data according to each source's privacy level"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "b"
+      ],
+      "explanation": "A source's own privacy level is set in Data source settings with Edit Permissions, and the global scope there applies to every file. The privacy options that decide whether privacy levels are applied when combining data (Fast Combine) are under Options > Privacy, with a Global and a Current file page. The Advanced editor edits M code, not privacy settings, and Manage connections and gateways is the Fabric portal page for cloud and gateway connections, not Desktop settings.",
+      "source": "https://learn.microsoft.com/power-query/privacy-levels",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.1-q6",
+      "type": "multiple",
+      "stem": "A data engineer creates a shareable cloud connection to Azure SQL Database in Fabric under Manage connections and gateways. Which two authentication methods can the connection use, according to the SQL Server example? Each correct answer is a complete solution.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Anonymous"
+        },
+        {
+          "id": "b",
+          "text": "Service Principal"
+        },
+        {
+          "id": "c",
+          "text": "Shared access signature"
+        },
+        {
+          "id": "d",
+          "text": "OAuth2"
+        },
+        {
+          "id": "e",
+          "text": "Windows authentication through a personal gateway"
+        }
+      ],
+      "answer": [
+        "b",
+        "d"
+      ],
+      "explanation": "The cloud connection example offers Basic, OAuth2 and Service Principal authentication. (e) is wrong because a personal gateway is for one user in Power BI and isn't an authentication method of a shareable cloud connection. (a) is wrong because Anonymous isn't offered for this SQL connection type. (c) is wrong because a shared access signature is a storage credential, not one of the SQL connection's methods.",
+      "source": "https://learn.microsoft.com/fabric/data-factory/data-source-management",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.1-q7",
+      "type": "single",
+      "stem": "A data engineer sets a privacy level on a new Fabric cloud connection that a DirectQuery semantic model will use. What effect does the privacy level have on that DirectQuery use?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It blocks queries that combine the connection with Public sources"
+        },
+        {
+          "id": "b",
+          "text": "It has no effect on DirectQuery use"
+        },
+        {
+          "id": "c",
+          "text": "It encrypts the DirectQuery traffic between Fabric and the source"
+        },
+        {
+          "id": "d",
+          "text": "It forces the model to switch from DirectQuery to Import"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The connection page notes that the optional privacy level doesn't affect DirectQuery connections. (a) is wrong because that blocking applies to Power Query combining data, not to DirectQuery use of the connection. (c) is wrong because privacy levels classify data for combining; they aren't an encryption setting. (d) is wrong because a privacy level never changes a model's storage mode.",
+      "source": "https://learn.microsoft.com/fabric/data-factory/data-source-management",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.1-q8",
+      "type": "single",
+      "stem": "A pipeline developer leaves a company. Their colleague must keep running pipelines that use the developer's shareable cloud connection, and must also be able to add other users to it. Which role should the owner give the colleague on the connection?",
+      "options": [
+        {
+          "id": "a",
+          "text": "User with resharing"
+        },
+        {
+          "id": "b",
+          "text": "User"
+        },
+        {
+          "id": "c",
+          "text": "Viewer"
+        },
+        {
+          "id": "d",
+          "text": "Contributor"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Connections have three roles: User, User with resharing and Owner. User with resharing lets the colleague use the connection and share it with others, which the task needs, without full ownership. (b) is wrong because User can use the connection but not share it. (c) and (d) are wrong because Viewer and Contributor are workspace roles, not connection roles.",
+      "source": "https://learn.microsoft.com/fabric/data-factory/data-source-management",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.1-q9",
+      "type": "single",
+      "stem": "A Fabric tenant administrator turns on the tenant administration toggle in Manage connections and gateways. Which connections do they see in the list?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Every connection in the tenant, so they can audit them"
+        },
+        {
+          "id": "b",
+          "text": "Only connections created in the last 90 days"
+        },
+        {
+          "id": "c",
+          "text": "Only connections that use an on-premises data gateway"
+        },
+        {
+          "id": "d",
+          "text": "Only the connections they have been given access to"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Users only see connections they have access to, and the page says that holds even for tenant administrators with the tenant administration toggle turned on. (a) is wrong because the toggle doesn't list every connection; listing all of them is done with the admin APIs. (c) is wrong because cloud connections are listed too, not only gateway ones. (b) is wrong because the list isn't limited by age.",
+      "source": "https://learn.microsoft.com/fabric/data-factory/data-source-management",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.1-q10",
+      "type": "single",
+      "stem": "A company's finance data sits in an on-premises SQL Server. Five analysts need scheduled refresh of Power BI semantic models, and the data engineers also want Fabric pipelines to read the same server. Which gateway fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An on-premises data gateway in personal mode on each analyst's PC"
+        },
+        {
+          "id": "b",
+          "text": "No gateway, because Fabric reaches on-premises servers directly"
+        },
+        {
+          "id": "c",
+          "text": "An on-premises data gateway in standard mode"
+        },
+        {
+          "id": "d",
+          "text": "A VNet data gateway, because the server is on the company network"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A standard on-premises data gateway lets multiple users connect to multiple on-premises sources, and one installation works with all supported services, including Power BI and Fabric. (a) is wrong because personal mode serves one user, can't be shared and works only with Power BI, so pipelines can't use it. (b) is wrong because cloud services need a gateway to reach on-premises sources. (d) is wrong because a VNet data gateway is for sources secured by Azure virtual networks, not an on-premises server.",
+      "source": "https://learn.microsoft.com/data-integration/gateway/service-gateway-onprem",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.1-q11",
+      "type": "single",
+      "stem": "A network team asks which firewall change the on-premises data gateway needs before it can serve Power BI. What should the data engineer tell them?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Open an inbound port so the Power BI service can call the gateway"
+        },
+        {
+          "id": "b",
+          "text": "Allow outbound traffic to Azure; open no inbound ports"
+        },
+        {
+          "id": "c",
+          "text": "Open inbound and outbound ports for the SQL Server port to the internet"
+        },
+        {
+          "id": "d",
+          "text": "Nothing, because the gateway uses the database's own connection to the cloud"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The gateway starts outbound connections to the Azure service and needs no inbound ports; requests from the cloud arrive as responses to its polling over those outbound connections. (a) is wrong because no inbound connection is required. (c) is wrong because the database port isn't exposed to the internet; the gateway talks to the source locally. (d) is wrong because the source doesn't connect to the cloud itself; the gateway is the bridge.",
+      "source": "https://learn.microsoft.com/data-integration/gateway/service-gateway-onprem",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.1-q12",
+      "type": "yesno",
+      "stem": "A data engineer reviews gateway options. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "parts": [
+        {
+          "text": "A VNet data gateway must be installed on a virtual machine inside the virtual network."
+        },
+        {
+          "text": "An on-premises data gateway in personal mode can be shared with other users."
+        },
+        {
+          "text": "Each gateway cluster can have at most 1,000 data sources."
+        },
+        {
+          "text": "In DirectQuery mode, Power BI through the gateway has a 16-MB uncompressed data response limit."
+        }
+      ],
+      "answer": [
+        "no",
+        "no",
+        "yes",
+        "yes"
+      ],
+      "explanation": "A VNet data gateway is a Microsoft-managed service, so no installation is required. Personal mode is for one user and can't be shared. The page states a limit of 1,000 data sources on each enterprise or personal gateway cluster, and a 16-MB uncompressed data response limit when Power BI uses the gateway in DirectQuery mode.",
+      "source": "https://learn.microsoft.com/data-integration/gateway/service-gateway-onprem",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.1-q13",
+      "type": "single",
+      "stem": "A data source used by many semantic models is removed from Manage connections and gateways. What does the documentation say happens to the items that depend on it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They keep working with cached credentials until the next sign-in"
+        },
+        {
+          "id": "b",
+          "text": "They switch to the workspace's default connection"
+        },
+        {
+          "id": "c",
+          "text": "They are moved into a quarantine folder until someone reconnects them"
+        },
+        {
+          "id": "d",
+          "text": "They stop working"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The page warns that when you remove a data source, any items that depend on it stop working. (a) is wrong because no cached credentials keep the items running. (b) is wrong because there is no default workspace connection that items fall back to. (c) is wrong because Fabric doesn't quarantine items; they simply fail until a new connection is set.",
+      "source": "https://learn.microsoft.com/fabric/data-factory/data-source-management",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.1-q14",
+      "type": "single",
+      "stem": "A BI lead wants report authors to start new reports already pointed at the right SQL Server database, without sharing any credentials. Which file should they give the authors?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A .pbix file with the data already loaded"
+        },
+        {
+          "id": "b",
+          "text": "A .pbit file that includes a saved password"
+        },
+        {
+          "id": "c",
+          "text": "A .pbids file that names the server and database"
+        },
+        {
+          "id": "d",
+          "text": "A .pbip project folder with the cached model data"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A .pbids file holds the connection details (protocol, address and optional options and mode) and no authentication information, so each author signs in with their own credentials when they open it. (a) is wrong because a .pbix carries the loaded data, not just a connection. (b) is wrong because a .pbit template doesn't keep a saved password, and the lead wants no credentials shared. (d) is wrong because a project folder is for source control of a whole report and model, not a ready-made connection.",
+      "source": "https://learn.microsoft.com/power-bi/connect-data/desktop-data-sources",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.1-q15",
+      "type": "yesno",
+      "stem": "A BI lead prepares .pbids files for report authors. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "parts": [
+        {
+          "text": "One .pbids file can list two data sources for authors to choose between."
+        },
+        {
+          "text": "If the file leaves out mode, Power BI Desktop asks the author to choose DirectQuery or Import."
+        },
+        {
+          "text": "The file can be exported from Data source settings with Export PBIDS."
+        },
+        {
+          "text": "The file can include the table and schema the author should load."
+        }
+      ],
+      "answer": [
+        "no",
+        "yes",
+        "yes",
+        "no"
+      ],
+      "explanation": "PBIDS files currently support a single data source; more than one gives an error. When mode is missing or null, the author is prompted to pick DirectQuery or Import. Data source settings has an Export PBIDS button that generates the file. The file doesn't carry authentication or table and schema information, so the author picks tables in the Navigator.",
+      "source": "https://learn.microsoft.com/power-bi/connect-data/desktop-data-sources",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.1-q16",
+      "type": "hotarea",
+      "stem": "A BI lead writes a .pbids file so authors connect to a SQL Server sales database and always use DirectQuery. Complete the file.",
+      "snippet_label": ".pbids file",
+      "snippet": "{\n  \"version\": \"0.1\",\n  \"connections\": [{\n    \"details\": {\n      \"protocol\": \"{{1}}\",\n      \"address\": { \"server\": \"sql01.contoso.local\", \"database\": \"Sales\" }\n    },\n    \"options\": {},\n    \"mode\": \"{{2}}\"\n  }]\n}",
+      "parts": [
+        {
+          "label": "protocol",
+          "options": [
+            {
+              "id": "a",
+              "text": "analysis-services"
+            },
+            {
+              "id": "b",
+              "text": "odbc"
+            },
+            {
+              "id": "c",
+              "text": "tds"
+            },
+            {
+              "id": "d",
+              "text": "sql-server"
+            }
+          ]
+        },
+        {
+          "label": "mode",
+          "options": [
+            {
+              "id": "a",
+              "text": "Dual"
+            },
+            {
+              "id": "b",
+              "text": "DirectQuery"
+            },
+            {
+              "id": "c",
+              "text": "Import"
+            },
+            {
+              "id": "d",
+              "text": "LiveConnect"
+            }
+          ]
+        }
+      ],
+      "answer": [
+        "c",
+        "b"
+      ],
+      "explanation": "The SQL Server example uses the tds protocol with server and optional database in address, and mode DirectQuery. sql-server and odbc aren't the protocol names used in the PBIDS examples, and analysis-services is for an Analysis Services server. mode accepts DirectQuery or Import; Live Connect isn't a supported PBIDS type, and Dual is a table storage mode, not a PBIDS mode.",
+      "source": "https://learn.microsoft.com/power-bi/connect-data/desktop-data-sources",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.1-q17",
+      "type": "single",
+      "stem": "An author connects Power BI Desktop to a new data source whose connector is marked Preview. What does the documentation advise?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Use it in production, because Preview connectors are fully supported in the service"
+        },
+        {
+          "id": "b",
+          "text": "Publish the report first, because the service enables Preview connectors automatically"
+        },
+        {
+          "id": "c",
+          "text": "Use it only with DirectQuery, because Import isn't allowed for Preview connectors"
+        },
+        {
+          "id": "d",
+          "text": "Keep it out of production; support is limited until GA"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "A data source marked Beta or Preview has limited support and functionality, shouldn't be used in production, and might not be available in the Power BI service until it becomes generally available. (a) is wrong because Preview connectors aren't fully supported. (c) is wrong because the page doesn't tie Preview connectors to a storage mode. (b) is wrong because the service doesn't switch on Preview connectors when you publish; they might not be available there at all.",
+      "source": "https://learn.microsoft.com/power-bi/connect-data/desktop-data-sources",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.1-q18",
+      "type": "order",
+      "stem": "An analyst in Power Query Online changes the privacy level of an existing cloud connection used by a dataflow. Put the steps in order.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Select Update to save the change"
+        },
+        {
+          "id": "b",
+          "text": "Select Manage connections on the Home tab"
+        },
+        {
+          "id": "c",
+          "text": "Choose the new privacy level"
+        },
+        {
+          "id": "d",
+          "text": "Select the edit icon for the connection"
+        }
+      ],
+      "answer": [
+        "b",
+        "d",
+        "c",
+        "a"
+      ],
+      "explanation": "In the Power Query Online editor you open Home > Manage connections, select the edit icon next to the connection, choose the privacy level, and then select Update. Saving the new level is the last step, after the level is picked.",
+      "source": "https://learn.microsoft.com/power-query/privacy-levels",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.1-q19",
+      "type": "multiple",
+      "stem": "A tenant administrator wants to stop most users from sharing shareable cloud connections while letting two integration engineers keep sharing them. Which two things are needed? Each correct answer is part of the solution.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Removing the Owner role from every connection"
+        },
+        {
+          "id": "b",
+          "text": "Power BI Service Administrator privileges and the tenant administration toggle"
+        },
+        {
+          "id": "c",
+          "text": "Turning on Blocking shareable cloud connections, with the two engineers in the allowlist"
+        },
+        {
+          "id": "d",
+          "text": "Moving the connections to a personal gateway"
+        },
+        {
+          "id": "e",
+          "text": "Setting every connection's privacy level to Private"
+        }
+      ],
+      "answer": [
+        "b",
+        "c"
+      ],
+      "explanation": "Blocking sharing needs Power BI Service Administrator privileges and the tenant administration toggle turned on; then Blocking shareable cloud connections can be turned on with an optional allowlist of users who may still share. (a) is wrong because removing owners would break management of the connections and isn't how sharing is blocked. (d) is wrong because a personal gateway serves one user in Power BI and doesn't control cloud connection sharing. (e) is wrong because privacy levels decide how data combines, not who can share a connection.",
+      "source": "https://learn.microsoft.com/fabric/data-factory/data-source-management",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.1.1-q20",
+      "type": "single",
+      "stem": "A semantic model refresh uses an OAuth2 cloud connection. One long query keeps failing near the end. What limitation of OAuth2 connections is the likely cause?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A query that runs longer than the OAuth token's lifetime might fail"
+        },
+        {
+          "id": "b",
+          "text": "OAuth2 connections can't be used for refresh, only for interactive queries"
+        },
+        {
+          "id": "c",
+          "text": "OAuth2 connections time out after exactly 10 minutes"
+        },
+        {
+          "id": "d",
+          "text": "OAuth2 needs a gateway for queries longer than an hour"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The page lists that long-running queries might fail if they exceed the OAuth token's expiration. (b) is wrong because OAuth2 connections can be used for refresh. (c) is wrong because the page doesn't state a fixed 10-minute timeout; the limit is the token lifetime. (d) is wrong because adding a gateway doesn't extend the token, and the page doesn't say that.",
+      "source": "https://learn.microsoft.com/fabric/data-factory/data-source-management",
+      "version": 1,
+      "status": "draft"
+    }
+  ]
+}

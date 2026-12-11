@@ -1,0 +1,673 @@
+{
+  "schema": "kratosforge/academy-question@1",
+  "objective": "2.2.8",
+  "questions": [
+    {
+      "id": "2.2.8-q1",
+      "type": "single",
+      "stem": "A finance model sums invoice amounts and must match the ledger to the cent. Which Power Query type should the Amount column use?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Decimal number, the 64-bit floating-point type that holds up to 15 digits"
+        },
+        {
+          "id": "b",
+          "text": "Text, converted to a number later in each DAX measure"
+        },
+        {
+          "id": "c",
+          "text": "Percentage, which formats the stored number with a percent mask"
+        },
+        {
+          "id": "d",
+          "text": "Fixed decimal number (Currency)"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Fixed decimal number always has four digits after the separator and is always precise, so sums don't drift. (a) is wrong because Decimal number is binary floating point and can't represent every value exactly. (c) is wrong because Percentage is a Decimal number with a percent format. (b) is wrong because text can't be summed and would need conversion everywhere.",
+      "source": "https://learn.microsoft.com/power-query/data-types",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.8-q2",
+      "type": "single",
+      "stem": "A CSV has dates written as 22/04/2026, but the analyst's Power BI Desktop locale is English (United States). Changing the column to Date gives errors. What should they do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Replace errors with today's date"
+        },
+        {
+          "id": "b",
+          "text": "Change the column to Date/Time instead of Date so the time part absorbs the day"
+        },
+        {
+          "id": "c",
+          "text": "Change type Using locale and pick English (United Kingdom)"
+        },
+        {
+          "id": "d",
+          "text": "Turn off automatic type detection"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Locale decides how text is read; under English (United States) there's no month 22, so Change type with locale and the source's locale, English (United Kingdom), reads the dates correctly. (b) is wrong because Date/Time uses the same locale and fails the same way. (a) is wrong because it hides real dates. (d) is wrong because the error comes from the manual change, not detection.",
+      "source": "https://learn.microsoft.com/power-query/data-types",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.8-q3",
+      "type": "yesno",
+      "stem": "An analyst sets column types in Power Query. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "parts": [
+        {
+          "text": "Automatic type detection inspects the first 200 rows of an unstructured source."
+        },
+        {
+          "text": "For a database source, Power Query reads types from the table schema."
+        },
+        {
+          "text": "Leaving a column typed as Any in the query output is recommended."
+        },
+        {
+          "text": "Date/Time/Timezone is converted to Date/Time when loaded into the model."
+        }
+      ],
+      "answer": [
+        "yes",
+        "yes",
+        "no",
+        "yes"
+      ],
+      "explanation": "Automatic detection for unstructured sources such as CSV and Excel is based on the first 200 rows; for structured sources such as databases, Power Query reads the schema. The page recommends explicit types and avoiding Any columns in the output. Date/Time/Timezone is converted into Date/Time when loaded into the model.",
+      "source": "https://learn.microsoft.com/power-query/data-types",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.8-q4",
+      "type": "matching",
+      "stem": "An analyst checks what happens when converting types in Power Query. Match each conversion to its result. Each result may be used once, more than once, or not at all.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Possible"
+        },
+        {
+          "id": "b",
+          "text": "Possible, but truncates the value"
+        },
+        {
+          "id": "c",
+          "text": "Not possible"
+        }
+      ],
+      "parts": [
+        {
+          "text": "Decimal number to Whole number"
+        },
+        {
+          "text": "Date/Time to Duration"
+        },
+        {
+          "text": "Text to Date"
+        },
+        {
+          "text": "Date/Time to Date"
+        }
+      ],
+      "answer": [
+        "b",
+        "c",
+        "a",
+        "b"
+      ],
+      "explanation": "Converting Decimal number to Whole number drops the fraction, so it truncates. Date/Time to Duration isn't possible. Text can convert to every other type, given values that parse. Date/Time to Date drops the time portion, so it truncates.",
+      "source": "https://learn.microsoft.com/power-query/data-types",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.8-q5",
+      "type": "single",
+      "stem": "A sensor CSV loads every column as Any after the analyst turned off type detection. What does the documentation recommend?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Use Percentage for all numeric columns"
+        },
+        {
+          "id": "b",
+          "text": "Leave Any so Power BI picks the best type for each visual at report time"
+        },
+        {
+          "id": "c",
+          "text": "Load as Binary and convert in DAX"
+        },
+        {
+          "id": "d",
+          "text": "Explicitly set each column's type before the query's output"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The page recommends always defining column types for queries from unstructured sources and avoiding Any columns in the output. (b) is wrong because Any leaves the type undefined. (c) is wrong because Binary is for binary data. (a) is wrong because Percentage only suits values shown as percentages.",
+      "source": "https://learn.microsoft.com/power-query/data-types",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.8-q6",
+      "type": "single",
+      "stem": "A Duration column holds call lengths. What does it become when loaded into a Power BI model?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Text"
+        },
+        {
+          "id": "b",
+          "text": "A Time value"
+        },
+        {
+          "id": "c",
+          "text": "A Decimal number"
+        },
+        {
+          "id": "d",
+          "text": "A Whole number of seconds"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Duration represents a length of time and is converted into a Decimal Number type when loaded into the model. (b) is wrong because Time is a time of day, not a length. (a) is wrong because it isn't loaded as text. (d) is wrong because the documented conversion is to Decimal number.",
+      "source": "https://learn.microsoft.com/power-query/data-types",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.8-q7",
+      "type": "order",
+      "stem": "An analyst fixes day/month/year dates in a CSV that load as errors under a US locale, and then checks them. Put the steps in order.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Extract Year, Month and Day columns from the Add column tab to verify"
+        },
+        {
+          "id": "b",
+          "text": "Right-click the Date column heading and choose Change type > Using locale"
+        },
+        {
+          "id": "c",
+          "text": "Choose Date as the type and English (United Kingdom) as the locale"
+        }
+      ],
+      "answer": [
+        "b",
+        "c",
+        "a"
+      ],
+      "explanation": "The Change column type with locale dialog is opened from the column's Change type menu. In it you pick the data type and the locale that matches the source. The page then verifies the result by extracting year, month and day columns from the Add column tab's Date and time group.",
+      "source": "https://learn.microsoft.com/power-query/data-types",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.8-q8",
+      "type": "single",
+      "stem": "A team migrates a SQL Server table with a money column into Fabric Data Warehouse. Which type should they use?",
+      "options": [
+        {
+          "id": "a",
+          "text": "decimal"
+        },
+        {
+          "id": "b",
+          "text": "money"
+        },
+        {
+          "id": "c",
+          "text": "float"
+        },
+        {
+          "id": "d",
+          "text": "varchar"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "money and smallmoney aren't supported for warehouse tables; the documented alternative is decimal, which can't store the monetary unit. (b) is wrong because money isn't supported. (c) is wrong because float is approximate. (d) is wrong because storing amounts as text loses numeric behavior.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/data-types",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.8-q9",
+      "type": "matching",
+      "stem": "A data engineer migrates tables to Fabric Data Warehouse. Match each unsupported type to its documented alternative. Each alternative may be used once, more than once, or not at all.",
+      "options": [
+        {
+          "id": "a",
+          "text": "datetime2"
+        },
+        {
+          "id": "b",
+          "text": "varchar"
+        },
+        {
+          "id": "c",
+          "text": "smallint"
+        },
+        {
+          "id": "d",
+          "text": "varbinary"
+        },
+        {
+          "id": "e",
+          "text": "decimal"
+        }
+      ],
+      "parts": [
+        {
+          "text": "datetime"
+        },
+        {
+          "text": "nvarchar"
+        },
+        {
+          "text": "tinyint"
+        },
+        {
+          "text": "image"
+        },
+        {
+          "text": "smallmoney"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "c",
+        "d",
+        "e"
+      ],
+      "explanation": "datetime and smalldatetime map to datetime2. nchar and nvarchar map to char and varchar, since Parquet has no separate Unicode type. tinyint maps to smallint. image maps to varbinary. money and smallmoney map to decimal.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/data-types",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.8-q10",
+      "type": "yesno",
+      "stem": "A data engineer designs Fabric Data Warehouse tables. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "parts": [
+        {
+          "text": "datetime2 supports up to 7 digits of fractional-second precision."
+        },
+        {
+          "text": "varchar(max) can store up to 16 MB."
+        },
+        {
+          "text": "A uniqueidentifier column stored in the Warehouse can be read on the SQL analytics endpoint."
+        },
+        {
+          "text": "An nvarchar variable can be used inside a procedure."
+        }
+      ],
+      "answer": [
+        "no",
+        "yes",
+        "no",
+        "yes"
+      ],
+      "explanation": "datetime2 and time are limited to 6 digits of fractional-second precision. varchar(max) storage is currently limited to 16 MB. uniqueidentifier is stored as binary and can't be read on the SQL analytics endpoint. Unsupported types can still be used for variables, parameters and in-session memory; only persisting them in tables or views isn't allowed.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/data-types",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.8-q11",
+      "type": "single",
+      "stem": "A Spark notebook writes a Delta table with a STRING column. What type does the lakehouse's SQL analytics endpoint show for it?",
+      "options": [
+        {
+          "id": "a",
+          "text": "nvarchar(max)"
+        },
+        {
+          "id": "b",
+          "text": "varchar(8000)"
+        },
+        {
+          "id": "c",
+          "text": "text"
+        },
+        {
+          "id": "d",
+          "text": "varchar(max)"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "STRING maps to varchar(8000) in the lakehouse SQL analytics endpoint, with a UTF-8 binary collation; varchar(max) is used for mirrored items. (a) is wrong because nvarchar isn't used. (c) is wrong because text isn't supported. (d) is wrong because varchar(max) is the mapping for mirrored items, not lakehouses.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/data-types",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.8-q12",
+      "type": "single",
+      "stem": "A Delta table has a TIMESTAMP column. Which SQL type does the SQL analytics endpoint map it to?",
+      "options": [
+        {
+          "id": "a",
+          "text": "datetime2"
+        },
+        {
+          "id": "b",
+          "text": "datetime"
+        },
+        {
+          "id": "c",
+          "text": "datetimeoffset"
+        },
+        {
+          "id": "d",
+          "text": "date"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Delta TIMESTAMP maps to datetime2. (b) is wrong because datetime isn't supported in warehouse tables. (c) is wrong because datetimeoffset isn't supported for tables. (d) is wrong because date would drop the time.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/data-types",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.8-q13",
+      "type": "single",
+      "stem": "A warehouse table must store a geography location, but the geography type isn't supported. Which approach does the documentation suggest?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Store it as money"
+        },
+        {
+          "id": "b",
+          "text": "Store it as xml"
+        },
+        {
+          "id": "c",
+          "text": "Store it as a CLR user-defined type"
+        },
+        {
+          "id": "d",
+          "text": "Use latitude and longitude columns, or WKB or WKT"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "For geography and geometry, the alternatives are latitude and longitude columns, varbinary with WKB, or varchar with WKT. (b) is wrong because xml has no equivalent in the warehouse. (c) is wrong because CLR types aren't supported. (a) is wrong because money is unsupported and unrelated.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/data-types",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.8-q14",
+      "type": "hotarea",
+      "stem": "A data engineer loads text values from staging into a warehouse table and wants unparseable values to become NULL instead of failing the load. Complete the query.",
+      "snippet_label": "T-SQL",
+      "snippet": "INSERT INTO dbo.Orders (OrderID, OrderDate, Amount)\nSELECT OrderID,\n       {{1}}(OrderDateText AS date),\n       {{2}}(AmountText AS decimal(18,2))\nFROM stg.Orders;",
+      "parts": [
+        {
+          "label": "Date conversion",
+          "options": [
+            {
+              "id": "a",
+              "text": "PARSE"
+            },
+            {
+              "id": "b",
+              "text": "CAST"
+            },
+            {
+              "id": "c",
+              "text": "CONVERT"
+            },
+            {
+              "id": "d",
+              "text": "TRY_CAST"
+            }
+          ]
+        },
+        {
+          "label": "Amount conversion",
+          "options": [
+            {
+              "id": "a",
+              "text": "TRY_CAST"
+            },
+            {
+              "id": "b",
+              "text": "CAST"
+            },
+            {
+              "id": "c",
+              "text": "STR"
+            },
+            {
+              "id": "d",
+              "text": "FORMAT"
+            }
+          ]
+        }
+      ],
+      "answer": [
+        "d",
+        "a"
+      ],
+      "explanation": "TRY_CAST returns NULL when a value can't be converted, so bad rows don't fail the load. CAST and CONVERT raise an error on a bad value, PARSE also errors on failure, STR turns numbers into text and FORMAT returns formatted text.",
+      "source": "https://learn.microsoft.com/sql/t-sql/functions/try-cast-transact-sql",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.8-q15",
+      "type": "multiple",
+      "stem": "A data engineer reviews how Delta types appear in the lakehouse SQL analytics endpoint. Which two mappings are correct? Each correct answer is a complete solution.",
+      "options": [
+        {
+          "id": "a",
+          "text": "TINYINT to tinyint"
+        },
+        {
+          "id": "b",
+          "text": "BOOLEAN to bit"
+        },
+        {
+          "id": "c",
+          "text": "DOUBLE to float"
+        },
+        {
+          "id": "d",
+          "text": "STRING to nvarchar(max)"
+        },
+        {
+          "id": "e",
+          "text": "TIMESTAMP to datetime"
+        }
+      ],
+      "answer": [
+        "b",
+        "c"
+      ],
+      "explanation": "BOOLEAN maps to bit and DOUBLE to float. (a) is wrong because TINYINT maps to smallint, since tinyint isn't supported. (d) is wrong because STRING maps to varchar(8000) for a lakehouse. (e) is wrong because TIMESTAMP maps to datetime2.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/data-types",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.8-q16",
+      "type": "single",
+      "stem": "A CSV's numeric column holds values like 0.1 + 0.2 that must add exactly to 0.3 in reports. The column is Decimal number. What explains a tiny difference in totals?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Decimal number is binary floating point"
+        },
+        {
+          "id": "b",
+          "text": "Whole number rounding"
+        },
+        {
+          "id": "c",
+          "text": "The locale setting"
+        },
+        {
+          "id": "d",
+          "text": "Automatic type detection read only 200 rows"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Decimal number is a 64-bit floating-point type, and binary floating point can't represent all numbers in its range with full accuracy; Fixed decimal number is always precise. (b) is wrong because the column isn't Whole number. (c) is wrong because locale affects parsing text, not arithmetic. (d) is wrong because detection affects the chosen type, not the math.",
+      "source": "https://learn.microsoft.com/power-query/data-types",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.8-q17",
+      "type": "single",
+      "stem": "A team wants Power Query Desktop to stop auto-typing columns for every new file they create on their PCs. Where is the setting?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Options > Current file > Regional settings"
+        },
+        {
+          "id": "b",
+          "text": "Transform > Detect data type"
+        },
+        {
+          "id": "c",
+          "text": "Home > Data type dropdown"
+        },
+        {
+          "id": "d",
+          "text": "Global Data load option: Never detect column types"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The global Data load Type detection setting has a Never detect option for unstructured sources. (b) is wrong because Detect data type runs detection once on selected columns. (c) is wrong because the dropdown sets a column's type. (a) is wrong because Regional settings change the locale.",
+      "source": "https://learn.microsoft.com/power-query/data-types",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.8-q18",
+      "type": "single",
+      "stem": "A team stores user names in Japanese in a warehouse table. nvarchar isn't supported. What does the documentation say?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Store names as varbinary"
+        },
+        {
+          "id": "b",
+          "text": "Use text"
+        },
+        {
+          "id": "c",
+          "text": "Use varchar with a UTF-8 collation"
+        },
+        {
+          "id": "d",
+          "text": "Store names in a separate lakehouse"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "nchar and nvarchar map to char and varchar because Parquet has no separate Unicode type; with UTF-8 collations, Unicode characters may use more storage. (b) is wrong because text isn't supported. (a) is wrong because binary loses text behavior. (d) is wrong because the warehouse can store them.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/data-types",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.8-q19",
+      "type": "single",
+      "stem": "A timestamp in a warehouse needs a time-zone conversion for reporting, but datetimeoffset can't be used in a table. What does the documentation allow?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Store datetimeoffset in a view"
+        },
+        {
+          "id": "b",
+          "text": "Store datetime2; convert with AT TIME ZONE in queries"
+        },
+        {
+          "id": "c",
+          "text": "Store the offset as image"
+        },
+        {
+          "id": "d",
+          "text": "Use smalldatetime"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "datetimeoffset isn't supported for tables, but it can be used with CAST and AT TIME ZONE for conversions, with datetime2 as the stored type. (a) is wrong because persisting unsupported types in views isn't allowed either. (c) is wrong because image isn't supported. (d) is wrong because smalldatetime isn't supported.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/data-types",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.8-q20",
+      "type": "yesno",
+      "stem": "An analyst converts values in Power Query. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "parts": [
+        {
+          "text": "Fixed decimal number allows 19 digits of significance."
+        },
+        {
+          "text": "Whole number is a 32-bit integer."
+        },
+        {
+          "text": "Date/Time stores time to whole multiples of 1/300 seconds."
+        },
+        {
+          "text": "Converting True/False to Date is possible."
+        }
+      ],
+      "answer": [
+        "yes",
+        "no",
+        "yes",
+        "no"
+      ],
+      "explanation": "Fixed decimal number has four digits after the separator and 19 digits of significance. Whole number is a 64-bit integer. Date/Time stores the time portion in multiples of 1/300 seconds (3.33 ms). True/False can't be converted to Date, Date/Time, Time, Date/Time/Timezone or Duration.",
+      "source": "https://learn.microsoft.com/power-query/data-types",
+      "version": 1,
+      "status": "draft"
+    }
+  ]
+}

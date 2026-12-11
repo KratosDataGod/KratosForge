@@ -1,0 +1,661 @@
+{
+  "schema": "kratosforge/academy-question@1",
+  "objective": "2.2.5",
+  "questions": [
+    {
+      "id": "2.2.5-q1",
+      "type": "single",
+      "stem": "An analyst must total Units by both Country and Sales Channel in Power Query. What should they do in the Group by dialog?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Select Advanced, add Country and Sales Channel as groupings, and Sum Units"
+        },
+        {
+          "id": "b",
+          "text": "Group by Country only, then add a second Group by step for Sales Channel"
+        },
+        {
+          "id": "c",
+          "text": "Use Count rows on Units with Country as the only grouping column"
+        },
+        {
+          "id": "d",
+          "text": "Pivot Sales Channel and then sum each new column separately"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The Advanced option lets you group by several columns; adding Country and Sales Channel with a Sum of Units gives one total per pair. (b) is wrong because a second Group by would regroup an already-summarized table and lose the channel split. (c) is wrong because Count rows counts rows instead of summing Units. (d) is wrong because pivoting reshapes the table rather than grouping it.",
+      "source": "https://learn.microsoft.com/power-query/group-by",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.5-q2",
+      "type": "single",
+      "stem": "An analyst groups sales by Country and also needs the single best-selling product in each group. Which Power Query approach does the documentation show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Use the Median operation on Units"
+        },
+        {
+          "id": "b",
+          "text": "Use the Max operation on the Product column, which returns the product with the most units"
+        },
+        {
+          "id": "c",
+          "text": "Sort by Units and use Count distinct rows"
+        },
+        {
+          "id": "d",
+          "text": "Use All rows, then Table.Max([Products], \"Units\")"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "All rows keeps each group's rows as a table, and Table.Max([Products], \"Units\") returns the record with the most units, which you expand to get Product and Units. (b) is wrong because Max on a text column returns the alphabetically last product, not the top seller. (c) is wrong because counting distinct rows doesn't pick a product. (a) is wrong because a median returns a number.",
+      "source": "https://learn.microsoft.com/power-query/group-by",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.5-q3",
+      "type": "yesno",
+      "stem": "An analyst groups data in Power Query Desktop. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "parts": [
+        {
+          "text": "The Percentile operation is available."
+        },
+        {
+          "text": "The Count distinct values operation is available."
+        },
+        {
+          "text": "The All rows operation returns the grouped rows as a table with no aggregation."
+        },
+        {
+          "text": "The Median operation is available."
+        }
+      ],
+      "answer": [
+        "no",
+        "no",
+        "yes",
+        "yes"
+      ],
+      "explanation": "Percentile and Count distinct values are available only in Power Query Online. All rows outputs the grouped rows in a table value with no aggregation, and Median is one of the column operations in both Desktop and Online.",
+      "source": "https://learn.microsoft.com/power-query/group-by",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.5-q4",
+      "type": "single",
+      "stem": "A Power Query Online user groups customer names that are spelled slightly differently, such as \"Contoso Ltd\" and \"contoso ltd.\", into one group. Which feature and default threshold apply?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Fuzzy grouping, with a default similarity threshold of 1.0"
+        },
+        {
+          "id": "b",
+          "text": "Fuzzy grouping, with a default similarity threshold of 0.8"
+        },
+        {
+          "id": "c",
+          "text": "Advanced grouping, with Ignore case turned off"
+        },
+        {
+          "id": "d",
+          "text": "Count distinct rows, with a similarity score column"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Use fuzzy grouping (Power Query Online only) groups similar values; the similarity threshold defaults to 0.8, and Ignore case is on by default. (a) is wrong because 1 groups only exact matches. (c) is wrong because Advanced only adds grouping columns and doesn't match similar text. (d) is wrong because counting doesn't merge spellings.",
+      "source": "https://learn.microsoft.com/power-query/group-by",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.5-q5",
+      "type": "matching",
+      "stem": "A Power Query Online user configures fuzzy grouping. Match each need to the option. Each option may be used once, more than once, or not at all.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Similarity threshold"
+        },
+        {
+          "id": "b",
+          "text": "Ignore case"
+        },
+        {
+          "id": "c",
+          "text": "Group by combining text parts"
+        },
+        {
+          "id": "d",
+          "text": "Transformation table"
+        },
+        {
+          "id": "e",
+          "text": "Show similarity scores"
+        }
+      ],
+      "parts": [
+        {
+          "text": "Treat \"Micro soft\" and \"Microsoft\" as one group"
+        },
+        {
+          "text": "Map the abbreviation \"NY\" to \"New York\" before grouping"
+        },
+        {
+          "text": "Accept only very close matches by raising the bar above 0.8"
+        },
+        {
+          "text": "See how similar each value was to its group's canonical value"
+        }
+      ],
+      "answer": [
+        "c",
+        "d",
+        "a",
+        "e"
+      ],
+      "explanation": "Group by combining text parts joins parts such as Micro and soft. A transformation table, with columns named exactly From and To, maps values like NY to New York. The similarity threshold sets how close values must be, with 0.8 by default. Show similarity scores displays the scores and needs an operation such as All rows.",
+      "source": "https://learn.microsoft.com/power-query/group-by",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.5-q6",
+      "type": "single",
+      "stem": "A large DirectQuery sales model is slow. The team wants common summary queries answered from memory at the product-and-month level. What should they add?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A bi-directional relationship from Product to Sales"
+        },
+        {
+          "id": "b",
+          "text": "A calculated column on the detail table that sums sales"
+        },
+        {
+          "id": "c",
+          "text": "A second DirectQuery copy of the detail table"
+        },
+        {
+          "id": "d",
+          "text": "An Import aggregation table mapped to the detail table"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Aggregations cache data at an aggregated level in memory, and the guidance recommends an Import aggregation table mapped through Manage aggregations to the DirectQuery detail table. (b) is wrong because a calculated column doesn't create a summary cache. (c) is wrong because another DirectQuery table still queries the source. (a) is wrong because filter direction doesn't speed up summaries.",
+      "source": "https://learn.microsoft.com/power-bi/transform-model/aggregations-advanced",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.5-q7",
+      "type": "yesno",
+      "stem": "A modeler configures Manage aggregations. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "parts": [
+        {
+          "text": "The detail table must use DirectQuery storage mode."
+        },
+        {
+          "text": "Chained aggregations across three or more tables are allowed."
+        },
+        {
+          "text": "Count table rows is available only for integer aggregation columns."
+        },
+        {
+          "text": "Aggregation tables are hidden from Report view."
+        }
+      ],
+      "answer": [
+        "yes",
+        "no",
+        "yes",
+        "yes"
+      ],
+      "explanation": "The detail table must be DirectQuery, not Import. Chained aggregations covering three or more tables aren't allowed. Count and Count table rows are only for integer aggregation columns and don't need a matching data type. Aggregation tables are hidden from Report view, and read-only users can't query them.",
+      "source": "https://learn.microsoft.com/power-bi/transform-model/aggregations-advanced",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.5-q8",
+      "type": "single",
+      "stem": "A Hadoop-based model has one wide, denormalized fact table with no dimension relationships. A modeler creates an aggregation table but queries never hit it. What is likely missing?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A Dual storage mode on the aggregation table"
+        },
+        {
+          "id": "b",
+          "text": "GroupBy entries for the grouping columns"
+        },
+        {
+          "id": "c",
+          "text": "A Precedence value of 0"
+        },
+        {
+          "id": "d",
+          "text": "A bi-directional relationship"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "In aggregations based on GroupBy columns, the GroupBy entries aren't optional; without them, the aggregations don't get hit. (a) is wrong because the aggregation table should be Import. (c) is wrong because precedence only orders multiple aggregation tables. (d) is wrong because this design has no relationships.",
+      "source": "https://learn.microsoft.com/power-bi/transform-model/aggregations-advanced",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.5-q9",
+      "type": "single",
+      "stem": "A model has two aggregation tables that could answer the same query. How does the modeler make Power BI try the smaller, higher-level one first?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Give it a higher Precedence value"
+        },
+        {
+          "id": "b",
+          "text": "Give it a lower Precedence value"
+        },
+        {
+          "id": "c",
+          "text": "Chain it to the other aggregation table"
+        },
+        {
+          "id": "d",
+          "text": "Set it to DirectQuery"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Aggregation precedence lets one subquery consider several aggregation tables; the higher value is considered first, as in the example where Agg2 gets 10. (b) is wrong because lower values are considered later. (c) is wrong because chained aggregations aren't allowed. (d) is wrong because aggregation tables should be Import for performance.",
+      "source": "https://learn.microsoft.com/power-bi/transform-model/aggregations-advanced",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.5-q10",
+      "type": "single",
+      "stem": "A role's RLS rule filters only the Sales Agg aggregation table, not the Sales detail table. What happens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It's allowed and queries still hit the aggregation"
+        },
+        {
+          "id": "b",
+          "text": "It works only with Dual dimensions"
+        },
+        {
+          "id": "c",
+          "text": "It's allowed but only for Count columns"
+        },
+        {
+          "id": "d",
+          "text": "It isn't allowed"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "An RLS expression that filters only the aggregation table and not the detail table isn't allowed; RLS should filter both. (a) is wrong because the configuration is rejected. (c) and (b) are wrong because neither column type nor dimension storage mode changes that rule. Filtering only the detail table is allowed but not recommended, since queries won't benefit from aggregation hits.",
+      "source": "https://learn.microsoft.com/power-bi/transform-model/aggregations-advanced",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.5-q11",
+      "type": "single",
+      "stem": "A developer needs to know whether a report query used an aggregation table. Which tool and event does the documentation name?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The Monitor hub's Job runs page"
+        },
+        {
+          "id": "b",
+          "text": "Performance Analyzer's DAX query tab, which lists every storage engine call"
+        },
+        {
+          "id": "c",
+          "text": "SQL Profiler with the Aggregate Table Rewrite Query event"
+        },
+        {
+          "id": "d",
+          "text": "Query diagnostics in Power Query"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "SQL Profiler provides the Query Processing\\Aggregate Table Rewrite Query extended event, whose JSON shows matchingResult, dataRequest and mapping. (b) is wrong because Performance Analyzer isn't what the page names for aggregation hits. (a) is wrong because the Monitor hub tracks jobs. (d) is wrong because Power Query diagnostics cover query folding and refresh, not aggregation hits.",
+      "source": "https://learn.microsoft.com/power-bi/transform-model/aggregations-advanced",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.5-q12",
+      "type": "hotarea",
+      "stem": "A warehouse developer returns total and median sales by region and year without listing the grouping columns twice. Complete the query.",
+      "snippet_label": "T-SQL",
+      "snippet": "SELECT Region, [Year], SUM(Amount) AS Total, {{1}}(Amount) AS MedianAmount\nFROM dbo.Sales\nGROUP BY {{2}}\nORDER BY ALL;",
+      "parts": [
+        {
+          "label": "Function",
+          "options": [
+            {
+              "id": "a",
+              "text": "AVG"
+            },
+            {
+              "id": "b",
+              "text": "MEDIAN"
+            },
+            {
+              "id": "c",
+              "text": "MODE"
+            },
+            {
+              "id": "d",
+              "text": "PERCENTILE_CONT"
+            }
+          ]
+        },
+        {
+          "label": "Grouping",
+          "options": [
+            {
+              "id": "a",
+              "text": "ROLLUP"
+            },
+            {
+              "id": "b",
+              "text": "Region"
+            },
+            {
+              "id": "c",
+              "text": "CUBE"
+            },
+            {
+              "id": "d",
+              "text": "ALL"
+            }
+          ]
+        }
+      ],
+      "answer": [
+        "b",
+        "d"
+      ],
+      "explanation": "Fabric Data Warehouse and the SQL analytics endpoint support MEDIAN as an aggregate function and GROUP BY ALL and ORDER BY ALL without a column list. AVG returns a mean, not a median, and MODE isn't a T-SQL aggregate. GROUP BY Region alone would fail because Year isn't grouped, and ROLLUP or CUBE would add subtotal rows the query didn't ask for.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.5-q13",
+      "type": "single",
+      "stem": "An analyst needs an approximate median of order values over billions of rows in a warehouse, accepting a small error for speed. Which function is supported?",
+      "options": [
+        {
+          "id": "a",
+          "text": "APPROX_MEDIAN"
+        },
+        {
+          "id": "b",
+          "text": "APPROX_COUNT_DISTINCT_MEDIAN"
+        },
+        {
+          "id": "c",
+          "text": "PREDICT"
+        },
+        {
+          "id": "d",
+          "text": "STRING_AGG"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Fabric Data Warehouse and the SQL analytics endpoint support APPROX_MEDIAN and APPROX_QUANTILE alongside MEDIAN and QUANTILE. (b) is wrong because no such function exists. (c) is wrong because PREDICT isn't supported and scores models. (d) is wrong because STRING_AGG joins text.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.5-q14",
+      "type": "single",
+      "stem": "An inventory fact holds the end-of-day stock balance per product. A report sums the balance over a month and shows a huge number. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "SUM can't be used on any column of a periodic snapshot fact table"
+        },
+        {
+          "id": "b",
+          "text": "Stock balance is non-additive across products"
+        },
+        {
+          "id": "c",
+          "text": "The fact table should have a primary key"
+        },
+        {
+          "id": "d",
+          "text": "Stock balance is semi-additive, so it can't be summed across time"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Periodic snapshot measures such as a stock balance are semi-additive: they sum across products but not across dates; use something like the last balance in the period instead. (b) is wrong because balances can be summed across products. (c) is wrong because the sample fact has no primary key and that doesn't affect sums. (a) is wrong because summing across non-time dimensions is fine.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/dimensional-modeling-fact-tables",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.5-q15",
+      "type": "order",
+      "stem": "A Power Query user adds the top product per Country and Sales Channel. Put the steps in order.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Expand the record to get Product and Units"
+        },
+        {
+          "id": "b",
+          "text": "Group by Country and Sales Channel with an All rows column named Products"
+        },
+        {
+          "id": "c",
+          "text": "Add a custom column with Table.Max([Products], \"Units\")"
+        },
+        {
+          "id": "d",
+          "text": "Remove the Products column and set data types"
+        }
+      ],
+      "answer": [
+        "b",
+        "c",
+        "a",
+        "d"
+      ],
+      "explanation": "The grouping with All rows comes first so each group holds its rows as a table. Table.Max then returns a record for the top product, which you expand. Finally you remove the helper Products column and set data types, as in the documentation's example.",
+      "source": "https://learn.microsoft.com/power-query/group-by",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.5-q16",
+      "type": "multiple",
+      "stem": "A team builds a summary table at month and product grain from a daily sales fact. Which two statements are true? Each correct answer is part of the solution.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Facts stored at month grain can't easily be split back down to days"
+        },
+        {
+          "id": "b",
+          "text": "Temperature readings can be summed across days"
+        },
+        {
+          "id": "c",
+          "text": "Unit price should be summed to get the monthly price"
+        },
+        {
+          "id": "d",
+          "text": "Sales revenue in one currency is additive and can be summed to month"
+        },
+        {
+          "id": "e",
+          "text": "A monthly snapshot's balances can be summed across months"
+        }
+      ],
+      "answer": [
+        "a",
+        "d"
+      ],
+      "explanation": "It isn't easy to split measures down to a lower grain once stored higher, and single-currency revenue is additive across any dimension. (c) and (b) are wrong because unit price and temperature are non-additive; use average, min or max instead. (e) is wrong because snapshot balances are semi-additive across time.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/dimensional-modeling-fact-tables",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.5-q17",
+      "type": "single",
+      "stem": "An analyst groups sales by customer in Power Query Online and wants the number of different products each customer bought. Which operation fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Count distinct values on the Product column"
+        },
+        {
+          "id": "b",
+          "text": "Count rows"
+        },
+        {
+          "id": "c",
+          "text": "Sum on the Product column for each customer group"
+        },
+        {
+          "id": "d",
+          "text": "All rows"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Count distinct values counts the different values in a column for each group and is available in Power Query Online. (b) is wrong because Count rows counts order lines, including repeats. (c) is wrong because Product isn't numeric. (d) is wrong because All rows returns the rows as a table, without counting.",
+      "source": "https://learn.microsoft.com/power-query/group-by",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.5-q18",
+      "type": "single",
+      "stem": "An aggregation table needs DISTINCTCOUNT of CustomerKey to be answered from the aggregation. What is required?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A DirectQuery aggregation table"
+        },
+        {
+          "id": "b",
+          "text": "A Sum summarization on CustomerKey"
+        },
+        {
+          "id": "c",
+          "text": "Count table rows on CustomerKey"
+        },
+        {
+          "id": "d",
+          "text": "A GroupBy entry for CustomerKey"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "In relationship-based aggregations GroupBy entries are optional except for DISTINCTCOUNT, which needs a GroupBy entry for the column. (b) is wrong because summing keys is meaningless. (c) is wrong because Count table rows counts rows, not distinct keys. (a) is wrong because aggregation tables should be Import.",
+      "source": "https://learn.microsoft.com/power-bi/transform-model/aggregations-advanced",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.5-q19",
+      "type": "yesno",
+      "stem": "A modeler adds an Import aggregation table to a DirectQuery model. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "parts": [
+        {
+          "text": "After setting a table to Import, its storage mode can't be changed again."
+        },
+        {
+          "text": "Power BI may offer to set related dimension tables to Dual."
+        },
+        {
+          "text": "Grouping through an inactive relationship with USERELATIONSHIP is supported."
+        },
+        {
+          "text": "Aggregations support Dynamic M Query Parameters."
+        }
+      ],
+      "answer": [
+        "yes",
+        "yes",
+        "no",
+        "no"
+      ],
+      "explanation": "Once you set a table to Import you can't change it again, and Power BI prompts that related dimensions can be set to Dual. USERELATIONSHIP over inactive relationships isn't supported for aggregations; TREATAS is the alternative. Aggregations don't support Dynamic M Query Parameters.",
+      "source": "https://learn.microsoft.com/power-bi/transform-model/aggregations-advanced",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.5-q20",
+      "type": "single",
+      "stem": "A warehouse query must keep only groups whose total is above 10,000 after a GROUP BY. Which clause applies the filter to the aggregated groups?",
+      "options": [
+        {
+          "id": "a",
+          "text": "WHERE"
+        },
+        {
+          "id": "b",
+          "text": "HAVING"
+        },
+        {
+          "id": "c",
+          "text": "QUALIFY"
+        },
+        {
+          "id": "d",
+          "text": "TOP"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "HAVING filters groups after aggregation. (a) is wrong because WHERE filters rows before grouping and can't use the SUM. (c) is wrong because QUALIFY filters on window function results, not grouped totals. (d) is wrong because TOP limits rows by count, not by total.",
+      "source": "https://learn.microsoft.com/sql/t-sql/queries/select-having-transact-sql",
+      "version": 1,
+      "status": "draft"
+    }
+  ]
+}

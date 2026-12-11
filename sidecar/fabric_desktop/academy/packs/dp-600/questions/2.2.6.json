@@ -1,0 +1,687 @@
+{
+  "schema": "kratosforge/academy-question@1",
+  "objective": "2.2.6",
+  "questions": [
+    {
+      "id": "2.2.6-q1",
+      "type": "matching",
+      "stem": "An analyst merges Sales (left) with Countries (right) on CountryID. Match each requirement to the join kind. Each join kind may be used once, more than once, or not at all.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Left outer"
+        },
+        {
+          "id": "b",
+          "text": "Right outer"
+        },
+        {
+          "id": "c",
+          "text": "Full outer"
+        },
+        {
+          "id": "d",
+          "text": "Inner"
+        },
+        {
+          "id": "e",
+          "text": "Left anti"
+        },
+        {
+          "id": "f",
+          "text": "Right anti"
+        }
+      ],
+      "parts": [
+        {
+          "text": "Keep every sale, with country details where they exist"
+        },
+        {
+          "text": "Find sales whose CountryID has no country"
+        },
+        {
+          "text": "Keep only sales that have a matching country"
+        },
+        {
+          "text": "Find countries that have no sales"
+        }
+      ],
+      "answer": [
+        "a",
+        "e",
+        "d",
+        "f"
+      ],
+      "explanation": "Left outer keeps all left rows and adds matches from the right. Left anti returns only left rows with no match, which finds orphan sales. Inner keeps only rows that match in both tables. Right anti returns only right rows with no match, which finds countries without sales.",
+      "source": "https://learn.microsoft.com/power-query/merge-queries-overview",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.6-q2",
+      "type": "single",
+      "stem": "A data steward must list products in the Product query that never appear in Sales, to retire them. Product is the left table. Which join kind returns exactly those rows?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Left anti"
+        },
+        {
+          "id": "b",
+          "text": "Inner"
+        },
+        {
+          "id": "c",
+          "text": "Right anti"
+        },
+        {
+          "id": "d",
+          "text": "Full outer"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Left anti returns only rows from the left table that have no match in the right table, here products with no sales. (b) is wrong because inner returns products that do have sales. (c) is wrong because right anti returns unmatched rows from Sales. (d) is wrong because full outer returns all rows from both tables.",
+      "source": "https://learn.microsoft.com/power-query/merge-queries-overview",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.6-q3",
+      "type": "single",
+      "stem": "An analyst merges Orders and Customers on CustomerID. Orders.CustomerID is text and Customers.CustomerID is a whole number. The merge returns no matches. What should they fix?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Rename one column so the names match"
+        },
+        {
+          "id": "b",
+          "text": "Use a full outer join"
+        },
+        {
+          "id": "c",
+          "text": "Switch to Merge queries as new"
+        },
+        {
+          "id": "d",
+          "text": "Give both columns the same data type"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Column names don't need to match, but the columns must share a data type or the merge might give wrong results. (a) is wrong because names aren't required to match. (c) is wrong because merging as new only changes which query holds the result. (b) is wrong because a full outer join would still find no matches between mismatched types.",
+      "source": "https://learn.microsoft.com/power-query/merge-queries-overview",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.6-q4",
+      "type": "yesno",
+      "stem": "An analyst uses the Merge dialog. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "parts": [
+        {
+          "text": "Merge queries as new opens the dialog without a preselected left table."
+        },
+        {
+          "text": "The light bulb suggestions also choose the join kind."
+        },
+        {
+          "text": "With two matching columns, the selection order must match in both tables."
+        },
+        {
+          "text": "The left table is the first selection, from the top of the dialog."
+        }
+      ],
+      "answer": [
+        "yes",
+        "no",
+        "yes",
+        "yes"
+      ],
+      "explanation": "Merge queries as new opens the dialog with no preselected tables. The light bulb suggests only column-pair mappings; the join kind and fuzzy settings are out of scope. With multiple matching columns, the order shown by small numbers must match in each table. The first selection, top to bottom, is the left table.",
+      "source": "https://learn.microsoft.com/power-query/merge-queries-overview",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.6-q5",
+      "type": "single",
+      "stem": "A vendor list has names like \"Contoso Ltd\" while invoices say \"Contoso, Ltd.\". An analyst wants the merge to match them. Which option is required?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Inner join with the default settings"
+        },
+        {
+          "id": "b",
+          "text": "Use fuzzy matching to perform the merge"
+        },
+        {
+          "id": "c",
+          "text": "Append queries"
+        },
+        {
+          "id": "d",
+          "text": "Group by with Count rows"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Fuzzy matching matches similar text values, and it's turned on with Use fuzzy matching to perform the merge. (a) is wrong because a regular inner join needs exact matches. (c) is wrong because append stacks rows rather than matching them. (d) is wrong because grouping doesn't match across tables.",
+      "source": "https://learn.microsoft.com/power-query/merge-queries-fuzzy-match",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.6-q6",
+      "type": "single",
+      "stem": "A fuzzy merge should match \"Grapes\" with \"Graes\", which is missing one letter. The default threshold doesn't match them. What does the documentation say about this pair?",
+      "options": [
+        {
+          "id": "a",
+          "text": "They match only if the threshold is below 0.90"
+        },
+        {
+          "id": "b",
+          "text": "They match only at a threshold of exactly 1.00"
+        },
+        {
+          "id": "c",
+          "text": "They never match because fuzzy merge ignores spelling"
+        },
+        {
+          "id": "d",
+          "text": "They match only with Ignore case turned off"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "The page's example says Grapes matches Graes only if the threshold is set below 0.90; the default is 0.80. (b) is wrong because 1.00 is an exact match. (c) is wrong because fuzzy merge measures spelling similarity with the Jaccard algorithm. (d) is wrong because case isn't the difference here.",
+      "source": "https://learn.microsoft.com/power-query/merge-queries-fuzzy-match",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.6-q7",
+      "type": "matching",
+      "stem": "An analyst tunes fuzzy merge options. Match each need to the option. Each option may be used once, more than once, or not at all.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Similarity threshold"
+        },
+        {
+          "id": "b",
+          "text": "Ignore case"
+        },
+        {
+          "id": "c",
+          "text": "Match by combining text parts"
+        },
+        {
+          "id": "d",
+          "text": "Number of matches"
+        },
+        {
+          "id": "e",
+          "text": "Transformation table"
+        }
+      ],
+      "parts": [
+        {
+          "text": "Match \"Micro soft\" with \"Microsoft\""
+        },
+        {
+          "text": "Match \"Grapes\" with \"Raisins\" by a custom mapping"
+        },
+        {
+          "text": "Return at most one matching row for each input row"
+        },
+        {
+          "text": "Match \"APPLE\" with \"apple\""
+        }
+      ],
+      "answer": [
+        "c",
+        "e",
+        "d",
+        "b"
+      ],
+      "explanation": "Match by combining text parts joins Micro and soft. A transformation table with From and To columns maps Grapes to Raisins. Number of matches caps the matching rows per input row. Ignore case matches records regardless of case.",
+      "source": "https://learn.microsoft.com/power-query/merge-queries-fuzzy-match",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.6-q8",
+      "type": "single",
+      "stem": "An analyst tries to use fuzzy matching on a merge whose key columns are whole numbers. The option doesn't help. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Fuzzy matching needs a threshold above 0.95"
+        },
+        {
+          "id": "b",
+          "text": "Fuzzy matching needs an inner join"
+        },
+        {
+          "id": "c",
+          "text": "Fuzzy matching works only on text columns"
+        },
+        {
+          "id": "d",
+          "text": "Fuzzy matching works only in Power Query Desktop"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Fuzzy matching is only supported on merge operations over text columns. (b) is wrong because join kind isn't the restriction. (a) is wrong because the threshold doesn't enable it for numbers. (d) is wrong because the restriction is about column type, not product.",
+      "source": "https://learn.microsoft.com/power-query/merge-queries-fuzzy-match",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.6-q9",
+      "type": "single",
+      "stem": "Online Sales and Store Sales have the same columns except that Online Sales has a Referrer column. An analyst appends them. What appears in Referrer for store rows?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An empty string"
+        },
+        {
+          "id": "b",
+          "text": "null"
+        },
+        {
+          "id": "c",
+          "text": "The value from the matching online row"
+        },
+        {
+          "id": "d",
+          "text": "The append fails because the columns differ"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "When an appended table lacks a column another table has, the result shows null in that column. (a) is wrong because nulls are used, not empty strings. (c) is wrong because append stacks rows; it doesn't match them. (d) is wrong because tables with different columns can be appended.",
+      "source": "https://learn.microsoft.com/power-query/append-queries",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.6-q10",
+      "type": "single",
+      "stem": "Table A has columns Date, Region, Amount and table B has Region, Amount, Date in a different order. What does an append do with the columns?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Matches columns by header name, not position"
+        },
+        {
+          "id": "b",
+          "text": "Matches columns by position, so Date lines up with Region"
+        },
+        {
+          "id": "c",
+          "text": "Fails until the columns are reordered"
+        },
+        {
+          "id": "d",
+          "text": "Keeps only the columns in the same position"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Append is based on the names of the column headers, not their position. (b) is wrong because position isn't used. (c) is wrong because reordering isn't needed. (d) is wrong because the final table has all columns from all tables.",
+      "source": "https://learn.microsoft.com/power-query/append-queries",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.6-q11",
+      "type": "order",
+      "stem": "An analyst combines Online Sales, Store Sales and Wholesale Sales into a new query, leaving the originals unchanged. Put the steps in order.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Add each table under Available tables to the Tables to append list"
+        },
+        {
+          "id": "b",
+          "text": "Choose Append queries as new on the Home tab"
+        },
+        {
+          "id": "c",
+          "text": "Select Three or more tables"
+        },
+        {
+          "id": "d",
+          "text": "Select OK"
+        }
+      ],
+      "answer": [
+        "b",
+        "c",
+        "a",
+        "d"
+      ],
+      "explanation": "Append queries as new creates a new query and leaves the source queries unchanged. You switch the dialog to Three or more tables, add each table to the list in the order you want them appended, and select OK.",
+      "source": "https://learn.microsoft.com/power-query/append-queries",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.6-q12",
+      "type": "yesno",
+      "stem": "An analyst appends queries in Power Query. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "parts": [
+        {
+          "text": "Append queries changes the current query and leaves the appended query unchanged."
+        },
+        {
+          "text": "Two tables is the default mode of the Append dialog."
+        },
+        {
+          "text": "An append can run with a single table."
+        },
+        {
+          "text": "Tables are appended in the order they're selected, starting with the primary table."
+        }
+      ],
+      "answer": [
+        "yes",
+        "yes",
+        "no",
+        "yes"
+      ],
+      "explanation": "Append queries adds the other tables to the current query, and the appended query stays unchanged. Two tables is the default mode. An append requires at least two tables. Tables are appended in selection order, starting with the primary table.",
+      "source": "https://learn.microsoft.com/power-query/append-queries",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.6-q13",
+      "type": "single",
+      "stem": "A warehouse join of Orders to Customers on Region returns fewer rows than expected. Some rows in both tables have NULL in Region. Why are those rows missing?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Inner joins sort NULLs last and then cut them from the result set"
+        },
+        {
+          "id": "b",
+          "text": "NULL values in join columns don't match each other"
+        },
+        {
+          "id": "c",
+          "text": "NULLs match only in the WHERE clause"
+        },
+        {
+          "id": "d",
+          "text": "The join needs CAST on Region"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "When the joined columns contain nulls, the null values don't match each other, so an inner join drops those rows. (a) is wrong because sorting has nothing to do with matching. (c) is wrong because moving the condition doesn't make NULL equal NULL. (d) is wrong because the types already match.",
+      "source": "https://learn.microsoft.com/sql/relational-databases/performance/joins",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.6-q14",
+      "type": "single",
+      "stem": "A developer must keep every order in the result even when its customer is missing from Customers. Which T-SQL join and placement fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "LEFT OUTER JOIN Customers in the FROM clause, with Orders on the left"
+        },
+        {
+          "id": "b",
+          "text": "INNER JOIN in the WHERE clause"
+        },
+        {
+          "id": "c",
+          "text": "CROSS JOIN with a WHERE filter"
+        },
+        {
+          "id": "d",
+          "text": "RIGHT OUTER JOIN with Orders on the right in the WHERE clause"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A left outer join keeps all rows from the left table, and outer joins can only be written in the FROM clause. (b) is wrong because an inner join drops orders without a customer. (c) is wrong because a cross join pairs every row with every row. (d) is wrong because outer joins can't be specified in the WHERE clause.",
+      "source": "https://learn.microsoft.com/sql/relational-databases/performance/joins",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.6-q15",
+      "type": "hotarea",
+      "stem": "A developer writes a warehouse query that lists customers with no orders. Complete it.",
+      "snippet_label": "T-SQL",
+      "snippet": "SELECT c.CustomerID, c.Name\nFROM dbo.Customers AS c\n{{1}} dbo.Orders AS o ON o.CustomerID = c.CustomerID\nWHERE o.CustomerID {{2}};",
+      "parts": [
+        {
+          "label": "Join",
+          "options": [
+            {
+              "id": "a",
+              "text": "CROSS JOIN"
+            },
+            {
+              "id": "b",
+              "text": "INNER JOIN"
+            },
+            {
+              "id": "c",
+              "text": "FULL OUTER JOIN"
+            },
+            {
+              "id": "d",
+              "text": "LEFT OUTER JOIN"
+            }
+          ]
+        },
+        {
+          "label": "Filter",
+          "options": [
+            {
+              "id": "a",
+              "text": "= NULL"
+            },
+            {
+              "id": "b",
+              "text": "<> 0"
+            },
+            {
+              "id": "c",
+              "text": "IS NOT NULL"
+            },
+            {
+              "id": "d",
+              "text": "IS NULL"
+            }
+          ]
+        }
+      ],
+      "answer": [
+        "d",
+        "d"
+      ],
+      "explanation": "A left outer join keeps every customer, padding order columns with NULL where no order matches; filtering on IS NULL keeps only those unmatched customers. An inner join would drop exactly the rows needed, a cross join pairs everything and a full outer join adds orders without customers. = NULL never evaluates true because nulls don't compare equal, IS NOT NULL keeps customers who do have orders, and <> 0 tests a value rather than a missing match.",
+      "source": "https://learn.microsoft.com/sql/relational-databases/performance/joins",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.6-q16",
+      "type": "multiple",
+      "stem": "A developer reviews join behavior in a warehouse. Which two statements are true? Each correct answer is a complete solution.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Inner joins can be written in the FROM or WHERE clause"
+        },
+        {
+          "id": "b",
+          "text": "Join columns must have the same name"
+        },
+        {
+          "id": "c",
+          "text": "NULLs in join columns match each other"
+        },
+        {
+          "id": "d",
+          "text": "Outer joins can be written in the WHERE clause"
+        },
+        {
+          "id": "e",
+          "text": "Specifying joins in the FROM clause is the recommended method"
+        }
+      ],
+      "answer": [
+        "a",
+        "e"
+      ],
+      "explanation": "Inner joins can go in FROM or WHERE, and putting join conditions in FROM is the recommended method because it separates them from other search conditions. (b) is wrong because column names needn't match. (d) is wrong because outer joins go in FROM only. (c) is wrong because nulls don't match each other.",
+      "source": "https://learn.microsoft.com/sql/relational-databases/performance/joins",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.6-q17",
+      "type": "single",
+      "stem": "After a left outer join, a report shows NULL in the customer name for some orders. An analyst can't tell whether the name is truly NULL in Customers or the join found no customer. What does the page note?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Failed joins always show the text 'missing'"
+        },
+        {
+          "id": "b",
+          "text": "A data NULL and a failed-join NULL look the same"
+        },
+        {
+          "id": "c",
+          "text": "The engine adds a flag column to mark failed joins"
+        },
+        {
+          "id": "d",
+          "text": "Failed joins return 0 instead of NULL"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The page notes that outer join results don't make it easy to distinguish a NULL in the data from a NULL that represents a failure to join. (a), (c) and (d) are wrong because the engine pads unmatched columns with NULL and adds no marker, text or zero.",
+      "source": "https://learn.microsoft.com/sql/relational-databases/performance/joins",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.6-q18",
+      "type": "single",
+      "stem": "Two queries are merged on OrderID, and the result has more rows than the left table. What usually causes this?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The right table has several rows for some OrderID values"
+        },
+        {
+          "id": "b",
+          "text": "The left table has nulls in OrderID, which match every right row"
+        },
+        {
+          "id": "c",
+          "text": "The merge used Left anti"
+        },
+        {
+          "id": "d",
+          "text": "The columns have different names"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A merge returns the matching right rows for each left row, so when the right table has several rows per key, expanding them repeats the left row once per match. (b) is wrong because nulls don't create extra matches. (c) is wrong because left anti returns only unmatched left rows, never more. (d) is wrong because column names don't affect matching.",
+      "source": "https://learn.microsoft.com/power-query/merge-queries-overview",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.6-q19",
+      "type": "single",
+      "stem": "A fuzzy merge uses a transformation table to map \"apls\" to \"Apple\". What is the highest similarity score such a mapped match can get?",
+      "options": [
+        {
+          "id": "a",
+          "text": "0.90"
+        },
+        {
+          "id": "b",
+          "text": "1.00"
+        },
+        {
+          "id": "c",
+          "text": "0.80"
+        },
+        {
+          "id": "d",
+          "text": "0.95"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "When a transformation table is used, values from it get a maximum similarity score of 0.95, a deliberate 0.05 penalty showing a transformation happened. (b) is wrong because 1.00 is kept for exact matches. (c) is wrong because 0.80 is the default threshold, not a cap. (a) is wrong because the documented cap is 0.95.",
+      "source": "https://learn.microsoft.com/power-query/fuzzy-matching",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.2.6-q20",
+      "type": "single",
+      "stem": "An analyst merges Sales with Products, then wants the total Units per product from the right table without expanding every row. In Power Query Desktop, what can they do with the merged column?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Set its data type to number"
+        },
+        {
+          "id": "b",
+          "text": "Pivot it"
+        },
+        {
+          "id": "c",
+          "text": "Aggregate it instead of expanding it"
+        },
+        {
+          "id": "d",
+          "text": "Nothing; only expand is possible in Desktop"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "After a merge you can expand or aggregate the new column; aggregate is available in Power Query Desktop but not yet in Power Query Online. (b) is wrong because pivoting reshapes values into columns. (a) is wrong because a nested table can't be typed as a number. (d) is wrong because Desktop offers aggregate.",
+      "source": "https://learn.microsoft.com/power-query/merge-queries-overview",
+      "version": 1,
+      "status": "draft"
+    }
+  ]
+}

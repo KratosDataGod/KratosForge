@@ -36,7 +36,7 @@ def run(request):
 ])
 def test_two_arrays_of_one_column_name_stop_by_name(run, code):
     got = run(code)
-    assert "two of its arrays are columns named a" in got
+    assert "two of its arrays are named a. Spark names each field" in got
     assert "Give one of them another name in a subquery" in got
     where = "Databricks" if run.dialect == "databricks" else "Fabric"
     assert f"the way it runs in {where}" in got

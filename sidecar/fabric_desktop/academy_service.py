@@ -15,7 +15,7 @@ import logging
 from typing import Any
 
 from . import jsonfile, known_folders, progress
-from .academy import appcontainer, exercises, lab, quizlab, readiness, registry, sandbox
+from .academy import appcontainer, catalog, exercises, lab, quizlab, readiness, registry, sandbox
 from .learn import content as learn_content
 from .redact import describe
 
@@ -23,7 +23,7 @@ _log = logging.getLogger(__name__)
 
 METHODS = {"academy_catalog", "academy_exercise", "academy_start", "academy_save", "academy_run", "academy_validate",
            "academy_hint", "academy_explanation", "academy_reset", "academy_readiness", "academy_readiness_export",
-           "academy_sandbox_status",
+           "academy_sandbox_status", "academy_certifications", "academy_certification",
            "academy_sandbox_remove_grants"}
 
 _SUMMARY = ("id", "title", "objectives", "minutes", "mode", "class", "adapter", "status", "version")
@@ -145,3 +145,25 @@ class AcademyMixin:
         KratosForge's Python. ``{removed, failed}``; a folder Windows wouldn't change is listed, and
         the next exercise run grants it again. Audited (it changes permissions on this PC)."""
         return appcontainer.revoke_runtime(self.root)  # type: ignore[attr-defined]
+
+    def _academy_proved(self) -> dict[str, set[str]]:
+        """Objectives proved in each pack a learner can open, from Profile's evidence; a pack whose readiness
+        can't be worked out counts nothing proved, and the catalog still shows."""
+        profile = progress.load(self._profile_path())  # type: ignore[attr-defined]
+        out: dict[str, set[str]] = {}
+        for pid in registry.learner_pack_ids():
+            try:
+                out[pid] = {o["id"] for o in readiness.readiness(profile, pid)["objectives"] if o["state"] == "shown"}
+            except Exception as exc:  # noqa: BLE001 - one pack's evidence never hides the catalog
+                _log.warning("The certification catalog couldn't read %s's readiness: %s", pid, describe(exc))
+        return out
+
+    def academy_certifications(self) -> dict[str, Any]:
+        """Path > Choose a certification: one card per pack, planned ones included (shown, never opened),
+        with objectives proved, live exercises, questions and skills shared with other packs. Reads only."""
+        return {"certifications": catalog.certifications(self._academy_proved())}
+
+    def academy_certification(self, pack_id: str) -> dict[str, Any]:
+        """One pack's skills measured word for word, the skills it shares with other packs (and whether you
+        proved them there) and Academy's hours estimate. Works for a planned pack; reads only."""
+        return catalog.detail(str(pack_id), self._academy_proved())

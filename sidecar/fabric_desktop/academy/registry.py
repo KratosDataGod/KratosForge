@@ -89,7 +89,7 @@ def learner_pack_ids(root: Path = ROOT) -> list[str]:
 
 def pack(pack_id: str, root: Path = ROOT) -> dict[str, Any]:
     if not _PACK_ID.fullmatch(str(pack_id)) or not (root / pack_id / "pack.json").is_file():
-        raise ValueError(f"Not a certification pack: {pack_id}")
+        raise ValueError(f"Not a certification pack: {str(pack_id)[:80]}")
     return dict(_read_json(root / pack_id / "pack.json"))
 
 

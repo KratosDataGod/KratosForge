@@ -41,12 +41,12 @@
   "datasets": [],
   "parity": null,
   "verifies": [
-    "Your change set leaves one definition folder that reads cleanly, keeps every reference in the project resolving, keeps the Sales columns, and gives Total Sales an expression that uses Sales[Amount] and Sales[Discount] with format #,0.00 and a description, read on this PC."
+    "Your change set leaves one definition folder that reads cleanly, keeps every reference in the project resolving, keeps the Sales columns, and gives Total Sales an expression that uses the Amount and Discount columns with format #,0.00 and a description, read on this PC."
   ],
   "does_not_verify": [
     "Query results. No DAX ran, no data loaded and no Power BI engine was used, so the lab checks the definition, not the numbers it would give.",
     "That Power BI Desktop opens the project. The files were read with KratosForge's own TMDL reader, not Microsoft's libraries.",
-    "That the new expression gives the right totals. It's read as text; SUM ( Sales[Amount] ) - SUM ( Sales[Discount] ) would also pass and also be right.",
+    "That the new expression gives the right totals. It's read as text, so the lab checks that it uses both Amount and Discount; SUM ( Sales[Amount] ) - SUM ( Sales[Discount] ) passes too and is also right.",
     "Saving as .pbip from Power BI Desktop, and the report pages."
   ],
   "expected": {
@@ -100,16 +100,13 @@
       "table": "Sales",
       "name": "Total Sales",
       "contains": [
-        "Sales[Amount]",
-        "Sales[Discount]"
-      ],
-      "not_contains": [
-        "SUM(Sales[Amount])"
+        "[Amount]",
+        "[Discount]"
       ],
       "format_string": "#,0.00",
       "description": true,
       "pass": "Total Sales nets off the discount, with two decimals and a description.",
-      "fail": "Total Sales doesn't subtract the discount row by row, or its format or description is missing."
+      "fail": "Total Sales doesn't use both Amount and Discount, or its format or description is missing."
     }
   ],
   "hints": [

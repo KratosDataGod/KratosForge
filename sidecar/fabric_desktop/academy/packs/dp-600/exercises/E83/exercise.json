@@ -82,7 +82,7 @@
     "A relationship between an Import table and a DirectQuery table is limited. Dual on the dimension avoids that.",
     "Power BI Desktop works out the minimum set of dimensions to set to Dual, following only the one side of one-to-many relationships. A dimension that touches only DirectQuery tables isn't in that set."
   ],
-  "explanation": "Once Forecast is imported, the model is composite, and every relationship from Forecast to a DirectQuery dimension is limited. Setting Date and Customer to Dual lets them answer from the cache when they're used with Forecast and from the source when they're used with Sales, which keeps the relationships regular and makes slicers load from memory. Promotion relates only to Sales, so it gains nothing from a cached copy and would only add refresh time and memory. Importing the shared dimensions would make their relationships to Sales limited instead.",
+  "explanation": "Once Forecast is imported, the model is composite, and every relationship from Forecast to a DirectQuery dimension is limited. Setting Date and Customer to Dual lets them answer from the cache when they're used with Forecast and from the source when they're used with Sales, which keeps the relationships regular and makes slicers load from memory. Promotion relates only to Sales, so Dual isn't needed to keep its relationship regular; a cached copy could speed up its slicer, but at the cost of refresh time and memory, and Desktop's minimum set leaves it DirectQuery. Importing the shared dimensions would make their relationships to Sales limited instead.",
   "remediation": [
     "https://learn.microsoft.com/power-bi/transform-model/desktop-storage-mode",
     "https://learn.microsoft.com/power-bi/transform-model/desktop-composite-models"

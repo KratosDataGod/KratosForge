@@ -41,10 +41,17 @@ table 'Sales Metric'
 	column 'Sales Metric'
 		dataType: string
 		sourceColumn: [Value1]
+		relatedColumnDetails
+			groupByColumn: 'Sales Metric Fields'
 	column 'Sales Metric Fields'
 		dataType: string
 		isHidden
 		sourceColumn: [Value2]
+		extendedProperty ParameterMetadata =
+				{
+				  "version": 3,
+				  "kind": 2
+				}
 	partition 'Sales Metric' = calculated
 		mode: import
 		source =

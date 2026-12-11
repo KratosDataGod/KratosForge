@@ -121,7 +121,7 @@
     "Matching key types and integer keys are about the column's dataType on both sides of the relationship.",
     "A name with a trailing space must be quoted in TMDL, like 'Segment '. Rename it to Segment and keep sourceColumn pointing at the source."
   ],
-  "explanation": "Best-practice rules catch problems that make a model slower, harder to use or easy to break. Relationship keys of the same integer type keep joins cheap and correct. Fixed decimal avoids floating-point rounding and stores better than double. Hidden foreign keys keep authors on the dimension's descriptive columns, descriptions help everyone who builds on the model, and names without stray spaces avoid confusing duplicates in DAX. Deleting a relationship would silence the key rules but break the model, which is why the relationships are checked too.",
+  "explanation": "Best-practice rules catch problems that make a model slower, harder to use or easy to break. Relationship keys of the same integer type keep joins cheap and correct. Fixed decimal avoids floating-point rounding in money values. Hidden foreign keys keep authors on the dimension's descriptive columns, descriptions help everyone who builds on the model, and names without stray spaces avoid confusing duplicates in DAX. Deleting a relationship would silence the key rules but break the model, which is why the relationships are checked too.",
   "remediation": [
     "https://learn.microsoft.com/power-bi/guidance/star-schema",
     "https://learn.microsoft.com/power-bi/guidance/import-modeling-data-reduction",

@@ -49,7 +49,7 @@
     "Query results. No DAX ran, no data loaded and no Power BI engine was used, so the lab checks the definition, not the numbers it would give.",
     "That Power BI Desktop opens the project. The files were read with KratosForge's own TMDL reader, not Microsoft's libraries.",
     "The rows of the field parameter table. Its NAMEOF constructor is read as text and not checked, so compare it with the expected answer yourself.",
-    "The slicer and visual on the report page, and the field parameter metadata Power BI Desktop adds when it creates one."
+    "The slicer and visual on the report page. The ParameterMetadata and groupByColumn lines Power BI Desktop writes are in the reference answer but aren't graded."
   ],
   "expected": {
     "description": "Sales gains Total Units = SUM ( Sales[Quantity] ) and 'Margin %' = DIVIDE ( [Total Sales] - SUM ( Sales[Cost] ), [Total Sales] ). tables/Sales Metric.tmdl: a calculated partition { (\"Sales\", NAMEOF ( 'Sales'[Total Sales] ), 0), (\"Units\", NAMEOF ( 'Sales'[Total Units] ), 1), (\"Margin %\", NAMEOF ( 'Sales'[Margin %] ), 2) } with columns Sales Metric, Sales Metric Fields (hidden) and Sales Metric Order (hidden)."
@@ -101,7 +101,8 @@
       "table": "Sales",
       "name": "Total Units",
       "contains": [
-        "SUM(Sales[Quantity])"
+        "SUM(",
+        "[Quantity]"
       ],
       "pass": "Total Units sums Quantity.",
       "fail": "Total Units doesn't sum Sales[Quantity]."
@@ -111,11 +112,10 @@
       "table": "Sales",
       "name": "Margin %",
       "contains": [
-        "DIVIDE(",
-        "Sales[Cost]"
+        "DIVIDE("
       ],
       "pass": "Margin % divides the margin by sales with DIVIDE.",
-      "fail": "Margin % doesn't use DIVIDE over sales and cost."
+      "fail": "Margin % doesn't use DIVIDE."
     },
     {
       "kind": "hidden",

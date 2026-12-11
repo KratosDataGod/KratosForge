@@ -23,7 +23,7 @@ Your answer is a change set: a file section for each new or changed file in the 
 
 ## What this run proves
 
-- Your change set relates Target to Product on Category many-to-many with a single-direction filter and to Date on MonthStart many-to-one, adds no bridge table, hides TargetAmount and adds a Target Amount measure that uses ISFILTERED with SUM ( Target[TargetAmount] ), read from the model definition on this PC.
+- Your change set relates Target to Product on Category many-to-many with a single-direction filter and to Date on MonthStart many-to-one, adds no bridge table, hides TargetAmount and adds a Target Amount measure that uses ISFILTERED and sums TargetAmount, read from the model definition on this PC.
 
 ## What it doesn't prove
 

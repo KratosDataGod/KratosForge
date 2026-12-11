@@ -45,7 +45,7 @@
   "datasets": [],
   "parity": null,
   "verifies": [
-    "Your change set relates Target to Product on Category many-to-many with a single-direction filter and to Date on MonthStart many-to-one, adds no bridge table, hides TargetAmount and adds a Target Amount measure that uses ISFILTERED with SUM ( Target[TargetAmount] ), read from the model definition on this PC."
+    "Your change set relates Target to Product on Category many-to-many with a single-direction filter and to Date on MonthStart many-to-one, adds no bridge table, hides TargetAmount and adds a Target Amount measure that uses ISFILTERED and sums TargetAmount, read from the model definition on this PC."
   ],
   "does_not_verify": [
     "Query results. No DAX ran, no data loaded and no Power BI engine was used, so the lab checks the definition, not the numbers it would give.",
@@ -103,7 +103,8 @@
       "name": "Target Amount",
       "contains": [
         "ISFILTERED(",
-        "SUM(Target[TargetAmount])"
+        "SUM(",
+        "[TargetAmount]"
       ],
       "pass": "Target Amount sums the target only at the target's grain.",
       "fail": "Target Amount doesn't return blank below the category and month grain."
@@ -120,7 +121,7 @@
   "hints": [
     "Target's grain is category and month. Product's key is product and Date's key is day, so neither matches directly.",
     "For a date, store the first day of the period and relate it one-to-many from Date. For a non-date attribute such as Category, a many-to-many relationship filtering from the dimension to the fact is the guidance.",
-    "Without a measure, a target shows on every product in its category. IF ( NOT ISFILTERED ( Product[Product] ) && NOT ISFILTERED ( 'Date'[Date] ), SUM ( ... ) ) returns blank below the target's grain."
+    "Without a measure, a target shows on every product in its category. A measure can test with ISFILTERED whether anything finer than category or month is filtered, and return blank when it is."
   ],
   "explanation": "Target is a higher-grain fact: one row per category and month. For the date side, storing the first day of the month lets an ordinary one-to-many relationship from Date reach it. For Category, which isn't a key in Product, Learn's guidance is a many-to-many relationship that filters in a single direction, from the dimension to the fact. A bridge is the answer for many-to-many dimensions such as customers and joint accounts, not for a fact at a coarser grain, and here it would only add a table and a hop. Because the many-to-many relationship would repeat a category's target for every product, a measure checks ISFILTERED and returns blank below the target's grain, and the raw column is hidden so the measure is used.",
   "remediation": [

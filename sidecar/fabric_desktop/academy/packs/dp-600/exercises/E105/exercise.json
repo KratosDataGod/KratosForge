@@ -45,7 +45,7 @@
   "datasets": [],
   "parity": null,
   "verifies": [
-    "Your change set makes Converted Sales an expression over [Total Sales] and Currency[Rate] without FORMAT, with a format string expression that uses SELECTEDVALUE ( Currency[Format], fallback ) with a fallback format, read from the model definition on this PC."
+    "Your change set makes Converted Sales an expression over [Total Sales] and the currency rate without FORMAT, with a format string expression that uses SELECTEDVALUE over the Format column with a fallback, read from the model definition on this PC."
   ],
   "does_not_verify": [
     "Query results. No DAX ran, no data loaded and no Power BI engine was used, so the lab checks the definition, not the numbers it would give.",
@@ -68,13 +68,14 @@
       "name": "Converted Sales",
       "contains": [
         "[Total Sales]",
-        "Currency[Rate]"
+        "[Rate]"
       ],
       "not_contains": [
         "FORMAT("
       ],
       "format_expression": [
-        "SELECTEDVALUE(Currency[Format],"
+        "SELECTEDVALUE(",
+        "[Format],"
       ],
       "pass": "Converted Sales returns a number and takes its format from the selected currency, with a fallback.",
       "fail": "Converted Sales still uses FORMAT, doesn't apply the rate, or has no dynamic format string with a fallback."

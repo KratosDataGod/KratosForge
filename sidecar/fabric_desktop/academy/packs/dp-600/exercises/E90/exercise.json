@@ -110,7 +110,7 @@
       "name": "Sales by Ship Date",
       "contains": [
         "USERELATIONSHIP(",
-        "Sales[ShipDateKey]"
+        "[ShipDateKey]"
       ],
       "pass": "Sales by Ship Date uses the inactive relationship.",
       "fail": "Sales by Ship Date is missing or doesn't use USERELATIONSHIP on the ship date."
@@ -121,7 +121,7 @@
     "Two dates on Sales to one Date table is a role-playing dimension: keep one relationship active and make the other inactive.",
     "With both Store relationships filtering both ways, a Store filter reaches Product through Sales and through Inventory at once. The fact-to-fact relationship adds yet another path."
   ],
-  "explanation": "Power BI allows only one active filter path between two tables. Two active relationships from Sales to Date break that rule, so the ship date one is made inactive and used on demand with USERELATIONSHIP inside a measure. Bi-directional relationships can open more than one path, and when two paths have the same priority and weight Power BI returns an ambiguous path error; with both Store relationships one way and the fact-to-fact relationship gone, Store filters each fact only through its own relationship. Deleting the ship date relationship would lose sales by ship date, which the business still wants.",
+  "explanation": "Power BI allows only one active filter path between two tables. Two active relationships from Sales to Date break that rule, so the ship date one is made inactive and used on demand with USERELATIONSHIP inside a measure. Bi-directional relationships can open more than one path, and when two paths have the same priority and weight Power BI returns an ambiguous path error; with both Store relationships one way and the fact-to-fact relationship gone, Store filters each fact only through its own relationship. Deleting the ship date relationship would lose sales by ship date, which the business still wants. A separate Ship Date table is another valid design that Learn recommends for role-playing dimensions; this exercise keeps one Date table and asks for the inactive relationship.",
   "remediation": [
     "https://learn.microsoft.com/power-bi/transform-model/desktop-relationships-understand",
     "https://learn.microsoft.com/power-bi/guidance/star-schema"

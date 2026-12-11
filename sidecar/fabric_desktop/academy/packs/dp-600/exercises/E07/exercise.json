@@ -81,7 +81,7 @@
     "A table is secured with metadataPermission: none under its tablePermission. A column is secured under columnPermission <name> inside its table's tablePermission.",
     "isHidden only tidies the field list for everyone; it secures nothing."
   ],
-  "explanation": "Object-level security lives in roles. metadataPermission: none on a table or a column makes it as if that object doesn't exist for the role's members, and visuals that use it show an error instead of the data. Securing Salary as a column keeps the rest of Employee readable, while Pay History, which is all pay data, is secured as a whole table. Hiding a column with isHidden is a display setting for every user, and anyone who can build on the model can still use it.",
+  "explanation": "Object-level security lives in roles. metadataPermission: none on a table or a column makes it as if that object doesn't exist for the role's members, and people in the role who view a visual that uses it see a message that the field can't be found. Securing Salary as a column keeps the rest of Employee readable, while Pay History, which is all pay data, is secured as a whole table. Hiding a column with isHidden is a display setting for every user, and anyone who can build on the model can still use it.",
   "remediation": [
     "https://learn.microsoft.com/fabric/security/service-admin-object-level-security",
     "https://learn.microsoft.com/analysis-services/tmdl/tmdl-overview"

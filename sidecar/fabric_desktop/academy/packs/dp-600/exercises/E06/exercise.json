@@ -95,9 +95,9 @@
   "hints": [
     "Dynamic RLS uses one role for everyone and lets a user-mapping table decide the rows.",
     "USERPRINCIPALNAME() returns the signed-in user's name in the form user@domain, the same form Rep Access stores.",
-    "Rep Access isn't related to Store, so filter Store with [Region] IN a table of the user's regions: CALCULATETABLE ( VALUES ( 'Rep Access'[Region] ), 'Rep Access'[UserEmail] = USERPRINCIPALNAME () )."
+    "Rep Access isn't related to Store, so the Store filter can test [Region] IN a table: the Rep Access regions, kept to the signed-in user's rows with CALCULATETABLE."
   ],
-  "explanation": "Dynamic row-level security keeps one role and lets a user-mapping table in the model decide the rows, so adding a rep is a new row in Rep Access, not a new role. USERPRINCIPALNAME() returns the signed-in user's UPN in Power BI Desktop and in the service, which matches the sign-in names the table stores. Rep Access has one row per rep and region, so it can't sit on the one side of a relationship to Store; the Store filter looks the regions up instead. Rep Access gets a filter of its own and is hidden, so a rep can't list who else has access. A hard-coded address works for one person only, and filtering Sales skips the dimension that every visual slices by.",
+  "explanation": "Dynamic row-level security keeps one role and lets a user-mapping table in the model decide the rows, so adding a rep is a new row in Rep Access, not a new role. USERPRINCIPALNAME() returns the signed-in user's UPN in Power BI Desktop and in the service, which matches the sign-in names the table stores. A UPN often looks like an email address but isn't always the same as one, so the table must hold the UPN. Rep Access has one row per rep and region, so it can't sit on the one side of a relationship to Store; the Store filter looks the regions up instead. Rep Access gets a filter of its own and is hidden, so a rep can't list who else has access. A hard-coded address works for one person only, and filtering Sales skips the dimension that every visual slices by.",
   "remediation": [
     "https://learn.microsoft.com/fabric/security/service-admin-row-level-security",
     "https://learn.microsoft.com/analysis-services/tmdl/tmdl-overview"

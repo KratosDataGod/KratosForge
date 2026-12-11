@@ -22,7 +22,7 @@ Your answer is a change set: a file section for each new or changed file in the 
 
 ## What this run proves
 
-- Your change set makes Converted Sales an expression over [Total Sales] and Currency[Rate] without FORMAT, with a format string expression that uses SELECTEDVALUE ( Currency[Format], fallback ) with a fallback format, read from the model definition on this PC.
+- Your change set makes Converted Sales an expression over [Total Sales] and the currency rate without FORMAT, with a format string expression that uses SELECTEDVALUE over the Format column with a fallback, read from the model definition on this PC.
 
 ## What it doesn't prove
 

@@ -29,7 +29,7 @@ Your answer is a change set: a file section for each new or changed file in the 
 - Query results. No DAX ran, no data loaded and no Power BI engine was used, so the lab checks the definition, not the numbers it would give.
 - That Power BI Desktop opens the project. The files were read with KratosForge's own TMDL reader, not Microsoft's libraries.
 - The rows of the field parameter table. Its NAMEOF constructor is read as text and not checked, so compare it with the expected answer yourself.
-- The slicer and visual on the report page, and the field parameter metadata Power BI Desktop adds when it creates one.
+- The slicer and visual on the report page. The ParameterMetadata and groupByColumn lines Power BI Desktop writes are in the reference answer but aren't graded.
 
 ## Read on Microsoft Learn
 

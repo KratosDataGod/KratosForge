@@ -39,10 +39,17 @@ table 'Sales Metric'
 		dataType: string
 		sourceColumn: [Value1]
 		sortByColumn: 'Sales Metric Order'
+		relatedColumnDetails
+			groupByColumn: 'Sales Metric Fields'
 	column 'Sales Metric Fields'
 		dataType: string
 		isHidden
 		sourceColumn: [Value2]
+		extendedProperty ParameterMetadata =
+				{
+				  "version": 3,
+				  "kind": 2
+				}
 	column 'Sales Metric Order'
 		dataType: int64
 		isHidden

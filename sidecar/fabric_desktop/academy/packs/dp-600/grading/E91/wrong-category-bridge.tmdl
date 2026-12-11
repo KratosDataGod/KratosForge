@@ -34,7 +34,7 @@ relationship TargetMonth
 /// Monthly sales targets per product category, from Finance.
 table Target
 	/// Target for the category and month; blank below that grain.
-	measure 'Target Amount' = IF ( NOT ISFILTERED ( Product[Product] ) && NOT ISFILTERED ( 'Date'[Date] ), SUM ( Target[TargetAmount] ) )
+	measure 'Target Amount' = IF ( NOT ISFILTERED ( Product[Product] ) && NOT ISFILTERED ( Product[Colour] ) && NOT ISFILTERED ( 'Date'[Date] ), SUM ( Target[TargetAmount] ) )
 		formatString: #,0.00
 	/// Product category the target is set for.
 	column Category

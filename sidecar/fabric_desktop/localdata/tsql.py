@@ -58,8 +58,8 @@ from sqlglot.helper import seq_get
 from sqlglot.tokens import Token, TokenType
 
 from ..sql import KfDuckDB, duckdb_sql
-from . import (tsql_arity, tsql_ctes, tsql_dates, tsql_format, tsql_hints, tsql_merge, tsql_parts, tsql_routines,
-               tsql_shapes, tsql_tables, tsql_types, tsql_windows)
+from . import (tsql_arity, tsql_ctes, tsql_dates, tsql_format, tsql_hints, tsql_merge, tsql_offsets, tsql_parts,
+               tsql_routines, tsql_shapes, tsql_tables, tsql_types, tsql_windows)
 from .. import sql_dialects, tsql_clone
 
 _GO = re.compile(r"^[ \t]*GO[ \t]*(?:--[^\n]*)?\r?$", re.IGNORECASE | re.MULTILINE)
@@ -226,6 +226,8 @@ def _datename(args: list[exp.Expression]) -> exp.Expression:
     if len(args) != 2 or part is None or value is None or part.name.upper() in _DATENAME_WORDS:
         return TSQL.Parser.FUNCTIONS["DATENAME"](args)
     name = part.name.upper()
+    if name in ("TZOFFSET", "TZ"):  # the offset as '+hh:mi' (WR-241)
+        return exp.Anonymous(this=tsql_offsets.DATENAME_TZ, expressions=[value])
     if name not in _DATEPARTS:  # only a known date part's name is written into the DATEPART below, never other text
         raise ValueError(f"DATENAME: '{part.name[:40]}' isn't a date part T-SQL knows, so nothing ran on this PC "
                          "(T-SQL stops on it too). Write a part such as year, month, day, hour or minute.")
@@ -256,6 +258,7 @@ def _one(batch: str, tree: exp.Expression, columns: dict[str, dict[str, dict[str
     notes += _names(tree, columns)
     notes += _as_of(tree)
     _table_columns(tree)
+    notes += tsql_offsets.rewrite(tree, schema)  # WR-241: datetimeoffset, before CONVERT's rewrite
     for parts in list(tree.find_all(exp.TimeFromParts)):  # before CONVERT's rewrite reads it again
         parts.replace(_timefromparts(parts))
     _text_dates(tree)  # WR-275: before the datetime rounding reads the text written in the query

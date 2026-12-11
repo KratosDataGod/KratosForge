@@ -921,7 +921,7 @@ def _higher_order(node: exp.Anonymous) -> exp.Expression | None:
         return None
     # the person's nodes go in, not their text, so a[n] in the lambda keeps spark_complex's index mark (WR-363);
     # only the body sits inside the template's lambdas (zip_with reads its arrays once, through kf_z)
-    depth = _deeper([func])
+    depth = _deeper([func], _LEVEL_DEEPER if name == "ZIP_WITH" else _LEVEL)
     text = template.format(*(f"fj_arg{i}" for i in range(count - 1)), _bound(func, values, f"fj_arg{count - 1}"))
     written = _with_args(text, [*args[:-1], _bound_body(func)])
     written.meta[_REDUCE_DEPTH] = depth
@@ -966,14 +966,18 @@ def _reduce_finish(node: exp.Reduce) -> exp.Expression | None:
 _REDUCE_DEPTH = "kf_reduce_depth"
 # rewrites whose template lambdas hold the person's own nodes (aggregate's start, merge and finish; the lambda bodies of
 # zip_with, map_filter, transform_values, transform_keys, map_zip_with and array_sort), inside one another: 3 bind in
-# 0.3 s; 4 can take GBs. One count covers a mix of them (WR-363, Security review)
-_REDUCE_MOST = 3
+# 0.3 s; 4 can take GBs. One count covers a mix of them (WR-363, Security review). Counted in half levels (WR-365)
+_LEVEL, _LEVEL_DEEPER = 2, 3
+_REDUCE_MOST = 3 * _LEVEL
 
 
-def _deeper(inside: list[exp.Expression | None]) -> int:
-    """How deep a rewrite whose template lambdas hold ``inside`` sits: one more than the deepest such rewrite in
-    them. Past _REDUCE_MOST it is refused (TOO_DEEP), as DuckDB's bind of these nested lambdas grows past it."""
-    depth = 1 + max((n.meta.get(_REDUCE_DEPTH, 0) for f in inside if f is not None for n in f.find_all(exp.Expression)),
+def _deeper(inside: list[exp.Expression | None], levels: int = _LEVEL) -> int:
+    """How deep a rewrite whose template lambdas hold ``inside`` sits, in half levels: ``levels`` more than the
+    deepest such rewrite in them. Past _REDUCE_MOST it is refused (TOO_DEEP), as DuckDB's bind of these nested
+    lambdas grows past it. zip_with and array_sort's comparator hold the body a lambda deeper, so they count one and
+    a half (_LEVEL_DEEPER, WR-365): three of them in one another's body took 1.2 to 1.8 GB and 3 to 4.5 s on DuckDB
+    2.0, so two are the most, where three aggregates still are."""
+    depth = levels + max((n.meta.get(_REDUCE_DEPTH, 0) for f in inside if f is not None for n in f.find_all(exp.Expression)),
                     default=0)
     if depth > _REDUCE_MOST:
         raise ValueError(sql_dialects.TOO_DEEP)
@@ -1024,7 +1028,7 @@ def _array_sort_by(node: exp.Expression) -> exp.Expression | None:
     if not isinstance(func, exp.Lambda) or len(func.expressions) != 2:
         return None
     # the nodes go in, not their text, so a[n] in the comparator keeps its index mark (WR-363)
-    depth = _deeper([func])
+    depth = _deeper([func], _LEVEL_DEEPER)
     written = _with_args(_ARRAY_SORT_BY.format("fj_arg0", _bound(func, ("kf_l[kf_j]", "kf_x"), "fj_arg1")),
                          [node.this, _bound_body(func)])
     written.meta[_REDUCE_DEPTH] = depth

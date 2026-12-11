@@ -2609,7 +2609,7 @@ mod signin {
                 // Its own thread, so it may wait out a lock for as long as an update does.
                 match crate::update_guard::replace_file(&file(), &sealed, 60) {
                     Ok(()) => *last = bytes,
-                    Err(e) => eprintln!("Fabric view: could not save the sign-in ({e}); it is tried again in a few seconds"),
+                    Err(e) => eprintln!("Fabric view: could not save the sign-in to {} ({e}); it is tried again in a few seconds", file().display()),
                 }
             }
             Err(e) => eprintln!("Fabric view: could not save the sign-in ({e})"),
@@ -2885,8 +2885,8 @@ fn save_pop_out_place(window: &tauri::Window) {
     }
     places[section] = json!({"x": pos.x, "y": pos.y, "width": size.width, "height": size.height});
     // A window closing waits for this, so a lock is waited out for about a second at most.
-    if update_guard::replace_file(&pop_out_places_file(), places.to_string().as_bytes(), 5).is_err() {
-        eprintln!("Pop-out window: could not remember where {section} was");
+    if let Err(e) = update_guard::replace_file(&pop_out_places_file(), places.to_string().as_bytes(), 5) {
+        eprintln!("Pop-out window: could not remember where {section} was in {} ({e})", pop_out_places_file().display());
     }
 }
 

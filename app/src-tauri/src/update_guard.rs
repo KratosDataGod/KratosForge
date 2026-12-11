@@ -130,7 +130,8 @@ fn read_state(path: &Path) -> Value {
 }
 
 fn write_state(path: &Path, state: &Value) -> Result<(), String> {
-    replace_file(path, &serde_json::to_vec_pretty(state).map_err(|e| e.to_string())?, 60).map_err(|e| e.to_string())
+    replace_file(path, &serde_json::to_vec_pretty(state).map_err(|e| e.to_string())?, 60)
+        .map_err(|e| format!("Could not save {}: {e}", path.display()))
 }
 
 /// Writes `bytes` to `path` whole or not at all: to a temporary file beside it first, which then

@@ -15,7 +15,7 @@ This lab is a simulation of service behaviour, not Fabric. settings.json holds t
 - A shortcut is an object in OneLake that points to another location, inside or outside OneLake, like a symbolic link. Shortcuts remove edge copies and the latency of copying and staging, and stay in sync with the source (OneLake shortcuts).
 - External targets include ADLS Gen2, Azure Blob Storage, Amazon S3 and S3-compatible storage, Google Cloud Storage, Dataverse, Iceberg, and OneDrive and SharePoint; internal targets include lakehouses, warehouses and KQL databases. When the target holds Delta tables, the lakehouse recognizes it as a table; in Tables, shortcuts go only at the top level.
 - Through an internal shortcut OneLake uses the calling user's identity, so that user needs permission to read the target. Shortcut caching (Google Cloud Storage, S3, S3-compatible and gateway shortcuts) cuts egress costs; retention is 1 to 28 days and files over 1 GB aren't cached.
-- Mirroring: simple, free, CDC-based continuous replication of databases into a single read-only destination in OneLake, with fixed behaviour. Copy job: bulk, incremental (watermark-based, natively) and CDC copy with scheduling, table and column management and upsert, no pipeline to build. Copy activity in a pipeline: fully customizable and orchestrated with other activities (data movement decision guide).
+- Mirroring: simple, low-cost (free replication compute, storage free up to a limit, queries charged; Mirroring overview), CDC-based continuous replication of databases into a single read-only destination in OneLake, with fixed behaviour. Copy job: bulk, incremental (watermark-based, natively) and CDC copy with scheduling, table and column management and upsert, no pipeline to build. Copy activity in a pipeline: fully customizable and orchestrated with other activities (data movement decision guide).
 
 ## Common mistakes
 
@@ -39,3 +39,4 @@ This lab is a simulation of service behaviour, not Fabric. settings.json holds t
 
 - [OneLake shortcuts](https://learn.microsoft.com/en-us/fabric/onelake/onelake-shortcuts)
 - [Data movement strategy decision guide](https://learn.microsoft.com/en-us/fabric/data-factory/decision-guide-data-movement)
+- [Mirroring in Fabric](https://learn.microsoft.com/en-us/fabric/mirroring/overview)

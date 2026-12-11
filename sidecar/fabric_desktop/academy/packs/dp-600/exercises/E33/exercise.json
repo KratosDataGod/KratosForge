@@ -67,7 +67,7 @@
         {
           "path": "sources.orders_db.method",
           "equals": "mirror",
-          "why": "Mirroring replicates a database continuously with CDC, needs no scheduling or table setup and is free of cost."
+          "why": "Mirroring replicates a database continuously with CDC, needs no scheduling or table setup and is low-cost: replication compute is free and storage is free up to a limit, but querying is charged."
         },
         {
           "path": "sources.orders_db.destination_writable",
@@ -116,13 +116,15 @@
     "Which method writes to a read-only destination with no schedule to manage, and which one natively does watermark-based incremental copy with upsert?",
     "Two sources are shortcuts with an extra setting each: whose identity reads finance's tables, and what cuts the cross-cloud egress on the weather files?"
   ],
-  "explanation": "Data you only read, in Delta or Parquet, is best reached with a shortcut: no copy to keep in sync, Delta targets show up as tables, OneLake checks the reader's own permission at an internal target, and caching cuts egress from Google Cloud Storage for 1 to 28 days. A database replicated for reporting is mirrored: continuous, free and read-only, with nothing to schedule. Files that need renaming, upserts and a watermark on a schedule need a copy job, which does that without building a pipeline.",
+  "explanation": "Data you only read, in Delta or Parquet, is best reached with a shortcut: no copy to keep in sync, Delta targets show up as tables, OneLake checks the reader's own permission at an internal target, and caching cuts egress from Google Cloud Storage for 1 to 28 days. A database replicated for reporting is mirrored: continuous, low-cost and read-only, with nothing to schedule. Files that need renaming, upserts and a watermark on a schedule need a copy job, which does that without building a pipeline.",
   "remediation": [
     "https://learn.microsoft.com/en-us/fabric/onelake/onelake-shortcuts",
-    "https://learn.microsoft.com/en-us/fabric/data-factory/decision-guide-data-movement"
+    "https://learn.microsoft.com/en-us/fabric/data-factory/decision-guide-data-movement",
+    "https://learn.microsoft.com/en-us/fabric/mirroring/overview"
   ],
   "review_notes": [
     "Re-read on Learn 2026-12-11 with WebFetch: onelake-shortcuts (pointer like a symbolic link; removes edge copies; external and internal targets; Delta target recognized as a table; Tables top level only; calling user's identity for internal shortcuts; caching for GCS/S3/S3-compatible/gateway, 1-28 days, files over 1 GB not cached), decision-guide-data-movement (mirroring simple, free, CDC, read-only destination; copy job scheduling, table and column management, upsert, native watermark incremental, no pipeline; pipeline copy activity fully customizable).",
-    "Distinct from DP-700 E29/E84 (shortcut types) and E30/E94 (mirroring detail): this one is the choice between the three."
+    "Distinct from DP-700 E29/E84 (shortcut types) and E30/E94 (mirroring detail): this one is the choice between the three.",
+    "Quality 12-11 (Fourth): mirroring is low-cost, not free (Mirroring overview: free replication compute, storage free up to 1 TB per CU, queries charged)."
   ]
 }

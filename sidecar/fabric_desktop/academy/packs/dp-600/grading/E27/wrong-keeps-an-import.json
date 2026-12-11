@@ -1,0 +1,62 @@
+{
+  "_about": "A model of a shared semantic model with thin reports. For each report choose connection (\"live connection\" to a published semantic model, or \"import\" into its own .pbix), connects_to (a semantic model's name, or null) and workspace. For each author choose their Fleet Data workspace role (Admin, Member, Contributor, Viewer or null for none) and their permissions on Fleet Operations (a list from Read, Build, Share). semantic_models_after is how many semantic models hold the fleet data when you're done. answers: pick one of the listed values.",
+  "facts": {
+    "Fleet Data": "The modelling team's workspace (Nadia and Omar, Contributors). It holds the published semantic model Fleet Operations, which has a Fuel cost measure the finance team has signed off.",
+    "Today": "Dana, Eli and Faye each import the same fleet tables into their own .pbix, so there are three more copies of the data, each with its own Fuel cost measure, and the numbers disagree.",
+    "Dana": "Finance analyst, Member of the Fleet Finance workspace. Builds Fuel costs.",
+    "Eli": "Operations analyst, Member of Fleet Ops. Builds Depot utilisation, which needs an Idle % measure no other report uses; the modelling team doesn't want report-only measures in the shared model.",
+    "Faye": "Executive reporting, Member of Leadership. Builds Fleet summary and wants to show the board's targets, which are in an Excel file, next to the actuals.",
+    "Policy": "Least privilege. Reports live in each team's own workspace; only the modelling team changes Fleet Data."
+  },
+  "shared_model": {
+    "name": "Fleet Operations",
+    "workspace": "Fleet Data"
+  },
+  "reports": {
+    "Fuel costs": {
+      "connection": "import",
+      "connects_to": null,
+      "workspace": "Fleet Finance"
+    },
+    "Depot utilisation": {
+      "connection": "live connection",
+      "connects_to": "Fleet Operations",
+      "workspace": "Fleet Ops"
+    },
+    "Fleet summary": {
+      "connection": "live connection",
+      "connects_to": "Fleet Operations",
+      "workspace": "Leadership"
+    }
+  },
+  "access": {
+    "Dana": {
+      "fleet_data_role": null,
+      "fleet_operations_permissions": [
+        "Read",
+        "Build"
+      ]
+    },
+    "Eli": {
+      "fleet_data_role": null,
+      "fleet_operations_permissions": [
+        "Read",
+        "Build"
+      ]
+    },
+    "Faye": {
+      "fleet_data_role": null,
+      "fleet_operations_permissions": [
+        "Read",
+        "Build"
+      ]
+    }
+  },
+  "semantic_models_after": 1,
+  "answers": {
+    "eli_idle_pct": "a report measure in Depot utilisation",
+    "_eli_idle_pct": "a report measure in Depot utilisation | a new measure in the shared model | a calculated column in his own imported copy",
+    "faye_board_targets": "ask the modelling team to add it to the shared model",
+    "_faye_board_targets": "ask the modelling team to add it to the shared model | use a composite model | add the table to the live-connected report"
+  }
+}

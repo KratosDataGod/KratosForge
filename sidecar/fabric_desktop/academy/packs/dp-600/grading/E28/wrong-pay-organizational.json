@@ -1,0 +1,32 @@
+{
+  "_about": "A model of the connections behind one Power Query dataflow. privacy_level is None, Private, Organizational or Public. authentication is Anonymous, Basic, OAuth2, Organizational account or Service Principal. combine.ignore_privacy_levels is the 'Ignore the Privacy levels and potentially improve performance' option (Fast Combine). Under can_fold, answer true or false: can data from the first source be sent (folded) into the second once your privacy levels are set?",
+  "sources": {
+    "driver_pay": {
+      "what": "Azure SQL database table of pay rates and bonuses for each driver. Confidential: only payroll may see it.",
+      "connection": "Cloud connection used by a nightly load that runs for about two hours.",
+      "privacy_level": "Organizational",
+      "authentication": "Service Principal"
+    },
+    "depot_targets": {
+      "what": "SharePoint list of monthly delivery targets per depot, shared with every employee.",
+      "connection": "Signed in with a work account.",
+      "privacy_level": "Organizational",
+      "authentication": "Organizational account"
+    },
+    "public_holidays": {
+      "what": "CSV of national bank holidays on a government open-data website. Anyone can download it without signing in.",
+      "connection": "Web address of the file.",
+      "privacy_level": "Public",
+      "authentication": "Anonymous"
+    }
+  },
+  "combine": {
+    "ignore_privacy_levels": false
+  },
+  "can_fold": {
+    "depot_targets_into_driver_pay": true,
+    "driver_pay_into_depot_targets": false,
+    "public_holidays_into_driver_pay": true,
+    "depot_targets_into_public_holidays": false
+  }
+}

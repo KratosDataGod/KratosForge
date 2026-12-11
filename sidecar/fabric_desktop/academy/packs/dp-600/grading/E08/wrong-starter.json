@@ -1,0 +1,31 @@
+{
+  "_about": "A model of column-level security on dbo.Customers in the RetailDW warehouse. grants maps each database role to the columns its GRANT SELECT lists: [\"*\"] for the whole table, a list of column names for column-level security, or [] for no grant. Each role's members already have the item Read permission on RetailDW (from a share without the Read all boxes) and no workspace role. Also answer the two questions.",
+  "warehouse": "RetailDW",
+  "table": "dbo.Customers",
+  "columns": [
+    "CustomerID",
+    "FullName",
+    "Email",
+    "Phone",
+    "Region",
+    "Segment",
+    "CreditLimit",
+    "LoyaltyTier"
+  ],
+  "needs": {
+    "MarketingAnalysts": "Campaign sizing by region, segment and loyalty tier. Must never see names, emails, phones or credit limits.",
+    "SupportAgents": "Look up a customer to call back: ID, name, email, phone and loyalty tier. Must never see credit limits.",
+    "CreditTeam": "Review every column, including CreditLimit."
+  },
+  "grants": {
+    "MarketingAnalysts": [],
+    "SupportAgents": [],
+    "CreditTeam": []
+  },
+  "questions": {
+    "marketing_runs_select_star": "What happens when a MarketingAnalysts member runs SELECT * FROM dbo.Customers? One of: returns_allowed_columns, fails, returns_all_columns.",
+    "marketing_runs_select_star_answer": null,
+    "direct_lake_model_on_customers": "A Power BI semantic model in Direct Lake mode reads dbo.Customers for a MarketingAnalysts member. One of: stays_direct_lake, falls_back_to_directquery, shows_all_columns.",
+    "direct_lake_model_on_customers_answer": null
+  }
+}

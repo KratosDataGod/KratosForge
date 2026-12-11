@@ -1,0 +1,163 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "config_model",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "starter": "settings.json",
+  "reset": "Reset puts the original settings.json back.",
+  "id": "E15",
+  "title": "Branch-out strategy for a team workspace",
+  "objectives": [
+    "1.2.1"
+  ],
+  "mode": "guided",
+  "minutes": 25,
+  "prerequisites": [
+    "E14"
+  ],
+  "objective_text": "Plan how a team that shares one Git-connected workspace gives each developer an isolated workspace: who can branch out and with which workspace role and repository permissions, when to branch out to a new or an existing workspace, what an existing workspace needs first, and how changes come back.",
+  "scenario": "Finance BI is the team's shared workspace, connected to main. Four developers now want to work without stepping on each other: Rosa and Tomas in new workspaces, Uma, who is only a Viewer today, in a new one too, and Vik in a sandbox workspace he already has, which isn't on a capacity and holds work he never committed. Someone has also suggested simply switching Finance BI to each person's branch when they need it.",
+  "engine_label": "Simulation of service behaviour: a model of Fabric Git integration's branch-out rules, checked on this PC",
+  "verifies": [
+    "Simulation of service behaviour: your branch-out choices, workspace roles, repository permissions, the existing workspace's settings and the flow back to main match the rules on the Microsoft Learn pages cited in the lesson, checked as data on this PC."
+  ],
+  "does_not_verify": [
+    "That anything is branched out, synced or committed: nothing runs in Fabric or Git here (E14 practises the Git side with real Git).",
+    "Selective branching, deployment plans that come with branching out, and which item types Git integration supports.",
+    "Your Git provider's branch policies and pull request settings."
+  ],
+  "expected": {
+    "description": "Rosa, Tomas and Uma branch out to new workspaces, Vik to his existing one. Uma becomes Contributor; Tomas gets Create branch. Vik sandbox: setting on (Vik stays Contributor), capacity F8 Finance Dev, uncommitted dataflow committed first. Finance BI stays on main. Flow: branch out, commit to the feature branch, pull request into main, update the team workspace from Git."
+  },
+  "validation": [
+    {
+      "kind": "config_matches",
+      "fail": "Someone can't branch out with these settings, or has more than they need.",
+      "pass": "Every developer can branch out, with the least role and permissions that allow it.",
+      "rules": [
+        {
+          "path": "developers.Rosa.branch_out_to",
+          "equals": "new workspace"
+        },
+        {
+          "path": "developers.Tomas.branch_out_to",
+          "equals": "new workspace"
+        },
+        {
+          "path": "developers.Uma.branch_out_to",
+          "equals": "new workspace"
+        },
+        {
+          "path": "developers.Vik.branch_out_to",
+          "equals": "existing workspace",
+          "why": "Vik asked to keep working in Vik sandbox."
+        },
+        {
+          "path": "developers.Uma.workspace_role",
+          "equals": "Contributor",
+          "why": "Branching out needs Admin, Member or Contributor in the source workspace; Contributor is the least of them."
+        },
+        {
+          "path": "developers.Tomas.repo_permissions",
+          "contains": "Create branch",
+          "why": "Branching out creates a branch, so the Git permissions are Read and Create branch."
+        },
+        {
+          "path": "developers.Uma.repo_permissions",
+          "contains": "Create branch"
+        },
+        {
+          "path": "developers.Rosa.workspace_role",
+          "equals": "Admin"
+        },
+        {
+          "path": "developers.Tomas.workspace_role",
+          "equals": "Contributor"
+        },
+        {
+          "path": "developers.Vik.workspace_role",
+          "equals": "Member"
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "fail": "Vik's existing workspace isn't ready to branch out into.",
+      "pass": "Vik sandbox can take the new branch without losing anything.",
+      "rules": [
+        {
+          "path": "vik_sandbox.vik_role",
+          "equals": "Contributor",
+          "why": "The sandbox's owner keeps Admin for herself."
+        },
+        {
+          "path": "vik_sandbox.allow_contributors_to_change_git_branch",
+          "equals": true,
+          "why": "Into an existing workspace you must be its Admin, or a Member or Contributor with this setting turned on."
+        },
+        {
+          "path": "vik_sandbox.capacity",
+          "equals": "F8 Finance Dev",
+          "why": "The target workspace must have a capacity."
+        },
+        {
+          "path": "vik_sandbox.commit_uncommitted_items_first",
+          "equals": true,
+          "why": "Branching out to an existing workspace can delete items that aren't saved to Git."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "fail": "The shared workspace or the way changes come back isn't right.",
+      "pass": "Finance BI stays on main, and changes come back through a pull request and an update.",
+      "rules": [
+        {
+          "path": "team_workspace.branch",
+          "equals": "main",
+          "why": "Switching a workspace's branch overrides every item in it with that branch's content, for everyone who uses it."
+        },
+        {
+          "path": "flow",
+          "count": 4
+        },
+        {
+          "path": "flow.0",
+          "equals": "branch out"
+        },
+        {
+          "path": "flow.1",
+          "equals": "commit to the feature branch"
+        },
+        {
+          "path": "flow.2",
+          "equals": "pull request into main",
+          "why": "Work comes back to main through a pull request reviewed in the Git provider."
+        },
+        {
+          "path": "flow.3",
+          "equals": "update the team workspace from Git",
+          "why": "The merge makes a new commit on main, and the team workspace is updated from Git to pick it up."
+        }
+      ]
+    }
+  ],
+  "hints": [
+    "Start with who may branch out at all: which workspace roles in Finance BI allow it, and which Git permissions does it need besides Read?",
+    "Branching out into an existing workspace has its own conditions: your role there (or a workspace setting), a capacity, and what happens to items that were never committed.",
+    "Switching Finance BI's branch would change every item in it for the whole team. How do finished changes reach main and then Finance BI instead?"
+  ],
+  "explanation": "A workspace is connected to one branch and is a shared runtime: a change made in it affects everyone. Branching out gives each developer an isolated workspace on a new branch made from the source workspace's last commit. Anyone who is Admin, Member or Contributor of the source workspace can branch out, with Read and Create branch permissions in the repository, so Uma needs Contributor (the least role that works) and Tomas needs Create branch. Branching out into an existing workspace also needs Admin there, or Member/Contributor with 'Allow users with at least Contributor role to change Git branch' on; the target needs a capacity; and items not saved to Git can be deleted, so Vik commits his dataflow first. Finished work goes back as a pull request into main; the merge creates a commit on main, and Finance BI is updated from Git. Switching Finance BI to someone's branch instead would override all its items for the whole team.",
+  "remediation": [
+    "https://learn.microsoft.com/fabric/cicd/git-integration/branched-workspace",
+    "https://learn.microsoft.com/fabric/cicd/git-integration/git-integration-process",
+    "https://learn.microsoft.com/fabric/cicd/git-integration/manage-branches"
+  ],
+  "review_notes": [
+    "Checked on Microsoft Learn 2026-12-11: git-integration-process (Branch out to another workspace: Admin, Member, Contributor; Git Read=Allow and Create branch=Allow; Switch branch overrides all items, Admin or Member/Contributor with the setting on), branched-workspace (new or existing workspace; existing target needs Admin, or Member/Contributor with 'Allow users with at least Contributor role to change Git branch'; target must have capacity; uncommitted items in an existing workspace might be deleted; commit, PR to main, merge prompts the team workspace update), manage-branches (a workspace connects to a single branch; developers use a separate workspace)."
+  ]
+}

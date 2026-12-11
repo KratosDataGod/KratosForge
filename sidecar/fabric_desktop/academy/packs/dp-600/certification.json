@@ -47,7 +47,10 @@
               "competency": "Choose workspace roles that give each person the least access their work needs.",
               "fabric_required": true,
               "best_local": "simulated",
-              "exercises": [],
+              "exercises": [
+                "E01",
+                "E02"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -70,7 +73,10 @@
               "competency": "Share and permission individual items without widening workspace access.",
               "fabric_required": true,
               "best_local": "simulated",
-              "exercises": [],
+              "exercises": [
+                "E03",
+                "E04"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -93,7 +99,11 @@
               "competency": "Restrict rows, columns, objects and files to the people allowed to see them.",
               "fabric_required": true,
               "best_local": "simulated",
-              "exercises": [],
+              "exercises": [
+                "E08",
+                "E09",
+                "E11"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -116,7 +126,9 @@
               "competency": "Label items so their protection follows the data.",
               "fabric_required": true,
               "best_local": "simulated",
-              "exercises": [],
+              "exercises": [
+                "E12"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -138,7 +150,9 @@
               "competency": "Promote or certify items so people find trusted content.",
               "fabric_required": true,
               "best_local": "simulated",
-              "exercises": [],
+              "exercises": [
+                "E13"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -166,7 +180,10 @@
               "competency": "Connect a workspace to Git and work in branches with commits and updates.",
               "fabric_required": true,
               "best_local": "local_verified",
-              "exercises": [],
+              "exercises": [
+                "E14",
+                "E15"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -188,7 +205,9 @@
               "competency": "Save, read and change a Power BI project as source-controlled files.",
               "fabric_required": false,
               "best_local": "local_verified",
-              "exercises": [],
+              "exercises": [
+                "E18"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -205,7 +224,10 @@
               "competency": "Promote content through development, test and production stages with the right rules.",
               "fabric_required": true,
               "best_local": "simulated",
-              "exercises": [],
+              "exercises": [
+                "E19",
+                "E20"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -227,7 +249,9 @@
               "competency": "Find what a change breaks downstream before making it.",
               "fabric_required": false,
               "best_local": "simulated",
-              "exercises": [],
+              "exercises": [
+                "E22"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -245,7 +269,10 @@
               "competency": "Deploy and manage a semantic model through the XMLA endpoint with external tools.",
               "fabric_required": true,
               "best_local": "knowledge_only",
-              "exercises": [],
+              "exercises": [
+                "E23",
+                "E24"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -264,7 +291,9 @@
               "competency": "Build templates, data source files and shared models others can reuse.",
               "fabric_required": false,
               "best_local": "local_verified",
-              "exercises": [],
+              "exercises": [
+                "E27"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -298,7 +327,10 @@
               "competency": "Connect to a source with the right authentication and settings.",
               "fabric_required": false,
               "best_local": "simulated",
-              "exercises": [],
+              "exercises": [
+                "E28",
+                "E30"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -316,7 +348,10 @@
               "competency": "Find existing data before copying or rebuilding it.",
               "fabric_required": true,
               "best_local": "knowledge_only",
-              "exercises": [],
+              "exercises": [
+                "E31",
+                "E32"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -336,7 +371,9 @@
               "competency": "Choose between copying data, shortcuts and direct access for each need.",
               "fabric_required": false,
               "best_local": "local_verified",
-              "exercises": [],
+              "exercises": [
+                "E33"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -353,7 +390,9 @@
               "competency": "Pick lakehouse, warehouse, eventhouse or semantic model for the workload.",
               "fabric_required": false,
               "best_local": "knowledge_only",
-              "exercises": [],
+              "exercises": [
+                "E36"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -373,7 +412,9 @@
               "competency": "Make eventhouse and semantic model data available in OneLake.",
               "fabric_required": true,
               "best_local": "simulated",
-              "exercises": [],
+              "exercises": [
+                "E37"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -575,7 +616,9 @@
               "competency": "Build a query visually and read the SQL it produces.",
               "fabric_required": true,
               "best_local": "knowledge_only",
-              "exercises": [],
+              "exercises": [
+                "E68"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,

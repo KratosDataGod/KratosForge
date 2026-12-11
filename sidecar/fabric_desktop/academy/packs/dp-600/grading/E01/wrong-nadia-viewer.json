@@ -1,0 +1,36 @@
+{
+  "_about": "A model of the Sales Analytics workspace's role assignments (Power BI content: reports, semantic models and an app). Set each person's role to Admin, Member, Contributor, Viewer, or null for no access. Give each person the least role that covers what they need. The workspace is on a capacity, so licences don't change the answer.",
+  "workspace": "Sales Analytics",
+  "people": [
+    {
+      "name": "Kofi",
+      "needs": "Owns the Sales Analytics workspace. Manages report subscriptions that other people created, and may one day delete the workspace.",
+      "role": "Admin"
+    },
+    {
+      "name": "Lena",
+      "needs": "Team lead. Publishes and unpublishes the workspace app, changes who can use it, and adds new analysts to the workspace.",
+      "role": "Member"
+    },
+    {
+      "name": "Marco",
+      "needs": "Report developer. Creates and edits reports and semantic models in the workspace and downloads the PBIX files.",
+      "role": "Contributor"
+    },
+    {
+      "name": "Nadia",
+      "needs": "Analyst in the Pricing workspace, where she is a Contributor. Creates reports there on this workspace's semantic models and copies reports.",
+      "role": "Viewer"
+    },
+    {
+      "name": "Omar",
+      "needs": "Regional sales rep. Opens the reports and must see only his region's rows, which row-level security on the semantic model filters.",
+      "role": "Viewer"
+    },
+    {
+      "name": "Pat",
+      "needs": "Field sales manager. Opens and interacts with the reports and subscribes herself to the weekly report. Changes nothing.",
+      "role": "Viewer"
+    }
+  ]
+}

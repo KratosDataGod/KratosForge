@@ -1,0 +1,89 @@
+{
+  "_about": "A model of the Ops BI deployment pipeline when a deployment from Test to Production failed. history says what happened to each item. Fill diagnosis: compare is how the Production stage's list shows the item when compared with Test, one of \"Same as source\", \"Different from source\", \"Only in source\", \"Not in source\"; paired is true or false. Then fix the deployment: deploy_selection lists the Test items to deploy, production_rules lists Production's deployment rules as {item, rule, value}, and answers takes true or false.",
+  "pipeline": "Ops BI: Development, Test, Production. Test and Production were assigned to the pipeline in March, when both workspaces held Fleet model, Fleet report and Depot model.",
+  "history": {
+    "Fleet model": "Semantic model, paired since March. Last week a developer renamed its parameter Env to Environment in Development and deployed it to Test.",
+    "Fleet report": "Report on Fleet model, paired since March. A page was added in Test.",
+    "Depots model": "Semantic model. Called Depot model when the stages were assigned; renamed Depots model in Test in May. Production's copy is still called Depot model.",
+    "Driver model": "Semantic model, new: created in Development in November and deployed to Test.",
+    "Driver report": "Report on Driver model, new: created and deployed the same way.",
+    "Fuel KPIs (Test)": "Report created in Test in October.",
+    "Fuel KPIs (Production)": "Report with the same name, created directly in Production in October by another team. It's theirs, and not part of this release.",
+    "Old Mileage": "Report that exists only in Production."
+  },
+  "attempt": {
+    "selected": [
+      "Fleet model",
+      "Fleet report",
+      "Driver report"
+    ],
+    "production_rules": [
+      {
+        "item": "Fleet model",
+        "rule": "parameter",
+        "value": {
+          "Env": "Production"
+        }
+      }
+    ],
+    "result": "The deployment failed."
+  },
+  "diagnosis": {
+    "Fleet model": {
+      "compare": "Different from source",
+      "paired": true
+    },
+    "Fleet report": {
+      "compare": "Different from source",
+      "paired": true
+    },
+    "Depots model": {
+      "compare": "Different from source",
+      "paired": true
+    },
+    "Driver model": {
+      "compare": "Only in source",
+      "paired": false
+    },
+    "Driver report": {
+      "compare": "Only in source",
+      "paired": false
+    },
+    "Fuel KPIs (Test)": {
+      "compare": "Different from source",
+      "paired": true
+    }
+  },
+  "production_only": {
+    "Fuel KPIs (Production)": {
+      "compare": "Not in source",
+      "overwritten_by_this_deployment": true
+    },
+    "Old Mileage": {
+      "compare": "Not in source",
+      "can_be_selected": false
+    }
+  },
+  "fix": {
+    "deploy_selection": [
+      "Fleet model",
+      "Fleet report",
+      "Driver model",
+      "Driver report",
+      "Depots model"
+    ],
+    "production_rules": [
+      {
+        "item": "Fleet model",
+        "rule": "parameter",
+        "value": {
+          "Environment": "Production"
+        }
+      }
+    ]
+  },
+  "answers": {
+    "items_can_be_paired_by_hand": false,
+    "renaming_a_paired_item_unpairs_it": false
+  }
+}

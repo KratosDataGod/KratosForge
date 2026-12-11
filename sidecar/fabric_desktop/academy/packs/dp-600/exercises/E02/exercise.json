@@ -1,0 +1,175 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "config_model",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "starter": "settings.json",
+  "reset": "Reset puts the original settings.json back.",
+  "id": "E02",
+  "title": "Find the over-permissioned workspace members",
+  "objectives": [
+    "1.1.1"
+  ],
+  "mode": "troubleshoot",
+  "minutes": 20,
+  "prerequisites": [
+    "E01"
+  ],
+  "objective_text": "Review a Power BI workspace's role assignments against what each person does, lower the roles that are higher than needed, and fix the one that's too low, without breaking the jobs that really need a higher role.",
+  "scenario": "An access review of the Retail BI workspace found two Admins, two Members and several Contributors, and a regional manager who reported she can see every region's sales. The review asks for least privilege. One person also says they can't do part of their job.",
+  "fault": {
+    "summary": "Roles were handed out generously when the workspace was created: Pia is Admin, Quinn and Rosa are Members, Sam and Tara are Contributors. Uma, added later, is a Viewer though she subscribes other people.",
+    "symptom": "Sam, a regional manager, sees every region's rows although row-level security is defined for her region; Uma can't subscribe the leadership team to the weekly report.",
+    "planted": [
+      {
+        "where": "people, Pia",
+        "what": "Admin where Member covers publishing the app and adding analysts"
+      },
+      {
+        "where": "people, Quinn and Rosa",
+        "what": "Member where Contributor covers their work"
+      },
+      {
+        "where": "people, Sam",
+        "what": "Contributor, so RLS doesn't apply to her"
+      },
+      {
+        "where": "people, Tara",
+        "what": "Contributor where Viewer covers her work"
+      },
+      {
+        "where": "people, Uma",
+        "what": "Viewer, which can't subscribe others"
+      }
+    ]
+  },
+  "engine_label": "Simulation of service behaviour: a model of a workspace's role assignments, checked on this PC",
+  "verifies": [
+    "Simulation of service behaviour: each person ends on the least of Admin, Member, Contributor and Viewer that covers their stated work, as the Power BI workspace roles table and its notes (Members can't change existing roles, Contributors can update the app when an Admin allows it, RLS applies only to Viewers) describe it, checked against a model on this PC."
+  ],
+  "does_not_verify": [
+    "That any role changes in the service: nothing is set in a workspace here.",
+    "Gateway permissions, which are managed outside workspace roles; the scenario says Rosa has them.",
+    "Licences and capacity, which can stop a person from using a role they're given.",
+    "When a change takes effect: the give-access page says a role change applies the next time the person signs in."
+  ],
+  "expected": {
+    "description": "Olu Admin, Pia Member, Quinn Contributor, Rosa Contributor, Sam Viewer, Tara Viewer, Uma Contributor; app_settings unchanged."
+  },
+  "validation": [
+    {
+      "kind": "config_matches",
+      "fail": "Someone's role still doesn't match what they do.",
+      "pass": "Every person is on the least role that covers their work.",
+      "rules": [
+        {
+          "path": "people",
+          "count": 1,
+          "where": {
+            "name": "Olu",
+            "role": "Admin"
+          },
+          "why": "Members can't change existing users' roles (an Admin has to remove the person first), so the person who changes roles stays Admin."
+        },
+        {
+          "path": "people",
+          "count": 1,
+          "where": {
+            "name": "Pia",
+            "role": "Member"
+          },
+          "why": "Publishing an app, changing its permissions and adding people with lower roles are all Member rows; Admin adds only deleting the workspace and managing every role."
+        },
+        {
+          "path": "people",
+          "count": 1,
+          "where": {
+            "name": "Quinn",
+            "role": "Contributor"
+          },
+          "why": "With Allow contributors to update the app turned on by an Admin, a Contributor can update the workspace's app; Member isn't needed."
+        },
+        {
+          "path": "people",
+          "count": 1,
+          "where": {
+            "name": "Rosa",
+            "role": "Contributor"
+          },
+          "why": "Creating and editing content and scheduling gateway refreshes are Contributor rows; adding people isn't part of her job."
+        },
+        {
+          "path": "people",
+          "count": 1,
+          "where": {
+            "name": "Sam",
+            "role": "Viewer"
+          },
+          "why": "Row-level security only restricts Viewers; as a Contributor she can edit the model and RLS doesn't apply, so she sees every region."
+        },
+        {
+          "path": "people",
+          "count": 1,
+          "where": {
+            "name": "Tara",
+            "role": "Viewer"
+          },
+          "why": "Viewing and subscribing yourself work for Viewer; nothing she does needs Contributor."
+        },
+        {
+          "path": "people",
+          "count": 1,
+          "where": {
+            "name": "Uma",
+            "role": "Contributor"
+          },
+          "why": "Subscribing others to reports needs Contributor; a Viewer can subscribe only themselves."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "fail": "The review should end with one Admin, seven people listed and the Admin's app setting unchanged.",
+      "pass": "One Admin, seven people, setting kept.",
+      "rules": [
+        {
+          "path": "people",
+          "count": 1,
+          "where": {
+            "role": "Admin"
+          },
+          "why": "Two Admins can each remove the other; the review asked for one owner."
+        },
+        {
+          "path": "people",
+          "count": 7,
+          "why": "Keep all seven entries; nobody in this review has left."
+        },
+        {
+          "path": "app_settings.allow_contributors_to_update_app",
+          "equals": true,
+          "why": "The Admin turned this on so a Contributor can update the app; turning it off would push Quinn back to Member."
+        }
+      ]
+    }
+  ],
+  "hints": [
+    "Go person by person and ask which single row of the Power BI roles table their hardest task needs. Don't assume a current role is wrong just because it's high.",
+    "Read the notes under the table: what can't a Member do to someone who already has a role, and when can a Contributor update the app?",
+    "Sam's symptom and Uma's complaint point at two different rows: who row-level security restricts, and who can subscribe other people."
+  ],
+  "explanation": "An access review isn't only about lowering roles. Olu changes people's existing roles, and the roles page says Members can't do that (an Admin must remove the person first), so Admin is right for him. Pia publishes the app and adds analysts, which Member covers. Because the Admin allowed Contributors to update the app, Quinn needs only Contributor, the same as Rosa, who edits content and schedules gateway refreshes. Sam sees every region because RLS doesn't apply to Admin, Member or Contributor; Viewer fixes both the least privilege and the symptom. Tara needs only Viewer. Uma is the other way round: subscribing others needs Contributor.",
+  "remediation": [
+    "https://learn.microsoft.com/en-us/power-bi/collaborate-share/service-roles-new-workspaces",
+    "https://learn.microsoft.com/en-us/fabric/security/service-admin-row-level-security",
+    "https://learn.microsoft.com/en-us/fabric/fundamentals/give-access-workspaces"
+  ],
+  "review_notes": [
+    "Checked on Learn 2026-12-11 (service-roles-new-workspaces, last updated 2026-02-24): Allow Contributors to update the app (Admin only); Update an app (Admin, Member, Contributor if allowed); Publish, unpublish and change permissions for an app (Admin, Member); Subscribe others to reports (not Viewer); Schedule data refreshes via the on-premises gateway (Admin, Member, Contributor, plus gateway permissions); note 'Members can't change existing users' roles'; note 'Use the Viewer role to enforce RLS'.",
+    "Checked on Learn 2026-12-11 (service-admin-row-level-security): RLS doesn't apply to Admin, Member or Contributor. (give-access-workspaces: a role change takes effect the next time the user signs in.)"
+  ]
+}

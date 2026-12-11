@@ -1,0 +1,141 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "config_model",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "starter": "settings.json",
+  "reset": "Reset puts the original settings.json back.",
+  "id": "E09",
+  "title": "OneLake security roles on lakehouse folders",
+  "objectives": [
+    "1.1.3"
+  ],
+  "mode": "guided",
+  "minutes": 20,
+  "prerequisites": [],
+  "objective_text": "Design OneLake security roles on lakehouse Files folders for three groups, using folder inheritance and ReadWrite where it applies, and predict traversal, union and workspace-role effects.",
+  "scenario": "MarketingLH holds campaign files by year, brand assets, an agency drop folder and finance budgets. Brand and analysts are workspace Viewers, an outside agency reaches the lakehouse through a share, and engineers are Contributors. Each group should reach only its folders, and the setup must survive next January's new campaign folder.",
+  "engine_label": "Simulation of service behaviour: a model of OneLake security roles on one lakehouse, checked on this PC",
+  "verifies": [
+    "Simulation of service behaviour: each group's role has the permission and the folders its work needs (inheritance used for future subfolders, ReadWrite only where it applies, no role where it has no effect), and your predictions follow the OneLake security pages on traversal, union of roles and workspace roles, checked against a model on this PC."
+  ],
+  "does_not_verify": [
+    "That any role exists in OneLake: nothing is set on a lakehouse here.",
+    "Table-level, row-level and column-level rules inside roles, shortcuts and the DefaultReader role, which this exercise leaves out.",
+    "How the SQL analytics endpoint mode or a semantic model's identity changes what users see through those engines.",
+    "Role propagation time (the pages give about five minutes for role changes)."
+  ],
+  "expected": {
+    "description": "Brand Read [Files/campaigns, Files/brand-assets]; Analysts Read [Files/campaigns/2026]; Agency ReadWrite [Files/agency-drop]; Engineers null. Predictions: true, false, true, true."
+  },
+  "validation": [
+    {
+      "kind": "config_matches",
+      "fail": "A group's role reaches too much, too little, or exists where it has no effect.",
+      "pass": "Each group reaches exactly its folders.",
+      "rules": [
+        {
+          "path": "access.Brand.permission",
+          "equals": "Read",
+          "why": "Brand only reads."
+        },
+        {
+          "path": "access.Brand.data",
+          "contains": "Files/campaigns",
+          "why": "Permissions on a folder apply downward to its subfolders, so Files/campaigns also covers next January's folder."
+        },
+        {
+          "path": "access.Brand.data",
+          "contains": "Files/brand-assets",
+          "why": "Brand reads the brand assets."
+        },
+        {
+          "path": "access.Brand.data",
+          "count": 2,
+          "why": "Two folders cover everything Brand needs; anything more is data they don't need."
+        },
+        {
+          "path": "access.Analysts.permission",
+          "equals": "Read",
+          "why": "Analysts only read."
+        },
+        {
+          "path": "access.Analysts.data",
+          "contains": "Files/campaigns/2026",
+          "why": "Analysts read only the current year."
+        },
+        {
+          "path": "access.Analysts.data",
+          "count": 1,
+          "why": "Granting Files/campaigns would also give them 2025."
+        },
+        {
+          "path": "access.Agency.permission",
+          "equals": "ReadWrite",
+          "why": "ReadWrite gives read and write on a folder to users with Read on the item, which the agency has from the share."
+        },
+        {
+          "path": "access.Agency.data",
+          "contains": "Files/agency-drop",
+          "why": "The agency writes only to its drop folder."
+        },
+        {
+          "path": "access.Agency.data",
+          "count": 1,
+          "why": "Nothing else is the agency's."
+        },
+        {
+          "path": "access.Engineers",
+          "equals": null,
+          "why": "Admins, Members and Contributors already read and write all data, so OneLake security roles don't affect them; a role for them does nothing."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "fail": "Some predictions don't match how OneLake security resolves access.",
+      "pass": "You know how traversal, union and workspace roles behave.",
+      "rules": [
+        {
+          "path": "predictions.analyst_can_list_files_campaigns",
+          "equals": true,
+          "why": "With permission on a child item, OneLake security lets a user list and traverse its parent folders."
+        },
+        {
+          "path": "predictions.analyst_can_read_campaigns_2025",
+          "equals": false,
+          "why": "Traversal doesn't grant access to sibling files or folders."
+        },
+        {
+          "path": "predictions.person_in_brand_and_analysts_reads_brand_assets",
+          "equals": true,
+          "why": "Roles combine as a union: access granted by any role counts."
+        },
+        {
+          "path": "predictions.engineer_can_read_finance_budgets",
+          "equals": true,
+          "why": "Contributors aren't affected by OneLake security roles; they already read and write all data."
+        }
+      ]
+    }
+  ],
+  "hints": [
+    "Which groups does OneLake security actually restrict? Start with the workspace roles table on the get-started page.",
+    "Permissions on a folder flow down to its subfolders. Which folder can Brand get so next year's campaign folder needs no change?",
+    "For the predictions: what can a user do with the parents of a folder they can read, and how do two roles a person holds combine?"
+  ],
+  "explanation": "OneLake security roles grant data access to Viewers and to people with Read on the item; Admins, Members and Contributors already read and write everything, so a role for the engineers does nothing. Permissions on a folder apply downward, so Brand gets Files/campaigns and Files/brand-assets and next year's folder is covered. Analysts get only Files/campaigns/2026. They can still list Files/campaigns to reach it, because traversal of parent folders is allowed, but traversal never opens sibling folders like 2025. The agency writes as well as reads, and ReadWrite works for users with Read on the item. Someone in two roles gets the union of both.",
+  "remediation": [
+    "https://learn.microsoft.com/en-us/fabric/onelake/security/get-started-security",
+    "https://learn.microsoft.com/en-us/fabric/onelake/security/data-access-control-model"
+  ],
+  "review_notes": [
+    "Checked on Learn 2026-12-11 (onelake/security/get-started-security, last updated 2026-09-01): roles grant access to Viewers or users with Read on the item; Admins, Members and Contributors aren't affected; DefaultReader gives ReadAll users access and can be deleted.",
+    "Checked on Learn 2026-12-11 (onelake/security/data-access-control-model, last updated 2026-08-31): union of roles; folder permissions apply downward to files and subfolders; traversal and listing of parent folders, never siblings; ReadWrite applies only to users with Read on the item and has no effect for Admin, Member or Contributor; ReadWrite roles can't hold RLS or CLS.",
+    "Distinct from DP-700 E14 (Tables vs Files and the DefaultReader decision): this one is folder inheritance for future subfolders, ReadWrite for share users and the traversal and union predictions."
+  ]
+}

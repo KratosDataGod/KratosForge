@@ -22,8 +22,11 @@ and ResolveWindowOrder); none of it was run on a Fabric cluster: UNVERIFIED live
 """
 from __future__ import annotations
 
+import functools
+import re
 from typing import cast
 
+import duckdb
 import sqlglot
 from sqlglot import exp
 
@@ -192,3 +195,74 @@ def spark_window_results(statement: exp.Expression) -> exp.Expression:
         if _interval_range(window) and window is not statement:
             _no_date_order(window)
     return statement
+
+
+# The wrappers this engine puts around an aggregate (as DuckDB 1.5 and 2.0 write them back): F.collect_set and
+# F.collect_list's COALESCE(... FILTER (...), []), F.expr's cast to DOUBLE (list_transform with kf_cast, or a CAST)
+# (WR-195). Spark's .over(w) applies to the aggregate, so OVER goes inside them, after the call and its FILTER.
+_WRAPPER_PREFIXES = ("coalesce(", "list_transform(main.list_value(", "(list_transform([", "cast(")
+_NAME = re.compile(r'"?([A-Za-z_][A-Za-z0-9_]*)"?\s*\(')
+
+
+@functools.lru_cache(maxsize=1)
+def _aggregate_names() -> frozenset[str]:
+    """DuckDB's aggregate functions, by lower-case name."""
+    with duckdb.connect() as conn:
+        rows = conn.execute("SELECT DISTINCT lower(function_name) FROM duckdb_functions() "
+                            "WHERE function_type = 'aggregate'").fetchall()
+    return frozenset(r[0] for r in rows)
+
+
+def _close(text: str, open_at: int) -> int:
+    """The index just past the bracket that closes the one at ``open_at``, skipping quoted text; -1 if none."""
+    depth, i, n = 0, open_at, len(text)
+    while i < n:
+        ch = text[i]
+        if ch in "'\"":
+            end = text.find(ch, i + 1)
+            while end != -1 and text[end + 1:end + 2] == ch:  # a doubled quote inside the literal
+                end = text.find(ch, end + 2)
+            if end == -1:
+                return -1
+            i = end + 1
+            continue
+        if ch in "([":
+            depth += 1
+        elif ch in ")]":
+            depth -= 1
+            if depth == 0:
+                return i + 1
+        i += 1
+    return -1
+
+
+def _first_aggregate(text: str, start: int = 0) -> tuple[int, int] | None:
+    """(start, end) of the first aggregate call in ``text`` from ``start``, with its FILTER (...) if it has one."""
+    names = _aggregate_names()
+    for m in _NAME.finditer(text, start):
+        if m.group(1).lower() not in names or (m.start() > 0 and (text[m.start() - 1].isalnum()
+                                                                  or text[m.start() - 1] in "_.")):
+            continue
+        end = _close(text, m.end() - 1)
+        if end == -1:
+            return None
+        rest = re.match(r"\s*FILTER\s*\(", text[end:], re.I)
+        if rest:
+            filtered = _close(text, end + rest.end() - 1)
+            if filtered == -1:
+                return None
+            end = filtered
+        return m.start(), end
+    return None
+
+
+def over_wrapped(text: str, window: str) -> str | None:
+    """``text`` with ``OVER (window)`` put on the aggregate inside one of this engine's wrappers (_WRAPPER_PREFIXES),
+    or None when ``text`` isn't one: a bare aggregate takes OVER at its end, and anything else is left as it was."""
+    span = _first_aggregate(text)
+    if span is None:
+        return None
+    start, end = span
+    if end == len(text) or text[:start].lower() not in _WRAPPER_PREFIXES or _first_aggregate(text, end) is not None:
+        return None
+    return f"{text[:end]} OVER ({window}){text[end:]}"

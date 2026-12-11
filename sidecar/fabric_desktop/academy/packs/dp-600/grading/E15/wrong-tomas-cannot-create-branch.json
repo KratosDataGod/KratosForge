@@ -1,0 +1,65 @@
+{
+  "_about": "A model of a team workspace connected to Git and how four developers will work in workspaces of their own. Fill the null and empty values. branch_out_to is \"new workspace\" or \"existing workspace\". workspace_role is Admin, Member, Contributor or Viewer. repo_permissions lists Git permissions: Read, Contribute, Create branch. flow lists, in order, steps from: \"branch out\"; \"commit to the feature branch\"; \"pull request into main\"; \"update the team workspace from Git\".",
+  "facts": {
+    "Finance BI": "The team workspace. It's on capacity F32 Finance and connected to the main branch of the finance-bi repository. Everyone tests there before a release.",
+    "Rosa": "Admin of Finance BI. Starting a new semantic model and wants her own isolated workspace for it.",
+    "Tomas": "Contributor of Finance BI. Repository permissions: Read and Contribute. Fixing a measure in the Budget model.",
+    "Uma": "Viewer of Finance BI. Repository permissions: Read, Contribute and Create branch. Has joined as a report developer and needs her own workspace for a new report.",
+    "Vik": "Member of Finance BI. Repository permissions: Read, Contribute and Create branch. Wants to keep using his existing workspace, Vik sandbox, instead of a new one.",
+    "Vik sandbox": "Vik is a Contributor there; its owner keeps the Admin role for herself. It isn't assigned to any capacity yet, and F8 Finance Dev is free for it. It holds a dataflow Vik built there and never committed.",
+    "Policy": "Least privilege: give each person the lowest workspace role and the fewest repository permissions that let them do their job. Finance BI stays the shared environment on main."
+  },
+  "team_workspace": {
+    "name": "Finance BI",
+    "branch": "main"
+  },
+  "developers": {
+    "Rosa": {
+      "workspace_role": "Admin",
+      "repo_permissions": [
+        "Read",
+        "Contribute",
+        "Create branch"
+      ],
+      "branch_out_to": "new workspace"
+    },
+    "Tomas": {
+      "workspace_role": "Contributor",
+      "repo_permissions": [
+        "Read",
+        "Contribute"
+      ],
+      "branch_out_to": "new workspace"
+    },
+    "Uma": {
+      "workspace_role": "Contributor",
+      "repo_permissions": [
+        "Read",
+        "Contribute",
+        "Create branch"
+      ],
+      "branch_out_to": "new workspace"
+    },
+    "Vik": {
+      "workspace_role": "Member",
+      "repo_permissions": [
+        "Read",
+        "Contribute",
+        "Create branch"
+      ],
+      "branch_out_to": "existing workspace"
+    }
+  },
+  "vik_sandbox": {
+    "vik_role": "Contributor",
+    "allow_contributors_to_change_git_branch": true,
+    "capacity": "F8 Finance Dev",
+    "commit_uncommitted_items_first": true
+  },
+  "flow": [
+    "branch out",
+    "commit to the feature branch",
+    "pull request into main",
+    "update the team workspace from Git"
+  ]
+}

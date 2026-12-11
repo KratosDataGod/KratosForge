@@ -1,0 +1,195 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "config_model",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "starter": "settings.json",
+  "reset": "Reset puts the original settings.json back.",
+  "id": "E03",
+  "title": "Share a semantic model with Build permission, not workspace access",
+  "objectives": [
+    "1.1.2"
+  ],
+  "mode": "guided",
+  "minutes": 15,
+  "prerequisites": [
+    "E01"
+  ],
+  "objective_text": "Grant five people from other teams item permissions on one semantic model (Read, Build, Reshare) instead of a workspace role, giving Build only to those who build content, query through XMLA or export underlying data.",
+  "scenario": "Retail Sales is the company's curated semantic model, in the Retail BI workspace. Five people from other teams asked for access, and someone has pencilled them all in as workspace Contributors. The workspace also holds drafts and other models they mustn't touch. Give each person exactly what their work needs on this one model.",
+  "engine_label": "Simulation of service behaviour: a model of semantic model permissions and workspace roles, checked on this PC",
+  "verifies": [
+    "Simulation of service behaviour: each person has no workspace role and a set of semantic model permissions that covers their work and no more, as the Build permission page describes Build (new content, XMLA, export underlying data), Read (summarized export) and passing Build on when sharing with Reshare and Build, checked against a model on this PC."
+  ],
+  "does_not_verify": [
+    "That anything is shared in the service: nothing is set on a semantic model here.",
+    "How the report Kim opens reaches her (a report share or an app), and licences or capacity for report authors.",
+    "Row-level security on the model, which still applies to people with only item permissions; E11 covers that.",
+    "Whether XMLA endpoint access is turned on for the capacity."
+  ],
+  "expected": {
+    "description": "Every workspace_role null. Ines, Jonas, Liam: Read and Build. Kim: Read. Mo: Read, Build and Reshare. Nobody has Write."
+  },
+  "validation": [
+    {
+      "kind": "config_matches",
+      "fail": "Someone still gets in through a workspace role.",
+      "pass": "Nobody joins the workspace; access is on the model only.",
+      "rules": [
+        {
+          "path": "people.Ines.workspace_role",
+          "equals": null,
+          "why": "A workspace role opens every item in Retail BI; Contributor or above can also edit the model and isn't filtered by RLS. Item permissions give just this model."
+        },
+        {
+          "path": "people.Jonas.workspace_role",
+          "equals": null,
+          "why": "A workspace role opens every item in Retail BI; Contributor or above can also edit the model and isn't filtered by RLS. Item permissions give just this model."
+        },
+        {
+          "path": "people.Kim.workspace_role",
+          "equals": null,
+          "why": "A workspace role opens every item in Retail BI; Contributor or above can also edit the model and isn't filtered by RLS. Item permissions give just this model."
+        },
+        {
+          "path": "people.Liam.workspace_role",
+          "equals": null,
+          "why": "A workspace role opens every item in Retail BI; Contributor or above can also edit the model and isn't filtered by RLS. Item permissions give just this model."
+        },
+        {
+          "path": "people.Mo.workspace_role",
+          "equals": null,
+          "why": "A workspace role opens every item in Retail BI; Contributor or above can also edit the model and isn't filtered by RLS. Item permissions give just this model."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "fail": "Someone's model permissions don't match their work.",
+      "pass": "Each person has the model permissions their work needs and no more.",
+      "rules": [
+        {
+          "path": "people.Ines.model_permissions",
+          "contains": "Read",
+          "why": "Every share of the model includes Read."
+        },
+        {
+          "path": "people.Ines.model_permissions",
+          "contains": "Build",
+          "why": "Building new content such as reports on the model needs Build."
+        },
+        {
+          "path": "people.Ines.model_permissions",
+          "not_contains": "Reshare",
+          "why": "Nothing in this person's work shares the model on; Reshare would let them grant access to others."
+        },
+        {
+          "path": "people.Ines.model_permissions",
+          "not_contains": "Write",
+          "why": "Nobody here changes the model; Write would let them."
+        },
+        {
+          "path": "people.Jonas.model_permissions",
+          "contains": "Read",
+          "why": "Every share of the model includes Read."
+        },
+        {
+          "path": "people.Jonas.model_permissions",
+          "contains": "Build",
+          "why": "Access to the model's data through the XMLA endpoint needs Build."
+        },
+        {
+          "path": "people.Jonas.model_permissions",
+          "not_contains": "Reshare",
+          "why": "Nothing in this person's work shares the model on; Reshare would let them grant access to others."
+        },
+        {
+          "path": "people.Jonas.model_permissions",
+          "not_contains": "Write",
+          "why": "Nobody here changes the model; Write would let them."
+        },
+        {
+          "path": "people.Kim.model_permissions",
+          "contains": "Read",
+          "why": "Every share of the model includes Read."
+        },
+        {
+          "path": "people.Kim.model_permissions",
+          "not_contains": "Build",
+          "why": "Viewing reports and exporting summarized data work with Read; Build would also let her export underlying data and build new content."
+        },
+        {
+          "path": "people.Kim.model_permissions",
+          "not_contains": "Reshare",
+          "why": "Nothing in this person's work shares the model on; Reshare would let them grant access to others."
+        },
+        {
+          "path": "people.Kim.model_permissions",
+          "not_contains": "Write",
+          "why": "Nobody here changes the model; Write would let them."
+        },
+        {
+          "path": "people.Liam.model_permissions",
+          "contains": "Read",
+          "why": "Every share of the model includes Read."
+        },
+        {
+          "path": "people.Liam.model_permissions",
+          "contains": "Build",
+          "why": "Exporting underlying data needs Build; Read alone exports only summarized data."
+        },
+        {
+          "path": "people.Liam.model_permissions",
+          "not_contains": "Reshare",
+          "why": "Nothing in this person's work shares the model on; Reshare would let them grant access to others."
+        },
+        {
+          "path": "people.Liam.model_permissions",
+          "not_contains": "Write",
+          "why": "Nobody here changes the model; Write would let them."
+        },
+        {
+          "path": "people.Mo.model_permissions",
+          "contains": "Read",
+          "why": "Every share of the model includes Read."
+        },
+        {
+          "path": "people.Mo.model_permissions",
+          "contains": "Build",
+          "why": "Building his own reports on the model needs Build."
+        },
+        {
+          "path": "people.Mo.model_permissions",
+          "contains": "Reshare",
+          "why": "To give the people he shares with Build on the model, he needs Reshare as well as Build."
+        },
+        {
+          "path": "people.Mo.model_permissions",
+          "not_contains": "Write",
+          "why": "Nobody here changes the model; Write would let them."
+        }
+      ]
+    }
+  ],
+  "hints": [
+    "Remove the workspace roles first: every person here needs one model, not a whole workspace.",
+    "List the three things Build allows on the Build permission page, and match each person's task to one of them or to none.",
+    "Mo wants the people he shares with to build too. What two permissions does a sharer need for that?"
+  ],
+  "explanation": "A workspace role gives access to every item in the workspace, and Contributor or above also edits the model and isn't filtered by row-level security, so item permissions on the one model are the least access. Sharing always includes Read, which lets Kim view reports and export summarized data. Build is what lets people build new content (Ines's reports), reach the data through the XMLA endpoint (Jonas) and export underlying data (Liam). Mo builds reports and shares them on with Build for his team, and the Build page says a sharer needs both Reshare and Build to give recipients Build. Nobody changes the model, so nobody needs Write.",
+  "remediation": [
+    "https://learn.microsoft.com/en-us/power-bi/connect-data/service-datasets-build-permissions",
+    "https://learn.microsoft.com/en-us/power-bi/connect-data/service-datasets-manage-access-permissions",
+    "https://learn.microsoft.com/en-us/fabric/fundamentals/share-items"
+  ],
+  "review_notes": [
+    "Checked on Learn 2026-12-11 (service-datasets-build-permissions, last updated 2026-09-24): Build lets users build new content (reports, dashboards, paginated reports), export underlying data and access the data via the XMLA endpoint; at least Contributor brings Build; owners assign Build on Manage permissions; with Reshare and Build a sharer can give recipients Build; with only Read users can still export summarized data.",
+    "Checked on Learn 2026-12-11 (service-datasets-manage-access-permissions, share-items): permissions Reshare, Build, Write; Read is always granted when sharing.",
+    "Not graded: Analyze in Excel, because the Build page describes it in two ways (needs Build; Read already grants it).",
+    "Distinct from DP-700 E82 (warehouse ReadData/ReadAll plus Build for report authors): this one is Build's XMLA and export rows and passing Build on with Reshare."
+  ]
+}

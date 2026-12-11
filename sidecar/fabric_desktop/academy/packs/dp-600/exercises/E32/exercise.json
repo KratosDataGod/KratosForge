@@ -1,0 +1,145 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "config_model",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "starter": "settings.json",
+  "reset": "Reset puts the original settings.json back.",
+  "id": "E32",
+  "title": "Pick the stream in Real-Time hub",
+  "objectives": [
+    "2.1.2"
+  ],
+  "mode": "guided",
+  "minutes": 20,
+  "prerequisites": [],
+  "objective_text": "Use Real-Time hub to find the right data stream, table, source or event for each need, and the next step that processes, analyzes or acts on it.",
+  "scenario": "Tidewater Ferries runs ticket scanning and engine monitoring on eventstreams, and fleet positions already land in a KQL database. The operations analyst has seven requests on the board, from live gate counts to an Event Hubs feed from the port authority, and opens Real-Time hub to decide where each one starts.",
+  "engine_label": "Simulation of service behaviour: a model of what Real-Time hub lists and the steps it leads to, checked on this PC",
+  "verifies": [
+    "You find each need in the right part of Real-Time hub and choose the next step that processes, analyzes or acts on it, as the Real-Time hub overview describes, checked against a model on this PC."
+  ],
+  "does_not_verify": [
+    "That any stream, eventstream, KQL table or alert exists or runs: nothing streams here, and the hub listing is synthetic.",
+    "The transformations, KQL queries or alert conditions themselves.",
+    "The full list of connectors and the exact names of every page in the hub."
+  ],
+  "expected": {
+    "description": "n1 ticket-scans-out, process in its eventstream; n2 engine-temps-out, add a KQL Database destination; n3 VesselPositions, query it; n4 engine-temps-out, set an alert; n5 Microsoft sources, connect; n6 Fabric events, alert; n7 Azure events, alert; a stream you can't access isn't listed."
+  },
+  "validation": [
+    {
+      "kind": "config_matches",
+      "fail": "At least one need is looked for in the wrong part of Real-Time hub, or uses the wrong item.",
+      "pass": "Each need is found in the right part of Real-Time hub.",
+      "rules": [
+        {
+          "path": "needs.n1.hub_area",
+          "equals": "All data streams and tables",
+          "why": "Eventstream outputs and KQL database tables you can access show up under All data streams and tables."
+        },
+        {
+          "path": "needs.n1.item",
+          "equals": "ticket-scans-out",
+          "why": "The ticket scans come out of es_ticketing as ticket-scans-out."
+        },
+        {
+          "path": "needs.n2.item",
+          "equals": "engine-temps-out"
+        },
+        {
+          "path": "needs.n3.hub_area",
+          "equals": "All data streams and tables"
+        },
+        {
+          "path": "needs.n3.item",
+          "equals": "VesselPositions",
+          "why": "KQL tables are listed beside the streams."
+        },
+        {
+          "path": "needs.n4.item",
+          "equals": "engine-temps-out"
+        },
+        {
+          "path": "needs.n5.hub_area",
+          "equals": "Microsoft sources",
+          "why": "Streaming resources from Microsoft services, such as Azure Event Hubs, are listed under Microsoft sources, ready to ingest."
+        },
+        {
+          "path": "needs.n6.hub_area",
+          "equals": "Fabric events",
+          "why": "Workspace item events are a Fabric event group."
+        },
+        {
+          "path": "needs.n7.hub_area",
+          "equals": "Azure events",
+          "why": "Azure Blob Storage events are Azure events."
+        },
+        {
+          "path": "colleague_stream_without_access_is_listed",
+          "equals": false,
+          "why": "Real-Time hub lists the streams and tables that you can access."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "fail": "At least one next step doesn't do what the need asks.",
+      "pass": "You process, analyze or act on each stream the way Real-Time hub supports.",
+      "rules": [
+        {
+          "path": "needs.n1.next_step",
+          "equals": "Open the parent eventstream and add a transformation",
+          "why": "To process a stream, open the parent eventstream and add transformations such as Aggregate or Group by."
+        },
+        {
+          "path": "needs.n2.next_step",
+          "equals": "Add a KQL Database destination, then query the KQL table",
+          "why": "To analyze a stream, add a KQL Database destination to its eventstream so the data lands in a KQL table, then query that table."
+        },
+        {
+          "path": "needs.n3.next_step",
+          "equals": "Query the KQL table",
+          "why": "A table from a KQL database is already stored and can be queried."
+        },
+        {
+          "path": "needs.n4.next_step",
+          "equals": "Set an alert",
+          "why": "To act on a stream, set an alert with a condition and an action."
+        },
+        {
+          "path": "needs.n5.next_step",
+          "equals": "Connect the source to an eventstream",
+          "why": "Real-Time hub connects sources like Event Hubs to an eventstream, a KQL database or Activator."
+        },
+        {
+          "path": "needs.n6.next_step",
+          "equals": "Set an alert",
+          "why": "You can set alerts on Fabric events."
+        },
+        {
+          "path": "needs.n7.next_step",
+          "equals": "Set an alert",
+          "why": "You can set alerts on Azure events."
+        }
+      ]
+    }
+  ],
+  "hints": [
+    "Sort the needs first: is the data already flowing in Fabric (a stream or a table), a Microsoft service not brought in yet, or an event about Fabric or Azure itself?",
+    "Real-Time hub names three things you do with a stream: process, analyze, act. Which one is each need?",
+    "A stream can't be queried with KQL until it's in a KQL table. What does its eventstream need first?"
+  ],
+  "explanation": "Real-Time hub lists the eventstream outputs and KQL tables you can access, Microsoft sources you can bring in, and Fabric and Azure events. Transforming data in motion happens in the stream's parent eventstream; querying with KQL needs the stream to land in a KQL table first, while an existing KQL table can be queried directly; reacting is an alert. An Event Hubs namespace starts under Microsoft sources, workspace item changes are Fabric events and Blob Storage files are Azure events.",
+  "remediation": [
+    "https://learn.microsoft.com/en-us/fabric/real-time-hub/real-time-hub-overview"
+  ],
+  "review_notes": [
+    "Re-read on Learn 2026-12-11 with WebFetch: real-time-hub-overview (all data streams and tables you can access; Microsoft sources such as Azure Event Hubs; Fabric events incl. workspace item events; Azure events incl. Blob Storage; process in the parent eventstream, analyze via a KQL Database destination, act with alerts; connect sources to eventstream, KQL database or Activator).",
+    "Hub areas use the overview's own headings; the product's tab labels may differ and aren't graded beyond these four."
+  ]
+}

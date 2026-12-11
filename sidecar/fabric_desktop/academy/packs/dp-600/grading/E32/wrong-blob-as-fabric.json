@@ -1,0 +1,83 @@
+{
+  "_about": "A model of what Real-Time hub would list for you. hub_lists is data: read it, don't change it. For each need, record hub_area (one of: All data streams and tables, Microsoft sources, Fabric events, Azure events), the item you'd use (a name from hub_lists, or null when it isn't listed yet) and next_step (one of: Open the parent eventstream and add a transformation; Add a KQL Database destination, then query the KQL table; Set an alert; Connect the source to an eventstream; Query the KQL table).",
+  "hub_lists": {
+    "eventstream_outputs": [
+      {
+        "stream": "ticket-scans-out",
+        "eventstream": "es_ticketing",
+        "fields": [
+          "gate",
+          "vessel",
+          "scanned_at"
+        ]
+      },
+      {
+        "stream": "engine-temps-out",
+        "eventstream": "es_engines",
+        "fields": [
+          "vessel",
+          "engine",
+          "temp_c",
+          "read_at"
+        ]
+      }
+    ],
+    "kql_tables": [
+      {
+        "table": "VesselPositions",
+        "kql_database": "kqldb_fleet",
+        "fields": [
+          "vessel",
+          "lat",
+          "lon",
+          "at"
+        ]
+      }
+    ]
+  },
+  "needs": {
+    "n1": {
+      "ask": "Count ticket scans per gate in 5-minute windows while the events are still streaming, before they reach the dashboard.",
+      "hub_area": "All data streams and tables",
+      "item": "ticket-scans-out",
+      "next_step": "Open the parent eventstream and add a transformation"
+    },
+    "n2": {
+      "ask": "Engineers want to run KQL over the engine temperature events, which aren't stored anywhere yet.",
+      "hub_area": "All data streams and tables",
+      "item": "engine-temps-out",
+      "next_step": "Add a KQL Database destination, then query the KQL table"
+    },
+    "n3": {
+      "ask": "Run a KQL query over vessel positions that are already stored.",
+      "hub_area": "All data streams and tables",
+      "item": "VesselPositions",
+      "next_step": "Query the KQL table"
+    },
+    "n4": {
+      "ask": "Notify the duty engineer when an engine reading crosses its limit.",
+      "hub_area": "All data streams and tables",
+      "item": "engine-temps-out",
+      "next_step": "Set an alert"
+    },
+    "n5": {
+      "ask": "The port authority shares berth events through an Azure Event Hubs namespace nobody has brought into Fabric yet.",
+      "hub_area": "Microsoft sources",
+      "item": null,
+      "next_step": "Connect the source to an eventstream"
+    },
+    "n6": {
+      "ask": "Tell the platform team whenever an item in the Ops workspace changes.",
+      "hub_area": "Fabric events",
+      "item": null,
+      "next_step": "Set an alert"
+    },
+    "n7": {
+      "ask": "React when a cargo manifest file lands in an Azure Blob Storage account.",
+      "hub_area": "Fabric events",
+      "item": null,
+      "next_step": "Set an alert"
+    }
+  },
+  "colleague_stream_without_access_is_listed": false
+}

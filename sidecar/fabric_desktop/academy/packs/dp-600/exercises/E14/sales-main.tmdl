@@ -1,0 +1,40 @@
+table Sales
+	lineageTag: 3f6a2c10-0e14-4a00-9000-000000000001
+
+	measure 'Order Count' = COUNTROWS(Sales)
+		formatString: 0
+		lineageTag: 3f6a2c10-0e14-4a00-9000-000000000005
+
+	measure 'Total Sales' = SUM(Sales[Amount])
+		formatString: #,0.00
+		lineageTag: 3f6a2c10-0e14-4a00-9000-000000000002
+
+	measure 'Total Cost' = SUM(Sales[Cost])
+		formatString: #,0.00
+		lineageTag: 3f6a2c10-0e14-4a00-9000-000000000003
+
+	measure 'Margin %' = DIVIDE([Total Sales] - [Total Cost], [Total Sales])
+		formatString: 0.0%
+		lineageTag: 3f6a2c10-0e14-4a00-9000-000000000004
+
+	column OrderID
+		dataType: int64
+		lineageTag: 3f6a2c10-0e14-4a00-9000-000000000010
+		summarizeBy: none
+		sourceColumn: OrderID
+
+	column Amount
+		dataType: decimal
+		lineageTag: 3f6a2c10-0e14-4a00-9000-000000000011
+		summarizeBy: sum
+		sourceColumn: Amount
+
+	column Cost
+		dataType: decimal
+		lineageTag: 3f6a2c10-0e14-4a00-9000-000000000012
+		summarizeBy: sum
+		sourceColumn: Cost
+
+	partition Sales = m
+		mode: import
+		source = #table(type table [OrderID = Int64.Type, Amount = Currency.Type, Cost = Currency.Type], {{1001, 120, 80}, {1002, 75, 50}, {1003, 60, null}})

@@ -1,0 +1,6 @@
+write .gitignore
+**/.pbi/localSettings.json
+**/.pbi/cache.abf
+end
+git add .gitignore Sales.SemanticModel/.pbi/editorSettings.json
+git commit -m "Ignore the local cache and personal settings; share editorSettings.json"

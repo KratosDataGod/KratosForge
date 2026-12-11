@@ -1,0 +1,13 @@
+# E18: stop committing personal and cached files, and start sharing the file that belongs to everyone.
+# A line starting with git runs that Git command. To change a file, write its whole new content
+# between "write <path>" and "end". Run shows what each line did.
+#
+# Today the repository tracks Sales.SemanticModel/.pbi/cache.abf and both localSettings.json files,
+# while the old .gitignore keeps Sales.SemanticModel/.pbi/editorSettings.json out of Git.
+#
+# 1. Rewrite .gitignore so Git ignores what Power BI's project docs say to ignore, and nothing the team shares.
+# 2. Stop tracking the files that should be ignored, but keep them on this PC: Desktop still uses them.
+# 3. Start tracking the file that should be shared.
+# 4. Commit on main.
+git status
+git ls-files

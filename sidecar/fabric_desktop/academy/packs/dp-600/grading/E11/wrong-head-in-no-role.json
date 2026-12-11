@@ -1,0 +1,78 @@
+{
+  "_about": "A security design matrix for the Retail Sales semantic model in the Retail BI workspace. For each persona set workspace_role (null, Viewer, Contributor, Member, Admin), model_permissions (a list of Read, Build, Reshare, Write; [] for none), rls_roles (a list of the RLS role names below; [] for none) and rls_member (the group or person you'd add to the RLS role: a name from directory, or null). Then answer the two questions.",
+  "semantic_model": "Retail Sales",
+  "rls_role_definitions": {
+    "North": "[Region] = \"North\"",
+    "South": "[Region] = \"South\"",
+    "AllRegions": "no filter (TRUE())"
+  },
+  "directory": {
+    "SG-North-Managers": "security group",
+    "North Team": "Microsoft 365 group",
+    "SG-South-Managers": "security group",
+    "SG-North-Analysts": "security group",
+    "SG-BI-Developers": "security group",
+    "zoe@contoso.example": "user"
+  },
+  "personas": {
+    "NorthManagers": {
+      "needs": "Regional managers for the North. Open the Retail app's reports and must see only North rows.",
+      "workspace_role": null,
+      "model_permissions": [
+        "Read"
+      ],
+      "rls_roles": [
+        "North"
+      ],
+      "rls_member": "SG-North-Managers"
+    },
+    "SouthManagers": {
+      "needs": "Regional managers for the South. Open the Retail app's reports and must see only South rows.",
+      "workspace_role": null,
+      "model_permissions": [
+        "Read"
+      ],
+      "rls_roles": [
+        "South"
+      ],
+      "rls_member": "SG-South-Managers"
+    },
+    "HeadOfRetail": {
+      "needs": "Zoe, head of retail. Opens the app's reports and must see every region.",
+      "workspace_role": null,
+      "model_permissions": [
+        "Read"
+      ],
+      "rls_roles": [],
+      "rls_member": null
+    },
+    "NorthAnalysts": {
+      "needs": "Analysts in the North planning workspace. Build their own reports on Retail Sales and must still see only North rows.",
+      "workspace_role": null,
+      "model_permissions": [
+        "Read",
+        "Build"
+      ],
+      "rls_roles": [
+        "North"
+      ],
+      "rls_member": "SG-North-Analysts"
+    },
+    "ModelDevelopers": {
+      "needs": "The BI team. Edit Retail Sales (measures, roles, relationships) in the Retail BI workspace.",
+      "workspace_role": "Contributor",
+      "model_permissions": [],
+      "rls_roles": [],
+      "rls_member": null
+    }
+  },
+  "questions": {
+    "kai_in_north_and_south_sees": "Kai is in SG-North-Managers and SG-South-Managers. Which regions does he see? A list of region names.",
+    "kai_in_north_and_south_sees_answer": [
+      "North",
+      "South"
+    ],
+    "unmapped_viewer_sees": "A Viewer in no RLS role opens a report on Retail Sales. One of: all_rows, no_rows, error.",
+    "unmapped_viewer_sees_answer": "no_rows"
+  }
+}

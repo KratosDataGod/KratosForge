@@ -1,0 +1,30 @@
+{
+  "_about": "A model of how five sources reach the analytics lakehouse. For each source record method (one of: shortcut, mirror, copy_job, pipeline_copy) and the extra fields asked for. Leave a field null when it doesn't apply to the method you chose.",
+  "sources": {
+    "partner_rates": {
+      "what": "A freight partner keeps rate tables as Delta tables in their Azure Data Lake Storage Gen2 account. You read them as they are; nobody wants another copy to keep in sync.",
+      "method": "shortcut",
+      "lands_in": "Tables"
+    },
+    "orders_db": {
+      "what": "The operational Azure SQL Database of orders. Reports need changes within minutes, the team doesn't want to manage schedules, table selection or incremental logic, reporting only needs to read, and the budget is tight.",
+      "method": "mirror",
+      "destination_writable": false
+    },
+    "carrier_exports": {
+      "what": "CSV exports from three carriers in an Amazon S3 bucket. Columns must be renamed to the company standard and changed rows upserted into lakehouse tables every 6 hours, using a watermark column, without building a pipeline.",
+      "method": "copy_job"
+    },
+    "finance_gold": {
+      "what": "The finance team's certified Delta tables in a lakehouse in another workspace of this tenant.",
+      "method": "copy_job",
+      "reader_permission_checked_at": "target"
+    },
+    "weather_history": {
+      "what": "Parquet files of historical weather in a Google Cloud Storage bucket, read by many reports every day. Cross-cloud egress charges are a concern. The largest file is 300 MB.",
+      "method": "shortcut",
+      "cache_enabled": true,
+      "cache_retention_days": 14
+    }
+  }
+}

@@ -1,0 +1,134 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "config_model",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "starter": "settings.json",
+  "reset": "Reset puts the original settings.json back.",
+  "id": "E01",
+  "title": "Least-privilege workspace roles for a sales analytics team",
+  "objectives": [
+    "1.1.1"
+  ],
+  "mode": "guided",
+  "minutes": 15,
+  "prerequisites": [],
+  "objective_text": "Give six people on a Power BI analytics team the least workspace role (Admin, Member, Contributor or Viewer) that covers their work, including someone whose rows row-level security must filter.",
+  "scenario": "The Sales Analytics workspace holds the team's semantic models, reports and the app the sales force uses. Everyone was added as Member when the workspace was set up. Before the app goes company-wide, the BI lead wants each person on the least role that covers their actual work.",
+  "engine_label": "Simulation of service behaviour: a model of a workspace's role assignments, checked on this PC",
+  "verifies": [
+    "Simulation of service behaviour: your role for each person is the least of Admin, Member, Contributor and Viewer that covers their work, as the Power BI workspace roles table describes app publishing, content editing, cross-workspace reports, subscriptions and the Viewer role for row-level security, and there is exactly one Admin, checked against a model on this PC."
+  ],
+  "does_not_verify": [
+    "That anyone gets these roles in the service: nothing is set in a workspace here.",
+    "Licences: the scenario puts the workspace on a capacity, so Pro and Premium Per User rules are left out.",
+    "Item sharing, app audiences and Build permission granted outside the workspace role, which E03 and E04 cover.",
+    "Nadia's role in her own Pricing workspace, which is given in the scenario."
+  ],
+  "expected": {
+    "description": "Kofi Admin, Lena Member, Marco Contributor, Nadia Contributor, Omar Viewer, Pat Viewer."
+  },
+  "validation": [
+    {
+      "kind": "config_matches",
+      "fail": "Someone has a role that doesn't fit what they need.",
+      "pass": "Everyone has the least role that covers their work.",
+      "rules": [
+        {
+          "path": "people",
+          "count": 1,
+          "where": {
+            "name": "Kofi",
+            "role": "Admin"
+          },
+          "why": "Only Admin can update and delete the workspace and manage subscriptions created by others."
+        },
+        {
+          "path": "people",
+          "count": 1,
+          "where": {
+            "name": "Lena",
+            "role": "Member"
+          },
+          "why": "Publishing, unpublishing and changing permissions for an app needs Member; Member can also add people with lower roles, without being able to delete the workspace."
+        },
+        {
+          "path": "people",
+          "count": 1,
+          "where": {
+            "name": "Marco",
+            "role": "Contributor"
+          },
+          "why": "Contributor is the least role that can create, edit and delete content in the workspace and download a PBIX file."
+        },
+        {
+          "path": "people",
+          "count": 1,
+          "where": {
+            "name": "Nadia",
+            "role": "Contributor"
+          },
+          "why": "Creating a report in another workspace on this workspace's semantic model, and copying a report, need at least Contributor (which brings Build on the model) on the source workspace."
+        },
+        {
+          "path": "people",
+          "count": 1,
+          "where": {
+            "name": "Omar",
+            "role": "Viewer"
+          },
+          "why": "Row-level security only restricts people with the Viewer role; Admin, Member and Contributor can edit the model, so RLS doesn't apply to them."
+        },
+        {
+          "path": "people",
+          "count": 1,
+          "where": {
+            "name": "Pat",
+            "role": "Viewer"
+          },
+          "why": "Viewer can view and interact with items and create subscriptions for herself; subscribing others would need Contributor."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "fail": "The workspace should have exactly one Admin and all six people listed.",
+      "pass": "One Admin and six people, as planned.",
+      "rules": [
+        {
+          "path": "people",
+          "count": 1,
+          "where": {
+            "role": "Admin"
+          },
+          "why": "Every Admin can remove every other person, including other admins, so keep Admin to the one owner."
+        },
+        {
+          "path": "people",
+          "count": 6,
+          "why": "Keep all six entries; set a role to null instead of deleting a person."
+        }
+      ]
+    }
+  ],
+  "hints": [
+    "Start everyone at Viewer and move a person up only when a row of the Power BI workspace roles table says their task needs it.",
+    "Look for the rows about apps (publish, change permissions) and about creating reports in another workspace on this workspace's semantic model.",
+    "Row-level security only filters one role. Which one, and why don't the others get filtered?"
+  ],
+  "explanation": "Workspace roles nest: Viewer views and interacts with items and subscribes themselves; Contributor also creates, edits and deletes content, downloads PBIX files, copies reports and builds reports elsewhere on the workspace's semantic models (Contributor brings Build); Member also publishes the app, changes its permissions and adds people with lower roles; Admin also deletes the workspace, manages anyone's role and manages subscriptions others created. Least privilege is the lowest role that covers the work. The trap is Omar: a Contributor or above can edit the semantic model, so row-level security doesn't apply to them, and he would see every region. Viewer is the only role that keeps RLS in force.",
+  "remediation": [
+    "https://learn.microsoft.com/en-us/power-bi/collaborate-share/service-roles-new-workspaces",
+    "https://learn.microsoft.com/en-us/fabric/security/service-admin-row-level-security",
+    "https://learn.microsoft.com/en-us/fabric/fundamentals/give-access-workspaces"
+  ],
+  "review_notes": [
+    "Checked on Learn 2026-12-11 (service-roles-new-workspaces, last updated 2026-02-24): rows for update and delete the workspace and manage subscriptions created by others (Admin only); publish, unpublish and change permissions for an app (Admin, Member); add members or others with lower permissions (Admin, Member); create, edit and delete content, download a PBIX file, copy a report, create a report in another workspace based on a semantic model in this workspace (Admin, Member, Contributor; Contributor brings Build); create subscriptions to reports (all roles); subscribe others (not Viewer). Note: use the Viewer role to enforce RLS.",
+    "Checked on Learn 2026-12-11 (service-admin-row-level-security, last updated 2026-05-13): RLS only restricts Viewers and doesn't apply to Admin, Member or Contributor.",
+    "Distinct from DP-700 E10 and E81 (data engineering roles on lakehouse and pipelines): this one is the Power BI rows of the role table (apps, reports, subscriptions, RLS)."
+  ]
+}

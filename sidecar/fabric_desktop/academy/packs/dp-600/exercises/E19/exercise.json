@@ -1,0 +1,220 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "config_model",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "starter": "settings.json",
+  "reset": "Reset puts the original settings.json back.",
+  "id": "E19",
+  "title": "Deployment rules: parameters and data sources per stage",
+  "objectives": [
+    "1.2.3"
+  ],
+  "mode": "guided",
+  "minutes": 25,
+  "prerequisites": [],
+  "objective_text": "Choose, for three semantic models and a paginated report, whether each stage's sources are set by a data source rule or a parameter rule, put the rules on the right stages, have the right person create them, and say when they take effect and what breaks them.",
+  "scenario": "The Retail BI pipeline promotes three semantic models and a paginated report from Development to Test and Production, and every stage has to read its own SQL servers and its own web API. The first draft has a rule in Development, a data source rule on a web API, and Kai, the pipeline admin who owns none of the items, creating the rules for everyone.",
+  "engine_label": "Simulation of service behaviour: a model of a deployment pipeline's deployment rules, checked on this PC",
+  "verifies": [
+    "Simulation of service behaviour: each rule's stage, item, type, value and creator, and your answers on when rules take effect and what breaks them, match the deployment rules page on Microsoft Learn, checked as data on this PC."
+  ],
+  "does_not_verify": [
+    "That a rule is accepted or a deployment runs: nothing is created or deployed in Fabric here.",
+    "Data source credentials in each stage, which a deployment doesn't copy and someone has to set.",
+    "Rules for dataflows Gen1, mirrored databases and notebooks (DP-700's pipeline exercises cover notebooks and mirrored databases)."
+  ],
+  "expected": {
+    "description": "Eight rules, all in Test and Production: Store Sales data source (Ines), Budget parameter ServerName (Ines), Web Analytics parameter ApiBaseUrl (Jon), Invoice Run data source (Jon). None in Development. Rules take effect on the next deployment; removing ServerName makes the deployment fail."
+  },
+  "validation": [
+    {
+      "kind": "config_matches",
+      "fail": "A rule is missing, has the wrong type or value, or was created by someone who can't.",
+      "pass": "Each item reads its own stage's sources through the kind of rule it supports.",
+      "rules": [
+        {
+          "path": "rules",
+          "count": 1,
+          "where": {
+            "stage": "Test",
+            "item": "Store Sales",
+            "rule": "data source",
+            "value": {
+              "server": "sql-test.retail.example",
+              "database": "StoreSales"
+            },
+            "created_by": "Ines"
+          },
+          "why": "Store Sales reads SQL Server with no parameter, so a data source rule swaps the server; only the item's owner can create it."
+        },
+        {
+          "path": "rules",
+          "count": 1,
+          "where": {
+            "stage": "Test",
+            "item": "Budget",
+            "rule": "parameter",
+            "value": {
+              "ServerName": "sql-test.retail.example"
+            },
+            "created_by": "Ines"
+          },
+          "why": "Budget's server comes from a parameter, and data source rules aren't supported on parameterised data sources: use a parameter rule."
+        },
+        {
+          "path": "rules",
+          "count": 1,
+          "where": {
+            "stage": "Test",
+            "item": "Web Analytics",
+            "rule": "parameter",
+            "value": {
+              "ApiBaseUrl": "https://api-test.retail.example"
+            },
+            "created_by": "Jon"
+          },
+          "why": "A web API isn't on the list of sources a data source rule can change; the parameter rule sets its address."
+        },
+        {
+          "path": "rules",
+          "count": 1,
+          "where": {
+            "stage": "Test",
+            "item": "Invoice Run",
+            "rule": "data source",
+            "value": {
+              "server": "sql-test.retail.example",
+              "database": "Billing"
+            },
+            "created_by": "Jon"
+          },
+          "why": "Paginated reports take data source rules only, never parameter rules."
+        },
+        {
+          "path": "rules",
+          "count": 1,
+          "where": {
+            "stage": "Production",
+            "item": "Store Sales",
+            "rule": "data source",
+            "value": {
+              "server": "sql-prod.retail.example",
+              "database": "StoreSales"
+            },
+            "created_by": "Ines"
+          }
+        },
+        {
+          "path": "rules",
+          "count": 1,
+          "where": {
+            "stage": "Production",
+            "item": "Budget",
+            "rule": "parameter",
+            "value": {
+              "ServerName": "sql-prod.retail.example"
+            },
+            "created_by": "Ines"
+          }
+        },
+        {
+          "path": "rules",
+          "count": 1,
+          "where": {
+            "stage": "Production",
+            "item": "Web Analytics",
+            "rule": "parameter",
+            "value": {
+              "ApiBaseUrl": "https://api.retail.example"
+            },
+            "created_by": "Jon"
+          }
+        },
+        {
+          "path": "rules",
+          "count": 1,
+          "where": {
+            "stage": "Production",
+            "item": "Invoice Run",
+            "rule": "data source",
+            "value": {
+              "server": "sql-prod.retail.example",
+              "database": "Billing"
+            },
+            "created_by": "Jon"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "fail": "There's a rule that can't exist.",
+      "pass": "No extra rules, and none in Development.",
+      "rules": [
+        {
+          "path": "rules",
+          "count": 0,
+          "where": {
+            "stage": "Development"
+          },
+          "why": "Deployment rules can't be created in the development stage."
+        },
+        {
+          "path": "rules",
+          "count": 0,
+          "where": {
+            "item": "Invoice Run",
+            "rule": "parameter"
+          },
+          "why": "Parameter rules aren't supported for paginated reports."
+        },
+        {
+          "path": "rules",
+          "count": 0,
+          "where": {
+            "created_by": "Kai"
+          },
+          "why": "To create a deployment rule you must own the item; being an admin isn't enough."
+        },
+        {
+          "path": "rules",
+          "count": 8
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "fail": "An answer about how rules behave isn't right.",
+      "pass": "You know when rules apply and what breaks them.",
+      "rules": [
+        {
+          "path": "answers.rules_take_effect",
+          "equals": "on the next deployment to that stage",
+          "why": "Rules don't change anything until you deploy to that stage."
+        },
+        {
+          "path": "answers.if_ServerName_is_removed_from_Budget_in_Development",
+          "equals": "the deployment fails",
+          "why": "A rule whose parameter or data source is removed from the item in the source stage isn't valid any more, and deployment fails."
+        }
+      ]
+    }
+  ],
+  "hints": [
+    "For each item, look at two things: its type (semantic model or paginated report) and how its source is defined (typed into the query, or through a parameter).",
+    "A data source rule only changes sources of the same type, only for the sources on Microsoft's list (SQL Server is, a web API isn't), and never a parameterised one. Paginated reports take no parameter rules.",
+    "Who owns each item? Only the owner can create its rules, and only in the stages after Development."
+  ],
+  "explanation": "Deployment rules let one pipeline promote the same definitions while each stage reads its own sources. Semantic models take data source rules and parameter rules; paginated reports take data source rules only. A data source rule swaps a source for another of the same type, works only for the listed source types (SQL Server and Azure SQL are; a web API isn't), and isn't supported where the source is parameterised, so Budget and Web Analytics get parameter rules while Store Sales and Invoice Run get data source rules. Rules live on the target stages, never Development, and only the item's owner can create them, so Ines and Jon create their own, not Kai. They take effect on the next deployment to that stage, and if the parameter or data source a rule points at is removed in the source stage, the rule is invalid and the deployment fails.",
+  "remediation": [
+    "https://learn.microsoft.com/fabric/cicd/deployment-pipelines/create-rules"
+  ],
+  "review_notes": [
+    "Checked on Microsoft Learn 2026-12-11 (create-rules): rule types per item (semantic model: data source and parameter; paginated report: data source only); owner-only creation; no rules in the development stage; data source rules only change sources of the same type, for the listed sources (SQL Server, Azure SQL Server, Oracle, OData, SharePoint and others), and aren't supported on parameterised data sources; rules apply on the next deployment; a rule whose data source or parameter is removed in the source stage is invalid and deployment fails; paginated reports with direct (non-PQO) connections support data source rules."
+  ]
+}

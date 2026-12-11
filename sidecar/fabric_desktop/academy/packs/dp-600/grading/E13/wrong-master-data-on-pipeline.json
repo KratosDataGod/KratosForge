@@ -1,0 +1,46 @@
+{
+  "_about": "A model of endorsement choices in the Retail domain. For each item set endorsement (none, Promoted, Certified or Master data) and by (the person from people who applies it, or null for none). Pick the badge that fits each item's purpose, and someone who's allowed to apply it. admin_settings are the Fabric admin's switches; change one if the plan needs it.",
+  "admin_settings": {
+    "enable_item_certification": true,
+    "certifiers": [
+      "Noor"
+    ],
+    "enable_master_data_endorsement": true,
+    "master_data_endorsers": [
+      "Ravi"
+    ]
+  },
+  "people": {
+    "Tom": "Created Store Ops and Nightly Load; Contributor in the workspace.",
+    "Ana": "Workspace Admin.",
+    "Noor": "Data governance reviewer, named as a certifier by the Fabric admin.",
+    "Ravi": "Data steward, named as a master data endorser by the Fabric admin."
+  },
+  "items": {
+    "customer_lakehouse": {
+      "what": "Customer lakehouse: the company's single source of truth for customer lists.",
+      "endorsement": "Master data",
+      "by": "Ravi"
+    },
+    "finance_model": {
+      "what": "Finance Actuals semantic model: passed the governance quality review and is meant for the whole company.",
+      "endorsement": "Certified",
+      "by": "Noor"
+    },
+    "store_ops_model": {
+      "what": "Store Ops semantic model: Tom's team thinks it's ready for others to reuse; no review yet.",
+      "endorsement": "Promoted",
+      "by": "Tom"
+    },
+    "exec_dashboard": {
+      "what": "Exec dashboard (a Power BI dashboard) that leaders open daily.",
+      "endorsement": "none",
+      "by": null
+    },
+    "nightly_pipeline": {
+      "what": "Nightly Load pipeline other teams should find and reuse; it holds no data.",
+      "endorsement": "Master data",
+      "by": "Ravi"
+    }
+  }
+}

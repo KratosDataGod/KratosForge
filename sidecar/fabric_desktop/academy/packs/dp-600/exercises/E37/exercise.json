@@ -1,0 +1,150 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "version": 1,
+  "status": "draft",
+  "class": "simulated",
+  "adapter": "config_model",
+  "lesson": "lesson.md",
+  "datasets": [],
+  "parity": null,
+  "starter": "settings.json",
+  "reset": "Reset puts the original settings.json back.",
+  "id": "E37",
+  "title": "Eventhouse OneLake availability: what lands and when",
+  "objectives": [
+    "2.1.5"
+  ],
+  "mode": "guided",
+  "minutes": 25,
+  "prerequisites": [],
+  "objective_text": "Turn on OneLake availability for an eventhouse's KQL database so existing, new and historic data lands in OneLake, set a table's write delay, and plan changes the feature blocks.",
+  "scenario": "Northgale Water keeps pipe pressure readings and valve events in an eventhouse. The analytics team wants them in OneLake for a lakehouse and a dashboard; a first attempt turned availability on for one table only, history never appeared, and next week operations plan to rename a table that has availability on.",
+  "engine_label": "Simulation of service behaviour: a model of an eventhouse's OneLake availability settings, checked on this PC",
+  "verifies": [
+    "Your availability level, backfill, write delay, change plan and predictions about retention, cost and the read-only copy match the Eventhouse OneLake availability page, checked against a model on this PC."
+  ],
+  "does_not_verify": [
+    "That any data reaches OneLake or how long it actually takes: nothing runs here.",
+    "The Kusto commands that set the mirroring policy or partition the Delta tables.",
+    "Semantic model OneLake integration, the other half of objective 2.1.5."
+  ],
+  "expected": {
+    "description": "Database level with Apply to existing tables; PressureReadings write delay 5 to 15 minutes; default up to 3 hours; OneLake table can't be optimized; no rename or purge while on, adding a column is fine; rename plan turn off, rename, turn on; history returns; retention applies; no extra storage cost; lakehouse reads through a OneLake shortcut."
+  },
+  "validation": [
+    {
+      "kind": "config_matches",
+      "fail": "Not every table, existing or new, with its history, reaches OneLake.",
+      "pass": "Availability is on for the database, existing tables included with their history.",
+      "rules": [
+        {
+          "path": "onelake_availability.level",
+          "equals": "database",
+          "why": "Turned on at the database level, all new tables and their data are made available in OneLake; at table level, only that table."
+        },
+        {
+          "path": "onelake_availability.apply_to_existing_tables",
+          "equals": true,
+          "why": "Apply to existing tables includes the existing tables with a historic backfill."
+        },
+        {
+          "path": "predictions.LeakAlerts_reaches_onelake",
+          "equals": true
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "fail": "The pressure table's write delay, or what you expect of the OneLake copy, isn't right.",
+      "pass": "Pressure readings reach OneLake within 15 minutes without asking for tiny files.",
+      "rules": [
+        {
+          "path": "tables.PressureReadings.target_latency_minutes",
+          "min": 5,
+          "max": 15,
+          "why": "The write delay can be set from 5 minutes to 3 hours; the dashboard needs 15 minutes at most, and shorter delays mean more small files."
+        },
+        {
+          "path": "predictions.default_max_write_delay_hours",
+          "equals": 3,
+          "why": "By default writes to OneLake can wait up to 3 hours, or until files of sufficient size are created."
+        },
+        {
+          "path": "predictions.onelake_delta_table_can_be_optimized",
+          "equals": false,
+          "why": "The resulting table in OneLake is read-only and can't be optimized after creation."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "fail": "The rename plan or what's allowed while availability is on isn't right.",
+      "pass": "You turn availability off to rename, and know what you can and can't change while it's on.",
+      "rules": [
+        {
+          "path": "predictions.rename_allowed_while_on",
+          "equals": false,
+          "why": "While OneLake availability is on you can't rename tables."
+        },
+        {
+          "path": "predictions.add_column_allowed_while_on",
+          "equals": true,
+          "why": "Adding or deleting a column is supported; altering a column type isn't."
+        },
+        {
+          "path": "predictions.purge_allowed_while_on",
+          "equals": false,
+          "why": "Delete, truncate and purge aren't allowed while it's on."
+        },
+        {
+          "path": "rename_plan",
+          "equals": [
+            "turn_off",
+            "rename",
+            "turn_on"
+          ],
+          "why": "Turn off OneLake availability, do the task, then turn it back on."
+        },
+        {
+          "path": "predictions.history_back_after_turning_on_again",
+          "equals": true,
+          "why": "Turning it off soft deletes the data from OneLake; turned back on, all data is available again, including historic backfill."
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "fail": "Retention, cost or how the lakehouse reads the data isn't right.",
+      "pass": "Retention carries over, there's no extra storage cost, and the lakehouse reads through a shortcut.",
+      "rules": [
+        {
+          "path": "predictions.retention_also_removes_onelake_data",
+          "equals": true,
+          "why": "The database's retention policy also applies to the data in OneLake."
+        },
+        {
+          "path": "predictions.extra_storage_cost",
+          "equals": false,
+          "why": "There's no extra storage cost to turn on OneLake availability."
+        },
+        {
+          "path": "lakehouse_reads_through",
+          "equals": "OneLake shortcut",
+          "why": "A lakehouse or warehouse reaches the Delta data by creating a OneLake shortcut."
+        }
+      ]
+    }
+  ],
+  "hints": [
+    "Which level covers a table that doesn't exist yet, and which option brings the two years already loaded?",
+    "The write delay has a floor and a ceiling: what are they, and what's the cost of going low?",
+    "Renaming is one of four things blocked while availability is on. What's the three-step way around it, and does the history come back?"
+  ],
+  "explanation": "Turning availability on at the database level with Apply to existing tables puts every table, including LeakAlerts when it's created, and the historic data into OneLake as Delta. Writes wait up to 3 hours by default; a 15-minute target meets the dashboard while staying above the 5-minute floor, knowing the read-only OneLake table can't be optimized later. Renames, type changes, row-level security and deletes are blocked while it's on, so you turn it off, rename and turn it back on; the data, history included, returns. Retention applies in OneLake, there's no extra storage cost, and the lakehouse reads the tables through a OneLake shortcut.",
+  "remediation": [
+    "https://learn.microsoft.com/en-us/fabric/real-time-intelligence/event-house-onelake-availability"
+  ],
+  "review_notes": [
+    "Re-read on Learn 2026-12-11 with WebFetch: event-house-onelake-availability (database or table level; database level covers new tables; Apply to existing tables with historic backfill; up to 3 hours or 200-256 MB files; TargetLatencyInMinutes 5 minutes to 3 hours; read-only and can't be optimized; blocked tasks and the off-task-on workaround; off soft deletes, on again restores incl. backfill; retention applies; no extra storage cost; OneLake shortcut from lakehouse or warehouse)."
+  ]
+}

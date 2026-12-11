@@ -179,7 +179,7 @@ def test_top_with_ties_keeps_the_tied_rows(engine):
     "SELECT TIMEFROMPARTS(13, 45, 30, 1234567, 7)",
     "SELECT TIMEFROMPARTS(13, 45, 30, 0, boxes) FROM dbo.orders",
     "SELECT FORMAT(boxes, '#,##0', 'fr-FR')  FROM dbo.orders",
-    "SELECT FORMAT(boxes, 'P')  FROM dbo.orders",
+    "SELECT FORMAT(boxes, 'P', 'de-DE')  FROM dbo.orders",
 ])
 def test_what_isnt_mapped_faithfully_is_refused(engine, sql):
     with pytest.raises(Exception, match="on the local engine"):

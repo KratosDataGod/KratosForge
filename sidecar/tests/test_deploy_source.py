@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -411,3 +412,43 @@ def test_missing_pyyaml_is_a_finding_not_a_crash(tmp_path: Path, monkeypatch: py
     got = ds.load_parameters(root, "TEST")
     assert [(f["id"], f["fix"]) for f in got["findings"]] == [("param.pyyaml-missing", "Reinstall KratosForge to restore it.")]
     assert got["findings"][0]["text"] == "parameter.yml can't be read here, because this engine is missing the PyYAML package."
+
+
+def test_a_file_that_cant_be_read_is_named_and_its_item_isnt_compared(tmp_path, monkeypatch):
+    # A file locked by another program, or one without permission, used to stop the whole preview with a raw
+    # error. Only the item holding it is set aside, and the finding names the file.
+    root = repo(tmp_path)
+    locked = root / "nb_silver.Notebook" / "notebook-content.py"
+    real = Path.read_bytes
+    monkeypatch.setattr(Path, "read_bytes",
+                        lambda self: (_ for _ in ()).throw(PermissionError(13, "Permission denied")) if self == locked else real(self))
+    got = ds.read_source(root)
+    nb, pl = {i.name: i for i in got["items"]}["nb_silver"], {i.name: i for i in got["items"]}["pl_daily"]
+    assert (nb.complete, pl.complete) == (False, True)
+    assert "can't be read, so it wasn't compared" in nb.reason
+    assert [(f["id"], f["where"]) for f in got["findings"]] == [("source.unreadable", "nb_silver.Notebook/notebook-content.py")]
+    assert pl.files  # the other item is read as before
+
+
+def test_a_folder_that_cant_be_listed_is_named(tmp_path, monkeypatch):
+    # os.walk skips a folder it can't list. Inside an item, that left the item looking changed (files missing);
+    # outside one, its items were left out without a word.
+    root = repo(tmp_path)
+    (root / "nb_silver.Notebook" / "lib").mkdir()
+    (root / "nb_silver.Notebook" / "lib" / "util.py").write_text("x = 1\n", encoding="utf-8", newline="\n")
+    item(root, "nb_gold", "Notebook", {"notebook-content.py": "print(2)\n"}, folder="gold/nb_gold.Notebook")
+    blocked = {root / "nb_silver.Notebook" / "lib", root / "gold"}
+    real = ds.os.scandir
+
+    def scandir(path="."):
+        if Path(os.fsdecode(path)) in blocked:
+            raise PermissionError(13, "Permission denied", os.fsdecode(path))
+        return real(path)
+
+    monkeypatch.setattr(ds.os, "scandir", scandir)
+    got = ds.read_source(root)
+    names = {i.name: i for i in got["items"]}
+    assert set(names) == {"nb_silver", "pl_daily"}
+    assert names["nb_silver"].complete is False and names["pl_daily"].complete is True
+    assert sorted((f["id"], f["where"]) for f in got["findings"]) == [
+        ("source.unreadable", "nb_silver.Notebook/lib"), ("source.unreadable-folder", "gold")]

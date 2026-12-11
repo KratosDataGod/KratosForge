@@ -83,6 +83,8 @@ def compare(items: list[SourceItem], target: Target, get_definition: GetDefiniti
             row["target_id"] = found.get("id")
         if not item.supported:
             row["state"] = "unsupported"
+        elif not item.complete:
+            row["state"] = "not_compared"   # with a file missing it would look new or changed
         elif not found:
             row["state"] = "new"
             row["files"] = sorted(item.files)

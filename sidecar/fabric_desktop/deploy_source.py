@@ -71,6 +71,7 @@ class SourceItem:
     platform: bytes = b""
     supported: bool = True
     reason: str = ""
+    complete: bool = True  # False when a file or folder in it couldn't be read: compared, it would look changed
 
     @property
     def key(self) -> tuple[str, str]:
@@ -78,7 +79,7 @@ class SourceItem:
 
     def summary(self) -> dict[str, Any]:
         return {"type": self.item_type, "name": self.name, "logical_id": self.logical_id, "folder": self.folder,
-                "files": sorted(self.files), "supported": self.supported, "reason": self.reason}
+                "files": sorted(self.files), "supported": self.supported, "complete": self.complete, "reason": self.reason}
 
 
 @dataclass
@@ -105,6 +106,15 @@ def _inside(root: Path, path: Path) -> bool:
         return path.resolve().is_relative_to(root.resolve())
     except OSError:
         return False
+
+
+def _under(base: Path, name: Any) -> str:
+    """``name`` relative to ``base``, posix, for a finding; "" when it isn't under it (or there's no name)."""
+    try:
+        rel = Path(os.fsdecode(name)).relative_to(base).as_posix() if name else ""
+    except (TypeError, ValueError):
+        return ""
+    return "" if rel == "." else rel
 
 
 def source_root(repo: str | Path, folder: str = "") -> Path:
@@ -144,7 +154,13 @@ def read_source(root: Path) -> dict[str, Any]:
     findings: list[dict[str, str]] = []
     total = 0
     seen: dict[tuple[str, str], str] = {}
-    for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+
+    def unlisted(exc: OSError) -> None:   # os.walk skips a folder it can't list; say so instead
+        where = _under(root, exc.filename) or "(root)"
+        findings.append(_f("source.unreadable-folder", "error", f"A folder can't be read ({exc.strerror or exc}), "
+                           "so any items in it aren't in the preview.", "Check its permissions, then preview again.", where))
+
+    for dirpath, dirnames, filenames in os.walk(root, onerror=unlisted, followlinks=False):
         here = Path(dirpath)
         rel = here.relative_to(root).as_posix()
         dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS and not _link(here / d))
@@ -183,7 +199,12 @@ def read_source(root: Path) -> dict[str, Any]:
             item.reason = (cap.limits[0] if not cap.known else
                            f"Fabric's item definition API doesn't carry {cap.label}, so it can't be deployed from files.")
         count = 0
-        for sub, subdirs, names in os.walk(here, followlinks=False):
+        unread: list[str] = []
+
+        def missed(exc: OSError, base: Path = here, into: list[str] = unread) -> None:
+            into.append(_under(base, exc.filename) or ".")
+
+        for sub, subdirs, names in os.walk(here, onerror=missed, followlinks=False):
             subdirs[:] = sorted(d for d in subdirs if not d.startswith(".") and not _link(Path(sub) / d))
             for fname in sorted(names):
                 path = Path(sub) / fname
@@ -199,17 +220,28 @@ def read_source(root: Path) -> dict[str, Any]:
                     findings.append(_f("source.item-files", "error", f"More than {MAX_FILES_PER_ITEM} files in one item.",
                                        "Remove files that aren't part of the item.", where))
                     break
-                size = path.stat().st_size
-                if size > MAX_FILE_BYTES:
-                    findings.append(_f("source.file-size", "error", "The file is over 25 MB, Fabric Git's limit.",
-                                       "Keep large files out of the item.", f"{rel}/{part}"))
-                    continue
-                total += size
-                if total > MAX_TOTAL_BYTES:
-                    raise SourceError("The folder holds over 512 MB of item files. Pick a smaller folder.")
-                item.files[part] = path.read_bytes()
+                try:
+                    size = path.stat().st_size
+                    if size > MAX_FILE_BYTES:
+                        findings.append(_f("source.file-size", "error", "The file is over 25 MB, Fabric Git's limit.",
+                                           "Keep large files out of the item.", f"{rel}/{part}"))
+                        continue
+                    total += size
+                    if total > MAX_TOTAL_BYTES:
+                        raise SourceError("The folder holds over 512 MB of item files. Pick a smaller folder.")
+                    item.files[part] = path.read_bytes()
+                except OSError:   # locked by another program, or no permission
+                    unread.append(part)
             if count > MAX_FILES_PER_ITEM:
                 break
+        if unread:
+            item.complete = False
+            item.reason = (f"{len(unread)} of its files or folders can't be read, so it wasn't compared. Close any program "
+                           "using them, or check their permissions, then preview again.")
+            for part in unread[:20]:
+                findings.append(_f("source.unreadable", "error", "This file or folder can't be read, so its item wasn't compared.",
+                                   "Close any program using it, or check its permissions, then preview again.",
+                                   f"{rel}/{part}" if part != "." else rel))
         items.append(item)
     if not items and not findings:
         findings.append(_f("source.empty", "error", "No item folders here (folders with a .platform file).",
@@ -532,7 +564,7 @@ def apply_parameters(items: list[SourceItem], rules: list[Rule], target: Target)
     names its rule, item, file, what was found and what was put in. A rule that changed nothing is a warning."""
     findings: list[dict[str, str]] = []
     replacements: list[dict[str, Any]] = []
-    out = [SourceItem(i.item_type, i.name, i.logical_id, i.folder, dict(i.files), i.platform, i.supported, i.reason)
+    out = [SourceItem(i.item_type, i.name, i.logical_id, i.folder, dict(i.files), i.platform, i.supported, i.reason, i.complete)
            for i in items]
     regex_left = REGEX_TOTAL_SECONDS
     skipped: list[str] = []

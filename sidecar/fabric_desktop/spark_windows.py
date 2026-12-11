@@ -200,7 +200,6 @@ def spark_window_results(statement: exp.Expression) -> exp.Expression:
 # The wrappers this engine puts around an aggregate (as DuckDB 1.5 and 2.0 write them back): F.collect_set and
 # F.collect_list's COALESCE(... FILTER (...), []), F.expr's cast to DOUBLE (list_transform with kf_cast, or a CAST)
 # (WR-195). Spark's .over(w) applies to the aggregate, so OVER goes inside them, after the call and its FILTER.
-_WRAPPER_PREFIXES = ("coalesce(", "list_transform(main.list_value(", "(list_transform([", "cast(")
 _NAME = re.compile(r'"?([A-Za-z_][A-Za-z0-9_]*)"?\s*\(')
 
 
@@ -257,12 +256,33 @@ def _first_aggregate(text: str, start: int = 0) -> tuple[int, int] | None:
 
 
 def over_wrapped(text: str, window: str) -> str | None:
-    """``text`` with ``OVER (window)`` put on the aggregate inside one of this engine's wrappers (_WRAPPER_PREFIXES),
+    """``text`` with ``OVER (window)`` put on the aggregate inside one of this engine's wrappers (_ours),
     or None when ``text`` isn't one: a bare aggregate takes OVER at its end, and anything else is left as it was."""
     span = _first_aggregate(text)
     if span is None:
         return None
     start, end = span
-    if end == len(text) or text[:start].lower() not in _WRAPPER_PREFIXES or _first_aggregate(text, end) is not None:
+    if end == len(text) or not _ours(text[:start], text[start:end], text[end:]) or _first_aggregate(text, end):
         return None
     return f"{text[:end]} OVER ({window}){text[end:]}"
+
+
+def _ours(prefix: str, call: str, suffix: str) -> bool:
+    """Whether ``call`` sits in one of this engine's wrappers, whole: F.collect_set / F.collect_list's
+    COALESCE(list(...) FILTER (...), []), F.expr's kf_cast lambda, or its CAST to DOUBLE[]. A wrapper the notebook
+    wrote itself (F.coalesce(F.sum(x), 0), .cast("string")) isn't one: Spark refuses those over a window
+    (MISSING_GROUP_BY), so they keep the old text, which DuckDB refuses too."""
+    head, tail = prefix.lower(), suffix.lower()
+    if head == "coalesce(":
+        return (_COLLECTED.match(call) is not None and re.search(r"\bfilter\s*\(", call, re.I) is not None
+                and tail in (", main.list_value())", ", [])"))
+    if head == "list_transform(main.list_value(":
+        return tail.startswith("), (lambda kf_cast:")
+    if head == "(list_transform([":
+        return tail.startswith("], lambda kf_cast :")
+    if head == "cast(":
+        return tail in (' as "double"[])', " as double[])")
+    return False
+
+
+_COLLECTED = re.compile(r'"?(?:list|array_agg)"?\s*\(', re.I)

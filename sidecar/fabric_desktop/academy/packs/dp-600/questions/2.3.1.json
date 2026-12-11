@@ -373,7 +373,7 @@
         "yes",
         "yes",
         "no",
-        "yes"
+        "no"
       ],
       "explanation": "The visual query editor applies to Warehouse, the SQL analytics endpoint and Mirrored Database. Tables are added by dragging them from the Explorer onto the canvas, with no SQL typed. It runs only read-only SELECT statements, so DDL such as CREATE TABLE isn't supported; Save as table generates its own CTAS.",
       "source": "https://learn.microsoft.com/fabric/data-warehouse/visual-query-editor",

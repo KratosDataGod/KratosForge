@@ -22,8 +22,11 @@ and ResolveWindowOrder); none of it was run on a Fabric cluster: UNVERIFIED live
 """
 from __future__ import annotations
 
+import functools
+import re
 from typing import cast
 
+import duckdb
 import sqlglot
 from sqlglot import exp
 
@@ -124,11 +127,28 @@ def _check_frame_units(window: exp.Expression) -> None:
                                             end=cast(exp.Expression, end).sql("spark")))
 
 
+DISTINCT_WINDOW = ("{call} can't take DISTINCT inside a window (OVER), so nothing ran. Spark stops on it too "
+                   "([DISTINCT_WINDOW_FUNCTION_UNSUPPORTED]). Work out the DISTINCT value in a subquery grouped by "
+                   "the window's PARTITION BY columns and join it back, or for a count use "
+                   "size(collect_set(...) OVER (...)).")
+
+
+def check_distinct(window: exp.Expression) -> None:
+    """Spark stops on any aggregate with DISTINCT used as a window, count(DISTINCT n) OVER () and the like
+    (WR-368); DuckDB answered it. The DataFrame API's F.countDistinct(...).over(w) is checked here too."""
+    func = window.this
+    while isinstance(func, (exp.Filter, exp.IgnoreNulls, exp.RespectNulls)):
+        func = func.this
+    if isinstance(func, exp.Expression) and any(isinstance(arg, exp.Distinct) for arg in func.iter_expressions()):
+        raise ValueError(DISTINCT_WINDOW.format(call=f"{func.sql('spark').split('(')[0].lower()}()"))
+
+
 def check_windows(statement: exp.Expression) -> exp.Expression:
     """Refuse (ValueError) a window Spark stops on, and mark the query's own windows, before other
     rewrites write theirs (monotonically_increasing_id's row_number() OVER ())."""
     for window in statement.find_all(exp.Window):
         _check_frame_units(window)
+        check_distinct(window)
         func = window.this
         inner = func.this if isinstance(func, (exp.IgnoreNulls, exp.RespectNulls)) else func
         if not isinstance(inner, (*_RANKING, *_SHIFTS)) or window.meta.get("kf_own_window"):
@@ -192,3 +212,101 @@ def spark_window_results(statement: exp.Expression) -> exp.Expression:
         if _interval_range(window) and window is not statement:
             _no_date_order(window)
     return statement
+
+
+# The wrappers this engine puts around an aggregate (as DuckDB 1.5 and 2.0 write them back): F.collect_set and
+# F.collect_list's COALESCE(... FILTER (...), []), F.expr's cast to DOUBLE (list_transform with kf_cast, or a CAST)
+# (WR-195). Spark's .over(w) applies to the aggregate, so OVER goes inside them, after the call and its FILTER.
+_NAME = re.compile(r'"?([A-Za-z_][A-Za-z0-9_]*)"?\s*\(')
+
+
+@functools.lru_cache(maxsize=1)
+def _aggregate_names() -> frozenset[str]:
+    """DuckDB's aggregate functions, by lower-case name."""
+    with duckdb.connect() as conn:
+        rows = conn.execute("SELECT DISTINCT lower(function_name) FROM duckdb_functions() "
+                            "WHERE function_type = 'aggregate'").fetchall()
+    return frozenset(r[0] for r in rows)
+
+
+def _close(text: str, open_at: int) -> int:
+    """The index just past the bracket that closes the one at ``open_at``, skipping quoted text; -1 if none."""
+    depth, i, n = 0, open_at, len(text)
+    while i < n:
+        ch = text[i]
+        if ch in "'\"":
+            end = text.find(ch, i + 1)
+            while end != -1 and text[end + 1:end + 2] == ch:  # a doubled quote inside the literal
+                end = text.find(ch, end + 2)
+            if end == -1:
+                return -1
+            i = end + 1
+            continue
+        if ch in "([":
+            depth += 1
+        elif ch in ")]":
+            depth -= 1
+            if depth == 0:
+                return i + 1
+        i += 1
+    return -1
+
+
+def _first_aggregate(text: str, start: int = 0) -> tuple[int, int] | None:
+    """(start, end) of the first aggregate call in ``text`` from ``start``, with its FILTER (...) if it has one."""
+    names = _aggregate_names()
+    for m in _NAME.finditer(text, start):
+        if m.group(1).lower() not in names or (m.start() > 0 and (text[m.start() - 1].isalnum()
+                                                                  or text[m.start() - 1] in "_.")):
+            continue
+        end = _close(text, m.end() - 1)
+        if end == -1:
+            return None
+        rest = re.match(r"\s*FILTER\s*\(", text[end:], re.I)
+        if rest:
+            filtered = _close(text, end + rest.end() - 1)
+            if filtered == -1:
+                return None
+            end = filtered
+        return m.start(), end
+    return None
+
+
+def over_wrapped(text: str, window: str) -> str | None:
+    """``text`` with ``OVER (window)`` put on the aggregate inside one of this engine's wrappers (_ours),
+    or None when ``text`` isn't one: a bare aggregate takes OVER at its end, and anything else is left as it was."""
+    span = _first_aggregate(text)
+    if span is None:
+        return None
+    start, end = span
+    if end == len(text) or not _ours(text[:start], text[start:end], text[end:]) or _first_aggregate(text, end):
+        return None
+    return f"{text[:end]} OVER ({window}){text[end:]}"
+
+
+def _ours(prefix: str, call: str, suffix: str) -> bool:
+    """Whether ``call`` sits in one of this engine's wrappers, whole: F.collect_set / F.collect_list's
+    COALESCE(list(...) FILTER (...), []), F.expr's kf_cast lambda, or its CAST to DOUBLE[]. A wrapper the notebook
+    wrote itself (F.coalesce(F.sum(x), 0), .cast("string")) isn't one: Spark refuses those over a window
+    (MISSING_GROUP_BY), so they keep the old text, which DuckDB refuses too."""
+    head, tail = prefix.lower(), suffix.lower()
+    if head == "coalesce(":
+        return (_COLLECTED.match(call) is not None and re.search(r"\bfilter\s*\(", call, re.I) is not None
+                and tail in (", main.list_value())", ", [])"))
+    quantile = _QUANTILE.match(call) is not None
+    if head == "list_transform(main.list_value(":
+        return quantile and tail.startswith("), (lambda kf_cast:") and tail.endswith(_DOUBLE_TAILS)
+    if head == "(list_transform([":
+        return quantile and tail.startswith("], lambda kf_cast :") and tail.endswith(_DOUBLE_TAILS)
+    if head == "cast(":
+        return quantile and tail in (' as "double"[])', " as double[])")
+    return False
+
+
+# F.expr's cast to DOUBLE is put only on a quantile (median, percentile, percentile_cont), and ends in a plain CAST;
+# a cast the notebook wrote has the same lambda but ends in TRY_CAST or another type (Fifth, WR-195)
+_QUANTILE = re.compile(r'"?(?:median|quantile_cont|quantile)"?\s*\(', re.I)
+_DOUBLE_TAILS = ('else cast(kf_cast as "double") end))[1]', "else cast(kf_cast as double) end))[1]")
+
+
+_COLLECTED = re.compile(r'"?(?:list|array_agg)"?\s*\(', re.I)

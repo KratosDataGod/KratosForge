@@ -1166,9 +1166,14 @@ def _over(self: Column, window: WindowSpec) -> Column:
     if m := _IGNORING_NULLS.fullmatch(text):  # F.first(x, True).over(w): a window takes IGNORE NULLS, not FILTER
         text = f"{m.group(1)}_value({m.group(2)} IGNORE NULLS)"
     called = m.group(1).lower() if (m := _WINDOW_CALL.match(text)) else None
+    if "DISTINCT" in text.upper():  # F.countDistinct("n").over(w): Spark stops on it, as in SQL (WR-368)
+        try:
+            spark_windows.check_distinct(exp.Window(this=sqlglot.parse_one(text, read="duckdb")))
+        except sqlglot.errors.ParseError:
+            pass  # silent-ok: not a call sqlglot reads; DuckDB reads it below as before
     if called is not None and (why := spark_windows.refusal(called, bool(window._order), window._frame or None)):
         raise ValueError(why)
-    over = f"{text} OVER ({window.sql()})"
+    over = spark_windows.over_wrapped(text, window.sql()) or f"{text} OVER ({window.sql()})"
     if called in ("row_number", "rank", "dense_rank", "ntile"):  # an int in Spark, a bigint in DuckDB
         over = f"CAST({over} AS INTEGER)"
     out = _sql(over)

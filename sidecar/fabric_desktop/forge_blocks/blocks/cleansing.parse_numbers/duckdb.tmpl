@@ -1,0 +1,36 @@
+import duckdb
+
+columns = {{columns|py}}
+source = duckdb.sql({% pystr %}SELECT * FROM {{source|sql_ident}}{% endpystr %})
+column_types = {name: str(kind) for name, kind in zip(source.columns, source.types)}
+for name in columns:
+    if column_types[name] != "VARCHAR":
+        raise TypeError(f"Column {name!r} is {column_types[name]}, which isn't text.")
+
+# One rule on every engine: trim spaces, tabs and line breaks, drop the thousands separator, read a decimal
+# comma as a point when the format says so, then accept only an optional sign, digits 0-9 and one decimal point
+# (the regular expression in the queries below).
+text = duckdb.sql({% pystr %}
+    SELECT *, {% for c in columns sep ", " %}nullif({% if style == "period_thousands" %}replace(replace({% endif %}{% if style == "comma_thousands" %}replace({% endif %}trim({{c|sql_ident}}, ' ' || chr(9) || chr(10) || chr(13)){% if style == "comma_thousands" %}, ',', ''){% endif %}{% if style == "period_thousands" %}, '.', ''), ',', '.'){% endif %}, '') AS {{c|sql_ident:__text}}{% endfor %}
+    FROM source
+{% endpystr %})
+counts = duckdb.sql({% pystr %}
+    SELECT count(*){% for c in columns %},
+        count(*) FILTER (WHERE {{c|sql_ident:__text}} IS NOT NULL AND NOT regexp_full_match({{c|sql_ident:__text}}, '[+-]?([0-9]+([.][0-9]*)?|[.][0-9]+)')),
+        list(DISTINCT {{c|sql_ident}}) FILTER (WHERE {{c|sql_ident:__text}} IS NOT NULL AND NOT regexp_full_match({{c|sql_ident:__text}}, '[+-]?([0-9]+([.][0-9]*)?|[.][0-9]+)')){% endfor %}
+    FROM text
+{% endpystr %}).fetchall()[0]
+invalid = {c: counts[1 + 2 * i] for i, c in enumerate(columns)}
+examples = {c: sorted(counts[2 + 2 * i] or [])[:5] for i, c in enumerate(columns)}
+{{metrics_name|py_ident}} = {"rows": counts[0], "invalid": invalid, "examples": examples}
+print({{metrics_name|py_ident}})
+{% if on_invalid == "error" %}bad = {c: n for c, n in invalid.items() if n}
+if bad:
+    raise ValueError(f"Some values couldn't be read as numbers: {bad}; examples: { {c: examples[c] for c in bad} }")
+{% endif %}
+{{output_name|py_ident}} = duckdb.sql({% pystr %}
+    SELECT * EXCLUDE ({% for c in columns sep ", " %}{{c|sql_ident:__text}}{% endfor %}) REPLACE (
+        {% for c in columns sep ",\n        " %}CASE WHEN regexp_full_match({{c|sql_ident:__text}}, '[+-]?([0-9]+([.][0-9]*)?|[.][0-9]+)') THEN CAST({{c|sql_ident:__text}} AS DOUBLE) END AS {{c|sql_ident}}{% endfor %}
+    )
+    FROM text
+{% endpystr %})

@@ -1,0 +1,31 @@
+import polars as pl
+
+group_by = {{group_by|py}}
+measures = {{measures|py}}
+functions = [f for f, on in [("count", {{count|py}}), ("sum", {{sum|py}}), ("mean", {{mean|py}}), ("min", {{min|py}}), ("max", {{max|py}})] if on]
+if not functions:
+    raise ValueError("Choose at least one of count, sum, average, minimum and maximum.")
+both = sorted(set(group_by) & set(measures))
+if both:
+    raise ValueError(f"These columns are both grouped and measured: {both}")
+outputs = ["rows"] + [f"{c}_{f}" for c in measures for f in functions]
+clash = sorted(set(outputs) & set(group_by))
+if clash:
+    raise ValueError(f"These summary names are already group columns: {clash}")
+for name in measures:
+    dtype = {{source|py_ident}}.schema[name]
+    if ("sum" in functions or "mean" in functions) and not dtype.is_numeric():
+        raise TypeError(f"Column {name!r} is {dtype}, which isn't a number, so it can't be summed or averaged.")
+
+
+def summary(name, f):
+    value = pl.col(name)
+    if f == "count":
+        return value.count()
+    if f == "sum":  # a group with no values sums to missing, as on DuckDB and Spark
+        return pl.when(value.count() > 0).then(value.sum())
+    return {"mean": value.mean(), "min": value.min(), "max": value.max()}[f]
+
+
+{{output_name|py_ident}} = {{source|py_ident}}.group_by(group_by).agg(
+    [pl.len().cast(pl.Int64).alias("rows")] + [summary(c, f).alias(f"{c}_{f}") for c in measures for f in functions])

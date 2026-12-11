@@ -1,0 +1,38 @@
+import duckdb
+
+columns = {{columns|py}}
+source = duckdb.sql({% pystr %}SELECT * FROM {{source|sql_ident}}{% endpystr %})
+column_types = {name: str(kind) for name, kind in zip(source.columns, source.types)}
+for name in columns:
+    if column_types[name] != "VARCHAR":
+        raise TypeError(f"Column {name!r} is {column_types[name]}, which isn't text.")
+
+# One rule on every engine: trim spaces, tabs and line breaks, check the exact shape (two-digit day and month,
+# four-digit year), then parse; a date that doesn't exist, like 30 February, becomes missing and is counted.
+parsed = duckdb.sql({% pystr %}
+    SELECT *{% for c in columns %},
+        nullif(trim({{c|sql_ident}}, ' ' || chr(9) || chr(10) || chr(13)), '') AS {{c|sql_ident:__text}},
+        CASE WHEN regexp_full_match(trim({{c|sql_ident}}, ' ' || chr(9) || chr(10) || chr(13)), '{% if format == "iso" %}[0-9]{4}-[0-9]{2}-[0-9]{2}{% endif %}{% if format == "day_month_year" %}[0-9]{2}/[0-9]{2}/[0-9]{4}{% endif %}{% if format == "month_day_year" %}[0-9]{2}/[0-9]{2}/[0-9]{4}{% endif %}{% if format == "day_month_year_dots" %}[0-9]{2}[.][0-9]{2}[.][0-9]{4}{% endif %}{% if format == "compact" %}[0-9]{8}{% endif %}')
+            THEN CAST(try_strptime(trim({{c|sql_ident}}, ' ' || chr(9) || chr(10) || chr(13)), '{% if format == "iso" %}%Y-%m-%d{% endif %}{% if format == "day_month_year" %}%d/%m/%Y{% endif %}{% if format == "month_day_year" %}%m/%d/%Y{% endif %}{% if format == "day_month_year_dots" %}%d.%m.%Y{% endif %}{% if format == "compact" %}%Y%m%d{% endif %}') AS DATE) END AS {{c|sql_ident:__date}}{% endfor %}
+    FROM source
+{% endpystr %})
+counts = duckdb.sql({% pystr %}
+    SELECT count(*){% for c in columns %},
+        count(*) FILTER (WHERE {{c|sql_ident:__text}} IS NOT NULL AND {{c|sql_ident:__date}} IS NULL),
+        list(DISTINCT {{c|sql_ident:__text}}) FILTER (WHERE {{c|sql_ident:__text}} IS NOT NULL AND {{c|sql_ident:__date}} IS NULL){% endfor %}
+    FROM parsed
+{% endpystr %}).fetchall()[0]
+invalid = {c: counts[1 + 2 * i] for i, c in enumerate(columns)}
+examples = {c: sorted(counts[2 + 2 * i] or [])[:5] for i, c in enumerate(columns)}
+{{metrics_name|py_ident}} = {"rows": counts[0], "invalid": invalid, "examples": examples}
+print({{metrics_name|py_ident}})
+{% if on_invalid == "error" %}bad = {c: n for c, n in invalid.items() if n}
+if bad:
+    raise ValueError(f"Some values aren't dates in the format {{format|option}}: {bad}; examples: { {c: examples[c] for c in bad} }")
+{% endif %}
+{{output_name|py_ident}} = duckdb.sql({% pystr %}
+    SELECT * EXCLUDE ({% for c in columns sep ", " %}{{c|sql_ident:__text}}, {{c|sql_ident:__date}}{% endfor %}) REPLACE (
+        {% for c in columns sep ",\n        " %}{{c|sql_ident:__date}} AS {{c|sql_ident}}{% endfor %}
+    )
+    FROM parsed
+{% endpystr %})

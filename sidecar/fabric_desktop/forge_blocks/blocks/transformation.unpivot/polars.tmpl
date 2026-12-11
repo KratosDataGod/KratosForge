@@ -1,0 +1,15 @@
+import polars as pl
+
+id_columns, value_columns = {{id_columns|py}}, {{value_columns|py}}
+name_column, value_column = {{name_column|py}}, {{value_column|py}}
+both = sorted(set(id_columns) & set(value_columns))
+if both:
+    raise ValueError(f"These columns are in both lists: {both}")
+new = [name_column, value_column]
+if not all(new) or name_column == value_column or set(new) & set(id_columns):
+    raise ValueError(f"The name and value columns need two different names that don't clash with the id columns: {new}")
+column_types = {{source|py_ident}}.schema
+kinds = sorted({str(column_types[c]) for c in value_columns})
+if len(kinds) > 1:
+    raise TypeError(f"The columns to turn into rows must have the same type; they have {kinds}.")
+{{output_name|py_ident}} = {{source|py_ident}}.unpivot(on=value_columns, index=id_columns, variable_name=name_column, value_name=value_column)

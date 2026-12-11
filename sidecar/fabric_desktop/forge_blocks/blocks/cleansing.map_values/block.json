@@ -1,0 +1,160 @@
+{
+  "schema": "kratosforge/forge-block@1",
+  "id": "cleansing.map_values",
+  "version": "1.0.0",
+  "name": "Map values",
+  "description": "Replaces codes in a text column with the values you map them to, such as 'M' to 'Male' or 'US' to 'United States', and says what happens to codes that aren't mapped.",
+  "category": "cleansing",
+  "tags": [
+    "map",
+    "mapping",
+    "lookup",
+    "recode",
+    "replace values",
+    "translate codes",
+    "cleansing"
+  ],
+  "purpose": "Sources send the same thing as different codes. Mapping them to one agreed value in a visible list keeps reports and joins consistent, and the unmapped rule stops a new code slipping through unnoticed.",
+  "learning_objectives": [
+    "Recode values with an explicit, reviewable mapping.",
+    "Decide what an unmapped code should do: stay, become missing or stop the run.",
+    "Count how many rows each rule touched."
+  ],
+  "inputs": [
+    {
+      "name": "source",
+      "kind": "dataframe",
+      "description": "The data to recode."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "output_name",
+      "kind": "dataframe",
+      "description": "The same rows, with the column recoded."
+    },
+    {
+      "name": "metrics_name",
+      "kind": "dict",
+      "description": "rows, mapped, unmapped, missing and the unmapped codes (up to 20)."
+    }
+  ],
+  "parameters": [
+    {
+      "name": "source",
+      "label": "Data",
+      "type": "dataframe",
+      "default": "df",
+      "help": "The DataFrame variable to recode."
+    },
+    {
+      "name": "column",
+      "label": "Column",
+      "type": "column",
+      "help": "A text column."
+    },
+    {
+      "name": "from_values",
+      "label": "Codes",
+      "type": "texts",
+      "help": "The codes to replace, each once."
+    },
+    {
+      "name": "to_values",
+      "label": "Replace with",
+      "type": "texts",
+      "help": "One value per code, in the same order."
+    },
+    {
+      "name": "unmapped",
+      "label": "Codes not in the list",
+      "type": "option",
+      "options": [
+        "keep",
+        "missing",
+        "error"
+      ],
+      "default": "keep",
+      "help": "keep leaves them as they are. missing makes them null. error stops the run and lists them."
+    },
+    {
+      "name": "output_name",
+      "label": "Result variable",
+      "type": "variable",
+      "default": "mapped_df",
+      "help": "Name for the recoded data."
+    },
+    {
+      "name": "metrics_name",
+      "label": "Metrics variable",
+      "type": "variable",
+      "default": "mapping_metrics",
+      "help": "Name for the counts."
+    }
+  ],
+  "implementations": {
+    "polars": {
+      "dependencies": [
+        "polars>=1.20"
+      ],
+      "runtimes": [
+        "local_polars",
+        "fabric_python"
+      ]
+    },
+    "duckdb": {
+      "dependencies": [
+        "duckdb>=1.1"
+      ],
+      "runtimes": [
+        "local_duckdb",
+        "fabric_python"
+      ]
+    },
+    "pyspark": {
+      "dependencies": [
+        "pyspark>=3.5"
+      ],
+      "runtimes": [
+        "local_spark",
+        "fabric_spark",
+        "databricks_spark"
+      ]
+    }
+  },
+  "example": {
+    "config": {
+      "source": "customers",
+      "column": "gender",
+      "from_values": [
+        "M",
+        "F"
+      ],
+      "to_values": [
+        "Male",
+        "Female"
+      ]
+    }
+  },
+  "expected_results": "mapped_df has gender 'Male' where it was 'M' and 'Female' where it was 'F'; other codes stay as they were.",
+  "error_handling": "Stops with ValueError when the two lists differ in length or repeat a code, when unmapped is error and a code isn't in the list (listing up to 20), and TypeError when the column isn't text.",
+  "limitations": [
+    "Codes match exactly, case and spaces included. Run Standardize text first to match ' m ' to 'M'.",
+    "Missing values stay missing. Fill them with Fill missing values."
+  ],
+  "performance": "One expression on one column; the list is inlined into the code, so keep it to hundreds of codes and join to a reference table for more.",
+  "security": "Codes and values reach the code as quoted literals.",
+  "owner": "Data Engineering agent",
+  "license": "Apache-2.0",
+  "academy": [
+    "cleansing-map-values"
+  ],
+  "tests": [
+    {"name": "maps codes and keeps the rest", "config": {"source": "df", "column": "g", "from_values": ["M", "F"], "to_values": ["Male", "Female"]}, "inputs": {"df": {"columns": {"id": "int", "g": "string"}, "rows": [[1, "M"], [2, "F"], [3, "X"], [4, null], [5, "m"]]}}, "expect": {"tables": {"mapped_df": {"columns": ["id", "g"], "rows": [[1, "Male"], [2, "Female"], [3, "X"], [4, null], [5, "m"]]}}, "values": {"mapping_metrics": {"rows": 5, "mapped": 2, "unmapped": 2, "missing": 1, "unmapped_codes": ["X", "m"]}}}},
+    {"name": "unmapped codes become missing", "config": {"source": "df", "column": "g", "from_values": ["a"], "to_values": ["A"], "unmapped": "missing"}, "inputs": {"df": {"columns": {"g": "string"}, "rows": [["a"], ["b"]]}}, "expect": {"tables": {"mapped_df": {"columns": ["g"], "rows": [["A"], [null]]}}}},
+    {"name": "unmapped codes stop the run when asked", "config": {"source": "df", "column": "g", "from_values": ["a"], "to_values": ["A"], "unmapped": "error"}, "inputs": {"df": {"columns": {"g": "string"}, "rows": [["a"], ["zz"]]}}, "expect": {"raises": "'zz'"}},
+    {"name": "the lists must line up", "config": {"source": "df", "column": "g", "from_values": ["a", "b"], "to_values": ["A"]}, "inputs": {"df": {"columns": {"g": "string"}, "rows": [["a"]]}}, "expect": {"raises": "same length"}},
+    {"name": "a code listed twice is refused", "config": {"source": "df", "column": "g", "from_values": ["a", "a"], "to_values": ["A", "B"]}, "inputs": {"df": {"columns": {"g": "string"}, "rows": [["a"]]}}, "expect": {"raises": "more than once"}},
+    {"name": "a column that isn't text is refused", "config": {"source": "df", "column": "n", "from_values": ["1"], "to_values": ["one"]}, "inputs": {"df": {"columns": {"n": "int"}, "rows": [[1]]}}, "expect": {"raises": "isn't text"}}
+  ]
+}

@@ -1,0 +1,24 @@
+import duckdb
+
+target = {{target|py}}
+repeated = sorted({n for n in target if target.count(n) > 1})
+if repeated:
+    raise ValueError(f"These target columns are listed more than once: {repeated}")
+source = duckdb.sql({% pystr %}SELECT * FROM {{source|sql_ident}}{% endpystr %})
+existing = source.columns
+missing = [c for c in target if c not in existing]
+extra = [c for c in existing if c not in target]
+{{metrics_name|py_ident}} = {"missing": missing, "extra": extra}
+print({{metrics_name|py_ident}})
+{% if missing == "error" %}if missing:
+    raise ValueError(f"The data doesn't have these target columns: {missing}")
+{% endif %}{% if extra == "error" %}if extra:
+    raise ValueError(f"The data has columns the target doesn't: {extra}")
+{% endif %}
+
+def ident(name):
+    """A SQL identifier in double quotes, any quote inside doubled."""
+    return '"' + name.replace('"', '""') + '"'
+
+
+{{output_name|py_ident}} = source.project(", ".join(ident(c) if c in existing else f"CAST(NULL AS VARCHAR) AS {ident(c)}" for c in target))

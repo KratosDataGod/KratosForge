@@ -20,6 +20,18 @@ use them from the command line. Nothing here reaches Fabric or Databricks.
 | `keys.hash_key` | A SHA-256 hash key from one or more columns, the same on every engine |
 | `incremental.watermark_filter` | Only rows changed since the last watermark, and proposes the next one without saving it |
 | `operations.row_count_reconcile` | Compares rows read with rows written plus rejected |
+| `cleansing.map_values` | Recodes a text column from a list of codes, and keeps, blanks or stops on codes not in the list |
+| `cleansing.fill_missing` | Fills missing values in number or text columns with one value, and counts what it filled |
+| `cleansing.parse_numbers` | Reads numbers from text such as 1,234.50 or 1.234,50 with one strict rule, and lists what it couldn't read |
+| `cleansing.parse_dates` | Reads dates in a named format such as day/month/year, and refuses dates that don't exist |
+| `transformation.rename_columns` | Renames columns in one step, and refuses a rename that clashes |
+| `transformation.align_schema` | Puts columns in a target order, adds or refuses missing ones, drops or refuses extras |
+| `transformation.aggregate` | Groups rows and adds counts, sums, averages, minimums and maximums. A sum of nothing is missing |
+| `transformation.join` | Joins two tables on same-named keys, and stops before a repeated right key multiplies rows |
+| `transformation.rank` | Ranks rows, within groups if you like. Ties share a rank, and missing values get none |
+| `transformation.running_total` | A running total in date order, within groups if you like. Rows that tie share a total |
+| `transformation.pivot` | Turns listed values of one column into columns, summarizing a measure in each |
+| `transformation.unpivot` | Turns columns such as months into rows of name and value, keeping missing values |
 
 Each block has Polars, DuckDB and PySpark versions.
 

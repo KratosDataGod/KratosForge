@@ -1,0 +1,12 @@
+import polars as pl
+
+existing = {{source|py_ident}}.columns
+rank_column = {{rank_column|py}}
+if not rank_column:
+    raise ValueError("The rank column needs a name.")
+if rank_column in existing:
+    raise ValueError(f"There's already a column {rank_column!r}; pick another name for the rank.")
+# Polars gives rows with no value no rank, as the other engines do here.
+rank = pl.col({{order_column|py}}).rank(method={% if method == "rank" %}"min"{% else %}"dense"{% endif %}, descending={% if direction == "descending" %}True{% else %}False{% endif %}).cast(pl.Int64)
+{% if partition_by %}rank = rank.over({{partition_by|py}})
+{% endif %}{{output_name|py_ident}} = {{source|py_ident}}.with_columns(rank.alias(rank_column))

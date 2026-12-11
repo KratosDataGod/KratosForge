@@ -1,0 +1,26 @@
+import duckdb
+
+columns = {{columns|py}}
+new_names = {{new_names|py}}
+if len(columns) != len(new_names):
+    raise ValueError(f"Columns and new names must have the same length: {len(columns)} columns, {len(new_names)} names.")
+if any(not n for n in new_names):
+    raise ValueError("A new name is empty.")
+repeated = sorted({n for n in new_names if new_names.count(n) > 1})
+if repeated:
+    raise ValueError(f"These new names are used more than once: {repeated}")
+source = duckdb.sql({% pystr %}SELECT * FROM {{source|sql_ident}}{% endpystr %})
+existing = source.columns
+kept = [c for c in existing if c not in columns]
+clash = sorted(set(new_names) & set(kept))
+if clash:
+    raise ValueError(f"These names are already other columns: {clash}")
+renames = dict(zip(columns, new_names))
+
+
+def ident(name):
+    """A SQL identifier in double quotes, any quote inside doubled."""
+    return '"' + name.replace('"', '""') + '"'
+
+
+{{output_name|py_ident}} = source.project(", ".join(f"{ident(c)} AS {ident(renames.get(c, c))}" for c in existing))

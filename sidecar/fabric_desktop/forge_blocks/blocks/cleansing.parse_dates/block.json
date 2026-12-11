@@ -1,0 +1,157 @@
+{
+  "schema": "kratosforge/forge-block@1",
+  "id": "cleansing.parse_dates",
+  "version": "1.0.0",
+  "name": "Parse dates from text",
+  "description": "Turns date text in a format you name, such as dd/MM/yyyy, into real dates, the same way on every engine, and lists the values that aren't valid dates in that format.",
+  "category": "cleansing",
+  "tags": [
+    "parse",
+    "date",
+    "to_date",
+    "strptime",
+    "day month year",
+    "text to date",
+    "cleansing"
+  ],
+  "purpose": "03/04/2026 is the 3rd of April in one country and the 4th of March in another. Naming the format, and refusing text that doesn't fit it, stops dates from silently swapping or drifting.",
+  "learning_objectives": [
+    "Parse dates with one explicit format.",
+    "Reject impossible dates such as 30 February instead of rolling them over.",
+    "Count and inspect values that don't fit the format."
+  ],
+  "inputs": [
+    {
+      "name": "source",
+      "kind": "dataframe",
+      "description": "The data with date text."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "output_name",
+      "kind": "dataframe",
+      "description": "The same rows, with the columns as dates."
+    },
+    {
+      "name": "metrics_name",
+      "kind": "dict",
+      "description": "rows, and per column the count of values that aren't valid dates with up to 5 examples."
+    }
+  ],
+  "parameters": [
+    {
+      "name": "source",
+      "label": "Data",
+      "type": "dataframe",
+      "default": "df",
+      "help": "The DataFrame variable to parse."
+    },
+    {
+      "name": "columns",
+      "label": "Text columns",
+      "type": "columns",
+      "help": "Text columns holding dates."
+    },
+    {
+      "name": "format",
+      "label": "Format",
+      "type": "option",
+      "options": [
+        "iso",
+        "day_month_year",
+        "month_day_year",
+        "day_month_year_dots",
+        "compact"
+      ],
+      "default": "iso",
+      "help": "iso is 2026-04-03, day_month_year is 03/04/2026, month_day_year is 04/03/2026, day_month_year_dots is 03.04.2026 and compact is 20260403. Day and month need two digits."
+    },
+    {
+      "name": "on_invalid",
+      "label": "Values that aren't dates",
+      "type": "option",
+      "options": [
+        "missing",
+        "error"
+      ],
+      "default": "missing",
+      "help": "missing makes them null and counts them, and error stops the run and shows examples."
+    },
+    {
+      "name": "output_name",
+      "label": "Result variable",
+      "type": "variable",
+      "default": "dated_df",
+      "help": "Name for the parsed data."
+    },
+    {
+      "name": "metrics_name",
+      "label": "Metrics variable",
+      "type": "variable",
+      "default": "date_metrics",
+      "help": "Name for the counts."
+    }
+  ],
+  "implementations": {
+    "polars": {
+      "dependencies": [
+        "polars>=1.20"
+      ],
+      "runtimes": [
+        "local_polars",
+        "fabric_python"
+      ]
+    },
+    "duckdb": {
+      "dependencies": [
+        "duckdb>=1.1"
+      ],
+      "runtimes": [
+        "local_duckdb",
+        "fabric_python"
+      ]
+    },
+    "pyspark": {
+      "dependencies": [
+        "pyspark>=3.5"
+      ],
+      "runtimes": [
+        "local_spark",
+        "fabric_spark",
+        "databricks_spark"
+      ]
+    }
+  },
+  "example": {
+    "config": {
+      "source": "orders",
+      "columns": [
+        "order_date"
+      ],
+      "format": "day_month_year"
+    }
+  },
+  "expected_results": "dated_df has order_date as a date, 2026-04-03 where it was '03/04/2026'; date_metrics lists values like '31/02/2026'.",
+  "error_handling": "Stops with TypeError when a column isn't text, and with ValueError when on_invalid is error and a value isn't a valid date.",
+  "limitations": [
+    "Day and month need two digits and the year four, so '3/4/2026' isn't read.",
+    "Times after the date aren't read. Use a timestamp parse for those.",
+    "Years before 1000 can't be written in these formats."
+  ],
+  "performance": "One regular expression and one parse per column, no shuffle.",
+  "security": "Column names reach the code as quoted literals; the format is one of a fixed list.",
+  "owner": "Data Engineering agent",
+  "license": "Apache-2.0",
+  "academy": [
+    "cleansing-parse-dates"
+  ],
+  "tests": [
+    {"name": "day first, impossible dates and blanks", "config": {"source": "df", "columns": ["d"], "format": "day_month_year"}, "inputs": {"df": {"columns": {"id": "int", "d": "string"}, "rows": [[1, "03/04/2026"], [2, " 31/12/1999 "], [3, "31/02/2026"], [4, ""], [5, null], [6, "3/4/2026"], [7, "29/02/2024"]]}}, "expect": {"tables": {"dated_df": {"columns": ["id", "d"], "rows": [[1, "2026-04-03"], [2, "1999-12-31"], [3, null], [4, null], [5, null], [6, null], [7, "2024-02-29"]]}}, "values": {"date_metrics": {"rows": 7, "invalid": {"d": 2}, "examples": {"d": ["3/4/2026", "31/02/2026"]}}}}},
+    {"name": "ISO and compact formats", "config": {"source": "df", "columns": ["a"], "format": "compact"}, "inputs": {"df": {"columns": {"a": "string"}, "rows": [["20260131"], ["2026-01-31"], ["20261301"]]}}, "expect": {"tables": {"dated_df": {"columns": ["a"], "rows": [["2026-01-31"], [null], [null]]}}}},
+    {"name": "month first", "config": {"source": "df", "columns": ["a"], "format": "month_day_year"}, "inputs": {"df": {"columns": {"a": "string"}, "rows": [["04/03/2026"], ["13/01/2026"]]}}, "expect": {"tables": {"dated_df": {"columns": ["a"], "rows": [["2026-04-03"], [null]]}}}},
+    {"name": "dots and ISO", "config": {"source": "df", "columns": ["a", "b"], "format": "day_month_year_dots"}, "inputs": {"df": {"columns": {"a": "string", "b": "string"}, "rows": [["01.02.2026", "28.02.2025"]]}}, "expect": {"tables": {"dated_df": {"columns": ["a", "b"], "rows": [["2026-02-01", "2025-02-28"]]}}}},
+    {"name": "bad dates stop the run when asked", "config": {"source": "df", "columns": ["a"], "on_invalid": "error"}, "inputs": {"df": {"columns": {"a": "string"}, "rows": [["2026-01-01"], ["2026-02-30"]]}}, "expect": {"raises": "'2026-02-30'"}},
+    {"name": "a column that isn't text is refused", "config": {"source": "df", "columns": ["n"]}, "inputs": {"df": {"columns": {"n": "int"}, "rows": [[1]]}}, "expect": {"raises": "isn't text"}}
+  ]
+}

@@ -1,0 +1,157 @@
+{
+  "schema": "kratosforge/forge-block@1",
+  "id": "cleansing.fill_missing",
+  "version": "1.0.0",
+  "name": "Fill missing values",
+  "description": "Fills missing values in the columns you pick with one value (a number for number columns or text for text columns) and counts how many it filled.",
+  "category": "cleansing",
+  "tags": [
+    "fill",
+    "null",
+    "missing",
+    "default value",
+    "coalesce",
+    "fillna",
+    "cleansing"
+  ],
+  "purpose": "A missing quantity summed as nothing, or a missing region grouped on its own, quietly changes totals. Filling with an agreed default, on purpose and counted, makes that choice visible.",
+  "learning_objectives": [
+    "Choose a default for missing values on purpose, per column type.",
+    "Know that filling hides missing data, and count what was filled.",
+    "Keep NaN (not a number) and missing apart."
+  ],
+  "inputs": [
+    {
+      "name": "source",
+      "kind": "dataframe",
+      "description": "The data to fill."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "output_name",
+      "kind": "dataframe",
+      "description": "The same rows, with missing values filled in the chosen columns."
+    },
+    {
+      "name": "metrics_name",
+      "kind": "dict",
+      "description": "rows and filled, a count per column."
+    }
+  ],
+  "parameters": [
+    {
+      "name": "source",
+      "label": "Data",
+      "type": "dataframe",
+      "default": "df",
+      "help": "The DataFrame variable to fill."
+    },
+    {
+      "name": "columns",
+      "label": "Columns",
+      "type": "columns",
+      "help": "All number columns or all text columns."
+    },
+    {
+      "name": "kind",
+      "label": "Fill with",
+      "type": "option",
+      "options": [
+        "number",
+        "text"
+      ],
+      "default": "number",
+      "help": "number fills number columns, and text fills text columns."
+    },
+    {
+      "name": "number",
+      "label": "Number",
+      "type": "number",
+      "default": 0,
+      "help": "Used when Fill with is number. Whole-number columns need a whole number."
+    },
+    {
+      "name": "text",
+      "label": "Text",
+      "type": "text",
+      "default": "Unknown",
+      "help": "Used when Fill with is text."
+    },
+    {
+      "name": "output_name",
+      "label": "Result variable",
+      "type": "variable",
+      "default": "filled_df",
+      "help": "Name for the filled data."
+    },
+    {
+      "name": "metrics_name",
+      "label": "Metrics variable",
+      "type": "variable",
+      "default": "fill_metrics",
+      "help": "Name for the counts."
+    }
+  ],
+  "implementations": {
+    "polars": {
+      "dependencies": [
+        "polars>=1.20"
+      ],
+      "runtimes": [
+        "local_polars",
+        "fabric_python"
+      ]
+    },
+    "duckdb": {
+      "dependencies": [
+        "duckdb>=1.1"
+      ],
+      "runtimes": [
+        "local_duckdb",
+        "fabric_python"
+      ]
+    },
+    "pyspark": {
+      "dependencies": [
+        "pyspark>=3.5"
+      ],
+      "runtimes": [
+        "local_spark",
+        "fabric_spark",
+        "databricks_spark"
+      ]
+    }
+  },
+  "example": {
+    "config": {
+      "source": "orders",
+      "columns": [
+        "quantity",
+        "discount"
+      ],
+      "kind": "number",
+      "number": 0
+    }
+  },
+  "expected_results": "filled_df has 0 where quantity or discount was missing; fill_metrics says how many per column.",
+  "error_handling": "Stops with TypeError when a column isn't the kind chosen, or when a whole-number column would get a fraction.",
+  "limitations": [
+    "NaN (not a number) in a decimal column isn't missing and isn't filled.",
+    "Dates and true/false columns aren't filled by this block."
+  ],
+  "performance": "One expression per column and one count pass.",
+  "security": "Column names and the text reach the code as quoted literals; the number is checked.",
+  "owner": "Data Engineering agent",
+  "license": "Apache-2.0",
+  "academy": [
+    "cleansing-fill-missing"
+  ],
+  "tests": [
+    {"name": "fills numbers and counts per column", "config": {"source": "df", "columns": ["q", "d"], "number": 0}, "inputs": {"df": {"columns": {"id": "int", "q": "int", "d": "float"}, "rows": [[1, null, 0.5], [2, 3, null], [3, null, null]]}}, "expect": {"tables": {"filled_df": {"columns": ["id", "q", "d"], "rows": [[1, 0, 0.5], [2, 3, 0.0], [3, 0, 0.0]]}}, "values": {"fill_metrics": {"rows": 3, "filled": {"q": 2, "d": 2}}}}},
+    {"name": "fills text", "config": {"source": "df", "columns": ["r"], "kind": "text", "text": "Unknown"}, "inputs": {"df": {"columns": {"r": "string"}, "rows": [["North"], [null], [""]]}}, "expect": {"tables": {"filled_df": {"columns": ["r"], "rows": [["North"], ["Unknown"], [""]]}}}},
+    {"name": "a fraction for a whole-number column is refused", "config": {"source": "df", "columns": ["q"], "number": 1.5}, "inputs": {"df": {"columns": {"q": "int"}, "rows": [[null]]}}, "expect": {"raises": "whole number"}},
+    {"name": "text into a number column is refused", "config": {"source": "df", "columns": ["q"], "kind": "text"}, "inputs": {"df": {"columns": {"q": "int"}, "rows": [[null]]}}, "expect": {"raises": "isn't text"}},
+    {"name": "a number into a text column is refused", "config": {"source": "df", "columns": ["r"]}, "inputs": {"df": {"columns": {"r": "string"}, "rows": [[null]]}}, "expect": {"raises": "isn't a number column"}}
+  ]
+}

@@ -99,6 +99,10 @@ def _size_sql(arg: exp.Expr, is_map: bool) -> str:
 _CALLS = (exp.ArrayContains, exp.ArrayPosition, exp.Flatten, exp.ArraySize, exp.Reverse, exp.GenerateSeries,
           exp.Explode, exp.Lateral, exp.Anonymous, exp.JSONFormat)
 _WRITTEN = "kf_complex_written"
+_POS, _OUTER = "kf_complex_pos", "kf_complex_outer"
+# spark_builtins_sql's explode_outer and posexplode_outer templates tag what they write (the kind) and its
+# argument, so a map's form replaces them once the argument's type is known (WR-369)
+OUTER_GENERATOR, OUTER_ARG = "kf_outer_generator", "kf_outer_generator_arg"
 
 
 def mark_calls(statement: exp.Expression) -> exp.Expression:
@@ -158,14 +162,22 @@ def spark_complex_results(statement: exp.Expression) -> exp.Expression:
         if isinstance(call, (exp.Explode, exp.Posexplode, exp.Inline)) and not isinstance(call, exp.ExplodeOuter):
             lateral.meta[_KEY] = "lateral"
             lateral.meta["kf_complex_source"] = call.this.copy()
+            lateral.meta[_POS] = isinstance(call, exp.Posexplode)
             if lateral.args.get("outer"):
                 call.set("this", _parse(_once("CASE WHEN {a} IS NULL OR ARRAY_LENGTH({a}) = 0 THEN [NULL] ELSE {a} END",
                                               a=call.this)))
             source = (_once_arg(call.this) or call.this.find(exp.Is).this) if lateral.args.get("outer") else call.this
             source.meta[_ARG] = True
     for node in _mine(list(statement.find_all(exp.Explode))):
-        if not isinstance(node.parent, exp.Lateral) and type(node) is exp.Explode:
+        if not isinstance(node.parent, exp.Lateral) and type(node) in (exp.Explode, exp.Posexplode):
+            node.meta[_POS] = type(node) is exp.Posexplode
             _mark(node, "explode", node.this)
+    for node in [n for n in statement.walk() if n.meta.get(OUTER_GENERATOR)]:  # explode_outer, posexplode_outer
+        kind = node.meta.pop(OUTER_GENERATOR)
+        arg = next((a for a in node.walk() if a.meta.pop(OUTER_ARG, False)), None)
+        if arg is not None:
+            node.meta.update({_POS: kind == "posexplode", _OUTER: True, "kf_complex_source": arg.copy()})
+            _mark(node, "explode", arg)
     for node in _mine(list(statement.find_all(exp.JSONFormat))):
         spark_json.options_of(node)  # an option this PC doesn't read is refused before anything is typed
         _mark(node, "to_json", node.this)
@@ -296,7 +308,6 @@ def _complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] | None
             continue
         is_map = dtype.is_type(exp.DataType.Type.MAP)
         value = source if source is not None else arg
-        a = _sql(value)
         if kind == "size" and is_map:
             node.replace(_parse(_size_sql(value, is_map=True)))
         elif kind == "sequence" and dtype.is_type(*exp.DataType.INTEGER_TYPES):
@@ -308,7 +319,7 @@ def _complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] | None
             by = "{b}" if step is not None else "CASE WHEN {s} <= {e} THEN 1 ELSE -1 END"
             node.replace(_parse(_once(f"CAST(GENERATE_SERIES({{s}}, {{e}}, {by}) AS {whole}[])", **parts)))
         elif kind == "explode" and is_map:
-            _explode_map(node, a)
+            _explode_map(node, value)
         elif kind == "lateral" and is_map:
             _lateral_map(node, value)
         elif kind == "int_shift" and dtype.is_type(*_INT_SHIFTED):
@@ -856,19 +867,52 @@ def frame_text_casts(statement: exp.Expr, schema: Any, casts: list[tuple[exp.Exp
 
 def _unmark(statement: exp.Expr) -> exp.Expr:
     for node in statement.walk():
-        for key in (_KEY, _ARG, _ID, TYPED, "kf_complex_source", _PLAIN):
+        for key in (_KEY, _ARG, _ID, TYPED, "kf_complex_source", _PLAIN, _POS, _OUTER, OUTER_ARG):
             node.meta.pop(key, None)
     return statement
 
 
-def _explode_map(node: exp.Expr, a: str) -> None:
-    """explode(map) in a select list: Spark's ``key`` and ``value`` columns."""
-    item = node.parent if isinstance(node.parent, exp.Alias) else node
+def _entries(value: exp.Expr, names: list[str], outer: bool) -> str:
+    """A map's entries as a list of structs named ``names`` (pos, key and value, or key and value), the
+    position from 0 as an int, for UNNEST(..., max_depth := 2) to make one column of each. The map is read
+    once (_once), and an _outer form gives one row of NULLs for an empty or NULL map (WR-369)."""
+    fields = ["CAST(kf_i - 1 AS INT)"] if len(names) == 3 else []
+    fields += ["STRUCT_EXTRACT(kf_e, 'key')", "STRUCT_EXTRACT(kf_e, 'value')"]
+    # the query's own names are quoted, and their braces doubled, since _once reads the text as a template
+    quoted = [_quoted(n).replace("{", "{{").replace("}", "}}") for n in names]
+    row = ", ".join(f"{q}: {f}" for q, f in zip(quoted, fields, strict=True))
+    empty = ", ".join(f"{q}: NULL" for q in quoted)
+    entries = f"LIST_TRANSFORM(MAP_ENTRIES({{a}}), (kf_e, kf_i) -> {{{{{row}}}}})"
+    if outer:
+        entries = f"CASE WHEN {{a}} IS NULL OR CARDINALITY({{a}}) = 0 THEN [{{{{{empty}}}}}] ELSE {entries} END"
+    return _once(entries, a=value)
+
+
+def _generated_names(node: exp.Expr, pos: bool) -> list[str] | None:
+    """The columns explode or posexplode of a map makes: Spark's (pos, key, value), or the query's own
+    (posexplode(m) AS (p, k, v)); None when the count doesn't fit."""
+    names = [i.name for i in node.parent.expressions] if isinstance(node.parent, exp.Aliases) else []
+    names = names or (["pos", "key", "value"] if pos else ["key", "value"])
+    return names if len(names) == (3 if pos else 2) else None
+
+
+def _explode_map(node: exp.Expr, value: exp.Expr) -> None:
+    """explode(map) and posexplode(map) in a select list, and their _outer forms: Spark's ``key`` and
+    ``value`` columns, after ``pos`` for posexplode."""
+    pos, outer = bool(node.meta.pop(_POS, False)), bool(node.meta.pop(_OUTER, False))
+    item = node.parent if isinstance(node.parent, (exp.Alias, exp.Aliases)) else node
     select = item.parent
     if not isinstance(select, exp.Select):
         return
+    if not pos and not outer:  # explode(m), as before (WR-367): two UNNESTs, which DuckDB keeps in step
+        a = _sql(value)
+        pair = [_parse(f"UNNEST(MAP_KEYS({a})) AS key"), _parse(f"UNNEST(MAP_VALUES({a})) AS value")]
+    else:
+        names = _generated_names(node, pos)
+        if names is None:
+            return
+        pair = [_parse(f"UNNEST({_entries(value, names, outer)}, max_depth := 2)")]
     at = select.expressions.index(item)
-    pair = [_parse(f"UNNEST(MAP_KEYS({a})) AS key"), _parse(f"UNNEST(MAP_VALUES({a})) AS value")]
     select.set("expressions", select.expressions[:at] + pair + select.expressions[at + 1:])
 
 
@@ -881,11 +925,22 @@ def _lateral_map(lateral: exp.Expr, value: exp.Expr) -> None:
     """LATERAL VIEW explode(map) t AS k, v: one row per entry, joined to its row. The map is read once,
     so its keys and values come from the same map even when it holds rand()."""
     alias = lateral.args.get("alias")
-    names = [c.name for c in (alias.columns if alias is not None else [])] or ["key", "value"]
-    if len(names) != 2:
+    pos = bool(lateral.meta.pop(_POS, False))
+    names = [c.name for c in (alias.columns if alias is not None else [])] or (
+        ["pos", "key", "value"] if pos else ["key", "value"])
+    if len(names) != (3 if pos else 2):
         return
     table = alias.name if alias is not None and alias.name else "kf_lateral"
     outer = bool(lateral.args.get("outer"))
+    if pos:  # LATERAL VIEW [OUTER] posexplode(map) t AS p, k, v (WR-369)
+        t = _quoted(table)
+        pos_join = _parse(f"SELECT 1 FROM kf_x CROSS JOIN LATERAL (SELECT UNNEST({_entries(value, names, outer)}, "
+                          f"max_depth := 2)) AS {t}").args["joins"][0]
+        select = lateral.parent
+        if isinstance(select, exp.Select):
+            lateral.pop()
+            select.append("joins", pos_join)
+        return
     a = "kf_map.kf_mv"
     keys = f"CASE WHEN {a} IS NULL OR CARDINALITY({a}) = 0 THEN [NULL] ELSE MAP_KEYS({a}) END" if outer else f"MAP_KEYS({a})"
     values = f"CASE WHEN {a} IS NULL OR CARDINALITY({a}) = 0 THEN [NULL] ELSE MAP_VALUES({a}) END" if outer else f"MAP_VALUES({a})"

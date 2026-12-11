@@ -1,0 +1,695 @@
+{
+  "schema": "kratosforge/academy-question@1",
+  "objective": "2.3.3",
+  "questions": [
+    {
+      "id": "2.3.3-q1",
+      "type": "hotarea",
+      "stem": "An analyst counts failed requests per hour over the last day in an Eventhouse table. Complete the query.",
+      "snippet_label": "KQL query",
+      "snippet": "Requests\n| where Timestamp > {{1}}(1d) and Success == false\n| {{2}} Failures = count() by bin(Timestamp, 1h)",
+      "parts": [
+        {
+          "label": "Time function",
+          "options": [
+            {
+              "id": "a",
+              "text": "datetime"
+            },
+            {
+              "id": "b",
+              "text": "ago"
+            },
+            {
+              "id": "c",
+              "text": "now"
+            },
+            {
+              "id": "d",
+              "text": "startofday"
+            }
+          ]
+        },
+        {
+          "label": "Operator",
+          "options": [
+            {
+              "id": "a",
+              "text": "top"
+            },
+            {
+              "id": "b",
+              "text": "project"
+            },
+            {
+              "id": "c",
+              "text": "extend"
+            },
+            {
+              "id": "d",
+              "text": "summarize"
+            }
+          ]
+        }
+      ],
+      "answer": [
+        "b",
+        "d"
+      ],
+      "explanation": "ago(1d) gives the time one day before now, so the filter keeps the last day, which is how the cheat sheet translates getdate()-1. summarize with count() by bin(Timestamp, 1h) groups rows into hourly buckets. now() alone is the current time, datetime() needs a literal, and startofday() rounds to midnight. project and extend shape columns, and top returns the first rows by a column.",
+      "source": "https://learn.microsoft.com/kusto/query/sql-cheat-sheet?view=microsoft-fabric",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.3.3-q2",
+      "type": "matching",
+      "stem": "A SQL analyst learns KQL. Match each SQL clause to its KQL equivalent. Each KQL operator may be used once, more than once, or not at all.",
+      "options": [
+        {
+          "id": "a",
+          "text": "project"
+        },
+        {
+          "id": "b",
+          "text": "take"
+        },
+        {
+          "id": "c",
+          "text": "summarize ... by"
+        },
+        {
+          "id": "d",
+          "text": "where"
+        },
+        {
+          "id": "e",
+          "text": "sort by"
+        }
+      ],
+      "parts": [
+        {
+          "text": "SELECT name, resultCode"
+        },
+        {
+          "text": "SELECT TOP 100 *"
+        },
+        {
+          "text": "GROUP BY name"
+        },
+        {
+          "text": "WHERE type = 'Azure blob'"
+        },
+        {
+          "text": "ORDER BY timestamp ASC"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "c",
+        "d",
+        "e"
+      ],
+      "explanation": "The cheat sheet maps a column list to project, TOP 100 to take 100, GROUP BY to summarize ... by, WHERE to where (with == for equality), and ORDER BY to sort by.",
+      "source": "https://learn.microsoft.com/kusto/query/sql-cheat-sheet?view=microsoft-fabric",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.3.3-q3",
+      "type": "single",
+      "stem": "A SQL query filters with HAVING COUNT(*) > 3 after a GROUP BY name. How is this written in KQL?",
+      "options": [
+        {
+          "id": "a",
+          "text": "where count() > 3 | summarize by name"
+        },
+        {
+          "id": "b",
+          "text": "summarize Count = count() by name | where Count > 3"
+        },
+        {
+          "id": "c",
+          "text": "summarize count() by name having > 3"
+        },
+        {
+          "id": "d",
+          "text": "having Count > 3"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "KQL has no HAVING; you name the aggregate in summarize and filter it with a later where, as the cheat sheet shows. (a) is wrong because count() can't be used in where before summarizing. (c) and (d) are wrong because KQL has no having keyword.",
+      "source": "https://learn.microsoft.com/kusto/query/sql-cheat-sheet?view=microsoft-fabric",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.3.3-q4",
+      "type": "single",
+      "stem": "An analyst used to SQL wants KQL to show the KQL version of a SQL query they type. What does the documentation describe?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Add -- and explain before the SQL"
+        },
+        {
+          "id": "b",
+          "text": "Prefix the query with TRANSLATE"
+        },
+        {
+          "id": "c",
+          "text": "Run the SQL in the SQL analytics endpoint first"
+        },
+        {
+          "id": "d",
+          "text": "Use .show queries"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Placing a -- comment line and explain before a SQL query returns the equivalent KQL. (b) is wrong because there's no TRANSLATE keyword. (c) is wrong because the endpoint doesn't output KQL. (d) is wrong because .show queries lists past queries.",
+      "source": "https://learn.microsoft.com/kusto/query/sql-cheat-sheet?view=microsoft-fabric",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.3.3-q5",
+      "type": "single",
+      "stem": "A table has millions of rows. An analyst searches the Message column for the word \"timeout\" bounded by spaces. Which operator is faster?",
+      "options": [
+        {
+          "id": "a",
+          "text": "startswith"
+        },
+        {
+          "id": "b",
+          "text": "contains"
+        },
+        {
+          "id": "c",
+          "text": "matches regex"
+        },
+        {
+          "id": "d",
+          "text": "has"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "has looks up terms of three characters or more in the term index and works faster than contains, startswith or endswith; contains scans the column. (b) is wrong because it reverts to scanning. (c) is wrong because a regex scans too. (a) is wrong because startswith tests the start of the value, and has is faster.",
+      "source": "https://learn.microsoft.com/kusto/query/datatypes-string-operators?view=microsoft-fabric",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.3.3-q6",
+      "type": "yesno",
+      "stem": "An analyst filters strings in KQL. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "parts": [
+        {
+          "text": "\"KustoExplorerQueryRun\" has \"Explorer\" returns true."
+        },
+        {
+          "text": "\"KustoExplorerQueryRun\" contains \"Explorer\" returns true."
+        },
+        {
+          "text": "== is case-sensitive."
+        },
+        {
+          "text": "has is case-sensitive."
+        }
+      ],
+      "answer": [
+        "no",
+        "yes",
+        "yes",
+        "no"
+      ],
+      "explanation": "has is term-based, and KustoExplorerQueryRun is one term, so has \"Explorer\" is false while contains finds the substring and is true. == is case-sensitive; =~ is the case-insensitive version. has is case-insensitive; has_cs is the case-sensitive one.",
+      "source": "https://learn.microsoft.com/kusto/query/datatypes-string-operators?view=microsoft-fabric",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.3.3-q7",
+      "type": "single",
+      "stem": "An analyst compares State with \"texas\" and wants matches whatever the case, but is told to prefer the faster form when case is known. The data stores \"TEXAS\". What should they use?",
+      "options": [
+        {
+          "id": "a",
+          "text": "State =~ \"texas\""
+        },
+        {
+          "id": "b",
+          "text": "State == \"TEXAS\""
+        },
+        {
+          "id": "c",
+          "text": "State contains \"tex\""
+        },
+        {
+          "id": "d",
+          "text": "State in~ (\"texas\")"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "When two operators do the same task, the case-sensitive one performs better, so == with the stored casing is preferred over =~. (a) works but is the slower case-insensitive form. (c) is wrong because contains scans and matches partial values. (d) is wrong because in~ is case-insensitive and slower than in or ==.",
+      "source": "https://learn.microsoft.com/kusto/query/datatypes-string-operators?view=microsoft-fabric",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.3.3-q8",
+      "type": "single",
+      "stem": "An analyst needs the number of different EventType values per State over a large table, and an estimate is fine. Which aggregation fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "summarize dcount(EventType) by State"
+        },
+        {
+          "id": "b",
+          "text": "summarize count() by State"
+        },
+        {
+          "id": "c",
+          "text": "distinct State"
+        },
+        {
+          "id": "d",
+          "text": "summarize sum(EventType) by State"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "dcount gives an approximate distinct count, which the cheat sheet suggests for large sets, and the summarize page's example counts storm types per state this way. (b) is wrong because count() counts rows. (c) is wrong because distinct lists states. (d) is wrong because EventType isn't numeric.",
+      "source": "https://learn.microsoft.com/kusto/query/summarize-operator?view=microsoft-fabric",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.3.3-q9",
+      "type": "single",
+      "stem": "A summarize with a by clause runs on a table where the where filter removed every row. What does it return?",
+      "options": [
+        {
+          "id": "a",
+          "text": "An error"
+        },
+        {
+          "id": "b",
+          "text": "One row with zeros"
+        },
+        {
+          "id": "c",
+          "text": "One empty row"
+        },
+        {
+          "id": "d",
+          "text": "No rows"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "With empty input, summarize with a by clause returns no rows; without by, it returns one row. (b) and (c) describe the no-by case. (a) is wrong because empty input isn't an error.",
+      "source": "https://learn.microsoft.com/kusto/query/summarize-operator?view=microsoft-fabric",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.3.3-q10",
+      "type": "single",
+      "stem": "A query computes summarize sum(y), avg(y) over four rows where y is null on one row and 5 on the others. What are the results?",
+      "options": [
+        {
+          "id": "a",
+          "text": "sum_y = null, avg_y = null"
+        },
+        {
+          "id": "b",
+          "text": "sum_y = 15, avg_y = 3.75"
+        },
+        {
+          "id": "c",
+          "text": "sum_y = 15, avg_y = 5"
+        },
+        {
+          "id": "d",
+          "text": "sum_y = 20, avg_y = 5"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Aggregations ignore null values, so the sum of three 5s is 15 and their average is 5. (b) is wrong because the null isn't counted in the average. (a) is wrong because one null doesn't make the result null. (d) is wrong because the null isn't treated as 5.",
+      "source": "https://learn.microsoft.com/kusto/query/summarize-operator?view=microsoft-fabric",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.3.3-q11",
+      "type": "single",
+      "stem": "An analyst needs the most recent event row for each State, with all columns. Which query fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "summarize max(StartTime) by State"
+        },
+        {
+          "id": "b",
+          "text": "summarize arg_max(StartTime, *) by State"
+        },
+        {
+          "id": "c",
+          "text": "top 1 by StartTime"
+        },
+        {
+          "id": "d",
+          "text": "distinct State, StartTime"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "arg_max finds the row with the largest StartTime in each group and, with *, returns all its columns. (a) is wrong because max returns only the value. (c) is wrong because top 1 returns one row overall, not per state. (d) is wrong because distinct returns every pair.",
+      "source": "https://learn.microsoft.com/kusto/query/arg-max-aggregation-function?view=microsoft-fabric",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.3.3-q12",
+      "type": "order",
+      "stem": "An analyst writes a KQL query for the 10 states with the most storm events in 2026. Put the operators in order.",
+      "options": [
+        {
+          "id": "a",
+          "text": "top 10 by Events desc"
+        },
+        {
+          "id": "b",
+          "text": "StormEvents"
+        },
+        {
+          "id": "c",
+          "text": "summarize Events = count() by State"
+        },
+        {
+          "id": "d",
+          "text": "where StartTime between (datetime(2026-01-01) .. datetime(2026-12-31))"
+        }
+      ],
+      "answer": [
+        "b",
+        "d",
+        "c",
+        "a"
+      ],
+      "explanation": "A KQL query starts from the table and pipes left to right. Filtering early with where reduces the rows, summarize counts per state, and top returns the ten largest counts.",
+      "source": "https://learn.microsoft.com/kusto/query/sql-cheat-sheet?view=microsoft-fabric",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.3.3-q13",
+      "type": "single",
+      "stem": "A SQL query uses WHERE type LIKE 'Azure%'. Which KQL filter does the cheat sheet give?",
+      "options": [
+        {
+          "id": "a",
+          "text": "where type like \"Azure%\""
+        },
+        {
+          "id": "b",
+          "text": "where type has \"Azure%\""
+        },
+        {
+          "id": "c",
+          "text": "where type == \"Azure%\""
+        },
+        {
+          "id": "d",
+          "text": "where type startswith \"Azure\""
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "The cheat sheet translates a trailing wildcard to startswith, or to matches regex \"^Azure.*\". (b) and (c) are wrong because % isn't a wildcard in KQL and == tests equality. (a) is wrong because KQL has no like operator.",
+      "source": "https://learn.microsoft.com/kusto/query/sql-cheat-sheet?view=microsoft-fabric",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.3.3-q14",
+      "type": "single",
+      "stem": "A KQL query must keep requests with a non-null resultCode. Which filter fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "where resultCode IS NOT NULL"
+        },
+        {
+          "id": "b",
+          "text": "where resultCode != null"
+        },
+        {
+          "id": "c",
+          "text": "where isnotnull(resultCode)"
+        },
+        {
+          "id": "d",
+          "text": "where notempty(null)"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "The cheat sheet maps IS NOT NULL to isnotnull(). (b) is wrong because comparison with null isn't how KQL tests for nulls. (a) is wrong because IS NOT NULL is SQL syntax. (d) is wrong because it tests a literal, not the column.",
+      "source": "https://learn.microsoft.com/kusto/query/sql-cheat-sheet?view=microsoft-fabric",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.3.3-q15",
+      "type": "multiple",
+      "stem": "An analyst writes summarize queries. Which two statements are true? Each correct answer is a complete solution.",
+      "options": [
+        {
+          "id": "a",
+          "text": "summarize returns one row per distinct combination of group values"
+        },
+        {
+          "id": "b",
+          "text": "Use bin() to group numeric or datetime values into ranges"
+        },
+        {
+          "id": "c",
+          "text": "count() of an empty input with no by returns no rows"
+        },
+        {
+          "id": "d",
+          "text": "summarize sorts its output by the group keys"
+        },
+        {
+          "id": "e",
+          "text": "summarize automatically bins datetimes by hour"
+        }
+      ],
+      "answer": [
+        "a",
+        "b"
+      ],
+      "explanation": "bin() reduces ranges to discrete values, and the output has one row per distinct combination of group values. (e) is wrong because automatic hourly bins are no longer supported; bin explicitly. (c) is wrong because without by, empty input returns one row with count 0. (d) is wrong because the page's examples add sort by to order results.",
+      "source": "https://learn.microsoft.com/kusto/query/summarize-operator?view=microsoft-fabric",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.3.3-q16",
+      "type": "single",
+      "stem": "An analyst needs one result that stacks the last day of dependencies and the last day of exceptions. Which approach fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Filter each table, then combine them with union"
+        },
+        {
+          "id": "b",
+          "text": "Join the two tables on timestamp with the join operator"
+        },
+        {
+          "id": "c",
+          "text": "List both tables separated by a comma, then project every column"
+        },
+        {
+          "id": "d",
+          "text": "Pipe dependencies into exceptions with the | operator"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "union stacks tables, and each side can be filtered first, as the cheat sheet shows: dependencies | where timestamp > ago(1d) | union (exceptions | where timestamp > ago(1d)). (b) is wrong because join matches rows on keys instead of stacking them. (c) and (d) are wrong because neither a comma list with project nor piping one table into another is how KQL stacks tables.",
+      "source": "https://learn.microsoft.com/kusto/query/sql-cheat-sheet?view=microsoft-fabric",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.3.3-q17",
+      "type": "hotarea",
+      "stem": "An analyst returns the names whose average duration is highest, keeping the top 5. Complete the query.",
+      "snippet_label": "KQL query",
+      "snippet": "dependencies\n| summarize AvgD = {{1}}(duration) by name\n| {{2}} 5 by AvgD desc",
+      "parts": [
+        {
+          "label": "Aggregation",
+          "options": [
+            {
+              "id": "a",
+              "text": "sum"
+            },
+            {
+              "id": "b",
+              "text": "avg"
+            },
+            {
+              "id": "c",
+              "text": "dcount"
+            },
+            {
+              "id": "d",
+              "text": "max"
+            }
+          ]
+        },
+        {
+          "label": "Operator",
+          "options": [
+            {
+              "id": "a",
+              "text": "limit"
+            },
+            {
+              "id": "b",
+              "text": "top"
+            },
+            {
+              "id": "c",
+              "text": "take"
+            },
+            {
+              "id": "d",
+              "text": "sort"
+            }
+          ]
+        }
+      ],
+      "answer": [
+        "b",
+        "b"
+      ],
+      "explanation": "avg computes the average duration per name, and top 5 by AvgD desc returns the five highest, matching the cheat sheet's TOP ... ORDER BY translation. sum and max give totals and peaks, and dcount counts distinct values. take and limit return arbitrary rows without ordering, and sort orders rows but doesn't take a count.",
+      "source": "https://learn.microsoft.com/kusto/query/sql-cheat-sheet?view=microsoft-fabric",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.3.3-q18",
+      "type": "yesno",
+      "stem": "An analyst tunes KQL string filters. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "parts": [
+        {
+          "text": "A search for a term shorter than three characters uses the term index."
+        },
+        {
+          "text": "in is case-sensitive and in~ isn't."
+        },
+        {
+          "text": "Dedicated operators such as has_ipv4 are optimized for IPv4 searches."
+        },
+        {
+          "text": "startswith is case-sensitive by default."
+        }
+      ],
+      "answer": [
+        "no",
+        "yes",
+        "yes",
+        "no"
+      ],
+      "explanation": "The term index covers terms of three characters or more, so shorter terms make the query scan the column. in is case-sensitive and in~ isn't. has_ipv4 and related operators are optimized for IPv4 addresses and prefixes. startswith isn't case-sensitive; startswith_cs is.",
+      "source": "https://learn.microsoft.com/kusto/query/datatypes-string-operators?view=microsoft-fabric",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.3.3-q19",
+      "type": "single",
+      "stem": "An analyst wants the average duration per operation with friendlier column names: AvgD for the average and Name for operationName. Which KQL fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "summarize avg(duration) as AvgD by operationName as Name"
+        },
+        {
+          "id": "b",
+          "text": "summarize AvgD = avg(duration) by Name = operationName"
+        },
+        {
+          "id": "c",
+          "text": "project AvgD = avg(duration), Name = operationName"
+        },
+        {
+          "id": "d",
+          "text": "extend AvgD = avg(duration) by Name"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "In summarize you name columns with Name = expression, for both the aggregate and the group key. (a) is wrong because as isn't how KQL names these columns. (c) is wrong because project doesn't aggregate. (d) is wrong because extend doesn't take a by clause.",
+      "source": "https://learn.microsoft.com/kusto/query/sql-cheat-sheet?view=microsoft-fabric",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.3.3-q20",
+      "type": "single",
+      "stem": "A summarize groups by EventType over a very large table, and the analyst wants the work partitioned across cluster nodes by a key. Which parameter does the page describe?",
+      "options": [
+        {
+          "id": "a",
+          "text": "hint.shufflekey"
+        },
+        {
+          "id": "b",
+          "text": "hint.materialized"
+        },
+        {
+          "id": "c",
+          "text": "hint.concurrency"
+        },
+        {
+          "id": "d",
+          "text": "hint.remote"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "summarize supports hint.shufflekey to partition data by a key, along with hint.strategy=shuffle and hint.num_partitions. (b), (c) and (d) aren't summarize parameters listed on the page.",
+      "source": "https://learn.microsoft.com/kusto/query/summarize-operator?view=microsoft-fabric",
+      "version": 1,
+      "status": "draft"
+    }
+  ]
+}

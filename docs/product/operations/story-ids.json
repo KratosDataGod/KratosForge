@@ -87,6 +87,15 @@
       "note": "WR-750 is the program docs (docs/academy/program/). WR-751 is the registry catalog fields with the DP-600, PL-300 and DP-900 planned registries. WR-752 spaced review, WR-753 study planner, WR-754 dataset generator. WR-755 dbx-de-associate E02 history() list for deltalake 1.7."
     },
     {
+      "key": "academy-dp600",
+      "name": "Academy DP-600",
+      "thread": "Build DP-600 training in Academy",
+      "workstream": "devex",
+      "blocks": [{"first": "WR-880", "last": "WR-899"}],
+      "next": "WR-881",
+      "note": "WR-880 is the DP-600 docs (docs/academy/dp-600/): coverage matrix, curriculum plan, local execution, backlog. The backlog numbers WR-881 to WR-899."
+    },
+    {
       "key": "app-studio",
       "name": "App Studio program",
       "thread": "Build App Studio into a full Fabric app IDE",

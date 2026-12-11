@@ -169,6 +169,14 @@ nav = [
         { "Delivery plan" = "academy/databricks/delivery-plan.md" },
         { "Verification" = "academy/databricks/verification.md" },
       ] },
+      { "DP-600 path" = [
+        { "Overview" = "academy/dp-600/README.md" },
+        { "Coverage matrix" = "academy/dp-600/coverage.md" },
+        { "Curriculum plan" = "academy/dp-600/curriculum.md" },
+        { "Local execution" = "academy/dp-600/local-execution.md" },
+        { "DAX bridge design" = "academy/dp-600/dax-bridge-design.md" },
+        { "Backlog" = "academy/dp-600/backlog.md" },
+      ] },
       { "Assessments" = "academy/assessments.md" },
       { "Program (2026-12)" = [
         { "Overview" = "academy/program/README.md" },

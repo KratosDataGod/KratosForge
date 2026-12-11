@@ -4787,3 +4787,18 @@ html[data-motion="on"] .tree-ach.earned .tree-ach-badge { filter: drop-shadow(0 
 .as-fab-runs { color: var(--warn); font-weight: 600; }
 .as-fab-diff .add { color: var(--ok); }
 .as-fab-diff .del { color: var(--danger); }
+
+/* Settings > Editions (editions.js) */
+.edition-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin: 8px 0; }
+.edition-cell { border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; background: var(--surface); }
+.edition-value { font-size: 16px; font-weight: 600; }
+.edition-family summary { cursor: pointer; padding: 6px 0; font-weight: 600; }
+.edition-list { list-style: none; padding-left: 0; margin: 4px 0 8px; }
+.edition-list li { padding: 4px 0; }
+.edition-list li.out { color: var(--muted); }
+.edition-mark { display: inline-block; width: 18px; font-weight: 700; color: var(--accent); }
+.edition-list li.out .edition-mark { color: var(--muted); }
+.edition-matrix { border-collapse: collapse; font-size: 13px; }
+.edition-matrix th, .edition-matrix td { padding: 4px 8px; border-bottom: 1px solid var(--border-soft); text-align: center; }
+.edition-matrix td:first-child, .edition-matrix th:first-child { text-align: left; }
+.editions-tab .table-scroll { overflow-x: auto; }

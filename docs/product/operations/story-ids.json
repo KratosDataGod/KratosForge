@@ -101,8 +101,8 @@
       "thread": "Build KratosForge commercialization foundation",
       "workstream": "platform",
       "blocks": [{"first": "WR-900", "last": "WR-919"}],
-      "next": "WR-904",
-      "note": "WR-900 is the commercial catalog and feature registry (sidecar/fabric_desktop/commercial/catalog.json). WR-901 is licence states, WR-902 the entitlement interface and operating modes, WR-903 the program docs (docs/product/commercial/). WR-904 onward are planned in docs/product/commercial/backlog.md."
+      "next": "WR-908",
+      "note": "WR-900 is the commercial catalog and feature registry (sidecar/fabric_desktop/commercial/catalog.json). WR-901 is licence states, WR-902 the entitlement interface and operating modes, WR-903 the program docs (docs/product/commercial/). WR-904 is Product check's FEAT- rows. WR-905 to WR-907 are Settings > Editions (engine calls, My KratosForge with View as, Compare editions). WR-908 onward are planned in docs/product/commercial/backlog.md."
     }
   ],
   "exceptions": [

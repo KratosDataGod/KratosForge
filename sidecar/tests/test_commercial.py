@@ -66,9 +66,11 @@ def test_source_paths_exist():
 
 
 def test_training_is_free():
-    """Chris, 2026-12-11: training is part of the free edition; only the organization dashboard is not."""
+    """Chris, 2026-12-11: training is part of the free edition. Only the organization dashboard, and Academy
+    Plus's certificates and coaching (his card tap, 2026-12-11), are not training."""
+    not_training = {"academy.enterprise.learning_dashboard", "academy.certificates.completion", "academy.coaching.sessions"}
     for feature in cat.load().features:
-        if feature.family == "academy" and feature.id != "academy.enterprise.learning_dashboard":
+        if feature.family == "academy" and feature.id not in not_training:
             assert "community" in feature.editions, feature.id
 
 
@@ -88,6 +90,12 @@ def test_nothing_is_sold_as_ready_yet():
     """Acceptance 10 + 'do not sell experimental functionality': no feature is commercially ready without evidence."""
     sellable = {r["id"] for r in cat.load().readiness_classes if r["sellable"]}
     assert not [f.id for f in cat.load().features if f.readiness in sellable]
+
+
+def test_academy_plus_sells_certificates_and_coaching():
+    catalog = cat.load()
+    own = {f.id for f in catalog.features if "academy_plus" in f.editions and "community" not in f.editions}
+    assert own == {"academy.certificates.completion", "academy.coaching.sessions"}
 
 
 def test_every_price_is_a_hypothesis():

@@ -1104,7 +1104,7 @@ async function renderSettings() {
   // Environment (kf-environment.js) is the KratosForge Environment this PC uses (CP-010).
   // Platform parity (platform-parity.js, PAR-004) is a tab as well: the rail stays at 8.
   const tabIds = [["general", "General"], ["connections", "Connections"], ["environment", "Environment"], ["integrations", "Integrations"],
-    ["parity", "Platform parity"], companion?.available ? ["companion", "Mobile companion"] : null].filter(Boolean);
+    ["parity", "Platform parity"], ["editions", "Editions"], companion?.available ? ["companion", "Mobile companion"] : null].filter(Boolean);
   const tab = previewShown() && tabIds.some(([id]) => id !== "general" && id === state.settingsTab) ? state.settingsTab : "general";
   const tabs = previewShown() ? h("div", { class: "subtabs", role: "tablist", "aria-label": "Settings" },
     tabIds.map(([id, label]) =>
@@ -1115,6 +1115,8 @@ async function renderSettings() {
   const environment = h("div", { class: "kf-environment" });
   const parity = h("div", { class: "parity-tab" });
   const companionBox = h("div", { class: "companion" });
+  // Editions (editions.js, WR-906/907): My KratosForge, View as and Compare editions. Reads only.
+  const editions = h("div", { class: "editions-tab" });
   // The platform is set up in one place, Platform > Settings (UX-009); Settings only points there.
   const platform = previewShown() ? h("section", { class: "card pad platform-link" },
     h("div", { class: "row" }, h("div", { class: "grow" }, h("h2", {}, "Platform ", previewTag()),
@@ -1124,7 +1126,7 @@ async function renderSettings() {
   if (state.view !== "settings") return;
   setView(settingsPageView(pageIntro("How KratosForge signs in, updates and talks to you. ", learnMore("settings")),
     tabs, tab === "integrations" ? integrations : tab === "connections" ? connections : tab === "environment" ? environment
-      : tab === "parity" ? parity : tab === "companion" ? companionBox : [account, updates, display, editor, previews, usage, platform, notify, about, advanced].filter(Boolean)));
+      : tab === "parity" ? parity : tab === "editions" ? editions : tab === "companion" ? companionBox : [account, updates, display, editor, previews, usage, platform, notify, about, advanced].filter(Boolean)));
   if (tab === "integrations") {
     renderIntegrationsTab(integrations);
     return;
@@ -1139,6 +1141,10 @@ async function renderSettings() {
   }
   if (tab === "parity") {
     renderParityTab(parity);
+    return;
+  }
+  if (tab === "editions") {
+    renderEditionsTab(editions);
     return;
   }
   if (tab === "companion") {

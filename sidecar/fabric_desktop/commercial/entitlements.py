@@ -75,6 +75,41 @@ def resolve_mode(catalog: cat.Catalog, environ: Mapping[str, str] | None = None)
     return "community_preview"
 
 
+VIEW_AS_NOTE = "A preview of what this edition includes. It changes nothing you can use."
+
+
+def view_as(catalog: cat.Catalog, target: str) -> dict[str, Any]:
+    """What an edition or a plan includes, for the always-available "View as" switcher (Chris, 2026-12-11).
+
+    It works in every mode, Commercial included, and never grants anything: it reads the catalog only, and
+    no Decision or licence comes from it. ``target`` is an edition id or a plan id (a plan shows its
+    edition's capabilities, plus its own attributes such as Founding Forger).
+    """
+    plan = catalog.plan(target)
+    edition_id = plan["edition"] if plan else target
+    edition = catalog.edition(edition_id)
+    if edition is None:
+        raise KeyError(f"No edition or plan {target!r}")
+    rows = [{"id": f.id, "name": f.name, "family": f.family, "value": f.value, "status": f.status,
+             "readiness": f.readiness, "included": edition_id in f.editions or f.always_available,
+             "trial_days": f.trial_days} for f in catalog.features]
+    built = [r for r in rows if r["status"] != "planned"]
+    return {"target": target, "edition": edition, "plan": plan, "grants_access": False, "note": VIEW_AS_NOTE,
+            "attributes": list((plan or {}).get("grants_attributes", [])),
+            "counts": {"included": sum(1 for r in built if r["included"]),
+                       "not_included": sum(1 for r in built if not r["included"]),
+                       "planned": sum(1 for r in rows if r["status"] == "planned" and r["included"])},
+            "features": rows}
+
+
+def view_targets(catalog: cat.Catalog) -> list[dict[str, Any]]:
+    """Every edition and plan the switcher offers, editions first, in catalog order."""
+    editions = [{"id": e["id"], "name": e["name"], "kind": "edition"}
+                for e in sorted(catalog.editions, key=lambda e: e["order"])]
+    plans = [{"id": p["id"], "name": p["name"], "kind": p["kind"], "edition": p["edition"]} for p in catalog.plans]
+    return editions + plans
+
+
 class Entitlements:
     def __init__(self, catalog: cat.Catalog | None = None, licence: lic.Licence | None = None, *,
                  mode: str | None = None, now: dt.datetime | None = None,

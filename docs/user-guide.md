@@ -704,7 +704,7 @@ A repository's **Fabric workspace** tab shows how a Fabric workspace's own Git c
 
 ## Settings
 
-Open Settings from the gear at the bottom of the left rail, or from the account menu. Settings has tabs: **General**, below; **Connections** (Preview), for Databricks and Snowflake connection profiles; **Environment** (Preview), the [KratosForge Environment](#kratosforge-environment-preview) this PC uses; **Integrations** (Preview), which connects [external AI tools](#external-ai-tools); and **Platform parity** (Preview), how close KratosForge comes to Fabric, Databricks and Snowflake ([Platform parity in Settings](parity.md#platform-parity-in-settings-preview)).
+Open Settings from the gear at the bottom of the left rail, or from the account menu. Settings has tabs: **General**, below; **Connections** (Preview), for Databricks and Snowflake connection profiles; **Environment** (Preview), the [KratosForge Environment](#kratosforge-environment-preview) this PC uses; **Integrations** (Preview), which connects [external AI tools](#external-ai-tools); **Platform parity** (Preview), how close KratosForge comes to Fabric, Databricks and Snowflake ([Platform parity in Settings](parity.md#platform-parity-in-settings-preview)); and **Editions** (Preview), below.
 
 | Section | What's there |
 | --- | --- |
@@ -721,6 +721,17 @@ Open Settings from the gear at the bottom of the left rail, or from the account 
 | **Advanced** | Folded until you open it: the App (client) ID, the notebook process and its limits, OneLake writes, the Academy exercise sandbox, and the SQL query limits. See [Advanced settings](#advanced-settings). |
 
 Anything your organization has set shows "Set by your organization's policy" and can't be changed there.
+
+### Editions (Preview)
+
+Settings > Editions shows **My KratosForge**: your edition, licence, organization and membership. While
+KratosForge is in Community Preview, everything that exists stays available to you, whatever the edition,
+and no prices are set.
+
+**View as** lists every edition and plan. Pick one to see what it includes and what it doesn't. It is a
+preview only: it changes nothing you can use. **Compare editions** lists what one edition adds over
+another. Learning is free in every edition. A licence never changes your Fabric, Databricks or Snowflake
+permissions. How editions work: [commercial foundation](product/commercial/README.md).
 
 ### KratosForge Environment (Preview)
 

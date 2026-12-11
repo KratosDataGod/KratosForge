@@ -147,6 +147,11 @@ from .organizations_service import METHODS as ORGANIZATION_METHODS  # noqa: E402
 
 METHODS |= ORGANIZATION_METHODS
 
+# Settings > Editions, Preview (commercial_service.py, WR-905): read-only edition and View as calls.
+from .commercial_service import METHODS as COMMERCIAL_METHODS  # noqa: E402
+
+METHODS |= COMMERCIAL_METHODS
+
 # The optimization engine's assessment (opportunities_service.py, engine only).
 from .opportunities_service import METHODS as OPPORTUNITY_METHODS  # noqa: E402
 

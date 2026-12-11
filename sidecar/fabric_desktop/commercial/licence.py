@@ -11,6 +11,9 @@ approval and a Security read, and will use an established signature scheme (neve
     expired   past the grace period: the edition falls back to Community
     revoked   withdrawn by the issuer
 
+A licence with no end and no last_validated (a perpetual licence never checked online) stays active:
+the issuer must set last_validated on every licence that is meant to be re-checked.
+
 No state ever touches a person's own work: notebooks, projects and exports stay theirs (catalog
 features marked always_available, such as platform.data.own_work).
 """

@@ -104,10 +104,12 @@ test("New lakehouse cancelled at its name attaches nothing and creates nothing",
   assert.strictEqual(await page().evaluate(() => state.notebook.lakehouse ?? null), null);
 });
 
-test("Run in Fabric with no lakehouse says to attach one first, and asks the engine nothing", { skip }, async () => {
+test("Run in Fabric with no lakehouse says to attach one first, and asks the engine nothing", { skip, timeout: 30000 }, async () => {
   await page().evaluate(() => { loadIntoState({ name: "Unattached", cells: [] }); go("notebook"); });
   const from = app.calls.length;
-  await page().evaluate(() => runInFabric());
+  // Not awaited: if the check went on to sign in and run, the call would wait on the fakes, so the assertions
+  // below fail it rather than the run hanging.
+  await page().evaluate(() => { runInFabric(); });
   await page().waitForFunction(() => !document.getElementById("toast").hidden);
   assert.strictEqual(await page().locator("#toast").innerText(), "Attach a lakehouse first. The notebook runs in that lakehouse's workspace.");
   assert.deepStrictEqual(app.calls.slice(from).map((c) => c.method), []);

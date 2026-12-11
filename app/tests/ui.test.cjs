@@ -7480,6 +7480,26 @@ process.stdout.write(JSON.stringify(out));`;
   assert.match(app, /\.\.\.\(cloud \|\| \[\]\)\.map\(\(r\) => \(\{[\s\S]{0,400}seconds: fabricRunSeconds\(r\)/, "the Fabric rows use fabricRunSeconds");
 });
 
+// WR-830: a run Fabric refuses at once ends before this PC's own start (taken after the request, in whole
+// seconds), so Monitor said "Took -1s". Fabric's own start is used when it gave one, and never below 0.
+test("Monitor > Runs never shows a Fabric run taking less than no time", () => {
+  const { spawnSync } = require("node:child_process");
+  const activity = fs.readFileSync(path.join(ui, "activity.js"), "utf8");
+  const helpers = `${activity.match(/const fabricUtc = .*\n/)[0]}${activity.match(/function fabricRunSeconds\([\s\S]*?\n}\n/)[0]}`;
+  const script = `${helpers}
+process.stdout.write(JSON.stringify({
+  fabric: fabricRunSeconds({ started_at: "2026-12-08T22:10:05+00:00", fabric_started_at: "2026-12-08T22:10:04.312+00:00", finished_at: "2026-12-08T22:10:04.5980000" }),
+  ours: fabricRunSeconds({ started_at: "2026-12-08T22:10:05+00:00", finished_at: "2026-12-08T22:10:04.5980000" }),
+  odd: fabricRunSeconds({ started_at: "not a time", finished_at: "2026-12-08T22:10:04" }),
+}));`;
+  const run = spawnSync(process.execPath, ["-e", script], { env: { ...process.env, TZ: "America/Chicago" }, encoding: "utf8" });
+  assert.strictEqual(run.status, 0, run.stderr);
+  const out = JSON.parse(run.stdout);
+  assert.ok(Math.abs(out.fabric - 0.286) < 0.001, `took ${out.fabric} s`);
+  assert.strictEqual(out.ours, 0);
+  assert.strictEqual(out.odd, "");
+});
+
 // WR-824: the Fabric view that fails to open, or that the shell holds back because the last run ended
 // with it open (a freeze), says why and offers Open Fabric here, which asks the shell with open: true.
 function fabricViewHarness(answers) {

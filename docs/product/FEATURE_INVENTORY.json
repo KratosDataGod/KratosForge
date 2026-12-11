@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
   "assessed": {
-    "commit": "7ed22afcadbc7348d1b6b1adf939bb2eb468b051",
+    "commit": "56edebf6704a4aa02acea64976841bbca9fdae5b",
     "date": "2026-12-11",
     "method": [
       "Read the source of sidecar/fabric_desktop, app/ui, app/src-tauri and .github/workflows",
@@ -110,7 +110,8 @@
       "Product check 2026-12-09 23:42 at 5957f56e43276426eaf628593fd972960598ee9a: 2 PRs merged after 2251880d; 1 was a product data, docs audit, operations or plan PR and the other 1 were linked by title; other rows were not re-read.",
       "Product check 2026-12-10 11:42 at 1af5fa7ea8e123de72e6be39fcc9247aa6e18082: 13 PRs merged after 5957f56e; 1 was a product data, docs audit, operations or plan PR and the other 12 were linked by title; other rows were not re-read.",
       "Product check 2026-12-10 23:42 at 6cd02f86110d4377dad59b9614eab7d2d2a58a0f: 10 PRs merged after 1af5fa7e; 1 was a product data, docs audit, operations or plan PR and the other 9 were linked by title; other rows were not re-read.",
-      "Product check 2026-12-11 11:42 at 7ed22afcadbc7348d1b6b1adf939bb2eb468b051: 5 PRs merged after 6cd02f86; 0 were product data, docs audit, operations or plan PRs and the other 5 were linked by title; other rows were not re-read."
+      "Product check 2026-12-11 11:42 at 7ed22afcadbc7348d1b6b1adf939bb2eb468b051: 5 PRs merged after 6cd02f86; 0 were product data, docs audit, operations or plan PRs and the other 5 were linked by title; other rows were not re-read.",
+      "Product check 2026-12-11 23:42 at 56edebf6704a4aa02acea64976841bbca9fdae5b: 15 PRs merged after 7ed22afc; 1 was a product data, docs audit, operations or plan PR and the other 14 were linked by title; six inventory rows were added for WR-904 (FEAT-DEV-05, FEAT-DEV-06, FEAT-FAB-14, FEAT-ADM-12, FEAT-ADM-13, FEAT-META-20) from their code, docs and tests run here; other rows were not re-read."
     ],
     "test_run": "At b7b04cc: sidecar 656 passed, 2 skipped; UI 23 passed. At 9715e28: sidecar 1405 passed, 2 skipped (428 s); UI 51 passed; browser tests not run (Playwright not installed); Rust not run (build fails on Linux, and CI has no cargo test). At be3e45b: sidecar 3926 passed, 74 skipped (1,066 s, Linux, Python 3.13); UI 285 browser tests passed (Playwright, Chromium); ui.test.cjs passed At 524e6a3: CI run 2235 on main passed every job (engine pytest, ui.test.cjs, browser tests in headless Chromium, cargo test); here, ui.test.cjs passed 284 of 284 (Linux, Node 22). At bb084c6 (2026-10-26): CI on main runs the merged PRs' tests; not re-run here."
   },
@@ -2992,7 +2993,9 @@
         3772,
         3780,
         3813,
-        3845
+        3845,
+        3874,
+        3875
       ]
     },
     {
@@ -3648,9 +3651,11 @@
         3836,
         3850,
         3857,
+        3860,
         3862,
         3863,
-        3865
+        3865,
+        3871
       ],
       "workstream": "SQL development sprint",
       "next_action": "SQL editor rows are tracked by the warehouse program now (WH-08 Messages and Chart merged).",
@@ -9036,7 +9041,13 @@
         3861,
         3864,
         3867,
-        3870
+        3870,
+        3872,
+        3873,
+        3876,
+        3877,
+        3878,
+        3879
       ],
       "workstream": "Fabric and Databricks unified development",
       "next_action": "Screens after a mockup; never install databricks-connect into the engine (ADR-004).",
@@ -9741,6 +9752,328 @@
         3629,
         3683
       ]
+    },
+    {
+      "id": "FEAT-DEV-05",
+      "name": "Academy",
+      "description": "Certification packs over Learn: DP-700 and Databricks exercises graded in a sandbox on this PC, practice and simulated exams with review, hints and explanations, and a readiness view per exam domain.",
+      "pillar": "Local development",
+      "category": "Developer Experience and Productivity",
+      "status": "Implemented",
+      "verification": "Partially Verified",
+      "evidence": [
+        {
+          "kind": "test",
+          "ref": "sidecar/tests/test_academy_exercises.py",
+          "note": "Academy engine: 170 passed at 56edebf6 in the 2026-12-11 23:42 product check (test_academy_exercises.py, test_academy_exam_service.py, test_academy_offline.py)"
+        },
+        {
+          "kind": "test",
+          "ref": "app/tests/browser/academy.test.cjs",
+          "note": "8 passed at 56edebf6 in the 2026-12-11 23:42 product check"
+        },
+        {
+          "kind": "doc",
+          "ref": "docs/product/reviews/PB-128-academy.md",
+          "note": "PB-128 accepted with documented limits by Chris, 2026-12-09"
+        }
+      ],
+      "source": [
+        "sidecar/fabric_desktop/academy/",
+        "sidecar/fabric_desktop/academy_service.py",
+        "sidecar/fabric_desktop/academy_exam_service.py",
+        "app/ui/academy.js",
+        "app/ui/academy-assessments.js"
+      ],
+      "tests": [
+        "sidecar/tests/test_academy_exercises.py",
+        "sidecar/tests/test_academy_exam_service.py",
+        "sidecar/tests/test_academy_offline.py",
+        "app/tests/browser/academy.test.cjs",
+        "app/tests/browser/academy-assessments.test.cjs"
+      ],
+      "docs": [
+        "docs/academy/README.md",
+        "docs/academy/dp-700-coverage.md",
+        "docs/academy/fabric-gaps.md"
+      ],
+      "ui": {
+        "surface": "Academy (bottom of the left rail)",
+        "preview": true
+      },
+      "limitations": [
+        "No Fabric-verified checks (ACD-014 in docs/academy/backlog.md)",
+        "No local KQL engine: KQL objectives are covered by questions and simulated exercises only",
+        "Exams are simulations, labelled as such"
+      ],
+      "workstream": "Academy program",
+      "backlog": [
+        "PB-128"
+      ],
+      "next_action": "The DP-600 Academy program extends it; Fabric-verified checks (ACD-014) and a Kusto emulator need Chris's go.",
+      "prs": [
+        3700
+      ]
+    },
+    {
+      "id": "FEAT-FAB-14",
+      "name": "App Studio",
+      "description": "Describe an app or start from a template, edit it visually or with your own AI model as patch operations on one application specification, preview it with sample numbers, keep every version, and publish it to Fabric.",
+      "pillar": "Enterprise services",
+      "category": "Fabric Integration and Deployment",
+      "status": "Implemented",
+      "verification": "Partially Verified",
+      "evidence": [
+        {
+          "kind": "test",
+          "ref": "sidecar/tests/test_appstudio.py",
+          "note": "App Studio engine: 103 passed at 56edebf6 in the 2026-12-11 23:42 product check (test_appstudio.py, test_appstudio_service.py, test_appstudio_publish.py)"
+        },
+        {
+          "kind": "test",
+          "ref": "app/tests/browser/appstudio.test.cjs",
+          "note": "6 passed at 56edebf6 in the 2026-12-11 23:42 product check"
+        }
+      ],
+      "source": [
+        "sidecar/fabric_desktop/appstudio/",
+        "sidecar/fabric_desktop/appstudio_service.py",
+        "sidecar/fabric_desktop/appstudio_ai_service.py",
+        "app/ui/appstudio.js",
+        "app/ui/appstudio-ai.js",
+        "app/ui/appstudio-fabric.js"
+      ],
+      "tests": [
+        "sidecar/tests/test_appstudio.py",
+        "sidecar/tests/test_appstudio_service.py",
+        "sidecar/tests/test_appstudio_publish.py",
+        "app/tests/browser/appstudio.test.cjs",
+        "app/tests/browser/appstudio-publish.test.cjs"
+      ],
+      "docs": [
+        "docs/app-studio.md",
+        "docs/architecture/app-studio.md",
+        "docs/app-studio/program/current-state.md"
+      ],
+      "ui": {
+        "surface": "Create > Applications > App Studio",
+        "preview": true
+      },
+      "limitations": [
+        "A live publish to a Fabric workspace was not observed in this assessment",
+        "AI edits need the person's own model connection"
+      ],
+      "workstream": "App Studio program",
+      "backlog": [
+        "PB-127"
+      ],
+      "next_action": "Live publish on kf_tenant_test, then the acceptance card."
+    },
+    {
+      "id": "FEAT-ADM-12",
+      "name": "Fabric Excellence Assessment",
+      "description": "Scores one workspace against versioned controls in ten dimensions from read-only evidence (items, definitions, job history, roles, capacities, lakehouse properties, Git), with findings, plans, exceptions and trends; a failed critical control caps the rating.",
+      "pillar": "Enterprise services",
+      "category": "Enterprise Administration and FinOps",
+      "status": "Implemented",
+      "verification": "Partially Verified",
+      "evidence": [
+        {
+          "kind": "test",
+          "ref": "sidecar/tests/test_excellence.py",
+          "note": "FEA engine: 82 passed at 56edebf6 in the 2026-12-11 23:42 product check (test_excellence.py, test_excellence_catalog.py)"
+        },
+        {
+          "kind": "test",
+          "ref": "app/tests/browser/optimize-excellence.test.cjs",
+          "note": "4 passed at 56edebf6 in the 2026-12-11 23:42 product check"
+        }
+      ],
+      "source": [
+        "sidecar/fabric_desktop/excellence/",
+        "sidecar/fabric_desktop/excellence_service.py",
+        "app/ui/optimize-excellence.js"
+      ],
+      "tests": [
+        "sidecar/tests/test_excellence.py",
+        "sidecar/tests/test_excellence_catalog.py",
+        "app/tests/browser/optimize-excellence.test.cjs"
+      ],
+      "docs": [
+        "docs/optimize/excellence-assessment.md",
+        "docs/optimize/excellence-api-matrix.md",
+        "docs/product/fabric-excellence-assessment-plan.md"
+      ],
+      "ui": {
+        "surface": "Optimize > Assessment > Excellence",
+        "preview": true
+      },
+      "limitations": [
+        "Reads only; a run against a live workspace was not observed in this assessment"
+      ],
+      "workstream": "Fabric Excellence Assessment",
+      "backlog": [
+        "PB-138"
+      ],
+      "next_action": "Owned by the FEA thread; a live read on kf_tenant_test needs Chris's go."
+    },
+    {
+      "id": "FEAT-ADM-13",
+      "name": "Enterprise Savings Intelligence",
+      "description": "Savings computed only from measured runs: an attribution waterfall of avoided CU, accruals as ledger events, baselines, corrections, headroom, pricing per platform and exports; Compare platforms puts one workload's measured cost side by side.",
+      "pillar": "Enterprise services",
+      "category": "Enterprise Administration and FinOps",
+      "status": "Partially Implemented",
+      "verification": "Partially Verified",
+      "evidence": [
+        {
+          "kind": "test",
+          "ref": "sidecar/tests/test_savings_attribution.py",
+          "note": "Savings engine: 74 passed at 56edebf6 in the 2026-12-11 23:42 product check (test_savings_attribution.py, test_savings_accruals.py, test_compare_service.py)"
+        },
+        {
+          "kind": "test",
+          "ref": "app/tests/browser/platform-compare.test.cjs",
+          "note": "11 passed at 56edebf6 in the 2026-12-11 23:42 product check"
+        },
+        {
+          "kind": "code",
+          "ref": "sidecar/fabric_desktop/savings/",
+          "note": "Only compare_service.py and compare_store.py call the savings package; the ledger has no screen of its own"
+        }
+      ],
+      "source": [
+        "sidecar/fabric_desktop/savings/",
+        "sidecar/fabric_desktop/compare_service.py",
+        "sidecar/fabric_desktop/compare_store.py",
+        "app/ui/platform-compare.js"
+      ],
+      "tests": [
+        "sidecar/tests/test_savings_attribution.py",
+        "sidecar/tests/test_savings_accruals.py",
+        "sidecar/tests/test_compare_service.py",
+        "app/tests/browser/platform-compare.test.cjs"
+      ],
+      "docs": [
+        "docs/product/enterprise-savings-intelligence-plan.md",
+        "docs/product/savings-reporting-schema.md"
+      ],
+      "ui": {
+        "surface": "Optimize > Cost and savings > Compare platforms",
+        "preview": true
+      },
+      "limitations": [
+        "The savings ledger (attribution, accruals, realized savings) is engine only",
+        "Never shows a saving it did not measure"
+      ],
+      "workstream": "Enterprise Savings Intelligence",
+      "backlog": [
+        "PB-137"
+      ],
+      "next_action": "Owned by the ESI thread; a ledger view needs a mockup and Chris's tap."
+    },
+    {
+      "id": "FEAT-META-20",
+      "name": "Semantic model analysis",
+      "description": "Compares semantic definitions (TMSL, TMDL, Apache Ossie, Semantic View): structural and property parity (L1, L2), measures run on the same generated data (L3), a compatibility matrix per target, and what changed between two versions.",
+      "pillar": "Enterprise services",
+      "category": "Fabric Integration and Deployment",
+      "status": "Implemented but Not Exposed",
+      "verification": "Partially Verified",
+      "evidence": [
+        {
+          "kind": "test",
+          "ref": "sidecar/tests/test_semantic_parity.py",
+          "note": "Semantic analysis engine: 207 passed at 56edebf6 in the 2026-12-11 23:42 product check (test_semantic_parity.py, test_semantic_parity_l3.py, test_semantic_matrix.py, test_ossie_compare.py)"
+        },
+        {
+          "kind": "code",
+          "ref": "sidecar/fabric_desktop/semantic_parity.py",
+          "note": "No engine method or screen calls parity, the matrix or version compare yet"
+        }
+      ],
+      "source": [
+        "sidecar/fabric_desktop/semantic_parity.py",
+        "sidecar/fabric_desktop/semantic_parity_l3.py",
+        "sidecar/fabric_desktop/semantic_matrix.py",
+        "sidecar/fabric_desktop/ossie_compare.py"
+      ],
+      "tests": [
+        "sidecar/tests/test_semantic_parity.py",
+        "sidecar/tests/test_semantic_parity_l3.py",
+        "sidecar/tests/test_semantic_matrix.py",
+        "sidecar/tests/test_ossie_compare.py"
+      ],
+      "docs": [
+        "docs/product/semantic-engineering-plan.md",
+        "docs/semantic-model-ossie.md"
+      ],
+      "ui": {
+        "surface": "None (engine only)",
+        "preview": false
+      },
+      "limitations": [
+        "Engine only: no screen yet",
+        "L3 runs SQL measures only"
+      ],
+      "workstream": "Semantic engineering (TMDL thread)",
+      "backlog": [
+        "PB-110"
+      ],
+      "depends_on": [
+        "FEAT-META-19"
+      ],
+      "next_action": "Owned by the TMDL thread; a screen needs a mockup and Chris's tap."
+    },
+    {
+      "id": "FEAT-DEV-06",
+      "name": "Ranks",
+      "description": "Thirteen ranks earned only from work verified on this PC (Learn exercises and lessons, clean Validate runs, fixes checked with Compare, achievements), shown as tiers with art on Profile; the rank is the profile's title.",
+      "pillar": "Local development",
+      "category": "Developer Experience and Productivity",
+      "status": "Implemented",
+      "verification": "Partially Verified",
+      "evidence": [
+        {
+          "kind": "test",
+          "ref": "sidecar/tests/test_ranks.py",
+          "note": "21 passed at 56edebf6 in the 2026-12-11 23:42 product check"
+        },
+        {
+          "kind": "test",
+          "ref": "app/tests/browser/profile.test.cjs",
+          "note": "10 passed at 56edebf6 in the 2026-12-11 23:42 product check"
+        }
+      ],
+      "source": [
+        "sidecar/fabric_desktop/ranks.py",
+        "sidecar/fabric_desktop/progress_service.py",
+        "app/ui/profile.js"
+      ],
+      "tests": [
+        "sidecar/tests/test_ranks.py",
+        "sidecar/tests/test_ranks_mutation.py",
+        "app/tests/browser/profile.test.cjs"
+      ],
+      "docs": [
+        "docs/profile.md"
+      ],
+      "ui": {
+        "surface": "Profile > Ranks (when progression is on)",
+        "preview": true
+      },
+      "limitations": [
+        "Counts only what this PC's profile records; nothing counts time, runs or lines of code"
+      ],
+      "workstream": "Developer classes and mastery",
+      "backlog": [
+        "PB-125",
+        "PB-134"
+      ],
+      "depends_on": [
+        "FEAT-DEV-01"
+      ],
+      "next_action": "Mastery lane owns further work; rank art comes from Chris."
     }
   ]
 }

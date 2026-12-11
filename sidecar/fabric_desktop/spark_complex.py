@@ -878,8 +878,10 @@ def _entries(value: exp.Expr, names: list[str], outer: bool) -> str:
     once (_once), and an _outer form gives one row of NULLs for an empty or NULL map (WR-369)."""
     fields = ["CAST(kf_i - 1 AS INT)"] if len(names) == 3 else []
     fields += ["STRUCT_EXTRACT(kf_e, 'key')", "STRUCT_EXTRACT(kf_e, 'value')"]
-    row = ", ".join(f"{_quoted(n)}: {f}" for n, f in zip(names, fields, strict=True))
-    empty = ", ".join(f"{_quoted(n)}: NULL" for n in names)
+    # the query's own names are quoted, and their braces doubled, since _once reads the text as a template
+    quoted = [_quoted(n).replace("{", "{{").replace("}", "}}") for n in names]
+    row = ", ".join(f"{q}: {f}" for q, f in zip(quoted, fields, strict=True))
+    empty = ", ".join(f"{q}: NULL" for q in quoted)
     entries = f"LIST_TRANSFORM(MAP_ENTRIES({{a}}), (kf_e, kf_i) -> {{{{{row}}}}})"
     if outer:
         entries = f"CASE WHEN {{a}} IS NULL OR CARDINALITY({{a}}) = 0 THEN [{{{{{empty}}}}}] ELSE {entries} END"

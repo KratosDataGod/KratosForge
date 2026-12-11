@@ -62,3 +62,19 @@ def test_a_volatile_map_runs_once_per_row(run):
     """map(uuid(), ...) is read once (spark_complex._once): one entry, whose key is the uuid it was given."""
     got = run("SELECT p, length(k), v FROM (SELECT 1) LATERAL VIEW OUTER posexplode(map(uuid(), 7)) t AS p, k, v")
     assert got[1] == [[0, 36, 7]], got
+
+
+@pytest.mark.parametrize("code, names", [
+    ("SELECT posexplode(m) AS (`{a}`, k, v) FROM q WHERE i = 1", ["{a}", "k", "v"]),
+    ("SELECT posexplode(map('\"x', i)) AS (`{a}`, k, v) FROM q WHERE i = 1", ["{a}", "k", "v"]),
+    ("SELECT posexplode_outer(m) AS (`a}`, `{0}`, `x\"y`) FROM q WHERE i = 1", ["a}", "{0}", 'x"y']),
+    ("SELECT `{a}`, `}{`, v FROM q LATERAL VIEW posexplode(m) t AS `{a}`, `}{`, v WHERE i = 1", ["{a}", "}{", "v"]),
+    ("SELECT `{a}`, `}{`, `{{` FROM q LATERAL VIEW OUTER posexplode(m) t AS `{a}`, `}{`, `{{` WHERE i = 1",
+     ["{a}", "}{", "{{"]),
+])
+def test_the_querys_own_names_stay_names(run, code, names):
+    """Security on #3877: the names went into the rewrite's template, so braces in one were read as a placeholder
+    ({a} named the column after the map's SQL) and a quote in the map's SQL ended the name early."""
+    got = run(code)
+    assert got[0] == names, got
+    assert len(got[1]) in (1, 2) and all(len(r) == 3 for r in got[1]), got

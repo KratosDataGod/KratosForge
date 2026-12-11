@@ -120,6 +120,39 @@ def test_trimming_keeps_the_newest_reports_from_a_line_start(tmp_path):
     assert not logs.trim_crash_log(path, cap=size, keep=200)
 
 
+def test_a_report_written_while_the_tail_is_read_is_kept(tmp_path, monkeypatch):
+    """faulthandler can write while trim_crash_log reads the tail; that report is read too, not cut (WR-920)."""
+    path = tmp_path / logs.ENGINE_CRASH_LOG
+    path.write_text(SURVIVED * 100, encoding="utf-8")
+    real_open = type(path).open
+
+    class Racing:
+        def __init__(self, f):
+            self.f, self.reads = f, 0
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            self.f.close()
+
+        def __getattr__(self, name):
+            return getattr(self.f, name)
+
+        def read(self):
+            data = self.f.read()
+            self.reads += 1
+            if self.reads == 1:  # faulthandler's handle appends just after the first read returns
+                with real_open(path, "a", encoding="utf-8") as engine:
+                    engine.write("Fatal Python error: Segmentation fault\n")
+            return data
+
+    monkeypatch.setattr(type(path), "open", lambda self, mode="r", *a, **k:
+                        Racing(real_open(self, mode, *a, **k)) if mode == "r+b" else real_open(self, mode, *a, **k))
+    assert logs.trim_crash_log(path, cap=100, keep=200)
+    assert path.read_text(encoding="utf-8").endswith("Fatal Python error: Segmentation fault\n")
+
+
 def test_trimming_a_file_with_no_line_end_left_keeps_only_the_note(tmp_path):
     path = tmp_path / logs.ENGINE_CRASH_LOG
     path.write_bytes(b"x" * 1000)

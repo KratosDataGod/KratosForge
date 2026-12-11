@@ -12,7 +12,7 @@ The grain says what one fact row is. Declare it first, because it decides which 
 
 An amount recorded on the header, such as a shipping fee, belongs to the whole order. Copying it onto every line repeats it once per line. Keep it in an order-grain fact, or allocate it explicitly; don't copy it.
 
-Dates here are formatted with DuckDB's `strftime`; in a Fabric Warehouse the T-SQL is `FORMAT` or `CONVERT`, and the rest of the query is the same.
+Dates here are formatted with DuckDB's `strftime`; in a Fabric Warehouse the T-SQL is `FORMAT` or `CONVERT`.
 
 ## Steps
 

@@ -12,7 +12,7 @@ A factless fact records that something happened or was in effect, with no measur
 
 Choose the grain carefully. With the promotion in the grain, overlapping promotions are two rows, so you can still tell which promotion ran.
 
-Dates here are formatted with DuckDB's `strftime`; in a Fabric Warehouse the T-SQL is `FORMAT` or `CONVERT`, and the rest of the query is the same.
+Dates here are formatted with DuckDB's `strftime`; in a Fabric Warehouse the T-SQL is `FORMAT` or `CONVERT`.
 
 ## On your own
 

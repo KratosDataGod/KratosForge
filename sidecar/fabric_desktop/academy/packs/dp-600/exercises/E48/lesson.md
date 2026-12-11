@@ -12,7 +12,7 @@ A role-playing dimension is one dimension used for several relationships, such a
 
 The views hold no data of their own, so the date table is maintained once.
 
-Dates here are formatted with DuckDB's `strftime`; in a Fabric Warehouse the T-SQL is `FORMAT` or `CONVERT`, and the rest of the query is the same.
+Dates here are formatted with DuckDB's `strftime`; in a Fabric Warehouse the T-SQL is `FORMAT` or `CONVERT`.
 
 ## Steps
 

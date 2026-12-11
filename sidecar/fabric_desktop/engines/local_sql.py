@@ -48,6 +48,9 @@ from .contract import RESULT_BYTES, CellRequest, CellResult, OutputSink, Session
 from ..duckdb_rows import duckdb_major, first_row, keep_try_cast
 
 _T = "unit_tests"
+# a map column's size/cardinality and explode/LATERAL VIEW, written from its type as the notebook's Spark SQL does
+# (spark_complex): without them DuckDB's ARRAY_LENGTH and UNNEST of a MAP stopped with a binder error (WR-367)
+_MAP_FORMS = ("size", "explode", "lateral")
 _LOCAL_COST = Support("unsupported", "Runs on this PC, so the engine bills nothing; Metrics has the measured "
                       "time. Reading or writing OneLake from this PC still uses Fabric capacity.")
 _NO_VARIABLES = Support("unsupported", "A SQL session holds tables, not variables; Catalog lists them.")
@@ -505,7 +508,8 @@ class DuckDBSession(_SqlSession):
         In both, an array, map or struct holding a decimal cast to STRING is written as Spark writes it (WR-163)."""
         from ..spark_complex import spark_complex_types
         return spark_complex_types(statement, self._con,
-                                   kinds=("text", "reverse", "ansi_index") if dialect == "databricks" else ("to_json", "int_shift", "text", "reverse"))
+                                   kinds=("text", "reverse", "ansi_index", *_MAP_FORMS) if dialect == "databricks"
+                                   else ("to_json", "int_shift", "text", "reverse", *_MAP_FORMS))
 
     def _run(self, request: CellRequest) -> tuple[pa.Table | None, int]:
         try:

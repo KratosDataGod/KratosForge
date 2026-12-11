@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import tempfile
+import time
 from pathlib import Path
 
 import pytest
@@ -177,10 +178,22 @@ def test_quotes_around_a_table_name_in_a_reference_dont_matter(tmp_path):
     assert modellab._squash("'Sales Order'[Amount]") == modellab._squash("Sales Order [Amount]")
     assert modellab._squash("'It''s'[A]") == "it's[a]"
     assert modellab._squash("\"'x'\"") == "\"'x'\""          # quotes not before a reference stay
+    assert modellab._squash("'Store''s'[Region] + 'x'") == "store's[region]+'x'"
+    assert modellab._squash("\"'a'[b]\" & 'T' [c]") == "\"'a'[b]\"&t[c]"   # a string literal is left as it is
     quoted = SOLUTION.replace("Sales[Quantity] * Sales[Price]", "'Sales'[Quantity] * 'Sales'[Price]").replace(
         '[Region] = "West"', "'Customer'[Region] = \"West\"")
     check = [VALIDATION[4], {"kind": "role", "name": "West", "filters": {"Customer": ["Customer[Region]"]}}]
     assert _grade(tmp_path, quoted, check)["passed"]
+
+
+def test_squash_is_linear_on_runs_of_quotes():
+    started = time.thread_time()
+    for text in ("'" * 200_000, "'a''" * 50_000, "\"" * 200_000, "'x'[" * 50_000):
+        modellab._squash(text)
+    for line in ("// file: a" + " " * 500_000 + "x", "// file:" + " \t" * 250_000):
+        with pytest.raises(Refused):
+            modellab.parse(line)
+    assert time.thread_time() - started < 5
 
 
 def test_names_are_compared_without_case(tmp_path):
@@ -264,7 +277,7 @@ def test_no_tables(tmp_path):
 # ---- the change set
 
 def test_parse_and_apply():
-    changes = modellab.parse("// a note\n// file: definition/tables/A.tmdl\ntable A\n// delete: definition/tables/B.tmdl\n")
+    changes = modellab.parse("// a note\n//File :  definition/tables/A.tmdl \t\ntable A\n// delete: definition/tables/B.tmdl\n")
     assert changes == {"definition/tables/A.tmdl": "table A\n", "definition/tables/B.tmdl": None}
     files = modellab.apply({"definition/tables/B.tmdl": "x", "c.pbids": "{}"}, changes)
     assert files == {"definition/tables/A.tmdl": "table A\n", "c.pbids": "{}"}

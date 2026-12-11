@@ -82,11 +82,12 @@ KINDS = ("table", "column", "measure", "hierarchy", "role", "perspective", "calc
 MODES = ("import", "directQuery", "dual", "directLake")
 CARDINALITIES = ("many_to_one", "one_to_one", "one_to_many", "many_to_many")
 _EXTENSIONS = (".tmdl", ".pbism", ".pbir", ".pbip", ".pbids", ".json")
-_MARKER = re.compile(r"^//[ \t]*(file|delete)[ \t]*:[ \t]*(.*?)[ \t]*$", re.IGNORECASE)
+_MARKER = re.compile(r"//[ \t]*(file|delete)[ \t]*:(.*)", re.IGNORECASE)   # the path is stripped in code: linear
 _SEGMENT = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9 _.()&+,'-]{0,119}$")
 _WINDOWS_DEVICES = {"con", "prn", "aux", "nul", *(f"com{i}" for i in range(10)), *(f"lpt{i}" for i in range(10))}
 _SPACE = re.compile(r"\s+")
-_QUOTED_TABLE = re.compile(r"'((?:[^']|'')+)'(?=\s*\[)")   # 'Store'[Region]: the table's quotes are optional in DAX
+# One linear pass over learner text: quoted names, double-quoted strings, other runs, a lone quote.
+_TOKEN = re.compile(r"'(?:[^']|'')*'|\"(?:[^\"]|\"\")*\"|[^'\"]+|['\"]")
 
 
 class Refused(ValueError):
@@ -108,8 +109,14 @@ def _fold(name: Any) -> str:
 def _squash(text: Any) -> str:
     """Text compared without regard to case, white space or the quotes around a table name before a column or
     measure reference ('Store'[Region] and Store[Region] are the same in DAX), as an expression may be laid out."""
-    text = _QUOTED_TABLE.sub(lambda m: m.group(1).replace("''", "'"), str(text or ""))
-    return _SPACE.sub("", text).casefold()
+    tokens = _TOKEN.findall(str(text or ""))
+    out = []
+    for n, tok in enumerate(tokens):
+        after = tokens[n + 1].lstrip() if n + 1 < len(tokens) else ""
+        if len(tok) > 1 and tok[0] == tok[-1] == "'" and after.startswith("["):
+            tok = tok[1:-1].replace("''", "'")   # 'Store'[Region]: the table's quotes are optional in DAX
+        out.append(tok)
+    return _SPACE.sub("", "".join(out)).casefold()
 
 
 def project_path(rel: str) -> str:
@@ -141,7 +148,7 @@ def parse(text: str) -> dict[str, str | None]:
             out[current] = "\n".join(body).strip("\n") + "\n"
 
     for n, line in enumerate(raw.lstrip("﻿").replace("\r\n", "\n").split("\n"), 1):
-        m = _MARKER.fullmatch(line)
+        m = _MARKER.fullmatch(line) if line.startswith("//") else None
         if not m:
             if current is None and line.strip() and not line.strip().startswith("//"):
                 raise Refused(f"Line {n}: start each file with a line like // file: definition/tables/Sales.tmdl.")
@@ -149,7 +156,7 @@ def parse(text: str) -> dict[str, str | None]:
             continue
         close()
         try:
-            path = project_path(m.group(2))
+            path = project_path(m.group(2).strip(" \t"))
         except Refused as exc:
             raise Refused(f"Line {n}: {exc}") from None
         if path in out or path == current:

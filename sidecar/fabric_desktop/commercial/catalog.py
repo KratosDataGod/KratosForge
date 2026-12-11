@@ -29,6 +29,25 @@ PLATFORMS = ("local", "fabric", "databricks", "snowflake")
 # Price statuses validate accepts. "approved" is deliberately missing: approving a price is the product
 # owner's decision, and adding it here is the change that records it.
 PRICE_STATUSES = ("hypothesis",)
+# What a recorded Commercial Mode approval must name: who approved, when (ISO date), and the decision's
+# reference (a card or message id). A missing, empty or placeholder value refuses Commercial Mode.
+APPROVAL_FIELDS = ("approved_by", "approved_at", "decision_ref")
+_PLACEHOLDERS = {"", "tbd", "todo", "x", "n/a", "na", "none", "null", "?", "-", "pending", "test"}
+
+
+def approval_problems(approval: Any) -> list[str]:
+    """Why ``approval`` can't turn on Commercial Mode; an empty list when it names who, when and which decision."""
+    if not isinstance(approval, dict):
+        return ["Commercial Mode needs a recorded product owner approval (commercial_mode_approval)"]
+    problems = []
+    for name in APPROVAL_FIELDS:
+        value = approval.get(name)
+        if not isinstance(value, str) or value.strip().lower() in _PLACEHOLDERS:
+            problems.append(f"commercial_mode_approval.{name} must name a real value")
+    when = approval.get("approved_at")
+    if isinstance(when, str) and when.strip().lower() not in _PLACEHOLDERS and not re.match(r"^\d{4}-\d{2}-\d{2}", when):
+        problems.append("commercial_mode_approval.approved_at must be an ISO date")
+    return problems
 
 
 class CatalogError(ValueError):
@@ -149,8 +168,8 @@ def validate(data: dict[str, Any]) -> list[str]:
     criteria = set(data.get("readiness_criteria", []))
     if data.get("operating_mode") not in MODES:
         problems.append(f"operating_mode must be one of {', '.join(MODES)}")
-    if data.get("operating_mode") == "commercial" and not data.get("commercial_mode_approval"):
-        problems.append("Commercial Mode needs a recorded product owner approval (commercial_mode_approval)")
+    if data.get("operating_mode") == "commercial":
+        problems.extend(approval_problems(data.get("commercial_mode_approval")))
     for priced in [*data.get("editions", []), *data.get("plans", [])]:
         status = (priced.get("price") or {}).get("status")
         if status not in PRICE_STATUSES:

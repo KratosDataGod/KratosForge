@@ -183,5 +183,6 @@ Preview. Release management adds the readiness evidence (WR-912).
 - Approve a price: change its `price.status` and add `"approved"` to `PRICE_STATUSES` in
   `catalog.py` in the same reviewed PR.
 - Turn on Commercial Mode: only by the product owner's explicit decision, recorded in
-  `commercial_mode_approval` (who, when, which catalog version).
+  `commercial_mode_approval` with `approved_by`, `approved_at` (ISO date) and `decision_ref`. A missing,
+  empty or placeholder value keeps Commercial Mode refused.
 - The production product-management console and signing keys never ship in the desktop app.

@@ -6,10 +6,10 @@ service, payment provider or price needs the product owner's explicit approval.
 
 | Id | Story | Phase | Priority | Depends on | Owner | Gate | State |
 |---|---|---|---|---|---|---|---|
-| WR-900 | Commercial catalog and feature registry over the inventory | 1 | P0 | - | Commercialization | Security read | Built (this PR) |
-| WR-901 | Licence states (none, active, trial, grace, expired, revoked) | 1 | P0 | - | Commercialization | Security read | Built (this PR) |
-| WR-902 | Entitlement interface and operating modes | 1 | P0 | WR-900, WR-901 | Commercialization | Security read | Built (this PR) |
-| WR-903 | Program docs (this folder) | 1 | P0 | - | Commercialization | - | Built (this PR) |
+| WR-900 | Commercial catalog and feature registry over the inventory | 1 | P0 | - | Commercialization | Security read | Built (PR #3880) |
+| WR-901 | Licence states (none, active, trial, grace, expired, revoked) | 1 | P0 | - | Commercialization | Security read | Built (PR #3880) |
+| WR-902 | Entitlement interface and operating modes | 1 | P0 | WR-900, WR-901 | Commercialization | Security read | Built (PR #3880) |
+| WR-903 | Program docs (this folder) | 1 | P0 | - | Commercialization | - | Built (PR #3880) |
 | WR-904 | FEAT- rows for Academy, App Studio, FEA, Savings, semantic analysis, ranks | 1 | P1 | WR-900 | Product check | - | Planned |
 | WR-905 | Read-only engine calls: commercial status, catalog, check, compare | 2 | P0 | WR-902 | Commercialization | Security read (inbound surface) | Planned |
 | WR-906 | My KratosForge in Settings > Account: edition, licence state, Founding Forger, available features | 2 | P0 | WR-905 | Commercialization | Mockup tap, UX copy | Mockup posted |

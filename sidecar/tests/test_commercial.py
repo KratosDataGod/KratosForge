@@ -255,7 +255,8 @@ def test_commercial_mode_is_refused_without_approval():
 def approved_catalog() -> cat.Catalog:
     data = raw()
     data["operating_mode"] = "commercial"
-    data["commercial_mode_approval"] = {"by": "product owner", "at": "test only"}
+    data["commercial_mode_approval"] = {"approved_by": "product owner", "approved_at": "2026-12-11",
+                                        "decision_ref": "cmsg_example"}
     return cat.from_dict(data)
 
 
@@ -275,6 +276,31 @@ def test_commercial_mode_gates_only_paid_capabilities_and_never_own_work():
         for feature in catalog.features:
             if feature.always_available and feature.implemented:
                 assert service.allowed(feature.id), feature.id
+
+
+@pytest.mark.parametrize("approval", [
+    {"x": 1}, True, "yes", {}, {"approved_by": "owner", "approved_at": "2026-12-11"},
+    {"approved_by": "TBD", "approved_at": "2026-12-11", "decision_ref": "cmsg_1"},
+    {"approved_by": "owner", "approved_at": "  ", "decision_ref": "cmsg_1"},
+    {"approved_by": "owner", "approved_at": "tomorrow", "decision_ref": "cmsg_1"},
+    {"approved_by": "owner", "approved_at": "2026-12-11", "decision_ref": 7},
+    {"approved_by": "owner", "approved_at": "2026-12-11", "decision_ref": "pending"},
+])
+def test_commercial_mode_needs_a_named_approval(approval):
+    """Security nit on #3880: any truthy value must not count as the product owner's approval."""
+    data = raw()
+    data["operating_mode"] = "commercial"
+    data["commercial_mode_approval"] = approval
+    assert any("commercial_mode_approval" in p for p in cat.validate(data))
+    with pytest.raises(cat.CatalogError):
+        cat.from_dict(data)
+    forged = cat.from_dict(raw())
+    object.__setattr__(forged, "mode", "commercial")
+    object.__setattr__(forged, "commercial_mode_approval", approval)
+    with pytest.raises(ent.CommercialModeNotApproved):
+        ent.resolve_mode(forged, {})
+    with pytest.raises(ent.CommercialModeNotApproved):
+        ent.Entitlements(forged, mode="commercial")
 
 
 def test_feature_entitlement_on_top_of_an_edition():

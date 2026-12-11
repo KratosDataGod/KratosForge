@@ -67,7 +67,7 @@ def resolve_mode(catalog: cat.Catalog, environ: Mapping[str, str] | None = None)
     """The mode this engine runs in. Commercial needs approval; development needs the environment variable."""
     environ = os.environ if environ is None else environ
     if catalog.mode == "commercial":
-        if not catalog.commercial_mode_approval:
+        if cat.approval_problems(catalog.commercial_mode_approval):
             raise CommercialModeNotApproved("Commercial Mode needs the product owner's approval")
         return "commercial"
     if environ.get(DEV_ENV) == "1":
@@ -84,7 +84,7 @@ class Entitlements:
         self.mode = mode or resolve_mode(self.catalog, environ)
         if self.mode not in cat.MODES:
             raise ValueError(f"Unknown mode {self.mode!r}")
-        if self.mode == "commercial" and not self.catalog.commercial_mode_approval:
+        if self.mode == "commercial" and cat.approval_problems(self.catalog.commercial_mode_approval):
             raise CommercialModeNotApproved("Commercial Mode needs the product owner's approval")
         self.now = now or dt.datetime.now(dt.timezone.utc)
 

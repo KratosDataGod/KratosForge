@@ -1,0 +1,5 @@
+customer_id,name,email,city
+1,Alder,a@example.com,"Portland, OR"
+2,Birch,,Austin
+3,Cedar,c@example.com,Denver
+4,Dogwood,,Boston

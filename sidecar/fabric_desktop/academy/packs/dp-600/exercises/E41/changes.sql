@@ -1,0 +1,3 @@
+-- E41: add dbo.vw_CustomerChanges and dbo.usp_UpsertDimCustomer to the warehouse project.
+-- Each object goes in its own file section: -- file: dbo/Views/<Name>.sql or dbo/StoredProcedures/<Name>.sql
+-- vw_CustomerChanges: CustomerID, Name, City, ChangeType ('insert' or 'update') for new or changed staging rows.

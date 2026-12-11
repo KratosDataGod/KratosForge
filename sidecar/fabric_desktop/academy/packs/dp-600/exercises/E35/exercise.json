@@ -1,0 +1,136 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E35",
+  "version": 1,
+  "status": "draft",
+  "title": "Land files in Delta with schema enforcement",
+  "objectives": [
+    "2.1.3"
+  ],
+  "objective_text": "Land two days of order files in one Delta table with fixed types: let the table refuse rows that don't fit, set those rows aside, and add a new column on purpose rather than by accident.",
+  "scenario": "A shop sends its orders as a CSV file every day. Day 2's file has a new channel column and one order whose amount reads n/a. The lakehouse table must keep its types, keep every good order, and say which order was set aside.",
+  "prerequisites": [],
+  "minutes": 30,
+  "mode": "guided",
+  "class": "local_verified",
+  "adapter": "delta_lab",
+  "engine_label": "Python with delta-rs and Polars on this PC",
+  "lesson": "lesson.md",
+  "starter": "land_orders.py",
+  "files": [
+    "orders_day1.csv",
+    "orders_day2.csv"
+  ],
+  "verifies": [
+    "Your script ran on this PC and left a two-version Delta table with the right types, the six good orders and the new column, with the bad order set aside."
+  ],
+  "does_not_verify": [
+    "A Fabric lakehouse or Spark's mergeSchema option; delta-rs writes the same Delta format on this PC.",
+    "Loading through a pipeline or Dataflow Gen2, which is the other way files often land."
+  ],
+  "datasets": [],
+  "expected": {
+    "description": "tables/orders: 2 versions, columns order_id, order_date, amount, channel; 6 rows (orders 1-4, 6, 7). out/rejected.csv: order 5."
+  },
+  "validation": [
+    {
+      "kind": "notebook_ran",
+      "pass": "Your script ran to the end.",
+      "fail": "Your script stopped with an error; read its output."
+    },
+    {
+      "kind": "delta_table",
+      "path": "tables/orders",
+      "versions_min": 2,
+      "versions_max": 2,
+      "operations": [
+        "WRITE"
+      ],
+      "columns": [
+        "order_id",
+        "order_date",
+        "amount",
+        "channel"
+      ],
+      "pass": "tables/orders has two appends and the channel column.",
+      "fail": "Check that each day is one append to the same table, and that channel was added."
+    },
+    {
+      "kind": "schema_matches",
+      "path": "out/orders.parquet",
+      "format": "parquet",
+      "columns": [
+        {
+          "name": "order_id",
+          "type": "BIGINT",
+          "nullable": false
+        },
+        {
+          "name": "order_date",
+          "type": "DATE"
+        },
+        {
+          "name": "amount",
+          "type": "DOUBLE",
+          "nullable": false
+        },
+        {
+          "name": "channel",
+          "type": "VARCHAR"
+        }
+      ],
+      "pass": "The table kept its types and has no empty amounts.",
+      "fail": "A column has the wrong type, or an amount is empty: cast day 2 to the table's types and set aside what doesn't fit."
+    },
+    {
+      "kind": "data_quality",
+      "path": "out/orders.parquet",
+      "format": "parquet",
+      "rules": [
+        {
+          "rule": "row_count",
+          "equals": 6
+        },
+        {
+          "rule": "unique",
+          "column": "order_id"
+        }
+      ],
+      "pass": "All six good orders are in the table, once each.",
+      "fail": "The table should hold the 3 day-1 orders and the 3 good day-2 orders."
+    },
+    {
+      "kind": "data_quality",
+      "path": "out/rejected.csv",
+      "format": "csv",
+      "rules": [
+        {
+          "rule": "row_count",
+          "equals": 1
+        },
+        {
+          "rule": "accepted",
+          "column": "order_id",
+          "values": [
+            5
+          ]
+        }
+      ],
+      "pass": "Order 5 was set aside in out/rejected.csv.",
+      "fail": "out/rejected.csv should hold the one order whose amount isn't a number."
+    }
+  ],
+  "hints": [
+    "Read day 1 with schema_overrides so the table starts with the right types.",
+    "Read day 2 with infer_schema=False, then cast amount with strict=False: the value that isn't a number becomes null, and that's how you find it.",
+    "Appending a frame with a new column is refused unless the write says schema_mode='merge'."
+  ],
+  "explanation": "The table's schema is set by the first write, so day 1 is read with explicit types. Day 2 is read as text, so nothing is guessed, then cast to the same types; the one amount that can't be cast becomes null, which identifies the row to set aside. The good rows are appended with schema_mode='merge', which adds channel to the table on purpose; day 1's rows read it as empty. Writing text columns, keeping the bad row as an empty amount, overwriting day 1 or dropping the new column each leave a table the next report can't trust.",
+  "remediation": [
+    "https://learn.microsoft.com/fabric/fundamentals/delta-lake-interoperability",
+    "https://learn.microsoft.com/fabric/data-engineering/lakehouse-and-delta-tables",
+    "https://learn.microsoft.com/fabric/data-engineering/lakehouse-notebook-load-data"
+  ],
+  "reset": "Reset removes tables/orders and out/ and puts the starter script and both files back.",
+  "parity": null
+}

@@ -2,23 +2,25 @@
 answer (WR-229):
 
 - a date or date-and-time with a .NET date format;
-- an integer or decimal with the ``N``, ``F``, ``D`` and ``X`` standard formats, ``C`` (``en-US``, not below
-  zero), or a custom number format such as ``'#,##0.00'``, ``'000-00-0000'`` or ``'0.0%'``;
+- an integer or decimal with the ``N``, ``F``, ``D`` and ``X`` standard formats, ``C`` (``en-US``; ($1.00)
+  below zero), ``P`` (``en-US``, not below zero), or a custom number format such as ``'#,##0.00'``,
+  ``'000-00-0000'`` or ``'0.0%'``;
 - in the ``en-US`` culture (a warehouse's default, us_english), ``en-GB`` or ``de-DE``.
 
 sqlglot turns the .NET format into a ``strftime`` format as it reads the query, and gets several wrong
 (``'D'``, ``'ddd'``, ``'tt'``, ``'fff'``, ``'s'``), so the parser keeps the call as written
 (:class:`TsqlFormat`) and this module writes it once the value's type is known. Anything else is
 refused by name, never given a different answer: another culture, a culture's abbreviated names and AM/PM
-(which differ between .NET's own versions), ``P``, ``E`` and ``G``, a float, and a negative number that a
-format rounds to zero (``-0`` or ``0``, again by .NET version) or formats as currency.
+(which differ between .NET's own versions), ``C`` and ``P`` outside ``en-US``, ``P`` below zero, ``E`` and
+``G``, a float, and a negative number that a two-section custom format rounds to zero. A negative number that
+any other format rounds to zero is written without its sign (``0.00``), as Fabric Warehouse writes it.
 """
 
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 from sqlglot import exp
 from sqlglot.tokens import TokenType
@@ -330,26 +332,27 @@ def _number(fmt: str, kind: exp.DataType, where: Culture = EN_US) -> exp.Express
         return _hex(_BITS[kind.this], int(digits or "0"), standard.group(1) == "x")
     if letter == "C" and where is EN_US:
         return _currency(int(digits) if digits else 2)
+    if letter == "P" and where is EN_US:
+        return _percent(int(digits) if digits else 2)
     if letter in "CP":
-        what = "'C' (currency) outside 'en-US'" if letter == "C" else "'P' (percent)"
-        raise ValueError(NOT_YET + f"FORMAT's {what} isn't carried yet. .NET's own versions put the symbol and "
-                         "spaces differently. A custom format such as '0.00%' or '#,##0.00 €' gives one answer.")
+        what = "'C' (currency)" if letter == "C" else "'P' (percent)"
+        raise ValueError(NOT_YET + f"FORMAT's {what} outside 'en-US' isn't carried yet. .NET's own versions put the "
+                         "symbol and spaces differently. A custom format such as '0.00%' or '#,##0.00 €' gives one "
+                         "answer.")
     raise ValueError(NOT_YET + f"FORMAT's number format '{fmt}' isn't carried yet. 'N2', 'F2', 'D5', 'X4', 'C2' "
                      "(en-US) and custom formats such as '#,##0.00' are.")
 
 
-def _signed(rounded: exp.Expression, text: exp.Expression, what: str) -> exp.Expression:
-    """``text`` (written from the value's size) with '-' in front when ``rounded`` is below zero. A negative value
-    that rounds to zero stops the query: .NET Framework writes it as 0 and .NET Core as -0."""
+def _signed(rounded: exp.Expression, text: exp.Expression) -> exp.Expression:
+    """``text`` (written from the value's size) with '-' in front when the value is below zero and ``rounded``
+    isn't zero. A negative value that rounds to zero is written without its sign, as Fabric Warehouse writes it
+    (FORMAT(-0.001, 'N2') is 0.00, WR-792)."""
     v = _var()
     below = exp.LT(this=v.copy(), expression=exp.Literal.number(0))
-    zero = exp.EQ(this=rounded.copy(), expression=exp.Literal.number(0))
-    gone = exp.func("ERROR", exp.Literal.string(
-        NOT_YET + f"FORMAT {what} of a negative number that rounds to zero is written -0 or 0 by .NET's own "
-        "versions, so it isn't carried. Round the value first."))
-    return exp.Case(ifs=[exp.If(this=exp.And(this=below, expression=zero), true=gone),
-                         exp.If(this=below.copy(), true=exp.DPipe(this=exp.Literal.string("-"), expression=text,
-                                                                  safe=False))], default=text.copy())
+    shown = exp.NEQ(this=rounded.copy(), expression=exp.Literal.number(0))
+    return exp.Case(ifs=[exp.If(this=exp.And(this=below, expression=shown),
+                                true=exp.DPipe(this=exp.Literal.string("-"), expression=text, safe=False))],
+                    default=text.copy())
 
 
 def _whole(width: int) -> exp.Expression:
@@ -396,7 +399,7 @@ def _grouped(whole: exp.Expression, where: Culture) -> exp.Expression:
 def _fixed(places: int, grouped: bool, where: Culture) -> exp.Expression:
     """'N' and 'F' with ``places`` decimals, rounded half away from zero as .NET rounds a decimal, with the
     culture's separator between thousands for 'N' and its decimal separator. A negative value that rounds to zero
-    stops the query, as in a custom format: .NET Framework writes 0.00 and .NET Core -0.00."""
+    is written without its sign (0.00), as Fabric Warehouse writes it."""
     rounded = _rounded(places)
     whole, decimals = _digits(rounded)
     out: exp.Expression = _grouped(whole, where) if grouped else exp.Cast(this=whole, to=exp.DataType.build("VARCHAR"))
@@ -404,18 +407,47 @@ def _fixed(places: int, grouped: bool, where: Culture) -> exp.Expression:
         fraction = _call("RPAD", decimals, exp.Literal.number(places), exp.Literal.string("0"))
         out = exp.DPipe(this=exp.DPipe(this=out, expression=exp.Literal.string(where.decimal), safe=False),
                         expression=fraction, safe=False)
-    return _signed(rounded, out, f"'{'N' if grouped else 'F'}{places}'")
+    return _signed(rounded, out)
+
+
+def _unsigned_fixed(rounded: exp.Expression, places: int) -> exp.Expression:
+    """``rounded`` (a size, never below zero) with ',' between thousands and ``places`` decimals, as en-US."""
+    whole, decimals = _digits(rounded)
+    out: exp.Expression = _grouped(whole, EN_US)
+    if places:
+        fraction = _call("RPAD", decimals, exp.Literal.number(places), exp.Literal.string("0"))
+        out = exp.DPipe(this=exp.DPipe(this=out, expression=exp.Literal.string("."), safe=False),
+                        expression=fraction, safe=False)
+    return out
 
 
 def _currency(places: int) -> exp.Expression:
-    """'C' in en-US: $1,234.50. Below zero .NET Framework writes ($1,234.50) and .NET Core -$1,234.50, so a
-    negative value stops the query by name."""
-    below = exp.LT(this=_var(), expression=exp.Literal.number(0))
+    """'C' in en-US: $1,234.50, and ($1,234.50) below zero, as Fabric Warehouse writes it (WR-792). A negative
+    value that rounds to zero is written $0.00."""
+    rounded = _rounded(places)
+    text = exp.DPipe(this=exp.Literal.string("$"), expression=_unsigned_fixed(rounded, places), safe=False)
+    below = exp.And(this=exp.LT(this=_var(), expression=exp.Literal.number(0)),
+                    expression=exp.NEQ(this=rounded.copy(), expression=exp.Literal.number(0)))
+    wrapped = exp.DPipe(this=exp.DPipe(this=exp.Literal.string("("), expression=text.copy(), safe=False),
+                        expression=exp.Literal.string(")"), safe=False)
+    return exp.Case(ifs=[exp.If(this=below, true=wrapped)], default=text)
+
+
+def _percent(places: int) -> exp.Expression:
+    """'P' in en-US: the value times 100 with ``places`` decimals, ',' between thousands and '%' after it with no
+    space (0.1234 is 12.34%), as Fabric Warehouse writes it (WR-792). Below zero stops the query by name: .NET's
+    own versions put the sign and the space differently, and Fabric's answer isn't checked yet."""
+    if places > 38:
+        raise ValueError(NOT_YET + "FORMAT's number formats are carried with at most 38 decimal places.")
+    # 100 as HUGEINT, so an INT's percent is multiplied wide (as in a custom '0%').
+    size = exp.Mul(this=_var(), expression=exp.cast(exp.Literal.number(100), "HUGEINT"))
+    rounded = exp.Round(this=size, decimals=exp.Literal.number(places))
     stop = exp.func("ERROR", exp.Literal.string(
-        NOT_YET + "FORMAT 'C' of a negative number is written ($1.00) or -$1.00 by .NET's own versions, so it isn't "
-        "carried. A custom format such as '$#,##0.00;-$#,##0.00' gives one answer."))
-    text = exp.DPipe(this=exp.Literal.string("$"), expression=_fixed(places, True, EN_US), safe=False)
-    return exp.Case(ifs=[exp.If(this=below, true=stop)], default=text)
+        NOT_YET + "FORMAT 'P' of a negative number isn't carried yet. .NET's own versions put the sign and the "
+        "space differently. A custom format such as '0.00%' gives one answer."))
+    text = exp.DPipe(this=_unsigned_fixed(rounded, places), expression=exp.Literal.string("%"), safe=False)
+    return exp.Case(ifs=[exp.If(this=exp.LT(this=_var(), expression=exp.Literal.number(0)), true=stop)],
+                    default=text)
 
 
 # ---- custom number formats: '#,##0.00', '000-00-0000', '0.0%', '$#,##0;($#,##0)'
@@ -506,7 +538,7 @@ def _custom(fmt: str, where: Culture) -> exp.Expression:
     first = _section(sections[0])
     if len(sections) == 1:
         rounded, text = _written(first, where)
-        return _signed(rounded, text, f"'{fmt}'")
+        return _signed(rounded, text)
     rounded, text = _written(first, where)
     neg_rounded, neg_text = _written(_section(sections[1]), where)
     v = _var()
@@ -660,7 +692,9 @@ def _parse(node: TsqlParse) -> exp.Expression:
     integer = to.this in exp.DataType.INTEGER_TYPES
     g, d = re.escape(where.group), re.escape(where.decimal)
     whole = rf"[0-9]+(?:{g}[0-9]{{3}})*" if not integer else rf"[0-9]+(?:{g}[0-9]{{3}})*"
-    shape = rf"^[+-]?(?:{whole}(?:{d}[0-9]*)?|{d}[0-9]+)$" if not integer else rf"^[+-]?{whole}$"
+    # An integer type takes a decimal separator and zeros after it: TRY_PARSE('12.0' AS INT) is 12 in Fabric
+    # (WR-793). Other decimals ('12.5') .NET may round or refuse, so they stop by name.
+    shape = rf"^[+-]?(?:{whole}(?:{d}[0-9]*)?|{d}[0-9]+)$" if not integer else rf"^[+-]?{whole}(?:{d}0+)?$"
     text = _call("REGEXP_REPLACE", exp.Cast(this=node.this, to=exp.DataType.build("VARCHAR")),
                  exp.Literal.string(r"^\s+|\s+$"), exp.Literal.string(""), exp.Literal.string("g"))
     v = _var()
@@ -668,6 +702,9 @@ def _parse(node: TsqlParse) -> exp.Expression:
                                      exp.Literal.string(where.group), exp.Literal.string(""))
     if where.decimal != ".":
         plain = exp.func("REPLACE", plain, exp.Literal.string(where.decimal), exp.Literal.string("."))
+    if integer:
+        plain = _call("REGEXP_REPLACE", cast(exp.Expression, plain), exp.Literal.string(r"\.0+$"),
+                      exp.Literal.string(""))  # exp.func is typed as Expr; it builds an Expression
     number = exp.TryCast(this=plain, to=to.copy()) if node.args.get("safe") else exp.Cast(this=plain, to=to.copy())
     number.meta["kf_digits"] = True  # digits only: converts the same in T-SQL and DuckDB, so no type note
     fits = _call("REGEXP_MATCHES", v.copy(), exp.Literal.string(shape))
@@ -683,7 +720,7 @@ def _parse(node: TsqlParse) -> exp.Expression:
         this=exp.Literal.string(NOT_YET + f"{name} of '"), expression=v.copy(), safe=False),
         expression=exp.Literal.string(
             f"' isn't carried yet. Here {name} reads a sign, digits, '{where.group}' between thousands"
-            + ("" if integer else f" and '{where.decimal}' before decimals")
+            + (f" and '{where.decimal}' before zeros" if integer else f" and '{where.decimal}' before decimals")
             + ". .NET may read the rest another way."), safe=False))
     case = exp.Case(ifs=[exp.If(this=exp.Is(this=v.copy(), expression=exp.Null()), true=exp.Null()),
                          exp.If(this=fits, true=number),

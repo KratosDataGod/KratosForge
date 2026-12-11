@@ -53,6 +53,8 @@ CLAIMS: list[Claim] = [
     # Whole-number arithmetic wraps as Spark's does with ANSI off (WR-116, #3031)
     Claim("sql-compatibility.md", "2147483647 + 1", "notebook"),
     Claim("sql-compatibility.md", "CAST(100 AS TINYINT) + CAST(100 AS TINYINT)", "notebook"),
+    # Comparisons and order of arrays and structs (WR-271)
+    _nb("array(NULL, 5) < array(1)"),
     # Array and string functions at their edges (#3069)
     Claim("sql-compatibility.md", "substring_index('aaa', 'aa', -1)", "notebook"),
     Claim("sql-compatibility.md", "upper('ß')", "notebook"),
@@ -143,7 +145,11 @@ CLAIMS: list[Claim] = [
     _ts("FORMAT(255, 'X4')"),
     _ts("FORMAT(-1, 'X')"),
     _ts("FORMAT(1234.5, 'C')"),
+    _ts("FORMAT(-0.001, 'N2')"),
+    _ts("FORMAT(-1234.5, 'C')"),
+    _ts("FORMAT(0.1234, 'P')"),
     _ts("PARSE('1.234,5' AS DECIMAL(10, 2) USING 'de-DE')"),
+    _ts("TRY_PARSE('12.0' AS int)"),
     _ts("STR(1234.5)"),
     _ts("YEAR(5)"),
     # Local T-SQL text and numbers read as dates (WR-275)

@@ -1,0 +1,2304 @@
+{
+ "schema_version": 1,
+ "catalog_version": "2026.12.11-1",
+ "about": "KratosForge commercial catalog: product families, editions, plans and the commercial feature registry. Data, not code: change packaging here, never in the app. Every price is a hypothesis until the product owner approves it. Each feature lists the FEAT- ids of docs/product/FEATURE_INVENTORY.json that implement it; the inventory stays the evidence source.",
+ "operating_mode": "community_preview",
+ "commercial_mode_approval": null,
+ "readiness_classes": [
+  {
+   "id": "concept",
+   "name": "Concept",
+   "sellable": false
+  },
+  {
+   "id": "experimental",
+   "name": "Experimental",
+   "sellable": false
+  },
+  {
+   "id": "community_preview",
+   "name": "Community Preview",
+   "sellable": false
+  },
+  {
+   "id": "public_preview",
+   "name": "Public Preview",
+   "sellable": false
+  },
+  {
+   "id": "commercially_ready",
+   "name": "Commercially Ready",
+   "sellable": true
+  },
+  {
+   "id": "enterprise_ready",
+   "name": "Enterprise Ready",
+   "sellable": true
+  },
+  {
+   "id": "deprecated",
+   "name": "Deprecated",
+   "sellable": false
+  }
+ ],
+ "readiness_criteria": [
+  "functional_completeness",
+  "reliability",
+  "performance",
+  "security",
+  "privacy",
+  "accessibility",
+  "documentation",
+  "installation",
+  "upgrade",
+  "licensing_compatibility",
+  "supportability",
+  "platform_compatibility",
+  "automated_tests",
+  "customer_value",
+  "known_limitations"
+ ],
+ "families": [
+  {
+   "id": "platform",
+   "name": "KratosForge Platform",
+   "description": "The shared foundation every edition gets: the app, sign-in, security, support and the person's ownership of their own work. Never sold separately."
+  },
+  {
+   "id": "academy",
+   "name": "KratosForge Academy",
+   "description": "Local-first learning for data professionals: certification training, hands-on labs, practice exams and progress. Core learning is free."
+  },
+  {
+   "id": "professional",
+   "name": "KratosForge Professional",
+   "description": "Daily productivity for working data professionals: local notebooks, SQL, pipelines, semantic models, Fabric Apps, debugging and deployment."
+  },
+  {
+   "id": "enterprise",
+   "name": "KratosForge Enterprise",
+   "description": "Platform management, governance, optimization and shared services for organizations."
+  },
+  {
+   "id": "marketplace",
+   "name": "KratosForge Marketplace",
+   "description": "A future place to discover, share and sell reusable assets."
+  },
+  {
+   "id": "partner",
+   "name": "KratosForge Partner Program",
+   "description": "A future program for consultancies, trainers and solution providers."
+  }
+ ],
+ "editions": [
+  {
+   "id": "community",
+   "name": "Community",
+   "audience": "Everyone",
+   "order": 1,
+   "price": {
+    "amount_usd": 0,
+    "interval": "year",
+    "status": "hypothesis"
+   },
+   "seats": {
+    "included": 1,
+    "per_seat": false
+   }
+  },
+  {
+   "id": "academy_plus",
+   "name": "Academy Plus",
+   "audience": "Students and learners",
+   "order": 2,
+   "price": {
+    "amount_usd": 99,
+    "interval": "year",
+    "status": "hypothesis"
+   },
+   "seats": {
+    "included": 1,
+    "per_seat": false
+   },
+   "note": "Training is free (Chris, 2026-12-11), so this edition has no exclusive capability yet. Its purpose needs a product owner decision."
+  },
+  {
+   "id": "professional",
+   "name": "Professional",
+   "audience": "Individual data professionals",
+   "order": 3,
+   "price": {
+    "amount_usd": 299,
+    "interval": "year",
+    "status": "hypothesis"
+   },
+   "seats": {
+    "included": 1,
+    "per_seat": false
+   }
+  },
+  {
+   "id": "team",
+   "name": "Team",
+   "audience": "Development and consulting teams",
+   "order": 4,
+   "price": {
+    "amount_usd": 2499,
+    "interval": "year",
+    "status": "hypothesis"
+   },
+   "seats": {
+    "included": 10,
+    "per_seat": false
+   }
+  },
+  {
+   "id": "enterprise",
+   "name": "Enterprise",
+   "audience": "Enterprise organizations",
+   "order": 5,
+   "price": {
+    "amount_usd": 15000,
+    "amount_usd_max": 100000,
+    "interval": "year",
+    "status": "hypothesis",
+    "negotiated": true
+   },
+   "seats": {
+    "included": null,
+    "per_seat": true
+   }
+  }
+ ],
+ "plans": [
+  {
+   "id": "founding_professional",
+   "name": "Founding Professional",
+   "edition": "professional",
+   "kind": "founding",
+   "price": {
+    "amount_usd": 199,
+    "interval": "first_year",
+    "status": "hypothesis"
+   },
+   "target_members": 100,
+   "grants_attributes": [
+    "founding_forger"
+   ],
+   "benefits": [
+    "Early access to new capabilities",
+    "Product feedback sessions",
+    "Founding Forger profile recognition",
+    "Preferential renewal terms for a defined period (terms need approval)"
+   ]
+  },
+  {
+   "id": "founding_enterprise",
+   "name": "Founding Enterprise",
+   "edition": "enterprise",
+   "kind": "founding",
+   "price": {
+    "amount_usd": 10000,
+    "interval": "first_year",
+    "status": "hypothesis"
+   },
+   "target_members": 5,
+   "grants_attributes": [
+    "founding_forger"
+   ],
+   "benefits": [
+    "Enterprise design partnership",
+    "Roadmap feedback",
+    "Early access to enterprise capabilities",
+    "Structured onboarding",
+    "Value realization reporting"
+   ]
+  },
+  {
+   "id": "professional_trial",
+   "name": "Professional trial",
+   "edition": "professional",
+   "kind": "trial",
+   "days": 14,
+   "price": {
+    "amount_usd": 0,
+    "status": "hypothesis"
+   }
+  },
+  {
+   "id": "educational",
+   "name": "Educational licence",
+   "edition": "professional",
+   "kind": "educational",
+   "price": {
+    "amount_usd": 0,
+    "status": "hypothesis"
+   }
+  },
+  {
+   "id": "nonprofit",
+   "name": "Nonprofit licence",
+   "edition": "team",
+   "kind": "nonprofit",
+   "price": {
+    "status": "hypothesis"
+   }
+  },
+  {
+   "id": "partner",
+   "name": "Partner licence",
+   "edition": "team",
+   "kind": "partner",
+   "price": {
+    "status": "hypothesis"
+   }
+  }
+ ],
+ "licence_kinds": [
+  "individual",
+  "organization",
+  "seat",
+  "feature",
+  "edition",
+  "trial",
+  "promotional",
+  "founding",
+  "partner",
+  "educational",
+  "nonprofit",
+  "offline",
+  "perpetual"
+ ],
+ "membership_attributes": [
+  {
+   "id": "founding_forger",
+   "name": "Founding Forger",
+   "note": "A membership attribute shown on the profile. Never a rank, and never replaces an earned rank or achievement."
+  }
+ ],
+ "features": [
+  {
+   "id": "platform.shell.core",
+   "name": "Desktop app, local engine and navigation",
+   "description": "Desktop app, local engine and navigation",
+   "family": "platform",
+   "category": "Platform foundation",
+   "platforms": [
+    "local"
+   ],
+   "status": "partial",
+   "readiness": "community_preview",
+   "editions": [
+    "community",
+    "academy_plus",
+    "professional",
+    "team",
+    "enterprise"
+   ],
+   "always_available": true,
+   "inventory": [
+    "FEAT-SHL-01",
+    "FEAT-SHL-02",
+    "FEAT-SHL-03",
+    "FEAT-SHL-04",
+    "FEAT-SHL-05",
+    "FEAT-SHL-06",
+    "FEAT-SHL-07",
+    "FEAT-SHL-09",
+    "FEAT-DEV-02",
+    "FEAT-DEV-03"
+   ],
+   "source": [],
+   "depends_on": [],
+   "owner": "Windows hardening",
+   "value": "The app itself: shell, engine, pages, errors, accessibility and updates.",
+   "docs": [
+    "docs/architecture.md"
+   ]
+  },
+  {
+   "id": "platform.auth.sign_in",
+   "name": "Sign-in to Microsoft Fabric with the person's own account",
+   "description": "Sign-in to Microsoft Fabric with the person's own account",
+   "family": "platform",
+   "category": "Security and identity",
+   "platforms": [
+    "fabric"
+   ],
+   "status": "implemented",
+   "readiness": "public_preview",
+   "editions": [
+    "community",
+    "academy_plus",
+    "professional",
+    "team",
+    "enterprise"
+   ],
+   "always_available": true,
+   "inventory": [
+    "FEAT-AUTH-01",
+    "FEAT-AUTH-02",
+    "FEAT-AUTH-03"
+   ],
+   "source": [],
+   "depends_on": [],
+   "owner": "Security QC",
+   "value": "Uses the person's existing Fabric permissions; a KratosForge licence never adds any.",
+   "docs": [
+    "docs/permissions.md"
+   ]
+  },
+  {
+   "id": "platform.settings.policy",
+   "name": "Settings and organization policy file",
+   "description": "Settings and organization policy file",
+   "family": "platform",
+   "category": "Administration",
+   "platforms": [
+    "local"
+   ],
+   "status": "implemented",
+   "readiness": "public_preview",
+   "editions": [
+    "community",
+    "academy_plus",
+    "professional",
+    "team",
+    "enterprise"
+   ],
+   "always_available": true,
+   "inventory": [
+    "FEAT-SHL-08"
+   ],
+   "source": [],
+   "depends_on": [],
+   "owner": "Governance",
+   "value": "IT can configure every PC the same way.",
+   "docs": []
+  },
+  {
+   "id": "platform.security.safeguards",
+   "name": "Security safeguards: allowlist, CSP, audit trail, supply chain, signing",
+   "description": "Security safeguards: allowlist, CSP, audit trail, supply chain, signing",
+   "family": "platform",
+   "category": "Security and identity",
+   "platforms": [
+    "local"
+   ],
+   "status": "implemented",
+   "readiness": "public_preview",
+   "editions": [
+    "community",
+    "academy_plus",
+    "professional",
+    "team",
+    "enterprise"
+   ],
+   "always_available": true,
+   "inventory": [
+    "FEAT-SEC-01",
+    "FEAT-SEC-02",
+    "FEAT-SEC-03",
+    "FEAT-ADM-02"
+   ],
+   "source": [],
+   "depends_on": [],
+   "owner": "Security QC",
+   "value": "Protections are never sold separately.",
+   "docs": []
+  },
+  {
+   "id": "platform.support.help",
+   "name": "Report a problem, support bundle and docs",
+   "description": "Report a problem, support bundle and docs",
+   "family": "platform",
+   "category": "Supportability",
+   "platforms": [
+    "local"
+   ],
+   "status": "implemented",
+   "readiness": "public_preview",
+   "editions": [
+    "community",
+    "academy_plus",
+    "professional",
+    "team",
+    "enterprise"
+   ],
+   "always_available": true,
+   "inventory": [
+    "FEAT-SHL-10",
+    "FEAT-SHL-11",
+    "FEAT-REL-01",
+    "FEAT-REL-02",
+    "FEAT-OPS-04"
+   ],
+   "source": [],
+   "depends_on": [],
+   "owner": "Product check",
+   "value": "Everyone can get help and report problems.",
+   "docs": []
+  },
+  {
+   "id": "platform.data.own_work",
+   "name": "Export, back up and keep your own work",
+   "description": "Export, back up and keep your own work",
+   "family": "platform",
+   "category": "Customer data ownership",
+   "platforms": [
+    "local"
+   ],
+   "status": "implemented",
+   "readiness": "community_preview",
+   "editions": [
+    "community",
+    "academy_plus",
+    "professional",
+    "team",
+    "enterprise"
+   ],
+   "always_available": true,
+   "inventory": [
+    "FEAT-NB-12",
+    "FEAT-ADM-03",
+    "FEAT-ADM-04",
+    "FEAT-ADM-05"
+   ],
+   "source": [],
+   "depends_on": [],
+   "owner": "Product check",
+   "value": "Work made in KratosForge always stays the person's: export, backup, retention and readiness checks.",
+   "docs": [
+    "docs/backup.md"
+   ]
+  },
+  {
+   "id": "platform.telemetry.opt_in",
+   "name": "Opt-in usage data (off by default)",
+   "description": "Opt-in usage data (off by default)",
+   "family": "platform",
+   "category": "Privacy",
+   "platforms": [
+    "local"
+   ],
+   "status": "implemented",
+   "readiness": "community_preview",
+   "editions": [
+    "community",
+    "academy_plus",
+    "professional",
+    "team",
+    "enterprise"
+   ],
+   "always_available": true,
+   "inventory": [
+    "FEAT-ADM-06"
+   ],
+   "source": [],
+   "depends_on": [],
+   "owner": "Security QC",
+   "value": "Product analytics only with the person's consent.",
+   "docs": []
+  },
+  {
+   "id": "academy.learn.paths",
+   "name": "Learn: curriculum, lessons and in-context guidance",
+   "description": "Learn: curriculum, lessons and in-context guidance",
+   "family": "academy",
+   "category": "Learning",
+   "platforms": [
+    "local"
+   ],
+   "status": "implemented",
+   "readiness": "community_preview",
+   "editions": [
+    "community",
+    "academy_plus",
+    "professional",
+    "team",
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [
+    "FEAT-DEV-04"
+   ],
+   "source": [
+    "sidecar/fabric_desktop/learn/"
+   ],
+   "depends_on": [],
+   "owner": "Academy program",
+   "value": "Free learning brings people to KratosForge.",
+   "docs": [
+    "docs/learn.md"
+   ]
+  },
+  {
+   "id": "academy.dp700.training",
+   "name": "DP-700 Fabric Data Engineer training and labs",
+   "description": "DP-700 Fabric Data Engineer training and labs",
+   "family": "academy",
+   "category": "Certification training",
+   "platforms": [
+    "local",
+    "fabric"
+   ],
+   "status": "implemented",
+   "readiness": "community_preview",
+   "editions": [
+    "community",
+    "academy_plus",
+    "professional",
+    "team",
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [],
+   "source": [
+    "sidecar/fabric_desktop/academy/packs/dp-700/"
+   ],
+   "depends_on": [],
+   "owner": "Academy program",
+   "value": "Hands-on local labs for the Fabric Data Engineer exam.",
+   "docs": [
+    "docs/academy-guide.md"
+   ]
+  },
+  {
+   "id": "academy.dp600.training",
+   "name": "DP-600 Fabric Analytics Engineer training",
+   "description": "DP-600 Fabric Analytics Engineer training",
+   "family": "academy",
+   "category": "Certification training",
+   "platforms": [
+    "local"
+   ],
+   "status": "partial",
+   "readiness": "experimental",
+   "editions": [
+    "community",
+    "academy_plus",
+    "professional",
+    "team",
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [],
+   "source": [
+    "sidecar/fabric_desktop/academy/packs/dp-600/"
+   ],
+   "depends_on": [],
+   "owner": "Academy DP-600",
+   "value": "Learning path for the Fabric Analytics Engineer exam.",
+   "docs": []
+  },
+  {
+   "id": "academy.pl300.training",
+   "name": "PL-300 Power BI Data Analyst training",
+   "description": "PL-300 Power BI Data Analyst training",
+   "family": "academy",
+   "category": "Certification training",
+   "platforms": [
+    "local"
+   ],
+   "status": "partial",
+   "readiness": "experimental",
+   "editions": [
+    "community",
+    "academy_plus",
+    "professional",
+    "team",
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [],
+   "source": [
+    "sidecar/fabric_desktop/academy/packs/pl-300/"
+   ],
+   "depends_on": [],
+   "owner": "Academy program",
+   "value": "Power BI certification path.",
+   "docs": []
+  },
+  {
+   "id": "academy.dp900.training",
+   "name": "DP-900 Azure Data Fundamentals training",
+   "description": "DP-900 Azure Data Fundamentals training",
+   "family": "academy",
+   "category": "Certification training",
+   "platforms": [
+    "local"
+   ],
+   "status": "partial",
+   "readiness": "experimental",
+   "editions": [
+    "community",
+    "academy_plus",
+    "professional",
+    "team",
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [],
+   "source": [
+    "sidecar/fabric_desktop/academy/packs/dp-900/"
+   ],
+   "depends_on": [],
+   "owner": "Academy program",
+   "value": "Entry-level data fundamentals.",
+   "docs": []
+  },
+  {
+   "id": "academy.databricks.de_associate",
+   "name": "Databricks Data Engineer Associate training",
+   "description": "Databricks Data Engineer Associate training",
+   "family": "academy",
+   "category": "Certification training",
+   "platforms": [
+    "local",
+    "databricks"
+   ],
+   "status": "partial",
+   "readiness": "experimental",
+   "editions": [
+    "community",
+    "academy_plus",
+    "professional",
+    "team",
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [],
+   "source": [
+    "sidecar/fabric_desktop/academy/packs/dbx-de-associate/"
+   ],
+   "depends_on": [],
+   "owner": "Academy program",
+   "value": "Databricks certification path with local labs.",
+   "docs": []
+  },
+  {
+   "id": "academy.snowflake.training",
+   "name": "Snowflake certification training",
+   "description": "Snowflake certification training",
+   "family": "academy",
+   "category": "Certification training",
+   "platforms": [
+    "local",
+    "snowflake"
+   ],
+   "status": "planned",
+   "readiness": "concept",
+   "editions": [
+    "community",
+    "academy_plus",
+    "professional",
+    "team",
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [],
+   "source": [],
+   "depends_on": [],
+   "owner": "Academy program",
+   "value": "Snowflake certification path.",
+   "docs": []
+  },
+  {
+   "id": "academy.labs.local_exercises",
+   "name": "Graded hands-on exercises on this PC",
+   "description": "Graded hands-on exercises on this PC",
+   "family": "academy",
+   "category": "Hands-on labs",
+   "platforms": [
+    "local"
+   ],
+   "status": "implemented",
+   "readiness": "community_preview",
+   "editions": [
+    "community",
+    "academy_plus",
+    "professional",
+    "team",
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [],
+   "source": [
+    "sidecar/fabric_desktop/academy/lab.py",
+    "sidecar/fabric_desktop/academy/sandbox.py"
+   ],
+   "depends_on": [],
+   "owner": "Academy program",
+   "value": "Practice on real engines with sandboxed grading, no cloud cost.",
+   "docs": []
+  },
+  {
+   "id": "academy.practice_exams.core",
+   "name": "Practice questions and domain diagnostic",
+   "description": "Practice questions and domain diagnostic",
+   "family": "academy",
+   "category": "Assessments",
+   "platforms": [
+    "local"
+   ],
+   "status": "implemented",
+   "readiness": "community_preview",
+   "editions": [
+    "community",
+    "academy_plus",
+    "professional",
+    "team",
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [],
+   "source": [
+    "sidecar/fabric_desktop/academy/exam.py",
+    "sidecar/fabric_desktop/academy_exam_service.py"
+   ],
+   "depends_on": [],
+   "owner": "Academy program",
+   "value": "Know where you stand before the exam.",
+   "docs": []
+  },
+  {
+   "id": "academy.practice_exams.advanced",
+   "name": "Full-length simulated exams and detailed review",
+   "description": "Full-length simulated exams and detailed review",
+   "family": "academy",
+   "category": "Assessments",
+   "platforms": [
+    "local"
+   ],
+   "status": "partial",
+   "readiness": "experimental",
+   "editions": [
+    "community",
+    "academy_plus",
+    "professional",
+    "team",
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [],
+   "source": [
+    "sidecar/fabric_desktop/academy/readiness.py"
+   ],
+   "depends_on": [],
+   "owner": "Academy DP-600",
+   "value": "Timed full exams with explanations and readiness scoring.",
+   "docs": [],
+   "trial": 14
+  },
+  {
+   "id": "academy.dp600.practice_exams",
+   "name": "DP-600 simulated exams",
+   "description": "DP-600 simulated exams",
+   "family": "academy",
+   "category": "Assessments",
+   "platforms": [
+    "local"
+   ],
+   "status": "planned",
+   "readiness": "concept",
+   "editions": [
+    "community",
+    "academy_plus",
+    "professional",
+    "team",
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [],
+   "source": [],
+   "depends_on": [
+    "academy.practice_exams.advanced"
+   ],
+   "owner": "Academy DP-600",
+   "value": "DP-600 exam simulations (labelled as simulations).",
+   "docs": []
+  },
+  {
+   "id": "academy.progress.ranks",
+   "name": "Progress, ranks, classes and mastery",
+   "description": "Progress, ranks, classes and mastery",
+   "family": "academy",
+   "category": "Progress tracking",
+   "platforms": [
+    "local"
+   ],
+   "status": "implemented",
+   "readiness": "community_preview",
+   "editions": [
+    "community",
+    "academy_plus",
+    "professional",
+    "team",
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [
+    "FEAT-DEV-01"
+   ],
+   "source": [
+    "sidecar/fabric_desktop/ranks.py",
+    "sidecar/fabric_desktop/mastery/"
+   ],
+   "depends_on": [],
+   "owner": "Mastery",
+   "value": "Visible career progress keeps people learning.",
+   "docs": []
+  },
+  {
+   "id": "academy.datasets.training",
+   "name": "Training datasets and generators",
+   "description": "Training datasets and generators",
+   "family": "academy",
+   "category": "Hands-on labs",
+   "platforms": [
+    "local"
+   ],
+   "status": "implemented",
+   "readiness": "community_preview",
+   "editions": [
+    "community",
+    "academy_plus",
+    "professional",
+    "team",
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [],
+   "source": [
+    "sidecar/fabric_desktop/academy/datagen.py"
+   ],
+   "depends_on": [],
+   "owner": "Academy program",
+   "value": "Realistic data to practice on.",
+   "docs": []
+  },
+  {
+   "id": "academy.enterprise.learning_dashboard",
+   "name": "Organization training dashboard",
+   "description": "Organization training dashboard",
+   "family": "academy",
+   "category": "Corporate learning",
+   "platforms": [
+    "local",
+    "fabric"
+   ],
+   "status": "planned",
+   "readiness": "concept",
+   "editions": [
+    "team",
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [],
+   "source": [],
+   "depends_on": [],
+   "owner": "Academy program",
+   "value": "Managers see team skills and certification progress.",
+   "docs": []
+  },
+  {
+   "id": "professional.notebooks.local_execution",
+   "name": "Run notebooks on this PC",
+   "description": "Run notebooks on this PC",
+   "family": "professional",
+   "category": "Local development",
+   "platforms": [
+    "local"
+   ],
+   "status": "partial",
+   "readiness": "community_preview",
+   "editions": [
+    "community",
+    "academy_plus",
+    "professional",
+    "team",
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [
+    "FEAT-NB-01",
+    "FEAT-NB-02",
+    "FEAT-NB-03",
+    "FEAT-NB-04",
+    "FEAT-NB-05",
+    "FEAT-NB-06",
+    "FEAT-NB-07",
+    "FEAT-NB-21",
+    "FEAT-NB-22",
+    "FEAT-SQL-02"
+   ],
+   "source": [],
+   "depends_on": [],
+   "owner": "Local engine",
+   "value": "Develop without paying for Fabric capacity.",
+   "docs": [
+    "docs/engines.md"
+   ]
+  },
+  {
+   "id": "professional.notebooks.editor",
+   "name": "Notebook editor: IntelliSense, folders, versions, comments, outputs",
+   "description": "Notebook editor: IntelliSense, folders, versions, comments, outputs",
+   "family": "professional",
+   "category": "Developer productivity",
+   "platforms": [
+    "local"
+   ],
+   "status": "implemented",
+   "readiness": "community_preview",
+   "editions": [
+    "community",
+    "academy_plus",
+    "professional",
+    "team",
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [
+    "FEAT-NB-08",
+    "FEAT-NB-09",
+    "FEAT-NB-10",
+    "FEAT-NB-13",
+    "FEAT-NB-14",
+    "FEAT-NB-15",
+    "FEAT-NB-16",
+    "FEAT-NB-17",
+    "FEAT-NB-18",
+    "FEAT-NB-19",
+    "FEAT-NB-20",
+    "FEAT-NB-25"
+   ],
+   "source": [],
+   "depends_on": [],
+   "owner": "Debugger lane",
+   "value": "A full editor so people stay in KratosForge.",
+   "docs": []
+  },
+  {
+   "id": "professional.notebooks.validation",
+   "name": "Validate notebooks and check Fabric SQL compatibility",
+   "description": "Validate notebooks and check Fabric SQL compatibility",
+   "family": "professional",
+   "category": "Quality",
+   "platforms": [
+    "local"
+   ],
+   "status": "implemented",
+   "readiness": "community_preview",
+   "editions": [
+    "community",
+    "academy_plus",
+    "professional",
+    "team",
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [
+    "FEAT-NB-24",
+    "FEAT-SQL-03"
+   ],
+   "source": [],
+   "depends_on": [],
+   "owner": "SQL translator",
+   "value": "Catch problems before they reach Fabric.",
+   "docs": []
+  },
+  {
+   "id": "professional.notebooks.premium_templates",
+   "name": "Premium notebook templates and Forge Blocks packs",
+   "description": "Curated premium template packs. The templates that ship today stay free.",
+   "family": "professional",
+   "category": "Reusable assets",
+   "platforms": [
+    "local"
+   ],
+   "status": "planned",
+   "readiness": "concept",
+   "editions": [
+    "professional",
+    "team",
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [],
+   "source": [
+    "sidecar/fabric_desktop/notebook_templates/"
+   ],
+   "depends_on": [],
+   "owner": "Forge Blocks",
+   "value": "Production-grade patterns save hours per project.",
+   "docs": []
+  },
+  {
+   "id": "professional.notebooks.databricks",
+   "name": "Databricks notebooks on this PC",
+   "description": "Databricks notebooks on this PC",
+   "family": "professional",
+   "category": "Multi-platform development",
+   "platforms": [
+    "local",
+    "databricks"
+   ],
+   "status": "implemented",
+   "readiness": "public_preview",
+   "editions": [
+    "community",
+    "academy_plus",
+    "professional",
+    "team",
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [
+    "FEAT-NB-26"
+   ],
+   "source": [],
+   "depends_on": [],
+   "owner": "Dbx parity",
+   "value": "Databricks developers work locally too.",
+   "docs": []
+  },
+  {
+   "id": "professional.sql.development",
+   "name": "SQL query page",
+   "description": "SQL query page",
+   "family": "professional",
+   "category": "SQL development",
+   "platforms": [
+    "local",
+    "fabric"
+   ],
+   "status": "implemented",
+   "readiness": "public_preview",
+   "editions": [
+    "community",
+    "academy_plus",
+    "professional",
+    "team",
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [
+    "FEAT-SQL-01"
+   ],
+   "source": [],
+   "depends_on": [],
+   "owner": "SQL parity",
+   "value": "Everyday SQL against lakehouses.",
+   "docs": []
+  },
+  {
+   "id": "professional.warehouse.development",
+   "name": "Fabric Warehouse development",
+   "description": "Fabric Warehouse development",
+   "family": "professional",
+   "category": "SQL development",
+   "platforms": [
+    "fabric"
+   ],
+   "status": "partial",
+   "readiness": "community_preview",
+   "editions": [
+    "professional",
+    "team",
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [
+    "FEAT-FAB-11"
+   ],
+   "source": [],
+   "depends_on": [],
+   "owner": "Warehouse",
+   "value": "Warehouse projects, compare and deploy.",
+   "docs": []
+  },
+  {
+   "id": "professional.prove.verification",
+   "name": "Prove this notebook: rules, receipts, scorecard",
+   "description": "Prove this notebook: rules, receipts, scorecard",
+   "family": "professional",
+   "category": "Quality",
+   "platforms": [
+    "local"
+   ],
+   "status": "partial",
+   "readiness": "community_preview",
+   "editions": [
+    "professional",
+    "team",
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [
+    "FEAT-PRV-01",
+    "FEAT-PRV-02",
+    "FEAT-PRV-03",
+    "FEAT-PRV-04",
+    "FEAT-PRV-05"
+   ],
+   "source": [],
+   "depends_on": [],
+   "owner": "Prove P2",
+   "value": "Evidence that a notebook does what it should.",
+   "docs": [],
+   "trial": 14
+  },
+  {
+   "id": "professional.prove.side_by_side",
+   "name": "Side by side runs and TPC-H benchmark",
+   "description": "Side by side runs and TPC-H benchmark",
+   "family": "professional",
+   "category": "Performance optimization",
+   "platforms": [
+    "local",
+    "fabric"
+   ],
+   "status": "implemented",
+   "readiness": "community_preview",
+   "editions": [
+    "professional",
+    "team",
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [
+    "FEAT-PRV-06"
+   ],
+   "source": [],
+   "depends_on": [],
+   "owner": "Prove P2",
+   "value": "See local versus Fabric speed and cost.",
+   "docs": []
+  },
+  {
+   "id": "professional.debugging.notebook_debugger",
+   "name": "Notebook debugger",
+   "description": "Notebook debugger",
+   "family": "professional",
+   "category": "Debugging and diagnostics",
+   "platforms": [
+    "local"
+   ],
+   "status": "partial",
+   "readiness": "community_preview",
+   "editions": [
+    "professional",
+    "team",
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [
+    "FEAT-EXT-04"
+   ],
+   "source": [],
+   "depends_on": [],
+   "owner": "Debugger lane",
+   "value": "Breakpoints and variables in notebooks.",
+   "docs": [],
+   "trial": 14
+  },
+  {
+   "id": "professional.data_engineering.metadata_framework",
+   "name": "Metadata-driven medallion projects",
+   "description": "Metadata-driven medallion projects",
+   "family": "professional",
+   "category": "Data engineering",
+   "platforms": [
+    "local",
+    "fabric"
+   ],
+   "status": "implemented",
+   "readiness": "public_preview",
+   "editions": [
+    "community",
+    "academy_plus",
+    "professional",
+    "team",
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [
+    "FEAT-META-01",
+    "FEAT-META-02",
+    "FEAT-META-03",
+    "FEAT-META-04",
+    "FEAT-META-05",
+    "FEAT-META-06",
+    "FEAT-META-07",
+    "FEAT-META-14",
+    "FEAT-META-15",
+    "FEAT-META-16"
+   ],
+   "source": [],
+   "depends_on": [],
+   "owner": "Workload mgmt",
+   "value": "Build Bronze-Silver-Gold from metadata, run on this PC.",
+   "docs": [
+    "docs/metadata-guide.md"
+   ]
+  },
+  {
+   "id": "professional.deployment.compare_promote",
+   "name": "Compare, promote and release records",
+   "description": "Compare, promote and release records",
+   "family": "professional",
+   "category": "Deployment",
+   "platforms": [
+    "fabric"
+   ],
+   "status": "implemented",
+   "readiness": "public_preview",
+   "editions": [
+    "professional",
+    "team",
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [
+    "FEAT-META-08",
+    "FEAT-META-09",
+    "FEAT-META-10"
+   ],
+   "source": [],
+   "depends_on": [],
+   "owner": "Deployment preview",
+   "value": "Safe Dev to Test to Prod promotion.",
+   "docs": []
+  },
+  {
+   "id": "professional.data_quality.table_health",
+   "name": "Table history, restore, health and maintenance",
+   "description": "Table history, restore, health and maintenance",
+   "family": "professional",
+   "category": "Data quality",
+   "platforms": [
+    "fabric"
+   ],
+   "status": "implemented",
+   "readiness": "community_preview",
+   "editions": [
+    "professional",
+    "team",
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [
+    "FEAT-META-11",
+    "FEAT-META-12"
+   ],
+   "source": [],
+   "depends_on": [],
+   "owner": "Lakehouse optimize",
+   "value": "Keep tables fast and recoverable.",
+   "docs": []
+  },
+  {
+   "id": "professional.local_data.projects",
+   "name": "Local data projects and Fabric-safe OneLake writes",
+   "description": "Local data projects and Fabric-safe OneLake writes",
+   "family": "professional",
+   "category": "Local development",
+   "platforms": [
+    "local",
+    "fabric"
+   ],
+   "status": "partial",
+   "readiness": "community_preview",
+   "editions": [
+    "community",
+    "academy_plus",
+    "professional",
+    "team",
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [
+    "FEAT-LDE-01",
+    "FEAT-ONE-05"
+   ],
+   "source": [],
+   "depends_on": [],
+   "owner": "Local engine",
+   "value": "Local SQL over files and safe Delta writes.",
+   "docs": []
+  },
+  {
+   "id": "professional.pipelines.local",
+   "name": "Pipelines on this PC",
+   "description": "Pipelines on this PC",
+   "family": "professional",
+   "category": "Pipeline development",
+   "platforms": [
+    "local"
+   ],
+   "status": "partial",
+   "readiness": "community_preview",
+   "editions": [
+    "community",
+    "academy_plus",
+    "professional",
+    "team",
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [
+    "FEAT-ORC-07",
+    "FEAT-ORC-08",
+    "FEAT-ORC-09",
+    "FEAT-FAB-10"
+   ],
+   "source": [],
+   "depends_on": [],
+   "owner": "Local engine",
+   "value": "Develop and test pipelines without capacity.",
+   "docs": []
+  },
+  {
+   "id": "professional.automation.pc_schedules",
+   "name": "PC schedules and TOML job runner",
+   "description": "PC schedules and TOML job runner",
+   "family": "professional",
+   "category": "Automation",
+   "platforms": [
+    "local"
+   ],
+   "status": "partial",
+   "readiness": "community_preview",
+   "editions": [
+    "professional",
+    "team",
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [
+    "FEAT-ORC-01",
+    "FEAT-NB-11"
+   ],
+   "source": [],
+   "depends_on": [],
+   "owner": "Workload mgmt",
+   "value": "Run work on a schedule from this PC.",
+   "docs": []
+  },
+  {
+   "id": "professional.semantic_models.tools",
+   "name": "Direct Lake model and Apache Ossie conversion",
+   "description": "Direct Lake model and Apache Ossie conversion",
+   "family": "professional",
+   "category": "Semantic models",
+   "platforms": [
+    "local",
+    "fabric"
+   ],
+   "status": "implemented",
+   "readiness": "community_preview",
+   "editions": [
+    "community",
+    "academy_plus",
+    "professional",
+    "team",
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [
+    "FEAT-META-13",
+    "FEAT-META-19"
+   ],
+   "source": [],
+   "depends_on": [],
+   "owner": "TMDL",
+   "value": "Build and move semantic models.",
+   "docs": []
+  },
+  {
+   "id": "professional.semantic_models.advanced_validation",
+   "name": "Semantic model best-practice analysis and parity checks",
+   "description": "Semantic model best-practice analysis and parity checks",
+   "family": "professional",
+   "category": "Semantic models",
+   "platforms": [
+    "local",
+    "fabric"
+   ],
+   "status": "implemented",
+   "readiness": "community_preview",
+   "editions": [
+    "professional",
+    "team",
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [],
+   "source": [
+    "sidecar/fabric_desktop/model_bpa.py",
+    "sidecar/fabric_desktop/semantic_parity.py"
+   ],
+   "depends_on": [],
+   "owner": "BPA",
+   "value": "Find model problems before users do.",
+   "docs": []
+  },
+  {
+   "id": "professional.fabric_apps.builder",
+   "name": "App Studio: Fabric App builder",
+   "description": "App Studio: Fabric App builder",
+   "family": "professional",
+   "category": "Fabric App development",
+   "platforms": [
+    "local",
+    "fabric"
+   ],
+   "status": "implemented",
+   "readiness": "experimental",
+   "editions": [
+    "professional",
+    "team",
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [],
+   "source": [
+    "sidecar/fabric_desktop/appstudio/",
+    "sidecar/fabric_desktop/fabricapps/"
+   ],
+   "depends_on": [],
+   "owner": "App Studio",
+   "value": "Build Fabric Apps with your own AI tool.",
+   "docs": [
+    "docs/app-studio.md"
+   ]
+  },
+  {
+   "id": "professional.source_control.git",
+   "name": "Source control",
+   "description": "Source control",
+   "family": "professional",
+   "category": "Source control",
+   "platforms": [
+    "local"
+   ],
+   "status": "implemented",
+   "readiness": "community_preview",
+   "editions": [
+    "community",
+    "academy_plus",
+    "professional",
+    "team",
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [
+    "FEAT-GIT-01",
+    "FEAT-FAB-12"
+   ],
+   "source": [],
+   "depends_on": [],
+   "owner": "VS Code",
+   "value": "Git for notebooks and projects.",
+   "docs": []
+  },
+  {
+   "id": "professional.fabric.publish_run",
+   "name": "Publish to Fabric, Run in Fabric and schedules",
+   "description": "Publish to Fabric, Run in Fabric and schedules",
+   "family": "professional",
+   "category": "Deployment and synchronization",
+   "platforms": [
+    "fabric"
+   ],
+   "status": "partial",
+   "readiness": "community_preview",
+   "editions": [
+    "community",
+    "academy_plus",
+    "professional",
+    "team",
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [
+    "FEAT-FAB-06",
+    "FEAT-FAB-07",
+    "FEAT-FAB-08",
+    "FEAT-FAB-09",
+    "FEAT-NB-23"
+   ],
+   "source": [],
+   "depends_on": [],
+   "owner": "Local engine",
+   "value": "Move work to Fabric when it is ready.",
+   "docs": []
+  },
+  {
+   "id": "professional.fabric.workspaces",
+   "name": "Workspaces, OneLake catalog and shortcuts",
+   "description": "Workspaces, OneLake catalog and shortcuts",
+   "family": "professional",
+   "category": "Fabric integration",
+   "platforms": [
+    "fabric"
+   ],
+   "status": "implemented",
+   "readiness": "community_preview",
+   "editions": [
+    "community",
+    "academy_plus",
+    "professional",
+    "team",
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [
+    "FEAT-FAB-01",
+    "FEAT-FAB-02",
+    "FEAT-FAB-03",
+    "FEAT-FAB-04",
+    "FEAT-FAB-05",
+    "FEAT-ONE-01",
+    "FEAT-ONE-02",
+    "FEAT-ONE-03"
+   ],
+   "source": [],
+   "depends_on": [],
+   "owner": "Lakehouse optimize",
+   "value": "Browse and create Fabric items.",
+   "docs": []
+  },
+  {
+   "id": "professional.monitoring.runs",
+   "name": "Monitor runs from every place",
+   "description": "Monitor runs from every place",
+   "family": "professional",
+   "category": "Monitoring",
+   "platforms": [
+    "local",
+    "fabric"
+   ],
+   "status": "implemented",
+   "readiness": "community_preview",
+   "editions": [
+    "community",
+    "academy_plus",
+    "professional",
+    "team",
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [
+    "FEAT-OPS-03",
+    "FEAT-ORC-10"
+   ],
+   "source": [],
+   "depends_on": [],
+   "owner": "Workload mgmt",
+   "value": "One place to see every run.",
+   "docs": []
+  },
+  {
+   "id": "professional.multiplatform.engines",
+   "name": "Engines and connection profiles (Fabric, Databricks, Snowflake)",
+   "description": "Engines and connection profiles (Fabric, Databricks, Snowflake)",
+   "family": "professional",
+   "category": "Multi-platform development",
+   "platforms": [
+    "local",
+    "fabric",
+    "databricks",
+    "snowflake"
+   ],
+   "status": "implemented",
+   "readiness": "community_preview",
+   "editions": [
+    "community",
+    "academy_plus",
+    "professional",
+    "team",
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [
+    "FEAT-EXT-05"
+   ],
+   "source": [],
+   "depends_on": [],
+   "owner": "Three-platform parity",
+   "value": "One tool across three platforms.",
+   "docs": []
+  },
+  {
+   "id": "professional.extensibility.cli_mcp",
+   "name": "CLI, MCP server, VS Code and extensions",
+   "description": "CLI, MCP server, VS Code and extensions",
+   "family": "professional",
+   "category": "Automation and extensibility",
+   "platforms": [
+    "local"
+   ],
+   "status": "implemented",
+   "readiness": "community_preview",
+   "editions": [
+    "community",
+    "academy_plus",
+    "professional",
+    "team",
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [
+    "FEAT-EXT-01",
+    "FEAT-EXT-02",
+    "FEAT-EXT-03",
+    "FEAT-EXT-06"
+   ],
+   "source": [],
+   "depends_on": [],
+   "owner": "VS Code",
+   "value": "Use your own AI tools and editors.",
+   "docs": []
+  },
+  {
+   "id": "professional.optimization.run_advice",
+   "name": "Cost estimates, risk check and placement advice",
+   "description": "Cost estimates, risk check and placement advice",
+   "family": "professional",
+   "category": "Performance optimization",
+   "platforms": [
+    "local",
+    "fabric"
+   ],
+   "status": "implemented",
+   "readiness": "community_preview",
+   "editions": [
+    "professional",
+    "team",
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [
+    "FEAT-ADM-01",
+    "FEAT-ADM-08",
+    "FEAT-ADM-09"
+   ],
+   "source": [],
+   "depends_on": [],
+   "owner": "Optimization engine",
+   "value": "Know what a run will cost before it runs.",
+   "docs": []
+  },
+  {
+   "id": "professional.savings.personal",
+   "name": "Personal savings tracking",
+   "description": "Personal savings tracking",
+   "family": "professional",
+   "category": "Value realization",
+   "platforms": [
+    "local",
+    "fabric"
+   ],
+   "status": "implemented",
+   "readiness": "community_preview",
+   "editions": [
+    "community",
+    "academy_plus",
+    "professional",
+    "team",
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [],
+   "source": [
+    "sidecar/fabric_desktop/savings/"
+   ],
+   "depends_on": [],
+   "owner": "Enterprise Savings Intelligence",
+   "value": "See what local work saved you.",
+   "docs": []
+  },
+  {
+   "id": "professional.assets.personal_library",
+   "name": "Forge Blocks personal library",
+   "description": "Forge Blocks personal library",
+   "family": "professional",
+   "category": "Reusable assets",
+   "platforms": [
+    "local"
+   ],
+   "status": "planned",
+   "readiness": "concept",
+   "editions": [
+    "community",
+    "academy_plus",
+    "professional",
+    "team",
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [],
+   "source": [],
+   "depends_on": [],
+   "owner": "Forge Blocks",
+   "value": "Save and reuse your own blocks.",
+   "docs": []
+  },
+  {
+   "id": "professional.mobile.companion",
+   "name": "Mobile companion",
+   "description": "Mobile companion",
+   "family": "professional",
+   "category": "Developer productivity",
+   "platforms": [
+    "local"
+   ],
+   "status": "partial",
+   "readiness": "community_preview",
+   "editions": [
+    "community",
+    "academy_plus",
+    "professional",
+    "team",
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [
+    "FEAT-EXT-07"
+   ],
+   "source": [],
+   "depends_on": [],
+   "owner": "Mobile companion",
+   "value": "Check on runs from your phone.",
+   "docs": []
+  },
+  {
+   "id": "enterprise.assets.shared_team",
+   "name": "Shared team assets and templates",
+   "description": "Shared team assets and templates",
+   "family": "enterprise",
+   "category": "Shared services",
+   "platforms": [
+    "local",
+    "fabric"
+   ],
+   "status": "planned",
+   "readiness": "concept",
+   "editions": [
+    "team",
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [],
+   "source": [],
+   "depends_on": [],
+   "owner": "Forge Blocks",
+   "value": "Teams reuse each other's work.",
+   "docs": []
+  },
+  {
+   "id": "enterprise.savings.central_tracking",
+   "name": "Central savings tracking",
+   "description": "Central savings tracking",
+   "family": "enterprise",
+   "category": "Value realization",
+   "platforms": [
+    "fabric"
+   ],
+   "status": "partial",
+   "readiness": "experimental",
+   "editions": [
+    "team",
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [],
+   "source": [
+    "sidecar/fabric_desktop/savings/records.py",
+    "sidecar/fabric_desktop/savings/realized.py"
+   ],
+   "depends_on": [],
+   "owner": "Enterprise Savings Intelligence",
+   "value": "One ledger of savings across the organization.",
+   "docs": [
+    "docs/product/enterprise-savings-intelligence-plan.md"
+   ]
+  },
+  {
+   "id": "enterprise.capacity.optimization",
+   "name": "Capacity optimization and Estate X-ray",
+   "description": "Capacity optimization and Estate X-ray",
+   "family": "enterprise",
+   "category": "Capacity optimization",
+   "platforms": [
+    "fabric"
+   ],
+   "status": "implemented",
+   "readiness": "community_preview",
+   "editions": [
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [
+    "FEAT-ADM-07",
+    "FEAT-ADM-10",
+    "FEAT-ADM-11",
+    "FEAT-META-18"
+   ],
+   "source": [],
+   "depends_on": [],
+   "owner": "Optimization engine",
+   "value": "Lower Fabric capacity spend with evidence.",
+   "docs": []
+  },
+  {
+   "id": "enterprise.capacity.f64_elimination",
+   "name": "F64 Elimination Planner",
+   "description": "F64 Elimination Planner",
+   "family": "enterprise",
+   "category": "Capacity optimization",
+   "platforms": [
+    "fabric"
+   ],
+   "status": "partial",
+   "readiness": "experimental",
+   "editions": [
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [],
+   "source": [
+    "sidecar/fabric_desktop/savings/planner_inputs.py",
+    "sidecar/fabric_desktop/savings/headroom.py"
+   ],
+   "depends_on": [],
+   "owner": "Enterprise Savings Intelligence",
+   "value": "Plan how to step down a capacity size, with assumptions shown.",
+   "docs": []
+  },
+  {
+   "id": "enterprise.governance.workspace_assessment",
+   "name": "Workspace and capacity best-practice assessment (FEA)",
+   "description": "Workspace and capacity best-practice assessment (FEA)",
+   "family": "enterprise",
+   "category": "Assessments",
+   "platforms": [
+    "fabric"
+   ],
+   "status": "implemented",
+   "readiness": "community_preview",
+   "editions": [
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [],
+   "source": [
+    "sidecar/fabric_desktop/excellence/"
+   ],
+   "depends_on": [],
+   "owner": "FEA",
+   "value": "An evidence-based rating of a Fabric estate.",
+   "docs": [
+    "docs/product/fabric-excellence-assessment-plan.md"
+   ]
+  },
+  {
+   "id": "enterprise.governance.policies",
+   "name": "Enterprise governance: promises, gates, exceptions, requests",
+   "description": "Enterprise governance: promises, gates, exceptions, requests",
+   "family": "enterprise",
+   "category": "Governance",
+   "platforms": [
+    "fabric"
+   ],
+   "status": "partial",
+   "readiness": "community_preview",
+   "editions": [
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [
+    "FEAT-GOV-01",
+    "FEAT-GOV-02",
+    "FEAT-GOV-03",
+    "FEAT-GOV-04",
+    "FEAT-GOV-05",
+    "FEAT-GOV-06",
+    "FEAT-GOV-08",
+    "FEAT-GOV-09",
+    "FEAT-ONE-04"
+   ],
+   "source": [],
+   "depends_on": [],
+   "owner": "Governance",
+   "value": "Org standards enforced in the tool people use.",
+   "docs": [
+    "docs/governance-guide.md"
+   ]
+  },
+  {
+   "id": "enterprise.metadata.business_key_registry",
+   "name": "Business key registry",
+   "description": "Business key registry",
+   "family": "enterprise",
+   "category": "Enterprise metadata",
+   "platforms": [
+    "fabric"
+   ],
+   "status": "implemented",
+   "readiness": "community_preview",
+   "editions": [
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [
+    "FEAT-MESH-02"
+   ],
+   "source": [],
+   "depends_on": [],
+   "owner": "Central platform",
+   "value": "One key per business thing, across workspaces.",
+   "docs": []
+  },
+  {
+   "id": "enterprise.shared_assets.reference_data",
+   "name": "Central platform, landing zone and shared data",
+   "description": "Central platform, landing zone and shared data",
+   "family": "enterprise",
+   "category": "Shared services",
+   "platforms": [
+    "fabric"
+   ],
+   "status": "partial",
+   "readiness": "community_preview",
+   "editions": [
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [
+    "FEAT-MESH-01",
+    "FEAT-MESH-03"
+   ],
+   "source": [],
+   "depends_on": [],
+   "owner": "Central platform",
+   "value": "Shared reference data and one platform per organization.",
+   "docs": []
+  },
+  {
+   "id": "enterprise.data_mesh.domains",
+   "name": "Data mesh: domains, products, lineage, breaking changes",
+   "description": "Data mesh: domains, products, lineage, breaking changes",
+   "family": "enterprise",
+   "category": "Enterprise metadata",
+   "platforms": [
+    "fabric"
+   ],
+   "status": "implemented",
+   "readiness": "community_preview",
+   "editions": [
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [
+    "FEAT-MESH-04",
+    "FEAT-MESH-05",
+    "FEAT-META-17"
+   ],
+   "source": [],
+   "depends_on": [],
+   "owner": "Lineage",
+   "value": "Manage data products across teams.",
+   "docs": []
+  },
+  {
+   "id": "enterprise.operations.incidents",
+   "name": "Workloads, incidents and reliability objectives",
+   "description": "Workloads, incidents and reliability objectives",
+   "family": "enterprise",
+   "category": "Centralized monitoring",
+   "platforms": [
+    "local",
+    "fabric"
+   ],
+   "status": "partial",
+   "readiness": "community_preview",
+   "editions": [
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [
+    "FEAT-OPS-01",
+    "FEAT-OPS-02",
+    "FEAT-GOV-07"
+   ],
+   "source": [],
+   "depends_on": [],
+   "owner": "Workload mgmt",
+   "value": "Run data platforms like production services.",
+   "docs": []
+  },
+  {
+   "id": "enterprise.automation.headless_agent",
+   "name": "Headless agent, workers and OneLake leases",
+   "description": "Headless agent, workers and OneLake leases",
+   "family": "enterprise",
+   "category": "Automation",
+   "platforms": [
+    "local"
+   ],
+   "status": "partial",
+   "readiness": "community_preview",
+   "editions": [
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [
+    "FEAT-AUTH-04",
+    "FEAT-ORC-02",
+    "FEAT-ORC-03",
+    "FEAT-ORC-04",
+    "FEAT-ORC-05",
+    "FEAT-ORC-06"
+   ],
+   "source": [],
+   "depends_on": [],
+   "owner": "Workload mgmt",
+   "value": "Unattended local execution for teams.",
+   "docs": []
+  },
+  {
+   "id": "enterprise.deployment.management",
+   "name": "Deployment pipelines and deployment preview",
+   "description": "Deployment pipelines and deployment preview",
+   "family": "enterprise",
+   "category": "Deployment",
+   "platforms": [
+    "fabric"
+   ],
+   "status": "planned",
+   "readiness": "concept",
+   "editions": [
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [
+    "FEAT-FAB-13"
+   ],
+   "source": [],
+   "depends_on": [],
+   "owner": "Deployment preview",
+   "value": "Governed releases across environments.",
+   "docs": []
+  },
+  {
+   "id": "enterprise.control_plane.environment",
+   "name": "KratosForge Environment (one workspace per organization)",
+   "description": "KratosForge Environment (one workspace per organization)",
+   "family": "enterprise",
+   "category": "Centralized configuration",
+   "platforms": [
+    "fabric"
+   ],
+   "status": "partial",
+   "readiness": "experimental",
+   "editions": [
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [],
+   "source": [
+    "sidecar/fabric_desktop/controlplane/"
+   ],
+   "depends_on": [],
+   "owner": "Central platform",
+   "value": "Central configuration the organization owns.",
+   "docs": []
+  },
+  {
+   "id": "enterprise.finops.chargeback",
+   "name": "Chargeback and FinOps reports",
+   "description": "Chargeback and FinOps reports",
+   "family": "enterprise",
+   "category": "FinOps",
+   "platforms": [
+    "fabric"
+   ],
+   "status": "planned",
+   "readiness": "concept",
+   "editions": [
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [],
+   "source": [],
+   "depends_on": [],
+   "owner": "Optimization engine",
+   "value": "Show each team what it uses.",
+   "docs": []
+  },
+  {
+   "id": "enterprise.value.reporting",
+   "name": "Enterprise value realization reports",
+   "description": "Enterprise value realization reports",
+   "family": "enterprise",
+   "category": "Value realization",
+   "platforms": [
+    "local"
+   ],
+   "status": "planned",
+   "readiness": "concept",
+   "editions": [
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [],
+   "source": [],
+   "depends_on": [],
+   "owner": "Enterprise Savings Intelligence",
+   "value": "Prove KratosForge's return with the customer's own assumptions.",
+   "docs": []
+  },
+  {
+   "id": "enterprise.licensing.administration",
+   "name": "Organization licence and seat administration",
+   "description": "Organization licence and seat administration",
+   "family": "enterprise",
+   "category": "Licence management",
+   "platforms": [
+    "local"
+   ],
+   "status": "planned",
+   "readiness": "concept",
+   "editions": [
+    "team",
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [],
+   "source": [],
+   "depends_on": [],
+   "owner": "Commercialization",
+   "value": "Admins assign seats without tenant-wide permissions.",
+   "docs": []
+  },
+  {
+   "id": "marketplace.assets.discover",
+   "name": "Discover community and first-party assets",
+   "description": "Discover community and first-party assets",
+   "family": "marketplace",
+   "category": "Marketplace",
+   "platforms": [
+    "local"
+   ],
+   "status": "planned",
+   "readiness": "concept",
+   "editions": [
+    "community",
+    "academy_plus",
+    "professional",
+    "team",
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [],
+   "source": [],
+   "depends_on": [],
+   "owner": "Forge Blocks",
+   "value": "Find reusable assets.",
+   "docs": []
+  },
+  {
+   "id": "marketplace.assets.publish",
+   "name": "Publish assets",
+   "description": "Publish assets",
+   "family": "marketplace",
+   "category": "Marketplace",
+   "platforms": [
+    "local"
+   ],
+   "status": "planned",
+   "readiness": "concept",
+   "editions": [
+    "professional",
+    "team",
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [],
+   "source": [],
+   "depends_on": [],
+   "owner": "Commercialization",
+   "value": "Creators share their work.",
+   "docs": []
+  },
+  {
+   "id": "marketplace.assets.purchase",
+   "name": "Buy paid assets",
+   "description": "Buy paid assets",
+   "family": "marketplace",
+   "category": "Marketplace",
+   "platforms": [
+    "local"
+   ],
+   "status": "planned",
+   "readiness": "concept",
+   "editions": [
+    "community",
+    "academy_plus",
+    "professional",
+    "team",
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [],
+   "source": [],
+   "depends_on": [],
+   "owner": "Commercialization",
+   "value": "A paid asset store (needs product owner approval).",
+   "docs": []
+  },
+  {
+   "id": "marketplace.private.organization",
+   "name": "Private organization marketplace",
+   "description": "Private organization marketplace",
+   "family": "marketplace",
+   "category": "Marketplace",
+   "platforms": [
+    "local"
+   ],
+   "status": "planned",
+   "readiness": "concept",
+   "editions": [
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [],
+   "source": [],
+   "depends_on": [],
+   "owner": "Commercialization",
+   "value": "Share approved assets inside one company.",
+   "docs": []
+  },
+  {
+   "id": "partner.program.portal",
+   "name": "Partner program",
+   "description": "Partner program",
+   "family": "partner",
+   "category": "Partners",
+   "platforms": [],
+   "status": "planned",
+   "readiness": "concept",
+   "editions": [],
+   "always_available": false,
+   "inventory": [],
+   "source": [],
+   "depends_on": [],
+   "owner": "Commercialization",
+   "value": "Consultants and trainers deliver KratosForge.",
+   "docs": []
+  }
+ ]
+}

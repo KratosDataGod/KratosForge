@@ -1,0 +1,85 @@
+"""A licence's state at a moment (WR-901): what it is, not where it came from.
+
+Phase 1 reads no licence files and verifies no signatures: that is Phase 3, behind the product owner's
+approval and a Security read, and will use an established signature scheme (never a custom one). Here a
+``Licence`` is built from plain values, for simulation and tests, and ``state`` answers:
+
+    none      no licence: the Community edition
+    active    within its term
+    trial     a trial within its days
+    grace     past its end but inside the grace period: everything keeps working, with a renewal note
+    expired   past the grace period: the edition falls back to Community
+    revoked   withdrawn by the issuer
+
+No state ever touches a person's own work: notebooks, projects and exports stay theirs (catalog
+features marked always_available, such as platform.data.own_work).
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+from dataclasses import dataclass, field
+from typing import Any
+
+STATES = ("none", "active", "trial", "grace", "expired", "revoked")
+DEFAULT_GRACE_DAYS = 30
+# How long a cached validation lets a paid licence work offline before the app asks to reconnect.
+# It never blocks work: past it the licence reads as grace until the grace period ends too.
+OFFLINE_DAYS = 30
+
+
+@dataclass(frozen=True)
+class Licence:
+    edition: str
+    kind: str = "individual"            # catalog licence_kinds
+    plan: str | None = None             # catalog plans, e.g. founding_professional
+    starts: dt.datetime | None = None
+    ends: dt.datetime | None = None     # None: perpetual
+    grace_days: int = DEFAULT_GRACE_DAYS
+    seats: int = 1
+    trial: bool = False
+    revoked: bool = False
+    organization: str | None = None     # an organization's display name, never a tenant secret
+    attributes: tuple[str, ...] = ()    # membership attributes, e.g. founding_forger
+    features: tuple[str, ...] = ()      # feature-specific entitlements on top of the edition
+    last_validated: dt.datetime | None = field(default=None, compare=False)
+
+
+def _utc(value: dt.datetime) -> dt.datetime:
+    return value if value.tzinfo else value.replace(tzinfo=dt.timezone.utc)
+
+
+def state(licence: Licence | None, now: dt.datetime) -> str:
+    """The licence's state at ``now`` (a timezone-aware time; a naive one is read as UTC)."""
+    if licence is None:
+        return "none"
+    if licence.revoked:
+        return "revoked"
+    now = _utc(now)
+    if licence.starts is not None and now < _utc(licence.starts):
+        return "none"
+    if licence.ends is not None and now >= _utc(licence.ends):
+        grace_end = _utc(licence.ends) + dt.timedelta(days=max(0, licence.grace_days))
+        return "grace" if now < grace_end else "expired"
+    if licence.last_validated is not None and now - _utc(licence.last_validated) > dt.timedelta(days=OFFLINE_DAYS):
+        return "grace"
+    return "trial" if licence.trial else "active"
+
+
+def effective_edition(licence: Licence | None, now: dt.datetime) -> str:
+    """The edition the licence gives at ``now``: its own while active, trial or in grace; else Community."""
+    return licence.edition if licence is not None and state(licence, now) in ("active", "trial", "grace") else "community"
+
+
+def summary(licence: Licence | None, now: dt.datetime) -> dict[str, Any]:
+    """What My KratosForge shows: no keys, no tenant ids, nothing about the person's data."""
+    current = state(licence, now)
+    out: dict[str, Any] = {"state": current, "edition": effective_edition(licence, now)}
+    if licence is not None:
+        out.update({"kind": licence.kind, "plan": licence.plan, "seats": licence.seats,
+                    "organization": licence.organization, "attributes": list(licence.attributes),
+                    "ends": _utc(licence.ends).isoformat() if licence.ends else None,
+                    "perpetual": licence.ends is None})
+        if current == "grace" and licence.ends is not None and now >= _utc(licence.ends):
+            out["grace_ends"] = (_utc(licence.ends) + dt.timedelta(days=licence.grace_days)).isoformat()
+    return out

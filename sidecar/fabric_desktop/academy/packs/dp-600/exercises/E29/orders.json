@@ -1,0 +1,5 @@
+{"order_id": 10, "customer_id": 1, "amount": 20.5}
+{"order_id": 11, "customer_id": 2, "amount": 15.0}
+{"order_id": 12, "customer_id": 9, "amount": 7.25}
+{"order_id": 13, "customer_id": null, "amount": 3.0}
+{"order_id": 14, "customer_id": 1, "amount": 9.75}

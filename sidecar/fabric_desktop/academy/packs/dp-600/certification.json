@@ -227,7 +227,9 @@
               "competency": "Find what a change breaks downstream before making it.",
               "fabric_required": false,
               "best_local": "simulated",
-              "exercises": [],
+              "exercises": [
+                "E21"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -298,7 +300,9 @@
               "competency": "Connect to a source with the right authentication and settings.",
               "fabric_required": false,
               "best_local": "simulated",
-              "exercises": [],
+              "exercises": [
+                "E29"
+              ],
               "capstones": [],
               "lessons": [],
               "questions_planned": 10,
@@ -337,7 +341,10 @@
               "fabric_required": false,
               "best_local": "local_verified",
               "exercises": [
-                "E34"
+                "E34",
+                "E35",
+                "E80",
+                "E81"
               ],
               "capstones": [],
               "lessons": [],
@@ -403,7 +410,8 @@
               "best_local": "local_verified",
               "exercises": [
                 "E39",
-                "E40"
+                "E40",
+                "E41"
               ],
               "capstones": [],
               "lessons": [],
@@ -522,7 +530,8 @@
               "exercises": [
                 "E57",
                 "E58",
-                "E59"
+                "E59",
+                "E60"
               ],
               "capstones": [],
               "lessons": [],
@@ -543,7 +552,9 @@
               "best_local": "local_verified",
               "exercises": [
                 "E61",
-                "E63"
+                "E62",
+                "E63",
+                "E79"
               ],
               "capstones": [],
               "lessons": [],

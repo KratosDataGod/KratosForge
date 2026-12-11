@@ -1,0 +1,15 @@
+{
+  "dropping": {"item": "lh.sales", "column": "discount"},
+  "items": [
+    {"id": "lh.sales", "type": "lakehouse table", "reads": []},
+    {"id": "vw_net_sales", "type": "warehouse view", "reads": [{"item": "lh.sales", "columns": ["sale_id", "amount", "discount"]}]},
+    {"id": "vw_region", "type": "warehouse view", "reads": [{"item": "lh.sales", "columns": ["region", "amount"]}]},
+    {"id": "df.Returns", "type": "dataflow", "reads": [{"item": "lh.sales", "columns": ["sale_id", "discount"]}]},
+    {"id": "lh.returns", "type": "lakehouse table", "reads": [{"item": "df.Returns", "columns": ["*"]}]},
+    {"id": "model.Sales", "type": "semantic model", "reads": [{"item": "vw_net_sales", "columns": ["net_amount"]}, {"item": "vw_region", "columns": ["region"]}]},
+    {"id": "model.Regions", "type": "semantic model", "reads": [{"item": "vw_region", "columns": ["region", "amount"]}]},
+    {"id": "report.Exec", "type": "report", "reads": [{"item": "model.Sales", "columns": ["*"]}]},
+    {"id": "report.Regional", "type": "report", "reads": [{"item": "model.Regions", "columns": ["*"]}]},
+    {"id": "report.Returns", "type": "report", "reads": [{"item": "lh.returns", "columns": ["*"]}]}
+  ]
+}

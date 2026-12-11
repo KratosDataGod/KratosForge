@@ -1,0 +1,95 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E41",
+  "version": 1,
+  "status": "draft",
+  "title": "A stored procedure that upserts a dimension",
+  "objectives": [
+    "2.2.1"
+  ],
+  "objective_text": "Add to a warehouse project a view that finds new and changed customers in a staging table, and a stored procedure that updates and inserts them into the customer dimension, each in its own file where Fabric's layout puts it.",
+  "scenario": "Each night a pipeline lands the CRM's customers in dbo.StgCustomer. The warehouse project needs the step that brings dbo.DimCustomer up to date: a view that says which customers are new or changed, and a procedure the pipeline calls to apply them.",
+  "prerequisites": [],
+  "minutes": 35,
+  "mode": "guided",
+  "class": "local_verified",
+  "adapter": "sqlproj_lab",
+  "engine_label": "The project's T-SQL read and built in DuckDB on this PC",
+  "lesson": "lesson.md",
+  "starter": "changes.sql",
+  "files": [
+    "dimcustomer.sql",
+    "stgcustomer.sql",
+    "seed.sql"
+  ],
+  "project": {
+    "dbo/Tables/DimCustomer.sql": "dimcustomer.sql",
+    "dbo/Tables/StgCustomer.sql": "stgcustomer.sql"
+  },
+  "seed": "seed.sql",
+  "verifies": [
+    "The project builds on this PC with the view and procedure in their places, a deploy only adds, and the view returns exactly the new and changed customers on the sample rows."
+  ],
+  "does_not_verify": [
+    "What the procedure does when it runs: procedures are read but not run on this PC, so its UPDATE and INSERT aren't checked.",
+    "A Fabric warehouse building or deploying the project, or a pipeline calling the procedure."
+  ],
+  "datasets": [],
+  "expected": {
+    "description": "vw_CustomerChanges on the sample rows: 2 update, 3 update (city was empty), 5 insert. The procedure is in dbo/StoredProcedures."
+  },
+  "validation": [
+    {
+      "kind": "project_builds",
+      "pass": "Every file defines one object in its place, and every table and view builds.",
+      "fail": "Some file doesn't define one object in its place, or a table or view doesn't build."
+    },
+    {
+      "kind": "objects_present",
+      "pass": "The view and the procedure are in the project.",
+      "fail": "The view or the procedure is missing, or the view lacks a column.",
+      "objects": [
+        {
+          "kind": "view",
+          "schema": "dbo",
+          "name": "vw_CustomerChanges",
+          "columns": [
+            "CustomerID",
+            "Name",
+            "City",
+            "ChangeType"
+          ]
+        },
+        {
+          "kind": "procedure",
+          "schema": "dbo",
+          "name": "usp_UpsertDimCustomer"
+        }
+      ]
+    },
+    {
+      "kind": "deploy_safe",
+      "pass": "A deploy only adds: nothing is dropped and no table is rebuilt.",
+      "fail": "Deploying this would drop or rebuild something the warehouse already has."
+    },
+    {
+      "kind": "result_matches",
+      "query": "SELECT CustomerID, ChangeType FROM dbo.vw_CustomerChanges",
+      "pass": "vw_CustomerChanges finds exactly the new and changed customers.",
+      "fail": "vw_CustomerChanges doesn't find the right customers: check new ones, and a city that was empty."
+    }
+  ],
+  "hints": [
+    "A LEFT JOIN from staging to the dimension finds new customers: their dimension columns are NULL.",
+    "Customer 3's city was NULL and is now Chicago; a plain <> misses it, ISNULL on both sides doesn't.",
+    "The procedure file starts with CREATE PROCEDURE and lives in dbo/StoredProcedures; it updates from the view, then inserts from it."
+  ],
+  "explanation": "The view starts from staging and left-joins the dimension, so a new customer (5) comes through with no match and is labelled insert. Changed rows are found by comparing name and city with ISNULL on both sides, which catches customer 3, whose city was empty. The procedure applies the view: an UPDATE for the changed rows and an INSERT for the new ones, so the pipeline needs one call. Keeping both in their own files, and leaving the tables alone, means the deploy only adds objects.",
+  "remediation": [
+    "https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area",
+    "https://learn.microsoft.com/fabric/data-warehouse/source-control",
+    "https://learn.microsoft.com/fabric/data-warehouse/ingest-data"
+  ],
+  "reset": "Reset puts the starter change set back; the project and its sample rows come from the exercise.",
+  "parity": null
+}

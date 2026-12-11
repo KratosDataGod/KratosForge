@@ -1,0 +1,103 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E79",
+  "version": 1,
+  "status": "draft",
+  "title": "Data quality suite reconciled with the source",
+  "objectives": [
+    "2.2.7"
+  ],
+  "objective_text": "Write a data quality suite that reconciles a loaded table with its source: row count and amount against the source's control totals, duplicate keys, missing keys and empty customers, and an overall pass that fails when any check fails.",
+  "scenario": "Silver sales passed last night's only check: the row count matched the source. But finance's total is $25 short. The source system sends a control file with its row count and total, and the full extract.",
+  "prerequisites": [],
+  "minutes": 30,
+  "mode": "guided",
+  "class": "local_verified",
+  "adapter": "python_lab",
+  "engine_label": "Python with Polars on this PC",
+  "lesson": "lesson.md",
+  "starter": "dq_suite.py",
+  "files": [
+    "source_sales.csv",
+    "silver_sales.csv",
+    "control.json"
+  ],
+  "verifies": [
+    "Your script ran on this PC and reconciled silver with the source: each check's result is right and the suite fails."
+  ],
+  "does_not_verify": [
+    "Scheduling the suite or alerting on a failure, which a pipeline or Data Activator would do.",
+    "Checks that need the live source system; this exercise uses its control file and extract."
+  ],
+  "datasets": [],
+  "expected": {
+    "description": "row_count 6 (matches), amount 575.00 (doesn't match 600.00), duplicate [4], missing [5], empty customer [3], passed false."
+  },
+  "validation": [
+    {
+      "kind": "notebook_ran",
+      "pass": "Your script ran to the end.",
+      "fail": "Your script stopped with an error; read its output."
+    },
+    {
+      "kind": "config_matches",
+      "path": "out/dq_report.json",
+      "pass": "Every check is right, and the suite fails as it should.",
+      "fail": "The row count matches, but look at the total, the repeated sale, the missing sale and the empty customer.",
+      "rules": [
+        {
+          "path": "row_count",
+          "equals": 6
+        },
+        {
+          "path": "row_count_matches",
+          "equals": true
+        },
+        {
+          "path": "amount_total",
+          "equals": 575.0
+        },
+        {
+          "path": "amount_matches",
+          "equals": false
+        },
+        {
+          "path": "duplicate_ids",
+          "equals": [
+            4
+          ],
+          "why": "Sale 4 was loaded twice."
+        },
+        {
+          "path": "missing_ids",
+          "equals": [
+            5
+          ],
+          "why": "Sale 5 is in the source but not in silver."
+        },
+        {
+          "path": "empty_customer_ids",
+          "equals": [
+            3
+          ]
+        },
+        {
+          "path": "passed",
+          "equals": false,
+          "why": "A matching row count doesn't make the load right."
+        }
+      ]
+    }
+  ],
+  "hints": [
+    "Compare the amount total as well as the row count: one duplicate and one missing row cancel out in the count.",
+    "Missing ids are the source's sale_ids minus silver's.",
+    "Don't deduplicate before checking; the duplicate is one of the findings."
+  ],
+  "explanation": "The row count matches only because sale 4 was loaded twice and sale 5 not at all. The amount total exposes it: 575 against the control's 600 (sale 5's 150, minus the extra 125). Listing duplicate, missing and empty-customer keys tells the on-call engineer exactly what to fix, and the suite fails because any one of those failing is enough.",
+  "remediation": [
+    "https://learn.microsoft.com/power-query/data-profiling-tools"
+  ],
+  "reset": "Reset restores the three files and your starter script.",
+  "parity": null
+}

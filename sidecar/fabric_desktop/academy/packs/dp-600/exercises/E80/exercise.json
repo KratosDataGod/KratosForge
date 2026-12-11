@@ -1,0 +1,128 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E80",
+  "version": 1,
+  "status": "draft",
+  "title": "Delta table maintenance: OPTIMIZE, VACUUM and file sizes",
+  "objectives": [
+    "2.1.3"
+  ],
+  "objective_text": "Compact a Delta table written in many small appends into few files ordered by the column queries filter on, clean up unused files without breaking time travel, and report the file counts before and after.",
+  "scenario": "A clickstream job appends 30 events at a time to a lakehouse table, so after a day it holds 20 tiny files. Reports filter by customer and are getting slower. You're asked to maintain the table and show what changed.",
+  "prerequisites": [],
+  "minutes": 30,
+  "mode": "guided",
+  "class": "local_verified",
+  "adapter": "delta_lab",
+  "engine_label": "Python with delta-rs and Polars on this PC",
+  "lesson": "lesson.md",
+  "starter": "maintain_events.py",
+  "files": [
+    "events.csv"
+  ],
+  "verifies": [
+    "Your script ran on this PC and left the table in one file with an OPTIMIZE in its history, all rows, a working version 0 and the right file counts."
+  ],
+  "does_not_verify": [
+    "V-Order, Fabric's own write-time ordering, or the lakehouse's table maintenance page.",
+    "Query speed: this table is far too small for the gain to show."
+  ],
+  "datasets": [],
+  "expected": {
+    "description": "tables/events: one data file, history WRITE x20 then OPTIMIZE. maintenance.json: files_before 20, files_after 1, vacuum_removed 0. Version 0 still reads 30 rows."
+  },
+  "validation": [
+    {
+      "kind": "notebook_ran",
+      "pass": "Your script ran to the end.",
+      "fail": "Your script stopped with an error. Read its output: reading version 0 fails when its files are gone."
+    },
+    {
+      "kind": "delta_table",
+      "path": "tables/events",
+      "files_min": 1,
+      "files_max": 1,
+      "operations": [
+        "WRITE",
+        "OPTIMIZE"
+      ],
+      "operations_in_order": true,
+      "pass": "One data file, and the history shows the compaction after the writes.",
+      "fail": "Check how many data files the table has, and whether its history has an OPTIMIZE after all the writes."
+    },
+    {
+      "kind": "config_matches",
+      "path": "out/maintenance.json",
+      "pass": "The file counts are right.",
+      "fail": "Count the table's files before and after maintenance, and the files VACUUM removed.",
+      "rules": [
+        {
+          "path": "files_before",
+          "equals": 20,
+          "why": "20 appends left 20 files."
+        },
+        {
+          "path": "files_after",
+          "equals": 1,
+          "why": "Compaction leaves one file for this little data."
+        },
+        {
+          "path": "vacuum_removed",
+          "equals": 0,
+          "why": "With the default 7-day retention, today's replaced files stay."
+        }
+      ]
+    },
+    {
+      "kind": "data_quality",
+      "path": "out/events.parquet",
+      "format": "parquet",
+      "rules": [
+        {
+          "rule": "row_count",
+          "equals": 600
+        },
+        {
+          "rule": "unique",
+          "column": "event_id"
+        }
+      ],
+      "pass": "All 600 events, once each.",
+      "fail": "Events were lost or doubled during maintenance."
+    },
+    {
+      "kind": "data_quality",
+      "path": "out/first_batch.parquet",
+      "format": "parquet",
+      "rules": [
+        {
+          "rule": "row_count",
+          "equals": 30
+        },
+        {
+          "rule": "accepted",
+          "column": "batch",
+          "values": [
+            1
+          ]
+        }
+      ],
+      "pass": "Version 0 still reads back as the first batch.",
+      "fail": "Version 0 doesn't read back as the first batch of 30 events."
+    }
+  ],
+  "hints": [
+    "DeltaTable(TABLE).optimize.z_order(['customer_id']) compacts and orders in one commit.",
+    "vacuum(dry_run=False) returns the list of files it removed; with the default retention nothing from today goes.",
+    "Rewriting the table with mode='overwrite' makes one file too, but the history shows a WRITE, not an OPTIMIZE."
+  ],
+  "explanation": "Z-order compaction rewrote the 20 small files as one, ordered by customer_id, in a single OPTIMIZE commit that doesn't change the rows. The old files are no longer in the current version, but version 0 still needs them, so VACUUM with the default 7-day retention removes nothing and time travel keeps working. An overwrite makes one file too but rewrites the table as a new write, compacting halfway leaves the later appends small, and VACUUM with zero retention breaks reads of the earlier versions.",
+  "remediation": [
+    "https://learn.microsoft.com/fabric/fundamentals/delta-lake-interoperability",
+    "https://learn.microsoft.com/fabric/data-engineering/lakehouse-and-delta-tables",
+    "https://learn.microsoft.com/fabric/data-engineering/delta-optimization-and-v-order",
+    "https://learn.microsoft.com/fabric/data-engineering/lakehouse-table-maintenance"
+  ],
+  "reset": "Reset removes tables/events and out/ and puts the starter script back.",
+  "parity": null
+}

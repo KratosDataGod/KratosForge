@@ -1,0 +1,121 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E62",
+  "version": 1,
+  "status": "draft",
+  "title": "Impute or flag missing values with Polars",
+  "objectives": [
+    "2.2.7"
+  ],
+  "objective_text": "Clean sensor readings with Polars: drop rows with no sensor, fill missing temperatures with that sensor's median and flag every filled row, so analysts can tell measured values from imputed ones.",
+  "scenario": "Temperature readings arrive with gaps when a sensor misses a poll, and one row came in with no sensor at all. The dashboard needs a value for every reading, but quality engineers must be able to see which ones were filled in.",
+  "prerequisites": [],
+  "minutes": 25,
+  "mode": "guided",
+  "class": "local_verified",
+  "adapter": "python_lab",
+  "engine_label": "Python with Polars on this PC",
+  "lesson": "lesson.md",
+  "starter": "clean_readings.py",
+  "files": [
+    "readings.csv"
+  ],
+  "verifies": [
+    "Your script ran on this PC and wrote clean readings: no sensorless rows, gaps filled with each sensor's median, and every filled row flagged."
+  ],
+  "does_not_verify": [
+    "Whether imputing is right for your use case, which is a decision for the data's owners.",
+    "Power Query's fill and replace steps, which do the same in a dataflow."
+  ],
+  "datasets": [],
+  "expected": {
+    "description": "9 rows; S1's gap filled with 21.0, S2's two gaps with 34.0; 3 rows flagged imputed; 1 row dropped."
+  },
+  "validation": [
+    {
+      "kind": "notebook_ran",
+      "pass": "Your script ran to the end.",
+      "fail": "Your script stopped with an error; read its output."
+    },
+    {
+      "kind": "schema_matches",
+      "path": "out/readings_clean.parquet",
+      "format": "parquet",
+      "columns": [
+        {
+          "name": "sensor_id",
+          "nullable": false
+        },
+        {
+          "name": "temperature",
+          "type": "DOUBLE",
+          "nullable": false
+        },
+        {
+          "name": "imputed",
+          "type": "BOOLEAN",
+          "nullable": false
+        }
+      ],
+      "pass": "Every reading has a sensor, a temperature and an imputed flag.",
+      "fail": "A column is missing or has empty values: every row needs a sensor, a temperature and the flag."
+    },
+    {
+      "kind": "data_quality",
+      "path": "out/readings_clean.parquet",
+      "format": "parquet",
+      "rules": [
+        {
+          "rule": "row_count",
+          "equals": 9
+        },
+        {
+          "rule": "range",
+          "column": "temperature",
+          "min": 20,
+          "max": 50
+        }
+      ],
+      "pass": "Nine readings, all within the sensors' range.",
+      "fail": "Check the row count (one row has no sensor) and the filled values."
+    },
+    {
+      "kind": "config_matches",
+      "path": "out/summary.json",
+      "pass": "The summary matches what was dropped and filled.",
+      "fail": "Check how many rows were dropped and filled, and each sensor's median.",
+      "rules": [
+        {
+          "path": "dropped",
+          "equals": 1
+        },
+        {
+          "path": "imputed",
+          "equals": 3
+        },
+        {
+          "path": "fill_values.S1",
+          "equals": 21.0,
+          "why": "S1's known readings are 20, 25 and 21: the median is 21."
+        },
+        {
+          "path": "fill_values.S2",
+          "equals": 34.0,
+          "why": "S2's known readings are 30, 50 and 34: the median is 34."
+        }
+      ]
+    }
+  ],
+  "hints": [
+    "pl.col('sensor_id').is_not_null() keeps rows you can place; count the rest.",
+    "group_by('sensor_id').agg(pl.col('temperature').median()) gives each sensor's fill value; median ignores the gaps.",
+    "Set imputed from temperature.is_null() before you fill, then fill_null with the sensor's median."
+  ],
+  "explanation": "The row with no sensor can't be attributed, so it's dropped and counted. Each sensor's median comes from its own known readings: 21 for S1, whose mean is pulled up to 22 by one 25, and 34 for S2, whose 50 would drag the mean to 38. Flagging before filling keeps the record of which three values were imputed. Zero would put 0 °C readings on the dashboard.",
+  "remediation": [
+    "https://learn.microsoft.com/power-query/data-profiling-tools",
+    "https://docs.pola.rs/user-guide/expressions/missing-data/"
+  ],
+  "reset": "Reset restores readings.csv and your starter script.",
+  "parity": null
+}

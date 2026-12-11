@@ -1,0 +1,106 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E29",
+  "version": 1,
+  "status": "draft",
+  "title": "Connect to CSV, JSON and tab-separated files on this PC and profile them",
+  "objectives": [
+    "2.1.1"
+  ],
+  "objective_text": "Read three local sources with the right settings for each (a quoted CSV, newline-delimited JSON and a tab-separated file) and profile them: rows, columns, missing values, distinct keys and orders with no known customer.",
+  "scenario": "A new analytics project starts from three exports a partner sent: customers as CSV, orders as JSON lines and stores as a tab-separated file. Before anything is loaded, the team wants a profile of each.",
+  "prerequisites": [],
+  "minutes": 25,
+  "mode": "guided",
+  "class": "local_verified",
+  "adapter": "python_lab",
+  "engine_label": "Python with Polars on this PC",
+  "lesson": "lesson.md",
+  "starter": "profile.py",
+  "files": [
+    "customers.csv",
+    "orders.json",
+    "stores.tsv"
+  ],
+  "verifies": [
+    "Your script ran on this PC, read the three files with the right settings and reported a correct profile of each."
+  ],
+  "does_not_verify": [
+    "Fabric connections, gateways and their credentials, which are set up in the Fabric portal.",
+    "Databases such as SQLite or SQL Server, which this exercise doesn't connect to."
+  ],
+  "datasets": [],
+  "expected": {
+    "description": "customers 4 rows, 4 columns, 2 missing emails, 4 ids; orders 5 rows, 3 columns, 2 without a customer, 55.5; stores 2 rows, 3 columns."
+  },
+  "validation": [
+    {
+      "kind": "notebook_ran",
+      "pass": "Your script ran to the end.",
+      "fail": "Your script stopped with an error; read its output."
+    },
+    {
+      "kind": "config_matches",
+      "path": "out/profile.json",
+      "pass": "Every source is read correctly and profiled.",
+      "fail": "Check the stores file's delimiter, customers without an email, and orders with no known customer.",
+      "rules": [
+        {
+          "path": "customers.rows",
+          "equals": 4
+        },
+        {
+          "path": "customers.columns",
+          "equals": 4
+        },
+        {
+          "path": "customers.missing_email",
+          "equals": 2,
+          "why": "Birch and Dogwood have no email."
+        },
+        {
+          "path": "customers.distinct_ids",
+          "equals": 4
+        },
+        {
+          "path": "orders.rows",
+          "equals": 5
+        },
+        {
+          "path": "orders.columns",
+          "equals": 3
+        },
+        {
+          "path": "orders.without_customer",
+          "equals": 2,
+          "why": "Order 12's customer 9 doesn't exist and order 13 has none."
+        },
+        {
+          "path": "orders.amount",
+          "equals": 55.5
+        },
+        {
+          "path": "stores.rows",
+          "equals": 2
+        },
+        {
+          "path": "stores.columns",
+          "equals": 3,
+          "why": "Read with the tab delimiter, stores has three columns."
+        }
+      ]
+    }
+  ],
+  "hints": [
+    "pl.read_csv respects quotes, so 'Portland, OR' stays one value.",
+    "pl.read_ndjson reads one JSON object per line; pl.read_csv(..., separator='\\t') reads the tab-separated file.",
+    "An order with no customer_id has no known customer either."
+  ],
+  "explanation": "Each source needs its own settings: quotes keep 'Portland, OR' in one field, NDJSON is read line by line, and the tab delimiter gives stores three columns. Read with commas, the stores file looks like one column and its 'Market, Main St' row breaks the parse. The profile then shows two customers without an email (read as empty, not as blank text) and two orders that would fail a join to customers: one points at a customer that doesn't exist, one has none.",
+  "remediation": [
+    "https://learn.microsoft.com/power-bi/connect-data/desktop-data-sources",
+    "https://learn.microsoft.com/power-query/data-profiling-tools"
+  ],
+  "reset": "Reset restores the three files and your starter script.",
+  "parity": null
+}

@@ -1,0 +1,82 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E21",
+  "version": 1,
+  "status": "draft",
+  "title": "Impact of dropping a lakehouse column on views, models and reports",
+  "objectives": [
+    "1.2.4"
+  ],
+  "objective_text": "Work out from a lineage graph which views, dataflows, tables, semantic models and reports are affected by dropping one lakehouse column: the items that read that column directly, and everything downstream of them.",
+  "scenario": "The data team wants to drop the discount column from lh.sales. Before they do, the owners of everything that would break must be told. lineage.json lists every item and the columns it reads from its sources.",
+  "prerequisites": [],
+  "minutes": 25,
+  "mode": "guided",
+  "class": "local_verified",
+  "adapter": "python_lab",
+  "engine_label": "Python with Polars on this PC",
+  "lesson": "lesson.md",
+  "starter": "impact.py",
+  "files": [
+    "lineage.json"
+  ],
+  "verifies": [
+    "Your script ran on this PC and found exactly the items downstream of the dropped column in the lineage file."
+  ],
+  "does_not_verify": [
+    "Fabric's own lineage view and impact analysis, which read the live workspace; this exercise uses a lineage file.",
+    "Notifying the owners, which Fabric's impact analysis can do."
+  ],
+  "datasets": [],
+  "expected": {
+    "description": "impacted: df.Returns, lh.returns, model.Sales, report.Exec, report.Returns, vw_net_sales. safe: model.Regions, report.Regional, vw_region."
+  },
+  "validation": [
+    {
+      "kind": "notebook_ran",
+      "pass": "Your script ran to the end.",
+      "fail": "Your script stopped with an error; read its output."
+    },
+    {
+      "kind": "config_matches",
+      "path": "out/impact.json",
+      "pass": "The affected and safe items are right.",
+      "fail": "Check what reads discount directly, and follow every path downstream to the reports.",
+      "rules": [
+        {
+          "path": "impacted",
+          "equals": [
+            "df.Returns",
+            "lh.returns",
+            "model.Sales",
+            "report.Exec",
+            "report.Returns",
+            "vw_net_sales"
+          ],
+          "why": "vw_net_sales and df.Returns read discount; everything downstream of them is affected too."
+        },
+        {
+          "path": "safe",
+          "equals": [
+            "model.Regions",
+            "report.Regional",
+            "vw_region"
+          ],
+          "why": "vw_region reads lh.sales but not discount, so it and its dependents are safe."
+        }
+      ]
+    }
+  ],
+  "hints": [
+    "An item is affected directly when one of its reads is lh.sales and its columns include discount.",
+    "Keep adding items whose reads include an affected item until a pass adds nothing new.",
+    "vw_region reads lh.sales but not discount: it isn't affected, and neither is what reads only it."
+  ],
+  "explanation": "Two items read discount: vw_net_sales and df.Returns. Following the graph downstream adds model.Sales and report.Exec through the view, and lh.returns and report.Returns through the dataflow, three and two steps away. vw_region reads other columns of the same table, so with column-level lineage it, model.Regions and report.Regional are safe. Stopping one step down would miss the reports, which is where users would notice.",
+  "remediation": [
+    "https://learn.microsoft.com/fabric/governance/impact-analysis",
+    "https://learn.microsoft.com/fabric/governance/lineage"
+  ],
+  "reset": "Reset restores lineage.json and your starter script.",
+  "parity": null
+}

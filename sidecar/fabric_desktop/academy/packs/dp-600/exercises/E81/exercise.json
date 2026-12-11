@@ -1,0 +1,146 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E81",
+  "version": 1,
+  "status": "draft",
+  "title": "Incremental MERGE with change data feed",
+  "objectives": [
+    "2.1.3"
+  ],
+  "objective_text": "Read only what changed in a source Delta table since the last run with its change data feed, keep each key's latest change, and apply inserts, updates and deletes to a lakehouse table in one MERGE, remembering where the run stopped.",
+  "scenario": "The lakehouse keeps a copy of the CRM's customer table. Reloading it all every night is slow, so the team wants an incremental load: read the CRM table's change data feed from the version after the last run, apply the changes and save the new version.",
+  "prerequisites": [],
+  "minutes": 45,
+  "mode": "challenge",
+  "class": "local_verified",
+  "adapter": "delta_lab",
+  "engine_label": "Python with delta-rs and Polars on this PC",
+  "lesson": "lesson.md",
+  "starter": "incremental_merge.py",
+  "verifies": [
+    "Your script ran on this PC and brought the copy up to date with one MERGE from the change data feed, with the right summary and watermark."
+  ],
+  "does_not_verify": [
+    "Spark's readChangeFeed in a Fabric notebook, or a Fabric lakehouse; delta-rs reads the same change data feed on this PC.",
+    "Running it on a schedule, or what happens when two runs overlap."
+  ],
+  "datasets": [],
+  "expected": {
+    "description": "dim_customer: customers 1, 2 (Buffalo), 4 (Wholesale), 5 and 6; history WRITE then MERGE. summary: from 1 to 4, inserted 1, updated 2, deleted 1. state.json last_version 4."
+  },
+  "validation": [
+    {
+      "kind": "notebook_ran",
+      "pass": "Your script ran to the end.",
+      "fail": "Your script stopped with an error; read its output."
+    },
+    {
+      "kind": "delta_table",
+      "path": "tables/dim_customer",
+      "versions_min": 2,
+      "versions_max": 2,
+      "operations": [
+        "WRITE",
+        "MERGE"
+      ],
+      "operations_in_order": true,
+      "pass": "The copy was brought up to date with one MERGE.",
+      "fail": "The copy's history should be last night's WRITE and then one MERGE, not a reload or several commits."
+    },
+    {
+      "kind": "data_quality",
+      "path": "out/dim_customer.parquet",
+      "format": "parquet",
+      "rules": [
+        {
+          "rule": "row_count",
+          "equals": 5
+        },
+        {
+          "rule": "unique",
+          "column": "customer_id"
+        },
+        {
+          "rule": "accepted",
+          "column": "customer_id",
+          "values": [
+            1,
+            2,
+            4,
+            5,
+            6
+          ]
+        },
+        {
+          "rule": "accepted",
+          "column": "city",
+          "values": [
+            "Austin",
+            "Buffalo",
+            "Denver",
+            "El Paso",
+            "Fresno"
+          ]
+        }
+      ],
+      "pass": "The copy matches the CRM: customer 3 gone, 6 added and 2 in Buffalo.",
+      "fail": "The copy doesn't match the CRM: check deletes, inserts and each key's latest change."
+    },
+    {
+      "kind": "config_matches",
+      "path": "out/summary.json",
+      "pass": "The summary is right.",
+      "fail": "Count the changes against last night's copy, for the versions after the last run.",
+      "rules": [
+        {
+          "path": "from_version",
+          "equals": 1
+        },
+        {
+          "path": "to_version",
+          "equals": 4
+        },
+        {
+          "path": "inserted",
+          "equals": 1,
+          "why": "Only customer 6 is new."
+        },
+        {
+          "path": "updated",
+          "equals": 2,
+          "why": "Customers 2 and 4 changed; 2 changed twice but is one update."
+        },
+        {
+          "path": "deleted",
+          "equals": 1
+        }
+      ]
+    },
+    {
+      "kind": "config_matches",
+      "path": "state.json",
+      "pass": "The next run starts after version 4.",
+      "fail": "Save the CRM table's latest version in state.json, or the next run applies today's changes again.",
+      "rules": [
+        {
+          "path": "last_version",
+          "equals": 4
+        }
+      ]
+    }
+  ],
+  "hints": [
+    "load_cdf(starting_version=...) returns every change with _change_type and _commit_version; drop the update_preimage rows.",
+    "Customer 2 changed twice: sort by _commit_version and keep each key's last row before the MERGE.",
+    "In one MERGE: when_matched_delete for deletes, when_matched_update for the rest, when_not_matched_insert for new keys that weren't deleted."
+  ],
+  "explanation": "The change data feed from version 1 holds today's four commits. Dropping preimages and keeping each key's latest change leaves one row per customer: 2 (Buffalo), 3 (delete), 4 (Wholesale) and 6 (insert). One MERGE applies them: the delete removes 3, the updates change 2 and 4, and 6 is inserted. Saving version 4 means tomorrow's run starts after today's changes. A full reload works but defeats the point, keeping every change leaves customer 2 in Baltimore, ignoring deletes keeps customer 3, starting from version 0 miscounts what changed, and a watermark that isn't saved applies today's changes again tomorrow.",
+  "remediation": [
+    "https://learn.microsoft.com/fabric/fundamentals/delta-lake-interoperability",
+    "https://learn.microsoft.com/fabric/data-engineering/lakehouse-and-delta-tables",
+    "https://learn.microsoft.com/azure/databricks/delta/delta-change-data-feed",
+    "https://learn.microsoft.com/azure/databricks/delta/merge"
+  ],
+  "reset": "Reset removes both tables, state.json and out/, and puts the starter script back.",
+  "parity": null
+}

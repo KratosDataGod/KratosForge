@@ -267,7 +267,29 @@ def _double_wrapper(top: exp.Expr) -> tuple[exp.Expr, bool]:
     bracket = paren.parent if isinstance(paren, exp.Paren) else None
     if isinstance(bracket, exp.Bracket) and bracket.this is paren:
         return bracket, False
-    return top, False
+    return _list_double_wrapper(top), False
+
+
+def _list_double_wrapper(top: exp.Expr) -> exp.Expr:
+    """The cast to DOUBLE around ``top`` as DuckDB writes it back (F.expr's text, WR-189):
+    list_transform(main.list_value(top), (lambda kf_cast: ...))[1] (DuckDB 1.5), or
+    (LIST_TRANSFORM([top], LAMBDA kf_cast : ...))[1] (DuckDB 2), read by sqlglot as a Transform; else ``top``."""
+    items = top.parent
+    if not ((isinstance(items, exp.Array) or (isinstance(items, exp.Anonymous) and items.name.lower() == "list_value"))
+            and len(items.expressions) == 1 and items.expressions[0] is top):
+        return top
+    holder = items.parent if isinstance(items.parent, exp.Dot) and items.parent.this.name.lower() == "main" else items
+    transform = holder.parent
+    if not (isinstance(transform, exp.Transform) and transform.this is holder):
+        return top
+    lam = transform.expression.this if isinstance(transform.expression, exp.Paren) else transform.expression
+    if not (isinstance(lam, exp.Lambda) and [p.name for p in lam.expressions] == ["kf_cast"]):
+        return top
+    outer = transform.parent if isinstance(transform.parent, exp.Paren) else transform
+    bracket = outer.parent
+    if isinstance(bracket, exp.Bracket) and bracket.this is outer and _inside_list_cast(bracket) is top:
+        return bracket
+    return top
 
 
 def interval_quantiles(statement: exp.Expr, conn: Any, schema: Any = None) -> exp.Expr:

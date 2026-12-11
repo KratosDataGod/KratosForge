@@ -110,6 +110,20 @@ def test_a_columns_saved_classification_wins_and_the_starter_fills_in(proj):
     assert cols["email"] == "restricted" and cols["name"] == "internal"
 
 
+def test_the_catalog_lists_only_the_columns_the_table_has(proj):
+    """WR-690: a derived or lookup column the contract leaves out is dropped before the write, so the catalog
+    readers see doesn't list it. What the write adds (a dimension's surrogate key) is listed after the contract's."""
+    _entity(proj, "silver.orders", '[[derive]]\ncolumn = "gross"\nexpr = "amount * 2"\n\n'
+                                   '[[lookup]]\ndim = "gold.dim_customer"\non = "customer_id"\nas = "buyer_sk"\n')
+    proj.reload()
+    orders = proj.entities["silver.orders"]
+    names = [c["name"] for c in mesh.merged_catalog(proj, orders, {})["columns"]]
+    assert names[:len(orders.columns)] == list(orders.columns)
+    assert "gross" not in names and "buyer_sk" not in names and set(names) == orders.table_columns()
+    dim = proj.entities["gold.dim_customer"]
+    assert dim.surrogate_key in [c["name"] for c in mesh.merged_catalog(proj, dim, {})["columns"]]
+
+
 # ---- the save gate
 
 def test_known_workspace_designations_pass_and_unknown_ones_dont(proj):

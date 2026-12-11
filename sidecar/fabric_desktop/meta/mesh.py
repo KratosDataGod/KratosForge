@@ -597,7 +597,9 @@ def merged_catalog(project: Project, e: Any, saved: dict[str, dict[str, Any]]) -
     top = saved.get(key, {})
     out = {f: (top.get(f) or base[f]) for f in ("description", "tags", "classification", "terms", "steward")}
     out["certified"] = top.get("certified", "")
-    columns = list(dict.fromkeys(list(e.columns) + e.derived + e.hook_adds + sorted(e.mode_columns())))
+    # The columns the table has: the contract's, then what the write adds. A derived, hook or lookup column
+    # the contract leaves out is dropped before the write, so a reader never finds it (WR-690).
+    columns = list(e.columns) + sorted(e.table_columns() - set(e.columns))
     out["columns"] = []
     for c in columns:
         b = base["columns"].get(c, {})

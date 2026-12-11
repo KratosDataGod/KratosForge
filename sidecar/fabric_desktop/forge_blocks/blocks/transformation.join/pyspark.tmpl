@@ -16,15 +16,29 @@ def col(name):
 
 
 # Keys with a missing part never match, so they can't be duplicates either.
-right_keys = {{right|py_ident}}.select(*[col(k) for k in keys]).dropna()
+right_keys = {{right|py_ident}}.select(*[col(k) for k in keys])
+for k in keys:
+    right_keys = right_keys.filter(col(k).isNotNull())
 right_duplicate_keys = right_keys.groupBy(*[col(k) for k in keys]).count().filter(F.col("count") > 1).count()
 {% if on_duplicate_keys == "error" %}{% if how != "semi" %}{% if how != "anti" %}if right_duplicate_keys:
     raise ValueError(f"The right table repeats {right_duplicate_keys} key value(s), so the join would multiply rows; "
                      "deduplicate it first or set on_duplicate_keys to allow.")
-{% endif %}{% endif %}{% endif %}joined = {{left|py_ident}}.join({{right|py_ident}}, on=keys, how={% if how == "inner" %}"inner"{% endif %}{% if how == "left" %}"left"{% endif %}{% if how == "semi" %}"left_semi"{% endif %}{% if how == "anti" %}"left_anti"{% endif %})
-# Spark puts the keys first; put the left table's order back.
+{% endif %}{% endif %}{% endif %}
+
+def join_on_keys(other, how):
+    """Join the left table to other on the keys by condition, not by name, so a key like "a.b" stays one name.
+    The right side's keys get temporary names and are dropped, so the left table's keys are the ones kept."""
+    renamed = other.select(*[col(k).alias(f"_key{i}") for i, k in enumerate(keys)], *[col(c) for c in other.columns if c not in keys])
+    condition = None
+    for i, k in enumerate(keys):
+        match = col(k) == F.col(f"_key{i}")
+        condition = match if condition is None else condition & match
+    return {{left|py_ident}}.join(renamed, on=condition, how=how).drop(*[f"_key{i}" for i in range(len(keys))])
+
+
+joined = join_on_keys({{right|py_ident}}, {% if how == "inner" %}"inner"{% endif %}{% if how == "left" %}"left"{% endif %}{% if how == "semi" %}"left_semi"{% endif %}{% if how == "anti" %}"left_anti"{% endif %})
 {{output_name|py_ident}} = joined.select(*[col(c) for c in left_columns]{% if how == "inner" %}, *[col(c) for c in right_columns if c not in keys]{% endif %}{% if how == "left" %}, *[col(c) for c in right_columns if c not in keys]{% endif %})
-left_unmatched = {{left|py_ident}}.join(right_keys.distinct(), on=keys, how="left_anti").count()
+left_unmatched = join_on_keys(right_keys.distinct(), "left_anti").count()
 {{metrics_name|py_ident}} = {"left_rows": {{left|py_ident}}.count(), "right_rows": {{right|py_ident}}.count(), "output_rows": {{output_name|py_ident}}.count(),
     "left_unmatched": left_unmatched, "right_duplicate_keys": right_duplicate_keys}
 print({{metrics_name|py_ident}})

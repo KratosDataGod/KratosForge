@@ -1,0 +1,24 @@
+import time
+
+step_name = {{step_name|py}}
+# Running timers live in one dict across cells; each update makes a new dict rather than changing it in place.
+try:
+    {{timers_name|py_ident}}
+except NameError:
+    {{timers_name|py_ident}} = {}
+{% if action == "start" %}{{timers_name|py_ident}} = {**{{timers_name|py_ident}}, step_name: time.perf_counter()}
+{{timing_name|py_ident}} = {"step": step_name, "action": "start", "running": sorted({{timers_name|py_ident}})}
+print({{timing_name|py_ident}})
+{% else %}max_seconds = {{max_seconds|py}}
+if step_name not in {{timers_name|py_ident}}:
+    raise ValueError(f"Timing: there's no timer running for {step_name!r}; add a start for it first.")
+seconds = round(time.perf_counter() - {{timers_name|py_ident}}[step_name], 3)
+{{timers_name|py_ident}} = {k: v for k, v in {{timers_name|py_ident}}.items() if k != step_name}
+{{timing_name|py_ident}} = {"step": step_name, "action": "stop", "seconds": seconds, "max_seconds": max_seconds,
+    "passed": max_seconds is None or seconds <= max_seconds, "running": sorted({{timers_name|py_ident}})}
+print({{timing_name|py_ident}})
+if not {{timing_name|py_ident}}["passed"]:
+    message = f"Timing: {step_name!r} took {seconds} seconds; {max_seconds} allowed."
+{% if severity == "error" %}    raise ValueError(message)
+{% else %}    print("Warning:", message)
+{% endif %}{% endif %}

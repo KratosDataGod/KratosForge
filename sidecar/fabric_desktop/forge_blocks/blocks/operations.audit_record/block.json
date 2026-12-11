@@ -1,0 +1,369 @@
+{
+  "schema": "kratosforge/forge-block@1",
+  "id": "operations.audit_record",
+  "version": "1.0.0",
+  "name": "Write an audit record",
+  "description": "Builds one audit row for a pipeline action: who ran it, what it did and to which target, when, the rows read, written and rejected, and how it ended. Credential-like values are refused, so the record never holds keys or sign-in values.",
+  "category": "operations",
+  "tags": [
+    "audit",
+    "audit trail",
+    "compliance",
+    "governance",
+    "who what when",
+    "row counts",
+    "operations"
+  ],
+  "purpose": "Reviews and incident reports ask who changed a table, when, and how many rows. A consistent audit row per action, saved alongside the data, answers that without searching logs.",
+  "learning_objectives": [
+    "Record who, what, when and how many for each data change.",
+    "Keep credentials and personal data out of audit trails.",
+    "Append audit rows to a table that outlives the run."
+  ],
+  "inputs": [
+    {
+      "name": "source",
+      "kind": "dataframe",
+      "description": "What was read (optional)."
+    },
+    {
+      "name": "result",
+      "kind": "dataframe",
+      "description": "What was written (optional)."
+    },
+    {
+      "name": "rejected",
+      "kind": "dataframe",
+      "description": "What was rejected (optional)."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "audit_name",
+      "kind": "dict",
+      "description": "recorded_at, actor, action, target, status, rows_read, rows_written, rows_rejected, notes."
+    },
+    {
+      "name": "frame_name",
+      "kind": "dataframe",
+      "description": "The same record as a one-row DataFrame, ready to append to an audit table."
+    }
+  ],
+  "parameters": [
+    {
+      "name": "action",
+      "label": "What was done",
+      "type": "text",
+      "default": "load",
+      "help": "The action, such as load, merge or delete."
+    },
+    {
+      "name": "target",
+      "label": "Target",
+      "type": "text",
+      "required": false,
+      "help": "The table or file the action changed, such as silver.orders."
+    },
+    {
+      "name": "actor",
+      "label": "Who",
+      "type": "text",
+      "required": false,
+      "help": "Who ran it. Leave blank for this session's user name."
+    },
+    {
+      "name": "status",
+      "label": "Outcome",
+      "type": "option",
+      "options": [
+        "succeeded",
+        "failed",
+        "partial"
+      ],
+      "default": "succeeded",
+      "help": "How the action ended."
+    },
+    {
+      "name": "source",
+      "label": "Data read (optional)",
+      "type": "variable",
+      "required": false,
+      "help": "A DataFrame variable counted as rows read."
+    },
+    {
+      "name": "result",
+      "label": "Data written (optional)",
+      "type": "variable",
+      "required": false,
+      "help": "A DataFrame variable counted as rows written."
+    },
+    {
+      "name": "rejected",
+      "label": "Data rejected (optional)",
+      "type": "variable",
+      "required": false,
+      "help": "A DataFrame variable counted as rows rejected."
+    },
+    {
+      "name": "recorded_at",
+      "label": "When",
+      "type": "text",
+      "required": false,
+      "help": "Leave blank for now (UTC), or give a date and time like 2026-12-01T06:00:00."
+    },
+    {
+      "name": "notes",
+      "label": "Notes",
+      "type": "text",
+      "required": false,
+      "help": "A short note, such as a ticket number. Never a key or sign-in value."
+    },
+    {
+      "name": "audit_name",
+      "label": "Record variable",
+      "type": "variable",
+      "default": "audit_record",
+      "help": "Name for the record."
+    },
+    {
+      "name": "frame_name",
+      "label": "Record DataFrame variable",
+      "type": "variable",
+      "default": "audit_df",
+      "help": "Name for the one-row DataFrame."
+    }
+  ],
+  "implementations": {
+    "polars": {
+      "dependencies": [
+        "polars>=1.20"
+      ],
+      "runtimes": [
+        "local_polars",
+        "fabric_python"
+      ]
+    },
+    "duckdb": {
+      "dependencies": [
+        "duckdb>=1.1"
+      ],
+      "runtimes": [
+        "local_duckdb",
+        "fabric_python"
+      ]
+    },
+    "pyspark": {
+      "dependencies": [
+        "pyspark>=3.5"
+      ],
+      "runtimes": [
+        "local_spark",
+        "fabric_spark",
+        "databricks_spark"
+      ]
+    }
+  },
+  "example": {
+    "config": {
+      "action": "merge",
+      "target": "silver.orders",
+      "source": "orders_raw",
+      "result": "orders_clean",
+      "rejected": "rejected_df"
+    }
+  },
+  "expected_results": "audit_df has one row naming who ran the merge into silver.orders, when, and the rows read, written and rejected.",
+  "error_handling": "Raises ValueError when a text field looks like a credential (a bearer header, storage key, SAS signature or JWT) or when recorded_at isn't a date and time.",
+  "limitations": [
+    "Builds the row only; append audit_df to your audit table with your platform's write.",
+    "The credential check catches common shapes, not every possible secret; keep free text to names and ticket numbers.",
+    "Without an actor, the user name is the operating system's, which in a cloud notebook may be a service account."
+  ],
+  "performance": "One count per DataFrame given.",
+  "security": "Holds names, times and counts only, never data values. Refuses credential-shaped text, and reads no environment variables except the user name the operating system gives. Nothing is written to disk.",
+  "owner": "Data Engineering agent (pipeline operations) with the Platform agent",
+  "license": "Apache-2.0",
+  "academy": [
+    "ops-audit-record"
+  ],
+  "tests": [
+    {
+      "name": "who, what, when and the three counts",
+      "config": {
+        "action": "merge",
+        "target": "silver.orders",
+        "actor": "ana@contoso.example",
+        "source": "raw",
+        "result": "clean",
+        "rejected": "bad",
+        "recorded_at": "2026-12-01T06:00:00",
+        "notes": "CHG-1042"
+      },
+      "inputs": {
+        "raw": {
+          "columns": {
+            "id": "int"
+          },
+          "rows": [
+            [
+              1
+            ],
+            [
+              2
+            ],
+            [
+              3
+            ]
+          ]
+        },
+        "clean": {
+          "columns": {
+            "id": "int"
+          },
+          "rows": [
+            [
+              1
+            ],
+            [
+              2
+            ]
+          ]
+        },
+        "bad": {
+          "columns": {
+            "id": "int"
+          },
+          "rows": [
+            [
+              3
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "tables": {
+          "audit_df": {
+            "columns": [
+              "recorded_at",
+              "actor",
+              "action",
+              "target",
+              "status",
+              "rows_read",
+              "rows_written",
+              "rows_rejected",
+              "notes"
+            ],
+            "rows": [
+              [
+                "2026-12-01 06:00:00",
+                "ana@contoso.example",
+                "merge",
+                "silver.orders",
+                "succeeded",
+                3,
+                2,
+                1,
+                "CHG-1042"
+              ]
+            ]
+          }
+        },
+        "values": {
+          "audit_record": {
+            "actor": "ana@contoso.example",
+            "rows_read": 3,
+            "rows_written": 2,
+            "rows_rejected": 1
+          }
+        }
+      }
+    },
+    {
+      "name": "blank fields stay empty; a time zone becomes UTC",
+      "config": {
+        "action": "delete",
+        "actor": "job",
+        "status": "partial",
+        "recorded_at": "2026-12-01T08:00:00+02:00"
+      },
+      "expect": {
+        "tables": {
+          "audit_df": {
+            "columns": [
+              "recorded_at",
+              "actor",
+              "action",
+              "target",
+              "status",
+              "rows_read",
+              "rows_written",
+              "rows_rejected",
+              "notes"
+            ],
+            "rows": [
+              [
+                "2026-12-01 06:00:00",
+                "job",
+                "delete",
+                null,
+                "partial",
+                null,
+                null,
+                null,
+                null
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "without an actor the session's user name is used",
+      "config": {
+        "action": "load"
+      },
+      "expect": {
+        "values": {
+          "audit_record": {
+            "action": "load",
+            "status": "succeeded"
+          }
+        }
+      }
+    },
+    {
+      "name": "refuses a credential in the notes",
+      "config": {
+        "action": "load",
+        "actor": "job",
+        "notes": "used Bearer abcdefghijklmnop"
+      },
+      "expect": {
+        "raises": "Audit record: notes looks like it holds a credential"
+      }
+    },
+    {
+      "name": "refuses a storage key in the target",
+      "config": {
+        "action": "load",
+        "actor": "job",
+        "target": "DefaultEndpointsProtocol=https;AccountKey=abc"
+      },
+      "expect": {
+        "raises": "Audit record: target looks like it holds a credential"
+      }
+    },
+    {
+      "name": "refuses a time that isn't a date",
+      "config": {
+        "action": "load",
+        "actor": "job",
+        "recorded_at": "now"
+      },
+      "expect": {
+        "raises": "recorded_at 'now' isn't a date and time"
+      }
+    }
+  ]
+}

@@ -1,0 +1,89 @@
+from pyspark.sql import SparkSession
+from pyspark.sql import types as T
+import random
+from datetime import date, datetime, timedelta
+
+specs = [{% for c in columns sep ", " %}{{c|py}}{% endfor %}]
+row_count = {{rows|num}}
+null_pct = {{null_pct|num}}
+rng = random.Random({{seed|num}})
+LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+KINDS = ("id", "int", "float", "text", "choice", "bool", "date", "timestamp")
+
+
+def parse_range(kind, arg, convert):
+    low, dots, high = arg.partition("..")
+    if not dots:
+        raise ValueError(f"Synthetic data: {kind} needs a range like LOW..HIGH, not {arg!r}.")
+    low, high = convert(low.strip()), convert(high.strip())
+    if low > high:
+        raise ValueError(f"Synthetic data: {kind} range {arg!r} goes from high to low.")
+    return low, high
+
+
+# Each spec is "name: kind argument", such as "amount: float 0..100" or "status: choice open|closed".
+columns = []
+for spec in specs:
+    name, colon, rest = spec.partition(":")
+    name = name.strip()
+    kind, _, arg = rest.strip().partition(" ")
+    arg = arg.strip()
+    if not colon or not name or kind not in KINDS:
+        raise ValueError(f"Synthetic data: write each column as name: kind ({', '.join(KINDS)}), not {spec!r}.")
+    if name in [c[0] for c in columns]:
+        raise ValueError(f"Synthetic data: the column {name!r} appears twice.")
+    try:
+        if kind in ("int", "float"):
+            arg = parse_range(kind, arg, int if kind == "int" else float)
+        elif kind == "date":
+            arg = parse_range(kind, arg, date.fromisoformat)
+        elif kind == "timestamp":
+            arg = parse_range(kind, arg, datetime.fromisoformat)
+        elif kind == "text":
+            arg = int(arg or 8)
+            if not 1 <= arg <= 100:
+                raise ValueError(f"Synthetic data: text length {arg} isn't between 1 and 100.")
+        elif kind == "choice":
+            arg = [v.strip() for v in arg.split("|") if v.strip()]
+            if not arg:
+                raise ValueError(f"Synthetic data: choice {name!r} needs values like a|b|c.")
+    except ValueError as exc:
+        if str(exc).startswith("Synthetic data"):
+            raise
+        raise ValueError(f"Synthetic data: {spec!r} has a value that can't be read ({exc}).") from None
+    columns.append((name, kind, arg))
+
+
+def make_value(kind, arg, row):
+    if kind == "id":
+        return row + 1
+    if kind == "int":
+        return rng.randint(*arg)
+    if kind == "float":
+        return round(rng.uniform(*arg), 2)
+    if kind == "text":
+        return "".join(rng.choice(LETTERS) for _ in range(arg))
+    if kind == "choice":
+        return rng.choice(arg)
+    if kind == "bool":
+        return rng.random() < 0.5
+    if kind == "date":
+        return arg[0] + timedelta(days=rng.randint(0, (arg[1] - arg[0]).days))
+    return arg[0] + timedelta(seconds=rng.randint(0, int((arg[1] - arg[0]).total_seconds())))
+
+
+# Row by row, column by column, from one seeded generator: the same seed gives the same data on every engine.
+data = []
+for row in range(row_count):
+    values = {}
+    for name, kind, arg in columns:
+        missing = kind != "id" and rng.random() * 100 < null_pct
+        value = make_value(kind, arg, row)
+        values[name] = None if missing else value
+    data.append(values)
+
+TYPES = {"id": T.LongType(), "int": T.LongType(), "float": T.DoubleType(), "text": T.StringType(), "choice": T.StringType(),
+         "bool": T.BooleanType(), "date": T.DateType(), "timestamp": T.TimestampNTZType()}
+schema = T.StructType([T.StructField(name, TYPES[kind], True) for name, kind, _ in columns])
+{{frame_name|py_ident}} = SparkSession.getActiveSession().createDataFrame([tuple(r[c[0]] for c in columns) for r in data], schema)
+print(({{frame_name|py_ident}}.count(), len(columns)))

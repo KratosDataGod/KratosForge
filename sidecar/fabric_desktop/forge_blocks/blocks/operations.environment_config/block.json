@@ -1,0 +1,230 @@
+{
+  "schema": "kratosforge/forge-block@1",
+  "id": "operations.environment_config",
+  "version": "1.0.0",
+  "name": "Pick settings by environment",
+  "description": "Chooses a set of settings, such as the lakehouse, schema or path, by environment name (dev, test, prod) from a table you write in the block, and checks that every environment defines the same settings.",
+  "category": "operations",
+  "tags": [
+    "configuration",
+    "environment",
+    "dev test prod",
+    "settings",
+    "parameters",
+    "deployment",
+    "operations"
+  ],
+  "purpose": "The same notebook should run in dev, test and prod with only the environment name changing. Keeping every environment's settings side by side, and checking none is missing, avoids a prod run reading the dev lakehouse.",
+  "learning_objectives": [
+    "Separate settings from code with one table per environment.",
+    "Catch a setting that one environment forgot.",
+    "Keep credentials out of notebook configuration."
+  ],
+  "inputs": [
+    {
+      "name": "environment",
+      "kind": "value",
+      "description": "The environment to pick, as text."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "config_name",
+      "kind": "dict",
+      "description": "The chosen environment's settings, setting name to value (text)."
+    }
+  ],
+  "parameters": [
+    {
+      "name": "environment",
+      "label": "Environment",
+      "type": "text",
+      "default": "dev",
+      "help": "The environment to use, such as dev, test or prod. Change only this when promoting the notebook."
+    },
+    {
+      "name": "settings",
+      "label": "Settings",
+      "type": "texts",
+      "help": "One per line as environment.setting = value, such as prod.lakehouse = lh_prod. Not for keys or sign-in values."
+    },
+    {
+      "name": "require_all",
+      "label": "Every environment needs every setting",
+      "type": "bool",
+      "default": true,
+      "help": "On: fail when one environment lacks a setting another has."
+    },
+    {
+      "name": "config_name",
+      "label": "Settings variable",
+      "type": "variable",
+      "default": "env_config",
+      "help": "Name for the chosen settings."
+    }
+  ],
+  "implementations": {
+    "polars": {
+      "dependencies": [
+        "polars>=1.20"
+      ],
+      "runtimes": [
+        "local_polars",
+        "fabric_python"
+      ]
+    },
+    "duckdb": {
+      "dependencies": [
+        "duckdb>=1.1"
+      ],
+      "runtimes": [
+        "local_duckdb",
+        "fabric_python"
+      ]
+    },
+    "pyspark": {
+      "dependencies": [
+        "pyspark>=3.5"
+      ],
+      "runtimes": [
+        "local_spark",
+        "fabric_spark",
+        "databricks_spark"
+      ]
+    }
+  },
+  "example": {
+    "config": {
+      "environment": "test",
+      "settings": [
+        "dev.lakehouse = lh_dev",
+        "dev.schema = bronze",
+        "test.lakehouse = lh_test",
+        "test.schema = bronze",
+        "prod.lakehouse = lh_prod",
+        "prod.schema = silver"
+      ]
+    }
+  },
+  "expected_results": "env_config is {'lakehouse': 'lh_test', 'schema': 'bronze'}.",
+  "error_handling": "Raises ValueError listing every malformed entry, duplicate, credential-like value and missing setting, or when the environment has no settings.",
+  "limitations": [
+    "Values are text; convert numbers or flags where you use them.",
+    "Environment names can't contain a dot; setting names can.",
+    "Settings live in the notebook, so treat them as visible to everyone who can read it. Credentials belong in your platform's key vault."
+  ],
+  "performance": "Negligible: parses the entries once.",
+  "security": "Reads no environment variables, files or services; the only input is the text in the block. Credential-shaped values are refused.",
+  "owner": "Data Engineering agent (pipeline operations) with the Platform agent",
+  "license": "Apache-2.0",
+  "academy": [
+    "ops-environment-config"
+  ],
+  "tests": [
+    {
+      "name": "picks the named environment's settings",
+      "config": {
+        "environment": "prod",
+        "settings": [
+          "dev.lakehouse = lh_dev",
+          "dev.schema = bronze",
+          "test.lakehouse = lh_test",
+          "test.schema = bronze",
+          "prod.lakehouse = lh_prod",
+          "prod.schema = silver"
+        ]
+      },
+      "expect": {
+        "values": {
+          "env_config": {
+            "lakehouse": "lh_prod",
+            "schema": "silver"
+          }
+        }
+      }
+    },
+    {
+      "name": "spaces, dotted setting names and = in values",
+      "config": {
+        "environment": "dev",
+        "settings": [
+          " dev . path.root =  Files/raw ",
+          "dev.filter = region = 'EU'"
+        ]
+      },
+      "expect": {
+        "values": {
+          "env_config": {
+            "path.root": "Files/raw",
+            "filter": "region = 'EU'"
+          }
+        }
+      }
+    },
+    {
+      "name": "refuses an environment with a missing setting",
+      "config": {
+        "environment": "dev",
+        "settings": [
+          "dev.lakehouse = a",
+          "dev.schema = b",
+          "prod.lakehouse = c"
+        ]
+      },
+      "expect": {
+        "raises": "every environment needs every setting: prod has no schema."
+      }
+    },
+    {
+      "name": "a missing setting is allowed when not every setting is required",
+      "config": {
+        "environment": "prod",
+        "settings": [
+          "dev.lakehouse = a",
+          "dev.schema = b",
+          "prod.lakehouse = c"
+        ],
+        "require_all": false
+      },
+      "expect": {
+        "values": {
+          "env_config": {
+            "lakehouse": "c"
+          }
+        }
+      }
+    },
+    {
+      "name": "refuses an environment with no settings",
+      "config": {
+        "environment": "uat",
+        "settings": [
+          "dev.lakehouse = lh_dev",
+          "dev.schema = bronze",
+          "test.lakehouse = lh_test",
+          "test.schema = bronze",
+          "prod.lakehouse = lh_prod",
+          "prod.schema = silver"
+        ]
+      },
+      "expect": {
+        "raises": "no settings for 'uat'; there are settings for dev, prod, test."
+      }
+    },
+    {
+      "name": "lists every malformed entry, duplicate and credential",
+      "config": {
+        "environment": "dev",
+        "settings": [
+          "dev.a = 1",
+          "dev.a = 2",
+          "lakehouse = x",
+          "dev.key = AccountKey=abc"
+        ]
+      },
+      "expect": {
+        "raises": "Environment config: dev.a is set twice; 'lakehouse = x' isn't environment.setting = value; dev.key looks like a credential"
+      }
+    }
+  ]
+}

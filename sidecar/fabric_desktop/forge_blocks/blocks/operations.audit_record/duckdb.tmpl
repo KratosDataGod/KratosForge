@@ -1,0 +1,39 @@
+import duckdb
+import getpass
+import re
+from datetime import datetime, timezone
+
+CREDENTIAL_SHAPES = r"(?i)(bearer\s+\S{8,}|accountkey=|sharedaccesskey=|sig=[\w%]{16,}|eyJ[\w-]{8,}\.[\w-]{8,}\.)"
+recorded_text = {{recorded_at|py}}
+actor = {{actor|py}}
+if not actor:
+    try:
+        actor = getpass.getuser()  # the operating system's user name for this session
+    except Exception:  # no user name available (some containers)
+        actor = "unknown"
+fields = {"actor": actor, "action": {{action|py}}, "target": {{target|py}}, "notes": {{notes|py}}}
+for label, text in fields.items():
+    if text and re.search(CREDENTIAL_SHAPES, text):
+        raise ValueError(f"Audit record: {label} looks like it holds a credential; keep keys and sign-in values out of audit records.")
+if recorded_text:
+    try:
+        recorded_at = datetime.fromisoformat(recorded_text)
+    except ValueError:
+        raise ValueError(f"Audit record: recorded_at {recorded_text!r} isn't a date and time like 2026-12-01T06:00:00.") from None
+    if recorded_at.tzinfo is not None:
+        recorded_at = recorded_at.astimezone(timezone.utc).replace(tzinfo=None)
+else:
+    recorded_at = datetime.now(timezone.utc).replace(tzinfo=None)
+
+rows_read = {% if source %}duckdb.sql({% pystr %}SELECT count(*) FROM {{source|sql_ident}}{% endpystr %}).fetchall()[0][0]{% else %}None{% endif %}
+rows_written = {% if result %}duckdb.sql({% pystr %}SELECT count(*) FROM {{result|sql_ident}}{% endpystr %}).fetchall()[0][0]{% else %}None{% endif %}
+rows_rejected = {% if rejected %}duckdb.sql({% pystr %}SELECT count(*) FROM {{rejected|sql_ident}}{% endpystr %}).fetchall()[0][0]{% else %}None{% endif %}
+{{audit_name|py_ident}} = {"recorded_at": recorded_at, "actor": fields["actor"], "action": fields["action"],
+    "target": fields["target"] or None, "status": {{status|py}}, "rows_read": rows_read, "rows_written": rows_written,
+    "rows_rejected": rows_rejected, "notes": fields["notes"] or None}
+print({{audit_name|py_ident}})
+{{frame_name|py_ident}} = duckdb.sql("""
+    SELECT CAST($recorded_at AS TIMESTAMP) AS recorded_at, CAST($actor AS VARCHAR) AS actor, CAST($action AS VARCHAR) AS action,
+        CAST($target AS VARCHAR) AS target, CAST($status AS VARCHAR) AS status, CAST($rows_read AS BIGINT) AS rows_read,
+        CAST($rows_written AS BIGINT) AS rows_written, CAST($rows_rejected AS BIGINT) AS rows_rejected, CAST($notes AS VARCHAR) AS notes
+""", params={{audit_name|py_ident}})

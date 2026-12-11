@@ -163,7 +163,7 @@ def test_generated_code_is_portable(block_id, engine):
     tree = ast.parse(gen["code"])
     imported = {a.name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
     imported |= {n.module.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module}
-    assert imported <= {engine, "hashlib"}, imported
+    assert imported <= {engine, "hashlib", "datetime", "time", "re", "random", "getpass"}, imported
     lowered = gen["code"].lower()
     for word in ("fabric_desktop", "kratosforge import", "password", "secret", "token", "notebookutils", "dbutils"):
         assert word not in lowered.split("\n", 2)[2], word
@@ -454,3 +454,47 @@ def test_links_are_not_followed(tmp_path):
         library.load(lib, a["id"])
     with pytest.raises(ValueError):
         library.save(lib, library.load(outside, a["id"]), base_version=1)
+
+
+# ---------- operations blocks that run a step function you name ----------
+
+def _flaky(failures, error=ConnectionResetError):
+    """A step that fails ``failures`` times with ``error`` and then returns its input's row count."""
+    calls = []
+
+    def step(df):
+        calls.append(1)
+        if len(calls) <= failures:
+            raise error(f"attempt {len(calls)} failed")
+        return df.height if hasattr(df, "height") else len(df.fetchall())
+    return step, calls
+
+
+@pytest.mark.parametrize("engine", ["polars", "duckdb"])
+def test_retry_recovers_after_named_errors_with_growing_waits(engine):
+    eng = verify.engine(engine)
+    step, calls = _flaky(2)
+    ns = {"df": eng.frame({"columns": {"id": "int"}, "rows": [[1], [2], [3]]}), "fetch": step}
+    config = {"step": "fetch", "retry_on": ["ConnectionError"], "max_attempts": 4, "backoff_seconds": 0.01, "backoff_factor": 2}
+    exec(fb.generate("operations.retry", config, engine)["code"], ns)  # noqa: S102 - our own generated code
+    assert ns["result_df"] == 3 and len(calls) == 3
+    log = ns["retry_log"]
+    assert log["attempts"] == 3 and log["succeeded"] is True and log["waits"] == [0.01, 0.02]
+    assert [e["error_class"] for e in log["errors"]] == ["ConnectionResetError", "ConnectionResetError"]
+
+
+def test_retry_gives_up_after_the_last_attempt_and_records_each():
+    step, calls = _flaky(5, TimeoutError)
+    ns = {"df": verify.engine("polars").frame({"columns": {"id": "int"}, "rows": [[1]]}), "fetch": step}
+    config = {"step": "fetch", "retry_on": ["TimeoutError"], "max_attempts": 3, "backoff_seconds": 0}
+    with pytest.raises(TimeoutError, match="attempt 3 failed"):
+        exec(fb.generate("operations.retry", config, "polars")["code"], ns)  # noqa: S102
+    assert len(calls) == 3 and ns["retry_log"]["attempts"] == 3 and ns["retry_log"]["succeeded"] is False
+
+
+def test_error_handling_raises_the_steps_own_exception():
+    step, _ = _flaky(1, KeyError)
+    ns = {"df": verify.engine("polars").frame({"columns": {"id": "int"}, "rows": [[1]]}), "load": step}
+    with pytest.raises(KeyError, match="attempt 1 failed"):
+        exec(fb.generate("operations.error_handling", {"step": "load"}, "polars")["code"], ns)  # noqa: S102
+    assert ns["step_error"]["error_class"] == "KeyError" and ns["result_df"] is None

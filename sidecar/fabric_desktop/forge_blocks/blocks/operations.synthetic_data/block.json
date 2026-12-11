@@ -1,0 +1,321 @@
+{
+  "schema": "kratosforge/forge-block@1",
+  "id": "operations.synthetic_data",
+  "version": "1.0.0",
+  "name": "Generate synthetic data",
+  "description": "Builds a DataFrame of made-up rows from a short column list (ids, numbers in a range, text, choices, flags, dates and timestamps), seeded so the same settings give the same rows on every engine.",
+  "category": "operations",
+  "tags": [
+    "synthetic data",
+    "test data",
+    "sample data",
+    "fake data",
+    "seeded",
+    "deterministic",
+    "operations"
+  ],
+  "purpose": "Pipelines need test data that has the right shape without copying real customer data. A seeded generator gives repeatable rows for tests, demos and lessons.",
+  "learning_objectives": [
+    "Describe test data by column kind and range.",
+    "Use a seed to make generated data repeatable.",
+    "Add missing values on purpose to test null handling."
+  ],
+  "inputs": [
+    {
+      "name": "columns",
+      "kind": "value",
+      "description": "The column list, as text."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "frame_name",
+      "kind": "dataframe",
+      "description": "The generated rows."
+    }
+  ],
+  "parameters": [
+    {
+      "name": "columns",
+      "label": "Columns",
+      "type": "texts",
+      "help": "One per line as name: kind. Kinds: id, int LOW..HIGH, float LOW..HIGH, text LENGTH, choice a|b|c, bool, date START..END, timestamp START..END."
+    },
+    {
+      "name": "rows",
+      "label": "Rows",
+      "type": "int",
+      "default": 100,
+      "min": 1,
+      "max": 1000000,
+      "help": "How many rows to make."
+    },
+    {
+      "name": "seed",
+      "label": "Seed",
+      "type": "int",
+      "default": 42,
+      "min": 0,
+      "max": 2147483647,
+      "help": "The same seed and columns always give the same rows."
+    },
+    {
+      "name": "null_pct",
+      "label": "Missing values (%)",
+      "type": "number",
+      "default": 0,
+      "min": 0,
+      "max": 100,
+      "help": "The share of values left empty in every column except id."
+    },
+    {
+      "name": "frame_name",
+      "label": "Result variable",
+      "type": "variable",
+      "default": "synthetic_df",
+      "help": "Name for the generated DataFrame."
+    }
+  ],
+  "implementations": {
+    "polars": {
+      "dependencies": [
+        "polars>=1.20"
+      ],
+      "runtimes": [
+        "local_polars",
+        "fabric_python"
+      ]
+    },
+    "duckdb": {
+      "dependencies": [
+        "duckdb>=1.1"
+      ],
+      "runtimes": [
+        "local_duckdb",
+        "fabric_python"
+      ]
+    },
+    "pyspark": {
+      "dependencies": [
+        "pyspark>=3.5"
+      ],
+      "runtimes": [
+        "local_spark",
+        "fabric_spark",
+        "databricks_spark"
+      ]
+    }
+  },
+  "example": {
+    "config": {
+      "columns": [
+        "order_id: id",
+        "qty: int 1..10",
+        "amount: float 5..500",
+        "status: choice open|shipped|returned",
+        "ordered: date 2026-01-01..2026-12-31"
+      ],
+      "rows": 1000
+    }
+  },
+  "expected_results": "synthetic_df has 1,000 orders with ids 1 to 1000, quantities 1 to 10, amounts 5 to 500 with two decimals, one of three statuses and a 2026 date.",
+  "error_handling": "Raises ValueError for an unknown kind, a range that goes from high to low or can't be read, a text length outside 1 to 100, an empty choice or a repeated column name.",
+  "limitations": [
+    "Values are independent and uniform: no correlations between columns and no realistic distributions.",
+    "Rows are made in Python before the engine sees them, so millions of rows take a while and need memory.",
+    "Column names can't contain a colon. DuckDB stores small whole numbers as INTEGER rather than BIGINT."
+  ],
+  "performance": "Python generates each value, then one engine call builds the frame; about a second per hundred thousand rows of a few columns.",
+  "security": "Uses only Python's pseudo-random generator, never real data; not for keys or anything that must be unpredictable.",
+  "owner": "Data Engineering agent (pipeline operations) with the Platform agent",
+  "license": "Apache-2.0",
+  "academy": [
+    "ops-synthetic-data"
+  ],
+  "tests": [
+    {
+      "name": "every kind, seeded",
+      "config": {
+        "columns": [
+          "id: id",
+          "qty: int 1..5",
+          "price: float 0..10",
+          "code: text 3",
+          "status: choice open|closed",
+          "flag: bool",
+          "day: date 2026-01-01..2026-01-31",
+          "at: timestamp 2026-01-01T00:00:00..2026-01-01T23:59:59"
+        ],
+        "rows": 3,
+        "seed": 7
+      },
+      "expect": {
+        "tables": {
+          "synthetic_df": {
+            "columns": [
+              "id",
+              "qty",
+              "price",
+              "code",
+              "status",
+              "flag",
+              "day",
+              "at"
+            ],
+            "ordered": true,
+            "rows": [
+              [
+                1,
+                2,
+                0.48,
+                "DLS",
+                "open",
+                true,
+                "2026-01-03",
+                "2026-01-01 02:09:07"
+              ],
+              [
+                2,
+                1,
+                6.31,
+                "BSS",
+                "open",
+                false,
+                "2026-01-05",
+                "2026-01-01 20:47:10"
+              ],
+              [
+                3,
+                2,
+                5.71,
+                "DRW",
+                "open",
+                true,
+                "2026-01-25",
+                "2026-01-01 21:19:10"
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "missing values never touch the id",
+      "config": {
+        "columns": [
+          "id: id",
+          "v: int 0..9"
+        ],
+        "rows": 4,
+        "seed": 1,
+        "null_pct": 50
+      },
+      "expect": {
+        "tables": {
+          "synthetic_df": {
+            "columns": [
+              "id",
+              "v"
+            ],
+            "ordered": true,
+            "rows": [
+              [
+                1,
+                null
+              ],
+              [
+                2,
+                null
+              ],
+              [
+                3,
+                7
+              ],
+              [
+                4,
+                3
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "odd column names stay data",
+      "config": {
+        "columns": [
+          "it's \"x\": choice a",
+          "`b` c: int 4..4"
+        ],
+        "rows": 2,
+        "seed": 0
+      },
+      "expect": {
+        "tables": {
+          "synthetic_df": {
+            "columns": [
+              "it's \"x\"",
+              "`b` c"
+            ],
+            "rows": [
+              [
+                "a",
+                4
+              ],
+              [
+                "a",
+                4
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "refuses an unknown kind",
+      "config": {
+        "columns": [
+          "id: id",
+          "email: email"
+        ]
+      },
+      "expect": {
+        "raises": "write each column as name: kind"
+      }
+    },
+    {
+      "name": "refuses a range from high to low",
+      "config": {
+        "columns": [
+          "qty: int 9..1"
+        ]
+      },
+      "expect": {
+        "raises": "Synthetic data: int range '9..1' goes from high to low."
+      }
+    },
+    {
+      "name": "refuses a date that can't be read",
+      "config": {
+        "columns": [
+          "day: date 2026-13-01..2026-12-31"
+        ]
+      },
+      "expect": {
+        "raises": "Synthetic data: 'day: date 2026-13-01..2026-12-31' has a value that can't be read"
+      }
+    },
+    {
+      "name": "refuses a repeated column",
+      "config": {
+        "columns": [
+          "a: id",
+          "a: bool"
+        ]
+      },
+      "expect": {
+        "raises": "the column 'a' appears twice"
+      }
+    }
+  ]
+}

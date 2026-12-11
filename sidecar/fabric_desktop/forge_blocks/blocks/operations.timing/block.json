@@ -1,0 +1,283 @@
+{
+  "schema": "kratosforge/forge-block@1",
+  "id": "operations.timing",
+  "version": "1.0.0",
+  "name": "Time a step",
+  "description": "A stopwatch for notebook steps: a start cell and a stop cell measure the seconds between them, so you can see where a run spends its time and stop it when a step takes longer than you allow.",
+  "category": "operations",
+  "tags": [
+    "timing",
+    "elapsed",
+    "duration",
+    "stopwatch",
+    "performance",
+    "SLA",
+    "operations"
+  ],
+  "purpose": "A run that slowly gets slower misses its window without any error. Timing the main steps shows which one grew and can fail the run before it overlaps the next.",
+  "learning_objectives": [
+    "Measure a step's elapsed time across notebook cells.",
+    "Set a time limit per step.",
+    "Use step timings to find where a run is slow."
+  ],
+  "inputs": [
+    {
+      "name": "timers_name",
+      "kind": "dict",
+      "description": "Running timers from earlier start cells, if any."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "timers_name",
+      "kind": "dict",
+      "description": "The running timers by step name."
+    },
+    {
+      "name": "timing_name",
+      "kind": "dict",
+      "description": "step, action, running; stop adds seconds, max_seconds and passed."
+    }
+  ],
+  "parameters": [
+    {
+      "name": "step_name",
+      "label": "Step name",
+      "type": "text",
+      "default": "load",
+      "help": "The step to time. Use the same name in its start and stop cells."
+    },
+    {
+      "name": "action",
+      "label": "Start or stop",
+      "type": "option",
+      "options": [
+        "start",
+        "stop"
+      ],
+      "default": "start",
+      "help": "start sets the clock going; stop reads it and ends that timer."
+    },
+    {
+      "name": "max_seconds",
+      "label": "Longest allowed (seconds)",
+      "type": "number",
+      "required": false,
+      "min": 0,
+      "help": "Stop only: fail when the step took longer. Leave blank for no limit."
+    },
+    {
+      "name": "severity",
+      "label": "When the check fails",
+      "type": "option",
+      "options": [
+        "error",
+        "warning"
+      ],
+      "default": "error",
+      "help": "error stops the run with a message; warning prints it and carries on."
+    },
+    {
+      "name": "timers_name",
+      "label": "Timers variable",
+      "type": "variable",
+      "default": "step_timers",
+      "help": "Name for the running timers, shared by start and stop cells."
+    },
+    {
+      "name": "timing_name",
+      "label": "Timing variable",
+      "type": "variable",
+      "default": "step_timing",
+      "help": "Name for this cell's result."
+    }
+  ],
+  "implementations": {
+    "polars": {
+      "dependencies": [
+        "polars>=1.20"
+      ],
+      "runtimes": [
+        "local_polars",
+        "fabric_python"
+      ]
+    },
+    "duckdb": {
+      "dependencies": [
+        "duckdb>=1.1"
+      ],
+      "runtimes": [
+        "local_duckdb",
+        "fabric_python"
+      ]
+    },
+    "pyspark": {
+      "dependencies": [
+        "pyspark>=3.5"
+      ],
+      "runtimes": [
+        "local_spark",
+        "fabric_spark",
+        "databricks_spark"
+      ]
+    }
+  },
+  "example": {
+    "config": {
+      "step_name": "load orders",
+      "action": "stop",
+      "max_seconds": 600
+    }
+  },
+  "expected_results": "step_timing holds the seconds the step took and whether it was within the limit.",
+  "error_handling": "Raises ValueError when a stop has no running timer for that step, and (severity error) when the step took longer than allowed.",
+  "limitations": [
+    "Measures wall-clock time in this Python process; a restarted session loses running timers.",
+    "Spark and DuckDB run lazily: time a step that ends in an action (count, write, collect), or you measure only the plan.",
+    "A second start for the same step restarts its timer."
+  ],
+  "performance": "Negligible: reads a clock.",
+  "security": "No data is read; only step names and times are kept.",
+  "owner": "Data Engineering agent (pipeline operations) with the Platform agent",
+  "license": "Apache-2.0",
+  "academy": [
+    "ops-timing"
+  ],
+  "tests": [
+    {
+      "name": "start sets a timer going",
+      "config": {
+        "step_name": "load",
+        "action": "start"
+      },
+      "expect": {
+        "values": {
+          "step_timing": {
+            "step": "load",
+            "action": "start",
+            "running": [
+              "load"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "start keeps the other running timers",
+      "config": {
+        "step_name": "load",
+        "action": "start"
+      },
+      "scalars": {
+        "step_timers": {
+          "type": "dict",
+          "value": {
+            "transform": 0.0
+          }
+        }
+      },
+      "expect": {
+        "values": {
+          "step_timing": {
+            "running": [
+              "load",
+              "transform"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "stop ends only its own timer",
+      "config": {
+        "step_name": "load",
+        "action": "stop"
+      },
+      "scalars": {
+        "step_timers": {
+          "type": "dict",
+          "value": {
+            "load": 0.0,
+            "transform": 0.0
+          }
+        }
+      },
+      "expect": {
+        "values": {
+          "step_timing": {
+            "step": "load",
+            "action": "stop",
+            "max_seconds": null,
+            "passed": true,
+            "running": [
+              "transform"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "error severity stops a step over its limit",
+      "config": {
+        "step_name": "load",
+        "action": "stop",
+        "max_seconds": 60
+      },
+      "scalars": {
+        "step_timers": {
+          "type": "dict",
+          "value": {
+            "load": -1000000000.0
+          }
+        }
+      },
+      "expect": {
+        "raises": "Timing: 'load' took"
+      }
+    },
+    {
+      "name": "warning severity carries on over the limit",
+      "config": {
+        "step_name": "load",
+        "action": "stop",
+        "max_seconds": 60,
+        "severity": "warning"
+      },
+      "scalars": {
+        "step_timers": {
+          "type": "dict",
+          "value": {
+            "load": -1000000000.0
+          }
+        }
+      },
+      "expect": {
+        "values": {
+          "step_timing": {
+            "max_seconds": 60,
+            "passed": false,
+            "running": []
+          }
+        }
+      }
+    },
+    {
+      "name": "refuses a stop without a start",
+      "config": {
+        "step_name": "load",
+        "action": "stop"
+      },
+      "scalars": {
+        "step_timers": {
+          "type": "dict",
+          "value": {
+            "transform": 0.0
+          }
+        }
+      },
+      "expect": {
+        "raises": "there's no timer running for 'load'"
+      }
+    }
+  ]
+}

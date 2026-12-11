@@ -1,0 +1,36 @@
+import polars as pl
+from datetime import datetime, timezone
+
+step_name = {{step_name|py}}
+started_text = {{started|py}}
+ended_text = {{ended|py}}
+
+
+def log_time(text, label):
+    try:
+        moment = datetime.fromisoformat(text)
+    except ValueError:
+        raise ValueError(f"Execution log: {label} {text!r} isn't a date and time like 2026-12-01T06:00:00.") from None
+    return moment.astimezone(timezone.utc).replace(tzinfo=None) if moment.tzinfo else moment
+
+
+started = log_time(started_text, "started") if started_text else None
+ended = log_time(ended_text, "ended") if ended_text else datetime.now(timezone.utc).replace(tzinfo=None)
+if started is not None and ended < started:
+    raise ValueError(f"Execution log: {step_name!r} ended ({ended}) before it started ({started}).")
+
+rows_in = {% if source %}{{source|py_ident}}.height{% else %}None{% endif %}
+rows_out = {% if result %}{{result|py_ident}}.height{% else %}None{% endif %}
+{{entry_name|py_ident}} = {"step": step_name, "status": {{status|py}}, "started": started, "ended": ended,
+    "seconds": None if started is None else round((ended - started).total_seconds(), 3),
+    "rows_in": rows_in, "rows_out": rows_out}
+# The log is a list of entries, one per step, kept across cells; each run adds to a new list.
+try:
+    {{log_name|py_ident}}
+except NameError:
+    {{log_name|py_ident}} = []
+{{log_name|py_ident}} = [*{{log_name|py_ident}}, {{entry_name|py_ident}}]
+print({{entry_name|py_ident}})
+{{frame_name|py_ident}} = pl.DataFrame({{log_name|py_ident}}, schema={
+    "step": pl.String, "status": pl.String, "started": pl.Datetime("us"), "ended": pl.Datetime("us"),
+    "seconds": pl.Float64, "rows_in": pl.Int64, "rows_out": pl.Int64})

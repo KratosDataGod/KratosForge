@@ -1,0 +1,32 @@
+import re
+
+CREDENTIAL_SHAPES = r"(?i)(bearer\s+\S{8,}|accountkey=|sharedaccesskey=|sig=[\w%]{16,}|eyJ[\w-]{8,}\.[\w-]{8,}\.)"
+environment = {{environment|py}}
+entries = [{% for e in settings sep ", " %}{{e|py}}{% endfor %}]
+require_all = {{require_all|py}}
+# Each entry is environment.setting = value; the settings come from this cell only, never from environment variables.
+by_environment = {}
+problems = []
+for entry in entries:
+    key, equals, value = entry.partition("=")
+    env, dot, setting = key.strip().partition(".")
+    env, setting, value = env.strip(), setting.strip(), value.strip()
+    if not equals or not dot or not env or not setting:
+        problems.append(f"{entry!r} isn't environment.setting = value")
+    elif setting in by_environment.get(env, {}):
+        problems.append(f"{env}.{setting} is set twice")
+    elif re.search(CREDENTIAL_SHAPES, value):
+        problems.append(f"{env}.{setting} looks like a credential; read those from your platform's key vault instead")
+    else:
+        by_environment.setdefault(env, {})[setting] = value
+if problems:
+    raise ValueError("Environment config: " + "; ".join(problems) + ".")
+if environment not in by_environment:
+    raise ValueError(f"Environment config: no settings for {environment!r}; there are settings for {', '.join(sorted(by_environment))}.")
+if require_all:
+    every_setting = sorted({s for env_settings in by_environment.values() for s in env_settings})
+    missing = [f"{env} has no {s}" for env in sorted(by_environment) for s in every_setting if s not in by_environment[env]]
+    if missing:
+        raise ValueError("Environment config: every environment needs every setting: " + "; ".join(missing) + ".")
+{{config_name|py_ident}} = dict(by_environment[environment])
+print(environment, {{config_name|py_ident}})

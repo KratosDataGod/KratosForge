@@ -1,0 +1,32 @@
+import time
+
+step_name = {{step_name|py}} or {{step|py}}
+retry_on = {{retry_on|py}}
+max_attempts = {{max_attempts|num}}
+wait = {{backoff_seconds|num}}
+backoff_factor = {{backoff_factor|num}}
+# Only the errors named here are retried; a subclass counts (ConnectionError covers ConnectionResetError).
+for name in retry_on:
+    if not name.isidentifier():
+        raise ValueError(f"Retry: {name!r} isn't an exception name such as ConnectionError.")
+    if name in ("Exception", "BaseException"):
+        raise ValueError("Retry: name the errors to retry, such as ConnectionError or TimeoutError, not every error.")
+errors = []
+waits = []
+for attempt in range(1, max_attempts + 1):
+    try:
+        {{result_name|py_ident}} = {{step|py_ident}}({{source|py_ident}})
+    except Exception as exc:  # retried only when its class is named above; otherwise raised as it is
+        retryable = any(c.__name__ in retry_on for c in type(exc).__mro__)
+        errors.append({"attempt": attempt, "error_class": type(exc).__name__, "error_message": str(exc)[:500]})
+        if not retryable or attempt == max_attempts:
+            {{log_name|py_ident}} = {"step": step_name, "attempts": attempt, "succeeded": False, "waits": waits, "errors": errors}
+            print({{log_name|py_ident}})
+            raise
+        waits.append(round(min(wait, 300.0), 3))
+        time.sleep(min(wait, 300.0))
+        wait = wait * backoff_factor
+    else:
+        {{log_name|py_ident}} = {"step": step_name, "attempts": attempt, "succeeded": True, "waits": waits, "errors": errors}
+        print({{log_name|py_ident}})
+        break

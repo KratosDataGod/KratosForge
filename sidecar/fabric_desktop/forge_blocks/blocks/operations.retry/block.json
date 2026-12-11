@@ -1,0 +1,320 @@
+{
+  "schema": "kratosforge/forge-block@1",
+  "id": "operations.retry",
+  "version": "1.0.0",
+  "name": "Retry a step",
+  "description": "Runs a step function you wrote and, when it fails with one of the errors you name, tries again a bounded number of times with a growing wait between attempts. Any other error stops the run at once.",
+  "category": "operations",
+  "tags": [
+    "retry",
+    "backoff",
+    "transient",
+    "timeout",
+    "resilience",
+    "flaky",
+    "operations"
+  ],
+  "purpose": "Reads from a busy source or a network share sometimes fail for a moment and work on the next try. A bounded retry on the errors you expect absorbs those blips without hiding real bugs.",
+  "learning_objectives": [
+    "Tell a transient error from a real failure.",
+    "Bound retries by attempts and backoff so a broken source fails in reasonable time.",
+    "Record each attempt for later diagnosis."
+  ],
+  "inputs": [
+    {
+      "name": "source",
+      "kind": "dataframe",
+      "description": "The step's input."
+    }
+  ],
+  "outputs": [
+    {
+      "name": "result_name",
+      "kind": "value",
+      "description": "What the step returned on the attempt that worked."
+    },
+    {
+      "name": "log_name",
+      "kind": "dict",
+      "description": "step, attempts, succeeded, waits (seconds), errors (attempt, error_class, error_message)."
+    }
+  ],
+  "parameters": [
+    {
+      "name": "step",
+      "label": "Step function",
+      "type": "variable",
+      "default": "transform",
+      "help": "The name of a function you defined earlier that takes the DataFrame and returns the step's result, such as def transform(df): ..."
+    },
+    {
+      "name": "source",
+      "label": "Data",
+      "type": "dataframe",
+      "default": "df",
+      "help": "The DataFrame variable passed to the step."
+    },
+    {
+      "name": "step_name",
+      "label": "Step name",
+      "type": "text",
+      "required": false,
+      "help": "A name for the step in the record. Leave blank to use the function's name."
+    },
+    {
+      "name": "retry_on",
+      "label": "Errors to retry",
+      "type": "texts",
+      "help": "Exception class names, such as ConnectionError, TimeoutError or OSError. A subclass of a named error counts. Exception itself isn't allowed."
+    },
+    {
+      "name": "max_attempts",
+      "label": "Attempts",
+      "type": "int",
+      "default": 3,
+      "min": 1,
+      "max": 10,
+      "help": "How many times the step runs at most, the first try included."
+    },
+    {
+      "name": "backoff_seconds",
+      "label": "First wait (seconds)",
+      "type": "number",
+      "default": 1,
+      "min": 0,
+      "max": 300,
+      "help": "The wait before the second attempt."
+    },
+    {
+      "name": "backoff_factor",
+      "label": "Wait growth",
+      "type": "number",
+      "default": 2,
+      "min": 1,
+      "max": 10,
+      "help": "Each wait is the one before times this; 2 doubles it. A single wait is capped at 300 seconds."
+    },
+    {
+      "name": "result_name",
+      "label": "Result variable",
+      "type": "variable",
+      "default": "result_df",
+      "help": "Name for what the step returns."
+    },
+    {
+      "name": "log_name",
+      "label": "Attempts variable",
+      "type": "variable",
+      "default": "retry_log",
+      "help": "Name for the record of the attempts."
+    }
+  ],
+  "implementations": {
+    "polars": {
+      "dependencies": [
+        "polars>=1.20"
+      ],
+      "runtimes": [
+        "local_polars",
+        "fabric_python"
+      ]
+    },
+    "duckdb": {
+      "dependencies": [
+        "duckdb>=1.1"
+      ],
+      "runtimes": [
+        "local_duckdb",
+        "fabric_python"
+      ]
+    },
+    "pyspark": {
+      "dependencies": [
+        "pyspark>=3.5"
+      ],
+      "runtimes": [
+        "local_spark",
+        "fabric_spark",
+        "databricks_spark"
+      ]
+    }
+  },
+  "example": {
+    "config": {
+      "step": "read_orders",
+      "source": "params_df",
+      "retry_on": [
+        "ConnectionError",
+        "TimeoutError"
+      ]
+    }
+  },
+  "expected_results": "result_df holds what the step returned; retry_log says how many attempts it took, the waits and each error.",
+  "error_handling": "The last error is raised unchanged when the attempts run out, and an error you didn't name is raised on the first attempt. Raises ValueError when a name isn't an exception name or is Exception.",
+  "limitations": [
+    "The step runs again from the start each time, so make it safe to repeat (no partial writes).",
+    "The longest total wait is bounded by attempts, first wait and growth, with each wait capped at 300 seconds.",
+    "Names are matched by class name; two different classes with the same name both count."
+  ],
+  "performance": "Adds only the waits. Choose attempts and waits that fit the run's time limit.",
+  "security": "Runs only the function you name, with your DataFrame. Error names are compared as text, never evaluated.",
+  "owner": "Data Engineering agent (pipeline operations) with the Platform agent",
+  "license": "Apache-2.0",
+  "academy": [
+    "ops-retry"
+  ],
+  "tests": [
+    {
+      "name": "a step that works runs once",
+      "config": {
+        "step": "str",
+        "source": "df",
+        "retry_on": [
+          "ConnectionError"
+        ]
+      },
+      "inputs": {
+        "df": {
+          "columns": {
+            "id": "int"
+          },
+          "rows": [
+            [
+              1
+            ],
+            [
+              2
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "values": {
+          "retry_log": {
+            "step": "str",
+            "attempts": 1,
+            "succeeded": true,
+            "waits": [],
+            "errors": []
+          }
+        }
+      }
+    },
+    {
+      "name": "an error not named is raised on the first attempt",
+      "config": {
+        "step": "int",
+        "source": "df",
+        "retry_on": [
+          "ConnectionError"
+        ],
+        "backoff_seconds": 0
+      },
+      "inputs": {
+        "df": {
+          "columns": {
+            "id": "int"
+          },
+          "rows": [
+            [
+              1
+            ],
+            [
+              2
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "raises": "int() argument must be a string, a bytes-like object or a real number"
+      }
+    },
+    {
+      "name": "a named error is retried until the attempts run out",
+      "config": {
+        "step": "int",
+        "source": "df",
+        "retry_on": [
+          "TypeError"
+        ],
+        "max_attempts": 2,
+        "backoff_seconds": 0
+      },
+      "inputs": {
+        "df": {
+          "columns": {
+            "id": "int"
+          },
+          "rows": [
+            [
+              1
+            ],
+            [
+              2
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "raises": "int() argument must be a string, a bytes-like object or a real number"
+      }
+    },
+    {
+      "name": "refuses Exception as an error to retry",
+      "config": {
+        "step": "str",
+        "source": "df",
+        "retry_on": [
+          "ConnectionError",
+          "Exception"
+        ]
+      },
+      "inputs": {
+        "df": {
+          "columns": {
+            "id": "int"
+          },
+          "rows": [
+            [
+              1
+            ],
+            [
+              2
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "raises": "name the errors to retry"
+      }
+    },
+    {
+      "name": "refuses a name that isn't an exception name",
+      "config": {
+        "step": "str",
+        "source": "df",
+        "retry_on": [
+          "Connection Error"
+        ]
+      },
+      "inputs": {
+        "df": {
+          "columns": {
+            "id": "int"
+          },
+          "rows": [
+            [
+              1
+            ],
+            [
+              2
+            ]
+          ]
+        }
+      },
+      "expect": {
+        "raises": "'Connection Error' isn't an exception name"
+      }
+    }
+  ]
+}

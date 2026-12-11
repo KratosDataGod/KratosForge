@@ -20,6 +20,13 @@ use them from the command line. Nothing here reaches Fabric or Databricks.
 | `keys.hash_key` | A SHA-256 hash key from one or more columns, the same on every engine |
 | `incremental.watermark_filter` | Only rows changed since the last watermark, and proposes the next one without saving it |
 | `operations.row_count_reconcile` | Compares rows read with rows written plus rejected |
+| `operations.execution_log` | One row per step in a run log: name, start, end, rows in and out, status |
+| `operations.audit_record` | An audit row: who, what, target, when and row counts; refuses credential-like text |
+| `operations.error_handling` | Runs your step function and records a failure, then stops the run or quarantines the input |
+| `operations.retry` | Retries your step function on the errors you name, with bounded attempts and backoff |
+| `operations.timing` | A start and stop stopwatch for a step, with an optional time limit |
+| `operations.environment_config` | Picks dev, test or prod settings from a table in the block; no environment variables |
+| `operations.synthetic_data` | Seeded, repeatable test rows from a column list |
 
 Each block has Polars, DuckDB and PySpark versions.
 

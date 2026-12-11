@@ -86,7 +86,7 @@
         "no",
         "yes"
       ],
-      "explanation": "MERGE is supported and generally available, and session-scoped #temp tables are supported in Warehouse. Triggers and recursive queries are on the list of unsupported commands. Standard, sequential and nested CTEs are supported, but not recursive ones.",
+      "explanation": "MERGE is supported and generally available, and session-scoped #temp tables are supported in Warehouse. Triggers and recursive queries are on the list of unsupported commands. Standard and sequential CTEs are supported (nested CTEs are in preview), but recursive queries aren't.",
       "source": "https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area",
       "version": 1,
       "status": "draft"
@@ -548,13 +548,13 @@
         },
         {
           "id": "d",
-          "text": "Use PREDICT to run the Python model"
+          "text": "Add EXECUTE AS so the procedure runs the Python under another account"
         }
       ],
       "answer": [
         "a"
       ],
-      "explanation": "CLR procedures aren't supported; for custom Python logic the page suggests Fabric user data functions (preview). (b) is wrong because no setting enables CLR. (c) is wrong because a T-SQL function can't host Python. (d) is wrong because PREDICT is on the unsupported list.",
+      "explanation": "CLR procedures aren't supported; for custom Python logic the page suggests Fabric user data functions (preview). (b) is wrong because no setting enables CLR. (c) is wrong because a T-SQL function can't host Python. (d) is wrong because EXECUTE AS isn't supported in procedures and wouldn't run Python anyway.",
       "source": "https://learn.microsoft.com/fabric/data-warehouse/develop-procedures",
       "version": 1,
       "status": "draft"

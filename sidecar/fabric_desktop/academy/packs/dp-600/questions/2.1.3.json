@@ -184,15 +184,15 @@
     {
       "id": "2.1.3-q7",
       "type": "matching",
-      "stem": "A data engineer chooses how to bring each source into Fabric. Match each requirement to the option that fits best. Each option may be used once, more than once, or not at all.",
+      "stem": "A data team picks an ingestion tool for each job, following the decision guide. Match each requirement to the option that fits best. Each option may be used once, more than once, or not at all.",
       "options": [
         {
           "id": "a",
-          "text": "Shortcut"
+          "text": "Copy job"
         },
         {
           "id": "b",
-          "text": "Mirroring"
+          "text": "Dataflow Gen2"
         },
         {
           "id": "c",
@@ -201,14 +201,18 @@
         {
           "id": "d",
           "text": "Eventstream"
+        },
+        {
+          "id": "e",
+          "text": "Spark notebook"
         }
       ],
       "parts": [
         {
-          "text": "Keep an Azure SQL Database continuously replicated into OneLake as Delta tables"
+          "text": "Copy CDC-enabled tables from SQL Server to Azure SQL Database: a full load, then automatic incremental loads"
         },
         {
-          "text": "Read Parquet files in Google Cloud Storage in place, with no copy"
+          "text": "Clean data and apply business rules in Power Query before loading several destinations"
         },
         {
           "text": "Land a nightly bulk extract of many files into a bronze lakehouse with a drag-and-drop UI"
@@ -218,12 +222,12 @@
         }
       ],
       "answer": [
-        "b",
         "a",
-        "d",
-        "c"
+        "b",
+        "c",
+        "d"
       ],
-      "explanation": "Mirroring continuously replicates databases such as Azure SQL Database into OneLake in Delta format. A shortcut reads Google Cloud Storage in place. The pipeline Copy activity suits scheduled bulk ingestion with a drag-and-drop canvas. Eventstream takes real-time events from Kafka and messaging systems without managing extraction schedules.",
+      "explanation": "The guide's scenarios use Copy job for an initial full load and then incremental loads from CDC-enabled tables, Dataflow Gen2 for Power Query cleaning and business logic, the pipeline Copy activity for scheduled bulk ingestion into a bronze lakehouse with a drag-and-drop canvas, and Eventstream for real-time events from Kafka and messaging systems without managing extraction schedules. A Spark notebook needs code, which none of these jobs asks for.",
       "source": "https://learn.microsoft.com/fabric/fundamentals/decision-guide-pipeline-dataflow-spark",
       "version": 1,
       "status": "draft"
@@ -290,7 +294,7 @@
     {
       "id": "2.1.3-q10",
       "type": "single",
-      "stem": "A company keeps its main catalog in Azure Databricks and wants the tables visible in Fabric without physically moving the data. Which kind of mirroring fits?",
+      "stem": "A company keeps its main catalog in Azure Databricks. It wants the catalog's schemas and tables to appear in Fabric while the files stay in Databricks storage. Which kind of mirroring fits?",
       "options": [
         {
           "id": "a",
@@ -320,7 +324,7 @@
     {
       "id": "2.1.3-q11",
       "type": "single",
-      "stem": "A software vendor's application must write its change data straight into a mirrored database item in Fabric by using public APIs. Which mirroring type is this?",
+      "stem": "A software vendor wants its SaaS application to push its own change data into Fabric, instead of Fabric connecting to one of the supported source databases. Which mirroring type fits?",
       "options": [
         {
           "id": "a",
@@ -648,7 +652,7 @@
     {
       "id": "2.1.3-q20",
       "type": "single",
-      "stem": "A Spark job writes a new Delta table into a lakehouse that another lakehouse uses through a schema shortcut. The second lakehouse doesn't show the shortcut as expected. What is a requirement for schema shortcuts?",
+      "stem": "A data engineer wants to create a schema shortcut in a lakehouse. What does the documentation require?",
       "options": [
         {
           "id": "a",
@@ -660,7 +664,7 @@
         },
         {
           "id": "c",
-          "text": "Both lakehouses must be schema-enabled"
+          "text": "The lakehouse that holds the shortcut must be schema-enabled"
         },
         {
           "id": "d",
@@ -670,7 +674,7 @@
       "answer": [
         "c"
       ],
-      "explanation": "Schema shortcuts require schema-enabled lakehouses. (b) is wrong because the 1 GB figure is the caching limit for external shortcut files, not a schema shortcut rule. (a) is wrong because tables are discovered in Tables, not Files. (d) is wrong because shortcuts can cross workspaces and item types.",
+      "explanation": "Schema shortcuts require a schema-enabled lakehouse. (b) is wrong because 1 GB is the size above which external shortcut files aren't cached, not a schema shortcut rule. (a) is wrong because tables are discovered in Tables, not Files. (d) is wrong because shortcuts can cross workspaces and item types.",
       "source": "https://learn.microsoft.com/fabric/onelake/onelake-shortcuts",
       "version": 1,
       "status": "draft"

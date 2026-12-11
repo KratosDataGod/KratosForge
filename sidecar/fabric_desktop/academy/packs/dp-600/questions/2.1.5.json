@@ -5,29 +5,29 @@
     {
       "id": "2.1.5-q1",
       "type": "single",
-      "stem": "A data engineer turns on OneLake availability for a KQL database and wants the tables that already hold two years of data to appear in OneLake too. What must they choose?",
+      "stem": "A data engineer turns on OneLake availability once, at the database level, for a KQL database. The tables there already hold two years of data, and that history must appear in OneLake too. What must they choose?",
       "options": [
         {
           "id": "a",
-          "text": "Turn on availability for each table and then run a backfill pipeline that copies the history"
+          "text": "Run .export to OneLake for each table afterwards"
         },
         {
           "id": "b",
-          "text": "Turn on availability and then run .export to OneLake for each table"
+          "text": "Run a backfill pipeline that copies the history after enabling"
         },
         {
           "id": "c",
-          "text": "Nothing; availability always writes the full history of every table"
+          "text": "Nothing; database-level availability always writes the full history"
         },
         {
           "id": "d",
-          "text": "Turn on availability at the database level and select Apply to existing tables"
+          "text": "Select Apply to existing tables when enabling availability"
         }
       ],
       "answer": [
         "d"
       ],
-      "explanation": "At the database level, selecting Apply to existing tables includes historic backfill for tables that already exist. (a) is wrong because no separate backfill pipeline is needed. (c) is wrong because existing data is included only when you choose Apply to existing tables. (b) is wrong because a manual export isn't part of OneLake availability.",
+      "explanation": "At the database level, selecting Apply to existing tables includes historic backfill for tables that already exist. (b) is wrong because no separate backfill pipeline is needed. (c) is wrong because, at the database level, existing data is included only when you choose Apply to existing tables. (a) is wrong because a manual export isn't part of OneLake availability.",
       "source": "https://learn.microsoft.com/fabric/real-time-intelligence/event-house-onelake-availability",
       "version": 1,
       "status": "draft"
@@ -490,7 +490,7 @@
       "answer": [
         "b"
       ],
-      "explanation": "If \"Users can create Fabric items\" is turned off, semantic models configured for OneLake integration stop exporting Import tables to OneLake. (a) is wrong because the effect is immediate for configured models. (c) is wrong because measures can't be exported at all. (d) is wrong because the setting never changes a model's storage mode.",
+      "explanation": "If \"Users can create Fabric items\" is turned off, semantic models configured for OneLake integration stop exporting Import tables to OneLake. (a) is wrong because the page says configured models stop exporting; owners don't have to turn anything off. (c) is wrong because measures can't be exported at all. (d) is wrong because the setting never changes a model's storage mode.",
       "source": "https://learn.microsoft.com/fabric/enterprise/powerbi/onelake-integration-overview",
       "version": 1,
       "status": "draft"

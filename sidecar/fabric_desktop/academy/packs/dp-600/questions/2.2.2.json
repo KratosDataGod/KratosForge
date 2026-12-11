@@ -286,7 +286,7 @@
     {
       "id": "2.2.2-q10",
       "type": "single",
-      "stem": "A warehouse developer must add a nullable LoyaltyTier column to an existing warehouse table without rebuilding it. What does Fabric Data Warehouse support?",
+      "stem": "A warehouse developer must add a LoyaltyTier column to an existing warehouse table without rebuilding it. Existing rows have no tier yet. What does Fabric Data Warehouse support?",
       "options": [
         {
           "id": "a",
@@ -316,7 +316,7 @@
     {
       "id": "2.2.2-q11",
       "type": "order",
-      "stem": "An analyst adds a Total Sale after Discount column in Power Query. Total Sale before Discount doesn't exist yet. Put the steps in order.",
+      "stem": "An analyst adds a Total Sale after Discount column in Power Query Desktop. Total Sale before Discount doesn't exist yet. Put the steps in order.",
       "options": [
         {
           "id": "a",
@@ -438,7 +438,7 @@
     {
       "id": "2.2.2-q14",
       "type": "single",
-      "stem": "A report needs a Price Band column (Low, Medium, High) from the Unit Price column, and the analyst wants Power Query to infer the rule from a few typed values. Which approach fits?",
+      "stem": "A report needs a Price Band column (Low, Medium, High) from the Unit Price column, and the analyst wants Power Query to infer the rule from a few typed values, without building a separate band table. Which approach fits?",
       "options": [
         {
           "id": "a",

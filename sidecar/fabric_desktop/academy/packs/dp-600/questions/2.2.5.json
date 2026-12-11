@@ -256,7 +256,7 @@
       "answer": [
         "b"
       ],
-      "explanation": "In aggregations based on GroupBy columns, the GroupBy entries aren't optional; without them, the aggregations don't get hit. (a) is wrong because the aggregation table should be Import. (c) is wrong because precedence only orders multiple aggregation tables. (d) is wrong because this design has no relationships.",
+      "explanation": "In aggregations based on GroupBy columns, the GroupBy entries aren't optional; without them, the aggregations don't get hit. (a) is wrong because storage mode doesn't make GroupBy-based aggregations hit; the GroupBy entries do. (c) is wrong because precedence only orders multiple aggregation tables. (d) is wrong because this design has no relationships.",
       "source": "https://learn.microsoft.com/power-bi/transform-model/aggregations-advanced",
       "version": 1,
       "status": "draft"
@@ -286,7 +286,7 @@
       "answer": [
         "a"
       ],
-      "explanation": "Aggregation precedence lets one subquery consider several aggregation tables; the higher value is considered first, as in the example where Agg2 gets 10. (b) is wrong because lower values are considered later. (c) is wrong because chained aggregations aren't allowed. (d) is wrong because aggregation tables should be Import for performance.",
+      "explanation": "Aggregation precedence lets one subquery consider several aggregation tables; the higher value is considered first, as in the example where Agg2 gets 10. (b) is wrong because lower values are considered later. (c) is wrong because chained aggregations aren't allowed. (d) is wrong because storage mode doesn't decide which aggregation table is tried first; precedence does.",
       "source": "https://learn.microsoft.com/power-bi/transform-model/aggregations-advanced",
       "version": 1,
       "status": "draft"
@@ -356,7 +356,7 @@
       "type": "hotarea",
       "stem": "A warehouse developer returns total and median sales by region and year without listing the grouping columns twice. Complete the query.",
       "snippet_label": "T-SQL",
-      "snippet": "SELECT Region, [Year], SUM(Amount) AS Total, {{1}}(Amount) AS MedianAmount\nFROM dbo.Sales\nGROUP BY {{2}}\nORDER BY ALL;",
+      "snippet": "SELECT Region, [Year], SUM(Amount) AS Total, {{1}}(Amount) AS MedianAmount\nFROM dbo.Sales\nGROUP BY {{2}}\nORDER BY Region, [Year];",
       "parts": [
         {
           "label": "Function",
@@ -405,7 +405,7 @@
         "b",
         "d"
       ],
-      "explanation": "Fabric Data Warehouse and the SQL analytics endpoint support MEDIAN as an aggregate function and GROUP BY ALL and ORDER BY ALL without a column list. AVG returns a mean, not a median, and MODE isn't a T-SQL aggregate. GROUP BY Region alone would fail because Year isn't grouped, and ROLLUP or CUBE would add subtotal rows the query didn't ask for.",
+      "explanation": "Fabric Data Warehouse and the SQL analytics endpoint support MEDIAN as an aggregate function and GROUP BY ALL without a column list. AVG returns a mean, not a median, and MODE isn't a T-SQL aggregate. GROUP BY Region alone would fail because Year isn't grouped, and ROLLUP or CUBE would add subtotal rows the query didn't ask for.",
       "source": "https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area",
       "version": 1,
       "status": "draft"
@@ -413,7 +413,7 @@
     {
       "id": "2.2.5-q13",
       "type": "single",
-      "stem": "An analyst needs an approximate median of order values over billions of rows in a warehouse, accepting a small error for speed. Which function is supported?",
+      "stem": "A dashboard shows the middle order value across billions of warehouse rows and must load fast. A small error in the value is acceptable. Which function fits best?",
       "options": [
         {
           "id": "a",
@@ -421,21 +421,21 @@
         },
         {
           "id": "b",
-          "text": "APPROX_COUNT_DISTINCT_MEDIAN"
+          "text": "MEDIAN"
         },
         {
           "id": "c",
-          "text": "PREDICT"
+          "text": "AVG"
         },
         {
           "id": "d",
-          "text": "STRING_AGG"
+          "text": "APPROX_COUNT_DISTINCT"
         }
       ],
       "answer": [
         "a"
       ],
-      "explanation": "Fabric Data Warehouse and the SQL analytics endpoint support APPROX_MEDIAN and APPROX_QUANTILE alongside MEDIAN and QUANTILE. (b) is wrong because no such function exists. (c) is wrong because PREDICT isn't supported and scores models. (d) is wrong because STRING_AGG joins text.",
+      "explanation": "Fabric Data Warehouse and the SQL analytics endpoint support APPROX_MEDIAN and APPROX_QUANTILE alongside MEDIAN and QUANTILE; the approximate version is the one that accepts a small error. (b) is wrong because MEDIAN computes the exact value, which the dashboard doesn't need. (c) is wrong because AVG returns the mean, not the middle value. (d) is wrong because APPROX_COUNT_DISTINCT counts distinct values.",
       "source": "https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area",
       "version": 1,
       "status": "draft"
@@ -451,7 +451,7 @@
         },
         {
           "id": "b",
-          "text": "Stock balance is non-additive across products"
+          "text": "Stock balance is additive, so the report must have a filter error"
         },
         {
           "id": "c",
@@ -465,7 +465,7 @@
       "answer": [
         "d"
       ],
-      "explanation": "Periodic snapshot measures such as a stock balance are semi-additive: they sum across products but not across dates; use something like the last balance in the period instead. (b) is wrong because balances can be summed across products. (c) is wrong because the sample fact has no primary key and that doesn't affect sums. (a) is wrong because summing across non-time dimensions is fine.",
+      "explanation": "Measures in a periodic snapshot, such as an end-of-day stock balance, are always semi-additive, and any periodic snapshot measure is semi-additive across time, so summing a month of daily balances overstates stock; use something like the last balance in the period instead. (b) is wrong because snapshot measures are semi-additive, not additive, so the total is wrong by design rather than because of a filter. (c) is wrong because the sample fact has no primary key and that doesn't affect sums. (a) is wrong because summing across non-time dimensions is fine.",
       "source": "https://learn.microsoft.com/fabric/data-warehouse/dimensional-modeling-fact-tables",
       "version": 1,
       "status": "draft"
@@ -593,7 +593,7 @@
       "answer": [
         "d"
       ],
-      "explanation": "In relationship-based aggregations GroupBy entries are optional except for DISTINCTCOUNT, which needs a GroupBy entry for the column. (b) is wrong because summing keys is meaningless. (c) is wrong because Count table rows counts rows, not distinct keys. (a) is wrong because aggregation tables should be Import.",
+      "explanation": "In relationship-based aggregations GroupBy entries are optional except for DISTINCTCOUNT, which needs a GroupBy entry for the column. (b) is wrong because summing keys is meaningless. (c) is wrong because Count table rows counts rows, not distinct keys. (a) is wrong because storage mode doesn't meet the DISTINCTCOUNT rule; only a GroupBy entry for the column does.",
       "source": "https://learn.microsoft.com/power-bi/transform-model/aggregations-advanced",
       "version": 1,
       "status": "draft"

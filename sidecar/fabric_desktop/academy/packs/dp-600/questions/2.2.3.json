@@ -735,7 +735,7 @@
       "answer": [
         "b"
       ],
-      "explanation": "A factless fact table with only dimension keys can act as a bridging table for the many-to-many relationship, which the guidance calls the best practice when relating two dimensions. (a) is wrong because a delimited list can't drive relationships. (c) is wrong because the assignment is many-to-many. (d) is wrong because Type 3 keeps one previous value, not many current ones.",
+      "explanation": "A factless fact table with only dimension keys can act as a bridging table for the many-to-many relationship, which the guidance calls the best practice when relating two dimensions. (a) is wrong because a delimited list can't drive relationships. (c) is wrong because the assignment is many-to-many. (d) is wrong because a column per extra region can't hold an open-ended number of assignments; the guidance uses a bridge table for this.",
       "source": "https://learn.microsoft.com/power-bi/guidance/star-schema",
       "version": 1,
       "status": "draft"

@@ -27,7 +27,7 @@
       "answer": [
         "d"
       ],
-      "explanation": "Private is the most restrictive level: Private data can't fold into any other source, so Power Query blocks the combination that could send workbook data to SQL Server. (a) is wrong because Organizational data can fold into Private and Organizational sources, and gateways are unrelated to privacy levels. (c) is wrong because Power Query merges files with relational sources all the time; the privacy levels caused this block. (b) is wrong because making the SQL table Public wouldn't let the Private workbook's data fold into it.",
+      "explanation": "Private is the most restrictive level: Private data can't fold into any other source, so Power Query blocks the combination that could send workbook data to SQL Server. (a) is wrong because Organizational data can fold into Private and Organizational sources; no gateway setup is needed for that. (c) is wrong because Power Query merges files with relational sources all the time; the privacy levels caused this block. (b) is wrong because making the SQL table Public wouldn't let the Private workbook's data fold into it.",
       "source": "https://learn.microsoft.com/power-query/privacy-levels",
       "version": 1,
       "status": "draft"
@@ -167,7 +167,7 @@
     {
       "id": "2.1.1-q6",
       "type": "multiple",
-      "stem": "A data engineer creates a shareable cloud connection to Azure SQL Database in Fabric under Manage connections and gateways. Which two authentication methods can the connection use, according to the SQL Server example? Each correct answer is a complete solution.",
+      "stem": "A data engineer creates a shareable cloud connection to SQL Server in Fabric under Manage connections and gateways. Which two authentication methods can the connection use, according to the SQL Server example? Each correct answer is a complete solution.",
       "options": [
         {
           "id": "a",
@@ -187,14 +187,14 @@
         },
         {
           "id": "e",
-          "text": "Windows authentication through a personal gateway"
+          "text": "Account key"
         }
       ],
       "answer": [
         "b",
         "d"
       ],
-      "explanation": "The cloud connection example offers Basic, OAuth2 and Service Principal authentication. (e) is wrong because a personal gateway is for one user in Power BI and isn't an authentication method of a shareable cloud connection. (a) is wrong because Anonymous isn't offered for this SQL connection type. (c) is wrong because a shared access signature is a storage credential, not one of the SQL connection's methods.",
+      "explanation": "The cloud connection example offers Basic, OAuth2 and Service Principal authentication. (e) is wrong because an account key isn't one of the methods in the SQL Server example. (a) is wrong because Anonymous isn't offered for this SQL connection type. (c) is wrong because a shared access signature is a storage credential, not one of the SQL connection's methods.",
       "source": "https://learn.microsoft.com/fabric/data-factory/data-source-management",
       "version": 1,
       "status": "draft"

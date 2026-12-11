@@ -528,7 +528,7 @@
     {
       "id": "2.2.7-q17",
       "type": "multiple",
-      "stem": "An analyst uses column quality to clean a Price column. Which two categories does it show? Each correct answer is a complete solution.",
+      "stem": "An analyst uses column quality to clean a Price column. Which two categories does it show? Each correct answer is part of the solution.",
       "options": [
         {
           "id": "a",

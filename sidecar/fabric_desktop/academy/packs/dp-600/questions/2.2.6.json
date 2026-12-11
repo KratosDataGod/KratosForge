@@ -179,7 +179,7 @@
     {
       "id": "2.2.6-q6",
       "type": "single",
-      "stem": "A fuzzy merge should match \"Grapes\" with \"Graes\", which is missing one letter. The default threshold doesn't match them. What does the documentation say about this pair?",
+      "stem": "At a similarity threshold of 0.90, a fuzzy merge doesn't match \"Grapes\" with \"Graes\", which is missing one letter. What does the documentation say about this pair?",
       "options": [
         {
           "id": "a",
@@ -201,7 +201,7 @@
       "answer": [
         "a"
       ],
-      "explanation": "The page's example says Grapes matches Graes only if the threshold is set below 0.90; the default is 0.80. (b) is wrong because 1.00 is an exact match. (c) is wrong because fuzzy merge measures spelling similarity with the Jaccard algorithm. (d) is wrong because case isn't the difference here.",
+      "explanation": "The page's example says Grapes matches Graes only if the threshold is set below 0.90, so the default of 0.80 matches them and 0.90 doesn't. (b) is wrong because 1.00 is an exact match. (c) is wrong because fuzzy merge measures spelling similarity with the Jaccard algorithm. (d) is wrong because case isn't the difference here.",
       "source": "https://learn.microsoft.com/power-query/merge-queries-fuzzy-match",
       "version": 1,
       "status": "draft"
@@ -604,7 +604,7 @@
         },
         {
           "id": "b",
-          "text": "The left table has nulls in OrderID, which match every right row"
+          "text": "The merge used an inner join instead of a left outer join"
         },
         {
           "id": "c",
@@ -618,7 +618,7 @@
       "answer": [
         "a"
       ],
-      "explanation": "A merge returns the matching right rows for each left row, so when the right table has several rows per key, expanding them repeats the left row once per match. (b) is wrong because nulls don't create extra matches. (c) is wrong because left anti returns only unmatched left rows, never more. (d) is wrong because column names don't affect matching.",
+      "explanation": "A merge returns the matching right rows for each left row, so when the right table has several rows per key, expanding them repeats the left row once per match. (b) is wrong because the join kind decides which rows are kept; an inner join keeps only matching rows and doesn't explain the repeats, which come from several matches per key. (c) is wrong because left anti returns only unmatched left rows, never more. (d) is wrong because column names don't affect matching.",
       "source": "https://learn.microsoft.com/power-query/merge-queries-overview",
       "version": 1,
       "status": "draft"

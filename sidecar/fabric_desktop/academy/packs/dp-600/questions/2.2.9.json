@@ -35,7 +35,7 @@
     {
       "id": "2.2.9-q2",
       "type": "single",
-      "stem": "A Comments column has both null values and blank strings. An analyst wants to drop rows where Comments has neither. Which single command applies both rules?",
+      "stem": "A Comments column has both null values and blank strings. An analyst wants to drop every row where Comments is null or blank. Which single command applies both rules?",
       "options": [
         {
           "id": "a",
@@ -65,7 +65,7 @@
     {
       "id": "2.2.9-q3",
       "type": "matching",
-      "stem": "An analyst builds filters in Power Query. Match each requirement to the Filter rows dialog mode that can express it in one step. Each mode may be used once, more than once, or not at all.",
+      "stem": "An analyst builds filters in Power Query. Match each requirement to the simplest Filter rows dialog mode that can express it in one step. Each mode may be used once, more than once, or not at all.",
       "options": [
         {
           "id": "a",
@@ -92,7 +92,7 @@
         "b",
         "b"
       ],
-      "explanation": "Basic mode allows up to two type-specific rules on the one column named after Keep rows where. Advanced mode allows as many rules as needed across all columns, so rules on Account Code and Sales together, or three rules on three columns, need Advanced.",
+      "explanation": "Basic mode allows up to two type-specific rules on the one column named after Keep rows where, so two rules on Account Code fit there (Advanced could also do it, but isn't the simplest). Advanced mode allows as many rules as needed across all columns, so rules on Account Code and Sales together, or three rules on three columns, need Advanced.",
       "source": "https://learn.microsoft.com/power-query/filter-values",
       "version": 1,
       "status": "draft"
@@ -325,7 +325,7 @@
         },
         {
           "id": "b",
-          "text": "SET ROWCOUNT 5; SELECT * FROM dbo.Orders ORDER BY Amount DESC"
+          "text": "SELECT TOP (5) PERCENT * FROM dbo.Orders ORDER BY Amount DESC"
         },
         {
           "id": "c",
@@ -339,7 +339,7 @@
       "answer": [
         "d"
       ],
-      "explanation": "TOP limits the rows returned, and ORDER BY decides which rows are first, so TOP (5) with ORDER BY Amount DESC returns the five largest orders. (b) is wrong because SET ROWCOUNT isn't supported in Fabric Data Warehouse. (c) is wrong because ROWNUM isn't T-SQL. (a) is wrong because without ORDER BY, TOP returns an undefined set of rows.",
+      "explanation": "TOP limits the rows returned, and ORDER BY decides which rows are first, so TOP (5) with ORDER BY Amount DESC returns the five largest orders. (b) is wrong because TOP (5) PERCENT returns the first 5 percent of rows, not five rows. (c) is wrong because ROWNUM isn't T-SQL. (a) is wrong because without ORDER BY, TOP returns an undefined set of rows.",
       "source": "https://learn.microsoft.com/sql/t-sql/queries/top-transact-sql",
       "version": 1,
       "status": "draft"
@@ -470,7 +470,7 @@
       "options": [
         {
           "id": "a",
-          "text": "Check the step's folding indicator in Applied steps"
+          "text": "Check the filter step's folding indicator in Applied steps"
         },
         {
           "id": "b",
@@ -479,19 +479,14 @@
         {
           "id": "c",
           "text": "Apply a filter on OrderDate"
-        },
-        {
-          "id": "d",
-          "text": "Open View data source query to read the request sent to the server"
         }
       ],
       "answer": [
         "b",
         "c",
-        "a",
-        "d"
+        "a"
       ],
-      "explanation": "You connect first and then add the filter step. The folding indicator beside that step shows whether it folds, and View data source query, where the connector supports it, shows the native request that carries the filter.",
+      "explanation": "You connect first and then add the filter step. Only once that step exists can its folding indicator beside it in Applied steps show whether it folds to the source.",
       "source": "https://learn.microsoft.com/power-query/query-folding-basics",
       "version": 1,
       "status": "draft"

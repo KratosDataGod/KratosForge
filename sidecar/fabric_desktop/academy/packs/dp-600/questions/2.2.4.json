@@ -239,7 +239,7 @@
       "answer": [
         "a"
       ],
-      "explanation": "For an unbalanced parent-child hierarchy, the guidance recommends naturalizing it into columns, because parent-child queries can be complex and slow. (b) is wrong for that reason, and recursive CTEs aren't supported in the warehouse anyway. (c) is wrong because levels are attributes, not facts. (d) is wrong because Type 3 tracks a previous value, not levels.",
+      "explanation": "For an unbalanced parent-child hierarchy, the guidance recommends naturalizing it into columns, because parent-child queries can be complex and slow. (b) is wrong for that reason. (c) is wrong because levels are attributes, not facts. (d) is wrong because Type 3 tracks a previous value, not levels.",
       "source": "https://learn.microsoft.com/fabric/data-warehouse/dimensional-modeling-dimension-tables",
       "version": 1,
       "status": "draft"
@@ -393,7 +393,7 @@
       "answer": [
         "a"
       ],
-      "explanation": "The expand menu has a Use original column name as prefix option; clearing it keeps the plain column names. (b) is wrong because the prefix is the merged column's name, but the prefix option is what controls it. (c) is wrong because merging as new only creates a new query. (d) is wrong because the join kind doesn't affect column names.",
+      "explanation": "The expand menu has a Use original column name as prefix option; clearing it keeps the plain column names. (b) is wrong because renaming the query only changes the prefix text; the prefix option decides whether a prefix is added at all. (c) is wrong because merging as new only creates a new query. (d) is wrong because the join kind doesn't affect column names.",
       "source": "https://learn.microsoft.com/power-query/merge-queries-overview",
       "version": 1,
       "status": "draft"

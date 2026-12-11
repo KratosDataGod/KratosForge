@@ -378,7 +378,7 @@
     {
       "id": "2.1.2-q12",
       "type": "multiple",
-      "stem": "A data engineer opens a stream (not a KQL table) in Real-Time hub. Which two actions can they take on it? Each correct answer is a complete solution.",
+      "stem": "A data engineer opens a stream (not a KQL table) in Real-Time hub. Which two actions can they take on it? Each correct answer is part of the solution.",
       "options": [
         {
           "id": "a",

@@ -359,7 +359,7 @@
     {
       "id": "2.1.4-q12",
       "type": "single",
-      "stem": "A data scientist wants to prototype an AI app that stores JSON documents and talks to them through REST APIs from Python, similar to Azure Cosmos DB. Which Fabric store fits?",
+      "stem": "A data scientist wants to prototype an AI app that stores JSON documents and reads and writes them through REST APIs from Python. Which Fabric store fits?",
       "options": [
         {
           "id": "a",
@@ -581,7 +581,7 @@
     {
       "id": "2.1.4-q19",
       "type": "multiple",
-      "stem": "A data architect must move an operational Azure SQL schema into Fabric with no data type conversions and keep running the app on it. Which two statements about SQL database in Fabric support that choice? Each correct answer is a complete solution.",
+      "stem": "A data architect must move an operational Azure SQL schema into Fabric with no data type conversions and keep running the app on it. Which two statements about SQL database in Fabric support that choice? Each correct answer is part of the solution.",
       "options": [
         {
           "id": "a",

@@ -1,0 +1,21 @@
+/// One row per employee.
+table Employee
+	column EmployeeKey
+		dataType: int64
+		isHidden
+		sourceColumn: EmployeeKey
+	/// Employee name.
+	column Employee
+		dataType: string
+		sourceColumn: Employee
+	/// Department.
+	column Department
+		dataType: string
+		sourceColumn: Department
+	/// Annual base salary.
+	column Salary
+		dataType: decimal
+		sourceColumn: Salary
+	partition Employee = m
+		mode: import
+		source = let Source = Sql.Database("harbor-sql.example.net", "HarborDW"), T = Source{[Schema = "dbo", Item = "Employee"]}[Data] in T

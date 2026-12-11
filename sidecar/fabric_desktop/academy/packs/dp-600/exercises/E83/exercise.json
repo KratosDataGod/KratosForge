@@ -1,0 +1,95 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E83",
+  "version": 1,
+  "status": "draft",
+  "title": "Dual mode on dimensions in a composite model",
+  "objectives": [
+    "3.1.1"
+  ],
+  "objective_text": "Set the smallest set of dimension tables to Dual in a composite model, so relationships to both the Import and the DirectQuery fact stay regular.",
+  "scenario": "Harbor Outfitters' sales model is all DirectQuery. The planners added Forecast as an Import table, and now visuals that slice forecast against sales by date or customer are slow and some relationships show as limited. Promotion only ever filters Sales.",
+  "prerequisites": [
+    "E82"
+  ],
+  "minutes": 20,
+  "mode": "guided",
+  "difficulty": 3,
+  "class": "local_verified",
+  "adapter": "model_lab",
+  "engine_label": "Your model definition read with KratosForge's TMDL reader on this PC; nothing in it runs",
+  "lesson": "lesson.md",
+  "starter": "changes.tmdl",
+  "files": [
+    "Harbor.pbip",
+    "model.pbism",
+    "model.tmdl",
+    "relationships.tmdl",
+    "report.pbir",
+    "table-customer.tmdl",
+    "table-date.tmdl",
+    "table-forecast.tmdl",
+    "table-promotion.tmdl",
+    "table-sales.tmdl"
+  ],
+  "definition": {
+    "Harbor.Report/definition.pbir": "report.pbir",
+    "Harbor.SemanticModel/definition.pbism": "model.pbism",
+    "Harbor.SemanticModel/definition/model.tmdl": "model.tmdl",
+    "Harbor.SemanticModel/definition/relationships.tmdl": "relationships.tmdl",
+    "Harbor.SemanticModel/definition/tables/Customer.tmdl": "table-customer.tmdl",
+    "Harbor.SemanticModel/definition/tables/Date.tmdl": "table-date.tmdl",
+    "Harbor.SemanticModel/definition/tables/Forecast.tmdl": "table-forecast.tmdl",
+    "Harbor.SemanticModel/definition/tables/Promotion.tmdl": "table-promotion.tmdl",
+    "Harbor.SemanticModel/definition/tables/Sales.tmdl": "table-sales.tmdl",
+    "Harbor.pbip": "Harbor.pbip"
+  },
+  "datasets": [],
+  "parity": null,
+  "verifies": [
+    "Your change set sets Date and Customer to Dual and leaves Promotion and Sales DirectQuery and Forecast Import, read from each table's partition on this PC."
+  ],
+  "does_not_verify": [
+    "Query results. No DAX ran, no data loaded and no Power BI engine was used, so the lab checks the definition, not the numbers it would give.",
+    "That Power BI Desktop opens the project. The files were read with KratosForge's own TMDL reader, not Microsoft's libraries.",
+    "Whether a given query uses the cache or the source. Nothing is queried.",
+    "That every table comes from the same source, which Dual needs; the lab takes Sales' SQL source to hold all the DirectQuery tables."
+  ],
+  "expected": {
+    "description": "Date: mode dual. Customer: mode dual. Promotion and Sales: mode directQuery. Forecast: mode import."
+  },
+  "validation": [
+    {
+      "kind": "definition_reads",
+      "pass": "Every file in the definition reads, with nothing left out.",
+      "fail": "Part of the definition doesn't read; Run lists the line."
+    },
+    {
+      "kind": "storage_mode",
+      "tables": {
+        "Date": "dual",
+        "Customer": "dual",
+        "Promotion": "directQuery",
+        "Sales": "directQuery",
+        "Forecast": "import"
+      },
+      "pass": "Only the dimensions shared by both facts are Dual.",
+      "fail": "A table's storage mode is off; Check names the first one."
+    }
+  ],
+  "hints": [
+    "Look at which facts each dimension filters: Run lists the relationships.",
+    "A relationship between an Import table and a DirectQuery table is limited. Dual on the dimension avoids that.",
+    "Power BI Desktop works out the minimum set of dimensions to set to Dual, following only the one side of one-to-many relationships. A dimension that touches only DirectQuery tables isn't in that set."
+  ],
+  "explanation": "Once Forecast is imported, the model is composite, and every relationship from Forecast to a DirectQuery dimension is limited. Setting Date and Customer to Dual lets them answer from the cache when they're used with Forecast and from the source when they're used with Sales, which keeps the relationships regular and makes slicers load from memory. Promotion relates only to Sales, so it gains nothing from a cached copy and would only add refresh time and memory. Importing the shared dimensions would make their relationships to Sales limited instead.",
+  "remediation": [
+    "https://learn.microsoft.com/power-bi/transform-model/desktop-storage-mode",
+    "https://learn.microsoft.com/power-bi/transform-model/desktop-composite-models"
+  ],
+  "reset": "Reset puts the starter change set back. The project you start from comes from the exercise.",
+  "review_notes": [
+    "Checked on Microsoft Learn 2026-12-11 (power-bi/transform-model/desktop-storage-mode, stored copy of 2026-12-06): relationships between DirectQuery and Import tables are limited; Dual on dimension tables can keep them regular; Desktop calculates the minimum set of dimensions to set to Dual, following the one side of one-to-many relationships.",
+    "Checked on Microsoft Learn 2026-12-11 (power-bi/transform-model/desktop-composite-models, stored copy of 2026-12-03): Dual is available when Import and DirectQuery tables come from the same source, and can avoid limited relationships."
+  ]
+}

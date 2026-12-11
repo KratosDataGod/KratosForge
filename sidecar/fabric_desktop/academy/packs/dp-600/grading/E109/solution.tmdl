@@ -1,0 +1,94 @@
+// Import aggregation, Dual dimensions.
+// file: Harbor.SemanticModel/definition/tables/Sales Agg.tmdl
+/// Sales summed by day and product.
+table 'Sales Agg'
+	isHidden
+	column DateKey
+		dataType: int64
+		isHidden
+		sourceColumn: DateKey
+	column ProductKey
+		dataType: int64
+		isHidden
+		sourceColumn: ProductKey
+	/// Sum of Sales[Amount].
+	column Amount
+		dataType: decimal
+		isHidden
+		alternateOf
+			summarization: sum
+			baseColumn: Sales.Amount
+		sourceColumn: Amount
+	/// Sum of Sales[Quantity].
+	column Quantity
+		dataType: int64
+		isHidden
+		alternateOf
+			summarization: sum
+			baseColumn: Sales.Quantity
+		sourceColumn: Quantity
+	partition 'Sales Agg' = m
+		mode: import
+		source = let Source = Sql.Database("harbor-sql.example.net", "HarborDW"), T = Source{[Schema = "dbo", Item = "SalesAgg"]}[Data] in T
+// file: Harbor.SemanticModel/definition/tables/Date.tmdl
+/// One row per calendar day.
+table Date
+	dataCategory: Time
+	column DateKey
+		dataType: int64
+		isHidden
+		sourceColumn: DateKey
+	/// Calendar date.
+	column Date
+		dataType: dateTime
+		isKey
+		sourceColumn: Date
+	/// Calendar year.
+	column Year
+		dataType: int64
+		sourceColumn: Year
+	/// Month name.
+	column Month
+		dataType: string
+		sourceColumn: Month
+	partition Date = m
+		mode: dual
+		source = let Source = Sql.Database("harbor-sql.example.net", "HarborDW"), T = Source{[Schema = "dbo", Item = "Date"]}[Data] in T
+// file: Harbor.SemanticModel/definition/tables/Product.tmdl
+/// One row per product.
+table Product
+	column ProductKey
+		dataType: int64
+		isHidden
+		sourceColumn: ProductKey
+	/// Product name.
+	column Product
+		dataType: string
+		sourceColumn: Product
+	/// Product category.
+	column Category
+		dataType: string
+		sourceColumn: Category
+	partition Product = m
+		mode: dual
+		source = let Source = Sql.Database("harbor-sql.example.net", "HarborDW"), T = Source{[Schema = "dbo", Item = "Product"]}[Data] in T
+// file: Harbor.SemanticModel/definition/relationships.tmdl
+relationship SalesDate
+	fromColumn: Sales.DateKey
+	toColumn: Date.DateKey
+
+relationship SalesProduct
+	fromColumn: Sales.ProductKey
+	toColumn: Product.ProductKey
+
+relationship SalesCustomer
+	fromColumn: Sales.CustomerKey
+	toColumn: Customer.CustomerKey
+
+relationship SalesAggDate
+	fromColumn: 'Sales Agg'.DateKey
+	toColumn: Date.DateKey
+
+relationship SalesAggProduct
+	fromColumn: 'Sales Agg'.ProductKey
+	toColumn: Product.ProductKey

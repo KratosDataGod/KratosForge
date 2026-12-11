@@ -1,0 +1,125 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E124",
+  "version": 1,
+  "status": "draft",
+  "title": "Document the model: descriptions, display folders, hierarchies, perspectives",
+  "objectives": [
+    "3.1.2"
+  ],
+  "objective_text": "Make a model easy to build on: describe every table, visible column and measure, group measures in display folders, add a date hierarchy and a perspective for one audience.",
+  "scenario": "Harbor Outfitters is opening its sales model to every store manager for self-service reports. Today nothing has a description, the measures sit in one long list, managers drill from year to day by hand, and they're overwhelmed by fields they never use.",
+  "prerequisites": [
+    "E84"
+  ],
+  "minutes": 25,
+  "mode": "guided",
+  "difficulty": 2,
+  "class": "local_verified",
+  "adapter": "model_lab",
+  "engine_label": "Your model definition read with KratosForge's TMDL reader on this PC; nothing in it runs",
+  "lesson": "lesson.md",
+  "starter": "changes.tmdl",
+  "files": [
+    "Harbor.pbip",
+    "model.pbism",
+    "model.tmdl",
+    "relationships.tmdl",
+    "report.pbir",
+    "table-date.tmdl",
+    "table-sales.tmdl",
+    "table-store.tmdl"
+  ],
+  "definition": {
+    "Harbor.Report/definition.pbir": "report.pbir",
+    "Harbor.SemanticModel/definition.pbism": "model.pbism",
+    "Harbor.SemanticModel/definition/model.tmdl": "model.tmdl",
+    "Harbor.SemanticModel/definition/relationships.tmdl": "relationships.tmdl",
+    "Harbor.SemanticModel/definition/tables/Date.tmdl": "table-date.tmdl",
+    "Harbor.SemanticModel/definition/tables/Sales.tmdl": "table-sales.tmdl",
+    "Harbor.SemanticModel/definition/tables/Store.tmdl": "table-store.tmdl",
+    "Harbor.pbip": "Harbor.pbip"
+  },
+  "datasets": [],
+  "parity": null,
+  "verifies": [
+    "Your change set describes every table, visible column and measure, puts Total Sales and Average Price in Revenue and Total Units in Volume, and adds a Calendar hierarchy on Date and a Store Managers perspective, read from the model definition on this PC."
+  ],
+  "does_not_verify": [
+    "Query results. No DAX ran, no data loaded and no Power BI engine was used, so the lab checks the definition, not the numbers it would give.",
+    "That Power BI Desktop opens the project. The files were read with KratosForge's own TMDL reader, not Microsoft's libraries.",
+    "The hierarchy's level order and the perspective's contents. The lab checks that both exist, so compare them with the expected answer yourself.",
+    "Whether the descriptions are useful. Any text counts."
+  ],
+  "expected": {
+    "description": "Every table, visible column and measure has a /// description; displayFolder: Revenue on Total Sales and Average Price, Volume on Total Units; hierarchy Calendar with levels Year, Month and Date; perspectives/Store Managers.tmdl."
+  },
+  "validation": [
+    {
+      "kind": "definition_reads",
+      "pass": "Every file in the definition reads, with nothing left out.",
+      "fail": "Part of the definition doesn't read; Run lists the line."
+    },
+    {
+      "kind": "documented",
+      "objects": [
+        "Sales",
+        "Store",
+        "Date",
+        "Sales.Total Sales",
+        "Sales.Average Price",
+        "Sales.Total Units"
+      ],
+      "display_folders": {
+        "Sales.Total Sales": "Revenue",
+        "Sales.Average Price": "Revenue",
+        "Sales.Total Units": "Volume"
+      },
+      "pass": "Every listed table and measure has a description, and the measures are in their folders.",
+      "fail": "A table or measure has no description, or a measure is in the wrong display folder."
+    },
+    {
+      "kind": "no_findings",
+      "rules": [
+        "SM005"
+      ],
+      "pass": "Every table and visible column has a description.",
+      "fail": "A table or visible column still has no description; Check names it."
+    },
+    {
+      "kind": "objects_present",
+      "objects": [
+        {
+          "kind": "hierarchy",
+          "table": "Date",
+          "name": "Calendar"
+        },
+        {
+          "kind": "perspective",
+          "name": "Store Managers"
+        }
+      ],
+      "pass": "The Calendar hierarchy and the Store Managers perspective are in the model.",
+      "fail": "The Calendar hierarchy or the Store Managers perspective is missing."
+    }
+  ],
+  "hints": [
+    "A description is a /// line just above the object in TMDL.",
+    "displayFolder: Revenue under a measure puts it in a folder in the Data pane.",
+    "A hierarchy is a block in the table's file with a level for each column. A perspective has its own file under definition/perspectives/ and lists the tables, columns, measures and hierarchies it shows."
+  ],
+  "explanation": "Descriptions appear as tooltips in the Data pane and tell report authors what a field means, which matters most when many people build on one model. Display folders group related measures so the list stays short. A Calendar hierarchy lets authors drill from year to month to day without building the path every time. A perspective shows one audience a subset of the model, but it's a convenience, not security: anyone with access can still reach the rest.",
+  "remediation": [
+    "https://learn.microsoft.com/power-bi/guidance/star-schema",
+    "https://learn.microsoft.com/analysis-services/tabular-models/hierarchies-ssas-tabular",
+    "https://learn.microsoft.com/analysis-services/tabular-models/perspectives-ssas-tabular",
+    "https://learn.microsoft.com/analysis-services/tmdl/tmdl-overview"
+  ],
+  "reset": "Reset puts the starter change set back. The project you start from comes from the exercise.",
+  "review_notes": [
+    "Checked on Microsoft Learn 2026-12-11 (analysis-services/tmdl/tmdl-overview): descriptions with ///, displayFolder, hierarchy with levels and perspective syntax.",
+    "Checked on Microsoft Learn 2026-12-11 (power-bi/guidance/star-schema, stored copy of 2026-12-06): a generically named table such as Date should have a description.",
+    "Checked on Microsoft Learn 2026-12-11 (analysis-services/tabular-models/perspectives-ssas-tabular): perspectives define viewable subsets of a model and aren't meant as a security mechanism.",
+    "Checked on Microsoft Learn 2026-12-11 (analysis-services/tabular-models/hierarchies-ssas-tabular): a Calendar hierarchy on a Date table with year as the top level and smaller periods as child levels."
+  ]
+}

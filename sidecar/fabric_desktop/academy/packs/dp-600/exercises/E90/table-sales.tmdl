@@ -1,0 +1,32 @@
+/// One row per order line, with the order date and the ship date.
+table Sales
+	/// Sales amount after discount.
+	measure 'Total Sales' = SUM ( Sales[Amount] )
+		formatString: #,0.00
+	column OrderDateKey
+		dataType: int64
+		isHidden
+		sourceColumn: OrderDateKey
+	column ShipDateKey
+		dataType: int64
+		isHidden
+		sourceColumn: ShipDateKey
+	column ProductKey
+		dataType: int64
+		isHidden
+		sourceColumn: ProductKey
+	column StoreKey
+		dataType: int64
+		isHidden
+		sourceColumn: StoreKey
+	/// Units on the order line.
+	column Quantity
+		dataType: int64
+		sourceColumn: Quantity
+	/// Line amount after discount.
+	column Amount
+		dataType: decimal
+		sourceColumn: Amount
+	partition Sales = m
+		mode: import
+		source = let Source = Sql.Database("harbor-sql.example.net", "HarborDW"), T = Source{[Schema = "dbo", Item = "Sales"]}[Data] in T

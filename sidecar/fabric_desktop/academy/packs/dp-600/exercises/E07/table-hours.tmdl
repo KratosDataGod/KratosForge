@@ -1,0 +1,17 @@
+/// Hours worked per employee and day.
+table Hours
+	column EmployeeKey
+		dataType: int64
+		isHidden
+		sourceColumn: EmployeeKey
+	column DateKey
+		dataType: int64
+		isHidden
+		sourceColumn: DateKey
+	/// Hours worked.
+	column Hours
+		dataType: decimal
+		sourceColumn: Hours
+	partition Hours = m
+		mode: import
+		source = let Source = Sql.Database("harbor-sql.example.net", "HarborDW"), T = Source{[Schema = "dbo", Item = "Hours"]}[Data] in T

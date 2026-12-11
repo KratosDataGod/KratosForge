@@ -1,0 +1,15 @@
+// Point the report at the renamed folder and put the version back.
+// file: Harbor.Report/definition.pbir
+{
+  "version": "4.0",
+  "datasetReference": {
+    "byPath": {
+      "path": "../Harbor.SemanticModel"
+    }
+  }
+}
+// file: Harbor.SemanticModel/definition.pbism
+{
+  "version": "4.0",
+  "settings": {}
+}

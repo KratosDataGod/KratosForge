@@ -1,0 +1,139 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E90",
+  "version": 1,
+  "status": "draft",
+  "title": "Ambiguous filter paths: find and break them",
+  "objectives": [
+    "3.1.3"
+  ],
+  "objective_text": "Find the relationships that give a filter more than one way between two tables, and break them so each pair of tables has one active path.",
+  "scenario": "Harbor Outfitters' operations model mixes sales and stock. Power BI Desktop refuses some of its relationships, and where it doesn't, filters behave oddly: a store slicer changes product totals through two routes at once. Sales has an order date and a ship date, both related to Date. Report authors still want sales by ship date.",
+  "prerequisites": [
+    "E87"
+  ],
+  "minutes": 25,
+  "mode": "troubleshoot",
+  "difficulty": 3,
+  "class": "local_verified",
+  "adapter": "model_lab",
+  "engine_label": "Your model definition read with KratosForge's TMDL reader on this PC; nothing in it runs",
+  "lesson": "lesson.md",
+  "starter": "changes.tmdl",
+  "files": [
+    "Harbor.pbip",
+    "model.pbism",
+    "model.tmdl",
+    "relationships.tmdl",
+    "report.pbir",
+    "table-date.tmdl",
+    "table-inventory.tmdl",
+    "table-product.tmdl",
+    "table-sales.tmdl",
+    "table-store.tmdl"
+  ],
+  "definition": {
+    "Harbor.Report/definition.pbir": "report.pbir",
+    "Harbor.SemanticModel/definition.pbism": "model.pbism",
+    "Harbor.SemanticModel/definition/model.tmdl": "model.tmdl",
+    "Harbor.SemanticModel/definition/relationships.tmdl": "relationships.tmdl",
+    "Harbor.SemanticModel/definition/tables/Date.tmdl": "table-date.tmdl",
+    "Harbor.SemanticModel/definition/tables/Inventory.tmdl": "table-inventory.tmdl",
+    "Harbor.SemanticModel/definition/tables/Product.tmdl": "table-product.tmdl",
+    "Harbor.SemanticModel/definition/tables/Sales.tmdl": "table-sales.tmdl",
+    "Harbor.SemanticModel/definition/tables/Store.tmdl": "table-store.tmdl",
+    "Harbor.pbip": "Harbor.pbip"
+  },
+  "datasets": [],
+  "parity": null,
+  "verifies": [
+    "Your change set keeps the order date relationship active and the ship date relationship inactive, makes both Store relationships single direction, removes Inventory to Sales, and adds a Sales by Ship Date measure that uses USERELATIONSHIP on ShipDateKey, read from the model definition on this PC."
+  ],
+  "does_not_verify": [
+    "Query results. No DAX ran, no data loaded and no Power BI engine was used, so the lab checks the definition, not the numbers it would give.",
+    "That Power BI Desktop opens the project. The files were read with KratosForge's own TMDL reader, not Microsoft's libraries.",
+    "Power BI's own path resolution by priority and weight. The lab checks the relationships you set, not every path between every pair of tables.",
+    "What Sales by Ship Date returns. The measure is read as text."
+  ],
+  "expected": {
+    "description": "relationships.tmdl: SalesShipDate with isActive: false; SalesStore and InventoryStore without crossFilteringBehavior; no InventorySales. Sales gains measure 'Sales by Ship Date' = CALCULATE ( [Total Sales], USERELATIONSHIP ( Sales[ShipDateKey], 'Date'[DateKey] ) )."
+  },
+  "validation": [
+    {
+      "kind": "definition_reads",
+      "pass": "Every file in the definition reads, with nothing left out.",
+      "fail": "Part of the definition doesn't read; Run lists the line."
+    },
+    {
+      "kind": "relationship",
+      "from": "Sales.OrderDateKey",
+      "to": "Date.DateKey",
+      "active": true,
+      "pass": "Sales to Date on the order date is active.",
+      "fail": "Sales to Date on OrderDateKey isn't there or isn't active."
+    },
+    {
+      "kind": "relationship",
+      "from": "Sales.ShipDateKey",
+      "to": "Date.DateKey",
+      "active": false,
+      "pass": "Sales to Date on the ship date is kept, inactive.",
+      "fail": "Sales to Date on ShipDateKey is gone or still active."
+    },
+    {
+      "kind": "relationship",
+      "from": "Sales.StoreKey",
+      "to": "Store.StoreKey",
+      "cross_filter": "single",
+      "pass": "Sales to Store filters one way.",
+      "fail": "Sales to Store still filters both ways."
+    },
+    {
+      "kind": "relationship",
+      "from": "Inventory.StoreKey",
+      "to": "Store.StoreKey",
+      "cross_filter": "single",
+      "pass": "Inventory to Store filters one way.",
+      "fail": "Inventory to Store still filters both ways."
+    },
+    {
+      "kind": "relationship",
+      "from": "Inventory.ProductKey",
+      "to": "Sales.ProductKey",
+      "absent": true,
+      "pass": "Inventory and Sales aren't related to each other.",
+      "fail": "Inventory is still related straight to Sales."
+    },
+    {
+      "kind": "measure",
+      "table": "Sales",
+      "name": "Sales by Ship Date",
+      "contains": [
+        "USERELATIONSHIP(",
+        "Sales[ShipDateKey]"
+      ],
+      "pass": "Sales by Ship Date uses the inactive relationship.",
+      "fail": "Sales by Ship Date is missing or doesn't use USERELATIONSHIP on the ship date."
+    }
+  ],
+  "hints": [
+    "There can be only one active filter path between two tables. Run lists every relationship, with inactive and both-direction ones marked.",
+    "Two dates on Sales to one Date table is a role-playing dimension: keep one relationship active and make the other inactive.",
+    "With both Store relationships filtering both ways, a Store filter reaches Product through Sales and through Inventory at once. The fact-to-fact relationship adds yet another path."
+  ],
+  "explanation": "Power BI allows only one active filter path between two tables. Two active relationships from Sales to Date break that rule, so the ship date one is made inactive and used on demand with USERELATIONSHIP inside a measure. Bi-directional relationships can open more than one path, and when two paths have the same priority and weight Power BI returns an ambiguous path error; with both Store relationships one way and the fact-to-fact relationship gone, Store filters each fact only through its own relationship. Deleting the ship date relationship would lose sales by ship date, which the business still wants.",
+  "remediation": [
+    "https://learn.microsoft.com/power-bi/transform-model/desktop-relationships-understand",
+    "https://learn.microsoft.com/power-bi/guidance/star-schema"
+  ],
+  "reset": "Reset puts the starter change set back. The project you start from comes from the exercise.",
+  "review_notes": [
+    "Checked on Microsoft Learn 2026-12-11 (power-bi/transform-model/desktop-relationships-understand, stored copy of 2026-12-10): one active filter propagation path between two tables; inactive relationships are used with USERELATIONSHIP; bi-directional relationships can introduce ambiguous paths; same priority and weight gives an ambiguous path error.",
+    "Checked on Microsoft Learn 2026-12-11 (power-bi/guidance/star-schema, stored copy of 2026-12-06): role-playing dimensions; only one active relationship between two tables; USERELATIONSHIP for the inactive one."
+  ],
+  "fault": {
+    "summary": "Two active relationships between Sales and Date, two bi-directional relationships to Store, and a fact-to-fact relationship.",
+    "symptom": "Desktop rejects relationships, and a store filter reaches products through both Sales and Inventory.",
+    "planted": "SalesShipDate is active beside SalesOrderDate; SalesStore and InventoryStore filter both ways; InventorySales relates the facts many-to-many."
+  }
+}

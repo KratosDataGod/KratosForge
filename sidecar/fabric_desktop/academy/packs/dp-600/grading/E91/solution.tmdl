@@ -1,0 +1,41 @@
+// Higher-grain fact related through the attribute and the first day of the month.
+// file: Harbor.SemanticModel/definition/relationships.tmdl
+relationship SalesDate
+	fromColumn: Sales.DateKey
+	toColumn: Date.DateKey
+
+relationship SalesProduct
+	fromColumn: Sales.ProductKey
+	toColumn: Product.ProductKey
+
+relationship TargetCategory
+	fromCardinality: many
+	toCardinality: many
+	fromColumn: Target.Category
+	toColumn: Product.Category
+
+relationship TargetMonth
+	fromColumn: Target.MonthStart
+	toColumn: Date.Date
+// file: Harbor.SemanticModel/definition/tables/Target.tmdl
+/// Monthly sales targets per product category, from Finance.
+table Target
+	/// Target for the category and month; blank below that grain.
+	measure 'Target Amount' = IF ( NOT ISFILTERED ( Product[Product] ) && NOT ISFILTERED ( 'Date'[Date] ), SUM ( Target[TargetAmount] ) )
+		formatString: #,0.00
+	/// Product category the target is set for.
+	column Category
+		dataType: string
+		sourceColumn: Category
+	/// First day of the target's month.
+	column MonthStart
+		dataType: dateTime
+		sourceColumn: MonthStart
+	/// Sales target for the category and month.
+	column TargetAmount
+		dataType: decimal
+		isHidden
+		sourceColumn: TargetAmount
+	partition Target = m
+		mode: import
+		source = let Source = Sql.Database("harbor-sql.example.net", "HarborDW"), T = Source{[Schema = "dbo", Item = "Target"]}[Data] in T

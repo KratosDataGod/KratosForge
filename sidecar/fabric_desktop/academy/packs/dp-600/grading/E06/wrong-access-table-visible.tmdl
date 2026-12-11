@@ -1,0 +1,7 @@
+// The security table is left visible.
+// file: Harbor.SemanticModel/definition/roles/Sales Reps.tmdl
+role 'Sales Reps'
+	modelPermission: read
+	tablePermission Store =
+			[Region] IN CALCULATETABLE ( VALUES ( 'Rep Access'[Region] ), 'Rep Access'[UserEmail] = USERPRINCIPALNAME () )
+	tablePermission 'Rep Access' = [UserEmail] = USERPRINCIPALNAME ()

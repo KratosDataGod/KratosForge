@@ -1,0 +1,29 @@
+/// Sales summed by day and product.
+table 'Sales Agg'
+	column DateKey
+		dataType: int64
+		isHidden
+		sourceColumn: DateKey
+	column ProductKey
+		dataType: int64
+		isHidden
+		sourceColumn: ProductKey
+	/// Sum of Sales[Amount].
+	column Amount
+		dataType: decimal
+		isHidden
+		alternateOf
+			summarization: sum
+			baseColumn: Sales.Amount
+		sourceColumn: Amount
+	/// Sum of Sales[Quantity].
+	column Quantity
+		dataType: int64
+		isHidden
+		alternateOf
+			summarization: sum
+			baseColumn: Sales.Quantity
+		sourceColumn: Quantity
+	partition 'Sales Agg' = m
+		mode: directQuery
+		source = let Source = Sql.Database("harbor-sql.example.net", "HarborDW"), T = Source{[Schema = "dbo", Item = "SalesAgg"]}[Data] in T

@@ -1,0 +1,43 @@
+// Adds the key and hour but keeps OrderDateTime.
+// file: Harbor.SemanticModel/definition/tables/Sales.tmdl
+/// One row per order line, about 300 million rows.
+table Sales
+	/// Sales amount.
+	measure 'Total Sales' = SUM ( Sales[Amount] )
+		formatString: #,0.00
+	/// When the order was placed, to the second.
+	column OrderDateTime
+		dataType: dateTime
+		sourceColumn: OrderDateTime
+	/// Order date as yyyymmdd.
+	column OrderDateKey
+		dataType: int64
+		isHidden
+		sourceColumn: OrderDateKey
+	/// Hour of the day the order was placed, 0 to 23.
+	column 'Order Hour'
+		dataType: int64
+		sourceColumn: Order Hour
+	column ProductKey
+		dataType: int64
+		isHidden
+		sourceColumn: ProductKey
+	/// Units on the order line.
+	column Quantity
+		dataType: int64
+		sourceColumn: Quantity
+	/// Line amount.
+	column Amount
+		dataType: decimal
+		sourceColumn: Amount
+	partition Sales = m
+		mode: import
+		source = let Source = Sql.Database("harbor-sql.example.net", "HarborDW"), T = Source{[Schema = "dbo", Item = "Sales"]}[Data] in T
+// file: Harbor.SemanticModel/definition/relationships.tmdl
+relationship SalesProduct
+	fromColumn: Sales.ProductKey
+	toColumn: Product.ProductKey
+
+relationship SalesOrderDate
+	fromColumn: Sales.OrderDateKey
+	toColumn: Date.DateKey

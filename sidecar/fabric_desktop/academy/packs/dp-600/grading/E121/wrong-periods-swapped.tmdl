@@ -1,0 +1,41 @@
+// Archive and refresh periods swapped.
+// file: Harbor.SemanticModel/definition/expressions.tmdl
+expression RangeStart = #datetime(2026, 12, 1, 0, 0, 0) meta [IsParameterQuery = true, Type = "DateTime", IsParameterQueryRequired = true]
+expression RangeEnd = #datetime(2026, 12, 3, 0, 0, 0) meta [IsParameterQuery = true, Type = "DateTime", IsParameterQueryRequired = true]
+// file: Harbor.SemanticModel/definition/tables/Sales.tmdl
+/// One row per order line since 2019.
+table Sales
+	/// Sales amount.
+	measure 'Total Sales' = SUM ( Sales[Amount] )
+		formatString: #,0.00
+	/// Order date.
+	column OrderDate
+		dataType: dateTime
+		sourceColumn: OrderDate
+	/// When the row last changed in the source.
+	column ModifiedDate
+		dataType: dateTime
+		sourceColumn: ModifiedDate
+	column ProductKey
+		dataType: int64
+		isHidden
+		sourceColumn: ProductKey
+	/// Units.
+	column Quantity
+		dataType: int64
+		sourceColumn: Quantity
+	/// Line amount.
+	column Amount
+		dataType: decimal
+		sourceColumn: Amount
+	partition Sales = m
+		mode: import
+		source = let Source = Sql.Database("harbor-sql.example.net", "HarborDW"), Sales = Source{[Schema = "dbo", Item = "Sales"]}[Data], Filtered = Table.SelectRows(Sales, each [OrderDate] >= RangeStart and [OrderDate] < RangeEnd) in Filtered
+	refreshPolicy
+		policyType: basic
+		rollingWindowGranularity: day
+		rollingWindowPeriods: 10
+		incrementalGranularity: year
+		incrementalPeriods: 5
+		pollingExpression = let Source = Sql.Database("harbor-sql.example.net", "HarborDW"), Sales = Source{[Schema = "dbo", Item = "Sales"]}[Data], Latest = List.Max(Sales[ModifiedDate]) in Latest
+		sourceExpression = let Source = Sql.Database("harbor-sql.example.net", "HarborDW"), Sales = Source{[Schema = "dbo", Item = "Sales"]}[Data], Filtered = Table.SelectRows(Sales, each [OrderDate] >= RangeStart and [OrderDate] < RangeEnd) in Filtered

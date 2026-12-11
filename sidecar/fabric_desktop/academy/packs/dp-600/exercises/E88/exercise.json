@@ -1,0 +1,125 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E88",
+  "version": 1,
+  "status": "draft",
+  "title": "Many-to-many through a bridge table",
+  "objectives": [
+    "3.1.3"
+  ],
+  "objective_text": "Relate two dimensions that are many-to-many through a bridge table, with one relationship filtering both ways so a customer filter reaches the facts.",
+  "scenario": "Harbor Bank's customers can share joint accounts, and one customer can hold several accounts. Transactions belong to accounts. The Customer Account table lists every holder of every account. Relationship managers want transaction totals per customer, and today a customer slicer filters nothing.",
+  "prerequisites": [
+    "E87"
+  ],
+  "minutes": 25,
+  "mode": "guided",
+  "difficulty": 3,
+  "class": "local_verified",
+  "adapter": "model_lab",
+  "engine_label": "Your model definition read with KratosForge's TMDL reader on this PC; nothing in it runs",
+  "lesson": "lesson.md",
+  "starter": "changes.tmdl",
+  "files": [
+    "Harbor.pbip",
+    "model.pbism",
+    "model.tmdl",
+    "relationships.tmdl",
+    "report.pbir",
+    "table-account.tmdl",
+    "table-customer-account.tmdl",
+    "table-customer.tmdl",
+    "table-date.tmdl",
+    "table-transaction.tmdl"
+  ],
+  "definition": {
+    "Harbor.Report/definition.pbir": "report.pbir",
+    "Harbor.SemanticModel/definition.pbism": "model.pbism",
+    "Harbor.SemanticModel/definition/model.tmdl": "model.tmdl",
+    "Harbor.SemanticModel/definition/relationships.tmdl": "relationships.tmdl",
+    "Harbor.SemanticModel/definition/tables/Account.tmdl": "table-account.tmdl",
+    "Harbor.SemanticModel/definition/tables/Customer Account.tmdl": "table-customer-account.tmdl",
+    "Harbor.SemanticModel/definition/tables/Customer.tmdl": "table-customer.tmdl",
+    "Harbor.SemanticModel/definition/tables/Date.tmdl": "table-date.tmdl",
+    "Harbor.SemanticModel/definition/tables/Transaction.tmdl": "table-transaction.tmdl",
+    "Harbor.pbip": "Harbor.pbip"
+  },
+  "datasets": [],
+  "parity": null,
+  "verifies": [
+    "Your change set relates Customer Account to Customer (one way) and to Account (both ways), keeps Transaction's relationships one way and hides Customer Account, read from the model definition on this PC."
+  ],
+  "does_not_verify": [
+    "Query results. No DAX ran, no data loaded and no Power BI engine was used, so the lab checks the definition, not the numbers it would give.",
+    "That Power BI Desktop opens the project. The files were read with KratosForge's own TMDL reader, not Microsoft's libraries.",
+    "The totals a customer slicer would give. A joint account's transactions count for each holder, so customer totals don't add up to the bank total; the lab doesn't run that."
+  ],
+  "expected": {
+    "description": "relationships.tmdl adds BridgeCustomer ('Customer Account'.CustomerKey to Customer.CustomerKey) and BridgeAccount ('Customer Account'.AccountKey to Account.AccountKey, crossFilteringBehavior: bothDirections); Customer Account isHidden."
+  },
+  "validation": [
+    {
+      "kind": "definition_reads",
+      "pass": "Every file in the definition reads, with nothing left out.",
+      "fail": "Part of the definition doesn't read; Run lists the line."
+    },
+    {
+      "kind": "relationship",
+      "from": "'Customer Account'.CustomerKey",
+      "to": "Customer.CustomerKey",
+      "cardinality": "many_to_one",
+      "cross_filter": "single",
+      "pass": "Customer Account relates to Customer many-to-one, one way.",
+      "fail": "Customer Account to Customer isn't many-to-one with a single-direction filter."
+    },
+    {
+      "kind": "relationship",
+      "from": "'Customer Account'.AccountKey",
+      "to": "Account.AccountKey",
+      "cardinality": "many_to_one",
+      "cross_filter": "both",
+      "pass": "Customer Account relates to Account many-to-one, filtering both ways.",
+      "fail": "Customer Account to Account isn't many-to-one filtering in both directions."
+    },
+    {
+      "kind": "relationship",
+      "from": "'Transaction'.AccountKey",
+      "to": "Account.AccountKey",
+      "cardinality": "many_to_one",
+      "cross_filter": "single",
+      "pass": "Transaction relates to Account many-to-one, one way.",
+      "fail": "Transaction to Account isn't many-to-one with a single-direction filter."
+    },
+    {
+      "kind": "relationship",
+      "from": "'Transaction'.DateKey",
+      "to": "Date.DateKey",
+      "cardinality": "many_to_one",
+      "cross_filter": "single",
+      "pass": "Transaction relates to Date many-to-one, one way.",
+      "fail": "Transaction to Date isn't many-to-one with a single-direction filter."
+    },
+    {
+      "kind": "hidden",
+      "hidden": [
+        "Customer Account"
+      ],
+      "pass": "The bridge table is hidden.",
+      "fail": "Customer Account is still visible."
+    }
+  ],
+  "hints": [
+    "Customer and Account are many-to-many, so they need a third table between them: the bridge.",
+    "Both dimensions relate one-to-many to the bridge. A filter from Customer reaches the bridge, but stops there unless the next relationship passes it on to Account.",
+    "Set only the bridge to Account relationship to filter both ways, and hide the bridge, which holds only keys."
+  ],
+  "explanation": "Customers and accounts are many-to-many, and Learn's guidance is a bridging table with a one-to-many relationship from each dimension, not a direct relationship between the dimensions. A filter on Customer flows to Customer Account, but by default stops there, because the next relationship filters from Account to the bridge. Setting that one relationship to both directions lets the filter continue to Account and on to Transaction. Only one relationship needs it, and more would add ambiguous paths and cost performance. The bridge holds only keys, so it's hidden.",
+  "remediation": [
+    "https://learn.microsoft.com/power-bi/guidance/relationships-many-to-many",
+    "https://learn.microsoft.com/power-bi/transform-model/desktop-relationships-understand"
+  ],
+  "reset": "Reset puts the starter change set back. The project you start from comes from the exercise.",
+  "review_notes": [
+    "Checked on Microsoft Learn 2026-12-11 (power-bi/guidance/relationships-many-to-many, stored copy of 2026-12-03): a bridging table relates many-to-many dimensions; the filter direction of the relationship between the bridge and the account dimension must be Both; set only one relationship to bi-directional; hide the bridge; don't relate many-to-many dimensions directly. The page's example is customers and bank accounts; this exercise uses its own names and data."
+  ]
+}

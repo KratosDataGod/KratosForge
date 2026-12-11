@@ -1,0 +1,10 @@
+// Fixes the report reference only.
+// file: Harbor.Report/definition.pbir
+{
+  "version": "4.0",
+  "datasetReference": {
+    "byPath": {
+      "path": "../Harbor.SemanticModel"
+    }
+  }
+}

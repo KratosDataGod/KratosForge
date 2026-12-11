@@ -1,0 +1,17 @@
+/// Monthly forecast per customer, imported from the planning tool.
+table Forecast
+	column DateKey
+		dataType: int64
+		isHidden
+		sourceColumn: DateKey
+	column CustomerKey
+		dataType: int64
+		isHidden
+		sourceColumn: CustomerKey
+	/// Forecast amount.
+	column Forecast
+		dataType: decimal
+		sourceColumn: Forecast
+	partition Forecast = m
+		mode: import
+		source = let Source = Sql.Database("harbor-sql.example.net", "HarborDW"), T = Source{[Schema = "dbo", Item = "Forecast"]}[Data] in T

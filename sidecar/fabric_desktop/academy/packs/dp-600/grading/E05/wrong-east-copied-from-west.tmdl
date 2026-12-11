@@ -1,0 +1,9 @@
+// East Region copied from West and not changed.
+// file: Harbor.SemanticModel/definition/roles/West Region.tmdl
+role 'West Region'
+	modelPermission: read
+	tablePermission Store = [Region] = "West"
+// file: Harbor.SemanticModel/definition/roles/East Region.tmdl
+role 'East Region'
+	modelPermission: read
+	tablePermission Store = [Region] = "West"

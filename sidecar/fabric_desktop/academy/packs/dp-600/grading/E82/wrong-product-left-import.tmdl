@@ -1,0 +1,19 @@
+// Product stays Import.
+// file: Harbor.SemanticModel/definition/tables/Web Events.tmdl
+/// Clickstream events from the web shop, about 40 million a day.
+table 'Web Events'
+	column ProductKey
+		dataType: int64
+		isHidden
+		sourceColumn: ProductKey
+	/// When the event happened.
+	column EventTime
+		dataType: dateTime
+		sourceColumn: EventTime
+	/// View, add to cart or purchase.
+	column Event
+		dataType: string
+		sourceColumn: Event
+	partition 'Web Events' = m
+		mode: directQuery
+		source = let Source = Sql.Database("harbor-sql.example.net", "HarborDW"), T = Source{[Schema = "dbo", Item = "WebEvents"]}[Data] in T

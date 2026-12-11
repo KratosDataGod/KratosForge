@@ -1,0 +1,148 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E106",
+  "version": 1,
+  "status": "draft",
+  "title": "Field parameters for a measure picker",
+  "objectives": [
+    "3.1.5"
+  ],
+  "objective_text": "Add the explicit measures a field parameter needs and define the field parameter table that lets report readers pick which measure a visual shows.",
+  "scenario": "Harbor Outfitters' category managers want one chart where they choose sales, units or margin from a slicer instead of three charts side by side. Field parameters don't accept implicit measures, and today only Total Sales is an explicit measure.",
+  "prerequisites": [
+    "E104"
+  ],
+  "minutes": 20,
+  "mode": "guided",
+  "difficulty": 2,
+  "class": "local_verified",
+  "adapter": "model_lab",
+  "engine_label": "Your model definition read with KratosForge's TMDL reader on this PC; nothing in it runs",
+  "lesson": "lesson.md",
+  "starter": "changes.tmdl",
+  "files": [
+    "Harbor.pbip",
+    "model.pbism",
+    "model.tmdl",
+    "relationships.tmdl",
+    "report.pbir",
+    "table-date.tmdl",
+    "table-product.tmdl",
+    "table-sales.tmdl"
+  ],
+  "definition": {
+    "Harbor.Report/definition.pbir": "report.pbir",
+    "Harbor.SemanticModel/definition.pbism": "model.pbism",
+    "Harbor.SemanticModel/definition/model.tmdl": "model.tmdl",
+    "Harbor.SemanticModel/definition/relationships.tmdl": "relationships.tmdl",
+    "Harbor.SemanticModel/definition/tables/Date.tmdl": "table-date.tmdl",
+    "Harbor.SemanticModel/definition/tables/Product.tmdl": "table-product.tmdl",
+    "Harbor.SemanticModel/definition/tables/Sales.tmdl": "table-sales.tmdl",
+    "Harbor.pbip": "Harbor.pbip"
+  },
+  "datasets": [],
+  "parity": null,
+  "verifies": [
+    "Your change set adds explicit Total Units and Margin % measures and a Sales Metric table with a visible Sales Metric column and hidden Sales Metric Fields and Sales Metric Order columns, read from the model definition on this PC."
+  ],
+  "does_not_verify": [
+    "Query results. No DAX ran, no data loaded and no Power BI engine was used, so the lab checks the definition, not the numbers it would give.",
+    "That Power BI Desktop opens the project. The files were read with KratosForge's own TMDL reader, not Microsoft's libraries.",
+    "The rows of the field parameter table. Its NAMEOF constructor is read as text and not checked, so compare it with the expected answer yourself.",
+    "The slicer and visual on the report page, and the field parameter metadata Power BI Desktop adds when it creates one."
+  ],
+  "expected": {
+    "description": "Sales gains Total Units = SUM ( Sales[Quantity] ) and 'Margin %' = DIVIDE ( [Total Sales] - SUM ( Sales[Cost] ), [Total Sales] ). tables/Sales Metric.tmdl: a calculated partition { (\"Sales\", NAMEOF ( 'Sales'[Total Sales] ), 0), (\"Units\", NAMEOF ( 'Sales'[Total Units] ), 1), (\"Margin %\", NAMEOF ( 'Sales'[Margin %] ), 2) } with columns Sales Metric, Sales Metric Fields (hidden) and Sales Metric Order (hidden)."
+  },
+  "validation": [
+    {
+      "kind": "definition_reads",
+      "pass": "Every file in the definition reads, with nothing left out.",
+      "fail": "Part of the definition doesn't read; Run lists the line."
+    },
+    {
+      "kind": "objects_present",
+      "objects": [
+        {
+          "kind": "table",
+          "name": "Sales Metric"
+        },
+        {
+          "kind": "column",
+          "table": "Sales Metric",
+          "name": "Sales Metric"
+        },
+        {
+          "kind": "column",
+          "table": "Sales Metric",
+          "name": "Sales Metric Fields"
+        },
+        {
+          "kind": "column",
+          "table": "Sales Metric",
+          "name": "Sales Metric Order"
+        },
+        {
+          "kind": "measure",
+          "table": "Sales",
+          "name": "Total Units"
+        },
+        {
+          "kind": "measure",
+          "table": "Sales",
+          "name": "Margin %"
+        }
+      ],
+      "pass": "The field parameter table, its three columns and the two new measures are in the model.",
+      "fail": "The field parameter table, one of its columns, or a measure it needs is missing."
+    },
+    {
+      "kind": "measure",
+      "table": "Sales",
+      "name": "Total Units",
+      "contains": [
+        "SUM(Sales[Quantity])"
+      ],
+      "pass": "Total Units sums Quantity.",
+      "fail": "Total Units doesn't sum Sales[Quantity]."
+    },
+    {
+      "kind": "measure",
+      "table": "Sales",
+      "name": "Margin %",
+      "contains": [
+        "DIVIDE(",
+        "Sales[Cost]"
+      ],
+      "pass": "Margin % divides the margin by sales with DIVIDE.",
+      "fail": "Margin % doesn't use DIVIDE over sales and cost."
+    },
+    {
+      "kind": "hidden",
+      "hidden": [
+        "Sales Metric.Sales Metric Fields",
+        "Sales Metric.Sales Metric Order"
+      ],
+      "visible": [
+        "Sales Metric.Sales Metric"
+      ],
+      "pass": "The fields and order columns are hidden; the name column is visible.",
+      "fail": "A field parameter column is visible or hidden when it shouldn't be."
+    }
+  ],
+  "hints": [
+    "A field parameter can't use implicit measures, so every option needs an explicit measure first.",
+    "The parameter is a table constructor: one row per option with its display name, NAMEOF ( <measure> ) and an order number.",
+    "In TMDL the table has a partition 'Sales Metric' = calculated whose source is the constructor, and a column for each of its three values."
+  ],
+  "explanation": "A field parameter is a small table defined by a DAX table constructor: each row holds the display name, a NAMEOF reference to the field and an order number, which Power BI turns into three columns. Readers pick from the name column in a slicer, and the visual shows the referenced measure. Implicit measures aren't allowed, so Total Units and Margin % must exist as explicit measures before the parameter can point at them; DIVIDE keeps Margin % safe when there are no sales. The fields and order columns drive the parameter and aren't for report authors, so they're hidden.",
+  "remediation": [
+    "https://learn.microsoft.com/power-bi/create-reports/power-bi-field-parameters",
+    "https://learn.microsoft.com/analysis-services/tmdl/tmdl-overview"
+  ],
+  "reset": "Reset puts the starter change set back. The project you start from comes from the exercise.",
+  "review_notes": [
+    "Checked on Microsoft Learn 2026-12-11 (power-bi/create-reports/power-bi-field-parameters, stored copy of 2026-12-07): the DAX definition is a table constructor of (name, NAMEOF(field), order); each field gets a display name, a reference and an order; implicit measures aren't allowed.",
+    "Not confirmed on Learn: that Desktop names the columns <Parameter>, <Parameter> Fields and <Parameter> Order and hides the last two. This matches what Desktop creates; the exercise grades the names and hidden state it asks for."
+  ]
+}

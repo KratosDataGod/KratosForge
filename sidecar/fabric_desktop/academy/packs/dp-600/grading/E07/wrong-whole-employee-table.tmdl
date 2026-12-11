@@ -1,0 +1,8 @@
+// Secures all of Employee.
+// file: Harbor.SemanticModel/definition/roles/Team Leads.tmdl
+role 'Team Leads'
+	modelPermission: read
+	tablePermission Employee
+		metadataPermission: none
+	tablePermission 'Pay History'
+		metadataPermission: none

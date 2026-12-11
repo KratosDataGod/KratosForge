@@ -1,0 +1,124 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E05",
+  "version": 1,
+  "status": "draft",
+  "title": "Static row-level security roles in TMDL",
+  "objectives": [
+    "1.1.3"
+  ],
+  "objective_text": "Add two row-level security roles that each keep one region's stores, and the sales that belong to them, by filtering the dimension table.",
+  "scenario": "Harbor Outfitters' regional managers will share one sales report. The West manager may see only West stores and the East manager only East stores. The model already relates Sales to Store, so a filter on Store reaches the sales rows.",
+  "prerequisites": [],
+  "minutes": 15,
+  "mode": "guided",
+  "difficulty": 1,
+  "class": "local_verified",
+  "adapter": "model_lab",
+  "engine_label": "Your model definition read with KratosForge's TMDL reader on this PC; nothing in it runs",
+  "lesson": "lesson.md",
+  "starter": "changes.tmdl",
+  "files": [
+    "Harbor.pbip",
+    "model.pbism",
+    "model.tmdl",
+    "relationships.tmdl",
+    "report.pbir",
+    "table-date.tmdl",
+    "table-product.tmdl",
+    "table-sales.tmdl",
+    "table-store.tmdl"
+  ],
+  "definition": {
+    "Harbor.Report/definition.pbir": "report.pbir",
+    "Harbor.SemanticModel/definition.pbism": "model.pbism",
+    "Harbor.SemanticModel/definition/model.tmdl": "model.tmdl",
+    "Harbor.SemanticModel/definition/relationships.tmdl": "relationships.tmdl",
+    "Harbor.SemanticModel/definition/tables/Date.tmdl": "table-date.tmdl",
+    "Harbor.SemanticModel/definition/tables/Product.tmdl": "table-product.tmdl",
+    "Harbor.SemanticModel/definition/tables/Sales.tmdl": "table-sales.tmdl",
+    "Harbor.SemanticModel/definition/tables/Store.tmdl": "table-store.tmdl",
+    "Harbor.pbip": "Harbor.pbip"
+  },
+  "datasets": [],
+  "parity": null,
+  "verifies": [
+    "Your change set adds the West Region and East Region roles with read permission, each with a row filter on Store for its own region and no filter on Sales, read from the model definition on this PC."
+  ],
+  "does_not_verify": [
+    "Query results. No DAX ran, no data loaded and no Power BI engine was used, so the lab checks the definition, not the numbers it would give.",
+    "That Power BI Desktop opens the project. The files were read with KratosForge's own TMDL reader, not Microsoft's libraries.",
+    "That the filter keeps the right rows. The DAX filter is compared as text, not run against data.",
+    "Role membership. People and groups are assigned to roles in the service, after the model is published."
+  ],
+  "expected": {
+    "description": "roles/West Region.tmdl and roles/East Region.tmdl, each modelPermission: read with tablePermission Store = [Region] = \"West\" (or \"East\")."
+  },
+  "validation": [
+    {
+      "kind": "definition_reads",
+      "pass": "Every file in the definition reads, with nothing left out.",
+      "fail": "Part of the definition doesn't read; Run lists the line."
+    },
+    {
+      "kind": "objects_present",
+      "objects": [
+        {
+          "kind": "role",
+          "name": "West Region"
+        },
+        {
+          "kind": "role",
+          "name": "East Region"
+        }
+      ],
+      "pass": "Both roles are in the model.",
+      "fail": "A role is missing."
+    },
+    {
+      "kind": "role",
+      "name": "West Region",
+      "model_permission": "read",
+      "filters": {
+        "Store": [
+          "[Region] = \"West\""
+        ]
+      },
+      "no_filter": [
+        "Sales"
+      ],
+      "pass": "West Region keeps only West stores and leaves Sales to the relationship.",
+      "fail": "West Region doesn't filter Store to West, or it filters Sales directly."
+    },
+    {
+      "kind": "role",
+      "name": "East Region",
+      "model_permission": "read",
+      "filters": {
+        "Store": [
+          "[Region] = \"East\""
+        ]
+      },
+      "no_filter": [
+        "Sales"
+      ],
+      "pass": "East Region keeps only East stores and leaves Sales to the relationship.",
+      "fail": "East Region doesn't filter Store to East, or it filters Sales directly."
+    }
+  ],
+  "hints": [
+    "A role is its own file under definition/roles/, and it starts with role 'West Region'.",
+    "Inside the role, modelPermission: read, then a tablePermission line for the table you filter.",
+    "tablePermission Store = [Region] = \"West\" keeps only the West stores. Sales follows through its relationship to Store, so it needs no filter of its own."
+  ],
+  "explanation": "A row-level security role holds DAX filters that return TRUE or FALSE for each row of a table, and only the rows that return TRUE stay visible. Filtering the Store dimension is enough, because the relationship from Sales to Store carries that filter to the sales rows. A filter on Sales by store key would need changing every time a store opens. One role per region keeps each manager's access separate; a user in both roles sees both regions, because roles are additive.",
+  "remediation": [
+    "https://learn.microsoft.com/fabric/security/service-admin-row-level-security",
+    "https://learn.microsoft.com/analysis-services/tmdl/tmdl-overview"
+  ],
+  "reset": "Reset puts the starter change set back. The project you start from comes from the exercise.",
+  "review_notes": [
+    "Checked on Microsoft Learn 2026-12-11 (fabric/security/service-admin-row-level-security, stored copy of 2026-12-07): a DAX filter evaluates TRUE/FALSE per row, the static example is [Region] = \"West\", and roles are additive.",
+    "Checked on Microsoft Learn 2026-12-11 (analysis-services/tmdl/tmdl-overview): role syntax with modelPermission: read and tablePermission <table> = <filter>."
+  ]
+}

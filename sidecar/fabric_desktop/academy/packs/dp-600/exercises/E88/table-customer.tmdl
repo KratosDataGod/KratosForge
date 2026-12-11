@@ -1,0 +1,13 @@
+/// One row per customer.
+table Customer
+	column CustomerKey
+		dataType: int64
+		isHidden
+		sourceColumn: CustomerKey
+	/// Customer name.
+	column Customer
+		dataType: string
+		sourceColumn: Customer
+	partition Customer = m
+		mode: import
+		source = let Source = Sql.Database("harbor-sql.example.net", "HarborDW"), T = Source{[Schema = "dbo", Item = "Customer"]}[Data] in T

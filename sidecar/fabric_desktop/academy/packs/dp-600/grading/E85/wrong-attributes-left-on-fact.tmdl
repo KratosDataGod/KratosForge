@@ -1,0 +1,65 @@
+// Product attributes stay on Sales.
+// file: Harbor.SemanticModel/definition/tables/Sales.tmdl
+/// One row per order line.
+table Sales
+	/// Sales amount.
+	measure 'Total Sales' = SUM ( Sales[Amount] )
+		formatString: #,0.00
+	/// Order line number.
+	column OrderLine
+		dataType: int64
+		sourceColumn: OrderLine
+	column DateKey
+		dataType: int64
+		isHidden
+		sourceColumn: DateKey
+	column ProductKey
+		dataType: int64
+		isHidden
+		sourceColumn: ProductKey
+	/// Units.
+	/// Product category.
+	column Category
+		dataType: string
+		sourceColumn: Category
+	column Quantity
+		dataType: int64
+		sourceColumn: Quantity
+	/// Line amount.
+	column Amount
+		dataType: decimal
+		sourceColumn: Amount
+	partition Sales = m
+		mode: import
+		source = let Source = Sql.Database("harbor-sql.example.net", "HarborDW"), T = Source{[Schema = "dbo", Item = "Sales"]}[Data] in T
+// file: Harbor.SemanticModel/definition/tables/Product.tmdl
+/// One row per product.
+table Product
+	column ProductKey
+		dataType: int64
+		isHidden
+		sourceColumn: ProductKey
+	/// Product name.
+	column Product
+		dataType: string
+		sourceColumn: Product
+	/// Product category.
+	column Category
+		dataType: string
+		sourceColumn: Category
+	/// Product colour.
+	column Colour
+		dataType: string
+		sourceColumn: Colour
+	partition Product = m
+		mode: import
+		source = let Source = Sql.Database("harbor-sql.example.net", "HarborDW"), T = Source{[Schema = "dbo", Item = "Product"]}[Data] in T
+// file: Harbor.SemanticModel/definition/relationships.tmdl
+relationship SalesDate
+	fromColumn: Sales.DateKey
+	toColumn: Date.DateKey
+
+relationship SalesProduct
+	fromColumn: Sales.ProductKey
+	toColumn: Product.ProductKey
+// delete: Harbor.SemanticModel/definition/tables/Sales Flat.tmdl

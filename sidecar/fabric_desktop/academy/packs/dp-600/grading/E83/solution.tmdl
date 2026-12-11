@@ -1,0 +1,43 @@
+// Dual for the shared dimensions only.
+// file: Harbor.SemanticModel/definition/tables/Date.tmdl
+/// One row per calendar day.
+table Date
+	dataCategory: Time
+	column DateKey
+		dataType: int64
+		isHidden
+		sourceColumn: DateKey
+	/// Calendar date.
+	column Date
+		dataType: dateTime
+		isKey
+		sourceColumn: Date
+	/// Calendar year.
+	column Year
+		dataType: int64
+		sourceColumn: Year
+	/// Month name.
+	column Month
+		dataType: string
+		sourceColumn: Month
+	partition Date = m
+		mode: dual
+		source = let Source = Sql.Database("harbor-sql.example.net", "HarborDW"), T = Source{[Schema = "dbo", Item = "Date"]}[Data] in T
+// file: Harbor.SemanticModel/definition/tables/Customer.tmdl
+/// One row per customer.
+table Customer
+	column CustomerKey
+		dataType: int64
+		isHidden
+		sourceColumn: CustomerKey
+	/// Customer name.
+	column Customer
+		dataType: string
+		sourceColumn: Customer
+	/// Retail or Trade.
+	column Segment
+		dataType: string
+		sourceColumn: Segment
+	partition Customer = m
+		mode: dual
+		source = let Source = Sql.Database("harbor-sql.example.net", "HarborDW"), T = Source{[Schema = "dbo", Item = "Customer"]}[Data] in T

@@ -1,0 +1,131 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E104",
+  "version": 1,
+  "status": "draft",
+  "title": "Calculation group for time intelligence",
+  "objectives": [
+    "3.1.5"
+  ],
+  "objective_text": "Write a calculation group whose items apply year-to-date, prior year and year-over-year logic to any measure, in a set order and with a percentage format for the growth item.",
+  "scenario": "Harbor Outfitters' model has Total Sales and Total Units, and Finance keeps asking for YTD, prior year and growth versions of each. Writing four measures per base measure won't last. Discourage implicit measures is already on, because calculation items apply only to explicit measures.",
+  "prerequisites": [],
+  "minutes": 25,
+  "mode": "guided",
+  "difficulty": 3,
+  "class": "local_verified",
+  "adapter": "model_lab",
+  "engine_label": "Your model definition read with KratosForge's TMDL reader on this PC; nothing in it runs",
+  "lesson": "lesson.md",
+  "starter": "changes.tmdl",
+  "files": [
+    "Harbor.pbip",
+    "model.pbism",
+    "model.tmdl",
+    "relationships.tmdl",
+    "report.pbir",
+    "table-date.tmdl",
+    "table-product.tmdl",
+    "table-sales.tmdl"
+  ],
+  "definition": {
+    "Harbor.Report/definition.pbir": "report.pbir",
+    "Harbor.SemanticModel/definition.pbism": "model.pbism",
+    "Harbor.SemanticModel/definition/model.tmdl": "model.tmdl",
+    "Harbor.SemanticModel/definition/relationships.tmdl": "relationships.tmdl",
+    "Harbor.SemanticModel/definition/tables/Date.tmdl": "table-date.tmdl",
+    "Harbor.SemanticModel/definition/tables/Product.tmdl": "table-product.tmdl",
+    "Harbor.SemanticModel/definition/tables/Sales.tmdl": "table-sales.tmdl",
+    "Harbor.pbip": "Harbor.pbip"
+  },
+  "datasets": [],
+  "parity": null,
+  "verifies": [
+    "Your change set adds a Time Intelligence calculation group with items Current, YTD, PY and YOY % in that order, YTD using DATESYTD, PY using SAMEPERIODLASTYEAR, YOY % using DIVIDE with a format string expression, and a visible Time Calculation column with a hidden Ordinal, read from the model definition on this PC."
+  ],
+  "does_not_verify": [
+    "Query results. No DAX ran, no data loaded and no Power BI engine was used, so the lab checks the definition, not the numbers it would give.",
+    "That Power BI Desktop opens the project. The files were read with KratosForge's own TMDL reader, not Microsoft's libraries.",
+    "The numbers each item gives. The DAX is read as text; no measure is evaluated.",
+    "That Date is a proper date table, which time intelligence functions need. The starter model already marks it."
+  ],
+  "expected": {
+    "description": "tables/Time Intelligence.tmdl: calculationGroup with calculationItem Current, YTD, PY and 'YOY %' (ordinal 0 to 3), YOY % with formatStringDefinition = \"0.0%\"; columns 'Time Calculation' (sortByColumn: Ordinal) and Ordinal (isHidden)."
+  },
+  "validation": [
+    {
+      "kind": "definition_reads",
+      "pass": "Every file in the definition reads, with nothing left out.",
+      "fail": "Part of the definition doesn't read; Run lists the line."
+    },
+    {
+      "kind": "calculation_group",
+      "table": "Time Intelligence",
+      "items": [
+        "Current",
+        "YTD",
+        "PY",
+        "YOY %"
+      ],
+      "ordered": true,
+      "item_contains": {
+        "Current": [
+          "SELECTEDMEASURE()"
+        ],
+        "YTD": [
+          "SELECTEDMEASURE()",
+          "DATESYTD("
+        ],
+        "PY": [
+          "SAMEPERIODLASTYEAR("
+        ],
+        "YOY %": [
+          "DIVIDE("
+        ]
+      },
+      "format_items": [
+        "YOY %"
+      ],
+      "pass": "Time Intelligence has the four items in order, each with the right logic, and YOY % has its own format.",
+      "fail": "An item is missing, out of order, uses the wrong time function, or YOY % has no format string expression."
+    },
+    {
+      "kind": "objects_present",
+      "objects": [
+        {
+          "kind": "column",
+          "table": "Time Intelligence",
+          "name": "Time Calculation"
+        }
+      ],
+      "pass": "The Time Calculation column is there.",
+      "fail": "The Time Calculation column is missing."
+    },
+    {
+      "kind": "hidden",
+      "hidden": [
+        "Time Intelligence.Ordinal"
+      ],
+      "visible": [
+        "Time Intelligence.Time Calculation"
+      ],
+      "pass": "Ordinal is hidden and Time Calculation visible.",
+      "fail": "Ordinal is visible or Time Calculation is hidden."
+    }
+  ],
+  "hints": [
+    "SELECTEDMEASURE() stands for whichever measure the item is applied to.",
+    "A calculation group is a table with a calculationGroup block holding calculationItem lines; ordinal: sets the order items appear in.",
+    "A calculation item keeps the measure's format unless it has its own formatStringDefinition, which YOY % needs to show as a percentage."
+  ],
+  "explanation": "A calculation group cuts out the redundant measures: each item is a DAX pattern with SELECTEDMEASURE() as a placeholder, applied to whatever explicit measure is in the visual. Current returns the measure as it is, YTD wraps it with DATESYTD, PY shifts it back with SAMEPERIODLASTYEAR, and YOY % divides the change by the prior year with DIVIDE, which avoids divide-by-zero errors. Items use the measure's own format by default, so YOY % needs a format string expression of its own. The Ordinal column, with the group column sorted by it, keeps the items in a sensible order in slicers.",
+  "remediation": [
+    "https://learn.microsoft.com/power-bi/transform-model/calculation-groups",
+    "https://learn.microsoft.com/analysis-services/tmdl/tmdl-overview"
+  ],
+  "reset": "Reset puts the starter change set back. The project you start from comes from the exercise.",
+  "review_notes": [
+    "Checked on Microsoft Learn 2026-12-11 (power-bi/transform-model/calculation-groups, stored copy of 2026-11-29): SELECTEDMEASURE is the placeholder; Discourage implicit measures must be enabled; the TMDL script has a group column sorted by an Ordinal column and precedence; items use the measure's format unless a dynamic format string is set.",
+    "Not confirmed on that page: DATESYTD and SAMEPERIODLASTYEAR item expressions. The page shows a YOY% item only and links the Analysis Services article for the full set; the functions are standard DAX time intelligence."
+  ]
+}

@@ -1,0 +1,131 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E16",
+  "version": 1,
+  "status": "draft",
+  "title": "Save as .pbip, then change a measure in TMDL",
+  "objectives": [
+    "1.2.2"
+  ],
+  "objective_text": "Change a measure in a Power BI project's TMDL files by hand, so the project still opens and the measure has its new expression, format and description.",
+  "scenario": "Harbor Outfitters saved its sales report as a Power BI project so the model can live in Git. Finance now wants Total Sales to mean sales after discount, shown with two decimals. You'll make the change in the TMDL file, the way a reviewer would see it in a pull request.",
+  "prerequisites": [],
+  "minutes": 15,
+  "mode": "guided",
+  "difficulty": 1,
+  "class": "local_verified",
+  "adapter": "model_lab",
+  "engine_label": "Your model definition read with KratosForge's TMDL reader on this PC; nothing in it runs",
+  "lesson": "lesson.md",
+  "starter": "changes.tmdl",
+  "files": [
+    "Harbor.pbip",
+    "model.pbism",
+    "model.tmdl",
+    "relationships.tmdl",
+    "report.pbir",
+    "table-date.tmdl",
+    "table-product.tmdl",
+    "table-sales.tmdl"
+  ],
+  "definition": {
+    "Harbor.Report/definition.pbir": "report.pbir",
+    "Harbor.SemanticModel/definition.pbism": "model.pbism",
+    "Harbor.SemanticModel/definition/model.tmdl": "model.tmdl",
+    "Harbor.SemanticModel/definition/relationships.tmdl": "relationships.tmdl",
+    "Harbor.SemanticModel/definition/tables/Date.tmdl": "table-date.tmdl",
+    "Harbor.SemanticModel/definition/tables/Product.tmdl": "table-product.tmdl",
+    "Harbor.SemanticModel/definition/tables/Sales.tmdl": "table-sales.tmdl",
+    "Harbor.pbip": "Harbor.pbip"
+  },
+  "datasets": [],
+  "parity": null,
+  "verifies": [
+    "Your change set leaves one definition folder that reads cleanly, keeps every reference in the project resolving, keeps the Sales columns, and gives Total Sales an expression that uses Sales[Amount] and Sales[Discount] with format #,0.00 and a description, read on this PC."
+  ],
+  "does_not_verify": [
+    "Query results. No DAX ran, no data loaded and no Power BI engine was used, so the lab checks the definition, not the numbers it would give.",
+    "That Power BI Desktop opens the project. The files were read with KratosForge's own TMDL reader, not Microsoft's libraries.",
+    "That the new expression gives the right totals. It's read as text; SUM ( Sales[Amount] ) - SUM ( Sales[Discount] ) would also pass and also be right.",
+    "Saving as .pbip from Power BI Desktop, and the report pages."
+  ],
+  "expected": {
+    "description": "definition/tables/Sales.tmdl: measure 'Total Sales' = SUMX ( Sales, Sales[Amount] - Sales[Discount] ), formatString: #,0.00, a /// description; the columns unchanged."
+  },
+  "validation": [
+    {
+      "kind": "definition_reads",
+      "pass": "Every file in the definition reads, with nothing left out.",
+      "fail": "Part of the definition doesn't read; Run lists the line."
+    },
+    {
+      "kind": "pbip_opens",
+      "pass": "Every reference in the project resolves.",
+      "fail": "Something in the project no longer resolves, so it wouldn't open."
+    },
+    {
+      "kind": "objects_present",
+      "objects": [
+        {
+          "kind": "column",
+          "table": "Sales",
+          "name": "Amount"
+        },
+        {
+          "kind": "column",
+          "table": "Sales",
+          "name": "Discount"
+        },
+        {
+          "kind": "column",
+          "table": "Sales",
+          "name": "Quantity"
+        },
+        {
+          "kind": "column",
+          "table": "Sales",
+          "name": "DateKey"
+        },
+        {
+          "kind": "column",
+          "table": "Sales",
+          "name": "ProductKey"
+        }
+      ],
+      "pass": "Sales keeps its columns.",
+      "fail": "A column of Sales is gone."
+    },
+    {
+      "kind": "measure",
+      "table": "Sales",
+      "name": "Total Sales",
+      "contains": [
+        "Sales[Amount]",
+        "Sales[Discount]"
+      ],
+      "not_contains": [
+        "SUM(Sales[Amount])"
+      ],
+      "format_string": "#,0.00",
+      "description": true,
+      "pass": "Total Sales nets off the discount, with two decimals and a description.",
+      "fail": "Total Sales doesn't subtract the discount row by row, or its format or description is missing."
+    }
+  ],
+  "hints": [
+    "A file section replaces the whole file, so copy the Sales table's current text and change only the measure.",
+    "The model's TMDL lives under Harbor.SemanticModel/definition/. A .tmdl file anywhere else makes a second definition folder.",
+    "The format string is a property line under the measure: formatString: #,0.00. The description is a /// line just above it."
+  ],
+  "explanation": "A Power BI project keeps the semantic model as TMDL files under the .SemanticModel folder's definition folder, one file per table, so a measure change is a small edit in the table's file that reviews well in Git. The file section replaces the whole file, which is why the columns and partition must come along. Learn warns that edits made outside Power BI Desktop can stop the project opening, so the change stays inside the existing definition folder and the .pbip, .pbir and .pbism references are left as they are.",
+  "remediation": [
+    "https://learn.microsoft.com/power-bi/developer/projects/projects-overview",
+    "https://learn.microsoft.com/power-bi/developer/projects/projects-dataset",
+    "https://learn.microsoft.com/analysis-services/tmdl/tmdl-overview"
+  ],
+  "reset": "Reset puts the starter change set back. The project you start from comes from the exercise.",
+  "review_notes": [
+    "Checked on Microsoft Learn 2026-12-11 (power-bi/developer/projects/projects-overview, stored copy of 2026-12-01): a project has <name>.Report, <name>.SemanticModel and <name>.pbip; changes made outside Desktop can stop it opening; save files as UTF-8 without BOM.",
+    "Checked on Microsoft Learn 2026-12-11 (power-bi/developer/projects/projects-dataset, stored copy of 2026-12-09): the definition folder holds the TMDL and replaces model.bim; definition.pbism is required."
+  ]
+}

@@ -1,0 +1,7 @@
+relationship WebProduct
+	fromColumn: 'Web Events'.ProductKey
+	toColumn: Product.ProductKey
+
+relationship TargetProduct
+	fromColumn: 'Sales Target'.ProductKey
+	toColumn: Product.ProductKey

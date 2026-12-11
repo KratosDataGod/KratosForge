@@ -1,0 +1,133 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E84",
+  "version": 1,
+  "status": "draft",
+  "title": "Build a star model in TMDL: relationships, hidden keys, date table",
+  "objectives": [
+    "3.1.2"
+  ],
+  "objective_text": "Relate a fact table to its dimension tables one-to-many with single-direction filters, and hide the keys report authors don't need.",
+  "scenario": "Harbor Outfitters loaded Sales, Product, Customer and Date into a new model, but nothing is related yet, so a sales visual sliced by category shows the same total on every row. The Date table is already marked as a date table.",
+  "prerequisites": [],
+  "minutes": 20,
+  "mode": "guided",
+  "difficulty": 1,
+  "class": "local_verified",
+  "adapter": "model_lab",
+  "engine_label": "Your model definition read with KratosForge's TMDL reader on this PC; nothing in it runs",
+  "lesson": "lesson.md",
+  "starter": "changes.tmdl",
+  "files": [
+    "Harbor.pbip",
+    "model.pbism",
+    "model.tmdl",
+    "report.pbir",
+    "table-customer.tmdl",
+    "table-date.tmdl",
+    "table-product.tmdl",
+    "table-sales.tmdl"
+  ],
+  "definition": {
+    "Harbor.Report/definition.pbir": "report.pbir",
+    "Harbor.SemanticModel/definition.pbism": "model.pbism",
+    "Harbor.SemanticModel/definition/model.tmdl": "model.tmdl",
+    "Harbor.SemanticModel/definition/tables/Customer.tmdl": "table-customer.tmdl",
+    "Harbor.SemanticModel/definition/tables/Date.tmdl": "table-date.tmdl",
+    "Harbor.SemanticModel/definition/tables/Product.tmdl": "table-product.tmdl",
+    "Harbor.SemanticModel/definition/tables/Sales.tmdl": "table-sales.tmdl",
+    "Harbor.pbip": "Harbor.pbip"
+  },
+  "datasets": [],
+  "parity": null,
+  "verifies": [
+    "Your change set relates Sales to Date, Product and Customer many-to-one with single-direction, active relationships, hides the Sales keys and passes rules SM001, SM002 and SM004, read from the model definition on this PC."
+  ],
+  "does_not_verify": [
+    "Query results. No DAX ran, no data loaded and no Power BI engine was used, so the lab checks the definition, not the numbers it would give.",
+    "That Power BI Desktop opens the project. The files were read with KratosForge's own TMDL reader, not Microsoft's libraries.",
+    "That the keys match row for row. No data is loaded, so orphan keys aren't found."
+  ],
+  "expected": {
+    "description": "relationships.tmdl with three relationships (fromColumn: Sales.<Key>, toColumn: <Dimension>.<Key>); DateKey, ProductKey and CustomerKey isHidden on Sales."
+  },
+  "validation": [
+    {
+      "kind": "definition_reads",
+      "pass": "Every file in the definition reads, with nothing left out.",
+      "fail": "Part of the definition doesn't read; Run lists the line."
+    },
+    {
+      "kind": "relationship",
+      "from": "Sales.DateKey",
+      "to": "Date.DateKey",
+      "cardinality": "many_to_one",
+      "cross_filter": "single",
+      "active": true,
+      "pass": "Sales relates to Date many-to-one, one way, active.",
+      "fail": "Sales isn't related to Date many-to-one with a single-direction, active relationship."
+    },
+    {
+      "kind": "relationship",
+      "from": "Sales.ProductKey",
+      "to": "Product.ProductKey",
+      "cardinality": "many_to_one",
+      "cross_filter": "single",
+      "active": true,
+      "pass": "Sales relates to Product many-to-one, one way, active.",
+      "fail": "Sales isn't related to Product many-to-one with a single-direction, active relationship."
+    },
+    {
+      "kind": "relationship",
+      "from": "Sales.CustomerKey",
+      "to": "Customer.CustomerKey",
+      "cardinality": "many_to_one",
+      "cross_filter": "single",
+      "active": true,
+      "pass": "Sales relates to Customer many-to-one, one way, active.",
+      "fail": "Sales isn't related to Customer many-to-one with a single-direction, active relationship."
+    },
+    {
+      "kind": "hidden",
+      "hidden": [
+        "Sales.DateKey",
+        "Sales.ProductKey",
+        "Sales.CustomerKey"
+      ],
+      "visible": [
+        "Product.Category",
+        "Customer.Segment",
+        "Date.Year"
+      ],
+      "pass": "The keys are hidden and the descriptive columns visible.",
+      "fail": "A key is visible, or a descriptive column is hidden."
+    },
+    {
+      "kind": "no_findings",
+      "rules": [
+        "SM001",
+        "SM002",
+        "SM004"
+      ],
+      "pass": "The relationship rules find nothing.",
+      "fail": "A model rule still finds a problem; Check names it."
+    }
+  ],
+  "hints": [
+    "Relationships go in definition/relationships.tmdl, one relationship block each with fromColumn and toColumn.",
+    "fromColumn is the many side (Sales) and toColumn the one side (the dimension). Single direction and active are the defaults.",
+    "Hiding a column is an isHidden line under it, in the Sales table's file."
+  ],
+  "explanation": "In a star schema the dimension is always the one side and the fact the many side, and filters flow from the dimension to the fact. A TMDL relationship's fromColumn is the many side and toColumn the one side, so Sales is the from side of each. Single direction is the default and the right choice here; filtering both ways adds ambiguity and costs performance. The keys exist to relate tables, not to slice by, so hiding them on Sales leaves report authors the descriptive columns. The model rules confirm the key types match, are integers and that the foreign keys are hidden.",
+  "remediation": [
+    "https://learn.microsoft.com/power-bi/guidance/star-schema",
+    "https://learn.microsoft.com/power-bi/transform-model/desktop-relationships-understand",
+    "https://learn.microsoft.com/analysis-services/tmdl/tmdl-overview"
+  ],
+  "reset": "Reset puts the starter change set back. The project you start from comes from the exercise.",
+  "review_notes": [
+    "Checked on Microsoft Learn 2026-12-11 (power-bi/guidance/star-schema, stored copy of 2026-12-06): the one side is always a dimension and the many side always a fact.",
+    "Checked on Microsoft Learn 2026-12-11 (power-bi/transform-model/desktop-relationships-understand, stored copy of 2026-12-10): use bi-directional filtering only as needed; one active path between two tables.",
+    "Hiding keys is not on the star-schema page; it is a common modelling practice and the reason for rule SM004 in KratosForge's model checks."
+  ]
+}

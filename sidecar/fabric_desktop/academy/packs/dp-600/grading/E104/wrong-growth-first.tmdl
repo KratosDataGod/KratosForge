@@ -1,0 +1,23 @@
+// YOY % sorts first.
+// file: Harbor.SemanticModel/definition/tables/Time Intelligence.tmdl
+table 'Time Intelligence'
+	calculationGroup
+		precedence: 1
+		calculationItem 'YOY %' = VAR PY = CALCULATE ( SELECTEDMEASURE (), SAMEPERIODLASTYEAR ( 'Date'[Date] ) ) RETURN DIVIDE ( SELECTEDMEASURE () - PY, PY )
+			ordinal: 0
+			formatStringDefinition = "0.0%"
+		calculationItem Current = SELECTEDMEASURE ()
+			ordinal: 1
+		calculationItem YTD = CALCULATE ( SELECTEDMEASURE (), DATESYTD ( 'Date'[Date] ) )
+			ordinal: 2
+		calculationItem PY = CALCULATE ( SELECTEDMEASURE (), SAMEPERIODLASTYEAR ( 'Date'[Date] ) )
+			ordinal: 3
+	/// The time calculation to apply to any measure.
+	column 'Time Calculation'
+		dataType: string
+		sourceColumn: Name
+		sortByColumn: Ordinal
+	column Ordinal
+		dataType: int64
+		isHidden
+		sourceColumn: Ordinal

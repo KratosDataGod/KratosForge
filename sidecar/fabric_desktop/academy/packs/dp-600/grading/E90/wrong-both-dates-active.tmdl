@@ -1,0 +1,61 @@
+// Fixes Store and Inventory, leaves both dates active.
+// file: Harbor.SemanticModel/definition/relationships.tmdl
+relationship SalesOrderDate
+	fromColumn: Sales.OrderDateKey
+	toColumn: Date.DateKey
+
+relationship SalesShipDate
+	fromColumn: Sales.ShipDateKey
+	toColumn: Date.DateKey
+
+relationship SalesProduct
+	fromColumn: Sales.ProductKey
+	toColumn: Product.ProductKey
+
+relationship SalesStore
+	fromColumn: Sales.StoreKey
+	toColumn: Store.StoreKey
+
+relationship InventoryProduct
+	fromColumn: Inventory.ProductKey
+	toColumn: Product.ProductKey
+
+relationship InventoryStore
+	fromColumn: Inventory.StoreKey
+	toColumn: Store.StoreKey
+// file: Harbor.SemanticModel/definition/tables/Sales.tmdl
+/// One row per order line, with the order date and the ship date.
+table Sales
+	/// Sales amount by order date.
+	measure 'Total Sales' = SUM ( Sales[Amount] )
+		formatString: #,0.00
+	/// Sales amount by ship date.
+	measure 'Sales by Ship Date' = CALCULATE ( [Total Sales], USERELATIONSHIP ( Sales[ShipDateKey], 'Date'[DateKey] ) )
+		formatString: #,0.00
+	column OrderDateKey
+		dataType: int64
+		isHidden
+		sourceColumn: OrderDateKey
+	column ShipDateKey
+		dataType: int64
+		isHidden
+		sourceColumn: ShipDateKey
+	column ProductKey
+		dataType: int64
+		isHidden
+		sourceColumn: ProductKey
+	column StoreKey
+		dataType: int64
+		isHidden
+		sourceColumn: StoreKey
+	/// Units on the order line.
+	column Quantity
+		dataType: int64
+		sourceColumn: Quantity
+	/// Line amount after discount.
+	column Amount
+		dataType: decimal
+		sourceColumn: Amount
+	partition Sales = m
+		mode: import
+		source = let Source = Sql.Database("harbor-sql.example.net", "HarborDW"), T = Source{[Schema = "dbo", Item = "Sales"]}[Data] in T

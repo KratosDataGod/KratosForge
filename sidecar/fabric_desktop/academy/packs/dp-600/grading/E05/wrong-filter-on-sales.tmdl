@@ -1,0 +1,10 @@
+// Filters the fact table by store key.
+// file: Harbor.SemanticModel/definition/roles/West Region.tmdl
+role 'West Region'
+	modelPermission: read
+	tablePermission Store = [Region] = "West"
+	tablePermission Sales = [StoreKey] IN { 1, 2, 3 }
+// file: Harbor.SemanticModel/definition/roles/East Region.tmdl
+role 'East Region'
+	modelPermission: read
+	tablePermission Store = [Region] = "East"

@@ -1,0 +1,60 @@
+// Two measures and the field parameter table.
+// file: Harbor.SemanticModel/definition/tables/Sales.tmdl
+/// One row per order line.
+table Sales
+	/// Sales amount.
+	measure 'Total Sales' = SUM ( Sales[Amount] )
+		formatString: #,0.00
+	/// Units sold.
+	measure 'Total Units' = SUM ( Sales[Quantity] )
+		formatString: #,0
+	/// Gross margin as a share of sales.
+	measure 'Margin %' = DIVIDE ( [Total Sales] - SUM ( Sales[Cost] ), [Total Sales] )
+		formatString: 0.0%
+	column DateKey
+		dataType: int64
+		isHidden
+		sourceColumn: DateKey
+	column ProductKey
+		dataType: int64
+		isHidden
+		sourceColumn: ProductKey
+	/// Units on the order line.
+	column Quantity
+		dataType: int64
+		sourceColumn: Quantity
+	/// Line amount.
+	column Amount
+		dataType: decimal
+		sourceColumn: Amount
+	/// Line cost.
+	column Cost
+		dataType: decimal
+		sourceColumn: Cost
+	partition Sales = m
+		mode: import
+		source = let Source = Sql.Database("harbor-sql.example.net", "HarborDW"), T = Source{[Schema = "dbo", Item = "Sales"]}[Data] in T
+// file: Harbor.SemanticModel/definition/tables/Sales Metric.tmdl
+/// Lets readers pick the measure a visual shows.
+table 'Sales Metric'
+	/// The measure picked in the slicer.
+	column 'Sales Metric'
+		dataType: string
+		sourceColumn: [Value1]
+		sortByColumn: 'Sales Metric Order'
+	column 'Sales Metric Fields'
+		dataType: string
+		isHidden
+		sourceColumn: [Value2]
+	column 'Sales Metric Order'
+		dataType: int64
+		isHidden
+		sourceColumn: [Value3]
+	partition 'Sales Metric' = calculated
+		mode: import
+		source =
+				{
+				    ("Sales", NAMEOF ( 'Sales'[Total Sales] ), 0),
+				    ("Units", NAMEOF ( 'Sales'[Total Units] ), 1),
+				    ("Margin %", NAMEOF ( 'Sales'[Margin %] ), 2)
+				}

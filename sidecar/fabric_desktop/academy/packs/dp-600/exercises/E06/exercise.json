@@ -1,0 +1,110 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E06",
+  "version": 1,
+  "status": "draft",
+  "title": "Dynamic RLS with USERPRINCIPALNAME and a security table",
+  "objectives": [
+    "1.1.3"
+  ],
+  "objective_text": "Replace a role per region with one dynamic role that reads each user's regions from a security table, using the signed-in user's name.",
+  "scenario": "Harbor Outfitters now has forty sales reps, and some cover two regions. A role per region no longer scales. The Rep Access table lists each rep's sign-in name and the regions they cover, and it should decide what each rep sees. Reps mustn't browse the access list itself.",
+  "prerequisites": [
+    "E05"
+  ],
+  "minutes": 25,
+  "mode": "guided",
+  "difficulty": 3,
+  "class": "local_verified",
+  "adapter": "model_lab",
+  "engine_label": "Your model definition read with KratosForge's TMDL reader on this PC; nothing in it runs",
+  "lesson": "lesson.md",
+  "starter": "changes.tmdl",
+  "files": [
+    "Harbor.pbip",
+    "model.pbism",
+    "model.tmdl",
+    "relationships.tmdl",
+    "report.pbir",
+    "table-date.tmdl",
+    "table-product.tmdl",
+    "table-rep-access.tmdl",
+    "table-sales.tmdl",
+    "table-store.tmdl"
+  ],
+  "definition": {
+    "Harbor.Report/definition.pbir": "report.pbir",
+    "Harbor.SemanticModel/definition.pbism": "model.pbism",
+    "Harbor.SemanticModel/definition/model.tmdl": "model.tmdl",
+    "Harbor.SemanticModel/definition/relationships.tmdl": "relationships.tmdl",
+    "Harbor.SemanticModel/definition/tables/Date.tmdl": "table-date.tmdl",
+    "Harbor.SemanticModel/definition/tables/Product.tmdl": "table-product.tmdl",
+    "Harbor.SemanticModel/definition/tables/Rep Access.tmdl": "table-rep-access.tmdl",
+    "Harbor.SemanticModel/definition/tables/Sales.tmdl": "table-sales.tmdl",
+    "Harbor.SemanticModel/definition/tables/Store.tmdl": "table-store.tmdl",
+    "Harbor.pbip": "Harbor.pbip"
+  },
+  "datasets": [],
+  "parity": null,
+  "verifies": [
+    "Your change set adds one Sales Reps role whose Store filter uses USERPRINCIPALNAME() and Rep Access[Region], filters Rep Access to the signed-in user, leaves Sales unfiltered and hides Rep Access, read from the model definition on this PC."
+  ],
+  "does_not_verify": [
+    "Query results. No DAX ran, no data loaded and no Power BI engine was used, so the lab checks the definition, not the numbers it would give.",
+    "That Power BI Desktop opens the project. The files were read with KratosForge's own TMDL reader, not Microsoft's libraries.",
+    "Which rows a given rep would see. The filters are compared as text, not run as any user.",
+    "Testing as a role or as another user, which Power BI Desktop and the service offer with View as."
+  ],
+  "expected": {
+    "description": "roles/Sales Reps.tmdl: Store filtered with [Region] IN CALCULATETABLE ( VALUES ( 'Rep Access'[Region] ), 'Rep Access'[UserEmail] = USERPRINCIPALNAME () ); Rep Access filtered to [UserEmail] = USERPRINCIPALNAME (); Rep Access isHidden."
+  },
+  "validation": [
+    {
+      "kind": "definition_reads",
+      "pass": "Every file in the definition reads, with nothing left out.",
+      "fail": "Part of the definition doesn't read; Run lists the line."
+    },
+    {
+      "kind": "role",
+      "name": "Sales Reps",
+      "model_permission": "read",
+      "filters": {
+        "Store": [
+          "USERPRINCIPALNAME()",
+          "'Rep Access'[Region]"
+        ],
+        "Rep Access": [
+          "USERPRINCIPALNAME()"
+        ]
+      },
+      "no_filter": [
+        "Sales"
+      ],
+      "pass": "Sales Reps keeps the signed-in rep's regions from Rep Access and leaves Sales to the relationship.",
+      "fail": "Sales Reps doesn't filter Store by the signed-in user's regions from Rep Access, or it filters Sales directly."
+    },
+    {
+      "kind": "hidden",
+      "hidden": [
+        "Rep Access"
+      ],
+      "pass": "Rep Access is hidden from report view.",
+      "fail": "Rep Access is still visible in report view."
+    }
+  ],
+  "hints": [
+    "Dynamic RLS uses one role for everyone and lets a user-mapping table decide the rows.",
+    "USERPRINCIPALNAME() returns the signed-in user's name in the form user@domain, the same form Rep Access stores.",
+    "Rep Access isn't related to Store, so filter Store with [Region] IN a table of the user's regions: CALCULATETABLE ( VALUES ( 'Rep Access'[Region] ), 'Rep Access'[UserEmail] = USERPRINCIPALNAME () )."
+  ],
+  "explanation": "Dynamic row-level security keeps one role and lets a user-mapping table in the model decide the rows, so adding a rep is a new row in Rep Access, not a new role. USERPRINCIPALNAME() returns the signed-in user's UPN in Power BI Desktop and in the service, which matches the sign-in names the table stores. Rep Access has one row per rep and region, so it can't sit on the one side of a relationship to Store; the Store filter looks the regions up instead. Rep Access gets a filter of its own and is hidden, so a rep can't list who else has access. A hard-coded address works for one person only, and filtering Sales skips the dimension that every visual slices by.",
+  "remediation": [
+    "https://learn.microsoft.com/fabric/security/service-admin-row-level-security",
+    "https://learn.microsoft.com/analysis-services/tmdl/tmdl-overview"
+  ],
+  "reset": "Reset puts the starter change set back. The project you start from comes from the exercise.",
+  "review_notes": [
+    "Checked on Microsoft Learn 2026-12-11 (fabric/security/service-admin-row-level-security, stored copy of 2026-12-07): dynamic RLS uses a user-mapping table in the model; in the service USERNAME() and USERPRINCIPALNAME() both return the UPN, and in Desktop USERPRINCIPALNAME() returns user@contoso.com form.",
+    "Not confirmed on Learn: the lookup pattern (IN CALCULATETABLE ( VALUES ... )) for a security table with no relationship. The page shows only [UserEmail] = USERPRINCIPALNAME() on a related table. The pattern is plain DAX and the grade checks only that the Store filter uses USERPRINCIPALNAME() and Rep Access[Region]."
+  ]
+}

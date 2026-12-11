@@ -1,0 +1,86 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E25",
+  "version": 1,
+  "status": "draft",
+  "title": "Build a .pbids file for a SQL analytics endpoint",
+  "objectives": [
+    "1.2.6"
+  ],
+  "objective_text": "Write a Power BI data source file that opens Power BI Desktop already connected to one source, in the storage mode the team needs.",
+  "scenario": "Harbor Outfitters' analysts keep building new reports on the gold lakehouse, and each one types the connection by hand. You'll give them Harbor Gold.pbids. The old Harbor Legacy.pbids points at the retired on-premises warehouse; leave it alone. The gold data is large and changes through the day, so reports should query it live rather than import a copy.",
+  "prerequisites": [],
+  "minutes": 15,
+  "mode": "guided",
+  "difficulty": 1,
+  "class": "local_verified",
+  "adapter": "model_lab",
+  "engine_label": "Your model definition read with KratosForge's TMDL reader on this PC; nothing in it runs",
+  "lesson": "lesson.md",
+  "starter": "changes.tmdl",
+  "files": [
+    "Harbor-Legacy.pbids"
+  ],
+  "definition": {
+    "Harbor Legacy.pbids": "Harbor-Legacy.pbids"
+  },
+  "datasets": [],
+  "parity": null,
+  "verifies": [
+    "Your change set adds Harbor Gold.pbids as version 0.1 with exactly one tds connection to the gold server and the LH_Gold database in DirectQuery mode, and leaves Harbor Legacy.pbids unchanged, read on this PC."
+  ],
+  "does_not_verify": [
+    "Query results. No DAX ran, no data loaded and no Power BI engine was used, so the lab checks the definition, not the numbers it would give.",
+    "That Power BI Desktop opens the project. The files were read with KratosForge's own TMDL reader, not Microsoft's libraries.",
+    "That the server name reaches a real endpoint, or that you can sign in to it. Nothing connects.",
+    "Opening the file in Power BI Desktop."
+  ],
+  "expected": {
+    "description": "Harbor Gold.pbids: {\"version\": \"0.1\", \"connections\": [{\"details\": {\"protocol\": \"tds\", \"address\": {\"server\": \"x6eps4xrq2xudenlfv6naeo3i4-abcdefgh.datawarehouse.fabric.microsoft.com\", \"database\": \"LH_Gold\"}}, \"options\": {}, \"mode\": \"DirectQuery\"}]}."
+  },
+  "validation": [
+    {
+      "kind": "definition_reads",
+      "pass": "Every file in the definition reads, with nothing left out.",
+      "fail": "Part of the definition doesn't read; Run lists the line."
+    },
+    {
+      "kind": "pbids",
+      "file": "Harbor Gold.pbids",
+      "protocol": "tds",
+      "address": {
+        "server": "x6eps4xrq2xudenlfv6naeo3i4-abcdefgh.datawarehouse.fabric.microsoft.com",
+        "database": "LH_Gold"
+      },
+      "mode": "DirectQuery",
+      "pass": "Harbor Gold.pbids opens one tds connection to LH_Gold in DirectQuery.",
+      "fail": "Harbor Gold.pbids isn't one tds connection to the gold endpoint's LH_Gold database in DirectQuery."
+    },
+    {
+      "kind": "pbids",
+      "file": "Harbor Legacy.pbids",
+      "protocol": "tds",
+      "address": {
+        "server": "harbor-sql.example.net",
+        "database": "HarborDW"
+      },
+      "mode": "Import",
+      "pass": "Harbor Legacy.pbids is left as it was.",
+      "fail": "Harbor Legacy.pbids was changed."
+    }
+  ],
+  "hints": [
+    "Harbor Legacy.pbids already has the right shape; your new file follows it with a different address and mode.",
+    "A PBIDS file supports only one data source. A second connection in the list is an error.",
+    "mode is DirectQuery or Import. Leave it out and whoever opens the file is asked to choose."
+  ],
+  "explanation": "A .pbids file is a small JSON file: version 0.1 and a connections list with one entry, whose details name the protocol and the address. For a SQL endpoint the protocol is tds and the address holds the server and the database. Setting mode to DirectQuery means Power BI Desktop opens connected and doesn't ask each analyst to choose, and DirectQuery suits a large source that changes through the day. More than one connection in a file is an error, so the legacy source stays in its own file.",
+  "remediation": [
+    "https://learn.microsoft.com/power-bi/connect-data/desktop-data-sources"
+  ],
+  "reset": "Reset puts the starter change set back. The project you start from comes from the exercise.",
+  "review_notes": [
+    "Checked on Microsoft Learn 2026-12-11 (power-bi/connect-data/desktop-data-sources, stored copy of 2026-11-27): the PBIDS JSON shape and the tds example; mode is DirectQuery or Import, and a missing or null mode prompts the user; a PBIDS file supports only one data source.",
+    "The server name is synthetic, in the datawarehouse.fabric.microsoft.com form a SQL connection string takes."
+  ]
+}

@@ -1,0 +1,122 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E109",
+  "version": 1,
+  "status": "draft",
+  "title": "Composite model: DirectQuery fact, import dimensions, aggregations",
+  "objectives": [
+    "3.1.7"
+  ],
+  "objective_text": "Build a composite model in which a large fact stays in DirectQuery, a hidden imported aggregation table answers summary queries, and the dimensions it shares are Dual.",
+  "scenario": "Harbor Outfitters' Sales table has about two billion rows and must stay in the warehouse. Most report visuals show sales by day and product, and they're slow. Someone added a Sales Agg table summed by day and product, with its columns mapped to Sales, but left it in DirectQuery, visible and unrelated.",
+  "prerequisites": [
+    "E83"
+  ],
+  "minutes": 30,
+  "mode": "guided",
+  "difficulty": 3,
+  "class": "local_verified",
+  "adapter": "model_lab",
+  "engine_label": "Your model definition read with KratosForge's TMDL reader on this PC; nothing in it runs",
+  "lesson": "lesson.md",
+  "starter": "changes.tmdl",
+  "files": [
+    "Harbor.pbip",
+    "model.pbism",
+    "model.tmdl",
+    "relationships.tmdl",
+    "report.pbir",
+    "table-customer.tmdl",
+    "table-date.tmdl",
+    "table-product.tmdl",
+    "table-sales-agg.tmdl",
+    "table-sales.tmdl"
+  ],
+  "definition": {
+    "Harbor.Report/definition.pbir": "report.pbir",
+    "Harbor.SemanticModel/definition.pbism": "model.pbism",
+    "Harbor.SemanticModel/definition/model.tmdl": "model.tmdl",
+    "Harbor.SemanticModel/definition/relationships.tmdl": "relationships.tmdl",
+    "Harbor.SemanticModel/definition/tables/Customer.tmdl": "table-customer.tmdl",
+    "Harbor.SemanticModel/definition/tables/Date.tmdl": "table-date.tmdl",
+    "Harbor.SemanticModel/definition/tables/Product.tmdl": "table-product.tmdl",
+    "Harbor.SemanticModel/definition/tables/Sales Agg.tmdl": "table-sales-agg.tmdl",
+    "Harbor.SemanticModel/definition/tables/Sales.tmdl": "table-sales.tmdl",
+    "Harbor.pbip": "Harbor.pbip"
+  },
+  "datasets": [],
+  "parity": null,
+  "verifies": [
+    "Your change set makes Sales Agg Import and hidden and relates it many-to-one to Date and Product, sets Date and Product to Dual, and keeps Sales and Customer DirectQuery, read from the model definition on this PC."
+  ],
+  "does_not_verify": [
+    "Query results. No DAX ran, no data loaded and no Power BI engine was used, so the lab checks the definition, not the numbers it would give.",
+    "That Power BI Desktop opens the project. The files were read with KratosForge's own TMDL reader, not Microsoft's libraries.",
+    "Whether a query hits the aggregation. No query runs, and the aggregation mappings (alternateOf) are already in the starter and aren't graded.",
+    "Refresh time and memory use."
+  ],
+  "expected": {
+    "description": "Sales Agg: isHidden, mode import. Date and Product: mode dual. relationships.tmdl adds 'Sales Agg'.DateKey to Date.DateKey and 'Sales Agg'.ProductKey to Product.ProductKey."
+  },
+  "validation": [
+    {
+      "kind": "definition_reads",
+      "pass": "Every file in the definition reads, with nothing left out.",
+      "fail": "Part of the definition doesn't read; Run lists the line."
+    },
+    {
+      "kind": "storage_mode",
+      "tables": {
+        "Sales": "directQuery",
+        "Customer": "directQuery",
+        "Sales Agg": "import",
+        "Date": "dual",
+        "Product": "dual"
+      },
+      "pass": "Sales and Customer are DirectQuery, Sales Agg is Import and Date and Product are Dual.",
+      "fail": "A table's storage mode doesn't fit the composite design; Check names the first one."
+    },
+    {
+      "kind": "hidden",
+      "hidden": [
+        "Sales Agg"
+      ],
+      "pass": "Sales Agg is hidden.",
+      "fail": "Sales Agg is still visible."
+    },
+    {
+      "kind": "relationship",
+      "from": "'Sales Agg'.DateKey",
+      "to": "Date.DateKey",
+      "cardinality": "many_to_one",
+      "cross_filter": "single",
+      "pass": "Sales Agg relates to Date many-to-one.",
+      "fail": "Sales Agg isn't related to Date many-to-one."
+    },
+    {
+      "kind": "relationship",
+      "from": "'Sales Agg'.ProductKey",
+      "to": "Product.ProductKey",
+      "cardinality": "many_to_one",
+      "cross_filter": "single",
+      "pass": "Sales Agg relates to Product many-to-one.",
+      "fail": "Sales Agg isn't related to Product many-to-one."
+    }
+  ],
+  "hints": [
+    "Aggregations work best as Import tables, and the detail table they summarize must be DirectQuery.",
+    "When the aggregation table is imported, the dimensions it shares with the DirectQuery fact should be Dual.",
+    "Aggregation tables are hidden from report view; relationship-based aggregations need regular relationships to the dimensions."
+  ],
+  "explanation": "User-defined aggregations cache a summary of a large DirectQuery table in memory. The aggregation table works best in Import, the detail table must stay DirectQuery, and the engine answers a query from the aggregation when its grain covers it, falling back to Sales when it doesn't. Relationship-based aggregations rely on regular relationships from the aggregation to the dimensions, and Date and Product in Dual keep those relationships regular to both tables. The aggregation is hidden so report authors build on Sales and never query the summary by mistake.",
+  "remediation": [
+    "https://learn.microsoft.com/power-bi/transform-model/aggregations-advanced",
+    "https://learn.microsoft.com/power-bi/transform-model/desktop-composite-models",
+    "https://learn.microsoft.com/power-bi/transform-model/desktop-storage-mode"
+  ],
+  "reset": "Reset puts the starter change set back. The project you start from comes from the exercise.",
+  "review_notes": [
+    "Checked on Microsoft Learn 2026-12-11 (power-bi/transform-model/aggregations-advanced, stored copy of 2026-11-22): create the aggregation as an import table; the detail table must be DirectQuery; set related dimensions to Dual; aggregation tables are hidden from Report view; dimensional models use aggregations based on relationships, which need regular relationships.",
+    "The alternateOf mapping syntax in the starter isn't on the TMDL overview page; KratosForge's reader reads it without a problem, and the exercise doesn't grade it."
+  ]
+}

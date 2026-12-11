@@ -1,0 +1,134 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E91",
+  "version": 1,
+  "status": "draft",
+  "title": "Many-to-many cardinality versus a bridge: trade-offs",
+  "objectives": [
+    "3.1.3"
+  ],
+  "objective_text": "Relate a fact stored at a higher grain than its dimensions: a many-to-many relationship on a non-key attribute, a one-to-many relationship on the first day of the period, and a measure that hides totals below the target's grain.",
+  "scenario": "Harbor Outfitters' Finance team sets sales targets per product category and month, not per product and day. Someone proposed building a category bridge table between Product and Target. The analysts want targets beside sales by category and month, and they don't want a target repeated on every product row.",
+  "prerequisites": [
+    "E88"
+  ],
+  "minutes": 25,
+  "mode": "guided",
+  "difficulty": 3,
+  "class": "local_verified",
+  "adapter": "model_lab",
+  "engine_label": "Your model definition read with KratosForge's TMDL reader on this PC; nothing in it runs",
+  "lesson": "lesson.md",
+  "starter": "changes.tmdl",
+  "files": [
+    "Harbor.pbip",
+    "model.pbism",
+    "model.tmdl",
+    "relationships.tmdl",
+    "report.pbir",
+    "table-date.tmdl",
+    "table-product.tmdl",
+    "table-sales.tmdl",
+    "table-target.tmdl"
+  ],
+  "definition": {
+    "Harbor.Report/definition.pbir": "report.pbir",
+    "Harbor.SemanticModel/definition.pbism": "model.pbism",
+    "Harbor.SemanticModel/definition/model.tmdl": "model.tmdl",
+    "Harbor.SemanticModel/definition/relationships.tmdl": "relationships.tmdl",
+    "Harbor.SemanticModel/definition/tables/Date.tmdl": "table-date.tmdl",
+    "Harbor.SemanticModel/definition/tables/Product.tmdl": "table-product.tmdl",
+    "Harbor.SemanticModel/definition/tables/Sales.tmdl": "table-sales.tmdl",
+    "Harbor.SemanticModel/definition/tables/Target.tmdl": "table-target.tmdl",
+    "Harbor.pbip": "Harbor.pbip"
+  },
+  "datasets": [],
+  "parity": null,
+  "verifies": [
+    "Your change set relates Target to Product on Category many-to-many with a single-direction filter and to Date on MonthStart many-to-one, adds no bridge table, hides TargetAmount and adds a Target Amount measure that uses ISFILTERED with SUM ( Target[TargetAmount] ), read from the model definition on this PC."
+  ],
+  "does_not_verify": [
+    "Query results. No DAX ran, no data loaded and no Power BI engine was used, so the lab checks the definition, not the numbers it would give.",
+    "That Power BI Desktop opens the project. The files were read with KratosForge's own TMDL reader, not Microsoft's libraries.",
+    "Which way the single-direction filter flows. The lab reads that the relationship filters one way, not its direction.",
+    "That Target Amount returns blank at product or day level. The measure is read as text."
+  ],
+  "expected": {
+    "description": "relationships.tmdl adds TargetCategory (Target.Category to Product.Category, fromCardinality: many, toCardinality: many) and TargetMonth (Target.MonthStart to Date.Date). Target gains measure 'Target Amount' with IF ( NOT ISFILTERED ( ... ) ..., SUM ( Target[TargetAmount] ) ), and TargetAmount isHidden."
+  },
+  "validation": [
+    {
+      "kind": "definition_reads",
+      "pass": "Every file in the definition reads, with nothing left out.",
+      "fail": "Part of the definition doesn't read; Run lists the line."
+    },
+    {
+      "kind": "relationship",
+      "from": "Target.Category",
+      "to": "Product.Category",
+      "cardinality": "many_to_many",
+      "cross_filter": "single",
+      "pass": "Target relates to Product on Category many-to-many, one way.",
+      "fail": "Target isn't related to Product on Category many-to-many with a single-direction filter."
+    },
+    {
+      "kind": "relationship",
+      "from": "Target.MonthStart",
+      "to": "Date.Date",
+      "cardinality": "many_to_one",
+      "cross_filter": "single",
+      "pass": "Target relates to Date on the first day of the month.",
+      "fail": "Target isn't related to Date on MonthStart many-to-one."
+    },
+    {
+      "kind": "objects_present",
+      "objects": [
+        {
+          "kind": "table",
+          "name": "Target"
+        }
+      ],
+      "absent": [
+        {
+          "kind": "table",
+          "name": "Category Bridge"
+        }
+      ],
+      "pass": "There's no bridge table.",
+      "fail": "A bridge table was added."
+    },
+    {
+      "kind": "measure",
+      "table": "Target",
+      "name": "Target Amount",
+      "contains": [
+        "ISFILTERED(",
+        "SUM(Target[TargetAmount])"
+      ],
+      "pass": "Target Amount sums the target only at the target's grain.",
+      "fail": "Target Amount doesn't return blank below the category and month grain."
+    },
+    {
+      "kind": "hidden",
+      "hidden": [
+        "Target.TargetAmount"
+      ],
+      "pass": "TargetAmount is hidden, so the measure is how it's shown.",
+      "fail": "TargetAmount is still visible."
+    }
+  ],
+  "hints": [
+    "Target's grain is category and month. Product's key is product and Date's key is day, so neither matches directly.",
+    "For a date, store the first day of the period and relate it one-to-many from Date. For a non-date attribute such as Category, a many-to-many relationship filtering from the dimension to the fact is the guidance.",
+    "Without a measure, a target shows on every product in its category. IF ( NOT ISFILTERED ( Product[Product] ) && NOT ISFILTERED ( 'Date'[Date] ), SUM ( ... ) ) returns blank below the target's grain."
+  ],
+  "explanation": "Target is a higher-grain fact: one row per category and month. For the date side, storing the first day of the month lets an ordinary one-to-many relationship from Date reach it. For Category, which isn't a key in Product, Learn's guidance is a many-to-many relationship that filters in a single direction, from the dimension to the fact. A bridge is the answer for many-to-many dimensions such as customers and joint accounts, not for a fact at a coarser grain, and here it would only add a table and a hop. Because the many-to-many relationship would repeat a category's target for every product, a measure checks ISFILTERED and returns blank below the target's grain, and the raw column is hidden so the measure is used.",
+  "remediation": [
+    "https://learn.microsoft.com/power-bi/guidance/relationships-many-to-many",
+    "https://learn.microsoft.com/power-bi/transform-model/desktop-relationships-understand"
+  ],
+  "reset": "Reset puts the starter change set back. The project you start from comes from the exercise.",
+  "review_notes": [
+    "Checked on Microsoft Learn 2026-12-11 (power-bi/guidance/relationships-many-to-many, stored copy of 2026-12-03): for higher-grain facts store the first day of the period and use a one-to-many relationship from the date table; for non-date attributes create a many-to-many relationship that propagates filters in a single direction from the dimension to the fact; control summarization with measures using ISFILTERED; hide summarizable fact columns."
+  ]
+}

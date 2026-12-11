@@ -1,0 +1,6 @@
+// Fixes the version only.
+// file: Harbor.SemanticModel/definition.pbism
+{
+  "version": "4.0",
+  "settings": {}
+}

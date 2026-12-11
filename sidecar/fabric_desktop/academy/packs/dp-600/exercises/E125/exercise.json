@@ -1,0 +1,135 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E125",
+  "version": 1,
+  "status": "draft",
+  "title": "Best-practice rules on a model, then fix the findings",
+  "objectives": [
+    "3.1.2"
+  ],
+  "objective_text": "Run model best-practice rules on a semantic model definition and fix every finding without removing the relationships the rules point at.",
+  "scenario": "Before Harbor Outfitters certifies its sales model, it must pass the team's best-practice rules. Run reports findings: a key whose type differs between Sales and Product, a text key, a floating-point amount, a visible foreign key, a table with no description and a column name with a trailing space.",
+  "prerequisites": [
+    "E84",
+    "E124"
+  ],
+  "minutes": 25,
+  "mode": "guided",
+  "difficulty": 3,
+  "class": "local_verified",
+  "adapter": "model_lab",
+  "engine_label": "Your model definition read with KratosForge's TMDL reader on this PC; nothing in it runs",
+  "lesson": "lesson.md",
+  "starter": "changes.tmdl",
+  "files": [
+    "Harbor.pbip",
+    "model.pbism",
+    "model.tmdl",
+    "relationships.tmdl",
+    "report.pbir",
+    "table-customer.tmdl",
+    "table-date.tmdl",
+    "table-product.tmdl",
+    "table-sales.tmdl"
+  ],
+  "definition": {
+    "Harbor.Report/definition.pbir": "report.pbir",
+    "Harbor.SemanticModel/definition.pbism": "model.pbism",
+    "Harbor.SemanticModel/definition/model.tmdl": "model.tmdl",
+    "Harbor.SemanticModel/definition/relationships.tmdl": "relationships.tmdl",
+    "Harbor.SemanticModel/definition/tables/Customer.tmdl": "table-customer.tmdl",
+    "Harbor.SemanticModel/definition/tables/Date.tmdl": "table-date.tmdl",
+    "Harbor.SemanticModel/definition/tables/Product.tmdl": "table-product.tmdl",
+    "Harbor.SemanticModel/definition/tables/Sales.tmdl": "table-sales.tmdl",
+    "Harbor.pbip": "Harbor.pbip"
+  },
+  "datasets": [],
+  "parity": null,
+  "verifies": [
+    "Your change set leaves rules SM001, SM002, SM003, SM004, SM005 and SM007 with no findings while keeping Sales' relationships to Date, Product and Customer and a Customer[Segment] column, read from the model definition on this PC."
+  ],
+  "does_not_verify": [
+    "Query results. No DAX ran, no data loaded and no Power BI engine was used, so the lab checks the definition, not the numbers it would give.",
+    "That Power BI Desktop opens the project. The files were read with KratosForge's own TMDL reader, not Microsoft's libraries.",
+    "Rules that need data or the service, such as SM006, which needs to know which tables are facts.",
+    "Every rule in other best-practice rule sets, such as those in external tools."
+  ],
+  "expected": {
+    "description": "Sales[ProductKey] dataType: int64, Sales[Amount] dataType: decimal, Sales[CustomerKey] isHidden; Customer with a /// description and a column named Segment; relationships unchanged."
+  },
+  "validation": [
+    {
+      "kind": "definition_reads",
+      "pass": "Every file in the definition reads, with nothing left out.",
+      "fail": "Part of the definition doesn't read; Run lists the line."
+    },
+    {
+      "kind": "no_findings",
+      "rules": [
+        "SM001",
+        "SM002",
+        "SM003",
+        "SM004",
+        "SM005",
+        "SM007"
+      ],
+      "pass": "All six definition rules find nothing.",
+      "fail": "A rule still finds a problem; Check names it."
+    },
+    {
+      "kind": "relationship",
+      "from": "Sales.DateKey",
+      "to": "Date.DateKey",
+      "cardinality": "many_to_one",
+      "active": true,
+      "pass": "Sales still relates to Date.",
+      "fail": "The relationship from Sales to Date is gone or changed."
+    },
+    {
+      "kind": "relationship",
+      "from": "Sales.ProductKey",
+      "to": "Product.ProductKey",
+      "cardinality": "many_to_one",
+      "active": true,
+      "pass": "Sales still relates to Product.",
+      "fail": "The relationship from Sales to Product is gone or changed."
+    },
+    {
+      "kind": "relationship",
+      "from": "Sales.CustomerKey",
+      "to": "Customer.CustomerKey",
+      "cardinality": "many_to_one",
+      "active": true,
+      "pass": "Sales still relates to Customer.",
+      "fail": "The relationship from Sales to Customer is gone or changed."
+    },
+    {
+      "kind": "objects_present",
+      "objects": [
+        {
+          "kind": "column",
+          "table": "Customer",
+          "name": "Segment"
+        }
+      ],
+      "pass": "Customer has a Segment column.",
+      "fail": "Customer has no Segment column."
+    }
+  ],
+  "hints": [
+    "Run lists each finding with its rule and object. Fix them one at a time.",
+    "Matching key types and integer keys are about the column's dataType on both sides of the relationship.",
+    "A name with a trailing space must be quoted in TMDL, like 'Segment '. Rename it to Segment and keep sourceColumn pointing at the source."
+  ],
+  "explanation": "Best-practice rules catch problems that make a model slower, harder to use or easy to break. Relationship keys of the same integer type keep joins cheap and correct. Fixed decimal avoids floating-point rounding and stores better than double. Hidden foreign keys keep authors on the dimension's descriptive columns, descriptions help everyone who builds on the model, and names without stray spaces avoid confusing duplicates in DAX. Deleting a relationship would silence the key rules but break the model, which is why the relationships are checked too.",
+  "remediation": [
+    "https://learn.microsoft.com/power-bi/guidance/star-schema",
+    "https://learn.microsoft.com/power-bi/guidance/import-modeling-data-reduction",
+    "https://learn.microsoft.com/power-bi/transform-model/desktop-relationships-understand"
+  ],
+  "reset": "Reset puts the starter change set back. The project you start from comes from the exercise.",
+  "review_notes": [
+    "The rules are KratosForge's own definition-only model rules (model_practices SM001 to SM005 and SM007), not a Microsoft rule set.",
+    "Checked on Microsoft Learn 2026-12-11 (power-bi/guidance/import-modeling-data-reduction, stored copy of 2026-11-27): optimizing column data types reduces model size."
+  ]
+}

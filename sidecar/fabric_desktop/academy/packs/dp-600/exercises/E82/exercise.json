@@ -1,0 +1,90 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E82",
+  "version": 1,
+  "status": "draft",
+  "title": "Storage mode per table for four scenarios",
+  "objectives": [
+    "3.1.1"
+  ],
+  "objective_text": "Choose Import, DirectQuery or Dual for each table from what the business needs of it, and set it in the table's partition.",
+  "scenario": "Harbor Outfitters' e-commerce model has four tables, all imported today. Web Events gets about 40 million rows a day from a SQL database, and the web team needs to see events from the last few minutes. Sales Target comes from Finance's Excel workbook each month. Region Lookup is eight rows that change once a year. Product is shared: it filters both Web Events and Sales Target.",
+  "prerequisites": [],
+  "minutes": 20,
+  "mode": "guided",
+  "difficulty": 2,
+  "class": "local_verified",
+  "adapter": "model_lab",
+  "engine_label": "Your model definition read with KratosForge's TMDL reader on this PC; nothing in it runs",
+  "lesson": "lesson.md",
+  "starter": "changes.tmdl",
+  "files": [
+    "Harbor.pbip",
+    "model.pbism",
+    "model.tmdl",
+    "relationships.tmdl",
+    "report.pbir",
+    "table-product.tmdl",
+    "table-region-lookup.tmdl",
+    "table-sales-target.tmdl",
+    "table-web-events.tmdl"
+  ],
+  "definition": {
+    "Harbor.Report/definition.pbir": "report.pbir",
+    "Harbor.SemanticModel/definition.pbism": "model.pbism",
+    "Harbor.SemanticModel/definition/model.tmdl": "model.tmdl",
+    "Harbor.SemanticModel/definition/relationships.tmdl": "relationships.tmdl",
+    "Harbor.SemanticModel/definition/tables/Product.tmdl": "table-product.tmdl",
+    "Harbor.SemanticModel/definition/tables/Region Lookup.tmdl": "table-region-lookup.tmdl",
+    "Harbor.SemanticModel/definition/tables/Sales Target.tmdl": "table-sales-target.tmdl",
+    "Harbor.SemanticModel/definition/tables/Web Events.tmdl": "table-web-events.tmdl",
+    "Harbor.pbip": "Harbor.pbip"
+  },
+  "datasets": [],
+  "parity": null,
+  "verifies": [
+    "Your change set gives Web Events DirectQuery, Product Dual, and keeps Sales Target and Region Lookup Import, read from each table's partition on this PC."
+  ],
+  "does_not_verify": [
+    "Query results. No DAX ran, no data loaded and no Power BI engine was used, so the lab checks the definition, not the numbers it would give.",
+    "That Power BI Desktop opens the project. The files were read with KratosForge's own TMDL reader, not Microsoft's libraries.",
+    "How fast visuals load or how much memory the model uses. Nothing is queried.",
+    "That the source supports DirectQuery; the lab takes Web Events' SQL source as one that does."
+  ],
+  "expected": {
+    "description": "Web Events: mode directQuery. Product: mode dual. Sales Target and Region Lookup: mode import."
+  },
+  "validation": [
+    {
+      "kind": "definition_reads",
+      "pass": "Every file in the definition reads, with nothing left out.",
+      "fail": "Part of the definition doesn't read; Run lists the line."
+    },
+    {
+      "kind": "storage_mode",
+      "tables": {
+        "Web Events": "directQuery",
+        "Sales Target": "import",
+        "Region Lookup": "import",
+        "Product": "dual"
+      },
+      "pass": "Each table has the storage mode its scenario needs.",
+      "fail": "A table's storage mode doesn't fit what the business needs of it; Check names the first one."
+    }
+  ],
+  "hints": [
+    "DirectQuery reads the source each time a visual loads, so data is as new as the source. Import is a snapshot until the next refresh.",
+    "An Excel workbook can't be queried live, and a tiny lookup gains nothing from it.",
+    "A table that filters both an Import table and a DirectQuery table is the case Dual exists for."
+  ],
+  "explanation": "Import stores a snapshot in the model, which suits small or slowly changing data such as monthly targets and an eight-row lookup. DirectQuery stores nothing and sends a query to the source when a visual loads, which suits a very large table whose newest rows matter, as long as the source supports it, as a SQL database does. Product filters both, and a relationship between an Import table and a DirectQuery table is limited. Dual lets Product answer from the cache with the imported target and from the source with the live events, which keeps those relationships regular.",
+  "remediation": [
+    "https://learn.microsoft.com/power-bi/transform-model/desktop-storage-mode",
+    "https://learn.microsoft.com/power-bi/transform-model/desktop-composite-models"
+  ],
+  "reset": "Reset puts the starter change set back. The project you start from comes from the exercise.",
+  "review_notes": [
+    "Checked on Microsoft Learn 2026-12-11 (power-bi/transform-model/desktop-storage-mode, stored copy of 2026-12-06): Import is a snapshot, DirectQuery queries the source when visuals load and is available for some sources such as SQL databases, Dual can act as either; Dual keeps relationships to both regular.",
+    "Excel as an Import-only source in Desktop is general knowledge; the page says DirectQuery is available for some sources."
+  ]
+}

@@ -1,0 +1,5 @@
+// One role for both regions.
+// file: Harbor.SemanticModel/definition/roles/Regions.tmdl
+role Regions
+	modelPermission: read
+	tablePermission Store = [Region] IN { "West", "East" }

@@ -1,0 +1,13 @@
+/// One row per promotion.
+table Promotion
+	column PromotionKey
+		dataType: int64
+		isHidden
+		sourceColumn: PromotionKey
+	/// Promotion name.
+	column Promotion
+		dataType: string
+		sourceColumn: Promotion
+	partition Promotion = m
+		mode: directQuery
+		source = let Source = Sql.Database("harbor-sql.example.net", "HarborDW"), T = Source{[Schema = "dbo", Item = "Promotion"]}[Data] in T

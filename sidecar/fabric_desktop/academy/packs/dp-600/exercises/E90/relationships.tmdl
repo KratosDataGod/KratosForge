@@ -1,0 +1,31 @@
+relationship SalesOrderDate
+	fromColumn: Sales.OrderDateKey
+	toColumn: Date.DateKey
+
+relationship SalesShipDate
+	fromColumn: Sales.ShipDateKey
+	toColumn: Date.DateKey
+
+relationship SalesProduct
+	fromColumn: Sales.ProductKey
+	toColumn: Product.ProductKey
+
+relationship SalesStore
+	crossFilteringBehavior: bothDirections
+	fromColumn: Sales.StoreKey
+	toColumn: Store.StoreKey
+
+relationship InventoryProduct
+	fromColumn: Inventory.ProductKey
+	toColumn: Product.ProductKey
+
+relationship InventoryStore
+	crossFilteringBehavior: bothDirections
+	fromColumn: Inventory.StoreKey
+	toColumn: Store.StoreKey
+
+relationship InventorySales
+	fromCardinality: many
+	toCardinality: many
+	fromColumn: Inventory.ProductKey
+	toColumn: Sales.ProductKey

@@ -1,0 +1,11 @@
+relationship SalesDate
+	fromColumn: Sales.DateKey
+	toColumn: Date.DateKey
+
+relationship SalesStore
+	fromColumn: Sales.StoreKey
+	toColumn: Store.StoreKey
+
+relationship SalesProduct
+	fromColumn: Sales.ProductKey
+	toColumn: Product.ProductKey

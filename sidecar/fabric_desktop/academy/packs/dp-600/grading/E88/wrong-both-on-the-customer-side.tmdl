@@ -1,0 +1,33 @@
+// Both directions on the wrong relationship.
+// file: Harbor.SemanticModel/definition/relationships.tmdl
+relationship TransactionAccount
+	fromColumn: 'Transaction'.AccountKey
+	toColumn: Account.AccountKey
+
+relationship TransactionDate
+	fromColumn: 'Transaction'.DateKey
+	toColumn: Date.DateKey
+
+relationship BridgeCustomer
+	crossFilteringBehavior: bothDirections
+	fromColumn: 'Customer Account'.CustomerKey
+	toColumn: Customer.CustomerKey
+
+relationship BridgeAccount
+	fromColumn: 'Customer Account'.AccountKey
+	toColumn: Account.AccountKey
+// file: Harbor.SemanticModel/definition/tables/Customer Account.tmdl
+/// Which customers hold which accounts; a joint account has a row per holder.
+table 'Customer Account'
+	isHidden
+	column CustomerKey
+		dataType: int64
+		isHidden
+		sourceColumn: CustomerKey
+	column AccountKey
+		dataType: int64
+		isHidden
+		sourceColumn: AccountKey
+	partition 'Customer Account' = m
+		mode: import
+		source = let Source = Sql.Database("harbor-sql.example.net", "HarborDW"), T = Source{[Schema = "dbo", Item = "CustomerAccount"]}[Data] in T

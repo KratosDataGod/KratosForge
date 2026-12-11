@@ -1,0 +1,65 @@
+// Every table live.
+// file: Harbor.SemanticModel/definition/tables/Web Events.tmdl
+/// Clickstream events from the web shop, about 40 million a day.
+table 'Web Events'
+	column ProductKey
+		dataType: int64
+		isHidden
+		sourceColumn: ProductKey
+	/// When the event happened.
+	column EventTime
+		dataType: dateTime
+		sourceColumn: EventTime
+	/// View, add to cart or purchase.
+	column Event
+		dataType: string
+		sourceColumn: Event
+	partition 'Web Events' = m
+		mode: directQuery
+		source = let Source = Sql.Database("harbor-sql.example.net", "HarborDW"), T = Source{[Schema = "dbo", Item = "WebEvents"]}[Data] in T
+// file: Harbor.SemanticModel/definition/tables/Sales Target.tmdl
+/// Monthly targets from Finance's Excel workbook.
+table 'Sales Target'
+	column ProductKey
+		dataType: int64
+		isHidden
+		sourceColumn: ProductKey
+	/// Monthly sales target.
+	column Target
+		dataType: decimal
+		sourceColumn: Target
+	partition 'Sales Target' = m
+		mode: directQuery
+		source = let Source = Excel.Workbook(File.Contents("\\harbor-files\finance\targets.xlsx"), true) in Source{[Item = "Targets"]}[Data]
+// file: Harbor.SemanticModel/definition/tables/Region Lookup.tmdl
+/// Eight region codes and names; changes about once a year.
+table 'Region Lookup'
+	/// Region code.
+	column Region
+		dataType: string
+		sourceColumn: Region
+	/// Region display name.
+	column 'Region Name'
+		dataType: string
+		sourceColumn: Region Name
+	partition 'Region Lookup' = m
+		mode: directQuery
+		source = let Source = Sql.Database("harbor-sql.example.net", "HarborDW"), T = Source{[Schema = "dbo", Item = "RegionLookup"]}[Data] in T
+// file: Harbor.SemanticModel/definition/tables/Product.tmdl
+/// One row per product.
+table Product
+	column ProductKey
+		dataType: int64
+		isHidden
+		sourceColumn: ProductKey
+	/// Product name.
+	column Product
+		dataType: string
+		sourceColumn: Product
+	/// Product category.
+	column Category
+		dataType: string
+		sourceColumn: Category
+	partition Product = m
+		mode: directQuery
+		source = let Source = Sql.Database("harbor-sql.example.net", "HarborDW"), T = Source{[Schema = "dbo", Item = "Product"]}[Data] in T

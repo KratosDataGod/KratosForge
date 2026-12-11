@@ -1,0 +1,98 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E105",
+  "version": 1,
+  "status": "draft",
+  "title": "Dynamic format strings for currency",
+  "objectives": [
+    "3.1.5"
+  ],
+  "objective_text": "Keep a currency measure numeric and move its currency symbol into a dynamic format string that reads the selected currency's format, with a fallback.",
+  "scenario": "Harbor Outfitters reports sales in the currency a reader picks in a slicer. Converted Sales was written with FORMAT so it shows €, £ or $, but FORMAT returns text: the line chart is empty and the totals sort as words. The Currency table already holds each currency's format string.",
+  "prerequisites": [
+    "E104"
+  ],
+  "minutes": 20,
+  "mode": "guided",
+  "difficulty": 3,
+  "class": "local_verified",
+  "adapter": "model_lab",
+  "engine_label": "Your model definition read with KratosForge's TMDL reader on this PC; nothing in it runs",
+  "lesson": "lesson.md",
+  "starter": "changes.tmdl",
+  "files": [
+    "Harbor.pbip",
+    "model.pbism",
+    "model.tmdl",
+    "relationships.tmdl",
+    "report.pbir",
+    "table-currency.tmdl",
+    "table-date.tmdl",
+    "table-product.tmdl",
+    "table-sales.tmdl"
+  ],
+  "definition": {
+    "Harbor.Report/definition.pbir": "report.pbir",
+    "Harbor.SemanticModel/definition.pbism": "model.pbism",
+    "Harbor.SemanticModel/definition/model.tmdl": "model.tmdl",
+    "Harbor.SemanticModel/definition/relationships.tmdl": "relationships.tmdl",
+    "Harbor.SemanticModel/definition/tables/Currency.tmdl": "table-currency.tmdl",
+    "Harbor.SemanticModel/definition/tables/Date.tmdl": "table-date.tmdl",
+    "Harbor.SemanticModel/definition/tables/Product.tmdl": "table-product.tmdl",
+    "Harbor.SemanticModel/definition/tables/Sales.tmdl": "table-sales.tmdl",
+    "Harbor.pbip": "Harbor.pbip"
+  },
+  "datasets": [],
+  "parity": null,
+  "verifies": [
+    "Your change set makes Converted Sales an expression over [Total Sales] and Currency[Rate] without FORMAT, with a format string expression that uses SELECTEDVALUE ( Currency[Format], fallback ) with a fallback format, read from the model definition on this PC."
+  ],
+  "does_not_verify": [
+    "Query results. No DAX ran, no data loaded and no Power BI engine was used, so the lab checks the definition, not the numbers it would give.",
+    "That Power BI Desktop opens the project. The files were read with KratosForge's own TMDL reader, not Microsoft's libraries.",
+    "The text a visual would show for each currency. The format string expression is read, not evaluated.",
+    "Display units on visuals, which can change how a dynamic format looks."
+  ],
+  "expected": {
+    "description": "measure 'Converted Sales' = VAR Rate = IF ( HASONEVALUE ( Currency[Currency] ), VALUES ( Currency[Rate] ), 1 ) RETURN [Total Sales] * Rate, with formatStringDefinition = SELECTEDVALUE ( Currency[Format], \"\\$#,0.00;(\\$#,0.00);\\$#,0.00\" )."
+  },
+  "validation": [
+    {
+      "kind": "definition_reads",
+      "pass": "Every file in the definition reads, with nothing left out.",
+      "fail": "Part of the definition doesn't read; Run lists the line."
+    },
+    {
+      "kind": "measure",
+      "table": "Sales",
+      "name": "Converted Sales",
+      "contains": [
+        "[Total Sales]",
+        "Currency[Rate]"
+      ],
+      "not_contains": [
+        "FORMAT("
+      ],
+      "format_expression": [
+        "SELECTEDVALUE(Currency[Format],"
+      ],
+      "pass": "Converted Sales returns a number and takes its format from the selected currency, with a fallback.",
+      "fail": "Converted Sales still uses FORMAT, doesn't apply the rate, or has no dynamic format string with a fallback."
+    }
+  ],
+  "hints": [
+    "FORMAT turns a number into text. Charts need the number.",
+    "A measure can carry formatStringDefinition = <DAX that returns a format string>, evaluated in the visual's context.",
+    "SELECTEDVALUE's second argument is what it returns when there isn't exactly one value, such as no currency or several selected: that's your fallback."
+  ],
+  "explanation": "A dynamic format string keeps the measure's data type numeric and changes only how it's displayed, so charts plot it and totals sort as numbers. The formatStringDefinition is DAX that returns a format string in each visual's context: SELECTEDVALUE ( Currency[Format], ... ) returns the picked currency's format, and its second argument covers no selection or several. FORMAT returns text, which is why the chart was empty, and a static format string can show only one currency.",
+  "remediation": [
+    "https://learn.microsoft.com/power-bi/create-reports/desktop-dynamic-format-strings",
+    "https://learn.microsoft.com/analysis-services/tmdl/tmdl-overview"
+  ],
+  "reset": "Reset puts the starter change set back. The project you start from comes from the exercise.",
+  "review_notes": [
+    "Checked on Microsoft Learn 2026-12-11 (power-bi/create-reports/desktop-dynamic-format-strings, stored copy of 2026-10-27): FORMAT returns text and breaks charts; the dynamic format expression is SELECTEDVALUE ( '<table>'[Format], \"\\$#,0.00;(\\$#,0.00);\\$#,0.00\" ) with the second argument as the fallback; display units can change the appearance.",
+    "The page's exchange-rate measure uses SUMX over Date with a yearly rate table; this exercise uses one rate per currency to stay small."
+  ]
+}

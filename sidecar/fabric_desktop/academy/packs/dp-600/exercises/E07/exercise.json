@@ -1,0 +1,93 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E07",
+  "version": 1,
+  "status": "draft",
+  "title": "Object-level security hides a salary column and table",
+  "objectives": [
+    "1.1.3"
+  ],
+  "objective_text": "Use object-level security in a role to hide one column and one whole table from its members, while they keep every other employee field.",
+  "scenario": "Team leads at Harbor Outfitters plan shifts from the workforce model. They need employee names, departments and hours, but not pay. HR wants Salary and the whole Pay History table to be as if they don't exist for team leads, not just tucked out of sight.",
+  "prerequisites": [
+    "E05"
+  ],
+  "minutes": 20,
+  "mode": "guided",
+  "difficulty": 2,
+  "class": "local_verified",
+  "adapter": "model_lab",
+  "engine_label": "Your model definition read with KratosForge's TMDL reader on this PC; nothing in it runs",
+  "lesson": "lesson.md",
+  "starter": "changes.tmdl",
+  "files": [
+    "Harbor.pbip",
+    "model.pbism",
+    "model.tmdl",
+    "relationships.tmdl",
+    "report.pbir",
+    "table-date.tmdl",
+    "table-employee.tmdl",
+    "table-hours.tmdl",
+    "table-pay-history.tmdl"
+  ],
+  "definition": {
+    "Harbor.Report/definition.pbir": "report.pbir",
+    "Harbor.SemanticModel/definition.pbism": "model.pbism",
+    "Harbor.SemanticModel/definition/model.tmdl": "model.tmdl",
+    "Harbor.SemanticModel/definition/relationships.tmdl": "relationships.tmdl",
+    "Harbor.SemanticModel/definition/tables/Date.tmdl": "table-date.tmdl",
+    "Harbor.SemanticModel/definition/tables/Employee.tmdl": "table-employee.tmdl",
+    "Harbor.SemanticModel/definition/tables/Hours.tmdl": "table-hours.tmdl",
+    "Harbor.SemanticModel/definition/tables/Pay History.tmdl": "table-pay-history.tmdl",
+    "Harbor.pbip": "Harbor.pbip"
+  },
+  "datasets": [],
+  "parity": null,
+  "verifies": [
+    "Your change set adds a Team Leads role with read permission in which Employee[Salary] and the Pay History table have metadataPermission none and the rest of Employee stays readable, read from the model definition on this PC."
+  ],
+  "does_not_verify": [
+    "Query results. No DAX ran, no data loaded and no Power BI engine was used, so the lab checks the definition, not the numbers it would give.",
+    "That Power BI Desktop opens the project. The files were read with KratosForge's own TMDL reader, not Microsoft's libraries.",
+    "What a team lead's visuals show. OLS applies to workspace Viewers in the service; here only the definition is read.",
+    "The restrictions Analysis Services places on OLS, such as on relationships and measures that touch a secured object."
+  ],
+  "expected": {
+    "description": "roles/Team Leads.tmdl: modelPermission: read; tablePermission Employee with columnPermission Salary, metadataPermission: none; tablePermission 'Pay History' with metadataPermission: none."
+  },
+  "validation": [
+    {
+      "kind": "definition_reads",
+      "pass": "Every file in the definition reads, with nothing left out.",
+      "fail": "Part of the definition doesn't read; Run lists the line."
+    },
+    {
+      "kind": "role",
+      "name": "Team Leads",
+      "model_permission": "read",
+      "ols": {
+        "Employee.Salary": "none",
+        "Pay History": "none",
+        "Employee": "read",
+        "Employee.Department": "read"
+      },
+      "pass": "Team Leads can't see Salary or Pay History and can see the rest of Employee.",
+      "fail": "Team Leads can still see Salary or Pay History, or loses more of Employee than it should."
+    }
+  ],
+  "hints": [
+    "OLS is defined in a role, like row-level security, but with metadataPermission instead of a filter.",
+    "A table is secured with metadataPermission: none under its tablePermission. A column is secured under columnPermission <name> inside its table's tablePermission.",
+    "isHidden only tidies the field list for everyone; it secures nothing."
+  ],
+  "explanation": "Object-level security lives in roles. metadataPermission: none on a table or a column makes it as if that object doesn't exist for the role's members, and visuals that use it show an error instead of the data. Securing Salary as a column keeps the rest of Employee readable, while Pay History, which is all pay data, is secured as a whole table. Hiding a column with isHidden is a display setting for every user, and anyone who can build on the model can still use it.",
+  "remediation": [
+    "https://learn.microsoft.com/fabric/security/service-admin-object-level-security",
+    "https://learn.microsoft.com/analysis-services/tmdl/tmdl-overview"
+  ],
+  "reset": "Reset puts the starter change set back. The project you start from comes from the exercise.",
+  "review_notes": [
+    "Checked on Microsoft Learn 2026-12-11 (fabric/security/service-admin-object-level-security, stored copy of 2026-12-07): OLS is defined within roles; None hides the table or column from that role, Read keeps it visible; the TMDL examples use tablePermission with metadataPermission: none and columnPermission <column> with metadataPermission: none; OLS applies only to Viewers."
+  ]
+}

@@ -1,0 +1,36 @@
+/// Order lines with product details repeated on every row.
+table 'Sales Flat'
+	/// Order line number.
+	column OrderLine
+		dataType: int64
+		sourceColumn: OrderLine
+	column DateKey
+		dataType: int64
+		isHidden
+		sourceColumn: DateKey
+	column ProductKey
+		dataType: int64
+		sourceColumn: ProductKey
+	/// Product name.
+	column Product
+		dataType: string
+		sourceColumn: Product
+	/// Product category.
+	column Category
+		dataType: string
+		sourceColumn: Category
+	/// Product colour.
+	column Colour
+		dataType: string
+		sourceColumn: Colour
+	/// Units.
+	column Quantity
+		dataType: int64
+		sourceColumn: Quantity
+	/// Line amount.
+	column Amount
+		dataType: decimal
+		sourceColumn: Amount
+	partition 'Sales Flat' = m
+		mode: import
+		source = let Source = Sql.Database("harbor-sql.example.net", "HarborDW"), T = Source{[Schema = "dbo", Item = "SalesFlat"]}[Data] in T

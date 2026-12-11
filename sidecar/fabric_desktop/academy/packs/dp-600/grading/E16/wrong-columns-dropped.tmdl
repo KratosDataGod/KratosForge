@@ -1,0 +1,10 @@
+// Rewrites the file with the measure only.
+// file: Harbor.SemanticModel/definition/tables/Sales.tmdl
+/// One row per order line.
+table Sales
+	/// Sales amount after discount.
+	measure 'Total Sales' = SUMX ( Sales, Sales[Amount] - Sales[Discount] )
+		formatString: #,0.00
+	partition Sales = m
+		mode: import
+		source = let s = 1 in s

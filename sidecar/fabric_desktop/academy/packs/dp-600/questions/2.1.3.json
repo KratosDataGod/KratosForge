@@ -227,7 +227,7 @@
         "c",
         "d"
       ],
-      "explanation": "The guide's scenarios use Copy job for an initial full load and then incremental loads from CDC-enabled tables, Dataflow Gen2 for Power Query cleaning and business logic, the pipeline Copy activity for scheduled bulk ingestion into a bronze lakehouse with a drag-and-drop canvas, and Eventstream for real-time events from Kafka and messaging systems without managing extraction schedules. A Spark notebook needs code, which none of these jobs asks for.",
+      "explanation": "The guide's scenarios use Copy job for an initial full load and then incremental loads from CDC-enabled tables, Dataflow Gen2 for Power Query cleaning and business logic, the pipeline Copy activity for scheduled bulk ingestion into a bronze lakehouse with a drag-and-drop canvas, and Eventstream for real-time events without managing extraction schedules (its comparison table lists Kafka among Eventstream sources). A Spark notebook needs code, which none of these jobs asks for.",
       "source": "https://learn.microsoft.com/fabric/fundamentals/decision-guide-pipeline-dataflow-spark",
       "version": 1,
       "status": "draft"

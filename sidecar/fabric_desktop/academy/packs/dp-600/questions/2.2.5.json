@@ -405,7 +405,7 @@
         "b",
         "d"
       ],
-      "explanation": "Fabric Data Warehouse and the SQL analytics endpoint support MEDIAN as an aggregate function and GROUP BY ALL without a column list. AVG returns a mean, not a median, and MODE isn't a T-SQL aggregate. GROUP BY Region alone would fail because Year isn't grouped, and ROLLUP or CUBE would add subtotal rows the query didn't ask for.",
+      "explanation": "Fabric Data Warehouse and the SQL analytics endpoint support MEDIAN as an aggregate function and GROUP BY ALL without a column list. AVG returns a mean, not a median, PERCENTILE_CONT(Amount) isn't valid on its own because it needs a percentile argument and a WITHIN GROUP (ORDER BY ...) clause, and MODE isn't a T-SQL aggregate. GROUP BY Region alone would fail because Year isn't grouped, and ROLLUP or CUBE would add subtotal rows the query didn't ask for.",
       "source": "https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area",
       "version": 1,
       "status": "draft"
@@ -465,7 +465,7 @@
       "answer": [
         "d"
       ],
-      "explanation": "Measures in a periodic snapshot, such as an end-of-day stock balance, are always semi-additive, and any periodic snapshot measure is semi-additive across time, so summing a month of daily balances overstates stock; use something like the last balance in the period instead. (b) is wrong because snapshot measures are semi-additive, not additive, so the total is wrong by design rather than because of a filter. (c) is wrong because the sample fact has no primary key and that doesn't affect sums. (a) is wrong because summing across non-time dimensions is fine.",
+      "explanation": "Measures in a periodic snapshot, such as an end-of-day stock balance, are always semi-additive, and any periodic snapshot measure is semi-additive across time, so summing a month of daily balances overstates stock; use something like the last balance in the period instead. (b) is wrong because snapshot measures are semi-additive, not additive, so the total is wrong by design rather than because of a filter. (c) is wrong because the sample fact has no primary key and that doesn't affect sums. (a) is wrong because it overstates the rule: the page explains the problem as the balance being semi-additive across time, not as SUM being banned from every column of a snapshot fact.",
       "source": "https://learn.microsoft.com/fabric/data-warehouse/dimensional-modeling-fact-tables",
       "version": 1,
       "status": "draft"

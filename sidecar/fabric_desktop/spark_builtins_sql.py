@@ -216,6 +216,20 @@ def _template(text: str, count: int | tuple[int, ...]) -> Callable[..., exp.Expr
     return build
 
 
+def _outer_generator(text: str, kind: str) -> Callable[..., exp.Expression | None]:
+    """explode_outer and posexplode_outer of an array, tagged (and their argument) so that spark_complex writes
+    a map's form in their place once the argument's type is known (WR-369)."""
+    def build(node: exp.Expression, args: list[exp.Expression]) -> exp.Expression | None:
+        if len(args) != 1:
+            return None
+        args[0].meta["kf_outer_generator_arg"] = True  # spark_complex.OUTER_ARG
+        new = _with_args(text, args)
+        args[0].meta.pop("kf_outer_generator_arg", None)
+        new.meta["kf_outer_generator"] = kind  # spark_complex.OUTER_GENERATOR
+        return new
+    return build
+
+
 def _row_ids(node: exp.Expression, args: list[exp.Expression]) -> exp.Expression | None:
     """monotonically_increasing_id() as a row number. DuckDB numbers rows this way only in a SELECT list: in
     WHERE, HAVING, GROUP BY or a JOIN it stops with a window-function error, and in ORDER BY the numbers
@@ -1730,8 +1744,8 @@ def _typed() -> list[tuple[type, Callable[..., exp.Expression | None]]]:
         ("BitwiseRightShift", _shift(left=False)),
         # isnan(NULL) is false in Spark (IsNaN isn't nullable)
         ("IsNan", _template("COALESCE(ISNAN(fj_arg0), FALSE)", 1)),
-        ("PosexplodeOuter", _template(_POSEXPLODE_OUTER, 1)),
-        ("ExplodeOuter", _template(_EXPLODE_OUTER, 1)),
+        ("PosexplodeOuter", _outer_generator(_POSEXPLODE_OUTER, "posexplode")),
+        ("ExplodeOuter", _outer_generator(_EXPLODE_OUTER, "explode")),
         # Spark's RegExpSubStr is NullIf(RegExpExtract(str, regexp, 0), ''): NULL with no match, and for an empty one
         ("RegexpSubstr", lambda n, a: None if len(a) != 2 else _with_args(
             "NULLIF(REGEXP_EXTRACT(fj_arg0, fj_arg1, 0), '')", a)),

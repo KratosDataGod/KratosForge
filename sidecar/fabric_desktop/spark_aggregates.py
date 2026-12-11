@@ -99,7 +99,7 @@ _PERCENT_RANGE = ("{name}() takes a percentage from 0.0 to 1.0, and this call gi
 _PERCENT_NULL = ("{name}()'s percentage is NULL, so nothing ran. Spark stops on it too "
                  "([DATATYPE_MISMATCH.UNEXPECTED_NULL]). Give a percentage from 0.0 to 1.0.")
 _PERCENT_COLUMN = ("{name}()'s percentage reads a column ({value}), so nothing ran. Spark stops on it too "
-                   "([DATATYPE_MISMATCH.NON_FOLDABLE_INPUT]): the percentage must be a constant. Give a number from "
+                   "([DATATYPE_MISMATCH.NON_FOLDABLE_INPUT]) because the percentage must be a constant. Give a number from "
                    "0.0 to 1.0, or an array of them.")
 _PERCENT_NAMES = {exp.ApproxQuantile: "percentile_approx", exp.Quantile: "percentile",
                   exp.PercentileCont: "percentile_cont", exp.PercentileDisc: "percentile_disc"}

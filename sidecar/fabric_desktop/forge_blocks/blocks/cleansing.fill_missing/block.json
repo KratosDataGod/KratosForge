@@ -3,7 +3,7 @@
   "id": "cleansing.fill_missing",
   "version": "1.0.0",
   "name": "Fill missing values",
-  "description": "Fills missing values in the columns you pick with one value: a number for number columns or text for text columns, and counts how many it filled.",
+  "description": "Fills missing values in the columns you pick with one value (a number for number columns or text for text columns) and counts how many it filled.",
   "category": "cleansing",
   "tags": [
     "fill",
@@ -62,7 +62,7 @@
         "text"
       ],
       "default": "number",
-      "help": "number fills number columns; text fills text columns."
+      "help": "number fills number columns, and text fills text columns."
     },
     {
       "name": "number",

@@ -26,10 +26,10 @@ use them from the command line. Nothing here reaches Fabric or Databricks.
 | `cleansing.parse_dates` | Reads dates in a named format such as day/month/year, and refuses dates that don't exist |
 | `transformation.rename_columns` | Renames columns in one step, and refuses a rename that clashes |
 | `transformation.align_schema` | Puts columns in a target order, adds or refuses missing ones, drops or refuses extras |
-| `transformation.aggregate` | Groups rows and adds counts, sums, averages, minimums and maximums; a sum of nothing is missing |
+| `transformation.aggregate` | Groups rows and adds counts, sums, averages, minimums and maximums. A sum of nothing is missing |
 | `transformation.join` | Joins two tables on same-named keys, and stops before a repeated right key multiplies rows |
-| `transformation.rank` | Ranks rows, within groups if you like; ties share a rank, missing values get none |
-| `transformation.running_total` | A running total in date order, within groups if you like; rows that tie share a total |
+| `transformation.rank` | Ranks rows, within groups if you like. Ties share a rank, and missing values get none |
+| `transformation.running_total` | A running total in date order, within groups if you like. Rows that tie share a total |
 | `transformation.pivot` | Turns listed values of one column into columns, summarizing a measure in each |
 | `transformation.unpivot` | Turns columns such as months into rows of name and value, keeping missing values |
 

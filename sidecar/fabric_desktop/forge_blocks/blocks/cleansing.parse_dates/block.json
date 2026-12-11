@@ -65,7 +65,7 @@
         "compact"
       ],
       "default": "iso",
-      "help": "iso is 2026-04-03; day_month_year is 03/04/2026; month_day_year is 04/03/2026; day_month_year_dots is 03.04.2026; compact is 20260403. Day and month need two digits."
+      "help": "iso is 2026-04-03, day_month_year is 03/04/2026, month_day_year is 04/03/2026, day_month_year_dots is 03.04.2026 and compact is 20260403. Day and month need two digits."
     },
     {
       "name": "on_invalid",
@@ -76,7 +76,7 @@
         "error"
       ],
       "default": "missing",
-      "help": "missing makes them null and counts them; error stops the run and shows examples."
+      "help": "missing makes them null and counts them, and error stops the run and shows examples."
     },
     {
       "name": "output_name",
@@ -135,8 +135,8 @@
   "expected_results": "dated_df has order_date as a date, 2026-04-03 where it was '03/04/2026'; date_metrics lists values like '31/02/2026'.",
   "error_handling": "Stops with TypeError when a column isn't text, and with ValueError when on_invalid is error and a value isn't a valid date.",
   "limitations": [
-    "Day and month need two digits and the year four: '3/4/2026' isn't read.",
-    "Times after the date aren't read; use a timestamp parse for those.",
+    "Day and month need two digits and the year four, so '3/4/2026' isn't read.",
+    "Times after the date aren't read. Use a timestamp parse for those.",
     "Years before 1000 can't be written in these formats."
   ],
   "performance": "One regular expression and one parse per column, no shuffle.",

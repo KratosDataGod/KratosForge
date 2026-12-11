@@ -17,7 +17,7 @@
   "purpose": "Balances, year-to-date sales and stock on hand are running totals. Defining what happens to ties and missing values once keeps the balance the same on every engine and every run.",
   "learning_objectives": [
     "Compute a cumulative sum with a window.",
-    "See why ties need a rule: rows on the same date share one total.",
+    "See why ties need a rule, so rows on the same date share one total.",
     "Keep missing values from breaking a running total."
   ],
   "inputs": [
@@ -53,7 +53,7 @@
       "name": "order_column",
       "label": "In order of",
       "type": "column",
-      "help": "Usually a date. Rows with the same value share one total; rows with no value get no total."
+      "help": "Usually a date. Rows with the same value share one total. Rows with no value get no total."
     },
     {
       "name": "value_column",
@@ -120,7 +120,7 @@
   "expected_results": "totals_df has balance: each account's amounts added up to and including each posted_date.",
   "error_handling": "Stops with TypeError when the value column isn't a number, and with ValueError when the total column name is empty or already a column.",
   "limitations": [
-    "Ties share a total: two rows on the same day both show the day's closing total, not one after the other.",
+    "Ties share a total, so two rows on the same day both show the day's closing total, not one after the other.",
     "The total is missing until the first value that isn't missing.",
     "Floating-point totals can differ in the last digits between engines."
   ],

@@ -145,7 +145,7 @@
   "expected_results": "summary_df has one row per customer_id with rows, amount_count and amount_sum.",
   "error_handling": "Stops with TypeError when sum or average is asked of a column that isn't a number, and with ValueError when no summary is chosen, a column is both grouped and measured, or an output name clashes.",
   "limitations": [
-    "Row order isn't guaranteed; sort afterwards if you need it.",
+    "Row order isn't guaranteed. Sort afterwards if you need it.",
     "Sums of whole numbers can overflow differently on each engine past about 9 quintillion.",
     "Averages are double precision."
   ],

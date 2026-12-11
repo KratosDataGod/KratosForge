@@ -75,7 +75,7 @@
         "error"
       ],
       "default": "keep",
-      "help": "keep leaves them as they are; missing makes them null; error stops the run and lists them."
+      "help": "keep leaves them as they are. missing makes them null. error stops the run and lists them."
     },
     {
       "name": "output_name",
@@ -140,7 +140,7 @@
   "error_handling": "Stops with ValueError when the two lists differ in length or repeat a code, when unmapped is error and a code isn't in the list (listing up to 20), and TypeError when the column isn't text.",
   "limitations": [
     "Codes match exactly, case and spaces included. Run Standardize text first to match ' m ' to 'M'.",
-    "Missing values stay missing; map them with Fill missing values."
+    "Missing values stay missing. Fill them with Fill missing values."
   ],
   "performance": "One expression on one column; the list is inlined into the code, so keep it to hundreds of codes and join to a reference table for more.",
   "security": "Codes and values reach the code as quoted literals.",

@@ -18,7 +18,7 @@
   "purpose": "Top customers per region, latest status per order and first purchase per customer all start with a rank. Defining ties and missing values once stops a 'top 10' from quietly differing between engines.",
   "learning_objectives": [
     "Rank within groups with a window.",
-    "Choose how ties count: rank skips numbers after a tie, dense rank doesn't.",
+    "Choose how ties count. rank skips numbers after a tie, and dense rank doesn't.",
     "Keep rows with no value out of the ranking."
   ],
   "inputs": [
@@ -58,14 +58,14 @@
     },
     {
       "name": "direction",
-      "label": "Highest first",
+      "label": "Order",
       "type": "option",
       "options": [
         "descending",
         "ascending"
       ],
       "default": "descending",
-      "help": "descending gives rank 1 to the highest value; ascending to the lowest."
+      "help": "descending gives rank 1 to the highest value, and ascending to the lowest."
     },
     {
       "name": "method",

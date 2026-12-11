@@ -64,7 +64,7 @@
         "period_thousands"
       ],
       "default": "plain",
-      "help": "plain is 1234.5; comma_thousands is 1,234.5; period_thousands is 1.234,5 (decimal comma)."
+      "help": "plain is 1234.5, comma_thousands is 1,234.5 and period_thousands is 1.234,5 (decimal comma)."
     },
     {
       "name": "on_invalid",
@@ -75,7 +75,7 @@
         "error"
       ],
       "default": "missing",
-      "help": "missing makes them null and counts them; error stops the run and shows examples."
+      "help": "missing makes them null and counts them, and error stops the run and shows examples."
     },
     {
       "name": "output_name",
@@ -134,9 +134,9 @@
   "expected_results": "parsed_df has amount as a number, 1234.5 where it was '1,234.50'; parse_metrics lists values like 'n/a' that couldn't be read.",
   "error_handling": "Stops with TypeError when a column isn't text, and with ValueError when on_invalid is error and a value can't be read.",
   "limitations": [
-    "Only the digits 0-9, one sign at the start and one decimal mark are read: no currency symbols, percent signs, spaces inside or exponents.",
-    "Thousands separators are removed wherever they are; '1,2,3' reads as 123.",
-    "Results are double precision: very long amounts lose digits; cast to a decimal afterwards if you need exact cents."
+    "Only the digits 0-9, one sign at the start and one decimal mark are read. Currency symbols, percent signs, spaces inside and exponents aren't.",
+    "Thousands separators are removed wherever they are, so '1,2,3' reads as 123.",
+    "Results are double precision, so very long amounts lose digits. Cast to a decimal afterwards if you need exact cents."
   ],
   "performance": "A few string expressions and one regular expression per column, no shuffle.",
   "security": "Column names reach the code as quoted literals.",

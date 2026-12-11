@@ -62,7 +62,7 @@
         "add_empty"
       ],
       "default": "error",
-      "help": "error stops the run; add_empty adds them as missing text."
+      "help": "error stops the run, and add_empty adds them as missing text."
     },
     {
       "name": "extra",
@@ -73,7 +73,7 @@
         "error"
       ],
       "default": "drop",
-      "help": "drop leaves them out; error stops the run."
+      "help": "drop leaves them out, and error stops the run."
     },
     {
       "name": "output_name",
@@ -136,7 +136,7 @@
   "limitations": [
     "Names are matched exactly, case included.",
     "Added columns are text; cast them if the target type differs.",
-    "Types of existing columns aren't changed or checked; use Check the schema for that."
+    "Types of existing columns aren't changed or checked. Use Check the schema for that."
   ],
   "performance": "Selects only; no data is read.",
   "security": "Names reach the code as quoted literals.",

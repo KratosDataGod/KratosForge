@@ -13,7 +13,7 @@
     "columns to rows",
     "transformation"
   ],
-  "purpose": "Spreadsheets arrive wide: one column per month or per measure. Models and charts want them long. Unpivoting with an explicit column list turns new columns into an error instead of silently missing data.",
+  "purpose": "Spreadsheets arrive wide, with one column per month or per measure. Models and charts want them long. Unpivoting with an explicit column list turns new columns into an error instead of silently missing data.",
   "learning_objectives": [
     "Reshape wide data into long rows.",
     "Decide which columns identify a row and which hold values.",
@@ -30,7 +30,7 @@
     {
       "name": "output_name",
       "kind": "dataframe",
-      "description": "The id columns, then the name column, then the value column; one row per value column per input row."
+      "description": "The id columns, then the name column, then the value column. There's one row per value column per input row."
     }
   ],
   "parameters": [
@@ -123,7 +123,7 @@
   "expected_results": "long_df has cost_center, month and amount: three rows per cost center.",
   "error_handling": "Stops with ValueError when a column is in both lists or a new column name clashes, and TypeError when the value columns' types differ.",
   "limitations": [
-    "Value columns must share one type; cast them first otherwise.",
+    "Value columns must share one type. Cast them first otherwise.",
     "Row order isn't guaranteed."
   ],
   "performance": "Multiplies the row count by the number of value columns; no shuffle.",

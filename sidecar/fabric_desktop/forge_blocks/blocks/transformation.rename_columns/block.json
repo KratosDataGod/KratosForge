@@ -107,7 +107,7 @@
   "expected_results": "renamed_df has customer_id and customer_name where CUST_ID and CUST_NM were, in the same place.",
   "error_handling": "Stops with ValueError when the two lists differ in length, a new name is empty or repeated, or a new name is already another column's.",
   "limitations": [
-    "Names are matched exactly, case included; Spark itself treats names case-insensitively by default, so two names differing only in case are refused there."
+    "Names are matched exactly, case included. Spark treats names case-insensitively by default, so two names that differ only in case are refused there."
   ],
   "performance": "Renames only; no data is read.",
   "security": "Names reach the code as quoted literals.",

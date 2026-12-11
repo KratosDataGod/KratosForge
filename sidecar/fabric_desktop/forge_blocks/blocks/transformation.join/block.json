@@ -78,7 +78,7 @@
         "anti"
       ],
       "default": "left",
-      "help": "inner keeps matches; left keeps every left row; semi keeps left rows that match; anti keeps left rows that don't."
+      "help": "inner keeps matches, left keeps every left row, semi keeps left rows that match and anti keeps left rows that don't."
     },
     {
       "name": "on_duplicate_keys",
@@ -89,7 +89,7 @@
         "allow"
       ],
       "default": "error",
-      "help": "error stops before rows are multiplied; allow multiplies them (semi and anti never do)."
+      "help": "error stops before rows are multiplied, and allow multiplies them (semi and anti never do)."
     },
     {
       "name": "output_name",
@@ -149,8 +149,8 @@
   "expected_results": "joined_df has every order with its customer's columns, missing where there's no customer; join_metrics counts orders without one.",
   "error_handling": "Stops with ValueError when the tables share a column that isn't a key (rename one first), or when the right table repeats a key and on_duplicate_keys is error.",
   "limitations": [
-    "Keys must have the same names in both tables; rename first otherwise.",
-    "Key types should match; engines differ on joining text to numbers.",
+    "Keys must have the same names in both tables. Rename first otherwise.",
+    "Key types should match, because engines differ on joining text to numbers.",
     "Row order isn't guaranteed."
   ],
   "performance": "One join plus a duplicate check on the right keys and one count each; on Spark the join shuffles both tables unless the right one is small.",

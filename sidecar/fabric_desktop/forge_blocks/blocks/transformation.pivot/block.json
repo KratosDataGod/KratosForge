@@ -35,7 +35,7 @@
     {
       "name": "metrics_name",
       "kind": "dict",
-      "description": "rows, and unlisted_rows: rows whose value wasn't one of the listed values."
+      "description": "rows, and unlisted_rows (rows whose value wasn't one of the listed values)."
     }
   ],
   "parameters": [
@@ -81,7 +81,7 @@
         "max"
       ],
       "default": "sum",
-      "help": "count gives 0 for an empty cell; the others give missing."
+      "help": "count gives 0 for an empty cell, and the others give missing."
     },
     {
       "name": "output_name",

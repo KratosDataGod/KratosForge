@@ -3,10 +3,14 @@
 The state of development at the end of the last product management cycle. It's replaced each
 cycle, and the history is in Git. The counts come from `python docs/product/tools/product_data.py summary`.
 
-**Product check of 2026-12-10 23:42 UTC, main 6cd02f86.** Covers the PRs merged from #135 to #3863.
+**Product check of 2026-12-11 11:42 UTC, main 7ed22afc.** Covers the PRs merged from #135 to #3870.
 
 ## Summary
 
+- Morning check, 2026-12-11: 5 PRs merged after 6cd02f86, all linked by title. No backlog item changed state.
+  FORMAT 'P', negative 'C', negative zero and TRY_PARSE now match Fabric (PB-106). Databricks median and percentile of
+  DISTINCT values run, and zip_with and array_sort comparators count nesting correctly (PB-140). A SQL translator sweep
+  writes Spark decimals, intervals, doubles and arrays as text the way Spark 3.5 does (PB-120).
 - Evening check, 2026-12-10: 10 PRs merged after 1af5fa7e. 1 was product data, and the other 9 were linked by title.
   No backlog item changed state. Local T-SQL numbers 14 more common mistakes and stops on query shapes a Fabric
   Warehouse refuses, and a divide by zero stops a warehouse batch as the 12-07 live run found (PB-106). Databricks

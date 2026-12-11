@@ -127,6 +127,51 @@ def _check_frame_units(window: exp.Expression) -> None:
                                             end=cast(exp.Expression, end).sql("spark")))
 
 
+FRAME_BOUND = ("A window frame can't start at UNBOUNDED FOLLOWING or end at UNBOUNDED PRECEDING, so nothing ran. "
+               "Spark stops on it too ([DATATYPE_MISMATCH.SPECIFIED_WINDOW_FRAME_INVALID_BOUND]). Write the frame "
+               "from its earlier bound to its later one, such as ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW.")
+FRAME_ORDER = ("This window frame starts at {start} and ends at {end}, which comes before it, so nothing ran. Spark "
+               "stops on it too ([DATATYPE_MISMATCH.SPECIFIED_WINDOW_FRAME_WRONG_COMPARISON]). Write the earlier "
+               "bound first: ROWS BETWEEN {end} AND {start}.")
+
+
+def _offset(bound: object, side: object) -> int | None:
+    """A frame bound written as a whole number, n PRECEDING as -n and n FOLLOWING as n; None for another bound."""
+    if not (isinstance(bound, exp.Literal) and not bound.is_string and str(bound.this).isdigit()):
+        return None
+    return -int(bound.this) if str(side).upper() == "PRECEDING" else int(bound.this)
+
+
+def _check_frame_order(window: exp.Expression) -> None:
+    """WR-376: Spark stops on a frame whose bounds are the wrong way round (UNBOUNDED FOLLOWING first, UNBOUNDED
+    PRECEDING last, or 2 PRECEDING AND 3 PRECEDING), which DuckDB answered as empty; and it reads CURRENT ROW AND
+    1 PRECEDING, or 1 FOLLOWING AND CURRENT ROW, as an empty frame, which DuckDB refused with a parser error. That
+    CURRENT ROW is written as 0 PRECEDING (or 0 FOLLOWING), which DuckDB reads as Spark does."""
+    spec = window.args.get("spec")
+    if not isinstance(spec, exp.WindowSpec):
+        return
+    start, end = spec.args.get("start"), spec.args.get("end")
+    start_side, end_side = str(spec.args.get("start_side") or "").upper(), str(spec.args.get("end_side") or "").upper()
+    if (start == "UNBOUNDED" and start_side == "FOLLOWING") or (end == "UNBOUNDED" and end_side == "PRECEDING"):
+        raise ValueError(FRAME_BOUND)
+    first, last = _offset(start, start_side), _offset(end, end_side)
+    if first is not None and last is not None and first > last:
+        written = cast(exp.Expression, spec).sql("spark")
+        bounds = written[written.upper().index("BETWEEN") + len("BETWEEN"):].split(" AND ")
+        if len(bounds) == 2:
+            raise ValueError(FRAME_ORDER.format(start=bounds[0].strip().upper(), end=bounds[1].strip().upper()))
+    if first == 0 and start_side == "FOLLOWING":  # 0 FOLLOWING AND 0 PRECEDING is the current row; DuckDB refused it
+        spec.set("start_side", "PRECEDING")
+    if last == 0 and end_side == "PRECEDING":
+        spec.set("end_side", "FOLLOWING")
+    if start == "CURRENT ROW" and last is not None and last < 0:
+        spec.set("start", exp.Literal.number(0))
+        spec.set("start_side", "PRECEDING")
+    elif end == "CURRENT ROW" and first is not None and first > 0:
+        spec.set("end", exp.Literal.number(0))
+        spec.set("end_side", "FOLLOWING")
+
+
 DISTINCT_WINDOW = ("{call} can't take DISTINCT inside a window (OVER), so nothing ran. Spark stops on it too "
                    "([DISTINCT_WINDOW_FUNCTION_UNSUPPORTED]). Work out the DISTINCT value in a subquery grouped by "
                    "the window's PARTITION BY columns and join it back, or for a count use "
@@ -148,6 +193,7 @@ def check_windows(statement: exp.Expression) -> exp.Expression:
     rewrites write theirs (monotonically_increasing_id's row_number() OVER ())."""
     for window in statement.find_all(exp.Window):
         _check_frame_units(window)
+        _check_frame_order(window)
         check_distinct(window)
         func = window.this
         inner = func.this if isinstance(func, (exp.IgnoreNulls, exp.RespectNulls)) else func

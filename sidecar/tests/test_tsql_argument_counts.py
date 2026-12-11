@@ -176,9 +176,18 @@ def test_the_count_check_stays_linear_with_nested_calls() -> None:
     def nested(depth: int, inner: str = "1") -> list:
         return TSQL().tokenize("SELECT " + "ABS(" * depth + inner + ")" * depth)
 
-    tokens = nested(8000)
-    start = time.thread_time()
-    tsql_arity.check(tokens)
-    assert time.thread_time() - start < 1.0
+    def fastest(depth: int) -> float:  # the fastest of three runs: a slow CI runner adds time, not a shape
+        tokens = nested(depth)
+        times = []
+        for _ in range(3):
+            start = time.thread_time()
+            tsql_arity.check(tokens)
+            times.append(time.thread_time() - start)
+        return min(times)
+
+    # 4x the depth takes about 4x the time when linear and 16x when quadratic. A ratio, not a time limit: a
+    # loaded runner took 1.5-1.8 s for 8000 deep against a 1.0 s limit, where 0.02 s is usual.
+    small = max(fastest(4000), 0.002)
+    assert fastest(16000) < small * 9
     with pytest.raises(ValueError, match="The abs function requires 1 argument"):
         tsql_arity.check(nested(500, "1, 2"))

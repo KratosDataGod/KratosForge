@@ -389,6 +389,11 @@ def monotonically_increasing_id() -> Column:
 
 
 def percentile_approx(col: Any, percentage: Any, accuracy: int = 10000) -> Column:
+    """DuckDB's approximate quantile of ``col``. A percentage outside 0.0 to 1.0 is refused, as in Spark and in
+    percentile() (WR-371): DuckDB read a negative one as from the top."""
+    for p in list(percentage) if isinstance(percentage, (list, tuple)) else [_percentage_value(percentage)]:
+        if isinstance(p, (int, float)) and not isinstance(p, bool) and not 0.0 <= float(p) <= 1.0:
+            raise ValueError(_PERCENTAGE_RANGE.replace("percentile()", "percentile_approx()").format(value=p))
     if accuracy != 10000:
         print("Note: percentile_approx's accuracy is ignored on this PC; DuckDB's approximation is used.")
     return _call(f"percentile_approx({{0}}, {_lit(percentage)})", col)
@@ -1166,6 +1171,11 @@ def _over(self: Column, window: WindowSpec) -> Column:
     if m := _IGNORING_NULLS.fullmatch(text):  # F.first(x, True).over(w): a window takes IGNORE NULLS, not FILTER
         text = f"{m.group(1)}_value({m.group(2)} IGNORE NULLS)"
     called = m.group(1).lower() if (m := _WINDOW_CALL.match(text)) else None
+    if "DISTINCT" in text.upper():  # F.countDistinct("n").over(w): Spark stops on it, as in SQL (WR-368)
+        try:
+            spark_windows.check_distinct(exp.Window(this=sqlglot.parse_one(text, read="duckdb")))
+        except sqlglot.errors.ParseError:
+            pass  # silent-ok: not a call sqlglot reads; DuckDB reads it below as before
     if called is not None and (why := spark_windows.refusal(called, bool(window._order), window._frame or None)):
         raise ValueError(why)
     over = spark_windows.over_wrapped(text, window.sql()) or f"{text} OVER ({window.sql()})"

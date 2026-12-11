@@ -206,15 +206,21 @@ jobs:
     # (compat-nightly.yml), and on a pull request that changes what they check (changes job). Each is
     # its own job, on Linux, beside the main suite: run one after the other in sidecar (ubuntu-latest),
     # the three took 2 h 53 min and ran past that job's 180-minute limit.
-    # Both entries always exist, so each check always reports; one a pull request doesn't need skips
+    # Each lane is split in two: sqlglot by end of the range, DuckDB by half of the test files (every
+    # second file by name; compat_tests.sh). Whole, the sqlglot lane took 57 to 83 minutes and the DuckDB
+    # one 54 to 57 by 11 December 2026, and a runner about 1.45x slower put both past 90 minutes.
+    # All entries always exist, so each check always reports; one a pull request doesn't need skips
     # its steps and passes, as sidecar's do.
-    name: sidecar compat (${{ matrix.lane }})
+    name: sidecar compat (${{ matrix.lane }} ${{ matrix.part }})
     strategy:
       fail-fast: false
       matrix:
-        lane: [sqlglot, duckdb]
+        include:
+          - { lane: sqlglot, part: oldest }
+          - { lane: sqlglot, part: newest }
+          - { lane: duckdb, part: 1/2 }
+          - { lane: duckdb, part: 2/2 }
     runs-on: ubuntu-24.04
-    # Each lane took 33 to 59 minutes in early December 2026.
     timeout-minutes: 90
     env:
       RUN_TESTS: ${{ needs.changes.outputs.ubuntu == 'true' && needs.changes.outputs.compat == 'true' }}
@@ -240,17 +246,21 @@ jobs:
         run: |
           python -m pip install --only-binary=:all: --require-hashes -r ../.github/requirements/test-linux.txt
           python -m pip install --no-deps --no-build-isolation -e .
-      - name: SQL tests on both ends of the sqlglot range
+      - name: SQL tests on one end of the sqlglot range
         if: env.RUN_TESTS == 'true' && matrix.lane == 'sqlglot'
-        run: bash ../.github/scripts/compat_tests.sh sqlglot
-      - name: Engine tests on the next DuckDB major
+        run: bash ../.github/scripts/compat_tests.sh sqlglot "$PART"
+        env:
+          PART: ${{ matrix.part }}
+      - name: Engine tests on the next DuckDB major, half the test files
         if: env.RUN_TESTS == 'true' && matrix.lane == 'duckdb'
-        run: bash ../.github/scripts/compat_tests.sh duckdb
+        run: bash ../.github/scripts/compat_tests.sh duckdb "$PART"
+        env:
+          PART: ${{ matrix.part }}
       - name: Name the failed tests
         if: failure() && env.RUN_TESTS == 'true'
         run: cd "$RUNNER_TEMP" && python "$GITHUB_WORKSPACE/.github/scripts/failed_tests.py" junit junit-*.xml
         env:
-          FAILED_TESTS_TITLE: Engine tests, ${{ matrix.lane }} compat
+          FAILED_TESTS_TITLE: Engine tests, ${{ matrix.lane }} ${{ matrix.part }} compat
 
   debugger-py313:
     # Python 3.13 made a function's frame locals a write-through proxy (PEP 667), where 3.12 has a

@@ -1,0 +1,91 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E39",
+  "version": 1,
+  "status": "draft",
+  "title": "A view for the gold sales mart",
+  "objectives": [
+    "2.2.1"
+  ],
+  "objective_text": "Create a view that joins the sales fact to its product and store dimensions, names its columns, keeps sales whose product isn't known yet and computes the sales amount once for every report.",
+  "scenario": "Three reports each join fact_sales to dim_product and dim_store their own way, and their totals disagree. The team wants one view, v_sales_mart, that every report reads.",
+  "prerequisites": [],
+  "minutes": 20,
+  "mode": "guided",
+  "class": "local_verified",
+  "adapter": "duckdb_lab",
+  "engine_label": "DuckDB on this PC",
+  "lesson": "lesson.md",
+  "setup": "setup.sql",
+  "starter": "starter.sql",
+  "verifies": [
+    "Your SQL ran on this PC with DuckDB; v_sales_mart returns the right totals, keeps the sale with an unknown product and names its columns."
+  ],
+  "does_not_verify": [
+    "That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling differs in places, which the lesson names.",
+    "Permissions on the view, such as GRANT SELECT to a report reader."
+  ],
+  "datasets": [],
+  "expected": {
+    "tables": {
+      "v_sales_mart": {
+        "columns": [
+          "sale_id",
+          "date_key",
+          "product_name",
+          "category",
+          "store_name",
+          "region",
+          "quantity",
+          "sales_amount"
+        ]
+      }
+    },
+    "result": "Sales by category and region from v_sales_mart."
+  },
+  "validation": [
+    {
+      "kind": "result_matches",
+      "ordered": true,
+      "pass": "The totals by category and region are right.",
+      "fail": "Check the Unknown sale (product 9) and that sales_amount is quantity times unit_price."
+    },
+    {
+      "kind": "table_shape",
+      "table": "v_sales_mart",
+      "columns": {
+        "sale_id": "INTEGER",
+        "product_name": "VARCHAR",
+        "category": "VARCHAR",
+        "region": "VARCHAR",
+        "sales_amount": "DECIMAL"
+      },
+      "not_null": [
+        "category"
+      ],
+      "pass": "v_sales_mart has the columns reports need.",
+      "fail": "v_sales_mart is missing a column, or a category is empty."
+    },
+    {
+      "kind": "no_findings",
+      "rules": [
+        "SQ001"
+      ],
+      "pass": "The view names its columns.",
+      "fail": "The view uses SELECT *, so a new table column would change it."
+    }
+  ],
+  "hints": [
+    "Start from fact_sales so every sale is a row, and LEFT JOIN the two dimensions to it.",
+    "COALESCE(p.category, 'Unknown') labels the sale whose product hasn't arrived.",
+    "List the eight columns by name in the view; SELECT * would also bring the join keys twice."
+  ],
+  "explanation": "The view fixes the joins and the sales_amount formula in one place, so every report agrees. Starting from the fact and LEFT JOINing the dimensions keeps sale 5, whose product hasn't reached dim_product yet; an inner join would drop $45 from the North total. Naming the columns keeps the view's shape stable when someone adds a column to a table.",
+  "remediation": [
+    "https://learn.microsoft.com/sql/t-sql/statements/create-view-transact-sql",
+    "https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area",
+    "https://learn.microsoft.com/power-bi/guidance/star-schema"
+  ],
+  "reset": "Reset drops v_sales_mart and restores the three tables.",
+  "parity": null
+}

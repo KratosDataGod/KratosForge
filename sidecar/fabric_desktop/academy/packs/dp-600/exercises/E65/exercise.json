@@ -1,0 +1,75 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E65",
+  "version": 1,
+  "status": "draft",
+  "title": "Money totals: float versus decimal",
+  "objectives": [
+    "2.2.8"
+  ],
+  "objective_text": "Total invoice lines that arrive as floating-point numbers so the totals are exact to the cent, by converting each amount to DECIMAL before adding.",
+  "scenario": "Invoice lines arrive from an API as floating-point numbers. The reconciliation job says invoice totals don't match their headers by a fraction of a cent, and auditors want exact totals.",
+  "prerequisites": [],
+  "minutes": 20,
+  "mode": "guided",
+  "class": "local_verified",
+  "adapter": "duckdb_lab",
+  "engine_label": "DuckDB on this PC",
+  "lesson": "lesson.md",
+  "setup": "setup.sql",
+  "starter": "starter.sql",
+  "verifies": [
+    "Your SQL ran on this PC with DuckDB; invoice_totals holds exact DECIMAL totals that match every header."
+  ],
+  "does_not_verify": [
+    "That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling differs in places, which the lesson names.",
+    "Rounding rules for tax or currency conversion, which need a business decision."
+  ],
+  "datasets": [],
+  "expected": {
+    "tables": {
+      "invoice_totals": {
+        "columns": [
+          "invoice_id",
+          "total"
+        ],
+        "unique": [
+          "invoice_id"
+        ]
+      }
+    },
+    "result": "Each invoice's total and whether it matches the header."
+  },
+  "validation": [
+    {
+      "kind": "result_matches",
+      "ordered": true,
+      "pass": "Every invoice total is exact and matches its header.",
+      "fail": "Check invoices 1 and 2: their lines add up to exactly $1.00."
+    },
+    {
+      "kind": "table_shape",
+      "table": "invoice_totals",
+      "columns": {
+        "total": "DECIMAL"
+      },
+      "unique": [
+        "invoice_id"
+      ],
+      "pass": "total is a DECIMAL.",
+      "fail": "total isn't a DECIMAL; floating-point totals drift."
+    }
+  ],
+  "hints": [
+    "Run SELECT sum(amount) FROM invoice_lines WHERE invoice_id = 1 to see the drift.",
+    "CAST(amount AS DECIMAL(12,2)) inside sum() makes each line exact before adding.",
+    "Keep two decimal places: one place loses 19.99's cents."
+  ],
+  "explanation": "Each 0.1 in DOUBLE is slightly off, and ten of them add up to 0.9999999999999999, so invoice 1 doesn't match its $1.00 header. Converting each line to DECIMAL(12,2) first makes it exactly 0.10, and the sum is exactly 1.00. Too few decimal places or whole units lose cents in the other direction.",
+  "remediation": [
+    "https://learn.microsoft.com/sql/t-sql/data-types/decimal-and-numeric-transact-sql",
+    "https://learn.microsoft.com/power-query/data-types"
+  ],
+  "reset": "Reset drops invoice_totals and restores invoice_lines and invoices.",
+  "parity": null
+}

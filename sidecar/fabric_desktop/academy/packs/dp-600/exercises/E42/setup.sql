@@ -1,0 +1,7 @@
+CREATE TABLE sales (order_id INTEGER, order_date DATE, revenue DECIMAL(10,2), cost DECIMAL(10,2), customer_birth DATE);
+INSERT INTO sales VALUES
+    (1, DATE '2025-07-01', 100.00, 60.00, DATE '1990-05-10'),
+    (2, DATE '2025-12-31', 200.00, 150.00, DATE '1960-01-01'),
+    (3, DATE '2026-03-01', 50.00, 50.00, DATE '2001-08-15'),
+    (4, DATE '2026-06-30', 0.00, 10.00, DATE '1975-06-30'),
+    (5, DATE '2026-07-15', 300.00, 100.00, DATE '2000-07-16');

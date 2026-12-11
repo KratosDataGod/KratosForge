@@ -1,0 +1,52 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E72",
+  "version": 1,
+  "status": "draft",
+  "title": "Subtotals with ROLLUP and GROUPING SETS",
+  "objectives": [
+    "2.3.2"
+  ],
+  "objective_text": "Return sales by region and category with a subtotal per region and a grand total in one query, labeling subtotal rows with GROUPING() so a real NULL category isn't mistaken for a subtotal.",
+  "scenario": "The regional report needs detail rows, a subtotal for each region and a grand total. Some sales have no category, and the old query labeled those as subtotals.",
+  "prerequisites": [],
+  "minutes": 25,
+  "mode": "guided",
+  "class": "local_verified",
+  "adapter": "duckdb_lab",
+  "engine_label": "DuckDB on this PC",
+  "lesson": "lesson.md",
+  "setup": "setup.sql",
+  "starter": "starter.sql",
+  "verifies": [
+    "Your SQL ran on this PC with DuckDB; the query returns details, region subtotals and a grand total with correct labels."
+  ],
+  "does_not_verify": [
+    "That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling differs in places, which the lesson names.",
+    "Subtotals in a Power BI matrix visual, which the visual computes itself."
+  ],
+  "datasets": [],
+  "expected": {
+    "result": "Sales with subtotals and a grand total; row order doesn't matter."
+  },
+  "validation": [
+    {
+      "kind": "result_matches",
+      "ordered": false,
+      "pass": "Detail rows, region subtotals and the grand total are all right.",
+      "fail": "Expect 7 rows: four details (one Uncategorized), a subtotal for each region and one grand total."
+    }
+  ],
+  "hints": [
+    "ROLLUP (region, category) adds a subtotal per region and a grand total; CUBE also adds a subtotal per category.",
+    "GROUPING(category) is 1 only on rows where category was rolled up.",
+    "COALESCE alone labels North's uncategorized sale as a subtotal."
+  ],
+  "explanation": "ROLLUP gives the three levels the report needs in one pass. North's sale with no category has a NULL category just like North's subtotal row; GROUPING(category) is 0 on the first and 1 on the second, so they get different labels. CUBE adds per-category totals across regions, which this report doesn't want.",
+  "remediation": [
+    "https://learn.microsoft.com/sql/t-sql/queries/select-group-by-transact-sql",
+    "https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area"
+  ],
+  "reset": "Reset restores sales.",
+  "parity": null
+}

@@ -1,0 +1,71 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E56",
+  "version": 1,
+  "status": "draft",
+  "title": "Balances that must not be summed over time",
+  "objectives": [
+    "2.2.5"
+  ],
+  "objective_text": "Report each month's closing balance as the sum over accounts of each account's last snapshot in the month, because a balance adds up across accounts but not across days.",
+  "scenario": "Finance's monthly report adds up every daily balance snapshot, so January looks like double the money the bank holds. Snapshots aren't taken every day for every account.",
+  "prerequisites": [],
+  "minutes": 25,
+  "mode": "guided",
+  "class": "local_verified",
+  "adapter": "duckdb_lab",
+  "engine_label": "DuckDB on this PC",
+  "lesson": "lesson.md",
+  "setup": "setup.sql",
+  "starter": "starter.sql",
+  "verifies": [
+    "Your SQL ran on this PC with DuckDB; monthly_balance takes each account's last snapshot per month and adds across accounts only."
+  ],
+  "does_not_verify": [
+    "That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling differs in places, which the lesson names.",
+    "The DAX version of the same rule, which a semantic model measure would use."
+  ],
+  "datasets": [],
+  "expected": {
+    "tables": {
+      "monthly_balance": {
+        "unique": [
+          "month_start"
+        ]
+      }
+    },
+    "result": "The closing balance for each month."
+  },
+  "validation": [
+    {
+      "kind": "result_matches",
+      "ordered": true,
+      "pass": "Each month's closing balance is right.",
+      "fail": "Check February: account 1's last snapshot is on the 27th, account 2's on the 28th."
+    },
+    {
+      "kind": "table_shape",
+      "table": "monthly_balance",
+      "columns": {
+        "month_start": "DATE"
+      },
+      "unique": [
+        "month_start"
+      ],
+      "pass": "One row per month.",
+      "fail": "monthly_balance has a month twice, or month_start isn't a date."
+    }
+  ],
+  "hints": [
+    "row_number() OVER (PARTITION BY account_id, month ORDER BY snapshot_date DESC) = 1 picks each account's last snapshot.",
+    "Then add those balances across accounts, by month.",
+    "Filtering on the last calendar day misses account 1 in February."
+  ],
+  "explanation": "Balances add up across accounts at one point in time, so January's closing balance is account 1's $120 plus account 2's $50, $170; adding every daily snapshot says $270. Account 1 has no snapshot on 28 February, so its last one, on the 27th, is its February balance: $90 plus $60 is $150. In a Power BI model the same rule is a measure using LASTNONBLANK or a closing-balance function.",
+  "remediation": [
+    "https://learn.microsoft.com/power-bi/guidance/star-schema",
+    "https://learn.microsoft.com/sql/t-sql/queries/select-over-clause-transact-sql"
+  ],
+  "reset": "Reset drops monthly_balance and restores account_balance.",
+  "parity": null
+}

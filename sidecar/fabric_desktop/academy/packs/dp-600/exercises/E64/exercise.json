@@ -1,0 +1,95 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E64",
+  "version": 1,
+  "status": "draft",
+  "title": "Convert text dates and decimals with TRY_CAST and a rejects table",
+  "objectives": [
+    "2.2.8"
+  ],
+  "objective_text": "Convert a text extract's dates and amounts to DATE and DECIMAL, loading rows that convert and sending rows that don't to a rejects table with a reason, instead of failing the whole load.",
+  "scenario": "A payments extract arrives as text. Most rows are fine, but a few have a nonexistent date, a word in the amount or no date at all. Amounts above 999 use a comma as the thousands separator.",
+  "prerequisites": [],
+  "minutes": 25,
+  "mode": "guided",
+  "class": "local_verified",
+  "adapter": "duckdb_lab",
+  "engine_label": "DuckDB on this PC",
+  "lesson": "lesson.md",
+  "setup": "setup.sql",
+  "starter": "starter.sql",
+  "verifies": [
+    "Your SQL ran on this PC with DuckDB; payments holds the rows that convert, typed, and payment_rejects lists the others with a reason."
+  ],
+  "does_not_verify": [
+    "That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling differs in places, which the lesson names.",
+    "Spark's or Power Query's conversion rules, which differ for some formats."
+  ],
+  "datasets": [],
+  "expected": {
+    "tables": {
+      "payments": {
+        "unique": [
+          "id"
+        ]
+      },
+      "payment_rejects": {
+        "columns": [
+          "id",
+          "reason"
+        ]
+      }
+    },
+    "result": "How many payments loaded, their total, and which ids were rejected."
+  },
+  "validation": [
+    {
+      "kind": "result_matches",
+      "ordered": true,
+      "pass": "Three payments loaded for $1,217.50, and rows 2, 3 and 6 rejected.",
+      "fail": "Check row 4 ('1,200.00' is valid), row 3 (30 February doesn't exist) and row 6 (no date)."
+    },
+    {
+      "kind": "table_shape",
+      "table": "payments",
+      "columns": {
+        "paid_on": "DATE",
+        "amount": "DECIMAL"
+      },
+      "not_null": [
+        "paid_on",
+        "amount"
+      ],
+      "unique": [
+        "id"
+      ],
+      "pass": "payments has typed, complete rows.",
+      "fail": "payments has a text column, an empty value or a repeated id."
+    },
+    {
+      "kind": "table_shape",
+      "table": "payment_rejects",
+      "columns": {
+        "id": "INTEGER",
+        "reason": "VARCHAR"
+      },
+      "not_null": [
+        "reason"
+      ],
+      "pass": "Each rejected row says why.",
+      "fail": "payment_rejects is missing, or a rejected row has no reason."
+    }
+  ],
+  "hints": [
+    "TRY_CAST('2026-02-30' AS DATE) is NULL; CAST stops the whole statement.",
+    "replace(amount, ',', '') turns '1,200.00' into '1200.00' before converting.",
+    "Convert once into a temporary table, then split it into payments and payment_rejects."
+  ],
+  "explanation": "TRY_CAST converts what it can and returns NULL for the rest, so one bad row doesn't stop the load. Removing the thousands separator first lets row 4 load as $1,200.00. A missing or impossible date is a reject, not a payment with no date, so rows 3 and 6 go to payment_rejects with row 2's bad amount, each with a reason.",
+  "remediation": [
+    "https://learn.microsoft.com/sql/t-sql/functions/try-cast-transact-sql",
+    "https://learn.microsoft.com/power-query/data-types"
+  ],
+  "reset": "Reset drops payments and payment_rejects and restores stg_payments.",
+  "parity": null
+}

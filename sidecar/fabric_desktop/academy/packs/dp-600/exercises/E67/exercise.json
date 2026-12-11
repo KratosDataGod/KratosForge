@@ -1,0 +1,60 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E67",
+  "version": 1,
+  "status": "draft",
+  "title": "Half-open date ranges that never double-count",
+  "objectives": [
+    "2.2.9"
+  ],
+  "objective_text": "Count events per month with half-open ranges on the bare timestamp column (>= start and < next start), so events at midnight and in the last fraction of a second land in exactly one month.",
+  "scenario": "A monthly events report counts the first instant of February in both January and February, and loses an event logged half a second before midnight on 31 January.",
+  "prerequisites": [],
+  "minutes": 15,
+  "mode": "guided",
+  "class": "local_verified",
+  "adapter": "duckdb_lab",
+  "engine_label": "DuckDB on this PC",
+  "lesson": "lesson.md",
+  "setup": "setup.sql",
+  "starter": "starter.sql",
+  "verifies": [
+    "Your SQL ran on this PC with DuckDB; every event is counted in exactly one month, using a filter on the bare column."
+  ],
+  "does_not_verify": [
+    "That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling differs in places, which the lesson names.",
+    "How much data the engine skips, which depends on how the table's files are laid out."
+  ],
+  "datasets": [],
+  "expected": {
+    "result": "Events per month."
+  },
+  "validation": [
+    {
+      "kind": "result_matches",
+      "ordered": true,
+      "pass": "Each event is counted in exactly one month.",
+      "fail": "January has 3 events (one is half a second before midnight) and February has 2 (midnight on 1 March is March)."
+    },
+    {
+      "kind": "no_findings",
+      "rules": [
+        "SQ002"
+      ],
+      "pass": "The filter compares the bare column.",
+      "fail": "A function wraps event_ts in WHERE; compare the column itself with the bounds."
+    }
+  ],
+  "hints": [
+    "event_ts >= month_start AND event_ts < next_month_start includes the start and excludes the end.",
+    "BETWEEN includes both ends, so midnight on 1 February counts twice.",
+    "Ending at 23:59:59 misses 23:59:59.5."
+  ],
+  "explanation": "Half-open ranges tile time with no gaps and no overlaps: midnight on 1 February belongs to February only, and 23:59:59.5 on 31 January still belongs to January. BETWEEN counts the boundary instant in both months, and a closed end at 23:59:59 drops the last fraction of a second. Comparing the bare column also lets the engine skip data it can rule out by its minimum and maximum values.",
+  "remediation": [
+    "https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area",
+    "https://learn.microsoft.com/fabric/data-warehouse/statistics"
+  ],
+  "reset": "Reset restores month_ranges and events.",
+  "parity": null
+}

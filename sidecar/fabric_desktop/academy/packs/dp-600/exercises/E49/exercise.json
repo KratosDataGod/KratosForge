@@ -1,0 +1,82 @@
+{
+  "schema": "kratosforge/academy-exercise@1",
+  "id": "E49",
+  "version": 1,
+  "status": "draft",
+  "title": "Bridge table for customers and shared accounts",
+  "objectives": [
+    "2.2.3"
+  ],
+  "objective_text": "Build a bridge table between customers and accounts from the holders list, one row per customer and account, so balances by customer include joint accounts once per holder and the grand total counts each account once.",
+  "scenario": "A customer can hold several accounts and an account can have several holders. The holders extract repeats rows and spells names in different cases. Reports show balance by customer and the bank's total.",
+  "prerequisites": [],
+  "minutes": 25,
+  "mode": "guided",
+  "class": "local_verified",
+  "adapter": "duckdb_lab",
+  "engine_label": "DuckDB on this PC",
+  "lesson": "lesson.md",
+  "setup": "setup.sql",
+  "starter": "starter.sql",
+  "verifies": [
+    "Your SQL ran on this PC with DuckDB; the bridge has each customer and account pair once, so balances by customer and the total are right."
+  ],
+  "does_not_verify": [
+    "That the same SQL runs unchanged on a Fabric Warehouse or SQL analytics endpoint; the T-SQL spelling differs in places, which the lesson names.",
+    "A many-to-many relationship in a Power BI model, which uses the bridge with a bi-directional filter."
+  ],
+  "datasets": [],
+  "expected": {
+    "tables": {
+      "bridge_customer_account": {
+        "unique": [
+          "customer_key",
+          "account_key"
+        ]
+      }
+    },
+    "result": "Balance per customer, and the total over accounts."
+  },
+  "validation": [
+    {
+      "kind": "result_matches",
+      "ordered": true,
+      "pass": "Each customer's balance and the total are right.",
+      "fail": "Check Avery and Blake (both hold A-101), Casey (spelled CASEY) and that the total counts A-101 once."
+    },
+    {
+      "kind": "table_shape",
+      "table": "bridge_customer_account",
+      "unique": [
+        "customer_key",
+        "account_key"
+      ],
+      "not_null": [
+        "customer_key",
+        "account_key"
+      ],
+      "pass": "Each customer and account pair is in the bridge once.",
+      "fail": "A pair is in the bridge twice, or a key is empty."
+    },
+    {
+      "kind": "integrity",
+      "child": "bridge_customer_account",
+      "column": "account_key",
+      "parent": "dim_account",
+      "pass": "Every bridge row finds its account.",
+      "fail": "A bridge row points at an account that doesn't exist."
+    }
+  ],
+  "hints": [
+    "Join stg_holders to dim_customer on lower(name) and to dim_account on account_no.",
+    "SELECT DISTINCT keeps each pair once, so the repeated Blake row doesn't double Blake's balance.",
+    "Keep every holder of a joint account: A-101 belongs to both Avery and Blake."
+  ],
+  "explanation": "The bridge resolves the many-to-many relationship: Avery holds A-100 and A-101, Blake holds A-101. Balance by customer counts A-101 under each holder, which is what each holder owns jointly; the total comes from the fact and counts A-101 once, $1,750. The repeated extract row would double Blake's balance, and a case-sensitive match would lose Avery's share of A-101 and Casey entirely.",
+  "remediation": [
+    "https://learn.microsoft.com/power-bi/guidance/relationships-many-to-many",
+    "https://learn.microsoft.com/power-bi/guidance/star-schema"
+  ],
+  "reset": "Reset drops bridge_customer_account and restores the other tables.",
+  "parity": null
+}

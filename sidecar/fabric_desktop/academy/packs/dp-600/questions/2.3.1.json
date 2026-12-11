@@ -1,0 +1,670 @@
+{
+  "schema": "kratosforge/academy-question@1",
+  "objective": "2.3.1",
+  "questions": [
+    {
+      "id": "2.3.1-q1",
+      "type": "single",
+      "stem": "A business analyst who doesn't write SQL needs to join DimCity and FactSale in a Fabric warehouse and look at the result. Which tool fits best in the Fabric portal?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The SQL query editor, opened with New SQL query, with a hand-written join"
+        },
+        {
+          "id": "b",
+          "text": "The visual query editor, opened with New visual query"
+        },
+        {
+          "id": "c",
+          "text": "A Spark notebook attached to the warehouse's lakehouse shortcut"
+        },
+        {
+          "id": "d",
+          "text": "SQL Server Management Studio, connected with the warehouse connection string"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The visual query editor builds queries by dragging tables onto a canvas and combining them, with no SQL needed. (a) is wrong because the SQL query editor needs T-SQL. (c) is wrong because notebooks need Spark code. (d) is wrong because SSMS is a T-SQL tool for people who write SQL.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/query-warehouse",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.3.1-q2",
+      "type": "order",
+      "stem": "An analyst joins DimCity and FactSale in the visual query editor. Put the steps in order.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Select CityKey in each table, set Join kind to Inner and confirm"
+        },
+        {
+          "id": "b",
+          "text": "Drag DimCity and then FactSale from the Object explorer onto the canvas"
+        },
+        {
+          "id": "c",
+          "text": "On DimCity's menu, choose Merge queries as new"
+        },
+        {
+          "id": "d",
+          "text": "Check the result in the data preview under the Merge step"
+        }
+      ],
+      "answer": [
+        "b",
+        "c",
+        "a",
+        "d"
+      ],
+      "explanation": "Tables go on the canvas first. You then open Merge queries as new from one table's menu, pick the common key in each table and the join kind, and confirm. The Merge operator appears on the canvas and its result shows in the preview.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/visual-query-editor",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.3.1-q3",
+      "type": "yesno",
+      "stem": "An analyst uses the visual query editor in a warehouse. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "parts": [
+        {
+          "text": "It can run INSERT statements built visually."
+        },
+        {
+          "text": "It supports only a subset of Power Query operations that support query folding."
+        },
+        {
+          "text": "Queries are saved automatically every few seconds."
+        },
+        {
+          "text": "Visualize results supports queries with an ORDER BY clause."
+        }
+      ],
+      "answer": [
+        "no",
+        "yes",
+        "yes",
+        "no"
+      ],
+      "explanation": "The visual query editor runs only DQL, read-only SELECT statements; DDL and DML aren't supported. Only a subset of Power Query operations that support query folding is available. Queries save automatically every few seconds. Visualize results doesn't currently support SQL queries with an ORDER BY clause.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/visual-query-editor",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.3.1-q4",
+      "type": "single",
+      "stem": "After building a visual query, an analyst wants to check the T-SQL it produces and then hand-tune it. What should they do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Open the Advanced editor and copy the M"
+        },
+        {
+          "id": "b",
+          "text": "Export the query to a .pbids file"
+        },
+        {
+          "id": "c",
+          "text": "Select View query, then Edit SQL script"
+        },
+        {
+          "id": "d",
+          "text": "Save it as a table and read the table's DDL"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "View query shows the resulting T-SQL and Edit SQL script opens it in the SQL query editor. (b) is wrong because a .pbids file holds a connection. (a) is wrong because the visual query editor shows T-SQL through View query; the M isn't the SQL sent to the warehouse. (d) is wrong because a table's DDL doesn't show the query.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/visual-query-editor",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.3.1-q5",
+      "type": "single",
+      "stem": "A visual query merges three tables, but View query shows SQL for only one of them. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The editor supports only two tables"
+        },
+        {
+          "id": "b",
+          "text": "Only the load-enabled query shows in the SQL"
+        },
+        {
+          "id": "c",
+          "text": "The other tables are in a different schema"
+        },
+        {
+          "id": "d",
+          "text": "View query shows only the first 100 lines"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "For merges, only the query that has load enabled is reflected in the SQL script; Enable load on a query's context menu chooses which one. (a) is wrong because more tables can be merged. (c) is wrong because schema doesn't hide SQL. (d) is wrong because no line limit is described.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/visual-query-editor",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.3.1-q6",
+      "type": "single",
+      "stem": "An analyst wants the result of a visual query stored as a new warehouse table that others can query. What does Save as table do?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Loads the results with CREATE TABLE AS SELECT"
+        },
+        {
+          "id": "b",
+          "text": "Creates a view that runs the query each time"
+        },
+        {
+          "id": "c",
+          "text": "Exports the results to an Excel file in OneLake"
+        },
+        {
+          "id": "d",
+          "text": "Creates a shortcut to the source tables"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Save as table loads the results into a new table in the chosen warehouse and schema with CREATE TABLE AS SELECT. (b) is wrong because that's Save as view. (c) is wrong because Download Excel file is the Excel option and doesn't create a table. (d) is wrong because shortcuts aren't created.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/visual-query-editor",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.3.1-q7",
+      "type": "single",
+      "stem": "An analyst builds a visual query, but Save as view shows a warning and the view can't be saved. What is the most likely cause?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The warehouse already has more than 100 views, the limit for new views"
+        },
+        {
+          "id": "b",
+          "text": "The analyst lacks the Admin role"
+        },
+        {
+          "id": "c",
+          "text": "Views can't join tables"
+        },
+        {
+          "id": "d",
+          "text": "One of the query's steps has no full SQL equivalent"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Some steps can't be fully translated to SQL, and then the editor shows a warning that the query isn't supported as a warehouse view and can't save it. (b) is wrong because the message is about translation, not role. (c) is wrong because views can join tables. (a) is wrong because no view count limit is described.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/visual-query-editor",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.3.1-q8",
+      "type": "matching",
+      "stem": "An analyst finishes a visual query. Match each goal to the option. Each option may be used once, more than once, or not at all.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Save as view"
+        },
+        {
+          "id": "b",
+          "text": "Save as table"
+        },
+        {
+          "id": "c",
+          "text": "Download Excel file"
+        },
+        {
+          "id": "d",
+          "text": "Visualize results"
+        }
+      ],
+      "parts": [
+        {
+          "text": "Keep the logic so the data is read fresh each time"
+        },
+        {
+          "text": "Materialize today's result into a table"
+        },
+        {
+          "text": "Open the result in Excel"
+        },
+        {
+          "text": "Build a report from the result"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "c",
+        "d"
+      ],
+      "explanation": "Save as view stores the query as a view that runs on demand. Save as table loads the result with CREATE TABLE AS SELECT. Download Excel file opens the results in Excel. Visualize results creates a report on the results.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/visual-query-editor",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.3.1-q9",
+      "type": "single",
+      "stem": "An analyst needs to merge store_sales from the sales warehouse with item from the marketing warehouse in one visual query. What is required?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Copy item into the sales warehouse first"
+        },
+        {
+          "id": "b",
+          "text": "Add the marketing warehouse, then drag in both tables"
+        },
+        {
+          "id": "c",
+          "text": "Use a Spark notebook, because visual queries can't cross warehouses"
+        },
+        {
+          "id": "d",
+          "text": "Create a shortcut from sales to marketing"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "The visual query editor supports cross-warehouse queries: after adding warehouses, you drag tables from each and add a merge. (a) is wrong because no copy is needed. (c) is wrong because cross-warehouse merges are supported. (d) is wrong because shortcuts aren't how warehouses are combined here.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/visual-query-editor",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.3.1-q10",
+      "type": "single",
+      "stem": "A workspace Viewer builds a useful visual query and wants to move it to Shared queries for the team. What happens?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Viewers can't move queries to Shared queries"
+        },
+        {
+          "id": "b",
+          "text": "It moves, because all workspace users can share queries"
+        },
+        {
+          "id": "c",
+          "text": "It moves only after a Member approves"
+        },
+        {
+          "id": "d",
+          "text": "It moves, but only as a read-only copy"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "All workspace users can save queries in My queries, but Viewers and shared recipients can't move queries to Shared queries. (b) is wrong for that reason. (c) and (d) are wrong because no approval or read-only copy process is described.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/visual-query-editor",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.3.1-q11",
+      "type": "single",
+      "stem": "A warehouse holds 900,000 combined tables, views and columns. What does the documentation say about the visual query editor's modeling there?",
+      "options": [
+        {
+          "id": "a",
+          "text": "It shows only the first 100 tables"
+        },
+        {
+          "id": "b",
+          "text": "It works but caches the schema for speed"
+        },
+        {
+          "id": "c",
+          "text": "It works only for Admins"
+        },
+        {
+          "id": "d",
+          "text": "It isn't supported above 750,000 objects"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Warehouses with more than 750,000 combined objects aren't supported for modeling, and large schemas take longer because schema information isn't cached. (b) is wrong because the schema isn't cached. (c) and (a) are wrong because no role or table-count workaround is described.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/visual-query-editor",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.3.1-q12",
+      "type": "yesno",
+      "stem": "A team decides who can use the warehouse query editors. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "parts": [
+        {
+          "text": "The visual query editor can be used on a Warehouse item."
+        },
+        {
+          "text": "The visual query editor can be used on the SQL analytics endpoint of a lakehouse."
+        },
+        {
+          "text": "Tables can be added to the canvas only by typing a FROM clause."
+        },
+        {
+          "text": "The visual query editor can run CREATE TABLE statements typed by the user."
+        }
+      ],
+      "answer": [
+        "yes",
+        "yes",
+        "no",
+        "no"
+      ],
+      "explanation": "The visual query editor applies to Warehouse, the SQL analytics endpoint and Mirrored Database. Tables are added by dragging them from the Explorer onto the canvas, with no SQL typed. It runs only read-only SELECT statements, so DDL such as CREATE TABLE isn't supported; Save as table generates its own CTAS.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/visual-query-editor",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.3.1-q13",
+      "type": "single",
+      "stem": "An analyst wants a quick look at the first rows of a table without building a query. What can they use from the Explorer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Drag it into a notebook"
+        },
+        {
+          "id": "b",
+          "text": "Right-click the table and select Select TOP 100 rows"
+        },
+        {
+          "id": "c",
+          "text": "Download Excel file from the table's context menu in Explorer"
+        },
+        {
+          "id": "d",
+          "text": "Save as view"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Right-clicking a table in Explorer and choosing Select TOP 100 rows generates a script you then run. (a) is wrong because notebooks aren't needed. (c) is wrong because Download Excel file belongs to a query's results. (d) is wrong because saving a view needs a query.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/query-warehouse",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.3.1-q14",
+      "type": "single",
+      "stem": "The visual query editor uses the Power Query diagram view. In a query on the canvas, how does an analyst add a filter step after the selected step?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Select the + button and pick or search for the transform"
+        },
+        {
+          "id": "b",
+          "text": "Right-click the canvas and choose New SQL query, then type the filter"
+        },
+        {
+          "id": "c",
+          "text": "Edit the M code in the Advanced editor"
+        },
+        {
+          "id": "d",
+          "text": "Drag a column onto another table"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "In diagram view, the + button adds a step after the selected step, letting you search for a transform or pick it from the menu, with the same transforms as the ribbon. (b) is wrong because that opens the SQL editor. (c) is wrong because diagram view adds steps visually. (d) is wrong because dragging columns doesn't add a filter.",
+      "source": "https://learn.microsoft.com/power-query/diagram-view",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.3.1-q15",
+      "type": "single",
+      "stem": "A visual query has many steps and the analyst wants to see which other queries a merged query depends on. What does diagram view offer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Step properties"
+        },
+        {
+          "id": "b",
+          "text": "Delete until end"
+        },
+        {
+          "id": "c",
+          "text": "Expand all"
+        },
+        {
+          "id": "d",
+          "text": "Highlight related queries"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Highlight related queries shows all queries related to the selected one, such as the Customers and Orders queries behind a merged query. (b) is wrong because it deletes steps. (c) is wrong because it only expands queries. (a) is wrong because it renames or describes a step.",
+      "source": "https://learn.microsoft.com/power-query/diagram-view",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.3.1-q16",
+      "type": "matching",
+      "stem": "An analyst edits steps in a diagram view query. Match each task to the action. Each action may be used once, more than once, or not at all.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Rename"
+        },
+        {
+          "id": "b",
+          "text": "Delete"
+        },
+        {
+          "id": "c",
+          "text": "Delete until end"
+        },
+        {
+          "id": "d",
+          "text": "Expand/Collapse"
+        }
+      ],
+      "parts": [
+        {
+          "text": "Remove a step and every step after it"
+        },
+        {
+          "text": "Open Step properties to give a step a clear name"
+        },
+        {
+          "text": "Hide a query's steps to tidy the canvas"
+        },
+        {
+          "text": "Remove only one unwanted step"
+        }
+      ],
+      "answer": [
+        "c",
+        "a",
+        "d",
+        "b"
+      ],
+      "explanation": "Delete until end removes a step and all later ones. Rename opens Step properties. Expand/Collapse, from the context menu or by double-clicking, shows or hides a query's steps. Delete removes a single step.",
+      "source": "https://learn.microsoft.com/power-query/diagram-view",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.3.1-q17",
+      "type": "single",
+      "stem": "An analyst selects a step in the middle of a visual query. What does the data preview show?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Only the final result"
+        },
+        {
+          "id": "b",
+          "text": "The data as of that step"
+        },
+        {
+          "id": "c",
+          "text": "Only the source table"
+        },
+        {
+          "id": "d",
+          "text": "Nothing until the query is saved"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "Selecting each step shows the corresponding data preview for that step. (a) and (c) are wrong because the preview follows the selected step. (d) is wrong because saving isn't needed.",
+      "source": "https://learn.microsoft.com/power-query/diagram-view",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.3.1-q18",
+      "type": "single",
+      "stem": "An analyst saves a visual query as a view. What must they choose before confirming?",
+      "options": [
+        {
+          "id": "a",
+          "text": "A schema, a view name and a check of the SQL"
+        },
+        {
+          "id": "b",
+          "text": "A warehouse capacity size"
+        },
+        {
+          "id": "c",
+          "text": "A refresh schedule"
+        },
+        {
+          "id": "d",
+          "text": "A sensitivity label"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "Save as view asks for a schema you have access to create views in and a view name, and shows the SQL to verify; the view then appears in Explorer. (b), (c) and (d) are wrong because none of these are part of saving a view.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/visual-query-editor",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.3.1-q19",
+      "type": "single",
+      "stem": "A Power BI author built a visual query with ORDER BY Region and selects Visualize results. It fails. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "ORDER BY isn't supported in warehouse SQL"
+        },
+        {
+          "id": "b",
+          "text": "Visualize results works only on tables, not queries"
+        },
+        {
+          "id": "c",
+          "text": "The author needs Admin rights"
+        },
+        {
+          "id": "d",
+          "text": "Visualize results doesn't support ORDER BY"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Visualize results currently doesn't support queries with ORDER BY. (b) is wrong because it works on query results. (c) is wrong because role isn't the issue. (a) is wrong because ORDER BY is valid T-SQL in the warehouse.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/visual-query-editor",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.3.1-q20",
+      "type": "hotarea",
+      "stem": "An analyst merges DimCity and FactSale in the visual query editor on their common key, with Join kind set to Inner, and then selects View query. Complete the T-SQL it shows.",
+      "snippet_label": "T-SQL from View query",
+      "snippet": "SELECT c.City, s.Quantity\nFROM dbo.DimCity AS c\n{{1}} dbo.FactSale AS s\n    ON s.{{2}} = c.CityKey;",
+      "parts": [
+        {
+          "label": "Join",
+          "options": [
+            {
+              "id": "a",
+              "text": "INNER JOIN"
+            },
+            {
+              "id": "b",
+              "text": "LEFT OUTER JOIN"
+            },
+            {
+              "id": "c",
+              "text": "CROSS JOIN"
+            },
+            {
+              "id": "d",
+              "text": "FULL OUTER JOIN"
+            }
+          ]
+        },
+        {
+          "label": "Key column",
+          "options": [
+            {
+              "id": "a",
+              "text": "City"
+            },
+            {
+              "id": "b",
+              "text": "Quantity"
+            },
+            {
+              "id": "c",
+              "text": "CityKey"
+            },
+            {
+              "id": "d",
+              "text": "SaleKey"
+            }
+          ]
+        }
+      ],
+      "answer": [
+        "a",
+        "c"
+      ],
+      "explanation": "The page's example merges DimCity and FactSale with CityKey as the common key in each table and Join kind Inner, which is an INNER JOIN on CityKey. A left or full outer join would keep rows without a match, and a cross join pairs every row with every row. City is a name rather than the key, SaleKey identifies sales, and Quantity is a measure.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/visual-query-editor",
+      "version": 1,
+      "status": "draft"
+    }
+  ]
+}

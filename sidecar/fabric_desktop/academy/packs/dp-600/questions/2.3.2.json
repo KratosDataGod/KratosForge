@@ -1,0 +1,669 @@
+{
+  "schema": "kratosforge/academy-question@1",
+  "objective": "2.3.2",
+  "questions": [
+    {
+      "id": "2.3.2-q1",
+      "type": "single",
+      "stem": "A report needs sales totals per Region and Territory, a subtotal per Region, and a grand total, from one warehouse query. Which GROUP BY fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "GROUP BY Region, Territory"
+        },
+        {
+          "id": "b",
+          "text": "GROUP BY CUBE(Region, Territory)"
+        },
+        {
+          "id": "c",
+          "text": "GROUP BY ROLLUP(Region, Territory)"
+        },
+        {
+          "id": "d",
+          "text": "GROUP BY GROUPING SETS(Region, Territory)"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "ROLLUP(Region, Territory) returns the (Region, Territory) groups, a subtotal per Region with Territory NULL, and a grand total. (b) is wrong because CUBE also adds a total per Territory across regions, which wasn't asked for. (a) is wrong because it gives no subtotals or grand total. (d) is wrong because it returns a group per Region and a group per Territory, with no detail rows or grand total.",
+      "source": "https://learn.microsoft.com/sql/t-sql/queries/select-group-by-transact-sql",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.3.2-q2",
+      "type": "yesno",
+      "stem": "A warehouse developer uses grouping extensions. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "parts": [
+        {
+          "text": "CUBE(a, b) produces the groups (a, b), (NULL, b), (a, NULL) and (NULL, NULL)."
+        },
+        {
+          "text": "GROUP BY () produces the grand total."
+        },
+        {
+          "text": "Duplicate groups from a GROUPING SETS list are merged into one row."
+        },
+        {
+          "text": "GROUP BY sorts the result set."
+        }
+      ],
+      "answer": [
+        "yes",
+        "yes",
+        "no",
+        "no"
+      ],
+      "explanation": "CUBE creates groups for all combinations, so CUBE(a, b) gives all four. GROUP BY () is the empty group, which is the grand total. SQL doesn't consolidate duplicate groups from a GROUPING SETS list, so both grand total rows appear in GROUP BY ((), CUBE(...)). GROUP BY doesn't order the result; use ORDER BY.",
+      "source": "https://learn.microsoft.com/sql/t-sql/queries/select-group-by-transact-sql",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.3.2-q3",
+      "type": "single",
+      "stem": "A developer in a Fabric warehouse writes SELECT Region, Territory, SUM(Sales) FROM Sales and wants to group by every non-aggregated column without listing them. Which clause fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "GROUP BY ALL"
+        },
+        {
+          "id": "b",
+          "text": "GROUP BY *"
+        },
+        {
+          "id": "c",
+          "text": "GROUP BY ()"
+        },
+        {
+          "id": "d",
+          "text": "GROUP BY ROLLUP"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "In Fabric Data Warehouse and the SQL analytics endpoint, GROUP BY ALL groups by all non-aggregated expressions in the SELECT list. (b) is wrong because GROUP BY * isn't valid. (c) is wrong because () is the empty group, a grand total. (d) is wrong because ROLLUP needs a column list and adds subtotals.",
+      "source": "https://learn.microsoft.com/sql/t-sql/queries/select-group-by-transact-sql",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.3.2-q4",
+      "type": "single",
+      "stem": "A query groups orders by ShipRegion, and some orders have NULL in ShipRegion. How do those rows appear in the result?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Merged into the largest region"
+        },
+        {
+          "id": "b",
+          "text": "One group per NULL row"
+        },
+        {
+          "id": "c",
+          "text": "Dropped from the result"
+        },
+        {
+          "id": "d",
+          "text": "Collected into one NULL group"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "When a grouping column contains NULL values, all NULLs are treated as equal and collected into one group. (b) is wrong because they aren't split. (c) is wrong because they aren't dropped. (a) is wrong because they aren't merged with other values.",
+      "source": "https://learn.microsoft.com/sql/t-sql/queries/select-group-by-transact-sql",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.3.2-q5",
+      "type": "single",
+      "stem": "A developer writes SELECT YEAR(OrderDate) AS OrderYear, SUM(Amount) FROM dbo.Orders GROUP BY OrderYear. It fails. Why?",
+      "options": [
+        {
+          "id": "a",
+          "text": "SUM can't be used with YEAR"
+        },
+        {
+          "id": "b",
+          "text": "YEAR can't be used in a SELECT list"
+        },
+        {
+          "id": "c",
+          "text": "GROUP BY can't use a SELECT-list alias"
+        },
+        {
+          "id": "d",
+          "text": "GROUP BY needs ORDER BY"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "A GROUP BY column expression can't contain a column alias defined in the SELECT list; group by YEAR(OrderDate) instead, or use the alias from a derived table. (b) and (a) are wrong because both functions are valid there. (d) is wrong because ORDER BY isn't required.",
+      "source": "https://learn.microsoft.com/sql/t-sql/queries/select-group-by-transact-sql",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.3.2-q6",
+      "type": "hotarea",
+      "stem": "A developer computes a running total of sales per territory by year. Complete the expression.",
+      "snippet_label": "T-SQL",
+      "snippet": "SELECT TerritoryID, SalesYear, Sales,\n       SUM(Sales) OVER ({{1}} TerritoryID ORDER BY SalesYear\n                        ROWS {{2}} PRECEDING) AS RunningTotal\nFROM dbo.TerritorySales;",
+      "parts": [
+        {
+          "label": "Partition keyword",
+          "options": [
+            {
+              "id": "a",
+              "text": "GROUP BY"
+            },
+            {
+              "id": "b",
+              "text": "PARTITION BY"
+            },
+            {
+              "id": "c",
+              "text": "DISTRIBUTE BY"
+            },
+            {
+              "id": "d",
+              "text": "ORDER BY"
+            }
+          ]
+        },
+        {
+          "label": "Frame start",
+          "options": [
+            {
+              "id": "a",
+              "text": "CURRENT"
+            },
+            {
+              "id": "b",
+              "text": "0"
+            },
+            {
+              "id": "c",
+              "text": "1"
+            },
+            {
+              "id": "d",
+              "text": "UNBOUNDED"
+            }
+          ]
+        }
+      ],
+      "answer": [
+        "b",
+        "d"
+      ],
+      "explanation": "PARTITION BY restarts the computation for each territory, and ROWS UNBOUNDED PRECEDING starts the window at the partition's first row, giving a running total. GROUP BY and DISTRIBUTE BY aren't valid inside OVER, and ORDER BY is already used for the order. 1 PRECEDING would sum only the current and previous row, and CURRENT isn't valid with PRECEDING.",
+      "source": "https://learn.microsoft.com/sql/t-sql/queries/select-over-clause-transact-sql",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.3.2-q7",
+      "type": "single",
+      "stem": "A developer writes SUM(Sales) OVER (PARTITION BY Region ORDER BY OrderDate) with no ROWS or RANGE clause. Which window frame applies?",
+      "options": [
+        {
+          "id": "a",
+          "text": "RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW"
+        },
+        {
+          "id": "b",
+          "text": "ROWS BETWEEN CURRENT ROW AND 1 FOLLOWING"
+        },
+        {
+          "id": "c",
+          "text": "The whole partition"
+        },
+        {
+          "id": "d",
+          "text": "Only the current row"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "When an order is given without ROWS or RANGE, functions that accept a frame use RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW, which gives a running total. (b) is wrong because that frame must be stated explicitly. (c) is wrong because the whole partition is used only when there's no ORDER BY. (d) is wrong because the frame starts at the partition's first row.",
+      "source": "https://learn.microsoft.com/sql/t-sql/queries/select-over-clause-transact-sql",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.3.2-q8",
+      "type": "single",
+      "stem": "Two orders share the same OrderDate. A running total uses the default frame with ORDER BY OrderDate. What happens on those two rows?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The second row is skipped"
+        },
+        {
+          "id": "b",
+          "text": "Each shows a different total in arbitrary order"
+        },
+        {
+          "id": "c",
+          "text": "The query fails on ties"
+        },
+        {
+          "id": "d",
+          "text": "Both rows show the same running total"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "RANGE ... CURRENT ROW includes all rows with the same ORDER BY value as the current row, so tied rows share a total; ROWS would count them one at a time. (b) is wrong because that's ROWS behavior. (c) and (a) are wrong because ties are allowed and rows aren't skipped.",
+      "source": "https://learn.microsoft.com/sql/t-sql/queries/select-over-clause-transact-sql",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.3.2-q9",
+      "type": "multiple",
+      "stem": "A developer reviews OVER clause rules in a warehouse. Which two statements are true? Each correct answer is a complete solution.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Ranking functions accept a ROWS frame"
+        },
+        {
+          "id": "b",
+          "text": "OVER can't be used with DISTINCT aggregations"
+        },
+        {
+          "id": "c",
+          "text": "Without PARTITION BY, all rows form one partition"
+        },
+        {
+          "id": "d",
+          "text": "RANGE accepts 3 PRECEDING"
+        },
+        {
+          "id": "e",
+          "text": "NULLs sort as the highest values in OVER ORDER BY"
+        }
+      ],
+      "answer": [
+        "b",
+        "c"
+      ],
+      "explanation": "Without PARTITION BY the function treats the whole result as one partition, and OVER can't be used with DISTINCT aggregations. (a) is wrong because ranking functions can't take a frame. (e) is wrong because NULLs are the lowest values. (d) is wrong because RANGE can't use an unsigned value with PRECEDING or FOLLOWING.",
+      "source": "https://learn.microsoft.com/sql/t-sql/queries/select-over-clause-transact-sql",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.3.2-q10",
+      "type": "single",
+      "stem": "A developer needs a three-month moving sum: the current month and the two before it. Which frame fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "RANGE BETWEEN 2 PRECEDING AND CURRENT ROW"
+        },
+        {
+          "id": "b",
+          "text": "ROWS BETWEEN 2 PRECEDING AND CURRENT ROW"
+        },
+        {
+          "id": "c",
+          "text": "ROWS UNBOUNDED PRECEDING"
+        },
+        {
+          "id": "d",
+          "text": "No frame"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "ROWS limits the window to a fixed number of rows before the current one, so 2 PRECEDING plus the current row covers three months when there's one row per month. (a) is wrong because RANGE can't use an unsigned value with PRECEDING. (c) is wrong because that's a running total. (d) is wrong because the default frame is also a running total.",
+      "source": "https://learn.microsoft.com/sql/t-sql/queries/select-over-clause-transact-sql",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.3.2-q11",
+      "type": "single",
+      "stem": "An analyst wants each product's sales and its share of its category total in one query, without a join. Which approach fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Sales * 1. / SUM(Sales) OVER (PARTITION BY Category)"
+        },
+        {
+          "id": "b",
+          "text": "Sales * 1. / SUM(Sales) with GROUP BY Product"
+        },
+        {
+          "id": "c",
+          "text": "Sales * 1. / COUNT(*) OVER ()"
+        },
+        {
+          "id": "d",
+          "text": "A HAVING clause on the Category column"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "A window SUM partitioned by Category returns the category total on each row, so the division gives each product's share; multiplying by 1. first avoids integer division, as the page's example does. (b) is wrong because grouping by product gives the product total, not the category total. (c) is wrong because it divides by a row count. (d) is wrong because HAVING filters groups.",
+      "source": "https://learn.microsoft.com/sql/t-sql/queries/select-over-clause-transact-sql",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.3.2-q12",
+      "type": "matching",
+      "stem": "A warehouse developer writes queries in Fabric. Match each need to the syntax. Each may be used once, more than once, or not at all.",
+      "options": [
+        {
+          "id": "a",
+          "text": "QUALIFY"
+        },
+        {
+          "id": "b",
+          "text": "GROUP BY ALL"
+        },
+        {
+          "id": "c",
+          "text": "APPROX_QUANTILE"
+        },
+        {
+          "id": "d",
+          "text": "FROM-first syntax"
+        }
+      ],
+      "parts": [
+        {
+          "text": "Keep rows where a window function's result meets a condition"
+        },
+        {
+          "text": "Group by every non-aggregated SELECT column without listing them"
+        },
+        {
+          "text": "Estimate the 90th percentile quickly over billions of rows"
+        },
+        {
+          "text": "Start a query with the FROM clause"
+        }
+      ],
+      "answer": [
+        "a",
+        "b",
+        "c",
+        "d"
+      ],
+      "explanation": "The Warehouse and SQL analytics endpoint support SELECT - QUALIFY for filtering on window results, GROUP BY ALL, approximate functions such as APPROX_QUANTILE, and both SELECT-first and FROM-first syntax.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.3.2-q13",
+      "type": "single",
+      "stem": "A developer needs sales from a lakehouse table joined with a warehouse table in one T-SQL query. What makes this possible?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Copying the lakehouse table into the warehouse first"
+        },
+        {
+          "id": "b",
+          "text": "A linked server"
+        },
+        {
+          "id": "c",
+          "text": "Three-part names, after adding the lakehouse"
+        },
+        {
+          "id": "d",
+          "text": "A Dataflow Gen2 merge"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "Cross-database queries use three-part names such as ContosoLakehouse.dbo.ContosoSalesTable once the item is added to Explorer. (b) is wrong because linked servers aren't used. (a) is wrong because no copy is needed. (d) is wrong because a dataflow isn't a T-SQL query.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/query-warehouse",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.3.2-q14",
+      "type": "single",
+      "stem": "A query must count distinct customers per region with a grand total row. Which statement is true?",
+      "options": [
+        {
+          "id": "a",
+          "text": "DISTINCT aggregates can't be used with ROLLUP"
+        },
+        {
+          "id": "b",
+          "text": "COUNT(DISTINCT CustomerID) works with ROLLUP"
+        },
+        {
+          "id": "c",
+          "text": "ROLLUP needs CUBE for distinct counts"
+        },
+        {
+          "id": "d",
+          "text": "Distinct counts need OVER"
+        }
+      ],
+      "answer": [
+        "b"
+      ],
+      "explanation": "DISTINCT aggregates such as COUNT(DISTINCT ...) work with ROLLUP, CUBE and GROUPING SETS. (a) and (c) are wrong for that reason. (d) is wrong because OVER can't be used with DISTINCT aggregations at all.",
+      "source": "https://learn.microsoft.com/sql/t-sql/queries/select-group-by-transact-sql",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.3.2-q15",
+      "type": "order",
+      "stem": "Put the logical stages of this query in the order SQL applies them: SELECT Region, SUM(Amount) FROM dbo.Sales WHERE Year = 2026 GROUP BY Region HAVING SUM(Amount) > 1000.",
+      "options": [
+        {
+          "id": "a",
+          "text": "Group the remaining rows by Region"
+        },
+        {
+          "id": "b",
+          "text": "Read rows from dbo.Sales"
+        },
+        {
+          "id": "c",
+          "text": "Keep groups whose total is over 1000"
+        },
+        {
+          "id": "d",
+          "text": "Remove rows where Year isn't 2026"
+        }
+      ],
+      "answer": [
+        "b",
+        "d",
+        "a",
+        "c"
+      ],
+      "explanation": "Rows come from the FROM clause first. SQL removes rows that don't meet the WHERE condition before grouping, then forms the groups, and HAVING filters the groups by their aggregate.",
+      "source": "https://learn.microsoft.com/sql/t-sql/queries/select-group-by-transact-sql",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.3.2-q16",
+      "type": "single",
+      "stem": "A developer writes SELECT Region, Product, SUM(Sales) FROM dbo.Sales GROUP BY Region. It fails. What rule does it break?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Product must come first in SELECT"
+        },
+        {
+          "id": "b",
+          "text": "GROUP BY allows only one column"
+        },
+        {
+          "id": "c",
+          "text": "SUM needs DISTINCT"
+        },
+        {
+          "id": "d",
+          "text": "Nonaggregated columns must be grouped"
+        }
+      ],
+      "answer": [
+        "d"
+      ],
+      "explanation": "Each column used in a nonaggregate expression in the SELECT list must be in the GROUP BY list, so Product must be grouped or aggregated. (b) is wrong because several columns can be grouped. (c) is wrong because SUM doesn't need DISTINCT. (a) is wrong because column order doesn't matter.",
+      "source": "https://learn.microsoft.com/sql/t-sql/queries/select-group-by-transact-sql",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.3.2-q17",
+      "type": "single",
+      "stem": "A report needs totals per Region and also per Product, but no Region-by-Product rows and no grand total. Which GROUP BY fits?",
+      "options": [
+        {
+          "id": "a",
+          "text": "GROUP BY ROLLUP(Region, Product)"
+        },
+        {
+          "id": "b",
+          "text": "GROUP BY CUBE(Region, Product)"
+        },
+        {
+          "id": "c",
+          "text": "GROUP BY GROUPING SETS(Region, Product)"
+        },
+        {
+          "id": "d",
+          "text": "GROUP BY Region, Product"
+        }
+      ],
+      "answer": [
+        "c"
+      ],
+      "explanation": "GROUPING SETS gives the same result as a UNION ALL of the listed groups, so (Region) and (Product) alone. (b) is wrong because CUBE adds the combined and grand total rows. (a) is wrong because ROLLUP adds detail rows and a grand total. (d) is wrong because it gives only Region-by-Product rows.",
+      "source": "https://learn.microsoft.com/sql/t-sql/queries/select-group-by-transact-sql",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.3.2-q18",
+      "type": "yesno",
+      "stem": "An analyst aggregates in the SQL analytics endpoint of a lakehouse. For each statement, choose Yes if it is true. Otherwise, choose No.",
+      "parts": [
+        {
+          "text": "MEDIAN and QUANTILE are supported."
+        },
+        {
+          "text": "GROUP BY ALL is supported."
+        },
+        {
+          "text": "Nested CTEs are generally available."
+        },
+        {
+          "text": "ORDER BY ALL without a column list is supported."
+        }
+      ],
+      "answer": [
+        "yes",
+        "yes",
+        "no",
+        "yes"
+      ],
+      "explanation": "The Warehouse and SQL analytics endpoint support MEDIAN, QUANTILE and their approximate versions, plus GROUP BY ALL and ORDER BY ALL. CTEs are generally available, but nested CTEs are currently a preview feature.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.3.2-q19",
+      "type": "single",
+      "stem": "A query must return customers whose total 2026 spend exceeds 50,000, sorted from highest. Which order of clauses is valid?",
+      "options": [
+        {
+          "id": "a",
+          "text": "WHERE, GROUP BY, HAVING, then ORDER BY"
+        },
+        {
+          "id": "b",
+          "text": "HAVING, WHERE, GROUP BY, then ORDER BY"
+        },
+        {
+          "id": "c",
+          "text": "WHERE, ORDER BY, GROUP BY, then HAVING"
+        },
+        {
+          "id": "d",
+          "text": "WHERE, HAVING, GROUP BY, then ORDER BY"
+        }
+      ],
+      "answer": [
+        "a"
+      ],
+      "explanation": "WHERE removes rows before grouping, GROUP BY forms customer groups, HAVING filters on the group total and ORDER BY sorts, since GROUP BY doesn't order results. (b), (c) and (d) are wrong because they put clauses out of the valid order.",
+      "source": "https://learn.microsoft.com/sql/t-sql/queries/select-group-by-transact-sql",
+      "version": 1,
+      "status": "draft"
+    },
+    {
+      "id": "2.3.2-q20",
+      "type": "code",
+      "language": "tsql",
+      "stem": "A developer lists each region's total and keeps only the top region per country, using window functions. Complete the query.",
+      "snippet": "SELECT Country, Region, SUM(Amount) AS Total\nFROM dbo.Sales\nGROUP BY {{1}}\n{{2}} RANK() OVER (PARTITION BY Country ORDER BY SUM(Amount) DESC) = 1;",
+      "options": [
+        {
+          "id": "a",
+          "text": "ALL"
+        },
+        {
+          "id": "b",
+          "text": "QUALIFY"
+        },
+        {
+          "id": "c",
+          "text": "HAVING"
+        },
+        {
+          "id": "d",
+          "text": "WHERE"
+        },
+        {
+          "id": "e",
+          "text": "ROLLUP"
+        },
+        {
+          "id": "f",
+          "text": "TOP"
+        }
+      ],
+      "answer": [
+        "a",
+        "b"
+      ],
+      "explanation": "GROUP BY ALL groups by Country and Region without listing them, and QUALIFY filters on the window function, keeping the top-ranked region per country. Both are supported in Fabric Data Warehouse. HAVING and WHERE can't filter on a window function, ROLLUP would add subtotal rows, and TOP limits rows overall rather than per country.",
+      "source": "https://learn.microsoft.com/fabric/data-warehouse/tsql-surface-area",
+      "version": 1,
+      "status": "draft"
+    }
+  ]
+}

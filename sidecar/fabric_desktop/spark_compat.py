@@ -1168,7 +1168,7 @@ def _over(self: Column, window: WindowSpec) -> Column:
     called = m.group(1).lower() if (m := _WINDOW_CALL.match(text)) else None
     if called is not None and (why := spark_windows.refusal(called, bool(window._order), window._frame or None)):
         raise ValueError(why)
-    over = f"{text} OVER ({window.sql()})"
+    over = spark_windows.over_wrapped(text, window.sql()) or f"{text} OVER ({window.sql()})"
     if called in ("row_number", "rank", "dense_rank", "ntile"):  # an int in Spark, a bigint in DuckDB
         over = f"CAST({over} AS INTEGER)"
     out = _sql(over)

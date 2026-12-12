@@ -132,7 +132,7 @@ FRAME_BOUND = ("A window frame can't start at UNBOUNDED FOLLOWING or end at UNBO
                "from its earlier bound to its later one, such as ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW.")
 FRAME_ORDER = ("This window frame starts at {start} and ends at {end}, which comes before it, so nothing ran. Spark "
                "stops on it too ([DATATYPE_MISMATCH.SPECIFIED_WINDOW_FRAME_WRONG_COMPARISON]). Write the earlier "
-               "bound first: ROWS BETWEEN {end} AND {start}.")
+               "bound first, as in {unit} BETWEEN {end} AND {start}.")
 
 
 def _offset(bound: object, side: object) -> int | None:
@@ -159,7 +159,9 @@ def _check_frame_order(window: exp.Expression) -> None:
         written = cast(exp.Expression, spec).sql("spark")
         bounds = written[written.upper().index("BETWEEN") + len("BETWEEN"):].split(" AND ")
         if len(bounds) == 2:
-            raise ValueError(FRAME_ORDER.format(start=bounds[0].strip().upper(), end=bounds[1].strip().upper()))
+            unit = str(spec.args.get("kind") or "ROWS").upper()
+            raise ValueError(FRAME_ORDER.format(start=bounds[0].strip().upper(), end=bounds[1].strip().upper(),
+                                                unit=unit))
     if first == 0 and start_side == "FOLLOWING":  # 0 FOLLOWING AND 0 PRECEDING is the current row; DuckDB refused it
         spec.set("start_side", "PRECEDING")
     if last == 0 and end_side == "PRECEDING":

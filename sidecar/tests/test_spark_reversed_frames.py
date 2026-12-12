@@ -74,3 +74,11 @@ def test_bounds_the_wrong_way_round_stop_by_name(run, frame, start, end):
 @pytest.mark.parametrize("frame", ["CURRENT ROW AND UNBOUNDED PRECEDING", "UNBOUNDED FOLLOWING AND CURRENT ROW"])
 def test_unbounded_on_the_wrong_side_stops_by_name(run, frame):
     assert run(f"SELECT i, sum(v) OVER (ORDER BY i ROWS BETWEEN {frame}) FROM w") == "error: " + spark_windows.FRAME_BOUND
+
+
+@pytest.mark.parametrize("unit", ["ROWS", "RANGE"])
+def test_the_wrong_order_message_names_the_frames_own_unit(run, unit):
+    """The fix the message gives keeps the frame's ROWS or RANGE (UX on WR-376)."""
+    error = run(f"SELECT i, sum(v) OVER (ORDER BY i {unit} BETWEEN 2 FOLLOWING AND 1 PRECEDING) FROM w ORDER BY i")
+    assert str(error).startswith("error: ") and "SPECIFIED_WINDOW_FRAME_WRONG_COMPARISON" in str(error), error
+    assert f"as in {unit} BETWEEN 1 PRECEDING AND 2 FOLLOWING." in str(error), error

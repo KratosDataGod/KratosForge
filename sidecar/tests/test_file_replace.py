@@ -172,3 +172,68 @@ def test_unlink_waits_out_a_brief_hold_then_says_so(tmp_path, monkeypatch):
     with pytest.raises(PermissionError):
         jsonfile.unlink(target)
     assert target.exists()
+
+
+def test_rename_tries_again_while_windows_refuses_it_and_never_gives_up_early(tmp_path, monkeypatch):
+    src, dst = tmp_path / "Report.ipynb", tmp_path / "Sales report.ipynb"
+    src.write_text("{}")
+    real, calls, waits = Path.rename, [], []
+
+    def scanned_twice(self, target):
+        calls.append(1)
+        if len(calls) <= 2:
+            raise PermissionError(13, "The process cannot access the file because it is being used by another process")
+        return real(self, target)
+
+    monkeypatch.setattr(own_time(monkeypatch, jsonfile), "sleep", waits.append)
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(Path, "rename", scanned_twice)
+        jsonfile.rename(src, dst)
+    assert dst.read_text() == "{}" and not src.exists()
+    assert len(calls) == 3 and waits == [0.05, 0.1]
+
+
+def test_rename_gives_up_after_about_one_and_a_half_seconds_and_other_errors_at_once(tmp_path, monkeypatch):
+    waits = []
+
+    def busy(self, target):
+        raise PermissionError(13, "busy")
+
+    monkeypatch.setattr(own_time(monkeypatch, jsonfile), "sleep", waits.append)
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(Path, "rename", busy)
+        with pytest.raises(PermissionError):
+            jsonfile.rename(tmp_path / "a", tmp_path / "b")
+    assert len(waits) == 5 and 1.5 <= sum(waits) <= 1.6
+
+    waits.clear()
+    with pytest.raises(FileNotFoundError):
+        jsonfile.rename(tmp_path / "missing", tmp_path / "b")
+    assert waits == [], "a missing file isn't waited for"
+
+
+def test_renaming_a_notebook_waits_out_a_scanner_on_its_file_and_its_resources(tmp_path, monkeypatch):
+    from fabric_desktop import notebook
+
+    folder = tmp_path / "notebooks"
+    folder.mkdir()
+    (folder / "Old.ipynb").write_text('{"cells": [], "metadata": {}, "nbformat": 4, "nbformat_minor": 5}')
+    real, refused = Path.rename, []
+
+    def scanned_once(self, target):
+        if self.name not in refused:  # each file or folder is held once, as by a virus scanner
+            refused.append(self.name)
+            raise PermissionError(13, "being used by another process")
+        return real(self, target)
+
+    monkeypatch.setattr(own_time(monkeypatch, jsonfile), "sleep", lambda s: None)
+    res = folder / "Old.resources"
+    if hasattr(notebook, "notebook_resources"):
+        res = notebook.notebook_resources.folder_for(folder / "Old.ipynb")
+        res.mkdir(parents=True)
+        (res / "data.csv").write_text("a\n1\n")
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(Path, "rename", scanned_once)
+        notebook._rename_with_resources(folder / "Old.ipynb", folder / "New.ipynb", "New")
+    assert (folder / "New.ipynb").exists() and not (folder / "Old.ipynb").exists()
+    assert "Old.ipynb" in refused, "the notebook's file was held once and still renamed"

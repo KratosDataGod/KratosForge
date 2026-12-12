@@ -148,6 +148,24 @@ def replace(src: str | os.PathLike[str], dst: str | os.PathLike[str]) -> None:
             time.sleep(REPLACE_BACKOFF * (2 ** attempt))
 
 
+def rename(src: str | os.PathLike[str], dst: str | os.PathLike[str]) -> None:
+    """Rename ``src`` to ``dst`` (a file or a folder), waiting out Windows refusing it (PermissionError)
+    while a virus scanner or the indexer has the file, or a file inside the folder, open, as ``replace``
+    does: about 1.5 s, then the error, naming the file and, where Windows says, the program. Unlike
+    ``replace``, it is for a name the caller has checked is free: callers refuse a ``dst`` that exists."""
+    for attempt in range(REPLACE_ATTEMPTS):
+        try:
+            Path(src).rename(dst)
+            return
+        except OSError as exc:
+            if not isinstance(exc, PermissionError) or attempt == REPLACE_ATTEMPTS - 1:
+                held = file_locks.locked_error(exc, src)
+                if held is None:
+                    raise
+                raise held from exc
+            time.sleep(REPLACE_BACKOFF * (2 ** attempt))
+
+
 def unlink(path: str | os.PathLike[str]) -> None:
     """Remove ``path`` if it is there, waiting out Windows refusing it (PermissionError) while a virus
     scanner or the indexer has it open, as ``replace`` does; still refused after that, the error."""

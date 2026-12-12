@@ -112,7 +112,7 @@ def test_a_catalog_that_refuses_is_said_and_the_next_table_is_still_tried(svc, m
     catalog = Catalog(500)
     results = run(svc, monkeypatch, catalog)
     assert all(r["status"] == "ok" and r["lineage"] == "not sent" for r in results)
-    assert results[0]["lineage_message"] == "lineage.example answered 500, so the lineage event wasn't taken."
+    assert results[0]["lineage_message"] == "lineage.example answered 500, so the lineage event wasn't accepted."
     assert len(catalog.posts) == len(results)
 
 

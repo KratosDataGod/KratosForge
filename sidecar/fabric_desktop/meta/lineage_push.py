@@ -9,7 +9,7 @@ Only HTTPS, and an address can't hold a user name, password, query or fragment, 
 the project's files. After a run on this PC, each table it finished (ok or failed) gets the same RunEvent the
 Downloads export writes (meta/openlineage.py): the run's id, result and time, the table's name and where it
 is kept, the tables it read (addresses cleaned of passwords, keys and query text), column names and types,
-column lineage and derive expressions. Never row data, file contents, tokens or e-mail addresses.
+column lineage and derive expressions. Never row data, file contents, tokens or email addresses.
 
 Sending never fails or holds up a run: the tables are written before anything is sent, every error is
 caught, each post has a short time limit, and once the catalog can't be reached the rest of that run's
@@ -111,7 +111,7 @@ def _send(project: Any, env: str, store: Any, results: list[dict[str, Any]], htt
             r["lineage"], r["lineage_message"] = "sent", f"Lineage event sent to {host}."
         else:
             r["lineage"] = "not sent"
-            r["lineage_message"] = f"{host} answered {resp.status_code}, so the lineage event wasn't taken."
+            r["lineage_message"] = f"{host} answered {resp.status_code}, so the lineage event wasn't accepted."
 
 
 def _events(project: Any, env: str, store: Any, finished: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:

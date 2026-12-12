@@ -653,7 +653,7 @@ To send each run's events to your catalog as it happens, set `openlineage_url` f
 openlineage_url = "https://lineage.example/api/v1/lineage"
 ```
 
-It's off until set, and each environment has its own. After a run on this PC, scheduled or not, each table the run finished (ok or failed) gets the same event the export writes, in one `POST` to that address. Nothing else is sent: no data rows, file contents, sign-in tokens or e-mail addresses. The run's results say **Lineage sent** or **Lineage not sent**, with the reason when you point at it.
+It's off until set, and each environment has its own. After a run on this PC, scheduled or not, each table the run finished (ok or failed) gets the same event the export writes, in one `POST` to that address. Nothing else is sent: no data rows, file contents, sign-in tokens or email addresses. The run's results say **Lineage sent (Preview)** or **Lineage not sent**, with the reason when you point at it.
 
 The address must start with `https://` and can't hold a user name, password, query string (`?...`) or `#` part, so no key is kept in the project's files. The save gate refuses one that does. A catalog that needs a key isn't supported yet.
 

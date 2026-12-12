@@ -284,6 +284,33 @@ pub fn rename_retrying(from: &Path, to: &Path) -> std::io::Result<()> {
     rename_retrying_with(from, to, |from, to| std::fs::rename(from, to), Duration::from_millis(250))
 }
 
+/// Deletes `path`, trying up to `tries` times a quarter of a second apart while it is locked (12
+/// is about 3 seconds). A file that is already gone is fine; any other error fails at once.
+pub fn remove_file_retrying(path: &Path, tries: u32) -> std::io::Result<()> {
+    remove_file_retrying_with(path, tries, |p| std::fs::remove_file(p), Duration::from_millis(250))
+}
+
+/// remove_file_retrying with the delete and the pause given, so tests can make it fail.
+pub fn remove_file_retrying_with(
+    path: &Path,
+    tries: u32,
+    mut remove: impl FnMut(&Path) -> std::io::Result<()>,
+    pause: Duration,
+) -> std::io::Result<()> {
+    let mut attempt = 1;
+    loop {
+        match remove(path) {
+            Ok(()) => return Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(e) if attempt < tries.max(1) && is_lock(&e) => {
+                attempt += 1;
+                std::thread::sleep(pause);
+            }
+            Err(e) => return Err(e),
+        }
+    }
+}
+
 /// rename_retrying with the rename and the pause between tries given, so tests can make it fail.
 pub fn rename_retrying_with(
     from: &Path,
@@ -603,6 +630,33 @@ mod tests {
         // The real thing.
         replace_file(&path, b"real", 1).unwrap();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "real");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_held_file_is_deleted_once_it_is_let_go_and_a_missing_one_is_fine() {
+        let dir = std::env::temp_dir().join(format!("kf-remove-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("signin.bin");
+        std::fs::write(&path, "x").unwrap();
+        let held = |n: &mut u32| -> std::io::Result<()> { *n += 1; Err(std::io::Error::from_raw_os_error(32)) };
+        // Held for two tries, then let go.
+        let mut tries = 0;
+        remove_file_retrying_with(&path, 5, |p| if tries < 2 { held(&mut tries) } else { std::fs::remove_file(p) },
+                                  Duration::from_millis(1)).unwrap();
+        assert!(!path.exists());
+        // Held throughout: the error says why after the tries given.
+        let mut tries = 0;
+        let e = remove_file_retrying_with(&path, 3, |_| held(&mut tries), Duration::from_millis(1)).unwrap_err();
+        assert_eq!((e.raw_os_error(), tries), (Some(32), 3));
+        // Another error isn't retried.
+        let mut tries = 0;
+        let e = remove_file_retrying_with(&path, 5, |_| { tries += 1; Err(std::io::Error::other("disk")) },
+                                          Duration::from_millis(1)).unwrap_err();
+        assert_eq!((e.to_string(), tries), ("disk".to_string(), 1));
+        // Already gone is fine, for the real thing too.
+        remove_file_retrying(&path, 1).unwrap();
         let _ = std::fs::remove_dir_all(&dir);
     }
 

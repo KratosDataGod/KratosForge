@@ -50,10 +50,6 @@ class Known:
 # Each entry names a gap this corpus found. Fix it, then delete the entry: the test fails while an entry matches
 # no case, so the list can't go stale.
 KNOWN: list[Known] = [
-    Known("frame-on-lag-or-lead-in-a-window-clause", "wrong", r"\b(lag|lead)\(.*\) OVER w\b",
-          "a frame on lag or lead is refused when written in OVER (...), but answered when it comes from a WINDOW "
-          "clause; Spark refuses both (WR-925)", says=r"rows where Spark stops \(AnalysisException: Cannot specify "
-          r"window frame", path="notebook"),
 ]
 
 

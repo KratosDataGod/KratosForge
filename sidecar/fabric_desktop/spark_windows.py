@@ -17,8 +17,8 @@
 The rest already answers as Spark does: NULLs first in an ascending window order, ties in rank,
 dense_rank and percent_rank, lag and lead's defaults, the default frames (RANGE up to the current
 row with an ORDER BY, the whole partition without one) and ntile's uneven groups. A window named in
-a WINDOW clause isn't checked here. Expected values are Spark 3.5's (CheckAnalysis, ResolveWindowFrame
-and ResolveWindowOrder); none of it was run on a Fabric cluster: UNVERIFIED live.
+a WINDOW clause is checked with the order and frame its definition gives (WR-925). Expected values are
+Spark 3.5's (CheckAnalysis, ResolveWindowFrame and ResolveWindowOrder); none of it was run on a Fabric cluster: UNVERIFIED live.
 """
 from __future__ import annotations
 
@@ -154,13 +154,37 @@ def check_windows(statement: exp.Expression) -> exp.Expression:
         if not isinstance(inner, (*_RANKING, *_SHIFTS)) or window.meta.get("kf_own_window"):
             continue
         window.meta[_MINE] = True
-        if window.args.get("alias") is None:  # OVER w: the named window holds the order and frame
-            order = window.args.get("order")
-            why = refusal(_NAMES[type(inner)], order is not None and bool(order.expressions),
-                          _frame(window.args.get("spec")))
-            if why:
-                raise ValueError(why)
+        resolved = _resolved(window)
+        if resolved is None:
+            continue  # a name no WINDOW clause defines: DuckDB stops on it
+        order, spec = resolved
+        why = refusal(_NAMES[type(inner)], order is not None and bool(order.expressions), _frame(spec))
+        if why:
+            raise ValueError(why)
     return statement
+
+
+_MOST_NAMED = 32  # links of a chain of named windows (w3 AS (w2 ...), w2 AS (w1 ...)) followed
+
+
+def _resolved(window: exp.Window) -> tuple[exp.Expression | None, exp.Expression | None] | None:
+    """The ORDER BY and frame ``window`` runs with: its own, or for OVER w (or OVER (w ...)) the nearest in the
+    chain of named windows from its query's WINDOW clause (WR-925: a frame on lag that came from a WINDOW clause
+    ran, where the same frame in OVER (...) was refused). None for a name no WINDOW clause defines."""
+    order, spec, name = window.args.get("order"), window.args.get("spec"), window.args.get("alias")
+    select = window.find_ancestor(exp.Select)
+    defined = select.args.get("windows") or [] if select is not None else []
+    named = {d.this.name.lower(): d for d in defined if isinstance(d.this, exp.Identifier)}
+    for _ in range(_MOST_NAMED):
+        if name is None:
+            break
+        definition = named.get(name.name.lower())
+        if definition is None:
+            return None
+        order = order if order is not None else definition.args.get("order")
+        spec = spec if spec is not None else definition.args.get("spec")
+        name = definition.args.get("alias")
+    return order, spec
 
 
 RANGE_DATE = ("A RANGE frame given as an INTERVAL in days, hours, minutes or seconds can't order by a date, so "

@@ -253,6 +253,14 @@ def _read_yaml(path: Path) -> Any:
         raise _YamlError(str(exc)) from None
 
 
+def _utf8(text: str) -> bool:
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
 def _as_list(value: Any) -> list[str] | None:
     if value is None:
         return None
@@ -393,6 +401,9 @@ def load_parameters(root: Path, environment: str) -> dict[str, Any]:
                                 ignore_case=entry.get("ignore_case") in (True, "true", "True"),
                                 item_type=_as_list(entry.get("item_type")), item_name=_as_list(entry.get("item_name")),
                                 file_path=_as_list(entry.get("file_path")), source=source)
+                    if not all(_utf8(t) for t in (rule.find, rule.replace or "")):
+                        raise ValueError("it holds a \\u escape that isn't a whole character (a lone surrogate, "
+                                         "such as \\uD800), which can't be written to a file")
                     if rule.is_regex:
                         if _NESTED_QUANTIFIER.search(find):
                             raise ValueError("the pattern repeats a group that itself repeats, which can take hours to run")

@@ -1,7 +1,8 @@
 """WR-694: parameter.yml from a repository is read by Deployment preview (PB-041). Whatever the file holds, reading
 it ends in rules and findings, never in an error that stops the preview: an extend name with a NUL in it raised
-ValueError, one too long for the file system raised OSError, and a regex find_value with a repeat count
-re.compile can't hold raised OverflowError.
+ValueError, one too long for the file system raised OSError, a regex find_value with a repeat count
+re.compile can't hold raised OverflowError, and a value holding a lone surrogate (YAML "\\uD800") raised
+UnicodeEncodeError when the preview wrote it (bug-810, found by mutation).
 
 Seeded fuzzing (stdlib random): random YAML documents built from parameter.yml's own keys and odd values, and
 random byte damage to a valid file. Each must come back as {file, rules, findings} with known finding levels."""
@@ -58,6 +59,24 @@ def test_a_regex_repeat_count_too_large_is_a_finding(tmp_path, pattern):
     got = _check(tmp_path)
     assert [f["id"] for f in got["findings"]] == ["param.rule"] and not got["rules"]
     assert "repeat count in the pattern is too large" in got["findings"][0]["text"]
+
+
+@pytest.mark.parametrize("rule", [
+    'find_value: dev-id, replace_value: {TEST: "\\ud800"}',
+    'find_value: "dev-(id)", is_regex: true, replace_value: {TEST: "x\\udfff"}',
+    'find_value: "dev-\\ud800", replace_value: {_ALL_: x}',
+])
+def test_a_lone_surrogate_in_a_rule_is_a_finding_and_the_preview_still_runs(tmp_path, rule):
+    nb = tmp_path / "nb.Notebook"
+    nb.mkdir()
+    (nb / ".platform").write_bytes(b'{"metadata": {"type": "Notebook", "displayName": "nb"}}')
+    (nb / "a.py").write_bytes(b"dev-id\n")
+    _write(tmp_path, "parameter.yml", f"find_replace:\n  - {{{rule}}}\n")
+    got = _check(tmp_path)
+    assert [f["id"] for f in got["findings"]] == ["param.rule"] and not got["rules"]
+    assert "lone surrogate" in got["findings"][0]["text"]
+    out = ds.prepare(tmp_path, "", "TEST", ds.Target("w", "ws", []))
+    assert "param.rule" in [f["id"] for f in out["findings"]] and not out["replacements"]
 
 
 ODD = [None, True, 0, -1, 1.5, float("inf"), "", "TEST", "_ALL_", "$workspace.id", "..", "../x.yml", "/abs.yml",

@@ -13,6 +13,7 @@ import polars as pl
 from deltalake import DeltaTable, write_deltalake
 from deltalake.exceptions import CommitFailedError
 
+from fabric_desktop import delta_history
 from fabric_desktop import delta_profile
 from fabric_desktop.meta import Engine, LocalStore, Project
 from fabric_desktop.meta.templates import init_project
@@ -149,7 +150,7 @@ def test_a_run_with_nothing_new_writes_nothing(tmp_path):
     res = s.run(day=DAY2)
     assert res.rows_read == 0 and s.write_step(res) == "nothing new to write"
     assert next(x for x in res.steps if x.name == "write").rows == 10  # counted from the Delta log
-    assert len(DeltaTable(s.store.uri("LH_Bronze", "dbo", "events")).history()) == 1
+    assert len(delta_history.history(DeltaTable(s.store.uri("LH_Bronze", "dbo", "events")))) == 1
 
 
 def test_null_keys_and_keyless_tables_behave_as_before(tmp_path):
@@ -167,8 +168,8 @@ def test_null_keys_and_keyless_tables_behave_as_before(tmp_path):
         s.run()
         s.source(rows([1, 2], DAY2))
         s.run(day=DAY2)
-    assert len(DeltaTable(new.store.uri("LH_Bronze", "dbo", "events")).history(1)) == 1
-    assert DeltaTable(new.store.uri("LH_Bronze", "dbo", "events")).history(1)[0]["operation"] == "WRITE"
+    assert len(delta_history.history(DeltaTable(new.store.uri("LH_Bronze", "dbo", "events")), 1)) == 1
+    assert delta_history.history(DeltaTable(new.store.uri("LH_Bronze", "dbo", "events")), 1)[0]["operation"] == "WRITE"
     assert new.table().height == 5 and new.table().equals(old.table())
 
 

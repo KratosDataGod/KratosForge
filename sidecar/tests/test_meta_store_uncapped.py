@@ -11,6 +11,7 @@ import pytest
 from deltalake import DeltaTable
 from deltalake.exceptions import CommitFailedError
 
+from fabric_desktop import delta_history
 from fabric_desktop.leases import LeaseLost
 from fabric_desktop.meta import store as S
 from fabric_desktop.meta.store import LocalStore, OneLakeStore
@@ -243,7 +244,7 @@ def test_a_meta_compaction_rewrites_the_files_and_syncs_its_commit(store, monkey
     monkeypatch.setattr(S.durable, "sync_commits", lambda uri, first, last: synced.append((first, last)))
     store._tidy_meta("watermarks", 100)
     t = DeltaTable(store.uri(S.META_LAKEHOUSE, "meta", "watermarks"))
-    assert t.version() == 3 and t.history(1)[0]["operation"] == "OPTIMIZE"
+    assert t.version() == 3 and delta_history.history(t, 1)[0]["operation"] == "OPTIMIZE"
     assert synced == [(101, 3)]
 
 

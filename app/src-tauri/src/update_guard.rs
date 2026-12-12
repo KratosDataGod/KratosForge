@@ -129,6 +129,8 @@ fn read_state(path: &Path) -> Value {
         .unwrap_or_else(|| json!({}))
 }
 
+/// Never call this on the main thread: it may wait out a lock for about 15 seconds, and the window
+/// can't respond while it does. Today it runs at start-up and from update threads.
 fn write_state(path: &Path, state: &Value) -> Result<(), String> {
     replace_file(path, &serde_json::to_vec_pretty(state).map_err(|e| e.to_string())?, 60)
         .map_err(|e| format!("Could not save {}: {e}", path.display()))
@@ -151,10 +153,15 @@ pub fn replace_file_with(
     mut rename: impl FnMut(&Path, &Path) -> std::io::Result<()>,
     pause: Duration,
 ) -> std::io::Result<()> {
+    // Per process and per call, so two threads saving the same file never share a temporary file.
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let mut tmp = path.as_os_str().to_owned();
-    tmp.push(format!(".{}.tmp", std::process::id()));
+    tmp.push(format!(".{}-{}.tmp", std::process::id(), NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
     let tmp = std::path::PathBuf::from(tmp);
-    std::fs::write(&tmp, bytes)?;
+    if let Err(e) = std::fs::write(&tmp, bytes) {
+        let _ = std::fs::remove_file(&tmp); // a disk that filled up part way leaves no partial file
+        return Err(e);
+    }
     let mut attempt = 1;
     loop {
         match rename(&tmp, path) {

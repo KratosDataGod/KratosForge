@@ -2453,6 +2453,7 @@ fn fabric_pop_up(
 /// (as Edge and Chrome protect their own cookies), and puts them back when the view opens.
 mod signin {
     use std::path::PathBuf;
+    use std::sync::atomic::{AtomicU64, Ordering};
     use std::sync::Mutex;
     use std::time::Duration;
 
@@ -2513,6 +2514,9 @@ mod signin {
 
     /// Forgets the saved sign-in and signs the open view out (Sign out in the account menu).
     pub fn forget(app: &tauri::AppHandle) {
+        // A save still waiting out a lock sees this and takes its file back off the disk. Forget
+        // doesn't wait for it: it may run on the main thread.
+        FORGETS.fetch_add(1, Ordering::SeqCst);
         let _ = std::fs::remove_file(file());
         *LAST.lock().unwrap() = Vec::new();
         let views: Vec<_> = [super::FABRIC_VIEW, super::FABRIC_POP_OUT_VIEW]
@@ -2598,8 +2602,11 @@ mod signin {
 
     static LAST: Mutex<Vec<u8>> = Mutex::new(Vec::new());
     static STARTED: Mutex<bool> = Mutex::new(false);
+    /// How many sign-outs there have been. A save that started before one never stays on disk.
+    static FORGETS: AtomicU64 = AtomicU64::new(0);
 
     fn save(cookies: &[Cookie<'_>]) {
+        let forgets = FORGETS.load(Ordering::SeqCst);
         let bytes = encode(cookies);
         let mut last = LAST.lock().unwrap();
         if *last == bytes {
@@ -2608,13 +2615,38 @@ mod signin {
         match dpapi::protect(&bytes) {
             Ok(sealed) => {
                 // Its own thread, so it may wait out a lock for as long as an update does.
-                match crate::update_guard::replace_file(&file(), &sealed, 60) {
-                    Ok(()) => *last = bytes,
+                let saved = save_unless_forgotten(&file(), &sealed, forgets, |path, bytes| {
+                    crate::update_guard::replace_file(path, bytes, 60)
+                });
+                match saved {
+                    Ok(true) => *last = bytes,
+                    Ok(false) => {}
                     Err(e) => eprintln!("Fabric view: could not save the sign-in to {} ({e}); it is tried again in a few seconds", file().display()),
                 }
             }
             Err(e) => eprintln!("Fabric view: could not save the sign-in ({e})"),
         }
+    }
+
+    /// Writes the sealed sign-in, then removes it again if a sign-out came after the save began
+    /// (`forgets` is FORGETS as it was then): a save that waited out a lock never lands after a
+    /// sign-out and brings the sign-in back on the next start. False when it was taken back. A
+    /// sign-out that comes after the check removes the file itself.
+    fn save_unless_forgotten(
+        path: &std::path::Path,
+        sealed: &[u8],
+        forgets: u64,
+        write: impl FnOnce(&std::path::Path, &[u8]) -> std::io::Result<()>,
+    ) -> std::io::Result<bool> {
+        if FORGETS.load(Ordering::SeqCst) != forgets {
+            return Ok(false);
+        }
+        write(path, sealed)?;
+        if FORGETS.load(Ordering::SeqCst) != forgets {
+            let _ = std::fs::remove_file(path);
+            return Ok(false);
+        }
+        Ok(true)
     }
 
     /// Reads the view's cookies on a thread of its own: on Windows, reading them from a
@@ -2702,6 +2734,35 @@ mod signin {
             assert_eq!((back[0].name(), back[0].value(), back[0].domain()), ("ESTSAUTH", "abc", Some("login.microsoftonline.com")));
             assert_eq!(back[0].expires(), Some(Expiration::Session));
             assert_eq!((back[0].http_only(), back[0].secure(), back[0].same_site()), (Some(true), Some(true), Some(SameSite::None)));
+        }
+
+        #[test]
+        fn a_save_that_lands_after_a_sign_out_is_taken_back_off_the_disk() {
+            let dir = std::env::temp_dir().join(format!("kf-signin-{}", std::process::id()));
+            std::fs::create_dir_all(&dir).unwrap();
+            let path = dir.join("fabric-view-signin.bin");
+
+            // Nothing forgotten: the save stays.
+            let before = FORGETS.load(Ordering::SeqCst);
+            assert!(save_unless_forgotten(&path, b"one", before, |p, b| std::fs::write(p, b)).unwrap());
+            assert!(path.exists());
+
+            // A sign-out while the write waits out a lock: the write lands, then goes.
+            let before = FORGETS.load(Ordering::SeqCst);
+            let kept = save_unless_forgotten(&path, b"two", before, |p, b| {
+                FORGETS.fetch_add(1, Ordering::SeqCst);
+                let _ = std::fs::remove_file(p);
+                std::fs::write(p, b)
+            })
+            .unwrap();
+            assert!(!kept);
+            assert!(!path.exists());
+
+            // A save that began before a sign-out doesn't write at all.
+            let stale = FORGETS.load(Ordering::SeqCst);
+            FORGETS.fetch_add(1, Ordering::SeqCst);
+            assert!(!save_unless_forgotten(&path, b"three", stale, |_, _| panic!("must not write")).unwrap());
+            let _ = std::fs::remove_dir_all(&dir);
         }
     }
 }

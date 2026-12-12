@@ -50,26 +50,11 @@ def _parse(text: str) -> exp.Expr:
     return sql_dialects.parse_one(text, read="duckdb")
 
 
-def _put(node: exp.Expr, text: str) -> exp.Expr:
-    new = _parse(text)
+def _put(node: exp.Expr, text: str | exp.Expr) -> exp.Expr:
+    new = _parse(text) if isinstance(text, str) else text
     new.meta.update({k: v for k, v in node.meta.items() if k.startswith("kf_order")})  # spark_ordering's marks
     node.replace(new)
     return new
-
-
-def _marks_in(node: exp.Expr) -> list[tuple[type, str, dict[str, Any]]]:
-    """The fix marks on nodes inside ``node`` (an inner size already written), by each node's SQL, for _put_marks."""
-    return [(type(n), _sql(n), {k: v for k, v in n.meta.items() if k in (_KEY, _ARG)})
-            for n in node.walk() if _KEY in n.meta or _ARG in n.meta]
-
-
-def _put_marks(new: exp.Expr, marks: list[tuple[type, str, dict[str, Any]]]) -> None:
-    """Each mark _marks_in read, on every node of ``new`` written from that node: _put builds ``new`` from text,
-    which drops them, so size(map('x', size(m))) kept the array form of its inner size (WR-370)."""
-    for kind, text, meta in marks:
-        for n in new.walk():
-            if n is not new and type(n) is kind and not (_KEY in n.meta or _ARG in n.meta) and _sql(n) == text:
-                n.meta.update(meta)
 
 
 def _mark(node: exp.Expr, kind: str, arg: exp.Expr) -> None:
@@ -106,9 +91,35 @@ def _once_arg(new: exp.Expr, name: str = "a") -> exp.Expr | None:
     return None
 
 
-def _size_sql(arg: exp.Expr, is_map: bool) -> str:
+def _placed(template: str, *, read_once: bool = False, **parts: exp.Expr) -> exp.Expr:
+    """_once's SQL as a tree, with a copy of each part's node put in its place rather than its text: an outer call
+    written after an inner one keeps the inner one's tree, marks and all (and reads no deeper text than the
+    template's). ``read_once``: read the parts once, through a one-element list, also when none is volatile."""
+    if read_once or any(part.find(*_VOLATILE) for part in parts.values()):
+        fields = ", ".join(f"'kf_{name}': kf_part_{name}" for name in parts)
+        body = template.format(**{name: f"kf_once.kf_{name}" for name in parts})
+        text = f"(LIST_TRANSFORM([{{{fields}}}], kf_once -> {body}))[1]"
+    else:
+        text = template.format(**{name: f"kf_part_{name}" for name in parts})
+    tree = _parse(text)
+    for column in list(tree.find_all(exp.Column)):
+        if not column.table and column.name.startswith("kf_part_"):
+            column.replace(parts[column.name[len("kf_part_"):]].copy())
+    return tree
+
+
+_SIZED = "kf_complex_sized"  # a size spark_complex wrote: a size around it reads it once (WR-370)
+
+
+def _size_tree(arg: exp.Expr, is_map: bool | None) -> exp.Expr:
+    """size(arg) as a tree, arg's own node in place. A size inside it (size(map('x', size(m)))) is read once, so
+    nesting grows the SQL linearly. ``is_map`` None: array_size, NULL for NULL as in Spark."""
     count = "CARDINALITY({a})" if is_map else "ARRAY_LENGTH({a})"
-    return _once(f"CASE WHEN {{a}} IS NULL THEN -1 ELSE CAST({count} AS INT) END", a=arg)
+    empty = "NULL" if is_map is None else "-1"
+    nested = any(n.meta.get(_SIZED) for n in arg.walk())
+    new = _placed(f"CASE WHEN {{a}} IS NULL THEN {empty} ELSE CAST({count} AS INT) END", read_once=nested, a=arg)
+    new.meta[_SIZED] = True
+    return new
 
 
 _CALLS = (exp.ArrayContains, exp.ArrayPosition, exp.Flatten, exp.ArraySize, exp.Reverse, exp.GenerateSeries,
@@ -160,15 +171,14 @@ def spark_complex_results(statement: exp.Expression) -> exp.Expression:
             stop = exp.Literal.string(_MAP_KEYS).sql("duckdb").replace("{", "{{").replace("}", "}}")
             _put(node, _once(f"CASE WHEN {nulls} THEN NULL WHEN ARRAY_LENGTH(MAP_KEYS({joined})) < {keys} "
                              f"THEN ERROR({stop}) ELSE {joined} END", **maps))
-    for node in _mine(reversed(list(statement.find_all(exp.ArraySize)))):  # inner first: an outer one's text holds it
+    # inner first, each put in the outer one as its tree: size(map('x', size(m))) keeps its inner size's mark (WR-370)
+    for node in _mine(reversed(list(statement.find_all(exp.ArraySize)))):
         if node.meta.get(spark_sql_names._NAME) == "array_size":  # NULL for NULL, and arrays only, as in Spark
-            _put(node, _once("CASE WHEN {a} IS NULL THEN NULL ELSE CAST(ARRAY_LENGTH({a}) AS INT) END", a=node.this))
+            _put(node, _size_tree(node.this, None))
             continue
         literal_map = isinstance(node.this, (exp.Map, exp.VarMap, exp.MapFromEntries))
-        inner = _marks_in(node.this)
-        new = _put(node, _size_sql(node.this, is_map=literal_map))
+        new = _put(node, _size_tree(node.this, literal_map))
         _mark(new, "size", _once_arg(new) or cast(exp.Is, new.find(exp.Is)).this)
-        _put_marks(new, inner)
     for node in _mine(list(statement.find_all(exp.Reverse))):
         _mark(node, "reverse", node.this)
     for node in _mine(list(statement.find_all(exp.GenerateSeries))):
@@ -347,7 +357,7 @@ def _complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] | None
         is_map = dtype.is_type(exp.DataType.Type.MAP)
         value = source if source is not None else arg
         if kind == "size" and is_map:
-            node.replace(_parse(_size_sql(value, is_map=True)))
+            node.replace(_size_tree(value, True))
         elif kind == "sequence" and dtype.is_type(*exp.DataType.INTEGER_TYPES):
             whole = "INT" if dtype.is_type(exp.DataType.Type.INT) else "BIGINT"
             parts = {"s": node.args["start"], "e": node.args["end"]}
@@ -905,7 +915,7 @@ def frame_text_casts(statement: exp.Expr, schema: Any, casts: list[tuple[exp.Exp
 
 def _unmark(statement: exp.Expr) -> exp.Expr:
     for node in statement.walk():
-        for key in (_KEY, _ARG, _ID, TYPED, "kf_complex_source", _PLAIN, _POS, _OUTER, OUTER_ARG):
+        for key in (_KEY, _ARG, _ID, TYPED, "kf_complex_source", _PLAIN, _POS, _OUTER, OUTER_ARG, _SIZED):
             node.meta.pop(key, None)
     return statement
 

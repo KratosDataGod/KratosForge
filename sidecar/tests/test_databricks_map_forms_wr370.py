@@ -12,6 +12,8 @@ Answers are Spark 3.5's for the same queries."""
 
 from __future__ import annotations
 
+import time
+
 import pytest
 
 from fabric_desktop.engines import local_sql
@@ -66,3 +68,29 @@ def test_a_size_inside_another_or_in_arithmetic(run, code, want):
 def test_arrays_keep_their_forms(run):
     assert run("SELECT size(array(size(m), 1)) * 2 FROM t WHERE id = 1") == [[4]]
     assert run("SELECT explode(filter(array(1, 2, 3), x -> x > 1)) ORDER BY 1") == [[2], [3]]
+
+
+def _nested(kind: str, depth: int) -> str:
+    value = "m" if kind == "map" else "array(1, 2)"
+    for i in range(depth):
+        value = f"map('x{i}', size({value}))" if kind == "map" else f"array(size({value}))"
+    return f"SELECT size({value}) FROM t WHERE id = 1"
+
+
+@pytest.mark.parametrize("kind", ["map", "array"])
+def test_nested_sizes_grow_linearly(run, kind):
+    # Each size is put in the one around it as its tree and read once there, so the SQL grows by the same amount
+    # each level; written from text, each level read the one inside twice and doubled.
+    from fabric_desktop import sql
+    sizes = [len(sql.duckdb_sql(sql.parse(_nested(kind, d), "spark")[0])) for d in (2, 4, 8)]
+    assert sizes[2] - sizes[1] < 2.5 * (sizes[1] - sizes[0])
+
+    def fastest(depth: int) -> float:  # the rewrite's own (Python) time, best of three: a slow runner adds time
+        times = []
+        for _ in range(3):
+            start = time.thread_time()
+            assert run(_nested(kind, depth)) == [[1]]
+            times.append(time.thread_time() - start)
+        return min(times)
+    # 4x the depth: about 4x the time when linear, 16x when quadratic, and far more when it doubles per level
+    assert fastest(8) < max(fastest(2), 0.05) * 9

@@ -8,7 +8,8 @@ Databricks SQL share it):
 - flatten is NULL when one of the inner arrays is NULL.
 - map_concat stops with Spark's message when two maps share a key (spark.sql.mapKeyDedupPolicy is
   EXCEPTION by default).
-- size and cardinality are -1 for NULL (spark.sql.legacy.sizeOfNull, true with ANSI off), and an int.
+- size and cardinality are -1 for NULL (spark.sql.legacy.sizeOfNull, true with ANSI off), NULL in Databricks SQL
+  (ANSI on), and an int.
 - LATERAL VIEW OUTER explode (and posexplode) of an empty or NULL array keeps the row, with NULLs.
 
 Some answers depend on whether a column is an array or a map, which only the bound tables tell. Once
@@ -111,11 +112,12 @@ def _placed(template: str, *, read_once: bool = False, **parts: exp.Expr) -> exp
 _SIZED = "kf_complex_sized"  # a size spark_complex wrote: a size around it reads it once (WR-370)
 
 
-def _size_tree(arg: exp.Expr, is_map: bool | None) -> exp.Expr:
+def _size_tree(arg: exp.Expr, is_map: bool | None, ansi: bool = False) -> exp.Expr:
     """size(arg) as a tree, arg's own node in place. A size inside it (size(map('x', size(m)))) is read once, so
-    nesting grows the SQL linearly. ``is_map`` None: array_size, NULL for NULL as in Spark."""
+    nesting grows the SQL linearly. ``is_map`` None: array_size, NULL for NULL as in Spark. Size of NULL is -1 with
+    ANSI off (spark.sql.legacy.sizeOfNull), NULL with it on, as in Databricks SQL (``ansi``, WR-372)."""
     count = "CARDINALITY({a})" if is_map else "ARRAY_LENGTH({a})"
-    empty = "NULL" if is_map is None else "-1"
+    empty = "NULL" if is_map is None or ansi else "-1"
     nested = any(n.meta.get(_SIZED) for n in arg.walk())
     new = _placed(f"CASE WHEN {{a}} IS NULL THEN {empty} ELSE CAST({count} AS INT) END", read_once=nested, a=arg)
     new.meta[_SIZED] = True
@@ -125,6 +127,7 @@ def _size_tree(arg: exp.Expr, is_map: bool | None) -> exp.Expr:
 _CALLS = (exp.ArrayContains, exp.ArrayPosition, exp.Flatten, exp.ArraySize, exp.Reverse, exp.GenerateSeries,
           exp.Explode, exp.Lateral, exp.Anonymous, exp.JSONFormat)
 _WRITTEN = "kf_complex_written"
+_ANSI = "kf_complex_ansi"  # Databricks SQL (ANSI on): size of NULL is NULL (WR-372)
 _POS, _OUTER = "kf_complex_pos", "kf_complex_outer"
 # spark_builtins_sql's explode_outer and posexplode_outer templates tag what they write (the kind) and its
 # argument, so a map's form replaces them once the argument's type is known (WR-369)
@@ -146,8 +149,8 @@ def _mine(nodes: Any) -> list[Any]:
     return [n for n in nodes if n.meta.pop(_WRITTEN, False)]
 
 
-def spark_complex_results(statement: exp.Expression) -> exp.Expression:
-    """``statement`` with the fixes in the module docstring that don't need its types."""
+def spark_complex_results(statement: exp.Expression, ansi: bool = False) -> exp.Expression:
+    """``statement`` with the fixes in the module docstring that don't need its types; ``ansi`` for Databricks SQL."""
     holder = exp.Tuple(expressions=[statement])  # so the statement itself can be replaced, as in spark_expr
     for node in _mine(list(statement.find_all(exp.ArrayContains))):
         new = _put(node, _once("CASE WHEN {a} IS NULL OR {v} IS NULL THEN NULL WHEN LIST_CONTAINS({a}, {v}) THEN TRUE "
@@ -177,7 +180,8 @@ def spark_complex_results(statement: exp.Expression) -> exp.Expression:
             _put(node, _size_tree(node.this, None))
             continue
         literal_map = isinstance(node.this, (exp.Map, exp.VarMap, exp.MapFromEntries))
-        new = _put(node, _size_tree(node.this, literal_map))
+        new = _put(node, _size_tree(node.this, literal_map, ansi))
+        new.meta[_ANSI] = ansi
         _mark(new, "size", _once_arg(new) or cast(exp.Is, new.find(exp.Is)).this)
     for node in _mine(list(statement.find_all(exp.Reverse))):
         _mark(node, "reverse", node.this)
@@ -357,7 +361,7 @@ def _complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] | None
         is_map = dtype.is_type(exp.DataType.Type.MAP)
         value = source if source is not None else arg
         if kind == "size" and is_map:
-            node.replace(_size_tree(value, True))
+            node.replace(_size_tree(value, True, bool(node.meta.get(_ANSI))))
         elif kind == "sequence" and dtype.is_type(*exp.DataType.INTEGER_TYPES):
             whole = "INT" if dtype.is_type(exp.DataType.Type.INT) else "BIGINT"
             parts = {"s": node.args["start"], "e": node.args["end"]}
@@ -915,7 +919,7 @@ def frame_text_casts(statement: exp.Expr, schema: Any, casts: list[tuple[exp.Exp
 
 def _unmark(statement: exp.Expr) -> exp.Expr:
     for node in statement.walk():
-        for key in (_KEY, _ARG, _ID, TYPED, "kf_complex_source", _PLAIN, _POS, _OUTER, OUTER_ARG, _SIZED):
+        for key in (_KEY, _ARG, _ID, TYPED, "kf_complex_source", _PLAIN, _ANSI, _POS, _OUTER, OUTER_ARG, _SIZED):
             node.meta.pop(key, None)
     return statement
 

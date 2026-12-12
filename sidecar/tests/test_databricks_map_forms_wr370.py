@@ -94,3 +94,9 @@ def test_nested_sizes_grow_linearly(run, kind):
         return min(times)
     # 4x the depth: about 4x the time when linear, 16x when quadratic, and far more when it doubles per level
     assert fastest(8) < max(fastest(2), 0.05) * 9
+
+
+def test_array_size_of_null_stays_null(run):
+    # array_size is NULL for NULL in both dialects (as in Spark), unlike size's -1 with ANSI off
+    assert run("SELECT array_size(CAST(NULL AS ARRAY<INT>)), array_size(array(size(m))) FROM t WHERE id = 1") == \
+        [[None, 1]]

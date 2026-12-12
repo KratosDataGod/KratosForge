@@ -55,6 +55,9 @@ def test_forall_answers_as_spark(query, want):
     ("SELECT map_contains_key(map(1, 'a', 2, 'b'), 2)", True),
     ("SELECT map_contains_key(map(1, 'a', 2, 'b'), 3)", False),
     ("SELECT map_contains_key(map(1, 'a'), NULL)", None),
+    ("SELECT map_contains_key(CAST(map() AS MAP<INT, STRING>), NULL)", None),
+    ("SELECT map_contains_key(CAST(map() AS MAP<INT, STRING>), 1)", False),
+    ("SELECT map_contains_key(CAST(NULL AS MAP<INT, STRING>), 1)", None),
 ])
 def test_map_contains_key_takes_the_map_first(query, want):
     assert answer(query) is want

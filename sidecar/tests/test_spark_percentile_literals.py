@@ -2,6 +2,8 @@
 DOUBLE)" before any query ran, where F.percentile read it. Both now read lit() and a number cast of it the same way
 (_percentage_value), and refuse a column or an out-of-range value by name. Expected values and names are
 Spark 4.0.1's on n = 1, 2, 4."""
+import time
+
 import pytest
 
 from fabric_desktop import spark_compat
@@ -84,3 +86,24 @@ def test_other_texts_are_not_a_constant(text):
     """At most 4 number casts are taken off; a deeper text, or a cast to another type, is refused by the range
     check with the text as it was."""
     assert spark_compat._percentage_value(_Text(text)) == text
+
+
+def test_lit_items_in_a_list_are_read(df, F):
+    """Spark takes lit() inside array(); a list of lit()s reads as the list of their numbers (Security)."""
+    assert _one(df.select(F.percentile_approx("n", [F.lit(0.25), 0.75])))[1] == [1, 4]
+    assert _one(df.select(F.percentile("n", [F.lit(0.25), F.lit(0.75)])))[1] == [1.5, 3.0]
+
+
+def test_long_text_is_read_in_linear_time(F):
+    """A cast of a long expression isn't a constant; it is refused at once, not after quadratic backtracking (Security:
+    50k spaces took 4 s through a (.*) regex)."""
+    column = (F.lit(0.5).cast("double") + F.lit(" " * 50_000)).cast("real")
+    start = time.thread_time()
+    with pytest.raises(ValueError, match="percentage must be a number"):
+        F.percentile_approx("n", column)
+    assert time.thread_time() - start < 0.1
+    long = "CAST(( " + " " * 50_000 + "x) AS DOUBLE)"
+    start = time.thread_time()
+    assert spark_compat._peel_number_cast(long) is not None
+    assert spark_compat._percentage_value(_Text(long)) == long
+    assert time.thread_time() - start < 0.1

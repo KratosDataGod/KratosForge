@@ -145,6 +145,19 @@ def mark_calls(statement: exp.Expression) -> exp.Expression:
     return statement
 
 
+_SEARCHED = "kf_complex_searched"  # an array_contains or array_position spark_complex_results wrote
+
+
+def _innermost_first(statement: exp.Expr, *kinds: type) -> list[Any]:
+    """The nodes of these kinds in ``statement``, each one inside another before it."""
+    def depth(node: exp.Expr) -> int:
+        count = 0
+        while node.parent is not None:
+            node, count = node.parent, count + 1
+        return count
+    return sorted(statement.find_all(*kinds), key=depth, reverse=True)
+
+
 def _mine(nodes: Any) -> list[Any]:
     return [n for n in nodes if n.meta.pop(_WRITTEN, False)]
 
@@ -152,16 +165,23 @@ def _mine(nodes: Any) -> list[Any]:
 def spark_complex_results(statement: exp.Expression, ansi: bool = False) -> exp.Expression:
     """``statement`` with the fixes in the module docstring that don't need its types; ``ansi`` for Databricks SQL."""
     holder = exp.Tuple(expressions=[statement])  # so the statement itself can be replaced, as in spark_expr
-    for node in _mine(list(statement.find_all(exp.ArrayContains))):
-        new = _put(node, _once("CASE WHEN {a} IS NULL OR {v} IS NULL THEN NULL WHEN LIST_CONTAINS({a}, {v}) THEN TRUE "
-                               "WHEN LIST_COUNT({a}) < ARRAY_LENGTH({a}) THEN NULL ELSE FALSE END",
-                               a=node.this, v=node.expression))
-        spark_coercion.carry(node, new, "ARRAY_CONTAINS")
-    for node in _mine(list(statement.find_all(exp.ArrayPosition))):
-        new = _put(node, _once("CASE WHEN {a} IS NULL OR {v} IS NULL THEN NULL "
-                               "ELSE CAST(COALESCE(LIST_POSITION({a}, {v}), 0) AS BIGINT) END",
-                               a=node.this, v=node.expression))
-        spark_coercion.carry(node, new, "LIST_POSITION")
+    # array_contains and array_position innermost first: each is written from its arguments' text, so an outer one
+    # written first held an inner one as DuckDB's, and array_position(array(0), array_position(a, 9)) read the
+    # inner one's NULL for "not found" where Spark gives 0 (WR-374)
+    # An inner one already written is read once by the outer one, so nesting grows the SQL linearly.
+    for node in _mine(_innermost_first(statement, exp.ArrayContains, exp.ArrayPosition)):
+        nested = any(n.meta.get(_SEARCHED) for part in (node.this, node.expression) for n in part.walk())
+        if isinstance(node, exp.ArrayContains):
+            new = _put(node, _placed("CASE WHEN {a} IS NULL OR {v} IS NULL THEN NULL WHEN LIST_CONTAINS({a}, {v}) "
+                                     "THEN TRUE WHEN LIST_COUNT({a}) < ARRAY_LENGTH({a}) THEN NULL ELSE FALSE END",
+                                     read_once=nested, a=node.this, v=node.expression))
+            spark_coercion.carry(node, new, "ARRAY_CONTAINS")
+        else:
+            new = _put(node, _placed("CASE WHEN {a} IS NULL OR {v} IS NULL THEN NULL "
+                                     "ELSE CAST(COALESCE(LIST_POSITION({a}, {v}), 0) AS BIGINT) END",
+                                     read_once=nested, a=node.this, v=node.expression))
+            spark_coercion.carry(node, new, "LIST_POSITION")
+        new.meta[_SEARCHED] = True
     for node in _mine(list(statement.find_all(exp.Flatten))):
         _put(node, _once("CASE WHEN {a} IS NULL OR LIST_COUNT({a}) < ARRAY_LENGTH({a}) THEN NULL ELSE FLATTEN({a}) END",
                          a=node.this))
@@ -187,6 +207,7 @@ def spark_complex_results(statement: exp.Expression, ansi: bool = False) -> exp.
         _mark(node, "reverse", node.this)
     for node in _mine(list(statement.find_all(exp.GenerateSeries))):
         _mark(node, "sequence", node.args["start"])
+        node.args["end"].meta[_ARG] = True  # its type too: the wider of the two is the elements' (WR-375)
     for lateral in _mine(list(statement.find_all(exp.Lateral))):
         call = lateral.this
         # exp.Inline: stack, json_tuple and inline, as spark_builtins_sql writes them after LATERAL VIEW
@@ -346,7 +367,8 @@ def _complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] | None
         source = node.meta.pop("kf_complex_source", None)
         plain = bool(node.meta.pop(_PLAIN, False))
         # a shift's own argument, not the shift itself when it is in turn another fix's argument (typeof)
-        found = next((a for a in node.walk() if a.meta.get(_ARG) and not (kind == "int_shift" and a is node)), None)
+        found = next((a for a in node.walk() if a.meta.get(_ARG) and not (kind in ("int_shift", "sequence") and a is node)),
+                     None)  # a sequence that is in turn typeof's argument: its start (WR-375)
         if kind == "reverse":
             continue  # written by _reverse_arrays, innermost first, once every other fix is in
         if found is None:
@@ -362,14 +384,8 @@ def _complex_types(statement: exp.Expr, conn: Any, kinds: tuple[str, ...] | None
         value = source if source is not None else arg
         if kind == "size" and is_map:
             node.replace(_size_tree(value, True, bool(node.meta.get(_ANSI))))
-        elif kind == "sequence" and dtype.is_type(*exp.DataType.INTEGER_TYPES):
-            whole = "INT" if dtype.is_type(exp.DataType.Type.INT) else "BIGINT"
-            parts = {"s": node.args["start"], "e": node.args["end"]}
-            step = node.args.get("step")
-            if step is not None:
-                parts["b"] = step
-            by = "{b}" if step is not None else "CASE WHEN {s} <= {e} THEN 1 ELSE -1 END"
-            node.replace(_parse(_once(f"CAST(GENERATE_SERIES({{s}}, {{e}}, {by}) AS {whole}[])", **parts)))
+        elif kind == "sequence":
+            _sequence(node, dtype, _arg_type(node.args["end"], types))
         elif kind == "explode" and is_map:
             _explode_map(node, value)
         elif kind == "lateral" and is_map:
@@ -776,6 +792,48 @@ def _array_shaped(node: exp.Expr) -> bool:
     return False
 
 
+_WHOLE = (exp.DataType.Type.TINYINT, exp.DataType.Type.SMALLINT, exp.DataType.Type.INT, exp.DataType.Type.BIGINT)
+_DATES = (exp.DataType.Type.DATE, exp.DataType.Type.TIMESTAMP, exp.DataType.Type.TIMESTAMPTZ,
+          exp.DataType.Type.TIMESTAMPLTZ, exp.DataType.Type.TIMESTAMPNTZ)
+
+
+def _sequence(node: exp.Expr, start: Any, end: Any) -> None:
+    """Spark's sequence: without a step it counts down when start is past stop, by 1 or by a day (DuckDB's
+    generate_series counts up only, and takes no dates); its elements are the wider of start's and stop's types
+    (tinyint to bigint, a date, or a timestamp); a date or timestamp step is added to start once per element
+    (start + i * step, so 2024-01-31 by a month reaches 2024-03-31, where DuckDB's series adds it to the last
+    value and gives 2024-03-29) (WR-375). Left as DuckDB's when either type isn't known or is another type."""
+    if end is None or end.is_type(exp.DataType.Type.UNKNOWN, exp.DataType.Type.NULL):
+        return
+    parts = {"s": node.args["start"], "e": node.args["end"]}
+    step = node.args.get("step")
+    if step is not None:
+        parts["b"] = step
+    if start.is_type(*_WHOLE) and end.is_type(*_WHOLE):
+        whole = max((start.this, end.this), key=_WHOLE.index).value
+        by = "{b}" if step is not None else "CASE WHEN {s} <= {e} THEN 1 ELSE -1 END"
+        node.replace(_parse(_once(f"CAST(GENERATE_SERIES({{s}}, {{e}}, {by}) AS {whole}[])", **parts)))
+        return
+    if not (start.is_type(*_DATES) and end.is_type(*_DATES)):
+        return
+    if start.is_type(exp.DataType.Type.DATE) and end.is_type(exp.DataType.Type.DATE):
+        kind = "DATE"
+    elif any(t.is_type(exp.DataType.Type.TIMESTAMPTZ, exp.DataType.Type.TIMESTAMPLTZ) for t in (start, end)):
+        kind = "TIMESTAMPTZ"
+    else:
+        kind = "TIMESTAMP"
+    point = "TIMESTAMPTZ" if kind == "TIMESTAMPTZ" else "TIMESTAMP"
+    by = "{b}" if step is not None else "CASE WHEN {s} <= {e} THEN INTERVAL 1 DAY ELSE -INTERVAL 1 DAY END"
+    # DuckDB's series has at least as many values as Spark's (a month added again and again can only fall back a
+    # day at a month's end), so its length bounds i; each value past stop is dropped
+    values = (f"LIST_TRANSFORM(RANGE(LEN(GENERATE_SERIES(CAST({{s}} AS {point}), CAST({{e}} AS {point}), {by}))), "
+              f"kf_i -> CAST(CAST({{s}} AS {point}) + {by} * kf_i AS {kind}))")
+    kept = f"LIST_FILTER({values}, kf_v -> CASE WHEN {{s}} <= {{e}} THEN kf_v <= {{e}} ELSE kf_v >= {{e}} END)"
+    # start, stop and step are read once, outside the lambdas: a column named kf_i or kf_v isn't shadowed
+    node.replace(_placed(f"CASE WHEN {{s}} IS NULL OR {{e}} IS NULL THEN NULL ELSE {kept} END", read_once=True,
+                         **parts))
+
+
 def _arg_type(arg: exp.Expr, types: dict[int, Any]) -> Any:
     """``arg``'s type: the one a fix already gave it (a shift of an int cast to INT, written before the shift
     around it), else the one worked out before any fix."""
@@ -919,7 +977,7 @@ def frame_text_casts(statement: exp.Expr, schema: Any, casts: list[tuple[exp.Exp
 
 def _unmark(statement: exp.Expr) -> exp.Expr:
     for node in statement.walk():
-        for key in (_KEY, _ARG, _ID, TYPED, "kf_complex_source", _PLAIN, _ANSI, _POS, _OUTER, OUTER_ARG, _SIZED):
+        for key in (_KEY, _ARG, _ID, TYPED, "kf_complex_source", _PLAIN, _ANSI, _POS, _OUTER, OUTER_ARG, _SIZED, _SEARCHED):
             node.meta.pop(key, None)
     return statement
 

@@ -50,9 +50,6 @@ class Known:
 # Each entry names a gap this corpus found. Fix it, then delete the entry: the test fails while an entry matches
 # no case, so the list can't go stale.
 KNOWN: list[Known] = [
-    Known("value-function-decimal-type", "wrong", r"\b(first|last)_value\(d / 3\) IGNORE NULLS",
-          "first_value or last_value IGNORE NULLS of a decimal division keeps DuckDB's decimal(21,13) here; Spark "
-          "types it decimal(14,6) (WR-924)", says=r"types .*decimal\(21,13\)", path="notebook"),
 ]
 
 

@@ -50,9 +50,6 @@ class Known:
 # Each entry names a gap this corpus found. Fix it, then delete the entry: the test fails while an entry matches
 # no case, so the list can't go stale.
 KNOWN: list[Known] = [
-    Known("count-if-of-no-true-rows", "wrong", r"\bcount_if\(",
-          "count_if over a group with no row where the condition is true gives NULL here; Spark counts 0 (WR-923)",
-          says=r"^0 -> None$"),
     Known("frame-on-lag-or-lead-in-a-window-clause", "wrong", r"\b(lag|lead)\(.*\) OVER w\b",
           "a frame on lag or lead is refused when written in OVER (...), but answered when it comes from a WINDOW "
           "clause; Spark refuses both (WR-925)", says=r"rows where Spark stops \(AnalysisException: Cannot specify "

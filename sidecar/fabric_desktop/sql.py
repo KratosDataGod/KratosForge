@@ -222,7 +222,7 @@ def _spark_fixes(statement: exp.Expression, databricks: bool) -> exp.Expression:
     statement = _spark_timestampdiff(spark_builtins_sql.rewrite(
         _spark_functions(databricks, _spark_json(databricks, spark_substring(_spark_dates(spark_integer_casts(_spark_concat_text(_spark_cast_functions(spark_strings.spark_text_results(spark_aggregates.spark_aggregate_results(spark_complex.mark_calls(spark_coercion.mark(_spark_names(spark_windows.check_windows(statement))))))))))))),
         ansi=databricks))
-    statement = spark_aggregates.null_keeping_by(spark_windows.spark_window_results(spark_complex.spark_complex_results(statement)))
+    statement = spark_aggregates.null_keeping_by(spark_windows.spark_window_results(spark_complex.spark_complex_results(statement, ansi=databricks)))
     if databricks:
         return spark_builtins_sql.expand_concat_ws_texts(
             _guard_concat_parts(_spark_range(spark_time_zone.fix(_ansi_divisions(statement)))))
@@ -3070,9 +3070,15 @@ def spark_substring(node: exp.Expression) -> exp.Expression:
                 continue
         except ValueError:
             pass
-        item.set("expressions", [sqlglot.parse_one(
-            f"CASE WHEN TRY_CAST({v} AS BIGINT) = 0 AND typeof({duckdb_sql(item.this)}) LIKE '%[]' "
-            f"THEN error({exp.Literal.string(_SLICE_INDEX_0).sql('duckdb')}) ELSE {v} END", read="duckdb")])
+        # The index goes in as its node (_with_args): written from text, a rewrite inside it was lost, so
+        # element_at(m, a[k]) read a[k] from 1 and element_at(m, get(a, 0)) called DuckDB's get (WR-373). It is
+        # read once, through a one-element list, so nested element_at calls grow the SQL linearly.
+        index = item.expressions[0]
+        item.set("expressions", [_with_args(
+            "(LIST_TRANSFORM([{'kf_i': fj_arg0, 'kf_a': typeof(fj_arg1) LIKE '%[]'}], kf_e -> "
+            f"CASE WHEN kf_e.kf_a AND TRY_CAST(kf_e.kf_i AS BIGINT) = 0 "
+            f"THEN error({exp.Literal.string(_SLICE_INDEX_0).sql('duckdb')}) ELSE kf_e.kf_i END))[1]",
+            [index, item.this.copy()], copy=False)])
     for between in list(node.find_all(exp.MonthsBetween)):
         later, earlier = (_as_timestamp(between.this), _as_timestamp(between.expression))
         month_count = (f"((year({later}) * 12 + month({later})) - (year({earlier}) * 12 + month({earlier})))")

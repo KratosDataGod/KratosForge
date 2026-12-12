@@ -616,14 +616,13 @@ def _report_native_crashes(log: IO[str], folder: Path | None = None) -> None:
     (logs.report_native_crashes, under a line per start), not to the engine's log: on Windows it also
     reports faults native code handles itself, thousands of them when Delta tables are opened on
     OneLake, and they buried the engine's own lines (WR-825). That file is kept under 1 MB while the
-    engine runs (logs.watch_crash_log). Only when it can't be kept does the report go to ``log``, as
-    before. It writes to the file itself, which the redacting stream can't sit in front of; the support
-    bundle redacts it with the rest."""
+    engine runs (logs.watch_crash_log, which report_native_crashes starts). Only when it can't be kept
+    does the report go to ``log``, as before. It writes to the file itself, which the redacting stream
+    can't sit in front of; the support bundle redacts it with the rest."""
     import faulthandler
 
     from . import logs
     if folder is not None and logs.report_native_crashes(folder, logs.ENGINE_CRASH_LOG, "engine"):
-        logs.watch_crash_log(folder / logs.ENGINE_CRASH_LOG)
         return
     try:  # with PYTHONFAULTHANDLER set too (report_native_crashes leaves that alone), as before WR-825
         faulthandler.enable(file=log, all_threads=True)

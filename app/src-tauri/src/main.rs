@@ -2356,7 +2356,11 @@ async fn fabric_view_show(
             builder
         }
     };
-    let view = window.add_child(builder, position, size).map_err(|e| {
+    // wry creates the controller on the main thread and waits for it with no limit (WR-692).
+    let watch = view_guard::Watch::start(view_guard::CREATE_LIMIT, fabric_view_stuck, close_stuck_app);
+    let added = window.add_child(builder, position, size);
+    watch.done();
+    let view = added.map_err(|e| {
         forget_fabric_view_marker(&app, None);
         e.to_string()
     })?;
@@ -2367,6 +2371,42 @@ async fn fabric_view_show(
     view.navigate(target).map_err(|e| e.to_string())?;
     signin::keep_saving(app.clone());
     Ok(())
+}
+
+/// What the person sees when Fabric's view has been starting for longer than CREATE_LIMIT. The
+/// main thread is stuck waiting for WebView2 then, so the app can't show a page of its own: this is
+/// Windows' own message box, on the watch's thread.
+const FABRIC_VIEW_STUCK: &str = "Fabric's view still hasn't started after a minute, and KratosForge can't do \
+    anything else until it does.\n\nSelect Retry to keep waiting, or Cancel to close KratosForge. If you \
+    cancel, changes made since the last autosave are lost. The next time it opens, it won't open Fabric's \
+    view by itself.";
+
+#[cfg(windows)]
+fn fabric_view_stuck() -> view_guard::Stuck {
+    use windows::core::HSTRING;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        MessageBoxW, IDCANCEL, MB_ICONWARNING, MB_RETRYCANCEL, MB_SETFOREGROUND, MB_TOPMOST,
+    };
+    let answer = unsafe {
+        MessageBoxW(None, &HSTRING::from(FABRIC_VIEW_STUCK), &HSTRING::from("KratosForge"),
+                    MB_RETRYCANCEL | MB_ICONWARNING | MB_TOPMOST | MB_SETFOREGROUND)
+    };
+    if answer == IDCANCEL { view_guard::Stuck::Close } else { view_guard::Stuck::Wait }
+}
+
+/// Development builds elsewhere have no WebView2: keep waiting.
+#[cfg(not(windows))]
+fn fabric_view_stuck() -> view_guard::Stuck {
+    eprintln!("{FABRIC_VIEW_STUCK}");
+    view_guard::Stuck::Wait
+}
+
+/// Cancel on that message box. The main thread can't run the app's own exit, so the process ends
+/// here. The engine sees its input close and stops. The Fabric view marker stays, so the next start
+/// holds the view back.
+fn close_stuck_app() {
+    eprintln!("Fabric view: still starting after the person chose to close; ending KratosForge");
+    std::process::exit(1);
 }
 
 /// Pop-ups the Fabric view opens (sign-in windows, mostly). An allowed one gets a window the app
@@ -2413,6 +2453,7 @@ fn fabric_pop_up(
 /// (as Edge and Chrome protect their own cookies), and puts them back when the view opens.
 mod signin {
     use std::path::PathBuf;
+    use std::sync::atomic::{AtomicU64, Ordering};
     use std::sync::Mutex;
     use std::time::Duration;
 
@@ -2473,6 +2514,9 @@ mod signin {
 
     /// Forgets the saved sign-in and signs the open view out (Sign out in the account menu).
     pub fn forget(app: &tauri::AppHandle) {
+        // A save still waiting out a lock sees this and takes its file back off the disk. Forget
+        // doesn't wait for it: it may run on the main thread.
+        FORGETS.fetch_add(1, Ordering::SeqCst);
         let _ = std::fs::remove_file(file());
         *LAST.lock().unwrap() = Vec::new();
         let views: Vec<_> = [super::FABRIC_VIEW, super::FABRIC_POP_OUT_VIEW]
@@ -2558,8 +2602,11 @@ mod signin {
 
     static LAST: Mutex<Vec<u8>> = Mutex::new(Vec::new());
     static STARTED: Mutex<bool> = Mutex::new(false);
+    /// How many sign-outs there have been. A save that started before one never stays on disk.
+    static FORGETS: AtomicU64 = AtomicU64::new(0);
 
     fn save(cookies: &[Cookie<'_>]) {
+        let forgets = FORGETS.load(Ordering::SeqCst);
         let bytes = encode(cookies);
         let mut last = LAST.lock().unwrap();
         if *last == bytes {
@@ -2567,13 +2614,39 @@ mod signin {
         }
         match dpapi::protect(&bytes) {
             Ok(sealed) => {
-                let tmp = file().with_extension("tmp");
-                if std::fs::write(&tmp, sealed).and_then(|_| std::fs::rename(&tmp, file())).is_ok() {
-                    *last = bytes;
+                // Its own thread, so it may wait out a lock for as long as an update does.
+                let saved = save_unless_forgotten(&file(), &sealed, forgets, |path, bytes| {
+                    crate::update_guard::replace_file(path, bytes, 60)
+                });
+                match saved {
+                    Ok(true) => *last = bytes,
+                    Ok(false) => {}
+                    Err(e) => eprintln!("Fabric view: could not save the sign-in to {} ({e}); it is tried again in a few seconds", file().display()),
                 }
             }
             Err(e) => eprintln!("Fabric view: could not save the sign-in ({e})"),
         }
+    }
+
+    /// Writes the sealed sign-in, then removes it again if a sign-out came after the save began
+    /// (`forgets` is FORGETS as it was then): a save that waited out a lock never lands after a
+    /// sign-out and brings the sign-in back on the next start. False when it was taken back. A
+    /// sign-out that comes after the check removes the file itself.
+    fn save_unless_forgotten(
+        path: &std::path::Path,
+        sealed: &[u8],
+        forgets: u64,
+        write: impl FnOnce(&std::path::Path, &[u8]) -> std::io::Result<()>,
+    ) -> std::io::Result<bool> {
+        if FORGETS.load(Ordering::SeqCst) != forgets {
+            return Ok(false);
+        }
+        write(path, sealed)?;
+        if FORGETS.load(Ordering::SeqCst) != forgets {
+            let _ = std::fs::remove_file(path);
+            return Ok(false);
+        }
+        Ok(true)
     }
 
     /// Reads the view's cookies on a thread of its own: on Windows, reading them from a
@@ -2661,6 +2734,35 @@ mod signin {
             assert_eq!((back[0].name(), back[0].value(), back[0].domain()), ("ESTSAUTH", "abc", Some("login.microsoftonline.com")));
             assert_eq!(back[0].expires(), Some(Expiration::Session));
             assert_eq!((back[0].http_only(), back[0].secure(), back[0].same_site()), (Some(true), Some(true), Some(SameSite::None)));
+        }
+
+        #[test]
+        fn a_save_that_lands_after_a_sign_out_is_taken_back_off_the_disk() {
+            let dir = std::env::temp_dir().join(format!("kf-signin-{}", std::process::id()));
+            std::fs::create_dir_all(&dir).unwrap();
+            let path = dir.join("fabric-view-signin.bin");
+
+            // Nothing forgotten: the save stays.
+            let before = FORGETS.load(Ordering::SeqCst);
+            assert!(save_unless_forgotten(&path, b"one", before, |p, b| std::fs::write(p, b)).unwrap());
+            assert!(path.exists());
+
+            // A sign-out while the write waits out a lock: the write lands, then goes.
+            let before = FORGETS.load(Ordering::SeqCst);
+            let kept = save_unless_forgotten(&path, b"two", before, |p, b| {
+                FORGETS.fetch_add(1, Ordering::SeqCst);
+                let _ = std::fs::remove_file(p);
+                std::fs::write(p, b)
+            })
+            .unwrap();
+            assert!(!kept);
+            assert!(!path.exists());
+
+            // A save that began before a sign-out doesn't write at all.
+            let stale = FORGETS.load(Ordering::SeqCst);
+            FORGETS.fetch_add(1, Ordering::SeqCst);
+            assert!(!save_unless_forgotten(&path, b"three", stale, |_, _| panic!("must not write")).unwrap());
+            let _ = std::fs::remove_dir_all(&dir);
         }
     }
 }
@@ -2844,10 +2946,9 @@ fn save_pop_out_place(window: &tauri::Window) {
         places = json!({});
     }
     places[section] = json!({"x": pos.x, "y": pos.y, "width": size.width, "height": size.height});
-    let file = pop_out_places_file();
-    let tmp = file.with_extension("tmp");
-    if std::fs::write(&tmp, places.to_string()).and_then(|_| std::fs::rename(&tmp, &file)).is_err() {
-        eprintln!("Pop-out window: could not remember where {section} was");
+    // A window closing waits for this, so a lock is waited out for about a second at most.
+    if let Err(e) = update_guard::replace_file(&pop_out_places_file(), places.to_string().as_bytes(), 5) {
+        eprintln!("Pop-out window: could not remember where {section} was in {} ({e})", pop_out_places_file().display());
     }
 }
 

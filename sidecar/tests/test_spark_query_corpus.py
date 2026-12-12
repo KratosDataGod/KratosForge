@@ -33,7 +33,8 @@ FIXTURE = Path(__file__).resolve().parent / "fixtures" / "spark_3_5_3_query_corp
 class Known:
     """A known gap: the cases whose SQL matches ``pattern`` on the ``path`` named ("notebook", ANSI off, or
     "databricks", ANSI on; "" for both) may answer ``kind`` ("wrong" or "error"), and only when what this PC gave
-    matches ``says``. ``duckdb`` names the one DuckDB major the gap shows on (0: every one)."""
+    matches ``says``: for rows that differ, each value that differs, written "Spark's -> this PC's"; otherwise the
+    error, or the rows or types as text. ``duckdb`` names the one DuckDB major the gap shows on (0: every one)."""
     name: str
     kind: str
     pattern: str
@@ -51,7 +52,7 @@ class Known:
 KNOWN: list[Known] = [
     Known("count-if-of-no-true-rows", "wrong", r"\bcount_if\(",
           "count_if over a group with no row where the condition is true gives NULL here; Spark counts 0 (WR-923)",
-          says=r"None"),
+          says=r"^0 -> None$"),
     Known("value-function-decimal-type", "wrong", r"\b(first|last)_value\(d / 3\) IGNORE NULLS",
           "first_value or last_value IGNORE NULLS of a decimal division keeps DuckDB's decimal(21,13) here; Spark "
           "types it decimal(14,6) (WR-924)", says=r"types .*decimal\(21,13\)", path="notebook"),
@@ -95,6 +96,15 @@ def alike(want: object, got: object) -> bool:
     return same(decode(want), got)
 
 
+def differing(want: list, got: list) -> list[str] | str:
+    """Each value of ``got`` that isn't Spark's, as "Spark's -> this PC's"; the rows as text when their count or
+    width differs."""
+    if len(want) != len(got) or any(len(w) != len(g) for w, g in zip(want, got, strict=True)):
+        return f"rows {got!r}"
+    return [f"{decode(w)!r} -> {g!r}" for wr, gr in zip(want, got, strict=True) for w, g in zip(wr, gr, strict=True)
+            if not alike(w, g)]
+
+
 def outcome(case: dict, spark, session) -> tuple[str, object]:
     """("same" | "wrong" | "error", what this PC gave)."""
     sql = case["sql"].replace("{t}", DATA)
@@ -109,15 +119,16 @@ def outcome(case: dict, spark, session) -> tuple[str, object]:
     if "error" in case:
         return "wrong", f"rows where Spark stops ({case['error']}): {rows!r}"
     if not alike(case["rows"], rows):
-        return "wrong", rows
+        return "wrong", differing(case["rows"], rows)
     if types is not None and types != case["types"]:
         return "wrong", f"types {types}, Spark {case['types']}"
     return "same", rows
 
 
 def known_for(case: dict, kind: str, got: object) -> Known | None:
+    said = got if isinstance(got, list) else [got]
     return next((k for k in KNOWN if k.applies(case) and k.kind == kind and re.search(k.pattern, case["sql"])
-                 and re.search(k.says, str(got))), None)
+                 and all(re.search(k.says, str(s)) for s in said)), None)
 
 
 @pytest.mark.parametrize("start", range(0, len(CASES), 40))

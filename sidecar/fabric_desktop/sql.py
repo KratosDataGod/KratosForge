@@ -3486,6 +3486,7 @@ def duckdb_sql(statement: exp.Expr) -> str:
     here that is a ValueError instead, and nothing runs (#1253)."""
     try:
         statement = _window_chains_resolved(statement)
+        _bracketed_concats(statement)
         if duckdb_major() >= 2:  # DuckDB 1.5 binds a volatile key, and sorts by the key as written
             statement = _window_keys_without_error(statement)
         return statement.sql(KfDuckDB, unsupported_level=sqlglot.ErrorLevel.RAISE)
@@ -3495,6 +3496,16 @@ def duckdb_sql(statement: exp.Expr) -> str:
         reason = str(exc).splitlines()[0] if str(exc) else "sqlglot can't write part of it in DuckDB SQL."
         raise ValueError(f"Part of this query can't run on this PC the way it runs in Fabric, so nothing ran: "
                          f"{reason} Run it in Fabric, or rewrite that part.") from None
+
+
+def _bracketed_concats(statement: exp.Expr) -> None:
+    """A subscript of a concat, or of another operator, in parentheses: sqlglot writes get(concat(a, b), 1) and
+    element_at(concat(a, b), 2) as a || b[...], which DuckDB reads as a || (b[...]) and refuses (cannot concatenate
+    INTEGER[] and INTEGER), or answers wrongly for text (WR-378). spark_complex._index_offsets did this for a[i]
+    only (WR-363)."""
+    for node in list(statement.find_all(exp.Bracket)):
+        if isinstance(node.this, (exp.Binary, exp.Concat)):
+            node.set("this", exp.Paren(this=node.this))
 
 
 def _connect() -> duckdb.DuckDBPyConnection:

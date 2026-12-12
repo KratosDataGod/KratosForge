@@ -260,4 +260,4 @@ def rename(root: Path, name: str, new_name: str) -> None:
                 shutil.move(str(p), str(target))
         return
     dest.parent.mkdir(parents=True, exist_ok=True)
-    src.rename(dest)
+    jsonfile.rename(src, dest)

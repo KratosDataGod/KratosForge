@@ -12,7 +12,7 @@ SQL and Databricks SQL dialects.
 Run by hand, never in CI. Two steps:
 
     python -m venv spark && spark/bin/pip install pyspark==3.5.5
-    spark/bin/python tools/capture_spark_complex_differential.py capture [--seed 20261211] [--count 300]
+    spark/bin/python tools/capture_spark_complex_differential.py capture [--seed 20261211] [--count 400]
     python tools/capture_spark_complex_differential.py prune      # with the sidecar's own Python
 
 ``prune`` drops every case this PC answers differently today and lists it in
@@ -288,6 +288,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("step", choices=["capture", "prune"])
     parser.add_argument("--seed", type=int, default=20261211)
-    parser.add_argument("--count", type=int, default=300)
+    parser.add_argument("--count", type=int, default=400)
     args = parser.parse_args()
     capture(args.seed, args.count) if args.step == "capture" else prune()

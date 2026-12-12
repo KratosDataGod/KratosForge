@@ -2592,7 +2592,7 @@ mod signin {
     }
 
     pub fn load() -> Vec<Cookie<'static>> {
-        let Ok(sealed) = std::fs::read(file()) else { return Vec::new() };
+        let Some(sealed) = read_unless_forgotten(&file()) else { return Vec::new() };
         match dpapi::unprotect(&sealed) {
             Ok(bytes) => decode(&bytes, OffsetDateTime::now_utc().unix_timestamp()),
             Err(e) => {
@@ -2612,7 +2612,7 @@ mod signin {
         let forgets = FORGETS.load(Ordering::SeqCst);
         let bytes = encode(cookies);
         let mut last = LAST.lock().unwrap();
-        if last.0 == forgets && last.1 == bytes {
+        if already_saved(&last, forgets, &bytes) {
             return;
         }
         match dpapi::protect(&bytes) {
@@ -2622,7 +2622,11 @@ mod signin {
                     crate::update_guard::replace_file(path, bytes, 60)
                 });
                 match saved {
-                    Ok(true) => *last = (forgets, bytes),
+                    Ok(true) => {
+                        // The old sign-in is overwritten, so a delete still owed from a sign-out is done.
+                        let _ = std::fs::remove_file(still_to_delete(&file()));
+                        *last = (forgets, bytes)
+                    }
                     Ok(false) => {}
                     Err(e) => eprintln!("Fabric view: could not save the sign-in to {} ({e}); it is tried again in a few seconds", file().display()),
                 }
@@ -2652,10 +2656,38 @@ mod signin {
         Ok(true)
     }
 
+    /// True when `bytes` were the last sign-in saved and no sign-out has come since.
+    fn already_saved(last: &(u64, Vec<u8>), forgets: u64, bytes: &[u8]) -> bool {
+        last.0 == forgets && last.1 == bytes
+    }
+
+    /// Says the saved sign-in beside it must be deleted, not loaded: a sign-out couldn't delete it.
+    fn still_to_delete(path: &std::path::Path) -> PathBuf {
+        path.with_extension("forget")
+    }
+
     /// Deletes the saved sign-in, waiting up to about 3 seconds while antivirus or the search
-    /// indexer has the freshly written file open. Missing is fine.
+    /// indexer has the freshly written file open. Missing is fine. If it still can't, a marker
+    /// says so, and the next start deletes the file instead of signing in with it.
     fn remove_signin(path: &std::path::Path) -> std::io::Result<()> {
-        crate::update_guard::remove_file_retrying(path, 12)
+        let removed = crate::update_guard::remove_file_retrying(path, 12);
+        if removed.is_err() {
+            let _ = std::fs::write(still_to_delete(path), b"");
+        }
+        removed
+    }
+
+    /// The saved sign-in, or None when there is none or a sign-out still owes its delete (which
+    /// is tried again now).
+    fn read_unless_forgotten(path: &std::path::Path) -> Option<Vec<u8>> {
+        let marker = still_to_delete(path);
+        if marker.exists() {
+            if crate::update_guard::remove_file_retrying(path, 12).is_ok() {
+                let _ = std::fs::remove_file(&marker);
+            }
+            return None;
+        }
+        std::fs::read(path).ok()
     }
 
     /// Reads the view's cookies on a thread of its own: on Windows, reading them from a
@@ -2772,6 +2804,30 @@ mod signin {
             FORGETS.fetch_add(1, Ordering::SeqCst);
             assert!(!save_unless_forgotten(&path, b"three", stale, |_, _| panic!("must not write")).unwrap());
             let _ = std::fs::remove_dir_all(&dir);
+        }
+
+        #[test]
+        fn a_sign_in_a_sign_out_couldnt_delete_is_deleted_at_the_next_start_not_loaded() {
+            let dir = std::env::temp_dir().join(format!("kf-signin-owed-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            let path = dir.join("fabric-view-signin.bin");
+            std::fs::write(&path, b"sealed").unwrap();
+            assert_eq!(read_unless_forgotten(&path).as_deref(), Some(&b"sealed"[..]));
+            // The sign-out's delete was refused, so it left the marker.
+            std::fs::write(still_to_delete(&path), b"").unwrap();
+            assert_eq!(read_unless_forgotten(&path), None);
+            assert!(!path.exists() && !still_to_delete(&path).exists(), "deleted, and the marker with it");
+            assert_eq!(read_unless_forgotten(&path), None);
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+
+        #[test]
+        fn a_sign_out_makes_the_next_save_write_even_with_the_same_cookies() {
+            let last = (3, b"cookies".to_vec());
+            assert!(already_saved(&last, 3, b"cookies"));
+            assert!(!already_saved(&last, 4, b"cookies"), "a sign-out came since");
+            assert!(!already_saved(&last, 3, b"other"));
         }
     }
 }

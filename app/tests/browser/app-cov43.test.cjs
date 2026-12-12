@@ -140,6 +140,19 @@ test("a Fabric view the shell couldn't show says why, and Open Fabric here asks 
   await failed.waitFor();
   assert.match(await failed.locator("p").innerText(), /^The Fabric view couldn't open\. /);
   assert.match(await failed.locator("p").innerText(), /The page took too long to load/);
+  // The slot's ResizeObserver asks for the view again as the failed panel lays out. One of those asks
+  // landing after __showFail is cleared succeeds and removes the panel before the click (CI, #3916),
+  // so wait until no ask has come for 5 frames and 300 ms.
+  await page().evaluate(() => new Promise((settled) => {
+    let last = -1, still = 0, since = performance.now();
+    const frame = () => {
+      const asks = window.__fdShellCalls.length;
+      if (asks === last) still += 1; else { still = 0; since = performance.now(); }
+      last = asks;
+      if (still >= 5 && performance.now() - since >= 300) settled(); else requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  }));
   await page().evaluate(() => { window.__showFail = null; window.__fdShellCalls.length = 0; });
   await failed.getByRole("button", { name: "Open Fabric here" }).click();
   await failed.waitFor({ state: "detached" });

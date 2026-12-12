@@ -1091,8 +1091,12 @@ def _spark_functions(databricks: bool, statement: exp.Expression) -> exp.Express
     for node in reversed(found):
         if isinstance(node, exp.MapContainsKey):
             # Spark's map_contains_key is array_contains(map_keys(m), k), NULL key included; sqlglot
-            # writes the map and the key the other way round (#1325).
-            node.replace(_from_template("ARRAY_CONTAINS(MAP_KEYS({0}), {1})", [node.this, node.args["key"]]))
+            # writes the map and the key the other way round (#1325). A NULL key is NULL even for an empty
+            # map, where DuckDB 2.0.1's list_contains says false. The map is still read first, so a NULL key
+            # inside it stops the query as in Spark.
+            node.replace(_from_template_once(
+                "(ARRAY_CONTAINS(MAP_KEYS({0}), {1}) OR CASE WHEN {1} IS NULL THEN NULL ELSE FALSE END)",
+                [node.this, node.args["key"]]))
         elif isinstance(node, exp.DayOfWeek):
             node.replace(exp.paren(exp.Add(this=node.copy(), expression=exp.Literal.number(1))))
         elif isinstance(node, _SORTS) and (sorted_by := _array_sort_by(node)) is not None:

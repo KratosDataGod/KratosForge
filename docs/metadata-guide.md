@@ -653,11 +653,11 @@ To send each run's events to your catalog as it happens, set `openlineage_url` f
 openlineage_url = "https://lineage.example/api/v1/lineage"
 ```
 
-It's off until set, and each environment has its own. Nothing else is sent: no data rows, file contents, sign-in tokens or email addresses. Each table the run finished (ok or failed) gets the same event the export writes, in one `POST` to that address. The run's results say **Lineage sent (Preview)** or **Lineage not sent**, with the reason when you point at it.
+It's off until set, and each environment has its own. Each table the run finished (ok or failed) gets the same event the export writes, in one `POST` to that address. Nothing else is sent: no data rows, file contents, sign-in tokens or email addresses. The run's results say **Lineage sent (Preview)** or **Lineage not sent**, with the reason when you point at it.
 
 The project names the address, but each PC decides whether to send there, because anyone who can change the project's files could otherwise choose where its metadata goes:
 
-- **In the app**, the first run after the address is set says **Lineage not sent** and shows **Allow** with the host's name on the results. Choose it, check the host, and choose **Allow**. That PC sends to that host from then on, and the host is kept in its own settings (`lineage_hosts`), not in the project. The run you allowed it from isn't sent again. The next run sends.
+- **In the app**, the first run after the address is set says **Lineage not sent** and shows **Allow** with the host's name on the results. Choose it, check the host and choose **Allow**. That PC sends to that host from then on, and the host is kept in its own settings (`lineage_hosts`), not in the project. The run you allowed it from isn't sent again. The next run sends.
 - **An agent** sends only to the hosts listed in `agent.lineage_hosts` in its `agent.toml` ([agent.md](agent.md)).
 - **IT** can turn sending off for the app and agents on a PC with the policy `allow_lineage_send = false`, or fix the list of hosts with `lineage_hosts` ([azure-setup.md](azure-setup.md)). The export to a file still works.
 

@@ -158,7 +158,7 @@ def _send(project: Any, env: str, store: Any, results: list[dict[str, Any]], htt
         return _refuse(finished, OFF_BY_POLICY)
     if agent_hosts is not None:
         if host not in {str(h).strip().rstrip(".").lower() for h in agent_hosts}:
-            return _refuse(finished, f"{host} isn't in agent.lineage_hosts in agent.toml, so nothing was sent.")
+            return _refuse(finished, f"{host} isn't in agent.lineage_hosts in agent.toml, so nothing was sent. Add it there to send lineage to it.")
     elif host not in pc_hosts():
         return _refuse(finished, f"{host} isn't one of this PC's lineage hosts, so nothing was sent. "
                                  "Choose Allow to send there from now on.", host)

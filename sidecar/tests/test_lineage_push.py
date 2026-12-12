@@ -272,7 +272,7 @@ def test_an_agent_sends_only_to_the_hosts_agent_toml_lists_not_this_pc_s(svc):
     catalog = Catalog()
     lineage_push.send(svc._project(), "dev", None, results, http=catalog, agent_hosts=[])
     assert catalog.posts == []
-    assert results[0]["lineage_message"] == "lineage.example isn't in agent.lineage_hosts in agent.toml, so nothing was sent."
+    assert results[0]["lineage_message"] == "lineage.example isn't in agent.lineage_hosts in agent.toml, so nothing was sent. Add it there to send lineage to it."
     assert "lineage_host" not in results[0]  # an agent has no one to press Allow
 
 

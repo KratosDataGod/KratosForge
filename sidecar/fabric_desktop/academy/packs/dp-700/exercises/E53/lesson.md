@@ -22,4 +22,4 @@ This lab is a model, not an eventhouse. settings.json holds the table's columns,
 
 - That an eventhouse accepts the mapping or ingests a single row: nothing is sent to Fabric, and no KQL runs here.
 - Devices still on the old firmware: here every device moved to 2.x overnight. A mixed fleet needs a mapping or an update policy that reads both shapes.
-- Where ingestion problems are reported in Fabric, and the exact behaviour of a path that's missing from an event.
+- Where ingestion problems are reported in Fabric, and the exact behavior of a path that's missing from an event.

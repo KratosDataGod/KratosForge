@@ -68,3 +68,12 @@ def test_databricks_sql_gives_sparks_decimal_type(session, value: str, want: lis
 def test_databricks_sql_stops_on_a_division_by_zero(session, value: str) -> None:
     with pytest.raises(Exception, match=r"\[DIVIDE_BY_ZERO\]"):
         session._con.sql(session._sql(_query(value), "databricks")).fetchall()
+
+
+def test_a_column_named_like_the_rewrite_s_placeholder_keeps_its_place(spark) -> None:
+    """The rewrite's placeholder for the value is replaced only inside the function, not in the window's own
+    PARTITION BY or ORDER BY, where a column of that name is the user's (Security, WR-924)."""
+    rows = spark.sql("SELECT id, first_value(d) IGNORE NULLS OVER (PARTITION BY __fd_ignored_value__ ORDER BY id) AS c "
+                     "FROM VALUES (1, 'a', 1), (2, 'b', 2), (3, 'a', NULL) AS t(id, __fd_ignored_value__, d) "
+                     "ORDER BY id").collect()
+    assert [list(r) for r in rows] == [[1, 1], [2, 2], [3, 1]]

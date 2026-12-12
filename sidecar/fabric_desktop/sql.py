@@ -3032,7 +3032,10 @@ def spark_substring(node: exp.Expression) -> exp.Expression:
         else:
             text, target = f"{name}({value}) FILTER (WHERE {value} IS NOT NULL)", ignore
         written = cast(exp.Expression, sqlglot.parse_one(text, read="duckdb"))
-        for n, place in enumerate([c for c in written.find_all(exp.Column) if c.name == value]):
+        # only inside the function: the window's PARTITION BY and ORDER BY are the user's text, where a column of
+        # the placeholder's name is their own column
+        scope = written.this if isinstance(written, exp.Window) else written
+        for n, place in enumerate([c for c in scope.find_all(exp.Column) if c.name == value]):
             place.replace(agg.this if n == 0 else agg.this.copy())
         swapped = target.replace(written)
         node = swapped if target is node else node

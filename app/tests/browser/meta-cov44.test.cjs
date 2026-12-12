@@ -48,11 +48,26 @@ async function open(extra = {}) {
 }
 after(async () => { for (const app of apps) await app.close(); });
 
-test("a long data dictionary shows its first 12 rows, and Show all shows the rest", { skip }, async () => {
-  const items = Array.from({ length: 20 }, (_, i) => ({ table: "fact_sales", name: `col_${String(i).padStart(2, "0")}`, kind: "column",
+const dictionary = (n) => {
+  const items = Array.from({ length: n }, (_, i) => ({ table: "fact_sales", name: `col_${String(i).padStart(2, "0")}`, kind: "column",
     type: "int64", description: `Column ${i}.`, classification: "", hidden: false, entity: "gold.fact_sales" }));
-  const { page } = await open({ meta_model_dictionary: () => ({ layer: "gold", model: "SM_Gold", items, problem: null,
-    counts: { tables: 1, tables_described: 1, columns: 20, columns_described: 20, measures: 0 } }) });
+  return { meta_model_dictionary: () => ({ layer: "gold", model: "SM_Gold", items, problem: null,
+    counts: { tables: 1, tables_described: 1, columns: n, columns_described: n, measures: 0 } }) };
+};
+
+test("at the edge: 12 rows show whole with no Show all; 13 show 12 and Show all 13 rows", { skip }, async () => {
+  for (const [n, shown, more] of [[12, 12, 0], [13, 12, 1]]) {
+    const { page } = await open(dictionary(n));
+    const out = page.locator("#model-under-test .dict-out");
+    await out.locator("table").waitFor();
+    assert.strictEqual(await out.locator("tbody tr").count(), shown, `${n} rows`);
+    assert.strictEqual(await out.getByRole("button", { name: /^Show all/ }).count(), more, `${n} rows`);
+    if (more) assert.strictEqual(await out.getByRole("button", { name: /^Show all/ }).textContent(), `Show all ${n} rows`);
+  }
+});
+
+test("a long data dictionary shows its first 12 rows, and Show all shows the rest", { skip }, async () => {
+  const { page } = await open(dictionary(20));
   const out = page.locator("#model-under-test .dict-out");
   await out.locator("table").waitFor();
   assert.strictEqual(await out.locator("tbody tr").count(), 12);

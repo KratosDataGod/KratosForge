@@ -9939,7 +9939,7 @@
         {
           "kind": "code",
           "ref": "sidecar/fabric_desktop/savings/",
-          "note": "Only compare_service.py and compare_store.py call the savings package; the ledger has no screen of its own"
+          "note": "Only Compare platforms (compare_service.py, compare_store.py) and the Excellence pricing check (excellence/verification.py) use the savings package; the ledger has no screen of its own"
         }
       ],
       "source": [

@@ -24,6 +24,7 @@ import pyarrow as pa
 import pytest
 from deltalake import DeltaTable, write_deltalake
 
+from fabric_desktop import delta_history
 from fabric_desktop import lakehouse, maintenance
 from fabric_desktop.meta.store import LocalStore
 from tests.test_spark_writer import lake  # noqa: F401 - a fixture
@@ -336,7 +337,7 @@ def test_maintenance_with_a_reader_and_an_appender_in_other_processes_loses_and_
     assert_conflicts_only(wrote, 30)
     assert_read_cleanly(seen)
     check_snapshots(seen["seen"], base, APPENDER_KEY, wrote["ok"])
-    ops = [h["operation"] for h in DeltaTable(uri).history()][::-1]
+    ops = [h["operation"] for h in delta_history.history(DeltaTable(uri))][::-1]
     assert "WRITE" in ops[ops.index("OPTIMIZE"):], ops  # appends landed after a maintenance round
     maintain(kind, uri)  # and once more with nothing racing it
     assert sorted(ids(uri)) == expected_ids(base_ids, APPENDER_KEY, wrote["ok"])
@@ -364,7 +365,7 @@ def test_a_writer_whose_read_predates_a_maintenance_commit_fails_with_commit_fai
             if k % 2 == 0:
                 maintain(kind, uri)  # while the writer holds what it read
             # A rewrite (OPTIMIZE) or a property change in between conflicts; a VACUUM's own commits don't.
-            ops = [h["operation"] for h in DeltaTable(uri).history() if h["version"] > before]
+            ops = [h["operation"] for h in delta_history.history(DeltaTable(uri)) if h["version"] > before]
             committed_between.append(any(not op.startswith("VACUUM") for op in ops))
             (sync / f"go.{k}").touch()
             wait_for((sync / f"done.{k}").exists, f"the writer's commit {k}")

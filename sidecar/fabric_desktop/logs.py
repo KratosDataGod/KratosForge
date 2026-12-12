@@ -86,7 +86,7 @@ def report_native_crashes(log_dir: Path, name: str = CRASH_LOG, who: str = "agen
     anywhere; the support bundle includes the file, redacted. False when no report can be kept, or
     when faulthandler is already on (``PYTHONFAULTHANDLER`` or ``-X faulthandler``): that choice stands.
     The desktop engine keeps its own the same way, as ``engine-crash.log`` (``name``), its start lines
-    naming it (``who``)."""
+    naming it (``who``). Either is kept under CRASH_LOG_BYTES while the process runs (watch_crash_log)."""
     global _crash_file
     if faulthandler.is_enabled():
         return False
@@ -111,6 +111,7 @@ def report_native_crashes(log_dir: Path, name: str = CRASH_LOG, who: str = "agen
     if _crash_file is not None:
         _crash_file.close()
     _crash_file = crash_file
+    watch_crash_log(path)  # kept under CRASH_LOG_BYTES while the process runs, the agent's too (WR-920)
     return True
 
 
@@ -118,15 +119,22 @@ def trim_crash_log(path: Path, cap: int = CRASH_LOG_BYTES, keep: int = CRASH_LOG
     """Past ``cap``, cuts the file down to its newest ``keep`` bytes, from a line start, under
     CRASH_LOG_TRIMMED. Returns whether it cut. On Windows faulthandler also reports faults that native
     code handles itself (opening a Delta table on OneLake raises thousands), and the process runs on, so
-    without this the file grows for as long as it runs. A crash's report is the last thing the process
-    writes, so a trim never follows one. Written in one append, as faulthandler's own handle writes, so
-    its writes land at the end after a cut."""
+    without this the file grows for as long as it runs. Written in one append, as faulthandler's own
+    handle writes, so its writes land at the end after a cut.
+
+    The file can't be cut by writing a new one and renaming it over: faulthandler's handle stays open on
+    it, and Windows refuses to replace a file open without delete sharing. So the cut keeps what it read,
+    empties the file and writes that back. A report faulthandler writes while the tail is read is read
+    too (the second read below), so only one written in the instant between the last read and the
+    truncate is lost: a crash in that instant, once every 30 s and only past ``cap`` (WR-920)."""
     with path.open("r+b") as f:
         size = f.seek(0, os.SEEK_END)
         if size <= cap:
             return False
         f.seek(size - keep)
         tail = f.read()
+        while more := f.read():  # written by faulthandler while the tail was read: kept too
+            tail += more
         f.truncate(0)
     start = tail.find(b"\n") + 1  # 0 when there's no line end: nothing whole is left
     with path.open("ab") as out:

@@ -1,10 +1,10 @@
 # Sensitivity labels and endorsement: promote, certify, label inheritance
 
-Governance wants trusted lakehouses marked and confidential data labelled from source to report. The team needs to know who may do what, and where labels end up on their own.
+Governance wants trusted lakehouses marked and confidential data labeled from source to report. The team needs to know who may do what, and where labels end up on their own.
 
 ## What you'll do
 
-Choose who can promote and certify items, and predict how a sensitivity label flows to the items built from a labelled one.
+Choose who can promote and certify items, and predict how a sensitivity label flows to the items built from a labeled one.
 
 ## Notes
 

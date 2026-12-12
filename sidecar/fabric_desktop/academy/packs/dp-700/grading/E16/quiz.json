@@ -59,7 +59,7 @@
     {
       "id": "q3",
       "type": "single",
-      "stem": "A lakehouse is labelled Confidential. What happens to items built from it, such as a semantic model that reads it?",
+      "stem": "A lakehouse is labeled Confidential. What happens to items built from it, such as a semantic model that reads it?",
       "options": [
         {
           "id": "a",

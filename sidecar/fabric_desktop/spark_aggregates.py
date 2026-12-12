@@ -9,7 +9,7 @@ gives in Fabric, where DuckDB's own aggregate answers differently.
 - percentile, median and percentile_cont give a double (an array of doubles for an array of
   percentages), from the values read as doubles, as Spark does; percentile_approx and percentile_disc keep the column's type, as
   Databricks documents (percentile_disc(0.5) of ints is 6).
-- grouping() is a tinyint, count_if() and regr_count() a bigint.
+- grouping() is a tinyint, count_if() and regr_count() a bigint, 0 (not NULL) where no row counts.
 - max_by(x, y) and min_by(x, y) give x from the row with the largest (smallest) y even when that x is
   NULL, as aggregates and over a window; DuckDB's arg_max and arg_min skip a row whose x is NULL. Rows
   whose y is NULL are skipped in both. A third argument (DuckDB's count, which gives an array) is refused, as
@@ -47,6 +47,19 @@ def _cast(node: exp.Expr, to: str) -> None:
     written = exp.Cast(this=outer, to=exp.DataType.build(to))
     written.meta[IMPLICIT] = True
     hold.replace(written)
+
+
+def _counted(node: exp.Expr) -> None:
+    """count_if or regr_count as Spark counts: 0 where no row counts (no rows, or none where the condition is true,
+    or only NULL pairs), as an aggregate and over a window. DuckDB gives NULL there (WR-923). COALESCE of the BIGINT
+    _cast then writes and the literal 0 is a BIGINT too."""
+    outer = _outer(node)
+    parent = outer.parent
+    if isinstance(parent, exp.Coalesce) and parent.this is outer:
+        return  # written once already (F.count_if writes coalesce(count_if(x), 0) itself)
+    hold = exp.Null()
+    outer.replace(hold)
+    hold.replace(exp.Coalesce(this=outer, expressions=[exp.Literal.number(0)]))
 
 
 AS_DOUBLE = "kf_spark_as_double"
@@ -211,6 +224,7 @@ def spark_aggregate_results(statement: exp.Expression) -> exp.Expression:
     for node in list(statement.find_all(exp.Grouping)):
         _cast(node, "TINYINT")
     for node in list(statement.find_all(exp.CountIf, exp.RegrCount)):
+        _counted(node)
         _cast(node, "BIGINT")
     return statement
 

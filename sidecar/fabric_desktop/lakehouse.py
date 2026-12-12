@@ -737,17 +737,20 @@ def write_table(data: Any, table: str, mode: str = "overwrite", schema_mode: str
         return result
 
     queue = _queue()  # set for this cell when its notebook writes local first (notebook.py)
-    with stats.waiting() if stats is not None else contextlib.nullcontext():
-        if queue is None or upload == "direct":
+    if queue is None or upload == "direct":
+        with stats.waiting() if stats is not None else contextlib.nullcontext():
             if queue is not None:
                 queue.wait()  # in order with the cell's writes still uploading
             done = commit()
-            if done.warning:
-                print(f"Warning: {done.warning}")  # in the cell's output, as well as its log
-            return done
-        # A note on disk while it waits: if the app ends first, the next start says so (pending_writes).
-        waiting = pending_writes.note(lh.work_dir, getattr(write_queue.cell_writes, "notebook", "") or "",
-                                      f"{lh.name}.{name_}" if lh.name else name_, mode, rows)
+        if done.warning:
+            print(f"Warning: {done.warning}")  # in the cell's output, as well as its log
+        return done
+    # A note on disk while it waits: if the app ends first, the next start says so (pending_writes).
+    # Writing it is this PC's own work, like staging, so it isn't time the cell waited on OneLake: a
+    # slow disk sync on a busy PC counted as wait before.
+    waiting = pending_writes.note(lh.work_dir, getattr(write_queue.cell_writes, "notebook", "") or "",
+                                  f"{lh.name}.{name_}" if lh.name else name_, mode, rows)
+    with stats.waiting() if stats is not None else contextlib.nullcontext():
         try:
             # Returns at once, unless the writes already waiting hold too much of this PC's memory.
             future = queue.submit(ref.uri, name_, arrow.nbytes if arrow is not None else 0, commit)

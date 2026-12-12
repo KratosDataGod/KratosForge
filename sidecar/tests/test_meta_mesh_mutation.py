@@ -124,6 +124,20 @@ def test_the_catalog_lists_only_the_columns_the_table_has(proj):
     assert dim.surrogate_key in [c["name"] for c in mesh.merged_catalog(proj, dim, {})["columns"]]
 
 
+def test_an_entity_that_keeps_new_columns_lists_them_and_their_classification_counts(proj):
+    """WR-690, Security: with drift = "evolve" a derived column the contract doesn't list does reach the
+    table, so it stays in the catalog and a restricted label on it is still the strictest."""
+    _entity(proj, "silver.orders", '[[derive]]\ncolumn = "tax_id_copy"\nexpr = "status"\n')
+    path = proj.root / "metadata" / "entities" / "silver.orders.toml"
+    path.write_text(path.read_text().replace('keys = ["order_id"]', 'keys = ["order_id"]\ndrift = "evolve"', 1))
+    proj.reload()
+    e = proj.entities["silver.orders"]
+    key = f"{mesh.project_name(proj)}:{e.name}"
+    cat = mesh.merged_catalog(proj, e, {f"{key}#tax_id_copy": {"classification": "restricted"}})
+    assert "tax_id_copy" in [c["name"] for c in cat["columns"]]
+    assert mesh.strictest_classification(cat) == ("restricted", "silver.orders.tax_id_copy")
+
+
 # ---- the save gate
 
 def test_known_workspace_designations_pass_and_unknown_ones_dont(proj):

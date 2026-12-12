@@ -68,7 +68,10 @@ def test_element_at_of_a_quoted_lambda_name(run):
 
 def test_a_struct_in_a_lambda_wraps_only_its_bare_lambda_names():
     tree = sc._lambda_fields(sqlglot.parse_one("SELECT LIST_TRANSFORM(a, x -> {'k': x, 'j': 2}) FROM t", read="duckdb"))
-    assert tree.sql("duckdb") == "SELECT LIST_TRANSFORM(a, x -> {'k': COALESCE(x), 'j': 2}) FROM t"
+    # read the tree, not the writer's text: sqlglot 30.27 writes a DuckDB lambda as LAMBDA x : ...
+    fields = {f.name: f.expression for f in tree.find(exp.Struct).expressions}
+    assert isinstance(fields["k"], exp.Coalesce) and fields["k"].this.sql() == "x" and not fields["k"].expressions
+    assert fields["j"] == exp.Literal.number(2)
     # a field that is no name = value pair is left as it is
     tree = sqlglot.parse_one("SELECT LIST_TRANSFORM(a, x -> {'k': x}) FROM t", read="duckdb")
     tree.find(exp.Struct).replace(exp.Struct(expressions=[exp.column("x")]))
@@ -165,14 +168,18 @@ def test_sort_array_of_a_lambda_variable_is_an_array():
     tree = qualify(sqlglot.parse_one("SELECT transform(aa, x -> sort_array(x)) FROM q", read="spark"),
                    schema=schema, dialect="spark")
     annotate_types(tree, schema=schema, dialect="spark")
-    assert sc._value_type(tree.find(exp.SortArray), {}).sql("spark") == "ARRAY<INT>"
+    # sqlglot 30.24 folded SortArray into ArraySort; find whichever node this version parses sort_array to
+    sort = tree.find(exp.Transform).expression.find(*sc._SAME_ARRAY)
+    assert sort is not None
+    assert sc._value_type(sort, {}).sql("spark") == "ARRAY<INT>"
 
 
 def test_a_lambda_field_keeps_its_name_as_written():
     tree = sqlglot.parse_one("SELECT transform(sa, n -> n.l), transform(sa, `N` -> `N`.l) FROM t", read="spark")
-    assert sc._lambda_fields(tree).sql("duckdb") == (
-        "SELECT LIST_TRANSFORM(sa, n -> STRUCT_EXTRACT(n, 'l')), LIST_TRANSFORM(sa, \"N\" -> STRUCT_EXTRACT(\"N\", 'l')) "
-        "FROM t")
+    # read the tree, not the writer's text: sqlglot 30.27 writes a DuckDB lambda as LAMBDA x : ...
+    reads = [(f.expressions[0].this.this, f.expressions[0].this.quoted, f.expressions[1].name)
+             for f in sc._lambda_fields(tree).find_all(exp.Anonymous) if f.name.upper() == "STRUCT_EXTRACT"]
+    assert reads == [("n", False, "l"), ("N", True, "l")]
 
 
 def test_array_of_an_untyped_value_is_not_typed():

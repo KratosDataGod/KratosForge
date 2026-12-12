@@ -559,3 +559,27 @@ def test_a_job_with_more_processes_than_the_list_holds_is_read_again_bigger(monk
     monkeypatch.setattr(kernel_proc, "_kernel32", lambda: Kernel32)
     assert kernel_proc._job_pids(1) == pids
     assert calls[0] == kernel_proc.JOB_PIDS and calls[1] >= len(pids)
+
+
+@pytest.mark.parametrize("environment", [False, True], ids=["no-environment", "environment"])
+@pytest.mark.parametrize("end", ["restart", "stop"])
+def test_the_first_cell_after_a_restart_sees_the_attached_lakehouse(tmp_path, environment, end):
+    """WR-827: the new process gets the engine's attached lakehouse before its first cell, not only
+    before the second."""
+    k = ProcessKernel()
+    if environment:
+        libs = tmp_path / "env-libs"
+        libs.mkdir()
+        k.library_paths = [str(libs)]
+    cell = "from fabric_desktop import lakehouse\nlakehouse._attached.name"
+    try:
+        lakehouse.attach(lakehouse.Attached(workspace_id="ws", lakehouse_id="lh", name="LH", storage_token=lambda: "t",
+                                            work_dir=tmp_path))
+        assert k.run(cell)["outputs"][-1] == {"type": "text", "text": "'LH'"}
+        getattr(k, end)()
+        first = k.run(cell)
+        assert first["status"] == "ok", first
+        assert first["outputs"][-1] == {"type": "text", "text": "'LH'"}
+    finally:
+        lakehouse.attach(None)
+        k.close()

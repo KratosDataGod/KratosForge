@@ -10,7 +10,7 @@ The new tests pass on DuckDB 1.5.6 and 2.0.0, in a copy of `sidecar/` on its own
 
 | Module | Test files run | Mutants (point + boundary) | Before: killed / survived | Before | Point before → after | Boundary before → after | After: killed / survived | After | Left |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `spark_complex.py` | batch 752's 11 files (test_spark_complex with 1 test deselected) and the 10 files above (+ test_spark_complex_mutation_c) | 122 of 556, targeted (122 + 0) | 105 / 17 | **86.1%** | 105/122 → AFTER790K/122 | none | AFTER790K / AFTER790S | **AFTER790P** | AFTER790S equivalent |
+| `spark_complex.py` | batch 752's 11 files (test_spark_complex with 1 test deselected) and the 10 files above (+ test_spark_complex_mutation_c) | 122 of 556, targeted (122 + 0) | 105 / 17 | **86.1%** | 105/122 → 120/122 | none | 120 / 2 | **98.4%** | 2 equivalent |
 
 No bugs were found.
 
@@ -31,3 +31,5 @@ No bugs were found.
 | `spark_complex.py` | 249 | `and` to `or` in the reverse type fix inside `worked_out` | Equivalent, as batch 752 said (its line 203): annotate_types gives every node a type (UNKNOWN at worst), so the type is never None, and a reverse of a non-array keeps the type it had. |
 
 Main changed `spark_complex.py` after this run (#3877, WR-369), and this batch scores only the lines from the WR-354..367 commits. The new tests also pass on main 56edebf67.
+
+The "after" run, of the survivors of batches 790 and 792 together with the new test file, was cut short by a machine restart. It was run again on a4096fea8 in parts, and the results were added up.

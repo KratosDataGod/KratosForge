@@ -53,9 +53,6 @@ KNOWN: list[Known] = [
     Known("count-if-of-no-true-rows", "wrong", r"\bcount_if\(",
           "count_if over a group with no row where the condition is true gives NULL here; Spark counts 0 (WR-923)",
           says=r"^0 -> None$"),
-    Known("value-function-decimal-type", "wrong", r"\b(first|last)_value\(d / 3\) IGNORE NULLS",
-          "first_value or last_value IGNORE NULLS of a decimal division keeps DuckDB's decimal(21,13) here; Spark "
-          "types it decimal(14,6) (WR-924)", says=r"types .*decimal\(21,13\)", path="notebook"),
     Known("frame-on-lag-or-lead-in-a-window-clause", "wrong", r"\b(lag|lead)\(.*\) OVER w\b",
           "a frame on lag or lead is refused when written in OVER (...), but answered when it comes from a WINDOW "
           "clause; Spark refuses both (WR-925)", says=r"rows where Spark stops \(AnalysisException: Cannot specify "

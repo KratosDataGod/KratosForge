@@ -273,3 +273,22 @@ def test_diffs_hide_secrets_and_have_a_total_cap(tmp_path, monkeypatch):
     monkeypatch.setattr(dp, "MAX_TOTAL_DIFF_LINES", 0)
     nb = next(r for r in run(tmp_path)["items"] if r["name"] == "nb_silver")
     assert nb["diffs"]["notebook-content.py"] == ["(diff not shown, because the preview's diffs are already long)"]
+
+
+def test_an_item_with_a_file_that_cant_be_read_isnt_compared(tmp_path, monkeypatch):
+    # With the file missing it would show as changed (nb_silver) or as new with fewer files (nb_gold).
+    real = Path.read_bytes
+
+    def read_bytes(self):
+        if self.name == "notebook-content.py" and self.parent.name in ("nb_silver.Notebook", "nb_gold.Notebook"):
+            raise PermissionError(13, "Permission denied")
+        return real(self)
+
+    monkeypatch.setattr(Path, "read_bytes", read_bytes)
+    out = run(tmp_path)
+    rows = {r["name"]: r for r in out["items"]}
+    assert (rows["nb_silver"]["state"], rows["nb_gold"]["state"]) == ("not_compared", "not_compared")
+    assert rows["nb_silver"]["files"] == [] and rows["nb_silver"]["diffs"] == {}
+    assert "can't be read, so it wasn't compared" in rows["nb_silver"]["reason"]
+    assert rows["pl_same"]["state"] == "same"
+    assert out["counts"]["not_compared"] == 2

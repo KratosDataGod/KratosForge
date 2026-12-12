@@ -2376,9 +2376,10 @@ async fn fabric_view_show(
 /// What the person sees when Fabric's view has been starting for longer than CREATE_LIMIT. The
 /// main thread is stuck waiting for WebView2 then, so the app can't show a page of its own: this is
 /// Windows' own message box, on the watch's thread.
-const FABRIC_VIEW_STUCK: &str = "Fabric's view hasn't started after a minute, and KratosForge can't do \
-    anything else until it does.\n\nSelect Retry to keep waiting, or Cancel to close KratosForge. The next \
-    time it opens, it won't open Fabric's view by itself.";
+const FABRIC_VIEW_STUCK: &str = "Fabric's view still hasn't started after a minute, and KratosForge can't do \
+    anything else until it does.\n\nSelect Retry to keep waiting, or Cancel to close KratosForge. If you \
+    cancel, changes made since the last autosave are lost. The next time it opens, it won't open Fabric's \
+    view by itself.";
 
 #[cfg(windows)]
 fn fabric_view_stuck() -> view_guard::Stuck {

@@ -3,10 +3,15 @@
 The state of development at the end of the last product management cycle. It's replaced each
 cycle, and the history is in Git. The counts come from `python docs/product/tools/product_data.py summary`.
 
-**Product check of 2026-12-12 11:42 UTC, main b5de4a5f.** Covers the PRs merged from #135 to #3902.
+**Product check of 2026-12-12 23:42 UTC, main 44fd4347.** Covers the PRs merged from #135 to #3923.
 
 ## Summary
 
+- Evening check, 2026-12-12: 22 PRs merged after b5de4a5f. 1 was product data, and the other 21 were linked by title.
+  New PB-142 records the commercialization program Chris started on 2026-12-11 (catalog, editions and entitlements,
+  Community Preview with nothing gated; #3880, #3899). OpenLineage events can go to a catalog address (PB-081, Preview),
+  more Databricks/Spark MAP and array forms answer as Spark (PB-140), and a Spark 3.5.3 query corpus tests windows,
+  GROUP BY and ORDER BY (PB-103). No other item changed state.
 - Morning check, 2026-12-12: 15 PRs merged after 56edebf6. 14 were linked by title; the commercial catalog (#3880,
   WR-900 to WR-903, Community Preview with nothing gated) has no backlog item yet. No backlog item changed state.
   Deployment preview names files it can't read (PB-041), a V-Order footer is read once (PB-104), Spark SQL is tested

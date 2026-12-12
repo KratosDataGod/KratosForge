@@ -1743,7 +1743,8 @@
       "evidence": [
         "docs/git-integration-plan.md Phase 3",
         "Started on Chris's go (card tap 2026-12-03 23:45Z, 'Start the 5 P2 items only'; mockup approved 2026-12-09); Deployment preview reads a Fabric Git / fabric-cicd folder and parameter.yml (#3838, WR-528) and compares with the workspace, checks and dependencies (#3843, WR-529); live read on kf_tenant_test not yet run on main at 1af5fa7e",
-        "Deployment preview names a file or folder it can't read and doesn't compare that item (#3886) on main at b5de4a5f"
+        "Deployment preview names a file or folder it can't read and doesn't compare that item (#3886) on main at b5de4a5f",
+        "Odd parameter.yml values show as a finding, not an error (#3907, WR-694) on main at 44fd4347"
       ],
       "features": [
         "FEAT-FAB-13"
@@ -1781,7 +1782,8 @@
       "prs": [
         3838,
         3843,
-        3886
+        3886,
+        3907
       ]
     },
     {
@@ -3643,7 +3645,8 @@
         "An expression too long to parse no longer crashes the engine; unreadable ones show as unknown (#3156) on main at 0fdeb4d7",
         "Lineage and metadata hardening for large projects, list sources and save rollback (#3221) on main at 3b422564",
         "OpenLineage export to spec, column impact without misses, and source renames that save and run (#3402) on main at c8511f1b",
-        "Change impact gathers checks and readers once, not per reached column (#3591, WR-643) on main at be20c203"
+        "Change impact gathers checks and readers once, not per reached column (#3591, WR-643) on main at be20c203",
+        "Each run's OpenLineage event can be sent to a catalog address (#3917, WR-695, Preview) on main at 44fd4347"
       ],
       "features": [
         "FEAT-META-17"
@@ -3675,7 +3678,8 @@
         3156,
         3221,
         3402,
-        3591
+        3591,
+        3917
       ],
       "computed": {
         "benefit": 3.4,
@@ -4776,7 +4780,8 @@
         "Clean dedupe_keep fixes (#3800, #3812, WR-668, WR-681); shell Fabric pop-out closes and a freeze doesn't return (#3810, WR-824); native fault reports go to their own file (#3809, WR-825); every typed name checks the Windows device list (#3814); test fixes (#3819, #3820) on main at aff1deb3",
         "A job's table in a lakehouse without schemas goes in Tables/<table> (#3817, WR-828); the main window saves the open notebook before it closes (#3825, WR-829); drill test fix (#3821) on main at 2251880d",
         "The first cell after Restart sees the attached lakehouse (#3816, WR-827); Monitor never shows a negative Took (#3824, WR-830); CI compat lanes split in two jobs (#3881) on main at 56edebf6",
-        "Mutation batches 790-812 (#3900, #3901); deltalake 1.7 allowed and tested in CI (#3792, WR-185); browser and branch coverage (#3893, WR-687; #3892, WR-686); agent crash log kept small (#3883, WR-920); a stuck Fabric view asks to keep waiting or close (#3884, WR-692); change impact cleanup (#3885, WR-689); merge batches preflighted on preflight/* branches (#3895) on main at b5de4a5f"
+        "Mutation batches 790-812 (#3900, #3901); deltalake 1.7 allowed and tested in CI (#3792, WR-185); browser and branch coverage (#3893, WR-687; #3892, WR-686); agent crash log kept small (#3883, WR-920); a stuck Fabric view asks to keep waiting or close (#3884, WR-692); change impact cleanup (#3885, WR-689); merge batches preflighted on preflight/* branches (#3895) on main at b5de4a5f",
+        "Mutation batches 814-822 (#3912); tests for App Studio's builder, Semantic model tab, deploy_source guards and Delta history (#3905, WR-699; #3908, WR-940; #3916, WR-942; #3909, WR-921); queued writes don't count as waiting on OneLake (#3903, WR-698); Catalog lists only real columns (#3904, WR-690); Windows sweep for scanners (#3906, WR-696); Sign out deletes the saved sign-in under antivirus (#3914, WR-941); focus stays on Open Fabric here (#3922, WR-944) on main at 44fd4347"
       ],
       "features": [
         "FEAT-SHL-09",
@@ -5578,7 +5583,17 @@
         3893,
         3895,
         3900,
-        3901
+        3901,
+        3903,
+        3904,
+        3905,
+        3906,
+        3908,
+        3909,
+        3912,
+        3914,
+        3916,
+        3922
       ],
       "issues": [
         910,
@@ -5777,7 +5792,8 @@
         "ALTER TABLE ... SET TBLPROPERTIES from notebook code is refused by name (#3813, WR-666) on main at aff1deb3",
         "F.percentile in the DataFrame API, as Spark's percentile (#3845, WR-188) on main at 1af5fa7e",
         "F.expr quantiles of an interval column give an interval (#3874, WR-189); .over(w) on collect_set, collect_list and F.expr quantiles (#3875, WR-195) on main at 56edebf6",
-        "F.percentile_approx reads a lit() percentage (#3902, WR-196); differential test of Spark SQL arrays, maps, lambdas and windows against Spark 3.5.5 (#3894, WR-697) on main at b5de4a5f"
+        "F.percentile_approx reads a lit() percentage (#3902, WR-196); differential test of Spark SQL arrays, maps, lambdas and windows against Spark 3.5.5 (#3894, WR-697) on main at b5de4a5f",
+        "Spark 3.5.3 query corpus for window, GROUP BY and ORDER BY (#3911, WR-922); count_if and regr_count give 0 (#3915, WR-923); IGNORE NULLS keeps Spark's decimal type (#3918, WR-924); a named WINDOW gets the same checks as OVER (#3923, WR-925) on main at 44fd4347"
       ],
       "features": [
         "FEAT-NB-04",
@@ -6115,7 +6131,11 @@
         3874,
         3875,
         3894,
-        3902
+        3902,
+        3911,
+        3915,
+        3918,
+        3923
       ]
     },
     {
@@ -9260,7 +9280,8 @@
         "Databricks: mode(), percentile_disc() and approx_percentile() (#3855, WR-352) and median(), percentile() and percentile_cont() (#3861, WR-358) of a VARIANT stop by name; reverse and index on aggregate's accumulator (#3856, WR-362); lambda struct-field index, nine untyped index paths and lambda arguments named like columns (#3859, WR-363, WR-364) on main at 6cd02f86",
         "Databricks/Spark: median(DISTINCT x) and percentile(DISTINCT x, p) run as Spark answers them (#3867, WR-366); zip_with and array_sort comparators count nesting correctly (#3864, WR-365); index-chain timing tests take the best of three runs (#3870, test-only) on main at 7ed22afc",
         "Databricks/Spark: arrays_zip with one column name (#3873, WR-359), size, cardinality and explode of a MAP (#3872, WR-367), a DISTINCT aggregate used as a window (#3876, WR-368), posexplode and explode_outer of a MAP (#3877, WR-369) and bad percentile arguments (#3879, WR-371) stop by name or answer as Spark on main at 56edebf6",
-        "size of NULL is NULL in Databricks SQL (ANSI) and -1 in Spark SQL (#3896, WR-372) on main at b5de4a5f"
+        "size of NULL is NULL in Databricks SQL (ANSI) and -1 in Spark SQL (#3896, WR-372) on main at b5de4a5f",
+        "Databricks/Spark: the remaining MAP forms (#3897, WR-370), element_at keeps rewrites inside its index (#3910, WR-373), inner array_position and array_contains (#3919, WR-374), sequence counts as Spark does (#3920, WR-375); map_contains_key with a NULL key on DuckDB 2.0.1 (#3913) on main at 44fd4347"
       ],
       "features": [
         "FEAT-EXT-05"
@@ -9336,7 +9357,12 @@
         3876,
         3877,
         3879,
-        3896
+        3896,
+        3897,
+        3910,
+        3913,
+        3919,
+        3920
       ],
       "computed": {
         "benefit": 3.8,
@@ -9394,6 +9420,50 @@
         "benefit": 2.75,
         "cost": 4.0,
         "score": 1.1,
+        "priority": "P3"
+      }
+    },
+    {
+      "id": "PB-142",
+      "title": "Commercialization: editions, catalog and entitlements",
+      "category": "Enterprise Administration and FinOps",
+      "problem": "There is no single record of which capability belongs to which edition, how ready each one is, or how the app would know what a person is entitled to.",
+      "capability": "Owned and specified by the commercialization program (docs/product/commercial/: README, backlog WR-900 to WR-919, providers and risks; Chris's master prompt 2026-12-11 19:08Z, cmsg_018T4o2pQdpbLBNhHpgVNNGpF7t8ycvisvCqUDCeouYbGt, 'begin Phase 1 immediately'); not restated here. The commercial catalog maps every inventory row exactly once; everything stays Community Preview and nothing is gated.",
+      "evidence": [
+        "Started on Chris's master prompt (2026-12-11 19:08Z, 'begin Phase 1 immediately'); commercial catalog, feature registry and entitlement interface, Community Preview with nothing gated (#3880, WR-900 to WR-903); the six WR-904 inventory rows mapped in the catalog (#3899) on main at 44fd4347"
+      ],
+      "features": [],
+      "acceptance": [
+        "As defined in docs/product/commercial/backlog.md",
+        "Nothing gated and no payments without the product owner's go",
+        "New screens only after an approved mockup"
+      ],
+      "scores": {
+        "developer_value": 2,
+        "cu_reduction": 1,
+        "enterprise_value": 4,
+        "differentiation": 3,
+        "strategic_alignment": 5,
+        "complexity": 4,
+        "risk": 4
+      },
+      "mandatory": "none",
+      "owner": "Commercialization",
+      "source_refs": [
+        "WR-900..919"
+      ],
+      "duplicates": [],
+      "effort": "XL",
+      "confidence": "Low",
+      "state": "In progress",
+      "prs": [
+        3880,
+        3899
+      ],
+      "computed": {
+        "benefit": 2.9,
+        "cost": 4.0,
+        "score": 1.16,
         "priority": "P3"
       }
     }

@@ -72,6 +72,7 @@ SAMPLES: dict[str, Any] = {
     "engine_download_url": "https://engine.contoso.example/kratosforge",
     "allowed_tenants": [TENANT],
     "wh_monitoring_auto": ["33333333-3333-3333-3333-333333333333"],
+    "lineage_hosts": ["lineage.contoso.com"],
     "integrations_max_permissions": ["READ_METADATA"],
     "integrations_extensions": ["notebook-outline"],
     "receipt_redactions": [next(iter(REDACTIONS))],

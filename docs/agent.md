@@ -75,6 +75,7 @@ Secrets never go in `agent.toml`, and the agent refuses to start if one does. A 
 | `agent.project` | required | The metadata project folder |
 | `agent.environments` | required | The environments this agent may run |
 | `agent.workspaces` | any | Workspace ids this agent may write to |
+| `agent.lineage_hosts` | none | (Preview) Catalog host names, like `["lineage.contoso.com"]`, that runs may send lineage to when the project sets an `openlineage_url` ([Send lineage to a catalog](metadata-guide.md#send-lineage-to-a-catalog-preview)) |
 | `agent.concurrency` | 1 | Jobs at once |
 | `agent.poll_seconds` | 5 | How often the loop looks for work |
 | `agent.job_lease_seconds` | 300 | How long a silent worker keeps a job before it runs again. The worker renews it every third of that, and a renewal that fails (the queue file busy) is tried again at the next one. A run whose lease ran out anyway stops before its next table, its audit log says `lease_lost`, and it can't renew or finish the job's next attempt |

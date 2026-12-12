@@ -20,6 +20,7 @@ from .dataops_service import DataOpsMixin
 from .fabric_api import FabricClient
 from .jsonfile import read_object, write_json
 from .meta import Engine, OneLakeStore, Project
+from .meta import lineage_push
 from .meta.store import META_LAKEHOUSE
 from .meta_service import MetaMixin
 from .central.service import PlatformMixin
@@ -141,6 +142,8 @@ class Runtime(PlatformMixin, MetaMixin, CloudMixin, DataOpsMixin):
         except Exception as exc:  # noqa: BLE001 - maintenance is a follow-up; the tables are written
             for r in out:
                 r.setdefault("maintenance_message", f"{type(exc).__name__}: {exc}")
+        # Off until the environment sets openlineage_url, and only to a host agent.toml lists.
+        lineage_push.send(project, env, store, out, agent_hosts=self.config.lineage_hosts)
         return out
 
     def check(self) -> dict[str, Any]:

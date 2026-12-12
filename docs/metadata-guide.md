@@ -611,6 +611,7 @@ One section per environment (`[dev]`, `[test]`, `[prod]`):
 | `keys` | `platform` (keys in the platform: `SQL_Keys` when the organization has one keys database, else `SQL_Platform`) or `lakehouse` (`LH_Keys`). Unset, keys come from the platform once the environment has one in Fabric, unless the project already has `LH_Keys` |
 | `workspaces` | A workspace per designation, like `{ ingest = { id = "...", name = "Sales Ingest - Test" } }` |
 | `require_commit` | Whether promote here takes only files a pushed Git commit holds. On by default for an environment in OneLake, off for one on this PC; `false` or `true` overrides it ([Release records](#release-records)) |
+| `openlineage_url` | Your catalog's OpenLineage endpoint, `https://` only. Each run on this PC sends its events there ([Send lineage to a catalog](#send-lineage-to-a-catalog-preview), Preview) |
 | `separate_promoter` | `true`: whoever promoted this version to the environment before can't promote it here ([Who can promote](#who-can-promote)) |
 
 Changing this file doesn't change the metadata version, so it never forces a re-promote.
@@ -641,7 +642,28 @@ Tables that read the entity but not this column are counted apart. Notebooks out
 
 **Export OpenLineage...** in the Impact view writes the project's lineage as [OpenLineage](https://openlineage.io) run events, the open format DataHub, OpenMetadata and Marquez read. There is one event for each table's last run in the current environment: the job is the entity, the output is its table with its columns and their column lineage, and the inputs are the tables (or files) it reads. A column read as it is shows as a direct identity; a `[[derive]]` shows its expression; the columns a `[[lookup]]` matches on show as a join. A run that finished is COMPLETE and one that failed is FAIL. Tables that haven't run, or whose last run hasn't finished, are left out, and the dialog lists them first.
 
-The file is new in Downloads (`<project>-<env>-openlineage.jsonl`), one event per line, as OpenLineage's own file transport writes it. Send each line to your catalog's OpenLineage endpoint, for example Marquez's `POST /api/v1/lineage`. Tables in an environment in Fabric are named by their OneLake path (`abfss://<workspace id>@onelake.dfs.fabric.microsoft.com`, `LH_Gold.Lakehouse/Tables/<schema>/<table>`), so they line up with what Spark in Fabric reports; tables on this PC are named `kratosforge://<project>/<env>`. A source given as an object store address (`abfss://`, `wasbs://`, `s3://`, `gs://`, or OneLake's `https://` form) is named as OpenLineage names it, the container as the namespace and the path as the name, so a OneLake table another entity writes is one dataset in both events. Events carry names and how they link: no data rows and no run messages. A source given as a URL keeps only its scheme, host, port and path (no user, password, query string or path parameters such as `;jsessionid=`, where a key, SAS token or session id would sit), a file on this PC keeps only its name, and anything else credential-shaped is removed. Every event is checked against the OpenLineage spec's JSON schema in the tests. Sending events to a catalog's URL after every run isn't built yet.
+The file is new in Downloads (`<project>-<env>-openlineage.jsonl`), one event per line, as OpenLineage's own file transport writes it. Send each line to your catalog's OpenLineage endpoint, for example Marquez's `POST /api/v1/lineage`. Tables in an environment in Fabric are named by their OneLake path (`abfss://<workspace id>@onelake.dfs.fabric.microsoft.com`, `LH_Gold.Lakehouse/Tables/<schema>/<table>`), so they line up with what Spark in Fabric reports; tables on this PC are named `kratosforge://<project>/<env>`. A source given as an object store address (`abfss://`, `wasbs://`, `s3://`, `gs://`, or OneLake's `https://` form) is named as OpenLineage names it, the container as the namespace and the path as the name, so a OneLake table another entity writes is one dataset in both events. Events carry names and how they link: no data rows and no run messages. A source given as a URL keeps only its scheme, host, port and path (no user, password, query string or path parameters such as `;jsessionid=`, where a key, SAS token or session id would sit), a file on this PC keeps only its name, and anything else credential-shaped is removed. Every event is checked against the OpenLineage spec's JSON schema in the tests.
+
+### Send lineage to a catalog (Preview)
+
+To send each run's events to your catalog as it happens, set `openlineage_url` for the environment in `environments.toml`, as the full address of the catalog's OpenLineage endpoint:
+
+```toml
+[dev]
+openlineage_url = "https://lineage.example/api/v1/lineage"
+```
+
+It's off until set, and each environment has its own. Each table the run finished (ok or failed) gets the same event the export writes, in one `POST` to that address. Nothing else is sent: no data rows, file contents, sign-in tokens or email addresses. The run's results say **Lineage sent (Preview)** or **Lineage not sent**, with the reason when you point at it.
+
+The project names the address, but each PC decides whether to send there, because anyone who can change the project's files could otherwise choose where its metadata goes:
+
+- **In the app**, the first run after the address is set says **Lineage not sent** and shows **Allow** with the host's name on the results. Choose it, check the host and choose **Allow**. That PC sends to that host from then on, and the host is kept in its own settings (`lineage_hosts`), not in the project. The run you allowed it from isn't sent again. The next run sends.
+- **An agent** sends only to the hosts listed in `agent.lineage_hosts` in its `agent.toml` ([agent.md](agent.md)).
+- **IT** can turn sending off for the app and agents on a PC with the policy `allow_lineage_send = false`, or fix the list of hosts with `lineage_hosts` ([azure-setup.md](azure-setup.md)). The export to a file still works.
+
+The address must start with `https://` and can't hold a user name, password, query string (`?...`), `;` part or `#` part, so no key is kept in the project's files. Nor can it be this PC or a private network address (`localhost`, `127.x`, `10.x`, `192.168.x`, `169.254.x` and the like). The save gate refuses one that does. A catalog that needs a key isn't supported yet.
+
+Sending never fails or holds up a run. The tables are written first, and each post gets at most 10 seconds in all, however slowly the catalog answers. A run's posts together get at most 30 seconds. Once the catalog can't be reached or is too slow, the rest of that run's events aren't tried. A run in Fabric (`compute = "fabric"`) doesn't send events.
 
 ### Columns and tables the framework adds
 

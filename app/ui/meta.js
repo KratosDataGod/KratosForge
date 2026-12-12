@@ -768,8 +768,12 @@ function showRunResults(results, decision) {
     r.maintenance === "queued" ? h("span", { class: "pill-s info", title: "Fabric's table maintenance job: OPTIMIZE with V-Order, then VACUUM" }, "Optimize queued") : null,
     r.maintenance === "Failed" ? h("span", { class: "pill-s wrn", title: r.maintenance_message }, "Optimize not started") : null,
     r.maintenance === "skipped" ? h("span", { class: "pill-s wrn", title: r.maintenance_message }, "Not optimized (capacity warning)") : null,
+    r.lineage === "sent" ? h("span", { class: "pill-s info", title: r.lineage_message }, "Lineage sent (Preview)") : null,
+    r.lineage === "not sent" ? h("span", { class: "pill-s wrn", title: r.lineage_message }, "Lineage not sent") : null,
     r.run_id && r.status !== "needs_decision" ? btn("Details", null, () => showRun(r.run_id), "tool link small") : null));
   const actions = [btn("Close", null, closeDialog, decision ? "tool outline" : "tool primary")];
+  // WR-695: a project names the catalog address, but this PC sends to a host only once the person says yes.
+  if (previewShown()) [...new Set(results.map((r) => r.lineage_host).filter(Boolean))].forEach((host) => actions.unshift(btn(`Allow ${host}`, null, () => allowLineageHost(host), "tool outline")));
   let body = h("div", { class: "scroll" }, rows);
   if (decision) {
     const opts = decision.options;
@@ -787,6 +791,14 @@ function showRunResults(results, decision) {
   }
   const ok = results.filter((r) => r.status === "ok").length;
   showDialog(decision ? "One table needs a decision" : `${ok} of ${results.length} succeeded`, body, actions);
+}
+
+async function allowLineageHost(host) {
+  if (!(await confirmDialog(`Send lineage to ${host}?`,
+    "From now on, each run on this PC sends this host the run's lineage: table and column names, where each table is kept, the tables it read and its derive expressions. No rows or files are sent. The address comes from this project's environments.toml. Allow it only if you trust this host.",
+    "Allow"))) return;
+  const res = await metaCall("meta_allow_lineage_host", { host }, "Host not allowed");
+  if (res) toast(`Runs on this PC now send lineage to ${res.host}. Run again to send this run's lineage.`);
 }
 
 async function showRun(runId, env = state.meta.env) {

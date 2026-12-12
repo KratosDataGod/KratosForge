@@ -64,6 +64,8 @@ _TEXT: dict[str, tuple[str, str]] = {
     "allow_optimize_lakehouse": ("fabric", "False stops Optimize creating, connecting to or writing to a shared optimization lakehouse."),
     "allow_central_environment": ("fabric", "False stops the app creating, adopting, connecting to or checking a KratosForge Environment."),
     "allow_replay_samples": ("fabric", "False removes the sample of input data from replay bundles, so a bundle never holds lakehouse data."),
+    "allow_lineage_send": ("fabric", "False stops the app sending run lineage to a catalog address a project sets; the export to a file still works."),
+    "lineage_hosts": ("fabric", "Catalog host names this PC sends run lineage to without asking. Set here, people can't add others."),
     "allow_signed_out_schedules": ("fabric", "False stops people setting schedules on this PC to run while they're signed out of Windows."),
     "platform_presence": ("fabric", "True records owners' last-used dates in the platform catalog, which everyone who reads the catalog sees."),
     "platform": ("fabric", "The organization's Platform workspaces, so every PC joins the same platform."),

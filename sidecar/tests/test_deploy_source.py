@@ -454,3 +454,49 @@ def test_a_folder_that_cant_be_listed_is_named(tmp_path, monkeypatch):
     assert names["nb_silver"].complete is False and names["pl_daily"].complete is True
     assert sorted((f["id"], f["where"]) for f in got["findings"]) == [
         ("source.unreadable", "nb_silver.Notebook/lib"), ("source.unreadable-folder", "gold")]
+
+
+def test_item_files_over_the_total_limit_stop_the_read(tmp_path, monkeypatch):
+    # The 512 MB guard counts every item's files together; reaching the limit exactly is still read.
+    root = repo(tmp_path)
+    total = sum(len(data) for i in ds.read_source(root)["items"] for data in i.files.values())
+    monkeypatch.setattr(ds, "MAX_TOTAL_BYTES", total)
+    assert {i.name for i in ds.read_source(root)["items"]} == {"nb_silver", "pl_daily"}
+    monkeypatch.setattr(ds, "MAX_TOTAL_BYTES", total - 1)
+    with pytest.raises(ds.SourceError, match="over 512 MB of item files"):
+        ds.read_source(root)
+
+
+def test_only_the_first_twenty_unreadable_files_are_named(tmp_path, monkeypatch):
+    # An item with many locked files names 20 of them, and its reason still counts them all.
+    root = tmp_path / "repo"
+    root.mkdir()
+    here = item(root, "nb_many", "Notebook", {f"f{n:02}.py": "x = 1\n" for n in range(25)})
+    real = Path.read_bytes
+    monkeypatch.setattr(Path, "read_bytes",
+                        lambda self: (_ for _ in ()).throw(PermissionError(13, "Permission denied"))
+                        if self.parent == here and self.name != ".platform" else real(self))
+    got = ds.read_source(root)
+    (nb,) = got["items"]
+    assert nb.complete is False and nb.reason.startswith("25 of its files or folders can't be read")
+    assert [f["where"] for f in got["findings"]] == [f"nb_many.Notebook/f{n:02}.py" for n in range(20)]
+
+
+def test_an_item_folder_that_cant_be_listed_names_the_item_folder(tmp_path, monkeypatch):
+    # os.walk reports the item's own folder when it can't list it; the finding names that folder, not "x/.".
+    root = repo(tmp_path)
+    blocked = root / "nb_silver.Notebook"
+    real_walk = os.walk
+
+    def walk(top, onerror=None, followlinks=False):   # as os.walk does when it can't list its top folder
+        if Path(top) == blocked:
+            onerror(PermissionError(13, "Permission denied", os.fspath(top)))
+            return
+        yield from real_walk(top, onerror=onerror, followlinks=followlinks)
+
+    own_module(monkeypatch, ds, "os").walk = walk
+    got = ds.read_source(root)
+    names = {i.name: i for i in got["items"]}
+    assert names["nb_silver"].complete is False and names["nb_silver"].files == {}
+    assert names["pl_daily"].complete is True
+    assert [(f["id"], f["where"]) for f in got["findings"]] == [("source.unreadable", "nb_silver.Notebook")]

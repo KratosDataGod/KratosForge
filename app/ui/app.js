@@ -1480,8 +1480,12 @@ function placeFabricView() {
       const text = fabricViewFailed(friendlyError(err).text);
       const shown = slot.querySelector(".fabric-view-failed");
       // Asked again (the window resized, say) and failed the same way: the message stays as it is, so
-      // keyboard focus on Open Fabric here isn't lost to a redraw.
-      if (shown && shown.querySelector("p")?.textContent === text) return;
+      // keyboard focus on Open Fabric here isn't lost to a redraw. A press of Open Fabric here that
+      // fails the same way says so again, so the press isn't met with silence.
+      if (shown && shown.querySelector("p")?.textContent === text) {
+        if (open) announce(text);
+        return;
+      }
       // Open Fabric here asks again, and starts the view even when the shell held it back. A new
       // message keeps the focus on it too.
       keepFocus(slot, () => slot.replaceChildren(h("div", { class: "fabric-view-failed" },

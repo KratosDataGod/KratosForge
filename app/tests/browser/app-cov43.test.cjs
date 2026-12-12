@@ -166,11 +166,18 @@ test("a failed Fabric view asked again keeps the focus on Open Fabric here", { s
   try {
     await failed.waitFor();
     await failed.getByRole("button", { name: "Open Fabric here" }).focus();
-    await page().evaluate(() => { window.__focused = document.activeElement; window.__fdShellCalls.length = 0; placeFabricView(); });
+    await page().evaluate(() => { window.__focused = document.activeElement; window.__fdShellCalls.length = 0;
+      document.getElementById("announce").textContent = ""; placeFabricView(); });
     await page().waitForFunction(() => window.__fdShellCalls.some((c) => c.cmd === "fabric_view_show"));
     await answered();
+    await page().waitForTimeout(100);  // announce() writes a moment later; nothing may come
     assert.ok(await page().evaluate(() => document.activeElement === window.__focused && window.__focused.isConnected),
       "the same message stays as it was, focus and all");
+    assert.strictEqual(await page().locator("#announce").textContent(), "", "an ask the person didn't make says nothing");
+    // Pressing Open Fabric here and failing the same way reads the message again.
+    await page().keyboard.press("Enter");
+    await page().waitForFunction(() => document.getElementById("announce").textContent.startsWith("The Fabric view couldn't open."));
+    assert.ok(await page().evaluate(() => document.activeElement === window.__focused), "the focus stays on the button");
     // A different failure redraws the message, and the focus moves to its new button.
     await page().evaluate(() => { window.__showFail = "The Fabric view was held back after it froze."; placeFabricView(); });
     await page().waitForFunction(() => document.querySelector(".fabric-view-failed p")?.textContent.startsWith("The Fabric view was held back"));

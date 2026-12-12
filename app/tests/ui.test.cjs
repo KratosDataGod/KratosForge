@@ -7513,7 +7513,7 @@ function fabricViewHarness(answers) {
     calls, slot, state: { view: "monitor", tenant: "t1" }, activity: { open: false },
     document: { getElementById: () => ({ childElementCount: 0 }) },
     cancelAnimationFrame: () => {}, requestAnimationFrame: (f) => f(),
-    friendlyError: (e) => ({ text: String(e) }), h: node, keepFocus: (_root, draw) => draw(),
+    friendlyError: (e) => ({ text: String(e) }), h: node, keepFocus: (_root, draw) => draw(), announce: () => {},
     btn: (label, icon, onclick) => node("button", { onclick }, label),
     invoke: (cmd, args) => { calls.push({ cmd, args }); const a = answers.shift(); return a instanceof Error ? Promise.reject(a.message) : Promise.resolve(a); },
   };

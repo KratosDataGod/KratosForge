@@ -267,6 +267,7 @@ KratosForge is new, and it's honest about what has been proven.
 | Embed Studio (Power BI) | Workspaces > Power BI tab and Embed Studio ([embed-studio.md](embed-studio.md)) |
 | KratosForge Environment | Settings > Environment ([user guide](user-guide.md#kratosforge-environment-preview)) |
 | Platform parity | Settings > Platform parity ([parity](parity.md#platform-parity-in-settings-preview)) |
+| Editions | Settings > Editions ([user guide](user-guide.md#editions-preview)) |
 | Unity Catalog in Workspaces | Workspaces > Databricks > Catalog ([engines.md](engines.md#unity-catalog-in-workspaces-preview)) |
 | Databricks compute | Workspaces > Databricks > Compute: clusters and SQL warehouses, read only ([engines.md](engines.md#databricks-compute-preview)) |
 | Unity Catalog volumes on this PC | Workspaces > Databricks > Volumes on this PC ([engines.md](engines.md#unity-catalog-volumes-on-this-pc-preview)) |

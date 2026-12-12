@@ -30,10 +30,10 @@
 
 | # | Decision | Recommendation |
 |---|---|---|
-| D1 | What Academy Plus sells, now that training is free | Retire it, or make it certificates of completion and coaching sessions |
-| D2 | Approve the Phase 2 screens mockup (My KratosForge, comparison) | Approve |
-| D3 | Payment and licence provider | Merchant of record (Paddle or Stripe Managed Payments) plus signed licence files |
-| D4 | Grandfathering: do current users keep Enterprise-mapped features free when Commercial Mode starts? | Yes, for a defined period |
+| D1 | What Academy Plus sells, now that training is free | Decided 2026-12-11: completion certificates and coaching sessions |
+| D2 | Approve the Phase 2 screens mockup (My KratosForge, comparison) | Approved 2026-12-11, built as Preview, with an always-available View as switcher |
+| D3 | Payment and licence provider | Direction approved 2026-12-11: merchant of record plus signed licence files. Design and sandbox only; which provider, and any account or spend, still needs the product owner's go |
+| D4 | Grandfathering: do current users keep Enterprise-mapped features free when Commercial Mode starts? | Direction approved 2026-12-11: yes, for a defined period. The length is decided before Commercial Mode |
 | D5 | Founding Forger terms (renewal discount length) | Decide before any sale |
 | D6 | Legal review of trademarks, end-user terms, refunds | Before Phase 3 |
 | D7 | Commercial Mode activation | Not before D3 to D6 |

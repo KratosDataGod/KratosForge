@@ -13,6 +13,7 @@ Pure: reads catalog.json (or a dict given to it) and nothing else.
 
 from __future__ import annotations
 
+import datetime as dt
 import json
 import re
 from dataclasses import dataclass, field
@@ -35,6 +36,14 @@ APPROVAL_FIELDS = ("approved_by", "approved_at", "decision_ref")
 _PLACEHOLDERS = {"", "tbd", "todo", "x", "n/a", "na", "none", "null", "?", "-", "pending", "test"}
 
 
+def _iso_date(value: str) -> bool:
+    try:
+        dt.date.fromisoformat(value.strip()[:10])
+    except ValueError:
+        return False
+    return True
+
+
 def approval_problems(approval: Any) -> list[str]:
     """Why ``approval`` can't turn on Commercial Mode; an empty list when it names who, when and which decision."""
     if not isinstance(approval, dict):
@@ -45,7 +54,7 @@ def approval_problems(approval: Any) -> list[str]:
         if not isinstance(value, str) or value.strip().lower() in _PLACEHOLDERS:
             problems.append(f"commercial_mode_approval.{name} must name a real value")
     when = approval.get("approved_at")
-    if isinstance(when, str) and when.strip().lower() not in _PLACEHOLDERS and not re.match(r"^\d{4}-\d{2}-\d{2}", when):
+    if isinstance(when, str) and when.strip().lower() not in _PLACEHOLDERS and not _iso_date(when):
         problems.append("commercial_mode_approval.approved_at must be an ISO date")
     return problems
 

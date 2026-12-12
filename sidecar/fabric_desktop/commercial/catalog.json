@@ -1,6 +1,6 @@
 {
  "schema_version": 1,
- "catalog_version": "2026.12.11-1",
+ "catalog_version": "2026.12.11-2",
  "about": "KratosForge commercial catalog: product families, editions, plans and the commercial feature registry. Data, not code: change packaging here, never in the app. Every price is a hypothesis until the product owner approves it. Each feature lists the FEAT- ids of docs/product/FEATURE_INVENTORY.json that implement it; the inventory stays the evidence source.",
  "operating_mode": "community_preview",
  "commercial_mode_approval": null,
@@ -120,7 +120,7 @@
     "included": 1,
     "per_seat": false
    },
-   "note": "Training is free (Chris, 2026-12-11), so this edition has no exclusive capability yet. Its purpose needs a product owner decision."
+   "note": "Training stays free in every edition. Academy Plus adds completion certificates and coaching sessions (Chris, 2026-12-11)."
   },
   {
    "id": "professional",
@@ -899,6 +899,56 @@
    "depends_on": [],
    "owner": "Academy program",
    "value": "Managers see team skills and certification progress.",
+   "docs": []
+  },
+  {
+   "id": "academy.certificates.completion",
+   "name": "Completion certificates",
+   "description": "Verifiable certificates for finished learning paths and labs. The training itself stays free.",
+   "family": "academy",
+   "category": "Professional development",
+   "platforms": [
+    "local"
+   ],
+   "status": "planned",
+   "readiness": "concept",
+   "editions": [
+    "academy_plus",
+    "professional",
+    "team",
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [],
+   "source": [],
+   "depends_on": [
+    "academy.labs.local_exercises"
+   ],
+   "owner": "Academy program",
+   "value": "Proof of skill to share with employers.",
+   "docs": []
+  },
+  {
+   "id": "academy.coaching.sessions",
+   "name": "Coaching sessions",
+   "description": "Scheduled coaching and exam-readiness reviews with a KratosForge coach.",
+   "family": "academy",
+   "category": "Professional development",
+   "platforms": [],
+   "status": "planned",
+   "readiness": "concept",
+   "editions": [
+    "academy_plus",
+    "professional",
+    "team",
+    "enterprise"
+   ],
+   "always_available": false,
+   "inventory": [],
+   "source": [],
+   "depends_on": [],
+   "owner": "Commercialization",
+   "value": "Personal help to pass the exam sooner.",
    "docs": []
   },
   {

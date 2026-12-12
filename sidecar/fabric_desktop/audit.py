@@ -43,6 +43,7 @@ GENESIS = audit_chain.GENESIS
 # whose writes are rolled back, so they change nothing a person would audit; pbi_embed_token is
 # left off because it issues a credential.
 READ_ONLY = frozenset("""
+commercial_status commercial_view_as commercial_compare commercial_matrix
 skins_list parity_matrix databricks_catalog databricks_catalog_item databricks_compute access_cache access_find_person access_lakehouse access_review access_who_can_read agents_list all_schedules cached_schemas app_settings
 editor_pending editor_status telemetry_status support_bundle_preview benchmark_notebooks capacity_health catalog catalog_tables cost_report endorsements environment fabric_runs
 governance_applicability governance_overview governance_policy governance_resolve history

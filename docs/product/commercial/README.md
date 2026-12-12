@@ -1,6 +1,7 @@
 # KratosForge commercial foundation
 
-Status: Phase 1 (WR-900 to WR-903), Community Preview. Nothing is gated, priced or sold.
+Status: Phase 1 (WR-900 to WR-903) and Phase 2 screens (WR-905 to WR-907, Preview), Community Preview.
+Nothing is gated, priced or sold.
 
 This folder is the home of KratosForge's commercialization work: product families, editions, the
 commercial feature registry, entitlements, licensing, readiness and the plan for what comes next.
@@ -62,7 +63,7 @@ Editions (every price is a hypothesis, `price.status: "hypothesis"`):
 | Edition | Proposed annual price | Audience |
 |---|---:|---|
 | Community | Free | Everyone |
-| Academy Plus | $99 | Learners (no exclusive capability yet: training is free) |
+| Academy Plus | $99 | Learners: completion certificates and coaching (training stays free) |
 | Professional | $299 | Individual data professionals |
 | Team | $2,499 for 10 users | Teams and consultancies |
 | Enterprise | $15,000 to $100,000+ | Organizations |
@@ -131,6 +132,17 @@ in preview (a missing registry row can never break existing work) and refused in
 Development overrides are not a production bypass: settings and policy can't turn them on, and
 Commercial Mode ignores them. Even in Commercial Mode, always_available capabilities (the app, sign-in,
 security, support, the person's own work and exports, opt-in telemetry) are never gated.
+
+## 6a. View as (always available)
+
+Settings > Editions has a View as switcher listing every edition and every plan (founding, trial,
+educational, nonprofit, partner). It shows what that edition or plan includes and what it doesn't. It
+works in every mode, Commercial Mode included, because people will always want to see what each licence
+type gives them (product owner, 2026-12-11).
+
+View as never grants or removes anything. It reads the catalog only (`entitlements.view_as`), returns
+`grants_access: false`, and creates no licence or decision. It is separate from Development Mode, which
+simulates real decisions for developers and is off in customer builds.
 
 ## 7. Licence states, offline use and outages
 

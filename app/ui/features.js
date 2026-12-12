@@ -156,6 +156,7 @@ const PREVIEW_FEATURES = {
   embedStudio: "Embed Studio (Power BI)",
   kfEnvironment: "KratosForge Environment",
   platformParity: "Platform parity",
+  editions: "Editions",
   ucVolumes: "Unity Catalog volumes on this PC",
   ucCatalog: "Unity Catalog in Workspaces",
   dbxCompute: "Databricks compute",

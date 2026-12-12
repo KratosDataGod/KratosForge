@@ -391,12 +391,14 @@ def monotonically_increasing_id() -> Column:
 def percentile_approx(col: Any, percentage: Any, accuracy: int = 10000) -> Column:
     """DuckDB's approximate quantile of ``col``. A percentage outside 0.0 to 1.0 is refused, as in Spark and in
     percentile() (WR-371): DuckDB read a negative one as from the top."""
-    for p in list(percentage) if isinstance(percentage, (list, tuple)) else [_percentage_value(percentage)]:
-        if isinstance(p, (int, float)) and not isinstance(p, bool) and not 0.0 <= float(p) <= 1.0:
+    many = isinstance(percentage, (list, tuple))
+    given = list(percentage) if many else [_percentage_value(percentage)]  # lit(0.5) read as 0.5, as percentile()
+    for p in given:
+        if isinstance(p, bool) or not isinstance(p, (int, float)) or not 0.0 <= float(p) <= 1.0:
             raise ValueError(_PERCENTAGE_RANGE.replace("percentile()", "percentile_approx()").format(value=p))
     if accuracy != 10000:
         print("Note: percentile_approx's accuracy is ignored on this PC; DuckDB's approximation is used.")
-    return _call(f"percentile_approx({{0}}, {_lit(percentage)})", col)
+    return _call(f"percentile_approx({{0}}, {_lit(given if many else given[0])})", col)
 
 
 def median(col: Any) -> Column:
@@ -447,9 +449,20 @@ def _percentage_value(percentage: Any) -> Any:
     """A percentage given as a number, or as lit() of one (its constant)."""
     if isinstance(percentage, Column):
         text = str(percentage.expr).strip()
-        number = _LIT_NUMBER.fullmatch(text)
+        inner = text
+        for _ in range(4):  # lit(0.5).cast("double") is a cast of lit()'s own CAST, written over a few lines on 2.0
+            outer = _NUMBER_CAST.fullmatch(inner)
+            if outer is None:
+                break
+            inner = (outer[1] if outer[1] is not None else outer[2]).strip()
+        number = _LIT_NUMBER.fullmatch(inner)
         return float(number[1]) if number else text  # not a constant number: refused by the range check
     return percentage
+
+
+# a number type's CAST around lit()'s text: CAST((\nCAST(0.5 AS DOUBLE)\n) AS DOUBLE) on DuckDB 2.0
+_NUMBER_TYPE = r' AS "?(?:DOUBLE|FLOAT|REAL|DECIMAL\(\d+,\s*\d+\))"?\)'
+_NUMBER_CAST = re.compile(r'CAST\(\s*\(\s*(.*)\s*\)\s*' + _NUMBER_TYPE[1:] + r'|CAST\((.*)' + _NUMBER_TYPE, re.I | re.S)
 
 
 # lit(0.5) as DuckDB writes it back: 0.5, or CAST(0.5 AS "DOUBLE")

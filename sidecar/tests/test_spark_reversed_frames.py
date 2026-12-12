@@ -68,7 +68,7 @@ def test_frames_the_right_way_round_answer_as_before(run, frame):
 ])
 def test_bounds_the_wrong_way_round_stop_by_name(run, frame, start, end):
     got = run(f"SELECT i, sum(v) OVER (ORDER BY i ROWS BETWEEN {frame}) FROM w ORDER BY i")
-    assert got == "error: " + spark_windows.FRAME_ORDER.format(start=start, end=end)
+    assert got == "error: " + spark_windows.FRAME_ORDER.format(start=start, end=end, unit="ROWS")
 
 
 @pytest.mark.parametrize("frame", ["CURRENT ROW AND UNBOUNDED PRECEDING", "UNBOUNDED FOLLOWING AND CURRENT ROW"])

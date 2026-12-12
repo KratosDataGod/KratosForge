@@ -1,13 +1,14 @@
 name: CI
 # A preflight run (a merge batch tried on top of main before it's merged, .github/scripts/preflight.sh) is
 # named for its branch, so it never reads as a main run.
-run-name: ${{ startsWith(github.ref, 'refs/heads/preflight/') && format('Preflight {0}', github.ref_name) || '' }}
+run-name: ${{ (startsWith(github.ref, 'refs/heads/preflight/') || startsWith(github.ref, 'refs/heads/claude/') && contains(github.ref, '-preflight-batch-')) && format('Preflight {0}', github.ref_name) || '' }}
 
 on:
   push:
-    # preflight/**: every job runs, as on main (changes job), but each signing, release and Preview step
-    # asks for refs/heads/main, so a preflight run tests and publishes nothing.
-    branches: [main, "preflight/**"]
+    # A preflight branch: every job runs, as on main (changes job), but each signing, release and Preview
+    # step asks for refs/heads/main, so a preflight run tests and publishes nothing. Agents may push only
+    # under their own claude/<name>- prefix, so theirs end in -preflight-batch-<main>-<numbers>.
+    branches: [main, "preflight/**", "claude/**-preflight-batch-*"]
   pull_request:
     # ready_for_review: a draft runs without its Windows engine tests and engine build (see the
     # changes job), so marking it ready runs everything on the same head.

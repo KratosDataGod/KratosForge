@@ -1,9 +1,9 @@
 name: Package versions (nightly)
 
-# The engine tests on the next DuckDB major and on both ends of pyproject's sqlglot range
-# (.github/scripts/compat_tests.sh). They look for drift in those packages, so they run every night,
+# The engine tests on the next DuckDB major, the newest deltalake pyproject allows, and both ends of
+# pyproject's sqlglot range (.github/scripts/compat_tests.sh). They look for drift in those packages, so they run every night,
 # on every push to main (ci.yml), and on a pull request that changes package versions or code that
-# imports duckdb or sqlglot (ci.yml's changes job). A red run here means a new upstream release or a
+# imports duckdb, sqlglot or deltalake (ci.yml's changes job). A red run here means a new upstream release or a
 # merged change broke one of them; it doesn't hold up pull requests or Preview.
 on:
   schedule:
@@ -41,6 +41,10 @@ jobs:
       - name: SQL tests on both ends of the sqlglot range
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: bash ../.github/scripts/compat_tests.sh sqlglot
+      # deltalake before DuckDB: its run puts the pinned deltalake back when it ends.
+      - name: Engine tests on the newest deltalake pyproject allows
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: bash ../.github/scripts/compat_tests.sh deltalake
       - name: Engine tests on the next DuckDB major
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: bash ../.github/scripts/compat_tests.sh duckdb

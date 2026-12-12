@@ -597,7 +597,11 @@ def merged_catalog(project: Project, e: Any, saved: dict[str, dict[str, Any]]) -
     top = saved.get(key, {})
     out = {f: (top.get(f) or base[f]) for f in ("description", "tags", "classification", "terms", "steward")}
     out["certified"] = top.get("certified", "")
-    columns = list(dict.fromkeys(list(e.columns) + e.derived + e.hook_adds + sorted(e.mode_columns())))
+    # The columns the table has: the contract's, then the rest entity_output finds (what the write adds, or,
+    # for an entity that keeps new columns, every column it makes). A derived, hook or lookup column a
+    # strict contract leaves out is dropped before the write, so a reader never finds it (WR-690).
+    from .project import entity_output  # project imports this module
+    columns = list(e.columns) + sorted(set(entity_output(project, e)) - set(e.columns))
     out["columns"] = []
     for c in columns:
         b = base["columns"].get(c, {})

@@ -18,6 +18,7 @@ import pyarrow as pa
 import pytest
 from deltalake import DeltaTable, write_deltalake
 
+from fabric_desktop import delta_history
 from fabric_desktop import delta_dml
 from fabric_desktop.localdata import LocalData
 
@@ -157,7 +158,7 @@ def test_a_change_beside_another_writers_ddl_is_refused_by_name_and_keeps_theirs
             rows(engine, "UPDATE lake SET n = n + 1 WHERE id = 1")
     table = DeltaTable(folder(engine))
     assert table.version() == before + 1  # only the other writer's commit
-    assert "fabric_desktop.query" not in str(table.history(1)[0])
+    assert "fabric_desktop.query" not in str(delta_history.history(table, 1)[0])
     rows(engine, "SELECT * FROM lake")  # readable as the other writer left it
 
 
@@ -251,7 +252,7 @@ def test_a_delta_table_replaced_beside_changes_keeps_every_change_in_order(engin
             rows(engine, "UPDATE lake SET n = n + 1 WHERE id = 1")
     assert sessions(replace, change) == []
     assert rows(engine, "SELECT n FROM lake WHERE id = 1") == [[ROUNDS // 3]]
-    history = DeltaTable(folder(engine)).history()
+    history = delta_history.history(DeltaTable(folder(engine)))
     assert len(history) == 1 + 2 * (ROUNDS // 3)  # every statement one version, none lost
 
 

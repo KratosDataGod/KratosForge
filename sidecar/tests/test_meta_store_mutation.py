@@ -9,6 +9,7 @@ import pytest
 from deltalake import DeltaTable
 from deltalake.exceptions import CommitFailedError
 
+from fabric_desktop import delta_history
 from fabric_desktop.leases import LeaseLost
 from fabric_desktop.meta import store as S
 from fabric_desktop.meta.store import LocalStore
@@ -27,7 +28,7 @@ def orders(ids=(1, 2)):
 
 
 def last_commit(store, table):
-    return DeltaTable(store.uri(LH, "dbo", table)).history(1)[0]
+    return delta_history.history(DeltaTable(store.uri(LH, "dbo", table)), 1)[0]
 
 
 @pytest.mark.parametrize("run, where", [

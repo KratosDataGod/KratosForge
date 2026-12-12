@@ -2547,6 +2547,13 @@ mod signin {
         if let Some(view) = app.get_webview(super::FABRIC_VIEW) {
             let _ = view.hide();
         }
+        // A save may have read the cookies after the first bump but before they were deleted
+        // above. Its count is from before this one, so it takes its file back, and anything it
+        // already wrote goes now.
+        FORGETS.fetch_add(1, Ordering::SeqCst);
+        if let Err(e) = remove_signin(&file()) {
+            eprintln!("Fabric view: could not delete the saved sign-in {} ({e})", file().display());
+        }
     }
 
     fn profile() -> PathBuf {
@@ -2608,8 +2615,8 @@ mod signin {
     /// How many sign-outs there have been. A save that started before one never stays on disk.
     static FORGETS: AtomicU64 = AtomicU64::new(0);
 
-    fn save(cookies: &[Cookie<'_>]) {
-        let forgets = FORGETS.load(Ordering::SeqCst);
+    /// Saves the cookies read after FORGETS was `forgets`.
+    fn save(cookies: &[Cookie<'_>], forgets: u64) {
         let bytes = encode(cookies);
         let mut last = LAST.lock().unwrap();
         if already_saved(&last, forgets, &bytes) {
@@ -2703,8 +2710,11 @@ mod signin {
             // Either view will do: they share one profile.
             let view = app.get_webview(super::FABRIC_VIEW).or_else(|| app.get_webview(super::FABRIC_POP_OUT_VIEW));
             if let Some(view) = view {
+                // Counted before the cookies are read, so a sign-out that deletes them while they
+                // are read here makes this save stale.
+                let forgets = FORGETS.load(Ordering::SeqCst);
                 if let Ok(cookies) = view.cookies() {
-                    save(&cookies);
+                    save(&cookies, forgets);
                 }
             }
         });

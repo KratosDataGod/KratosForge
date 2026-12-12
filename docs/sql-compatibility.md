@@ -314,7 +314,7 @@ Spark SQL and the DataFrame API run on this PC give Spark's values and types for
 | `count(a, b)`, `count(DISTINCT a, b)` | Count the rows where none of the columns is NULL |
 | `percentile`, `median`, `percentile_cont` | Interpolated, and a `double` (an array of doubles for an array of percentages), whatever the column's numeric type. Of an interval column, an interval of the same kind, cut toward zero as Spark cuts it: the median of 1 and 2 months is 1 month, of 1 and 2 days 1 day 12 hours. A column that mixes months with days or time is refused by name, as Spark's intervals are one kind or the other (WR-178). This holds for a quantile inside another one's argument, FILTER or subquery (WR-191) and for the DataFrame `F.median` of an interval column (WR-192). The DataFrame API's `F.percentile(col, percentage)` gives the same answers as Spark's, for a number or an interval column and one percentage or a list of them (WR-188), and so do `F.expr` and `selectExpr` of `median`, `percentile` and `percentile_cont` (WR-189). A frequency other than 1 is refused, as in Spark SQL here. More than 2 interval quantiles inside one another's FILTER, OVER or argument are refused by name; nesting through derived tables isn't limited. `percentile_disc` and `percentile_approx` give a value from the column, in its type |
 | `stddev`, `stddev_samp`, `variance`, `var_samp` | NULL for a group of one row; `stddev_pop` and `var_pop` give 0.0 |
-| `sum` of an `int` or `bigint`, `count_if`, `regr_count` | A `bigint`, in the schema and in `typeof`. A table written from them has a `bigint` column |
+| `sum` of an `int` or `bigint`, `count_if`, `regr_count` | A `bigint`, in the schema and in `typeof`. A table written from them has a `bigint` column. `count_if` and `regr_count` are 0, not `NULL`, where no row counts (no rows, or a condition that is never true), as an aggregate and over a window, in a notebook and in Databricks SQL (WR-923) |
 | `grouping` | A `tinyint`; `grouping_id` is a `bigint` |
 | `max_by(x, y)`, `min_by(x, y)` | `x` from the row with the largest (smallest) `y`, NULL when that row's `x` is NULL. Rows whose `y` is NULL are left out. As an aggregate, with `FILTER` and over a window (checked against Apache Spark 3.5.3 in `sidecar/tests/test_spark_type_mixes.py`) |
 | `max_by(x, y, n)`, `min_by(x, y, n)` | Stops, as in Spark (`WRONG_NUM_ARGS`): nothing runs. DuckDB's own takes a count and gives an array |
@@ -1392,7 +1392,6 @@ A different answer, or an error where the target answers, fails these tests unle
 | --- | --- | --- |
 | Spark SQL | `date_add` by about 2^31 days (past DuckDB's timestamp range) | This stops here with an error, where Spark gives a date millions of years away |
 | Spark SQL | `split_part(s, d, 0)` | Refused by name before the query runs; Spark stops only when the call is reached |
-| Spark SQL | `count_if` over a group with no row where the condition is true | `NULL` here; Spark counts 0 |
 | Spark SQL | `first_value` or `last_value ... IGNORE NULLS` of a decimal division, in a notebook | The values match, but the column is `decimal(21,13)` here, where Spark types it `decimal(14,6)` |
 | Spark SQL | A frame on `lag` or `lead` that comes from a `WINDOW` clause, in a notebook | Answered here; Spark refuses it, as this PC already does for a frame written in `OVER (...)` |
 

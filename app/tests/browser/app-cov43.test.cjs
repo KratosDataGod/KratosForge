@@ -140,11 +140,17 @@ test("a Fabric view the shell couldn't show says why, and Open Fabric here asks 
   await failed.waitFor();
   assert.match(await failed.locator("p").innerText(), /^The Fabric view couldn't open\. /);
   assert.match(await failed.locator("p").innerText(), /The page took too long to load/);
-  await page().evaluate(() => { window.__showFail = null; window.__fdShellCalls.length = 0; });
+  // Still failing while the button is clicked: a placement that succeeded first (a redraw or resize) would take the
+  // panel and its button away before the click.
+  await page().evaluate(() => { window.__fdShellCalls.length = 0; });
   await failed.getByRole("button", { name: "Open Fabric here" }).click();
-  await failed.waitFor({ state: "detached" });
+  await page().waitForFunction(() => window.__fdShellCalls.some((c) => c.cmd === "fabric_view_show" && c.args.open === true));
+  // A resize can place the view on its own too (open false); the click's own ask is the one with open set, once.
   const shows = await page().evaluate(() => window.__fdShellCalls.filter((c) => c.cmd === "fabric_view_show").map((c) => c.args.open));
-  assert.strictEqual(shows[0], true, "the next ask starts the view even if the shell held it back");
+  assert.strictEqual(shows.filter((o) => o === true).length, 1, "the click asks once with open set, even if the shell held the view back");
+  // Once the shell shows the view, the next placement takes the failure away.
+  await page().evaluate(() => { window.__showFail = null; placeFabricView(); });
+  await failed.waitFor({ state: "detached" });
 });
 
 test("the shell's own sentence about the Fabric view is shown as it is, with no lead-in", { skip }, async () => {

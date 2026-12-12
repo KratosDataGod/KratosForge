@@ -141,7 +141,7 @@ def test_500_rules_are_read_and_the_501st_is_not(tmp_path):
 def test_summary_names_the_item():
     it = ds.SourceItem("Notebook", "nb", "lid", "nb.Notebook", {"b.py": b"", "a.py": b""}, supported=False, reason="r")
     assert it.summary() == {"type": "Notebook", "name": "nb", "logical_id": "lid", "folder": "nb.Notebook",
-                            "files": ["a.py", "b.py"], "supported": False, "reason": "r"}
+                            "files": ["a.py", "b.py"], "supported": False, "complete": True, "reason": "r"}
 
 
 def test_source_root_messages(tmp_path):

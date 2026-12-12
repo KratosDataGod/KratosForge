@@ -3020,7 +3020,10 @@ def spark_substring(node: exp.Expression) -> exp.Expression:
         if not isinstance(agg, (exp.First, exp.Last, exp.FirstValue, exp.LastValue)):
             continue
         name = "first" if isinstance(agg, (exp.First, exp.FirstValue)) else "last"
-        value = duckdb_sql(agg.this)
+        # the value goes back in as the node it is, not as DuckDB text read again: d / 3 read back is
+        # d / NULLIF(3, 0), which spark_decimals types as a division by an int column (decimal(21,13), not
+        # Spark's decimal(14,6) for the literal 3) and which no longer stops on 0 with ANSI on (WR-924)
+        value = "__fd_ignored_value__"
         if isinstance(ignore.parent, exp.Window):  # sqlglot drops the IGNORE NULLS DuckDB's windows take
             window = ignore.parent.copy()
             window.set("this", exp.column("__fd_ignoring__"))
@@ -3028,7 +3031,13 @@ def spark_substring(node: exp.Expression) -> exp.Expression:
             target: exp.Expression = ignore.parent
         else:
             text, target = f"{name}({value}) FILTER (WHERE {value} IS NOT NULL)", ignore
-        swapped = target.replace(cast(exp.Expression, sqlglot.parse_one(text, read="duckdb")))
+        written = cast(exp.Expression, sqlglot.parse_one(text, read="duckdb"))
+        # only inside the function: the window's PARTITION BY and ORDER BY are the user's text, where a column of
+        # the placeholder's name is their own column
+        scope = written.this if isinstance(written, exp.Window) else written
+        for n, place in enumerate([c for c in scope.find_all(exp.Column) if c.name == value]):
+            place.replace(agg.this if n == 0 else agg.this.copy())
+        swapped = target.replace(written)
         node = swapped if target is node else node
     for months in list(node.find_all(exp.AddMonths)):  # Spark's add_months is a date, whatever it's given
         months.set("this", exp.TryCast(this=exp.TryCast(this=months.this, to=exp.DataType.build("TIMESTAMP")),

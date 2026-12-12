@@ -653,11 +653,17 @@ To send each run's events to your catalog as it happens, set `openlineage_url` f
 openlineage_url = "https://lineage.example/api/v1/lineage"
 ```
 
-It's off until set, and each environment has its own. After a run on this PC, scheduled or not, each table the run finished (ok or failed) gets the same event the export writes, in one `POST` to that address. Nothing else is sent: no data rows, file contents, sign-in tokens or email addresses. The run's results say **Lineage sent (Preview)** or **Lineage not sent**, with the reason when you point at it.
+It's off until set, and each environment has its own. Nothing else is sent: no data rows, file contents, sign-in tokens or email addresses. Each table the run finished (ok or failed) gets the same event the export writes, in one `POST` to that address. The run's results say **Lineage sent (Preview)** or **Lineage not sent**, with the reason when you point at it.
 
-The address must start with `https://` and can't hold a user name, password, query string (`?...`) or `#` part, so no key is kept in the project's files. The save gate refuses one that does. A catalog that needs a key isn't supported yet.
+The project names the address, but each PC decides whether to send there, because anyone who can change the project's files could otherwise choose where its metadata goes:
 
-Sending never fails or holds up a run. The tables are written first, each post waits at most 3 seconds to connect and 5 to answer, and once the catalog can't be reached the rest of that run's events aren't tried. A run in Fabric (`compute = "fabric"`) doesn't send events.
+- **In the app**, the first run after the address is set says **Lineage not sent** and shows **Allow** with the host's name on the results. Choose it, check the host, and choose **Allow**. That PC sends to that host from then on, and the host is kept in its own settings (`lineage_hosts`), not in the project. The run you allowed it from isn't sent again. The next run sends.
+- **An agent** sends only to the hosts listed in `agent.lineage_hosts` in its `agent.toml` ([agent.md](agent.md)).
+- **IT** can turn sending off for the app and agents on a PC with the policy `allow_lineage_send = false`, or fix the list of hosts with `lineage_hosts` ([azure-setup.md](azure-setup.md)). The export to a file still works.
+
+The address must start with `https://` and can't hold a user name, password, query string (`?...`), `;` part or `#` part, so no key is kept in the project's files. Nor can it be this PC or a private network address (`localhost`, `127.x`, `10.x`, `192.168.x`, `169.254.x` and the like). The save gate refuses one that does. A catalog that needs a key isn't supported yet.
+
+Sending never fails or holds up a run. The tables are written first, and each post gets at most 10 seconds in all, however slowly the catalog answers. A run's posts together get at most 30 seconds. Once the catalog can't be reached or is too slow, the rest of that run's events aren't tried. A run in Fabric (`compute = "fabric"`) doesn't send events.
 
 ### Columns and tables the framework adds
 

@@ -117,6 +117,7 @@ const mocks = {
   meta_profile_preview: ({ rules }) => (rules.length ? { changed: 2, columns: ["name"], rows: [{ name: " Ana ", "name (after)": "Ana" }] }
     : { changed: 0, columns: [], rows: [] }),
   meta_add_rules: guard("meta_add_rules", () => ({ errors: [] })),
+  meta_allow_lineage_host: ({ host }) => ({ host, hosts: [host] }),
   meta_run: guard("meta_run", ({ names }) => db.runQueue.shift() || (names || ["silver.customers"]).map((n) => ({ entity: n, status: "ok", rows_written: 5, run_id: "r2" }))),
   meta_risk_gate: () => ({ checks: [], held: {}, run: [] }),
   meta_health: () => copy(db.health),
@@ -330,6 +331,27 @@ test("a run's results say whether each table's lineage event reached the catalog
   assert.match(await rows.nth(1).locator(".pill-s.wrn").getAttribute("title"), /couldn't be reached/);
   assert.doesNotMatch(await rows.nth(2).textContent(), /Lineage/);  // off until an address is set: nothing said
   await dialog().locator(".dialog-actions").getByRole("button", { name: "Close" }).click();
+  assert.deepStrictEqual(app.errors, []);
+});
+
+test("a host this PC hasn't allowed gets an Allow button that asks first, then remembers it on this PC (WR-695)", { skip }, async () => {
+  const why = "lineage.example isn't one of this PC's lineage hosts, so nothing was sent. Choose Allow to send there from now on.";
+  db.runQueue.push([
+    { entity: "bronze.customers", status: "ok", rows_written: 5, run_id: "r1", lineage: "not sent", lineage_message: why, lineage_host: "lineage.example" },
+    { entity: "silver.customers", status: "ok", rows_written: 4, run_id: "r2", lineage: "not sent", lineage_message: why, lineage_host: "lineage.example" },
+  ]);
+  await openTab("entities");
+  await page().locator(".page-head").getByRole("button", { name: "Run all" }).click();
+  await dialog().locator(".result-row").nth(1).waitFor();
+  assert.strictEqual(await dialog().locator(".dialog-actions").getByRole("button", { name: /^Allow / }).count(), 1);  // one per host
+  const from = app.calls.length;
+  await dialog().locator(".dialog-actions").getByRole("button", { name: "Allow lineage.example" }).click();
+  await dialog().getByText("Send lineage to lineage.example?").waitFor();
+  assert.match(await dialog().textContent(), /No rows or files are sent.*Allow it only if you trust this host/);
+  assert.deepStrictEqual(callsFrom(from, "meta_allow_lineage_host"), []);  // nothing saved before the yes
+  await dialog().locator(".dialog-actions").getByRole("button", { name: "Allow" }).click();
+  await page().getByText("Runs on this PC now send lineage to lineage.example.", { exact: false }).waitFor();
+  assert.deepStrictEqual(callsFrom(from, "meta_allow_lineage_host"), [{ host: "lineage.example" }]);
   assert.deepStrictEqual(app.errors, []);
 });
 

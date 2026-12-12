@@ -87,6 +87,10 @@ Keys:
                      checking a KratosForge Environment (controlplane_service.py) (default true)
     allow_replay_samples  IT only: false removes "A sample of the input data" from replay bundles
                      (replay.py), so a bundle never holds lakehouse data (default true)
+    allow_lineage_send  IT only: false stops the app and the agent sending run lineage to a catalog address
+                     a project sets (meta/lineage_push.py); the export to a file still works (default true)
+    lineage_hosts    the catalog host names this PC sends run lineage to; the person adds one when they
+                     choose Allow on a run's "Lineage not sent" result (default: none)
     allowed_tenants  IT only: Microsoft Entra tenant ids people may sign in to; any other account is
                      signed out again (default: any)
     sign_in_tenant   the organization sign-in goes to, as a tenant id or a domain like northwind.com:
@@ -225,6 +229,11 @@ USER_KEYS += (*SQL_RANGES, "sql_temp_dir", "sql_warehouse_writes")
 DEFAULTS.update({"wh_monitoring_views": True, "wh_monitoring_auto": []})
 TYPES.update({"wh_monitoring_views": bool, "wh_monitoring_auto": list})
 USER_KEYS += ("wh_monitoring_views", "wh_monitoring_auto")
+# Sending lineage to a catalog (meta/lineage_push.py, WR-695): IT's off switch, and the catalog hosts the person
+# said yes to on this PC. The project only names the address; this PC decides whether it may be reached.
+DEFAULTS.update({"allow_lineage_send": True, "lineage_hosts": []})
+TYPES.update({"allow_lineage_send": bool, "lineage_hosts": list})
+USER_KEYS += ("lineage_hosts",)
 
 # Motion and effects (app/ui/motion.js): the visual intensity level and one switch per family.
 MOTION_LEVELS = (0, 3)
@@ -349,7 +358,7 @@ RESTRICTED: dict[str, Any] = {"allow_fabric_runs": False, "allowed_tenants": [NO
                               "allow_replay_samples": False, "allow_optimize_lakehouse": False,
                               "allow_notebook_packages": False, "allow_pypi_packages": False,
                               "allow_signed_out_schedules": False, "allow_staging_cleanup": False,
-                              "allow_central_environment": False}
+                              "allow_central_environment": False, "allow_lineage_send": False}
 
 # What each policy setting does when a policy source sets it, so a new setting can't be added without
 # someone deciding (tests/test_policy_classes.py fails until it is listed here):

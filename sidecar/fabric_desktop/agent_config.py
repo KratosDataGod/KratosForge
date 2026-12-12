@@ -179,6 +179,7 @@ class AgentConfig:
     backoff_seconds: float = 60.0
     max_backoff_seconds: float = 1800.0
     workspaces: list[str] = field(default_factory=list)
+    lineage_hosts: list[str] = field(default_factory=list)  # catalog hosts runs may send lineage to (lineage_push.py)
     teams_webhook_env: str = ""
     log_level: str = "INFO"
     schedules: list[Schedule] = field(default_factory=list)
@@ -498,6 +499,7 @@ def parse(raw: dict[str, Any], path: Path | str = "agent.toml") -> AgentConfig:
         backoff_seconds=number(retry, "backoff_seconds", 60, 0, "retry"),
         max_backoff_seconds=number(retry, "max_backoff_seconds", 1800, 0, "retry"),
         workspaces=_strings(agent, "workspaces", [], "agent", errors),
+        lineage_hosts=[h.strip().lower() for h in _strings(agent, "lineage_hosts", [], "agent", errors)],
         teams_webhook_env=str(alerts.get("teams_webhook_env", "")),
         log_level=str(agent.get("log_level", "INFO")).upper(), schedules=schedules, pipeline=pipeline,
         incidents=incidents, shortcut_health=shortcut_health)

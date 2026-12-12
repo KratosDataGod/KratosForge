@@ -142,7 +142,8 @@ class Runtime(PlatformMixin, MetaMixin, CloudMixin, DataOpsMixin):
         except Exception as exc:  # noqa: BLE001 - maintenance is a follow-up; the tables are written
             for r in out:
                 r.setdefault("maintenance_message", f"{type(exc).__name__}: {exc}")
-        lineage_push.send(project, env, store, out)  # off until the environment sets openlineage_url
+        # Off until the environment sets openlineage_url, and only to a host agent.toml lists.
+        lineage_push.send(project, env, store, out, agent_hosts=self.config.lineage_hosts)
         return out
 
     def check(self) -> dict[str, Any]:

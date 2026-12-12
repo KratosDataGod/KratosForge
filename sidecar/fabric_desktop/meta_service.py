@@ -960,6 +960,11 @@ class MetaMixin:
         write_text(path, "".join(json.dumps(e, separators=(",", ":")) + "\n" for e in out["events"]), newline="\n")
         return {"path": str(path), "events": len(out["events"]), "left_out": out["left_out"]}
 
+    def meta_allow_lineage_host(self, host: str) -> dict[str, Any]:
+        """Let runs on this PC send lineage to ``host`` from now on (WR-695), after the person confirmed it on
+        a run's "Lineage not sent" result. Kept in this PC's settings, not the project's files."""
+        return {"host": str(host).strip().rstrip(".").lower(), "hosts": lineage_push.allow_host(host)}
+
     def meta_lineage(self, name: str, column: str | None = None) -> dict[str, Any]:
         """Column lineage from the project's files: every column of ``name``, or, for one column,
         the steps back to where it starts and every column built from it further on."""

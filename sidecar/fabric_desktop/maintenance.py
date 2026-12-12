@@ -106,13 +106,16 @@ def _vorder_optimize(commit: dict[str, Any]) -> bool:
     return _by_fabric(commit) and str(vorder).lower() != "false"
 
 
-def vorder_files(uri: str, options: dict[str, str] | None = None, limit: int = FOOTERS_CHECKED) -> dict[str, Any]:
+def vorder_files(uri: str, options: dict[str, str] | None = None, limit: int = FOOTERS_CHECKED,
+                 table: DeltaTable | None = None) -> dict[str, Any]:
     """How many of the table's files are V-Ordered, read from their Parquet footers, where Fabric
-    stamps ``com.microsoft.parquet.vorder.enabled``. Reads the newest ``limit`` files' footers."""
+    stamps ``com.microsoft.parquet.vorder.enabled``. Reads the newest ``limit`` files' footers. ``table``,
+    when given, is that table already loaded, so its log isn't read again."""
     import pyarrow.parquet as pq
     from deltalake.fs import DeltaStorageHandler
 
-    table = DeltaTable(uri, storage_options=options)
+    if table is None:
+        table = DeltaTable(uri, storage_options=options)
     actions = table.get_add_actions(flatten=True)
     paths = cast(list[str], actions.column("path").to_pylist()) if actions.num_rows else []
     times = cast(list[Any], actions.column("modification_time").to_pylist()) if actions.num_rows else []
@@ -128,23 +131,25 @@ def vorder_files(uri: str, options: dict[str, str] | None = None, limit: int = F
     return {"files": len(paths), "checked": min(len(paths), limit), "v_ordered": v_ordered}
 
 
-def _footer_v_ordered(uri: str, options: dict[str, str] | None) -> bool:
+def _footer_v_ordered(uri: str, options: dict[str, str] | None, table: DeltaTable) -> bool:
     """Whether a one-file table's file says it's V-Ordered. One that can't be read says no: health still reports."""
     from .redact import describe
 
     try:
-        return vorder_files(uri, options, limit=1)["v_ordered"] == 1
+        return vorder_files(uri, options, limit=1, table=table)["v_ordered"] == 1
     except Exception as exc:  # noqa: BLE001 - the V-Order column says No, as before; nothing is advised for one file
         _log.warning("Couldn't read the V-Order of %s's file: %s", uri, describe(exc))
         return False
 
 
 def health(uri: str, options: dict[str, str] | None = None, local: bool = False,
-           table: DeltaTable | None = None) -> dict[str, Any]:
+           table: DeltaTable | None = None, read_footer: bool = True) -> dict[str, Any]:
     """File, size and history numbers for one Delta table, plus what maintenance would help.
 
     V-Order only matters to Fabric readers, so it isn't advised for a table on this PC. ``table``,
-    when given, is that table already loaded, so its log isn't read a second time."""
+    when given, is that table already loaded, so its log isn't read a second time. ``read_footer``
+    False leaves a one-file table's footer unread, for a caller that reads the footers itself: its
+    v_ordered then says only what the log says."""
     if table is None:
         try:
             table = DeltaTable(uri, storage_options=options)
@@ -167,10 +172,10 @@ def health(uri: str, options: dict[str, str] | None = None, local: bool = False,
     last_write = next((h for h in history if not _NO_FILES.search(str(h.get("operation", "")))), None)
     v_ordered = bool(last_optimize and _vorder_optimize(last_optimize) and last_write
                      and int(last_optimize.get("timestamp", 0)) >= int(last_write.get("timestamp", 0)))
-    if not v_ordered and files == 1 and not local:
+    if not v_ordered and files == 1 and not local and read_footer:
         # Fabric's OPTIMIZE has nothing to compact in a one-file table, so it rewrites nothing and commits nothing
         # (WR-677): the file's own footer is the only place its V-Order shows.
-        v_ordered = _footer_v_ordered(uri, options)
+        v_ordered = _footer_v_ordered(uri, options, table)
     vacuum_version = int(last_vacuum.get("version", -1)) if last_vacuum and "version" in last_vacuum else None
     since_vacuum = version - vacuum_version if vacuum_version is not None else version + 1
     advice = []

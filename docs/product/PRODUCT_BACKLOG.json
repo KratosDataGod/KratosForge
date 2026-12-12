@@ -4772,7 +4772,8 @@
         "Save gate refuses check and derive expressions that can't run on their column types (#3635); nb validate fixes (#3770); signature help defaults (#3751, WR-434); data mesh map No domain card (#3663); Fabric runs not cancelled while sign-in can't say who is signed in (#3750); serde_json for RUSTSEC-2026-0649 (#3748, WR-669); test timing fixes (#3742, #3758, #3760); coverage and mutation batches (#3745, #3747, #3754, #3757, #3759) on main at bf801dd7",
         "CLI names the account and tenant before the first Fabric call and keeps a redacted traceback for refused jobs (#3771, #3796); job commands end in one line (#3783); save gate refuses a hook or derived column the contract leaves out (#3790, WR-678); bundle check names unknown keys (#3781, WR-518); debugger Variables drop IPython history names (#3785, WR-521); docs and test fixes (#3744, #3779, #3795) on main at c4b71696",
         "Clean dedupe_keep fixes (#3800, #3812, WR-668, WR-681); shell Fabric pop-out closes and a freeze doesn't return (#3810, WR-824); native fault reports go to their own file (#3809, WR-825); every typed name checks the Windows device list (#3814); test fixes (#3819, #3820) on main at aff1deb3",
-        "A job's table in a lakehouse without schemas goes in Tables/<table> (#3817, WR-828); the main window saves the open notebook before it closes (#3825, WR-829); drill test fix (#3821) on main at 2251880d"
+        "A job's table in a lakehouse without schemas goes in Tables/<table> (#3817, WR-828); the main window saves the open notebook before it closes (#3825, WR-829); drill test fix (#3821) on main at 2251880d",
+        "The first cell after Restart sees the attached lakehouse (#3816, WR-827); Monitor never shows a negative Took (#3824, WR-830); CI compat lanes split in two jobs (#3881) on main at 56edebf6"
       ],
       "features": [
         "FEAT-SHL-09",
@@ -5558,11 +5559,14 @@
         3810,
         3812,
         3814,
+        3816,
         3817,
         3819,
         3820,
         3821,
-        3825
+        3824,
+        3825,
+        3881
       ],
       "issues": [
         910,
@@ -5759,7 +5763,8 @@
         "Spark answers: decimal division past 38 digits (#3696, WR-190), number-to-integer casts and CAST_OVERFLOW (#3763, WR-193/194), struct and array keys normalize -0.0 (#3768, WR-180), floor/ceil linear with nesting (#3724, WR-181), MERGE commits only on the version it read (#3741, WR-182), Delta reads match on deltalake 1.6 and 1.7 (#3749, #3764, #3767, WR-183, WR-184, WR-665) on main at bf801dd7",
         "Nested interval quantiles and F.median of an interval (#3762, WR-191/192); OneLake meta reads filter in Polars (#3780, WR-187); Prove on Fabric says why a cell stopped (#3772, WR-186) on main at c4b71696",
         "ALTER TABLE ... SET TBLPROPERTIES from notebook code is refused by name (#3813, WR-666) on main at aff1deb3",
-        "F.percentile in the DataFrame API, as Spark's percentile (#3845, WR-188) on main at 1af5fa7e"
+        "F.percentile in the DataFrame API, as Spark's percentile (#3845, WR-188) on main at 1af5fa7e",
+        "F.expr quantiles of an interval column give an interval (#3874, WR-189); .over(w) on collect_set, collect_list and F.expr quantiles (#3875, WR-195) on main at 56edebf6"
       ],
       "features": [
         "FEAT-NB-04",
@@ -6093,7 +6098,9 @@
         3772,
         3780,
         3813,
-        3845
+        3845,
+        3874,
+        3875
       ]
     },
     {
@@ -6317,7 +6324,8 @@
         "DATE_BUCKET runs on the local engine (#3746, WR-743) on main at 2251880d",
         "Local T-SQL gives Fabric's answer in twelve more places (#3835, WR-711 to WR-722); ISNUMERIC runs locally and loud gaps are marked (#3836, WR-265, WR-737) on main at 1af5fa7e",
         "Local T-SQL numbers 14 more common mistakes as SQL Server does (#3850, WR-738) and stops on query shapes a Fabric Warehouse refuses (#3862, WR-739); a divide by zero stops a warehouse batch, as the 12-07 live run found (#3857, WR-790); argument-count nesting test checks shape as a ratio (#3863) on main at 6cd02f86",
-        "FORMAT 'P', negative 'C', negative zero and TRY_PARSE('12.0' AS int) as Fabric writes them (#3865, WR-792, WR-793) on main at 7ed22afc"
+        "FORMAT 'P', negative 'C', negative zero and TRY_PARSE('12.0' AS int) as Fabric writes them (#3865, WR-792, WR-793) on main at 7ed22afc",
+        "Local T-SQL datetimeoffset, AT TIME ZONE, SWITCHOFFSET and TODATETIMEOFFSET answer as a Fabric Warehouse does (#3860, WR-241); Warehouse queries and Monitoring say they need the organization's own sign-in app (#3871, WR-791) on main at 56edebf6"
       ],
       "features": [
         "FEAT-FAB-11",
@@ -6483,9 +6491,11 @@
         3836,
         3850,
         3857,
+        3860,
         3862,
         3863,
-        3865
+        3865,
+        3871
       ],
       "mandatory": "none",
       "state": "In progress",
@@ -6870,11 +6880,13 @@
         "Metric registry across models with conflict detection (#3442, OSSIE-008a, engine only) on main at e034465c",
         "Direct Lake card covers a failed check and one unreadable table, with tests (#3495, #3343 Preview-exit gaps) on main at ba0bcac7",
         "Semantic findings for Optimize: metric conflicts, duplicate measures and tables (#3632, OSSIE-009a, engine only) on main at d126dc08",
-        "Semantic findings preview and share through the Optimize consent step, engine methods (#3682, OSSIE-009a) on main at 40082b8f"
+        "Semantic findings preview and share through the Optimize consent step, engine methods (#3682, OSSIE-009a) on main at 40082b8f",
+        "Inventory row FEAT-META-20 added with tests run in this check (WR-904) on main at 56edebf6"
       ],
       "features": [
         "FEAT-META-19",
-        "FEAT-META-13"
+        "FEAT-META-13",
+        "FEAT-META-20"
       ],
       "external_dependencies": [
         "Chris reacts to the mockup",
@@ -7513,7 +7525,8 @@
         3823,
         3827,
         3833,
-        3834
+        3834,
+        3878
       ],
       "problem": "Each engine claimed its own capabilities, and nothing said how far each platform was really proven.",
       "capability": "A conformance check every engine adapter passes, one manifest per platform with support levels from evidence, SQL portability per statement, and comparing one query on two engines.",
@@ -7565,7 +7578,8 @@
         "T-SQL COUNT is an int and AVG of an int keeps its type (#3823) on main at 2251880d",
         "SQL translator sweep: Spark mixed-type arrays, max_by with NULLs, RANGE interval frames and concat_ws of array columns (#3827) on main at 5957f56e",
         "SQL translator sweep: Spark arrays, structs and maps compare and sort as Spark 3.5 (#3834, WR-271) on main at 6cd02f86",
-        "SQL translator sweep: Spark text of decimals, intervals, doubles and arrays as Spark 3.5 (#3833) on main at 7ed22afc"
+        "SQL translator sweep: Spark text of decimals, intervals, doubles and arrays as Spark 3.5 (#3833) on main at 7ed22afc",
+        "SQL translator sweep: the T-SQL nesting timing test floored above Windows' clock tick (#3878) on main at 56edebf6"
       ],
       "features": [
         "FEAT-EXT-05",
@@ -8161,10 +8175,12 @@
         "Implementation review docs/product/reviews/PB-125-1657.md: Accepted (Chris chose 'Accept all four as recommended' on the decision card, 2026-11-03, project message cmsg_018T4o2pQdpbLBNhHpgVNNGpUAPuMuwCvujJpe76xnHm5f)",
         "Profile > Ranks shows tiers, rank shields, the next rank and the next step (#2245) on main at e034465c",
         "Ranks page passes main's accessibility audit (#3505) on main at ba0bcac7",
-        "The hero's contrast verdict narrowed (#3507) on main at ef315da8"
+        "The hero's contrast verdict narrowed (#3507) on main at ef315da8",
+        "Inventory row FEAT-DEV-06 added with tests run in this check (WR-904) on main at 56edebf6"
       ],
       "features": [
-        "FEAT-DEV-04"
+        "FEAT-DEV-04",
+        "FEAT-DEV-06"
       ],
       "source_refs": [
         "Learn curriculum design 2026-11-02"
@@ -8301,10 +8317,12 @@
         "App Studio opens, checks and dry-runs a Fabric App project (#3673, WR-772, WR-773, WR-775) on main at 542d5a41",
         "App Studio connects an AI from provider tiles with in-app sign-in and starts a new Fabric App with its own Node.js (#3675, #3676, WR-776, WR-777) on main at d126dc08",
         "Deploy a Fabric App after the workspace's name is typed (#3697, WR-782) on main at bf801dd7",
-        "Ask for a change for Fabric Apps (#3703, WR-779) on main at c4b71696"
+        "Ask for a change for Fabric Apps (#3703, WR-779) on main at c4b71696",
+        "Inventory row FEAT-FAB-14 added with tests run in this check (WR-904) on main at 56edebf6"
       ],
       "features": [
-        "FEAT-FAB-05"
+        "FEAT-FAB-05",
+        "FEAT-FAB-14"
       ],
       "source_refs": [
         "AS-01..20"
@@ -8441,6 +8459,7 @@
         3666,
         3667,
         3671,
+        3700,
         3727,
         3752,
         3788,
@@ -8485,10 +8504,12 @@
         "The data libraries' native modules open only files in the exercise folder (#3788) on main at c4b71696",
         "DP-700: 40 practice questions in the matching, hot area, yes/no and code types (#3804); labs give plain errors and don't stick offline (#3648); sandbox starts when Pillow can't be read on Windows (#3805, priority main fix) on main at aff1deb3",
         "Every reviewed DP-700 exercise is live, so Practice lists all 102 (#3822); program docs updated to match (#3830, WR-750) on main at 2251880d",
-        "Accepted with Documented Limitations (Chris 'Accept with limits documented', 2026-12-09 21:06Z, cmsg_018T4o2pQdpbLBNhHpgVNNGpXwPUu52617oh2DWC7o8cgB): all 102 DP-700 exercises live (#3822), 574 questions (#3804); limits: no Fabric-verified checks (ACD-014) and no local KQL engine; see docs/product/reviews/PB-128-academy.md"
+        "Accepted with Documented Limitations (Chris 'Accept with limits documented', 2026-12-09 21:06Z, cmsg_018T4o2pQdpbLBNhHpgVNNGpXwPUu52617oh2DWC7o8cgB): all 102 DP-700 exercises live (#3822), 574 questions (#3804); limits: no Fabric-verified checks (ACD-014) and no local KQL engine; see docs/product/reviews/PB-128-academy.md",
+        "DP-700 learner copy in US spelling (#3700); Academy now has its own inventory row, FEAT-DEV-05 (WR-904) on main at 56edebf6"
       ],
       "features": [
-        "FEAT-DEV-04"
+        "FEAT-DEV-04",
+        "FEAT-DEV-05"
       ],
       "source_refs": [
         "ACD-001..020"
@@ -8828,11 +8849,13 @@
         "Class achievements earned from a rule and 61 more skills hooked to existing content (#3229, engine only); class achievement cards above the skill trees (#3277, Preview) on main at 84a36dd6",
         "Skill trees zoom, pan and fit to view (#3401) on main at 42631cfc",
         "Class achievements say 'can be earned' only when published content gets there, with six evidence hooks (#3438) on main at c8511f1b",
-        "Checked notebook work reaches Journeyman (rules v2, #3646); second published sources open seven more class achievements (#3633) on main at d126dc08"
+        "Checked notebook work reaches Journeyman (rules v2, #3646); second published sources open seven more class achievements (#3633) on main at d126dc08",
+        "Inventory row FEAT-DEV-06 added with tests run in this check (WR-904) on main at 56edebf6"
       ],
       "features": [
         "FEAT-DEV-01",
-        "FEAT-DEV-04"
+        "FEAT-DEV-04",
+        "FEAT-DEV-06"
       ],
       "source_refs": [
         "CM-01..27",
@@ -8994,10 +9017,12 @@
         "Comparison rules, accrual events, realized savings, assessment links, what to optimize next and security notes (#3212, ESI-201, 203, 403, 601, 603, 107; engine and docs only) on main at a73ebb71",
         "Capacity planner inputs and savings report CSVs (#3317, ESI-602, ESI-507; engine only) on main at 84a36dd6",
         "Compare platforms for one workload: Fabric CU, Databricks DBU and Snowflake credits (#3376, Preview) on main at f679a9ca",
-        "Capacity headroom and optimization records with the person as a (tid, oid) label (#3448, ESI-402, ESI-301; engine only) on main at c8511f1b"
+        "Capacity headroom and optimization records with the person as a (tid, oid) label (#3448, ESI-402, ESI-301; engine only) on main at c8511f1b",
+        "Inventory row FEAT-ADM-13 added with tests run in this check (WR-904) on main at 56edebf6"
       ],
       "features": [
-        "FEAT-ADM-11"
+        "FEAT-ADM-11",
+        "FEAT-ADM-13"
       ],
       "acceptance": [
         "As defined in ESI-101 to ESI-603 in docs/product/enterprise-savings-intelligence-plan.md",
@@ -9066,10 +9091,12 @@
         "Remediation plans for findings (#3627, FEA-401) and organization policy packs (#3639, FEA-504), engine only on main at d126dc08",
         "Change-based reassessment engine (#3686, FEA-506), optimization planning handoff without double counting (#3709, FEA-604), controls mapped to Academy lessons and exercises with a progress rule (#3699, FEA-601) on main at 5d5a87c0",
         "Remediation verification: before/after, billed savings only (#3723, FEA-602) on main at 40082b8f",
-        "Workspace rankings by assured score within workload categories (#3719, FEA-502) on main at bf801dd7"
+        "Workspace rankings by assured score within workload categories (#3719, FEA-502) on main at bf801dd7",
+        "Inventory row FEAT-ADM-12 added with tests run in this check (WR-904) on main at 56edebf6"
       ],
       "features": [
-        "FEAT-ADM-11"
+        "FEAT-ADM-11",
+        "FEAT-ADM-12"
       ],
       "acceptance": [
         "As defined in the FEA stories in docs/product/fabric-excellence-assessment-plan.md",
@@ -9214,7 +9241,8 @@
         "SF-008: a long CREATE TASK header keeps its scripting block in one statement (#3687) on main at 5d5a87c0",
         "Databricks/Spark arrays: index from 0 when not a literal, out of range as each engine does, map literal keys, reverse of a lambda's array (#3848, WR-354, WR-355, WR-357, WR-360); aggregate with a start value of another type (#3851, WR-350) and its follow-up (#3854); transform, filter, array_sort and array_distinct element index (#3853, WR-361); Snowflake lambda variables named like local rewrites refused by name (#3849, WR-353) on main at 1af5fa7e",
         "Databricks: mode(), percentile_disc() and approx_percentile() (#3855, WR-352) and median(), percentile() and percentile_cont() (#3861, WR-358) of a VARIANT stop by name; reverse and index on aggregate's accumulator (#3856, WR-362); lambda struct-field index, nine untyped index paths and lambda arguments named like columns (#3859, WR-363, WR-364) on main at 6cd02f86",
-        "Databricks/Spark: median(DISTINCT x) and percentile(DISTINCT x, p) run as Spark answers them (#3867, WR-366); zip_with and array_sort comparators count nesting correctly (#3864, WR-365); index-chain timing tests take the best of three runs (#3870, test-only) on main at 7ed22afc"
+        "Databricks/Spark: median(DISTINCT x) and percentile(DISTINCT x, p) run as Spark answers them (#3867, WR-366); zip_with and array_sort comparators count nesting correctly (#3864, WR-365); index-chain timing tests take the best of three runs (#3870, test-only) on main at 7ed22afc",
+        "Databricks/Spark: arrays_zip with one column name (#3873, WR-359), size, cardinality and explode of a MAP (#3872, WR-367), a DISTINCT aggregate used as a window (#3876, WR-368), posexplode and explode_outer of a MAP (#3877, WR-369) and bad percentile arguments (#3879, WR-371) stop by name or answer as Spark on main at 56edebf6"
       ],
       "features": [
         "FEAT-EXT-05"
@@ -9284,7 +9312,12 @@
         3861,
         3864,
         3867,
-        3870
+        3870,
+        3872,
+        3873,
+        3876,
+        3877,
+        3879
       ],
       "computed": {
         "benefit": 3.8,

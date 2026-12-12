@@ -3,10 +3,17 @@
 The state of development at the end of the last product management cycle. It's replaced each
 cycle, and the history is in Git. The counts come from `python docs/product/tools/product_data.py summary`.
 
-**Product check of 2026-12-11 11:42 UTC, main 7ed22afc.** Covers the PRs merged from #135 to #3870.
+**Product check of 2026-12-11 23:42 UTC, main 56edebf6.** Covers the PRs merged from #135 to #3881.
 
 ## Summary
 
+- Evening check, 2026-12-11: 15 PRs merged after 7ed22afc. 1 was product data, and the other 14 were linked by title.
+  No backlog item changed state. Six features now have inventory rows of their own (WR-904), each with its tests run
+  here: Academy (FEAT-DEV-05), Ranks (FEAT-DEV-06), App Studio (FEAT-FAB-14), Fabric Excellence Assessment
+  (FEAT-ADM-12), Enterprise Savings Intelligence (FEAT-ADM-13, Partially Implemented: the ledger has no screen) and
+  semantic model analysis (FEAT-META-20, engine only). Merges: Databricks MAP and window fixes (PB-140), T-SQL
+  datetimeoffset and the Warehouse sign-in app message (PB-106), Restart sees the attached lakehouse and Monitor never
+  shows a negative time (PB-101).
 - Morning check, 2026-12-11: 5 PRs merged after 6cd02f86, all linked by title. No backlog item changed state.
   FORMAT 'P', negative 'C', negative zero and TRY_PARSE now match Fabric (PB-106). Databricks median and percentile of
   DISTINCT values run, and zip_with and array_sort comparators count nesting correctly (PB-140). A SQL translator sweep

@@ -50,11 +50,11 @@
       "label": "General"
     },
     "model_highly_confidential": {
-      "question": "The Payroll semantic model is built on the lakehouse and is already labelled Highly Confidential. Which label does it have after Lena's change?",
+      "question": "The Payroll semantic model is built on the lakehouse and is already labeled Highly Confidential. Which label does it have after Lena's change?",
       "label": "Highly Confidential"
     },
     "report_pdf_export": {
-      "question": "A report labelled Confidential is exported to PDF. Which label does the PDF carry?",
+      "question": "A report labeled Confidential is exported to PDF. Which label does the PDF carry?",
       "label": "Confidential"
     },
     "csv_export": {

@@ -12,7 +12,7 @@ Build query fails with an expression error, and when it's fixed, a failed copy s
 
 ## How it runs here
 
-Your answer is the pipeline's JSON (`pipeline.json`), the same shape Fabric shows in the pipeline's JSON view. It runs on the app's local pipeline runner with control-flow activities only. Copy and Lookup activities are stand-ins that return fixed results, so you can practise expressions, dependencies and loops without moving data or using capacity.
+Your answer is the pipeline's JSON (`pipeline.json`), the same shape Fabric shows in the pipeline's JSON view. It runs on the app's local pipeline runner with control-flow activities only. Copy and Lookup activities are stand-ins that return fixed results, so you can practice expressions, dependencies and loops without moving data or using capacity.
 
 ## What this run proves
 

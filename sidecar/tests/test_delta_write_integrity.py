@@ -21,7 +21,7 @@ import pyarrow as pa
 import pytest
 from deltalake import DeltaTable, write_deltalake
 
-from fabric_desktop import delta_dml, lakehouse, onelake
+from fabric_desktop import delta_dml, delta_history, lakehouse, onelake
 from fabric_desktop import publish as publish_mod
 from fabric_desktop.localdata import LocalData
 from fabric_desktop.notebook import Kernel
@@ -32,7 +32,7 @@ TABLE = pa.table({"id": [1, 2, 3], "region": ["EU", "US", "EU"], "amount": [10, 
 def _state(path) -> tuple[int, list[dict], int]:
     table = DeltaTable(str(path))
     rows = sorted(table.to_pyarrow_table().to_pylist(), key=lambda r: (r["id"] is None, r["id"] or 0, str(r)))
-    return table.version(), rows, len(table.history())
+    return table.version(), rows, len(delta_history.history(table))
 
 
 def _unchanged(path, before) -> None:
@@ -44,7 +44,7 @@ def _committed(path, before, operation: str) -> dict:
     row counts agree with the rows read back. Returns that entry's metrics."""
     version, rows, entries = _state(path)
     assert (version, entries) == (before[0] + 1, before[2] + 1)
-    entry = DeltaTable(str(path)).history(1)[0]
+    entry = delta_history.history(DeltaTable(str(path)), 1)[0]
     assert entry["operation"] == operation and entry["version"] == version
     metrics = entry.get("operationMetrics") or {}
     if operation == "MERGE":

@@ -8,7 +8,7 @@ import pyarrow as pa
 import pytest
 from deltalake import DeltaTable, write_deltalake
 
-from fabric_desktop import lakehouse, onelake, sql
+from fabric_desktop import delta_history, lakehouse, onelake, sql
 from fabric_desktop import publish as publish_mod
 from fabric_desktop.notebook import Kernel
 
@@ -38,7 +38,7 @@ def run(code):
 def test_lakehouse_reads_a_version_or_a_time(lake):
     assert lakehouse.read_table("dbo.sales")["id"].to_list() == [3]
     assert sorted(lakehouse.read_table("dbo.sales", version=1)["id"].to_list()) == [1, 2]
-    first = DeltaTable(str(lake / "dbo" / "sales")).history()[-1]["timestamp"]
+    first = delta_history.history(DeltaTable(str(lake / "dbo" / "sales")))[-1]["timestamp"]
     when = time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(first / 1000 + 0.01))
     assert lakehouse.read_table("dbo.sales", timestamp=when)["id"].to_list() == [1]
     with pytest.raises(ValueError, match="no version 9"):

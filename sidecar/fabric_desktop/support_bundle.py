@@ -188,7 +188,9 @@ def policy_record(data_dir: Path) -> dict[str, Any]:
 
 
 _STARTED = re.compile(r" (agent|engine) started, pid \d+$")
-_FAULT = re.compile(r"^(Fatal Python error|Windows fatal exception|Windows exception)\b")
+# faulthandler's first line: a Python-level fatal error, or on Windows any fault it saw ("Windows fatal
+# exception: access violation", also for faults the process ran on after).
+_FAULT = re.compile(r"^(Fatal Python error|Windows fatal exception)\b")
 
 
 def _has_trace(text: str) -> bool:

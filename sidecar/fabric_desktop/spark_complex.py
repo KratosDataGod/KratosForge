@@ -809,7 +809,9 @@ def _sequence(node: exp.Expr, start: Any, end: Any) -> None:
     values = (f"LIST_TRANSFORM(RANGE(LEN(GENERATE_SERIES(CAST({{s}} AS {point}), CAST({{e}} AS {point}), {by}))), "
               f"kf_i -> CAST(CAST({{s}} AS {point}) + {by} * kf_i AS {kind}))")
     kept = f"LIST_FILTER({values}, kf_v -> CASE WHEN {{s}} <= {{e}} THEN kf_v <= {{e}} ELSE kf_v >= {{e}} END)"
-    node.replace(_parse(_once(f"CASE WHEN {{s}} IS NULL OR {{e}} IS NULL THEN NULL ELSE {kept} END", **parts)))
+    # start, stop and step are read once, outside the lambdas: a column named kf_i or kf_v isn't shadowed
+    node.replace(_placed(f"CASE WHEN {{s}} IS NULL OR {{e}} IS NULL THEN NULL ELSE {kept} END", read_once=True,
+                         **parts))
 
 
 def _arg_type(arg: exp.Expr, types: dict[int, Any]) -> Any:

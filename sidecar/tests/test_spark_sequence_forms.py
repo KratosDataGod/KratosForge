@@ -84,3 +84,18 @@ def test_timestamps_count_by_a_day_or_the_step(run, code, want):
     utc = datetime.timezone.utc
     assert rows is not None and str(rows[0][0]) == str([w.replace(tzinfo=utc) for w in want]).replace(
         "datetime.timezone.utc", "zoneinfo.ZoneInfo(key='UTC')"), rows
+
+
+
+@pytest.mark.parametrize("code, want", [
+    ("SELECT sequence(DATE'2024-01-01', DATE'2024-01-10', interval kf_i day) FROM kf_shadow", _days(1, 3, 5, 7, 9)),
+    ("SELECT sequence(DATE'2024-01-31', kf_v, interval 1 month) FROM kf_shadow",
+     str([datetime.date(2024, 1, 31), datetime.date(2024, 2, 29)])),
+])
+def test_columns_named_like_the_rewrite_lambdas_keep_their_values(run, code, want):
+    """Start, stop and step are read once, outside the rewrite's lambdas (kf_i ->, kf_v ->), so a column with
+    either name isn't shadowed (Security on #3920). Answers are Spark 3.5.5's."""
+    assert not str(run("CREATE OR REPLACE TABLE kf_shadow (kf_i INT, kf_v DATE); "
+                       "INSERT INTO kf_shadow VALUES (2, DATE'2024-03-30')")).startswith("error")
+    rows = run(code)
+    assert rows is not None and len(rows) == 1 and str(rows[0][0]) == want, rows

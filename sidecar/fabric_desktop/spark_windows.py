@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import functools
 import re
+from decimal import Decimal
 from typing import cast
 
 import duckdb
@@ -135,11 +136,28 @@ FRAME_ORDER = ("This window frame starts at {start} and ends at {end}, which com
                "bound first, as in {unit} BETWEEN {end} AND {start}.")
 
 
-def _offset(bound: object, side: object) -> int | None:
-    """A frame bound written as a whole number, n PRECEDING as -n and n FOLLOWING as n; None for another bound."""
-    if not (isinstance(bound, exp.Literal) and not bound.is_string and str(bound.this).isdigit()):
+def _offset(bound: object, side: object) -> Decimal | None:
+    """A frame bound written as a number, n PRECEDING as -n and n FOLLOWING as n; None for another bound. Decimal
+    bounds count too: RANGE BETWEEN 0.5 PRECEDING AND 1.5 PRECEDING is the wrong way round (WR-379)."""
+    if not (isinstance(bound, exp.Literal) and not bound.is_string):
         return None
-    return -int(bound.this) if str(side).upper() == "PRECEDING" else int(bound.this)
+    text = str(bound.this)
+    if not re.fullmatch(r"\d+(\.\d*)?|\.\d+", text):
+        return None
+    value = Decimal(text)
+    return -value if str(side).upper() == "PRECEDING" else value
+
+
+def _interval_offset(bound: object, side: object) -> tuple[str, Decimal] | None:
+    """A frame bound written as INTERVAL n UNIT, as (UNIT, -n) PRECEDING or (UNIT, n) FOLLOWING; None for another
+    bound. Only bounds in the same unit are compared: Spark refuses mixed units by another name (WR-379)."""
+    if not isinstance(bound, exp.Interval) or not isinstance(bound.args.get("unit"), exp.Var):
+        return None
+    amount = bound.this
+    if not isinstance(amount, exp.Literal) or not re.fullmatch(r"\d+(\.\d*)?|\.\d+", str(amount.this)):
+        return None
+    value = Decimal(str(amount.this))
+    return bound.args["unit"].name.upper(), -value if str(side).upper() == "PRECEDING" else value
 
 
 def _check_frame_order(window: exp.Expression) -> None:
@@ -155,7 +173,9 @@ def _check_frame_order(window: exp.Expression) -> None:
     if (start == "UNBOUNDED" and start_side == "FOLLOWING") or (end == "UNBOUNDED" and end_side == "PRECEDING"):
         raise ValueError(FRAME_BOUND)
     first, last = _offset(start, start_side), _offset(end, end_side)
-    if first is not None and last is not None and first > last:
+    early, late = _interval_offset(start, start_side), _interval_offset(end, end_side)
+    reversed_intervals = early is not None and late is not None and early[0] == late[0] and early[1] > late[1]
+    if (first is not None and last is not None and first > last) or reversed_intervals:
         written = cast(exp.Expression, spec).sql("spark")
         bounds = written[written.upper().index("BETWEEN") + len("BETWEEN"):].split(" AND ")
         if len(bounds) == 2:

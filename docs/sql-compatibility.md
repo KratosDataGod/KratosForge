@@ -1392,7 +1392,6 @@ A different answer, or an error where the target answers, fails these tests unle
 | --- | --- | --- |
 | Spark SQL | `date_add` by about 2^31 days (past DuckDB's timestamp range) | This stops here with an error, where Spark gives a date millions of years away |
 | Spark SQL | `split_part(s, d, 0)` | Refused by name before the query runs; Spark stops only when the call is reached |
-| Spark SQL | `count_if` over a group with no row where the condition is true | `NULL` here; Spark counts 0 |
 | Spark SQL | `first_value` or `last_value ... IGNORE NULLS` of a decimal division, in a notebook | The values match, but the column is `decimal(21,13)` here, where Spark types it `decimal(14,6)` |
 | Spark SQL | A frame on `lag` or `lead` that comes from a `WINDOW` clause, in a notebook | Answered here; Spark refuses it, as this PC already does for a frame written in `OVER (...)` |
 

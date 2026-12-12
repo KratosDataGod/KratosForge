@@ -63,6 +63,23 @@ def test_map_contains_key_takes_the_map_first(query, want):
     assert answer(query) is want
 
 
+@pytest.mark.parametrize("dialect", ["databricks", "spark"])
+def test_map_contains_key_nested_in_its_key_grows_the_sql_linearly(dialect):
+    # The key is named twice in the template (the NULL check), so it must be read once, or each level
+    # of nesting doubles the SQL.
+    def written(depth: int) -> str:
+        query = "k"
+        for _ in range(depth):
+            query = f"map_contains_key(map(true, 1), {query})"
+        query = f"SELECT {query} FROM (SELECT true AS k)"
+        statements = _databricks(query) if dialect == "databricks" else sql.parse(query, dialect)
+        return sql.duckdb_sql(statements[-1])
+    sizes = [len(written(depth)) for depth in range(1, 9)]
+    steps = [b - a for a, b in zip(sizes[:-1], sizes[1:], strict=True)]
+    assert max(steps) <= 1.5 * min(steps), sizes
+    assert duckdb.connect().execute(written(8)).fetchone()[0] is True
+
+
 @pytest.mark.parametrize("path, want", [("$.items[*].n", "[1,2]"), ("$.items[*]", '[{"n":1},{"n":2}]')])
 def test_get_json_object_with_one_wildcard_gives_json_text_as_spark_does(path, want):
     assert answer(f"""SELECT get_json_object('{{"items":[{{"n":1}},{{"n":2}}]}}', '{path}')""") == want

@@ -145,6 +145,19 @@ def mark_calls(statement: exp.Expression) -> exp.Expression:
     return statement
 
 
+_SEARCHED = "kf_complex_searched"  # an array_contains or array_position spark_complex_results wrote
+
+
+def _innermost_first(statement: exp.Expr, *kinds: type) -> list[Any]:
+    """The nodes of these kinds in ``statement``, each one inside another before it."""
+    def depth(node: exp.Expr) -> int:
+        count = 0
+        while node.parent is not None:
+            node, count = node.parent, count + 1
+        return count
+    return sorted(statement.find_all(*kinds), key=depth, reverse=True)
+
+
 def _mine(nodes: Any) -> list[Any]:
     return [n for n in nodes if n.meta.pop(_WRITTEN, False)]
 
@@ -152,16 +165,23 @@ def _mine(nodes: Any) -> list[Any]:
 def spark_complex_results(statement: exp.Expression, ansi: bool = False) -> exp.Expression:
     """``statement`` with the fixes in the module docstring that don't need its types; ``ansi`` for Databricks SQL."""
     holder = exp.Tuple(expressions=[statement])  # so the statement itself can be replaced, as in spark_expr
-    for node in _mine(list(statement.find_all(exp.ArrayContains))):
-        new = _put(node, _once("CASE WHEN {a} IS NULL OR {v} IS NULL THEN NULL WHEN LIST_CONTAINS({a}, {v}) THEN TRUE "
-                               "WHEN LIST_COUNT({a}) < ARRAY_LENGTH({a}) THEN NULL ELSE FALSE END",
-                               a=node.this, v=node.expression))
-        spark_coercion.carry(node, new, "ARRAY_CONTAINS")
-    for node in _mine(list(statement.find_all(exp.ArrayPosition))):
-        new = _put(node, _once("CASE WHEN {a} IS NULL OR {v} IS NULL THEN NULL "
-                               "ELSE CAST(COALESCE(LIST_POSITION({a}, {v}), 0) AS BIGINT) END",
-                               a=node.this, v=node.expression))
-        spark_coercion.carry(node, new, "LIST_POSITION")
+    # array_contains and array_position innermost first: each is written from its arguments' text, so an outer one
+    # written first held an inner one as DuckDB's, and array_position(array(0), array_position(a, 9)) read the
+    # inner one's NULL for "not found" where Spark gives 0 (WR-374)
+    # An inner one already written is read once by the outer one, so nesting grows the SQL linearly.
+    for node in _mine(_innermost_first(statement, exp.ArrayContains, exp.ArrayPosition)):
+        nested = any(n.meta.get(_SEARCHED) for part in (node.this, node.expression) for n in part.walk())
+        if isinstance(node, exp.ArrayContains):
+            new = _put(node, _placed("CASE WHEN {a} IS NULL OR {v} IS NULL THEN NULL WHEN LIST_CONTAINS({a}, {v}) "
+                                     "THEN TRUE WHEN LIST_COUNT({a}) < ARRAY_LENGTH({a}) THEN NULL ELSE FALSE END",
+                                     read_once=nested, a=node.this, v=node.expression))
+            spark_coercion.carry(node, new, "ARRAY_CONTAINS")
+        else:
+            new = _put(node, _placed("CASE WHEN {a} IS NULL OR {v} IS NULL THEN NULL "
+                                     "ELSE CAST(COALESCE(LIST_POSITION({a}, {v}), 0) AS BIGINT) END",
+                                     read_once=nested, a=node.this, v=node.expression))
+            spark_coercion.carry(node, new, "LIST_POSITION")
+        new.meta[_SEARCHED] = True
     for node in _mine(list(statement.find_all(exp.Flatten))):
         _put(node, _once("CASE WHEN {a} IS NULL OR LIST_COUNT({a}) < ARRAY_LENGTH({a}) THEN NULL ELSE FLATTEN({a}) END",
                          a=node.this))
@@ -919,7 +939,7 @@ def frame_text_casts(statement: exp.Expr, schema: Any, casts: list[tuple[exp.Exp
 
 def _unmark(statement: exp.Expr) -> exp.Expr:
     for node in statement.walk():
-        for key in (_KEY, _ARG, _ID, TYPED, "kf_complex_source", _PLAIN, _ANSI, _POS, _OUTER, OUTER_ARG, _SIZED):
+        for key in (_KEY, _ARG, _ID, TYPED, "kf_complex_source", _PLAIN, _ANSI, _POS, _OUTER, OUTER_ARG, _SIZED, _SEARCHED):
             node.meta.pop(key, None)
     return statement
 

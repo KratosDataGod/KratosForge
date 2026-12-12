@@ -100,6 +100,7 @@ def run(svc, monkeypatch, catalog, names=None):
     ("https://0x7f.1/x", "can't be this PC or a private network address"),
     ("https://0.0.0.0/x", "can't be this PC or a private network address"),
     ("https://[fe80::1]/x", "can't be this PC or a private network address"),
+    ("https://\u0430pple.com/x", "must give its host name in ASCII"),  # Cyrillic а
     ("https:///nohost", "must start with https://"),
     ("https://lineage.example:port/x", "isn't a web address"),
     (42, "must be an address in quotes"),
@@ -239,7 +240,7 @@ def test_allow_keeps_the_host_in_this_pc_s_settings_and_the_next_run_sends(svc, 
 
 
 @pytest.mark.parametrize("host", ["", "https://lineage.example", "lineage.example/x", "me@lineage.example", "127.0.0.1",
-                                  "localhost", "10.0.0.1", "lineage.example:443", None])
+                                  "localhost", "10.0.0.1", "lineage.example:443", "\u0430pple.com", None])
 def test_allow_refuses_anything_but_a_public_host_name(host):
     with pytest.raises(ValueError):
         lineage_push.allow_host(host)

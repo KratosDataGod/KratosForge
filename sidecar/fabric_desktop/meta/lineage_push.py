@@ -58,6 +58,8 @@ def check_url(address: Any) -> str | None:
         return "can't hold a user name or password, because the project's files aren't a safe place for them"
     if parsed.query or parsed.fragment or parsed.params or ";" in parsed.path:
         return "can't hold ?, ; or # parts, because a key there would be kept in the project's files"
+    if not parsed.hostname.isascii():  # a look-alike (Cyrillic а in аpple.com) would read as the real name
+        return "must give its host name in ASCII, as its xn-- form for a name in another script"
     if internal(parsed.hostname):
         return "can't be this PC or a private network address (localhost, 127.x, 10.x, 192.168.x, 169.254.x and the like)"
     return None

@@ -110,6 +110,34 @@ def test_a_columns_saved_classification_wins_and_the_starter_fills_in(proj):
     assert cols["email"] == "restricted" and cols["name"] == "internal"
 
 
+def test_the_catalog_lists_only_the_columns_the_table_has(proj):
+    """WR-690: a derived or lookup column the contract leaves out is dropped before the write, so the catalog
+    readers see doesn't list it. What the write adds (a dimension's surrogate key) is listed after the contract's."""
+    _entity(proj, "silver.orders", '[[derive]]\ncolumn = "gross"\nexpr = "amount * 2"\n\n'
+                                   '[[lookup]]\ndim = "gold.dim_customer"\non = "customer_id"\nas = "buyer_sk"\n')
+    proj.reload()
+    orders = proj.entities["silver.orders"]
+    names = [c["name"] for c in mesh.merged_catalog(proj, orders, {})["columns"]]
+    assert names[:len(orders.columns)] == list(orders.columns)
+    assert "gross" not in names and "buyer_sk" not in names and set(names) == orders.table_columns()
+    dim = proj.entities["gold.dim_customer"]
+    assert dim.surrogate_key in [c["name"] for c in mesh.merged_catalog(proj, dim, {})["columns"]]
+
+
+def test_an_entity_that_keeps_new_columns_lists_them_and_their_classification_counts(proj):
+    """WR-690, Security: with drift = "evolve" a derived column the contract doesn't list does reach the
+    table, so it stays in the catalog and a restricted label on it is still the strictest."""
+    _entity(proj, "silver.orders", '[[derive]]\ncolumn = "tax_id_copy"\nexpr = "status"\n')
+    path = proj.root / "metadata" / "entities" / "silver.orders.toml"
+    path.write_text(path.read_text().replace('keys = ["order_id"]', 'keys = ["order_id"]\ndrift = "evolve"', 1))
+    proj.reload()
+    e = proj.entities["silver.orders"]
+    key = f"{mesh.project_name(proj)}:{e.name}"
+    cat = mesh.merged_catalog(proj, e, {f"{key}#tax_id_copy": {"classification": "restricted"}})
+    assert "tax_id_copy" in [c["name"] for c in cat["columns"]]
+    assert mesh.strictest_classification(cat) == ("restricted", "silver.orders.tax_id_copy")
+
+
 # ---- the save gate
 
 def test_known_workspace_designations_pass_and_unknown_ones_dont(proj):

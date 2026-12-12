@@ -129,10 +129,53 @@ fn read_state(path: &Path) -> Value {
         .unwrap_or_else(|| json!({}))
 }
 
+/// Never call this on the main thread: it may wait out a lock for about 15 seconds, and the window
+/// can't respond while it does. Today it runs at start-up and from update threads.
 fn write_state(path: &Path, state: &Value) -> Result<(), String> {
-    let tmp = path.with_extension("json.tmp");
-    std::fs::write(&tmp, serde_json::to_vec_pretty(state).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp, path).map_err(|e| e.to_string())
+    replace_file(path, &serde_json::to_vec_pretty(state).map_err(|e| e.to_string())?, 60)
+        .map_err(|e| format!("Could not save {}: {e}", path.display()))
+}
+
+/// Writes `bytes` to `path` whole or not at all: to a temporary file beside it first, which then
+/// takes its name. While antivirus, the search indexer or OneDrive has the file open, Windows
+/// refuses that rename, so it is tried up to `tries` times, a quarter of a second apart (60 is about
+/// 15 seconds; keep it short where the main thread waits). A temporary file that can't take the
+/// name is removed, so none is left behind.
+pub fn replace_file(path: &Path, bytes: &[u8], tries: u32) -> std::io::Result<()> {
+    replace_file_with(path, bytes, tries, |from, to| std::fs::rename(from, to), Duration::from_millis(250))
+}
+
+/// replace_file with the rename and the pause given, so tests can make it fail.
+pub fn replace_file_with(
+    path: &Path,
+    bytes: &[u8],
+    tries: u32,
+    mut rename: impl FnMut(&Path, &Path) -> std::io::Result<()>,
+    pause: Duration,
+) -> std::io::Result<()> {
+    // Per process and per call, so two threads saving the same file never share a temporary file.
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let mut tmp = path.as_os_str().to_owned();
+    tmp.push(format!(".{}-{}.tmp", std::process::id(), NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+    let tmp = std::path::PathBuf::from(tmp);
+    if let Err(e) = std::fs::write(&tmp, bytes) {
+        let _ = std::fs::remove_file(&tmp); // a disk that filled up part way leaves no partial file
+        return Err(e);
+    }
+    let mut attempt = 1;
+    loop {
+        match rename(&tmp, path) {
+            Err(e) if attempt < tries.max(1) && is_lock(&e) => {
+                attempt += 1;
+                std::thread::sleep(pause);
+            }
+            Err(e) => {
+                let _ = std::fs::remove_file(&tmp);
+                return Err(e);
+            }
+            Ok(()) => return Ok(()),
+        }
+    }
 }
 
 pub fn load_seen(path: &Path, tag: &str) -> Option<Seen> {
@@ -531,6 +574,37 @@ pub fn hand_over(h: &mut impl Handover) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_held_file_is_replaced_once_it_is_let_go_and_no_temporary_file_is_left() {
+        let dir = std::env::temp_dir().join(format!("kf-replace-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("state.json");
+        std::fs::write(&path, "old").unwrap();
+        let held = |n: &mut u32| -> std::io::Result<()> { *n += 1; Err(std::io::Error::from_raw_os_error(32)) };
+        // Held for two tries, then let go.
+        let mut tries = 0;
+        replace_file_with(&path, b"new", 5, |from, to| if tries < 2 { held(&mut tries) } else { std::fs::rename(from, to) },
+                          Duration::from_millis(1)).unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "new");
+        // Held throughout: the old file stays whole, the error says why, and the temporary file goes.
+        let mut tries = 0;
+        let e = replace_file_with(&path, b"newer", 3, |_, _| held(&mut tries), Duration::from_millis(1)).unwrap_err();
+        assert_eq!((e.raw_os_error(), tries), (Some(32), 3));
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "new");
+        // Another error isn't retried.
+        let mut tries = 0;
+        let e = replace_file_with(&path, b"x", 5, |_, _| { tries += 1; Err(std::io::Error::from(std::io::ErrorKind::NotFound)) },
+                                  Duration::from_millis(1)).unwrap_err();
+        assert_eq!((e.kind(), tries), (std::io::ErrorKind::NotFound, 1));
+        let left: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name()).collect();
+        assert_eq!(left, [std::ffi::OsString::from("state.json")], "no temporary file is left behind");
+        // The real thing.
+        replace_file(&path, b"real", 1).unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "real");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn a_build_rolls_back_only_after_its_own_update_and_only_once() {

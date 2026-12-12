@@ -79,23 +79,6 @@ def _once(template: str, **parts: exp.Expr) -> str:
     return f"(LIST_TRANSFORM([{{{fields}}}], kf_once -> {body}))[1]"
 
 
-def _placed(template: str, *, read_once: bool = False, **parts: exp.Expr) -> exp.Expr:
-    """_once's SQL as a tree, with a copy of each part's node put in its place rather than its text: an outer call
-    written after an inner one keeps the inner one's tree as it is (and reads no deeper text than the template's).
-    ``read_once``: read the parts once, through a one-element list, also when none is volatile."""
-    if read_once or any(part.find(*_VOLATILE) for part in parts.values()):
-        fields = ", ".join(f"'kf_{name}': kf_part_{name}" for name in parts)
-        body = template.format(**{name: f"kf_once.kf_{name}" for name in parts})
-        text = f"(LIST_TRANSFORM([{{{fields}}}], kf_once -> {body}))[1]"
-    else:
-        text = template.format(**{name: f"kf_part_{name}" for name in parts})
-    tree = _parse(text)
-    for column in list(tree.find_all(exp.Column)):
-        if not column.table and column.name.startswith("kf_part_"):
-            column.replace(parts[column.name[len("kf_part_"):]].copy())
-    return tree
-
-
 def _once_arg(new: exp.Expr, name: str = "a") -> exp.Expr | None:
     """The part named ``name`` that _once read once, when ``new`` is _once's wrapper; None when _once
     wrote the template directly (a struct of the query's own is never taken for it)."""
@@ -956,7 +939,7 @@ def frame_text_casts(statement: exp.Expr, schema: Any, casts: list[tuple[exp.Exp
 
 def _unmark(statement: exp.Expr) -> exp.Expr:
     for node in statement.walk():
-        for key in (_KEY, _ARG, _ID, TYPED, "kf_complex_source", _PLAIN, _ANSI, _POS, _OUTER, OUTER_ARG, _SIZED):
+        for key in (_KEY, _ARG, _ID, TYPED, "kf_complex_source", _PLAIN, _ANSI, _POS, _OUTER, OUTER_ARG, _SIZED, _SEARCHED):
             node.meta.pop(key, None)
     return statement
 

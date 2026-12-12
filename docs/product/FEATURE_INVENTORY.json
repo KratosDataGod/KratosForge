@@ -1,8 +1,8 @@
 {
   "schema_version": "1.0",
   "assessed": {
-    "commit": "56edebf6704a4aa02acea64976841bbca9fdae5b",
-    "date": "2026-12-11",
+    "commit": "b5de4a5f350f8c07e7f15f2b0a0e29cd65489b73",
+    "date": "2026-12-12",
     "method": [
       "Read the source of sidecar/fabric_desktop, app/ui, app/src-tauri and .github/workflows",
       "Ran the sidecar test suite (pytest) on Linux, Python 3.13",
@@ -111,7 +111,8 @@
       "Product check 2026-12-10 11:42 at 1af5fa7ea8e123de72e6be39fcc9247aa6e18082: 13 PRs merged after 5957f56e; 1 was a product data, docs audit, operations or plan PR and the other 12 were linked by title; other rows were not re-read.",
       "Product check 2026-12-10 23:42 at 6cd02f86110d4377dad59b9614eab7d2d2a58a0f: 10 PRs merged after 1af5fa7e; 1 was a product data, docs audit, operations or plan PR and the other 9 were linked by title; other rows were not re-read.",
       "Product check 2026-12-11 11:42 at 7ed22afcadbc7348d1b6b1adf939bb2eb468b051: 5 PRs merged after 6cd02f86; 0 were product data, docs audit, operations or plan PRs and the other 5 were linked by title; other rows were not re-read.",
-      "Product check 2026-12-11 23:42 at 56edebf6704a4aa02acea64976841bbca9fdae5b: 15 PRs merged after 7ed22afc; 1 was a product data, docs audit, operations or plan PR and the other 14 were linked by title; six inventory rows were added for WR-904 (FEAT-DEV-05, FEAT-DEV-06, FEAT-FAB-14, FEAT-ADM-12, FEAT-ADM-13, FEAT-META-20) from their code, docs and tests run here; other rows were not re-read."
+      "Product check 2026-12-11 23:42 at 56edebf6704a4aa02acea64976841bbca9fdae5b: 15 PRs merged after 7ed22afc; 1 was a product data, docs audit, operations or plan PR and the other 14 were linked by title; six inventory rows were added for WR-904 (FEAT-DEV-05, FEAT-DEV-06, FEAT-FAB-14, FEAT-ADM-12, FEAT-ADM-13, FEAT-META-20) from their code, docs and tests run here; other rows were not re-read.",
+      "Product check 2026-12-12 11:42 at b5de4a5f350f8c07e7f15f2b0a0e29cd65489b73: 15 PRs merged after 56edebf6; 0 were product data, docs audit, operations or plan PRs and the other 15 were linked by title; the commercial catalog (#3880, WR-900 to WR-903) has no backlog item yet and was not linked; other rows were not re-read."
     ],
     "test_run": "At b7b04cc: sidecar 656 passed, 2 skipped; UI 23 passed. At 9715e28: sidecar 1405 passed, 2 skipped (428 s); UI 51 passed; browser tests not run (Playwright not installed); Rust not run (build fails on Linux, and CI has no cargo test). At be3e45b: sidecar 3926 passed, 74 skipped (1,066 s, Linux, Python 3.13); UI 285 browser tests passed (Playwright, Chromium); ui.test.cjs passed At 524e6a3: CI run 2235 on main passed every job (engine pytest, ui.test.cjs, browser tests in headless Chromium, cargo test); here, ui.test.cjs passed 284 of 284 (Linux, Node 22). At bb084c6 (2026-10-26): CI on main runs the merged PRs' tests; not re-run here."
   },
@@ -2197,7 +2198,8 @@
       ],
       "prs": [
         3838,
-        3843
+        3843,
+        3886
       ]
     },
     {
@@ -2995,7 +2997,9 @@
         3813,
         3845,
         3874,
-        3875
+        3875,
+        3894,
+        3902
       ]
     },
     {
@@ -6425,7 +6429,8 @@
         3715,
         3738,
         3786,
-        3799
+        3799,
+        3891
       ],
       "workstream": "Administration and FinOps sprint (FINOPS-001)",
       "next_action": "Calibrate against the Capacity Metrics app and label every number (PB-050)",
@@ -9047,7 +9052,8 @@
         3876,
         3877,
         3878,
-        3879
+        3879,
+        3896
       ],
       "workstream": "Fabric and Databricks unified development",
       "next_action": "Screens after a mockup; never install databricks-connect into the engine (ADR-004).",

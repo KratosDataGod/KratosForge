@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated": "2026-12-11",
+  "updated": "2026-12-12",
   "scoring": {
     "benefit_weights": {
       "developer_value": 0.25,
@@ -1742,7 +1742,8 @@
       "capability": "Owned and specified by the Git-native program (FD-120, Phase 3).",
       "evidence": [
         "docs/git-integration-plan.md Phase 3",
-        "Started on Chris's go (card tap 2026-12-03 23:45Z, 'Start the 5 P2 items only'; mockup approved 2026-12-09); Deployment preview reads a Fabric Git / fabric-cicd folder and parameter.yml (#3838, WR-528) and compares with the workspace, checks and dependencies (#3843, WR-529); live read on kf_tenant_test not yet run on main at 1af5fa7e"
+        "Started on Chris's go (card tap 2026-12-03 23:45Z, 'Start the 5 P2 items only'; mockup approved 2026-12-09); Deployment preview reads a Fabric Git / fabric-cicd folder and parameter.yml (#3838, WR-528) and compares with the workspace, checks and dependencies (#3843, WR-529); live read on kf_tenant_test not yet run on main at 1af5fa7e",
+        "Deployment preview names a file or folder it can't read and doesn't compare that item (#3886) on main at b5de4a5f"
       ],
       "features": [
         "FEAT-FAB-13"
@@ -1779,7 +1780,8 @@
       },
       "prs": [
         3838,
-        3843
+        3843,
+        3886
       ]
     },
     {
@@ -4773,7 +4775,8 @@
         "CLI names the account and tenant before the first Fabric call and keeps a redacted traceback for refused jobs (#3771, #3796); job commands end in one line (#3783); save gate refuses a hook or derived column the contract leaves out (#3790, WR-678); bundle check names unknown keys (#3781, WR-518); debugger Variables drop IPython history names (#3785, WR-521); docs and test fixes (#3744, #3779, #3795) on main at c4b71696",
         "Clean dedupe_keep fixes (#3800, #3812, WR-668, WR-681); shell Fabric pop-out closes and a freeze doesn't return (#3810, WR-824); native fault reports go to their own file (#3809, WR-825); every typed name checks the Windows device list (#3814); test fixes (#3819, #3820) on main at aff1deb3",
         "A job's table in a lakehouse without schemas goes in Tables/<table> (#3817, WR-828); the main window saves the open notebook before it closes (#3825, WR-829); drill test fix (#3821) on main at 2251880d",
-        "The first cell after Restart sees the attached lakehouse (#3816, WR-827); Monitor never shows a negative Took (#3824, WR-830); CI compat lanes split in two jobs (#3881) on main at 56edebf6"
+        "The first cell after Restart sees the attached lakehouse (#3816, WR-827); Monitor never shows a negative Took (#3824, WR-830); CI compat lanes split in two jobs (#3881) on main at 56edebf6",
+        "Mutation batches 790-812 (#3900, #3901); deltalake 1.7 allowed and tested in CI (#3792, WR-185); browser and branch coverage (#3893, WR-687; #3892, WR-686); agent crash log kept small (#3883, WR-920); a stuck Fabric view asks to keep waiting or close (#3884, WR-692); change impact cleanup (#3885, WR-689); merge batches preflighted on preflight/* branches (#3895) on main at b5de4a5f"
       ],
       "features": [
         "FEAT-SHL-09",
@@ -5553,6 +5556,7 @@
         3783,
         3785,
         3790,
+        3792,
         3796,
         3800,
         3809,
@@ -5566,7 +5570,15 @@
         3821,
         3824,
         3825,
-        3881
+        3881,
+        3883,
+        3884,
+        3885,
+        3892,
+        3893,
+        3895,
+        3900,
+        3901
       ],
       "issues": [
         910,
@@ -5764,7 +5776,8 @@
         "Nested interval quantiles and F.median of an interval (#3762, WR-191/192); OneLake meta reads filter in Polars (#3780, WR-187); Prove on Fabric says why a cell stopped (#3772, WR-186) on main at c4b71696",
         "ALTER TABLE ... SET TBLPROPERTIES from notebook code is refused by name (#3813, WR-666) on main at aff1deb3",
         "F.percentile in the DataFrame API, as Spark's percentile (#3845, WR-188) on main at 1af5fa7e",
-        "F.expr quantiles of an interval column give an interval (#3874, WR-189); .over(w) on collect_set, collect_list and F.expr quantiles (#3875, WR-195) on main at 56edebf6"
+        "F.expr quantiles of an interval column give an interval (#3874, WR-189); .over(w) on collect_set, collect_list and F.expr quantiles (#3875, WR-195) on main at 56edebf6",
+        "F.percentile_approx reads a lit() percentage (#3902, WR-196); differential test of Spark SQL arrays, maps, lambdas and windows against Spark 3.5.5 (#3894, WR-697) on main at b5de4a5f"
       ],
       "features": [
         "FEAT-NB-04",
@@ -6100,7 +6113,9 @@
         3813,
         3845,
         3874,
-        3875
+        3875,
+        3894,
+        3902
       ]
     },
     {
@@ -6128,7 +6143,8 @@
         "Table maintenance keeps a table's own longer retention and clock-skew days and starts no job for a table not yet in OneLake (#3708); X-ray Vacuum counts what Fabric's VACUUM deletes and never undersizes it (#3626) on main at 5d5a87c0",
         "Table maintenance waits while a run is going on the table (#3738, WR-664); review follow-ups: redacted history error, 7-day refusal pinned, bounded state, partly listed vacuum stays unsized (#3715); optimization engine flags scheduled notebooks whose code makes Spark do more work (#3694, OE-SLOW-CODE) on main at 40082b8f",
         "Maintenance KratosForge queued itself is known in every process and after a run in Fabric (#3786, WR-676) on main at c4b71696",
-        "A one-file table's V-Order is read from its file, and Optimize isn't advised where it can't help (#3799, WR-677) on main at aff1deb3"
+        "A one-file table's V-Order is read from its file, and Optimize isn't advised where it can't help (#3799, WR-677) on main at aff1deb3",
+        "A one-file table's V-Order footer is read once, through the table already loaded (#3891, WR-691) on main at b5de4a5f"
       ],
       "features": [
         "FEAT-ADM-01"
@@ -6203,7 +6219,8 @@
         3715,
         3738,
         3786,
-        3799
+        3799,
+        3891
       ]
     },
     {
@@ -9242,7 +9259,8 @@
         "Databricks/Spark arrays: index from 0 when not a literal, out of range as each engine does, map literal keys, reverse of a lambda's array (#3848, WR-354, WR-355, WR-357, WR-360); aggregate with a start value of another type (#3851, WR-350) and its follow-up (#3854); transform, filter, array_sort and array_distinct element index (#3853, WR-361); Snowflake lambda variables named like local rewrites refused by name (#3849, WR-353) on main at 1af5fa7e",
         "Databricks: mode(), percentile_disc() and approx_percentile() (#3855, WR-352) and median(), percentile() and percentile_cont() (#3861, WR-358) of a VARIANT stop by name; reverse and index on aggregate's accumulator (#3856, WR-362); lambda struct-field index, nine untyped index paths and lambda arguments named like columns (#3859, WR-363, WR-364) on main at 6cd02f86",
         "Databricks/Spark: median(DISTINCT x) and percentile(DISTINCT x, p) run as Spark answers them (#3867, WR-366); zip_with and array_sort comparators count nesting correctly (#3864, WR-365); index-chain timing tests take the best of three runs (#3870, test-only) on main at 7ed22afc",
-        "Databricks/Spark: arrays_zip with one column name (#3873, WR-359), size, cardinality and explode of a MAP (#3872, WR-367), a DISTINCT aggregate used as a window (#3876, WR-368), posexplode and explode_outer of a MAP (#3877, WR-369) and bad percentile arguments (#3879, WR-371) stop by name or answer as Spark on main at 56edebf6"
+        "Databricks/Spark: arrays_zip with one column name (#3873, WR-359), size, cardinality and explode of a MAP (#3872, WR-367), a DISTINCT aggregate used as a window (#3876, WR-368), posexplode and explode_outer of a MAP (#3877, WR-369) and bad percentile arguments (#3879, WR-371) stop by name or answer as Spark on main at 56edebf6",
+        "size of NULL is NULL in Databricks SQL (ANSI) and -1 in Spark SQL (#3896, WR-372) on main at b5de4a5f"
       ],
       "features": [
         "FEAT-EXT-05"
@@ -9317,7 +9335,8 @@
         3873,
         3876,
         3877,
-        3879
+        3879,
+        3896
       ],
       "computed": {
         "benefit": 3.8,

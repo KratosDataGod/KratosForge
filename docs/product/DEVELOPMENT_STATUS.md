@@ -3,10 +3,14 @@
 The state of development at the end of the last product management cycle. It's replaced each
 cycle, and the history is in Git. The counts come from `python docs/product/tools/product_data.py summary`.
 
-**Product check of 2026-12-11 23:42 UTC, main 56edebf6.** Covers the PRs merged from #135 to #3881.
+**Product check of 2026-12-12 11:42 UTC, main b5de4a5f.** Covers the PRs merged from #135 to #3902.
 
 ## Summary
 
+- Morning check, 2026-12-12: 15 PRs merged after 56edebf6. 14 were linked by title; the commercial catalog (#3880,
+  WR-900 to WR-903, Community Preview with nothing gated) has no backlog item yet. No backlog item changed state.
+  Deployment preview names files it can't read (PB-041), a V-Order footer is read once (PB-104), Spark SQL is tested
+  differentially against Spark 3.5.5 (PB-103), and deltalake 1.7 is allowed and tested in CI (PB-101).
 - Evening check, 2026-12-11: 15 PRs merged after 7ed22afc. 1 was product data, and the other 14 were linked by title.
   No backlog item changed state. Six features now have inventory rows of their own (WR-904), each with its tests run
   here: Academy (FEAT-DEV-05), Ranks (FEAT-DEV-06), App Studio (FEAT-FAB-14), Fabric Excellence Assessment

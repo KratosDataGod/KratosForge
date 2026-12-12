@@ -113,6 +113,8 @@ def mark_calls(statement: exp.Expression) -> exp.Expression:
     for node in statement.find_all(exp.Bracket):  # a[i] as written: Spark's index from 0 (WR-356)
         if not node.args.get("offset") and len(node.expressions) == 1 and not isinstance(node.expressions[0], exp.Slice):
             node.meta[_INDEX] = True
+        elif node.args.get("offset") == 1 and not node.args.get("safe") and len(node.expressions) == 1:
+            node.meta[_INDEX] = node.meta[_ELEMENT] = True  # element_at(a, i): Databricks' bounds (WR-377)
     return statement
 
 
@@ -384,6 +386,7 @@ def _reverse_arrays(statement: exp.Expr, conn: Any) -> exp.Expr:
 
 
 _INDEX = "kf_complex_index"
+_ELEMENT = "kf_complex_element"  # an _INDEX bracket that is element_at's (from 1, and from the end below 0)
 
 
 def _index_offsets(statement: exp.Expr, conn: Any, ansi: bool = False) -> exp.Expr:
@@ -420,6 +423,10 @@ def _index_offsets(statement: exp.Expr, conn: Any, ansi: bool = False) -> exp.Ex
         if isinstance(node.this, (exp.Binary, exp.Concat)):  # concat(a, b)[n] is written a || b[n] (WR-363)
             node.set("this", exp.Paren(this=node.this))
         base, index = found.get(node.meta.pop(_INDEX), (None, None))
+        if node.meta.pop(_ELEMENT, False):
+            if ansi and _is_array(base):
+                node.replace(_ansi_element(node.this, node.expressions[0]))
+            continue
         if base is None:
             continue
         if base.is_type(exp.DataType.Type.MAP):
@@ -462,6 +469,23 @@ def _ansi_index(base: exp.Expr, index: exp.Expr) -> exp.Expr:
         f"LEN(struct_extract({_ANSI_INDEX}, 'a')) || ' elements. Use the SQL function `get()` to tolerate accessing "
         "element at invalid index and return NULL instead. If necessary set ansi_mode to false to bypass this error.') "
         f"ELSE struct_extract({_ANSI_INDEX}, 'a')[struct_extract({_ANSI_INDEX}, 'i') + 1] END))[1]", read="duckdb")
+    for name, value in (("kf_ix_base", base), ("kf_ix_index", index)):
+        next(c for c in template.find_all(exp.Column) if c.name == name).replace(value)
+    return template
+
+
+def _ansi_element(base: exp.Expr, index: exp.Expr) -> exp.Expr:
+    """WR-377: Databricks SQL's element_at(a, i) (ANSI on): an index past either end stops with
+    INVALID_ARRAY_INDEX_IN_ELEMENT_AT, in Databricks' words, where DuckDB gave NULL; try_element_at still gives NULL.
+    Read once through one lambda, as _ansi_index is."""
+    template = sqlglot.parse_one(
+        f"(LIST_TRANSFORM([{{'a': kf_ix_base, 'i': kf_ix_index}}], {_ANSI_INDEX} -> CASE "
+        f"WHEN ABS(struct_extract({_ANSI_INDEX}, 'i')) > LEN(struct_extract({_ANSI_INDEX}, 'a')) "
+        f"THEN ERROR('[INVALID_ARRAY_INDEX_IN_ELEMENT_AT] The index ' || struct_extract({_ANSI_INDEX}, 'i') || "
+        f"' is out of bounds. The array has ' || LEN(struct_extract({_ANSI_INDEX}, 'a')) || ' elements. Use "
+        "`try_element_at` to tolerate accessing element at invalid index and return NULL instead. If necessary set "
+        "ansi_mode to false to bypass this error.') "
+        f"ELSE struct_extract({_ANSI_INDEX}, 'a')[struct_extract({_ANSI_INDEX}, 'i')] END))[1]", read="duckdb")
     for name, value in (("kf_ix_base", base), ("kf_ix_index", index)):
         next(c for c in template.find_all(exp.Column) if c.name == name).replace(value)
     return template

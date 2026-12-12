@@ -3061,8 +3061,8 @@ def spark_substring(node: exp.Expression) -> exp.Expression:
             part.set(key, sqlglot.parse_one(
                 f"CASE WHEN {v} {test} THEN error({exp.Literal.string(message).sql('duckdb')}) ELSE {v} END",
                 read="duckdb"))
-    for item in list(node.find_all(exp.Bracket)):  # element_at: an array's index 0 is refused
-        if item.args.get("offset") != 1 or item.args.get("safe") or len(item.expressions) != 1:
+    for item in list(node.find_all(exp.Bracket)):  # element_at: an array's index 0 is refused, try_element_at's too
+        if item.args.get("offset") != 1 or len(item.expressions) != 1:  # (WR-377: Spark refuses both)
             continue
         v = duckdb_sql(item.expressions[0])
         try:

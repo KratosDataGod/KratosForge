@@ -157,6 +157,29 @@ test("the shell's own sentence about the Fabric view is shown as it is, with no 
   } finally { await page().evaluate(() => { window.__showFail = null; }); }
 });
 
+test("a failed Fabric view asked again keeps the focus on Open Fabric here", { skip }, async () => {
+  // A resize asks the shell again. Failing the same way used to redraw the message and drop a keyboard
+  // user's focus on the button. The shell fails throughout, so no ask can take the panel away.
+  await page().evaluate(() => { window.__showFail = "The page took too long to load."; go("fabric"); });
+  const failed = page().locator(".fabric-view-failed");
+  const answered = () => page().evaluate(() => new Promise((done) => requestAnimationFrame(() => setTimeout(done, 0))));
+  try {
+    await failed.waitFor();
+    await failed.getByRole("button", { name: "Open Fabric here" }).focus();
+    await page().evaluate(() => { window.__focused = document.activeElement; window.__fdShellCalls.length = 0; placeFabricView(); });
+    await page().waitForFunction(() => window.__fdShellCalls.some((c) => c.cmd === "fabric_view_show"));
+    await answered();
+    assert.ok(await page().evaluate(() => document.activeElement === window.__focused && window.__focused.isConnected),
+      "the same message stays as it was, focus and all");
+    // A different failure redraws the message, and the focus moves to its new button.
+    await page().evaluate(() => { window.__showFail = "The Fabric view was held back after it froze."; placeFabricView(); });
+    await page().waitForFunction(() => document.querySelector(".fabric-view-failed p")?.textContent.startsWith("The Fabric view was held back"));
+    assert.deepStrictEqual(await page().evaluate(() => [document.activeElement === window.__focused,
+      !!document.activeElement.closest(".fabric-view-failed"), document.activeElement.textContent.trim()]),
+    [false, true, "Open Fabric here"], "a new message keeps the focus on its button");
+  } finally { await page().evaluate(() => { window.__showFail = null; window.__focused = null; }); }
+});
+
 test("no page errors", { skip }, () => {
   assert.deepStrictEqual(app.errors, []);
 });

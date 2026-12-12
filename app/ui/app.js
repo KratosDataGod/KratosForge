@@ -1477,10 +1477,16 @@ function placeFabricView() {
       page: fabricView.page, force, open }).then(() => {
       slot.querySelector(".fabric-view-failed")?.remove();
     }).catch((err) => {
-      // Open Fabric here asks again, and starts the view even when the shell held it back.
-      slot.replaceChildren(h("div", { class: "fabric-view-failed" },
-        h("p", { class: "muted-text" }, fabricViewFailed(friendlyError(err).text)),
-        btn("Open Fabric here", "open", () => { fabricView.open = true; placeFabricView(); }, "tool outline")));
+      const text = fabricViewFailed(friendlyError(err).text);
+      const shown = slot.querySelector(".fabric-view-failed");
+      // Asked again (the window resized, say) and failed the same way: the message stays as it is, so
+      // keyboard focus on Open Fabric here isn't lost to a redraw.
+      if (shown && shown.querySelector("p")?.textContent === text) return;
+      // Open Fabric here asks again, and starts the view even when the shell held it back. A new
+      // message keeps the focus on it too.
+      keepFocus(slot, () => slot.replaceChildren(h("div", { class: "fabric-view-failed" },
+        h("p", { class: "muted-text" }, text),
+        btn("Open Fabric here", "open", () => { fabricView.open = true; placeFabricView(); }, "tool outline"))));
     });
   });
 }

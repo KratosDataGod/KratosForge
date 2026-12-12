@@ -7508,12 +7508,12 @@ function fabricViewHarness(answers) {
   const calls = [];
   const node = (tag, attrs, ...kids) => ({ tag, attrs: attrs || {}, kids: kids.flat().filter((k) => k != null) });
   const slot = { isConnected: true, kids: [], getBoundingClientRect: () => ({ left: 10, top: 20, width: 300, height: 200 }),
-    replaceChildren(...k) { this.kids = k; }, querySelector(sel) { return this.kids.find((k) => sel === `.${k.attrs?.class}`) && { remove: () => { this.kids = []; } }; } };
+    replaceChildren(...k) { this.kids = k; }, querySelector(sel) { return this.kids.find((k) => sel === `.${k.attrs?.class}`) && { remove: () => { this.kids = []; }, querySelector: () => null }; } };
   const ctx = {
     calls, slot, state: { view: "monitor", tenant: "t1" }, activity: { open: false },
     document: { getElementById: () => ({ childElementCount: 0 }) },
     cancelAnimationFrame: () => {}, requestAnimationFrame: (f) => f(),
-    friendlyError: (e) => ({ text: String(e) }), h: node,
+    friendlyError: (e) => ({ text: String(e) }), h: node, keepFocus: (_root, draw) => draw(),
     btn: (label, icon, onclick) => node("button", { onclick }, label),
     invoke: (cmd, args) => { calls.push({ cmd, args }); const a = answers.shift(); return a instanceof Error ? Promise.reject(a.message) : Promise.resolve(a); },
   };

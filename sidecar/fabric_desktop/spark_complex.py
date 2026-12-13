@@ -545,10 +545,11 @@ def _ansi_index(base: exp.Expr, index: exp.Expr) -> exp.Expr:
 def _ansi_element(base: exp.Expr, index: exp.Expr) -> exp.Expr:
     """WR-377: Databricks SQL's element_at(a, i) (ANSI on): an index past either end stops with
     INVALID_ARRAY_INDEX_IN_ELEMENT_AT, in Databricks' words, where DuckDB gave NULL; try_element_at still gives NULL.
-    Read once through one lambda, as _ansi_index is."""
+    Read once through one lambda, as _ansi_index is. No ABS: the smallest BIGINT has none (WR-378)."""
     template = sqlglot.parse_one(
         f"(LIST_TRANSFORM([{{'a': kf_ix_base, 'i': kf_ix_index}}], {_ANSI_INDEX} -> CASE "
-        f"WHEN ABS(struct_extract({_ANSI_INDEX}, 'i')) > LEN(struct_extract({_ANSI_INDEX}, 'a')) "
+        f"WHEN struct_extract({_ANSI_INDEX}, 'i') > LEN(struct_extract({_ANSI_INDEX}, 'a')) "
+        f"OR struct_extract({_ANSI_INDEX}, 'i') < -LEN(struct_extract({_ANSI_INDEX}, 'a')) "
         f"THEN ERROR('[INVALID_ARRAY_INDEX_IN_ELEMENT_AT] The index ' || struct_extract({_ANSI_INDEX}, 'i') || "
         f"' is out of bounds. The array has ' || LEN(struct_extract({_ANSI_INDEX}, 'a')) || ' elements. Use "
         "`try_element_at` to tolerate accessing element at invalid index and return NULL instead. If necessary set "

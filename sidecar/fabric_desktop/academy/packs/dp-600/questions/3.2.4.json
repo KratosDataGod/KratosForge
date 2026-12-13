@@ -1,0 +1,190 @@
+{
+ "schema": "kratosforge/academy-question@1",
+ "objective": "3.2.4",
+ "questions": [
+  {
+   "id": "3.2.4-q1",
+   "type": "single",
+   "stem": "A semantic model must combine Delta tables from two lakehouses in different workspaces and add one Import table from an Excel file. Which table storage option fits?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Direct Lake on OneLake, with the Excel table in Import mode"
+    },
+    {
+     "id": "b",
+     "text": "Import for every table, refreshed nightly"
+    },
+    {
+     "id": "c",
+     "text": "Direct Lake on SQL analytics endpoints, one per lakehouse"
+    },
+    {
+     "id": "d",
+     "text": "DirectQuery to each SQL analytics endpoint with Dual dimensions"
+    }
+   ],
+   "answer": [
+    "a"
+   ],
+   "explanation": "Direct Lake on OneLake can read Delta tables from one or more Fabric items and can sit in a composite model with Import tables. (c) is wrong: Direct Lake on SQL uses a single data source and can't be combined with other storage modes in the same model. (d) gives up VertiPaq performance for no reason. (b) works but copies all the lake data and needs refreshes, which Direct Lake avoids.",
+   "source": "https://learn.microsoft.com/fabric/fundamentals/direct-lake-overview",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.4-q2",
+   "type": "single",
+   "stem": "A warehouse enforces T-SQL row-level security on its SQL analytics endpoint. A Direct Lake on OneLake model reads the same tables. What happens when a restricted user queries the model?",
+   "options": [
+    {
+     "id": "a",
+     "text": "Queries fall back to DirectQuery so the SQL RLS is applied"
+    },
+    {
+     "id": "b",
+     "text": "Queries succeed and the SQL RLS is not applied"
+    },
+    {
+     "id": "c",
+     "text": "Queries fail until fallback is enabled"
+    },
+    {
+     "id": "d",
+     "text": "The model refuses to frame the tables"
+    }
+   ],
+   "answer": [
+    "b"
+   ],
+   "explanation": "Direct Lake on OneLake reads the files in OneLake, which don't observe SQL-based RLS, so queries succeed without it. Security must be modelled in the semantic model or with OneLake security instead. Falling back to DirectQuery (a) is what Direct Lake on SQL does; Direct Lake on OneLake never falls back. (c) and (d) describe no documented behaviour.",
+   "source": "https://learn.microsoft.com/fabric/fundamentals/direct-lake-overview",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.4-q3",
+   "type": "single",
+   "stem": "Which requirement points to Direct Lake on SQL analytics endpoints rather than Direct Lake on OneLake?",
+   "options": [
+    {
+     "id": "a",
+     "text": "The model must add an Import table from a SharePoint list"
+    },
+    {
+     "id": "b",
+     "text": "Queries must never be sent to DirectQuery, even under load"
+    },
+    {
+     "id": "c",
+     "text": "A table must read a non-materialized SQL view, even if queries run slower"
+    },
+    {
+     "id": "d",
+     "text": "Tables come from three lakehouses in different workspaces"
+    }
+   ],
+   "answer": [
+    "c"
+   ],
+   "explanation": "Only Direct Lake on SQL can use a non-materialized SQL view, by falling back to DirectQuery for it. Several sources (d) and Import tables (a) need Direct Lake on OneLake. Never using DirectQuery (b) is how Direct Lake on OneLake always behaves.",
+   "source": "https://learn.microsoft.com/fabric/fundamentals/direct-lake-overview",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.4-q4",
+   "type": "single",
+   "stem": "A Direct Lake on OneLake table grows past its capacity guardrail for rows per table. What do users see?",
+   "options": [
+    {
+     "id": "a",
+     "text": "The capacity scales up to the next SKU until the table shrinks"
+    },
+    {
+     "id": "b",
+     "text": "Queries fall back to DirectQuery through the SQL endpoint and run slower"
+    },
+    {
+     "id": "c",
+     "text": "Refresh succeeds with a warning, and rows past the limit stay hidden"
+    },
+    {
+     "id": "d",
+     "text": "Refresh fails; queries fail until the tables fall within the guardrails"
+    }
+   ],
+   "answer": [
+    "d"
+   ],
+   "explanation": "For Direct Lake on OneLake, exceeding a guardrail behaves like Import: refresh fails and the model can't be queried until the tables fall back within the guardrails (for example by optimizing to reduce files or by reducing rows). Falling back to DirectQuery (b) is Direct Lake on SQL's behaviour when fallback is enabled. (c) and (a) aren't documented behaviours.",
+   "source": "https://learn.microsoft.com/fabric/fundamentals/direct-lake-overview",
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.4-q5",
+   "type": "matching",
+   "stem": "Match each statement to the Direct Lake option it describes.",
+   "explanation": "Direct Lake on SQL uses the SQL analytics endpoint to discover tables and check permissions, and it can fall back to DirectQuery. Direct Lake on OneLake reads OneLake directly, can span several items and mix with Import tables, and never falls back.",
+   "source": "https://learn.microsoft.com/fabric/fundamentals/direct-lake-overview",
+   "options": [
+    {
+     "id": "a",
+     "text": "Direct Lake on OneLake"
+    },
+    {
+     "id": "b",
+     "text": "Direct Lake on SQL analytics endpoints"
+    }
+   ],
+   "parts": [
+    {
+     "text": "Uses the SQL analytics endpoint for table discovery and permission checks"
+    },
+    {
+     "text": "Can combine Delta tables from several Fabric items"
+    },
+    {
+     "text": "Falls back to DirectQuery when SQL-based granular access control is in place"
+    },
+    {
+     "text": "Can sit in one model with Import tables from other sources"
+    }
+   ],
+   "answer": [
+    "b",
+    "a",
+    "b",
+    "a"
+   ],
+   "version": 1,
+   "status": "draft"
+  },
+  {
+   "id": "3.2.4-q6",
+   "type": "yesno",
+   "stem": "A team plans Direct Lake on OneLake over a lakehouse. For each statement, choose Yes if it is true.",
+   "explanation": "Direct Lake on OneLake can't use a non-materialized SQL view (a lakehouse materialized view works because it is Delta). Semantic model RLS is supported, and Microsoft strongly recommends a fixed identity cloud connection with it. Gateways aren't supported for Direct Lake refresh.",
+   "source": "https://learn.microsoft.com/fabric/fundamentals/direct-lake-overview",
+   "parts": [
+    {
+     "text": "A table can be based on a non-materialized SQL view."
+    },
+    {
+     "text": "Semantic model RLS is supported."
+    },
+    {
+     "text": "Refresh can run through an on-premises data gateway."
+    }
+   ],
+   "answer": [
+    "no",
+    "yes",
+    "no"
+   ],
+   "version": 1,
+   "status": "draft"
+  }
+ ]
+}

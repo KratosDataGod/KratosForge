@@ -43,7 +43,7 @@
         },
         {
           "id": "b",
-          "text": "Turn OneLake availability off and back on for the table"
+          "text": "Turn OneLake availability off and back on for the table, so it moves to near-real-time updates"
         },
         {
           "id": "c",

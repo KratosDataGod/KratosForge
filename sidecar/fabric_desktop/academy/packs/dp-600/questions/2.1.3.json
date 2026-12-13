@@ -13,7 +13,7 @@
         },
         {
           "id": "b",
-          "text": "A shortcut to the ADLS Gen2 location"
+          "text": "A shortcut in the lakehouse that points to the ADLS Gen2 location where the files already sit"
         },
         {
           "id": "c",
@@ -597,7 +597,7 @@
       "options": [
         {
           "id": "a",
-          "text": "A shortcut through the on-premises data gateway"
+          "text": "A OneLake shortcut that reaches the storage through the on-premises data gateway"
         },
         {
           "id": "b",

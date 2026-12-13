@@ -21,7 +21,7 @@
         },
         {
           "id": "d",
-          "text": "Private data can't fold into other sources, including SQL Server"
+          "text": "Private data can't fold into any other source, including the Organizational SQL Server table"
         }
       ],
       "answer": [
@@ -94,7 +94,7 @@
       "options": [
         {
           "id": "a",
-          "text": "Fast Combine doesn't carry over to the service"
+          "text": "The setting isn't honored in the service, because Fast Combine doesn't carry over there"
         },
         {
           "id": "b",
@@ -206,7 +206,7 @@
         },
         {
           "id": "b",
-          "text": "It has no effect on DirectQuery use"
+          "text": "It has no effect, because privacy levels don't affect DirectQuery use of a connection"
         },
         {
           "id": "c",
@@ -300,7 +300,7 @@
         },
         {
           "id": "c",
-          "text": "An on-premises data gateway (not personal mode)"
+          "text": "One on-premises data gateway (not personal mode) that all these users and services share"
         },
         {
           "id": "d",

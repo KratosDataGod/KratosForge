@@ -194,8 +194,11 @@ def spark_complex_results(statement: exp.Expression, ansi: bool = False) -> exp.
             spark_coercion.carry(node, new, "LIST_POSITION")
         new.meta[_SEARCHED] = True
     for node in _mine(list(statement.find_all(exp.Flatten))):
-        _put(node, _once("CASE WHEN {a} IS NULL OR LIST_COUNT({a}) < ARRAY_LENGTH({a}) THEN NULL ELSE FLATTEN({a}) END",
-                         a=node.this))
+        # placed, and read once when it holds a call written later (flatten(array(sequence(0, -3))), or an inner
+        # flatten): a copy of that call isn't one the later fix reaches (WR-382)
+        later = any(n.meta.get(_WRITTEN) or isinstance(n, exp.Flatten) for n in node.this.walk())
+        _put(node, _placed("CASE WHEN {a} IS NULL OR LIST_COUNT({a}) < ARRAY_LENGTH({a}) THEN NULL ELSE FLATTEN({a}) END",
+                           read_once=later, a=node.this))
     for node in _mine(list(statement.find_all(exp.Anonymous))):
         if node.name.upper() == "MAP_CONCAT" and len(node.expressions) >= 2:
             maps = {f"m{i}": m for i, m in enumerate(node.expressions)}

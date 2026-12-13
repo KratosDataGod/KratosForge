@@ -148,7 +148,21 @@ def test_a_step_that_reaches_stop_answers_as_in_spark(run, code, want):
     ("SELECT array_position(sequence(5, 1), 4) FROM t", "2"),
     ("SELECT array_contains(sequence(5, 1), 4) FROM t", "True"),
     ("SELECT array_position(array(3, 4), size(sequence(5, 1))) FROM t", "0"),
+    ("SELECT flatten(array(sequence(0, -3))) FROM t", "[0, -1, -2, -3]"),
+    ("SELECT flatten(array(sequence(2, 1), sequence(1, 2))) FROM t", "[2, 1, 1, 2]"),
+    ("SELECT flatten(flatten(array(array(array(1)), array(array(2, 3))))) FROM t", "[1, 2, 3]"),
 ])
 def test_sequences_inside_other_calls_answer_as_in_spark(run, code, want):
     rows = run(code)
     assert rows is not None and len(rows) == 1 and str(rows[0][0]) == want, rows
+
+
+def test_nested_flatten_grows_the_sql_linearly():
+    """Each flatten reads its argument once when it holds one written later, so nesting grows linearly (WR-382)."""
+    from fabric_desktop import sql
+
+    def size(depth: int) -> int:
+        query = "SELECT " + "flatten(array(" * depth + "array(1)" + "))" * depth + " FROM t"
+        return len(sql.duckdb_sql(sql.parse(query, "spark")[0]))
+    small, middle, large = size(2), size(4), size(8)
+    assert large - middle < 2.5 * (middle - small)
